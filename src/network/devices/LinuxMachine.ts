@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { TypedLine } from '@/bash/history/TypedCommand';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
@@ -6634,6 +6635,15 @@ export abstract class LinuxMachine extends EndHost
     return session.prompt;
   }
 
+  readTypedLine(session: LinuxShellSession, line: string): TypedLine {
+    session.linesReadByTerminal = true;
+    return this.sessionSwap.withinSync(session, () => this.executor.readTypedLine(line));
+  }
+
+  fixCommandInSession(session: LinuxShellSession, words: readonly string[]): string | null {
+    return this.sessionSwap.withinSync(session, () => this.executor.fixCommand(words));
+  }
+
   continuationPromptOf(session: LinuxShellSession): string {
     return plainPrompt(this.sessionSwap.withinSync(session, () => this.executor.promptString('PS2'), { capture: false }));
   }
@@ -6810,6 +6820,7 @@ export abstract class LinuxMachine extends EndHost
     const id = typeof sessionOrId === 'string' ? sessionOrId : sessionOrId.id;
     const s = this.shellSessions.get(id);
     if (!s) return;
+    if (s.interactive && s.exitStatus === null) this.sessionSwap.withinSync(s, () => this.executor.hangUpShells(), { capture: false });
     try {
       if (opts?.graceful || s.exitStatus !== null) this.executor.processMgr.exit(s.shellPid, s.exitStatus ?? 0);
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
@@ -6846,7 +6857,10 @@ export abstract class LinuxMachine extends EndHost
           this.executor.displayColor = opts?.color ?? true;
           this.executor.setExecInput(opts?.stdin);
           try {
-            const output = await this.executeCommand(command, opts?.typed);
+            const read = session.interactive && !session.linesReadByTerminal
+              ? this.executor.readTypedLine(command) : { kind: 'run' as const, line: command, echo: '' };
+            const output = read.kind === 'run' ? read.echo + await this.executeCommand(read.line, opts?.typed)
+              : read.kind === 'stop' ? read.output.replace(/\n$/, '') : '';
             const prompted = session.interactive && session.exitStatus === null ? this.executor.runPromptCommands() : '';
             return prompted === '' ? output : withPromptOutput(output, prompted);
           } finally {

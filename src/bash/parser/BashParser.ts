@@ -670,7 +670,7 @@ export class BashParser {
       if (character === ';' && depth === 0 && segments.length < 3) segments.push('');
       else segments[segments.length - 1] += character;
     }
-    const [init, cond, update] = [...segments, '', ''].slice(0, 3).map(s => s.trim());
+    const [init, cond, update] = [...segments, '', ''].slice(0, 3).map(s => s.trimStart() || '1');
     this.matchSeparator();
     this.skipNewlines();
     return this.withContext('loop', () => {

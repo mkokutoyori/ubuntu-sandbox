@@ -122,7 +122,7 @@ export class LinuxShellSession {
   env: Map<string, string>;
   suStack: SuFrame[] = [];
   realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
-  commandHistory: string[] = [];
+  linesReadByTerminal = false;
   lastExitCode: number = 0;
   memory: ShellMemory;
   greeting = '';
@@ -180,15 +180,6 @@ export class LinuxShellSession {
   /** Pop a su frame (called on `exit` / `logout` inside su). */
   popSu(): SuFrame | undefined {
     return this.suStack.pop();
-  }
-
-  /** Append a command to the history. Bounded like bash's HISTSIZE=2000. */
-  pushHistory(cmd: string): void {
-    if (!cmd) return;
-    this.commandHistory.push(cmd);
-    if (this.commandHistory.length > 2000) {
-      this.commandHistory.splice(0, this.commandHistory.length - 2000);
-    }
   }
 
   /** Mark the session disposed; further executeInSession calls are no-ops. */

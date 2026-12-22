@@ -3,6 +3,10 @@
  */
 
 import type { PromptFacts } from '@/bash/runtime/PromptString';
+import { internalGetopt } from '@/bash/runtime/InternalGetopt';
+import { CommandHistory } from '@/bash/history/CommandHistory';
+import { runFixCommand, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
+import { historyEntryOf, type TypedLine } from '@/bash/history/TypedCommand';
 import { defaultShellOptionNames } from '@/bash/runtime/ShellOptions';
 import { UBUNTU_SYSTEM_BASHRC } from './iam/fs/UbuntuAccountFiles';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
@@ -1119,8 +1123,7 @@ export class LinuxCommandExecutor {
   private shellMemory = ShellMemory.withoutTerminal();
   private shellReadsTerminal = true;
   private shellExitStatus: number | null = null;
-  // Command history (like bash HISTFILE)
-  private commandHistory: string[] = [];
+  private lineAlreadyRead = false;
   /**
    * Profondeur d'exécution NON INTERACTIVE. bash ne tient d'historique
    * que pour un shell interactif : cron lance son `sh -c` sans terminal,
@@ -1142,9 +1145,88 @@ export class LinuxCommandExecutor {
   }
 
   private recordHistory(line: string): void {
-    if (this.nonInteractiveDepth > 0 || this.executeDepth > 1) return;
-    this.commandHistory.push(line);
-    this.shellMemory.commandNumber++;
+    if (this.nonInteractiveDepth > 0 || this.executeDepth > 1 || this.lineAlreadyRead) return;
+    this.countTypedLine(line);
+    this.shellMemory.history.remember(historyEntryOf(line, false), this.historyHost());
+  }
+
+  private countTypedLine(line: string): void {
+    this.shellMemory.firstLine = this.shellMemory.linesRead + 1;
+    this.shellMemory.linesRead += line.split('\n').length;
+    if (line.trim() !== '') this.shellMemory.commandNumber++;
+  }
+
+  readTypedLine(typed: string): TypedLine {
+    this.countTypedLine(typed);
+    if (!this.shellMemory.keepsHistory) return { kind: 'run', line: typed, echo: '' };
+    const { history } = this.shellMemory;
+    const host = this.historyHost();
+    const shopt = new Set((this.env.get('BASHOPTS') ?? '').split(':'));
+    const outcome = this.liveShellOptions(this.buildEnvVars()).includes('histexpand')
+      ? history.expand(typed, { extendedGlob: shopt.has('extglob') }) : { kind: 'unchanged' as const, line: typed };
+    if (outcome.kind === 'error') return { kind: 'stop', output: `bash: ${outcome.message}\n` };
+    if (outcome.kind === 'print') {
+      history.remember(outcome.line, host);
+      return { kind: 'stop', output: `${outcome.line}\n` };
+    }
+    if (outcome.kind === 'expanded' && shopt.has('histverify')) return { kind: 'edit', line: outcome.line };
+    if (shopt.size > 1 && !shopt.has('cmdhist')) for (const line of outcome.line.split('\n')) history.remember(line, host);
+    else history.remember(historyEntryOf(outcome.line, shopt.has('lithist')), host);
+    return { kind: 'run', line: outcome.line, echo: outcome.kind === 'expanded' ? `${outcome.line}\n` : '' };
+  }
+
+  private historyHost(live: (name: string) => string | undefined = (name) => this.env.get(name)): HistoryBuiltinHost {
+    const variable = (name: string): string | undefined => live(name)
+      ?? (name === 'HISTFILE' && !this.lineAlreadyRead ? `${this.homeDirectoryOf(this.userMgr.currentUser)}/.bash_history` : undefined);
+    const absolute = (path: string): string => this.vfs.normalizePath(path, this.cwd);
+    return {
+      history: this.childShellRunning ? new CommandHistory() : this.shellMemory.history,
+      variable,
+      nowMs: () => this.simulatedDate().getTime(),
+      editor: this.vfs.exists('/usr/bin/editor') ? 'editor' : 'vi',
+      temporaryFile: (template, content) => {
+        const created = createTemporaryFile(this.vfs, `${variable('TMPDIR') ?? '/tmp'}/${template}`, '', this.cwd, this.currentPathActor());
+        if (created.error !== null) return null;
+        return this.vfs.writeFile(created.path, content, this.userMgr.currentUid, this.userMgr.currentGid, HISTORY_FILE_UMASK) ? created.path : null;
+      },
+      formatTime: (pattern, epochMs) => formatLocalTime(pattern, epochMs, this.identity.timezone),
+      remembers: !this.childShellRunning && this.shellMemory.keepsHistory && this.liveShellOptions({ SHELLOPTS: variable('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS }).includes('history'),
+      appendsAtExit: (variable('BASHOPTS') ?? '').split(':').includes('histappend'),
+      files: {
+        exists: (path) => this.vfs.exists(absolute(path)),
+        read: (path) => (this.readRefusal(absolute(path), this.userMgr.currentUid, this.userMgr.currentGid) === null ? this.vfs.readFile(absolute(path)) : null),
+        write: (path, content, append) => {
+          const refusal = this.openRefusal(absolute(path), append);
+          if (refusal !== null) return refusal;
+          const written = this.vfs.writeFile(absolute(path), content, this.userMgr.currentUid, this.userMgr.currentGid, HISTORY_FILE_UMASK, append);
+          return written ? null : strerror('ENOSPC');
+        },
+      },
+    };
+  }
+
+  fixCommand(words: readonly string[]): string | null {
+    const letters = internalGetopt(words, ':e:lnrs');
+    if (letters.kind !== 'options' || letters.options.some(({ letter, argument }) => 'ls'.includes(letter) || argument === '-')) return null;
+    return runFixCommand(words, this.historyHost()).rerun ?? null;
+  }
+
+  private beginHistory(): void {
+    const setDefault = (name: string, value: string): void => {
+      this.env.set(name, value);
+      this.shellOnlyVariables.add(name);
+    };
+    if (!this.env.has('HISTFILE')) setDefault('HISTFILE', `${this.env.get('HOME') ?? ''}/.bash_history`);
+    this.shellMemory.history.load(this.historyHost(), setDefault);
+  }
+
+  private saveHistory(): void {
+    if (this.shellMemory.keepsHistory) this.shellMemory.history.save(this.historyHost());
+  }
+
+  hangUpShells(): void {
+    this.saveHistory();
+    while (this.popSuFrame() !== null) this.saveHistory();
   }
   /** Reactive service supervisor (auto-restart per Restart= policy). */
   private supervisor: LinuxServiceSupervisor | null = null;
@@ -4686,7 +4768,7 @@ export class LinuxCommandExecutor {
       shellReadsTerminal: this.shellReadsTerminal,
       shellExitStatus: this.shellExitStatus,
       realIdentity: this.userMgr.realIdentity,
-      commandHistory: this.commandHistory,
+      lineAlreadyRead: this.lineAlreadyRead,
       shellPid: this.shellPid,
       shellPpid: this.shellPpid,
       jobTable: this.jobTable,
@@ -4708,7 +4790,7 @@ export class LinuxCommandExecutor {
     this.shellReadsTerminal = s.readsTerminal;
     this.shellExitStatus = s.exitStatus;
     this.userMgr.realIdentity = s.realIdentity;
-    this.commandHistory = s.commandHistory;
+    this.lineAlreadyRead = true;
     this.shellPid = s.shellPid;
     this.shellPpid = s.shellPpid;
     this.jobTable = s.jobTable;
@@ -4729,7 +4811,7 @@ export class LinuxCommandExecutor {
     s.exitStatus = this.shellExitStatus;
     s.realIdentity = this.userMgr.realIdentity;
     s.lastExitCode = this.lastExitCode;
-    // commandHistory + jobTable are passed by reference, so any in-place
+    // jobTable is passed by reference, so any in-place
     // mutations during execute() are already reflected on the session.
   }
 
@@ -4746,7 +4828,7 @@ export class LinuxCommandExecutor {
     this.shellReadsTerminal = b.shellReadsTerminal;
     this.shellExitStatus = b.shellExitStatus;
     this.userMgr.realIdentity = b.realIdentity;
-    this.commandHistory = b.commandHistory;
+    this.lineAlreadyRead = b.lineAlreadyRead;
     this.shellPid = b.shellPid;
     this.shellPpid = b.shellPpid;
     this.jobTable = b.jobTable;
@@ -4836,7 +4918,7 @@ export class LinuxCommandExecutor {
         (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
         initialVars,
         io,
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, stdin, interactive: !this.childShellRunning, memory },
+        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, stdin, interactive: !this.childShellRunning, memory, firstLine: memory?.firstLine },
         this.aliases,
         this.functions,
       );
@@ -4991,7 +5073,7 @@ export class LinuxCommandExecutor {
       (argv, env, background, outputPiped, stdin) => this.dispatchMaybeNetwork(argv, env, background, stdin, outputPiped),
       initialVars,
       io,
-      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, interactive: !this.childShellRunning, memory, interrupt },
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, interactive: !this.childShellRunning, memory, interrupt, firstLine: memory?.firstLine },
       this.aliases,
       this.functions,
     ).finally(() => { this.interpreterInterrupt = outerInterrupt; });
@@ -6484,6 +6566,7 @@ export class LinuxCommandExecutor {
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
       shellJobs: () => this.shellJobs(),
       promptFacts: () => this.promptFacts(),
+      historyHost: (variable) => this.historyHost(variable),
       redirectNextBackgroundJob: (outputs: BackgroundOutputs) => { this.nextBackgroundOutputs = outputs; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
@@ -7657,7 +7740,6 @@ export class LinuxCommandExecutor {
       // Hostname
 
       // history — command history management
-      case 'history': return this.handleHistory(args);
 
       // clear - send ANSI escape to clear terminal
       case 'clear': return { output: '\x1b[2J\x1b[H', exitCode: 0 };
@@ -8074,61 +8156,6 @@ export class LinuxCommandExecutor {
         return { output: `${cmd}: command not found`, exitCode: 127 };
       }
     }
-  }
-
-  private handleHistory(args: string[]): { output: string; exitCode: number } {
-    // history -c : clear history
-    if (args[0] === '-c') {
-      this.commandHistory.length = 0;
-      return { output: '', exitCode: 0 };
-    }
-
-    // history -d N : delete entry at position N (1-based)
-    if (args[0] === '-d') {
-      const pos = parseInt(args[1], 10);
-      if (isNaN(pos) || pos < 1 || pos > this.commandHistory.length) {
-        return { output: `bash: history: ${args[1] || ''}: history position out of range`, exitCode: 1 };
-      }
-      this.commandHistory.splice(pos - 1, 1);
-      return { output: '', exitCode: 0 };
-    }
-
-    // history -w : write history to ~/.bash_history
-    if (args[0] === '-w') {
-      const home = this.userMgr.getUser(this.userMgr.currentUser)?.home || '/root';
-      const histFile = home + '/.bash_history';
-      this.vfs.writeFile(histFile, this.commandHistory.join('\n'), this.userMgr.currentUid, this.userMgr.currentGid, this.umask);
-      return { output: '', exitCode: 0 };
-    }
-
-    // history -r : read history from ~/.bash_history (append to current history)
-    if (args[0] === '-r') {
-      const home = this.userMgr.getUser(this.userMgr.currentUser)?.home || '/root';
-      const histFile = home + '/.bash_history';
-      const content = this.vfs.readFile(histFile);
-      if (content) {
-        const lines = content.split('\n').filter(l => l.length > 0);
-        this.commandHistory.push(...lines);
-      }
-      return { output: '', exitCode: 0 };
-    }
-
-    // history [N] : display last N entries (or all)
-    let count = this.commandHistory.length;
-    if (args.length > 0 && !args[0].startsWith('-')) {
-      const n = parseInt(args[0], 10);
-      if (!isNaN(n) && n > 0) {
-        count = Math.min(n, this.commandHistory.length);
-      }
-    }
-
-    const start = this.commandHistory.length - count;
-    const lines: string[] = [];
-    for (let i = start; i < this.commandHistory.length; i++) {
-      const num = padToWidth((i + 1).toString(), 5, 'right');
-      lines.push(`${num}  ${this.commandHistory[i]}`);
-    }
-    return { output: lines.join('\n'), exitCode: 0 };
   }
 
   /**
@@ -8989,6 +9016,8 @@ export class LinuxCommandExecutor {
     const directory = startup.variables.PWD;
     this.cwd = directory !== undefined && this.vfs.resolveInode(directory)?.type === 'directory' ? directory : loginDirectory;
     this.keepStartupVariables(inherited, startup);
+    this.shellMemory.keepsHistory = program === 'bash' && outcome.invocation.interactive;
+    if (this.shellMemory.keepsHistory) this.beginHistory();
     return startup.output;
   }
 
@@ -9107,6 +9136,7 @@ export class LinuxCommandExecutor {
 
   private leaveTerminalShell(result: ScriptResult, framesBefore: number): void {
     if (result.exited !== true || this.suStack.length > framesBefore) return;
+    this.saveHistory();
     if (this.popSuFrame() === null) {
       this.shellExitStatus = result.exitCode;
       this.shellMemory = ShellMemory.withoutTerminal();
@@ -9136,7 +9166,7 @@ export class LinuxCommandExecutor {
       terminal: this.ttyDevice.name,
       jobs: this.jobTable.list().filter((job) => job.state !== 'Done').length,
       commandNumber: this.shellMemory.commandNumber + ahead,
-      historyNumber: Math.max(1, this.commandHistory.length + ahead),
+      historyNumber: Math.max(1, this.shellMemory.history.base + this.shellMemory.history.length - 1 + ahead),
     };
   }
 
@@ -10668,6 +10698,7 @@ type ShellLaunch = PlannedLaunch & { readonly memory: ShellMemory };
 
 type PlannedLaunch = ShellLaunchRun | { readonly kind: 'exit'; readonly result: { output: string; exitCode: number; stderr?: string } };
 
+const HISTORY_FILE_UMASK = 0o177;
 const INTERACTIVE_SHELLOPTS = 'braceexpand:emacs:hashall:histexpand:history:interactive-comments:monitor';
 
 const TIMEOUT_EXIT_TIMEDOUT = 124;

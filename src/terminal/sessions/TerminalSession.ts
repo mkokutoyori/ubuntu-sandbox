@@ -272,7 +272,9 @@ export abstract class TerminalSession {
 
   // ── Observable state ──
   lines: OutputLine[] = [];
-  history: string[] = [];
+  protected typedLines: readonly string[] = [];
+  get history(): readonly string[] { return this.typedLines; }
+  set history(lines: readonly string[]) { this.typedLines = lines; }
   historyIndex: number = -1;
   private _input: string = '';
   get input(): string { return this._input; }
@@ -1515,7 +1517,7 @@ export abstract class TerminalSession {
 
   protected pushHistory(cmd: string): void {
     if (cmd) {
-      this.history = [...this.history.slice(-199), cmd];
+      this.typedLines = [...this.typedLines.slice(-199), cmd];
       this.historyIndex = -1;
     }
   }

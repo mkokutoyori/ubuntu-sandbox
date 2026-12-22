@@ -28,12 +28,14 @@ import { BASH_BUILTIN_NAMES, builtinEnable } from './EnableBuiltin';
 import { builtinHelp, builtinOptionFailure } from './HelpBuiltin';
 import type { OptionResult } from './OptionBuiltins';
 import type { DeclarationCommand } from './Declare';
+import { runHistory, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
 import { restrictedBuiltin } from './RestrictedShell';
 
 /** Minimal IO interface for builtins that need filesystem access. */
 export interface BuiltinIO {
   resolvePath(path: string, cwd?: string): string;
   wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number): string };
+  historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
   stat?(path: string): { type: 'file' | 'directory'; searchable?: boolean } | null;
 }
 
@@ -52,7 +54,7 @@ const BUILTIN_NAMES = new Set([
   'local', 'read', 'true', 'false', ':',
   'exit', 'logout', 'return', 'break', 'continue',
   'shift', 'source', '.', 'declare', 'typeset', 'readonly', 'let', 'shopt', 'builtin', 'hash', 'dirs', 'pushd', 'popd', 'compgen', 'times', 'caller',
-  'eval', 'alias', 'unalias', 'getopts', 'trap', 'mapfile', 'readarray', 'enable', 'help',
+  'eval', 'alias', 'unalias', 'getopts', 'trap', 'mapfile', 'readarray', 'enable', 'help', 'history', 'fc',
 ]);
 
 const OPTION_CHECKED_BUILTINS: ReadonlySet<string> = new Set(['trap', 'unset', 'mapfile', 'readarray', 'export']);
@@ -111,6 +113,10 @@ export function executeBuiltin(
     case 'trap': return builtinTrap(args, env);
     case 'enable': return builtinEnable(args, env);
     case 'help': return builtinHelp(args);
+    case 'history': {
+      const host = io?.historyHost?.((variable) => env.get(variable));
+      return host === undefined ? { output: '', exitCode: 0 } : runHistory(args, host);
+    }
     case 'mapfile':
     case 'readarray': return builtinMapfile(args, env, stdin, readFd);
     case 'eval': return { output: '', exitCode: 0 }; // handled at higher level

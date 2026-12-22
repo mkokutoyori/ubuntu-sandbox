@@ -393,9 +393,13 @@ class Fields {
     return this.fields.map((field) => field.segments.map((segment) => segment.text).join('')).join('');
   }
 
-  pattern(): string {
-    return this.fields.map(globPattern).join('');
+  pattern(escapeEveryQuoted = false): string {
+    return this.fields.map((field) => globPattern(field, escapeEveryQuoted ? escapeEvery : escapeGlob)).join('');
   }
+}
+
+function escapeEvery(text: string): string {
+  return text.replace(/./gsu, '\\$&');
 }
 
 export function variableBody(reference: { readonly name: string; readonly modifier?: string; readonly length?: boolean }): string {
@@ -499,10 +503,11 @@ export function expandPattern(
   env: Environment,
   execCmd?: CommandSubstitutionFn,
   homeFor?: HomeForFn,
+  escapeEveryQuoted = false,
 ): string {
   const fields = new Fields(env, false);
   addWord(word, { env, execCmd, homeFor }, fields, true);
-  return fields.pattern();
+  return fields.pattern(escapeEveryQuoted);
 }
 
 type Atom = { readonly kind: 'char'; readonly character: string } | { readonly kind: 'raw'; readonly text: string } | { readonly kind: 'part'; readonly word: Word };
@@ -615,8 +620,8 @@ function braceAlternatives(word: Word, env: Environment): Word[] {
   return expanded.length === 1 && expanded[0].length === atoms.length ? [word] : expanded.map(fromAtoms);
 }
 
-function globPattern(field: Field): string {
-  return field.segments.map((segment) => (segment.active ? segment.text : escapeGlob(segment.text))).join('');
+function globPattern(field: Field, escape = escapeGlob): string {
+  return field.segments.map((segment) => (segment.active ? segment.text : escape(segment.text))).join('');
 }
 
 function plainText(field: Field): string {

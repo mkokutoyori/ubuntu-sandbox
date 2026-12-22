@@ -828,20 +828,41 @@ export class LinuxTerminalSession extends TerminalSession {
     return true;
   }
 
-  private async executeCommand(cmd: string, opts?: { echo?: boolean }): Promise<void> {
-    const typed = cmd.trim();
-    const trimmed = this.resolveActionLine(typed);
+  private editedCommandLine(line: string): string {
+    if (!/^fc(\s|$)/.test(line) || /[|;&<>()$`]/.test(line)) return line;
+    if (this.shell === null || !(this.device instanceof LinuxMachine)) return line;
+    return this.device.fixCommandInSession(this.shell, splitShellWords(line).words.slice(1)) ?? line;
+  }
+
+  override get history(): readonly string[] {
+    return this.shell === null || this.activeSubShell !== null ? this.typedLines : this.shell.memory.history.lines();
+  }
+
+  override set history(lines: readonly string[]) {
+    this.typedLines = lines;
+  }
+
+  private async executeCommand(line: string, opts?: { echo?: boolean }): Promise<void> {
 
     // Multi-line commands assembled by the PS2 continuation loop already
     // echoed each physical line live; re-echoing here would duplicate them.
-    if (opts?.echo !== false) this.addEchoLine(this.getPrompt(), cmd);
+    if (opts?.echo !== false) this.addEchoLine(this.getPrompt(), line);
 
     // A pending visudo "What now?" recovery prompt consumes the very next
     // line typed (e/x/Q) before anything else is interpreted as a command.
-    if (this.tryVisudoPromptResponse(typed)) return;
-    if (this.tryCrontabPromptResponse(typed)) return;
+    if (this.tryVisudoPromptResponse(line.trim())) return;
+    if (this.tryCrontabPromptResponse(line.trim())) return;
 
-    this.pushHistory(typed);
+    const read = this.shell !== null && this.device instanceof LinuxMachine
+      ? this.device.readTypedLine(this.shell, line) : { kind: 'run' as const, line, echo: '' };
+    this.pushHistory(line.trim());
+    if (read.kind === 'edit') { this.input = read.line; return; }
+    const announced = read.kind === 'stop' ? read.output : read.echo;
+    if (announced !== '') this.addLines(announced.replace(/\n$/, '').split('\n'));
+    if (read.kind === 'stop') return;
+    const cmd = read.line;
+    const typed = this.editedCommandLine(cmd.trim());
+    const trimmed = this.resolveActionLine(typed);
 
     // Intercept `tail -f` / `tail -F` — open a streaming follow on the
     // VFS through the unified async runtime; appended bytes flow into the

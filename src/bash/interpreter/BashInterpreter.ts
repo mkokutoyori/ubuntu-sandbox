@@ -38,6 +38,7 @@ import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashR
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
 import { commandString, functionDefinition, prettyPrint } from './Unparse';
+import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
 } from '@/bash/errors/BashError';
@@ -51,6 +52,7 @@ import {
 } from './ExecInPlace';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
+import { runFixCommand, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
 import { requestedStatus } from '@/bash/runtime/ExitStatus';
 import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
 import { shellLevel } from '@/bash/runtime/ShellInvocation';
@@ -183,6 +185,7 @@ export interface IOContext {
   shellJobs?(): ShellJobs;
   redirectNextBackgroundJob?(outputs: BackgroundOutputs): void;
   promptFacts?(): PromptFacts;
+  historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
 }
 
 interface ExecRedirect {
@@ -322,6 +325,7 @@ export class BashInterpreter {
   private readonly fdInputs: Map<number, StdinSource>;
   private lastSubstitutionStatus: number | null = null;
   private currentLine = 1;
+  private functionBase = 0;
   private statusFromGuard = false;
   /**
    * True while running any stage of a pipeline *except the last* — see
@@ -378,7 +382,7 @@ export class BashInterpreter {
         SECONDS: () => String(Math.floor((now() - startedAt) / 1000)),
         EPOCHSECONDS: () => String(Math.floor(now() / 1000)),
         EPOCHREALTIME: () => (now() / 1000).toFixed(6),
-        LINENO: () => String(this.currentLine),
+        LINENO: () => String(this.currentLine - this.functionBase),
         '-': () => optionFlags(this.env, this.interactive, this.commandSource),
       },
       variables: options.variables,
@@ -621,7 +625,7 @@ export class BashInterpreter {
 
   private *expandPatternG(word: Word): Effects<string> {
     return yield* this.withSubstitutions(
-      (cmdExec) => expandPattern(word, this.env, cmdExec, this.homeFor()),
+      (cmdExec) => expandPattern(word, this.env, cmdExec, this.homeFor(), this.tracing),
     );
   }
 
@@ -1284,7 +1288,7 @@ export class BashInterpreter {
             }
           }
         }
-        yield* this.applyAssignment(assign);
+        yield* this.applyAssignment(assign, declaration !== null);
         if (flags?.set.readonly) this.env.declare(assign.name, undefined, { readonly: true }, false);
       } catch (e) {
         if (isReadonlyFailure(e) && (declaration !== null || node.words.length > 0)) {
@@ -1329,11 +1333,13 @@ export class BashInterpreter {
       }
       refused = outcome === 'refused';
       if (absorbedDecl && declaration !== null && parseDeclarationFlags(node.words.slice(1).map(literalText), declaration).names.length === 0) {
+        yield* this.traceCommand(yield* this.expandWordsG(node.words), node, declaration);
         this.env.lastExitCode = refused ? 1 : 0;
         return;
       }
       if (node.words.length === 0) {
         this.lastArgument = '';
+        if (this.dashDiagnostics) yield* this.traceCommand([], node, null);
         yield* this.runBareRedirections(node.redirections);
         return;
       }
@@ -1348,10 +1354,12 @@ export class BashInterpreter {
     }
     const cmdName = args[0];
     this.lastArgument = args[args.length - 1];
-    if (isShellOptionEnabled(this.env, 'xtrace')) {
-      const prefix = yield* this.tracePrefix();
-      this.log.write(2, `${prefix}${args.map(traceWord).join(' ')}\n`);
-    }
+    const prefixed = !assignmentsFirst && node.assignments.length > 0;
+    const outerValues = this.capturePrefixAssignments(node);
+    if (prefixed && (yield* this.applyCommandAssignments(node, null)) === 'failed') return;
+    yield* this.traceCommand(args, node, prefixed ? null : declaration);
+    const commandValues = this.capturePrefixAssignments(node);
+    if (prefixed) outerValues();
 
     // `exec >> file 2>> errfile` (no command, only redirections) rewires
     // the shell's own stdout/stderr for the rest of the script.
@@ -1366,9 +1374,7 @@ export class BashInterpreter {
       this.env.lastExitCode = 1;
       return;
     }
-    if (!assignmentsFirst) {
-      if ((yield* this.applyCommandAssignments(node, null)) === 'failed') return;
-    }
+    if (prefixed) commandValues();
 
     const backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan));
     if (refused) this.env.lastExitCode = 1;
@@ -1435,6 +1441,8 @@ export class BashInterpreter {
     } else if ((cmdName === 'break' || cmdName === 'continue') && this.loopDepth === 0) {
       this.emitError(`bash: ${cmdName}: only meaningful in a \`for', \`while', or \`until' loop`);
       this.env.lastExitCode = 0;
+    } else if (cmdName === 'fc' && this.builtinActive('fc')) {
+      yield* this.runFixCommand(args.slice(1));
     } else if (this.leavesShell(cmdName)) {
       yield* this.leaveWith(cmdName, args.slice(1), previousBuiltin);
     } else if (this.builtinActive(cmdName)) {
@@ -1563,6 +1571,56 @@ export class BashInterpreter {
     return first.repeat(this.dashDiagnostics ? 0 : this.substitutionDepth + this.evaluationDepth) + prefix;
   }
 
+  private get tracing(): boolean {
+    return isShellOptionEnabled(this.env, 'xtrace');
+  }
+
+  private *trace(text: () => string): Effects<void> {
+    if (!this.tracing) return;
+    const prefix = yield* this.tracePrefix();
+    this.log.write(2, `${prefix}${text()}\n`);
+  }
+
+  private *traceCommand(args: readonly string[], node: SimpleCommand, declaration: DeclarationCommand | null): Effects<void> {
+    if (!this.tracing) return;
+    const shown = this.dashDiagnostics ? (word: string): string => word : tracedWord;
+    const before = this.dashAssignments.splice(0);
+    const absorbed = declaration === null ? [] : node.assignments;
+    if (absorbed.length === 0) {
+      yield* this.trace(() => [...before, ...args.map(shown)].join(' '));
+      return;
+    }
+    const literal = node.words.length === args.length;
+    const words = [
+      ...args.map((arg, index) => ({ at: literal ? node.words[index].position?.offset ?? 0 : 0, text: shown(arg) })),
+      ...absorbed.map((assign) => ({
+        at: assign.position?.offset ?? 0,
+        text: assign.arrayElements !== undefined ? assign.name : shown(this.declaredOperand(assign)),
+      })),
+    ].sort((left, right) => left.at - right.at);
+    yield* this.trace(() => words.map((word) => word.text).join(' '));
+    if (this.dashDiagnostics || (declaration !== 'export' && declaration !== 'readonly')) return;
+    for (const assign of absorbed) {
+      const text = this.declaredValues.get(assign);
+      if (assign.arrayElements === undefined && text !== undefined) yield* this.trace(() => tracedAssignment(assign, text));
+    }
+  }
+
+  private readonly dashAssignments: string[] = [];
+  private readonly declaredValues = new Map<Assignment, string>();
+
+  private declaredOperand(assign: Assignment): string {
+    return `${assignmentTarget(assign)}${assign.append ? '+=' : '='}${this.declaredValues.get(assign) ?? ''}`;
+  }
+
+  private *traceAssignment(assign: Assignment, value: string, declared: boolean): Effects<void> {
+    if (!this.tracing) return;
+    if (declared) this.declaredValues.set(assign, value);
+    if (declared) return;
+    if (this.dashDiagnostics) this.dashAssignments.push(`${assign.name}=${value}`);
+    else yield* this.trace(() => tracedAssignment(assign, value));
+  }
+
   private promptSource(): PromptSource | undefined {
     const io = this.io;
     if (io?.promptFacts === undefined || io.wallClock === undefined) return undefined;
@@ -1627,10 +1685,11 @@ export class BashInterpreter {
    * `arr+=(d e)`. The append variants concatenate strings / extend
    * arrays rather than replacing them.
    */
-  private *applyAssignment(assign: Assignment): Effects<void> {
+  private *applyAssignment(assign: Assignment, declared: boolean): Effects<void> {
     const { name } = assign;
     if (assign.arrayElements !== undefined) {
       const elements = yield* this.expandWordsG(assign.arrayElements);
+      yield* this.trace(() => tracedList(assign, declared ? elements : null));
       const explicit = elements.map((element) => /^\[([^\]]*)\]=(.*)$/s.exec(element));
       const associative = this.env.isAssoc(name) || (elements.length > 0 && explicit.every((match) => match !== null) && !this.env.getArray(name) && assign.subscript !== undefined);
       if (this.env.isAssoc(name) || associative) {
@@ -1654,6 +1713,7 @@ export class BashInterpreter {
       return;
     }
     const value = assign.value ? yield* this.expandWordG(assign.value) : '';
+    yield* this.traceAssignment(assign, value, declared);
     if (assign.subscript !== undefined) {
       const subscript = yield* this.expandTextG(assign.subscript);
       if (this.env.isAssoc(name)) {
@@ -2218,11 +2278,13 @@ export class BashInterpreter {
       : this.env.getPositionalArgs();
 
     if (node.select === true) {
+      yield* this.trace(() => tracedLoopHead(node));
       yield* this.runSelect(node, items);
       return;
     }
     let status = 0;
     for (const item of items) {
+      if (!this.dashDiagnostics) yield* this.trace(() => tracedLoopHead(node));
       this.env.set(node.variable, item);
       const outcome = yield* this.runLoopBody(node.body);
       status = this.env.lastExitCode;
@@ -2286,6 +2348,7 @@ export class BashInterpreter {
   // ─── Case ─────────────────────────────────────────────────────
 
   private *visitCase(node: CaseClause): Effects<void> {
+    if (!this.dashDiagnostics) yield* this.trace(() => tracedCaseHead(node));
     const value = yield* this.expandWordG(node.word);
     const nocase = isShellOptionEnabled(this.env, 'nocasematch');
 
@@ -2319,6 +2382,7 @@ export class BashInterpreter {
       return;
     }
     this.functions.set(node.name, node.body);
+    if (this.interactive) this.memory.functionLines.set(node.name, node.position?.line ?? this.currentLine);
     if (isFunctionExported(this.env, node.name)) exportFunction(this.env, node.name, node.body);
     this.functionSources.set(node.name, this.runningSource ?? (this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
     this.env.lastExitCode = 0;
@@ -2332,6 +2396,9 @@ export class BashInterpreter {
     const childEnv = this.env.createChild();
     this.env = childEnv;
     this.env.setPositionalArgs(args);
+    const callerBase = this.functionBase;
+    const callerLine = this.currentLine;
+    if (this.interactive) this.functionBase = (this.memory.functionLines.get(name) ?? 1) - 1;
     try {
       yield* this.visitCommand(body);
     } catch (e) {
@@ -2342,6 +2409,8 @@ export class BashInterpreter {
       }
     } finally {
       yield* this.fireSignalTrap('RETURN');
+      this.functionBase = callerBase;
+      this.currentLine = callerLine;
       savedEnv.lastExitCode = this.env.lastExitCode;
       this.env = savedEnv;
       this.callFrames.shift();
@@ -2374,6 +2443,14 @@ export class BashInterpreter {
     );
     this.emitResult({ ...result, lineOriented: false }, result.exitCode);
     this.env.lastExitCode = result.exitCode;
+  }
+
+  private *runFixCommand(rest: string[]): Effects<void> {
+    const host = this.io?.historyHost?.((name) => this.env.get(name));
+    const result = host === undefined ? { output: '', exitCode: 0 } : runFixCommand(rest, host);
+    this.emitResult({ ...result, lineOriented: false }, result.exitCode);
+    this.env.lastExitCode = result.exitCode;
+    if (result.rerun !== undefined) yield* this.executeEvalG(result.rerun, false, this.currentLine);
   }
 
   private *runHash(rest: string[]): Effects<void> {
@@ -2599,25 +2676,33 @@ export class BashInterpreter {
   }
 
   /** Recursive evaluator for the `[[ … ]]` expression tree. */
-  private *evalDB(expr: DBExpr): Effects<boolean> {
+  private *evalDB(expr: DBExpr, inverted = false): Effects<boolean> {
     switch (expr.kind) {
       case 'or':  return (yield* this.evalDB(expr.left)) || (yield* this.evalDB(expr.right));
       case 'and': return (yield* this.evalDB(expr.left)) && (yield* this.evalDB(expr.right));
-      case 'not': return !(yield* this.evalDB(expr.expr));
-      case 'lit': return (yield* this.expandWordG(expr.word)) !== '';
+      case 'not': return !(yield* this.evalDB(expr.expr, expr.expr.kind !== 'and' && expr.expr.kind !== 'or' && expr.expr.parenthesized !== true));
+      case 'lit': {
+        const text = yield* this.expandWordG(expr.word);
+        yield* this.trace(() => tracedCondition(inverted, ['-n', text]));
+        return text !== '';
+      }
       case 'unary': {
         const v = yield* this.expandWordG(expr.arg);
+        yield* this.trace(() => tracedCondition(inverted, [expr.op, v]));
         return yield* this.dbUnary(expr.op, v);
       }
       case 'binary': {
         const lhs = yield* this.expandWordG(expr.lhs);
         if (expr.op === '=' || expr.op === '==' || expr.op === '!=') {
           const pattern = yield* this.expandPatternG(expr.rhs);
+          yield* this.trace(() => tracedCondition(inverted, [lhs, expr.op, pattern]));
           const matched = fnmatch(pattern, lhs, { extglob: true, nocase: isShellOptionEnabled(this.env, 'nocasematch') });
           return expr.op === '!=' ? !matched : matched;
         }
-        const rhs = yield* this.expandWordG(expr.rhs);
-        return yield* this.dbBinary(expr.op, lhs, rhs, expr.rhs);
+        const expanded = yield* this.expandWordG(expr.rhs);
+        const rhs = expr.op === '=~' ? this.buildRegexPattern(expr.rhs, expanded) : expanded;
+        yield* this.trace(() => tracedCondition(inverted, [lhs, expr.op, rhs]));
+        return yield* this.dbBinary(expr.op, lhs, rhs);
       }
     }
   }
@@ -2641,9 +2726,9 @@ export class BashInterpreter {
     return this.env.getArrayElement(name, Number(evaluateArithmetic(subscript, this.env))) !== undefined;
   }
 
-  private *dbBinary(op: string, lhs: string, rhs: string, rhsWord: Word): Effects<boolean> {
+  private *dbBinary(op: string, lhs: string, rhs: string): Effects<boolean> {
     switch (op) {
-      case '=~': return this.regexMatch(lhs, rhs, rhsWord);
+      case '=~': return this.regexMatch(lhs, rhs);
       case '<':  return lhs < rhs;
       case '>':  return lhs > rhs;
       case '-eq':
@@ -2673,8 +2758,7 @@ export class BashInterpreter {
    * as a regex and quoted RHS as a literal; we approximate via the
    * Word AST (LiteralWord → regex, quoted forms → literal).
    */
-  private regexMatch(value: string, pattern: string, patternWord: Word): boolean {
-    const source = this.buildRegexPattern(patternWord, pattern);
+  private regexMatch(value: string, source: string): boolean {
     try {
       const re = new RegExp(source, isShellOptionEnabled(this.env, 'nocasematch') ? 'i' : '');
       const m = re.exec(value);
@@ -2702,6 +2786,7 @@ export class BashInterpreter {
 
   private *arithmeticG(text: string): Effects<bigint> {
     const expanded = yield* this.withSubstitutions((cmdExec) => expandArithmeticText(text, this.env, cmdExec));
+    yield* this.trace(() => `(( ${expanded} ))`);
     return evaluateArithmeticExpression(expanded, this.env);
   }
 
@@ -2718,11 +2803,11 @@ export class BashInterpreter {
   // ─── for ((init; cond; update)) ──────────────────────────────
 
   private *visitCStyleFor(node: CStyleForClause): Effects<void> {
-    if (node.init) yield* this.arithmeticG(node.init);
+    yield* this.arithmeticG(node.init);
     let iters = 0;
     while (iters++ < this.loopIterationCap(SYNCHRONOUS_ARITHMETIC_LOOP_CAP)) {
       yield* this.loopCheckpoint(iters);
-      if (node.cond && (yield* this.arithmeticG(node.cond)) === 0n) break;
+      if ((yield* this.arithmeticG(node.cond)) === 0n) break;
       this.loopDepth++;
       try {
         yield* this.visitCommandList(node.body);
@@ -2737,7 +2822,7 @@ export class BashInterpreter {
       } finally {
         this.loopDepth--;
       }
-      if (node.update) yield* this.arithmeticG(node.update);
+      yield* this.arithmeticG(node.update);
     }
   }
 }
@@ -2794,6 +2879,3 @@ function escapeRegex(s: string): string {
   return s.replace(/[.+*?^${}()|[\]\\]/g, '\\$&');
 }
 
-function traceWord(word: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
-}

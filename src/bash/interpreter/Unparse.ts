@@ -18,6 +18,10 @@ function connection(first: PrintNode, connector: Connector, second: PrintNode | 
   return { kind: 'connection', first, connector, second, invert: false };
 }
 
+export function wordSource(node: Word): string {
+  return word(node);
+}
+
 function commandNode(command: Command): PrintNode {
   return { kind: 'command', command, invert: false };
 }

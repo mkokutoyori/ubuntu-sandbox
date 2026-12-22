@@ -377,7 +377,7 @@ function changeCase(fetched: Fetched, operation: string, host: ParameterHost): P
   });
 }
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   if (/[\x00-\x1f\x7f]/.test(value)) {
     const escaped = value.replace(/[\\']/g, (c) => `\\${c}`).replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r')
       .replace(/[\x00-\x1f\x7f]/g, (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`);
