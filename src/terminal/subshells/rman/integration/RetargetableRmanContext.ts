@@ -11,13 +11,20 @@ import { LinuxRmanContext } from './LinuxRmanContext';
 
 export class RetargetableRmanContext implements IRmanOracleContext {
   private _current: LinuxRmanContext;
+  private readonly _opened: LinuxRmanContext[] = [];
 
   constructor(
     private readonly _localDevice: Equipment,
     initial: LinuxRmanContext,
     private readonly _onRetarget?: (deviceId: string) => void,
+    private readonly _launchingUser?: string,
   ) {
     this._current = initial;
+    this._opened.push(initial);
+  }
+
+  disconnect(): void {
+    for (const context of this._opened.splice(0)) context.disconnect();
   }
 
   get dbId(): DbId { return this._current.dbId; }
@@ -98,9 +105,10 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     const peer = resolved.ctx;
+    this._opened.push(peer);
     return {
       ok: true,
       dbName: peer.dbName,
@@ -112,9 +120,10 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
 
   connectTarget(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     this._current = resolved.ctx;
+    this._opened.push(resolved.ctx);
     this._onRetarget?.(resolved.deviceId);
     return {
       ok: true,

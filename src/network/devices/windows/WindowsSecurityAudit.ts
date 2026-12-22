@@ -450,9 +450,7 @@ export class WindowsSecurityAudit {
 
   /**
    * 4778 — une session Terminal Services existante (`Disconnected`) a été
-   * reconnectée par le même utilisateur (PRD-Winlogon.md §2.1 P4). Réel
-   * Windows n'émet pas de nouveau 4624 pour ce cas : `logonId` porte donc
-   * l'identifiant de la session déjà ouverte, jamais un nouveau.
+   * reconnectée par le même utilisateur (PRD-Winlogon.md §2.1 P4).
    */
   sessionReconnected(name: string, logonType = 10, logonId?: string): void {
     this.success(SECURITY_EVENT.SESSION_RECONNECTED, `A session was reconnected to a Window Station.\n\nAccount Name:\t${name}\nLogon Type:\t\t${logonType}`,

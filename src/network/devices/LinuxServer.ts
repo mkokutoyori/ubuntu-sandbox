@@ -9,7 +9,6 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
-import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { parseTcpsEndpoint } from '@/database/oracle/listener/TcpsEndpoint';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
 import { secureOracleNetSocket } from '@/network/oracle-net/OracleNetTls';
@@ -18,7 +17,7 @@ import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4P
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
 import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
-import { createSQLPlusSession, getOracleDatabase, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
+import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
@@ -30,6 +29,7 @@ import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
 import { RadiusTcpServer } from '../radius/RadiusTcpTransport';
 import { formatRadiusAttribute } from '../radius/attributeText';
@@ -46,8 +46,9 @@ import { reverseNameOf } from './linux/network/ReverseName';
 import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT } from '../smtp/SmtpServer';
 import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from '@/terminal/subshells/rman/core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
+import { rmanStartupFailure } from '@/terminal/subshells/rman/RmanClientNls';
 
 
 const SMTPD_FIRST_PID = 3100;
@@ -125,7 +126,7 @@ export class LinuxServer extends LinuxMachine {
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
     this.executor._oracleBootstrap = (args: string[], stdin?: string) =>
-      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.executor.oracleCaller('sqlplus'), {
+      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.localOracleCaller('sqlplus'), {
         silent: isSilentSqlPlus(args), environment: (name) => this.executor.commandEnvironment()[name],
       });
     // Both the interactive terminal and the programmatic shell path
@@ -138,7 +139,7 @@ export class LinuxServer extends LinuxMachine {
       return lines.join('\n');
     };
     this.executor._oracleUtil = (cmd: string, args: string[], stdin?: string) => {
-      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.executor.oracleCaller('dgmgrl'));
+      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
       const handler = cmd === 'expdp' ? handleExpdp
         : cmd === 'impdp' ? handleImpdp
         : cmd === 'adrci' ? handleAdrci : null;
@@ -205,26 +206,18 @@ export class LinuxServer extends LinuxMachine {
     if (!serveOracleNetConnection(this.id, socket)) socket.close();
   }
 
-  private rmanBequeathDenial(args: string[]): RmanRun | null {
-    const caller = this.executor.oracleCaller('rman');
-    const targetIndex = args.findIndex((argument) => argument.toLowerCase() === 'target');
-    const target = targetIndex === -1 ? undefined : args[targetIndex + 1];
-    if (caller.isDbaGroup || (target !== undefined && target !== '/')) return null;
+  private localOracleCaller(program: string, user?: string): OsSecurityContext {
+    initOracleFilesystem(this as unknown as HostCapableDevice);
+    return this.executor.oracleCaller(program, user);
+  }
+
+  rmanBequeathLogonError(user?: string): string | undefined {
+    const caller = this.localOracleCaller('rman', user);
+    if (caller.isDbaGroup) return undefined;
     const probe = createSQLPlusSession(this.id, ['/', 'as', 'sysdba'], caller);
-    if (!probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01031))) {
-      probe.session.disconnect();
-      return null;
-    }
-    return {
-      output: [
-        RMAN_RELEASE_LINE, '',
-        ...RMAN_ERROR_STACK_HEADER,
-        RMAN_ERRORS.RMAN_00554,
-        rmanMessage(RMAN_ERRORS.RMAN_04005, ''),
-        ORACLE_ERRORS.ORA_01031,
-      ].join('\n'),
-      exitCode: 1,
-    };
+    if (probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01017))) return ORACLE_ERRORS.ORA_01017;
+    probe.session.disconnect();
+    return undefined;
   }
 
   private *rmanScriptSteps(args: string[], stdin?: string): Generator<void, RmanRun> {
@@ -236,8 +229,10 @@ export class LinuxServer extends LinuxMachine {
     const invocation = parseRmanInvocation(args);
     const commandLineFailure = rmanCommandLineFailure(args);
     if (commandLineFailure !== null) return { output: commandLineFailure, exitCode: 1 };
-    const denied = this.rmanBequeathDenial(args);
-    if (denied !== null) return denied;
+    const environment: EnvironmentLookup = (name) => this.executor.commandEnvironment()[name];
+    const clientNls = clientNlsOf(environment);
+    const startupFailure = rmanStartupFailure(clientNls);
+    if (startupFailure !== null) return { output: startupFailure.join('\n'), exitCode: 1 };
     const vfs = this.executor.vfs;
     const cwd = this.executor.getCwd();
     let source = stdin ?? '';
@@ -248,7 +243,11 @@ export class LinuxServer extends LinuxMachine {
       }
       source = content;
     }
-    const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
+    const { subShell, banner, exited } = ReactiveRmanSubShell.create(this, args, { environment, bequeathLogonError: () => this.rmanBequeathLogonError() });
+    if (exited) {
+      subShell.dispose();
+      return { output: banner.join('\n'), exitCode: 1 };
+    }
     const out = [...banner];
     yield* scriptTranscript(subShell, fileLines(source), out, {
       fromFile: invocation.commandFile !== null,

@@ -242,6 +242,8 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   winStations.subkeys.set('rdp-tcp', rdpTcp);
   seedValue(rdpTcp, 'fEnableWinStation', 1, 'DWord');
   seedValue(rdpTcp, 'PortNumber', 3389, 'DWord');
+  seedValue(rdpTcp, 'SecurityLayer', 1, 'DWord');
+  seedValue(rdpTcp, 'UserAuthentication', 1, 'DWord');
 
   // HKLM:\HARDWARE
   const hardware = makeKey('HARDWARE');

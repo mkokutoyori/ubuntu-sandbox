@@ -294,13 +294,14 @@ describe('DESC for views', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('LOGON / LOGOFF auditing', () => {
-  test('SYSDBA logon recorded in DBA_AUDIT_TRAIL', () => {
+  test('a SYSDBA logon goes to the OS audit trail, not to DBA_AUDIT_TRAIL', () => {
+    exec('CREATE USER witness IDENTIFIED BY pwd');
+    exec('GRANT CREATE SESSION TO witness');
+    db.connect('witness', 'pwd');
     db.connectAsSysdba();
-    const result = exec("SELECT ACTION_NAME, USERNAME, PRIV_USED FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON'");
-    expect(result.rows.length).toBeGreaterThan(0);
-    const sysLogon = result.rows.find(r => r[1] === 'SYS');
-    expect(sysLogon).toBeDefined();
-    expect(sysLogon![2]).toBe('SYSDBA');
+    const result = exec("SELECT USERNAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON'");
+    expect(result.rows.map(r => r[0])).toContain('WITNESS');
+    expect(result.rows.map(r => r[0])).not.toContain('SYS');
   });
 
   test('successful user logon recorded with RETURNCODE=0', () => {
@@ -345,8 +346,10 @@ describe('DBA_AUDIT_SESSION', () => {
   });
 
   test('active sessions have NULL LOGOFF_TIME', () => {
-    const active = db.connectAsSysdba();
-    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS' AND SESSIONID = " + db.getSession(active.sid)?.auditSessionId);
+    exec('CREATE USER gil IDENTIFIED BY pwd');
+    exec('GRANT CREATE SESSION TO gil');
+    const active = db.connect('gil', 'pwd');
+    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'GIL' AND SESSIONID = " + db.getSession(active.sid)?.auditSessionId);
     const logon = result.rows[0];
     expect(logon[0]).toBeNull();
   });
@@ -362,8 +365,10 @@ describe('DBA_AUDIT_TRAIL — SQL_TEXT capture', () => {
   });
 
   test('TERMINAL column exposed by DBA_AUDIT_SESSION', () => {
-    db.connectAsSysdba();
-    const session = exec("SELECT TERMINAL FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS'");
+    exec('CREATE USER hal IDENTIFIED BY pwd');
+    exec('GRANT CREATE SESSION TO hal');
+    db.connect('hal', 'pwd');
+    const session = exec("SELECT TERMINAL FROM DBA_AUDIT_SESSION WHERE USERNAME = 'HAL'");
     expect(session.rows[0][0]).toBeDefined();
   });
 });
@@ -407,7 +412,7 @@ describe('DBA_AUDIT_STATEMENT', () => {
 describe('UNIFIED_AUDIT_TRAIL', () => {
   test('contains the full mix of audit events', () => {
     exec('CREATE USER uaud IDENTIFIED BY pwd');
-    db.connectAsSysdba();
+    expect(() => db.connect('uaud', 'wrong')).toThrow();
     exec('CREATE AUDIT POLICY mix_pol ACTIONS CREATE USER');
     exec('AUDIT POLICY mix_pol');
     exec('CREATE USER uaud2 IDENTIFIED BY pwd');
@@ -517,19 +522,19 @@ describe('Fine-grained auditing', () => {
 });
 
 describe('Alert log integration', () => {
-  test('SYSDBA logon appears in alert log', () => {
+  test('a SYSDBA logon writes nothing to the alert log, as on 19c', () => {
     const log = db.instance.getAlertLog().join('\n');
-    expect(log).toContain('Logon: user=SYS');
-    expect(log).toContain('as SYSDBA');
+    expect(log).toMatch(/Starting ORACLE instance|ORACLE instance started/);
+    expect(log).not.toContain('Logon: user=');
   });
 
-  test('disconnect logs LOGOFF event', () => {
+  test('a logon and a disconnect write nothing to the alert log, as on 19c', () => {
     exec('CREATE USER tracer IDENTIFIED BY pwd');
     exec('GRANT CREATE SESSION TO tracer');
     const conn = db.connect('tracer', 'pwd');
     db.disconnect(conn.sid);
     const log = db.instance.getAlertLog().join('\n');
-    expect(log).toContain('Logoff: user=TRACER');
+    expect(log).not.toMatch(/Logon: user=|Logoff: user=/);
   });
 
   test('archive log switch appears in alert log', () => {

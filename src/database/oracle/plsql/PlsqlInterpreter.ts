@@ -1300,7 +1300,7 @@ export class PlsqlInterpreter {
     if (up === 'SQLCODE') return this.sqlcode;
     if (up === 'SQLERRM') return this.sqlerrm;
     if (up === 'SYSDATE' || up === 'SYSTIMESTAMP' || up === 'CURRENT_DATE' || up === 'CURRENT_TIMESTAMP') return this.clockDate(up);
-    if (up === 'USER') return this.host.currentSchema();
+    if (up === 'USER') return this.host.sessionUser();
     if (up === 'TRUE') return true;
     if (up === 'FALSE') return false;
     if (up === 'NULL') return null;
@@ -1680,7 +1680,7 @@ export class PlsqlInterpreter {
       case 'SQLCODE': return h(this.sqlcode);
       case 'SQLERRM': { if (args.length) return h(sqlerrmOfCode(num(0))); return h(this.sqlerrm); }
       case 'SYSDATE': case 'CURRENT_DATE': return h(this.clockDate(up));
-      case 'USER': return h(this.host.currentSchema());
+      case 'USER': return h(this.host.sessionUser());
       case 'MOD2': return { handled: false, value: null };
     }
     return { handled: false, value: null };
@@ -1704,14 +1704,14 @@ export class PlsqlInterpreter {
 
   private sqlFunctionContext(): SqlFunctionContext {
     return {
-      currentUser: this.host.currentSchema(),
+      sessionUser: this.host.sessionUser(),
       currentSchema: this.host.currentSchema(),
       compare: (a, b) => this.cmp(a as PlsqlValue, b as PlsqlValue),
       coerceDate: (value) => coerceDateValue(value),
       clockText: () => this.host.oracleClock(),
       formatDate: formatDateValue,
       metadataDdl: () => null,
-      userId: () => null,
+      userId: () => (this.host.runSql('SELECT UID FROM DUAL').rows[0]?.[0] ?? null) as number | null,
       schemaExists: name => this.host.schemaExists?.(name) ?? false,
       objectVisible: (qualifier, name) => this.host.objectVisible?.(qualifier, name) ?? false,
       sysGuid: () => (this.host.runSql('SELECT SYS_GUID() FROM DUAL').rows[0]?.[0] ?? null) as CellValue,

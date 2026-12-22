@@ -4,6 +4,7 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { captureFields } from './triggers/memento';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
@@ -364,6 +365,15 @@ export class OracleStorage extends BaseStorage {
 
   tablespaceOf(meta: TableMeta): string {
     return (meta.tablespace ?? this.defaultTablespaceFor(meta.schema)).toUpperCase();
+  }
+
+  captureDictionary(): () => void {
+    const restore = captureFields(this, ['tables', 'sequences', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces']);
+    return () => {
+      const newest = Math.max(0, ...[...this.tables.values()].flatMap(bySchema => [...bySchema.values()].map(held => held.epoch)));
+      restore();
+      for (const bySchema of this.tables.values()) for (const held of bySchema.values()) held.epoch = newest + 1;
+    };
   }
 
   serializeTablespace(name: string): TablespacePayload {

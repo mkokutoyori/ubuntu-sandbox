@@ -27,6 +27,7 @@ const records = async (dc: WindowsServer, log: string): Promise<number> =>
 describe('Scénario 1 — `sl` change réellement quelque chose', () => {
   it('un journal désactivé cesse d\'accepter des entrées', async () => {
     const dc = new WindowsServer('DC01');
+    dc.auditPolicy.set('Process Creation', { success: true });
     const before = await records(dc, 'Security');
 
     expect(await dc.executeCmdCommand('wevtutil sl Security /e:false')).toBe('');
@@ -40,6 +41,7 @@ describe('Scénario 1 — `sl` change réellement quelque chose', () => {
 
   it('et le réactiver le remet en service', async () => {
     const dc = new WindowsServer('DC01');
+    dc.auditPolicy.set('Process Creation', { success: true });
     await dc.executeCmdCommand('wevtutil sl Security /e:false');
     await dc.executeCmdCommand('wevtutil sl Security /e:true');
     const before = await records(dc, 'Security');

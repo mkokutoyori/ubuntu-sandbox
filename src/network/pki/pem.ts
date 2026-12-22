@@ -61,6 +61,12 @@ export interface CertificateRequest {
   readonly signatureAlgorithm: PkiSignatureAlgorithm;
   readonly signature: string;
   readonly extensions?: X509CertificateFields['extensions'];
+  readonly attributes?: readonly RequestAttribute[];
+}
+
+export interface RequestAttribute {
+  readonly type: string;
+  readonly value: string;
 }
 
 function armour(label: PemLabel, payload: unknown): string {

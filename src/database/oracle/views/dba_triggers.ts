@@ -60,12 +60,12 @@ registerView({
         ...sysTriggers.map(s => [
           s.owner, s.name,
           `${s.timing} EVENT`,
-          s.event,
-          s.scopeSchema ?? '', s.scope,                       // TABLE_OWNER, BASE_OBJECT_TYPE
-          s.scopeSchema ?? '',
-          null, '', null,
+          s.cataloguedEvents,
+          s.scopeSchema ?? 'SYS', s.scope,
+          null,
+          null, 'REFERENCING NEW AS NEW OLD AS OLD', s.whenCondition,
           s.enabled ? 'ENABLED' : 'DISABLED',
-          `${s.timing} ${s.event} ON ${s.scope === 'DATABASE' ? 'DATABASE' : `${s.scopeSchema}.SCHEMA`}`,
+          s.description,
           'PL/SQL',
           s.body,
           'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'YES', 'NO',

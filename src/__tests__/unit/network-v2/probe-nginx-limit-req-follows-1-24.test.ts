@@ -38,7 +38,7 @@ async function lab(zone: string, location: string) {
   await server.executeCommand('echo ok > /var/www/html/login/index.html');
   await server.executeCommand(`printf '${zone}\\n' > /etc/nginx/conf.d/limit.conf`);
   await server.executeCommand(`printf 'server {\\n  listen 80 default_server;\\n  location /login/ {\\n${location}\\n  }\\n}\\n' > /etc/nginx/sites-enabled/default`);
-  const started = await server.executeCommand('systemctl start nginx');
+  const started = await server.executeCommand('systemctl start nginx; journalctl -u nginx --no-pager');
   const hit = (headers = ''): Promise<string> => client.executeCommand(`curl -s -o /dev/null -w "%{http_code}" ${headers} http://10.0.9.2/login/`);
   return { client, server, started, hit };
 }

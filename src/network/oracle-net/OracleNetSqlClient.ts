@@ -1,3 +1,4 @@
+import type { AdministrativeRole } from '@/database/oracle/security/OracleSession';
 import type { OracleNetSession } from './OracleNetClient';
 import {
   OracleNetCallId, OracleNetCallStatus, encodeRequest, decodeResponse, WIRE_CHUNK_BYTES,
@@ -26,7 +27,7 @@ export function callOverOracleNet(
 export function logonOverOracleNet(
   session: OracleNetSession | null,
   credentials: {
-    username: string; password: string; asSysdba: boolean;
+    username: string; password: string; privilege?: AdministrativeRole;
     identity: OracleNetClientIdentity;
   },
 ): OracleNetResponse {
@@ -35,7 +36,7 @@ export function logonOverOracleNet(
     body: {
       username: credentials.username,
       password: credentials.password,
-      asSysdba: credentials.asSysdba,
+      privilege: credentials.privilege,
       identity: credentials.identity,
     },
   });

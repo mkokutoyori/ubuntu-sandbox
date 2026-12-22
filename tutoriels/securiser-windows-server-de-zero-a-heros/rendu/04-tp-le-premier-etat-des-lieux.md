@@ -167,7 +167,7 @@ Logon/Logoff
   IPsec Extended Mode                     No Auditing
   Special Logon                           Success
   Other Logon/Logoff Events               No Auditing
-  Network Policy Server                   No Auditing
+  Network Policy Server                   Success and Failure
   User / Device Claims                    No Auditing
   Group Membership                        No Auditing
 Object Access

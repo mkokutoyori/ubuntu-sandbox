@@ -1,6 +1,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
 
 const SERVICE_RELEASE = 'Version 19.0.0.0.0 - Production';
 const BEQUEATH_BANNERS = [
@@ -14,7 +15,6 @@ const TCP_BANNERS = [
   `Encryption service for Linux: ${SERVICE_RELEASE}`,
   `Crypto-checksumming service for Linux: ${SERVICE_RELEASE}`,
 ];
-const CLIENT_CHARSET_WITHOUT_NLS_LANG = 'US7ASCII';
 const CLIENT_CONNECTION = 'Homogeneous';
 const CLIENT_OCI_LIBRARY = 'Home-based';
 const SQLPLUS_DRIVER = 'SQL*PLUS';
@@ -49,7 +49,7 @@ registerView({
         const driver = /^sqlplus/i.test(s.program) ? SQLPLUS_DRIVER : null;
         return banners.map(banner => [
           s.sid, s.serial, live?.authenticationType ?? 'DATABASE', s.osUser, banner,
-          CLIENT_CHARSET_WITHOUT_NLS_LANG, CLIENT_CONNECTION, CLIENT_OCI_LIBRARY, clientVersion, driver,
+          live?.clientCharacterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG, CLIENT_CONNECTION, CLIENT_OCI_LIBRARY, clientVersion, driver,
           CLIENT_LOBATTR, 0, live?.containerId ?? 1,
         ]);
       }),

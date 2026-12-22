@@ -6,6 +6,7 @@
 
 import type { Equipment } from './Equipment';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 
 /** Validates <user, password> against the device's local credential store. */
 export interface CredentialAuthenticator {
@@ -34,9 +35,13 @@ export interface FileEditorHost {
   makeDirectoryAsOracle(path: string): boolean;
 }
 
+export interface OracleClientHost {
+  oracleCaller(program: string, user?: string): OsSecurityContext;
+}
+
 /** An Equipment that MAY expose host capabilities. */
 export type HostCapableDevice = Equipment &
-  Partial<UserAccountHost & ShellIdentityHost & FileEditorHost>;
+  Partial<UserAccountHost & ShellIdentityHost & FileEditorHost & OracleClientHost>;
 
 const hasFn = (obj: unknown, name: string): boolean =>
   typeof (obj as Record<string, unknown> | null)?.[name] === 'function';

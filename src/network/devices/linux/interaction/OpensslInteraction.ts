@@ -3,6 +3,11 @@ import type {
 } from '@/shell/interaction/CommandInteraction';
 import { tokenize } from '../LinuxShellParser';
 import { shellQuote } from './ShellWords';
+import { OPENSSL_DEFAULT_CONFIG } from '@/network/crypto/openssl/OpenSslConfigFile';
+import {
+  answerRefusal, ATTRIBUTES_INTRODUCTION, REQUEST_INTRODUCTION, requestQuestions, type RequestPrompt, type RequestQuestions,
+} from '@/network/crypto/openssl/OpenSslReq';
+import { configString, parseOpensslConfig } from '@/network/crypto/openssl/X509v3Config';
 import { ENC_ALGOS } from '@/network/crypto/openssl/OpenSslEnc';
 import { isEncryptedPrivateKeyPem } from '@/network/pki/pem';
 
@@ -12,50 +17,6 @@ export interface OpensslPlannerDevice {
 
 const MINIMUM_PASS_PHRASE_LENGTH = 4;
 const PASS_PHRASE_ATTEMPTS = 3;
-
-interface DistinguishedNameField {
-  readonly prompt: string;
-  readonly attribute: string;
-  readonly defaultValue: string;
-  readonly minimum: number;
-  readonly maximum: number;
-}
-
-const DISTINGUISHED_NAME_FIELDS: readonly DistinguishedNameField[] = [
-  { prompt: 'Country Name (2 letter code)', attribute: 'C', defaultValue: 'AU', minimum: 2, maximum: 2 },
-  { prompt: 'State or Province Name (full name)', attribute: 'ST', defaultValue: 'Some-State', minimum: 0, maximum: 128 },
-  { prompt: 'Locality Name (eg, city)', attribute: 'L', defaultValue: '', minimum: 0, maximum: 128 },
-  { prompt: 'Organization Name (eg, company)', attribute: 'O', defaultValue: 'Internet Widgits Pty Ltd', minimum: 0, maximum: 64 },
-  { prompt: 'Organizational Unit Name (eg, section)', attribute: 'OU', defaultValue: '', minimum: 0, maximum: 64 },
-  { prompt: 'Common Name (e.g. server FQDN or YOUR name)', attribute: 'CN', defaultValue: '', minimum: 0, maximum: 64 },
-  { prompt: 'Email Address', attribute: 'emailAddress', defaultValue: '', minimum: 0, maximum: 40 },
-];
-
-const REQUEST_HEADER = [
-  '-----',
-  'You are about to be asked to enter information that will be incorporated',
-  'into your certificate request.',
-  'What you are about to enter is what is called a Distinguished Name or a DN.',
-  'There are quite a few fields but you can leave some blank',
-  'For some fields there will be a default value,',
-  "If you enter '.', the field will be left blank.",
-  '-----',
-];
-
-const ATTRIBUTES_HEADER = [
-  "Please enter the following 'extra' attributes",
-  'to be sent with your certificate request',
-];
-
-function lengthRefusal(field: DistinguishedNameField, value: string): string | null {
-  if (value.length > field.maximum) {
-    return `string is too long, it needs to be no more than ${field.maximum} bytes long`;
-  }
-  if (value.length < field.minimum) {
-    return `string is too short, it needs to be at least ${field.minimum} bytes long`;
-  }
-  return null;
-}
 
 function secretSteps(prompt: string, storeAs: string, minimum: number, verify: boolean): InteractionStep[] {
   const steps: InteractionStep[] = [{
@@ -98,64 +59,80 @@ function passPhraseSteps(): InteractionStep[] {
   return secretSteps('Enter PEM pass phrase:', 'pem_pass_phrase', MINIMUM_PASS_PHRASE_LENGTH, true);
 }
 
-function fieldSteps(field: DistinguishedNameField): InteractionStep {
-  const shown = field.defaultValue === '' ? '[]' : `[${field.defaultValue}]`;
+function questionStep(question: RequestPrompt, storeAs: string): InteractionStep {
   return {
     kind: 'text',
-    prompt: `${field.prompt} ${shown}:`,
+    prompt: `${question.text} [${question.defaultValue}]:`,
     allowEmpty: true,
-    storeAs: `dn_${field.attribute}`,
+    storeAs,
     validate: (value): InteractionValidation => {
-      const trimmed = value.trim();
-      if (trimmed === '' || trimmed === '.') return { valid: true };
-      const refusal = lengthRefusal(field, trimmed);
+      const refusal = value === '' || value === '.' ? null : answerRefusal(question, value);
       return refusal === null ? { valid: true } : { valid: false, errorMessage: refusal };
     },
   };
 }
 
-function subjectFrom(values: ReadonlyMap<string, string>): string {
-  const parts: string[] = [];
-  for (const field of DISTINGUISHED_NAME_FIELDS) {
-    const answer = (values.get(`dn_${field.attribute}`) ?? '').trim();
-    const value = answer === '.' ? '' : answer === '' ? field.defaultValue : answer;
-    if (value !== '') parts.push(`${field.attribute}=${value.replace(/([/\\])/g, '\\$1')}`);
-  }
-  return `/${parts.join('/')}`;
-}
-
 function requestPlan(tokens: readonly string[], device: OpensslPlannerDevice): CommandInteractionPlan | null {
   const flags = new Set(tokens);
-  if (flags.has('-subj') || flags.has('-batch') || flags.has('-config') || flags.has('-help')) return null;
-  const isCertificate = flags.has('-x509');
-  const generatesKey = !flags.has('-key') && flags.has('-keyout');
-  const asksPassPhrase = generatesKey && !flags.has('-nodes') && !flags.has('-noenc') && !flags.has('-passout');
-
-  const keyPath = flags.has('-key') && !flags.has('-passin') ? tokens[tokens.indexOf('-key') + 1] : undefined;
-  const keyText = keyPath === undefined ? null : device.readTextFile?.(keyPath) ?? null;
+  if (flags.has('-help')) return null;
+  const valueOf = (name: string): string | undefined => (flags.has(name) ? tokens[tokens.indexOf(name) + 1] : undefined);
+  const isCertificate = flags.has('-x509') || flags.has('-CA');
+  const makesNewRequest = flags.has('-new') || flags.has('-newkey') || (isCertificate && !flags.has('-in'));
+  if (!makesNewRequest) return null;
+  const configuration = device.readTextFile?.(valueOf('-config') ?? OPENSSL_DEFAULT_CONFIG) ?? null;
+  const questions = flags.has('-subj') || flags.has('-batch') || configuration === null ? null : requestQuestions(configuration);
+  const keyPath = valueOf('-key');
+  const asksPassPhrase = keyPath === undefined && !flags.has('-nodes') && !flags.has('-noenc') && !flags.has('-passout')
+    && configuration !== null && configString(parseOpensslConfig(configuration), 'req', 'encrypt_key') !== 'no';
+  const keyText = keyPath === undefined || flags.has('-passin') ? null : device.readTextFile?.(keyPath) ?? null;
   const asksKeyPassPhrase = keyText !== null && isEncryptedPrivateKeyPem(keyText);
+  if (questions === null && !asksPassPhrase && !asksKeyPassPhrase) return null;
 
   const steps: InteractionStep[] = [];
   if (asksKeyPassPhrase) steps.push(...secretSteps(`Enter pass phrase for ${keyPath}:`, 'key_pass_phrase', 0, false));
   if (asksPassPhrase) steps.push(...passPhraseSteps());
-  steps.push({ kind: 'output', lines: REQUEST_HEADER });
-  for (const field of DISTINGUISHED_NAME_FIELDS) steps.push(fieldSteps(field));
-  if (!isCertificate) {
-    steps.push({ kind: 'output', lines: ATTRIBUTES_HEADER });
-    steps.push({ kind: 'text', prompt: 'A challenge password []:', allowEmpty: true, storeAs: 'challenge_password' });
-    steps.push({ kind: 'text', prompt: 'An optional company name []:', allowEmpty: true, storeAs: 'unstructured_name' });
+  const asked: string[] = [];
+  const ask = (prompts: readonly RequestPrompt[]): void => {
+    for (const question of prompts) {
+      asked.push(`answer_${asked.length}`);
+      steps.push(questionStep(question, asked[asked.length - 1]));
+    }
+  };
+  if (questions !== null) {
+    steps.push({ kind: 'output', lines: [...(asksPassPhrase ? ['-----'] : []), ...REQUEST_INTRODUCTION] });
+    ask(questions.names);
+    if (!isCertificate && questions.attributes.length > 0) {
+      steps.push({ kind: 'output', lines: [...ATTRIBUTES_INTRODUCTION] });
+      ask(questions.attributes);
+    }
   }
   steps.push({
     kind: 'run',
     run: async (rt: InteractionRuntime) => {
-      const extra = ['-subj', subjectFrom(rt.values)];
+      const extra: string[] = [];
       if (asksPassPhrase) extra.push('-passout', `pass:${rt.values.get('pem_pass_phrase') ?? ''}`);
       if (asksKeyPassPhrase) extra.push('-passin', `pass:${rt.values.get('key_pass_phrase') ?? ''}`);
-      const result = await rt.exec([...tokens, ...extra].map(shellQuote).join(' '));
-      if (result) rt.output(result);
+      const command = [...tokens, ...extra].map(shellQuote).join(' ');
+      if (questions === null) {
+        const result = await rt.exec(command);
+        if (result) rt.output(result);
+        return;
+      }
+      const answers = asked.map((name) => `${rt.values.get(name) ?? ''}\n`).join('');
+      const result = await rt.exec(`printf '%s' ${shellQuote(answers)} | ${command}`);
+      const shown = result.slice(transcriptLength(result, questions, isCertificate));
+      if (shown) rt.output(shown);
     },
   });
   return { steps };
+}
+
+function transcriptLength(result: string, questions: RequestQuestions, isCertificate: boolean): number {
+  const last = isCertificate || questions.attributes.length === 0 ? questions.names.at(-1) : questions.attributes.at(-1);
+  if (last === undefined) return 0;
+  const prompt = `${last.text} [${last.defaultValue}]:`;
+  const at = result.lastIndexOf(prompt);
+  return at < 0 ? 0 : at + prompt.length;
 }
 
 const CIPHER_FLAGS: readonly string[] = [

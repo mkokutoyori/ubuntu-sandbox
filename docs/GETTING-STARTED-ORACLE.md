@@ -28,11 +28,11 @@ sqlplus / as sysdba
 
 La connexion « bequeath » est gardée par l'appartenance au groupe OS
 `dba`, comme en vrai. Les comptes du lab (root, alice, bob, carl, dave)
-sont enrôlés ; un compte fraîchement créé reçoit `ORA-01031`:
+sont enrôlés ; un compte fraîchement créé reçoit `ORA-01017`:
 
 ```bash
 useradd -m eve && su - eve
-sqlplus / as sysdba        # ERROR: ORA-01031: insufficient privileges
+sqlplus / as sysdba        # ERROR: ORA-01017: invalid username/password; logon denied
 exit
 usermod -aG dba eve        # et eve devient DBA
 ```

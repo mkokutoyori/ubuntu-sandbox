@@ -1,3 +1,6 @@
+import {
+  JAMMY_OPENSSL_CONFIG, OPENSSL_CONFIG_FILE, OPENSSL_DEFAULT_CONFIG, OPENSSL_DIRECTORY,
+} from '@/network/crypto/openssl/OpenSslConfigFile';
 import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
 import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles';
@@ -416,6 +419,12 @@ export class VirtualFileSystem {
     const tmpInode = this.resolveInode('/tmp');
     if (tmpInode) tmpInode.permissions = 0o1777;
 
+    this.chmod('/etc/ssl/private', 0o700);
+    this.writeFile(OPENSSL_CONFIG_FILE, JAMMY_OPENSSL_CONFIG, 0, 0, 0o022);
+    this.mkdirp(OPENSSL_DIRECTORY, 0o755, 0, 0);
+    this.createSymlink(OPENSSL_DEFAULT_CONFIG, OPENSSL_CONFIG_FILE, 0, 0);
+    this.createSymlink(`${OPENSSL_DIRECTORY}/certs`, '/etc/ssl/certs', 0, 0);
+    this.createSymlink(`${OPENSSL_DIRECTORY}/private`, '/etc/ssl/private', 0, 0);
     // /root is 0o700
     const rootHome = this.resolveInode('/root');
     if (rootHome) rootHome.permissions = 0o700;

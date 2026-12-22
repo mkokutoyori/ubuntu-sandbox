@@ -2,6 +2,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { tokenizeDateFormat } from '../functions/dateFormatModel';
 import { ISO_CURRENCY_CODES, LANGUAGES, SORTS, TERRITORIES } from './NlsData';
+import type { ClientNls } from './ClientNls';
 
 export interface NumberLocale {
   readonly decimal: string;
@@ -78,6 +79,12 @@ const VALIDATORS: Readonly<Record<NlsParameterName, (value: string) => string>> 
   NLS_NCHAR_CONV_EXCP: value => oneOf(value, BOOLEANS),
 };
 
+export function validatedNlsValue(name: NlsParameterName, raw: string): string {
+  return VALIDATORS[name](raw);
+}
+
+const SENT_ONLY_WHEN_OVERRIDDEN: ReadonlySet<NlsParameterName> = new Set(['NLS_LENGTH_SEMANTICS', 'NLS_NCHAR_CONV_EXCP']);
+
 export function isNlsParameter(name: string): name is NlsParameterName {
   return (NLS_SESSION_PARAMETER_ORDER as readonly string[]).includes(name);
 }
@@ -128,6 +135,32 @@ export class NlsSettings {
   apply(name: NlsParameterName, raw: string): void {
     const value = VALIDATORS[name](raw);
     this.typed.set(name, raw);
+    this.effective.set(name, value);
+    if (name === 'NLS_LANGUAGE') this.setLanguageDefaults(value);
+    if (name === 'NLS_TERRITORY') this.setTerritoryDefaults(value);
+  }
+
+  open(instanceParameter: (name: string) => string | undefined, client: ClientNls | undefined): void {
+    if (client === undefined) {
+      for (const name of NLS_SESSION_PARAMETER_ORDER) this.inherit(name, instanceParameter(name.toLowerCase()));
+      return;
+    }
+    this.apply('NLS_LANGUAGE', client.language);
+    this.apply('NLS_TERRITORY', client.territory);
+    for (const [name, value] of Object.entries(client.overrides) as [NlsParameterName, string][]) this.effective.set(name, value);
+    for (const name of NLS_SESSION_PARAMETER_ORDER) {
+      if (!SENT_ONLY_WHEN_OVERRIDDEN.has(name) || client.overrides[name] !== undefined) this.typed.set(name, this.get(name));
+    }
+  }
+
+  private inherit(name: NlsParameterName, raw: string | undefined): void {
+    if (raw === undefined || raw === '') return;
+    let value: string;
+    try {
+      value = VALIDATORS[name](raw);
+    } catch {
+      return;
+    }
     this.effective.set(name, value);
     if (name === 'NLS_LANGUAGE') this.setLanguageDefaults(value);
     if (name === 'NLS_TERRITORY') this.setTerritoryDefaults(value);

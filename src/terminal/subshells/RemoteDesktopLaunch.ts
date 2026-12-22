@@ -59,7 +59,7 @@ export async function launchRemoteDesktop(device: WindowsPC, argsStr: string, as
   if (password === null) return { output: [] };
   const connection = device.openRdpDesktop(computerName, port, userName, password);
   if (connection === null) return { output: CANNOT_CONNECT };
-  if ('stage' in connection) return { output: connection.stage === 'credssp' ? logonFailure(connection.failure) : CANNOT_CONNECT };
+  if ('stage' in connection) return { output: connection.stage === 'credssp' || connection.stage === 'session' ? logonFailure(connection.failure) : CANNOT_CONNECT };
   let opening;
   try {
     opening = await connection.desktop.open();

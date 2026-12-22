@@ -1,4 +1,5 @@
 import { echoGap, echoedCommand } from './batchEcho';
+import { closesWithABlank, opensWithABlank } from './RmanMessages';
 
 export interface TranscriptShell {
   readonly echoesCommands: boolean;
@@ -7,6 +8,7 @@ export interface TranscriptShell {
   processLine(line: string): { readonly output: string[]; readonly exit: boolean };
   continuing?(): boolean;
   endOfInput?(): string[] | null;
+  recordCommandFile?(lines: readonly string[]): void;
 }
 
 export interface TranscriptOptions {
@@ -54,13 +56,15 @@ function firstFileParseFailure(shell: TranscriptShell, lines: readonly string[])
 export function* scriptTranscript(shell: TranscriptShell, script: readonly string[], out: string[], options: TranscriptOptions): Generator<void, boolean> {
   const { fromFile } = options;
   let previousFailed = false;
+  let previousConnected = false;
   let first = true;
+  let filePrinted = false;
   let echoingAfterPrevious = true;
   let rightAfterInclude = options.asInclude;
   let previousSilent = false;
   let includeDepth = options.asInclude ? 1 : 0;
   const trimTrailingBlanks = (): void => { while (out.length > 0 && out[out.length - 1] === '') out.pop(); };
-  const pushGap = (): void => { for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
+  const pushGap = (): void => { for (let gap = echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
   if (fromFile) {
     trimTrailingBlanks();
     out.push('');
@@ -76,6 +80,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
       out.push('', ...(options.checkSyntaxOnly === true ? [''] : []), 'Recovery Manager complete.');
       return false;
     }
+    shell.recordCommandFile?.(script);
     script.forEach((line, index) => out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${line}`));
     out.push(`${script.length + 1}> `);
     if (options.checkSyntaxOnly === true) {
@@ -116,11 +121,14 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     const res = shell.processLine(line);
     let shown = res.output;
     trimTrailingBlanks();
-    if (fromFile) out.push('');
-    else if (continuation && !echoing) out[out.length - 1] += prompt;
+    if (fromFile) {
+      if (closesWithABlank(out[out.length - 1])) out.push('');
+      if (filePrinted || opensWithABlank(shown)) out.push('');
+      filePrinted ||= shown.some(entry => entry !== '');
+    } else if (continuation && !echoing) out[out.length - 1] += prompt;
     else if (continuation) out.push(`${prompt}${line.trim()}`);
     else {
-      for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+      for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
       rightAfterInclude = false;
       out.push(`${prompt}${echoing ? echoedCommand(line, res.output) : ''}`);
     }
@@ -129,6 +137,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     if (res.exit && !fromFile) out.push('');
     first = false;
     echoingAfterPrevious = shell.echoesCommands;
+    previousConnected = /^CONNECT\b/i.test(line.trim());
     previousFailed = res.output.some(entry => entry.includes('ERROR MESSAGE STACK FOLLOWS'));
     for (const text of shown) out.push(text);
     if (res.exit) { exited = true; break; }
@@ -146,7 +155,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
   }
   if (!exited && options.closing) {
     trimTrailingBlanks();
-    if (fromFile) out.push('');
+    if (fromFile) out.push('', ...(closesWithABlank(out[out.length - 1]) ? [''] : []));
     else {
       pushGap();
       out.push('RMAN> ', '');

@@ -10,7 +10,7 @@ import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import {
   BAD_DECRYPT, controlNotSupported, fetchUnsupported, KEY_SIZE_TOO_SMALL, noStartLine, PKCS12_CIPHERFINAL, withErrors,
-  type QueuedError,
+  openFailed, type QueuedError,
 } from './OpenSslErrorQueue';
 import { finishWith, readInputText } from './OpenSslIo';
 import {
@@ -240,6 +240,42 @@ export function runGenpkey(host: OpenSslHost, argv: readonly string[]): OpenSslR
   const content = keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: asDer, der: asDer })
     + (line.has('text') ? lines(privateKeyText(pair.privateKey)) : '');
   return finishWith(host, { path: line.value('out'), mode: asDer ? 'binary' : 'text', ownerOnly: line.prog }, content, trace);
+}
+
+type GeneratedKey = { readonly key: PkiPrivateKey; readonly trace: string } | { readonly refusal: string };
+
+export function generateRequestKey(host: OpenSslHost, requested: string | undefined, options: readonly string[], defaultBits: number): GeneratedKey {
+  const refusal = (text: string, queue: readonly QueuedError[] = []): GeneratedKey => ({ refusal: queue.length === 0 ? text : withErrors(host, text, queue) });
+  const unimplemented = (name: string): GeneratedKey => ({ refusal: notImplemented(name).stderr });
+  const [, name = '', detail] = /^(?:(\D[^:]*))?(?::?(.*))?$/s.exec(requested ?? '') ?? [];
+  const written = name === '' ? 'RSA' : name;
+  if (detail !== undefined && detail !== '' && !/^\d/.test(detail)) {
+    const errno = host.readErrno(detail);
+    return errno === null ? unimplemented(`req -newkey ${requested}`) : refusal(`Cannot open parameter file ${detail}`, openFailed(detail, 'r', errno));
+  }
+  if (name === 'param') return refusal(`Parameter file requested but no path given: ${requested}`);
+  const algorithm = written.toUpperCase();
+  if (UNIMPLEMENTED_KEY_ALGORITHMS.has(algorithm)) return unimplemented(`req -newkey ${requested}`);
+  if (algorithm !== 'RSA' && algorithm !== 'EC' && algorithm !== 'ED25519') return refusal('Error allocating keygen context', [fetchUnsupported(`${written} : 0`, '<null>')]);
+  const settings: GenerationSettings = { bits: detail ? Number.parseInt(detail, 10) : defaultBits, curve: null };
+  if (algorithm === 'RSA' && settings.bits < RSA_MIN_MODULUS_BITS) return refusal('Error setting keysize', [KEY_SIZE_TOO_SMALL]);
+  if (algorithm === 'RSA' && settings.bits > RSA_MAX_MODULUS_BITS) return unimplemented(`req -newkey ${requested}`);
+  for (const given of options) {
+    const problem = applyGenerationOption(settings, algorithm, given);
+    if (problem === null) continue;
+    if ('unimplemented' in problem) return unimplemented(`req -pkeyopt ${problem.unimplemented}`);
+    return refusal(`Key parameter error "${given}"`, problem.errors);
+  }
+  if (algorithm === 'EC') {
+    const curve = settings.curve === null ? null : curveNamed(settings.curve);
+    if (curve === null) return refusal(`req: Error generating ${written} key`, settings.curve === null ? [] : [INVALID_CURVE]);
+    if (curve !== IMPLEMENTED_CURVE) return unimplemented(`req -pkeyopt ec_paramgen_curve:${settings.curve}`);
+    return { key: PkiKeyPair.generate('ecdsa').privateKey, trace: '' };
+  }
+  if (algorithm === 'ED25519') return { key: PkiKeyPair.generate('ed25519').privateKey, trace: '' };
+  let trace = '';
+  const pair = PkiKeyPair.generate('rsa', settings.bits, (event) => { trace += PROGRESS_MARKS[event]; });
+  return { key: pair.privateKey, trace };
 }
 
 const PKEY_TABLE: OptionTable = {

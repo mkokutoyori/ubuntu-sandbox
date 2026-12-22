@@ -61,7 +61,7 @@ describe('openssl req interactif', () => {
   it('pays : deux lettres exactement, message d\'openssl', async () => {
     const srv = new LinuxServer('linux-server', 'S'); srv.powerOn();
     const played = await play(srv, X509, ['FRA', 'FR', '', '', '', '', '', '']);
-    expect(played?.output).toContain('string is too long, it needs to be no more than 2 bytes long');
+    expect(played?.output).toContain('String too long, must be at most 2 bytes long');
   });
 
   it('clé sans -nodes : phrase de passe demandée deux fois, trop courte refusée, clé chiffrée', async () => {

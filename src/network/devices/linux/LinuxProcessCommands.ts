@@ -13,7 +13,7 @@ import { simulationDate } from '@/network/core/SystemClock';
 import type { LinuxProcessManager, ProcessInfo, Signal } from './LinuxProcessManager';
 import { SIGNAL_NUMBERS } from './LinuxProcessManager';
 import { convertSignalSpecs, signalListing } from '@/bash/runtime/Signals';
-import type { LinuxServiceManager, ServiceUnit, UnitFileChange } from './LinuxServiceManager';
+import type { LinuxServiceManager, OperationResult, ServiceUnit, UnitFileChange } from './LinuxServiceManager';
 import type { LinuxJobTable } from './jobs/LinuxJobTable';
 import { memPercent, sharedKib, topCommand, taskBucketOf, type TaskBucket } from './system/ProcFormat';
 import { renderTable, type TableColumn, type TableStyle, padToWidth } from '../shells/cli/TextTable';
@@ -779,6 +779,20 @@ function unitFileListRequest(args: readonly string[]): UnitFileListRequest {
 
 export type UnitJournal = (unitId: string, notBefore: { realtimeUsec: number; journalMark?: number } | undefined) => string;
 
+const UNIT_JOB_METHODS: Readonly<Record<string, (sm: LinuxServiceManager, unit: string) => OperationResult>> = {
+  start: (sm, unit) => sm.start(unit),
+  stop: (sm, unit) => sm.stop(unit),
+  restart: (sm, unit) => sm.restart(unit),
+  reload: (sm, unit) => sm.reload(unit),
+  'reload-or-restart': (sm, unit) => sm.reloadOrRestart(unit),
+  'try-restart': (sm, unit) => sm.tryRestart(unit),
+  condrestart: (sm, unit) => sm.tryRestart(unit),
+  'try-reload-or-restart': (sm, unit) => sm.tryReloadOrRestart(unit),
+  'reload-or-try-restart': (sm, unit) => sm.tryReloadOrRestart(unit),
+  'force-reload': (sm, unit) => sm.tryReloadOrRestart(unit),
+  condreload: (sm, unit) => sm.tryReloadOrRestart(unit),
+};
+
 export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color = false, unitJournal?: UnitJournal): SysCtlResult {
   const quiet = rawArgs.some((a) => QUIET_FLAGS.has(a));
   const args = rawArgs.filter((a) => !QUIET_FLAGS.has(a));
@@ -840,12 +854,19 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'start':
     case 'stop':
     case 'restart':
-    case 'reload': {
+    case 'reload':
+    case 'reload-or-restart':
+    case 'force-reload':
+    case 'try-restart':
+    case 'condrestart':
+    case 'condreload':
+    case 'reload-or-try-restart':
+    case 'try-reload-or-restart': {
       if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
-      const fn = sub === 'start' ? sm.start : sub === 'stop' ? sm.stop : sub === 'restart' ? sm.restart : sm.reload;
+      const fn = UNIT_JOB_METHODS[sub];
       const failures: string[] = [];
       for (const each of units) {
-        const result = fn.call(sm, each);
+        const result = fn(sm, each);
         if (!result.ok) {
           failures.push(result.verbatim && result.error
             ? result.error

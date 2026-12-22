@@ -25,6 +25,20 @@ export class PlsqlLexParseError extends Error {
   }
 }
 
+const Q_LITERAL_DELIMITERS_LENGTH = "q'[]'".length;
+
+export function withStandardLiterals(source: string): string {
+  if (!/q'/i.test(source)) return source;
+  let rewritten = '';
+  let copied = 0;
+  for (const token of tokenizePlsql(source)) {
+    if (token.type !== 'string' || source[token.pos] === "'") continue;
+    rewritten += `${source.slice(copied, token.pos)}'${token.value.replace(/'/g, "''")}'`;
+    copied = token.pos + token.value.length + Q_LITERAL_DELIMITERS_LENGTH;
+  }
+  return rewritten + source.slice(copied);
+}
+
 export function tokenizePlsql(source: string): PlsqlToken[] {
   const tokens: PlsqlToken[] = [];
   let i = 0;

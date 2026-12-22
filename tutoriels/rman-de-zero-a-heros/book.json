@@ -20,6 +20,7 @@
     "rendu/10-copies-compression-et-doubles.md",
     "rendu/11-les-sauvegardes-incrementales.md",
     "rendu/12-faire-le-menage.md",
-    "rendu/13-verifier-ses-sauvegardes.md"
+    "rendu/13-verifier-ses-sauvegardes.md",
+    "rendu/14-automatiser-ses-sauvegardes.md"
   ]
 }

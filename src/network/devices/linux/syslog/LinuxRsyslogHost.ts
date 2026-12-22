@@ -1,5 +1,5 @@
 import type { Errno } from '@/network/core/Errno';
-import { binaryStringToBytes, bytesToBinaryString, fileTextByteLength, wireStringOfFileText } from '@/crypto/encoding';
+import { binaryStringToBytes, bytesToBinaryString, bytesToFileText, fileTextByteLength, wireStringOfFileText } from '@/crypto/encoding';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { PORT_ANY } from '@/network/core/ports/PortNumber';
 import type { TcpStack, TcpSocket, IpFamily } from '@/network/tcp/TcpStack';
@@ -445,7 +445,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (parsed.ok === false) return { curlCode: parsed.exitCode };
       const url = parseCurlUrl(request.url);
       if (url.ok === false) return { curlCode: url.code };
-      const options = { ...parsed.options, data: [bytesToBinaryString(request.body)] };
+      const options = { ...parsed.options, data: [bytesToFileText(request.body)] };
       const host = linuxCurlHost({
         net: this.platform.http.net,
         trustAnchors: this.platform.http.trustAnchors,

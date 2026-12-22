@@ -31,7 +31,8 @@ registerView({
         rows.push([u.schema, u.name, u.type, i + 1, lines[i], ORIGIN_CON_ID]);
       }
     }
-    for (const trigger of storage.getAllTriggers()) {
+    const systemTriggers = instance.systemTriggers.list().map(trigger => ({ schema: trigger.owner, name: trigger.name, sourceText: trigger.sourceText }));
+    for (const trigger of [...storage.getAllTriggers(), ...systemTriggers]) {
       if (!trigger.sourceText) continue;
       const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
       for (let i = 0; i < lines.length; i++) rows.push([trigger.schema, trigger.name, 'TRIGGER', i + 1, lines[i], ORIGIN_CON_ID]);

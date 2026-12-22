@@ -41,7 +41,7 @@ async function lab(site: string, files: Record<string, string> = {}) {
   await server.executeCommand('echo open-page > /var/www/html/open/index.html');
   for (const [path, content] of Object.entries(files)) await server.executeCommand(`printf '%s\\n' '${content}' > ${path}`);
   await server.executeCommand(`printf '${site}' > /etc/nginx/sites-enabled/default`);
-  const started = await server.executeCommand('systemctl start nginx');
+  const started = await server.executeCommand('systemctl start nginx; journalctl -u nginx --no-pager');
   return { client, server, started };
 }
 

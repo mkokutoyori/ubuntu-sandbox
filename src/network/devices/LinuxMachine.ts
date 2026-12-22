@@ -24,6 +24,10 @@
 
 import type { TypedLine } from '@/bash/history/TypedCommand';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
+import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
+import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
+import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
@@ -2177,7 +2181,7 @@ export abstract class LinuxMachine extends EndHost
 
     this.publishNginxPorts();
 
-    this.executor.serviceMgr.registerConfigCheck('nginx', () => {
+    this.executor.serviceMgr.registerConfigCheck('nginx', (job) => {
       const service = this.nginxService;
       if (!service) return { ok: true };
       // L'ordre est celui de nginx : le fichier d'abord (c'est lui qui
@@ -2197,7 +2201,8 @@ export abstract class LinuxMachine extends EndHost
       const failure = error ?? tls ?? conflict;
       if (failure) {
         service.reportStartupFailure(failure);
-        return { ok: false, error: failure, verbatim: true };
+        const output = job === 'reload' ? [failure] : [failure, `nginx: configuration file ${NGINX_CONF_PATH} test failed`];
+        return { ok: false, error: failure, controlExit: { tag: 'nginx', exitCode: 1, output } };
       }
       return { ok: true };
     });
@@ -2947,7 +2952,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.apacheService = this.apacheService;
     this.publishApachePorts();
 
-    this.executor.serviceMgr.registerConfigCheck('apache2', () => {
+    this.executor.serviceMgr.registerConfigCheck('apache2', (job) => {
       const service = this.apacheService;
       if (!service) return { ok: true };
       const error = service.loadConfig();
@@ -2956,7 +2961,8 @@ export abstract class LinuxMachine extends EndHost
       const failure = error ?? tls ?? conflict;
       if (failure) {
         service.reportStartupFailure(failure);
-        return { ok: false, error: failure, verbatim: true };
+        const output = [failure, `Action '${job === 'reload' ? 'graceful' : 'start'}' failed.`, 'The Apache error log may have more information.'];
+        return { ok: false, error: failure, controlExit: { tag: 'apachectl', exitCode: 1, output } };
       }
       return { ok: true };
     });
@@ -4243,6 +4249,11 @@ export abstract class LinuxMachine extends EndHost
       };
     }
     return null;
+  }
+
+  commandInstalled(name: string): boolean {
+    const command = this.commands.get(name);
+    return command !== undefined && this.commandIsInstalled(command);
   }
 
   private commandIsInstalled(cmd: LinuxCommand): boolean {
@@ -6129,6 +6140,10 @@ export abstract class LinuxMachine extends EndHost
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
   }
 
+  oracleCaller(program: string, user?: string): OsSecurityContext {
+    return this.executor.oracleCaller(program, user);
+  }
+
   editorEnvironmentVariable(name: string, session?: LinuxShellSession): string | null {
     if (session !== undefined && !session.disposed) return session.env.get(name) ?? null;
     return this.executor.commandEnvironment()[name] ?? null;
@@ -6585,6 +6600,10 @@ export abstract class LinuxMachine extends EndHost
   }
   getCurrentUser(): string { return this.executor.getCurrentUser(); }
   homeDirectoryOf(user: string): string { return this.executor.homeDirectoryOf(user); }
+  runXfreerdpInteractive(args: readonly string[], terminal: FreeRdpTerminal): Promise<XfreerdpOutcome> {
+    return runXfreerdpOn(this.buildCommandContext(), args, terminal);
+  }
+
   runSshKeygenInteractive(args: readonly string[], terminal: SshKeygenTerminal): Promise<number> {
     return this.executor.runSshKeygenInteractive(args, terminal);
   }
