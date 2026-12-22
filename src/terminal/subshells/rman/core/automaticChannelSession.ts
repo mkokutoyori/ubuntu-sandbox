@@ -1,18 +1,18 @@
-import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
 import { MAINTENANCE_ALLOCATION_COMMAND, MAINTENANCE_CHANNEL_COMMANDS } from './maintenanceChannels';
 
 const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECOPY|DATAFILECOPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
 const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
 const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
-const PARALLEL_WARNING = rmanMessage(RMAN_ERRORS.RMAN_06908);
 const ALLOCATED = 'allocated channel: ORA_DISK_1';
 const REUSED = 'using channel ORA_DISK_1';
 const RELEASED = 'released channel: ORA_DISK_1';
 const CHANNEL_DETAIL = /^channel ORA_DISK_1: SID=\d+ device type=DISK$/;
+export const CHANNEL_CONFIGURATION_COMMAND = /^CONFIGURE\s+(?:DEVICE\s+TYPE|CHANNEL)\b/i;
 export const USER_CHANNEL_ALLOCATED = /^allocated channel: (?!ORA_)/;
 
 export class AutomaticChannelSession {
   private open = false;
+  private width = 1;
   private maintenance = false;
   private detail = 'channel ORA_DISK_1: SID=100 device type=DISK';
 
@@ -22,7 +22,35 @@ export class AutomaticChannelSession {
 
   reset(): void { this.open = false; this.maintenance = false; }
 
-  apply(command: string, lines: readonly string[]): string[] {
+  apply(command: string, channels: number, lines: readonly string[]): string[] {
+    return this.widened(this.sequenced(command, lines), channels);
+  }
+
+  private widened(lines: readonly string[], channels: number): string[] {
+    const shown: string[] = [];
+    for (let at = 0; at < lines.length; at++) {
+      const line = lines[at];
+      if (line === ALLOCATED) this.width = channels;
+      const names = Array.from({ length: this.width }, (_, index) => `ORA_DISK_${index + 1}`);
+      if (line === ALLOCATED && CHANNEL_DETAIL.test(lines[at + 1] ?? '')) {
+        const sid = Number(/SID=(\d+)/.exec(lines[++at])?.[1]);
+        shown.push(...names.flatMap((name, index) => [`allocated channel: ${name}`, `channel ${name}: SID=${sid + index} device type=DISK`]));
+      } else if (line === ALLOCATED || line === REUSED || line === RELEASED) {
+        shown.push(...names.map(name => line.replace('ORA_DISK_1', name)));
+      } else {
+        shown.push(line);
+      }
+    }
+    return shown;
+  }
+
+  private sequenced(command: string, lines: readonly string[]): string[] {
+    if (CHANNEL_CONFIGURATION_COMMAND.test(command)) {
+      const released = this.open && lines.some(line => /successfully (?:stored|deleted|reset)/.test(line));
+      if (released) this.open = false;
+      const end = lines.at(-1) === '' ? lines.length - 1 : lines.length;
+      return released ? [...lines.slice(0, end), RELEASED, ...lines.slice(end)] : [...lines];
+    }
     if (MOUNT_COMMAND.test(command)) {
       const released = this.open;
       this.open = false;
@@ -32,7 +60,7 @@ export class AutomaticChannelSession {
       const released = this.open;
       this.open = false;
       this.maintenance = true;
-      const at = lines.findIndex(line => line === PARALLEL_WARNING || line.startsWith('allocated channel: '));
+      const at = lines.findIndex(line => line.startsWith('allocated channel: '));
       return released && at >= 0 ? [...lines.slice(0, at), RELEASED, ...lines.slice(at)] : [...lines];
     }
     if (/^RELEASE\s+CHANNEL;?$/.test(command) && lines.some(line => line.startsWith('released channel: ORA_MAINT_'))) {

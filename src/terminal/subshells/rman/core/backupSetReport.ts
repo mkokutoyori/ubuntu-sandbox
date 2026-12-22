@@ -133,7 +133,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
   sets.forEach(set => {
-    if (copyCountOf(set) > 1) {
+    if (copyCountOf(set) > 1 || pieceCountOf(set) > 1) {
       lines.push('', ...duplexedSetLines(set, wall));
       return;
     }

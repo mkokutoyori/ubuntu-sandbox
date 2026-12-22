@@ -4,6 +4,7 @@
  * and a second one is RMAN-03002 + RMAN-06474, CROSSCHECK / DELETE / CHANGE then run on the maintenance channels without announcing any channel, a BACKUP still allocates ORA_DISK_1, and
  * `allocate channel for maintenance;` is a syntax error that expects "device, type". The simulator answered `unknown command` to every form. DEVICE TYPE SBT (ORA-27211 on the real box) and
  * `allocate channel <name>` refused outside RUN are not built and stay in TODO.md.
+ * Revised on 19.3.0.0.0 Enterprise Edition, the edition the simulator announces: the second allocation prints no warning.
  * Discriminated with git stash on src/terminal: 5 of the 6 cases fall; the witness (the automatic channel of a plain CROSSCHECK ARCHIVELOG) passes either way and proves the lab announces channels.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -28,12 +29,11 @@ const session = (): ((line: string) => string) => {
 };
 
 describe('maintenance channels', () => {
-  it('the first allocation names ORA_MAINT_DISK_1 and the second one warns about parallelism once', () => {
+  it('the first allocation names ORA_MAINT_DISK_1 and the second one ORA_MAINT_DISK_2 with no warning', () => {
     const run = session();
     expect(run('ALLOCATE CHANNEL FOR MAINTENANCE DEVICE TYPE DISK;')).toMatch(/allocated channel: ORA_MAINT_DISK_1\nchannel ORA_MAINT_DISK_1: SID=\d+ device type=DISK$/);
     const second = run('ALLOCATE CHANNEL FOR MAINTENANCE DEVICE TYPE DISK;');
-    expect(second).toMatch(/^RMAN-06908: warning: operation will not run in parallel on the allocated channels\nRMAN-06909: warning: parallelism require Enterprise Edition\nallocated channel: ORA_MAINT_DISK_2\n/);
-    expect(run('ALLOCATE CHANNEL FOR MAINTENANCE DEVICE TYPE DISK;')).not.toContain('RMAN-06908');
+    expect(second).toMatch(/^allocated channel: ORA_MAINT_DISK_2\n/);
   });
 
   it('RELEASE CHANNEL releases every maintenance channel and fails when none is left', () => {
