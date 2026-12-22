@@ -260,6 +260,49 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   controlfileIncluded?: boolean;
   datafiles?: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
+  inputBytes?: number;
+  rmanStatus?: RmanStatusKey;
+}
+
+export interface RmanStatusKey {
+  readonly recid: number;
+  readonly stamp: number;
+}
+
+export type RmanStatusRowType = 'SESSION' | 'COMMAND' | 'RECURSIVE OPERATION';
+
+export interface RmanStatusRow extends RmanStatusKey {
+  readonly parent: RmanStatusKey | null;
+  readonly session: RmanStatusKey | null;
+  readonly rowLevel: number;
+  readonly rowType: RmanStatusRowType;
+  readonly commandId: string;
+  readonly operation: string;
+  readonly status: string;
+  readonly startTime: number;
+  readonly endTime: number | null;
+  readonly objectType: string | null;
+  readonly optimized: boolean;
+  readonly autobackups: number;
+  readonly rmanSid: number;
+  readonly clientSessionId: string;
+}
+
+export interface RmanOutputLine {
+  readonly recid: number;
+  readonly stamp: number;
+  readonly session: RmanStatusKey;
+  readonly owner: RmanStatusKey;
+  readonly output: string;
+  readonly rmanSid: number;
+}
+
+export interface OracleRmanStatusPayload extends OracleDeviceRef {
+  row: RmanStatusRow;
+}
+
+export interface OracleRmanOutputPayload extends OracleDeviceRef {
+  line: RmanOutputLine;
 }
 
 export interface OracleBackupDeletedPayload extends OracleDeviceRef {
@@ -734,6 +777,8 @@ export type OracleDomainEvent =
   | { topic: 'oracle.backup.recorded';                   payload: OracleBackupRecordedPayload }
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }
   | { topic: 'oracle.backup.expired';                    payload: OracleBackupExpiredPayload }
+  | { topic: 'oracle.rman.status';                       payload: OracleRmanStatusPayload }
+  | { topic: 'oracle.rman.output';                       payload: OracleRmanOutputPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }
   | { topic: 'oracle.archive-log.expired';               payload: OracleArchiveLogExpiredPayload }
   | { topic: 'oracle.archive-log.unavailable';           payload: OracleArchiveLogUnavailablePayload }

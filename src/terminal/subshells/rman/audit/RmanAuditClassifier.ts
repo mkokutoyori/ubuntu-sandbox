@@ -1,5 +1,6 @@
 import { rmanErrorMessage, type RmanError } from '../core/RmanError';
 import { RMAN_ERRORS } from '../core/RmanMessages';
+import type { RmanStatusKey } from '@/database/oracle/events';
 
 export type RmanObjectType =
   'DB Full' | 'DB Incr' | 'DF Full' | 'DF Incr' | 'Archivelog' | 'Controlfile' | 'SP File' | 'Rcv Area' | 'Backupset' | 'None';
@@ -13,7 +14,7 @@ export interface RmanAuditClass {
 }
 
 export interface RmanAuditRecord extends RmanAuditClass {
-  sessionKey: string;
+  session: RmanStatusKey | null;
   user: string;
   returncode: number;
 }

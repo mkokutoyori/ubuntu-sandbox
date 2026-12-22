@@ -3211,6 +3211,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   private evaluatedPackageArgument(executor: OracleExecutor, argument: string): string {
     const text = argument.trim();
+    if (/^NULL$/i.test(text)) return "''";
     if (!/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
     try {
       const outcome = this.executeSql(executor, `SELECT ${text} FROM dual`);

@@ -14,15 +14,7 @@ import type { RmanTag } from '../values/RmanTag';
 import { omfBackupPiecePath } from '@/database/oracle/storage/OracleManagedFiles';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 
-/** Format a duration in ms as HH:MM:SS. */
-export function formatElapsed(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  const hh = Math.floor(s / 3600);
-  const mm = Math.floor((s % 3600) / 60);
-  const ss = s % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(hh)}:${pad(mm)}:${pad(ss)}`;
-}
+export { displayDuration as formatElapsed, displaySize as formatSize } from '@/database/oracle/storage/RmanJobDisplay';
 
 /**
  * Simulated backup throughput, used to derive a plausible "elapsed
@@ -38,13 +30,6 @@ export function simulateBackupElapsedMs(sizeBytes: number): number {
   return Math.max(1000, Math.round((sizeBytes / SIMULATED_BACKUP_THROUGHPUT_BYTES_PER_SEC) * 1000));
 }
 
-/** Format a byte count as "B" / "K" / "M" / "G". */
-export function formatSize(bytes: number): string {
-  if (bytes >= 1_073_741_824) return `${(bytes / 1_073_741_824).toFixed(2)}G`;
-  if (bytes >= 1_048_576)     return `${(bytes / 1_048_576).toFixed(2)}M`;
-  if (bytes >= 1_024)         return `${(bytes / 1_024).toFixed(2)}K`;
-  return `${bytes}B`;
-}
 
 export function oracleStamp(ctx: { hostZoneName?(): string } | undefined, epochMs: number): number {
   const wall = rmanWall(ctx, epochMs);

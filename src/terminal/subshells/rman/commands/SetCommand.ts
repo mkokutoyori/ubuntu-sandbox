@@ -31,7 +31,10 @@ export class SetCommand implements IRmanCommand<string[]> {
   constructor(private readonly mode: SetMode = 'NEWNAME') {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    if (this.mode === 'COMMAND_ID') return ok(['executing command: SET COMMAND ID']);
+    if (this.mode === 'COMMAND_ID') {
+      cmdCtx.setCommandId?.(args[0] ?? '');
+      return ok(['executing command: SET COMMAND ID']);
+    }
     if (this.mode === 'ECHO') {
       const on = /^ON$/i.test((args[0] ?? '').trim());
       if (cmdCtx.setEcho) cmdCtx.setEcho.value = on;

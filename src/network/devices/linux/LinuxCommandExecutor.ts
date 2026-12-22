@@ -56,10 +56,10 @@ import type { UserEntry } from './iam/LinuxUserAccount';
 import { AgentProcessTable } from '../../protocols/ssh/agent/AgentProcessTable';
 import { LocalAgentPort, type AgentPort } from '../../protocols/ssh/agent/AgentService';
 import { keygenAgentOf } from '../../protocols/ssh/keygen/KeygenAgentPort';
-import { LinuxCronManager } from './LinuxCronManager';
 import { parseCrontab, validateCrontabContent } from './cron/CrontabParser';
 import { cronAllowed, cronDenialMessage } from './cron/CronPermissions';
 import { CronEngine } from './cron/CronEngine';
+import { createTemporaryFile } from './TemporaryFile';
 import { SystemCron } from './cron/SystemCron';
 import { deliverLocalMessage } from '@/network/smtp/localDelivery';
 import { parseMailArgs, sendMail, parseMailbox, formatMailboxSummary, type MailCommandDeps } from './commands/net/mail/MailCommand';
@@ -161,7 +161,12 @@ import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
 import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
-import { CRONTAB_GROUP, CRONTABS_DIRECTORY } from './cron/CronSpool';
+import { CRONTAB_GROUP, CRONTAB_HEADER_LINES, CRONTAB_RCSID, CRONTABS_DIRECTORY } from './cron/CronSpool';
+import { formatCtime } from './time/ctime';
+import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
+import { runWall, type WallHost } from './terminal/Wall';
+import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
+import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
@@ -405,9 +410,6 @@ function tmpfsRootOf(options: ReadonlySet<string>): { permissions: number; uid: 
   };
 }
 
-const USERADD_ACCOUNT_FILES: readonly (readonly [string, number])[] = [
-  [IAM_PATHS.passwd, 1], [IAM_PATHS.group, 10], [IAM_PATHS.gshadow, 10], [IAM_PATHS.shadow, 1],
-];
 const PROXY_COMMAND_CLOSED = 'Connection closed by UNKNOWN port 65535';
 const STDIO_FORWARD_SETTLE_TURNS = 8;
 const STDIN_COMMANDS = new Set([
@@ -646,7 +648,11 @@ const SETUID_ROOT_BINARIES: readonly string[] = [
   'passwd', 'su', 'sudo', 'chsh', 'chfn', 'newgrp', 'gpasswd', 'mount', 'umount',
 ];
 
-const SETGID_BINARIES: readonly (readonly [string, string])[] = [['chage', 'shadow']];
+const SETGID_BINARIES: readonly (readonly [string, string])[] = [
+  ['chage', 'shadow'], ['expiry', 'shadow'], ['wall', 'tty'], ['unix_chkpwd', 'shadow'], ['pam_extrausers_chkpwd', 'shadow'],
+];
+const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
+const SETUID_DROPPING_SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash', 'rbash']);
 
 const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
   ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
@@ -808,6 +814,127 @@ export class LinuxCommandExecutor {
   }
 
   private terminalTypeAhead: string[] = [];
+  private terminalWriter: ((tty: string, text: string) => void) | null = null;
+
+  attachTerminalWriter(writer: (tty: string, text: string) => void): void {
+    this.terminalWriter = writer;
+  }
+
+  private effectiveGidOf(program: string): number {
+    const path = resolveExePath(program);
+    const inode = this.vfs.resolveInode(path);
+    const nosuid = this.mountTable.resolve(path)?.options.has('nosuid') === true;
+    return inode !== null && (inode.permissions & 0o2000) !== 0 && !nosuid ? inode.gid : this.userMgr.currentGid;
+  }
+
+  private setuidOwnerOf(argv0: string): { readonly user: string; readonly uid: number } | null {
+    if (!argv0.includes('/')) return null;
+    const path = this.vfs.normalizePath(argv0, this.cwd);
+    const inode = this.vfs.resolveInode(path);
+    if (inode === null || inode.type !== 'file' || (inode.permissions & 0o4000) === 0) return null;
+    if (inode.uid === this.userMgr.currentUid || this.mountTable.resolve(path)?.options.has('nosuid') === true) return null;
+    const command = shippedCommandAt(path, inode.content);
+    if (command === null || canonicalBinPath(path) === canonicalBinPath(resolveExePath(command))) return null;
+    const owner = this.userMgr.getUserByUid(inode.uid);
+    return owner === undefined ? null : { user: owner.username, uid: owner.uid };
+  }
+
+  private runSetuid<T>(owner: { readonly user: string; readonly uid: number }, run: () => T): T {
+    const saved = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, real: this.userMgr.realIdentity };
+    this.userMgr.realIdentity = saved.real ?? { user: saved.user, uid: saved.uid, gid: this.userMgr.currentGid };
+    this.userMgr.currentUser = owner.user;
+    this.userMgr.currentUid = owner.uid;
+    try {
+      return run();
+    } finally {
+      this.userMgr.currentUser = saved.user;
+      this.userMgr.currentUid = saved.uid;
+      this.userMgr.realIdentity = saved.real;
+    }
+  }
+
+  private enterSetuidShell(owner: { readonly user: string; readonly uid: number }): void {
+    const real = this.userMgr.realIdentity;
+    this.suStack.push({
+      user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask,
+      farewell: 'exit',
+      release: () => { this.userMgr.realIdentity = real; },
+    });
+    this.userMgr.realIdentity = real ?? { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
+    this.userMgr.currentUser = owner.user;
+    this.userMgr.currentUid = owner.uid;
+  }
+
+  private wallHost(stdin: string | undefined): WallHost {
+    const egid = this.effectiveGidOf('wall');
+    return {
+      uid: this.userMgr.currentUid,
+      gid: this.userMgr.currentGid,
+      egid,
+      loginName: () => this.loginName(),
+      hostname: () => kernelHostname(this.vfs),
+      standardOutputTty: () => (this.hasControllingTty() ? `/dev/${this.ttyDevice.name}` : null),
+      now: () => formatCtime(this.simulatedDate(), this.localZone()),
+      stdin: () => stdin ?? '',
+      fileExists: (path) => this.vfs.exists(this.vfs.normalizePath(path, this.cwd)),
+      readFile: (path) => this.vfs.readFile(this.vfs.normalizePath(path, this.cwd)),
+      groupId: (name) => this.userMgr.getGroup(name)?.gid ?? null,
+      groupExists: (gid) => this.userMgr.getGroupByGid(gid) !== undefined,
+      primaryGroup: (user) => this.userMgr.getUser(user)?.gid ?? null,
+      groupsOf: (user) => this.userMgr.getUserGroups(user).map((group) => group.gid),
+      recipients: () => this.sessionTable?.list().map((session) => ({ user: session.user, tty: session.tty })) ?? [],
+      mayWrite: (tty) => {
+        if (this.userMgr.currentUid === 0) return true;
+        const node = this.vfs.resolveInode(`/dev/${tty}`);
+        if (node === null) return true;
+        if (node.uid === this.userMgr.currentUid) return (node.permissions & 0o200) !== 0;
+        if (node.gid === egid) return (node.permissions & 0o020) !== 0;
+        return (node.permissions & 0o002) !== 0;
+      },
+      write: (tty, text) => this.terminalWriter?.(tty, text),
+    };
+  }
+
+  private shadowAgeOf(name: string): ShadowAgeRecord | null {
+    const account = this.userMgr.getAccount(name);
+    if (account === undefined) return null;
+    return {
+      lastChange: account.lastChange, min: account.minDays, max: account.maxDays,
+      warn: account.warnDays, inactive: account.inactiveDays, expire: account.expireDate,
+    };
+  }
+
+  private runExpiryTool(args: string[]): { output: string; stderr: string; exitCode: number } {
+    return runExpiry(args, {
+      account: () => {
+        const entry = this.userMgr.getUserByUid(this.userMgr.currentUid);
+        return entry === undefined ? null : { name: entry.username, passwdField: 'x', shadow: this.shadowAgeOf(entry.username) };
+      },
+      today: () => Math.floor(this.simulatedDate().getTime() / 86_400_000),
+      changePassword: (user) => this.dispatch('passwd', [user]),
+    });
+  }
+
+  private runChkpwdHelper(program: string, args: string[], stdin: string | undefined): { output: string; stderr: string; exitCode: number } {
+    const extrausers = program === 'pam_extrausers_chkpwd';
+    return runUnixChkpwd(args, {
+      program,
+      uid: this.userMgr.currentUid,
+      stdinIsTerminal: stdin === undefined && this.hasControllingTty(),
+      stdin: stdin ?? '',
+      account: (user) => {
+        if (extrausers && !(this.vfs.readFile(EXTRAUSERS_SHADOW) ?? '').split('\n').some((line) => line.startsWith(`${user}:`))) return null;
+        const account = this.userMgr.getAccount(user);
+        if (account === undefined) return null;
+        const age = this.shadowAgeOf(user);
+        return { hash: account.shadowSecret, shadow: age === null ? null : { hash: account.shadowSecret, ...age } };
+      },
+      passwordMatches: (user, password) => this.userMgr.passwordMatches(user, password),
+      today: () => Math.floor(this.simulatedDate().getTime() / 86_400_000),
+      log: (priority, message) => this.logMgr.logAuth(program, message, this.logMgr.allocatePid(), undefined, priority, 'authpriv'),
+      sleep: (seconds) => { this.sessionHoldSeconds += seconds; this.spendSeconds(seconds); },
+    });
+  }
 
   typeAheadOnTerminal(lines: readonly string[]): void {
     this.terminalTypeAhead = [...lines];
@@ -863,7 +990,6 @@ export class LinuxCommandExecutor {
   readonly dnsNss = new DnsNssSource();
   readonly dynamicUsers = new DynamicUserTable();
   readonly systemdNss = new SystemdNssSource(this.dynamicUsers);
-  readonly cron: LinuxCronManager;
   readonly iptables: LinuxIptablesManager;
   readonly ipset: IpsetManager;
   readonly ip6tables: LinuxIptablesManager;
@@ -1131,7 +1257,6 @@ export class LinuxCommandExecutor {
     // so the filesystem view stays coherent with the in-memory registry.
     this.lastlog.bindUidResolver((user) => this.userMgr.getUser(user)?.uid);
     this.lastlog.attachVfs(this.vfs);
-    this.cron = new LinuxCronManager();
     const ownerNames = {
       user: (uid: number) => this.userMgr.getUserByUid(uid)?.username ?? null,
       group: (gid: number) => this.userMgr.getGroupByGid(gid)?.name ?? null,
@@ -4090,16 +4215,17 @@ export class LinuxCommandExecutor {
     this.tickCron(before);
   }
 
-  private ensureCronEngine(): CronEngine {
+  cronDaemon(): CronEngine {
     if (this.cronEngine) return this.cronEngine;
     const source = new SystemCron({
       readFile: (p) => this.vfs.readFile(p),
       listDirectory: (p) => this.vfs.listDirectory(p) ?? null,
+      modifiedAt: (p) => this.vfs.lstat(p)?.mtime ?? null,
     }, () => this.identity.getTimeZone());
     this.cronEngine = new CronEngine({
       sources: [source],
-      runner: (command, ctx) => this.runWithEnv(command, ctx.env),
-      syslog: (tag, message) => this.logMgr.logDaemon(tag, message),
+      runner: (command, ctx) => this.runCronJob(command, ctx),
+      syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
       deliverMail: (recipient, body) => {
         const entry = this.userMgr.getUser(recipient);
         const hostname = kernelHostname(this.vfs);
@@ -4126,7 +4252,7 @@ export class LinuxCommandExecutor {
    */
   private runWithEnv(command: string, env: Record<string, string>): { output: string; exitCode: number } {
     const savedOverride = this.envOverride;
-    const savedEnv = new Map(this.env); // undo any export leaking back — real subprocesses don't
+    const savedEnv = new Map(this.env);
     this.envOverride = env;
     try {
       const output = this.execute(command);
@@ -4137,18 +4263,47 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private runCronJob(command: string, ctx: { user: string; env: Record<string, string> }): { output: string; exitCode: number } {
+    const um = this.userMgr;
+    const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd() };
+    const entry = um.getUser(ctx.user);
+    if (entry) {
+      um.currentUser = ctx.user;
+      um.currentUid = entry.uid;
+      um.currentGid = entry.gid;
+      this.setCwd(entry.home ?? `/home/${ctx.user}`);
+    }
+    try {
+      return this.runNonInteractive(() => this.runWithEnv(command, ctx.env));
+    } catch {
+      return { output: '', exitCode: 1 };
+    } finally {
+      um.currentUser = prev.user;
+      um.currentUid = prev.uid;
+      um.currentGid = prev.gid;
+      this.setCwd(prev.cwd);
+    }
+  }
+
+  cronTick(at: Date, tour: 'run' | 'align' = 'run'): void {
+    const engine = this.cronDaemon();
+    const active = this.serviceMgr.isActive('cron');
+    if (active && !engine.isRunning) engine.start();
+    else if (!active && engine.isRunning) engine.stop();
+    if (tour === 'align') engine.alignTo(at);
+    else engine.tick(at);
+  }
+
   private tickCron(fromMs: number): void {
-    if (this.serviceMgr.status('cron')?.state !== 'active') return;
-    const engine = this.ensureCronEngine();
+    if (!this.serviceMgr.isActive('cron')) return;
     if (!this.cronStarted) {
       this.cronStarted = true;
       this.cronCursorMs = fromMs;
-      engine.start();
     }
     let guard = 0;
     while (this.cronCursorMs + 60_000 <= this.logicalNow() && guard++ < 20_000) {
       this.cronCursorMs += 60_000;
-      engine.tick(new Date(this.clockPort.wall() - (this.logicalNow() - this.cronCursorMs)));
+      this.cronTick(new Date(this.clockPort.wall() - (this.logicalNow() - this.cronCursorMs)));
     }
   }
 
@@ -4495,6 +4650,7 @@ export class LinuxCommandExecutor {
       umask: this.umask,
       env: new Map(this.env),
       suStack: [...this.suStack],
+      realIdentity: this.userMgr.realIdentity,
       commandHistory: this.commandHistory,
       shellPid: this.shellPid,
       shellPpid: this.shellPpid,
@@ -4513,6 +4669,7 @@ export class LinuxCommandExecutor {
     this.umask = s.umask;
     this.env = new Map(s.env);
     this.suStack = [...s.suStack];
+    this.userMgr.realIdentity = s.realIdentity;
     this.commandHistory = s.commandHistory;
     this.shellPid = s.shellPid;
     this.shellPpid = s.shellPpid;
@@ -4530,6 +4687,7 @@ export class LinuxCommandExecutor {
     s.umask = this.umask;
     s.env = new Map(this.env);
     s.suStack = [...this.suStack];
+    s.realIdentity = this.userMgr.realIdentity;
     s.lastExitCode = this.lastExitCode;
     // commandHistory + jobTable are passed by reference, so any in-place
     // mutations during execute() are already reflected on the session.
@@ -4544,6 +4702,7 @@ export class LinuxCommandExecutor {
     this.umask = b.umask;
     this.env = b.env;
     this.suStack = b.suStack;
+    this.userMgr.realIdentity = b.realIdentity;
     this.commandHistory = b.commandHistory;
     this.shellPid = b.shellPid;
     this.shellPpid = b.shellPpid;
@@ -5436,6 +5595,20 @@ export class LinuxCommandExecutor {
     return { output: '', exitCode: errno === 'ENOENT' ? 127 : 126, stderr: line, interleaved: line };
   }
 
+  accountFilesRefusal(cmd: string, args: readonly string[]): { output: string; stderr: string; exitCode: number } | null {
+    const opens = accountFilesOpenedBy(cmd, args, {
+      userExists: (name) => this.userMgr.getUser(name) !== undefined,
+      groupExists: (name) => this.userMgr.getGroup(name) !== undefined,
+      fileExists: (path) => this.vfs.exists(path),
+      currentUser: () => this.userMgr.currentUser,
+    });
+    for (const [path, exitCode] of opens ?? []) {
+      const refused = this.userMgr.accountFileRefusal(cmd, path, this.currentBashPid());
+      if (refused !== null) return { output: '', stderr: refused, exitCode };
+    }
+    return null;
+  }
+
   private mayExecute(absPath: string): boolean {
     if (this.mountTable.resolve(absPath)?.options.has('noexec') === true) return false;
     return this.path(absPath).canExecute();
@@ -5484,7 +5657,22 @@ export class LinuxCommandExecutor {
     if (argv.length === 0) return { output: '', exitCode: 0 };
     const unexecutable = this.unexecutableShippedBinary(argv[0]);
     if (unexecutable !== null) return unexecutable;
+    const setuidOwner = this.setuidOwnerOf(argv[0]);
     argv = this.shippedBinaryInvocation(argv);
+    if (setuidOwner !== null && !background) {
+      const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
+      const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
+      const privileged = options.some((word) => word.includes('p'));
+      if (!shell || privileged) {
+        const interactive = shell && argv.slice(1).every((word) => /^-[A-Za-z]+$/.test(word)) && !options.some((word) => word.includes('c'));
+        if (interactive) {
+          this.enterSetuidShell(setuidOwner);
+          return { output: '', exitCode: 0 };
+        }
+        const resolved = argv;
+        return this.runSetuid(setuidOwner, () => this.dispatchResolved(resolved, env, background, outputPiped, interpreterStdin));
+      }
+    }
     if (background) {
       const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
       const spawned = this.spawnBackgroundJob((fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' '), false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
@@ -6416,6 +6604,7 @@ export class LinuxCommandExecutor {
 
   private snapshotActor(): import('./audit/LinuxAuditRules').AuditActorContext {
     const cur = this.userMgr.currentUid;
+    const realUid = this.userMgr.realIdentity?.uid ?? cur;
     const gid = this.userMgr.currentGid;
     const loginUid = this.suStack.length > 0 ? this.suStack[0].uid : cur;
     const head = this.currentCommandHead;
@@ -6431,7 +6620,7 @@ export class LinuxCommandExecutor {
     return {
       pid: this.currentBashPid() || 1,
       ppid: this.processMgr.get(this.currentBashPid())?.ppid ?? this.shellPpid ?? 1,
-      uid: cur,
+      uid: realUid,
       euid,
       gid,
       egid: euid === 0 ? 0 : gid,
@@ -6755,6 +6944,9 @@ export class LinuxCommandExecutor {
       this.publishSyscall('execve', resolveExePath(cmd));
     }
 
+    const accountFiles = this.accountFilesRefusal(cmd, args);
+    if (accountFiles !== null) return accountFiles;
+
     const optionRefusal = refuseUnknownGnuOption(cmd, args);
     if (optionRefusal) return asStderrResult(optionRefusal);
 
@@ -7074,12 +7266,6 @@ export class LinuxCommandExecutor {
         const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
         const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
         const homeExisted = homeRequested && this.vfs.exists(home);
-        if (req.username !== '' && this.userMgr.getUser(req.username) === undefined) {
-          for (const [path, exitCode] of USERADD_ACCOUNT_FILES) {
-            const refused = this.userMgr.accountFileRefusal('useradd', path, this.currentBashPid());
-            if (refused !== null) return { output: '', stderr: refused, exitCode };
-          }
-        }
         const out = cmdUseradd(c, args);
         if (out) return { output: out, exitCode: 1 };
         if (homeExisted) {
@@ -7093,7 +7279,7 @@ export class LinuxCommandExecutor {
       }
       case 'adduser': return this.handleAdduser(args);
       case 'addgroup': return this.handleAdduser(args, true);
-      case 'usermod': return { output: cmdUsermod(c, args), exitCode: 0 };
+      case 'usermod': return shadowToolResult(cmdUsermod(c, args));
       case 'userdel': return this.handleUserdel(args);
       case 'deluser': return this.handleDeluser(args);
       case 'passwd': return this.handlePasswd(args, stdin);
@@ -7136,9 +7322,9 @@ export class LinuxCommandExecutor {
       case 'auditd': return this.handleAuditd(args);
       case 'autrace': return this.handleAutrace(args);
       case 'augenrules': return this.handleAugenrules(args);
-      case 'groupadd': return { output: cmdGroupadd(c, args), exitCode: 0 };
-      case 'groupmod': return { output: cmdGroupmod(c, args), exitCode: 0 };
-      case 'groupdel': return { output: cmdGroupdel(c, args), exitCode: 0 };
+      case 'groupadd': return shadowToolResult(cmdGroupadd(c, args));
+      case 'groupmod': return shadowToolResult(cmdGroupmod(c, args));
+      case 'groupdel': return shadowToolResult(cmdGroupdel(c, args));
       case 'gpasswd': return this.handleGpasswd(args);
       case 'chfn': return this.handleChfn(args);
       case 'finger': return this.handleFinger(args);
@@ -7460,6 +7646,10 @@ export class LinuxCommandExecutor {
       // ps — process listing backed by ProcessManager
 
       // date, uptime, uname, tty, runlevel, hostnamectl — system info
+      case 'wall': return asDispatch(runWall(args, this.wallHost(stdin)));
+      case 'expiry': return this.runExpiryTool(args);
+      case 'unix_chkpwd':
+      case 'pam_extrausers_chkpwd': return this.runChkpwdHelper(cmd, args, stdin);
       case 'tty': {
         // `not a tty` (exit 1) when running without a controlling terminal —
         // e.g. ssh exec-mode without -t. The SSH client overlays SSH_NO_TTY=1.
@@ -7883,15 +8073,19 @@ export class LinuxCommandExecutor {
       return { output: `crontab: user '${targetUser}' unknown`, exitCode: 1 };
     }
     if (!cronAllowed(targetUser, this.vfs)) {
+      this.logCrontab('AUTH', 'crontab command not allowed');
       return { output: cronDenialMessage(this.userMgr.currentUser), exitCode: 1 };
     }
 
     if (op === 'list') {
-      const content = this.readCrontabFile(targetUser);
+      this.logCrontab('LIST', targetUser);
+      const noHeader = this._cmdEnv?.['CRONTAB_NOHEADER'] ?? this.env.get('CRONTAB_NOHEADER') ?? '';
+      const content = this.crontabOf(targetUser, noHeader.toUpperCase().startsWith('N'));
       if (content === null) return { output: `no crontab for ${targetUser}`, exitCode: 1 };
-      return { output: content, exitCode: 0 };
+      return { output: content.replace(/\n$/, ''), exitCode: 0 };
     }
     if (op === 'remove') {
+      if (this.vfs.readFile(`${CRONTABS_DIRECTORY}/${targetUser}`) === null) return { output: `no crontab for ${targetUser}`, exitCode: 1 };
       this.removeCrontab(targetUser);
       return { output: '', exitCode: 0 };
     }
@@ -7917,8 +8111,8 @@ export class LinuxCommandExecutor {
       // pas la moitié d'un fichier, et laisse en place celui d'avant.
       const refus = validateCrontabContent(content, fileArg === '-' ? '-' : fileArg!);
       if (refus.length > 0) return { output: refus.join('\n'), exitCode: 1 };
-      this.installCrontab(content, targetUser);
-      return { output: '', exitCode: 0 };
+      const failure = this.installCrontab(content, targetUser, fileArg!);
+      return failure === null ? { output: '', exitCode: 0 } : { output: failure, exitCode: 1 };
     }
     return { output: 'usage: crontab [-u user] file\n       crontab [-u user] [-i] {-e | -l | -r}', exitCode: 1 };
   }
@@ -7929,32 +8123,45 @@ export class LinuxCommandExecutor {
    * quoi exécuter, donc `crontab -l` doit le lire aussi — sans quoi un
    * `vim` sur le spool ferait tourner une tâche que `-l` ne montre pas.
    */
-  private readCrontabFile(user: string): string | null {
+  crontabOf(user: string, keepHeader = false): string | null {
     const raw = this.vfs.readFile(`${CRONTABS_DIRECTORY}/${user}`);
     if (raw === null) return null;
-    const body = raw.split('\n').filter((l) => l.trim().length > 0);
-    return body.length > 0 ? body.join('\n') : null;
+    if (keepHeader) return raw;
+    const lines = raw.split('\n');
+    let skipped = 0;
+    while (skipped < CRONTAB_HEADER_LINES && skipped < lines.length - 1 && lines[skipped].startsWith('#')) skipped++;
+    return lines.slice(skipped).join('\n');
   }
 
-  installCrontab(content: string, user: string): void {
-    this.cron.install(content, user);
+  logCrontab(event: string, detail: string): void {
+    this.logMgr.logDaemon('crontab', `(${this.userMgr.currentUser}) ${event} (${detail})`, undefined, undefined, 'info', 'cron');
+  }
+
+  installCrontab(content: string, user: string, source: string): string | null {
     const spoolGroup = this.userMgr.getGroup(CRONTAB_GROUP)?.gid ?? 0;
     this.vfs.mkdirp(CRONTABS_DIRECTORY, 0o1730, 0, spoolGroup);
+    const staged = createTemporaryFile(this.vfs, `${CRONTABS_DIRECTORY}/tmp.XXXXXX`, '', '/', { uid: 0, gid: spoolGroup });
+    if (staged.error !== null) return `${CRONTABS_DIRECTORY}/: mkstemp: ${staged.error}`;
     const tab = `${CRONTABS_DIRECTORY}/${user}`;
-    this.vfs.writeFile(tab, content.endsWith('\n') ? content : content + '\n', 0, 0, 0o077);
-    this.vfs.chown(tab, this.userMgr.getUser(user)?.uid ?? 0, spoolGroup);
-    this.vfs.chmod(tab, 0o600);
-    if (this.serviceMgr.isActive('cron')) {
-      this.logMgr.logDaemon('cron', `(${user}) RELOAD (crontabs/${user})`);
+    const installedOn = formatCtime(this.simulatedDate(), this.identity.timezone);
+    const header = `# DO NOT EDIT THIS FILE - edit the master and reinstall.\n# (${source} installed on ${installedOn})\n# (Cron version -- ${CRONTAB_RCSID})\n`;
+    if (!this.vfs.writeFile(staged.path, header + (content.endsWith('\n') ? content : content + '\n'), 0, spoolGroup, 0o077)) {
+      this.vfs.deleteFile(staged.path);
+      return `crontab: ${staged.path}: No space left on device`;
     }
+    this.vfs.chown(staged.path, this.userMgr.getUser(user)?.uid ?? 0, spoolGroup);
+    this.vfs.chmod(staged.path, 0o600);
+    if (!this.vfs.rename(staged.path, tab)) {
+      this.vfs.deleteFile(staged.path);
+      return `crontab: ${tab}: rename: Operation not permitted`;
+    }
+    this.logCrontab('REPLACE', user);
+    return null;
   }
 
   removeCrontab(user: string): void {
-    this.cron.remove(user);
+    this.logCrontab('DELETE', user);
     this.vfs.deleteFile(`${CRONTABS_DIRECTORY}/${user}`);
-    if (this.serviceMgr.isActive('cron')) {
-      this.logMgr.logDaemon('cron', `(${user}) DELETE (crontabs/${user})`);
-    }
   }
 
   handleMail(args: string[], stdin?: string): { output: string; exitCode: number } {
@@ -8772,7 +8979,8 @@ export class LinuxCommandExecutor {
 
   /** Handle exit/logout — pops su stack if in su session */
   handleExit(): { output: string; inSu: boolean } {
-    return this.popSuFrame() === null ? { output: '', inSu: false } : { output: 'logout', inSu: true };
+    const frame = this.popSuFrame();
+    return frame === null ? { output: '', inSu: false } : { output: frame.farewell ?? 'logout', inSu: true };
   }
 
   /** Reset terminal session — clear su stack and restore original user/cwd */
@@ -8886,7 +9094,6 @@ export class LinuxCommandExecutor {
       if (colon < 0) { out.push(`chpasswd: line ${line}: missing new password`); errors++; return; }
       const name = raw.slice(0, colon);
       const password = raw.slice(colon + 1);
-      if (!this.userMgr.getUser(name)) { out.push(`chpasswd: line ${line}: user '${name}' does not exist`); errors++; return; }
       const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
       const session = new PamServiceSession(this.pam, 'chpasswd', { caller, identity: { tag: 'chpasswd', pid: this.logMgr.allocatePid() } }, { user: name });
       const code = session.changeAuthtokWith(() => password);
@@ -8897,7 +9104,6 @@ export class LinuxCommandExecutor {
         errors++;
       }
     });
-    if (errors > 0) out.push('chpasswd: error detected, changes ignored');
     return { output: out.join('\n'), exitCode: errors > 0 ? 1 : 0 };
   }
 

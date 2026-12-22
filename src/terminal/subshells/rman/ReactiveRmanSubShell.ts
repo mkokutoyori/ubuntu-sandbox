@@ -332,7 +332,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       if (announces) this._repositoryNoticePrinted = true;
       const shown = this._channels.apply(trimmed.toUpperCase(), [...(announces ? [REPOSITORY_NOTICE] : []), ...preview.value.listing, ...this._outputBuffer]);
       this._outputBuffer.length = 0;
-      this._spool.record(shown);
+      this._printed(shown);
       return { output: shown, exit: false, prompt: this.getPrompt() };
     }
 
@@ -346,7 +346,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), announced) : [];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
       const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
-      this._spool.record(failed);
+      this._printed(failed);
       return {
         output: failed,
         exit: false,
@@ -367,7 +367,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const output = this._channels.apply(upper, this._noticeAhead([...(printsNotice ? [REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
-    this._spool.record(output);
+    this._printed(output);
     const hostShell = this._hostShellRequested;
     this._hostShellRequested = false;
     return { output, exit: exitNow, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
@@ -388,8 +388,13 @@ export class ReactiveRmanSubShell implements ISubShell {
     const lines = result === undefined ? [] : result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._outputBuffer.length = 0;
-    this._spool.record(lines);
+    this._printed(lines);
     return { output: lines, exit: false, prompt: this.getPrompt() };
+  }
+
+  private _printed(lines: readonly string[]): void {
+    this._spool.record(lines);
+    this._session.recordPrinted?.(lines);
   }
 
   dispose(): void {
