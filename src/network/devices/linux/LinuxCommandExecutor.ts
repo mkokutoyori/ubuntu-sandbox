@@ -677,6 +677,11 @@ function wrappedArgv(name: string, args: readonly string[]): readonly string[] {
   return args.slice(i);
 }
 
+function programBehindWrappers(argv: readonly string[]): readonly string[] {
+  const name = argv.length === 0 ? '' : basenameOf(argv[0]);
+  return COMMAND_WRAPPERS.has(name) && name !== 'xargs' ? programBehindWrappers(wrappedArgv(name, argv.slice(1))) : argv;
+}
+
 const SSH_FAMILY_CLIENTS: ReadonlySet<string> = new Set(['ssh', 'scp', 'sftp']);
 const SSH_CLIENT_FAILURE_STATUS = 255;
 const WRAPPER_FAILURE_STATUS = 125;
@@ -4372,7 +4377,7 @@ export class LinuxCommandExecutor {
     let spentSeconds = 0;
     let exitCode = 0;
     let parked = false;
-    const program = privileged.length === 0 ? '' : basenameOf(privileged[0]);
+    const program = basenameOf(programBehindWrappers(privileged)[0] ?? '');
     const runsOnTheNetwork = this.networkRunner !== null && this.isNetworkCommandName(program) && !typed.some((word) => COMMAND_LIST_OPERATORS.has(word));
     const runHere = (): void => {
       const parentUmask = this.umask;
@@ -4401,8 +4406,20 @@ export class LinuxCommandExecutor {
     let settled: Promise<unknown> = noNetworkWork;
     if ((runsOnTheNetwork || exitCode === 127) && this.networkRunner) {
       const typedTokens = leadingAssignments(simpleTokenize(cmdLine)).rest;
-      const { argv: netArgv, stdoutPath, stdoutAppend, stdinPath, stderrPath, stderrAppend } = splitRedirections(
-        typedTokens[0] === 'sudo' ? sudoRunCommand(typedTokens.slice(1)) : typedTokens);
+      const redirected = splitRedirections(typedTokens[0] === 'sudo' ? sudoRunCommand(typedTokens.slice(1)) : typedTokens);
+      const { stdinPath } = redirected;
+      const behindNohup = basenameOf(redirected.argv[0] ?? '') === 'nohup';
+      const netArgv = behindNohup ? redirected.argv.slice(1) : redirected.argv;
+      const kept = (nohup || behindNohup) && redirected.stdoutPath === undefined ? this.nohupOutputFile() : null;
+      const stdoutPath = redirected.stdoutPath ?? kept?.path;
+      const stdoutAppend = redirected.stdoutAppend || kept !== null;
+      const stderrPath = redirected.stderrPath ?? kept?.path;
+      const stderrAppend = redirected.stderrAppend || kept !== null;
+      if (kept !== null) this.vfs.writeFile(kept.path, '', this.ctx().uid, this.ctx().gid, NOHUP_OUT_UMASK, true, undefined, false);
+      if (behindNohup && kept !== null) {
+        const at = this.currentTime();
+        this.jobTable.output.add(proc.pid, [{ fd: 2, text: `nohup: ignoring input and appending output to '${kept.shown}'\n`, at }], at);
+      }
       const refused = stdoutPath === undefined || !runsOnTheNetwork ? null : this.openBackgroundStdout(stdoutPath, stdoutAppend);
       if (refused !== null) {
         job.exitCode = 1;
@@ -4427,7 +4444,8 @@ export class LinuxCommandExecutor {
       const ownTimeline = awaitedByTheLine ? this.clockPort.detach() : null;
       try {
         pending = netArgv.length > 0
-          ? this.withProcessIdentity(proc.pid, () => runner(netArgv, undefined, undefined, netStdin))
+          ? this.withProcessIdentity(proc.pid, () => runner(netArgv, undefined, undefined, netStdin)
+            ?? this.networkCommandBehindWrapper(netArgv, undefined, null, netStdin, stdoutPath !== undefined))
           : null;
       } finally {
         this.userMgr.currentUser = callerIdentity.user;
@@ -4450,7 +4468,11 @@ export class LinuxCommandExecutor {
               this.emitLateStdout(proc.pid, withTrailingNewline(r.interleaved));
               return;
             }
-            if (stdoutFile === undefined) unshown = shownOnTerminal(r);
+            if (stdoutFile === undefined && this.lateStderr.get(proc.pid)?.file === undefined) {
+              unshown = shownOnTerminal(r);
+              return;
+            }
+            if (stdoutFile === undefined) unshown = r.output;
             else if (r.output !== '') this.emitLateStdout(proc.pid, withTrailingNewline(r.output));
             if (r.stderr) this.emitLateStderr(proc.pid, `${r.stderr}\n`);
           })
@@ -10727,15 +10749,18 @@ export class LinuxCommandExecutor {
     argv: string[], env: Record<string, string> | undefined, viaSudo: SudoLead | null,
     stdin: string | undefined, outputPiped: boolean | undefined,
   ): Promise<{ output: string; exitCode: number; stderr?: string }> | null {
-    const run = (inner: string[], innerEnv: Record<string, string> | undefined, piped: boolean | undefined) =>
-      inner.length > 0 && this.isNetworkCommandName(inner[0])
+    const run = (inner: string[], innerEnv: Record<string, string> | undefined, piped: boolean | undefined) => {
+      if (inner.length === 0) return null;
+      return this.isNetworkCommandName(inner[0])
         ? this.networkRunner?.(inner, innerEnv, viaSudo, stdin, piped) ?? null
-        : null;
+        : this.networkCommandBehindWrapper(inner, innerEnv, viaSudo, stdin, piped);
+    };
+    if (!this.isNetworkCommandName(basenameOf(programBehindWrappers(argv)[0] ?? ''))) return null;
     const args = argv.slice(1);
     switch (argv[0]) {
       case 'timeout': {
         const parsed = parseTimeoutInvocation(args);
-        if ('error' in parsed || !this.isNetworkCommandName(parsed.command[0])) return null;
+        if ('error' in parsed) return null;
         return this.runSupervised(parsed, () => run(parsed.command, env, outputPiped));
       }
       case 'env': {
@@ -10747,6 +10772,13 @@ export class LinuxCommandExecutor {
         if (!outputPiped && target === null) return null;
         return run(args, env, true)?.then((r) => this.nohupDeliver(r, stdin, target)) ?? null;
       }
+      case 'nice': {
+        const inner = niceWrappedCommand(argv);
+        return inner === null ? null : run(inner.argv, env, outputPiped);
+      }
+      case 'ionice':
+      case 'stdbuf':
+        return run([...wrappedArgv(argv[0], args)], env, outputPiped);
       default:
         return null;
     }
@@ -11014,7 +11046,7 @@ const PERSISTENT_LISTENER_DURATION_MS = 100 * 365 * 86_400_000;
 
 function backgroundArgv(cmdLine: string): string[] {
   const typed = simpleTokenize(cmdLine);
-  return typed[0] === 'sudo' ? sudoRunCommand(typed.slice(1)) : typed;
+  return [...programBehindWrappers(typed[0] === 'sudo' ? sudoRunCommand(typed.slice(1)) : typed)];
 }
 
 function waitsForTraffic(cmdLine: string): boolean {
