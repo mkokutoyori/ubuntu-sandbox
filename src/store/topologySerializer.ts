@@ -82,6 +82,7 @@ import {
   captureWindowsServerRoles, restoreWindowsServerRoles, type WindowsServerRolesState,
 } from './windowsServerRoles';
 import { WindowsServer } from '@/network/devices/WindowsServer';
+import { fileTextByteLength } from '@/crypto/encoding';
 
 /** Surfaced by Save/Export UI (rapport 09, item #55) so the user knows
  *  this before it happens, not after. Kept in sync with the capture
@@ -533,8 +534,14 @@ function packedContent(content: string): Pick<TopologyFileExport, 'content' | 'e
   return { content: content.replace(/\0+/g, (run) => `\0${run.length};`), encoding: 'nul-runs' };
 }
 
-function unpackedContent(file: TopologyFileExport): string {
-  return file.encoding === 'nul-runs' ? file.content.replace(/\0(\d+);/g, (_, length: string) => '\0'.repeat(Number(length))) : file.content;
+function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {
+  let bytes = fileTextByteLength(file.content);
+  if (file.encoding !== 'nul-runs') return { text: file.content, bytes };
+  const text = file.content.replace(/\0(\d+);/g, (token, length: string) => {
+    bytes += Number(length) - token.length;
+    return '\0'.repeat(Number(length));
+  });
+  return { text, bytes };
 }
 
 function underLogRoot(path: string): boolean {
@@ -1506,7 +1513,8 @@ function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFil
       ? { uid: f.uid, gid: f.gid }
       : nearestExistingOwner(vfs, f.path);
     try {
-      if (!vfs.writeFile(f.path, unpackedContent(f), owner.uid, owner.gid, 0o022)) continue;
+      const content = unpackedContent(f);
+      if (!vfs.writeFile(f.path, content.text, owner.uid, owner.gid, 0o022, false, content.bytes)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
       if (f.mtime !== undefined) vfs.setTimes(f.path, { mtime: f.mtime });

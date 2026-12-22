@@ -1688,14 +1688,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "curl -sI http://www.banquehorizon.com/",
-    "output": "HTTP/1.1 301 Moved Permanently\nServer: nginx/1.24.0\nContent-Type: text/html\nLocation: https://www.banquehorizon.com/\nContent-Length: 169\n"
+    "output": "HTTP/1.1 301 Moved Permanently\nServer: nginx/1.24.0\nDate: Wed, 04 Nov 2026 10:22:31 GMT\nContent-Type: text/html\nContent-Length: 169\nConnection: keep-alive\nLocation: https://www.banquehorizon.com/\n"
    },
    {
     "id": "e5.curl-https",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "curl -skI https://ebanking.banquehorizon.com/",
-    "output": "HTTP/1.1 200 OK\nServer: nginx/1.24.0\nContent-Type: text/html\nStrict-Transport-Security: max-age=31536000; includeSubDomains\nX-Frame-Options: DENY\nCache-Control: no-store\nLast-Modified: Wed, 04 Nov 2026 10:22:24 GMT\nETag: \"6aeb0760-5e4\"\nAccept-Ranges: bytes\nContent-Length: 1508\n"
+    "output": "HTTP/1.1 200 OK\nServer: nginx/1.24.0\nDate: Wed, 04 Nov 2026 10:22:31 GMT\nContent-Type: text/html\nContent-Length: 1508\nLast-Modified: Wed, 04 Nov 2026 10:22:24 GMT\nConnection: keep-alive\nETag: \"6aeb0760-5e4\"\nStrict-Transport-Security: max-age=31536000; includeSubDomains\nX-Frame-Options: DENY\nCache-Control: no-store\nAccept-Ranges: bytes\n"
    },
    {
     "id": "e5.curl-ip",

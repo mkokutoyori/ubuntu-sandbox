@@ -57,11 +57,11 @@ Tous ces services ne sont pas joignables depuis le réseau. Pour savoir lesquels
 ```console
 root@srv-tilleuls:/srv/dossiers# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=196,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=201,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=209,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=210,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=196,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=195,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=200,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=208,fd=3))
+LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=209,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=195,fd=4))
 ```
 
 Quatre programmes écoutent en TCP : `sshd` sur le port 22, `nginx` sur le port 80, `vsftpd` sur le port 21, et `systemd-resolve` sur le port 53, mais seulement à l'adresse `127.0.0.53`, celle de la boucle locale : il ne répond qu'aux programmes de la machine elle-même. Les trois autres sont nos portes sur le réseau.
@@ -82,20 +82,20 @@ Au chapitre 4, je vous ai promis de vous montrer pourquoi le FTP est si mal vu. 
 
 ```console
 root@srv-tilleuls:/srv/dossiers# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &
-[1] 212
+[1] 211
 root@srv-tilleuls:/srv/dossiers# curl -s ftp://camille:Camille2024@127.0.0.1/
--rw-r--r--    1 1000     1001          220 Dec 22 11:50 .bash_logout
--rw-r--r--    1 1000     1001         3771 Dec 22 11:50 .bashrc
--rw-r--r--    1 1000     1001          807 Dec 22 11:50 .profile
-drwx------    2 1000     1001         4096 Dec 22 11:51 .ssh
+-rw-r--r--    1 1000     1001          220 Dec 22 15:40 .bash_logout
+-rw-r--r--    1 1000     1001         3771 Dec 22 15:40 .bashrc
+-rw-r--r--    1 1000     1001          807 Dec 22 15:40 .profile
+drwx------    2 1000     1001         4096 Dec 22 15:40 .ssh
 root@srv-tilleuls:/srv/dossiers# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:51:31.841000 IP localhost.41498 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7233200 ecr 7233200], length 14: FTP: USER camille
-.n^..n^.USER camille
-13:51:31.841000 IP localhost.41498 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7233200 ecr 7233200], length 18: FTP: PASS Camille2024
-.n^..n^.PASS Camille2024
-13:51:31.841000 IP localhost.ftp > localhost.41498: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7233200 ecr 7233200], length 23: FTP: 230 Login successful.
-.n^..n^.230 Login successful.
+17:41:02.735000 IP localhost.40342 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7235300 ecr 7235300], length 14: FTP: USER camille
+.nf..nf.USER camille
+17:41:02.735000 IP localhost.40342 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7235300 ecr 7235300], length 18: FTP: PASS Camille2024
+.nf..nf.PASS Camille2024
+17:41:02.735000 IP localhost.ftp > localhost.40342: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7235300 ecr 7235300], length 23: FTP: 230 Login successful.
+.nf..nf.230 Login successful.
 [1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 ```
 
@@ -113,15 +113,15 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Tue 2026-12-22 13:51:23 UTC; 8s ago
-   Main PID: 210 (vsftpd)
+     Active: active (running) since Tue 2026-12-22 17:40:53 UTC; 9s ago
+   Main PID: 209 (vsftpd)
       Tasks: 1
-     Memory: 3.0M
-        CPU: 220ms
+     Memory: 2.9M
+        CPU: 219ms
      CGroup: /system.slice/vsftpd.service
-             └─210 /usr/sbin/vsftpd /etc/vsftpd.conf
+             └─209 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 22 13:51:23 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 22 17:40:53 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -160,12 +160,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Tue 2026-12-22 13:51:31 UTC; now
+     Active: inactive (dead) since Tue 2026-12-22 17:41:02 UTC; now
 
-Dec 22 13:51:23 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 22 13:51:31 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 22 13:51:31 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 22 13:51:31 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 22 17:40:53 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 22 17:41:02 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 22 17:41:02 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 22 17:41:02 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
@@ -289,10 +289,10 @@ SUB    = The low-level unit activation state, values depend on unit type.
 12 loaded units listed.
 root@srv-tilleuls:/srv/dossiers# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=196,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=201,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=209,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=196,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=195,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=200,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=208,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=195,fd=4))
 ```
 
 Douze services au lieu de treize, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.

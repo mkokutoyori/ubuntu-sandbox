@@ -16,6 +16,7 @@
  * inbound SSH, so the client logic is shared rather than duplicated.
  */
 
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import { installedVersionIn } from '../packages/PackageState';
 import { ubuntuOpenSshRelease } from '../../../protocols/ssh/OpenSshRelease';
 import { compareAndRecordHostKey, type KnownHostsVfs } from '../../../protocols/ssh/hostkey/HostKeyChangedWarning';
@@ -73,6 +74,7 @@ export interface SshConnectionTuple {
 
 export interface SshClientResult {
   output: string;
+  stderr?: string;
   exitCode: number;
   /**
    * Set once the TCP handshake reached a live sshd. Lets the caller
@@ -559,6 +561,7 @@ export interface WireSshSuccess {
   readonly user?: string;
   readonly command: string;
   readonly settled: { readonly output: string; readonly exitCode: number } | null;
+  readonly onTerminal?: boolean;
   readonly shell: { readonly output: string; readonly exitCode: number } | null;
   readonly notices: readonly string[];
   readonly authTrace?: readonly string[];
@@ -605,24 +608,21 @@ export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], succe
   const verbose = flags.some((a) => /^-v+$/.test(a));
   const verboseHeader = verbose ? verboseTranscript(success) : '';
   const header = notices + verboseHeader + forwardingError;
+  const quiet = flags.some((a) => a === '-q' || a === '-Q');
   if (success.settled !== null) {
     const output = success.settled.output;
     return {
       output: header + (output && !output.endsWith('\n') ? `${output}\n` : output),
       exitCode: success.settled.exitCode,
+      ...(success.onTerminal === true && !quiet ? { stderr: `${connectionClosedLine(success.host)}\n` } : {}),
     };
   }
-  if (flags.some((a) => a === '-q' || a === '-Q')) return { output: header, exitCode: 0 };
+  if (quiet) return { output: header, exitCode: 0 };
   const lines: string[] = [];
   if (success.shell !== null && success.shell.output.length > 0) lines.push(success.shell.output);
-  lines.push(connectionClosed(success.host));
+  lines.push(connectionClosedLine(success.host));
   return { output: header + lines.join('\n'), exitCode: 0 };
 }
-
-function connectionClosed(host: string): string {
-  return `Connection to ${host} closed.`;
-}
-
 
 export function joinRemoteCommand(tokens: readonly string[]): string {
   return tokens.join(' ').trim();

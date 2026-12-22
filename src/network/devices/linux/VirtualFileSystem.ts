@@ -962,7 +962,10 @@ export class VirtualFileSystem {
     return inode;
   }
 
-  createFileAt(path: string, content: string, permissions: number, uid: number, gid: number, gids: readonly number[] = []): INode | null {
+  createFileAt(
+    path: string, content: string, permissions: number, uid: number, gid: number, gids: readonly number[] = [],
+    contentBytes: number = fileTextByteLength(content),
+  ): INode | null {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
@@ -987,10 +990,9 @@ export class VirtualFileSystem {
       if (existing && existing.type === 'file') {
         if (this.mayOpenForWrite(path, { append: false, truncate: true }) !== null) return null;
         if (!this.canWriteFile(existing, uid, gid, gids)) return null;
-        const bytes = fileTextByteLength(content);
-        if (!this.fitsBytes(bytes - existing.size, path)) return null; // ENOSPC
+        if (!this.fitsBytes(contentBytes - existing.size, path)) return null; // ENOSPC
         existing.content = content;
-        this.resize(existing, bytes);
+        this.resize(existing, contentBytes);
         existing.mtime = this.nowMs();
         this.emitChange({ kind: 'modified', path: this.canonicalKey(path), inode: existing.id });
         return existing;
@@ -1001,11 +1003,10 @@ export class VirtualFileSystem {
     if (this.isImmutable(parentInode)) return null;
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
-    const bytes = fileTextByteLength(content);
-    if (!this.fitsInode() || !this.fitsBytes(bytes, path)) return null;
+    if (!this.fitsInode() || !this.fitsBytes(contentBytes, path)) return null;
     const inode = this.allocChild(parentInode, 'file', permissions, uid, gid);
     inode.content = content;
-    this.resize(inode, bytes);
+    this.resize(inode, contentBytes);
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: false });
@@ -1326,12 +1327,13 @@ export class VirtualFileSystem {
       }
       this.resize(inode, nextSize);
       inode.mtime = this.nowMs();
+      const current = append ? inode.content : content;
       this.emitWrite({
         path: this.canonicalKey(path),
         previous,
-        current: inode.content,
+        current,
         created: false,
-        truncated: !append && previous.length > inode.content.length,
+        truncated: !append && previous.length > current.length,
       }, inode.id);
       return true;
     }
@@ -1350,11 +1352,11 @@ export class VirtualFileSystem {
       // is what the volume has to have room for — checking only
       // `content.length` here would let `truncate -s 1G` fit on a full
       // disk, since its placeholder content is empty.
-      if (!this.fitsBytes(declaredSizeBytes ?? fileTextByteLength(content), path)) return false; // ENOSPC
+      const occupied = declaredSizeBytes ?? fileTextByteLength(content);
+      if (!this.fitsBytes(occupied, path)) return false; // ENOSPC
       const perms = 0o666 & ~umask;
-      const newInode = this.createFileAt(path, content, perms, uid, gid, gids);
+      const newInode = this.createFileAt(path, content, perms, uid, gid, gids, occupied);
       if (newInode !== null) {
-        if (declaredSizeBytes !== undefined) this.resize(newInode, declaredSizeBytes);
         this.emitWrite({
           path: this.canonicalKey(path),
           previous: '',

@@ -1,4 +1,6 @@
-import { encodeIPv4Options, icmpTypeNumber, type ICMPPacket, type IPv4Packet, type UDPPacket } from '@/network/core/types';
+import {
+  encodeIPv4Options, icmpTypeNumber, icmpv6TypeNumber, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Address, type IPv6Packet, type UDPPacket,
+} from '@/network/core/types';
 import { encodeTcpOptions } from '@/network/tcp/TcpOptionsCodec';
 import type { TcpSegment } from '@/network/tcp/types';
 import { IPT_LOG_IPOPT, IPT_LOG_MACDECODE, IPT_LOG_TCPOPT, IPT_LOG_TCPSEQ, IPT_LOG_UID, type XtLogInfo } from './XtLog';
@@ -19,12 +21,19 @@ const IP_PROTO_UDP = 17;
 const IP_PROTO_ESP = 50;
 const IP_PROTO_AH = 51;
 const IP_PROTO_UDPLITE = 136;
+const IP_PROTO_ICMPV6 = 58;
+const IPV6_HEADER_BYTES = 40;
 const IP_FLAG_CE = 0b100;
 const IP_FLAG_DF = 0b010;
 const IP_FLAG_MF = 0b001;
 const IPTOS_TOS_MASK = 0x1e;
 const IPTOS_PREC_MASK = 0xe0;
 const ETH_P_IP = 0x0800;
+const ETH_P_IPV6 = 0x86dd;
+const ICMPV6_ECHO = [128, 129];
+const ICMPV6_ERRORS = [1, 2, 3, 4];
+const ICMPV6_PKT_TOOBIG = 2;
+const ICMPV6_PARAMPROB = 4;
 
 const ICMP_ECHOREPLY = 0;
 const ICMP_DEST_UNREACH = 3;
@@ -128,11 +137,54 @@ function ipv4Body(datagram: IPv4Packet, info: XtLogInfo, hook: NfLogHook, nested
     default:
       text += `PROTO=${datagram.protocol} `;
   }
-  if (!nested && info.flags & IPT_LOG_UID && hook.socketOwner !== undefined) {
-    text += `UID=${hook.socketOwner.uid} GID=${hook.socketOwner.gid} `;
+  return nested ? text : text + ownerAndMark(info, hook);
+}
+
+function ownerAndMark(info: XtLogInfo, hook: NfLogHook): string {
+  const owner = info.flags & IPT_LOG_UID && hook.socketOwner !== undefined ? `UID=${hook.socketOwner.uid} GID=${hook.socketOwner.gid} ` : '';
+  return hook.mark === undefined || hook.mark === 0 ? owner : `${owner}MARK=0x${(hook.mark >>> 0).toString(16)} `;
+}
+
+function icmpv6Body(message: ICMPv6Packet, info: XtLogInfo, nested: boolean): string {
+  const type = icmpv6TypeNumber(message.icmpType);
+  let text = `TYPE=${type} CODE=${message.code} `;
+  if (ICMPV6_ECHO.includes(type)) text += `ID=${message.id ?? 0} SEQ=${message.sequence ?? 0} `;
+  if (type === ICMPV6_PARAMPROB) text += `POINTER=${(message.pointer ?? 0).toString(16).padStart(8, '0')} `;
+  if (ICMPV6_ERRORS.includes(type)) {
+    if (!nested && message.invokingPacket !== undefined) text += `[${ipv6Body(message.invokingPacket, info, {}, true)}] `;
+    if (type === ICMPV6_PKT_TOOBIG) text += `MTU=${message.mtu ?? 0} `;
   }
-  if (!nested && hook.mark !== undefined && hook.mark !== 0) text += `MARK=0x${(hook.mark >>> 0).toString(16)} `;
   return text;
+}
+
+function withoutZone(address: IPv6Address): string {
+  return address.toFullString().split('%', 1)[0];
+}
+
+function ipv6Body(datagram: IPv6Packet, info: XtLogInfo, hook: NfLogHook, nested: boolean): string {
+  let text = `SRC=${withoutZone(datagram.sourceIP)} DST=${withoutZone(datagram.destinationIP)} `;
+  text += `LEN=${datagram.payloadLength + IPV6_HEADER_BYTES} TC=${datagram.trafficClass} HOPLIMIT=${datagram.hopLimit} FLOWLBL=${datagram.flowLabel} `;
+  const payload = datagram.payload as { type?: string } | undefined;
+  if (datagram.nextHeader === IP_PROTO_TCP) {
+    text += 'PROTO=TCP ';
+    if (payload?.type === 'tcp') text += tcpHeader(payload as TcpSegment, info.flags);
+  } else if (datagram.nextHeader === IP_PROTO_UDP || datagram.nextHeader === IP_PROTO_UDPLITE) {
+    text += datagram.nextHeader === IP_PROTO_UDP ? 'PROTO=UDP ' : 'PROTO=UDPLITE ';
+    const udp = payload as UDPPacket | undefined;
+    if (udp !== undefined && 'sourcePort' in udp) text += `SPT=${udp.sourcePort} DPT=${udp.destinationPort} LEN=${udp.length} `;
+  } else if (datagram.nextHeader === IP_PROTO_ICMPV6) {
+    text += 'PROTO=ICMPv6 ';
+    if (payload?.type === 'icmpv6') text += icmpv6Body(payload as ICMPv6Packet, info, nested);
+  } else {
+    text += `PROTO=${datagram.nextHeader} `;
+  }
+  return nested ? text : text + ownerAndMark(info, hook);
+}
+
+export function nfLogIpv6Line(info: XtLogInfo, hook: NfLogHook, datagram: IPv6Packet): string {
+  const interfaces = `${info.prefix}IN=${hook.inIface ?? ''} OUT=${hook.outIface ?? ''} `;
+  const link = hook.inIface === undefined ? '' : macHeader(info, { etherType: ETH_P_IPV6, ...hook });
+  return interfaces + link + ipv6Body(datagram, info, hook, false);
 }
 
 export function nfLogIpv4Line(info: XtLogInfo, hook: NfLogHook, datagram: IPv4Packet): string {
