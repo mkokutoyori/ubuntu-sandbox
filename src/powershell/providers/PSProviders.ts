@@ -1860,6 +1860,7 @@ export interface IEnvironmentProvider {
   set(name: string, value: string): void;
   /** Removes a variable. */
   remove(name: string): void;
+  osVersion?(): string;
 }
 
 export interface PartitionInfo {

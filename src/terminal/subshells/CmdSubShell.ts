@@ -30,10 +30,7 @@ export class CmdSubShell implements ISubShell {
   static create(device: Equipment): { subShell: CmdSubShell; banner: string[] } {
     return {
       subShell: new CmdSubShell(device),
-      banner: [
-        'Microsoft Windows [Version 10.0.22631.6649]',
-        '(c) Microsoft Corporation. All rights reserved.',
-      ],
+      banner: [...(device as unknown as { cmdBanner(): readonly string[] }).cmdBanner()],
     };
   }
 

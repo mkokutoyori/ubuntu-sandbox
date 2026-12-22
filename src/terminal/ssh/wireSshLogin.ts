@@ -166,6 +166,27 @@ function tcpConnectorFor(device: Equipment): TcpConnector | null {
  * Outcome of the connect + authenticate half, with no shell asked for.
  * Same failure shapes as {@link WireSshLoginOutcome} minus the channel.
  */
+export interface SshEndpoint {
+  readonly user: string;
+  readonly host: string;
+  readonly address: string;
+  readonly port: number;
+}
+
+export interface DialledSsh {
+  readonly outcome: WireSshConnectOutcome | WireSshLoginOutcome;
+  readonly endpoint: SshEndpoint | null;
+  readonly release: () => void;
+}
+
+export interface SshDialler {
+  dialSsh(args: readonly string[], io: ITerminalIO): Promise<DialledSsh>;
+}
+
+export function sshDiallerOf(device: unknown): SshDialler | null {
+  return typeof (device as Partial<SshDialler> | null)?.dialSsh === 'function' ? device as SshDialler : null;
+}
+
 export type WireSshConnectOutcome =
   | { kind: 'connected'; session: SshSession }
   | Exclude<WireSshLoginOutcome, { kind: 'connected' }>;

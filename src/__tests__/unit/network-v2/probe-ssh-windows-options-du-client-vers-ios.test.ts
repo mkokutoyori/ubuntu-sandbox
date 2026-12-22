@@ -35,6 +35,7 @@
  * echouait ; il n'est donc pas la preuve que ses options partaient sur le
  * fil, le cas « is refused by the negotiation » l'est.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -62,7 +63,7 @@ beforeEach(() => {
 });
 
 async function lab(): Promise<{ win: WindowsPC }> {
-  const win = new WindowsPC('windows-pc', 'win', 0, 0);
+  const win = acceptNewHostKeys(new WindowsPC('windows-pc', 'win', 0, 0));
   const server = new LinuxServer('linux-server', 'srv', 0, 0);
   const router = new CiscoRouter('R1', 0, 0);
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
@@ -174,7 +175,7 @@ describe('PowerShell, whose ssh goes through the shell launcher', () => {
     const terminal = await powershell(win);
     await typeInside(terminal, `ssh ${LEGACY} -l admin ${ROUTER}`);
 
-    expect(terminal.currentInputMode).toMatchObject({ type: 'password', promptText: `admin@${ROUTER}'s password: ` });
+    expect(terminal.currentInputMode).toMatchObject({ type: 'password', promptText: `(admin@${ROUTER}) Password: ` });
   });
 });
 

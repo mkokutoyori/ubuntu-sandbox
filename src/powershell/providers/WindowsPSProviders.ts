@@ -2939,6 +2939,10 @@ class WindowsEnvironmentAdapter implements IEnvironmentProvider {
 
   constructor(private readonly pc: WindowsPC) {}
 
+  osVersion(): string {
+    return this.pc.getIdentity().kernel.version;
+  }
+
   private inherited(): Map<string, string> {
     return (this.pc as unknown as { getEnvVars?: () => Map<string, string> }).getEnvVars?.()
         ?? new Map<string, string>();

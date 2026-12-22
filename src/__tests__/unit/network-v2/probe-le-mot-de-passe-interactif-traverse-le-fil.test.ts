@@ -28,7 +28,7 @@
  * LA CAUSE. `finalisePendingAuth` appelait `verifyCredentials(target,
  * user, password)` — la base de comptes du pair, lue en memoire — et, si
  * le secret etait faux, inscrivait l'echec par
- * `target.recordSshLogin(false)` puis rendait `bad-password` sans jamais
+ * `target.recordSshLogin(false)` puis rendait `prompt` sans jamais
  * ouvrir de connexion. Si le secret etait bon, il inscrivait la reussite
  * par `target.recordSshLogin(true)`, PUIS ouvrait la connexion, dont le
  * serveur inscrivait la reussite a son tour : deux `Accepted`, le premier
@@ -148,14 +148,14 @@ describe('le secret faux traverse le fil', () => {
   it('vers Linux', async () => {
     const { host } = await lab();
 
-    const { frames } = await interactiveLogin(host, `ssh alice@${SERVER_IP}`, 'faux');
+    const { frames } = await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, 'faux');
     expect(frames).toBeGreaterThan(0);
   });
 
   it('vers IOS', async () => {
     const { host } = await lab();
 
-    const { frames } = await interactiveLogin(host, `ssh ${ROUTER_SSH_USER}@${ROUTER_IP}`, 'faux');
+    const { frames } = await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${ROUTER_IP}`, 'faux');
     expect(frames).toBeGreaterThan(0);
   });
 });
@@ -163,7 +163,7 @@ describe('le secret faux traverse le fil', () => {
 describe('une reussite, un `Accepted`', () => {
   it('auth.log porte UNE ligne pour UNE ouverture', async () => {
     const { host, srv } = await lab();
-    await interactiveLogin(host, `ssh alice@${SERVER_IP}`, 'alice');
+    await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, 'alice');
 
     expect((await authLog(srv)).match(/Accepted password for alice/g) ?? []).toHaveLength(1);
   });
@@ -173,30 +173,30 @@ describe('le verdict ne change pas — les TEMOINS', () => {
   it('Linux : le bon secret ouvre, le faux refuse', async () => {
     const { host } = await lab();
 
-    expect((await interactiveLogin(host, `ssh alice@${SERVER_IP}`, 'alice')).verdict).toBe('success');
-    expect((await interactiveLogin(host, `ssh alice@${SERVER_IP}`, 'faux')).verdict).toBe('bad-password');
+    expect((await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, 'alice')).verdict).toBe('success');
+    expect((await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, 'faux')).verdict).toBe('prompt');
   });
 
   it('IOS : le bon secret ouvre, le faux refuse', async () => {
     const { host } = await lab();
-    const target = `ssh ${ROUTER_SSH_USER}@${ROUTER_IP}`;
+    const target = `ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${ROUTER_IP}`;
 
     expect((await interactiveLogin(host, target, ROUTER_SSH_PASSWORD)).verdict).toBe('success');
-    expect((await interactiveLogin(host, target, 'faux')).verdict).toBe('bad-password');
+    expect((await interactiveLogin(host, target, 'faux')).verdict).toBe('prompt');
   });
 });
 
 describe('la trace d\'un echec ne se perd ni ne se double', () => {
   it('Linux : UN `Failed password`', async () => {
     const { host, srv } = await lab();
-    await interactiveLogin(host, `ssh alice@${SERVER_IP}`, 'faux');
+    await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, 'faux');
 
     expect((await authLog(srv)).match(/Failed password for alice/g) ?? []).toHaveLength(1);
   });
 
   it('IOS : UN `%SEC_LOGIN-4-LOGIN_FAILED`', async () => {
     const { host, r1 } = await lab();
-    await interactiveLogin(host, `ssh ${ROUTER_SSH_USER}@${ROUTER_IP}`, 'faux');
+    await interactiveLogin(host, `ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${ROUTER_IP}`, 'faux');
 
     expect((await r1.executeCommand('show logging')).match(/%SEC_LOGIN-4-LOGIN_FAILED/g) ?? [])
       .toHaveLength(1);

@@ -17,6 +17,7 @@
  * connexion et demande le mot de passe ; elle retombait sur la commande de l'appareil, sans
  * invite, et les deux cas tombaient avant.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -57,7 +58,7 @@ const screen = (): string => term.lines.map((l) => l.text).join('\n');
 beforeEach(async () => {
   EquipmentRegistry.getInstance().clear();
   server = new LinuxServer('linux-server', 'srv', 0, 0);
-  const win = new WindowsPC('windows-pc', 'winA', 0, 0);
+  const win = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   [server, win].forEach((d, i) => new Cable(`c${i}`).connect(d.getPorts()[0], sw.getPorts()[i]));
   const mask = new SubnetMask('255.255.255.0');

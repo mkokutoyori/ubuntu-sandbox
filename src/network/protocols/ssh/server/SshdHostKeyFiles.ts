@@ -26,25 +26,26 @@ export function hostKeyPath(directory: string, separator: string, type: string):
   return `${directory}${separator}ssh_host_${type}_key`;
 }
 
-function publicFileLine(key: SshHostKey, hostname: string): string {
-  return `${key.publicKeyLine} root@${hostname}\n`;
+function publicFileLine(key: SshHostKey, comment: string): string {
+  return `${key.publicKeyLine} ${comment}\n`;
 }
 
 export function provisionHostKeyFiles(
   access: HostKeyFileAccess, directory: string, separator: string, hostname: string,
+  comment: string = `root@${hostname}`,
 ): void {
   for (const kind of HOST_KEY_KINDS) {
     const path = hostKeyPath(directory, separator, kind.type);
     if (access.exists(path) && access.exists(`${path}.pub`)) continue;
     if (!kind.deferred) {
       const key = SshHostKey.generate(hostname, kind.algorithm, kind.bits);
-      access.write(`${path}.pub`, publicFileLine(key, hostname), false);
+      access.write(`${path}.pub`, publicFileLine(key, comment), false);
       access.write(path, key.privateKeyBlob, true);
       continue;
     }
     let generated: SshHostKey | null = null;
     const key = (): SshHostKey => (generated ??= SshHostKey.generate(hostname, kind.algorithm, kind.bits));
-    access.writeDeferred(`${path}.pub`, () => publicFileLine(key(), hostname), false, kind.publicSize);
+    access.writeDeferred(`${path}.pub`, () => publicFileLine(key(), comment), false, kind.publicSize);
     access.writeDeferred(path, () => key().privateKeyBlob, true, kind.privateSize);
   }
 }

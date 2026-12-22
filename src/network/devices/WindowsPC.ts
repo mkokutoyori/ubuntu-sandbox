@@ -94,6 +94,7 @@ import { WindowsUserManagerAuthority } from './windows/network/WindowsUserManage
 import type { WinWireTarget } from './windows/network/WindowsSshClient';
 import {
   openWireSshConnection, silentConnectIo, relayScriptedShell, wireReachOutcomeRetransmitting, resolveSshTarget,
+  type DialledSsh,
 } from '@/terminal/ssh/wireSshLogin';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
 import { parseSshArgs } from '@/terminal/sessions/sshArgs';
@@ -165,6 +166,7 @@ import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
+import { accountNameOf } from './windows/PrincipalName';
 import { createAuditIdentity, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
@@ -436,6 +438,8 @@ export interface ElevatedLaunch {
   readonly commandArguments: string;
   readonly account: string;
 }
+
+const UPDATE_BUILD_REVISIONS: Readonly<Record<string, number>> = { '22631': 6649, '20348': 587 };
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -868,16 +872,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }, args);
   }
 
+  private readonly auditIdentity = createAuditIdentity(
+    () => this.hostname.toUpperCase(),
+    (account) => this.userMgr.getUser(account)?.sid,
+    (group) => this.userMgr.getGroup(group)?.sid,
+    () => this.auditDomainView(),
+  );
+
+  private principalSid(principal: string): string {
+    return /^BUILTIN\\/i.test(principal) ? this.auditIdentity.groupSidOf(accountNameOf(principal)).sid : this.auditIdentity.sidOf(principal);
+  }
+
   securityAudit(): WindowsSecurityAudit {
-    this.securityAuditInstance ??= new WindowsSecurityAudit(
-      this.eventLog,
-      createAuditIdentity(
-        () => this.hostname.toUpperCase(),
-        (account) => this.userMgr.getUser(account)?.sid,
-        (group) => this.userMgr.getGroup(group)?.sid,
-        () => this.auditDomainView(),
-      ),
-    );
+    this.securityAuditInstance ??= new WindowsSecurityAudit(this.eventLog, this.auditIdentity);
     return this.securityAuditInstance;
   }
 
@@ -2057,6 +2064,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
       sshdProcessId: () => this.sshdProcessId(),
       defaultShell: () => this.sshDefaultShell(),
+      sidOf: (principal) => this.principalSid(principal),
     },
     // Publish a `windows.account.logon` per inbound SSH auth attempt
     // — the SecurityAuditProjection turns each into a 4624 / 4625 in
@@ -3409,10 +3417,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  /** Post-auth MOTD; Windows shows the cmd.exe version line. */
+  windowsVersionLine(): string {
+    return `Microsoft Windows [Version ${this.identity.kernel.release}.${UPDATE_BUILD_REVISIONS[this.identity.os.versionId]}]`;
+  }
+
+  cmdBanner(): readonly string[] {
+    return [this.windowsVersionLine(), '(c) Microsoft Corporation. All rights reserved.'];
+  }
+
   getSshMotd(): string {
-    return 'Microsoft Windows [Version 10.0.22631.6649]\n' +
-      '(c) Microsoft Corporation. All rights reserved.';
+    return this.sshDefaultShell().kind === 'powershell' ? PWSH_BANNER : this.cmdBanner().join('\n');
   }
 
   /** Polymorphic alias for `isSshActive` so any caller can ask by name. */
@@ -3492,7 +3506,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     // `ver` → cmd.exe Windows-version banner.
     if (/^ver\s*$/i.test(cmd)) {
-      return { output: `\n${this.getSshMotd().split('\n')[0]}\n\n`, exitCode: 0 };
+      return { output: `\n${this.windowsVersionLine()}\n\n`, exitCode: 0 };
     }
     // `whoami` → the SSH user. Real Windows returns "host\user"; we
     // keep that shape so AD-aware scripts see something coherent.
@@ -3581,7 +3595,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       },
       sshDir: `${this.userProfileDir()}/.ssh`,
       hostKeyDir: 'C:\\ProgramData\\ssh',
-      user: this.userMgr.currentUser,
+      user: this.userMgr.currentUser.toLowerCase(),
       hostname: this.hostname,
       release: OPENSSH_WINDOWS_8_6,
       nowSeconds: () => Math.floor(this.simulatedDate().getTime() / 1000),
@@ -3673,7 +3687,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private async openOutgoingSsh(args: string[], parsed: NonNullable<ReturnType<typeof parseSshArgs>>, live?: ITerminalIO): Promise<
-    | { readonly kind: 'refused'; readonly output: string }
+    | { readonly kind: 'refused'; readonly output: string; readonly cancelled?: boolean }
     | {
       readonly kind: 'connected'; readonly session: SshSession; readonly dialogue: string; readonly typedHost: string;
       readonly address: string; readonly user: string; readonly port: number;
@@ -3688,7 +3702,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       flags: posixClientFlags(commandLine.flags),
       target: parsed.userAtHost,
       fs: sshLocalFsFor(this),
-      localUser,
+      localUser: localUser.toLowerCase(),
       localHostName: this.hostname,
       uid: 1000,
       layout: windowsClientLayout(`/Users/${localUser}`),
@@ -3777,12 +3791,32 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     if (outcome.kind === 'host-key-changed') return { kind: 'refused', output: `${dialogue}Host key verification failed.` };
     if (outcome.kind === 'rejected' || outcome.kind === 'unreachable') return { kind: 'refused', output: `${dialogue}${outcome.message}` };
-    if (outcome.kind !== 'connected') return { kind: 'refused', output: '' };
+    if (outcome.kind !== 'connected') return { kind: 'refused', output: '', cancelled: true };
     hopSessions.push(outcome.session);
     return {
       kind: 'connected', session: outcome.session, release, dialogue, typedHost, address: dialHost, user, port,
       scripted, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
     };
+  }
+
+  async dialSsh(args: readonly string[], io: ITerminalIO): Promise<DialledSsh> {
+    const refused = (outcome: DialledSsh['outcome']): DialledSsh => ({ outcome, endpoint: null, release: () => undefined });
+    const parsed = parseSshArgs(args);
+    if (parsed === null) return refused({ kind: 'rejected', message: OPENSSH_WINDOWS_8_6.sshUsage });
+    const opened = await this.openOutgoingSsh([...args], parsed, io);
+    if (opened.kind === 'refused') {
+      return refused(opened.cancelled === true ? { kind: 'cancelled' } : { kind: 'rejected', message: opened.output });
+    }
+    const { session, release, address, user, port, typedHost } = opened;
+    if (opened.dialogue !== '') for (const line of opened.dialogue.replace(/\n$/, '').split('\n')) io.writeLine(line);
+    const endpoint = { user, host: typedHost, address, port };
+    if (parsed.command !== null) return { outcome: { kind: 'connected', session }, endpoint, release };
+    const agent = opened.forwardAgent ? this.sshAgentIfRunning() : undefined;
+    if (agent !== undefined) session.forwardAgent(agent);
+    const channel = session.openShellChannel({ forwardAgent: agent !== undefined });
+    if (isOk(channel)) return { outcome: { kind: 'connected', session, channel: channel.value as never }, endpoint, release };
+    release();
+    return refused({ kind: 'rejected', message: 'ssh: failed to open shell channel' });
   }
 
   private async cmdSsh(args: string[]): Promise<string> {
@@ -4175,11 +4209,6 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private static readonly HOSTS_FILE = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
   private static readonly SERVICES_FILE = 'C:\\Windows\\System32\\drivers\\etc\\services';
-
-  /** Single source of truth for the simulated OS build, so `ver` reports
-   *  the same string from cmd and from the PowerShell native shim, and it
-   *  agrees with `systeminfo` (build 22631). */
-  private static readonly VER_STRING = '\nMicrosoft Windows [Version 10.0.22631.6649]';
 
   // ─── Hosts file ──────────────────────────────────────────────
 
@@ -4845,7 +4874,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         return this.inChildProcess(() => this.withProcessExecutionPolicy(processPolicy.policy,
           () => this.launchPowerShell(args, splitCmdArgs(expanded, true).slice(1))));
       }
-      case 'ver':     return WindowsPC.VER_STRING;
+      case 'ver':     return `\n${this.windowsVersionLine()}`;
       case 'hostname': return this.hostname;
       case 'systeminfo': return this.cmdSysteminfoChecked(args);
       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
@@ -5231,7 +5260,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       stackDepth: (idle?.directoryStack ?? this.directoryStack()).length,
       date: WinSys.cmdDate([], timezone, nowMs),
       time: WinSys.clockTimeWithCentiseconds(timezone, nowMs),
-      version: WindowsPC.VER_STRING.trim(),
+      version: this.windowsVersionLine(),
       remoteName: '',
     });
   }
@@ -5683,7 +5712,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (lower === 'tasklist') return this.cmdTasklist(args);
     if (lower === 'taskkill') return this.cmdTaskkillLocal(args);
     if (lower === 'schtasks') return this.cmdSchtasks(args);
-    if (lower === 'ver') return WindowsPC.VER_STRING;
+    if (lower === 'ver') return `\n${this.windowsVersionLine()}`;
     if (lower === 'hostname') return this.hostname;
     if (lower === 'vol')  return this.cmdVol(args);
     if (lower === 'chcp') return this.cmdChcp(args);

@@ -88,7 +88,7 @@ function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
   return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
 }
 
-function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
+export function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
   return permissions.some((permission) => {
     const word = permission.toLowerCase();
     if (word === 'fullcontrol' || word === 'modify') return true;
@@ -1363,7 +1363,7 @@ export class WindowsFileSystem {
     for (const name of ['User', 'alice', 'bob', 'carl', 'dave', 'Administrator']) this.seedProfileAcl(name);
     const container = ['OI', 'CI'] as const;
     this.addACE('C:\\Users\\Public', { principal: 'Everyone', type: 'allow', permissions: ['Modify'], inherit: container });
-    const readable = ['C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
+    const readable = ['C:\\Users', 'C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
     for (const path of readable) {
       this.addACE(path, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'], inherit: container });
       this.addACE(path, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: container });
@@ -1371,6 +1371,7 @@ export class WindowsFileSystem {
       const entry = this.resolve(path);
       if (entry) entry.aclProtected = true;
     }
+    this.addACE('C:\\Users', { principal: 'Everyone', type: 'allow', permissions: ['ReadAndExecute', 'Read', 'Execute'], inherit: container });
     this.addACE('C:\\Windows\\Temp', { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['Modify'], inherit: container });
   }
 
