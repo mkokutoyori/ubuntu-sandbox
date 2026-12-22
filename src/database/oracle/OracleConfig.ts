@@ -390,6 +390,10 @@ export const ORACLE_ERRORS = {
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
   ORA_02297: 'ORA-02297: cannot disable constraint (%s.%s) - dependencies exist',
+  ORA_04080: "ORA-04080: trigger '%s' does not exist",
+  ORA_04088: "ORA-04088: error during execution of trigger '%s'",
+  ORA_04098: "ORA-04098: trigger '%s' is invalid and failed re-validation",
+  ORA_25020: 'ORA-25020: renaming system triggers is not allowed',
   ORA_04089: 'ORA-04089: cannot create triggers on objects owned by SYS',
   ORA_02293: 'ORA-02293: cannot validate (%s) - check constraint violated',
   ORA_02296: 'ORA-02296: cannot enable (%s) - null values found',
@@ -702,6 +706,7 @@ export const ORACLE_ERRORS = {
   /** Internal error */
   ORA_00600: 'ORA-00600: internal error code, arguments: [%s], [%s], [%s]',
   /** Recursive SQL during typing */
+  ORA_00036: 'ORA-00036: maximum number of recursive SQL levels (%s) exceeded',
   ORA_00604: 'ORA-00604: error occurred at recursive SQL level %s',
 
   // ── Flashback, standby redo logs and Data Guard broker ──

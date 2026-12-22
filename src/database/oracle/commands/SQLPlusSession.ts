@@ -957,9 +957,7 @@ export class SQLPlusSession {
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
     if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
 
-    if (this.connected) {
-      this.disconnect();
-    }
+    if (this.connected) output.push(...this.disconnect());
     this.logonGreeting = null;
 
     this.lastPassword = password;
@@ -1067,12 +1065,13 @@ export class SQLPlusSession {
 
   private loginFromConnect = false;
 
-  disconnect(): void {
+  disconnect(): string[] {
     this.closeStatisticsSession();
+    let refusedLogoff: string | null = null;
     if (this.netSession) {
-      this.leaveOracleNetSession();
+      refusedLogoff = this.leaveOracleNetSession();
     } else if (this.connected && this.sid) {
-      this.db.disconnect(this.sid);
+      refusedLogoff = this.db.disconnect(this.sid);
       // Phase 7: announce the disconnect on the bus.
       this.db.instance.getBus().publish({
         topic: 'oracle.session.disconnected',
@@ -1089,13 +1088,22 @@ export class SQLPlusSession {
     this.currentUser = '';
     this.serverCurrentSchema = null;
     this.connectionPrivilege = null;
+    return refusedLogoff === null ? [] : ['ERROR:', ...refusedLogoff.split('\n'), '', ''];
   }
 
-  private leaveOracleNetSession(): void {
-    if (this.connected) this.callOverOracleNet({ call: OracleNetCallId.Logoff, body: {} });
+  private leaveOracleNetSession(): string | null {
+    const answer = this.connected ? this.callOverOracleNet({ call: OracleNetCallId.Logoff, body: {} }) : null;
     this.netSession?.close();
     this.netSession = null;
     this.db = this.localDb;
+    return answer?.status === OracleNetCallStatus.Error ? answer.error : null;
+  }
+
+  private takeLeave(): string[] {
+    const farewell = this.farewellLines();
+    const complications = this.disconnect();
+    if (complications.length === 0 || farewell.length === 0) return [...complications, ...farewell];
+    return [...complications, ...farewell.slice(0, -1), `${farewell.at(-1)} (with complications)`];
   }
 
   private leaveCurrentConnection(): void {
@@ -1388,8 +1396,7 @@ export class SQLPlusSession {
   private exitSession(before: readonly string[], clause: string, after: readonly string[] = []): SQLPlusResult {
     const decision = decideExit(clause, this.exitStatusContext());
     if (decision.transaction === 'ROLLBACK') this.endTransaction('ROLLBACK');
-    const farewell = this.farewellLines();
-    this.disconnect();
+    const farewell = this.takeLeave();
     return { output: [...before, ...decision.lines, ...after, ...farewell], exit: true, exitCode: decision.status, needsMoreInput: false, prompt: '' };
   }
 
@@ -1539,8 +1546,7 @@ export class SQLPlusSession {
         matches: (u) => u === 'DISCONNECT' || u === 'DISC',
         run: () => {
           if (!this.connected) return this.ok(['Not connected.']);
-          const farewell = this.farewellLines();
-          this.disconnect();
+          const farewell = this.takeLeave();
           this.severedBy = null;
           return this.ok(farewell);
         },

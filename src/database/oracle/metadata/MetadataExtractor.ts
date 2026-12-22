@@ -14,6 +14,7 @@
  * object — the caller decides whether to surface the error.
  */
 
+import type { SystemTrigger } from '../triggers/SystemTrigger';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import { dictionarySourceLines } from '../views/dba_source';
@@ -197,8 +198,19 @@ export class MetadataExtractor {
     return `  ${this.headerOf(unitType, owner, name, dictionarySourceLines(unit.sourceLines))}`;
   }
 
+  private systemTrigger(owner: string, name: string): SystemTrigger | undefined {
+    return this.catalog.systemTriggers().find(trigger => trigger.owner === owner && trigger.name === name);
+  }
+
+  private systemTriggerDdl(trigger: SystemTrigger): string {
+    const scope = trigger.scope === 'DATABASE' ? 'DATABASE' : `"${trigger.scopeSchema}".SCHEMA`;
+    const when = trigger.whenCondition === null ? '' : `\n  WHEN (${trigger.whenCondition})`;
+    return `  CREATE OR REPLACE TRIGGER "${trigger.owner}"."${trigger.name}"\n  ${trigger.timing} ${trigger.events.join(' OR ')} ON ${scope}${trigger.enabled ? '' : '\n  DISABLE'}${when}\n  ${trigger.body}`;
+  }
+
   private triggerDictionaryDdl(owner: string, name: string): string | null {
-    const trigger = this.storage.getAllTriggers().find(x => x.schema.toUpperCase() === owner && x.name.toUpperCase() === name);
+    const trigger = this.storage.getAllTriggers().find(x => x.schema.toUpperCase() === owner && x.name.toUpperCase() === name)
+      ?? this.systemTrigger(owner, name);
     if (!trigger?.sourceText) return null;
     const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
     const head = lines[0].replace(/^trigger\s+(?:"?[\w$#]+"?\s*\.\s*)?"?[\w$#]+"?/i, `CREATE OR REPLACE ${editionOf(owner)} TRIGGER "${owner}"."${trigger.name}"`);
@@ -338,7 +350,10 @@ export class MetadataExtractor {
     const trigs = this.storage.getAllTriggers();
     const t: TriggerMeta | undefined = trigs.find(x =>
       x.schema.toUpperCase() === owner && x.name.toUpperCase() === name);
-    if (!t) return null;
+    if (!t) {
+      const onEvent = this.systemTrigger(owner, name);
+      return onEvent === undefined ? null : this.systemTriggerDdl(onEvent);
+    }
     const evs = t.events.join(' OR ');
     const each = t.forEachRow ? '\n  FOR EACH ROW' : '';
     const when = t.whenCondition ? `\n  WHEN (${t.whenCondition})` : '';

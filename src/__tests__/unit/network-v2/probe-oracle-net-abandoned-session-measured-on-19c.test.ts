@@ -7,8 +7,6 @@
  * The simulator's Oracle Net service saw the socket close and told nobody: the session stayed in V$SESSION with its
  * transaction and its locks until the instance stopped.
  *
- * The simulator does not run the body of a system trigger, so the firing is read from the trigger registry's count.
- *
  * Discriminated with `git stash push -- src/database src/network`: 4 of the 5 cases fail. The WITNESS (a client that sends
  * Logoff commits, is audited LOGOFF and fires the trigger) passes either way.
  */
@@ -61,7 +59,8 @@ async function buildLab(): Promise<{ server: LinuxServer; client: LinuxPC }> {
     'INSERT INTO zzc.orders VALUES (1);',
     'COMMIT;',
     'AUDIT SESSION;',
-    'CREATE OR REPLACE TRIGGER zzc.logoff_witness BEFORE LOGOFF ON zzc.SCHEMA BEGIN NULL; END;',
+    'CREATE TABLE zzc.logoffs (at DATE);',
+    'CREATE OR REPLACE TRIGGER zzc.logoff_witness BEFORE LOGOFF ON zzc.SCHEMA BEGIN INSERT INTO zzc.logoffs VALUES (SYSDATE); END;',
     '/',
   ]);
   return { server, client };
@@ -81,8 +80,7 @@ function connectAsZzc(client: LinuxPC): OracleNetSession {
 
 const sessionsOfZzc = (server: LinuxServer): Promise<string[]> => sysdba(server, ["SELECT COUNT(*) FROM v$session WHERE username = 'ZZC';"]);
 
-const logoffFirings = (server: LinuxServer): number | undefined =>
-  getOracleDatabase(server.id).instance.systemTriggers.byName('ZZC', 'LOGOFF_WITNESS')?.fireCount;
+const logoffFirings = (server: LinuxServer): Promise<string[]> => sysdba(server, ['SELECT COUNT(*) FROM zzc.logoffs;']);
 
 describe('a client that disappears without logging off, as 19c treats it', () => {
   it('its session leaves V$SESSION as soon as the connection closes', async () => {
@@ -115,7 +113,7 @@ describe('a client that disappears without logging off, as 19c treats it', () =>
     const { server, client } = await buildLab();
     connectAsZzc(client).close();
     expect(await sessionsOfZzc(server)).toEqual(['0']);
-    expect(logoffFirings(server)).toBe(0);
+    expect(await logoffFirings(server)).toEqual(['0']);
   });
 
   it('WITNESS — a client that logs off commits, is audited LOGOFF and fires the trigger', async () => {
@@ -126,7 +124,7 @@ describe('a client that disappears without logging off, as 19c treats it', () =>
     session.close();
     expect(await sessionsOfZzc(server)).toEqual(['0']);
     expect(await sysdba(server, ['SELECT COUNT(*) FROM zzc.orders;'])).toEqual(['2']);
-    expect(logoffFirings(server)).toBe(1);
+    expect(await logoffFirings(server)).toEqual(['1']);
     expect(await sysdba(server, ["SELECT action_name FROM dba_audit_trail WHERE username = 'ZZC' AND action_name LIKE 'LOGOFF%';"])).toEqual(['LOGOFF']);
   });
 });

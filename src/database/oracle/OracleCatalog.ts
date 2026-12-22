@@ -1,4 +1,6 @@
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { captureFields } from './triggers/memento';
+import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
 import { ADMINISTRATIVE_PRIVILEGES } from './security/systemPrivileges';
 import { standardAuditFields, standardAuditRecord } from './security/audit/OsAuditFile';
@@ -1455,6 +1457,18 @@ export class OracleCatalog extends BaseCatalog {
   // Table / view / column comments persist here so DBA_TAB_COMMENTS
   // and DBA_COL_COMMENTS surface what the DBA wrote.
 
+  systemTriggers(): readonly SystemTrigger[] {
+    return this.instance.systemTriggers.list();
+  }
+
+  captureDictionary(): () => void {
+    return captureFields(this, [
+      'users', 'roles', 'sysPrivileges', 'tabPrivileges', 'roleGrants', 'passwords', 'adminPrivileges', 'compilationErrors', 'objAuditOpts',
+      'profiles', 'storedVerifiers', 'externalNames', 'rolePasswords', 'defaultRoleSpecs', 'materializedViews', 'dbLinks', 'directories',
+      'mviewLogs', 'tableComments', 'columnComments', 'objectTimes',
+    ]);
+  }
+
   private tableComments = new Map<string, string>();
   private columnComments = new Map<string, string>();
 
@@ -2312,6 +2326,18 @@ export class OracleCatalog extends BaseCatalog {
         timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+      });
+    }
+
+    for (const t of this.instance.systemTriggers.list()) {
+      const { created, lastDdl } = this.objectTimesOf('TRIGGER', t.owner, t.name);
+      out.push({
+        owner: t.owner, name: t.name, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'TRIGGER', created, lastDdl,
+        timestamp: ts(created), status: t.valid ? 'VALID' : 'INVALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.owner) ? 'Y' : 'N',
       });
     }
 

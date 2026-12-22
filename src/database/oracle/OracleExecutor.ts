@@ -5,6 +5,7 @@
  */
 
 
+import { schemaObjectEvent, type SystemEvent } from './triggers/systemEvents';
 import { isAdministrativeMethod, type OracleSession } from './security/OracleSession';
 import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
@@ -791,7 +792,7 @@ export class OracleExecutor extends BaseExecutor {
           activeMs += performance.now() - startedAt;
         }
       },
-      () => this.executeStatement(statement),
+      () => this.executeWithDdlTriggers(statement),
       (result) => {
         this.closeStatementWork(work);
         if (parsed !== null) this.concludeCursor(parsed, sessionCursor, null, result, activeMs, work, idleCursorAfter(statement, result.rows.length));
@@ -803,6 +804,53 @@ export class OracleExecutor extends BaseExecutor {
         return result;
       },
     );
+  }
+
+  private executeWithDdlTriggers(statement: Statement): ResultSet {
+    if (this.commandHost === null || !DDL_STATEMENT_TYPES.has(statement.type)) return this.executeStatement(statement);
+    return this.commandHost.withDdlTriggers(this, this._lastSqlText, () => this.ddlEventsOf(statement), () => this.executeStatement(statement));
+  }
+
+  private ddlEventsOf(statement: Statement): SystemEvent[] {
+    const event = this.ddlEventOf(statement);
+    if (event === null) return [];
+    if (event.objectType === 'SNAPSHOT' && event.event === 'CREATE') return [{ ...event, event: 'COMMENT', objectType: 'TABLE' }, event];
+    if (statement.type !== 'DropUserStatement') return [event];
+    const dropped = (this.catalog as OracleCatalog).enumerateObjects()
+      .filter(object => object.owner === event.objectName && object.subobject === null)
+      .map((object): SystemEvent => ({ event: 'DROP', objectOwner: object.owner, objectName: object.name, objectType: object.type }));
+    return [...dropped, event];
+  }
+
+  private ddlEventOf(statement: Statement): SystemEvent | null {
+    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') return this.grantEventOf(statement);
+    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
+      return { event: statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT', objectOwner: null, objectName: null, objectType: null };
+    }
+    const action = statement.type === 'AnalyzeStatement' ? 'ANALYZE' : this.getActionName(statement);
+    if (action === null) return null;
+    const { name, owner } = this.getObjInfo(statement);
+    return schemaObjectEvent(action, (statement as { isPublic?: boolean }).isPublic === true ? 'PUBLIC' : owner, name);
+  }
+
+  private grantEventOf(statement: Statement): SystemEvent {
+    const grant = statement as unknown as { objectName?: string; objectSchema?: string; privileges?: string[] };
+    const event = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
+    if (grant.objectName !== undefined) {
+      return { event, objectType: 'OBJECT PRIVILEGE', objectName: grant.objectName.toUpperCase(), objectOwner: (grant.objectSchema ?? this.context.currentSchema).toUpperCase() };
+    }
+    const everyOneIsRole = (grant.privileges ?? []).every(privilege => (this.catalog as OracleCatalog).roleExists(privilege.toUpperCase()));
+    return { event, objectType: everyOneIsRole ? 'ROLE PRIVILEGE' : 'SYSTEM PRIVILEGE', objectName: null, objectOwner: null };
+  }
+
+  private raisedEvent: SystemEvent | null = null;
+
+  get systemEvent(): SystemEvent | null { return this.raisedEvent; }
+
+  duringSystemEvent<T>(event: SystemEvent, run: () => T): T {
+    const outer = this.raisedEvent;
+    this.raisedEvent = event;
+    try { return run(); } finally { this.raisedEvent = outer; }
   }
 
   private recordSysOperation(statement: Statement, text: string | null, returncode: number): void {
@@ -8116,12 +8164,15 @@ export class OracleExecutor extends BaseExecutor {
 
   replaceOrRefuseTrigger(schema: string, name: string, orReplace: boolean, sourceText?: string): void {
     if (!orReplace) {
-      if (!this.storage.getAllTriggers().some(existing => existing.schema === schema && existing.name === name)) return;
+      const taken = this.storage.getAllTriggers().some(existing => existing.schema === schema && existing.name === name)
+        || this.instance.systemTriggers.byName(schema, name) !== undefined;
+      if (!taken) return;
       const text = sourceText ?? this._lastSqlText;
       const at = new RegExp(`\\btrigger\\s+(?:"?[\\w$#]+"?\\.)?"?(${name})"?`, 'i').exec(text);
       throw this.positionedFailure(at === null ? 0 : at.index + at[0].length - at[1].length - (at[0].endsWith('"') ? 1 : 0), ORACLE_ERRORS.ORA_04081, name);
     }
     try { this.storage.dropTrigger(schema, name); } catch { /* ignore if not exists */ }
+    this.instance.systemTriggers.drop(schema, name);
   }
 
   defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
@@ -8175,7 +8226,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     const trigger = this.storage.getAllTriggers().find((t) => t.schema === schema && t.name === name);
-    if (!trigger) throw new OracleError(4080, `trigger '${name}' does not exist`);
+    if (!trigger) return this.alterSystemTrigger(schema, name, stmt.action);
     const catalog = this.catalog as OracleCatalog;
     if (stmt.action === 'COMPILE') {
       const errors = this.commandHost?.compileTrigger(trigger) ?? [];
@@ -8198,15 +8249,24 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Trigger altered.');
   }
 
+  private alterSystemTrigger(schema: string, name: string, action: string): ResultSet {
+    const trigger = this.instance.systemTriggers.byName(schema, name);
+    if (trigger === undefined) this.refuse(ORACLE_ERRORS.ORA_04080, name);
+    if (action === 'RENAME') this.refuse(ORACLE_ERRORS.ORA_25020);
+    if (action === 'COMPILE') {
+      return emptyResult(this.requireCommandHost().compileSystemTrigger(trigger!) ? 'Trigger altered.' : 'Warning: Trigger altered with compilation errors.');
+    }
+    trigger!.enabled = action === 'ENABLE';
+    return emptyResult('Trigger altered.');
+  }
+
   private executeDropTrigger(stmt: DropTriggerStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     const exists = this.storage.getAllTriggers()
       .some(t => t.schema === schema && t.name === name);
-    if (!exists) {
-      throw new OracleError(4080, `trigger '${name}' does not exist`);
-    }
-    this.storage.dropTrigger(schema, name);
+    if (exists) this.storage.dropTrigger(schema, name);
+    else if (!this.instance.systemTriggers.drop(schema, name)) this.refuse(ORACLE_ERRORS.ORA_04080, name);
     (this.catalog as OracleCatalog).clearCompilationErrors(schema, name, 'TRIGGER');
     return emptyResult('Trigger dropped.');
   }

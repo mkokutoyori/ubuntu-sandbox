@@ -1,4 +1,6 @@
 import type { ResultSet } from '../engine/executor/ResultSet';
+import type { SystemTrigger } from './triggers/SystemTrigger';
+import type { SystemEvent } from './triggers/systemEvents';
 import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import type { CellValue, StorageRow, ColumnMeta, TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
@@ -23,6 +25,8 @@ export interface TriggerFiring {
 
 export interface SqlCommandHost {
   recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void;
+  withDdlTriggers(executor: BaseExecutor, sql: string, describe: () => readonly SystemEvent[], run: () => ResultSet): ResultSet;
+  compileSystemTrigger(trigger: SystemTrigger): boolean;
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null;
   compileTrigger(trigger: TriggerMeta): Array<{ line: number; position: number; text: string }>;
   execLockTable(stmt: LockTableStatement, ctx: ExecutionContext): ResultSet;

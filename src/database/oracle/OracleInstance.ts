@@ -55,7 +55,6 @@ import { TypeRegistry } from './metadata/TypeRegistry';
 import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
-import { SystemTriggerExecutor } from './triggers/SystemTriggerExecutor';
 import type { IPAddress } from '@/network/core/types';
 import { WaitEventEngine } from './wait/WaitEventEngine';
 import { ResourceManager } from './resource/ResourceManager';
@@ -283,7 +282,9 @@ export class OracleInstance {
   private _userActivity: UserActivityTracker | null = null;
   /** Database-level event-trigger catalogue + executor. */
   readonly systemTriggers = new SystemTriggerRegistry();
-  private _systemTriggerExecutor: SystemTriggerExecutor | null = null;
+  private _instanceEventListener: ((event: 'STARTUP' | 'SHUTDOWN') => void) | null = null;
+
+  onInstanceEvent(listener: (event: 'STARTUP' | 'SHUTDOWN') => void): void { this._instanceEventListener = listener; }
   /** Wait-event engine — feeds V$SESSION_EVENT / V$SYSTEM_EVENT / V$EVENT_HISTOGRAM. */
   private _waitEngine: WaitEventEngine | null = null;
   /** Resource Manager — plans, consumer groups, mappings, directives. */
@@ -1068,10 +1069,6 @@ export class OracleInstance {
       this._userActivity.stop();
       this._userActivity = null;
     }
-    if (this._systemTriggerExecutor) {
-      this._systemTriggerExecutor.stop();
-      this._systemTriggerExecutor = null;
-    }
     if (this._waitEngine) {
       this._waitEngine.stop();
       this._waitEngine = null;
@@ -1093,9 +1090,6 @@ export class OracleInstance {
     this._securityAuditActor.start();
     this._userActivity = new UserActivityTracker(this.getBus(), this._deviceId, this._auditJournal);
     this._userActivity.start();
-    this._systemTriggerExecutor = new SystemTriggerExecutor(
-      this.getBus(), this._deviceId, this.systemTriggers, this);
-    this._systemTriggerExecutor.start();
     this._waitEngine = new WaitEventEngine(this.getBus(), this._deviceId);
     this._waitEngine.start();
     this._lockActor = new LockActor(this.getBus(), this._deviceId, this.lockManager);
@@ -1125,7 +1119,6 @@ export class OracleInstance {
   /** Per-user activity ledger (reactive). */
   getUserActivityTracker(): UserActivityTracker | null { return this._userActivity; }
   /** Database-level trigger executor (reactive). */
-  getSystemTriggerExecutor(): SystemTriggerExecutor | null { return this._systemTriggerExecutor; }
   /** Wait-event engine (reactive). */
   getWaitEngine(): WaitEventEngine | null { return this._waitEngine; }
 
@@ -1154,6 +1147,7 @@ export class OracleInstance {
       topic: 'oracle.instance.state-changed',
       payload: { ...this.ref(), oldState, newState },
     });
+    if (newState === 'OPEN') this._instanceEventListener?.('STARTUP');
   }
 
   // ── State management ─────────────────────────────────────────────
@@ -1494,6 +1488,7 @@ export class OracleInstance {
       }
 
       const effectiveMode = mode ?? 'NORMAL';
+      if (this._state === 'OPEN' && effectiveMode !== 'ABORT') this._instanceEventListener?.('SHUTDOWN');
       this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
 
       if (effectiveMode === 'ABORT' && this._state === 'OPEN') this._normalCloseCheckpointScn = undefined;

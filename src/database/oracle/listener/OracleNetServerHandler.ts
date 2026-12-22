@@ -273,7 +273,8 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
   }
 
   private logoff(database: OracleDatabase, key: string): Uint8Array {
-    this.closeSession(database, key);
+    const refused = this.closeSession(database, key);
+    if (refused !== null) return encodeResponse({ status: OracleNetCallStatus.Error, error: refused });
     return encodeResponse({ status: OracleNetCallStatus.Ok, result: null });
   }
 
@@ -282,10 +283,10 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     if (database !== null) this.closeSession(database, sessionKeyOf(context), 'LOGOFF BY CLEANUP');
   }
 
-  private closeSession(database: OracleDatabase, key: string, ending: SessionEnding = 'LOGOFF'): void {
+  private closeSession(database: OracleDatabase, key: string, ending: SessionEnding = 'LOGOFF'): string | null {
     const session = this.sessions.get(key);
-    if (!session) return;
+    if (!session) return null;
     this.sessions.delete(key);
-    try { database.disconnect(session.sid, ending); } catch { /* already gone */ }
+    try { return database.disconnect(session.sid, ending); } catch { return null; }
   }
 }
