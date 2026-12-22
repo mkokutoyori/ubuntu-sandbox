@@ -14,6 +14,8 @@
  * A capture on RMAN 23.26.4 (gvenzl/oracle-free:full) then contradicted three cases, rewritten here: a session whose command failed ends COMPLETED WITH ERRORS (only its command
  * row is FAILED), the control file autobackup is a row of its own (CONTROL FILE AND SPFILE AUTOBACK) and not part of the BACKUP command, and a COMMAND_ID set inside RUN still names
  * the commands that follow the block. probe-rman-job-journal-measured-on-rman-23 holds the rest of that capture.
+ * A second capture corrected two of them again: the autobackup of a RUN block is a level 2 row under its BACKUP (only PLUS ARCHIVELOG puts it at level 1), and the lines printed
+ * before the automatic channel opened belong to no row (probe-rman-output-session-lines-and-run-block-autobackup).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -78,7 +80,7 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     const printed = run('BACKUP TABLESPACE users;').split('\n');
     const [, command, autobackup] = statusRows();
     const lines = rows(`SELECT rman_status_recid, NVL(output, ' ') FROM v$rman_output ORDER BY recid;`);
-    const journaled = lines.filter(([owner]) => owner === command[0] || owner === autobackup[0]).map(([, output]) => output);
+    const journaled = lines.filter(([owner]) => owner === '0' || owner === command[0] || owner === autobackup[0]).map(([, output]) => output);
     expect(lines.filter(([owner]) => owner === autobackup[0]).map(([, output]) => output)[0]).toMatch(/^Starting Control File and SPFILE Autobackup at /);
     expect(journaled.join('')).toBe(printed.map(line => line.trim()).join(''));
     expect(journaled.length).toBeGreaterThan(printed.length - 1);
@@ -106,10 +108,10 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(session[5]).toBe('COMPLETED WITH ERRORS');
   });
 
-  it('the control file autobackup that closes a RUN block is a command row of its own, and its piece points to it', () => {
+  it('the control file autobackup that closes a RUN block is a recursive operation of its BACKUP, and its piece points to it', () => {
     run('RUN { BACKUP TABLESPACE users; }');
     const autobackup = statusRows().find(row => row[4] === 'CONTROL FILE AND SPFILE AUTOBACK')!;
-    expect(autobackup.slice(1, 4)).toEqual([statusRows()[0][0], '1', 'COMMAND']);
+    expect(autobackup.slice(1, 4)).toEqual([statusRows()[1][0], '2', 'RECURSIVE OPERATION']);
     const pieces = rows(`SELECT bytes, handle FROM v$backup_piece WHERE rman_status_recid = ${autobackup[0]};`);
     expect(pieces.map(([, handle]) => /\/autobackup\//.test(handle))).toEqual([true]);
     expect(Number(pieces[0][0])).toBe(Number(autobackup[8]));

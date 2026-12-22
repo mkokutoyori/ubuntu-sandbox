@@ -2,14 +2,14 @@
  * Measured on RMAN 23.26.4 (gvenzl/oracle-free:full, ARCHIVELOG, retention window of 7 days, autobackup ON), one cmdfile per session with log=, then V$RMAN_STATUS,
  * V$RMAN_OUTPUT and V$RMAN_BACKUP_JOB_DETAILS read back:
  * - BACKUP ... PLUS ARCHIVELOG is three BACKUP command rows (ARCHIVELOG, DB INCR, ARCHIVELOG); the control file autobackup is a row of its own, CONTROL FILE AND SPFILE AUTOBACK,
- *   a COMMAND at level 1 under the session after such a statement or a RUN block, a RECURSIVE OPERATION at level 2 under a standalone BACKUP; AUTOBACKUP_COUNT counts only the
+ *   a COMMAND at level 1 under the session after such a statement, a RECURSIVE OPERATION at level 2 under any other BACKUP; AUTOBACKUP_COUNT counts only the
  *   level 2 ones and the job's bytes leave every autobackup out;
  * - OPERATION is BACKUP VALIDATE, DELETE OBSOLETE, REPORT OBSOLETE, RESTORE PREVIEW, RESTORE VALIDATE for those forms, the verb otherwise; LIST BACKUP SUMMARY, CROSSCHECK BACKUP,
  *   VALIDATE DATABASE, RESTORE ... PREVIEW, REPORT NEED BACKUP, DELETE EXPIRED BACKUP carry OBJECT_TYPE DB FULL, CROSSCHECK and LIST ARCHIVELOG carry ARCHIVELOG, the two OBSOLETE
  *   forms none; CONFIGURE and SHOW leave no row;
  * - BACKUP VALIDATE is a backup job: INPUT_BYTES the blocks read, OUTPUT_BYTES_DISPLAY 0.00K, COMPRESSION_RATIO 1; RESTORE VALIDATE reads the pieces (its INPUT_BYTES), VALIDATE
  *   DATABASE reads 0;
- * - a session whose BACKUP failed is COMPLETED WITH ERRORS, its job FAILED; the error stack lines belong to the session row in V$RMAN_OUTPUT, the channel lines before it to the command;
+ * - a session whose BACKUP failed is COMPLETED WITH ERRORS, its job FAILED; the error stack lines belong to the session row in V$RMAN_OUTPUT, the lines printed before the channel opened to no row;
  * - BACKUP DATAFILE 99 prints `Starting backup at`, the repository notice and the channel allocation, then the stack; inside a RUN block the same (19.3 and 23.26 agree);
  * - BACKUP ... PLUS ARCHIVELOG prints `current log archived` right after `Starting backup at`, BEFORE the repository notice and the channel allocation;
  * - DELETE NOPROMPT OBSOLETE with nothing obsolete prints the two retention lines, then the channel line (allocated in a fresh session, `using channel` on an open one), then
@@ -98,12 +98,12 @@ describe('the RMAN job journal answers like RMAN 23.26', () => {
     expect(rows('SELECT status, input_bytes_display FROM v$rman_backup_job_details;')).toEqual([['FAILED', '0.00K']]);
   });
 
-  it('the error stack belongs to the session row of V$RMAN_OUTPUT, the channel lines to the command', () => {
+  it('the error stack belongs to the session row of V$RMAN_OUTPUT, the channel lines to no row', () => {
     run('BACKUP DATAFILE 99;');
     const [session, command] = statusRows();
     const owned = (recid: string): string[] => rows(`SELECT rman_status_recid, NVL(output, ' ') FROM v$rman_output ORDER BY recid;`).filter(([owner]) => owner === recid).map(([, output]) => output);
-    expect(owned(command[0])).toContain('allocated channel: ORA_DISK_1');
-    expect(owned(command[0]).some(line => line.startsWith('RMAN-'))).toBe(false);
+    expect(owned('0')).toContain('allocated channel: ORA_DISK_1');
+    expect(owned(command[0])).toEqual([]);
     expect(owned(session[0])).toContain('RMAN-06010: error while looking up datafile: 99');
   });
 

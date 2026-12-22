@@ -39,7 +39,7 @@ import { RmanConfig } from './RmanConfig';
 import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation, type ParallelismWarning } from '../core/maintenanceChannels';
@@ -106,6 +106,7 @@ function withoutComment(line: string): string {
 
 const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
 
+const BACKUP_STATEMENT = /^BACKUP\b/i;
 const JOB_STATEMENT = /^(?:RESTORE|RECOVER|BACKUP|VALIDATE|DUPLICATE|BLOCKRECOVER)\b/i;
 
 export class RmanSession implements IRmanSession {
@@ -375,7 +376,7 @@ export class RmanSession implements IRmanSession {
       this._targetUser = (credentialsOf(cleaned)?.username || 'SYS').toUpperCase();
       const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
       const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
-      return ok([`connected to target database: ${name} (DBID=${id})`]);
+      return ok([connectedToTarget(this._ctx.getInstanceState?.(), name, id)]);
     }
 
     if (cleanedUpper.startsWith('CONNECT CATALOG')) {
@@ -425,6 +426,25 @@ export class RmanSession implements IRmanSession {
 
   recordPrinted(lines: readonly string[]): void {
     this._journal.print(lines);
+  }
+
+  recordTyped(statement: string): void {
+    this._journal.typed(statement);
+  }
+
+  recordPrompt(blankLines: number): void {
+    this._journal.prompted(blankLines);
+  }
+
+  recordCommandFile(lines: readonly string[]): void {
+    this._journal.commandFile(lines);
+  }
+
+  launchTarget(target: string): string {
+    this.connect(target);
+    const line = connectedToTarget(this._ctx.getInstanceState?.(), this._ctx.dbName, this._ctx.dbId.value);
+    this._journal.launched(line);
+    return line;
   }
 
   private _captureScriptLine(trimmed: string, raw: string): Result<string[], RmanError> {
@@ -570,6 +590,7 @@ export class RmanSession implements IRmanSession {
     this._blockDepth += 1;
     try {
       for (const [index, cmd] of lines.entries()) {
+        if (!BACKUP_STATEMENT.test(cmd)) this._runOwedAutobackup();
         const asked = /^DELETE\b/i.test(cmd) && !/\bNOPROMPT\b/i.test(cmd) ? this._dispatcher.preview(cmd, this._cmdCtx()) : null;
         if (asked?.ok === true && asked.value !== null) {
           const shown = asked.value;
@@ -611,11 +632,7 @@ export class RmanSession implements IRmanSession {
         if (interleaved) this._emitBlockOutput(separated);
         else output.push(...separated);
       }
-      const owed = outermost ? this._owedAutobackup?.job : undefined;
-      if (owed !== undefined) {
-        this._owedAutobackup = {};
-        this._engine.run(owed);
-      }
+      if (outermost) this._runOwedAutobackup();
       for (const [index, [alias, handle]] of [...this._userChannels].entries()) {
         this._pool.release(handle);
         this._userChannels.delete(alias);
@@ -638,6 +655,13 @@ export class RmanSession implements IRmanSession {
         this._setUntil.untilRestorePoint = undefined;
       }
     }
+  }
+
+  private _runOwedAutobackup(): void {
+    const owed = this._owedAutobackup?.job;
+    if (owed === undefined) return;
+    this._owedAutobackup = {};
+    this._engine.run(owed);
   }
 
   getBanner(): string[] {
@@ -674,7 +698,7 @@ export class RmanSession implements IRmanSession {
     this._unsubs.push(
       this._bus.jobStarted$.subscribe((event) => {
         if (this._state === 'CONNECTED') this._transition('RUNNING_JOB');
-        this._journal.jobStarted(event.operation, this._blockDepth > 0);
+        this._journal.jobStarted(event.operation);
       }),
       this._bus.jobCompleted$.subscribe((event) => {
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
@@ -720,8 +744,7 @@ export namespace RmanSession {
     const banner = session.getBanner();
     const targetIdx = args.findIndex(a => a.toUpperCase() === 'TARGET');
     if (targetIdx !== -1) {
-      session.connect(args[targetIdx + 1] ?? '/');
-      banner.push(`connected to target database: ${ctx.dbName} (DBID=${ctx.dbId.value})`);
+      banner.push(session.launchTarget(args[targetIdx + 1] ?? '/'));
       banner.push('');
     }
     return { session, banner };

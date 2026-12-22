@@ -15,6 +15,7 @@
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { LogEventPayload } from '@/events/types';
+import { RMAN_CONNECTED_TO_TARGET, rmanMessage } from '../core/RmanMessages';
 import type {
   RmanSessionStateChangedPayload, RmanConnectedPayload, RmanDisconnectedPayload,
   RmanJobStartedPayload, RmanJobCompletedPayload, RmanJobFailedPayload,
@@ -53,7 +54,7 @@ export class RmanLoggerActor {
       this.bus.subscribe('rman.session.state-changed', scoped<RmanSessionStateChangedPayload>(p =>
         log('info', 'session.state-changed', `RMAN session: ${p.from} → ${p.to}`, p))),
       this.bus.subscribe('rman.session.connected', scoped<RmanConnectedPayload>(p =>
-        log('info', 'session.connected', `connected to target database: ${p.dbName} (DBID=${p.dbId})`, p))),
+        log('info', 'session.connected', rmanMessage(RMAN_CONNECTED_TO_TARGET, p.dbName, p.dbId), p))),
       this.bus.subscribe('rman.session.disconnected', scoped<RmanDisconnectedPayload>(_p =>
         log('info', 'session.disconnected', 'Recovery Manager complete', _p))),
       this.bus.subscribe('rman.job.started', scoped<RmanJobStartedPayload>(p =>

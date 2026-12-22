@@ -19,6 +19,10 @@ export interface IRmanSession {
   parseError?(line: string): RmanError | null;
   deletionPreview?(line: string): Result<DeletionPreview | null, RmanError>;
   recordPrinted?(lines: readonly string[]): void;
+  recordTyped?(statement: string): void;
+  recordPrompt?(blankLines: number): void;
+  recordCommandFile?(lines: readonly string[]): void;
+  launchTarget?(target: string): string;
   takeSuspendedDeletion?(): DeletionPreview | null;
   getBanner(): string[];
   dispose(): void;

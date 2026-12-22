@@ -292,7 +292,7 @@ export interface RmanOutputLine {
   readonly recid: number;
   readonly stamp: number;
   readonly session: RmanStatusKey;
-  readonly owner: RmanStatusKey;
+  readonly owner: RmanStatusKey | null;
   readonly output: string;
   readonly rmanSid: number;
 }

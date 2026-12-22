@@ -217,9 +217,35 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
 ];
 
 export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
+
+const CROSSCHECK_COUNT = /^Crosschecked \d+ objects$/;
+const ECHO_SETTING = /^echo set (?:on|off)$/;
+
+export function closesWithABlank(line: string | undefined): boolean {
+  return line !== undefined && CROSSCHECK_COUNT.test(line);
+}
+
+export function opensWithABlank(lines: readonly string[]): boolean {
+  const printed = lines.filter(line => line !== '');
+  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+}
+export const RMAN_REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
+export const RMAN_CONNECTED_TO_TARGET = 'connected to target database: %s (DBID=%s)';
+export const RMAN_CONNECTED_NOT_OPEN = 'connected to target database: %s (DBID=%s, not open)';
+export const RMAN_CONNECTED_NOT_MOUNTED = 'connected to target database: %s (not mounted)';
+export const RMAN_CONNECTED_NOT_STARTED = 'connected to target database (not started)';
 export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
+
+export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {
+  switch (state) {
+    case 'SHUTDOWN': return RMAN_CONNECTED_NOT_STARTED;
+    case 'NOMOUNT': return rmanMessage(RMAN_CONNECTED_NOT_MOUNTED, dbName);
+    case 'MOUNT': return rmanMessage(RMAN_CONNECTED_NOT_OPEN, dbName, dbId);
+    default: return rmanMessage(RMAN_CONNECTED_TO_TARGET, dbName, dbId);
+  }
+}
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
   return oracleError(template, ...values);
