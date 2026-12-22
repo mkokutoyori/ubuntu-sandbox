@@ -163,7 +163,6 @@ import { CRONTAB_GROUP, CRONTAB_HEADER_LINES, CRONTAB_RCSID, CRONTABS_DIRECTORY 
 import { formatCtime } from './time/ctime';
 import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
 import { runWall, type WallHost } from './terminal/Wall';
-import { formatCtime } from './time/ctime';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
