@@ -15,6 +15,7 @@
  */
 
 import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
+import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
 import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
 import type { SqlPlusRun } from '@/terminal/commands/database';
@@ -8566,6 +8567,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   protected override filtersLoopbackTraffic(): boolean {
     return false;
+  }
+
+  protected override answersForClosedPorts(portName: string): boolean {
+    return portName === 'lo' || !stealthModeHidesClosedPorts(this.activeFirewallProfile(portName), this.registry);
   }
 
   protected override firewallFilter(

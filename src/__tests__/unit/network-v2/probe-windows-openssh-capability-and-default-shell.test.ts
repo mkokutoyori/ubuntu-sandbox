@@ -73,7 +73,7 @@ describe('OpenSSH for Windows', () => {
     expect(await ps('Test-Path C:\\Windows\\System32\\OpenSSH\\sshd.exe')).toBe('False');
     expect(await ps('Test-Path C:\\Windows\\System32\\OpenSSH\\ssh.exe')).toBe('True');
     expect(await ps('Get-NetFirewallRule -Name *ssh*')).toBe('');
-    expect(client.tcpConnectOutcome(PEER, 22)).toBe('refused');
+    expect(client.tcpConnectOutcome(PEER, 22)).toBe('timeout');
   });
 
   it('installs the server stopped and manual, with its rule', async () => {
@@ -81,7 +81,7 @@ describe('OpenSSH for Windows', () => {
     const added = await ps(`Add-WindowsCapability -Online -Name ${SERVER}`);
     expect(added).toMatch(/^Path {10}:\s*\nOnline {8}: True\nRestartNeeded : False$/);
     expect(await ps('Get-Service sshd | ForEach-Object { "$($_.Status) $($_.StartType)" }')).toBe('Stopped Manual');
-    expect(client.tcpConnectOutcome(PEER, 22)).toBe('refused');
+    expect(client.tcpConnectOutcome(PEER, 22)).toBe('timeout');
     await ps('Start-Service sshd');
     expect(client.tcpConnectOutcome(PEER, 22)).toBe('open');
     expect(await ps('(Get-NetFirewallRule -Name OpenSSH-Server-In-TCP).Enabled')).toBe('True');

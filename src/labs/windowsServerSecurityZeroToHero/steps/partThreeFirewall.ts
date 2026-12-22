@@ -30,7 +30,7 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
   ], { forbids: [FAILURE] }),
   server('ch15-svchost', '$svchost = (Get-NetUDPEndpoint -LocalPort 5355)[0].OwningProcess\ntasklist /svc /fi "PID eq $svchost"', [/^svchost\.exe\s+\d+ .*Dnscache/m]),
   attackerAs('ch15-pirate-tout', 'user', `nmap -Pn -p- ${s.windows}`, [
-    /^22\/tcp\s+filtered ssh$/m, /^135\/tcp\s+open\s+msrpc$/m, /^139\/tcp\s+open\s+netbios-ssn$/m, /^445\/tcp\s+open\s+microsoft-ds$/m,
+    /^Not shown: 65532 filtered/m, /^135\/tcp\s+open\s+msrpc$/m, /^139\/tcp\s+open\s+netbios-ssn$/m, /^445\/tcp\s+open\s+microsoft-ds$/m,
   ]),
   server('ch15-nbtstat', 'nbtstat -n | Select-String "SRV-ARPEGE|WORKGROUP"', [/SRV-ARPEGE\s+<20>\s+UNIQUE\s+Registered/]),
   server('ch15-netbios-fermer', `${IP_ADAPTERS} | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}\n${IP_ADAPTERS} | Format-List Description,TcpipNetbiosOptions`, [
@@ -57,7 +57,7 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
   server('ch16-bloquer', 'Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block\nGet-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction', [
     /^Domain\s+True\s+Block\s+Allow\s*$/m, /^Private\s+True\s+Block\s+Allow\s*$/m, /^Public\s+True\s+Block\s+Allow\s*$/m,
   ]),
-  attackerAs('ch16-pirate', 'user', `nmap -Pn ${s.windows}`, [/^139\/tcp\s+closed/m, /^445\/tcp\s+open/m], { forbids: [/^135\/tcp/m] }),
+  attackerAs('ch16-pirate', 'user', `nmap -Pn ${s.windows}`, [/^Not shown: 999 filtered/m, /^445\/tcp\s+open/m], { forbids: [/^135\/tcp/m] }),
   server('ch16-qui-ouvre', "Get-NetFirewallPortFilter | Where-Object LocalPort -eq 445 | Get-NetFirewallRule | Where-Object Direction -eq Inbound | Format-Table Name,DisplayGroup,Enabled", [/^FPS-SMB-In-TCP\s+File and Printer Sharing\s+True/m]),
   server('ch16-partage-etroit', 'Disable-NetFirewallRule -DisplayGroup "File and Printer Sharing"\n' + `${OWN_RULES} | Format-Table Name`, [/^Arpege-SMB\s*$/m], { forbids: [/^FPS-/m, FAILURE] }),
   attackerAs('ch16-pirate-ferme', 'user', `nmap -Pn ${s.windows}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),

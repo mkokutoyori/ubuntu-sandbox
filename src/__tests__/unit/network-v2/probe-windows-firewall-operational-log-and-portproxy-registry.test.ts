@@ -90,7 +90,7 @@ describe('the port proxy lives in the registry', () => {
     expect(await client.executeCommand('nmap -Pn -p 8445 10.0.0.1')).toMatch(/8445\/tcp open/);
     await ps(`Remove-ItemProperty ${PROXY_KEY} -Name "0.0.0.0/8445"`);
     expect(await ps('netsh interface portproxy show all')).not.toContain('8445');
-    expect(await client.executeCommand('nmap -Pn -p 8445 10.0.0.1')).toMatch(/8445\/tcp closed/);
+    expect(await client.executeCommand('nmap -Pn -p 8445 10.0.0.1')).toMatch(/8445\/tcp filtered/);
   });
 
   it('WITNESS: netsh shows the rule it added and the proxy relays to the target', async () => {
