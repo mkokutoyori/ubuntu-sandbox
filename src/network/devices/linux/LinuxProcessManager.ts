@@ -666,6 +666,20 @@ export class LinuxProcessManager {
     };
   }
 
+  private readonly exitListeners = new Map<number, (exitCode: number) => void>();
+
+  whenGone(pid: number, gone: (exitCode: number, signal?: Signal) => void): void {
+    const forget = this.whenKilled(pid, (signal) => {
+      forget();
+      this.exitListeners.delete(pid);
+      gone(128 + SIGNAL_NUMBERS[signal], signal);
+    });
+    this.exitListeners.set(pid, (exitCode) => {
+      forget();
+      gone(exitCode);
+    });
+  }
+
   private notifyKilled(pid: number, signal: Signal): void {
     for (const listener of [...(this.killListeners.get(pid) ?? [])]) listener(signal);
   }
@@ -693,6 +707,9 @@ export class LinuxProcessManager {
       topic: 'linux.process.exited',
       payload: { deviceId: this.deviceId, pid, comm: p.comm, exitCode, reparented },
     });
+    const listener = this.exitListeners.get(pid);
+    this.exitListeners.delete(pid);
+    listener?.(exitCode);
     return true;
   }
 

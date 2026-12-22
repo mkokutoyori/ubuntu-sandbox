@@ -1,3 +1,7 @@
+import {
+  closeUnitEdit, fullScreenEditor, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords,
+  type UnitEditRequest, type UnitEditSession,
+} from '@/network/devices/linux/systemd/UnitEdit';
 import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -874,6 +878,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (this.tryStartPlannedStream(trimmed)) return;
     if (this.tryCrontabEdit(trimmed)) return;
     if (this.tryVisudoEdit(trimmed)) return;
+    if (this.tryUnitEdit(trimmed)) return;
     if (await this.tryInteractiveRead(trimmed)) return;
     if (await this.tryOpenFullScreen(trimmed)) return;
 
@@ -1200,12 +1205,12 @@ export class LinuxTerminalSession extends TerminalSession {
     if (head !== 'nano' && head !== 'vi' && head !== 'vim') return false;
     const arguments_ = restricted ? ['-R', ...parts.slice(1)] : parts.slice(1);
     if (!elevated || !this.shell || this.shell.uid === 0) return this.openEditor(head, arguments_);
-    return this.beginElevatedEditor(cmd, head, arguments_);
+    return this.beginElevated(cmd, 'enter_editor', { editorCmd: head, args: arguments_ });
   }
 
   private _editorElevation: { user: string; uid: number; gid: number } | null = null;
 
-  private beginElevatedEditor(command: string, editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
+  private beginElevated(command: string, entry: 'enter_editor' | 'enter_unit_edit', payload: unknown): boolean {
     const shell = this.shell;
     if (!shell) return false;
     const steps = this.buildDeviceFlowSteps(command, shell.user, shell.uid);
@@ -1214,7 +1219,7 @@ export class LinuxTerminalSession extends TerminalSession {
       ? {
         ...step,
         action: async (ctx: FlowContext) => {
-          ctx.metadata.set('enter_editor', JSON.stringify({ editorCmd, args }));
+          ctx.metadata.set(entry, JSON.stringify(payload));
         },
       }
       : step)), command);
@@ -1222,13 +1227,17 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private openEditorAsRoot(editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
+    return this.withElevatedEditor(() => this.openEditor(editorCmd, args));
+  }
+
+  private withElevatedEditor(open: () => boolean): boolean {
     const shell = this.shell;
     if (!shell) return false;
     this._editorElevation = { user: shell.user, uid: shell.uid, gid: shell.gid };
     shell.user = 'root';
     shell.uid = 0;
     shell.gid = 0;
-    if (this.openEditor(editorCmd, args)) return true;
+    if (open()) return true;
     this.restoreAfterElevatedEditor();
     return false;
   }
@@ -1541,6 +1550,53 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private _pendingUnitEdit: UnitEditSession | null = null;
+
+  private tryUnitEdit(commandLine: string): boolean {
+    if (!(this.device instanceof LinuxMachine) || !this.shell || /[;&|<>`$()]/.test(commandLine)) return false;
+    const { words } = splitShellWords(commandLine);
+    const elevated = words[0] === 'sudo';
+    const [program, ...args] = elevated ? words.slice(1) : words;
+    if (program !== 'systemctl') return false;
+    const request = parseUnitEditArguments(args);
+    const shell = this.shell;
+    const editor = elevated ? 'nano' : unitEditorWords((name) => shell.env.get(name))[0];
+    if (request === null || !isFullScreenEditor(editor)) return false;
+    if (!elevated || shell.uid === 0) {
+      this.openUnitEditor(request, unitEditorWords((name) => (elevated ? undefined : shell.env.get(name))));
+      return true;
+    }
+    return this.beginElevated(commandLine, 'enter_unit_edit', request);
+  }
+
+  private openUnitEditor(request: UnitEditRequest, editorWords: readonly string[]): boolean {
+    const dev = this.device;
+    const editor = fullScreenEditor(editorWords[0]);
+    if (!(dev instanceof LinuxMachine) || !this.shell || editor === null) return false;
+    const opening = dev.editUnitsInSession(this.shell, (host) => openUnitEdit(request, host));
+    if ('messages' in opening) {
+      this.shell.lastExitCode = 1;
+      this.addLines([...opening.messages]);
+      this.notify();
+      return false;
+    }
+    this._pendingUnitEdit = opening.session;
+    if (this.openEditor(editor, [...editorWords.slice(1), ...opening.session.files.map(({ temporary }) => temporary)])) return true;
+    this.finishUnitEdit();
+    return false;
+  }
+
+  private finishUnitEdit(): void {
+    const pending = this._pendingUnitEdit;
+    this._pendingUnitEdit = null;
+    this.inputMode = { type: 'normal' };
+    if (pending === null || !(this.device instanceof LinuxMachine) || !this.shell) return;
+    const { messages, exitCode } = this.device.editUnitsInSession(this.shell, (host) => closeUnitEdit(pending, host));
+    this.shell.lastExitCode = exitCode;
+    this.addLines(messages);
+    this.notify();
+  }
+
   private openEditor(editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
     const parsed = parseEditorArgs(editorCmd, args);
     if (parsed === null) return false;
@@ -1619,6 +1675,7 @@ export class LinuxTerminalSession extends TerminalSession {
    * corresponds to an abort (nano ^X→N, vim :q!), exit code 1.
    */
   override editorExit(saved: boolean = true, notice: string = ''): void {
+    if (this._pendingUnitEdit) this.finishUnitEdit();
     this.restoreAfterElevatedEditor();
     if (this._pendingCrontabEdit) { this.finishCrontabEdit(saved); return; }
     if (this._pendingVisudoEdit) { this.finishVisudoEdit(saved); return; }
@@ -1799,6 +1856,12 @@ export class LinuxTerminalSession extends TerminalSession {
     if (editorLaunch) {
       const { editorCmd, args } = JSON.parse(editorLaunch) as { editorCmd: 'nano' | 'vi' | 'vim'; args: string[] };
       this.openEditorAsRoot(editorCmd, args);
+      return;
+    }
+    const unitEdit = ctx.metadata.get('enter_unit_edit') as string | undefined;
+    if (unitEdit) {
+      const request = JSON.parse(unitEdit) as UnitEditRequest;
+      this.withElevatedEditor(() => this.openUnitEditor(request, unitEditorWords(() => undefined)));
       return;
     }
     const rmanArgs = ctx.metadata.get('enter_rman') as string | undefined;

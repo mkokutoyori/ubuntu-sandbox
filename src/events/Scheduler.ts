@@ -30,6 +30,8 @@ export interface IScheduler {
   delay(ms: number): Promise<void>;
 }
 
+const LONGEST_NATIVE_DELAY_MS = 2 ** 31 - 1;
+
 // ──────────────────────────────────────────────────────────────────────────
 // Real-time scheduler (production)
 // ──────────────────────────────────────────────────────────────────────────
@@ -47,15 +49,23 @@ export class RealTimeScheduler implements IScheduler {
 
   setTimeout(fn: () => void, delayMs: number): TimerHandle {
     const handle = this.nextHandle++;
-    const native = globalThis.setTimeout(() => {
-      this.handles.delete(handle);
-      try {
-        fn();
-      } catch (e) {
-        console.error('[RealTimeScheduler] timeout callback threw:', e);
-      }
-    }, delayMs);
-    this.handles.set(handle, { kind: 'timeout', native });
+    const arm = (leftMs: number): void => {
+      const slice = Math.min(leftMs, LONGEST_NATIVE_DELAY_MS);
+      const native = globalThis.setTimeout(() => {
+        if (leftMs > slice) {
+          arm(leftMs - slice);
+          return;
+        }
+        this.handles.delete(handle);
+        try {
+          fn();
+        } catch (e) {
+          console.error('[RealTimeScheduler] timeout callback threw:', e);
+        }
+      }, slice);
+      this.handles.set(handle, { kind: 'timeout', native });
+    };
+    arm(delayMs);
     return handle;
   }
 

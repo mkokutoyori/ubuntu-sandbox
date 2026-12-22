@@ -10,14 +10,16 @@
  */
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
+import { signalNumber } from '@/bash/runtime/Signals';
 import type { LinuxLogManager } from './LinuxLogManager';
 import { exitStatusLabel } from './systemd/ExitStatus';
+import { describeEnd } from './systemd/ServiceRun';
 import type {
   ServiceLifecyclePayload,
   ServiceControlExitedPayload,
   ServiceMainExitedPayload,
+  ServiceMessagePayload,
   ServiceRef,
-  ServiceRestartScheduledPayload,
   ServiceStartLimitedPayload,
   ServiceStateChangedPayload,
 } from './events';
@@ -42,9 +44,12 @@ export class LinuxServiceJournalProjection {
       bus.subscribe('linux.service.stopped', (e) => this.journalStopped(e.payload)),
       bus.subscribe('linux.service.reloaded', (e) => this.journalJob(e.payload, 'Reloaded %s.')),
       bus.subscribe('linux.service.failed', (e) => this.journalFailed(e.payload)),
+      bus.subscribe('linux.service.message', (e) => this.journalMessage(e.payload)),
+      bus.subscribe('linux.service.unit-file-problem', ({ payload: p }) => {
+        if (p.deviceId === this.deviceId) this.logManager.logSystemd(`${p.name}.service`, p.text, 'err');
+      }),
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
       bus.subscribe('linux.service.control-exited', (e) => this.journalControlExit(e.payload)),
-      bus.subscribe('linux.service.restart-scheduled', (e) => this.journalRestart(e.payload)),
       bus.subscribe('linux.service.start-limited', (e) => this.journalStartLimit(e.payload)),
       bus.subscribe('linux.service.state-changed', (e) => this.journalTarget(e.payload)),
     );
@@ -81,15 +86,21 @@ export class LinuxServiceJournalProjection {
   private journalStopped(p: ServiceLifecyclePayload): void {
     if (p.deviceId !== this.deviceId) return;
     const unit = `${p.name}.service`;
-    this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
+    if (p.resultJournaled !== true) this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
     this.journalJob(p, 'Stopped %s.');
   }
 
-  private journalFailed(p: { deviceId: string; name: string; reason?: string }): void {
+  private journalMessage(p: ServiceMessagePayload): void {
     if (p.deviceId !== this.deviceId) return;
     const unit = `${p.name}.service`;
-    this.logManager.logSystemd(unit, `${unit}: Failed with result '${p.reason ?? 'failure'}'.`, 'warning');
-    if (!this.startJobs.delete(p.name)) return;
+    this.logManager.logSystemd(unit, `${unit}: ${p.message}`, p.priority);
+  }
+
+  private journalFailed(p: { deviceId: string; name: string; reason?: string; resultJournaled?: boolean; startJobFailed?: boolean }): void {
+    if (p.deviceId !== this.deviceId) return;
+    const unit = `${p.name}.service`;
+    if (p.resultJournaled !== true) this.logManager.logSystemd(unit, `${unit}: Failed with result '${p.reason ?? 'failure'}'.`, 'warning');
+    if (!this.startJobs.delete(p.name) && p.startJobFailed !== true) return;
     this.journalJob(p, 'Failed to start %s.', 'err');
   }
 
@@ -107,26 +118,12 @@ export class LinuxServiceJournalProjection {
     if (p.deviceId !== this.deviceId) return;
     const unit = `${p.name}.service`;
     if (p.diagnostic) this.logManager.logSystemd(unit, `${unit}: ${p.diagnostic}`);
-    if (p.signal !== undefined) {
-      const short = p.signal.replace(/^SIG/, '');
-      this.logManager.logSystemd(unit,
-        `${unit}: Main process exited, code=killed, signal=${short}`);
+    if (p.signal === undefined && (p.exitCode ?? 0) === 0) {
+      this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
       return;
     }
-    const code = p.exitCode ?? 0;
-    if (code === 0) {
-      this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
-    } else {
-      this.logManager.logSystemd(unit,
-        `${unit}: Main process exited, code=exited, status=${code}/${exitStatusLabel(code)}`);
-    }
-  }
-
-  private journalRestart(p: ServiceRestartScheduledPayload): void {
-    if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
-    this.logManager.logSystemd(unit,
-      `${unit}: Scheduled restart job, restart counter is at ${p.counter}.`);
+    const killedBy = p.signal?.replace(/^SIG/, '');
+    this.logManager.logSystemd(unit, `${unit}: Main process exited, ${describeEnd({ exitCode: killedBy === undefined ? p.exitCode ?? 0 : 128 + signalNumber(killedBy), killedBy })}`);
   }
 
   private journalStartLimit(p: ServiceStartLimitedPayload): void {

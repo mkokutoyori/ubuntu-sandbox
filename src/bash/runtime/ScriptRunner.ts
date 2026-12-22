@@ -14,7 +14,7 @@ import type { TypedCompletion } from './TypedCompletion';
 import type { ShellContext } from '@/network/devices/linux/LinuxFileCommands';
 import type { INode } from '@/network/devices/linux/VirtualFileSystem';
 import { parseScript } from '@/bash/parser/ParseScript';
-import { BashInterpreter, type BackgroundChunk, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
+import { BashInterpreter, type BackgroundChunk, type Effects, type InterruptToken, type IOContext, type ProgramOutcome } from '@/bash/interpreter/BashInterpreter';
 import { DaemonParkSignal } from '@/bash/errors/BashError';
 import type { ShellMemory } from '@/bash/runtime/ShellMemory';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
@@ -134,6 +134,27 @@ export function runScriptContent(
   }
 }
 
+export interface OpenedScript {
+  readonly interpreter: BashInterpreter;
+  readonly steps: Effects<ProgramOutcome>;
+}
+
+export function openScript(
+  content: string,
+  scriptName: string,
+  scriptArgs: readonly string[],
+  variables: Record<string, string>,
+  io: IOContext,
+  identity: { readonly pid: number; readonly ppid: number; readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly login?: boolean; readonly restricted?: boolean },
+): OpenedScript {
+  const ast = parseScript(stripShebang(content), 1, 'declared', identity.dashDiagnostics === true ? 'dash' : 'bash');
+  const interpreter = new BashInterpreter({
+    executeCommand: () => { throw new Error('a stepped script hands its commands to its driver'); },
+    variables, scriptName, positionalArgs: [...scriptArgs], io, ...identity,
+  });
+  return { interpreter, steps: interpreter.steps(ast) };
+}
+
 /**
  * Async twin of {@link runScript}: same file-existence/permission checks,
  * but the final execution step goes through {@link runScriptContentAsync}
@@ -234,9 +255,9 @@ const SHELL_SCRIPT_SAMPLE_SIZE = 80;
 const EX_NOEXEC = 126;
 const EX_BINARY_FILE = 126;
 
-type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
+export type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
 
-function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean, shellName: string): Preflight {
+export function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean, shellName: string): Preflight {
   const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
   const refused = (exitCode: number, reason: string): Preflight => ({ refused: { output: `${reason}\n`, exitCode } });
   const inode = ctx.vfs.resolveInode(absPath);

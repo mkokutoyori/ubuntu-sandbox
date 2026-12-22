@@ -23,6 +23,8 @@ export function chunkText(chunk: Chunk): string {
   return chunk.newline === 'never' ? chunk.text : withTrailingNewline(chunk.text);
 }
 
+const ANY_STREAM: ReadonlySet<1 | 2> = new Set([1, 2]);
+
 export class OutputLog {
   private readonly chunks: Chunk[] = [];
 
@@ -32,10 +34,10 @@ export class OutputLog {
     if (text !== '') this.chunks.push({ fd, text, newline, ambiguous, held, at });
   }
 
-  takeFrom(index: number, streams: ReadonlySet<1 | 2>): OutputLog {
+  takeFrom(index: number, streams: ReadonlySet<1 | 2>, evenHeld = false): OutputLog {
     const taken = new OutputLog();
     const kept = this.chunks.splice(index).filter((chunk) => {
-      const goes = streams.has(chunk.fd) && !chunk.held;
+      const goes = streams.has(chunk.fd) && (evenHeld || !chunk.held);
       if (goes) taken.chunks.push(chunk);
       return !goes;
     });
@@ -45,6 +47,10 @@ export class OutputLog {
 
   entries(): readonly Chunk[] {
     return this.chunks;
+  }
+
+  takeAll(): OutputLog {
+    return this.takeFrom(0, ANY_STREAM, true);
   }
 
   stream(fd: 1 | 2): string {

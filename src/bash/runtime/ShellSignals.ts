@@ -6,7 +6,7 @@ interface PendingSignal {
 
 export interface ShellSignalPort {
   listen(pid: number, ignores: (name: string) => boolean): void;
-  post(pid: number, name: string, concurrent?: boolean): void;
+  post(pid: number, name: string, concurrent?: boolean): boolean;
   take(pid: number, waiting?: boolean): string | undefined;
 }
 
@@ -20,13 +20,14 @@ export class ShellSignals implements ShellSignalPort {
     this.dispositions.set(pid, ignores);
   }
 
-  post(pid: number, name: string, concurrent = false): void {
-    if (this.dispositions.get(pid)?.(name) === true) return;
+  post(pid: number, name: string, concurrent = false): boolean {
+    if (this.dispositions.get(pid)?.(name) === true) return false;
     const queue = this.pending.get(pid) ?? [];
     const at = this.now();
     if (!queue.some((signal) => signal.name === name && signal.at === at)) queue.push({ name, at, concurrent });
     queue.sort((left, right) => left.at - right.at);
     this.pending.set(pid, queue);
+    return true;
   }
 
   take(pid: number, waiting = false): string | undefined {

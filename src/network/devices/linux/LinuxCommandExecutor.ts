@@ -1,4 +1,9 @@
 import { runPrintf } from './coreutils/PrintfCommand';
+import { EXIT_EXEC } from './systemd/ExitStatus';
+import { UnitPrograms } from './systemd/UnitPrograms';
+import { UnitProcesses, type LoadedProgram, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
+import type { UnitTimers } from './systemd/ServiceRuns';
+import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
 import { ShellSignals } from '@/bash/runtime/ShellSignals';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
 import { isShellBuiltinName } from '@/bash/runtime/Builtins';
@@ -45,7 +50,7 @@ import { VirtualFileSystem, type INode } from './VirtualFileSystem';
 import { firstConfiguredIp } from '@/network/protocols/ssh/sessionLiveness';
 import type { ITerminalIO } from '@/network/protocols/ssh/session/TerminalSshInteractionHandler';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import { bytesToBase64 } from '@/crypto/encoding';
+import { bytesToBase64, bytesToHex } from '@/crypto/encoding';
 import { sshUnreachableReason, relayScriptedShell } from '@/terminal/ssh/wireSshLogin';
 import type { TcpWireOutcome } from '../../tcp/types';
 import { LinuxUserManager } from './LinuxUserManager';
@@ -153,7 +158,7 @@ import { runChown, runChgrp } from './coreutils/ChownCommands';
 import { runStat } from './coreutils/StatCommand';
 import { runUmask } from './umask/Umask';
 import {
-  runTest, runExpr, runSleep, runWatch, measure, formatTimes, chooseTimeFormat,
+  runTest, runExpr, runSleep, parseDuration, runWatch, measure, formatTimes, chooseTimeFormat,
   runTail,
   cmdZip, cmdUnzip, describeArchiveContent,
   type TestFs, type TestEnv, type TailFs, type TailSink, type TailFollowHandle, type TailRunResult,
@@ -195,7 +200,7 @@ import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostCl
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { BackgroundOutputs, InterruptToken, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
-import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
+import { execveScript, openScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, scriptPreflight, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { BackgroundOutput, TimedOutput } from './jobs/BackgroundOutput';
@@ -205,7 +210,9 @@ import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/Translat
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
-import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
+import { fullUnitName } from './systemd/DependencyGraph';
+import { closeUnitEdit, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords, type UnitEditHost, type UnitEditRequest } from './systemd/UnitEdit';
+import { ExitSignal, InterruptSignal, DaemonParkSignal } from '@/bash/errors/BashError';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { type IpNetworkContext, netnsExecRequest } from './LinuxIpCommand';
 import { cmdDf, runDu, cmdFree, tmpfsCapacityKb } from './LinuxSystemCommands';
@@ -280,10 +287,10 @@ import { atPermission } from './at/AtPermissions';
 import { AtSpool } from './at/AtSpool';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
-import { LinuxServiceManager } from './LinuxServiceManager';
+import { isVendorDaemon, LinuxServiceManager } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { runPstree } from './PstreeCommand';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg } from './LinuxProcessCommands';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg, resolveUnitAlias } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -861,6 +868,9 @@ const UNIX_FILE_DEVICE_MAJOR = 254;
 const CLOCK_TICKS_PER_SECOND = 100;
 const COMMAND_LIST_OPERATORS: ReadonlySet<string> = new Set(['|', '|&', '||', '&&', ';', '&']);
 const SSH_CONNECTION_LOST = 255;
+const PRIORITY_ERR = 3;
+const MOST_STEPS_AWAITED = 10_000;
+const UNIT_SEARCH_DIRECTORIES: readonly string[] = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
 const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash']);
 const PAGE_SIZE_BYTES = 4096;
 
@@ -1528,7 +1538,8 @@ export class LinuxCommandExecutor {
     // Lets a trapped signal actually run its handler before kill() applies
     // the default action — see LinuxProcessManager.trapHandlerHook.
     this.processMgr.attachRunningShells((pid, signal) => {
-      if (JOB_CONTROL_SIGNALS.has(signal) || !this.interpretsNow(pid)) return false;
+      if (JOB_CONTROL_SIGNALS.has(signal)) return false;
+      if (!this.interpretsNow(pid)) return this.unitProcesses?.accepts(pid, signal) ?? false;
       this.shellSignals.post(pid, signal.replace(/^SIG/, ''), this.jobScriptPid !== null);
       return true;
     });
@@ -2131,7 +2142,7 @@ export class LinuxCommandExecutor {
     const job = this.jobTable.findByPid(pid);
     if (job === undefined) return;
     job.exitCode = outcome.exitCode;
-    job.durationMs = outcome.parked ? PERSISTENT_LISTENER_DURATION_MS : Math.round(seconds * 1000);
+    job.durationMs = outcome.parked ? FOREVER_MS : Math.round(seconds * 1000);
     job.completesAt = this.currentTime() + job.durationMs;
     this.jobTable.output.add(pid, outcome.output, job.completesAt);
   }
@@ -2324,7 +2335,7 @@ export class LinuxCommandExecutor {
     this.serviceMgr.attachBus(bus, deviceId);
     this.userMgr.attachBus(bus, deviceId);
     this.supervisor?.dispose();
-    this.supervisor = new LinuxServiceSupervisor(bus, this.serviceMgr, deviceId);
+    this.supervisor = new LinuxServiceSupervisor(bus, this.serviceMgr, deviceId, (seconds, run) => this.unitTimers.after(seconds, run));
     this.logMgr.attachBus(bus, deviceId);
     this.openServiceJournal();
     this.iamAuthLog?.dispose();
@@ -4492,7 +4503,7 @@ export class LinuxCommandExecutor {
             const spentMs = ownTimeline?.close();
             if (parked) return;
             if (spentMs === undefined || isBackgroundListener(cmdLine)) {
-              job.durationMs = parseBackgroundDurationMs(cmdLine);
+              job.durationMs = isBackgroundListener(cmdLine) ? FOREVER_MS : 0;
               job.completesAt = this.logicalNow() + job.durationMs;
             } else {
               job.durationMs = Math.round(spentMs);
@@ -4518,7 +4529,7 @@ export class LinuxCommandExecutor {
     // to drain when the user actually waits on it. A parked job never
     // auto-completes — only actually signalling it removes it.
     if (!parked && settled === noNetworkWork) {
-      job.durationMs = Math.max(parseBackgroundDurationMs(cmdLine), Math.round(spentSeconds * 1000));
+      job.durationMs = isBackgroundListener(cmdLine) ? FOREVER_MS : Math.round(spentSeconds * 1000);
       job.completesAt = this.currentTime() + job.durationMs;
     }
     if (settled === noNetworkWork) {
@@ -4559,20 +4570,235 @@ export class LinuxCommandExecutor {
   }
 
   stepClock(deltaMs: number): void {
-    if (deltaMs <= 0) return;
-    this.clockPort.step(deltaMs);
-    this.notifyClockAdvanced();
+    for (let left = deltaMs; left > 0;) {
+      const step = Math.min(left, this.untilNextDeadline());
+      this.clockPort.step(step);
+      this.notifyClockAdvanced();
+      left -= step;
+    }
   }
 
-  private processTimers: { schedule(callback: () => void, delayMs: number): () => void } | null = null;
+  private untilNextDeadline(): number {
+    const now = this.logicalNow();
+    let nearest = Infinity;
+    for (const due of this.jobDeadlines) if (due > now) nearest = Math.min(nearest, due - now);
+    return nearest;
+  }
+
+  private processTimers: { schedule(callback: () => void, delayMs: number): () => void } = {
+    schedule: (callback, delayMs) => {
+      const timer = setTimeout(callback, delayMs);
+      return () => clearTimeout(timer);
+    },
+  };
 
   attachProcessTimers(timers: { schedule(callback: () => void, delayMs: number): () => void }): void {
     this.processTimers = timers;
   }
 
   scheduleAfter(delayMs: number, callback: () => void): () => void {
-    if (this.processTimers === null) throw new Error('process timers are not attached to this machine');
     return this.processTimers.schedule(callback, delayMs);
+  }
+
+  private unitProcesses: UnitProcesses | null = null;
+  private readonly jobDeadlines = new Set<number>();
+
+  private readonly unitTimers: UnitTimers = {
+    after: (seconds, run) => {
+      const due = this.logicalNow() + seconds * 1000;
+      this.jobDeadlines.add(due);
+      const cancel = this.scheduleAfter(seconds * 1000, () => {
+        this.jobDeadlines.delete(due);
+        run();
+      });
+      return () => {
+        this.jobDeadlines.delete(due);
+        cancel();
+      };
+    },
+    passUntil: (settled) => {
+      if (!this.awaitsUnitJobs || this.waitScopes.length > 0) return;
+      for (let step = 0; step < MOST_STEPS_AWAITED && !settled() && this.jobDeadlines.size > 0; step++) {
+        this.passTime(Math.max(1, Math.min(...this.jobDeadlines) - this.logicalNow()));
+      }
+    },
+  };
+
+  private awaitsUnitJobs = false;
+
+  private awaitingUnitJobs<T>(run: () => T): T {
+    const outer = this.awaitsUnitJobs;
+    this.awaitsUnitJobs = true;
+    try {
+      return run();
+    } finally {
+      this.awaitsUnitJobs = outer;
+    }
+  }
+
+  private runSystemctl(args: readonly string[], run: () => SysCtlResult): SysCtlResult {
+    return args.includes('--no-block') ? run() : this.awaitingUnitJobs(run);
+  }
+
+  attachUnitPrograms(): void {
+    const processes = new UnitProcesses(this.unitProcessMachine());
+    this.unitProcesses = processes;
+    const programs = new UnitPrograms({
+      vfs: this.vfs,
+      processes,
+      account: (name) => {
+        const entry = this.userMgr.getUser(name) ?? (/^\d+$/.test(name) ? this.userMgr.getUserByUid(Number(name)) : undefined);
+        if (entry !== undefined) return { name: entry.username, uid: entry.uid, gid: entry.gid, home: entry.home, shell: entry.shell };
+        const transient = this.dynamicUsers.byName(name);
+        return transient === null ? null : { ...transient, home: '/', shell: '/usr/sbin/nologin' };
+      },
+      groupId: (name) => (this.userMgr.getGroup(name) ?? (/^\d+$/.test(name) ? this.userMgr.getGroupByGid(Number(name)) : undefined))?.gid
+        ?? this.dynamicUsers.byName(name)?.gid ?? null,
+      executable: (command, account) => this.unitExecutable(command, account),
+      journal: (unit, identifier, line, pid, priority) => this.logMgr.logService(unit, identifier, line, pid, priority),
+      report: (unit, message) => this.logMgr.logSystemd(unit, `${unit}: ${message}`, 'err'),
+      complain: (unit, path, pid, message) => this.logMgr.logService(unit, `(${basenameOf(path).slice(-8)})`, `${unit}: ${message}`, pid, PRIORITY_ERR),
+    });
+    this.serviceMgr.attachPrograms(programs, this.unitTimers, (path) => this.runsAsUnitProgram(path), () => ({
+      hostname: () => kernelHostname(this.vfs),
+      machineId: () => this.identity.machineId,
+      bootId: () => this.identity.bootId,
+      kernelRelease: () => this.identity.kernel.release,
+      architecture: () => this.identity.kernel.machine.replace('_', '-'),
+    }));
+  }
+
+  private unitExecutable(command: string, account: { name: string; uid: number; gid: number }): { path: string } | { error: string } {
+    const candidates = command.startsWith('/') ? [command] : UNIT_SEARCH_DIRECTORIES.map((directory) => `${directory}/${command}`);
+    const path = candidates.find((candidate) => this.vfs.exists(candidate));
+    if (path === undefined) return { error: strerror('ENOENT') };
+    const allowed = this.asAccount(account, '/', () => this.vfs.getType(path) === 'file' && this.mayExecute(this.vfs.normalizePath(path, '/')));
+    return allowed ? { path } : { error: strerror('EACCES') };
+  }
+
+  private runsAsUnitProgram(command: string): boolean {
+    const candidates = command.startsWith('/') ? [command] : UNIT_SEARCH_DIRECTORIES.map((directory) => `${directory}/${command}`);
+    const path = candidates.find((candidate) => this.vfs.exists(candidate));
+    const content = path === undefined ? null : this.vfs.readFile(path);
+    if (path === undefined || content === null) return true;
+    const shipped = shippedCommandAt(path, content);
+    if (shipped !== null) return SHELL_INTERPRETERS.has(shipped) || (!isVendorDaemon(shipped) && (this.knownCommandSet().has(shipped) || this.isNetworkCommandName(shipped)));
+    const line = parseShebangLine(content);
+    if (line === null) return false;
+    const interpreter = basenameOf(line.interpreter);
+    return SHELL_INTERPRETERS.has(interpreter === 'env' ? line.argument ?? '' : interpreter);
+  }
+
+  private unitProcessMachine(): UnitProcessMachine {
+    interface UnitShell { readonly jobs: LinuxJobTable; memory: ShellMemory; openScopes: number[] }
+    const shells = new Map<number, UnitShell>();
+    const shellOf = (pid: number): UnitShell => {
+      const shell = shells.get(pid) ?? { jobs: new LinuxJobTable(), memory: this.childShellMemory(false), openScopes: [] };
+      shells.set(pid, shell);
+      return shell;
+    };
+    return {
+      processes: this.processMgr,
+      now: () => this.logicalNow(),
+      after: (delayMs, run) => this.unitTimers.after(delayMs / 1000, run),
+      post: (pid, signal) => this.shellSignals.post(pid, signal),
+      forget: (pid) => {
+        this.shellSignals.forget(pid);
+        shells.delete(pid);
+      },
+      lateOutput: (pid) => {
+        const jobs = shells.get(pid)?.jobs;
+        return jobs === undefined ? [] : jobs.output.takeUntil(this.logicalNow());
+      },
+      image: ({ path, argv }) => {
+        const content = this.vfs.readFile(path);
+        const script = content !== null && shippedCommandAt(path, content) === null ? parseShebangLine(content) : null;
+        return {
+          command: (script === null ? argv : [script.interpreter, ...(script.argument === null ? [] : [script.argument]), path, ...argv.slice(1)]).join(' '),
+          exe: script === null ? path : script.interpreter, comm: basenameOf(path),
+        };
+      },
+      inside: (context, run) => {
+        const shell = shellOf(context.pid);
+        const outer = { jobs: this.jobTable, memory: this.shellMemory, awaits: this.awaitsUnitJobs };
+        this.jobTable = shell.jobs;
+        this.shellMemory = shell.memory;
+        this.awaitsUnitJobs = false;
+        const own = this.waitScopes.push(0) - 1;
+        this.waitScopes.push(...shell.openScopes);
+        let value: ReturnType<typeof run>;
+        let seconds = 0;
+        try {
+          value = this.asAccount(context.account, context.cwd, () => this.withProcessIdentity(context.pid, () => {
+            this._cmdEnv = { ...context.environment };
+            this.umask = context.umask;
+            try {
+              return this.runNonInteractive(run);
+            } finally {
+              context.cwd = this.cwd;
+              context.umask = this.umask;
+            }
+          }));
+        } finally {
+          shell.openScopes = this.waitScopes.splice(own + 1);
+          seconds = this.waitScopes.pop() ?? 0;
+          this.jobTable = outer.jobs;
+          this.shellMemory = outer.memory;
+          this.awaitsUnitJobs = outer.awaits;
+        }
+        return { value, seconds };
+      },
+      load: (launch, pid) => this.loadUnitProgram(launch, pid, (memory) => { shellOf(pid).memory = memory; }),
+      dispatch: (request) => this.dispatchForUnit(request),
+    };
+  }
+
+  private loadUnitProgram({ path, argv }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
+    const content = this.vfs.readFile(path) ?? '';
+    const shipped = shippedCommandAt(path, content);
+    const ppid = this.processMgr.get(pid)?.ppid ?? 1;
+    const opened = (text: string, name: string, args: readonly string[], variables: Record<string, string>, identity: { readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly memory?: ShellMemory; readonly login?: boolean; readonly restricted?: boolean }): LoadedProgram => {
+      try {
+        const { dashDiagnostics, commandString, login, restricted } = identity;
+        adopt(identity.memory ?? this.childShellMemory(false));
+        return openScript(text, name, args, variables, this.buildIOContext(), { dashDiagnostics, commandString, login, restricted, pid, ppid });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { steps: finishedProgram({ output: '', stderr: `${name}: ${message.replace(/Lexer error|Parse error/, 'syntax error')}\n`, exitCode: 2 }), interpreter: null };
+      }
+    };
+    if (shipped !== null && SHELL_INTERPRETERS.has(shipped)) {
+      const launch = this.shellLaunch(shipped, [...argv.slice(1)], undefined);
+      if (launch.kind === 'exit') return { steps: finishedProgram(launch.result), interpreter: null };
+      const { dashDiagnostics, login, restricted } = launch.identity;
+      const identity = { dashDiagnostics, login, restricted, memory: launch.memory };
+      if (launch.kind === 'command') return opened(launch.text, launch.arg0, launch.positional, launch.variables, { ...identity, commandString: true });
+      const preflight = scriptPreflight(this.ctx(), launch.text, 'interpreter', dashDiagnostics, launch.identity.shellName);
+      if ('refused' in preflight) return { steps: finishedProgram({ ...preflight.refused, output: '', stderr: preflight.refused.output }), interpreter: null };
+      return opened(preflight.content, launch.arg0, launch.positional, launch.variables, identity);
+    }
+    if (shipped !== null) return { steps: loneCommand([path, ...argv.slice(1)]), interpreter: null };
+    const verdict = execveScript(this.ctx(), content);
+    if (verdict.kind !== 'script') return { failure: EXIT_EXEC, reason: strerror(verdict.errno) };
+    const line = parseShebangLine(content);
+    const interpreter = basenameOf(line?.interpreter ?? '');
+    const shell = interpreter === 'env' ? line?.argument ?? '' : interpreter;
+    return opened(content, path, argv.slice(1), this.directScriptStartup(path, path).variables, { dashDiagnostics: shell !== 'bash' });
+  }
+
+  private dispatchForUnit(request: ExternalRequest): ExternalCommandResult | Promise<NetworkAnswer> {
+    const { argv, env, background, outputPiped, stdin } = request;
+    if (background !== true && this.networkRunner !== null && argv.length > 0 && this.isNetworkCommandName(basenameOf(argv[0]))) {
+      const timeline = this.clockPort.detach();
+      const pending = this.networkRunner(argv, env, undefined, stdin, outputPiped);
+      if (pending !== null) {
+        return pending.then(
+          (result) => ({ result, seconds: timeline.close() / 1000 }),
+          () => ({ result: { output: '', exitCode: 1 }, seconds: timeline.close() / 1000 }));
+      }
+      timeline.close();
+    }
+    return this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
   }
 
   private readonly clockListeners: Array<() => void> = [];
@@ -6248,6 +6474,52 @@ export class LinuxCommandExecutor {
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
     return command === null ? argv : [command, ...argv.slice(1)];
+  }
+
+  unitEditHost(): UnitEditHost {
+    const { uid, gid } = this.ctx();
+    const bare = (name: string): string => name.replace(/\.service$/, '');
+    const writable = (path: string): string | null => this.openRefusal(path);
+    return {
+      resolveUnit: (name) => fullUnitName(resolveUnitAlias(bare(name))),
+      unitFiles: (name) => this.serviceMgr.unitFiles(bare(name)),
+      exists: (path) => this.vfs.exists(path),
+      read: (path) => this.vfs.readFile(path),
+      write: (path, content) => {
+        const refused = writable(path);
+        if (refused === null) this.vfs.writeFile(path, content, uid, gid, 0o022);
+        return refused;
+      },
+      makeParents: (path) => {
+        const names = path.split('/').slice(1, -1);
+        const missing = names.map((_, depth) => `/${names.slice(0, depth + 1).join('/')}`).find((directory) => !this.vfs.exists(directory));
+        if (missing === undefined) return null;
+        const refused = writable(missing);
+        if (refused === null) this.vfs.mkdirp(`/${names.join('/')}`, 0o755, uid, gid);
+        return refused;
+      },
+      rename: (from, to) => {
+        const refused = writable(to);
+        if (refused === null) this.vfs.rename(from, to);
+        return refused;
+      },
+      unlink: (path) => { if (this.vfs.exists(path) && writable(path) === null) this.vfs.deleteFile(path); },
+      removeDirectoryIfEmpty: (path) => { this.vfs.rmdir(path); },
+      randomHex: (digits) => bytesToHex(crypto.getRandomValues(new Uint8Array(digits / 2))),
+      daemonReload: () => { this.serviceMgr.daemonReload(); },
+    };
+  }
+
+  private runUnitEditor(request: UnitEditRequest): { output: string; exitCode: number; stderr?: string } {
+    const refuse = (messages: readonly string[]) => ({ output: '', stderr: messages.join('\n'), exitCode: 1 });
+    const editor = unitEditorWords((name) => this.commandEnvironment()[name]);
+    if (!this.hasControllingTty() || isFullScreenEditor(editor[0])) return refuse(['Cannot edit units if not on a tty.']);
+    const opening = openUnitEdit(request, this.unitEditHost());
+    if ('messages' in opening) return refuse(opening.messages);
+    const { session } = opening;
+    const edited = this.dispatchFromInterpreter([...editor, ...session.files.map(({ temporary }) => temporary)], this._cmdEnv);
+    const { messages, exitCode } = closeUnitEdit(session, this.unitEditHost());
+    return { output: edited.output, stderr: [edited.stderr ?? '', ...messages].filter((text) => text !== '').join('\n'), exitCode };
   }
 
   private dispatchFromInterpreter(
@@ -8298,13 +8570,13 @@ export class LinuxCommandExecutor {
       case 'clear': return { output: '\x1b[2J\x1b[H', exitCode: 0 };
       case 'reset': return { output: '\x1b[2J\x1b[H', exitCode: 0 };
 
-      // Sleep — parses the duration (incl. multi-arg sums and suffixes)
-      // but never blocks; the simulator advances time logically.
       case 'sleep': {
         const r = runSleep(args);
         if (r.exitCode === 0) {
-          this.sessionHoldSeconds += r.seconds;
-          this.spendSeconds(r.seconds);
+          const seconds = Math.min(r.seconds, FOREVER_MS / 1000);
+          if (seconds === FOREVER_MS / 1000 && this.waitScopes.length === 0) throw new InterruptSignal(128 + SIGNAL_NUMBERS.SIGINT);
+          this.sessionHoldSeconds += seconds;
+          this.spendSeconds(seconds);
         }
         return { output: r.output, exitCode: r.exitCode };
       }
@@ -8379,13 +8651,15 @@ export class LinuxCommandExecutor {
 
       // ── System administration commands ──────────────────────────────
       case 'systemctl': {
+        const editing = parseUnitEditArguments(args);
+        if (editing !== null) return this.runUnitEditor(editing);
         const unit = (args[1] ?? '').replace(/\.service$/, '');
         if (unit === 'auditd' && args[0] === 'restart') this.auditRules.deleteAll();
-        const out = cmdSystemctl(args, this.serviceMgr, !c.isPiped, (unitId, notBefore) => showJournalByUnit(
+        const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, !c.isPiped, (unitId, notBefore) => showJournalByUnit(
           journalctlHost(this, !c.isPiped), unitId,
           notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
           10,
-        ));
+        )));
         if (unit === 'auditd' && args[0] === 'restart' && out.exitCode === 0) {
           const warn = this.auditdRulesetWarning();
           if (warn) return { output: warn, exitCode: 0 };
@@ -11153,7 +11427,7 @@ export class LinuxCommandExecutor {
 
 /** A backgrounded listener (`nc -l`/`ncat -l`) runs until killed, like a
  *  real daemon — there's no literal duration to parse, unlike `sleep N`. */
-const PERSISTENT_LISTENER_DURATION_MS = 100 * 365 * 86_400_000;
+const FOREVER_MS = 100 * 365 * 86_400_000;
 
 function backgroundArgv(cmdLine: string): string[] {
   const typed = simpleTokenize(cmdLine);
@@ -11192,17 +11466,6 @@ const MOST_MINUTES_WATCHED = 20_000;
 const scriptProcessName = (command: string): string => basenameOf(command.split(' ', 1)[0].replace(/^-/, ''));
 
 const JOB_CONTROL_SIGNALS: ReadonlySet<Signal> = new Set(['SIGSTOP', 'SIGTSTP', 'SIGTTIN', 'SIGTTOU', 'SIGCONT']);
-
-function parseBackgroundDurationMs(cmdLine: string): number {
-  if (isBackgroundListener(cmdLine)) return PERSISTENT_LISTENER_DURATION_MS;
-  const m = /\bsleep\s+(\d+(?:\.\d+)?)\s*([smhd]?)\b/.exec(cmdLine);
-  if (!m) return 0;
-  const value = parseFloat(m[1]);
-  const unit = m[2] || 's';
-  const factor = unit === 'm' ? 60_000 : unit === 'h' ? 3_600_000
-    : unit === 'd' ? 86_400_000 : 1_000;
-  return Math.round(value * factor);
-}
 
 function isSingleSimpleCommand(input: string): boolean {
   let quote: '"' | "'" | null = null;
@@ -11335,8 +11598,6 @@ const TIMEOUT_LONG_OPTIONS: readonly LongOption[] = [
   { name: 'verbose', letter: 'v', takesArgument: false },
 ];
 
-const TIME_SUFFIX_SECONDS: Readonly<Record<string, number>> = { '': 1, s: 1, m: 60, h: 3600, d: 86400 };
-
 const TERMINATING_SIGNALS: ReadonlySet<Signal> = new Set<Signal>([
   'SIGHUP', 'SIGINT', 'SIGQUIT', 'SIGKILL', 'SIGTERM', 'SIGUSR1', 'SIGUSR2', 'SIGPIPE', 'SIGALRM',
 ]);
@@ -11348,11 +11609,6 @@ interface TimeoutInvocation {
   readonly preserveStatus: boolean;
   readonly verbose: boolean;
   readonly command: string[];
-}
-
-function parseTimeoutDuration(raw: string): number | null {
-  const m = /^(\d+(?:\.\d*)?|\.\d+)([smhd]?)$/.exec(raw);
-  return m ? parseFloat(m[1]) * TIME_SUFFIX_SECONDS[m[2]] : null;
 }
 
 function parseTimeoutInvocation(args: readonly string[]): TimeoutInvocation | { error: string } {
@@ -11370,12 +11626,12 @@ function parseTimeoutInvocation(args: readonly string[]): TimeoutInvocation | { 
     if (item.kind !== 'option') return refuse(getoptDiagnostic('timeout', item));
     const value = item.argument ?? '';
     if (item.letter === 'k') {
-      const seconds = parseTimeoutDuration(value);
-      if (seconds === null) return refuse(`timeout: invalid time interval '${value}'`);
+      const seconds = parseDuration(value);
+      if (seconds === null) return refuse(`timeout: invalid time interval ${quoteLocale(value)}`);
       killAfterSeconds = seconds;
     } else if (item.letter === 's') {
       const parsed = parseSignalArg(value);
-      if (parsed === null || value.startsWith('-')) return refuse(`timeout: '${value}': invalid signal`);
+      if (parsed === null || value.startsWith('-')) return refuse(`timeout: ${quoteLocale(value)}: invalid signal`);
       signal = parsed;
     } else if (item.letter === 'p') {
       preserveStatus = true;
@@ -11384,8 +11640,8 @@ function parseTimeoutInvocation(args: readonly string[]): TimeoutInvocation | { 
     }
   }
   if (operands.length < 2) return refuse();
-  const durationSeconds = parseTimeoutDuration(operands[0]);
-  if (durationSeconds === null) return refuse(`timeout: invalid time interval '${operands[0]}'`);
+  const durationSeconds = parseDuration(operands[0]);
+  if (durationSeconds === null) return refuse(`timeout: invalid time interval ${quoteLocale(operands[0])}`);
   return { durationSeconds, signal, killAfterSeconds, preserveStatus, verbose, command: operands.slice(1) };
 }
 

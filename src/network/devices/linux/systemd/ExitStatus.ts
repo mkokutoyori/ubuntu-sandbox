@@ -1,37 +1,34 @@
-/**
- * The names systemd gives the exit statuses it defines itself
- * (src/basic/exit-status.c), and which `systemctl status` and the journal
- * both print after the number.
- *
- * The name is the whole diagnosis: `203/EXEC` says the child could never be
- * executed — a missing or unexecutable binary — as opposed to a daemon that
- * ran and refused. Anything outside systemd's own table keeps the generic
- * SUCCESS/FAILURE, which is what the status and journal lines printed for
- * every code before this table existed.
- *
- * It lives here rather than beside either caller because `systemctl status`
- * and `journalctl -u` describe the same exit and must not be able to name it
- * differently.
- */
-const SYSTEMD_EXIT_NAMES: Record<number, string> = {
-  0: 'SUCCESS',
-  1: 'FAILURE',
-  2: 'INVALIDARGUMENT',
-  200: 'CHDIR',
-  202: 'FDS',
-  203: 'EXEC',
-  204: 'MEMORY',
-  208: 'STDIN',
-  209: 'STDOUT',
-  216: 'GROUP',
-  217: 'USER',
-  255: 'EXCEPTION',
-};
+const LIBC_NAMES = ['SUCCESS', 'FAILURE'];
+const LSB_NAMES = ['INVALIDARGUMENT', 'NOTIMPLEMENTED', 'NOPERMISSION', 'NOTINSTALLED', 'NOTCONFIGURED', 'NOTRUNNING'];
+const BSD_NAMES = [
+  'USAGE', 'DATAERR', 'NOINPUT', 'NOUSER', 'NOHOST', 'UNAVAILABLE', 'SOFTWARE', 'OSERR', 'OSFILE', 'CANTCREAT', 'IOERR',
+  'TEMPFAIL', 'PROTOCOL', 'NOPERM', 'CONFIG',
+];
+const SYSTEMD_NAMES = [
+  'CHDIR', 'NICE', 'FDS', 'EXEC', 'MEMORY', 'LIMITS', 'OOM_ADJUST', 'SIGNAL_MASK', 'STDIN', 'STDOUT', 'CHROOT', 'IOPRIO',
+  'TIMERSLACK', 'SECUREBITS', 'SETSCHEDULER', 'CPUAFFINITY', 'GROUP', 'USER', 'CAPABILITIES', 'CGROUP', 'SETSID', 'CONFIRM',
+  'STDERR', undefined, 'PAM', 'NETWORK', 'NAMESPACE', 'NO_NEW_PRIVILEGES', 'SECCOMP', 'SELINUX_CONTEXT', 'PERSONALITY',
+  'APPARMOR', 'ADDRESS_FAMILIES', 'RUNTIME_DIRECTORY', undefined, 'CHOWN', 'SMACK_PROCESS_LABEL', 'KEYRING',
+  'STATE_DIRECTORY', 'CACHE_DIRECTORY', 'LOGS_DIRECTORY', 'CONFIGURATION_DIRECTORY', 'NUMA_POLICY', 'CREDENTIALS',
+];
 
-/** `SUCCESS`, `FAILURE`, `EXEC`, … — what follows the `status=<n>/` slash. */
+const NAMES = new Map<number, string>([
+  ...[...LIBC_NAMES, ...LSB_NAMES].entries(),
+  ...BSD_NAMES.map((name, index): [number, string] => [64 + index, name]),
+  ...SYSTEMD_NAMES.flatMap((name, index): Array<[number, string]> => (name === undefined ? [] : [[200 + index, name]])),
+  [255, 'EXCEPTION'],
+]);
+
 export function exitStatusLabel(code: number): string {
-  return SYSTEMD_EXIT_NAMES[code] ?? (code === 0 ? 'SUCCESS' : 'FAILURE');
+  return NAMES.get(code) ?? 'n/a';
 }
 
-/** systemd's exit status for "could not execute the binary at all". */
+export function exitStatusNamed(name: string): number | null {
+  for (const [code, label] of NAMES) if (label === name) return code;
+  return null;
+}
+
+export const EXIT_CHDIR = 200;
 export const EXIT_EXEC = 203;
+export const EXIT_USER = 217;
+export const EXIT_GROUP = 216;

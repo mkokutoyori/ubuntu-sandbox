@@ -156,7 +156,7 @@ export interface ExternalRequest {
 }
 
 /** The sans-IO evaluation type: yields external requests, receives results. */
-type Effects<T> = Generator<ExternalRequest, T, ExternalCommandResult>;
+export type Effects<T> = Generator<ExternalRequest, T, ExternalCommandResult>;
 
 /** Normalize an external command result to the standard format. */
 function refill<K, V>(table: Map<K, V>, entries: ReadonlyMap<K, V>): void {
@@ -164,7 +164,7 @@ function refill<K, V>(table: Map<K, V>, entries: ReadonlyMap<K, V>): void {
   for (const [key, value] of entries) table.set(key, value);
 }
 
-function normalizeResult(result: ExternalCommandResult | string): ExternalCommandResult {
+export function normalizeResult(result: ExternalCommandResult | string): ExternalCommandResult {
   if (typeof result === 'string') return { output: result, exitCode: 0 };
   return result;
 }
@@ -237,6 +237,12 @@ export interface IOContext {
 export interface PresentedShell {
   readonly isDisabled: (name: string) => boolean;
   readonly hashedPath: (name: string) => string | undefined;
+}
+
+interface OpenCapture {
+  readonly plan: RedirectPlan;
+  readonly captured: OutputLog;
+  readonly outer: OutputLog;
 }
 
 interface ExecRedirect {
@@ -395,6 +401,7 @@ export class BashInterpreter {
   private executeCommand: ExternalCommandFn;
   private io: IOContext | null;
   private log = new OutputLog();
+  private mainLog = this.log;
   /** Set by a bare `exec >> file 2>> errfile` — see runProgram. */
   private execRedirect: ExecRedirect | null = null;
   private stdin: StdinSource | null = null;
@@ -519,6 +526,26 @@ export class BashInterpreter {
     return this.driveSync(this.runProgram(program));
   }
 
+  steps(program: Program): Effects<ProgramOutcome> {
+    return this.runProgram(program);
+  }
+
+  private readonly openCaptures: OpenCapture[] = [];
+
+  drainOutput(): readonly BackgroundChunk[] {
+    this.settleExecRedirect();
+    const current = this.log;
+    for (const { plan, captured, outer } of [...this.openCaptures].reverse()) {
+      this.log = outer;
+      this.deliver(plan, captured.takeAll(), undefined);
+    }
+    this.log = current;
+    this.settleExecRedirect();
+    const own = this.mainLog.takeFrom(0, new Set(([1, 2] as const).filter((stream) => this.execRedirect?.pipedStreams.has(stream) !== true)), true);
+    if (this.execRedirect !== null && this.execRedirect.pipedStreams.size === 0) this.execRedirect = { ...this.execRedirect, from: 0 };
+    return timedChunks(own);
+  }
+
   /**
    * Execute a Program AST, awaiting Promise-returning external commands.
    * Semantically identical to {@link execute} for synchronous externals.
@@ -636,6 +663,7 @@ export class BashInterpreter {
 
   private *runProgram(program: Program): Effects<ProgramOutcome> {
     this.log = new OutputLog(() => this.io?.elapsedClock?.() ?? 0);
+    this.mainLog = this.log;
     this.memory.console.log = this.log;
     if (this.memory.outputs.size > 0) this.execRedirect = { log: this.log, from: 0, targets: this.memory.outputs, pipedStreams: new Set() };
     let exited = false;
@@ -2675,9 +2703,12 @@ export class BashInterpreter {
     const capture = plan.sinks.has(1) || plan.sinks.has(2) || this.fdOutputs.has(1);
     const inner = capture ? new OutputLog() : null;
     if (inner !== null) this.log = inner;
+    const open = inner === null ? null : { plan, captured: inner, outer };
+    if (open !== null) this.openCaptures.push(open);
     try {
       return yield* body();
     } finally {
+      if (open !== null) this.openCaptures.splice(this.openCaptures.indexOf(open), 1);
       this.stdin = savedStdin;
       this.awayFromTerminal = savedAway;
       releaseDescriptors();

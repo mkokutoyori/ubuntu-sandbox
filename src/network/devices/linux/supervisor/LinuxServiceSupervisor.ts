@@ -2,46 +2,31 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { LinuxServiceManager } from '../LinuxServiceManager';
-import type { LinuxService } from '../service/LinuxService';
-
-const DEFAULT_RESTART_SEC = 0.1;
-const DEFAULT_START_LIMIT_BURST = 5;
-const DEFAULT_START_LIMIT_INTERVAL_SEC = 10;
+import { DEFAULT_RESTART_SEC, restartsAfter, startLimitReached } from '../systemd/RestartPolicy';
+import type { ServiceResult } from '../systemd/ServiceRun';
+import type { UnitTimers } from '../systemd/ServiceRuns';
 
 interface MainExit {
   readonly code?: number;
   readonly signal?: string;
 }
 
-function isCleanExit(exit: MainExit): boolean {
-  return exit.signal === undefined && (exit.code ?? 0) === 0;
-}
+const CLEAN_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
 
-function shouldRestart(policy: string, exit: MainExit): boolean {
-  switch (policy) {
-    case 'always': return true;
-    case 'on-failure': return !isCleanExit(exit);
-    case 'on-abnormal': return exit.signal !== undefined;
-    case 'on-success': return isCleanExit(exit);
-    default: return false;
-  }
-}
-
-function exitDescription(exit: MainExit): string {
-  if (exit.signal !== undefined) {
-    return `killed by ${exit.signal}`;
-  }
-  return `exited with status ${exit.code ?? 0}`;
+function resultOf(exit: MainExit): ServiceResult {
+  if (exit.signal !== undefined) return CLEAN_SIGNALS.has(exit.signal) ? 'success' : 'signal';
+  return (exit.code ?? 0) === 0 ? 'success' : 'exit-code';
 }
 
 export class LinuxServiceSupervisor {
   private readonly off: Unsubscribe;
-  private readonly pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly pendingRestarts = new Set<() => void>();
 
   constructor(
     bus: IEventBus,
     private readonly services: LinuxServiceManager,
     private readonly deviceId: string,
+    private readonly after: UnitTimers['after'],
   ) {
     this.off = bus.subscribe('linux.process.exited', (event) => {
       const { deviceId, pid, signal, exitCode } = event.payload;
@@ -52,54 +37,38 @@ export class LinuxServiceSupervisor {
 
   dispose(): void {
     this.off();
-    for (const timer of this.pendingTimers) clearTimeout(timer);
-    this.pendingTimers.clear();
+    for (const cancel of this.pendingRestarts) cancel();
+    this.pendingRestarts.clear();
   }
 
   private onMainProcessExit(pid: number, exit: MainExit): void {
     const unit = this.services.findByMainPid(pid);
-    if (!unit || unit.state !== 'active') return;
+    if (!unit || unit.state !== 'active' || this.services.runsForReal(unit)) return;
 
     this.services.noteMainExited(unit.name, { code: exit.code, signal: exit.signal });
 
-    if (!shouldRestart(unit.restart, exit)) {
-      if (isCleanExit(exit)) {
+    const result = resultOf(exit);
+    if (!restartsAfter(unit.restart, result)) {
+      if (result === 'success') {
         this.services.deactivateAfterExit(unit.name);
       } else {
-        this.services.markFailed(unit.name, `main process ${exitDescription(exit)}`);
+        this.services.markFailed(unit.name, result);
       }
       return;
     }
 
-    if (this.startLimitReached(unit)) {
+    if (startLimitReached(unit, simulationNowMs())) {
       this.services.hitStartLimit(unit.name);
       return;
     }
 
     const counter = (unit.restartEpochs ?? []).length;
-    const delayMs = (unit.restartSec ?? DEFAULT_RESTART_SEC) * 1000;
-    this.services.scheduleAutoRestart(unit.name, counter, delayMs);
-    const timer = setTimeout(() => {
-      this.pendingTimers.delete(timer);
+    const delaySeconds = unit.restartSec ?? DEFAULT_RESTART_SEC;
+    this.services.scheduleAutoRestart(unit.name, counter, delaySeconds * 1000, result);
+    const cancel = this.after(delaySeconds, () => {
+      this.pendingRestarts.delete(cancel);
       this.services.completeAutoRestart(unit.name);
-    }, delayMs);
-    if (typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
-      (timer as unknown as { unref: () => void }).unref();
-    }
-    this.pendingTimers.add(timer);
-  }
-
-  private startLimitReached(unit: LinuxService): boolean {
-    const burst = unit.startLimitBurst ?? DEFAULT_START_LIMIT_BURST;
-    const intervalMs = (unit.startLimitIntervalSec ?? DEFAULT_START_LIMIT_INTERVAL_SEC) * 1000;
-    const now = simulationNowMs();
-    const epochs = (unit.restartEpochs ?? []).filter((t) => now - t <= intervalMs);
-    if (epochs.length >= burst) {
-      unit.restartEpochs = epochs;
-      return true;
-    }
-    epochs.push(now);
-    unit.restartEpochs = epochs;
-    return false;
+    });
+    this.pendingRestarts.add(cancel);
   }
 }

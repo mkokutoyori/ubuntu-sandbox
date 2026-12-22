@@ -15,6 +15,8 @@ import { OSService } from '../../os/OSService';
 import type {
   ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy,
 } from '../LinuxServiceManager';
+import type { ServiceSettings } from '../systemd/ServiceSettings';
+import type { RunState } from '../systemd/ServiceRun';
 import type { UnitTimestamps } from '../systemd/UnitTimestamps';
 import { unitSuffix } from '../systemd/DependencyGraph';
 
@@ -27,6 +29,14 @@ const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffi
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
   'always', 'on-failure', 'on-abnormal',
 ]);
+
+export interface FinishedCommand {
+  readonly key: string;
+  readonly argv: string;
+  readonly pid: number;
+  readonly code?: number;
+  readonly signal?: string;
+}
 
 export class LinuxService extends OSService implements ServiceUnit {
   // Re-declare with the Linux-specific narrowed types from the legacy
@@ -54,11 +64,17 @@ export class LinuxService extends OSService implements ServiceUnit {
   failedReason?: string;
   startLimitHit?: boolean;
   autoRestartPending?: boolean;
+  runState?: RunState;
+  finishedCommands?: FinishedCommand[];
+  controlPid?: number;
+  ownsAccount?: boolean;
   restartEpochs?: number[];
   readinessDelayMs?: number;
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
+  private readonly loadSettings?: () => ServiceSettings;
+  private loadedSettings?: ServiceSettings;
 
   constructor(init: ServiceUnit) {
     super({
@@ -86,6 +102,9 @@ export class LinuxService extends OSService implements ServiceUnit {
     });
     if (init.mainPid !== undefined) this.mainPid = init.mainPid;
     this.timestamps = { ...init.timestamps };
+    this.loadSettings = init.loadSettings;
+    this.runState = init.runState;
+    this.ownsAccount = init.ownsAccount;
     this.documentation = [...(init.documentation ?? [])];
     this.dynamicUser = init.dynamicUser ?? false;
     this.remainAfterExit = init.remainAfterExit ?? false;
@@ -108,12 +127,19 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.activates = init.activates;
   }
 
+  get settings(): ServiceSettings | undefined {
+    this.loadedSettings ??= this.loadSettings?.();
+    return this.loadedSettings;
+  }
+
   get activeSince(): Date | undefined {
     return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
   }
 
   override subState(): string {
     const suffix = unitSuffix(this.name);
+    if (this.autoRestartPending === true) return 'auto-restart';
+    if (this.runState !== undefined && this.state !== 'inactive') return this.runState;
     if (this.state !== 'active' || suffix === 'service') return super.subState();
     return ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }

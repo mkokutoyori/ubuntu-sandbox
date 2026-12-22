@@ -268,19 +268,6 @@ dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
 tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
 n'ecrit rien.
 
-### [linux] le gestionnaire de services ne lit pas les fichiers `<unite>.d/*.conf`
-
-Mesure en portant `systemctl cat` (systemd 249, `systemctl-edit.c` et
-`pretty-print.c`, `cat_files`) : `cat` montre maintenant les complements
-(`/etc/systemd/system/ssh.service.d/override.conf`) comme systemd les
-liste, mais `LinuxServiceManager.daemonReload` ne lit que le fragment
-principal. Un `Restart=always` ou un `ExecStart=` vide puis redefini dans
-un complement est ignore, de meme que le `Conflicts=` des complements que
-pose `iptables-persistent` (`NetfilterPersistentPackageFiles.ts`), et
-`systemctl edit` n'existe pas. Le corriger veut dire fusionner les
-complements dans l'analyse de l'unite (une cle vide remet une liste a zero,
-comme `ExecStart=`).
-
 ### [linux] chronyd ecoute le port 123 sans directive `allow`
 
 Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
@@ -1096,8 +1083,8 @@ qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`)
 - **`RemainAfterExit=yes`** des six `oneshot` du catalogue (`networking`, `ufw`, `netfilter-persistent`, `apparmor`, `nfs-kernel-server`,
   `postgresql`) : il garde l'etat que le simulateur montrait deja (actives apres leur demarrage) et n'est pas lu dans les fichiers des
   paquets, pour la meme raison.
-- **`ExecStartPre=` / `ExecStartPost=`** ne sont pas modelises (le `mkdir -p /run/fail2ban` de fail2ban, le `sshd -t` de ssh n'est qu'un
-  controle enregistre a part).
+- **`Type=notify`** : une unite de l'utilisateur est active des que son programme est lance, comme `simple` ; systemd attend `READY=1` sur
+  la socket `NOTIFY_SOCKET`, que ni `systemd-notify` ni les demons du simulateur n'ecrivent.
 - **Unite sans `[Install]`** : le service qu'un timer declenche (`systemd-tmpfiles-clean.service`, `apt-daily.service`...) est ecrit sans
   section `[Install]` ; `systemctl status` le dit `disabled; vendor preset: enabled` la ou systemd dit `static`, et n'ecrit ni
   `TriggeredBy: ● <timer>` ni ses `Docs:`.

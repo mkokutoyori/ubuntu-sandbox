@@ -81,6 +81,12 @@ export interface ServiceLifecyclePayload extends ServiceRef {
   state: ServiceState;
   mainPid?: number;
   type: string;
+  resultJournaled?: boolean;
+}
+
+export interface ServiceMessagePayload extends ServiceRef {
+  message: string;
+  priority: 'info' | 'notice' | 'warning';
 }
 
 export interface ServiceStateChangedPayload extends ServiceRef {
@@ -93,6 +99,8 @@ export interface ServiceEnablementChangedPayload extends ServiceRef {
 }
 
 export interface ServiceFailedPayload extends ServiceRef {
+  resultJournaled?: boolean;
+  startJobFailed?: boolean;
   reason: string;
 }
 
@@ -242,6 +250,8 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.service.masked'; payload: ServiceEnablementChangedPayload }
   | { topic: 'linux.service.unmasked'; payload: ServiceEnablementChangedPayload }
   | { topic: 'linux.service.failed'; payload: ServiceFailedPayload }
+  | { topic: 'linux.service.message'; payload: ServiceMessagePayload }
+  | { topic: 'linux.service.unit-file-problem'; payload: ServiceRef & { text: string } }
   | { topic: 'linux.service.main-exited'; payload: ServiceMainExitedPayload }
   | { topic: 'linux.service.control-exited'; payload: ServiceControlExitedPayload }
   | { topic: 'linux.service.restart-scheduled'; payload: ServiceRestartScheduledPayload }

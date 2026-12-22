@@ -85,7 +85,7 @@ describe('systemctl status — systemd 249 print_status_info', () => {
     const out = status('cron');
     const tail = out.slice(out.indexOf('\n\n') + 2).split('\n');
     expect(out).toContain('\n\n');
-    expect(tail[0]).toMatch(/systemd\[1\]: Starting Regular background program processing daemon\.\.\.$/);
+    expect(tail[0]).toMatch(/systemd\[1\]: Started Regular background program processing daemon\.$/);
     expect(out).not.toContain('Stopping Regular background program processing daemon...');
     expect(tail[tail.length - 1]).toMatch(/systemd\[1\]: Started Regular background program processing daemon\.$/);
   });

@@ -24,6 +24,7 @@
 
 import type { AtResult, AtTyping } from './linux/at/AtCommand';
 import type { TypedLine } from '@/bash/history/TypedCommand';
+import type { UnitEditHost } from './linux/systemd/UnitEdit';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
@@ -223,7 +224,6 @@ import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
 import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
 import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
-import { ServiceScriptRunner } from './linux/service/ServiceScriptRunner';
 
 import { bindDnsUdpServer, DNS_PORT } from '../dns/transport/DnsUdpTransport';
 
@@ -1036,6 +1036,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.onClockAdvanced(() => machineTimers.pump());
     this.executor.logMgr.attachJournalTimers(machineTimers);
     this.executor.attachProcessTimers(machineTimers);
+    this.executor.attachUnitPrograms();
     this.executor.logMgr.attachTerminals({ sessions: () => this.loggedInTerminals().map((terminal) => terminal.tty), write: (tty, text) => this.writeTerminal(tty, text) });
     this.executor.attachTerminalWriter((tty, text) => this.writeTerminal(tty, text));
     this.executor.iptables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
@@ -1129,11 +1130,6 @@ export abstract class LinuxMachine extends EndHost
       else if (event === 'restart') this.applyBind9(this.bind9.restart());
       else if (event === 'reload') this.applyBind9(this.bind9.reload());
       else if (event === 'stop') this.bind9.stop();
-    });
-
-    this.executor.serviceMgr.onLifecycle((event, name) => {
-      if (event === 'start' || event === 'restart') this.startScriptRunner(name);
-      else if (event === 'stop') this.stopScriptRunner(name);
     });
 
     // `@reboot` ne partait jamais : `fireReboot()` n'est appelé que par
@@ -1400,62 +1396,6 @@ export abstract class LinuxMachine extends EndHost
     if (port === undefined) return;
     this.getTcpStack().closeListener(port);
     this.activationSockets.delete(name);
-  }
-
-  private readonly scriptRunners = new Map<string, ServiceScriptRunner>();
-
-  private startScriptRunner(name: string): void {
-    this.stopScriptRunner(name);
-    const unit = this.executor.serviceMgr.status(name);
-    if (!unit) return;
-    const scriptPath = unit.execStart.split(/\s+/)[0];
-    if (!scriptPath.startsWith('/')) return;
-    const content = this.executor.vfs.readFile(scriptPath);
-    if (content === null || !content.startsWith('#!')) return;
-
-    const pid = unit.mainPid;
-    const runner = new ServiceScriptRunner({
-      readFile: (path) => this.executor.vfs.readFile(path),
-      runAsRoot: (command) => this.runServiceScript(command, pid),
-      emitOutput: (line) =>
-        this.executor.logMgr.logService(`${name}.service`, name, line, pid ?? 0),
-      stillCurrent: () => {
-        const current = this.executor.serviceMgr.status(name);
-        return current?.state === 'active' && current.mainPid === pid;
-      },
-    });
-    this.scriptRunners.set(name, runner);
-    const timer = setTimeout(() => {
-      if (this.scriptRunners.get(name) === runner) void runner.start(scriptPath);
-    }, 0);
-    if (typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
-      (timer as unknown as { unref: () => void }).unref();
-    }
-  }
-
-  private stopScriptRunner(name: string): void {
-    this.scriptRunners.get(name)?.stop();
-    this.scriptRunners.delete(name);
-  }
-
-  private runServiceScript(command: string, pid?: number): Promise<string> {
-    return this.sessionQueue.run(async () => {
-      const um = this.executor.userMgr;
-      const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid };
-      um.currentUser = 'root';
-      um.currentUid = 0;
-      um.currentGid = 0;
-      try {
-        const run = () => this.executor.runNonInteractive(() => this.executor.executeAsync(command));
-        return await (pid !== undefined ? this.executor.withProcessIdentityAsync(pid, run) : run());
-      } catch {
-        return '';
-      } finally {
-        um.currentUser = prev.user;
-        um.currentUid = prev.uid;
-        um.currentGid = prev.gid;
-      }
-    });
   }
 
   private applyDhcpd(result: { ok: boolean; output: string }): void {
@@ -6515,6 +6455,7 @@ export abstract class LinuxMachine extends EndHost
     );
     this.executor.vfs.writeFile(path, lines.join('\n'), 0, 0, 0o022);
     const mgr = this.executor.serviceMgr;
+    mgr.mirrorUnit(spec.name);
     // Declare the unit's sockets/daemon BEFORE the reload so the scan
     // stamps them and the port projection binds/unbinds them on
     // start/stop — netstat/ss/ps stay coherent with the service state.
@@ -7448,6 +7389,10 @@ export abstract class LinuxMachine extends EndHost
     if (session.disposed) return this.writeFileFromEditor(path, content);
     const absPath = this.executor.vfs.normalizePath(path, session.cwd);
     return this.executor.vfs.writeFile(absPath, content, session.uid, session.gid, session.umask);
+  }
+
+  editUnitsInSession<T>(session: LinuxShellSession, action: (host: UnitEditHost) => T): T {
+    return this.sessionSwap.withinSync(session, () => action(this.executor.unitEditHost()));
   }
 
   /** Force a path to root:root 0440 — visudo's own guarantee for every

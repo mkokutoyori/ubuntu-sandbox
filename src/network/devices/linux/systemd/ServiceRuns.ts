@@ -1,0 +1,174 @@
+import type { ProcessEnd } from '../process/SteppedProcess';
+import type { OperationResult } from '../LinuxServiceManager';
+import type { FinishedCommand, LinuxService } from '../service/LinuxService';
+import type { ServiceState } from '../../os/OSService';
+import { DEFAULT_RESTART_SEC, restartsAfter, startLimitReached } from './RestartPolicy';
+import { ServiceRun, type RunState, type ServiceResult } from './ServiceRun';
+import type { ServiceSettings } from './ServiceSettings';
+import type { UnitPrograms } from './UnitPrograms';
+
+export interface ServiceLedger {
+  now(): number;
+  enter(unit: LinuxService, state: ServiceState): void;
+  settled(unit: LinuxService, done: boolean, result: ServiceResult): void;
+  over(unit: LinuxService, result: ServiceResult, stopped: boolean): void;
+  journal(unit: LinuxService, message: string, priority: 'info' | 'notice' | 'warning'): void;
+  startAgain(unit: LinuxService): void;
+}
+
+export interface UnitTimers {
+  after(seconds: number, run: () => void): () => void;
+  passUntil(settled: () => boolean): void;
+}
+
+interface LiveService {
+  readonly run: ServiceRun;
+  readonly settings: ServiceSettings;
+  stopRequested: boolean;
+}
+
+const STATE_OF: Record<RunState, ServiceState> = {
+  condition: 'activating', 'start-pre': 'activating', start: 'activating', 'start-post': 'activating',
+  running: 'active', exited: 'active', reload: 'active',
+  stop: 'deactivating', 'stop-sigterm': 'deactivating', 'stop-sigkill': 'deactivating', 'stop-post': 'deactivating',
+  dead: 'inactive', failed: 'failed',
+};
+
+const PRINTED_KEYS: readonly string[] = ['ExecCondition', 'ExecStartPre', 'ExecStart', 'ExecStartPost', 'ExecReload', 'ExecStop', 'ExecStopPost'];
+
+const exitOf = (end: ProcessEnd): { code?: number; signal?: string } => (
+  end.killedBy === undefined ? { code: end.exitCode } : { signal: `SIG${end.killedBy}` });
+
+export class ServiceRuns {
+  private readonly live = new Map<string, LiveService>();
+  private readonly restarts = new Map<string, { cancel(): void; count: number }>();
+
+  constructor(
+    private readonly programs: UnitPrograms,
+    private readonly timers: UnitTimers,
+    private readonly ledger: ServiceLedger,
+  ) {}
+
+  has(name: string): boolean {
+    return this.live.has(name) || this.awaitsRestart(name);
+  }
+
+  awaitsRestart(name: string): boolean {
+    return this.waiting.has(name);
+  }
+
+  private readonly waiting = new Set<string>();
+
+  start(unit: LinuxService): OperationResult & { result?: ServiceResult } {
+    if (startLimitReached(unit, this.ledger.now())) {
+      this.ledger.journal(unit, 'Start request repeated too quickly.', 'warning');
+      this.ledger.journal(unit, "Failed with result 'start-limit-hit'.", 'warning');
+      this.ledger.enter(unit, 'failed');
+      this.ledger.settled(unit, false, 'start-limit-hit');
+      return { ok: false, result: 'start-limit-hit' };
+    }
+    const settings = unit.settings;
+    if (settings === undefined) return { ok: false };
+    unit.finishedCommands = [];
+    unit.lastExit = undefined;
+    let result: ServiceResult = 'success';
+    let startFailed = false;
+    const service: LiveService = {
+      settings, stopRequested: false,
+      run: new ServiceRun({ type: unit.type, remainAfterExit: unit.remainAfterExit, settings }, {
+        spawn: (command, key, main, variables, ended) => {
+          const process = this.programs.spawn(
+            { id: `${unit.name}.service`, user: unit.user, group: unit.group, ownsAccount: unit.ownsAccount === true },
+            settings, command, main ? null : unit.mainPid ?? null, variables, (end) => {
+              if (typeof process !== 'string') this.commandFinished(unit, { key, argv: command.argv.join(' '), pid: process.pid, ...exitOf(end) });
+              if (!main) unit.controlPid = undefined;
+              ended(end);
+            });
+          if (!main && typeof process !== 'string') unit.controlPid = process.pid;
+          return process;
+        },
+        signalGroup: (signal) => this.programs.signalGroup(unit.name, signal),
+        survivor: () => this.programs.survivor(unit.name),
+        whenGone: (pid, gone) => this.programs.whenGone(pid, gone),
+        after: (seconds, run) => this.timers.after(seconds, run),
+        log: (message, priority) => this.ledger.journal(unit, message, priority),
+        mainStarted: (pid) => { unit.mainPid = pid; },
+        mainEnded: (end) => this.mainEnded(unit, end),
+        entered: (state) => {
+          unit.runState = state;
+          this.ledger.enter(unit, STATE_OF[state]);
+        },
+        startSettled: (done, outcome) => {
+          result = outcome;
+          startFailed = !done;
+          this.ledger.settled(unit, done, outcome);
+        },
+        died: (outcome) => this.died(unit, service, outcome),
+      }),
+    };
+    this.live.set(unit.name, service);
+    service.run.start();
+    this.timers.passUntil(() => service.run.startIsSettled);
+    return startFailed ? { ok: false, result } : { ok: true };
+  }
+
+  stop(unit: LinuxService): boolean {
+    const restart = this.restarts.get(unit.name);
+    if (this.waiting.delete(unit.name)) restart?.cancel();
+    this.restarts.delete(unit.name);
+    const service = this.live.get(unit.name);
+    if (service === undefined) return false;
+    service.stopRequested = true;
+    service.run.stop();
+    this.timers.passUntil(() => service.run.isOver);
+    return true;
+  }
+
+  reload(unit: LinuxService): void {
+    const service = this.live.get(unit.name);
+    if (service === undefined) return;
+    service.run.reload();
+    this.timers.passUntil(() => service.run.subState !== 'reload');
+  }
+
+  forget(name: string): void {
+    if (this.waiting.delete(name)) this.restarts.get(name)?.cancel();
+    this.restarts.delete(name);
+    if (this.live.delete(name)) this.programs.signalGroup(name, 'SIGKILL');
+  }
+
+  members(name: string): readonly number[] {
+    return this.programs.members(name);
+  }
+
+  private commandFinished(unit: LinuxService, finished: FinishedCommand): void {
+    unit.finishedCommands = [...(unit.finishedCommands ?? []), finished].sort((a, b) => PRINTED_KEYS.indexOf(a.key) - PRINTED_KEYS.indexOf(b.key));
+  }
+
+  private mainEnded(unit: LinuxService, end: ProcessEnd): void {
+    unit.lastExit = { pid: unit.mainPid, ...exitOf(end) };
+    unit.mainPid = undefined;
+  }
+
+  private died(unit: LinuxService, service: LiveService, result: ServiceResult): void {
+    this.live.delete(unit.name);
+    if (service.settings.pidFile !== null) this.programs.removeFile(service.settings.pidFile);
+    this.ledger.over(unit, result, service.stopRequested);
+    if (!service.stopRequested && restartsAfter(unit.restart, result)) this.scheduleRestart(unit);
+    else this.restarts.delete(unit.name);
+  }
+
+  private scheduleRestart(unit: LinuxService): void {
+    const count = (this.restarts.get(unit.name)?.count ?? 0) + 1;
+    unit.autoRestartPending = true;
+    this.ledger.enter(unit, 'activating');
+    this.waiting.add(unit.name);
+    const cancel = this.timers.after(unit.restartSec ?? DEFAULT_RESTART_SEC, () => {
+      this.waiting.delete(unit.name);
+      unit.autoRestartPending = false;
+      this.ledger.journal(unit, `Scheduled restart job, restart counter is at ${count}.`, 'info');
+      this.ledger.startAgain(unit);
+    });
+    this.restarts.set(unit.name, { cancel, count });
+  }
+}

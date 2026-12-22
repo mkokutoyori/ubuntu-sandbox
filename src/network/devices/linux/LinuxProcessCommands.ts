@@ -6,6 +6,7 @@
  * scripts that parse the output keep working.
  */
 
+import { isServiceResult } from './systemd/ServiceRun';
 import { runPgrep, runPidof } from './PgrepCommand';
 import { formatLocalTime } from './system/SystemInfo';
 import { simulationDate } from '@/network/core/SystemClock';
@@ -410,11 +411,7 @@ export interface SysCtlResult {
 }
 
 function unitFailedResult(u: ServiceUnit): string {
-  if (u.failedReason === 'start-limit-hit') return 'start-limit-hit';
-  // `oom-kill` est un résultat systemd à part entière, distinct de
-  // `signal` : la cause est distincte, et c'est ce mot qui envoie
-  // l'opérateur regarder la mémoire plutôt que la configuration (§F5.9).
-  if (u.failedReason === 'oom-kill') return 'oom-kill';
+  if (u.failedReason !== undefined && isServiceResult(u.failedReason)) return u.failedReason;
   if (u.lastExit?.signal !== undefined) return 'signal';
   if (u.lastExit?.code !== undefined && u.lastExit.code !== 0) return 'exit-code';
   return 'exit-code';
@@ -453,14 +450,22 @@ const UNIT_TABLE: TableStyle = { gap: 1, rule: false, indent: '  ' };
  * `systemctl-show.c` : `état (sous-état)` est colorié, la date ne l'est
  * jamais. Rendre la ligne entière verte serait plus voyant et faux.
  */
+function endedCleanly(u: LinuxService): boolean {
+  const exit = u.lastExit;
+  if (exit === undefined) return true;
+  return exit.signal === undefined ? (exit.code ?? 0) === 0 : CLEAN_DAEMON_SIGNALS.has(exit.signal);
+}
+
 function unitActiveHead(u: LinuxService): { head: string; result: string } {
   switch (u.state) {
     case 'active':
       return { head: `active (${u.subState()})`, result: '' };
     case 'activating':
-      return { head: u.autoRestartPending ? 'activating (auto-restart)' : 'activating (start)', result: '' };
+      return u.autoRestartPending
+        ? { head: 'activating (auto-restart)', result: endedCleanly(u) ? '' : ` (Result: ${unitFailedResult(u)})` }
+        : { head: `activating (${u.runState ?? 'start'})`, result: '' };
     case 'deactivating':
-      return { head: 'deactivating (stop)', result: '' };
+      return { head: `deactivating (${u.runState ?? 'stop'})`, result: '' };
     case 'failed':
       return { head: 'failed', result: ` (Result: ${unitFailedResult(u)})` };
     default:
@@ -497,7 +502,35 @@ function describeUnitFileChange(change: UnitFileChange): string {
 function exitCause(exit: NonNullable<ServiceUnit['lastExit']>): string {
   return exit.signal !== undefined
     ? `code=killed, signal=${exit.signal.replace(/^SIG/, '')}`
-    : `code=exited, status=${exit.code ?? 0}/${exitStatusLabel(exit.code ?? 0)}`;
+    : `code=exited, status=${exit.code ?? 0}${exitStatusLabel(exit.code ?? 0) === 'n/a' ? '' : `/${exitStatusLabel(exit.code ?? 0)}`}`;
+}
+
+const CLEAN_DAEMON_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
+
+function finishedCommandLines(u: LinuxService, color: boolean): string[] {
+  return (u.finishedCommands ?? []).map((finished) => {
+    const clean = finished.signal === undefined ? finished.code === 0 : CLEAN_DAEMON_SIGNALS.has(finished.signal);
+    const [on, off] = color && !clean ? [SD_RED, SD_NORMAL] : ['', ''];
+    return `    Process: ${finished.pid} ${finished.key}=${finished.argv} ${on}(${exitCause(finished)})${off}`;
+  });
+}
+
+function realServiceLines(u: LinuxService, color: boolean, processes: ReadonlyArray<{ pid: number; command: string }>, commOf: (pid: number) => string): string[] {
+  const lines = finishedCommandLines(u, color);
+  const main = u.mainPid !== undefined ? `   Main PID: ${u.mainPid} (${commOf(u.mainPid)})`
+    : u.lastExit?.pid !== undefined ? `   Main PID: ${u.lastExit.pid} (${exitCause(u.lastExit)})` : '';
+  const control = u.controlPid === undefined ? '' : `${main === '' ? 'Cntrl PID: ' : '; Control PID: '}${u.controlPid} (${commOf(u.controlPid)})`;
+  if (main + control !== '') lines.push(main + control);
+  if (processes.length === 0) return lines;
+  const [first] = processes;
+  lines.push(
+    `      Tasks: ${processes.length}`,
+    `     Memory: ${(2 + (first.pid % 40) / 10).toFixed(1)}M`,
+    `        CPU: ${10 + (first.pid % 500)}ms`,
+    `     CGroup: /system.slice/${u.name}.service`,
+    ...processes.map(({ pid, command }, index) => `             ${index === processes.length - 1 ? '└' : '├'}─${pid} ${command}`),
+  );
+  return lines;
 }
 
 function unitExitedProcessLines(u: ServiceUnit): string[] {
@@ -570,21 +603,27 @@ function unitStateColor(u: ServiceUnit, color: boolean): { on: string; off: stri
  * sortie standard est un terminal, donc `systemctl status ssh | grep`
  * reçoit du texte nu — sans quoi les séquences entreraient dans le tube.
  */
+interface RealService {
+  readonly processes: ReadonlyArray<{ pid: number; command: string }>;
+  readonly commOf: (pid: number) => string;
+}
+
 interface UnitStatusClock {
   readonly zone: string | undefined;
   readonly nowUsec: number;
 }
 
-function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusClock): string {
-  const dot = u.state === 'active' ? '●' : u.state === 'failed' ? '×' : '○';
+function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusClock, live: RealService | null, badSetting: boolean): string {
+  const dot = u.state === 'inactive' ? '○' : u.state === 'failed' ? '×' : '●';
   const { on, off } = unitStateColor(u, color);
   const active = unitActiveParts(u, clock);
   const lines = [
     `${on}${dot}${off} ${fullUnitName(u.name)}${u.enabled === 'masked' ? '' : ` - ${u.description}`}`,
-    unitLoadedLine(u),
+    badSetting ? `     Loaded: ${color ? SD_RED : ''}bad-setting${color ? SD_NORMAL : ''} (Reason: Unit ${fullUnitName(u.name)} has a bad unit file setting.)` : unitLoadedLine(u),
     `     Active: ${on}${active.head}${off}${active.tail}`,
     ...unitDocumentationLines(u),
   ];
+  if (live !== null) return [...lines, ...realServiceLines(u, color, live.processes, live.commOf)].join('\n');
   lines.push(...unitExitedProcessLines(u));
   if (u.state === 'active' && u.mainPid !== undefined) {
     lines.push(`   Main PID: ${u.mainPid} (${mainProcessName(u)})`);
@@ -639,7 +678,7 @@ const UNIT_ALIASES: Record<string, string> = {
   strongswan: 'strongswan-starter',
 };
 
-function resolveUnitAlias(name: string): string {
+export function resolveUnitAlias(name: string): string {
   return UNIT_ALIASES[name] ?? name;
 }
 
@@ -775,7 +814,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         const exit = u.timestamps?.inactiveExitUsec;
         const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
         const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
-        const status = renderUnitStatus(u, color, { zone: sm.zone(), nowUsec: sm.nowUsec() });
+        const status = renderUnitStatus(u, color, { zone: sm.zone(), nowUsec: sm.nowUsec() },
+          sm.runsForReal(u) ? { processes: sm.processesOf(u), commOf: (pid) => sm.commOf(pid) } : null, sm.hasBadSetting(u));
         shown.push(journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`);
         if (u.state !== 'active') inactive = true;
       }
