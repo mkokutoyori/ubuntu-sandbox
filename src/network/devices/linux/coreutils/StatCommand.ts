@@ -326,7 +326,7 @@ export function runStat(ctx: StatContext, args: string[]): CoreutilsRun {
         subject = inode === null ? null : { name, inode, path: absolute, device: ctx.deviceOf?.(absolute) ?? 0 };
       }
       if (subject === null) {
-        streams.diagnostic(`stat: cannot statx ${quoteShell(name)}: No such file or directory`);
+        streams.diagnostic(`stat: cannot statx ${quoteShell(name)}: ${vfs.absenceOf(absolute)}`);
         ok = false;
         continue;
       }

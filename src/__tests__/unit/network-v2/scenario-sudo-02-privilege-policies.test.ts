@@ -8,7 +8,7 @@
  *     que "webadmin" (pas root)
  *   - user-lecture: peut seulement `cat` sous /var/log/*, en tant que root
  *
- * Vérifié via `sudo -l -U`, `su - user -c "sudo …"`, et confirmation que
+ * Vérifié via `sudo -l -U`, `su - user --session-command "sudo …"`, et confirmation que
  * ni un argument hors glob ni une injection shell (`; whoami`) ne peuvent
  * élever les privilèges au-delà de la règle exacte.
  */
@@ -62,7 +62,7 @@ EOF`);
 
   describe('user-admin : NOPASSWD', () => {
     it('sudo whoami réussit sans mot de passe', async () => {
-      const out = await run('su - user-admin -c "sudo whoami"');
+      const out = await run('su - user-admin --session-command "sudo whoami"');
       expect(out.trim()).toBe('root');
     });
 
@@ -75,23 +75,23 @@ EOF`);
 
   describe('user-reseau : commande restreinte + runas restreint', () => {
     it('sudo -u webadmin systemctl restart nginx est autorisé', async () => {
-      const out = await run('su - user-reseau -c "sudo -u webadmin systemctl restart nginx"');
+      const out = await run('su - user-reseau --session-command "sudo -u webadmin systemctl restart nginx"');
       expect(out).not.toMatch(/not allowed to execute/);
       expect(out).not.toMatch(/is not in the sudoers file/);
     });
 
     it('sudo -u root systemctl restart nginx est refusé (runas non autorisé)', async () => {
-      const out = await run('su - user-reseau -c "sudo -u root systemctl restart nginx"');
+      const out = await run('su - user-reseau --session-command "sudo -u root systemctl restart nginx"');
       expect(out).toMatch(/Sorry, user user-reseau is not allowed to execute/);
     });
 
     it('sudo -u webadmin whoami (mauvaise commande) est refusé', async () => {
-      const out = await run('su - user-reseau -c "sudo -u webadmin whoami"');
+      const out = await run('su - user-reseau --session-command "sudo -u webadmin whoami"');
       expect(out).toMatch(/Sorry, user user-reseau is not allowed to execute/);
     });
 
     it('un refus est tracé dans /var/log/auth.log', async () => {
-      await run('su - user-reseau -c "sudo -u root whoami"');
+      await run('su - user-reseau --session-command "sudo -u root whoami"');
       const log = await run('cat /var/log/auth.log');
       expect(log).toMatch(/sudo:\s+user-reseau : command not allowed/);
     });
@@ -99,28 +99,28 @@ EOF`);
 
   describe('user-lecture : commande restreinte par glob d\'arguments', () => {
     it('sudo cat /var/log/auth.log est autorisé', async () => {
-      const out = await run('su - user-lecture -c "sudo cat /var/log/auth.log"');
+      const out = await run('su - user-lecture --session-command "sudo cat /var/log/auth.log"');
       expect(out).toContain('auth trail line');
     });
 
     it('sudo cat /etc/shadow (hors du glob autorisé) est refusé — message exact', async () => {
-      const out = await run('su - user-lecture -c "sudo cat /etc/shadow"');
+      const out = await run('su - user-lecture --session-command "sudo cat /etc/shadow"');
       expect(out).toMatch(/Sorry, user user-lecture is not allowed to execute/);
       expect(out).not.toContain('root:');
     });
 
     it('sudo whoami (commande non listée) est refusé', async () => {
-      const out = await run('su - user-lecture -c "sudo whoami"');
+      const out = await run('su - user-lecture --session-command "sudo whoami"');
       expect(out).toMatch(/Sorry, user user-lecture is not allowed to execute/);
     });
   });
 
   describe('tentative d\'injection de commande / d\'arguments — aucun contournement', () => {
     it('une règle sans glob (chemin exact) refuse tout argument supplémentaire', async () => {
-      const allowed = await run('su - user-lecture -c "sudo cat /etc/hostname"');
+      const allowed = await run('su - user-lecture --session-command "sudo cat /etc/hostname"');
       expect(allowed).not.toMatch(/Sorry, user user-lecture is not allowed to execute/);
 
-      const injected = await run('su - user-lecture -c "sudo cat /etc/hostname /etc/shadow"');
+      const injected = await run('su - user-lecture --session-command "sudo cat /etc/hostname /etc/shadow"');
       expect(injected).toMatch(/Sorry, user user-lecture is not allowed to execute/);
     });
 
@@ -129,12 +129,12 @@ EOF`);
       // aux espaces : une règle terminée par "*" couvre aussi tout ce qui
       // suit un espace. C'est un piège réel et documenté de sudoers, pas
       // un bug du simulateur — donc pas de faux "correctif" ici.
-      const out = await run('su - user-lecture -c "sudo cat /var/log/auth.log /etc/shadow"');
+      const out = await run('su - user-lecture --session-command "sudo cat /var/log/auth.log /etc/shadow"');
       expect(out).not.toMatch(/Sorry, user user-lecture is not allowed to execute/);
     });
 
     it('un point-virgule après une commande autorisée n\'élève pas la commande suivante', async () => {
-      const out = await run('su - user-lecture -c "sudo cat /var/log/auth.log; whoami"');
+      const out = await run('su - user-lecture --session-command "sudo cat /var/log/auth.log; whoami"');
       expect(out).toContain('auth trail line');
       // whoami s'exécute après le sudo, mais sous l'identité de l'appelant
       // (le sudo précédent restaure son contexte) — jamais sous root.
@@ -142,7 +142,7 @@ EOF`);
     });
 
     it('une commande refusée n\'exécute jamais le programme cible', async () => {
-      const out = await run('su - user-lecture -c "sudo cat /etc/shadow"');
+      const out = await run('su - user-lecture --session-command "sudo cat /etc/shadow"');
       expect(out).not.toMatch(/^root:/m);
     });
   });
@@ -150,14 +150,14 @@ EOF`);
   describe('cohérence avec canSudo() / accès global', () => {
     it('les trois comptes restreints peuvent quand même invoquer sudo (ils sont dans les sudoers)', async () => {
       for (const u of ['user-admin', 'user-reseau', 'user-lecture']) {
-        const out = await run(`su - ${u} -c "sudo -l"`);
+        const out = await run(`su - ${u} --session-command "sudo -l"`);
         expect(out).not.toMatch(/is not in the sudoers file/);
       }
     });
 
     it('un utilisateur totalement absent des sudoers reste refusé pour toute commande', async () => {
       await run('useradd -m -s /bin/bash outsider');
-      const out = await run('su - outsider -c "sudo whoami"');
+      const out = await run('su - outsider --session-command "sudo whoami"');
       expect(out).toMatch(/is not in the sudoers file/);
     });
   });

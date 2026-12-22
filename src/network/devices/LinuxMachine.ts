@@ -176,7 +176,7 @@ import {
 } from '../core/types';
 
 // Linux kernel / userspace
-import { LinuxCommandExecutor, afterPrompts, type ForegroundResult } from './linux/LinuxCommandExecutor';
+import { LinuxCommandExecutor, afterPrompts, type ForegroundResult, type SudoChallenge } from './linux/LinuxCommandExecutor';
 import { SIGNAL_NUMBERS, type Signal } from './linux/LinuxProcessManager';
 import { sampleVmstat } from './linux/system/Vmstat';
 import { sampleMpstat, mpstatBanner, type MpstatArgs } from './linux/system/Mpstat';
@@ -1192,7 +1192,7 @@ export abstract class LinuxMachine extends EndHost
       let closeSudo = (): void => undefined;
       if (viaSudo) {
         this.executor.noteSudoExec(['sudo', argv[0], ...args]);
-        const admission = this.executor.admitSudo(argv[0], args, viaSudo.runas, viaSudo.readsPassword ? stdin ?? null : null);
+        const admission = this.executor.admitSudo(argv[0], args, viaSudo.runas, viaSudo.readsPassword ? stdin ?? null : null, viaSudo);
         if (admission.refusal !== null) return Promise.resolve(admission.refusal);
         closeSudo = admission.close;
         prompts = admission.prompts;
@@ -1220,7 +1220,7 @@ export abstract class LinuxMachine extends EndHost
         const actor = {
           uid: userMgr.currentUid,
           user: userMgr.currentUser,
-          groups: userMgr.getUserGroups(userMgr.currentUser).map((g) => g.name),
+          groups: userMgr.processGroups().map((g) => g.name),
         };
         const denial = evaluatePrivilegeRequirement(cmd.privilege, argv[0], args, actor);
         if (denial) { restore(); return Promise.resolve(denial); }
@@ -1278,6 +1278,7 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.startCharon();
       if (event === 'reload') this.charon.reload();
     });
+    this.executor.recordShippedFiles();
   }
 
   private startCharon(): void {
@@ -4376,7 +4377,7 @@ export abstract class LinuxMachine extends EndHost
         return this.executor.processMgr.whenKilled(pid, listener);
       },
       supervised: this.executor.isSupervised(pid),
-      executor: this.executor,
+      executor: this.executor.forCommands(),
       radtestClient: this.radtestClient,
       radacctClient: this.radacctClient,
       coaClient: this.coaClient,
@@ -5238,7 +5239,7 @@ export abstract class LinuxMachine extends EndHost
       const actor = {
         uid: userMgr.currentUid,
         user: userMgr.currentUser,
-        groups: userMgr.getUserGroups(userMgr.currentUser).map((g) => g.name),
+        groups: userMgr.processGroups().map((g) => g.name),
       };
       const denial = privilege
         ? evaluatePrivilegeRequirement(privilege, firstCmd, args, actor)
@@ -6677,6 +6678,9 @@ export abstract class LinuxMachine extends EndHost
     this.executor.setUserGecos(username, fullName, room, workPhone, homePhone, other);
   }
   canSudo(): boolean { return this.executor.canSudo(); }
+  sudoChallengeFor(words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeFor(words); }
+  sudoChallengeAs(user: string, words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeAs(user, words); }
+  authenticateSudoAs(user: string, account: string, password: string): boolean { return this.executor.authenticateSudoAs(user, account, password); }
   beginPasswordChange(target: string, invoker: { uid: number; name: string }): PamDialogue {
     return this.executor.beginPasswordChange(target, invoker);
   }

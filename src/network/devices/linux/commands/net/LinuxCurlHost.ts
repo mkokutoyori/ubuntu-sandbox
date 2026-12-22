@@ -7,6 +7,8 @@ export interface LinuxCurlHostParts {
   readonly net: LinuxNetKernel;
   readonly trustAnchors: () => readonly X509Certificate[];
   readFile(path: string): string | null;
+  fileStatus?: CurlHost['fileStatus'];
+  writeRefusal?: CurlHost['writeRefusal'];
   writeFile(target: string, content: string): boolean;
   readonly signal?: AbortSignal;
 }
@@ -26,6 +28,8 @@ export function linuxCurlHost(parts: LinuxCurlHostParts): CurlHost {
     manualBuiltIn: true,
     trustAnchors: parts.trustAnchors,
     readFile: (path) => parts.readFile(path),
+    fileStatus: (path) => parts.fileStatus?.(path) ?? null,
+    writeRefusal: (target) => parts.writeRefusal?.(target) ?? null,
     writeFile: (target, content) => parts.writeFile(target, content),
   };
 }

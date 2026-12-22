@@ -147,7 +147,7 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
   ].join('\n'), [/^subject=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA$/m, /^issuer=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA$/m]),
   fortios('ch16w-demande', [
     'execute vpn certificate local generate rsa FGT-VPN 2048 203.0.113.2 FR Brumevent Brumevent "Caisse locale de Brumevent" Informatique',
-    'execute vpn certificate local export tftp FGT-VPN FGT-VPN.csr 192.168.10.10',
+    'execute vpn certificate local export tftp FGT-VPN csr FGT-VPN.csr 192.168.10.10',
   ].join('\n'), [ACCEPTED]),
   host('ch16w-signature', ADMIN, [
     'openssl req -in /srv/tftp/FGT-VPN.csr -noout -subject',

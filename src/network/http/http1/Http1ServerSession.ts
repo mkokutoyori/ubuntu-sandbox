@@ -27,6 +27,7 @@ export interface Http1PeerTls {
 export interface Http1Peer {
   readonly ip: string;
   readonly port: number;
+  readonly localIp?: string;
   readonly tls?: Http1PeerTls;
 }
 
@@ -75,6 +76,10 @@ export class Http1ServerSession {
     this.listener = null;
   }
 
+  adopt(socket: TcpSocket): void {
+    this.handleConnection(socket);
+  }
+
   private handleConnection(socket: TcpSocket): void {
     const assembler = new HttpRequestAssembler();
     const unsubscribe = socket.onData((data) => {
@@ -95,7 +100,7 @@ export class Http1ServerSession {
       const method = parsed.message.method ?? 'GET';
       const target = parsed.message.target ?? '';
       this.eventBus?.publish({ topic: 'http.request.started', payload: { requestId, method, target } });
-      const produced = this.handler(parsed.message, { ip: socket.remoteIp, port: socket.remotePort });
+      const produced = this.handler(parsed.message, { ip: socket.remoteIp, port: socket.remotePort, localIp: socket.localIp });
       const settle = (response: HttpMessage): void => {
         this.eventBus?.publish({ topic: 'http.request.completed', payload: { requestId, method, target, statusCode: response.statusCode ?? 0 } });
         const shouldClose =

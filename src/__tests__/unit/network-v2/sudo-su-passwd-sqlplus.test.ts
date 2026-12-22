@@ -92,7 +92,7 @@ describe('Group 1: sudo command execution', () => {
     // Switch to that user
     await server.executeCommand('su noprivuser');
     const result = await server.executeCommand('sudo -l');
-    expect(result).toContain('not in the sudoers file');
+    expect(result).toMatch(/^Sorry, user noprivuser may not run sudo on /);
   });
 
   it('should canSudo() return true for users in sudo group', () => {

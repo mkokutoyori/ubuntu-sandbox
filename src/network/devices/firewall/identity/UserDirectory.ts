@@ -3,6 +3,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { NetworkOsAccount } from '../../router/aaa/NetworkOsAccount';
 import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
 import type { IdentitySource } from './IdentityTable';
+import type { LdapServerProfile } from './LdapAuthentication';
 import { verifyTotp, base32Decode } from '@/crypto/mac';
 
 export type LocalUserType = 'password' | 'radius' | 'tacacs+' | 'ldap';
@@ -63,15 +64,25 @@ export interface RemoteServer {
   readonly secondarySecret?: string;
   readonly tertiaryAddress?: string;
   readonly tertiarySecret?: string;
-  readonly baseDn?: string;
-  readonly cnid?: string;
-  readonly bindType?: string;
-  readonly username?: string;
+  readonly ldap?: LdapServerProfile;
+}
+
+export interface RemoteIdentity {
+  readonly server: string;
+  readonly groups: readonly string[];
 }
 
 export interface UserDirectoryDeps {
   readonly credentials: NetworkOsCredentialStore;
   readonly now?: () => number;
+}
+
+function admitsRemotely(group: UserGroup, remote: RemoteIdentity): boolean {
+  if (!group.members.includes(remote.server)) return false;
+  const matches = group.matches.filter(match => match.serverName === remote.server);
+  if (matches.length === 0) return true;
+  const held = new Set(remote.groups.map(name => name.toLowerCase()));
+  return matches.some(match => held.has(match.groupName.toLowerCase()));
 }
 
 export class UserDirectory {
@@ -131,10 +142,10 @@ export class UserDirectory {
   removeServer(name: string): boolean { return this.servers.delete(name); }
   serverNames(): readonly string[] { return Object.freeze([...this.servers.keys()]); }
 
-  groupsOf(user: string): readonly string[] {
+  groupsOf(user: string, remote?: RemoteIdentity): readonly string[] {
     const out: string[] = [];
     for (const group of this.groups.values()) {
-      if (group.members.includes(user)) out.push(group.name);
+      if (group.members.includes(user) || (remote !== undefined && admitsRemotely(group, remote))) out.push(group.name);
     }
     return Object.freeze(out);
   }
@@ -145,13 +156,9 @@ export class UserDirectory {
       .filter((id): id is number => id !== undefined));
   }
 
-  serverBackedGroups(server: string): readonly string[] {
-    const out: string[] = [];
-    for (const group of this.groups.values()) {
-      if (group.members.includes(server)) out.push(group.name);
-      else if (group.matches.some(match => match.serverName === server)) out.push(group.name);
-    }
-    return Object.freeze(out);
+  groupServers(): readonly string[] {
+    const members = new Set([...this.groups.values()].flatMap(group => group.members));
+    return Object.freeze([...this.servers.keys()].filter(server => members.has(server)));
   }
 
   authenticationRouteOf(user: string): { source: IdentitySource; server?: string } | undefined {

@@ -170,7 +170,8 @@ import { fuserCommand } from './system/Fuser';
 import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
-import { dpkgCommand } from './system/Dpkg';
+import { aptMarkCommand } from './system/AptMark';
+import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
 import { unattendedUpgradeCommand } from './system/UnattendedUpgrade';
 import { newgrpCommand } from './iam/Newgrp';
 import { tracepathCommand } from './net/Tracepath';
@@ -367,6 +368,8 @@ export {
   aptCommand,
   aptGetCommand,
   dpkgCommand,
+  aptMarkCommand,
+  dpkgQueryCommand,
   unattendedUpgradeCommand,
   newgrpCommand,
   tracepathCommand,
@@ -575,6 +578,8 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptCommand,
   aptGetCommand,
   dpkgCommand,
+  aptMarkCommand,
+  dpkgQueryCommand,
   unattendedUpgradeCommand,
   newgrpCommand,
   tracepathCommand,

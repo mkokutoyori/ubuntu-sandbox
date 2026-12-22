@@ -1,4 +1,4 @@
-import { CommandPrivilegePolicy, Deny, Satisfy } from './CommandPrivilegePolicy';
+import { CommandPrivilegePolicy, Deny } from './CommandPrivilegePolicy';
 
 /**
  * By-name privilege fallback, consulted by `LinuxCommandExecutor.dispatch()`
@@ -14,10 +14,9 @@ import { CommandPrivilegePolicy, Deny, Satisfy } from './CommandPrivilegePolicy'
  * both describe the same real-world rule, kept in sync by hand rather than
  * by a shared reference.
  */
-const ACCOUNT_MANAGEMENT = [
-  'useradd', 'adduser', 'addgroup', 'usermod', 'userdel', 'deluser',
-  'groupadd', 'groupmod', 'groupdel', 'chpasswd', 'faillock',
-] as const;
+const ACCOUNT_MANAGEMENT = ['adduser', 'addgroup', 'deluser', 'faillock'] as const;
+const USER_DATABASE_TOOLS = ['useradd', 'usermod', 'userdel', 'chpasswd'] as const;
+const GROUP_DATABASE_TOOLS = ['groupadd', 'groupmod', 'groupdel'] as const;
 
 const AUDIT_TOOLS = ['ausearch', 'aureport', 'auditctl', 'augenrules', 'logrotate'] as const;
 
@@ -39,18 +38,14 @@ const FS_MKFS_TOOLS = ['mkfs', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.btrfs'] as const;
 
 const LVM_TOOLS = ['lvdisplay', 'vgdisplay', 'pvdisplay'] as const;
 
-const ADMIN_GROUPS = ['sudo', 'wheel'] as const;
-
 export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
   return new CommandPrivilegePolicy()
     .declare([
       ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS, ...POWER_CONTROL,
       ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
-    .declare(['chown', 'chgrp'], {
-      satisfiedBy: Satisfy.rootOrGroup(...ADMIN_GROUPS),
-      deny: Deny.operationNotPermitted,
-    })
+    .declare(USER_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/passwd') })
+    .declare(GROUP_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/group') })
     .declare('passwd', {
       appliesWhen: (args) => args.length > 0 && !args[0].startsWith('-'),
       deny: (_command, args) => ({
@@ -69,8 +64,8 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       // Bare `mount` (or `mount -l`) only lists active mounts and needs no
       // privilege on real Linux; only an actual mount operation does.
       appliesWhen: (args) => !(args.length === 0 || (args.length === 1 && args[0] === '-l')),
-      deny: Deny.withMessage('mount: only root can do that: Permission denied'),
+      deny: Deny.mountRefused,
     })
-    .declare('umount', { deny: Deny.withMessage('umount: only root can do that: Permission denied') })
+    .declare('umount', { deny: Deny.unmountRefused })
     .declare('ufw', { deny: Deny.withMessage('ERROR: You need to be root to run this script') });
 }

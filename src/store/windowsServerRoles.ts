@@ -4,6 +4,7 @@ import type { TransportRule } from '@/network/devices/windows/server/exchange/Tr
 import type { DhcpKeptLease } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { certToPem, pemToCert, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
+import type { WsusState } from '@/network/devices/windows/server/wsus/WsusRole';
 import type { NpsState } from '@/network/devices/windows/server/nps/WindowsNpsRole';
 import type { AppPoolInfo, IisStateDelta, WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
 import type {
@@ -66,6 +67,7 @@ export interface WindowsServerRolesState {
   iis?: IisStateDelta;
   adcs?: AdcsPersistedState;
   nps?: NpsState;
+  wsus?: WsusState;
   dhcp?: {
     scopes: DhcpScopeState[];
     exclusions: Array<{ start: string; end: string }>;
@@ -300,6 +302,16 @@ const npsPolicies: RolePersister = {
   },
 };
 
+const wsusDecisions: RolePersister = {
+  capture(server) {
+    const state = server.getWsusRole()?.exportState();
+    return state ? { wsus: state } : {};
+  },
+  restore(server, state) {
+    if (state.wsus) server.getWsusRole()?.restoreState(state.wsus);
+  },
+};
+
 const smbShares: RolePersister = {
   capture(server, twin) {
     const factory = new Set(twin.smbShares.list().map((share) => share.name.toLowerCase()));
@@ -323,7 +335,7 @@ const smbShares: RolePersister = {
   },
 };
 
-const PERSISTERS: readonly RolePersister[] = [smbShares, exchange, dnsZones, dsDnsRecords, dhcpScopes, iisSites, adcsAuthority, npsPolicies];
+const PERSISTERS: readonly RolePersister[] = [smbShares, exchange, dnsZones, dsDnsRecords, dhcpScopes, iisSites, adcsAuthority, npsPolicies, wsusDecisions];
 
 export function captureWindowsServerRoles(server: WindowsServer, twin: WindowsServer): WindowsServerRolesState | undefined {
   const state = Object.assign({}, ...PERSISTERS.map((p) => p.capture(server, twin))) as WindowsServerRolesState;

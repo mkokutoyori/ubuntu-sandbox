@@ -1229,6 +1229,10 @@ export class TcpStack {
     return count;
   }
 
+  abortEveryConnection(): void {
+    for (const socket of Array.from(this.sockets.values())) this._abort(socket);
+  }
+
   setSocketOwner(socket: TcpSocket, pid: number, service?: string): void {
     socket.ownerPid = pid;
     socket.ownerService = service ?? null;
@@ -1763,6 +1767,10 @@ export class TcpStack {
     if (this.externalPortClaim && this.externalPortClaim(seg.destinationPort)) return false;
     if (seg.flags.syn && !seg.flags.ack) return true;
     return false;
+  }
+
+  holdsConnection(localIp: string, localPort: number, remoteIp: string, remotePort: number): boolean {
+    return this.sockets.has(makeSocketKey(localIp, localPort, remoteIp, remotePort));
   }
 
   handleIp(inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): boolean {

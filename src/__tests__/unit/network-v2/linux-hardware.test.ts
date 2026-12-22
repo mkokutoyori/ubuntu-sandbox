@@ -1444,7 +1444,7 @@ describe('Linux Hardware Command Suite', () => {
       const pc = setupHardwarePC();
       await pc.executeCommand('mkdir /mnt');
       const output = await pc.executeCommand('su user -c "mount /dev/sda1 /mnt"');
-      expect(output.toLowerCase()).toMatch(/permission denied|error|only root can/);
+      expect(output.toLowerCase()).toMatch(/: must be superuser to (use |un)mount\.$/);
     });
 
     it('220. should deny unprivileged users access to execute umount', async () => {
@@ -1452,7 +1452,7 @@ describe('Linux Hardware Command Suite', () => {
       await pc.executeCommand('mkdir /mnt');
       await pc.executeCommand('mount /dev/sda1 /mnt');
       const output = await pc.executeCommand('su user -c "umount /mnt"');
-      expect(output.toLowerCase()).toMatch(/permission denied|error|only root can/);
+      expect(output.toLowerCase()).toMatch(/: must be superuser to (use |un)mount\.$/);
     });
 
     it('221. should support mounting virtual loopback file systems', async () => {
@@ -1625,13 +1625,13 @@ describe('Linux Hardware Command Suite', () => {
       const pc = setupHardwarePC();
       await pc.executeCommand('mkdir /tmp/mnt');
       const output = await pc.executeCommand('su user -c "mount /dev/sda1 /tmp/mnt"');
-      expect(output.toLowerCase()).toMatch(/permission denied|error/);
+      expect(output.toLowerCase()).toMatch(/: must be superuser to (use |un)mount\.$/);
     });
 
     it('256. should restrict umount execution to root privileges', async () => {
       const pc = setupHardwarePC();
       const output = await pc.executeCommand('su user -c "umount /mnt"');
-      expect(output.toLowerCase()).toMatch(/permission denied|error/);
+      expect(output.toLowerCase()).toMatch(/: must be superuser to (use |un)mount\.$/);
     });
 
     it('257. should allow unprivileged users to view system CPU details with lscpu', async () => {

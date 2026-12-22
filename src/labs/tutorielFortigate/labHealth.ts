@@ -79,6 +79,48 @@ const HA_BASE = (lab: string): readonly TutorialStep[] => health(lab, [
   host('serveur', 'SRV-HA', 'ip -4 addr show eth0', [/192\.168\.20\.10\/24/]),
 ]);
 
+const CLAIRVAL = 'FGT-CLV';
+const clairvalLogin = (gateway: string, user: string, password: string): string =>
+  `curl -sS -m 5 --data-urlencode "username=${user}" --data-urlencode "password=${password}" http://${gateway}:1000/fgtauth`;
+
+const clairvalBase = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('operateur', 'show ip interface brief', [/203\.0\.113\.17/, /198\.51\.100\.1/], {}, 'R-OPC'),
+  host('sites', 'SITES', 'curl -s http://198.51.100.20/\ncurl -s http://198.51.100.30/', [/Le Journal du Port/, /espace client/]),
+  host('rendez-vous', 'SRV-RDV', 'curl -s http://127.0.0.1/', [/prise de rendez-vous/]),
+  host('documents', 'SRV-DOC', 'curl -s http://127.0.0.1/', [/espace documentaire/]),
+  powershell('annuaire', 'SRV-AD', 'Get-ADGroupMember -Identity "GG-Guichet" | Select-Object -ExpandProperty SamAccountName', [/rosalie\.menard/]),
+]);
+
+const clairvalVlansWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('trunk', 'show interfaces trunk', [/Fa0\/1\s+10,20,30,40/], {}, 'SW-CLV'),
+  host('passerelle-guichet', 'PC-GUICHET', 'ping -c 2 10.60.10.1', [RECEIVED]),
+  host('cloison', 'PC-GUICHET', 'ping -c 2 10.60.40.10', [LOST]),
+  host('visiteur-web', 'PC-VISITEUR', 'curl -s -m 5 http://actualites.example.com/', [/Le Journal du Port/]),
+  host('visiteur-isole', 'PC-VISITEUR', 'ping -c 2 10.60.30.10', [LOST]),
+]);
+
+const clairvalIdentitiesWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('ldap', 'diagnose test authserver ldap AD-CLAIRVAL rosalie.menard Guichet#2026', [/succeeded!/, /CN=GG-Guichet/], {}, CLAIRVAL),
+  host('portail', 'PC-GUICHET', 'curl -s -m 5 -i http://actualites.example.com/', [/303 See Other/]),
+  host('identification', 'PC-GUICHET', `${clairvalLogin('10.60.10.1', 'rosalie.menard', 'Guichet#2026')}\ncurl -s -m 5 http://actualites.example.com/`, [/Welcome, rosalie\.menard/, /Le Journal du Port/]),
+  host('reserve', 'SITES', 'tail -n 1 /var/log/nginx/access.log', [/^192\.0\.2\.10 /m]),
+  host('publication', 'SITES', 'curl -s -m 5 http://192.0.2.9/\ncurl -s -m 5 http://192.0.2.9:8080/', [/prise de rendez-vous/, /espace documentaire/]),
+  host('epingle', 'PC-GUICHET', 'curl -s -m 5 http://192.0.2.9/', [/prise de rendez-vous/]),
+]);
+
+const clairvalInspectionWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('https-inspecte', 'PC-GUICHET', 'curl -s -m 5 https://actualites.example.com/facture.txt', [/High Security Alert/]),
+  host('banque-exemptee', 'PC-GUICHET', 'curl -sv -m 5 https://banque.example.net/ 2>&1', [/issuer: CN=Autorite Publique de Test/, /espace client/]),
+  host('ips', 'SITES', 'curl -s -m 5 "http://192.0.2.9/lire?fichier=../../etc/passwd"; echo "[code=$?]"', [/\[code=28\]/]),
+  host('ssh-refuse', 'PC-GUICHET', 'nc -w 2 198.51.100.20 8443; echo "[fin]"', [/\[fin\]/], { forbids: [/SSH-2\.0/] }),
+]);
+
+const clairvalOpeningWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('documents-guichet', 'PC-GUICHET', 'curl -s -m 5 http://172.16.60.20/', [/espace documentaire/]),
+  host('documents-conseil', 'PC-CONSEIL', `${clairvalLogin('10.60.40.1', 'hugo.delmas', 'Conseil#2026')}\ncurl -s -m 5 http://172.16.60.20/`, [/Welcome, hugo\.delmas/], { forbids: [/espace documentaire/] }),
+  host('borne-antivirus', 'PC-VISITEUR', 'curl -s -m 5 http://actualites.example.com/facture.txt', [/High Security Alert/]),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...campusBase('00'), ...health('00', [host('sans-passerelle', 'PC-ADMIN', 'ping -c 1 192.168.10.1', [LOST])])],
   '01-reseau-de-base.json': [...campusBase('01'), ...lanReachesGateway('01'), ...health('01', [host('internet-encore-ferme', 'PC-ADMIN', 'ping -c 2 198.51.100.10', [LOST])])],
@@ -100,4 +142,14 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '09-depannage.json': [...campusBase('09'), ...ospfWork('09'), ...policiesWork('09'), ...troubleshootingRepaired('09')],
   '10-durcissement.json': [...campusBase('10'), ...ospfWork('10'), ...hardeningWorks('10')],
   '11-audit.json': [...campusBase('11'), ...ospfWork('11'), ...policiesWork('11'), ...vpnWork('11'), ...hardeningWorks('11')],
+  '12-clairval-depart.json': [...clairvalBase('12'), ...health('12', [
+    fortios('usine', 'get system status', [/^Version: FortiGate-VM64-KVM v7\.6/m], {}, CLAIRVAL),
+    host('sans-vlan', 'PC-GUICHET', 'ping -c 1 10.60.10.1', [LOST]),
+  ])],
+  '13-clairval-vlan.json': [...clairvalBase('13'), ...clairvalVlansWork('13'), ...health('13', [
+    host('guichet-web', 'PC-GUICHET', 'curl -s -m 5 http://actualites.example.com/', [/Le Journal du Port/]),
+  ])],
+  '14-clairval-identites.json': [...clairvalBase('14'), ...clairvalVlansWork('14'), ...clairvalIdentitiesWork('14')],
+  '15-clairval-inspection.json': [...clairvalBase('15'), ...clairvalVlansWork('15'), ...clairvalIdentitiesWork('15'), ...clairvalInspectionWorks('15')],
+  '16-clairval-tp.json': [...clairvalBase('16'), ...clairvalVlansWork('16'), ...clairvalIdentitiesWork('16'), ...clairvalInspectionWorks('16'), ...clairvalOpeningWorks('16')],
 };

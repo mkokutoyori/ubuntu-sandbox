@@ -6,7 +6,8 @@ import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
-import { recordPackageState, type PackageStateHost } from './PackageState';
+import { packageRecords, packageStateOf, recordPackageState, type PackageStateHost } from './PackageState';
+import { packagedHashes, packagePaths } from './PackageInfo';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
 import { provisionUnattendedUpgrades } from './UnattendedUpgradesFiles';
 import {
@@ -164,7 +165,28 @@ function shippedCommandBinaries(entry: PackageEntry): string[] {
     .map(canonicalBinPath);
 }
 
+function unpackShippedFiles(host: PackageHost, entry: PackageEntry): void {
+  if (packageStateOf(host, entry.name) !== undefined) return;
+  writeShippedFiles(host, packagePaths(entry).filter((path) => !host.vfs.exists(path)));
+}
+
+export function restoreProgramFiles(host: PackageHost, entry: PackageEntry): void {
+  writeShippedFiles(host, packagedHashes(host.vfs, entry).map((file) => file.path));
+}
+
+function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
+  for (const path of paths) {
+    const shipped = host.shippedFile?.(path);
+    if (shipped === undefined) continue;
+    const directory = path.slice(0, path.lastIndexOf('/'));
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+    host.vfs.writeFile(path, shipped.content, 0, 0, 0o022);
+    host.vfs.chmod(path, shipped.mode);
+  }
+}
+
 export function installPackage(host: PackageHost, entry: PackageEntry): void {
+  unpackShippedFiles(host, entry);
   PROVISIONERS[entry.name]?.(host);
   for (const file of entry.programFiles ?? []) {
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
@@ -190,6 +212,7 @@ export function upgradePackage(host: PackageHost, entry: PackageEntry, version: 
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {
+  const conffiles = packageRecords(host).find((record) => record.entry.name === entry.name)?.conffiles ?? [];
   const units = entry.units ?? [];
   for (const unit of units) {
     host.serviceMgr.stop(unit);
@@ -201,7 +224,7 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
     if (host.vfs.exists(file)) host.vfs.deleteFile(file);
   }
   if (purge) {
-    for (const file of entry.files ?? []) {
+    for (const file of new Set([...(entry.files ?? []), ...conffiles.map((conffile) => conffile.path)])) {
       if (host.vfs.exists(file)) host.vfs.deleteFile(file);
       removeEmptyParents(host.vfs, file);
     }

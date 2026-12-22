@@ -1,3 +1,4 @@
+import { policyNumberOf } from '../../../model/SecurityRule';
 import type { FirewallSession } from '../../../session/SessionTable';
 import type { SessionFamily } from '../../../session/SessionFamily';
 import type { InterfaceTable } from '../../../l3/InterfaceTable';
@@ -127,7 +128,7 @@ function renderSession(session: FirewallSession, deps: SessionRenderDeps): strin
     `gwy=${gateway(deps, session.egressInterface, flow.destIP)}/`
     + `${gateway(deps, session.ingressInterface, flow.sourceIP)}`,
     ...hooks(session, family),
-    `misc=0 policy_id=${session.policyId ?? 0} auth_info=0 chk_client_info=0 vd=${deps.vdom}`,
+    `misc=0 policy_id=${policyNumberOf(session.policyId)} auth_info=0 chk_client_info=0 vd=${deps.vdom}`,
     `serial=${serial(session.id)} tos=ff/ff app_list=0 app=0 url_cat=0`,
   ];
 }

@@ -86,7 +86,7 @@ Le piège classique : ajouter une règle de refus à la fin de la liste en pensa
 
 Que se passe-t-il quand *aucune* politique ne correspond ? Le paquet est refusé, par une règle invisible, tout en bas, qu'on appelle parfois la **politique 0** : le **refus implicite**. Vous l'avez vue à l'œuvre : c'est elle qui bloquait notre ping vers Internet avant la politique 1.
 
-Cette règle invisible ne journalise rien par défaut : un refus implicite passe inaperçu. Si vous voulez le voir dans les journaux, on peut l'activer (nous le ferons dans le chapitre sur les journaux, en partie 6). Dans l'immédiat, retenons : **on n'écrit pas de règle « tout refuser » à la fin, elle existe déjà**.
+Cette règle invisible ne journalise rien par défaut : un refus implicite passe inaperçu. Si vous voulez le voir dans les journaux, on peut l'activer (nous le ferons dans le chapitre sur les journaux, en partie 7). Dans l'immédiat, retenons : **on n'écrit pas de règle « tout refuser » à la fin, elle existe déjà**.
 
 ### Accepter ou refuser ?
 

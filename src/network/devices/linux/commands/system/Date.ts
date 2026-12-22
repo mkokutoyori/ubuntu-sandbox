@@ -11,6 +11,7 @@ function execute(ctx: LinuxCommandContext, args: string[], stdin?: string) {
     mayStepClock: executor.userMgr.currentUid === 0,
     setClock: (epochMs) => executor.setSystemTime(epochMs),
     fileMtimeMs: (name) => vfs.resolveInode(absolute(name))?.mtime ?? null,
+    readRefusal: (name) => vfs.readRefusal(absolute(name)),
     readLines: (name) => {
       const text = name === '-' ? (stdin ?? '') : vfs.readFile(absolute(name));
       if (text === null) return null;

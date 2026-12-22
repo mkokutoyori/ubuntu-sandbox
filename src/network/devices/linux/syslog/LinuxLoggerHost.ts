@@ -113,7 +113,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
       const absolute = vfs.normalizePath(path, executor.getCwd());
       const inode = vfs.resolveInode(absolute);
       if (!inode) return NOT_FOUND;
-      const groups = userMgr.getUserGroups(userMgr.currentUser).map((group) => group.gid);
+      const groups = userMgr.processGroups().map((group) => group.gid);
       if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)) return { error: 'Permission denied' };
       if (inode.type === 'directory') return { error: 'Is a directory' };
       return { bytes: new TextEncoder().encode(vfs.readFile(absolute) ?? '') };

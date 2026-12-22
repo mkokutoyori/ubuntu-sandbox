@@ -51,7 +51,7 @@ describe('sudoers as jammy ships and reads it', () => {
   it('sudo -l prints the parsed Defaults, escaped and wrapped as sudo does', async () => {
     const run = await asCam();
     expect(await run('echo Secret-pass-42 | sudo -S -l')).toMatch(new RegExp([
-      '^Matching Defaults entries for cam on \\S+:',
+      '^\\[sudo\\] password for cam: Matching Defaults entries for cam on \\S+:',
       '    env_reset, mail_badpass,',
       '    secure_path=/usr/local/sbin\\\\:/usr/local/bin\\\\:/usr/sbin\\\\:/usr/bin\\\\:/sbin\\\\:/bin\\\\:/snap/bin,',
       '    use_pty\\n\\nUser cam may run',

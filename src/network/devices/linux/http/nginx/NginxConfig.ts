@@ -705,7 +705,7 @@ export interface NginxLocation {
 }
 
 export interface NginxServerBlock {
-  readonly listen: readonly { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[];
+  readonly listen: readonly NginxListen[];
   readonly serverNames: readonly string[];
   readonly root: string;
   readonly index: readonly string[];
@@ -735,16 +735,30 @@ export interface NginxServerBlock {
   readonly declaredVariables: ReadonlySet<string>;
 }
 
-function parseListen(args: readonly string[]): { port: number; defaultServer: boolean; ssl: boolean; http2: boolean } | null {
+export interface NginxListen {
+  readonly address: string | null;
+  readonly port: number;
+  readonly defaultServer: boolean;
+  readonly ssl: boolean;
+  readonly http2: boolean;
+}
+
+const DEFAULT_LISTEN_PORT = 80;
+const WILDCARD_ADDRESSES: ReadonlySet<string> = new Set(['0.0.0.0', '::']);
+
+function listenAddress(written: string | undefined): string | null {
+  return written === undefined || WILDCARD_ADDRESSES.has(written) ? null : written;
+}
+
+function parseListen(args: readonly string[]): NginxListen | null {
   if (args.length === 0) return null;
   const first = args[0];
-  const ipv6 = /^\[.*\]:(\d+)$/.exec(first);
-  const hostPort = /^[\d.]+:(\d+)$/.exec(first);
   const bare = /^(\d+)$/.exec(first);
-  const port = ipv6 ? Number(ipv6[1]) : hostPort ? Number(hostPort[1]) : bare ? Number(bare[1]) : NaN;
-  if (!Number.isInteger(port)) return null;
+  const host = /^(?:\[(.*)\]|(\d+(?:\.\d+){3})|\*)(?::(\d+))?$/.exec(first);
+  if (bare === null && host === null) return null;
   return {
-    port,
+    address: listenAddress(host?.[1] ?? host?.[2]),
+    port: Number(bare?.[1] ?? host?.[3] ?? DEFAULT_LISTEN_PORT),
     defaultServer: args.includes('default_server'),
     ssl: args.includes('ssl'),
     http2: args.includes('http2'),
@@ -936,7 +950,7 @@ function accessLogFormatOf(args: readonly string[], logFormats: ReadonlyMap<stri
 }
 
 function collectServer(node: NginxDirective, httpDefaults: { accessLog: string | null; accessLogFormat: string | null; logFormats: ReadonlyMap<string, string>; errorLog: string | null; errorLogLevel: NginxLogLevel; sslDirectives: readonly NginxSslDirective[]; inherited: InheritedSettings; declaredVariables: ReadonlySet<string> }): NginxServerBlock {
-  const listen: { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[] = [];
+  const listen: NginxListen[] = [];
   let serverNames: string[] = [];
   let root = '/var/www/html';
   let index: string[] = ['index.html'];
@@ -952,7 +966,7 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
     if (NGINX_SSL_DIRECTIVES.has(d.name)) serverSslDirectives.push(d);
     else if (d.name === 'listen') {
       const spec = parseListen(d.args);
-      if (spec && !listen.some((l) => l.port === spec.port)) listen.push(spec);
+      if (spec && !listen.some((l) => l.port === spec.port && l.address === spec.address)) listen.push(spec);
     } else if (d.name === 'server_name') serverNames = [...d.args];
     else if (d.name === 'root') root = d.args[0] ?? root;
     else if (d.name === 'index') index = [...d.args];

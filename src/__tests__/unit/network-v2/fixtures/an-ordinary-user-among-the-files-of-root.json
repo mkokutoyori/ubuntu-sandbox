@@ -1,0 +1,493 @@
+{
+ "setup": "rm -rf /srv/r /tmp/own /tmp/own2 /tmp/own3 /tmp/rootdir /tmp/b; mkdir -p /srv/r/empty; for f in a b c d e f g h i j k l m n o p q r s t u v w x y z; do echo secret > /srv/r/$f; done; echo x > /srv/r/open; chmod 666 /srv/r/open; echo o > /tmp/own; chown lea:lea /tmp/own; echo r > /tmp/own2; mkdir /tmp/rootdir; chmod 1777 /tmp",
+ "cases": [
+  {
+   "command": "rm -f /srv/r/a",
+   "answer": "rm: cannot remove '/srv/r/a': Permission denied\n[1]\n"
+  },
+  {
+   "command": "mv /srv/r/b /tmp/b",
+   "answer": "mv: cannot move '/srv/r/b' to '/tmp/b': Permission denied\n[1]\n"
+  },
+  {
+   "command": "mv -f /srv/r/b /srv/r/bb",
+   "answer": "mv: cannot move '/srv/r/b' to '/srv/r/bb': Permission denied\n[1]\n"
+  },
+  {
+   "command": "cp /etc/hostname /srv/r/c",
+   "answer": "cp: cannot create regular file '/srv/r/c': Permission denied\n[1]\n"
+  },
+  {
+   "command": "cp -f /etc/hostname /srv/r/c",
+   "answer": "cp: cannot remove '/srv/r/c': Permission denied\n[1]\n"
+  },
+  {
+   "command": "cp --remove-destination /etc/hostname /srv/r/c",
+   "answer": "cp: cannot remove '/srv/r/c': Permission denied\n[1]\n"
+  },
+  {
+   "command": "ln -sf /etc /srv/r/d",
+   "answer": "ln: failed to create symbolic link '/srv/r/d': Permission denied\n[1]\n"
+  },
+  {
+   "command": "ln -f /tmp/own /srv/r/d",
+   "answer": "ln: failed to create hard link '/srv/r/d' => '/tmp/own': Permission denied\n[1]\n"
+  },
+  {
+   "command": "truncate -s0 /srv/r/e",
+   "answer": "truncate: cannot open '/srv/r/e' for writing: Permission denied\n[1]\n"
+  },
+  {
+   "command": "truncate -s0 /srv/r/newe",
+   "answer": "truncate: cannot open '/srv/r/newe' for writing: Permission denied\n[1]\n"
+  },
+  {
+   "command": "sed -i s/s/z/ /srv/r/f",
+   "answer": "sed: couldn't open temporary file /srv/r/sedXXXXXX: Permission denied\n[4]\n"
+  },
+  {
+   "command": "tee /srv/r/g < /etc/hostname",
+   "answer": "tee: /srv/r/g: Permission denied\nvm\n[1]\n"
+  },
+  {
+   "command": "dd if=/etc/hostname of=/srv/r/h",
+   "answer": "dd: failed to open '/srv/r/h': Permission denied\n[1]\n"
+  },
+  {
+   "command": "dd if=/etc/hostname of=/srv/r/newh",
+   "answer": "dd: failed to open '/srv/r/newh': Permission denied\n[1]\n"
+  },
+  {
+   "command": "split -b 1 /etc/hostname /srv/r/i",
+   "answer": "split: /srv/r/iaa: Permission denied\n[1]\n"
+  },
+  {
+   "command": "csplit -f /srv/r/j /etc/passwd 2",
+   "answer": "csplit: /srv/r/j00: Permission denied\n[1]\n"
+  },
+  {
+   "command": "install /etc/hostname /srv/r/k",
+   "answer": "install: cannot remove '/srv/r/k': Permission denied\n[1]\n"
+  },
+  {
+   "command": "install /etc/hostname /srv/r/newk",
+   "answer": "install: cannot create regular file '/srv/r/newk': Permission denied\n[1]\n"
+  },
+  {
+   "command": "touch /srv/r/l",
+   "answer": "touch: cannot touch '/srv/r/l': Permission denied\n[1]\n"
+  },
+  {
+   "command": "touch /srv/r/newl",
+   "answer": "touch: cannot touch '/srv/r/newl': Permission denied\n[1]\n"
+  },
+  {
+   "command": "unlink /srv/r/m",
+   "answer": "unlink: cannot unlink '/srv/r/m': Permission denied\n[1]\n"
+  },
+  {
+   "command": "gzip /srv/r/n",
+   "answer": "gzip: /srv/r/n.gz: Permission denied\n[1]\n"
+  },
+  {
+   "command": "tar cf /srv/r/o /etc/hostname",
+   "answer": "tar: /srv/r/o: Cannot open: Permission denied\ntar: Error is not recoverable: exiting now\n[2]\n"
+  },
+  {
+   "command": "tar cf /srv/r/newo /etc/hostname",
+   "answer": "tar: /srv/r/newo: Cannot open: Permission denied\ntar: Error is not recoverable: exiting now\n[2]\n"
+  },
+  {
+   "command": "chmod 777 /srv/r/p",
+   "answer": "chmod: changing permissions of '/srv/r/p': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "chown lea /srv/r/q",
+   "answer": "chown: changing ownership of '/srv/r/q': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "chgrp lea /srv/r/q",
+   "answer": "chgrp: changing group of '/srv/r/q': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "rmdir /srv/r",
+   "answer": "rmdir: failed to remove '/srv/r': Permission denied\n[1]\n"
+  },
+  {
+   "command": "rmdir /srv/r/empty",
+   "answer": "rmdir: failed to remove '/srv/r/empty': Permission denied\n[1]\n"
+  },
+  {
+   "command": "mkdir /srv/r/new",
+   "answer": "mkdir: cannot create directory ‘/srv/r/new’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mkdir -p /srv/r/new/a",
+   "answer": "mkdir: cannot create directory ‘/srv/r/new’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mknod /srv/r/pp p",
+   "answer": "mknod: /srv/r/pp: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mkfifo /srv/r/ff",
+   "answer": "mkfifo: cannot create fifo '/srv/r/ff': Permission denied\n[1]\n"
+  },
+  {
+   "command": "ln /srv/r/r /srv/r/rr",
+   "answer": "ln: failed to create hard link '/srv/r/rr' => '/srv/r/r': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "find /srv/r -name v -delete",
+   "answer": "find: cannot delete ‘/srv/r/v’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "sort -o /srv/r/x /etc/hostname",
+   "answer": "sort: open failed: /srv/r/x: Permission denied\n[2]\n"
+  },
+  {
+   "command": "shred -u /srv/r/y",
+   "answer": "shred: /srv/r/y: failed to open for writing: Permission denied\n[1]\n"
+  },
+  {
+   "command": "shred -n1 -u /srv/r/open",
+   "answer": "shred: /srv/r/open: failed to remove: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mktemp /srv/r/XXXX",
+   "answer": "mktemp: failed to create file via template ‘/srv/r/XXXX’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mktemp -d /srv/r/XXXX",
+   "answer": "mktemp: failed to create directory via template ‘/srv/r/XXXX’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "ln -s a /srv/r/sl",
+   "answer": "ln: failed to create symbolic link '/srv/r/sl': Permission denied\n[1]\n"
+  },
+  {
+   "command": "cp -r /etc/hostname /srv/r/zz",
+   "answer": "cp: cannot create regular file '/srv/r/zz': Permission denied\n[1]\n"
+  },
+  {
+   "command": "cp -r /etc/ssl /srv/r/zz",
+   "answer": "cp: cannot create directory '/srv/r/zz': Permission denied\n[1]\n"
+  },
+  {
+   "command": "mv /etc/hostname /tmp/",
+   "answer": "mv: cannot move '/etc/hostname' to '/tmp/hostname': Permission denied\n[1]\n"
+  },
+  {
+   "command": "echo a > /srv/r/z",
+   "answer": "bash: /srv/r/z: Permission denied\n[1]\n"
+  },
+  {
+   "command": "echo a >> /srv/r/z",
+   "answer": "bash: /srv/r/z: Permission denied\n[1]\n"
+  },
+  {
+   "command": "> /srv/r/nn",
+   "answer": "bash: /srv/r/nn: Permission denied\n[1]\n"
+  },
+  {
+   "command": "chattr +i /srv/r/a",
+   "answer": "chattr: Operation not permitted while setting flags on /srv/r/a\n[1]\n"
+  },
+  {
+   "command": "awk \"BEGIN{print 1 > \\\"/srv/r/z\\\"}\"",
+   "answer": "awk: cannot open \"/srv/r/z\" for output (Permission denied)\n[2]\n"
+  },
+  {
+   "command": "cp /etc/shadow /tmp/",
+   "answer": "cp: cannot open '/etc/shadow' for reading: Permission denied\n[1]\n"
+  },
+  {
+   "command": "cat /etc/shadow",
+   "answer": "cat: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "head /etc/shadow",
+   "answer": "head: cannot open '/etc/shadow' for reading: Permission denied\n[1]\n"
+  },
+  {
+   "command": "tail /etc/shadow",
+   "answer": "tail: cannot open '/etc/shadow' for reading: Permission denied\n[1]\n"
+  },
+  {
+   "command": "wc /etc/shadow",
+   "answer": "wc: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "diff /etc/shadow /etc/passwd",
+   "answer": "diff: /etc/shadow: Permission denied\n[2]\n"
+  },
+  {
+   "command": "cmp /etc/shadow /etc/passwd",
+   "answer": "cmp: /etc/shadow: Permission denied\n[2]\n"
+  },
+  {
+   "command": "grep a /etc/shadow",
+   "answer": "grep: /etc/shadow: Permission denied\n[2]\n"
+  },
+  {
+   "command": "grep -r a /root",
+   "answer": "grep: /root: Permission denied\n[2]\n"
+  },
+  {
+   "command": "ls /root",
+   "answer": "ls: cannot open directory '/root': Permission denied\n[2]\n"
+  },
+  {
+   "command": "ls /root/x",
+   "answer": "ls: cannot access '/root/x': Permission denied\n[2]\n"
+  },
+  {
+   "command": "cd /root",
+   "answer": "bash: cd: /root: Permission denied\n[1]\n"
+  },
+  {
+   "command": "find /root",
+   "answer": "/root\nfind: ‘/root’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "du /root",
+   "answer": "du: cannot read directory '/root': Permission denied\n4\t/root\n[1]\n"
+  },
+  {
+   "command": "file /etc/shadow",
+   "answer": "/etc/shadow: regular file, no read permission\n[0]\n"
+  },
+  {
+   "command": "md5sum /etc/shadow",
+   "answer": "md5sum: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "sha256sum /etc/shadow",
+   "answer": "sha256sum: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "base64 /etc/shadow",
+   "answer": "base64: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "tar cf /tmp/s.tar /etc/shadow",
+   "answer": "tar: Removing leading `/' from member names\ntar: /etc/shadow: Cannot open: Permission denied\ntar: Exiting with failure status due to previous errors\n[2]\n"
+  },
+  {
+   "command": "gzip -c /etc/shadow",
+   "answer": "gzip: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "od /etc/shadow",
+   "answer": "od: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "strings /etc/shadow",
+   "answer": "strings: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "tac /etc/shadow",
+   "answer": "tac: failed to open '/etc/shadow' for reading: Permission denied\n[1]\n"
+  },
+  {
+   "command": "cut -c1 /etc/shadow",
+   "answer": "cut: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "sed p /etc/shadow",
+   "answer": "sed: can't read /etc/shadow: Permission denied\n[2]\n"
+  },
+  {
+   "command": "awk 1 /etc/shadow",
+   "answer": "awk: cannot open \"/etc/shadow\" (Permission denied)\n[2]\n"
+  },
+  {
+   "command": "nl /etc/shadow",
+   "answer": "nl: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "dd if=/etc/shadow",
+   "answer": "dd: failed to open '/etc/shadow': Permission denied\n[1]\n"
+  },
+  {
+   "command": "paste /etc/shadow",
+   "answer": "paste: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "stat -c %a /etc/shadow",
+   "answer": "640\n[0]\n"
+  },
+  {
+   "command": "stat /root/x",
+   "answer": "stat: cannot statx '/root/x': Permission denied\n[1]\n"
+  },
+  {
+   "command": "realpath /root/x",
+   "answer": "realpath: /root/x: Permission denied\n[1]\n"
+  },
+  {
+   "command": "readlink /root/x",
+   "answer": "[1]\n"
+  },
+  {
+   "command": "test -r /etc/shadow",
+   "answer": "[1]\n"
+  },
+  {
+   "command": "test -e /root/x",
+   "answer": "[1]\n"
+  },
+  {
+   "command": "source /etc/shadow",
+   "answer": "bash: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "split /etc/shadow",
+   "answer": "split: cannot open '/etc/shadow' for reading: Permission denied\n[1]\n"
+  },
+  {
+   "command": "bash /etc/shadow",
+   "answer": "bash: /etc/shadow: Permission denied\n[126]\n"
+  },
+  {
+   "command": "xargs -a /etc/shadow echo",
+   "answer": "xargs: Cannot open input file ‘/etc/shadow’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "comm /etc/shadow /etc/passwd",
+   "answer": "comm: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "join /etc/shadow /etc/passwd",
+   "answer": "join: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "sum /etc/shadow",
+   "answer": "sum: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "cksum /etc/shadow",
+   "answer": "cksum: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "diff -r /root /tmp",
+   "answer": "diff: /root: Permission denied\n[2]\n"
+  },
+  {
+   "command": "rev /etc/shadow",
+   "answer": "rev: cannot open /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "uniq /etc/shadow",
+   "answer": "uniq: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "fold /etc/shadow",
+   "answer": "fold: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "expand /etc/shadow",
+   "answer": "expand: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "fmt /etc/shadow",
+   "answer": "fmt: cannot open '/etc/shadow' for reading: Permission denied\n[1]\n"
+  },
+  {
+   "command": "shuf /etc/shadow",
+   "answer": "shuf: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "tr a b < /etc/shadow",
+   "answer": "bash: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mapfile x < /etc/shadow",
+   "answer": "bash: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "cat < /etc/shadow",
+   "answer": "bash: /etc/shadow: Permission denied\n[1]\n"
+  },
+  {
+   "command": "cp /etc/hostname /root/",
+   "answer": "cp: cannot stat '/root/hostname': Permission denied\n[1]\n"
+  },
+  {
+   "command": "touch /root/x",
+   "answer": "touch: cannot touch '/root/x': Permission denied\n[1]\n"
+  },
+  {
+   "command": "rm /root/x",
+   "answer": "rm: cannot remove '/root/x': Permission denied\n[1]\n"
+  },
+  {
+   "command": "rm -f /root/x",
+   "answer": "rm: cannot remove '/root/x': Permission denied\n[1]\n"
+  },
+  {
+   "command": "mkdir /root/x",
+   "answer": "mkdir: cannot create directory ‘/root/x’: Permission denied\n[1]\n"
+  },
+  {
+   "command": "mv /tmp/own /root/",
+   "answer": "mv: cannot stat '/root/own': Permission denied\n[1]\n"
+  },
+  {
+   "command": "chmod 700 /root",
+   "answer": "chmod: changing permissions of '/root': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "chown lea /tmp/own2",
+   "answer": "chown: changing ownership of '/tmp/own2': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "chown root /tmp/own",
+   "answer": "chown: changing ownership of '/tmp/own': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "chgrp root /tmp/own",
+   "answer": "chgrp: changing group of '/tmp/own': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "rm -f /tmp/own2",
+   "answer": "rm: cannot remove '/tmp/own2': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "mv /tmp/own2 /tmp/own3",
+   "answer": "mv: cannot move '/tmp/own2' to '/tmp/own3': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "rmdir /tmp/rootdir",
+   "answer": "rmdir: failed to remove '/tmp/rootdir': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "rm -rf /tmp/rootdir",
+   "answer": "rm: cannot remove '/tmp/rootdir': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "chmod 777 /tmp/own2",
+   "answer": "chmod: changing permissions of '/tmp/own2': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "echo a > /tmp/own2",
+   "answer": "bash: /tmp/own2: Permission denied\n[1]\n"
+  },
+  {
+   "command": "ln -sf /etc /tmp/own2",
+   "answer": "ln: failed to create symbolic link '/tmp/own2': Operation not permitted\n[1]\n"
+  },
+  {
+   "command": "nice -n -5 true",
+   "answer": "nice: cannot set niceness: Permission denied\n[0]\n"
+  },
+  {
+   "command": "umount /",
+   "answer": "umount: /: must be superuser to unmount.\n[32]\n"
+  },
+  {
+   "command": "useradd x",
+   "answer": "useradd: Permission denied.\nuseradd: cannot lock /etc/passwd; try again later.\n[1]\n"
+  }
+ ]
+}

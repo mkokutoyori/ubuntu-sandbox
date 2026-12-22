@@ -22,7 +22,7 @@ export function lastlogHost(executor: LinuxCommandExecutor): LastlogHost {
     openLastlog: (write): LastlogFile => {
       const inode = vfs.resolveInode(inRoot(LASTLOG_PATH));
       if (!inode) return { kind: 'error', message: 'No such file or directory' };
-      const groups = userMgr.getUserGroups(userMgr.currentUser).map((group) => group.gid);
+      const groups = userMgr.processGroups().map((group) => group.gid);
       if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)
         || (write && !vfs.checkAccess(inode, 'w', userMgr.currentUid, userMgr.currentGid, groups))) {
         return { kind: 'error', message: 'Permission denied' };

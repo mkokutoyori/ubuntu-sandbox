@@ -6,6 +6,8 @@ import { psValueToString, withTypeName } from '@/powershell/runtime/PSExpansion'
 import { cimRowToObject } from '@/powershell/runtime/dotnetDateTime';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
+import { asHashtable } from '@/powershell/runtime/PSHashtable';
+import { runOnComputer } from './InvokeCommandCmdlet';
 import { HOTFIX_TYPE } from '@/network/devices/windows/PSPipeline';
 
 const QUICK_FIX_CLASS = 'Win32_QuickFixEngineering';
@@ -32,7 +34,13 @@ export class GetHotFixCmdlet implements ICmdlet {
     const own = (ctx.providers.network?.getHostname?.() ?? '').toLowerCase();
     return (computers.length === 0 ? ['localhost'] : computers).flatMap((computer): PSValue[] => {
       if (!['localhost', '.', '127.0.0.1', own].includes(computer.toLowerCase())) {
-        ctx.emitError('Get-HotFix: The RPC server is unavailable. (0x800706BA)');
+        const selection = Object.fromEntries(Object.entries({ Id: ctx.named['id'] ?? ctx.named['hfid'] ?? ctx.positional[0], Description: ctx.named['description'] })
+          .filter((entry): entry is [string, PSValue] => entry[1] !== undefined));
+        const answer = runOnComputer(ctx, { computerName: computer, throughRpc: true }, 'param($selection) Get-HotFix @selection', [asHashtable(selection)]);
+        if ('results' in answer) return [...answer.results];
+        ctx.emitError(/denied/i.test(answer.error)
+          ? 'Get-HotFix: Access is denied. (0x80070005 (E_ACCESSDENIED))'
+          : 'Get-HotFix: The RPC server is unavailable. (0x800706BA)');
         return [];
       }
       const kept = rows

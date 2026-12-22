@@ -106,7 +106,7 @@ describe('F7.5 — a command whose key file is gone', () => {
     await run(d, 'sudo rm /etc/sudoers');
 
     // Real sudo: the binary is fine, the policy it needs is gone.
-    expect(await run(d, 'sudo whoami')).toContain('sudo: /etc/sudoers is required');
+    expect(await run(d, 'sudo whoami')).toContain('sudo: unable to stat /etc/sudoers: No such file or directory');
   });
 
   it('the failure is the program refusing (1), not the shell failing to exec (127)', async () => {
@@ -128,14 +128,14 @@ describe('F7.5 — a command whose key file is gone', () => {
     // real admins edit sudoers with visudo and never with `rm`
     // (docs/PRD-Pannes.md §F7.5).
     const repair = await run(d, "sudo sh -c 'echo \"root ALL=(ALL:ALL) ALL\" > /etc/sudoers'");
-    expect(repair).toContain('sudo: /etc/sudoers is required');
-    expect(await run(d, 'sudo whoami')).toContain('sudo: /etc/sudoers is required');
+    expect(repair).toContain('sudo: unable to stat /etc/sudoers: No such file or directory');
+    expect(await run(d, 'sudo whoami')).toContain('sudo: unable to stat /etc/sudoers: No such file or directory');
   });
 
   it('root, who never needed sudo, can still repair it', async () => {
     const d = pc();
     await run(d, 'sudo rm /etc/sudoers');
-    expect(await run(d, 'sudo whoami')).toContain('is required');
+    expect(await run(d, 'sudo whoami')).toContain('no valid sudoers sources found, quitting');
 
     // Direct root access is the documented way out.
     const vfs = (d as unknown as {

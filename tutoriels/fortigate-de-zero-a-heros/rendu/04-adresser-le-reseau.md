@@ -56,7 +56,7 @@ Le paramètre `allowaccess` mérite qu'on s'y arrête. Il décide **quels servic
 Nous avons volontairement mis `ping https ssh` sur `port1` seulement : on n'administre le pare-feu que depuis le LAN. Et `wan1` n'accepte que le ping : jamais d'administration depuis Internet.
 
 ::: warning
-`allowaccess` est la première chose que regarde un auditeur. Une administration `https` ou `ssh` ouverte sur l'interface WAN est une faute grave : elle expose l'interface d'administration à toute la planète. Nous y reviendrons dans la partie 6.
+`allowaccess` est la première chose que regarde un auditeur. Une administration `https` ou `ssh` ouverte sur l'interface WAN est une faute grave : elle expose l'interface d'administration à toute la planète. Nous y reviendrons dans la partie 7.
 :::
 
 Relisons le résultat :

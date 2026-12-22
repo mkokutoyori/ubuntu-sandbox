@@ -5,7 +5,7 @@
  * "**********************\nPowerShell transcript start\nStart time: {0:yyyyMMddHHmmss}\nUsername: {1}\nRunAs User: {2}\nConfiguration Name: {3}\n
  * Machine: {4} ({5})\nHost Application: {6}\nProcess ID: {7}\n{8}\n**********************", the {8} block being the $PSVersionTable lines. The C# that fills the
  * fields is not reachable from this session: their order in {8} (PSVersion, PSEdition, GitCommitId, OS, Platform, PSCompatibleVersions, PSRemotingProtocolVersion,
- * SerializationVersion, WSManStackVersion), the OS string "Microsoft Windows NT 10.0.19045.0" and the host application path come from captured transcripts and the
+ * SerializationVersion, WSManStackVersion), the OS string "Microsoft Windows NT 10.0.22631.0" and the host application path come from captured transcripts and the
  * simulator's own $PSVersionTable / $PID, which this header now reads (one table). The closing "PowerShell transcript end" epilogue is not written.
  *
  * Measured before the change: the header carried an ISO start time and only Username and Machine, the layout of no PowerShell resource.
@@ -51,14 +51,14 @@ describe('transcript header', () => {
 
   it('names the machine with its operating system, the host application and the process id', async () => {
     const text = await transcript();
-    expect(text).toContain('Machine: PC1 (Microsoft Windows NT 10.0.19045.0)\n');
+    expect(text).toContain('Machine: PC1 (Microsoft Windows NT 10.0.22631.0)\n');
     expect(text).toContain('Host Application: C:\\Program Files\\PowerShell\\7\\pwsh.exe\n');
     expect(text).toMatch(/\nProcess ID: \d+\n/);
   });
 
   it('lists the $PSVersionTable values', async () => {
     const text = await transcript();
-    expect(text).toContain('PSVersion: 7.6.0\nPSEdition: Core\nGitCommitId: 7.6.0\nOS: Microsoft Windows 10.0.19045\nPlatform: Win32NT\n');
+    expect(text).toContain('PSVersion: 7.6.0\nPSEdition: Core\nGitCommitId: 7.6.0\nOS: Microsoft Windows 10.0.22631\nPlatform: Win32NT\n');
     expect(text).toContain('WSManStackVersion: 3.0\n**********************\n');
   });
 

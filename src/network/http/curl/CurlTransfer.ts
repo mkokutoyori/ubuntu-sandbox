@@ -28,6 +28,7 @@ import { MAX_PORT, PortNumber } from '@/network/core/ports/PortNumber';
 import type { CurlHost } from './CurlHost';
 import type { TcpSocket } from '@/network/tcp/TcpStack';
 import { performCurlFtp } from './CurlFtp';
+import { isFileUrl, parseFileUrl, performCurlFile } from './CurlFile';
 import { judgeCertStatus } from './CurlCertStatus';
 import { loadCurlClientCredential } from './CurlClientCertificate';
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
@@ -43,6 +44,11 @@ function opensslSuiteName(name: string): string {
 }
 
 const WRONG_VERSION_NUMBER = 0x10b;
+const UNEXPECTED_EOF_WHILE_READING = 0x126;
+
+function servedNameMatches(certificate: X509Certificate | null, name: string): boolean {
+  return certificate !== null && certificateMatchesHostname(certificate, name);
+}
 const NO_PROTOCOLS_AVAILABLE = 0xbf;
 
 const ALL_TLS_VERSIONS: readonly TlsProtocolVersion[] = ['1.0', '1.1', '1.2', '1.3'];
@@ -79,7 +85,7 @@ function curlTlsPolicy(
 }
 
 export interface CurlUrl {
-  readonly scheme: 'http' | 'https' | 'ftp';
+  readonly scheme: 'http' | 'https' | 'ftp' | 'file';
   readonly host: string;
   readonly user?: string;
   readonly password?: string;
@@ -169,13 +175,14 @@ const URL_RE = /^(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?(?:([^/?#@]*)@)?(\[[0-9A-Fa-
 
 const hostInAuthority = (host: string): string => (host.includes(':') ? `[${host}]` : host);
 
-const DEFAULT_PORTS: Readonly<Record<CurlUrl['scheme'], number>> = { http: 80, https: 443, ftp: 21 };
+const DEFAULT_PORTS: Readonly<Record<CurlUrl['scheme'], number>> = { http: 80, https: 443, ftp: 21, file: 0 };
 
 export type UrlParse =
   | { ok: true; url: CurlUrl }
   | { ok: false; code: number; message: string };
 
 export function parseCurlUrl(raw: string): UrlParse {
+  if (isFileUrl(raw)) return parseFileUrl(raw);
   const m = URL_RE.exec(raw);
   if (!m) return { ok: false, code: 3, message: 'curl: (3) URL using bad/illegal format or missing URL' };
   const scheme = (m[1] ?? 'http').toLowerCase();
@@ -504,6 +511,7 @@ async function performHttpRequest(
     };
   }
   const budget = startOperation(host, opts);
+  if (first.scheme === 'file') return performCurlFile(host, first, opts, body);
   if (first.scheme === 'ftp') return performCurlFtp(host, first, opts, body, budget);
   // Le corps multipart est construit AVANT toute connexion : un
   // fichier de partie absent doit échouer comme `-T`, sans ouvrir de
@@ -659,6 +667,18 @@ async function performHttpRequest(
               message: `curl: (60) SSL certificate problem: ${x509VerifyError(localReason as VerificationReason, handshake.peerCertificate, []).texte}`,
               url, remoteIp, method, numRedirects: redirects, trace,
             };
+          } else if (session.handshakeCompletedAtMs !== null && (opts.insecure || servedNameMatches(session.peerCertificate, url.host))) {
+            failure = session.connectionIsOpen
+              ? {
+                ok: false, code: 28,
+                message: `curl: (28) Operation timed out after ${Math.round(host.tcpStack().clock().now() - budget.operationStartedAt)} milliseconds with 0 bytes received`,
+                url, remoteIp, method, numRedirects: redirects, trace,
+              }
+              : {
+                ok: false, code: 56,
+                message: `curl: (56) OpenSSL SSL_read: OpenSSL/3.0.13: ${opensslErrorLine(UNEXPECTED_EOF_WHILE_READING, 'unexpected eof while reading')}, errno 0`,
+                url, remoteIp, method, numRedirects: redirects, trace,
+              };
           } else if (!opts.insecure) {
             failure = {
               ok: false, code: 60,
@@ -789,6 +809,12 @@ async function performHttpRequest(
       if (next.ok === false) {
         return {
           ok: false, code: next.code, message: next.message,
+          url, remoteIp, method, numRedirects: redirects, trace,
+        };
+      }
+      if (next.url.scheme === 'file') {
+        return {
+          ok: false, code: 1, message: 'curl: (1) Protocol "file" not supported or disabled in libcurl',
           url, remoteIp, method, numRedirects: redirects, trace,
         };
       }

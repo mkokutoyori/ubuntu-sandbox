@@ -38,7 +38,7 @@ describe('userdel', () => {
 
 describe('a file of /etc/sudoers.d', () => {
   const write = (mode: string): Promise<string> => run(`echo 'eve ALL=(root) NOPASSWD: /usr/bin/id' > /etc/sudoers.d/eve; chmod ${mode} /etc/sudoers.d/eve`);
-  const asEve = (): Promise<string> => run("su - eve -c 'sudo id -un'");
+  const asEve = (): Promise<string> => run("su - eve --session-command 'sudo id -un'");
   it('with mode 0644 is read by sudo and reported by visudo', async () => {
     await write('0644');
     expect(await run('visudo -c; echo $?')).toMatch(/\/etc\/sudoers\.d\/eve: bad permissions, should be mode 0440\n1$/);

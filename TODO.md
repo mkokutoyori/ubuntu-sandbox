@@ -7537,3 +7537,13 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
   routes par défaut ni de grappe, et la référence CLI du dépôt ne couvre que `config`. Le rendu exact ne se devine pas (règle 8).
 - Même famille : `router static6` / `set sdwan-zone` est rangé et rendu sans installer de route ; les membres SD-WAN n'ont pas encore
   de plan de données IPv6 à qui le confier.
+
+## [FortiGate] Trois restes de la preparation des chapitres 20 a 25 du livre
+
+- `diagnose test authserver local <groupe> <compte> <mot de passe>` : la reference CLI 7.6.2 donne la syntaxe, aucune source accessible ne montre le
+  texte de la reponse (guide d'administration 7.6.2 lu en entier, `community.fortinet.com` non joignable). Bloque par la regle 8.
+- Les 32 entrees `config ssl-exempt` des profils `deep-inspection` et `custom-deep-inspection` livres sont vides (`edit 1` / `next`) : la capture
+  d'origine ne portait que leurs numeros. Leur contenu reel (categories, FQDN generiques) demande une capture de `show full-configuration` 7.6.2.
+- `execute vpn certificate local export tftp <nom> p12 ...` est refuse en le disant. L'encodeur existe (`src/network/pki/der/Pkcs12Der.ts`, l'import
+  `p12` s'en sert) ; ce qui manque est la source du mot de passe du fichier : ni la reference CLI ni le guide 7.6.2 ne disent s'il est demande a
+  l'ecran ou lu dans `config vpn certificate local` / `set password`.

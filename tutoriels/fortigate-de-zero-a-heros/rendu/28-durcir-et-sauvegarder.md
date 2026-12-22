@@ -171,14 +171,14 @@ Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisibl
 ```console
 root@pc-admin:~# ls -l /srv/tftp
 total 104
--rw-r--r-- 1 root root  1269 Dec 22 18:22 brumevent-ca.crt
--rw-r--r-- 1 tftp tftp 92457 Dec 22 18:23 brumevent-durci.conf
--rw-r--r-- 1 root root  1229 Dec 22 18:22 FGT-VPN.crt
--rw-r--r-- 1 tftp tftp  1050 Dec 22 18:22 FGT-VPN.csr
+-rw-r--r-- 1 root root  1269 Dec 22 20:39 brumevent-ca.crt
+-rw-r--r-- 1 tftp tftp 92445 Dec 22 20:40 brumevent-durci.conf
+-rw-r--r-- 1 root root  1229 Dec 22 20:39 FGT-VPN.crt
+-rw-r--r-- 1 tftp tftp  1050 Dec 22 20:39 FGT-VPN.csr
 root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-JHJVg4axZCAo79ByG4xWeF82eLOR7xDwZlxj/bCqrgcpJ092+UKigYbxvlcgkpWr
-lpmZzGObgt3/MhMBaGzXJRb
+faUPx3uKSgBoGmy8vRBTkvS7mZMpQr+xc2+TEpeWIcnNO3iKsyuP8DtrK4V4vr7Z
+6fdVwd6k93tFcTsoExKHkFC
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).

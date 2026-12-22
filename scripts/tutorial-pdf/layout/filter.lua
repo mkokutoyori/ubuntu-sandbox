@@ -36,6 +36,7 @@ local boxes = {
   question = true,
   error = true,
   remember = true,
+  audit = true,
 }
 
 function Div(div)

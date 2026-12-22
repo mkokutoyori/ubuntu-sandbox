@@ -104,7 +104,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     const source = stripTrailingSlashes ? typed.replace(/\/+$/, '') || typed : typed;
     const sourcePath = ctx.vfs.path(source, ctx.cwd, actor);
     const sourceNode = sourcePath.lstatNode();
-    if (sourceNode === null) { fail(`cannot stat ${quoteShell(typed)}: No such file or directory`); continue; }
+    if (sourceNode === null) { fail(`cannot stat ${quoteShell(typed)}: ${sourcePath.absence()}`); continue; }
     if (/\/$/.test(typed) && sourceNode.type !== 'directory' && !(sourceNode.type === 'symlink' && sourcePath.isDirectory())) {
       const shownSource = stripTrailingSlashes ? typed.replace(/\/+$/, '') : typed;
       fail(stripTrailingSlashes
@@ -114,6 +114,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     }
     const shown = intoDirectory ? `${destination.replace(/\/+$/, '')}/${baseOf(source)}` : destination;
     const targetPath = ctx.vfs.path(shown, ctx.cwd, actor);
+    if (!targetPath.isReachable()) { fail(`cannot stat ${quoteShell(shown)}: Permission denied`); continue; }
     const existing = targetPath.lstatNode();
     if (existing !== null && existing.id === sourceNode.id && sourcePath.value === targetPath.value) {
       fail(`${quoteShell(typed)} and ${quoteShell(shown)} are the same file`);

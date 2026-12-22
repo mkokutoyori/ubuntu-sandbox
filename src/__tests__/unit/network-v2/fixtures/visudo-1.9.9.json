@@ -1,0 +1,1242 @@
+[
+ {
+  "text": "root ALL=(ALL:ALL) ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "root ALL=(ALL:ALL) ALL\nlea ALL\n",
+  "status": 1,
+  "err": "F:2:8: syntax error\nlea ALL\n       ^\n"
+ },
+ {
+  "text": "root ALL=(ALL:ALL) ALL\nlea ALL=(ALL NOPASSWD: ALL\n",
+  "status": 1,
+  "err": "F:2:14: syntax error\nlea ALL=(ALL NOPASSWD: ALL\n             ^~~~~~~~~\n"
+ },
+ {
+  "text": "root ALL=(ALL:ALL) ALL\nCmnd_Alias WEB = /usr/bin/a, \\\n   /usr/bin/b\nlea ALL = WEB\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "root ALL=(ALL:ALL) ALL\nlea ALL=\n",
+  "status": 1,
+  "err": "F:2:9: syntax error\nlea ALL=\n        ^\n"
+ },
+ {
+  "text": "root ALL=(ALL:ALL) ALL\nlea\n",
+  "status": 1,
+  "err": "F:2:4: syntax error\nlea\n   ^\n"
+ },
+ {
+  "text": "Defaults\n",
+  "status": 1,
+  "err": "F:1:9: syntax error\nDefaults\n        ^\n"
+ },
+ {
+  "text": "Defaults \n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults \n         ^\n"
+ },
+ {
+  "text": "Defaults env_reset,\n",
+  "status": 1,
+  "err": "F:1:20: syntax error\nDefaults env_reset,\n                   ^\n"
+ },
+ {
+  "text": "Defaults foo\n",
+  "status": 1,
+  "err": "visudo: F:1:14: unknown defaults entry \"foo\"\n"
+ },
+ {
+  "text": "Defaults env_reset=3\n",
+  "status": 1,
+  "err": "visudo: F:1:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "Defaults:lea !authenticate\nlea ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults!/usr/bin/id noexec\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults timestamp_timeout=abc\n",
+  "status": 1,
+  "err": "visudo: F:1:28: value \"abc\" is invalid for option \"timestamp_timeout\"\n"
+ },
+ {
+  "text": "Defaults timestamp_timeout\n",
+  "status": 1,
+  "err": "visudo: F:1:27: no value specified for \"timestamp_timeout\"\n"
+ },
+ {
+  "text": "Defaults !secure_path\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults secure_path=\"/a:/b\n",
+  "status": 1,
+  "err": "F:1:28: unexpected line break in string\nDefaults secure_path=\"/a:/b\n                           ^\n"
+ },
+ {
+  "text": "Defaults logfile=\"\"\n",
+  "status": 1,
+  "err": "F:1:19: empty string\nDefaults logfile=\"\"\n                  ^\n"
+ },
+ {
+  "text": "Defaults Env_reset\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults Env_reset\n         ^\n"
+ },
+ {
+  "text": "User_Alias A = lea, bob : B = %x\nA,B ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "User_Alias a = lea\n",
+  "status": 1,
+  "err": "F:1:12: syntax error\nUser_Alias a = lea\n           ^\n"
+ },
+ {
+  "text": "User_Alias A = lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:2:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "User_Alias ALL = lea\n",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = lea\n           ^~~\n"
+ },
+ {
+  "text": "User_Alias A = lea\n",
+  "status": 0,
+  "err": "Warning: F:1:12: unused User_Alias \"A\"\n"
+ },
+ {
+  "text": "lea ALL = NOTHERE\n",
+  "status": 0,
+  "err": "Warning: F:2:18: Cmnd_Alias \"NOTHERE\" referenced but not defined\n"
+ },
+ {
+  "text": "NOTHERE ALL = ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:18: User_Alias \"NOTHERE\" referenced but not defined\n"
+ },
+ {
+  "text": "User_Alias A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:12: cycle in User_Alias \"A\"\n"
+ },
+ {
+  "text": "lea ALL=(root) NOPASSWD: /usr/bin/a, PASSWD: /usr/bin/b, (bob) /usr/bin/c -x\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=(root) /usr/bin/a : host2 = /usr/bin/b\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=/usr/bin/a \"x\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=ls\n",
+  "status": 1,
+  "err": "F:1:9: syntax error\nlea ALL=ls\n        ^~\n"
+ },
+ {
+  "text": "lea ALL=NOPASSWD ALL\n",
+  "status": 1,
+  "err": "F:1:18: syntax error\nlea ALL=NOPASSWD ALL\n                 ^~~\n"
+ },
+ {
+  "text": "lea ALL=(root)\n",
+  "status": 1,
+  "err": "F:1:15: syntax error\nlea ALL=(root)\n              ^\n"
+ },
+ {
+  "text": "lea ALL=()/bin/ls\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=(:adm)/bin/ls\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "% ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:1: empty group\n% ALL=ALL\n^\n"
+ },
+ {
+  "text": "+ ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:1: empty netgroup\n+ ALL=ALL\n^\n"
+ },
+ {
+  "text": "%#1000 ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "#1000 ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "# comment\nlea ALL=ALL # tail\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=TIMEOUT=5m /bin/ls\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=TIMEOUT=zz /bin/ls\n",
+  "status": 1,
+  "err": "F:1:17: invalid timeout value\nlea ALL=TIMEOUT=zz /bin/ls\n                ^~\n"
+ },
+ {
+  "text": "lea ALL=NOTBEFORE=2x /bin/ls\n",
+  "status": 1,
+  "err": "F:1:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\n"
+ },
+ {
+  "text": "lea ALL=CWD=tmp /bin/ls\n",
+  "status": 1,
+  "err": "F:1:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=tmp /bin/ls\n            ^~~\n"
+ },
+ {
+  "text": "lea ALL=CWD=/tmp /bin/ls\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=ROLE=x /bin/ls\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=!/bin/ls, !!/bin/cat, ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=/bin/ls \\*, /bin/cat a\\,b\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea 10.0.0.0/8,!10.1.1.1=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea 10.0.0.0/99=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL = sha256:abc /bin/ls\n",
+  "status": 1,
+  "err": "F:1:29: syntax error\nlea ALL = sha256:abc /bin/ls\n                            ^\n"
+ },
+ {
+  "text": "lea ALL = /usr/bin/a,\n",
+  "status": 1,
+  "err": "F:1:22: syntax error\nlea ALL = /usr/bin/a,\n                     ^\n"
+ },
+ {
+  "text": "lea ALL ALL\n",
+  "status": 1,
+  "err": "F:1:9: syntax error\nlea ALL ALL\n        ^~~\n"
+ },
+ {
+  "text": "lea, ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:9: syntax error\nlea, ALL=ALL\n        ^\n"
+ },
+ {
+  "text": "lea ALL=(ALL) ALL ALL\n",
+  "status": 1,
+  "err": "F:1:19: syntax error\nlea ALL=(ALL) ALL ALL\n                  ^~~\n"
+ },
+ {
+  "text": "lea ALL=ALL",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "   lea ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": " Defaults env_reset\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "@include /nonexist\n",
+  "status": 1,
+  "err": "visudo: /nonexist: No such file or directory\n"
+ },
+ {
+  "text": "@includedir /nonexist\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "#include /nonexist\n",
+  "status": 1,
+  "err": "visudo: /nonexist: No such file or directory\n"
+ },
+ {
+  "text": "#includedir\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=ALL\\\n\nbob ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL=/bin/a\\\nDefaults env_reset\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "\"lea x\" ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "\"lea ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:13: unexpected line break in string\n\"lea ALL=ALL\n            ^\n"
+ },
+ {
+  "text": "lea ALL = sudoedit /etc/hosts\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL = sudoedit\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL = /usr/bin/\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea ALL = /usr/bin/ x\n",
+  "status": 1,
+  "err": "F:1:21: syntax error\nlea ALL = /usr/bin/ x\n                    ^\n"
+ },
+ {
+  "text": "x y z = ALL\nfoo\nbar baz\n",
+  "status": 1,
+  "err": "F:1:5: syntax error\nx y z = ALL\n    ^\nF:2:4: syntax error\nfoo\n   ^\nF:3:8: syntax error\nbar baz\n       ^\n"
+ },
+ {
+  "text": "lea ALL=(ALL) NOPASSWD:ALL;\n",
+  "status": 1,
+  "err": "F:1:24: syntax error\nlea ALL=(ALL) NOPASSWD:ALL;\n                       ^~~~\n"
+ },
+ {
+  "text": "lea ALL=(ALL:ALL:ALL) ALL\n",
+  "status": 1,
+  "err": "F:1:17: syntax error\nlea ALL=(ALL:ALL:ALL) ALL\n                ^\n"
+ },
+ {
+  "text": "lea ALL=(ALL) NOPASS: ALL\n",
+  "status": 1,
+  "err": "F:1:26: syntax error\nlea ALL=(ALL) NOPASS: ALL\n                         ^\n"
+ },
+ {
+  "text": "lea@host ALL=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea=ALL\n",
+  "status": 1,
+  "err": "F:1:4: syntax error\nlea=ALL\n   ^\n"
+ },
+ {
+  "text": "lea ALL==ALL\n",
+  "status": 1,
+  "err": "F:1:9: syntax error\nlea ALL==ALL\n        ^\n"
+ },
+ {
+  "text": "lea\tALL=(ALL)\tALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Host_Alias H = web1, 10.0.0.1\nlea H=ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Runas_Alias R = www-data\nlea ALL=(R) ALL\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Cmnd_Alias C = ls\n",
+  "status": 1,
+  "err": "F:1:16: syntax error\nCmnd_Alias C = ls\n               ^~\n"
+ },
+ {
+  "text": "Cmd_Alias C = /bin/ls\nlea ALL=C\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "User_Alias\n",
+  "status": 1,
+  "err": "F:1:11: syntax error\nUser_Alias\n          ^\n"
+ },
+ {
+  "text": "User_Alias A\n",
+  "status": 1,
+  "err": "F:1:13: syntax error\nUser_Alias A\n            ^\n"
+ },
+ {
+  "text": "User_Alias A =\n",
+  "status": 1,
+  "err": "F:1:15: syntax error\nUser_Alias A =\n              ^\n"
+ },
+ {
+  "text": "Defaults:lea\n",
+  "status": 1,
+  "err": "F:1:13: syntax error\nDefaults:lea\n            ^\n"
+ },
+ {
+  "text": "Defaults@h env_reset\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults>root !authenticate\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults !!env_reset\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults !env_reset, use_pty\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults env_keep += \"A B\"\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults env_keep+=A\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults env_reset use_pty\n",
+  "status": 1,
+  "err": "F:1:20: syntax error\nDefaults env_reset use_pty\n                   ^~~~~~~\n"
+ },
+ {
+  "text": "Defaults env_keep = \n",
+  "status": 1,
+  "err": "F:1:21: syntax error\nDefaults env_keep = \n                    ^\n"
+ },
+ {
+  "text": "Defaults listpw=foo\n",
+  "status": 1,
+  "err": "visudo: F:1:17: value \"foo\" is invalid for option \"listpw\"\n"
+ },
+ {
+  "text": "Defaults umask=0999\n",
+  "status": 1,
+  "err": "visudo: F:1:16: value \"0999\" is invalid for option \"umask\"\n"
+ },
+ {
+  "text": "Defaults passwd_tries=-1\n",
+  "status": 1,
+  "err": "visudo: F:1:23: value \"-1\" is invalid for option \"passwd_tries\"\n"
+ },
+ {
+  "text": "Host_Alias H = web1, 10.0.\nlea Henv_file=x=ALL\n",
+  "status": 1,
+  "err": "F:2:15: syntax error\nlea Henv_file=x=ALL\n              ^\n"
+ },
+ {
+  "text": "! \" \\ \r\n",
+  "status": 1,
+  "err": "F:2:5: syntax error\n! \" \\ \n    ^~~~\n"
+ },
+ {
+  "text": "%#10sysloglea ALL=ALL\\\n\nbob ALL=ALL\nALL=ALL\n",
+  "status": 1,
+  "err": "F:1:15: syntax error\n%#10sysloglea ALL=ALL\\\n              ^~~\nF:4:4: syntax error\nALL=ALL\n   ^\n"
+ },
+ {
+  "text": "lea syslog=local3ALL=(:adm)/bin/ls\n",
+  "status": 1,
+  "err": "F:1:12: syntax error\nlea syslog=local3ALL=(:adm)/bin/ls\n           ^~~~~~~~~\n"
+ },
+ {
+  "text": "lea ALL=(root) /usr/sudoeditbin/a : host2 = /usr/bin/b\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults iolog_mode=1777\nlea ALL=/usr/bin/a \"x\n",
+  "status": 1,
+  "err": "visudo: F:1:21: value \"1777\" is invalid for option \"iolog_mode\"\n"
+ },
+ {
+  "text": "#passwd_tries=3passwd_tries=3\\User_AliasB1:?# x\\,",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults iolog_mode=1777\nDefaults env_reset=3\n",
+  "status": 1,
+  "err": "visudo: F:1:21: value \"1777\" is invalid for option \"iolog_mode\"\nvisudo: F:2:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "lea ALL=(root)\t /usr/binA/a : host2 = /usr/bin/b\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "lea *ALL = /usr/bin/ x\nDefaults secure_path=\"/a:/b\n",
+  "status": 1,
+  "err": "F:1:22: syntax error\nlea *ALL = /usr/bin/ x\n                     ^\nF:2:28: unexpected line break in string\nDefaults secure_path=\"/a:/b\n                           ^\n"
+ },
+ {
+  "text": "::1::2/bin/10.0.0.0/8NOEXEC:/bin/ls -l\n",
+  "status": 1,
+  "err": "F:1:1: invalid IPv6 address\n::1::2/bin/10.0.0.0/8NOEXEC:/bin/ls -l\n^~~~~~\n"
+ },
+ {
+  "text": "lea ALL=TIMEOUT=5m /bi!n/ls\n",
+  "status": 0,
+  "err": ""
+ },
+ {
+  "text": "Defaults listpw=foo\nCmd_Alias C = /bin/ls\nlea ALL=C\n",
+  "status": 1,
+  "err": "visudo: F:1:17: value \"foo\" is invalid for option \"listpw\"\n"
+ },
+ {
+  "text": "\"lealea\tALL=(ALL)\tAL::1/64L\n x\" ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:28: unexpected line break in string\n\"lealea\tALL=(ALL)\tAL::1/64L\n                           ^\nF:2:12: unexpected line break in string\n x\" ALL=ALL\n           ^\n"
+ },
+ {
+  "text": "NERE AL\\, = ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:16: User_Alias \"NERE\" referenced but not defined\n"
+ },
+ {
+  "text": "lea !ALL=CWD=tmp /bin/lssecure_path=\"/a b\"\n",
+  "status": 1,
+  "err": "F:1:14: values for \"CWD\" must start with a '/', '~', or '*'\nlea !ALL=CWD=tmp /bin/lssecure_path=\"/a b\"\n             ^~~\n"
+ },
+ {
+  "text": "Defaults ti=mestamp_timeout\n",
+  "status": 1,
+  "err": "visudo: F:1:14: unknown defaults entry \"ti\"\n"
+ },
+ {
+  "text": "Defaults :\nUser_Alias ALL = le",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults :\n         ^\nF:2:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = le\n           ^~~\n"
+ },
+ {
+  "text": "lea ALL\" = /usr/bin/a,\n",
+  "status": 1,
+  "err": "F:1:23: unexpected line break in string\nlea ALL\" = /usr/bin/a,\n                      ^\n"
+ },
+ {
+  "text": "User_Alias ALL = leacommand_timeout=5m\n!",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = leacommand_timeout=5m\n           ^~~\nF:2:2: syntax error\n!\n ^\n"
+ },
+ {
+  "text": "Defaults # x\nlea ALL=TIMEOUT=zz NOPASSWD:/bin/ls\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults # x\n         ^~~~\nF:2:17: invalid timeout value\nlea ALL=TIMEOUT=zz NOPASSWD:/bin/ls\n                ^~\n"
+ },
+ {
+  "text": "+ ALL=Alogroot ALL=(ALL:ALL) ALL\nlea\nfile=/xLL\n",
+  "status": 1,
+  "err": "F:1:1: empty netgroup\n+ ALL=Alogroot ALL=(ALL:ALL) ALL\n^\nF:2:4: syntax error\nlea\n   ^\nF:3:5: syntax error\nfile=/xLL\n    ^\n"
+ },
+ {
+  "text": "%#B11000 ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:1: empty group\n%#B11000 ALL=ALL\n^\n"
+ },
+ {
+  "text": "Defaults timestamp_timeout=abc\nDefaults env_keep += \"A B\"\n",
+  "status": 1,
+  "err": "visudo: F:1:28: value \"abc\" is invalid for option \"timestamp_timeout\"\n"
+ },
+ {
+  "text": "User_Alias A = B\nser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:3:16: Host_Alias \"B\" referenced but not defined\nWarning: F:3:16: Cmnd_Alias \"A\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults passwd_tries =-1\nroot ALL=(ALL:ALL) ALL\n",
+  "status": 1,
+  "err": "visudo: F:1:24: value \"-1\" is invalid for option \"passwd_tries\"\n"
+ },
+ {
+  "text": "lea ALALLL=TIMEOUT=zz passwd_tries=3/bin/ls\n",
+  "status": 1,
+  "err": "F:1:20: invalid timeout value\nlea ALALLL=TIMEOUT=zz passwd_tries=3/bin/ls\n                   ^~\n"
+ },
+ {
+  "text": "+ ALL=\tasswd_tries=3L\n",
+  "status": 1,
+  "err": "F:1:1: empty netgroup\n+ ALL=\tasswd_tries=3L\n^\n"
+ },
+ {
+  "text": "\"\"a x\" ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:2: empty string\n\"\"a x\" ALL=ALL\n ^\n"
+ },
+ {
+  "text": "\"llea ALL=CWD=tmp /bin/ls\nea ALL=",
+  "status": 1,
+  "err": "F:1:26: unexpected line break in string\n\"llea ALL=CWD=tmp /bin/ls\n                         ^\nF:2:8: syntax error\nea ALL=\n       ^\n"
+ },
+ {
+  "text": "::1::2 ALL a NOTAFTER=20300101000000Z ! \\, \t !syslog listpw=any \\, \n :",
+  "status": 1,
+  "err": "F:1:1: invalid IPv6 address\n::1::2 ALL a NOTAFTER=20300101000000Z ! \\, \t !syslog listpw=any \\, \n^~~~~~\nF:2:2: syntax error\n :\n ^\n"
+ },
+ {
+  "text": "Defaults en,v_reset=3lea\n",
+  "status": 1,
+  "err": "visudo: F:1:13: unknown defaults entry \"en\"\nvisudo: F:1:22: unknown defaults entry \"v_reset\"\n"
+ },
+ {
+  "text": "Defaults %adm\nUser_Alias ALL = lea\nRunas_Alias R = www-data\nlea ALL=(R) ALL\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults %adm\n         ^\nF:2:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = lea\n           ^~~\n"
+ },
+ {
+  "text": "Defaults secure_path=\"/a:bDefaults !env_reset, use_pty\n\n",
+  "status": 1,
+  "err": "F:1:55: unexpected line break in string\nDefaults secure_path=\"/a:bDefaults !env_reset, use_pty\n                                                      ^\n"
+ },
+ {
+  "text": "Host_Alias H = web# x1, 10.0.0.1\nle::1::2a H=ALL\n",
+  "status": 1,
+  "err": "F:2:3: invalid IPv6 address\nle::1::2a H=ALL\n  ^~~~~~~\n"
+ },
+ {
+  "text": "\"# x,=%adma(/bin/)=NOEXEC:",
+  "status": 1,
+  "err": "F:1:27: unexpected line break in string\n\"# x,=%adma(/bin/)=NOEXEC:\n                          ^\n"
+ },
+ {
+  "text": "lea A=NOTBEFORE=2x /bin/ls\n",
+  "status": 1,
+  "err": "F:1:17: invalid notbefore value\nlea A=NOTBEFORE=2x /bin/ls\n                ^~\n"
+ },
+ {
+  "text": "D::1::2efaults uma=0TIMEOUT=5m999\n",
+  "status": 1,
+  "err": "F:1:1: invalid IPv6 address\nD::1::2efaults uma=0TIMEOUT=5m999\n^~~~~~~~~~\n"
+ },
+ {
+  "text": "Defaults runcw=*\nUser_Alias A = lea, bob : B = %x\nA,B ALL=ALL\n",
+  "status": 1,
+  "err": "visudo: F:1:17: unknown defaults entry \"runcw\"\n"
+ },
+ {
+  "text": "leDefaults env_reset,\na ALL=CWD=tmp /bin/ls\n",
+  "status": 1,
+  "err": "F:1:22: syntax error\nleDefaults env_reset,\n                     ^\nF:2:11: values for \"CWD\" must start with a '/', '~', or '*'\na ALL=CWD=tmp /bin/ls\n          ^~~\n"
+ },
+ {
+  "text": "UseAlias A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:15: Host_Alias \"A\" referenced but not defined\nWarning: F:2:15: Cmnd_Alias \"B\" referenced but not defined\nWarning: F:2:12: unused User_Alias \"B\"\n"
+ },
+ {
+  "text": "lea ALL=/bin/a\\\nDDefaultsefaults env_reset\nUser_Alias A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:4:12: cycle in User_Alias \"A\"\n"
+ },
+ {
+  "text": "Defaults secure_path=\"/a:/b\n/usr/bin/id",
+  "status": 1,
+  "err": "F:1:28: unexpected line break in string\nDefaults secure_path=\"/a:/b\n                           ^\nF:2:12: syntax error\n/usr/bin/id\n           ^\n"
+ },
+ {
+  "text": "Defaults envet=3\n",
+  "status": 1,
+  "err": "visudo: F:1:17: unknown defaults entry \"envet\"\n"
+ },
+ {
+  "text": "lea ALL=TIMEOUT=5m /bin/ls\nDefaults env_reset=3\n",
+  "status": 1,
+  "err": "visudo: F:2:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "lea ALL=TIMEOUT=5mNASSWD ALL\n",
+  "status": 1,
+  "err": "F:1:17: invalid timeout value\nlea ALL=TIMEOUT=5mNASSWD ALL\n                ^~~~~~~~\n"
+ },
+ {
+  "text": "\n \n += 10.0.0.0/8 syslog=local3 ::1::2 # logfile=/x 10.0.0.0/8 \t User_Alias /bin/ls -l\n",
+  "status": 1,
+  "err": "F:3:2: empty netgroup\n += 10.0.0.0/8 syslog=local3 ::1::2 # logfile=/x 10.0.0.0/8 \t User_Alias /bin/ls -l\n ^\n"
+ },
+ {
+  "text": "Host_Alias H = web1, 10.0.0.1\nlea H=ALL\nlea ALL=CWD=tmp /b/ls\n",
+  "status": 1,
+  "err": "F:3:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=tmp /b/ls\n            ^~~\n"
+ },
+ {
+  "text": "User_AAlias A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:18: Host_Alias \"A\" referenced but not defined\nWarning: F:2:18: Cmnd_Alias \"B\" referenced but not defined\nWarning: F:2:12: unused User_Alias \"B\"\n"
+ },
+ {
+  "text": "lea ALL=TIMEOUT=zz bin/lNOPASSWD:s\n",
+  "status": 1,
+  "err": "F:1:17: invalid timeout value\nlea ALL=TIMEOUT=zz bin/lNOPASSWD:s\n                ^~\n"
+ },
+ {
+  "text": "Defaults A\nDeALLfaults secure_path=\"/a:/b\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults A\n         ^\nF:2:31: unexpected line break in string\nDeALLfaults secure_path=\"/a:/b\n                              ^\n"
+ },
+ {
+  "text": "Defaults mailto\nUser_Alias A = lea, bob : B = %x\nA,B ALL=ALL\n",
+  "status": 1,
+  "err": "visudo: F:1:16: no value specified for \"mailto\"\n"
+ },
+ {
+  "text": "Defaults passwd_tries=3\nCmd_Alias C = /bin/ls\nlea ALLCWD=/x=C\n",
+  "status": 0,
+  "err": "Warning: F:4:16: Host_Alias \"ALLCWD\" referenced but not defined\nWarning: F:2:11: unused Cmnd_Alias \"C\"\n"
+ },
+ {
+  "text": "Defaults #12\nlea ALcommand_timeout=5xL = /usr/bin/a,\n",
+  "status": 1,
+  "err": "F:1:10: Success\nDefaults #12\n         ^\nF:2:23: syntax error\nlea ALcommand_timeout=5xL = /usr/bin/a,\n                      ^~~\n"
+ },
+ {
+  "text": "Defaults env_reset,\n+ ALL=LL\n",
+  "status": 1,
+  "err": "F:1:20: syntax error\nDefaults env_reset,\n                   ^\nF:2:1: empty netgroup\n+ ALL=LL\n^\n"
+ },
+ {
+  "text": "lea ALL=TIMEOUT=zz,bin/ls\n",
+  "status": 1,
+  "err": "F:1:17: invalid timeout value\nlea ALL=TIMEOUT=zz,bin/ls\n                ^~\n"
+ },
+ {
+  "text": "Defaults #12\nUser_Alias ALL =mailto lea\n",
+  "status": 1,
+  "err": "F:1:10: Success\nDefaults #12\n         ^\nF:2:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL =mailto lea\n           ^~~\n"
+ },
+ {
+  "text": "Defaults passwd_tries=3\nlea ALL=NOTBEFORE=2x /bin/ls\nDefaults env_reset=3\n",
+  "status": 1,
+  "err": "F:2:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\n"
+ },
+ {
+  "text": "User_Alias A = lea\nUser_Alias A = bob\nDefaults env_keep += \"A B\"\n",
+  "status": 1,
+  "err": "F:2:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "Defaults en#12v_reset\nlea ALL=(ALL:ALL:ALL) ALL\n",
+  "status": 1,
+  "err": "F:1:12: Success\nDefaults en#12v_reset\n           ^\nF:2:17: syntax error\nlea ALL=(ALL:ALL:ALL) ALL\n                ^\n"
+ },
+ {
+  "text": "lea ALL=CWD=ttimestamp_type=ttymp /bin/ls\n",
+  "status": 1,
+  "err": "F:1:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=ttimestamp_type=ttymp /bin/ls\n            ^~~~~~~~~~~~~~~\n"
+ },
+ {
+  "text": "lea AL=ROLE=x /bin/ls\n",
+  "status": 0,
+  "err": "Warning: F:2:22: Host_Alias \"AL\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults #12\nlea/bin/ls -l ALL=CWD=/tmp /bin/ls\n",
+  "status": 1,
+  "err": "F:1:10: Success\nDefaults #12\n         ^\nF:2:15: syntax error\nlea/bin/ls -l ALL=CWD=/tmp /bin/ls\n              ^~~\n"
+ },
+ {
+  "text": "# comment\nlea ALL=+=ALL # tail\nDefaults timestamp_timeout=abc\n",
+  "status": 1,
+  "err": "F:2:9: empty netgroup\nlea ALL=+=ALL # tail\n        ^\n"
+ },
+ {
+  "text": "User_Alias ALL = lea",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = lea\n           ^~~\n"
+ },
+ {
+  "text": "Cmnd_Alias CWD=/x ROLE=r 10.0.0.1 \r\n NOTAFTER=2030 sha224: \n sha224: sha224: NOTAFTER=20300101000000Z \\\n\n",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word CWD used as an alias name\nCmnd_Alias CWD=/x ROLE=r 10.0.0.1 \n           ^~~\nF:2:2: syntax error\n NOTAFTER=2030 sha224: \n ^~~~~~~~\nF:3:2: syntax error\n sha224: sha224: NOTAFTER=20300101000000Z \\\n ^~~~~~\n"
+ },
+ {
+  "text": "Defaults timestamp_type=tty\nUser_Alias A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:3:12: cycle in User_Alias \"A\"\n"
+ },
+ {
+  "text": "Runas_Alias TIMEOUT=5m += ::1/64 -= = NOEXEC: Defaults:lea User_Alias \\\n ! !",
+  "status": 1,
+  "err": "F:1:13: syntax error, reserved word CMND_TIMEOUT used as an alias name\nRunas_Alias TIMEOUT=5m += ::1/64 -= = NOEXEC: Defaults:lea User_Alias \\\n            ^~~~~~~\n"
+ },
+ {
+  "text": "lea An/a\\\nDefaults 10.0.0.0/8env_reset\n",
+  "status": 1,
+  "err": "F:2:1: invalid line continuation\nDefaults 10.0.0.0/8env_reset\n^~~~~~~~\n"
+ },
+ {
+  "text": "+= ::1/64\n",
+  "status": 1,
+  "err": "F:1:1: empty netgroup\n+= ::1/64\n^\n"
+ },
+ {
+  "text": "Defaults ::1\nUser_Alias ALL = lea\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults ::1\n         ^\nF:2:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = lea\n           ^~~\n"
+ },
+ {
+  "text": "Defaults #12\nlea  = /usr/bin/a,\n",
+  "status": 1,
+  "err": "F:1:10: Success\nDefaults #12\n         ^\nF:2:6: syntax error\nlea  = /usr/bin/a,\n     ^\n"
+ },
+ {
+  "text": "lea ALL=CWD=tmp@includedir /q /bis\\\n\n",
+  "status": 1,
+  "err": "F:1:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=tmp@includedir /q /bis\\\n            ^~~~~~~~~~~~~~\n"
+ },
+ {
+  "text": "lea/bin/ls -l::1::2Defaults!/bin/ls(%#5::1/64\\\n)Defaults:lea-=\n",
+  "status": 1,
+  "err": "F:1:14: invalid IPv6 address\nlea/bin/ls -l::1::2Defaults!/bin/ls(%#5::1/64\\\n             ^~~~~~~~~\n"
+ },
+ {
+  "text": "Defaults /bin/ls -l\nlea ALL=CWD=tmp /bin/ls\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults /bin/ls -l\n         ^\nF:2:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=tmp /bin/ls\n            ^~~\n"
+ },
+ {
+  "text": "Defaults )\nlea ALL=TIMEOUT=zz /bin/ls\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults )\n         ^\nF:2:17: invalid timeout value\nlea ALL=TIMEOUT=zz /bin/ls\n                ^~\n"
+ },
+ {
+  "text": "DefaulUser_Alias, A\nts env_kp += \"A B\"\n",
+  "status": 1,
+  "err": "F:1:20: syntax error\nDefaulUser_Alias, A\n                   ^\nF:2:11: empty netgroup\nts env_kp += \"A B\"\n          ^\n"
+ },
+ {
+  "text": "Defaults sudoedit\nDefaults timestamp_timeout=abc\n",
+  "status": 1,
+  "err": "visudo: F:1:19: unknown defaults entry \"sudoedit\"\nvisudo: F:2:28: value \"abc\" is invalid for option \"timestamp_timeout\"\n"
+ },
+ {
+  "text": "#12-=+=sudoeditDefaults:leasudoedit\r\n::1/64Defaults!/bin/lsaA\n",
+  "status": 1,
+  "err": "F:1:6: empty netgroup\n#12-=+=sudoeditDefaults:leasudoedit\n     ^\nF:2:1: syntax error\n::1/64Defaults!/bin/lsaA\n^~~~~~\n"
+ },
+ {
+  "text": "root ALL=(ALL:L) ALL\nCmnd_Alias WEB = /usr/bin/a, \\\n   /usr/bin/b\nlea ALL = WEB\n",
+  "status": 0,
+  "err": "Warning: F:2:21: Runas_Alias \"L\" referenced but not defined\n"
+ },
+ {
+  "text": "lea ALL = /usr/bin/ x\nlea ALL=CWD=tmp /bin/ls\n",
+  "status": 1,
+  "err": "F:1:21: syntax error\nlea ALL = /usr/bin/ x\n                    ^\nF:2:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=tmp /bin/ls\n            ^~~\n"
+ },
+ {
+  "text": "User_Al A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:14: Host_Alias \"A\" referenced but not defined\nWarning: F:2:14: Cmnd_Alias \"B\" referenced but not defined\nWarning: F:2:12: unused User_Alias \"B\"\n"
+ },
+ {
+  "text": "rootlea ALL=NOTBEFORE=2x /bin/ls\n ALL=(ALL:ALL) ALL\nlea ALL=\n",
+  "status": 1,
+  "err": "F:1:23: invalid notbefore value\nrootlea ALL=NOTBEFORE=2x /bin/ls\n                      ^~\nF:2:5: syntax error\n ALL=(ALL:ALL) ALL\n    ^\nF:3:9: syntax error\nlea ALL=\n        ^\n"
+ },
+ {
+  "text": "User_Alias A =lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:2:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "NOTHEE ALL = ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:17: User_Alias \"NOTHEE\" referenced but not defined\n"
+ },
+ {
+  "text": "lea AL=CWD=tmp /# comment\nlea AL=L=ALL # tail\nbin/ls\n",
+  "status": 1,
+  "err": "F:1:12: values for \"CWD\" must start with a '/', '~', or '*'\nlea AL=CWD=tmp /# comment\n           ^~~\nF:2:9: syntax error\nlea AL=L=ALL # tail\n        ^\nF:3:7: syntax error\nbin/ls\n      ^\n"
+ },
+ {
+  "text": "lea AL=/bin/a\\\nDefaults env_reset\n",
+  "status": 0,
+  "err": "Warning: F:3:19: Host_Alias \"AL\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults /usr/bin/id\nlea ALL=TIMEOUT=zz /bin/ls\nlea ALL=/bin/a\\\nDefaults env_reset\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults /usr/bin/id\n         ^\nF:2:17: invalid timeout value\nlea ALL=TIMEOUT=zz /bin/ls\n                ^~\n"
+ },
+ {
+  "text": "Runas_Alias R = www-data\nlea ACWD=/xL=(R) ALL\n",
+  "status": 0,
+  "err": "Warning: F:3:21: Host_Alias \"ACWD\" referenced but not defined\nWarning: F:1:13: unused Runas_Alias \"R\"\n"
+ },
+ {
+  "text": "env_reset \\\n User_Alias sudoedit \\: logfile=/x \t \\: /bin/ Defaults ! \\\n",
+  "status": 1,
+  "err": "F:2:1: invalid line continuation\n User_Alias sudoedit \\: logfile=/x \t \\: /bin/ Defaults ! \\\n^~~~~~~~~~~\n"
+ },
+ {
+  "text": "Runas_Alias R = www-data\nlea ALL=(R)LL\nDefaults env_reset=3\n",
+  "status": 1,
+  "err": "visudo: F:3:20: option \"env_reset\" does not take a value\nWarning: F:3:14: Cmnd_Alias \"LL\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults \n\nx y z = ALL\nfoo\nbar baz\nlea ALL=NOTBEFORE=2x /bin/ls\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults \n         ^\nF:3:5: syntax error\nx y z = ALL\n    ^\nF:4:4: syntax error\nfoo\n   ^\nF:5:8: syntax error\nbar baz\n       ^\nF:6:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\n"
+ },
+ {
+  "text": "Defaults rlimit_core=0\nlea ALL=TIMEOUT=zz /bin/ls\n!mailto",
+  "status": 1,
+  "err": "F:2:17: invalid timeout value\nlea ALL=TIMEOUT=zz /bin/ls\n                ^~\nF:3:8: syntax error\n!mailto\n       ^\n"
+ },
+ {
+  "text": "Defaults lecture=always\nUser_Alias A = B\nUser_Alias B = A\nA ALL=A",
+  "status": 0,
+  "err": "Warning: F:3:12: cycle in User_Alias \"A\"\n"
+ },
+ {
+  "text": "User_Alias ALL = \\lea\n",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = \\lea\n           ^~~\n"
+ },
+ {
+  "text": "Defaults env_reset=3\nlea ALL=(root) /usr/bin/a : host2 = /usr/bin/!b\n",
+  "status": 1,
+  "err": "visudo: F:1:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "Runas_Alias CWD=/x CWD=/x secure_path=\"/a b\" TIMEOUT=5m \t sha224: \\\n secure_path=\"/a b\" ::1/64 ?\n",
+  "status": 1,
+  "err": "F:1:13: syntax error, reserved word CWD used as an alias name\nRunas_Alias CWD=/x CWD=/x secure_path=\"/a b\" TIMEOUT=5m \t sha224: \\\n            ^~~\n"
+ },
+ {
+  "text": "Defaults env_reset=/usr/bin/id3\n",
+  "status": 1,
+  "err": "visudo: F:1:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "lea ALin/a\\\nDefaults enROLE=rv_rese\n",
+  "status": 1,
+  "err": "F:2:1: invalid line continuation\nDefaults enROLE=rv_rese\n^~~~~~~~\n"
+ },
+ {
+  "text": "lea L=(root) NOPASSWD: /usr/bin/a, PASSWD: /usr/bin/b, (bob) /uCWD=/xsr/bin/c -x\n",
+  "status": 0,
+  "err": "Warning: F:2:81: Host_Alias \"L\" referenced but not defined\n"
+ },
+ {
+  "text": "::1::2 \n é é \" %adm ALL /bin/ls -l\n",
+  "status": 1,
+  "err": "F:1:1: invalid IPv6 address\n::1::2 \n^~~~~~\nF:2:29: unexpected line break in string\n é é \" %adm ALL /bin/ls -l\n                            ^\n"
+ },
+ {
+  "text": "User_Alias ALL= lea\n",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL= lea\n           ^~~\n"
+ },
+ {
+  "text": "lea ALL=/bNOEXEC:in/a\\\nDefaults env_reset\n",
+  "status": 1,
+  "err": "F:2:1: invalid line continuation\nDefaults env_reset\n^~~~~~~~\nF:2:1: invalid line continuation\nDefaults env_reset\n^~~~~~~~\n"
+ },
+ {
+  "text": "Runas_Alias R = www-data\nlea LL=(R) A",
+  "status": 0,
+  "err": "Warning: F:3:13: Host_Alias \"LL\" referenced but not defined\nWarning: F:3:13: Cmnd_Alias \"A\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults env_file=x\nroot ALL=(ALL:ALL) ALL\n",
+  "status": 1,
+  "err": "visudo: F:1:19: values for \"env_file\" must start with a '/'\n"
+ },
+ {
+  "text": "loglinelen=-3Defaults (\nlea ALL=NOTBEFORE=2x /bin/ls\n",
+  "status": 1,
+  "err": "F:1:11: syntax error\nloglinelen=-3Defaults (\n          ^\nF:2:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\n"
+ },
+ {
+  "text": "Host_Alias H = web1, 10.0.0.1\nlea H=L\n",
+  "status": 0,
+  "err": "Warning: F:3:8: Cmnd_Alias \"L\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults>root !authenticate\nDefaults timestamp_timeout\n",
+  "status": 1,
+  "err": "visudo: F:2:27: no value specified for \"timestamp_timeout\"\n"
+ },
+ {
+  "text": "User_Alias ALL = leaCWD=/x\n",
+  "status": 1,
+  "err": "F:1:12: syntax error, reserved word ALL used as an alias name\nUser_Alias ALL = leaCWD=/x\n           ^~~\n"
+ },
+ {
+  "text": "lea ALlectureL=CWD=tmp /bin/ls\nDefaults secure_path=\"/a:/b\n",
+  "status": 1,
+  "err": "F:1:20: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALlectureL=CWD=tmp /bin/ls\n                   ^~~\nF:2:28: unexpected line break in string\nDefaults secure_path=\"/a:/b\n                           ^\n"
+ },
+ {
+  "text": "% ALLDefaults \n=ALL\n",
+  "status": 1,
+  "err": "F:1:1: empty group\n% ALLDefaults \n^\nF:2:1: syntax error\n=ALL\n^\n"
+ },
+ {
+  "text": "lea ALL=CWD\"=tmp /bin/ls\nlea ALL=NOTBEFORE=2x /bin/ls\n",
+  "status": 1,
+  "err": "F:1:12: syntax error\nlea ALL=CWD\"=tmp /bin/ls\n           ^\nF:2:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\n"
+ },
+ {
+  "text": "%#5 !syslog * \r\n ::1::2 ALL /bin/\n",
+  "status": 1,
+  "err": "F:1:13: syntax error\n%#5 !syslog * \n            ^\nF:2:2: invalid IPv6 address\n ::1::2 ALL /bin/\n ^~~~~~\n"
+ },
+ {
+  "text": "Cmdias C = /bin/ls\nlea ALL=C\n",
+  "status": 0,
+  "err": "Warning: F:2:19: Host_Alias \"C\" referenced but not defined\n"
+ },
+ {
+  "text": "User_Al::1::2ias a User_Alias A = lea, bolea ALL=(:adm)/bin/ls\nb : B = %x\nA,B ALL=ALL\n= lea\n",
+  "status": 1,
+  "err": "F:1:8: invalid IPv6 address\nUser_Al::1::2ias a User_Alias A = lea, bolea ALL=(:adm)/bin/ls\n       ^~~~~~\nF:2:3: syntax error\nb : B = %x\n  ^\nF:4:1: syntax error\n= lea\n^\n"
+ },
+ {
+  "text": "Defaults commanimeout=5m\nDefaults env_reset=3\n",
+  "status": 1,
+  "err": "visudo: F:1:24: unknown defaults entry \"commanimeout\"\nvisudo: F:2:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "lea ALL=NOTBEFORE=2x /bin/ls\nUser_Alias A = lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:1:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\nF:3:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "Defaults passwd_tries=3\nlea ALL=TIMEOUT=5m /bin/ls\nUser_Alias A = lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:4:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "lea ALL=NOTBEFORE=2x /bin/mailtols\n",
+  "status": 1,
+  "err": "F:1:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/mailtols\n                  ^~\n"
+ },
+ {
+  "text": ")env_reset(ROLE=r/bin/\n::1::2#sha224:\n",
+  "status": 1,
+  "err": "F:1:1: syntax error\n)env_reset(ROLE=r/bin/\n^\nF:2:1: invalid IPv6 address\n::1::2#sha224:\n^~~~~~\n"
+ },
+ {
+  "text": "Defaults command_timeout=5m\nRunas_Alias R = www-data\nlea ALL=(R) ALL\nlea ALL=NOTBEFORE=2x /bin/ls\n",
+  "status": 1,
+  "err": "F:4:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\n"
+ },
+ {
+  "text": "lea ALL=(:adm)/bin/ls\nRunas_Alias R = www-data\nlea ALL=(R) ALL\nDefaults env_reset=3\n",
+  "status": 1,
+  "err": "visudo: F:4:20: option \"env_reset\" does not take a value\n"
+ },
+ {
+  "text": "lea ALL=(ALL:ALLL) ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:23: Runas_Alias \"ALLL\" referenced but not defined\n"
+ },
+ {
+  "text": "User_Alias A = lea\nUser_Alias A = boblecture\n",
+  "status": 1,
+  "err": "F:2:26: Alias \"A\" already defined\nUser_Alias A = boblecture\n                         ^\n"
+ },
+ {
+  "text": "lea\\ ALL=NOPASSWD ALL\nUser_Alias A = lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:1:9: syntax error\nlea\\ ALL=NOPASSWD ALL\n        ^\nF:3:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "% ALL=ALL\n%#1000 ALL=ALL\n",
+  "status": 1,
+  "err": "F:1:1: empty group\n% ALL=ALL\n^\n"
+ },
+ {
+  "text": "Defaults env_file=x\nDefaults>root !uthenticate\n",
+  "status": 1,
+  "err": "visudo: F:1:19: values for \"env_file\" must start with a '/'\nvisudo: F:2:17: unknown defaults entry \"uthenticate\"\n"
+ },
+ {
+  "text": "User_Alias A = lea\nUser_Alias A = Abob\nroot ALL=(ALL:ALL) ALL\nlea ALL=(ALL NOPASSWD: ALL\n",
+  "status": 1,
+  "err": "F:2:20: Alias \"A\" already defined\nUser_Alias A = Abob\n                   ^\nF:4:14: syntax error\nlea ALL=(ALL NOPASSWD: ALL\n             ^~~~~~~~~\n"
+ },
+ {
+  "text": "Defaults (\nDefaults timestamp_type=tty\nUser_Alias A = lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:1:10: syntax error\nDefaults (\n         ^\nF:4:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "Defaults sudoedit\nUser_Alias A = leaTIMEOUT=5m\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:2:26: syntax error\nUser_Alias A = leaTIMEOUT=5m\n                         ^\nF:3:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "Defaults mailto\nDefaults env_ret=3\n",
+  "status": 1,
+  "err": "visudo: F:1:16: no value specified for \"mailto\"\nvisudo: F:2:19: unknown defaults entry \"env_ret\"\n"
+ },
+ {
+  "text": "User_AliDefaultsas A = B\nUser_Alias B = A\nA ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:2:25: Host_Alias \"A\" referenced but not defined\nWarning: F:2:25: Cmnd_Alias \"B\" referenced but not defined\nWarning: F:2:12: unused User_Alias \"B\"\n"
+ },
+ {
+  "text": "User_Alias A = lea, bob : B = %x\nA,B ALL=AL\n",
+  "status": 0,
+  "err": "Warning: F:3:11: Cmnd_Alias \"AL\" referenced but not defined\n"
+ },
+ {
+  "text": "lea AL = ER",
+  "status": 0,
+  "err": "Warning: F:2:12: Host_Alias \"AL\" referenced but not defined\nWarning: F:2:12: Cmnd_Alias \"ER\" referenced but not defined\n"
+ },
+ {
+  "text": "DefaulUser_AliastNOTHERE ALL = ALL\ns env_keep+=A\n",
+  "status": 0,
+  "err": "Warning: F:3:14: Cmnd_Alias \"A\" referenced but not defined\n"
+ },
+ {
+  "text": "# comment\nlea ALL=LL #l\n",
+  "status": 0,
+  "err": "Warning: F:3:12: Cmnd_Alias \"LL\" referenced but not defined\n"
+ },
+ {
+  "text": "lea ALL=(ALL) NOPASS: ALLCWD=/x\n",
+  "status": 0,
+  "err": "Warning: F:2:32: Cmnd_Alias \"NOPASS\" referenced but not defined\nWarning: F:2:32: Host_Alias \"ALLCWD\" referenced but not defined\n"
+ },
+ {
+  "text": "Defaults logfile=\"\"\n/bin/",
+  "status": 1,
+  "err": "F:1:19: empty string\nDefaults logfile=\"\"\n                  ^\nF:2:1: syntax error\n/bin/\n^~~~~\n"
+ },
+ {
+  "text": "logfile=/x \r\n \\\n Defaults:lea\n",
+  "status": 1,
+  "err": "F:1:8: syntax error\nlogfile=/x \n       ^\nF:3:1: invalid line continuation\n Defaults:lea\n^~~~~~~~~~~~~\n"
+ },
+ {
+  "text": "env_reset \n Cmnd_Alias NOTAFTER=20300101000000Z /usr/bin/id : \\, /bin/ls -l %adm A\n",
+  "status": 1,
+  "err": "F:1:11: syntax error\nenv_reset \n          ^\nF:2:13: syntax error, reserved word NOTAFTER used as an alias name\n Cmnd_Alias NOTAFTER=20300101000000Z /usr/bin/id : \\, /bin/ls -l %adm A\n            ^~~~~~~~\n"
+ },
+ {
+  "text": "Defaults e#12nv_keep+=A\n",
+  "status": 1,
+  "err": "F:1:11: Success\nDefaults e#12nv_keep+=A\n          ^\n"
+ },
+ {
+  "text": "User_Alias A = B\nUser_Alias B = A\nA ALL=ALLALL\n",
+  "status": 0,
+  "err": "Warning: F:2:12: cycle in User_Alias \"A\"\nWarning: F:4:13: Cmnd_Alias \"ALLALL\" referenced but not defined\n"
+ },
+ {
+  "text": "User_Alias A = B\nUser_Alias B = A\nA ALL=ALL\nroot ALL=(ALL:ALL) ALL\nCmnd_Alias WEB = /usr/bin/a, \\\n   /usr/bin/b\nlea ALL = WEB\n",
+  "status": 0,
+  "err": "Warning: F:2:12: cycle in User_Alias \"A\"\n"
+ },
+ {
+  "text": "User_Alias A = lea, bob : B = %x\nA,B%adm ALL=ALL\n",
+  "status": 0,
+  "err": "Warning: F:1:27: unused User_Alias \"B\"\n"
+ },
+ {
+  "text": "Defaults timestamp_timeout\nDefaults:lea !authenticate\nlea ALL=ALL\n",
+  "status": 1,
+  "err": "visudo: F:1:27: no value specified for \"timestamp_timeout\"\n"
+ },
+ {
+  "text": "Defaults secure_path=\"/a:/b\nlea ALL=CWD=tmp /bi# comment\nlea ALL=ALL # tail\nn/ls\n",
+  "status": 1,
+  "err": "F:1:28: unexpected line break in string\nDefaults secure_path=\"/a:/b\n                           ^\nF:2:13: values for \"CWD\" must start with a '/', '~', or '*'\nlea ALL=CWD=tmp /bi# comment\n            ^~~\nF:4:5: syntax error\nn/ls\n    ^\n"
+ },
+ {
+  "text": "lea ALL=NOTBEFORE=2x /bin/ls\nUser_Alias A = lea\nUser_Alias A = bob\n",
+  "status": 1,
+  "err": "F:1:19: invalid notbefore value\nlea ALL=NOTBEFORE=2x /bin/ls\n                  ^~\nF:3:19: Alias \"A\" already defined\nUser_Alias A = bob\n                  ^\n"
+ },
+ {
+  "text": "Default%adms ile=\"\"\n",
+  "status": 1,
+  "err": "F:1:19: empty string\nDefault%adms ile=\"\"\n                  ^\n"
+ },
+ {
+  "text": "% ALL=Delts\nAlea ALL=TIMEOUT=5m /bin/ls\nLL\n",
+  "status": 1,
+  "err": "F:1:1: empty group\n% ALL=Delts\n^\nF:3:3: syntax error\nLL\n  ^\n"
+ },
+ {
+  "text": "Runas_Alias R = www-data\nlea ALL=(leaR) ALL\n",
+  "status": 0,
+  "err": "Warning: F:1:13: unused Runas_Alias \"R\"\n"
+ }
+]

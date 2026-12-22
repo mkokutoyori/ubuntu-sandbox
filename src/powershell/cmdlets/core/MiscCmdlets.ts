@@ -5,6 +5,8 @@
  * No system providers required (except Get-Command which reads the registry).
  */
 
+import { createWindowsUpdateComObject } from '@/powershell/runtime/WindowsUpdateComObjects';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -48,6 +50,11 @@ export class NewObjectCmdlet implements ICmdlet {
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
+    if (ctx.named['comobject'] !== undefined) {
+      const created = createWindowsUpdateComObject(psValueToString(ctx.named['comobject']), ctx.providers.windowsUpdate);
+      if (created !== undefined) return created;
+      throw new PSRuntimeError(`Cannot load COM type ${psValueToString(ctx.named['comobject'])}.`);
+    }
     const tname = psValueToString(ctx.named['typename'] ?? ctx.positional[0] ?? '').toLowerCase();
     if (/(^|[.])(list|collection)\[.+\]$/.test(tname)) {
       const initial = ctx.named['argumentlist'] ?? ctx.positional[1];

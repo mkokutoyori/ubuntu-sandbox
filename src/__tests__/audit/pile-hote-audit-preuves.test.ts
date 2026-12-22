@@ -169,19 +169,19 @@ describe('H-02 / H-03 — `sudo` : ce que la ligne nomme, et ce qu elle rend', (
   it.each(['/bin/ls /tmp', '/usr/bin/ls /tmp', 'ls /tmp'])(
     'les trois ecritures d un meme fichier sont permises : sudo -n %s', async (forme) => {
       const pc = await posteSudo();
-      expect(await pc.executeCommand(`sudo su operateur -c "sudo -n ${forme}"`))
+      expect(await pc.executeCommand(`sudo su operateur --session-command "sudo ${forme}"`))
         .not.toMatch(/not allowed to execute/);
     });
 
   it('une commande hors de la liste reste refusee', async () => {
     const pc = await posteSudo();
-    expect(await pc.executeCommand('sudo su operateur -c "sudo -n cat /etc/shadow"'))
+    expect(await pc.executeCommand('sudo su operateur --session-command "sudo cat /etc/shadow"'))
       .toMatch(/is not allowed to execute '\/usr\/bin\/cat \/etc\/shadow' as root/);
   });
 
   it('TEMOIN — un compte absent de sudoers est refuse avant toute question de chemin', async () => {
     const pc = await posteSudo();
-    expect(await pc.executeCommand('sudo su sanssudo -c "sudo -n ls /tmp"'))
+    expect(await pc.executeCommand('sudo su sanssudo --session-command "sudo ls /tmp"'))
       .toMatch(/is not in the sudoers file/);
   });
 

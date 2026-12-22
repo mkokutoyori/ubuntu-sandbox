@@ -853,6 +853,16 @@ export interface FortiLdapServerPatch {
   readonly bindType: string;
   readonly username?: string;
   readonly password?: string;
+  readonly secondaryAddress?: string;
+  readonly tertiaryAddress?: string;
+  readonly security: string;
+  readonly caCertificate?: string;
+  readonly identityCheck: boolean;
+  readonly memberAttribute: string;
+  readonly groupMemberCheck: string;
+  readonly groupSearchBase: string;
+  readonly groupObjectFilter: string;
+  readonly recursive: boolean;
 }
 
 export interface FortiAuthSettingPatch {

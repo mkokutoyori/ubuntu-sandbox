@@ -77,6 +77,7 @@ export interface TailFs {
   onWrite(path: string, listener: (e: VfsWriteEvent) => void): () => void;
   normalizePath(path: string, cwd: string): string;
   isDirectory?(path: string): boolean;
+  readRefusal?(path: string): string | null;
 }
 
 const DEFAULT_OPTIONS: Omit<TailOptions, 'files'> = {
@@ -230,6 +231,10 @@ export class TailCommand {
    * Snapshot mode. Returns the formatted output with the canonical exit
    * code (0 on full success, 1 when at least one file could not be read).
    */
+  private unreadable(path: string): string {
+    return this.fs.readRefusal?.(path) ?? 'No such file or directory';
+  }
+
   runOnce(opts: TailOptions, cwd: string, stdin?: string): TailSnapshot {
     const streams = new Streams();
     const names = opts.files.length === 0 ? ['-'] : opts.files;
@@ -250,7 +255,7 @@ export class TailCommand {
           continue;
         }
         if (content === null) {
-          streams.diagnostic(`tail: cannot open ${quoteShell(f)} for reading: No such file or directory`);
+          streams.diagnostic(`tail: cannot open ${quoteShell(f)} for reading: ${this.unreadable(abs)}`);
           streams.exitCode = 1;
           continue;
         }
@@ -310,10 +315,10 @@ export class TailCommand {
       const initial = this.fs.readFile(abs);
       if (initial === null) {
         if (opts.retry) {
-          sink.warn?.(`tail: cannot open '${display}' for reading: No such file or directory`);
+          sink.warn?.(`tail: cannot open '${display}' for reading: ${this.unreadable(abs)}`);
           tracked.set(display, { abs, lastContent: '' });
         } else {
-          sink.error?.(`tail: cannot open '${display}' for reading: No such file or directory`);
+          sink.error?.(`tail: cannot open '${display}' for reading: ${this.unreadable(abs)}`);
           continue;
         }
       } else {

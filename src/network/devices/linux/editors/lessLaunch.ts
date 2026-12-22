@@ -45,7 +45,13 @@ function lastTopLevelPipe(commandLine: string): number {
   return last;
 }
 
-export function parseLessLaunch(commandLine: string): LessParse {
+export interface PagerWords {
+  readonly words: readonly string[];
+  readonly piped: boolean;
+  readonly prefix: string;
+}
+
+export function pagerWords(commandLine: string, program: string): PagerWords | null {
   const trimmed = commandLine.trim();
   const pipe = lastTopLevelPipe(trimmed);
   const piped = pipe >= 0;
@@ -53,9 +59,16 @@ export function parseLessLaunch(commandLine: string): LessParse {
   const own = piped ? trimmed.slice(pipe + 1).trim() : trimmed;
   const noSudo = own.startsWith('sudo ') ? own.slice(5).trimStart() : own;
   const words = splitShellWords(noSudo).words;
-  if (words[0] !== 'less') return { kind: 'none' };
-  if (piped && prefix === '') return { kind: 'none' };
-  if (/[;&<>]/.test(noSudo.replace(/'[^']*'|"[^"]*"/g, ''))) return { kind: 'none' };
+  if (words[0] !== program) return null;
+  if (piped && prefix === '') return null;
+  if (/[;&<>]/.test(noSudo.replace(/'[^']*'|"[^"]*"/g, ''))) return null;
+  return { words: words.slice(1), piped, prefix };
+}
+
+export function parseLessLaunch(commandLine: string): LessParse {
+  const launch = pagerWords(commandLine, 'less');
+  if (launch === null) return { kind: 'none' };
+  const { words, piped, prefix } = launch;
 
   let options = DEFAULT_LESS_OPTIONS;
   let quitIfOneScreen = false;
@@ -63,7 +76,7 @@ export function parseLessLaunch(commandLine: string): LessParse {
   let initialKeys = '';
   const files: string[] = [];
   let endOfOptions = false;
-  for (const word of words.slice(1)) {
+  for (const word of words) {
     if (endOfOptions || !(word.startsWith('-') || word.startsWith('+')) || word === '-') {
       files.push(word);
     } else if (word === '--') {

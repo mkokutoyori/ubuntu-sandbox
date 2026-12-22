@@ -27,18 +27,6 @@
     "command": "next",
     "reason": "real: \"Attribute 'server-name' MUST be set.\"; simulator: \"\""
   },
-  "85": {
-    "command": "set ca-cert \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'ca-cert'\""
-  },
-  "92": {
-    "command": "set search-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'search-type'\""
-  },
-  "99": {
-    "command": "set server-identity-check bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-identity-check'\""
-  },
   "101": {
     "command": "show",
     "reason": "real: \"config user ldap\"; simulator: \"config user ldap\""

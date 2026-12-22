@@ -123,7 +123,7 @@ import {
 } from './EventLogCmdlets';
 import {
   IpconfigCmdlet, NetshCmdlet, ArpCmdlet, RouteCmdlet, FindstrCmdlet,
-  GetmacCmdlet, SysteminfoCmdlet, TasklistCmdlet, TaskkillCmdlet, SchtasksCmdlet, VerCmdlet, NslookupCmdlet, EventcreateCmdlet,
+  GetmacCmdlet, SysteminfoCmdlet, TasklistCmdlet, TaskkillCmdlet, SchtasksCmdlet, ShutdownCmdlet, VerCmdlet, NslookupCmdlet, EventcreateCmdlet,
   NetCmdlet, VolCmdlet, ChcpCmdlet, ScCmdlet, WhoamiCmdlet,
   SshKeygenCmdlet, SshAgentCmdlet, SshAddCmdlet, SshKeyscanCmdlet,
 } from './NativeShimCmdlets';
@@ -216,6 +216,7 @@ import {
 } from './DnsZoneTransferPolicyCmdlets';
 import { remotable } from '../remoteDispatch';
 import { InvokeCimMethodCmdlet } from './CimMethodCmdlet';
+import { RestartComputerCmdlet, StopComputerCmdlet } from './PowerCmdlets';
 import { GetHotFixCmdlet } from './HotFixCmdlets';
 import { GetWindowsCapabilityCmdlet, AddWindowsCapabilityCmdlet, RemoveWindowsCapabilityCmdlet } from './CapabilityCmdlets';
 import {
@@ -315,7 +316,7 @@ import {
   AddClusterFileServerRoleCmdlet, GetClusterGroupCmdlet, MoveClusterGroupCmdlet,
 } from './ClusterCmdlets';
 import {
-  GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
+  GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, DenyWsusUpdateCmdlet, GetWsusServerCmdlet, GetWsusComputerCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
 } from './WsusCmdlets';
 import { AddPrinterCmdlet, GetPrintJobCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
 
@@ -664,6 +665,9 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new DisableRemoteDesktopCmdlet());
   registry.register(new SetWUSettingsCmdlet());
   registry.register(new GetWindowsUpdateCmdlet());
+  registry.register(new RestartComputerCmdlet());
+  registry.register(new StopComputerCmdlet());
+  registry.register(ShutdownCmdlet);
 
   // ── Printing (client-available) ──────────────────────────────────────────
   registry.register(new AddPrinterCmdlet());
@@ -897,6 +901,9 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   // ── WSUS (PRD-Windows-Server-Advanced.md §5 P19) ────────────────────────────
   registry.register(new GetWsusUpdateCmdlet());
   registry.register(new ApproveWsusUpdateCmdlet());
+  registry.register(new DenyWsusUpdateCmdlet());
+  registry.register(new GetWsusServerCmdlet());
+  registry.register(new GetWsusComputerCmdlet());
 }
 
 export function registerDnsServerCmdlets(registry: CmdletRegistry): void {

@@ -10,8 +10,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { ICmdlet } from '../ICmdlet';
-import { namedCredential } from './RemotingCmdlets';
-import { runInRunspace } from './InvokeCommandCmdlet';
+import { runOnComputer } from './InvokeCommandCmdlet';
 import { asHashtable } from '@/powershell/runtime/PSHashtable';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -157,18 +156,13 @@ export class GetWinEventCmdlet implements ICmdlet {
   }
 
   private queryRemote(ctx: CmdletContext, computerName: string): PSValue {
-    const credential = namedCredential(ctx, 'credential');
-    const opened = ctx.providers.remoting?.openRunspace({ computerName, throughRpc: true, ...(credential === undefined ? {} : { credential }) });
-    if (opened === undefined || 'error' in opened) {
+    const selection = Object.fromEntries(Object.entries(ctx.named).filter(([key]) => key !== 'computername' && key !== 'credential' && !key.startsWith('erroraction')));
+    const answer = runOnComputer(ctx, { computerName, throughRpc: true }, 'param($selection, $names) Get-WinEvent @selection @names', [asHashtable(selection), [...ctx.positional]]);
+    if ('error' in answer) {
       ctx.emitError('The RPC server is unavailable.');
       return null;
     }
-    const selection = Object.fromEntries(Object.entries(ctx.named).filter(([key]) => key !== 'computername' && key !== 'credential' && !key.startsWith('erroraction')));
-    const results = runInRunspace(ctx, opened, {
-      script: 'param($selection, $names) Get-WinEvent @selection @names', arguments: [asHashtable(selection), [...ctx.positional]], input: [], variables: {},
-    }, false);
-    opened.close();
-    return results.length === 1 ? results[0] : results;
+    return answer.results.length === 1 ? answer.results[0] : [...answer.results];
   }
 
   private query(ctx: CmdletContext, log: IEventLogProvider): PSValue {

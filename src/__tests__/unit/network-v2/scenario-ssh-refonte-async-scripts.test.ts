@@ -129,12 +129,12 @@ EOF`);
     });
 
     it('a sudoer with NOPASSWD is genuinely elevated to root for `sudo bash script.sh`', async () => {
-      const out = await srv.executeCommand('su - user-admin -c "sudo bash /tmp/whoami.sh"');
+      const out = await srv.executeCommand('su - user-admin --session-command "sudo bash /tmp/whoami.sh"');
       expect(out.trim()).toBe('root');
     });
 
     it('a non-sudoer is still refused by the real policy engine, not silently allowed', async () => {
-      const out = await srv.executeCommand('su - user-plain -c "sudo bash /tmp/whoami.sh"');
+      const out = await srv.executeCommand('su - user-plain --session-command "sudo bash /tmp/whoami.sh"');
       expect(out).toMatch(/is not in the sudoers file/);
     });
   });

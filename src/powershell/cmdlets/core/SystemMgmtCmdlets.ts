@@ -865,7 +865,7 @@ export class GetComputerInfoCmdlet implements ICmdlet {
       WindowsInstallationType: read('InstallationType', 'Client'),
       WindowsVersion: read('ReleaseId', '2009'),
       WindowsBuildLabEx: `${buildNumber}.1.amd64fre.ni_release`,
-      OsName: `Microsoft ${productName}`,
+      OsName: ctx.providers.wmi?.instances('Win32_OperatingSystem')?.[0]?.Caption ?? `Microsoft ${productName}`,
       OsVersion: build,
       OsHardwareAbstractionLayer: build,
       CsDNSHostName: hostname,

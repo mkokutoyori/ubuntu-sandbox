@@ -6,9 +6,11 @@ import { PART_FOUR_STEPS, TELEWORK_STEPS } from './partFour';
 import { OSPF_STEPS } from './partFive';
 import { SDWAN_STEPS } from './partSdwan';
 import { HA_STEPS } from './partHa';
+import { VLAN_STEPS, USER_STEPS, NAT_STEPS, SSL_STEPS, IPS_STEPS, CLAIRVAL_TP_STEPS } from './partClairval';
 import { LOGS_STEPS, TROUBLESHOOTING_STEPS, HARDENING_STEPS, AUDIT_STEPS } from './partSix';
 import { SDWAN_DEVICES, buildSdwanLab } from '../sdwanLab';
 import { HA_DEVICES, buildHaLab } from '../haLab';
+import { CLAIRVAL_DEVICES, buildClairvalLab } from '../clairvalLab';
 import type { CampusLab } from '../campus';
 
 export interface StartingLab {
@@ -34,10 +36,14 @@ export const BOOK_PARTS: readonly BookPart[] = [
   { name: 'partie-5a', steps: OSPF_STEPS, snapshot: '05-routage-dynamique.json' },
   { name: 'partie-5b', lab: { file: '06-sdwan-depart.json', devices: SDWAN_DEVICES, links: 6, build: buildSdwanLab }, steps: SDWAN_STEPS, snapshot: '06-sdwan.json' },
   { name: 'partie-5c', lab: { file: '07-ha-depart.json', devices: HA_DEVICES, links: 8, build: buildHaLab }, steps: HA_STEPS, snapshot: '07-ha.json' },
-  { name: 'partie-6a', resume: '05-routage-dynamique.json', steps: LOGS_STEPS, snapshot: '08-journaux.json' },
-  { name: 'partie-6b', steps: TROUBLESHOOTING_STEPS, snapshot: '09-depannage.json' },
-  { name: 'partie-6c', steps: HARDENING_STEPS, snapshot: '10-durcissement.json' },
-  { name: 'partie-6d', steps: AUDIT_STEPS, snapshot: '11-audit.json' },
+  { name: 'partie-6a', lab: { file: '12-clairval-depart.json', devices: CLAIRVAL_DEVICES, links: 10, build: buildClairvalLab }, steps: VLAN_STEPS, snapshot: '13-clairval-vlan.json' },
+  { name: 'partie-6b', steps: [...USER_STEPS, ...NAT_STEPS], snapshot: '14-clairval-identites.json' },
+  { name: 'partie-6c', steps: [...SSL_STEPS, ...IPS_STEPS], snapshot: '15-clairval-inspection.json' },
+  { name: 'partie-6d', steps: CLAIRVAL_TP_STEPS, snapshot: '16-clairval-tp.json' },
+  { name: 'partie-7a', resume: '05-routage-dynamique.json', steps: LOGS_STEPS, snapshot: '08-journaux.json' },
+  { name: 'partie-7b', steps: TROUBLESHOOTING_STEPS, snapshot: '09-depannage.json' },
+  { name: 'partie-7c', steps: HARDENING_STEPS, snapshot: '10-durcissement.json' },
+  { name: 'partie-7d', steps: AUDIT_STEPS, snapshot: '11-audit.json' },
 ];
 
 export const BOOK_STEPS: readonly TutorialStep[] = BOOK_PARTS.flatMap((part) => part.steps);
