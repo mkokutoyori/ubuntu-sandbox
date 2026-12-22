@@ -104,6 +104,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
   W001: 'Space Management Worker',
 };
 
+export const ORACLE_OS_USER = 'oracle';
 export const ORACLE_OS_UID = 54321;
 export const ORACLE_OS_GID = 54321;
 

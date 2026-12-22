@@ -23,12 +23,13 @@ import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
-import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
+import { ListenerControl } from './listener/ListenerControl';
+import { DetachedProcessPort, type OsProcessPort } from './process/OsProcessPort';
 import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
 import type { RedoLogSwitchClosedLog } from './events';
@@ -168,12 +169,14 @@ export class OracleInstance {
   private _alertLog: string[] = [];
   private _parameters: Map<string, string> = new Map();
   private _archiveLogMode: boolean;
-  private _pidCounter: number = 1000;
+  private _osProcesses: OsProcessPort = new DetachedProcessPort();
 
-  /** Allocate the next OS-style pid from the instance-wide pid space shared
-   *  by background processes, dedicated server processes and the listener. */
-  private nextPid(): number {
-    return this._pidCounter++;
+  setOsProcessPort(port: OsProcessPort): void {
+    this._osProcesses = port;
+  }
+
+  private spawnBackgroundProcess(name: string): BackgroundProcess {
+    return { name, pid: this._osProcesses.spawn(backgroundProcessCommand(name, this.config.sid)), description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
   }
 
   /**
@@ -1423,6 +1426,7 @@ export class OracleInstance {
       // Emit background-process-stopped for each running process BEFORE we
       // tear them down, so subscribers can clean up the device process table.
       for (const p of this._backgroundProcesses) {
+        this._osProcesses.reap(p.pid);
         this.getBus().publish({
           topic: 'oracle.instance.background-process-stopped',
           payload: { ...this.ref(), name: p.name, pid: p.pid },
@@ -1453,9 +1457,7 @@ export class OracleInstance {
     const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'SVCB', 'MMON', 'MMNL'];
     if (this._archiveLogMode) names.push('ARC0');
     if (this._changeTracking !== null) names.push(CHANGE_TRACKING_WRITER);
-    this._backgroundProcesses = names.map(name => ({
-      name, pid: this.nextPid(), description: BACKGROUND_PROCESS_DESCRIPTIONS[name],
-    }));
+    this._backgroundProcesses = names.map(name => this.spawnBackgroundProcess(name));
     for (const p of this._backgroundProcesses) {
       this.getBus().publish({
         topic: 'oracle.instance.background-process-started',
@@ -1508,7 +1510,8 @@ export class OracleInstance {
         topic: 'oracle.instance.background-process-stopped',
         payload: { ...this.ref(), name: proc.name, pid: proc.pid },
       });
-      proc.pid = this.nextPid();
+      this._osProcesses.reap(proc.pid);
+      proc.pid = this.spawnBackgroundProcess(proc.name).pid;
       this.logAlert(`Process termination detected (ospid: ${pid})`);
       this.logAlert(`Restarting dead background process ${proc.name}`);
       this.getBus().publish({
@@ -1530,7 +1533,7 @@ export class OracleInstance {
   spawnServerProcess(args: {
     sessionSid: number; serial: number; username: string; osUser: string; local: boolean;
   }): ServerProcess {
-    const proc: ServerProcess = { pid: this.nextPid(), ...args };
+    const proc: ServerProcess = { pid: this._osProcesses.spawn(this.serverProcessCommand(args.local)), ...args };
     this._serverProcesses.set(args.sessionSid, proc);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-started',
@@ -1559,6 +1562,7 @@ export class OracleInstance {
     if (!proc) return;
     this._serverProcesses.delete(sessionSid);
     this._sysGuidSequences.delete(proc.pid);
+    this._osProcesses.reap(proc.pid);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-stopped',
       payload: { ...this.ref(), pid: proc.pid, sessionSid },
@@ -2167,7 +2171,7 @@ export class OracleInstance {
 
   private startOptionalBackgroundProcess(name: string): void {
     if (this._state === 'SHUTDOWN' || this._backgroundProcesses.some(process => process.name === name)) return;
-    const process = { name, pid: this.nextPid(), description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+    const process = this.spawnBackgroundProcess(name);
     this._backgroundProcesses.push(process);
     this.getBus().publish({
       topic: 'oracle.instance.background-process-started',
@@ -2179,6 +2183,7 @@ export class OracleInstance {
     const process = this._backgroundProcesses.find(candidate => candidate.name === name);
     if (process === undefined) return;
     this._backgroundProcesses = this._backgroundProcesses.filter(candidate => candidate !== process);
+    this._osProcesses.reap(process.pid);
     this.getBus().publish({ topic: 'oracle.instance.background-process-stopped', payload: { ...this.ref(), name: process.name, pid: process.pid } });
   }
 
@@ -2259,10 +2264,6 @@ export class OracleInstance {
     sid: () => this.config.sid,
     instanceState: () => this._state,
     registeredServices: () => this.listenerRegisteredServices(),
-    allocatePid: () => {
-      const procs = this.getBackgroundProcesses();
-      return procs.length > 0 ? procs[procs.length - 1].pid + 1 : BOOT_LISTENER_PID;
-    },
     staticServices: () => this.readStaticListenerServices(),
     hostClock: () => this._hostClock,
   });
@@ -2303,7 +2304,7 @@ export class OracleInstance {
       const endpoint = `(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${this._listener.port}))`;
       this.getBus().publish({
         topic: 'oracle.listener.event',
-        payload: { ...this.ref(), state: 'running', endpoint, port: this._listener.port, pid: this._listener.pid },
+        payload: { ...this.ref(), state: 'running', endpoint, port: this._listener.port },
       });
       const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
       const port = this._listener.port;
@@ -2333,7 +2334,7 @@ export class OracleInstance {
       this.logAlert('Listener LISTENER stopped');
       this.getBus().publish({
         topic: 'oracle.listener.event',
-        payload: { ...this.ref(), state: 'stopped', endpoint: '', port: this._listener.port, pid: this._listener.pid },
+        payload: { ...this.ref(), state: 'stopped', endpoint: '', port: this._listener.port },
       });
       const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
       const port = this._listener.port;

@@ -8,7 +8,7 @@
  *   2. The OracleFilesystemSync adapter, attached to the same bus,
  *      produces the same FS side-effects as the legacy
  *      `syncAlertLogToDevice` /
- *      `syncDatafilesToDevice` / `syncOracleProcessesToDevice` calls.
+ *      `syncDatafilesToDevice` calls.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -117,14 +117,16 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
 
     fs = new Map();
     processes = [];
-    const fakeDevice = {
-      writeFileFromEditor(path: string, content: string) { fs.set(path, content); },
-      registerProcess(pid: number, _user: string, cmd: string) { processes.push({ pid, cmd }); },
-      unregisterProcess(pid: number) {
+    let nextPid = 500;
+    inst.setOsProcessPort({
+      spawn: (cmd: string) => { processes.push({ pid: nextPid, cmd }); return nextPid++; },
+      reap: (pid: number) => {
         const idx = processes.findIndex(p => p.pid === pid);
         if (idx >= 0) processes.splice(idx, 1);
       },
-      clearSystemProcesses() { processes.length = 0; },
+    });
+    const fakeDevice = {
+      writeFileFromEditor(path: string, content: string) { fs.set(path, content); },
     };
 
     sync = new OracleFilesystemSync(bus, {
@@ -171,10 +173,11 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
     expect(fs.get(redoPath!)).toContain('REDO LOG');
   });
 
-  it('background processes register on startup and unregister on shutdown', () => {
+  it('background processes are spawned on startup and reaped on shutdown', () => {
     inst.startup();
     expect(processes.length).toBeGreaterThanOrEqual(8);
     expect(processes.some((p) => p.cmd.startsWith('ora_pmon_'))).toBe(true);
+    expect(inst.getBackgroundProcesses().map(p => p.pid).sort()).toEqual(processes.map(p => p.pid).sort());
 
     inst.shutdown('NORMAL');
     expect(processes.length).toBe(0);

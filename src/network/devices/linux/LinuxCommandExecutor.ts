@@ -958,10 +958,6 @@ export class LinuxCommandExecutor {
    * env-aware commands (`ssh` SendEnv forwarding, `locale`).
    */
   private _cmdEnv?: Record<string, string>;
-  /** Registered system processes (pid → {user, command}) for ps command */
-  private _systemProcesses: Map<number, { user: string; command: string; startTime: string }> = new Map();
-  /** caller-supplied PID → OS-managed PID, so unregisterProcess can find the spawn back. */
-  private _externalToOsPid: Map<number, number> = new Map();
   // Stack for su sessions: stores previous user context
   private suStack: SuFrame[] = [];
   // Command history (like bash HISTFILE)
@@ -3684,47 +3680,14 @@ export class LinuxCommandExecutor {
     this.utmpSync = sync;
   }
 
-  /** Register a system process (e.g. Oracle background processes) visible via `ps` */
-  registerProcess(pid: number, user: string, command: string): void {
-    this._systemProcesses.set(pid, { user, command, startTime: simulationDate().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }) });
-    // Also surface this in the real process table so ps/top see it.
-    // The OS-managed PID differs from the caller-supplied one, so we
-    // remember the mapping for unregisterProcess to clean up later.
-    if (!this._externalToOsPid.has(pid)) {
-      const uid = user === 'root' ? 0 : 1;
-      const proc = this.processMgr.spawn({ command, user, uid, gid: uid });
-      this._externalToOsPid.set(pid, proc.pid);
-    }
+  spawnSystemProcess(user: string, command: string): number {
+    const account = this.userMgr.getUser(user);
+    const uid = account?.uid ?? 0;
+    return this.processMgr.spawn({ command, user, uid, gid: account?.gid ?? uid }).pid;
   }
 
-  externalPidForOsPid(osPid: number): number | undefined {
-    for (const [ext, os] of this._externalToOsPid.entries()) {
-      if (os === osPid) return ext;
-    }
-    return undefined;
-  }
-
-  osPidForExternalPid(externalPid: number): number | undefined {
-    return this._externalToOsPid.get(externalPid);
-  }
-
-  /** Unregister a previously externally-registered process. */
-  unregisterProcess(externalPid: number): boolean {
-    const osPid = this._externalToOsPid.get(externalPid);
-    // Silent reap: removing an overlay entry is bookkeeping, not a delivered
-    // signal — see LinuxProcessManager.kill.
-    if (osPid !== undefined) this.processMgr.kill(osPid, 'SIGKILL', { silent: true });
-    this._externalToOsPid.delete(externalPid);
-    return this._systemProcesses.delete(externalPid);
-  }
-
-  /** Clear all registered system processes */
-  clearSystemProcesses(): void {
-    for (const osPid of this._externalToOsPid.values()) {
-      this.processMgr.kill(osPid, 'SIGKILL', { silent: true });
-    }
-    this._externalToOsPid.clear();
-    this._systemProcesses.clear();
+  reapSystemProcess(pid: number): void {
+    this.processMgr.kill(pid, 'SIGKILL', { silent: true });
   }
 
   /** Build the context object passed to ps/top/kill/pgrep/pkill commands. */
