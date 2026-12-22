@@ -18,10 +18,10 @@ Pendant que vous lisiez le chapitre 12, Bernard, le bénévole qui s'occupe des 
 root@srv-sauv:~# mkdir /srv/rangement
 root@srv-sauv:~# mv /srv/sauvegardes/c-* /srv/rangement/
 root@srv-sauv:~# ls /srv/sauvegardes
-ORCL_20261221_1d5aicqj_1_1.bkp	ORCL_20270105_2v5bpukb_1_1.bkp
-ORCL_20261221_275aicts_1_1.bkp	ORCL_20270105_305bpukc_1_1.bkp
-ORCL_20270105_2t5bpujf_1_1.bkp	ORCL_20270105_325bpuke_1_1.bkp
-ORCL_20270105_2u5bpuka_1_1.bkp
+ORCL_20261221_1d5aicqj_1_1.bkp	ORCL_20270105_2v5bpuk9_1_1.bkp
+ORCL_20261221_275aicts_1_1.bkp	ORCL_20270105_305bpuka_1_1.bkp
+ORCL_20270105_2t5bpujd_1_1.bkp	ORCL_20270105_325bpukc_1_1.bkp
+ORCL_20270105_2u5bpuk8_1_1.bkp
 ```
 
 Plus aucun fichier `c-…` dans le partage. Bernard est content, et RMAN ne s'est aperçu de rien.
@@ -52,17 +52,17 @@ backup piece handle=/sauvegardes/ORCL_20261221_275aicts_1_1.bkp RECID=74 STAMP=1
 crosschecked backup piece: found to be 'AVAILABLE'
 backup piece handle=/home/oracle/double/ORCL_20261221_275aicts_1_2.bkp RECID=75 STAMP=1252602813
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270105_2t5bpujf_1_1.bkp RECID=97 STAMP=1253898890
+backup piece handle=/sauvegardes/ORCL_20270105_2t5bpujd_1_1.bkp RECID=97 STAMP=1253898888
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270105_2u5bpuka_1_1.bkp RECID=98 STAMP=1253898891
+backup piece handle=/sauvegardes/ORCL_20270105_2u5bpuk8_1_1.bkp RECID=98 STAMP=1253898889
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270105_2v5bpukb_1_1.bkp RECID=99 STAMP=1253898892
+backup piece handle=/sauvegardes/ORCL_20270105_2v5bpuk9_1_1.bkp RECID=99 STAMP=1253898890
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270105_305bpukc_1_1.bkp RECID=100 STAMP=1253898893
+backup piece handle=/sauvegardes/ORCL_20270105_305bpuka_1_1.bkp RECID=100 STAMP=1253898891
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp RECID=102 STAMP=1253898921
+backup piece handle=/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp RECID=102 STAMP=1253898919
 crosschecked backup piece: found to be 'EXPIRED'
-backup piece handle=/sauvegardes/c-1603570525-20270105-01 RECID=103 STAMP=1253898922
+backup piece handle=/sauvegardes/c-1603570525-20270105-01 RECID=103 STAMP=1253898920
 Crosschecked 9 objects
 ```
 
@@ -90,7 +90,7 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-99      B  F  X DISK        05-JAN-27       1       1       NO         TAG20270105T171521
+99      B  F  X DISK        05-JAN-27       1       1       NO         TAG20270105T171519
 ```
 
 La colonne `S` (*status*) vaut `X` : c'est la lettre d'une sauvegarde expirée, là où une sauvegarde disponible porte `A`.
@@ -132,11 +132,11 @@ SQL> SELECT recid, status, handle FROM v$backup_piece
         45 A /sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp
         74 A /sauvegardes/ORCL_20261221_275aicts_1_1.bkp
         75 A /home/oracle/double/ORCL_20261221_275aicts_1_2.bkp
-        97 A /sauvegardes/ORCL_20270105_2t5bpujf_1_1.bkp
-        98 A /sauvegardes/ORCL_20270105_2u5bpuka_1_1.bkp
-        99 A /sauvegardes/ORCL_20270105_2v5bpukb_1_1.bkp
-       100 A /sauvegardes/ORCL_20270105_305bpukc_1_1.bkp
-       102 A /sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
+        97 A /sauvegardes/ORCL_20270105_2t5bpujd_1_1.bkp
+        98 A /sauvegardes/ORCL_20270105_2u5bpuk8_1_1.bkp
+        99 A /sauvegardes/ORCL_20270105_2v5bpuk9_1_1.bkp
+       100 A /sauvegardes/ORCL_20270105_305bpuka_1_1.bkp
+       102 A /sauvegardes/ORCL_20270105_325bpukc_1_1.bkp
        103 X /sauvegardes/c-1603570525-20270105-01
 
 9 rows selected.
@@ -167,9 +167,8 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
 backup piece handle=/sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp RECID=45 STAMP=1252602708
-[... 14 lignes omises ...]
-crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/c-1603570525-20270105-01 RECID=103 STAMP=1253898922
+[... 15 lignes omises ...]
+backup piece handle=/sauvegardes/c-1603570525-20270105-01 RECID=103 STAMP=1253898920
 Crosschecked 9 objects
 ```
 
@@ -388,7 +387,7 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 98      Incr 0  1.32G      DISK        00:00:27     05-JAN-27
         BP Key: 102   Status: AVAILABLE  Compressed: NO  Tag: DIMANCHE
-        Piece Name: /sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
+        Piece Name: /sauvegardes/ORCL_20270105_325bpukc_1_1.bkp
   List of Datafiles in backup set 98
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
@@ -403,12 +402,12 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 Le jeu 98 tient en une seule pièce. Sur `srv-sauv`, écrasons un kilo-octet de zéros au milieu de cette pièce, à 100 Ko du début, sans toucher au reste (`conv=notrunc` empêche `dd` de couper le fichier) :
 
 ```console
-root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
+root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0573128 s, 17.9 kB/s
-root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
--rw-r----- 1 oracle oinstall 1422655488 Dec 21 17:15 /srv/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
+1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0418508 s, 24.5 kB/s
+root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp
+-rw-r----- 1 oracle oinstall 1422655488 Dec 21 17:15 /srv/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp
 ```
 
 Même nom, même taille, même propriétaire : `ls` ne voit aucune différence. Et `CROSSCHECK` ?
@@ -423,7 +422,7 @@ using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp RECID=102 STAMP=1253898921
+backup piece handle=/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp RECID=102 STAMP=1253898919
 Crosschecked 1 objects
 ```
 
@@ -443,9 +442,9 @@ channel ORA_DISK_1: SID=100 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of validate command at 01/13/2027 17:15:22
-ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
-ORA-19501: read error on file "/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp"
+RMAN-03002: failure of validate command at 01/13/2027 17:15:20
+ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270105_325bpukc_1_1.bkp
+ORA-19501: read error on file "/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp"
 ```
 
 Cette fois, RMAN s'arrête. Lisez la pile d'erreurs **de bas en haut**, comme toujours :
@@ -475,9 +474,9 @@ channel ORA_DISK_1: SID=100 device type=DISK
 List of Backup Pieces
 BP Key  BS Key  Pc# Cp# Status      Device Type Piece Name
 ------- ------- --- --- ----------- ----------- ----------
-102     98      1   1   AVAILABLE   DISK        /sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
+102     98      1   1   AVAILABLE   DISK        /sauvegardes/ORCL_20270105_325bpukc_1_1.bkp
 deleted backup piece
-backup piece handle=/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp RECID=102 STAMP=1253898921
+backup piece handle=/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp RECID=102 STAMP=1253898919
 Deleted 1 objects
 ```
 
@@ -502,7 +501,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_1: starting piece 1 at 13-JAN-27
 channel ORA_DISK_1: finished piece 1 at 13-JAN-27
-piece handle=/sauvegardes/ORCL_20270113_345cf1la_1_1.bkp tag=DIMANCHE comment=NONE
+piece handle=/sauvegardes/ORCL_20270113_345cf1l8_1_1.bkp tag=DIMANCHE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 13-JAN-27
 
@@ -529,13 +528,13 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
 channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270105_2t5bpujf_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270105_2t5bpujf_1_1.bkp tag=BILAN_2026
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270105_2t5bpujd_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270105_2t5bpujd_1_1.bkp tag=BILAN_2026
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
 channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270113_345cf1la_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270113_345cf1la_1_1.bkp tag=DIMANCHE
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270113_345cf1l8_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270113_345cf1l8_1_1.bkp tag=DIMANCHE
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
 Finished restore at 13-JAN-27
@@ -618,7 +617,7 @@ using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898890
+archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898888
 Crosschecked 1 objects
 ```
 
@@ -678,7 +677,7 @@ Key     Thrd Seq     S Low Time
 
 Do you really want to delete the above objects (enter YES or NO)? YES
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898890
+archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898888
 Deleted 1 EXPIRED objects
 ```
 
@@ -699,7 +698,7 @@ BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
 94      913.74K    DISK        00:00:01     05-JAN-27
         BP Key: 98   Status: AVAILABLE  Compressed: NO  Tag: BILAN_2026
-        Piece Name: /sauvegardes/ORCL_20270105_2u5bpuka_1_1.bkp
+        Piece Name: /sauvegardes/ORCL_20270105_2u5bpuk8_1_1.bkp
         Keep: BACKUP_LOGS        Until: 05-JAN-28
 
   List of Archived Logs in backup set 94
