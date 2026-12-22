@@ -1,3 +1,4 @@
+import { DASH_OPTION_LETTERS } from '@/bash/dash/DashOptions';
 import type { Environment } from './Environment';
 
 export interface SetOption {
@@ -95,6 +96,10 @@ const FLAG_ORDER = 'abefhikmnprtuvxBCEHPT';
 
 export function optionFlags(env: Environment, interactive: boolean, source: CommandSource): string {
   const enabled = names(env.get('SHELLOPTS'));
+  if (env.isDash()) {
+    const set = Object.keys(DASH_OPTION_LETTERS).filter((letter) => enabled.includes(DASH_OPTION_LETTERS[letter]));
+    return [...set, ...(interactive ? ['i'] : []), ...(source === 'stdin' ? ['s'] : [])].join('');
+  }
   const letters = SET_OPTIONS.filter((option) => option.letter !== undefined && enabled.includes(option.name)).map((option) => option.letter as string);
   if (interactive) letters.push('i');
   if (env.isRestricted()) letters.push('r');

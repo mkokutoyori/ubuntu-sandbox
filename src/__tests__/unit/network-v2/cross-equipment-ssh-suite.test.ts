@@ -2053,18 +2053,18 @@ describe('§30 — Command flow respects aliases through SSH', () => {
 
   const rows: Row[] = [
     {
-      name: 'aliased sudo via SSH escalates exactly like the canonical command',
+      name: 'an alias of ~/.bashrc is not expanded by the non-interactive shell of ssh host command',
       setup: async (l) => {
         await l.linux2.executeCommand(`sudo sh -c "echo \\"alias please='sudo'\\" >> /home/alice/.bashrc && chown alice:alice /home/alice/.bashrc"`);
       },
       on: l => l.linux1, cmd: 'ssh -t alice@10.0.0.2 "please whoami"',
-      contains: [/^root$/m],
-      excludes: [/please: not found|command not found/i],
+      contains: [/please: command not found/],
+      excludes: [/^root$/m],
     },
     {
-      name: 'shell function defined remotely is invoked through SSH',
+      name: 'a function defined before the interactive test of ~/.bashrc is invoked through SSH',
       setup: async (l) => {
-        await l.linux2.executeCommand(`sudo sh -c 'echo "myfn() { echo CUSTOM:\\$1; }" >> /home/alice/.bashrc'`);
+        await l.linux2.executeCommand(`sudo sh -c 'echo "myfn() { echo CUSTOM:\\$1; }" > /home/alice/.bashrc'`);
         await l.linux2.executeCommand('sudo sh -c "sudo chown alice:alice /home/alice/.bashrc"');
       },
       on: l => l.linux1, cmd: 'ssh -t alice@10.0.0.2 "myfn ping"',

@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 const leaveShell = (server: LinuxServer): void => {
-  (server as unknown as { executor: { handleExit(): unknown } }).executor.handleExit();
+  server.runHostCommandSync('exit');
 };
 
 async function sessions(server: LinuxServer): Promise<string[]> {

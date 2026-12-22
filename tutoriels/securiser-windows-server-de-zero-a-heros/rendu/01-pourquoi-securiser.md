@@ -68,10 +68,10 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:14 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:52 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000024s latency).
-Not shown: 995 closed tcp ports (reset)
+Host is up (0.000036s latency).
+Not shown: 995 filtered tcp ports (no-response)
 PORT     STATE SERVICE
 135/tcp  open  msrpc
 139/tcp  open  netbios-ssn

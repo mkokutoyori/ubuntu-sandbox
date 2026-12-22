@@ -389,8 +389,5 @@ describe('the cd gate of the interactive ssh sub-shell', () => {
     expect(posix.completionStyle()).toBe('readline');
     expect(other.completionStyle()).toBe('cycling');
     expect(stacked.shell.completionStyle()).toBe('cycling');
-    expect(other.getPromptParts()).toBeNull();
-    expect(stacked.shell.getPromptParts()).toBeNull();
-    expect(posix.getPromptParts()).not.toBeNull();
   });
 });

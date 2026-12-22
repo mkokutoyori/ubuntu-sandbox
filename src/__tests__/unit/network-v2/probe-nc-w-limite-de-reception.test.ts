@@ -33,17 +33,19 @@ beforeEach(async () => {
   await root('cd /tmp');
 });
 
-const SERVER = (port: number) => `printf 'a\\nb\\nc\\nd\\n' | nc -i 1 -l 127.0.0.1 ${port} > /dev/null & sleep 0.3`;
+const SERVING = (port: number) => `printf 'a\\nb\\nc\\nd\\n' | nc -i 1 -l 127.0.0.1 ${port} > /dev/null`;
+const SERVER = (port: number) => `${SERVING(port)} & sleep 0.3`;
+const SERVER_DONE = (port: number) => `[1]+  Done                    ${SERVING(port)}`;
 
 describe('nc -W', () => {
   it('stops after the second packet', async () => {
     await root(SERVER(9401));
-    expect(await root("printf '' | nc -W 2 127.0.0.1 9401; echo rc=$?")).toBe('a\nb\nrc=0');
+    expect(await root("printf '' | nc -W 2 127.0.0.1 9401; echo rc=$?")).toBe(`a\nb\n${SERVER_DONE(9401)}\nrc=0`);
   });
 
   it('stops after the first packet', async () => {
     await root(SERVER(9402));
-    expect(await root("printf '' | nc -W 1 127.0.0.1 9402; echo rc=$?")).toBe('a\nrc=0');
+    expect(await root("printf '' | nc -W 1 127.0.0.1 9402; echo rc=$?")).toBe(`a\n${SERVER_DONE(9402)}\nrc=0`);
   });
 
   it('WITNESS — a receive limit of 0 is refused', async () => {

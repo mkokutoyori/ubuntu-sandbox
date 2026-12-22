@@ -242,9 +242,9 @@ describe('ssh: authentication refusals', () => {
 });
 
 describe('ssh: reachability and the way a connection fails', () => {
-  it.each(CROSS_PLATFORM)('%s -> %s: a closed port is refused', async (client, server) => {
+  it.each(CROSS_PLATFORM)('%s -> %s: a closed port is refused by Linux and left unanswered by the Windows firewall', async (client, server) => {
     const out = await lan.run(client, `ssh ${NOCHECK} -p 2299 alice@${lan.ip(server)} hostname`);
-    expect(out).toContain(`ssh: connect to host ${lan.ip(server)} port 2299: Connection refused`);
+    expect(out).toContain(`ssh: connect to host ${lan.ip(server)} port 2299: ${lan.platform(server) === 'windows' ? 'Connection timed out' : 'Connection refused'}`);
   });
 
   it('a machine without an address on the path is unreachable', async () => {
@@ -252,10 +252,10 @@ describe('ssh: reachability and the way a connection fails', () => {
     expect(out).toMatch(/ssh: connect to host 192\.168\.77\.7 port 22: (No route to host|Connection timed out|Network is unreachable)/);
   });
 
-  it('a stopped sshd refuses, a restarted one answers again (Windows server)', async () => {
+  it('a stopped sshd no longer answers, a restarted one does (Windows server)', async () => {
     await lan.asWindowsAdministrator('PC3', ['net stop sshd']);
     const down = await lan.withPassword('PC2', remote('PC2', 'alice', 'PC3', 'hostname'), 'alice');
-    expect(down).toContain('Connection refused');
+    expect(down).toContain('Connection timed out');
     await lan.asWindowsAdministrator('PC3', ['net start sshd']);
     const up = await lan.withPassword('PC2', remote('PC2', 'alice', 'PC3', 'hostname'), 'alice');
     expect(lastLine(up)).toBe('PC3');

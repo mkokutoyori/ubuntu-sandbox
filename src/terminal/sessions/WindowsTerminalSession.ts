@@ -213,6 +213,10 @@ export class WindowsTerminalSession extends TerminalSession {
     return { length: this.subShellStack.length + (this.activeSubShell ? 1 : 0) };
   }
 
+  override getStyledPrompt(): string {
+    return this.activeSubShell?.getStyledPrompt?.() ?? this.getPrompt();
+  }
+
   getPrompt(): string {
     if (this.activeSubShell) {
       return this.activeSubShell.getPrompt();

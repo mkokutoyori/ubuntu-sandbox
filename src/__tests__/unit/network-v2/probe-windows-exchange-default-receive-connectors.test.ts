@@ -4,7 +4,7 @@
  * Remove-ReceiveConnector exists to take one away. Measured before: port 25 was closed after setup until an admin
  * typed New-ReceiveConnector, and no Remove-ReceiveConnector cmdlet existed.
  * Discriminated with git stash on src: 4 of 6 fall before the fix; the witness (nc to 25 before the install is
- * refused) and the unknown-name error (the cmdlet is absent, the message still names the object) pass either way.
+ * times out behind the firewall) and the unknown-name error (the cmdlet is absent, the message still names the object) pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -36,7 +36,7 @@ async function lab() {
 describe('default receive connectors', () => {
   it('witness: 25 is closed before Exchange is installed', async () => {
     const { pc } = await lab();
-    expect(await pc.executeCommand('nc -zv -w 2 10.7.0.25 25')).toMatch(/refused|failed/i);
+    expect(await pc.executeCommand('nc -zv -w 2 10.7.0.25 25')).toMatch(/timed out/i);
   });
 
   it('Install-ExchangeServer opens 25 without any New-ReceiveConnector', async () => {
@@ -63,7 +63,7 @@ describe('default receive connectors', () => {
     const { run, pc } = await lab();
     await run('Install-ExchangeServer -Roles Mailbox -OrganizationName "Mx"');
     await run('Remove-ReceiveConnector -Identity "Default Frontend MX1"');
-    expect(await pc.executeCommand('nc -zv -w 2 10.7.0.25 25')).toMatch(/refused|failed/i);
+    expect(await pc.executeCommand('nc -zv -w 2 10.7.0.25 25')).toMatch(/timed out/i);
   });
 
   it('Remove-ReceiveConnector of an unknown name is an error', async () => {

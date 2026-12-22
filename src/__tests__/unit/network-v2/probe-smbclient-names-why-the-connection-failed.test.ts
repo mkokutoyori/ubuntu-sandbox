@@ -42,6 +42,7 @@ describe('smbclient names why the connection failed', () => {
 
   it('a stopped service is a refusal', async () => {
     const { ps, list } = lab();
+    await ps('Set-NetFirewallProfile -All -Enabled False');
     await ps('Stop-Service LanmanServer -Force');
     expect(await list('10.0.0.1')).toContain(failure('10.0.0.1', 'NT_STATUS_CONNECTION_REFUSED'));
   });

@@ -7,6 +7,8 @@
  *   - Test-Path, Get-PSDrive
  */
 
+import { installedPackageValues, rollupPackageName } from './updates/InstalledUpdates';
+import { cumulativeUpdate } from './updates/WindowsReleases';
 import { WINDOWS_CULTURES, cultureRegistryValues } from './WindowsRegionalSettings';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -64,6 +66,8 @@ export interface WindowsProductIdentity {
   releaseId: string;
   editionId: string;
   installationType: 'Client' | 'Server';
+  displayVersion: string;
+  updateBuildRevision: number;
 }
 
 export const WINDOWS_CLIENT_PRODUCT_IDENTITY: WindowsProductIdentity = {
@@ -72,6 +76,8 @@ export const WINDOWS_CLIENT_PRODUCT_IDENTITY: WindowsProductIdentity = {
   releaseId: '2009',
   editionId: 'Professional',
   installationType: 'Client',
+  displayVersion: '23H2',
+  updateBuildRevision: 6649,
 };
 
 export const WINDOWS_SERVER_PRODUCT_IDENTITY: WindowsProductIdentity = {
@@ -80,7 +86,24 @@ export const WINDOWS_SERVER_PRODUCT_IDENTITY: WindowsProductIdentity = {
   releaseId: '2009',
   editionId: 'ServerStandard',
   installationType: 'Server',
+  displayVersion: '21H2',
+  updateBuildRevision: 587,
 };
+
+function seedServicedPackages(windowsCurrentVersion: RegistryKey, product: WindowsProductIdentity): void {
+  const shipped = cumulativeUpdate(product.currentBuildNumber, product.updateBuildRevision);
+  const servicing = makeKey('Component Based Servicing');
+  const packages = makeKey('Packages');
+  windowsCurrentVersion.subkeys.set('component based servicing', servicing);
+  servicing.subkeys.set('packages', packages);
+  if (shipped === null) return;
+  const name = rollupPackageName(shipped.build, shipped.revision);
+  const entry = makeKey(name);
+  packages.subkeys.set(name.toLowerCase(), entry);
+  for (const [value, data] of installedPackageValues(Date.parse(`${shipped.releasedOn}T12:00:00Z`))) {
+    seedValue(entry, value, data, typeof data === 'number' ? 'DWord' : 'String');
+  }
+}
 
 export type RegistryRoot = 'HKLM' | 'HKCU' | 'HKCR' | 'HKU' | 'HKCC';
 
@@ -201,12 +224,16 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   seedValue(currentVersion, 'EditionID', product.editionId);
   seedValue(currentVersion, 'RegisteredOwner', 'User');
   seedValue(currentVersion, 'InstallationType', product.installationType);
+  seedValue(currentVersion, 'CurrentBuild', product.currentBuildNumber);
+  seedValue(currentVersion, 'DisplayVersion', product.displayVersion);
+  seedValue(currentVersion, 'UBR', product.updateBuildRevision, 'DWord');
 
   // HKLM:\SOFTWARE\Microsoft\Windows
   const windows = makeKey('Windows');
   microsoft.subkeys.set('windows', windows);
   const currentVersionWin = makeKey('CurrentVersion');
   windows.subkeys.set('currentversion', currentVersionWin);
+  seedServicedPackages(currentVersionWin, product);
   const policies = makeKey('Policies');
   currentVersionWin.subkeys.set('policies', policies);
   const systemPolicies = makeKey('System');
@@ -667,6 +694,11 @@ export class PSRegistryProvider {
       case 'HKCR': return this.classesParts(address.segments, false).user !== null;
       default: return false;
     }
+  }
+
+  subkeyNames(path: string): readonly string[] {
+    const address = parseRegistryAddress(path);
+    return address === null ? [] : this.keyView(address)?.subkeys ?? [];
   }
 
   keyView(address: RegistryAddress): RegistryKeyView | null {

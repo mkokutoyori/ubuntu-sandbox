@@ -323,21 +323,6 @@ reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
 tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
 `/var/lib/dpkg/info` a l'installation.
 
-### [linux] `ls` colore sans alias, et a travers un tube
-
-Mesure en preparant le TP du chapitre 19 du livre de securite Linux. Dans
-une fenetre de terminal, `type ls` repond `ls is /usr/bin/ls` (aucun alias),
-et pourtant `ls -d /home` ecrit `\x1b[1;34m/home\x1b[0m` ; `ls -d /home | cat`
-aussi. GNU ls (coreutils `ls.c`) ne colore pas sans `--color`, et avec
-`--color=auto` seulement si sa sortie est un terminal : sur Ubuntu, la couleur
-vient de l'alias `ls='ls --color=auto'` du `~/.bashrc`. Le simulateur decide
-la couleur par session (`displayColor`, vrai pour toute commande d'une
-fenetre) au lieu de l'alias et de `isatty(1)`, et un serveur n'a pas de
-`/root/.bashrc`. Le corriger suppose que la session interactive lise son
-`~/.bashrc` (alias compris) et que chaque etage d'un tube sache s'il ecrit
-dans un terminal ; cela change chaque test qui lit des couleurs. Le livre
-n'est pas touche : son rendu retire les sequences ANSI.
-
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
@@ -876,17 +861,14 @@ le connait. Le simulateur n'a pas de notion de modele qui decide du vocabulaire 
 **Pourquoi ce n'est pas ferme** : il faut d'abord fixer quel modele est le `switch-cisco` de la palette (sa flash dit 2960, son EVPN dit 9600)
 et faire porter le vocabulaire par ce modele ; trancher l'un ou l'autre a l'aveugle casserait soit le test, soit les labs EVPN.
 
-### [linux] `ip netns exec` rend `[object Promise]` par le chemin synchrone
-Quatre cas de `linux-ip-netns.test.ts` (« ip netns exec runs a real
-command… », « two namespaces have fully independent routing tables… »,
-« a namespace's state survives… », « … on a nonexistent namespace fails
-with a real error ») recoivent la chaine `[object Promise]` : la commande
-executee dans l'espace de noms est asynchrone et le chemin qui la lance ne
-l'attend pas.
-**Mesure** : rouge sur `744c03998`, avant le travail strongSwan, et
-identique apres.
-**Report** : trouve en passant ; a reprendre avec le chemin d'execution
-des commandes asynchrones dans un espace de noms.
+### [linux] un espace de noms reseau ne bascule que la table de routage, la table ARP et la passerelle
+Mesure (sonde probe-ip-netns-exec-runs-the-command) : `ip netns exec ns1 …` execute la commande avec les routes, les voisins et la
+passerelle de `ns1`, mais un espace neuf voit encore toutes les interfaces de la machine (`ip netns exec ns1 ip link` liste `eth0`),
+ses sockets, son netfilter et ses sysctl ; un vrai n'a que `lo`, eteinte, et `ip route add … via` y repond `Error: Nexthop has invalid
+gateway.` tant qu'aucune interface n'y est deplacee. `ip link set dev X netns NOM`, `ip netns set|identify|pids|monitor|attach|list-id`
+n'existent pas (refuses comme verbes inconnus). **Pourquoi ce n'est pas ferme** : c'est un sous-systeme, il faut une pile reseau par
+espace (interfaces, `lo`, tables de sockets, netfilter, `/proc/sys/net`) et l'appartenance d'un processus a un espace ; les
+tests de linux-ip-netns.test.ts ajoutent une route via `eth0` dans un espace neuf et devront alors deplacer l'interface d'abord.
 
 ### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
 `cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète
@@ -967,15 +949,13 @@ message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie 
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
 
-### [bash] `_` n'est pas exporte a une commande externe, et la derniere commande de `bash -c` est lancee avec un fork
-Mesure (sources de bash 5.2.15, Debian 5.2.15-2 : execute_cmd.c `execute_disk_command`, builtins/evalstring.c
-`should_suppress_fork` / `optimize_connection_fork`, `ONESHOT` defini dans config-top.h) : bash met `_=<chemin complet>` dans
-l'environnement de chaque commande externe qu'il lance (`put_command_name_into_env`) ; le simulateur ne le fait pas,
-`env -i bash -c env` n'affiche donc pas `_=/usr/bin/env`. La derniere commande simple d'une chaine `bash -c` (seule, ou apres `;`,
-`&&`, `||`, sans redirection ni piege) est executee sans fork, et `execute_disk_command` baisse alors SHLVL de un dans son
-environnement (`adjust_shell_level (-1)`) : `bash -c 'bash -c "echo \$SHLVL"'` repond 2 depuis une session a SHLVL=1, le
-simulateur 3 ; `env -i bash -c env` montre `SHLVL=0`, le simulateur 1. **Pourquoi ce n'est pas ferme** : trouve en terminant le
-changement de l'environnement des commandes, ferme dans son propre commit avec sa sonde.
+### [bash] ce qui suit `su` ou `sudo su` sur la meme ligne tourne tout de suite
+
+`sudo su; whoami` : bash attend la fin du shell root avant d'executer `whoami`, qui repond alors `user`. Ici le shell ouvert est un cadre
+empile par l'executeur (`LinuxCommandExecutor.pushSuFrame`), la commande rend la main aussitot et le reste de la ligne tourne sous la
+nouvelle identite ; `sudo su; exit` laisse donc dans le shell root (`leaveTerminalShell` ignore une sortie quand la ligne a empile un cadre).
+Non ferme : il faut suspendre l'interpreteur au milieu d'une ligne et le reprendre quand le cadre est depile, alors que
+`executeCommandInSession` rend une chaine a la fin de la ligne ; terminal, SSH, telnet et tutoriels lisent tous ce contrat.
 
 ### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
 Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
@@ -984,6 +964,10 @@ Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` r
 `bash -c` gardent `bash`. **Pourquoi ce n'est pas ferme** : le prefixe est ecrit en dur (`bash: `) dans des centaines de messages de
 l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
 shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
+La meme brique manque a `exec -a NOM` et `exec -l` (builtins/exec.def de bash 5.2 : `args[0]` devient NOM, ou `-` suivi du
+nom avec `-l`) : le simulateur accepte ces options et lance l'image sous son propre nom, parce qu'aucune requete de
+l'interpreteur vers l'executeur (`ExternalRequest`) ne porte d'argument zero distinct du nom cherche ; `exec -l bash` n'ouvre
+donc pas de shell de connexion et `exec -a foo bash -c 'echo $0'` repond `bash`.
 
 ### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
 Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne
@@ -1831,28 +1815,16 @@ fichier ; `$HOME` suit l'utilisateur courant. Reste, de l'entree d'origine :
 remplacer par un flux d'octets avec un terminateur explicite est un lot en soi, et le corpus `exec` evite ces cas
 (`EXEC_FILTERS`).
 
-### [bash] la redirection en lecture-ecriture `<>` et `SHELLOPTS` en lecture seule
-Mesure contre bash 5.2.21 (`bash -c 'cat <> f'`) : le vrai ouvre `f` en lecture-ecriture (`O_RDWR|O_CREAT`) sur le
-descripteur 0 par defaut, et le decalage est partage entre la lecture et l'ecriture ; le simulateur refuse le jeton
-(`bash: -c: syntax error near unexpected token `>'`, code 2). En mode restreint, le vrai refuse `<>` comme une sortie
-(`f: restricted: cannot redirect output`) ; le refus de `openRedirections` s'y appliquera des que l'operateur existera.
-Meme mesure : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` sur le vrai, alors que le simulateur ne marque pas
-la variable en lecture seule (`SHELLOPTS=x` y passe sans erreur).
-**Report** : le modele des descripteurs (`fdInputs` instantane en lecture, `fdOutputs` puits en ajout) n'a pas de
-decalage partage ; ecrire `<>` sans lui donnerait la moitie de l'effet. `SHELLOPTS` n'est qu'un miroir recalcule des
-options et le rendre lecture seule demande que `set -o`/`shopt -s` le reecrivent sans passer par le garde de
-`setReadonly`.
+### [bash] `SHELLOPTS` et `BASHOPTS` en lecture seule
+Mesure contre bash 5.2.21 : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` et `SHELLOPTS=x` est refuse ; le simulateur ne
+marque pas la variable en lecture seule. Site : `src/bash/runtime/Environment.ts` (le miroir des options). **Non ferme** : `set -o`
+et `shopt -s` reecrivent ce miroir par le meme chemin qu'une affectation ; il faut un ecrivain interne distinct, en cours avec les
+options des commandes internes.
 
-### [bash] `export -f` ne passe pas par l'environnement, et `coproc` n'existe pas
-Mesure contre bash 5.2.21 : `f() { echo in-f; }; export -f f; env | grep BASH_FUNC` rend `BASH_FUNC_f%%=() {  echo in-f`
-sur le vrai ; le simulateur n'ecrit aucune variable `BASH_FUNC_f%%`, et l'enfant `bash -c f` trouve quand meme la
-fonction, y compris sous `env -i bash -c f` ou le vrai repond `f: command not found` : la definition traverse la memoire,
-pas l'environnement (le texte a ecrire est celui de `functionDefinition` de `Unparse.ts`, sans le nom). Meme mesure :
-`coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et `syntax error near unexpected token `{'` (code 2)
-sur le simulateur, ou `coproc` n'est qu'un nom de mot reserve pour `type`/`compgen -k`.
-**Report** : l'export de fonction demande que l'environnement d'un enfant soit le seul canal (retirer le partage en
-memoire touche tous les lancements de `bash` du simulateur) ; `coproc` demande deux tubes nommes dans `${C[@]}`, ce que le
-modele des descripteurs (`fdInputs` instantane) ne sait pas exprimer.
+### [bash] `coproc` n'existe pas
+Mesure contre bash 5.2.21 : `coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et une erreur de syntaxe (code 2) sur
+le simulateur, ou `coproc` n'est qu'un mot reserve pour `type`/`compgen -k`. **Non ferme** : il faut deux tubes ouverts dans
+`${C[@]}` entre deux processus qui avancent ensemble, et l'interpreteur execute un job d'arriere-plan d'une traite.
 
 ### [vim] Motifs : quelques manquements mesures apres le traducteur `VimRegex`
 Mesure avec les labos `vim-pattern-oracle.test.ts` (7661 cas enregistres
@@ -1939,16 +1911,6 @@ buffer? » quand le linter parle d'un autre fichier existant. La reponse « non 
 portees (`probe-nano-lint.test.ts`) ; « oui » ouvre un nouveau tampon, ce que le moteur ne sait
 pas faire (tampons multiples, `-F`, `M-<` `M->`) : il agit alors comme « non ». Meme brique que
 `^R` en mode vue (entree suivante).
-
-### [machine Linux] `dash` : analyse seulement, l'execution reste celle de bash
-`dash` existe (Ubuntu en livre une, c'est la cible de `/bin/sh`) et `sh` parle comme elle : les diagnostics d'analyse sont ceux
-de dash 0.5.12 releves sur le binaire reel (`t.sh: 2: Syntax error: end of file unexpected (expecting "fi")`, `"fi" unexpected`,
-`Unterminated quoted string`, `Missing '}'`, `Missing '))'`, `EOF in backquote substitution`, `newline unexpected`, `word unexpected
-(expecting ")")` ; 48 scripts, sonde `probe-dash-diagnostics-analyse`). Ce qui reste : dash n'a pas la grammaire de bash, or c'est
-l'analyseur de bash qui tourne, donc `x=(1 2)`, `[[ ]]`, `function f {`, `<(cmd)`, `${a[0]}`, `echo {1..3}` passent sans erreur
-la ou dash repond `Syntax error: "(" unexpected` ; l'execution (`echo -e`, `local`, `$RANDOM`, `source`) est celle de bash ; les
-diagnostics d'EXECUTION de dash (`sh: 1: foo: not found`, `sh: 1: cd: can't cd to x`) ne sont pas ceux de bash non plus et ne sont pas portes ;
-le texte d'une erreur dans une substitution imbriquee garde la forme de bash.
 
 ### [nano] correcteur orthographique INTERNE (`^T ^S` sans `speller`)
 Lu dans `do_int_speller` de nano 7.2 (text.c) : sans `speller`, nano lance `hunspell -l` (a defaut
@@ -5435,10 +5397,6 @@ internal is real (BGPEngine.resetPeers).
 
 Measured while writing chapter 14 of the RMAN book (Dec 2026): `PATH=/nowhere ls /` lists `/`; as root, whose `PATH` has no `$ORACLE_HOME/bin`, `type rman` rightly answers `bash: type: rman: not found` and `rman target /` starts anyway; `env -i /bin/sh -c "rman target /"` connects to the instance with neither `ORACLE_HOME` nor `ORACLE_SID`; a cron job with cron's own `PATH=/usr/bin:/bin` runs `rman` and writes a full backup log, where a real server mails `/bin/sh: 1: rman: not found` to its owner. `type`, `which`, `command -v` and `sudo` (secure_path) resolve through `CommandResolver` and `PATH`; the dispatch of a simple command does not consult it. Not closed: making the dispatch honour `PATH` changes how every test that types `sqlplus` or `rman` as root reaches them (559 test files mention `sqlplus`), so it needs a run of its own. The errors are now captured (23.26.4, all exit 1). Without `ORACLE_SID`: `rman target /` prints its banner, then the stack RMAN-00571 / 00569 / 00571 / 00554 / 04005 and `ORA-12162: TNS:net service name is incorrectly specified`; `sqlplus -L / as sysdba` prints `ERROR:`, the ORA-12162 line, two blank lines and `SP2-0751: Unable to connect to Oracle.  Exiting SQL*Plus`. Without `ORACLE_HOME`: `rman` prints `Message file RMAN<lang>.msb not found`, a blank line, `Verify that ORACLE_HOME is set properly`; `sqlplus` prints `Error 6 initializing SQL*Plus`, `SP2-0667: Message file sp1<lang>.msb not found`, `SP2-0750: You may need to set ORACLE_HOME to your Oracle software directory`. Chapter 14 of the RMAN book explains the cron environment with the `env` cron really writes, and does not show the failure.
 
-## `sh -c` speaks bash, not dash
-
-Measured: `sudo sh -c 'echo 3 > /proc/sys/net/ipv4/zorglub'` answers `sh: line 1: /proc/sys/net/ipv4/zorglub: No such file or directory`; Ubuntu's `sh` is dash and says `sh: 1: cannot create /proc/sys/net/ipv4/zorglub: Directory nonexistent`. `probe-procfs-does-not-grow` now runs `bash -c`. A dash diagnostic table is not written.
-
 ## Linux coreutils without an option table
 
 GnuOptionGuard (src/network/devices/linux/GnuOptionGuard.ts) covers whoami,
@@ -5681,7 +5639,7 @@ md5sum, sha1sum, sha224sum, sha256sum, sha384sum, sha512sum, b2sum, sum and cksu
 ## coreutils batch 9: new commands — what is still approximate
 
 link, unlink, pathchk, hostid, factor, tsort, base32 and basenc are compared with GNU coreutils 9.4 (see probe-linux-coreutils-lot9-nouvelles-commandes). Still approximate: `factor` uses Pollard's rho, so a 128-bit semiprime with two large factors (2^128+1) takes far longer than the real tool; `hostid` derives its value from the host's /etc/hosts entry rather than from /etc/hostid; `basenc --z85` encodes only whole 4-byte groups, as the real tool does, but its decoder does not report the offending character; the default-mode `pathchk` does not consult the file system limits of a mounted file system, it assumes 255/4096.
-Still missing from the simulator although coreutils ships them: numfmt, csplit, shuf, shred, stdbuf, dircolors, vdir, pinky, chcon, runcon, and strings (binutils).
+Still missing from the simulator although coreutils ships them: pinky, chcon and runcon.
 
 ## strings
 
@@ -7561,6 +7519,13 @@ what the 257th autobackup of the day does; the simulator writes a three-digit `1
 - `DELETE OBSOLETE`. The CONFIGURE page names it among the deletion commands that obey the policy, while the DELETE page says it does not use the policy
   to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
   a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.
+
+## NFS client: no attribute cache, so one shell line repeats LOOKUP and GETATTR
+
+Measured on `echo hello > /mnt/share/report.txt` (tcpdump on the wire): 27 LOOKUP/GETATTR pairs before the CREATE and the WRITE, because every
+path question of the VFS (type, owner, mode, existence) goes to the server. A Linux client answers them from its attribute and name caches
+(`acregmin=3`, `acdirmin=30`, `lookupcache=all`, nfs(5)) and revalidates at open() (close-to-open). The missing brick is that cache in
+`src/network/nfs/NfsMountedFileSystem.ts`, with the machine's clock for the ages. Next in line, not blocked.
 
 ## [FortiGate / SD-WAN et HA] Trois affichages que la documentation Fortinet doit trancher
 

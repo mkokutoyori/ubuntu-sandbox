@@ -11,10 +11,9 @@
  *   nc -lv ... 2>&1 > only.txt &   + one client            only = "hi": the order of the redirections decides, stderr stays on the terminal
  *
  * The runner of a backgrounded network command only knew `>` and `<`: the `2>` file was never created, and the verbose messages of
- * `nc -v` (written on stderr by the real tool) went nowhere. Measured with the sources at HEAD: 6 of the 7 cases fall. The one that
- * passes either way is `2>&1 > f`: before, the messages were dropped, after, the order of the redirections leaves them on the
- * terminal, so the file holds only the data both times; it is the witness that the lab itself is sound and that the data path was not
- * disturbed, and the stdout half of `> f 2> g` is asserted inside the case that falls.
+ * `nc -v` (written on stderr by the real tool) went nowhere. Measured with the sources at HEAD: the 7 cases fall, the last three
+ * also because the messages left on the terminal and the notice of the finished job are now part of what the line shows. The notice
+ * comes after the foreground `sleep 0.3` and before `echo F`, as an interactive bash 5.2.21 in a pty prints it.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -51,16 +50,16 @@ describe('stderr of a background network command', () => {
 
   it('> f 2> g splits the data from the messages', async () => {
     const out = await run('nc -lv 127.0.0.1 9105 > f.txt 2> g.txt & sleep 0.3; echo hi | nc -N -p 40005 127.0.0.1 9105; sleep 0.3; echo F; cat f.txt; echo G; cat g.txt');
-    expect(out).toBe('F\nhi\nG\nListening on localhost 9105\nConnection received on localhost 40005');
+    expect(out).toBe('[1]+  Done                    nc -lv 127.0.0.1 9105 > f.txt 2> g.txt\nF\nhi\nG\nListening on localhost 9105\nConnection received on localhost 40005');
   });
 
   it('> f 2>&1 sends both streams to the file in the order they happen', async () => {
     const out = await run('nc -lv 127.0.0.1 9106 > both.txt 2>&1 & sleep 0.3; echo hi | nc -N -p 40006 127.0.0.1 9106; sleep 0.3; cat both.txt');
-    expect(out).toBe('Listening on localhost 9106\nConnection received on localhost 40006\nhi');
+    expect(out).toBe('[1]+  Done                    nc -lv 127.0.0.1 9106 > both.txt 2>&1\nListening on localhost 9106\nConnection received on localhost 40006\nhi');
   });
 
   it('2>&1 > f leaves the messages on the terminal and only the data in the file', async () => {
     const out = await run('nc -lv 127.0.0.1 9107 2>&1 > only.txt & sleep 0.3; echo hi | nc -N -p 40007 127.0.0.1 9107; sleep 0.3; echo O; cat only.txt');
-    expect(out).toBe('O\nhi');
+    expect(out).toBe('Listening on localhost 9107\nConnection received on localhost 40007\n[1]+  Done                    nc -lv 127.0.0.1 9107 2>&1 > only.txt\nO\nhi');
   });
 });

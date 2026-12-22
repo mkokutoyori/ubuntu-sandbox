@@ -460,6 +460,34 @@ export class VirtualFileSystem {
       '47 6\t* * 7\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.weekly )\n' +
       '52 6\t1 * *\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.monthly )\n',
       0o644, 0, 0);
+    this.createFileAt('/etc/default/anacron',
+      '# Environment File for anacron\n' +
+      '\n' +
+      '# ANACRON_RUN_ON_BATTERY_POWER\n' +
+      '#\n' +
+      '# NOTE:\n' +
+      '#       For ANACRON_RUN_ON_BATTERY_POWER, settings here only works\n' +
+      '#       when you are not using systemd.\n' +
+      '#       Please read /usr/share/doc/anacron/README.Debian\n' +
+      '#       to see how to adjust program behaviour on AC power.\n' +
+      '#\n' +
+      '# If set to "yes", start anacron even when on battery power.  By\n' +
+      '# default, the /etc/init.d/anacron script tries to avoid running\n' +
+      '# anacron unless on AC power, so as to avoid running down the battery.\n' +
+      '# (Things like the locate updatedb cause a lot of I/O.)\n' +
+      '\n' +
+      'ANACRON_RUN_ON_BATTERY_POWER=no\n' +
+      '\n' +
+      '# ANACRON_ARGS\n' +
+      '#\n' +
+      '# Arguments/options to pass to anacron.\n' +
+      '# By default, "-s" is used to ensure serialised job arrangements.\n' +
+      '# If you want tasks to execute in parallel when the jobs are due to\n' +
+      '# start, do not pass "-s" here.\n' +
+      '\n' +
+      'ANACRON_ARGS=-s\n',
+      0o644, 0, 0);
+
     // `/etc/anacrontab`, recopié du fichier d'usine d'Ubuntu et non
     // inventé : c'est lui que les trois lignes `test -x /usr/sbin/anacron`
     // du crontab ci-dessus laissent la main quand anacron est installé.
@@ -561,7 +589,7 @@ export class VirtualFileSystem {
     // Create binaries (stubs) — placed in /usr/bin since /bin -> usr/bin
     const binaries = ['ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
       'chown', 'chgrp', 'ln', 'find', 'grep', 'head', 'tail', 'wc', 'sort', 'cut',
-      'uniq', 'tr', 'awk', 'stat', 'test', 'mkfifo', 'mknod', 'echo', 'pwd', 'cd', 'bash', 'sh',
+      'uniq', 'tr', 'awk', 'stat', 'test', 'mkfifo', 'mknod', 'echo', 'pwd', 'bash', 'sh',
       'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'tee', 'sleep',
       'kill', 'locate', 'updatedb', 'install'];
     for (const bin of binaries) {

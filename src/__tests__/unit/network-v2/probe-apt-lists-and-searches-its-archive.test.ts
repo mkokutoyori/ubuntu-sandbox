@@ -41,7 +41,7 @@ describe('apt', () => {
     expect(await run('apt-get list; echo $?')).toBe('E: Invalid operation list\n100');
   });
   it('witness: list --installed', async () => {
-    expect(await run('apt list --installed')).toMatch(/^Listing\.\.\. Done\napache2\/jammy,now 2\.4\.52-1ubuntu4 amd64 \[installed,upgradable to: /);
+    expect(await run('apt list --installed')).toMatch(/^Listing\.\.\. Done\n(?:.*\n)*apache2\/jammy,now 2\.4\.52-1ubuntu4 amd64 \[installed,upgradable to: /);
   });
 });
 

@@ -135,7 +135,7 @@ async function tcpThroughTunnel(): Promise<{ wire: WireVerdict; delivered: strin
   const frames = framesSentOn(laptop as unknown as Equipment, 'eth0');
   await laptop.executeCommand('echo bilan-confidentiel | nc -N 192.168.10.10 9300');
   const wire = verdict(frames, await laptop.executeCommand('ping -c 1 192.168.10.10'));
-  return { wire, delivered: (await lan.executeCommand('cat /tmp/recu.txt')).trim() };
+  return { wire, delivered: (await lan.executeCommand('cat /tmp/recu.txt')).split('\n')[0] };
 }
 
 describe('ESP chiffre ce que le tunnel annonce', () => {

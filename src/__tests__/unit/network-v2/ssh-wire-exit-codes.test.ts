@@ -68,7 +68,7 @@ describe('SSH reports the shell\'s real exit status (docs/PRD-SSH-Unification.md
 
   it('a non-zero status from a real command is preserved verbatim', async () => {
     const ch = await wireShell();
-    expect((await ch.runLine('exit 3; true') as Reply).exitCode).toBeDefined();
+    expect((await ch.runLine('(exit 3)') as Reply).exitCode).toBe(3);
     const grep = await ch.runLine('echo abc | grep zzz') as Reply;
     expect(grep.exitCode).toBe(1);
   }, 30000);

@@ -38,9 +38,9 @@ const relay = 'netsh interface portproxy add v4tov4 listenport=8445 listenaddres
 beforeEach(() => { EquipmentRegistry.resetInstance(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); });
 
 describe('smbclient dials the port it is given', () => {
-  it('a port nobody listens on is refused', async () => {
+  it('a port nobody listens on times out: the firewall hides it', async () => {
     const { smb } = await lab();
-    expect(await smb("-p 8445 -c 'ls'")).toContain('do_connect: Connection to 10.0.0.1 failed (Error NT_STATUS_CONNECTION_REFUSED)');
+    expect(await smb("-p 8445 -c 'ls'")).toContain('do_connect: Connection to 10.0.0.1 failed (Error NT_STATUS_IO_TIMEOUT)');
   });
 
   it('a relay answers on its own port while the firewall refuses 445', async () => {
@@ -55,7 +55,7 @@ describe('smbclient dials the port it is given', () => {
 
   it('a listing goes to that port too', async () => {
     const { smb } = await lab();
-    expect(await smb('-L 10.0.0.1 -p 8445')).toContain('NT_STATUS_CONNECTION_REFUSED');
+    expect(await smb('-L 10.0.0.1 -p 8445')).toContain('NT_STATUS_IO_TIMEOUT');
   });
 
   it('a port that is not a number is refused', async () => {

@@ -143,6 +143,32 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 
 // ─── Command binaries ────────────────────────────────────────────
 
+const IN_USR_BIN = `
+  [ apt apt-cache apt-get arch arping at atq atrm aulast aulastlog ausyscall b2sum base32 base64 basename basenc
+  batch bc cal chrt cksum clear cmp column comm csplit dash dd df diff dig dircolors dirname dnsdomainname
+  domainname dpkg dstat du egrep expand expr factor fallocate false fgrep file findmnt finger fmt fold free getconf
+  getent getfacl gunzip host hostid hostnamectl htop ionice iostat join kdestroy killall kinit klist lastlog less
+  link locale loginctl logname lsb_release lsblk lscpu lshw lspci lsusb mail mailx man md5sum members mktemp mpstat
+  mtr named-checkconf named-checkzone nano ncat networkctl nice nisdomainname nl nmap nmcli nohup nping nproc
+  nslookup numfmt od paste pathchk pgrep pidof pidstat ping6 pkill pmap pr printenv printf pstree ptx radclient
+  radsniff radtest radwho readlink realpath renice reset resolvectl rev rgrep rscryutil rsync sensors seq setfacl
+  sha1sum sha224sum sha256sum sha384sum sha512sum shred shuf smbclient snmpbulkget snmpbulkwalk snmpdelta snmpget
+  snmpgetnext snmpinform snmpset snmpstatus snmptable snmptrap snmpwalk split sshpass stdbuf strings stty sum sync
+  systemd-analyze systemd-id128 tac taskset tcpdump telnet timeout top tput tracepath traceroute traceroute6 tree
+  true truncate tsort tty unexpand unlink unzip uptime users vi vim vmstat watch xxd yes ypdomainname zcat zip
+`;
+
+const IN_USR_SBIN = `
+  addgroup adduser anacron arp blkid deluser dhclient dmidecode dnsmasq ethtool exportfs faillock fdisk grpck
+  hdparm hping3 hwinfo ifdown ip6tables ip6tables-restore ip6tables-save lvdisplay mkfs mkfs.btrfs mkfs.ext4
+  mkfs.xfs netplan nft parted pvdisplay pwck radmin rndc route runlevel sendmail showmount sysctl tc vgdisplay
+  visudo
+`;
+
+function pathsIn(directory: string, names: string): Record<string, string> {
+  return Object.fromEntries(names.trim().split(/\s+/).map((name) => [name, `${directory}/${name}`]));
+}
+
 /**
  * Canonical on-disk location of each shipped command. A command not listed
  * falls back to `/usr/bin/<name>`, which is where most of them live.
@@ -154,6 +180,8 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
  * mean the user removed the file.
  */
 export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
+  ...pathsIn('/usr/bin', IN_USR_BIN),
+  ...pathsIn('/usr/sbin', IN_USR_SBIN),
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
@@ -163,7 +191,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/usr/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/usr/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
   grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
-  uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
+  dircolors: '/usr/bin/dircolors', uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
   date: '/bin/date', uname: '/bin/uname', hostname: '/bin/hostname',
   ps: '/bin/ps', kill: '/bin/kill', tee: '/usr/bin/tee', find: '/usr/bin/find',
   xargs: '/usr/bin/xargs', tar: '/bin/tar', gzip: '/bin/gzip', curl: '/usr/bin/curl',
@@ -183,7 +211,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   'ssh-agent': '/usr/bin/ssh-agent', 'ssh-copy-id': '/usr/bin/ssh-copy-id',
   'ssh-keyscan': '/usr/bin/ssh-keyscan',
   sftp: '/usr/bin/sftp', 'sftp-server': '/usr/lib/openssh/sftp-server', ip: '/sbin/ip', ifconfig: '/sbin/ifconfig',
-  netstat: '/bin/netstat', ss: '/usr/sbin/ss', nc: '/usr/bin/nc', fuser: '/usr/bin/fuser', lsof: '/usr/bin/lsof', iptables: '/usr/sbin/iptables', ipset: '/usr/sbin/ipset',
+  netstat: '/bin/netstat', ss: '/usr/bin/ss', nc: '/usr/bin/nc', fuser: '/usr/bin/fuser', lsof: '/usr/bin/lsof', iptables: '/usr/sbin/iptables', ipset: '/usr/sbin/ipset',
   passwd: '/usr/bin/passwd', useradd: '/usr/sbin/useradd', userdel: '/usr/sbin/userdel',
   usermod: '/usr/sbin/usermod', groupadd: '/usr/sbin/groupadd',
   systemctl: '/bin/systemctl', service: '/usr/sbin/service',

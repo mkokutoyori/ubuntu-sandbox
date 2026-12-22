@@ -76,7 +76,7 @@ describe('CronEngine', () => {
     expect(h.runs.filter((r) => r.command === '/bin/boot').length).toBe(bootRunsAfterStart);
   });
 
-  it('CE-06 passes merged env (SHELL/PATH/HOME/LOGNAME/USER + crontab env)', () => {
+  it('CE-06 passes merged env (SHELL/PATH/HOME/LOGNAME + crontab env, no USER on Debian)', () => {
     h.manager.install('PATH=/custom\nMYVAR=42\n* * * * * env\n', 'alice');
     h.engine.start();
     h.engine.tick(new Date(Date.UTC(2026, 0, 1, 0, 0)));
@@ -85,7 +85,7 @@ describe('CronEngine', () => {
     expect(env.MYVAR).toBe('42');
     expect(env.HOME).toBe('/home/alice');
     expect(env.LOGNAME).toBe('alice');
-    expect(env.USER).toBe('alice');
+    expect(env.USER).toBeUndefined();
     expect(env.SHELL).toBe('/bin/sh');
   });
 

@@ -24,6 +24,9 @@ export interface DatafileInfo {
   readonly needsRecovery?: boolean;
   readonly frozenCheckpointScn?: number;
   readonly frozenCheckpointTimeMs?: number;
+  readonly restoredCheckpointScn?: number;
+  readonly creation?: FrozenCheckpoint;
+  readonly copyTag?: string;
 }
 
 export interface TempfileInfo {
@@ -132,6 +135,7 @@ export interface IRmanOracleContext {
   isDatafileOffline?(fileNo: number): boolean;
   isOpenReadOnly?(): boolean;
   /** Marks a datafile as restored from a backup older than the control file (needs media recovery) or recovered. */
+  setDatafileCopyTag?(fileNo: number, tag: string): void;
   setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void;
   getOnlineRedo?(): ReadonlyArray<OnlineRedoLog>;
   /**

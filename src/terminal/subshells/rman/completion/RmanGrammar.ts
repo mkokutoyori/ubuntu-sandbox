@@ -14,7 +14,7 @@ export const RMAN_TEMPLATES: readonly string[] = [
   'HOST [<command:quoted>]',
   'SQL <statement:quoted>',
   'SHUTDOWN [{IMMEDIATE|ABORT|NORMAL|TRANSACTIONAL}]',
-  'STARTUP [{NOMOUNT|MOUNT|FORCE|OPEN}]',
+  'STARTUP [FORCE] [DBA] [{NOMOUNT|MOUNT|OPEN}]',
   'ALTER DATABASE OPEN [RESETLOGS]',
 
   'CREATE CATALOG',

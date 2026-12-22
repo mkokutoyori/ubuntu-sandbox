@@ -10,6 +10,7 @@
  * The table does NOT execute commands itself; it is a registry. The
  * shell decides what to actually run and when to remove entries.
  */
+import { BackgroundOutput } from './BackgroundOutput';
 import { LinuxJob, type JobState, type LinuxJobInit } from './LinuxJob';
 
 export { LinuxJob };
@@ -25,16 +26,22 @@ export type JobEntry = LinuxJob;
 export class LinuxJobTable {
   private jobs = new Map<number, LinuxJob>();
   private nextId = 1;
+  readonly output = new BackgroundOutput((pid) => this.findByPid(pid));
   private currentId: number | null = null;
   private previousId: number | null = null;
 
   /** Register a freshly spawned background job. Returns the LinuxJob. */
   add(pid: number, command: string, state: JobState = 'Running', extra: Partial<LinuxJobInit> = {}): LinuxJob {
+    for (const told of this.list()) if (told.isFinished() && told.notified) this.retire(told.id);
     const id = this.nextId++;
     const job = new LinuxJob({ id, pid, command, state, ...extra });
     this.jobs.set(id, job);
-    this.previousId = this.currentId;
-    this.currentId = id;
+    if (this.currentId !== null && this.jobs.get(this.currentId)?.isStopped()) {
+      this.previousId = id;
+    } else {
+      this.previousId = this.currentId;
+      this.currentId = id;
+    }
     return job;
   }
 
@@ -64,8 +71,17 @@ export class LinuxJobTable {
     } else if (this.previousId === id) {
       this.previousId = this.peekPrevious();
     }
-    if (this.jobs.size === 0) this.nextId = 1;
+    this.nextId = Math.max(0, ...this.jobs.keys()) + 1;
     return true;
+  }
+
+  retire(id: number): void {
+    const job = this.jobs.get(id);
+    if (job === undefined || job.retired) return;
+    this.remove(id);
+    job.id = -job.pid;
+    job.retired = true;
+    this.jobs.set(job.id, job);
   }
 
   /** Make `id` the current job (used by fg/bg). */
@@ -73,6 +89,18 @@ export class LinuxJobTable {
     if (!this.jobs.has(id) || this.currentId === id) return;
     this.previousId = this.currentId;
     this.currentId = id;
+  }
+
+  resetCurrent(): void {
+    const newest = (accepts: (job: LinuxJob) => boolean, except: number | null = null): number | null =>
+      this.list().reverse().find((job) => job.id !== except && accepts(job))?.id ?? null;
+    const stopped = (job: LinuxJob): boolean => job.isStopped();
+    const running = (job: LinuxJob): boolean => job.isRunning();
+    const chosen = [this.currentId, this.previousId].find((id) => id !== null && this.jobs.get(id)?.isStopped())
+      ?? newest(stopped) ?? newest(running);
+    if (chosen === null) return;
+    this.currentId = chosen;
+    this.previousId = newest(stopped, chosen) ?? newest(running, chosen);
   }
 
   isCurrent(id: number): boolean { return this.currentId === id; }
@@ -100,7 +128,7 @@ export class LinuxJobTable {
   private peekPrevious(): number | null {
     // Pick the highest id that isn't the current one.
     const ids = Array.from(this.jobs.keys())
-      .filter(i => i !== this.currentId)
+      .filter(i => i > 0 && i !== this.currentId)
       .sort((a, b) => b - a);
     return ids[0] ?? null;
   }

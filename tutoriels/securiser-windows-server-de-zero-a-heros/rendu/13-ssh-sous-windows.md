@@ -133,18 +133,18 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User/.ssh/id_ed25519
 Your public key has been saved in C:\Users\User/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:mRgS7gbzSOS/G3rgbX4lbcrGZeGgWkS8LDyfUGwU8ug user@PC-ADMIN
+SHA256:v5Acq/g4tgg6pHv3UDe6r7tMmky7QSoCd8lTTCr3FJ0 user@PC-ADMIN
 The key's randomart image is:
 +--[ED25519 256]--+
-|  o++.           |
-| o =*.           |
-| .*=+..          |
-| o=B+..o.o       |
-|  E*=o.+S.       |
-|  ..=.. B        |
-| . =oo B         |
-|  o.+o*          |
-|  .+oo           |
+|      o. .       |
+|     + .E        |
+|  . o +          |
+|   + =           |
+|. . * o S        |
+|.o + o + *       |
+|* . + o = .      |
+|=o.++@ o . .     |
+|o+.oX*X=. .      |
 +----[SHA256]-----+
 ```
 
@@ -162,7 +162,7 @@ id_ed25519        444
 id_ed25519.pub     95
 known_hosts        95
 PS C:\Users\User> Get-Content C:\Users\User\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINJsI1BuYqdpX+NqWMlrJAg3vHuArk9h00v7KzOJQyed user@PC-ADMIN
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF1jfOsLVlAkXSiNiC5HvA1wTlyqJDcbWQv5zrxe0UCP user@PC-ADMIN
 ```
 
 Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envoie pas, on ne la montre pas. Le fichier `.pub` est la clé publique. C'est lui que nous allons porter sur le serveur, avec `scp`, la commande de copie de SSH :
@@ -269,7 +269,7 @@ Identity added: C:\Users\User/.ssh/id_ed25519 (user@PC-ADMIN)
 
 ```powershell
 PS C:\Users\User> ssh-add -l
-256 SHA256:mRgS7gbzSOS/G3rgbX4lbcrGZeGgWkS8LDyfUGwU8ug user@PC-ADMIN (ED25519)
+256 SHA256:v5Acq/g4tgg6pHv3UDe6r7tMmky7QSoCd8lTTCr3FJ0 user@PC-ADMIN (ED25519)
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
 SRV-ARPEGE
 ```
@@ -329,10 +329,10 @@ SRV-ARPEGE
 ### Retour chez le pirate
 
 ```console
-user@pc-pirate:~$ nmap -sV -p 22 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 14:36 UTC
+user@pc-pirate:~$ nmap -Pn -sV -p 22 192.168.20.10
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:41 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000052s latency).
+Host is up (0.00023s latency).
 PORT   STATE SERVICE VERSION
 22/tcp open  ssh     OpenSSH for_Windows_8.6 (protocol 2.0)
 
@@ -351,11 +351,11 @@ SSH tient son propre journal, `OpenSSH/Operational` :
 
 ```powershell
 PS C:\> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
-sshd: Connection closed by invalid user marie 203.0.113.66 port 59178 [preauth]
+sshd: Connection closed by invalid user marie 203.0.113.66 port 45146 [preauth]
 sshd: User marie from 203.0.113.66 not allowed because none of user's groups are listed in AllowGroups
-sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 59164 [preauth]
-sshd: Connection closed by 203.0.113.66 port 59144
-sshd: Connection closed by 203.0.113.66 port 59130
+sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 45134 [preauth]
+sshd: Connection closed by 203.0.113.66 port 45118
+sshd: Connection closed by 203.0.113.66 port 45110
 ```
 
 La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vraie raison n'est écrite que dans le journal. C'est voulu : on n'explique pas à un inconnu pourquoi il n'entre pas.
@@ -371,7 +371,7 @@ Action  : Block
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 14:36 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:41 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT   STATE    SERVICE

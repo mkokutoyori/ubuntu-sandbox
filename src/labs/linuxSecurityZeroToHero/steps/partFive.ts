@@ -13,7 +13,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /FTP: USER camille$/m, /FTP: PASS Camille2024$/m, /FTP: 230 Login successful\.$/m, /^-rw-r--r-- +1 1000 +1001 +3771 .* \.bashrc$/m,
   ]),
   linux('ch20-ftp-etat', 'SRV-TILLEULS', 'systemctl status vsftpd', [
-    /^ +Loaded: loaded \(\/lib\/systemd\/system\/vsftpd\.service; enabled; vendor preset: enabled\)$/m, /^ +Active: (?:\x1b\[[0-9;]*m)?active \(running\)/m,
+    /^ +Loaded: loaded \(\/lib\/systemd\/system\/vsftpd\.service; enabled; vendor preset: enabled\)$/m, /^ +Active: active \(running\)/m,
   ]),
   linux('ch20-ftp-arret', 'SRV-TILLEULS', 'nc -zv 127.0.0.1 21\nsystemctl disable --now vsftpd\nsystemctl is-active vsftpd\nsystemctl is-enabled vsftpd\nnc -zv 127.0.0.1 21', [
     /^Connection to 127\.0\.0\.1 21 port \[tcp\/ftp\] succeeded!$/m, /^Removed \/etc\/systemd\/system\/multi-user\.target\.wants\/vsftpd\.service\.$/m,

@@ -1735,6 +1735,16 @@ export class TcpStack {
     this.sendRst(localIp, senderIp, seg);
   }
 
+  private closedPortAnswers: ((device: string) => boolean) | null = null;
+  setClosedPortAnswers(predicate: (device: string) => boolean): void {
+    this.closedPortAnswers = predicate;
+  }
+
+  private refuseClosedPort(localIp: string, senderIp: string, seg: TcpSegment, device: string): void {
+    if (this.closedPortAnswers?.(device) === false) return;
+    this.sendRst(localIp, senderIp, seg);
+  }
+
   private externalPortClaim: ((port: number) => boolean) | null = null;
   setExternalPortClaim(predicate: ((port: number) => boolean) | null): void {
     this.externalPortClaim = predicate;
@@ -1840,7 +1850,7 @@ export class TcpStack {
     if (seg.flags.syn && !seg.flags.ack) {
       const listener = this.findListener(dstIp, seg.destinationPort, arrival.device, { ip: senderIp, port: seg.sourcePort });
       if (!listener) {
-        this.sendRst(dstIp, senderIp, seg);
+        this.refuseClosedPort(dstIp, senderIp, seg, arrival.device);
         this.dropped(senderIp, seg.sourcePort, 'no-listener');
         return true;
       }
@@ -1923,7 +1933,7 @@ export class TcpStack {
       return true;
     }
     this.dropped(senderIp, seg.sourcePort, 'no-socket');
-    this.sendRst(dstIp, senderIp, seg);
+    this.refuseClosedPort(dstIp, senderIp, seg, arrival.device);
     return true;
   }
 

@@ -42,11 +42,11 @@ import { ResyncCatalogCommand } from './ResyncCatalogCommand';
 import {
   CreateCatalogCommand, CreateVirtualCatalogCommand, GrantCatalogCommand,
   RegisterDatabaseCommand, UnregisterDatabaseCommand, ConnectCatalogCommand,
-  ListDbUniqueNameCommand, AlterDatabaseOpenResetlogsCommand,
+  ListDbUniqueNameCommand,
   SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand,
 } from './RecoveryCatalogCommands';
 import {
-  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand, AlterDatabaseMountCommand, AlterStatementCommand,
+  ShutdownCommand, StartupCommand, AlterStatementCommand,
 } from './InstanceControlCommands';
 import { BlockRecoverCommand } from './BlockRecoverCommand';
 import { RestoreSystemCommand } from './RestoreSystemCommands';
@@ -261,9 +261,7 @@ export class RmanCommandDispatcher {
       { pattern: /^CONNECT CATALOG(?:\s+(.*))?$/i,                               command: new ConnectCatalogCommand() },
       { pattern: /^LIST DB_UNIQUE_NAME (?:OF DATABASE|ALL)$/i,                           command: new ListDbUniqueNameCommand() },
       { pattern: /^SHUTDOWN(?:\s+(IMMEDIATE|ABORT|NORMAL|TRANSACTIONAL))?$/i,     command: new ShutdownCommand() },
-      { pattern: /^STARTUP(?:\s+(NOMOUNT|MOUNT|FORCE|OPEN))?$/i,                  command: new StartupCommand() },
-      { pattern: /^ALTER DATABASE MOUNT$/i,                                           command: new AlterDatabaseMountCommand() },
-      { pattern: /^ALTER DATABASE OPEN(?:\s+(RESETLOGS))?$/i,                     command: new AlterDatabaseOpenCommand() },
+      { pattern: /^STARTUP((?:\s+FORCE)?(?:\s+DBA)?(?:\s+(?:NOMOUNT|MOUNT|OPEN))?)$/i,                  command: new StartupCommand() },
       { pattern: /^(ALTER\b.*)$/i, command: new AlterStatementCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },

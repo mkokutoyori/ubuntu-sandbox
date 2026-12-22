@@ -122,18 +122,17 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000033s latency).
-Not shown: 998 filtered tcp ports (no-response)
-PORT    STATE  SERVICE
-139/tcp closed netbios-ssn
-445/tcp open   microsoft-ds
+Host is up (0.000081s latency).
+Not shown: 999 filtered tcp ports (no-response)
+PORT    STATE SERVICE
+445/tcp open  microsoft-ds
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
 
-Le 135 a disparu : aucune règle n'en parlait, l'action par défaut l'a jeté. Mais **le port 445 est toujours ouvert** ! Et le 139 est `closed` et non `filtered` : personne n'y écoute plus, mais ses paquets, eux, arrivent bien jusqu'au serveur. Quelqu'un leur ouvre la porte.
+Le 135 a disparu : aucune règle n'en parlait, l'action par défaut l'a jeté. Mais **le port 445 est toujours ouvert** ! Quelqu'un lui ouvre la porte.
 
 ### La règle que personne n'a écrite
 
@@ -168,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -227,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -306,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -331,9 +330,9 @@ PS C:\> Get-Content C:\Windows\System32\LogFiles\Firewall\pfirewall.log -TotalCo
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-22 19:08:23 DROP TCP 203.0.113.66 192.168.20.10 56412 21 60 S 1266318096 0 65535 - - - RECEIVE
-2026-12-22 19:08:23 DROP TCP 203.0.113.66 192.168.20.10 58142 22 60 S 23623615 0 65535 - - - RECEIVE
-2026-12-22 19:08:23 DROP TCP 203.0.113.66 192.168.20.10 46618 23 60 S 832759956 0 65535 - - - RECEIVE
+2026-12-22 21:49:46 DROP TCP 203.0.113.66 192.168.20.10 33770 21 60 S 294037575 0 65535 - - - RECEIVE
+2026-12-22 21:49:46 DROP TCP 203.0.113.66 192.168.20.10 42040 22 60 S 985826253 0 65535 - - - RECEIVE
+2026-12-22 21:49:46 DROP TCP 203.0.113.66 192.168.20.10 34154 23 60 S 148222251 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :

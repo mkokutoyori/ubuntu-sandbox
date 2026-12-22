@@ -43,6 +43,8 @@ export interface PackageEntry {
 }
 
 const CATALOGUE: readonly PackageEntry[] = [
+  { name: 'acl', version: '2.3.1-1', arch: 'amd64',
+    summary: 'access control list - utilities', },
   { name: 'anacron', version: '2.3-31ubuntu2', arch: 'amd64',
     summary: 'cron-like program that does not go by time', units: ['anacron'] },
   { name: 'apache2', version: '2.4.52-1ubuntu4', arch: 'amd64',
@@ -224,6 +226,32 @@ const CATALOGUE: readonly PackageEntry[] = [
     files: ['/etc/vsftpd.conf'] },
   { name: 'wget', version: '1.21.2-2ubuntu1', arch: 'amd64',
     summary: 'retrieves files from the web', },
+  { name: 'dstat', version: '0.7.4-6.1', arch: 'all',
+    summary: 'versatile resource statistics tool', },
+  { name: 'file', version: '1:5.41-3', arch: 'amd64',
+    summary: 'Recognize the type of data in a file using "magic" numbers', },
+  { name: 'htop', version: '3.0.5-7build2', arch: 'amd64',
+    summary: 'interactive processes viewer', },
+  { name: 'mailutils', version: '1:3.14-1', arch: 'amd64',
+    summary: 'GNU mailutils utilities for handling mail', },
+  { name: 'man-db', version: '2.10.2-1', arch: 'amd64',
+    summary: 'tools for reading manual pages', },
+  { name: 'finger', version: '0.17-17', arch: 'amd64',
+    summary: 'user information lookup program', },
+  { name: 'libc-bin', version: '2.35-0ubuntu3', arch: 'amd64',
+    summary: 'GNU C Library: Binaries', },
+  { name: 'nfs-common', version: '1:2.6.1-1ubuntu1', arch: 'amd64',
+    summary: 'NFS support files common to client and server', },
+  { name: 'nfs-kernel-server', version: '1:2.6.1-1ubuntu1', arch: 'amd64',
+    summary: 'support for NFS kernel server', },
+  { name: 'ncurses-bin', version: '6.3-2', arch: 'amd64',
+    summary: 'terminal-related programs and man pages', },
+  { name: 'sysvinit-utils', version: '3.01-1ubuntu1', arch: 'amd64',
+    summary: 'System-V-like utilities', },
+  { name: 'unzip', version: '6.0-26ubuntu3', arch: 'amd64',
+    summary: 'De-archiver for .zip files', },
+  { name: 'zip', version: '3.0-12build2', arch: 'amd64',
+    summary: 'Archiver for .zip files', },
 ];
 
 /**

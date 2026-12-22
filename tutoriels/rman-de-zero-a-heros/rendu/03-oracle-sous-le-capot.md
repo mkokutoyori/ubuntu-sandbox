@@ -25,11 +25,11 @@ Les processus de l'instance sont visibles comme n'importe quel programme Linux. 
 
 ```console
 oracle@srv-ora:~$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt)" | grep -v grep
-oracle        54       1  0 17:08 ?        00:00:00 ora_pmon_ORCL
-oracle        55       1  0 17:08 ?        00:00:00 ora_smon_ORCL
-oracle        56       1  0 17:08 ?        00:00:00 ora_dbw0_ORCL
-oracle        57       1  0 17:08 ?        00:00:00 ora_lgwr_ORCL
-oracle        58       1  0 17:08 ?        00:00:00 ora_ckpt_ORCL
+oracle        64       1  0 17:08 ?        00:00:00 ora_pmon_ORCL
+oracle        65       1  0 17:08 ?        00:00:00 ora_smon_ORCL
+oracle        66       1  0 17:08 ?        00:00:00 ora_dbw0_ORCL
+oracle        67       1  0 17:08 ?        00:00:00 ora_lgwr_ORCL
+oracle        68       1  0 17:08 ?        00:00:00 ora_ckpt_ORCL
 ```
 
 Leur nom suit toujours la même règle : `ora_`, puis le nom du processus, puis le nom de l'instance (`ORCL`, notre fameux `ORACLE_SID`). Voici le rôle de chacun :

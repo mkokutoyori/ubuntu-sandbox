@@ -201,7 +201,7 @@ describe('over ssh, the prompt follows the shell', () => {
     await l.send('sudo -i');
     await l.send('admin');
 
-    expect(l.term.getPromptParts()).toEqual({ user: 'root', hostname: 'PC2', path: '~', promptChar: '#' });
+    expect(l.term.getPrompt()).toBe('root@PC2:~# ');
   });
 });
 

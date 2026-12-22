@@ -2,7 +2,7 @@ import type { VfsAdapter, BlockCorruptionType } from '../integration/IRmanOracle
 import { readBackupPieceImage } from './BackupPieceImage';
 import { pieceReadLines } from './backupSetCopies';
 import { parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
-import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError, osErrorLines } from '@/database/oracle/OracleConfig';
 
 const DATAFILE_BANNER = 'ORACLE DATAFILE';
 const SEGMENT_MARKER  = 'ORACLE-SEGMENT-IMAGE';
@@ -49,6 +49,15 @@ export function pieceFaultMessage(verdict: PieceVerdict): string {
     default:
       return '';
   }
+}
+
+const PIECE_OPEN_INFORMATION = 7;
+
+export function restoreFailureLines(channel: string, verdict: PieceVerdict): string[] {
+  const cause = verdict.fault === 'missing'
+    ? [oracleError(ORACLE_ERRORS.ORA_19505, verdict.path), ORACLE_ERRORS.ORA_27037, ...osErrorLines('ENOENT', PIECE_OPEN_INFORMATION)]
+    : [oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)];
+  return [`channel ${channel}: ${oracleError(ORACLE_ERRORS.ORA_19870, verdict.path)}`, ...cause, ''];
 }
 
 export function datafileFault(

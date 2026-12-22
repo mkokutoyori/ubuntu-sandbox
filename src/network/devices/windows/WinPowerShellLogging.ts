@@ -17,6 +17,7 @@
  * tapé. D'où l'intérêt de le lire dans une investigation.
  */
 
+import { readRegistryValue, type RegistryValueReader } from './registryValue';
 import { psVersionTable, POWERSHELL_HOME } from '@/powershell/runtime/PSEnvironment';
 
 export const SCRIPT_BLOCK_LOGGING_KEY =
@@ -31,23 +32,6 @@ export const SCRIPT_BLOCK_LOGGED = 4104;
 export const PIPELINE_EXECUTION_DETAIL = 4103;
 export const SCRIPT_BLOCK_INVOCATION_STARTED = 4105;
 export const SCRIPT_BLOCK_INVOCATION_COMPLETED = 4106;
-
-export interface RegistryValueReader {
-  getItemPropertyValues(path: string): Record<string, unknown> | null | undefined;
-}
-
-/** Lecture insensible à la casse — `reg add` garde ce qu'on a tapé. */
-export function readPolicyValue(
-  registry: RegistryValueReader, key: string, name: string,
-): unknown {
-  const values = registry.getItemPropertyValues(key);
-  if (!values) return undefined;
-  const wanted = name.toLowerCase();
-  for (const [k, v] of Object.entries(values)) {
-    if (k.toLowerCase() === wanted) return v;
-  }
-  return undefined;
-}
 
 /**
  * Un réglage de stratégie n'est actif que posé à 1. Contrairement aux
@@ -96,7 +80,7 @@ function registryPolicyAt(source: PowerShellPolicySource, section: PolicySection
     const corePath = `${hive}\\${CORE_POLICY_ROOT}\\${section}`;
     const core = source.registry.getItemPropertyValues(corePath);
     if (core === null || core === undefined) continue;
-    const useWindowsPolicy = Number(readPolicyValue(source.registry, corePath, FALLBACK_VALUE)) === 1;
+    const useWindowsPolicy = Number(readRegistryValue(source.registry, corePath, FALLBACK_VALUE)) === 1;
     const path = useWindowsPolicy ? `${hive}\\${WINDOWS_POWERSHELL_POLICY_ROOT}\\${section}` : corePath;
     const values = useWindowsPolicy ? source.registry.getItemPropertyValues(path) : core;
     if (values !== null && values !== undefined && hasAnySetting(values, section)) return { path, values };

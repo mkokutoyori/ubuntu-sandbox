@@ -15,6 +15,8 @@
  */
 
 import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
+import { installedUpdates, updateBuildRevision } from './windows/updates/InstalledUpdates';
+import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
 import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
 import type { SqlPlusRun } from '@/terminal/commands/database';
@@ -170,7 +172,7 @@ import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, domainAccountNames, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { accountNameOf } from './windows/PrincipalName';
-import { createAuditIdentity, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
+import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
@@ -484,8 +486,6 @@ export interface ElevatedLaunch {
   readonly commandArguments: string;
   readonly account: string;
 }
-
-const UPDATE_BUILD_REVISIONS: Readonly<Record<string, number>> = { '22631': 6649, '20348': 587 };
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -3690,7 +3690,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   windowsVersionLine(): string {
-    return `Microsoft Windows [Version ${this.identity.kernel.release}.${UPDATE_BUILD_REVISIONS[this.identity.os.versionId]}]`;
+    return `Microsoft Windows [Version ${this.identity.kernel.release}.${updateBuildRevision(this.registry)}]`;
   }
 
   cmdBanner(): readonly string[] {
@@ -6057,6 +6057,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       isAdmin: this.userMgr.isCurrentUserAdmin(),
       os: this.getIdentity().os,
       bootedAt: () => this.getLifecycle().bootedAt() ?? null,
+      installedUpdates: () => installedUpdates(this.registry),
+      accountNameOf: (sid: string) => (sid === SYSTEM_SID ? 'NT AUTHORITY\\SYSTEM' : sid),
       nowMs: () => this.simulatedDate().getTime(),
       timezone: this.identity.timezone,
       hardware: this.hardware,
@@ -8568,6 +8570,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   protected override filtersLoopbackTraffic(): boolean {
     return false;
+  }
+
+  protected override answersForClosedPorts(portName: string): boolean {
+    return portName === 'lo' || !stealthModeHidesClosedPorts(this.activeFirewallProfile(portName), this.registry);
   }
 
   protected override firewallFilter(
