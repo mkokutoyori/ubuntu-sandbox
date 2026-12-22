@@ -25,7 +25,8 @@ interface WallClock {
   readonly second: number;
 }
 
-type KindOf<K extends DateToken['kind']> = Extract<DateToken, { kind: K }>;
+type Holding<K extends DateToken['kind'], Token> = Token extends { readonly kind: infer Kinds } ? (K extends Kinds ? Token : never) : never;
+type KindOf<K extends DateToken['kind']> = Holding<K, DateToken>;
 
 class InvalidDate extends Error {}
 
