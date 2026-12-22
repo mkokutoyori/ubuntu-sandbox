@@ -28,6 +28,8 @@ import type { RmanError } from '../core/RmanError';
 import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
 import type { Errno } from '@/network/core/Errno';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
+import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
@@ -61,11 +63,17 @@ interface FsCapableEquipment {
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
+function rmanProgramOn(hostname: string): string {
+  return `rman@${hostname} (TNS V1-V3)`;
+}
+
 export class LinuxRmanContext implements IRmanOracleContext {
   readonly dbId: DbId;
   readonly dbName: string;
   readonly vfs: VfsAdapter;
   private _sysdbaExecutor: import('@/database/oracle/OracleExecutor').OracleExecutor | null = null;
+  private _rmanSid: number | null = null;
+  private _rmanStatusRow: RmanStatusKey | null = null;
 
   private constructor(
     private readonly _device: Equipment,
@@ -173,7 +181,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         osGroup: 'dba',
         hostname: hote.getHostname?.() ?? 'unknown',
         terminal: 'pts/0',
-        program: 'rman',
+        program: rmanProgramOn(hote.getHostname?.() ?? 'unknown'),
       },
     });
     return answer.status === OracleNetCallStatus.Error ? answer.error : null;
@@ -347,8 +355,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const oracle = this._oracle;
     if (!oracle) return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
     try {
-      const executor = this._sysdbaExecutor
-        ?? (this._sysdbaExecutor = oracle.connectAsSysdba().executor);
+      const executor = this._rmanExecutor(oracle);
       const result = oracle.executeSql(executor, statement.replace(/;$/, ''));
       const lines: string[] = [...(result.report ?? [])];
       if (result.message) lines.push(...result.message.split('\n'));
@@ -527,13 +534,89 @@ export class LinuxRmanContext implements IRmanOracleContext {
         controlfileIncluded: piece.controlfileIncluded,
         datafiles:   piece.datafiles,
         archivedLogs: piece.archivedLogs,
+        inputBytes:  piece.inputBytes,
+        rmanStatus:  this._rmanStatusRow ?? undefined,
       },
     });
   }
 
+  attachRmanSession(): number | null {
+    if (this._rmanSid !== null) return this._rmanSid;
+    if (this._netSession) {
+      const sid = Number(this.askRemoteScalar("SELECT SYS_CONTEXT('USERENV', 'SID') AS SID FROM DUAL", 'SID'));
+      this._rmanSid = Number.isInteger(sid) && sid > 0 ? sid : null;
+      return this._rmanSid;
+    }
+    const oracle = this._oracle;
+    if (!oracle || oracle.instance.state === 'SHUTDOWN') return null;
+    try {
+      const connection = oracle.connectAsSysdba(this._rmanOsContext());
+      this._sysdbaExecutor = connection.executor;
+      this._rmanSid = connection.sid;
+    } catch {
+      return null;
+    }
+    return this._rmanSid;
+  }
+
+  detachRmanSession(): void {
+    if (this._rmanSid !== null && !this._netSession) this._oracle?.disconnect(this._rmanSid);
+    this._rmanSid = null;
+    this._sysdbaExecutor = null;
+  }
+
+  createRmanStatusRow(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null {
+    const oracle = this._oracle;
+    if (!oracle || oracle.instance.state === 'SHUTDOWN') return null;
+    const key = { recid: (oracle.instance.getRuntimeState().rmanStatus.at(-1)?.recid ?? 0) + 1, stamp: oracle.instance.stampAt(row.startTime) };
+    this.updateRmanStatusRow({ ...row, ...key });
+    return key;
+  }
+
+  updateRmanStatusRow(row: RmanStatusRow): void {
+    const oracle = this._oracle;
+    if (!oracle) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.rman.status',
+      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, row },
+    });
+  }
+
+  setRmanStatusRow(key: RmanStatusKey | null): void {
+    this._rmanStatusRow = key;
+  }
+
+  recordRmanOutput(line: Omit<RmanOutputLine, 'recid' | 'stamp'>): void {
+    const oracle = this._oracle;
+    if (!oracle) return;
+    const recid = (oracle.instance.getRuntimeState().rmanOutput.at(-1)?.recid ?? 0) + 1;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.rman.output',
+      payload: {
+        deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid,
+        line: { ...line, recid, stamp: oracle.instance.stampAt(this.hostNowMs()) },
+      },
+    });
+  }
+
+  setRmanClientInfo(info: string | null): void {
+    const value = info === null ? 'NULL' : `'${info.replace(/'/g, "''")}'`;
+    this.runSqlStatement(`BEGIN DBMS_APPLICATION_INFO.SET_CLIENT_INFO(${value}); END;`);
+  }
+
+  private _rmanExecutor(oracle: OracleDatabase): import('@/database/oracle/OracleExecutor').OracleExecutor {
+    if (this._sysdbaExecutor === null) this.attachRmanSession();
+    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(this._rmanOsContext()).executor);
+  }
+
+  private _rmanOsContext(): OsSecurityContext {
+    const hostname = (this._device as unknown as { getHostname?: () => string }).getHostname?.() ?? 'localhost';
+    return { osUser: 'oracle', osGroup: 'dba', isDbaGroup: true, hostname, terminal: 'pts/0', program: rmanProgramOn(hostname) };
+  }
+
   recordAudit(record: RmanAuditRecord): void {
     this._oracle?.catalog.recordRmanAudit(
-      record.sessionKey, record.user,
+      record.session, record.user,
       { operation: record.operation, objectType: record.objectType, deviceType: record.deviceType },
       record.returncode,
     );

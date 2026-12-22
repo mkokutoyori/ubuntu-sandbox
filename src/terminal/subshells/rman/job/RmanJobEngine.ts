@@ -416,6 +416,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         : isArchivelog
           ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
           : (this._backupSetBytesOf(datafiles, freeBytes) || 1_000_000);
+    const inputBytes = isDatafileBackup ? datafiles.reduce((total, df) => total + df.sizeBytes, 0) : rawSize;
     if (isDatafileBackup) this._ctx.switchChangeTrackingBitmap?.();
     const isIncrementalLevel1 = incLevel === 1 && isDatafileBackup;
     const incrementalStartScns = isIncrementalLevel1 ? this._incrementalStartScns(datafiles, cumulative) : undefined;
@@ -675,6 +676,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         archivedLogs: i === 1 && isArchivelog
           ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
           : [],
+        inputBytes: i === 1 ? inputBytes : 0,
       });
 
       for (const duplicate of set.pieces.filter(piece => piece.key.copy > 1)) {
@@ -717,6 +719,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           archivedLogs: piece.key.bpKey === 1 && isArchivelog
             ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
             : [],
+          inputBytes: piece.key.bpKey === 1 ? inputBytes : 0,
         });
       }
       this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: storedSize, ...this._withThrottle(job, Math.max(storedSize, scannedBytes), totalMs) });
