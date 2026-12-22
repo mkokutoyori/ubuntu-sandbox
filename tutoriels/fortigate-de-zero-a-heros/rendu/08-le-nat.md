@@ -24,10 +24,10 @@ Nous l'avons déjà utilisé : c'est le `set nat enable` de notre première poli
 Vous avez vu la ligne dans la session, au chapitre précédent :
 
 ```text
-hook=post dir=org act=snat 192.168.10.10:53210->198.51.100.10:80(203.0.113.2:53210)
+hook=post dir=org act=snat 192.168.10.10:54340->198.51.100.10:80(203.0.113.2:54340)
 ```
 
-Lisez-la de gauche à droite : à la sortie (`post`), pour le sens aller (`org`), on fait une traduction de source (`snat`) : `192.168.10.10:53210` devient `203.0.113.2:53210`. Chez vous, le port sera un autre, puisque Linux le tire à chaque connexion ; ce qui compte, c'est l'adresse qui change.
+Lisez-la de gauche à droite : à la sortie (`post`), pour le sens aller (`org`), on fait une traduction de source (`snat`) : `192.168.10.10:54340` devient `203.0.113.2:54340`. Chez vous, le port sera un autre, puisque Linux le tire à chaque connexion ; ce qui compte, c'est l'adresse qui change.
 
 ::: info
 Il est possible de choisir une autre adresse de sortie avec un **IP pool** (`config firewall ippool`), un objet qui regroupe une ou plusieurs adresses publiques. C'est utile quand l'entreprise possède un bloc d'adresses et veut, par exemple, faire sortir le service comptable avec une adresse dédiée, que les partenaires peuvent autoriser chez eux.
@@ -125,8 +125,8 @@ statistic(bytes/packets/allow_err): org=394/6/1 reply=589/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=10->4/4->10
 gwy=192.168.20.1/203.0.113.1
-hook=pre dir=org act=dnat 198.51.100.10:37876->203.0.113.2:80(192.168.20.10:80)
-hook=post dir=reply act=dnat 192.168.20.10:80->198.51.100.10:37876(198.51.100.10:37876)
+hook=pre dir=org act=dnat 198.51.100.10:49996->203.0.113.2:80(192.168.20.10:80)
+hook=post dir=reply act=dnat 192.168.20.10:80->198.51.100.10:49996(198.51.100.10:49996)
 misc=0 policy_id=3 auth_info=0 chk_client_info=0 vd=0
 serial=00000005 tos=ff/ff app_list=0 app=0 url_cat=0
 total session 1
