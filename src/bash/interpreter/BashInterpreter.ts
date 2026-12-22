@@ -1827,6 +1827,11 @@ export class BashInterpreter {
         if (index === 0 || (index > 0 && text !== '')) {
           remaining.splice(index, 1);
           this.log.write(2, this.prefixDiagnostics(line, false, source.builtin, source.childShell), 'never');
+        } else if (remaining.length > 0 && text.endsWith(remaining[0]) && !result.output.split('\n').includes(text)) {
+          const diagnostic = line.slice(text.length - remaining[0].length);
+          remaining.shift();
+          this.log.write(1, line.slice(0, line.length - diagnostic.length), 'never');
+          this.log.write(2, this.prefixDiagnostics(diagnostic, false, source.builtin, source.childShell), 'never');
         } else {
           this.log.write(1, line, newline);
         }

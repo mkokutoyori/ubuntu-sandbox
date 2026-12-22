@@ -1,3 +1,4 @@
+import { runPrintf } from './coreutils/PrintfCommand';
 import { ShellSignals } from '@/bash/runtime/ShellSignals';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
 import { isShellBuiltinName } from '@/bash/runtime/Builtins';
@@ -8583,6 +8584,7 @@ export class LinuxCommandExecutor {
         const result = runStty(args, this.sttyHost(stdin === undefined && this.hasControllingTty(), outputPiped));
         return { output: result.stdout, exitCode: result.exitCode, stderr: result.stderr } as { output: string; exitCode: number };
       }
+      case 'printf': return asDispatch(runPrintf(args));
       case 'seq': {
         return asDispatch(runSeq(args));
       }
