@@ -82,6 +82,7 @@ describe('Scénario 5 (Windows) — audit des privilèges et élévations : 4672
 
     it('gap confirmé : EventID 4688 ne contient jamais MandatoryLabel ni TokenElevationType — impossible de distinguer une élévation UAC d\'une connexion administrateur directe', async () => {
       const dc = new WindowsServer('DC01');
+      dc.auditPolicy.set('Process Creation', { success: true });
       const sh = ps(dc);
       dc.getProcessManager().spawnProcess('powershell.exe', 620, 'DC01\\Administrator', {});
 
