@@ -376,7 +376,7 @@ export class WindowsSecurityAudit {
       LogonProcessName: details.logonProcess ?? 'User32',
       AuthenticationPackageName: details.authenticationPackage ?? 'Negotiate',
       WorkstationName: details.workstation ?? this.identity.machine,
-      TransmittedServices: '-', LmPackageName: details.lmPackage ?? '-', KeyLength: String(details.keyLength ?? 0),
+      TransmittedServices: '-', LmPackageName: '-', KeyLength: '0',
       ProcessId: details.processId ?? '0x0', ProcessName: details.processName ?? '-',
       IpAddress: details.ipAddress ?? '-', IpPort: details.ipPort ?? '-',
     }, undefined, failureReasonOf(codes.status, codes.subStatus));

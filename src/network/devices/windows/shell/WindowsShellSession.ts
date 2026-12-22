@@ -22,6 +22,8 @@ export interface WindowsShellSessionInit {
   /** Initial environment block (the session takes a defensive copy). */
   env: Map<string, string>;
   comSpec?: string;
+  elevated?: boolean;
+  account?: string | null;
 }
 
 export class WindowsShellSession {
@@ -31,6 +33,8 @@ export class WindowsShellSession {
   readonly user: string;
   /** Path to the cmd.exe binary, exposed as %ComSpec%. */
   readonly comSpec: string;
+  readonly elevated: boolean;
+  readonly account: string | null;
   /** PID-like opaque identifier. Not registered with a process manager
    *  yet — Windows process table support is partial — but kept as a
    *  forward-compatible field. */
@@ -64,6 +68,8 @@ export class WindowsShellSession {
     this.id = `wshell-${nextSessionSeq++}`;
     this.user = init.user;
     this.cwd = init.cwd;
+    this.elevated = init.elevated ?? false;
+    this.account = init.account ?? null;
     this.env = new Map(init.env);
     this.comSpec = init.comSpec ?? 'C:\\Windows\\System32\\cmd.exe';
     // Seed driveCwd with the initial drive.

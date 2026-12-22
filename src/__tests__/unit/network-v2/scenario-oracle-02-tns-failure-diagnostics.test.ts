@@ -54,8 +54,8 @@ ORCLDB =
 }
 
 function probe(client: LinuxServer, ip: string, port: number): boolean {
-  const host = client as unknown as { tcpProbeSync(target: { toString(): string }, port: number): boolean };
-  return host.tcpProbeSync({ toString: () => ip }, port);
+  const host = client as unknown as { tcpProbeSync(target: IPAddress, port: number): boolean };
+  return host.tcpProbeSync(new IPAddress(ip), port);
 }
 
 describe('Case 1 — unknown alias: ORA-12154, purely client-side, no network traffic', () => {

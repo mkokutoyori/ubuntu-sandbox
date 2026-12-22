@@ -657,7 +657,7 @@ export class PSRuntime {
   private scriptRequirementRefusal(path: string, content: string): string | null {
     if (!/^\s*#requires\b[^\r\n]*-RunAsAdministrator/im.test(content)) return null;
     const user = this.lookupEnvironment('USERNAME');
-    if (this.providers.users?.isAdmin(user) ?? true) return null;
+    if (this.providers.users?.administersNow(user) ?? true) return null;
     const leaf = path.replace(/^.*[\\/]/, '');
     return `The script '${leaf}' cannot be run because it contains a "#requires" statement for running as Administrator. `
       + 'The current PowerShell session is not running as Administrator. '
@@ -1622,7 +1622,7 @@ export class PSRuntime {
         : String(role ?? '').replace(/^.*\\/, '');
       const group = PSRuntime.BUILTIN_ROLE_GROUPS[raw.toLowerCase()] ?? raw;
       if (group === '') return false;
-      if (group.toLowerCase() === 'administrators') return users?.isAdmin(name) ?? false;
+      if (group.toLowerCase() === 'administrators') return users?.administersNow(name) ?? false;
       const known = (users?.listGroups() ?? []).find(candidate => candidate.name.toLowerCase() === group.toLowerCase());
       return known?.members.some(member => member.toLowerCase() === name.toLowerCase()) ?? false;
     };
@@ -3125,7 +3125,7 @@ export class PSRuntime {
       }
       if (this.statusWrites !== statusWritesBefore && this.global.get('?') === false) failedStage = true;
       const valueIsConsumed = consumedByNext && !isLast && result !== null && result !== undefined;
-      if (valueIsConsumed) this.outputLines.splice(printedByThisStage);
+      if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
       const variable = this.pipelineVariableOf(commands[i], env);
       if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
       pipeInput = result;
@@ -4577,6 +4577,10 @@ export class PSRuntime {
           fullyQualifiedErrorId: `${failure.errorId},Microsoft.PowerShell.Commands.${command.replace(/-/g, '')}Command`,
         }), errorSource, errorAction);
       },
+
+      applyOperator: (operator: string, left: PSValue, right: PSValue) => self.applyOperator(operator, left, right, env),
+
+      memberOf: (target: PSValue, member: string) => self.getMember(target, member.toLowerCase()),
 
       invokeBlock: (
         block: PSScriptBlock,

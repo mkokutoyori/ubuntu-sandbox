@@ -97,7 +97,7 @@ export function configurationLines(cmdCtx: ConfigurationSource, withTouchedTapeD
   const numberedChannelLines: ConfigurationLine[] = [...(c?.channelOptions ?? [])]
     .filter(([selector]) => selector !== '')
     .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([selector, options]): ConfigurationLine => ({ scope: 'CHANNEL', record: recordKey('CHANNEL', selector), text: `CONFIGURE CHANNEL ${selector} DEVICE TYPE ${defDev} ${spacedSize(options)};` }));
+    .map(([selector, options]): ConfigurationLine => ({ scope: 'CHANNEL', record: recordKey('CHANNEL', selector), text: `CONFIGURE CHANNEL ${selector} DEVICE TYPE ${defDev} ${spacedSize(options).replace(/\bFORMAT\s+'/, "FORMAT   '")};` }));
   const channelFormatLines: ConfigurationLine[] = inRecordOrder([...defaultChannelLine, ...numberedChannelLines]);
   const excluded = c?.excludedTablespaces;
   const excludedLines = excluded && excluded.size > 0 ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE '${ts}';`) : [];

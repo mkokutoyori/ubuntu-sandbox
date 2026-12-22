@@ -66,7 +66,7 @@ PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
 PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "RemoteInteractive"
-C:\Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
+Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
 PS C:\> Remove-Item C:\Windows\Temp\droits.inf
 ```
 
@@ -186,8 +186,8 @@ Le nom `rdp-tcp#0` est celui de la **connexion** ; le numéro 2 est celui de la 
 ```powershell
 PS C:\Users\adm-tech> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
- administrator         console             1  Active      none   12/22/2026 7:43 AM
->adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 7:59 AM
+ administrator         console             1  Active      none   12/22/2026 8:46 AM
+>adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 9:03 AM
 ```
 
 Le point dans la colonne `IDLE TIME` signifie « actif il y a moins d'une minute ». La console, elle, affiche `none`.
@@ -341,14 +341,14 @@ Et la session de Marie ? Fermer la session d'un autre utilisateur demande le **c
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 7:43 AM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 7:59 AM
- marie                                     3  Disc           .   12/22/2026 7:59 AM
+>administrator         console             1  Active      none   12/22/2026 8:46 AM
+ adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 9:03 AM
+ marie                                     3  Disc           .   12/22/2026 9:03 AM
 PS C:\> logoff 3
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 7:43 AM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 7:59 AM
+>administrator         console             1  Active      none   12/22/2026 8:46 AM
+ adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 9:03 AM
 ```
 
 La session de Marie a disparu. Le technicien a fini ; il ferme **sa** session proprement, avec `logoff` sans argument, qui ferme la session courante :

@@ -4,6 +4,7 @@
  * RMAN-06908/06909 the first time parallelism above 1 is shown, SHOW ALL adds the `FOR DEVICE TYPE SBT_TAPE` default lines of the autobackup format and of the datafile and archivelog copies, and
  * `backup type to compressed backupset` prints old and new lines with the type first; `configure device type sbt clear` resets it and SHOW DEVICE TYPE then still lists
  * `CONFIGURE DEVICE TYPE SBT_TAPE PARALLELISM 1 BACKUP TYPE TO BACKUPSET; # default` (unquoted) while SHOW ALL no longer does. The simulator stored the tape line on the disk line.
+ * Revised on 19.3.0.0.0 Enterprise Edition, the edition the simulator announces: no parallelism warning.
  * Discriminated with git stash on src/terminal: 4 of the 5 cases fall; the witness (the disk line is untouched by a tape configuration) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -32,11 +33,10 @@ describe('the SBT_TAPE device configuration', () => {
     expect(out).not.toContain('old RMAN configuration parameters');
   });
 
-  it('SHOW DEVICE TYPE lists the tape line first, with the parallelism warning once', () => {
+  it('SHOW DEVICE TYPE lists the tape line first, with no parallelism warning on Enterprise Edition', () => {
     run('CONFIGURE DEVICE TYPE SBT PARALLELISM 2;');
     const first = run('SHOW DEVICE TYPE;');
-    expect(first).toContain(`CONFIGURE DEVICE TYPE 'SBT_TAPE' PARALLELISM 2 BACKUP TYPE TO BACKUPSET;\nRMAN-06908: warning: operation will not run in parallel on the allocated channels\nRMAN-06909: warning: parallelism require Enterprise Edition\n${disk}`);
-    expect(run('SHOW DEVICE TYPE;')).not.toContain('RMAN-06908');
+    expect(first).toContain(`CONFIGURE DEVICE TYPE 'SBT_TAPE' PARALLELISM 2 BACKUP TYPE TO BACKUPSET;\n${disk}`);
   });
 
   it('SHOW ALL adds the SBT_TAPE default lines before the disk ones', () => {

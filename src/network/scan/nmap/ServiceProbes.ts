@@ -3,6 +3,7 @@ export interface ServiceProbe {
   rarity: number;
   payload: string;
   ports: ReadonlySet<number>;
+  matches?: readonly ServiceMatch[];
 }
 
 export interface ServiceMatch {
@@ -63,8 +64,6 @@ const GET_REQUEST: ServiceProbe = {
     + '8880-8888,9000,9001,9030,9050,9080,9090,9999,10000,10001,10005,11371,13013,'
     + '13666,13722,14534,15000,17988,18264,31337,40193,50000,55555'),
 };
-
-export const TCP_PROBES: ReadonlyArray<ServiceProbe> = [GET_REQUEST];
 
 const HTTP_MATCHES: ReadonlyArray<ServiceMatch> = [
   {
@@ -144,6 +143,44 @@ export const NULL_MATCHES: ReadonlyArray<ServiceMatch> = [
   },
   { service: 'ssh', pattern: /^SSH-([\d.]+)-/, info: 'protocol $1', soft: true },
 ];
+
+const WINDOWS_CPE = ['cpe:/o:microsoft:windows'] as const;
+
+const TERMINAL_SERVER_MATCHES: ReadonlyArray<ServiceMatch> = [
+  {
+    service: 'ms-wbt-server', pattern: /^\x03\0\0\x0b\x06\xd0\0\0\x12[\s\S]\0$/,
+    product: 'Microsoft Terminal Service', ostype: 'Windows', cpes: WINDOWS_CPE,
+  },
+  { service: 'ms-wbt-server', pattern: /^\x03\0\0\x0b\x06\xd0\0\0\0\0\0/, product: 'xrdp', cpes: ['cpe:/a:jay_sorg:xrdp'] },
+];
+
+const TERMINAL_SERVER_COOKIE: ServiceProbe = {
+  name: 'TerminalServerCookie',
+  rarity: 7,
+  payload: '\x03\0\0*%\xe0\0\0\0\0\0Cookie: mstshash=nmap\r\n\x01\0\x08\0\x03\0\0\0',
+  ports: ports('3388,3389'),
+  matches: [
+    {
+      service: 'ms-wbt-server', pattern: /^\x03\0\0\x13\x0e\xd0\0\0\x124\0\x02[\x07\x0f\x17\x1f\x27\x2f\x37\x3f]\x08\0\x02\0\0\0/,
+      product: 'Microsoft Terminal Services', ostype: 'Windows', cpes: WINDOWS_CPE,
+    },
+    {
+      service: 'ms-wbt-server', pattern: /^\x03\0\0\x0b\x06\xd0\0\0\x124\0$/,
+      product: 'Microsoft Terminal Services', ostype: 'Windows XP', cpes: ['cpe:/o:microsoft:windows_xp'],
+    },
+    ...TERMINAL_SERVER_MATCHES,
+  ],
+};
+
+const TERMINAL_SERVER: ServiceProbe = {
+  name: 'TerminalServer',
+  rarity: 6,
+  payload: '\x03\0\0\x0b\x06\xe0\0\0\0\0\0',
+  ports: ports('515,1028,1068,1503,1720,1935,2040,3388,3389'),
+  matches: TERMINAL_SERVER_MATCHES,
+};
+
+export const TCP_PROBES: ReadonlyArray<ServiceProbe> = [GET_REQUEST, TERMINAL_SERVER_COOKIE, TERMINAL_SERVER];
 
 export function probesForPort(port: number, intensity: number): ServiceProbe[] {
   const matching = TCP_PROBES.filter((p) => p.ports.has(port));

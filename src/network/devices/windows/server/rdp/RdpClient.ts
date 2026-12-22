@@ -85,8 +85,8 @@ export class RdpClientConnection {
     return true;
   }
 
-  authenticate(credentials: RdpCredentials): CredSspResponse | null {
-    const request: CredSspRequest = { kind: 'credssp-request', ...credentials };
+  authenticate(credentials: RdpCredentials, workstation?: string): CredSspResponse | null {
+    const request: CredSspRequest = { kind: 'credssp-request', ...credentials, ...(workstation === undefined ? {} : { workstation }) };
     const answer = this.ask(request) as CredSspResponse | undefined;
     return answer?.kind === 'credssp-response' ? answer : null;
   }
@@ -192,7 +192,7 @@ function entered(connection: RdpClientConnection, answer: RdpLogonAnswer | null)
 
 export function connectRdp(
   tcpStack: TcpStack, targetIp: string, port: number, username: string, password: string, tlsConfig: TlsClientConfig,
-  requestedProtocols = PROTOCOL_HYBRID | PROTOCOL_SSL,
+  requestedProtocols = PROTOCOL_HYBRID | PROTOCOL_SSL, workstation?: string,
 ): RdpConnection {
   const connection = RdpClientConnection.dial(tcpStack, targetIp, port);
   if (connection === null) return { ok: false, stage: 'transport' };
@@ -203,7 +203,7 @@ export function connectRdp(
   const answer = connection.negotiate(requestedProtocols, username);
   if (answer?.kind === 'failure' && answer.code === SSL_NOT_ALLOWED_BY_SERVER && requestedProtocols !== PROTOCOL_RDP) {
     connection.close();
-    return connectRdp(tcpStack, targetIp, port, username, password, tlsConfig, PROTOCOL_RDP);
+    return connectRdp(tcpStack, targetIp, port, username, password, tlsConfig, PROTOCOL_RDP, workstation);
   }
   if (answer?.kind !== 'selected') return refuse('negotiation');
   if (answer.protocol === PROTOCOL_RDP) {
@@ -212,16 +212,16 @@ export function connectRdp(
     return refuse('tls');
   }
   if (answer.protocol === PROTOCOL_HYBRID) {
-    const verdict = connection.authenticate({ username, password });
+    const verdict = connection.authenticate({ username, password }, workstation);
     if (verdict?.ok !== true) return refuse('credssp', verdict?.failure);
   }
   return entered(connection, connection.logon({ username, password }));
 }
 
 export function dialRdp(
-  tcpStack: TcpStack, targetIp: string, username: string, password: string, tlsConfig: TlsClientConfig,
+  tcpStack: TcpStack, targetIp: string, username: string, password: string, tlsConfig: TlsClientConfig, workstation?: string,
 ): RdpDialResult {
-  const connection = connectRdp(tcpStack, targetIp, RDP_PORT, username, password, tlsConfig);
+  const connection = connectRdp(tcpStack, targetIp, RDP_PORT, username, password, tlsConfig, undefined, workstation);
   if (!('stage' in connection)) return { ok: true, sessionId: connection.sessionId };
   const failure = connection.failure === undefined ? {} : { failure: connection.failure };
   switch (connection.stage) {

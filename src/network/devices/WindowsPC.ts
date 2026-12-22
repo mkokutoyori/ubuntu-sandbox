@@ -29,7 +29,7 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { accessDenied, guardedFileSystem, principalOf, type FsRight } from './windows/WindowsFsAccess';
+import { accessDenied, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
@@ -124,7 +124,8 @@ import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
 import { UserRightsAssignment } from './windows/security/UserRights';
 import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
-import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom } from './windows/security/UacPolicy';
+import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
+import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
 import { runPowerShellShim, createShimState, powerShellFileCall, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
@@ -163,7 +164,7 @@ import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { createAuditIdentity, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-import type { WindowsLogonDetails } from './windows/events';
+import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
 import { WindowsServicePortProjection, type WindowsEndpointDeclaration } from './windows/WindowsServicePortProjection';
@@ -418,6 +419,21 @@ const WINDOWS_CLIENT_CACHE_LIMITS: DnsCacheLimits = {
 };
 
 const CLIENT_CERTIFICATE_PATH = '<in-memory client certificate>';
+
+const ELEVATED_START_DIRECTORY = 'C:\\Windows\\System32';
+
+interface WindowsShellBaseline {
+  readonly cwd: string;
+  readonly env: Map<string, string>;
+  readonly account: string;
+  readonly domainSession: DomainSession | null;
+}
+
+export interface ElevatedLaunch {
+  readonly program: string;
+  readonly commandArguments: string;
+  readonly account: string;
+}
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -702,6 +718,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.userMgr = new WindowsUserManager();
     this.userMgr.attachPolicy(this.accountsPolicy);
     this.userMgr.attachUserRights(this.userRights);
+    this.userMgr.attachTokenFilter(() => this.uacFiltersToken(this.userMgr.currentUser, this.currentLogon()));
     this.userMgr.attachMachine({
       nowMs: () => this.simulatedDate().getTime(),
       hostname: () => this.hostname,
@@ -1622,16 +1639,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       sessions: this.rdp.sessions,
       auth: {
         localName: (typed) => stripLocalQualifier(typed, this.hostname),
-        checkLocal: (u, p, logonType) => this.userMgr.checkCredentials(u, p, logonType, false, false),
+        checkLocal: (u, p, logonType, workstation) => this.userMgr.checkCredentials(
+          u, p, logonType, false, false, workstation === undefined ? undefined : { workstation }),
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
       desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
-      reportLogon: (user, logonType, clientAddress, failure) => {
+      reportLogon: (user, logonType, clientAddress, failure, workstation) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
           payload: {
             deviceId: this.id, account: user, success: failure === null, logonType,
-            details: { ipAddress: clientAddress, ipPort: '0' },
+            details: {
+              ipAddress: clientAddress, ipPort: '0',
+              ...(logonType === NETWORK_LOGON ? { ...NTLM_NETWORK_LOGON, ...(workstation === undefined ? {} : { workstation }) } : {}),
+            },
             ...(failure === null ? {} : { failure }),
           },
         });
@@ -1696,6 +1717,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return true;
   }
 
+  private enforceRdpSessionLimits(): void {
+    for (const { sessionId, action } of this.rdp.sessions.expired()) {
+      if (action === 'logoff') this.logoffRdpSession(sessionId);
+      else this.rdp.sessions.drop(sessionId);
+    }
+  }
+
   private rdpCommand(run: (ctx: RdpCommandContext) => RdpCommandResult): string {
     const result = run({
       sessions: this.rdp.sessions,
@@ -1704,7 +1732,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         logonTimeMs: this.getLifecycle().bootedAt()?.getTime() ?? this.simulatedDate().getTime(),
       },
       currentSessionId: this.currentSessionId(),
-      administrator: this.userMgr.isAdmin(this.userMgr.currentUser),
+      administrator: this.userMgr.isCurrentUserAdmin(),
       listening: this.rdp.listening(this.svcMgr.isStarted('TermService')),
       nowMs: this.simulatedDate().getTime(),
       timezone: this.identity.timezone,
@@ -1774,7 +1802,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * CredSSP/NLA security channel, then one credential PDU.
    */
   dialRdp(targetIp: string, username: string, password: string, verifier: CertificateVerifier): RdpDialResult {
-    return dialRdp(this.getTcpStack(), targetIp, username, password, { verifier });
+    return dialRdp(this.getTcpStack(), targetIp, username, password, { verifier }, this.hostname);
   }
 
   /**
@@ -2008,7 +2036,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       executeCmdCommand: (line: string) => this.executeCmdCommand(line),
       nowMs: () => this.simulatedDate().getTime(),
       getCwd: () => this.getCwd(),
-      createVtyShell: (user: string) => this.createVtyShell(user),
+      createVtyShell: (user: string) => this.createVtyShell(user, { elevated: true }),
       runExecAs: (user: string, line: string, stdin?: string) => this.runExecAs(user, line, stdin),
       createInteractiveShell: () => new SshInteractiveShell(this),
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
@@ -2135,8 +2163,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       : undefined;
   }
 
+  grantRemoteAdministrationToLocalAccounts(): void {
+    this.registry.setItemProperty(UAC_POLICY_KEY, 'LocalAccountTokenFilterPolicy', 1);
+  }
+
+  private runWinrm(args: string[]): string {
+    const wasEnabled = this.winrm.enabled;
+    const output = cmdWinrm(this.winrm, args);
+    if (!wasEnabled && this.winrm.enabled) this.grantRemoteAdministrationToLocalAccounts();
+    return output;
+  }
+
   private isRemoteAdministrator(identity: WinRmIdentity): boolean {
-    const local = this.userMgr.isAdmin(identity.sam);
+    const local = this.userMgr.isAdmin(identity.sam) && !this.uacFiltersToken(identity.sam, 'network');
     if (!identity.viaDomain) return local;
     const store = this.getDirectoryStore();
     const groups = store
@@ -2162,7 +2201,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const account = this.resolveAccountName(identity.sam) ?? identity.sam;
     const directory = `C:\\Users\\${account}\\Documents`;
     this.fs.mkdirp(directory);
-    const vty = this.createVtyShell(account, { primaryKind: 'powershell', directory });
+    const vty = this.createVtyShell(account, { primaryKind: 'powershell', directory, elevated: true });
     if (vty === null) return null;
     return {
       prompt: () => vty.getPrompt(),
@@ -2598,7 +2637,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!target) return null;
     return connectRdp(this.getTcpStack(), target.toString(), port, username, password, {
       verifier: new CertificateVerifier({ trustAnchors: [] }), allowUntrustedPeer: true,
-    });
+    }, undefined, this.hostname);
   }
 
   readTypedLine(prompt: string): Promise<string | null> {
@@ -2801,14 +2840,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private lockOrigin: 'user' | 'screensaver' | null = null;
   private gpoStartupScript: string | null = null;
 
-  /** Set only while a `runas`-wrapped command runs (PRD-Winlogon.md §2.1 P5) — see `runasHost()`. */
-  private pendingElevation: 'full' | null = null;
+  private logonElevation: 'full' | 'filtered' | null = null;
+  private elevationPrompt: ElevationPrompt | null = null;
+  private elevatedLaunch: ElevatedLaunch | null = null;
   private logonSession: { readonly logon: TokenLogon; readonly sessionId: number; readonly consoleUser?: string } | null = null;
 
   /**
    * What TokenElevationType a process `start`ed right now should carry
-   * (PRD-Winlogon.md §2.1 P5 — the %%1938 case). A real `runas`
-   * elevation always wins; otherwise, an Administrators-group member is
+   * (PRD-Winlogon.md §2.1 P5 — the %%1938 case). An Administrators-group member is
    * running *without* having elevated — the actual UAC filtered-token
    * case, previously unmodeled entirely. The built-in `Administrator`/
    * `SYSTEM` accounts are UAC-exempt in real Windows (no split token to
@@ -2818,8 +2857,66 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * them is what preserves that existing behavior unchanged.
    */
   private resolveElevationForCurrentUser(): 'full' | 'default' | 'limited' | undefined {
-    if (this.pendingElevation) return this.pendingElevation;
-    return this.uacFiltersToken(this.userMgr.currentUser, this.currentLogon()) ? 'limited' : undefined;
+    const current = this.userMgr.currentUser;
+    if (this.uacFiltersToken(current, this.currentLogon())) return 'limited';
+    return this.fullTokenRequested() && this.userMgr.isAdmin(current) ? 'full' : undefined;
+  }
+
+  private fullTokenRequested(): boolean {
+    return this.logonElevation === null ? this._activeShellSession?.elevated === true : this.logonElevation === 'full';
+  }
+
+  private uacSettings(): UacSettings {
+    return uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY));
+  }
+
+  private principalNamed(name: string): FsPrincipal {
+    const principal = principalOf(this.userMgr, name);
+    const filtered = name === this.userMgr.currentUser && principal.administrator && !this.userMgr.isCurrentUserAdmin();
+    return filtered
+      ? { ...principal, administrator: false, groups: principal.groups.filter((group) => group.toLowerCase() !== 'administrators') }
+      : principal;
+  }
+
+  private currentPrincipal(): FsPrincipal {
+    return this.principalNamed(this.userMgr.currentUser);
+  }
+
+  attachElevationPrompt(prompt: ElevationPrompt | null): void {
+    this.elevationPrompt = prompt;
+  }
+
+  requestElevation(program: string): ElevationAnswer {
+    const account = this.userMgr.currentUser;
+    const demand = elevationDemandOf(this.uacSettings(), {
+      administrator: this.userMgr.isAdmin(account), filtered: this.uacFiltersToken(account, this.currentLogon()),
+    });
+    if (demand === 'none') return { outcome: 'granted', account };
+    if (demand === 'denied') return { outcome: 'denied' };
+    const prompt = this.elevationPrompt;
+    if (prompt === null) return { outcome: 'cancelled' };
+    const answered = this.replayAwait?.awaited(`elevation:${program}`, () => askForElevation({ program, account, demand }, prompt, (name, password) => {
+      const known = this.userMgr.getUser(name.slice(name.lastIndexOf('\\') + 1));
+      if (known === undefined || !this.checkPassword(known.name, password)) return { kind: 'rejected' };
+      if (!this.userMgr.isAdmin(known.name)) return { kind: 'standard' };
+      this.runasHost().onLogon?.(known.name, account);
+      return { kind: 'administrator', account: known.name };
+    }));
+    return answered?.value ?? { outcome: 'cancelled' };
+  }
+
+  noteElevatedLaunch(launch: ElevatedLaunch): void {
+    this.elevatedLaunch = launch;
+  }
+
+  takeElevatedLaunch(): ElevatedLaunch | null {
+    const launch = this.elevatedLaunch;
+    this.elevatedLaunch = null;
+    return launch;
+  }
+
+  openElevatedSession(account: string): WindowsShellSession {
+    return this.openShellSession({ user: account, cwd: ELEVATED_START_DIRECTORY, elevated: true, account });
   }
 
   private currentLogon(): TokenLogon {
@@ -2834,9 +2931,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const user = this.userMgr.getUser(account);
     if (user === undefined) return false;
     return tokenIsFiltered(
-      uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)),
+      this.uacSettings(),
       { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
-      logon, logon !== 'network' && this.pendingElevation === 'full',
+      logon, logon !== 'network' && this.fullTokenRequested(),
     );
   }
 
@@ -2848,10 +2945,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const session = this.domainSession;
     if (!session || session.sam.toLowerCase() !== current.slice(current.indexOf('\\') + 1).toLowerCase()) return null;
     const domainAdmin = session.groups.some((group) => group.toLowerCase() === 'domain admins');
-    const enableLua = uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)).enableLua;
+    const enableLua = this.uacSettings().enableLua;
     return buildLogonToken({
       userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon, rights: this.userRights,
-      filtered: domainAdmin && enableLua && this.pendingElevation !== 'full',
+      filtered: domainAdmin && enableLua && !this.fullTokenRequested(),
       aliases: [
         { sid: WELL_KNOWN_GROUP_SIDS['Users'], name: 'BUILTIN\\Users' },
         ...(domainAdmin ? [{ sid: WELL_KNOWN_GROUP_SIDS['Administrators'], name: 'BUILTIN\\Administrators' }] : []),
@@ -3236,11 +3333,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Run a command on this machine for an SSH exec-mode request. */
   async runSshCommand(user: string, command: string): Promise<{ output: string; exitCode: number }> {
     const previous = this.userMgr.currentUser;
+    const previousElevation = this.logonElevation;
     if (this.userMgr.getUser(user)) this.userMgr.currentUser = user;
+    this.logonElevation = 'full';
     try {
       const output = await this.executeCmdCommand(command);
       return { output, exitCode: 0 };
     } finally {
+      this.logonElevation = previousElevation;
       this.userMgr.currentUser = previous;
     }
   }
@@ -3741,7 +3841,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const user = this.userMgr.currentUser;
     const home = `C:\\Users\\${user}`;
     const localPort = new SftpLocalPort(
-      new WindowsSftpFSAdapter(guardedFileSystem(this.fs, principalOf(this.userMgr, user)), 1000, 1000), localDirectory, 0, true, home);
+      new WindowsSftpFSAdapter(guardedFileSystem(this.fs, this.principalNamed(user)), 1000, 1000), localDirectory, 0, true, home);
     return {
       local: localPort,
       usage: OPENSSH_WINDOWS_8_6.sftpUsage,
@@ -3790,7 +3890,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!this.fs.exists(candidate) || sftpProgramOf(program) !== 'sftp-server') return null;
     const user = this.userMgr.currentUser;
     const context = new SshUserContext(user, 1000, 1000, [1000], `/C:/Users/${user}`);
-    const files = new WindowsSftpFSAdapter(guardedFileSystem(this.fs, principalOf(this.userMgr, user)), 1000, 1000);
+    const files = new WindowsSftpFSAdapter(guardedFileSystem(this.fs, this.principalNamed(user)), 1000, 1000);
     return attachSftpServer(new SftpWireSession({ vfs: files, userCtx: context, rootPath: `/C:/Users/${user}` }));
   }
 
@@ -3798,7 +3898,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.commandExitStatus = null;
     const user = this.userMgr.currentUser;
     const host: ScpClientHost = {
-      local: new WindowsSftpFSAdapter(guardedFileSystem(this.fs, principalOf(this.userMgr, user)), 1000, 1000),
+      local: new WindowsSftpFSAdapter(guardedFileSystem(this.fs, this.principalNamed(user)), 1000, 1000),
       cwd: `C:\\Users\\${user}`,
       usage: OPENSSH_WINDOWS_8_6.scpUsage,
       umask: 0,
@@ -4707,7 +4807,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         readFile: (p) => { const r = fileCtx.fs.readFile(p); return r.ok ? (r.content ?? '') : null; },
         writeFile: (p, c) => fileCtx.fs.createFile(p, c).ok,
       }, fileCtx.hostname);
-      case 'winrm':   return cmdWinrm(this.winrm, args);
+      case 'winrm':   return this.runWinrm(args);
       case 'netstat': return runNetstat(this.netstatMachine(), args);
       case 'attrib':  return cmdAttrib(fileCtx, args);
       case 'find':    return cmdFind(fileCtx, args, stdin);
@@ -5595,7 +5695,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       }, this.hostname);
     }
     if (lower === 'winrm') {
-      return cmdWinrm(this.winrm, args);
+      return this.runWinrm(args);
     }
     // `net` is a multi-subcommand router — all its subhandlers are sync
     // (cmdNetUser / cmdNetLocalgroup / cmdNetStart / cmdNetStop). `net use`
@@ -5869,6 +5969,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.getDnsServerRole()?.tick();
     this.getDhcpServerRole()?.tick();
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
+    this.enforceRdpSessionLimits();
   }
 
   /**
@@ -5958,11 +6059,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getFileSystem(): WindowsFileSystem { return this.fs; }
 
   currentFileSystem(): WindowsFileSystem {
-    return guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser));
+    return guardedFileSystem(this.fs, this.currentPrincipal());
   }
 
   currentAccessDenied(path: string, right: FsRight): boolean {
-    return accessDenied(this.fs, path, principalOf(this.userMgr, this.userMgr.currentUser), right);
+    return accessDenied(this.fs, path, this.currentPrincipal(), right);
   }
   getPortsMap(): Map<string, Port> { return this.ports; }
   getCwd(): string { return this.cwd; }
@@ -5990,6 +6091,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const batch = this.batchInterpreter();
     const savedLevel = batch.getErrorLevel();
     const savedCwd = this.cwd;
+    const previousElevation = this.logonElevation;
+    this.logonElevation = 'full';
     if (previous !== sessionUser) this.setCurrentUser(sessionUser);
     batch.setErrorLevel(0);
     this.buildFileContext().setCwd(`C:\\Users\\${sessionUser}`);
@@ -6000,12 +6103,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     } finally {
       this.buildFileContext().setCwd(savedCwd);
       batch.setErrorLevel(savedLevel);
+      this.logonElevation = previousElevation;
       if (previous !== sessionUser) this.setCurrentUser(previous);
     }
   }
 
   createVtyShell(user: string, options: {
     primaryKind?: 'cmd' | 'powershell'; directory?: string; logonSession?: { readonly logon: TokenLogon; readonly sessionId: number };
+    elevated?: boolean;
   } = {}): {
     execute(rawInput: string): Promise<string>;
     getPrompt(): string;
@@ -6060,6 +6165,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const asSessionUser = async <T>(action: () => Promise<T> | T): Promise<T> => {
       const previous = this.userMgr.currentUser;
       const previousSession = this.logonSession;
+      const previousElevation = this.logonElevation;
+      this.logonElevation = options.elevated === true ? 'full' : null;
       if (options.logonSession !== undefined) {
         this.logonSession = { ...options.logonSession, consoleUser: previousSession?.consoleUser ?? previous };
       }
@@ -6069,6 +6176,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       } finally {
         if (previous !== sessionUser) this.setCurrentUser(previous);
         this.logonSession = previousSession;
+        this.logonElevation = previousElevation;
       }
     };
     return {
@@ -6945,18 +7053,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       getUser: (name) => this.userMgr.getUser(name) ?? this.getDomainUserForRunas(name),
       getCurrentUser: () => this.userMgr.currentUser,
       setCurrentUser: (name) => this.setCurrentUser(name),
-      // TokenElevationType %%1937 (PRD-Winlogon.md §2.1 P5) — any
-      // process a `start`-family command spawns while running under a
-      // real runas elevation carries `elevation: 'full'` instead of
-      // falling back to the name-based heuristic. Restored to null even
-      // if the wrapped command throws, so a failure never leaks
-      // elevation into whatever runs next.
       executeCmdCommand: async (command) => {
-        this.pendingElevation = 'full';
+        const previousElevation = this.logonElevation;
+        this.logonElevation = 'filtered';
         try {
           return await this.executeCmdCommand(command);
         } finally {
-          this.pendingElevation = null;
+          this.logonElevation = previousElevation;
         }
       },
       onLogon: (userName, subject) => {
@@ -7885,7 +7988,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** Swap-window over the device's cwd/env state (shared protocol). */
   private readonly sessionSwap = new SessionSwapWindow<
-    WindowsShellSession, { cwd: string; env: Map<string, string> }
+    WindowsShellSession, WindowsShellBaseline
   >({
     snapshot: () => this.snapshotShellState(),
     swapIn: (s) => this.swapInWindowsSession(s),
@@ -7898,7 +8001,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * Initial cwd = `%USERPROFILE%`, env is the device's seed env (copied,
    * so the session may freely mutate via `set FOO=bar` without leaking).
    */
-  openShellSession(init?: { user?: string; cwd?: string; env?: Map<string, string> }): WindowsShellSession {
+  openShellSession(init?: { user?: string; cwd?: string; env?: Map<string, string>; elevated?: boolean; account?: string | null }): WindowsShellSession {
     const deviceEnv = this.getEnvVars();
     const user = init?.user ?? (deviceEnv.get('USERNAME') ?? 'User');
     const profile = deviceEnv.get('USERPROFILE') ?? 'C:\\Users\\User';
@@ -7908,13 +8011,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       cwd: init?.cwd ?? profile,
       env,
       comSpec: env.get('COMSPEC') ?? env.get('ComSpec'),
+      elevated: init?.elevated,
+      account: init?.account,
     });
     this.shellSessions.set(session.id, session);
     return session;
   }
 
   forkShellSession(parent: WindowsShellSession, inheritDriveDirectories = true): WindowsShellSession {
-    const child = this.openShellSession({ user: parent.user, cwd: parent.cwd, env: parent.env });
+    const child = this.openShellSession({
+      user: parent.user, cwd: parent.cwd, env: parent.env, elevated: parent.elevated, account: parent.account,
+    });
     if (inheritDriveDirectories) for (const [letter, directory] of parent.driveCwd) child.driveCwd.set(letter, directory);
     return child;
   }
@@ -8000,12 +8107,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this._activeShellSession;
   }
 
-  private snapshotShellState() {
-    return { cwd: this.cwd, env: new Map(this.env) };
+  private snapshotShellState(): WindowsShellBaseline {
+    return { cwd: this.cwd, env: new Map(this.env), account: this.userMgr.currentUser, domainSession: this.domainSession };
   }
 
   private swapInWindowsSession(s: WindowsShellSession): void {
     this._activeShellSession = s;
+    if (s.account !== null && s.account !== this.userMgr.currentUser) {
+      this.userMgr.setCurrentUser(s.account);
+      this.domainSession = null;
+    }
     this.cwd = s.cwd;
     // The device env carries seed values (USERPROFILE, ComSpec, …) that
     // sub-shells consume; we don't want a session to lose them when its
@@ -8047,7 +8158,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.wireReactiveProjections();
   }
 
-  private restoreShellState(b: { cwd: string; env: Map<string, string> }): void {
+  private restoreShellState(b: WindowsShellBaseline): void {
+    if (b.account !== this.userMgr.currentUser && this._activeShellSession?.account != null) {
+      this.userMgr.setCurrentUser(b.account);
+      this.domainSession = b.domainSession;
+    }
     this.cwd = b.cwd;
     this.env = b.env;
     this._activeShellSession = null;

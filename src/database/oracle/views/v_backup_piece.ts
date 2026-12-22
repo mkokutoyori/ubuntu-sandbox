@@ -40,8 +40,8 @@ registerView({
         col.num('CON_ID'),
       ],
       runtime.backups.map(b => [
-        b.pieceId, instance.stampAt(b.completedAt), instance.stampAt(b.startedAt), b.setId,
-        1, b.copyNo ?? 1, 'DISK', b.handle, 'NONE', null, 0, 'NO', b.tag,
+        b.pieceId, instance.stampAt(b.completedAt), instance.stampAt(b.startedAt), b.setCount,
+        b.pieceNo, b.copyNo ?? 1, 'DISK', b.handle, 'NONE', null, 0, 'NO', b.tag,
         b.status === 'COMPLETED' ? 'A' : b.status === 'DELETED' ? 'D' : 'X',
         new Date(b.startedAt).toISOString(),
         new Date(b.completedAt).toISOString(),

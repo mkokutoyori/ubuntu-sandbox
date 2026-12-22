@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
-import { dotted, powershell, server } from './builders';
+import { dotted, powershell, server, attackerAs } from './builders';
 
 const { servers: s, offices: o } = ARPEGE;
 const TERMINAL_SERVER = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server';
@@ -57,4 +57,54 @@ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
   server('ch11-audit', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\\s+10' } | Group-Object Id | Format-Table Name,Count\nauditpol /get /subcategory:\"Other Logon/Logoff Events\"", [
     /^4624\s+3\s*$/m, /^4634\s+2\s*$/m, /^\s+Other Logon\/Logoff Events\s+No Auditing$/m,
   ], { forbids: [/^477[89]\s/m] }),
+];
+
+const RDP_TCP = `${TERMINAL_SERVER}\\WinStations\\RDP-Tcp`;
+const SESSION_POLICY = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services';
+const RDP_RULE = 'RemoteDesktop-UserMode-In-TCP';
+const PIRATE = 'user';
+const MINUTE = 60_000;
+const pirate = (id: string, input: string, expects: readonly RegExp[]): TutorialStep => attackerAs(id, PIRATE, input, expects);
+const attempt = (password: string, options: string): string => `xfreerdp /v:${s.windows} /u:adm-tech /p:${password} /cert:ignore ${options}`;
+
+export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
+  pirate('ch12-reconnaissance', `nmap -sV -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services$/m, /^Service Info: OS: Windows;/m]),
+  server('ch12-changer-port', `Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 13389\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 13389\nRestart-Service TermService -Force\nnetstat -an | Select-String "3389.*LISTENING"`, [
+    /TCP\s+0\.0\.0\.0:13389\s+0\.0\.0\.0:0\s+LISTENING/,
+  ], { forbids: [/0\.0\.0\.0:3389\s/] }),
+  pirate('ch12-port-trouve', `nmap -sV -p 3389,13000-14000 ${s.windows}`, [/^13389\/tcp open\s+ms-wbt-server Microsoft Terminal Services$/m, /^Not shown: 1001 closed tcp ports/m]),
+  server('ch12-port-remis', `Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 3389\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 3389\nRestart-Service TermService -Force\nnetstat -an | Select-String "3389.*LISTENING"`, [
+    /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
+  ], { forbids: [/13389\s+0/] }),
+  server('ch12-nla', `Get-ItemProperty "${RDP_TCP}" | Format-List UserAuthentication,SecurityLayer`, [/^UserAuthentication : 1$/m, /^SecurityLayer\s+: 1$/m]),
+  pirate('ch12-sans-nla', attempt('Arpege2020', '/sec:tls'), [/Error: HYBRID_REQUIRED_BY_SERVER$/m, /ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED/]),
+  pirate('ch12-un-essai', attempt('Arpege2020', '+auth-only'), [/STATUS_LOGON_FAILURE \[0xC000006D\] from server$/m, /ERRCONNECT_LOGON_FAILURE/]),
+  server('ch12-4625', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split \"`n\" | Select-String 'Account Name|Logon Type|Failure Reason|Workstation Name|Source Network Address|Authentication Package'", [
+    /^Logon Type:\s+3$/m, /Account Name:\s+adm-tech$/m, /Workstation Name:\s+pc-pirate$/mi, /Source Network Address:\s+203\.0\.113\.66$/m, /Authentication Package:\s+NTLM$/m,
+  ]),
+  pirate('ch12-force-brute', `for mdp in 123456 azerty soleil password Arpege2024 ${HARDENED_PASSWORDS.technician}; do ${attempt('$mdp', '+auth-only')} 2>&1 | grep -o 'ERRCONNECT[A-Z_]*' | head -1; done`, [
+    /(?:ERRCONNECT_LOGON_FAILURE\n){4}ERRCONNECT_ACCOUNT_LOCKED_OUT\nERRCONNECT_ACCOUNT_LOCKED_OUT/,
+  ]),
+  server('ch12-verrouille', "net user adm-tech | Select-String \"Account active\"\n(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4740} -MaxEvents 1).Message -split \"`n\" | Select-String 'Account Name|Caller'", [
+    /^Account active\s+Locked$/m, /Account Name:\s+adm-tech$/m, /Caller Computer Name:\s+pc-pirate$/mi,
+  ]),
+  powershell('ch12-technicien-bloque', 'PC-ADMIN', MSTSC, [/^User name: adm-tech$/m, /the user account has been locked because there were too many logon attempts/], { typed: TECHNICIAN_CREDENTIALS }),
+  server('ch12-deverrouiller', 'net user adm-tech /active:yes\nnet user adm-tech | Select-String "Account active"', [/^The command completed successfully\.$/m, /^Account active\s+Yes$/m]),
+  server('ch12-portee', `Get-NetFirewallRule -DisplayGroup "Remote Desktop" | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [
+    /^RemoteDesktop-UserMode-In-TCP True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
+  ]),
+  server('ch12-restreindre', `Get-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [/^RemoteAddress : 192\.168\.10\.0\/24$/m]),
+  pirate('ch12-toujours-ouvert', `nmap -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),
+  server('ch12-bloquer', 'New-NetFirewallRule -Name RDP-Hors-Cabinet -DisplayName "Bureau a distance hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action', [
+    /^Name\s+: RDP-Hors-Cabinet$/m, /^Action\s+: Block$/m,
+  ]),
+  pirate('ch12-pirate-dehors', `nmap -Pn -p 3389 ${s.windows}\n${attempt('peu-importe', '+auth-only')}`, [/^3389\/tcp filtered ms-wbt-server$/m, /ERRCONNECT_CONNECT_FAILED/]),
+  powershell('ch12-technicien-dedans', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff\nhostname`, [/^SRV-ARPEGE$/m, /^PC-ADMIN$/m], { typed: TECHNICIAN_CREDENTIALS }),
+  server('ch12-limites', `New-Item "${SESSION_POLICY}" -Force | Out-Null\nSet-ItemProperty "${SESSION_POLICY}" -Name MaxIdleTime -Value 1800000\nSet-ItemProperty "${SESSION_POLICY}" -Name MaxDisconnectionTime -Value 3600000\nGet-ItemProperty "${SESSION_POLICY}" | Format-List Max*`, [
+    /^MaxIdleTime\s+: 1800000$/m, /^MaxDisconnectionTime\s*: 3600000$/m,
+  ]),
+  powershell('ch12-marie-travaille', 'PC-COMPTA', `${MSTSC}\nhostname`, [/^SRV-ARPEGE$/m], { typed: MARIE_CREDENTIALS }),
+  server('ch12-marie-inactive', 'quser', [/^ marie\s+\d+\s+Disc\s+\d+\s/m], { advanceMs: 32 * MINUTE }),
+  server('ch12-marie-fermee', 'quser', [/^>administrator\s+console/m], { advanceMs: 61 * MINUTE, forbids: [/marie/] }),
+  powershell('ch12-marie-chez-elle', 'PC-COMPTA', 'hostname\nhostname', [/^PC-COMPTA$/m]),
 ];

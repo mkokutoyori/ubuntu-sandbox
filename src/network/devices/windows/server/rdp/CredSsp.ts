@@ -7,6 +7,7 @@ export interface RdpCredentials {
 
 export interface CredSspRequest extends RdpCredentials {
   readonly kind: 'credssp-request';
+  readonly workstation?: string;
 }
 
 export interface CredSspResponse {
@@ -17,14 +18,14 @@ export interface CredSspResponse {
 
 export interface RdpAuthContext {
   localName?(username: string): string;
-  checkLocal(username: string, password: string, logonType: number): WindowsLogonFailureCause | null;
+  checkLocal(username: string, password: string, logonType: number, workstation?: string): WindowsLogonFailureCause | null;
   checkDomain?(username: string, password: string): boolean;
 }
 
 export function verifyCredentials(
-  context: RdpAuthContext, { username, password }: RdpCredentials, logonType: number,
+  context: RdpAuthContext, { username, password }: RdpCredentials, logonType: number, workstation?: string,
 ): WindowsLogonFailureCause | null {
-  const local = context.checkLocal(context.localName?.(username) ?? username, password, logonType);
+  const local = context.checkLocal(context.localName?.(username) ?? username, password, logonType, workstation);
   if (local === 'unknown-user' && context.checkDomain?.(username, password)) return null;
   return local;
 }

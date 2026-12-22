@@ -4,8 +4,9 @@ import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
 import { rmanClientLogonError, rmanCommandLineConnection, rmanCommandLineLogonFailure } from './RmanClientNls';
 import { withMessageNumbers } from './core/messageNumbers';
-import { AutomaticChannelSession, USER_CHANNEL_ALLOCATED } from './core/automaticChannelSession';
+import { AutomaticChannelSession, CHANNEL_CONFIGURATION_COMMAND, USER_CHANNEL_ALLOCATED } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
+import { FIRST_AUTOMATIC_CHANNEL } from './core/channelAllocation';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -355,6 +356,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     if (MAINTENANCE_ALLOCATION_COMMAND.test(trimmed)) this._automaticChannelsAnnounced.clear();
     this._maintenanceCommandRunning = this._channels.usesMaintenanceChannel(trimmed.toUpperCase());
+    if (CHANNEL_CONFIGURATION_COMMAND.test(trimmed)) this._automaticChannelsAnnounced.clear();
     if (/^(SHUTDOWN|STARTUP)\b/i.test(trimmed)) {
       this._automaticChannelsAnnounced.clear();
       this._channels.reset();
@@ -365,7 +367,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       this._pendingDeletion = preview.value;
       const announces = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog;
       if (announces) this._repositoryNoticePrinted = true;
-      const shown = this._channels.apply(trimmed.toUpperCase(), [...(announces ? [RMAN_REPOSITORY_NOTICE] : []), ...preview.value.listing, ...this._outputBuffer]);
+      const shown = this._channels.apply(trimmed.toUpperCase(), this._session.automaticChannelCount?.() ?? 1, [...(announces ? [RMAN_REPOSITORY_NOTICE] : []), ...preview.value.listing, ...this._outputBuffer]);
       this._outputBuffer.length = 0;
       this._printed(shown);
       return { output: shown, exit: false, prompt: this.getPrompt() };
@@ -378,7 +380,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
       const announced = this._noticeAhead(result.error.preamble ?? []);
-      const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), announced) : [];
+      const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), this._session.automaticChannelCount?.() ?? 1, announced) : [];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
       const failed = [...(failureNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
       this._printed(failed);
@@ -399,7 +401,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.findIndex(line => REPOSITORY_READING_LINES.has(line));
     const reported = readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), RMAN_REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];
     if (readingAt !== -1) this._repositoryNoticePrinted = true;
-    const output = this._channels.apply(upper, this._noticeAhead([...(printsNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
+    const output = this._channels.apply(upper, this._session.automaticChannelCount?.() ?? 1, this._noticeAhead([...(printsNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._printed(output);
@@ -494,7 +496,7 @@ export class ReactiveRmanSubShell implements ISubShell {
           }
           break;
         }
-        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId) || this._session.soleUserChannel?.() != null) break;
+        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId) || this._userChannelNames().length > 0) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
@@ -507,6 +509,9 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'PROGRESS_UPDATED':
         for (const line of e.message.split('\n')) this._push(line);
         break;
+      case 'BACKUP_PIECE_STARTED':
+        if (!this._autobackupRunning) this._push(`channel ${e.channelId}: starting piece ${e.pieceNo} at ${formatOracleDate(this._session.wallNow?.())}`);
+        break;
       case 'BACKUP_PIECE_CREATED':
         this._lastPieceWasCopy = e.copy !== undefined;
         if (this._autobackupRunning) {
@@ -517,7 +522,6 @@ export class ReactiveRmanSubShell implements ISubShell {
           this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
           break;
         }
-        this._push(`channel ${e.channelId}: starting piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
         if (e.duplicates !== undefined && e.duplicates.length > 0) {
           this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())} with ${e.duplicates.length + 1} copies and tag ${e.piece.tag.label}`);
           for (const handle of [e.piece.path, ...e.duplicates]) this._push(`piece handle=${handle} comment=NONE`);
@@ -528,8 +532,8 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'BACKUP_SET_COMPLETE':
         if (this._autobackupRunning) break;
-        this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
-        if (e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
+        this._push(`channel ${e.channelId}: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.throttleMs !== undefined) this._push(`channel ${e.channelId}: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);
@@ -650,14 +654,13 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
           if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
         } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
-        const heldChannel = this._session.soleUserChannel?.() ?? null;
-        if (heldChannel !== null) this._push(`released channel: ${heldChannel}`);
+        for (const name of this._userChannelNames()) this._push(`released channel: ${name}`);
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         const firstLine = rmanErrorMessage(e.error).split('\n')[0];
         const channelLevel = e.operation.startsWith('BACKUP_') && firstLine.startsWith('ORA-') && oracleErrorCode(firstLine) !== DEVICE_ALLOCATION_ERROR;
         this._push(channelLevel
-          ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, formatFailureTime(this._session.wallNow?.()))
+          ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, e.channelId ?? FIRST_AUTOMATIC_CHANNEL, formatFailureTime(e.failedAtMs === undefined ? this._session.wallNow?.() : this._session.wallNow?.(e.failedAtMs)))
           : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
@@ -709,8 +712,12 @@ export class ReactiveRmanSubShell implements ISubShell {
       this._repositoryNoticeDue = false;
       this._push(RMAN_REPOSITORY_NOTICE);
     }
-    const alias = this._session.soleUserChannel?.() ?? null;
-    this._outputBuffer.push(alias === null ? line : line.replaceAll('ORA_DISK_1', alias));
+    const [alias] = this._userChannelNames();
+    this._outputBuffer.push(alias === undefined ? line : line.replaceAll(FIRST_AUTOMATIC_CHANNEL, alias));
+  }
+
+  private _userChannelNames(): ReadonlyArray<string> {
+    return this._session.userChannelNames?.() ?? [];
   }
 
   private _formatRmanError(e: RmanError): string[] {

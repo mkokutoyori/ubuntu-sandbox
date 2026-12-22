@@ -15,7 +15,7 @@ import type { SmbShareTable } from './SmbShareTable';
 import type { SmbSessionTable } from './SmbSessionTable';
 import type { SharePermission, SmbListEntry, SmbShare } from './SmbTypes';
 import { SMB_STATUS_MESSAGE, type SmbStatus } from './SmbStatus';
-import type { WindowsLogonFailureCause } from '../../events';
+import { NTLM_NETWORK_LOGON, type WindowsLogonFailureCause } from '../../events';
 import { shareTarget } from './SmbSharePath';
 import type { SmbServerConfiguration } from '../../SmbServerConfiguration';
 import { highestCommonProtocol, offeredProtocolsOf, supportsEncryption, SMB2_AND_LATER, type SmbProtocol } from './SmbDialect';
@@ -210,7 +210,7 @@ export class SmbServerHandler {
           const details = {
             workstation: String(parsed.workstation ?? clientComputerName), ipAddress: clientIp,
             ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
-            logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
+            ...NTLM_NETWORK_LOGON,
           };
           const lockedOut = account !== undefined && this.ctx.userMgr.isLockedOut(username);
           if (account && account.enabled) localFailure = this.ctx.userMgr.checkCredentials(username, password, 3, false, false, details);

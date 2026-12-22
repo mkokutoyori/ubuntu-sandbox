@@ -30,6 +30,16 @@ const NEGOTIATION_BLOCK_LENGTH = 8;
 const NEGOTIATION_REQUEST = 0x01;
 const NEGOTIATION_RESPONSE = 0x02;
 const NEGOTIATION_FAILURE = 0x03;
+const NO_REFERENCE = 0x0000;
+const SERVER_REFERENCE = 0x1234;
+const NO_FLAGS = 0x00;
+const EXTENDED_CLIENT_DATA_SUPPORTED = 0x01;
+const DYNVC_GFX_PROTOCOL_SUPPORTED = 0x02;
+const NEGRSP_FLAG_RESERVED = 0x04;
+const RESTRICTED_ADMIN_MODE_SUPPORTED = 0x08;
+const REDIRECTED_AUTHENTICATION_MODE_SUPPORTED = 0x10;
+const SERVER_CAPABILITIES = EXTENDED_CLIENT_DATA_SUPPORTED | DYNVC_GFX_PROTOCOL_SUPPORTED | NEGRSP_FLAG_RESERVED
+  | RESTRICTED_ADMIN_MODE_SUPPORTED | REDIRECTED_AUTHENTICATION_MODE_SUPPORTED;
 
 export function wireBytes(data: unknown): Uint8Array {
   if (data instanceof Uint8Array) return data;
@@ -48,13 +58,15 @@ export function decodeTpkt(data: Uint8Array): { payload: Uint8Array; consumed: n
   return { payload: data.subarray(TPKT_HEADER_LENGTH, length), consumed: length };
 }
 
-function encodeX224(code: number, cookie: string, blockType: number, value: number): Uint8Array {
+function encodeX224(
+  code: number, sourceReference: number, cookie: string, blockType: number, flags: number, value: number,
+): Uint8Array {
   const block = new Uint8Array([
-    blockType, 0, NEGOTIATION_BLOCK_LENGTH, 0, value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >> 24) & 0xff,
+    blockType, flags, NEGOTIATION_BLOCK_LENGTH, 0, value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >> 24) & 0xff,
   ]);
   const cookieBytes = wireBytes(cookie);
   const lengthIndicator = X224_HEADER_LENGTH + cookieBytes.length + block.length - 1;
-  return concatBytes([new Uint8Array([lengthIndicator, code, 0, 0, 0, 0, 0]), cookieBytes, block]);
+  return concatBytes([new Uint8Array([lengthIndicator, code, 0, 0, sourceReference >> 8, sourceReference & 0xff, 0]), cookieBytes, block]);
 }
 
 function negotiationBlock(payload: Uint8Array): { type: number; value: number } | null {
@@ -65,7 +77,7 @@ function negotiationBlock(payload: Uint8Array): { type: number; value: number } 
 
 export function encodeX224ConnectionRequest(requestedProtocols: number, userName?: string): Uint8Array {
   const cookie = userName === undefined ? '' : `Cookie: mstshash=${userName}\r\n`;
-  return encodeX224(X224_CONNECTION_REQUEST, cookie, NEGOTIATION_REQUEST, requestedProtocols);
+  return encodeX224(X224_CONNECTION_REQUEST, NO_REFERENCE, cookie, NEGOTIATION_REQUEST, NO_FLAGS, requestedProtocols);
 }
 
 export function decodeX224ConnectionRequest(payload: Uint8Array): { requestedProtocols: number } | null {
@@ -76,8 +88,8 @@ export function decodeX224ConnectionRequest(payload: Uint8Array): { requestedPro
 
 export function encodeX224ConnectionConfirm(answer: RdpNegotiationAnswer): Uint8Array {
   return answer.kind === 'selected'
-    ? encodeX224(X224_CONNECTION_CONFIRM, '', NEGOTIATION_RESPONSE, answer.protocol)
-    : encodeX224(X224_CONNECTION_CONFIRM, '', NEGOTIATION_FAILURE, answer.code);
+    ? encodeX224(X224_CONNECTION_CONFIRM, SERVER_REFERENCE, '', NEGOTIATION_RESPONSE, SERVER_CAPABILITIES, answer.protocol)
+    : encodeX224(X224_CONNECTION_CONFIRM, SERVER_REFERENCE, '', NEGOTIATION_FAILURE, NO_FLAGS, answer.code);
 }
 
 export function decodeX224ConnectionConfirm(payload: Uint8Array): RdpNegotiationAnswer | null {

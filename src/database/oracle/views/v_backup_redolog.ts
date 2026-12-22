@@ -15,7 +15,7 @@ registerView({
         const archived = runtime.archivedLogs.find(record => record.thread === log.thread && record.sequence === log.sequence && record.firstScn === log.firstScn);
         const incarnation = archived === undefined ? instance.getCurrentIncarnation() : instance.incarnationOfResetlogsId(archived.resetlogsId);
         rows.push([
-          recId++, stamp, instance.stampAt(b.startedAt), b.setId, log.thread, log.sequence, incarnation.resetScn, incarnation.resetTime.toISOString(),
+          recId++, stamp, instance.stampAt(b.startedAt), b.setCount, log.thread, log.sequence, incarnation.resetScn, incarnation.resetTime.toISOString(),
           log.firstScn, new Date(archived?.firstTime ?? b.startedAt).toISOString(), log.nextScn, new Date(archived?.nextTime ?? b.completedAt).toISOString(),
           Math.max(1, Math.ceil(b.bytes / Math.max(1, b.archivedLogs.length) / 512)), 512, 'NO', 0, 0,
         ]);

@@ -83,7 +83,7 @@ describe('Start-Process -Credential with a real PSCredential (from Get-Credentia
 
     const started = await subShell.processLine('Start-Process notepad.exe -Credential $cred');
     expect(started.output.join('')).toContain(
-      'This command cannot be executed due to the error: The user name or password is incorrect.',
+      'This command cannot be run due to the error: The user name or password is incorrect.',
     );
 
     const proc = await subShell.processLine('Get-Process -Name notepad');
