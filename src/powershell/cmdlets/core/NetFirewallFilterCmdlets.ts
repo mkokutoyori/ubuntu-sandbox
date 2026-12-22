@@ -26,7 +26,7 @@ const portFilterOf = (rule: NetFirewallRuleEntry): FilterObject => withInstanceI
   Protocol: rule.protocol,
   LocalPort: asList(rule.localPort),
   RemotePort: asList(rule.remotePort),
-  IcmpType: 'Any',
+  IcmpType: asList(rule.icmpType ?? 'Any'),
   DynamicTarget: 'Any',
 });
 
@@ -139,7 +139,7 @@ export class SetNetFirewallPortFilterCmdlet extends SetFirewallFilterCmdlet {
   readonly name = 'set-netfirewallportfilter';
   readonly displayName = 'Set-NetFirewallPortFilter';
   readonly description = 'Modifies port filters on the target computer.';
-  readonly parameters = ['InputObject', 'Protocol', 'LocalPort', 'RemotePort', 'PolicyStore', 'CimSession', 'PassThru', 'WhatIf', 'Confirm', ...UNMODELLED];
-  protected readonly changes = ['protocol', 'localport', 'remoteport'];
+  readonly parameters = ['InputObject', 'Protocol', 'LocalPort', 'RemotePort', 'IcmpType', 'PolicyStore', 'CimSession', 'PassThru', 'WhatIf', 'Confirm', ...UNMODELLED];
+  protected readonly changes = ['protocol', 'localport', 'remoteport', 'icmptype'];
   protected view(rule: NetFirewallRuleEntry): FilterObject { return portFilterOf(rule); }
 }

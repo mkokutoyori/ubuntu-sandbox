@@ -16,7 +16,7 @@ Une politique est une phrase en sept morceaux. Elle dit : « les paquets **venan
 | `schedule` | quand ? | `always` |
 | `action` | que faire ? | `accept` ou `deny` |
 
-Pour qu'une politique s'applique, **les sept critères doivent correspondre** en même temps. Notez bien que c'est le *sens* qui compte : une politique `port1 → wan1` n'autorise pas la conversation inverse initiée depuis Internet ; c'est précisément ce qu'on veut.
+Pour qu'une politique s'applique, **les six premiers champs, ses critères, doivent correspondre** en même temps ; le septième, l'action, dit alors quoi faire. Notez bien que c'est le *sens* qui compte : une politique `port1 → wan1` n'autorise pas la conversation inverse initiée depuis Internet ; c'est précisément ce qu'on veut.
 
 ### Notre première politique
 
@@ -124,8 +124,8 @@ statistic(bytes/packets/allow_err): org=396/6/1 reply=562/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=3->10/10->3
 gwy=203.0.113.1/192.168.10.10
-hook=post dir=org act=snat 192.168.10.10:57786->198.51.100.10:80(203.0.113.2:57786)
-hook=pre dir=reply act=snat 198.51.100.10:80->203.0.113.2:57786(192.168.10.10:57786)
+hook=post dir=org act=snat 192.168.10.10:53210->198.51.100.10:80(203.0.113.2:53210)
+hook=pre dir=reply act=snat 198.51.100.10:80->203.0.113.2:53210(192.168.10.10:53210)
 misc=0 policy_id=1 auth_info=0 chk_client_info=0 vd=0
 serial=00000002 tos=ff/ff app_list=0 app=0 url_cat=0
 total session 2
@@ -135,7 +135,7 @@ Chaque bloc `session info` est une conversation. Les lignes à regarder :
 
 - `proto=1` (ICMP, c'est notre ping) et `proto=6` (TCP, c'est notre `curl`) ;
 - `policy_id=1` : la politique qui a autorisé la conversation ;
-- `hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate (le port `32768` est celui de notre capture : Linux tire le port source de chaque connexion, le vôtre sera différent) ;
+- `hook=post dir=org act=snat 192.168.10.10:53210->198.51.100.10:80(203.0.113.2:53210)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate (le port `53210` est celui de notre capture : Linux tire le port source de chaque connexion, le vôtre sera différent) ;
 - `hook=pre dir=reply act=snat …` : la réponse sera retraduite à l'envers.
 
 C'est précisément la **traduction d'adresse** du prochain chapitre.
@@ -227,10 +227,10 @@ Cette règle invisible ne journalise rien par défaut : un refus implicite passe
 
 ### Accepter ou refuser ?
 
-Deux actions principales : `accept` et `deny`. Il en existe d'autres (`ipsec` pour envoyer vers un tunnel VPN, que nous verrons en partie 4), mais ces deux-là font 99 % du travail. Un refus explicite (`deny`) sert à *interdire une exception* à une règle plus large, ou à *journaliser* un refus précis.
+Deux actions principales : `accept` et `deny`. Il en existe une troisième, `ipsec`, pour d'anciens types de VPN (en partie 4, nos tunnels seront de simples interfaces, et `accept` suffira) : ces deux-là font 99 % du travail. Un refus explicite (`deny`) sert à *interdire une exception* à une règle plus large, ou à *journaliser* un refus précis.
 
 ::: summary
-- Une **politique** est composée de sept critères (interface source et destination, adresse source et destination, service, planning) et d'une action. Tous doivent correspondre.
+- Une **politique** est composée de six critères (interface source et destination, adresse source et destination, service, planning) et d'une action. Tous doivent correspondre.
 - Les politiques sont lues **de haut en bas** ; la **première qui correspond** décide, les suivantes sont ignorées.
 - `move X before Y` réordonne ; une règle précise va avant une règle générale.
 - Si aucune politique ne correspond, le paquet est refusé par la **politique implicite** (numéro 0).

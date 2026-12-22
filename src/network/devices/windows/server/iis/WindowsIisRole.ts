@@ -21,6 +21,7 @@ import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { buildHttpsServerConfig } from './IisHttpsBinding';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
+import { httpSysError } from '@/network/http/semantics/httpSys';
 import { binaryStringToBytes } from '@/crypto/encoding';
 
 export interface IisOpResult { ok: boolean; message: string }
@@ -398,22 +399,13 @@ export class WindowsIisRole {
     const target = (req.target ?? '/').split('?')[0];
     const segmentLimit = this.httpSysLimit('UrlSegmentMaxLength', HTTP_SYS_URL_SEGMENT_MAX_LENGTH);
     if (target.split('/').some((segment) => segment.length > segmentLimit)) {
-      return this.httpSysError('Invalid URL', 'The request URL is invalid.');
+      return httpSysError(400, 'Bad Request', 'Bad Request - Invalid URL', 'The request URL is invalid.');
     }
     const requestBytes = (req.target ?? '/').length + [...req.headers.entries()].reduce((sum, [name, value]) => sum + name.length + value.length + 4, 0);
     if (requestBytes > this.httpSysLimit('MaxRequestBytes', HTTP_SYS_MAX_REQUEST_BYTES)) {
-      return this.httpSysError('Request Too Long', 'The size of the request headers is too long.');
+      return httpSysError(400, 'Bad Request', 'Bad Request - Request Too Long', 'The size of the request headers is too long.');
     }
     return null;
-  }
-
-  private httpSysError(title: string, detail: string): HttpMessage {
-    const res = createResponse(400, 'Bad Request');
-    res.headers.set('Server', 'Microsoft-HTTPAPI/2.0');
-    res.headers.set('Content-Type', 'text/html; charset=us-ascii');
-    res.headers.set('Connection', 'close');
-    res.body = binaryStringToBytes(`<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN""http://www.w3.org/TR/html4/strict.dtd">\r\n<HTML><HEAD><TITLE>Bad Request</TITLE>\r\n<META HTTP-EQUIV="Content-Type" Content="text/html; charset=us-ascii"></HEAD>\r\n<BODY><h2>Bad Request - ${title}</h2>\r\n<hr><p>HTTP Error 400. ${detail}</p>\r\n</BODY></HTML>\r\n`);
-    return res;
   }
 
   private buildResponse(site: SiteState, req: HttpMessage): HttpMessage {

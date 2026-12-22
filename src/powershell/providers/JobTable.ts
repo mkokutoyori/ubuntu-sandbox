@@ -1,4 +1,13 @@
+export const JOB_TYPE = 'System.Management.Automation.Job';
+
+export interface JobOrigin {
+  readonly typeName: 'BackgroundJob' | 'RemoteJob';
+  readonly location: string;
+  readonly command: string;
+}
+
 export interface Job {
+  origin?: JobOrigin;
   id: number;
   name: string;
   output: unknown[];
@@ -31,7 +40,7 @@ export class JobTable {
     return total;
   }
 
-  add(name: string | undefined, output: unknown[], durationMs: number, now: number): Job {
+  add(name: string | undefined, output: unknown[], durationMs: number, now: number, origin?: JobOrigin): Job {
     const id = this.nextId++;
     const job: Job = {
       id,
@@ -40,6 +49,7 @@ export class JobTable {
       durationMs,
       startedAt: now,
       completesAt: now + durationMs,
+      ...(origin === undefined ? {} : { origin }),
     };
     this.jobs.set(id, job);
     return job;

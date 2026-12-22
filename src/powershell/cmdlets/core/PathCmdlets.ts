@@ -5,6 +5,8 @@
  */
 
 import { rightsToken } from '@/network/devices/windows/WinIcacls';
+import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
+import { copyThroughSession } from './SessionCopy';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -286,6 +288,7 @@ export class TestPathCmdlet implements ICmdlet {
       return ctx.providers.pki !== undefined && listCertificatePath(ctx.providers.pki, path) !== null;
     }
 
+    if (isWsmanPath(path)) return wsmanItemExists(ctx, path);
     const namespace = namespaceTarget(path);
     if (namespace !== null) return namespaceExists(ctx, namespace);
 
@@ -390,6 +393,7 @@ export class GetChildItemCmdlet implements ICmdlet {
       return ctx.providers.registry.getChildItem(path);
     }
     if (isCertificatePath(path)) return certificateObjects(ctx, path);
+    if (isWsmanPath(path)) return listWsmanItems(ctx, path);
 
     const namespace = namespaceTarget(path);
     if (namespace !== null) return listNamespace(ctx, namespace, nameOnly);
@@ -821,7 +825,9 @@ function newItems(ctx: CmdletContext, typedType: string): PSValue {
 
 export class NewItemCmdlet implements ICmdlet {
   readonly name = 'new-item';
-  readonly parameters = ['Path', 'Name', 'ItemType', 'Value', 'Force', 'WhatIf'] as const;
+  readonly parameters = [
+    'Path', 'Name', 'ItemType', 'Value', 'Force', 'Transport', 'Address', 'CertificateThumbPrint', 'HostName', 'Port', 'WhatIf',
+  ] as const;
   readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = ['ni'] as const;
@@ -833,6 +839,7 @@ export class NewItemCmdlet implements ICmdlet {
 
 function createItem(ctx: CmdletContext, path: string, typedType: string): PSValue {
   const force = ctx.named['force'] === true;
+  if (isWsmanPath(path)) return newWsmanItem(ctx, path);
   const namespace = namespaceTarget(path);
   if (namespace !== null) {
     if (!ctx.shouldProcess(`Item: ${namespace.pattern} Type: ${typedType} Value: ${psValueToString(ctx.named['value'] ?? '')}`, 'New Item')) return null;
@@ -1004,6 +1011,10 @@ export class RemoveItemCmdlet implements ICmdlet {
     for (const path of targets.map(target => locatedPath(ctx, target))) {
       if (path === '') {
         ctx.emitError("Remove-Item : Cannot bind argument to parameter 'Path' because it is an empty string.");
+        continue;
+      }
+      if (isWsmanPath(path)) {
+        removeWsmanItem(ctx, path);
         continue;
       }
       if (isCertificatePath(path)) {
@@ -1240,12 +1251,6 @@ export class CopyItemCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const fs = ctx.providers.filesystem;
     if (!fs) return null;
-    if (ctx.named['tosession'] !== undefined || ctx.named['fromsession'] !== undefined) {
-      ctx.emitError('Copy-Item : -ToSession / -FromSession are not supported in this simulator: '
-        + 'there is no PowerShell remoting file transfer.');
-      return null;
-    }
-
     const literal = ctx.named['literalpath'] !== undefined;
     const specs = pathInputs(ctx);
     if (specs.length === 0) {
@@ -1258,6 +1263,7 @@ export class CopyItemCmdlet implements ICmdlet {
     }
     const typedDestination = ctx.named['destination'] ?? ctx.positional[1];
     const dest = typedDestination === undefined ? '' : psValueToString(typedDestination);
+    if (ctx.named['tosession'] !== undefined || ctx.named['fromsession'] !== undefined) return copyThroughSession(ctx, fs, specs, dest);
 
     const fromNamespaces = specs.map(spec => namespaceTarget(locatedPath(ctx, spec)));
     const toNamespace = dest === '' ? null : namespaceTarget(locatedPath(ctx, dest));
@@ -1336,7 +1342,7 @@ function patternList(value: PSValue): string[] {
   return (Array.isArray(value) ? value : [value]).map(psValueToString).filter(p => p !== '');
 }
 
-function itemObject(
+export function itemObject(
   fs: NonNullable<CmdletContext['providers']['filesystem']>, path: string,
 ): PSValue {
   const absolute = fs.normalizePath(path, fs.getCwd());
@@ -1776,6 +1782,7 @@ export class GetItemCmdlet implements ICmdlet {
       if (!ctx.providers.registry) requireRegistryProvider(path);
       return ctx.providers.registry.getItem(path);
     }
+    if (isWsmanPath(path)) return getWsmanItem(ctx, path);
     if (isCertificatePath(path)) {
       const entries = listOf(certificateObjects(ctx, path));
       return entries.length === 0 ? null : entries.length === 1 ? entries[0] : entries;
@@ -1802,8 +1809,8 @@ export class GetItemCmdlet implements ICmdlet {
 
 export class SetItemCmdlet implements ICmdlet {
   readonly name = 'set-item';
-  readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'PassThru', 'Type'] as const;
-  readonly switchParameters = ['Force', 'PassThru'] as const;
+  readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'PassThru', 'Type', 'Concatenate', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru', 'Concatenate'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -1814,6 +1821,7 @@ export class SetItemCmdlet implements ICmdlet {
   private assign(ctx: CmdletContext, path: string): PSValue {
     const value = psValueToString(ctx.named['value'] ?? ctx.positional[1] ?? '');
     if (!path) { ctx.emitError('Set-Item requires -Path'); return null; }
+    if (isWsmanPath(path)) return setWsmanItem(ctx, path, ctx.named['value'] ?? ctx.positional[1] ?? '');
     const namespace = namespaceTarget(path);
     if (namespace !== null) return setNamespaceItem(ctx, namespace, ctx.named['value'] ?? ctx.positional[1] ?? null, ctx.named['passthru'] === true);
     if (isRegistryPath(path)) {

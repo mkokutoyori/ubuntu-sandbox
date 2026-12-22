@@ -2217,7 +2217,6 @@ const NET_FIREWALL_UNSUPPORTED: ReadonlyArray<readonly [string, string, string]>
   ['remotemachine', 'RemoteMachine', 'a firewall rule carries no security descriptor here'],
   ['authentication', 'Authentication', 'connection security rules are not modelled'],
   ['encryption', 'Encryption', 'connection security rules are not modelled'],
-  ['icmptype', 'IcmpType', 'an ICMP type filter is not evaluated here'],
   ['interfacetype', 'InterfaceType', 'an interface carries no media type here'],
   ['edgetraversalpolicy', 'EdgeTraversalPolicy', 'edge traversal is not modelled'],
   ['policystore', 'PolicyStore', 'only the active store is modelled'],
@@ -2317,7 +2316,7 @@ export function firewallRuleNameOf(value: PSValue): string {
 }
 
 const FIREWALL_CHANGES = ['newdisplayname', 'description', 'group', 'enabled', 'action', 'direction', 'profile', 'protocol',
-  'localport', 'remoteport', 'localaddress', 'remoteaddress'] as const;
+  'icmptype', 'localport', 'remoteport', 'localaddress', 'remoteaddress'] as const;
 
 export function planFirewallRuleChange(
   ctx: CmdletContext, reference: NetFirewallRuleEntry, changes: readonly string[] = FIREWALL_CHANGES,
@@ -2339,8 +2338,9 @@ export function planFirewallRuleChange(
     enabled: arg('enabled') ?? (reference.enabled ? 'True' : 'False'),
     action: arg('action') ?? reference.action,
     direction: arg('direction') ?? reference.direction,
-    profile: arg('profile') ?? reference.profile,
+    profile: list('profile') ?? reference.profile,
     protocol: arg('protocol') ?? reference.protocol,
+    icmpType: list('icmptype') ?? reference.icmpType,
     localPort: list('localport') ?? reference.localPort,
     remotePort: list('remoteport') ?? reference.remotePort,
     localAddress: list('localaddress') ?? reference.localAddress,
@@ -2392,7 +2392,7 @@ export class NewNetFirewallRuleCmdlet implements ICmdlet {
   readonly pipelineByPropertyName = true as const;
   readonly description = 'Creates a new inbound or outbound firewall rule.';
   readonly parameters = firewallParameters(['Name', 'DisplayName', 'Description', 'Group', 'Enabled', 'Profile',
-    'Direction', 'Action', 'Protocol', 'LocalPort', 'RemotePort', 'LocalAddress',
+    'Direction', 'Action', 'Protocol', 'IcmpType', 'LocalPort', 'RemotePort', 'LocalAddress',
     'RemoteAddress', 'PassThru', 'WhatIf', 'Confirm']);
   readonly closedParameterSet = true as const;
 
@@ -2415,8 +2415,9 @@ export class NewNetFirewallRuleCmdlet implements ICmdlet {
       enabled: arg('enabled'),
       action: arg('action'),
       direction: arg('direction'),
-      profile: arg('profile'),
+      profile: list('profile'),
       protocol: arg('protocol'),
+      icmpType: list('icmptype'),
       localPort: list('localport'),
       remotePort: list('remoteport'),
       localAddress: list('localaddress'),
@@ -2479,7 +2480,7 @@ export class SetNetFirewallRuleCmdlet implements ICmdlet {
   readonly pipelineByPropertyName = true as const;
   readonly description = 'Modifies existing firewall rules.';
   readonly parameters = firewallParameters([...NET_FIREWALL_SET_FILTERS, 'NewDisplayName', 'Enabled', 'Profile',
-    'Direction', 'Action', 'Protocol', 'LocalPort', 'RemotePort', 'LocalAddress',
+    'Direction', 'Action', 'Protocol', 'IcmpType', 'LocalPort', 'RemotePort', 'LocalAddress',
     'RemoteAddress', 'PassThru', 'WhatIf', 'Confirm']);
   readonly closedParameterSet = true as const;
 
@@ -2749,6 +2750,7 @@ export class GetNetFirewallProfileCmdlet implements ICmdlet {
   readonly description = 'Displays the per-profile settings of Windows Firewall.';
   readonly parameters = NET_FW_PROFILE_FILTERS;
   readonly closedParameterSet = true as const;
+  readonly parameterAliases = { Profile: 'Name' } as const;
   readonly parameterValues = { Name: 'firewallProfile' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -2766,6 +2768,7 @@ export class SetNetFirewallProfileCmdlet implements ICmdlet {
   readonly description = 'Configures the per-profile settings of Windows Firewall.';
   readonly parameters = NET_FW_PROFILE_SET_PARAMS;
   readonly closedParameterSet = true as const;
+  readonly parameterAliases = { Profile: 'Name' } as const;
   readonly parameterValues = { Name: 'firewallProfile' } as const;
 
   execute(ctx: CmdletContext): PSValue {

@@ -12,7 +12,8 @@ export function coreutilsIO(ctx: ShellContext, stdin: string | undefined): Coreu
       if (ctx.uid !== 0 && !ctx.vfs.path(path, '/', actorOf(ctx)).canRead()) return { kind: 'denied' };
       if (inode.type === 'directory') return { kind: 'directory' };
       const text = ctx.vfs.readFile(path);
-      return text === null ? { kind: 'missing' } : { kind: 'ok', text };
+      if (text === null) return { kind: 'missing' };
+      return inode.generator === undefined && inode.size > 0 ? { kind: 'ok', text, size: inode.size } : { kind: 'ok', text };
     },
     readBytes: (name, count) => {
       const path = ctx.vfs.normalizePath(name, ctx.cwd);

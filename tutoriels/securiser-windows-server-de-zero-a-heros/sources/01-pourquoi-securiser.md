@@ -68,7 +68,7 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 {{step:ch01-nmap}}
 
-Ce serveur laisse ouvertes quatre portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers) et `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
+Ce serveur laisse ouvertes cinq portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers), `5985` (l'administration à distance par PowerShell, nous y viendrons au chapitre 14) et surtout `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
 
 Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage, par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
 

@@ -18,11 +18,13 @@ const namespaceEntries = Object.entries(NAMESPACE_DRIVES) as Array<[NamespaceKin
 
 export const FOREIGN_DRIVES: Readonly<Record<string, readonly string[]>> = {
   registry: ['HKLM', 'HKCU'],
+  wsman: ['WSMan'],
   ...Object.fromEntries(namespaceEntries.map(([kind, { drive }]) => [kind, [drive]])),
 };
 
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   registry: 'Registry',
+  wsman: 'WSMan',
   ...Object.fromEntries(namespaceEntries.map(([kind, { provider }]) => [kind, provider])),
 };
 

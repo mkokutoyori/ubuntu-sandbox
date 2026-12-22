@@ -14,6 +14,8 @@
 
 import { systemError } from '../../WinNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+import { synchronousDialFailure } from '@/network/tcp/dial';
+import type { TcpDialFailure } from '@/network/tcp/types';
 import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
 import { isSmbProtocol, SMB2_AND_LATER, supportsEncryption, type SmbProtocol } from './SmbDialect';
 
@@ -38,12 +40,22 @@ export interface SmbConnection {
   disconnect(): void;
 }
 
+export type SmbConnectFailureReason = TcpDialFailure['dialFailed'] | 'host-unreachable';
+
+interface SmbConnectFailure {
+  readonly ok: false;
+  readonly error: string;
+  readonly systemErrorCode: number;
+  readonly connectFailure: SmbConnectFailureReason;
+}
+
 export interface SmbDialResult {
   ok: boolean;
   /** net.exe-style multi-line error message (e.g. "System error 53 has occurred…"). */
   error?: string;
   systemErrorCode?: number;
   connection?: SmbConnection;
+  connectFailure?: SmbConnectFailureReason;
   negotiationFailed?: boolean;
   encryptionUnsupported?: boolean;
 }
@@ -52,7 +64,10 @@ export interface SmbTransportOptions {
   dialects?: readonly SmbProtocol[];
   encrypt?: boolean;
   sign?: boolean;
+  port?: number;
 }
+
+const SMB_PORT = 445;
 
 export type SmbMappingRequirements = Pick<SmbTransportOptions, 'encrypt' | 'sign'>;
 
@@ -85,6 +100,15 @@ function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<
 
 const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
 const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
+
+function connectFailure(stack: TcpStack, targetIp: string, socket: TcpSocket | null): SmbConnectFailure {
+  const reason = socket?.connectRefused === true ? 'refused'
+    : stack.awaitsUnresolvedNeighbour(targetIp) ? 'host-unreachable'
+      : synchronousDialFailure(stack, targetIp, socket);
+  const e = reason === 'refused' ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
+  return { ok: false, error: e.error, systemErrorCode: e.code, connectFailure: reason };
+}
+
 const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
 const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
 const ERR_LOGON_TYPE_NOT_GRANTED = { error: systemError(1385), code: 1385 };
@@ -115,7 +139,7 @@ export function requestDfsReferral(opts: {
   workstation?: string;
   path: string;
 }): string[] {
-  const socket = opts.tcpStack.connect(opts.targetIp, 445);
+  const socket = opts.tcpStack.connect(opts.targetIp, SMB_PORT);
   if (!socket || socket.state !== 'established') return [];
   try {
     if (negotiate(socket, {}) === null) return [];
@@ -141,13 +165,9 @@ export function requestShareEnum(opts: {
   username: string;
   password: string;
   workstation?: string;
-} & SmbTransportOptions): { ok: boolean; shares?: SmbEnumeratedShare[]; error?: string; systemErrorCode?: number; negotiationFailed?: boolean; encryptionUnsupported?: boolean } {
-  const socket = opts.tcpStack.connect(opts.targetIp, 445);
-  if (!socket || socket.state !== 'established') {
-    const refused = socket?.connectRefused === true;
-    const e = refused ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
-    return { ok: false, error: e.error, systemErrorCode: e.code };
-  }
+} & SmbTransportOptions): { ok: boolean; shares?: SmbEnumeratedShare[]; error?: string; systemErrorCode?: number; connectFailure?: SmbConnectFailureReason; negotiationFailed?: boolean; encryptionUnsupported?: boolean } {
+  const socket = opts.tcpStack.connect(opts.targetIp, opts.port ?? SMB_PORT);
+  if (!socket || socket.state !== 'established') return connectFailure(opts.tcpStack, opts.targetIp, socket);
   try {
     const negotiated = negotiate(socket, opts);
     if (negotiated === null) {
@@ -181,12 +201,8 @@ export function dialSmbShare(opts: {
   password: string;
   workstation?: string;
 } & SmbTransportOptions): SmbDialResult {
-  const socket = opts.tcpStack.connect(opts.targetIp, 445);
-  if (!socket || socket.state !== 'established') {
-    const refused = socket?.connectRefused === true;
-    const e = refused ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
-    return { ok: false, error: e.error, systemErrorCode: e.code };
-  }
+  const socket = opts.tcpStack.connect(opts.targetIp, opts.port ?? SMB_PORT);
+  if (!socket || socket.state !== 'established') return connectFailure(opts.tcpStack, opts.targetIp, socket);
 
   const negotiated = negotiate(socket, opts);
   if (negotiated === null) {

@@ -14,7 +14,7 @@ export class PortProxyEndpoint implements WindowsEndpoint {
   open(identity: ListenerIdentity): void {
     const wanted = new Map(this.rules().map((rule) => [rule.key, rule]));
     for (const [key, rule] of [...this.listening]) {
-      if (wanted.get(key) === rule) continue;
+      if (wanted.get(key)?.describe() === rule.describe()) continue;
       this.stopListening(key, rule);
     }
     for (const [key, rule] of wanted) {

@@ -46,7 +46,7 @@ Un attaquant qui essaie des mots de passe en boucle (attaque par force brute) do
 
 ### 5. Une bannière légale
 
-Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement important** : on ne peut pas poursuivre quelqu'un pour intrusion si l'accès ne portait aucun avertissement indiquant qu'il était réservé.
+Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement utile** : un intrus ne pourra pas prétendre qu'il ignorait que l'accès était réservé, et vos administrateurs savent que leurs actions sont journalisées. Faites valider le texte par votre service juridique.
 
 {{step:ch22-banniere}}
 

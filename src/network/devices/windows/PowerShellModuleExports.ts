@@ -1169,7 +1169,7 @@ export const CANONICAL_COMMAND_NAMES: readonly string[] = [
     'Disconnect-WSMan', 'Enable-ExperimentalFeature', 'Enable-LocalUser', 'Enable-NetAdapter',
     'Enable-NetFirewallRule', 'Enable-PSRemoting', 'Enable-PSSessionConfiguration', 'Enable-ScheduledTask',
     'Enable-WSManCredSSP', 'Enter-PSHostProcess', 'Enter-PSSession', 'Exit-PSHostProcess', 'Exit-PSSession',
-    'Export-Csv', 'Export-ModuleMember', 'ForEach-Object', 'Format-Custom', 'Format-List', 'Format-Table',
+    'Export-Certificate', 'Export-Csv', 'Export-ModuleMember', 'ForEach-Object', 'Format-Custom', 'Format-List', 'Format-Table',
     'Format-Volume', 'Format-Wide', 'Get-ADDomainController', 'Get-Acl', 'Get-Alias', 'Get-AuthenticodeSignature',
     'Get-Certificate', 'Get-ChildItem', 'Get-CimAssociatedInstance', 'Get-CimClass', 'Get-CimInstance',
     'Get-CimSession', 'Get-Clipboard', 'Get-Command', 'Get-ComputerInfo', 'Get-Content', 'Get-Counter', 'Get-Culture',

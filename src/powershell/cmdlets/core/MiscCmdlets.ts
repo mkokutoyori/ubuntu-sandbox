@@ -19,6 +19,7 @@ import {
   matchExecutionPolicyScope, storedPolicy, writeExecutionPolicy,
 } from '@/powershell/executionPolicy';
 import { namedCredential } from './RemotingCmdlets';
+import { jobInfoToPS } from './jobInfo';
 import { makePSCredentialFromSecret } from '@/powershell/credential/PSCredential';
 import { wildcardMatches, wildcardToRegex, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
@@ -500,76 +501,7 @@ export class ImportModuleCmdlet implements ICmdlet {
   execute(_ctx: CmdletContext): PSValue { return null; }
 }
 
-// ─── Invoke-Command ───────────────────────────────────────────────────────
-
-export class InvokeCommandCmdlet implements ICmdlet {
-  readonly name = 'invoke-command';
-  readonly parameters = ['ComputerName', 'ScriptBlock', 'ArgumentList', 'Credential', 'Session', 'AsJob', 'JobName'] as const;
-  readonly aliases = ['icm'] as const;
-
-  execute(ctx: CmdletContext): PSValue {
-    const block = (ctx.named['scriptblock'] ?? ctx.positional[0]) as PSValue;
-    if (!block) return null;
-
-    const computerRaw = ctx.named['computername'];
-    if (computerRaw === undefined || computerRaw === null) {
-      return ctx.invokeBlock(block as never, null);
-    }
-
-    const computers = (Array.isArray(computerRaw) ? computerRaw : [computerRaw]).map(psValueToString);
-    const argListRaw = ctx.named['argumentlist'];
-    const argumentList = argListRaw === undefined || argListRaw === null
-      ? []
-      : (Array.isArray(argListRaw) ? argListRaw : [argListRaw]);
-    const credential = namedCredential(ctx, 'credential');
-
-    const remoting = ctx.providers.remoting;
-    if (!remoting) {
-      ctx.emitError('Invoke-Command : WinRM cannot complete the operation in this context.');
-      return null;
-    }
-
-    const results: PSValue[] = [];
-    for (const name of computers) {
-      const remote = remoting.resolveComputer(name, credential);
-      if (!remote || !remote.isRemotingEnabled()) {
-        ctx.emitError(
-          `Invoke-Command : Connecting to remote server ${name} failed with the following error message: ` +
-          `WinRM cannot complete the operation. Verify that the specified computer name is valid, that the computer ` +
-          `is accessible over the network, and that a firewall exception for the WinRM service is enabled and allows ` +
-          `access from this computer.`,
-        );
-        continue;
-      }
-      const value = remote.invoke(block as never, argumentList);
-      const items = Array.isArray(value) ? value : (value !== null && value !== undefined ? [value] : []);
-      for (const item of items) {
-        if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-          (item as Record<string, PSValue>)['PSComputerName'] = remote.hostname;
-        }
-        results.push(item);
-      }
-    }
-
-    if (ctx.named['asjob'] === true) {
-      const jobs = ctx.providers.jobs;
-      if (!jobs) return null;
-      const jobName = ctx.named['jobname'] ? psValueToString(ctx.named['jobname']) : undefined;
-      return jobInfoToPS(jobs.startJob(jobName, results, 0));
-    }
-
-    return results.length === 1 ? results[0] : results;
-  }
-}
-
 // ─── Start-Job / Receive-Job / Wait-Job ───────────────────────────────────
-
-export function jobInfoToPS(info: { id: number; name: string; state: string; hasMoreData: boolean; output: unknown[] }): Record<string, PSValue> {
-  return {
-    Id: info.id, Name: info.name, State: info.state,
-    HasMoreData: info.hasMoreData, Output: info.output as PSValue[],
-  };
-}
 
 function jobKey(ctx: CmdletContext): string | number | null {
   const id = ctx.named['id'];
@@ -596,7 +528,7 @@ export class StartJobCmdlet implements ICmdlet {
     const output = block ? ctx.invokeBlock(block as never, null) : null;
     const durationMs = jobs.endRecording();
     const arr = output == null ? [] : Array.isArray(output) ? output.filter(x => x != null) : [output];
-    return jobInfoToPS(jobs.startJob(name, arr, durationMs));
+    return jobInfoToPS(jobs.startJob(name, arr, durationMs, { typeName: 'BackgroundJob', location: 'localhost', command: block ? psValueToString(block) : '' }));
   }
 }
 
@@ -614,8 +546,7 @@ export class GetJobCmdlet implements ICmdlet {
       const info = jobs.getJob(id != null ? Number(id) : String(name));
       return info ? jobInfoToPS(info) : null;
     }
-    for (const info of jobs.listJobs()) ctx.emit(jobInfoToPS(info));
-    return null;
+    return jobs.listJobs().map(jobInfoToPS) as unknown as PSValue;
   }
 }
 

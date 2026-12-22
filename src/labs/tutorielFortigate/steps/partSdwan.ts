@@ -24,7 +24,7 @@ export const SDWAN_STEPS: readonly TutorialStep[] = [
     'show system sdwan',
   ].join('\n'), [/set zone "SDWAN-INTERNET"/, /set gateway 198\.18\.2\.1/], {}, FGT),
   fortios('ch18-route-zone', [
-    'config router static', 'edit 1', 'set dst 0.0.0.0 0.0.0.0', 'set device "SDWAN-INTERNET"', 'next', 'end',
+    'config router static', 'edit 1', 'set dst 0.0.0.0 0.0.0.0', 'set sdwan-zone "SDWAN-INTERNET"', 'next', 'end',
     'get router info routing-table all',
   ].join('\n'), [/S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 198\.18\.1\.1, port1/], { head: 9, tail: 6 }, FGT),
   fortios('ch18-politique', [
@@ -37,4 +37,18 @@ export const SDWAN_STEPS: readonly TutorialStep[] = [
     'set members 1 2', 'config sla', 'edit 1', 'set latency-threshold 150', 'set jitter-threshold 30', 'set packetloss-threshold 2', 'next', 'end', 'next', 'end', 'end',
   ].join('\n'), [ACCEPTED], {}, FGT),
   fortios('ch18-mesure', 'diagnose sys sdwan health-check', [/Health Check\(Qualite\):/, /Seq\(1 port1\).*state\(alive\)/], { advanceMs: PROBING_MS }, FGT),
+  fortios('ch18-regle', [
+    'config system sdwan', 'config service', 'edit 1', 'set name "Internet-au-meilleur"', 'set mode sla', 'set src "NET-LAN"', 'set dst "all"',
+    'config sla', 'edit "Qualite"', 'set id 1', 'next', 'end',
+    'set priority-members 1 2', 'next', 'end', 'end',
+  ].join('\n'), [ACCEPTED], {}, FGT),
+  ios('ch18-panne', 'enable\nconfigure terminal\ninterface GigabitEthernet0/1\nshutdown\nend', [/^(?![\s\S]*Invalid)/], {}, 'R-OPA'),
+  fortios('ch18-panne-vue', 'diagnose sys sdwan health-check\nget router info routing-table static', [
+    /Seq\(1 port1\).*state\(dead\)/, /Seq\(2 port4\).*state\(alive\)/, /S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 198\.18\.2\.1, port4/,
+  ], { advanceMs: PROBING_MS }, FGT),
+  host('ch18-panne-trafic', 'PC-SD', 'ping -c 2 100.64.0.10', [/received, 0% packet loss/]),
+  ios('ch18-retour', 'configure terminal\ninterface GigabitEthernet0/1\nno shutdown\nend', [/^(?![\s\S]*Invalid)/], {}, 'R-OPA'),
+  fortios('ch18-retour-vue', 'diagnose sys sdwan health-check\nget router info routing-table static', [
+    /Seq\(1 port1\).*state\(alive\)/, /S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 198\.18\.1\.1, port1/,
+  ], { advanceMs: PROBING_MS }, FGT),
 ];

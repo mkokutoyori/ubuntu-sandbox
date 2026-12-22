@@ -83,7 +83,7 @@ Les paramètres importants :
 - `config ip-range` : la plage de 192.168.30.100 à 192.168.30.199 ;
 - `default-gateway` : la passerelle qui sera annoncée aux clients : le FortiGate lui-même ;
 - `lease-time 86400` : le bail dure 86 400 secondes, soit un jour ;
-- `dns-service default` : les clients recevront comme serveurs DNS ceux du FortiGate.
+- `dns-service default` : les clients recevront les serveurs DNS **que le FortiGate utilise lui-même** (ceux de `config system dns`). Avec `dns-service local`, ils recevraient l'adresse du FortiGate, qui répondrait alors à leurs questions.
 
 Voyons le résultat côté client. `dhclient` est le client DHCP de Linux ; l'option `-v` affiche les échanges :
 
@@ -97,10 +97,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xce552624)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x77ca80dc)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xce552624)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xce552624)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x77ca80dc)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x77ca80dc)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -155,12 +155,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x2fb96969)
-DHCPNAK from 192.168.30.1 (xid=0x2fb96969)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xace7eddc)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x3998df1d)
+DHCPNAK from 192.168.30.1 (xid=0x3998df1d)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xc44330f7)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xace7eddc)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xace7eddc)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xc44330f7)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xc44330f7)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -254,7 +254,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Tue Dec 22 16:02:34 UTC 2026
+;; WHEN: Tue Dec 22 18:14:34 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 

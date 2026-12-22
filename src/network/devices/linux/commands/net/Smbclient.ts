@@ -11,24 +11,22 @@ function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
   const tcpStack = ctx.net.getTcpStack();
   const workstation = kernelHostname(vfs).split('.')[0].toUpperCase().slice(0, 15);
   const failureOf = (code: number | undefined) => ({
-    refused: code === 1225,
     logonFailed: code === 1326,
     lockedOut: code === 1909,
     accountDisabled: code === 1331,
     logonTypeNotGranted: code === 1385,
     badShare: code === 67,
     denied: code === 5,
-    unreachable: code === 53,
   });
   return {
     resolveHost: async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
     list: (ip, username, password, transport) => {
       const answer = requestShareEnum({ tcpStack, targetIp: ip, username, password, workstation, ...transport });
-      return answer.ok ? { ok: true, shares: answer.shares } : { ok: false, ...failureOf(answer.systemErrorCode), negotiationFailed: answer.negotiationFailed, encryptionUnsupported: answer.encryptionUnsupported };
+      return answer.ok ? { ok: true, shares: answer.shares } : { ok: false, ...failureOf(answer.systemErrorCode), connectFailure: answer.connectFailure, negotiationFailed: answer.negotiationFailed, encryptionUnsupported: answer.encryptionUnsupported };
     },
     connect: (ip, share, username, password, transport) => {
       const dialed = dialSmbShare({ tcpStack, targetIp: ip, shareName: share, username, password, workstation, ...transport });
-      return dialed.ok ? { ok: true, connection: dialed.connection } : { ok: false, ...failureOf(dialed.systemErrorCode), negotiationFailed: dialed.negotiationFailed, encryptionUnsupported: dialed.encryptionUnsupported };
+      return dialed.ok ? { ok: true, connection: dialed.connection } : { ok: false, ...failureOf(dialed.systemErrorCode), connectFailure: dialed.connectFailure, negotiationFailed: dialed.negotiationFailed, encryptionUnsupported: dialed.encryptionUnsupported };
     },
     readLocal: (path) => {
       const content = vfs.readFile(absolute(path));
