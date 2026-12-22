@@ -2968,6 +2968,7 @@ export class LinuxCommandExecutor {
         authTrace: session.authTrace,
         command,
         settled: scripted ? relayedShell : settled,
+        onTerminal: requested.pty !== undefined,
         shell: scripted ? null : relayedShell,
         notices: [
           ...(interactif ? wire.notices : wire.notices.filter((notice) => !notice.startsWith(HOST_KEY_ADDED_NOTICE))),
@@ -3080,7 +3081,7 @@ export class LinuxCommandExecutor {
 
   private finishSshClientResult(
     result: SshClientResult, onWire = false,
-  ): { output: string; exitCode: number } {
+  ): { output: string; exitCode: number; stderr?: string } {
     if (result.connection && !onWire) {
       const entry = this.socketTable?.connect(
         'tcp', result.connection.localIp, 0,
@@ -3104,7 +3105,7 @@ export class LinuxCommandExecutor {
         { ip: result.droppedSyn.peerIp, port: result.droppedSyn.peerPort },
       );
     }
-    return { output: result.output, exitCode: result.exitCode };
+    return { output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr }) };
   }
 
   /**
@@ -5567,6 +5568,7 @@ export class LinuxCommandExecutor {
       this.jobTable = new LinuxJobTable();
     }
     this.syncProcPids();
+    const callerDirectory = this.cwd;
     try {
       const result = run({ pid: proc.pid, ppid }, bridge);
       if (result.parked) {
@@ -5585,6 +5587,7 @@ export class LinuxCommandExecutor {
       if (adopted === null) {
         this.bashPids.pop();
         this.jobTable = outerJobs;
+        this.cwd = callerDirectory;
       }
     }
   }
@@ -5642,6 +5645,7 @@ export class LinuxCommandExecutor {
       this.jobTable = new LinuxJobTable();
     }
     this.syncProcPids();
+    const callerDirectory = this.cwd;
     try {
       const result = await run({ pid: proc.pid, ppid }, bridge);
       if (result.parked) {
@@ -5655,6 +5659,7 @@ export class LinuxCommandExecutor {
       if (adopted === null) {
         this.bashPids.pop();
         this.jobTable = outerJobs;
+        this.cwd = callerDirectory;
       }
     }
   }

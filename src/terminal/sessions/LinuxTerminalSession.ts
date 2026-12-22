@@ -18,7 +18,7 @@ import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { Equipment } from '@/network';
 import { sshUnreachableReason } from '@/terminal/ssh/wireSshLogin';
-import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
+import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import { IPAddress } from '@/network/core/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
@@ -2412,6 +2412,7 @@ export class LinuxTerminalSession extends TerminalSession {
           this.addLine(line, 'error');
         }
       }
+      if (onTerminal && !meta.quiet) this.addLine(connectionClosedLine(host));
       channelResult.value.close();
       session.disconnect();
       releaseJumps();

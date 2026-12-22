@@ -127,7 +127,7 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 11:51 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 15:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)
@@ -149,6 +149,7 @@ srv-tilleuls
 id;animal;espece;proprietaire;telephone;dernier_soin
 1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage
 2;Pirouette;chien;Hugo Lambert;06 98 76 54 32;detartrage
+Connection to 192.168.20.10 closed.
 ```
 
 Et voilà. Pas de génie, pas d'écran vert, pas de musique inquiétante : **une seule commande**, et l'attaquant lit le nom des animaux, le nom de leurs propriétaires et leurs numéros de téléphone. Il est administrateur de la machine : il peut tout lire, tout modifier, tout effacer.
