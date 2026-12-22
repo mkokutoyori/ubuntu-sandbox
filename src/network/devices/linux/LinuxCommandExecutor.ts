@@ -6635,6 +6635,7 @@ export class LinuxCommandExecutor {
       exportPath,
       rootHandle: outcome,
       readOnly: options.includes('ro'),
+      options,
     });
     return null;
   }

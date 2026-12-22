@@ -2152,7 +2152,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.nfsMounts = new NfsMountedFileSystem(new NfsClient(
       new TcpRpcTransport(this.getTcpStack()),
       { machineName: this.getHostname(), uid: 0, gid: 0, gids: [] },
-    ));
+    ), () => this.getMonotonicClockMs());
     vfs.setRemoteMountPort(this.executor.nfsMounts);
 
     this.vsftpdService = new LinuxVsftpdService({

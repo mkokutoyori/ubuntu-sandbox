@@ -14,6 +14,7 @@ import {
 } from './wire/PortmapCodec';
 import * as codec from './wire/NfsCodec';
 import type { DirEntry3, Fattr3, NfsFileHandle } from './wire/NfsTypes';
+import type { NfsAttributeObserver } from './NfsClientCache';
 
 export interface NfsClientTransport {
   call(ip: IPAddress, port: number, request: Uint8Array): Uint8Array | null;
@@ -60,10 +61,15 @@ export class NfsClient {
   constructor(
     private readonly transport: NfsClientTransport,
     private readonly identity: NfsClientIdentity,
+    private readonly observer: NfsAttributeObserver | null = null,
   ) {}
 
   actAs(uid: number, gid: number): NfsClient {
-    return new NfsClient(this.transport, { ...this.identity, uid, gid, gids: [gid] });
+    return new NfsClient(this.transport, { ...this.identity, uid, gid, gids: [gid] }, this.observer);
+  }
+
+  observedBy(observer: NfsAttributeObserver): NfsClient {
+    return new NfsClient(this.transport, this.identity, observer);
   }
 
   private credential(): RpcOpaqueAuth {
@@ -144,24 +150,19 @@ export class NfsClient {
     const answer = this.nfs(ip, NfsProcedure.GETATTR, codec.encodeGetAttrArgs({ object: handle }));
     if (!answer) return null;
     const result = codec.decodeGetAttrResult(answer);
-    return result.status === NfsStatus.NFS3_OK ? result.attributes : null;
+    if (result.status !== NfsStatus.NFS3_OK) return null;
+    this.observer?.observed(handle, result.attributes);
+    return result.attributes;
   }
 
   lookup(ip: IPAddress, dir: NfsFileHandle, name: string): NfsFileHandle | NfsStatus {
     const answer = this.nfs(ip, NfsProcedure.LOOKUP, codec.encodeLookupArgs({ what: { dir, name } }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
     const result = codec.decodeLookupResult(answer);
-    return result.status === NfsStatus.NFS3_OK ? result.object : result.status;
-  }
-
-  resolvePath(ip: IPAddress, root: NfsFileHandle, relative: string): NfsFileHandle | NfsStatus {
-    let handle = root;
-    for (const part of relative.split('/').filter((p) => p !== '' && p !== '.')) {
-      const next = this.lookup(ip, handle, part);
-      if (next instanceof Uint8Array) handle = next;
-      else return next;
-    }
-    return handle;
+    this.observer?.observed(dir, result.dirAttributes);
+    if (result.status !== NfsStatus.NFS3_OK) return result.status;
+    this.observer?.observed(result.object, result.objectAttributes);
+    return result.object;
   }
 
   read(ip: IPAddress, handle: NfsFileHandle, size: number): Uint8Array | NfsStatus {
@@ -175,6 +176,7 @@ export class NfsClient {
       }));
       if (!answer) return NfsStatus.NFS3ERR_IO;
       const result = codec.decodeReadResult(answer);
+      this.observer?.observed(handle, result.fileAttributes);
       if (result.status !== NfsStatus.NFS3_OK) return result.status;
       chunks.push(result.data);
       offset += result.data.length;
@@ -203,6 +205,7 @@ export class NfsClient {
       }));
       if (!answer) return NfsStatus.NFS3ERR_IO;
       const result = codec.decodeWriteResult(answer);
+      this.observer?.changed(handle, result.fileWcc);
       if (result.status !== NfsStatus.NFS3_OK) return result.status;
       offset += result.count === 0 ? slice.length : result.count;
     }
@@ -216,7 +219,9 @@ export class NfsClient {
     }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
     const result = codec.decodeCreateResult(answer);
+    this.observer?.changed(dir, result.dirWcc);
     if (result.status !== NfsStatus.NFS3_OK) return result.status;
+    if (result.object) this.observer?.observed(result.object, result.objectAttributes);
     return result.object ?? NfsStatus.NFS3ERR_SERVERFAULT;
   }
 
@@ -226,7 +231,9 @@ export class NfsClient {
     }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
     const result = codec.decodeCreateResult(answer);
+    this.observer?.changed(dir, result.dirWcc);
     if (result.status !== NfsStatus.NFS3_OK) return result.status;
+    if (result.object) this.observer?.observed(result.object, result.objectAttributes);
     return result.object ?? NfsStatus.NFS3ERR_SERVERFAULT;
   }
 
@@ -235,7 +242,9 @@ export class NfsClient {
       object: { dir, name },
     }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
-    return codec.decodeRemoveResult(answer).status;
+    const result = codec.decodeRemoveResult(answer);
+    this.observer?.changed(dir, result.dirWcc);
+    return result.status;
   }
 
   removeDirectory(ip: IPAddress, dir: NfsFileHandle, name: string): NfsStatus {
@@ -243,7 +252,9 @@ export class NfsClient {
       object: { dir, name },
     }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
-    return codec.decodeRemoveResult(answer).status;
+    const result = codec.decodeRemoveResult(answer);
+    this.observer?.changed(dir, result.dirWcc);
+    return result.status;
   }
 
   rename(
@@ -255,7 +266,10 @@ export class NfsClient {
       to: { dir: toDir, name: toName },
     }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
-    return codec.decodeRenameResult(answer).status;
+    const result = codec.decodeRenameResult(answer);
+    this.observer?.changed(fromDir, result.fromDirWcc);
+    this.observer?.changed(toDir, result.toDirWcc);
+    return result.status;
   }
 
   readDir(ip: IPAddress, dir: NfsFileHandle): readonly DirEntry3[] | NfsStatus {
@@ -267,6 +281,7 @@ export class NfsClient {
     }));
     if (!answer) return NfsStatus.NFS3ERR_IO;
     const result = codec.decodeReadDirResult(answer);
+    this.observer?.observed(dir, result.dirAttributes);
     return result.status === NfsStatus.NFS3_OK ? result.entries : result.status;
   }
 
@@ -279,7 +294,10 @@ export class NfsClient {
       newAttributes: { atime: atMs(times.atimeMs), mtime: atMs(times.mtimeMs) },
       guardCtime: null,
     }));
-    return answer ? codec.decodeSetAttrResult(answer).status : NfsStatus.NFS3ERR_IO;
+    if (!answer) return NfsStatus.NFS3ERR_IO;
+    const result = codec.decodeSetAttrResult(answer);
+    this.observer?.changed(handle, result.objectWcc);
+    return result.status;
   }
 
   setSize(ip: IPAddress, handle: NfsFileHandle, size: number): NfsStatus {
@@ -288,7 +306,10 @@ export class NfsClient {
       newAttributes: { size: BigInt(size) },
       guardCtime: null,
     }));
-    return answer ? codec.decodeSetAttrResult(answer).status : NfsStatus.NFS3ERR_IO;
+    if (!answer) return NfsStatus.NFS3ERR_IO;
+    const result = codec.decodeSetAttrResult(answer);
+    this.observer?.changed(handle, result.objectWcc);
+    return result.status;
   }
 
   fsStat(ip: IPAddress, root: NfsFileHandle): ReturnType<typeof codec.decodeFsStatResult> | null {
