@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY } from './linux/cron/CronSpool';
+import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { aptConfirmationPrompt } from './linux/packages/AptUpgrade';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
@@ -2209,6 +2211,7 @@ export abstract class LinuxMachine extends EndHost
     this.installPrometheusStack(vfs);
     this.executor.nginxService = this.nginxService;
     this.installerRsyslog(vfs);
+    this.configureCronPackage(vfs);
 
     this.publishNginxPorts();
 
@@ -2271,6 +2274,31 @@ export abstract class LinuxMachine extends EndHost
       if (!vfs.exists(path)) continue;
       vfs.chmod(path, 0o640);
       vfs.chown(path, syslog.uid, adm.gid);
+    }
+  }
+
+  private configureCronPackage(vfs: typeof this.executor.vfs): void {
+    const accounts = this.executor.userMgr;
+    if (accounts.getGroup(CRONTAB_GROUP) === undefined) this.executor.handleAdduser(['--system', '--quiet', CRONTAB_GROUP], true);
+    const crontab = accounts.getGroup(CRONTAB_GROUP);
+    if (crontab === undefined) return;
+    if (vfs.exists(CRONTAB_BINARY)) {
+      vfs.chown(CRONTAB_BINARY, 0, crontab.gid);
+      vfs.chmod(CRONTAB_BINARY, 0o2755);
+      addStatOverride(vfs, { owner: 'root', group: CRONTAB_GROUP, mode: 0o2755, path: CRONTAB_BINARY });
+    }
+    const spool = vfs.resolveInode(CRONTABS_DIRECTORY);
+    if (spool === null || spool.type !== 'directory') return;
+    vfs.chown(CRONTABS_DIRECTORY, 0, crontab.gid);
+    vfs.chmod(CRONTABS_DIRECTORY, 0o1730);
+    for (const entry of vfs.listDirectory(CRONTABS_DIRECTORY) ?? []) {
+      if (entry.name === '.' || entry.name === '..') continue;
+      const path = `${CRONTABS_DIRECTORY}/${entry.name}`;
+      const tab = vfs.resolveInode(path, false);
+      const owner = tab === null ? undefined : accounts.getUserByUid(tab.uid);
+      if (tab === null || tab.type !== 'file' || tab.linkCount !== 1 || owner?.username !== entry.name) continue;
+      vfs.chown(path, tab.uid, crontab.gid);
+      vfs.chmod(path, 0o600);
     }
   }
 
@@ -6672,6 +6700,21 @@ export abstract class LinuxMachine extends EndHost
 
   aptConfirmation(args: string[]): string | null {
     return aptConfirmationPrompt(this.executor, args);
+  }
+
+  rmQuestions(args: string[], answers: readonly string[]): { interleaved: string; questions: ReadonlyArray<{ offset: number; text: string }> } {
+    const vfs = this.executor.vfs;
+    const cwd = this.executor.getCwd();
+    const expanded = args.flatMap((word) => {
+      if (!/[*?[]/.test(word)) return [word];
+      const matches = vfs.globExpand(word, cwd);
+      return matches.length === 0 ? [word] : matches;
+    });
+    return this.executor.rmDryRun(expanded, answers);
+  }
+
+  typeAheadOnTerminal(lines: readonly string[]): void {
+    this.executor.typeAheadOnTerminal(lines);
   }
 
   writeTextFile(path: string, content: string): boolean {

@@ -18,7 +18,7 @@ import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuar
 import { mountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
 import {
-  refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
+  lostContactError, refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
   type KillOutcome, type SessionTermination, type TerminationError, type TerminationRequester,
 } from './security/SessionTermination';
 import {
@@ -455,6 +455,10 @@ export class OracleDatabase implements SqlCommandHost {
       this.securityEngine.sessions.terminate(victim.sid, victim.serial, 'KILLED', error);
       return;
     }
+    this.severConnection(victim, executor, error);
+  }
+
+  private severConnection(victim: ActiveSessionInfo, executor: OracleExecutor, error: TerminationError): void {
     this.severedConnections.set(executor, error);
     this.securityEngine.sessions.unregisterSession(victim.sessionId);
     this.connections.delete(victim.sid);
@@ -486,12 +490,18 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   endSessionByOsKill(sid: number): void {
-    if (!this.connections.has(sid) && !this.sessions.has(sid)) return;
+    const victim = this.securityEngine.sessions.getAllSessions().find(session => session.sid === sid);
+    const executor = this.connections.get(sid)?.executor;
+    const pid = this.instance.getServerProcess(sid)?.pid ?? 0;
+    executor?.rollbackOnDeadConnection();
+    this.instance.lockManager.releaseSession(String(sid));
+    if (victim && executor) {
+      this.severConnection(victim, executor, lostContactError({ sid, serial: victim.serial, pid, overNetwork: victim.clientIp !== null }));
+      return;
+    }
     this.securityEngine.sessions.killBySid(sid);
     this.connections.delete(sid);
     this.closeSession(sid);
-    this.instance.logAlertEvent(
-      `Dedicated server process for session sid=${sid} killed at the OS level; session terminated`);
   }
 
   /**
@@ -633,6 +643,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.securityEngine, this.instance.resourceManager,
       (sid) => this.sessions.get(sid));
     this.instance.onBusChanged((bus) => this.consumerGroupSwitcher.attach(bus));
+    this.instance.resourceManager.onSubmitted(() => this.consumerGroupSwitcher.remapAll());
     // Statistics + plan generator — both need storage.
     this.instance.attachStatistics(this.storage);
     this.planGenerator = new PlanGenerator(this.storage, this.instance);

@@ -104,6 +104,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
   W001: 'Space Management Worker',
 };
 
+export const ORACLE_OS_USER = 'oracle';
 export const ORACLE_OS_UID = 54321;
 export const ORACLE_OS_GID = 54321;
 
@@ -640,6 +641,25 @@ export const ORACLE_ERRORS = {
   ORA_25157: 'ORA-25157: Specified block size %s is not valid',
   ORA_27035: 'ORA-27035: logical block size is invalid',
   ORA_29339: 'ORA-29339: tablespace block size %s does not match configured block sizes',
+  ORA_07452: 'ORA-07452: specified resource manager plan does not exist in the data dictionary',
+  ORA_29355: 'ORA-29355: NULL or invalid %s argument specified',
+  ORA_29357: 'ORA-29357: object %s already exists',
+  ORA_29358: 'ORA-29358: resource plan %s does not exist',
+  ORA_29359: 'ORA-29359: invalid method name %s specified for resource plan %s',
+  ORA_29362: 'ORA-29362: plan directive %s, %s does not exist',
+  ORA_29364: 'ORA-29364: plan directive %s, %s already exists',
+  ORA_29367: 'ORA-29367: object %s does not exist',
+  ORA_29368: 'ORA-29368: consumer group %s does not exist',
+  ORA_29369: 'ORA-29369: invalid method name %s specified for consumer group %s',
+  ORA_29371: 'ORA-29371: pending area is not active',
+  ORA_29375: 'ORA-29375: sum of values %s for level %s, plan %s exceeds 100',
+  ORA_29377: 'ORA-29377: consumer group OTHER_GROUPS is not part of top-plan %s',
+  ORA_29378: 'ORA-29378: invalid consumer group mapping priorities',
+  ORA_29381: 'ORA-29381: plan/consumer_group %s referred to by another plan and cannot be deleted',
+  ORA_29382: 'ORA-29382: validation of pending area failed',
+  ORA_29386: 'ORA-29386: plan or consumer group %s is mandatory and cannot be deleted or modified',
+  ORA_56704: 'ORA-56704: EXPLICIT consumer group mapping priority must be set to 1',
+  ORA_56716: 'ORA-56716: Category %s does not exist',
   ORA_12919: 'ORA-12919: Can not drop the default permanent tablespace',
   ORA_12906: 'ORA-12906: cannot drop default temporary tablespace',
   /** User does not exist */

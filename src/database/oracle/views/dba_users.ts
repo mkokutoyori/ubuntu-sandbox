@@ -86,7 +86,7 @@ registerView({
           if (lifetimeDays !== Infinity && changeDate !== null) expiryDate = new Date(changeDate.getTime() + lifetimeDays * 24 * 60 * 60 * 1000);
         }
         if (hasPassword && u.accountStatus === 'EXPIRED & LOCKED') expiryDate = changeDate;
-        const initialGroup = u.username === 'SYS' || u.username === 'SYSTEM' ? 'SYS_GROUP' : 'DEFAULT_CONSUMER_GROUP';
+        const initialGroup = instance.resourceManager.initialConsumerGroup(u.username);
         return [
           u.username, u.userId, null, accountStatus,
           u.lockDate ? u.lockDate.toISOString() : null,

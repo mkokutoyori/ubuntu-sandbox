@@ -1,26 +1,14 @@
-/**
- * DBA_RSRC_GROUP_MAPPINGS — Resource Manager session-to-group mappings.
- * Backed by ResourceManager.
- */
-
-import { col } from './_columns';
+import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const COLUMNS: readonly ColumnSpec[] = [['ATTRIBUTE', 'str'], ['VALUE', 'str'], ['CONSUMER_GROUP', 'str'], ['STATUS', 'str']];
+
 registerView({
   name: 'DBA_RSRC_GROUP_MAPPINGS',
-  comment: 'Resource Manager session-to-group mappings',
+  comment: 'all the consumer group mappings',
   query({ instance }) {
-    return queryResult(
-      [
-        col.str('ATTRIBUTE', 30),
-        col.str('VALUE', 128),
-        col.str('CONSUMER_GROUP', 30),
-        col.str('STATUS', 16),
-      ],
-      instance.resourceManager.getMappings().map(m => [
-        m.attribute, m.value, m.consumerGroup, m.status,
-      ]),
-    );
+    return queryResult(columnsOf(COLUMNS), rowsOf(COLUMNS, instance.resourceManager.versions().flatMap(({ catalog, status }) =>
+      catalog.mappings.map(mapping => ({ ATTRIBUTE: mapping.attribute, VALUE: mapping.value, CONSUMER_GROUP: mapping.consumerGroup, STATUS: status })))));
   },
 });

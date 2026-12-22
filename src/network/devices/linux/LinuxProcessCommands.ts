@@ -71,6 +71,7 @@ export interface ProcessCmdContext {
    * l'a lance n'est jamais touche.
    */
   runAsChild?: (nice: number, cmd: string) => { output: string; exitCode: number };
+  execvpErrno?: (program: string) => 'ENOENT' | 'EACCES' | null;
 }
 
 function transientSelfProcess(ctx: ProcessCmdContext, comm: string): ProcessInfo {

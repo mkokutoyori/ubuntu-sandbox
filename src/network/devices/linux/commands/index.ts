@@ -128,6 +128,8 @@ import { ufwCommand } from './system/Ufw';
 import { chownCommand } from './fs/Chown';
 import { chgrpCommand } from './fs/Chgrp';
 import { chattrCommand, lsattrCommand } from './fs/Chattr';
+import { getcapCommand, setcapCommand } from './system/FileCapabilityTools';
+import { dpkgStatoverrideCommand } from './system/DpkgStatoverride';
 import { truncateCommand } from './fs/Truncate';
 import { ddCommand } from './fs/Dd';
 import { fallocateCommand } from './fs/Fallocate';
@@ -316,6 +318,9 @@ export {
   chgrpCommand,
   chattrCommand,
   lsattrCommand,
+  getcapCommand,
+  setcapCommand,
+  dpkgStatoverrideCommand,
   truncateCommand,
   ddCommand,
   fallocateCommand,
@@ -520,6 +525,9 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   chgrpCommand,
   chattrCommand,
   lsattrCommand,
+  getcapCommand,
+  setcapCommand,
+  dpkgStatoverrideCommand,
   truncateCommand,
   ddCommand,
   fallocateCommand,

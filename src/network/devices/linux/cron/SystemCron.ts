@@ -1,3 +1,4 @@
+import { CRONTABS_DIRECTORY } from './CronSpool';
 import { CronJob } from './CronSchedule';
 import { parseCrontab } from './CrontabParser';
 import type { CronSource } from './CronEngine';
@@ -32,11 +33,11 @@ export class SystemCron implements CronSource {
     // Per-user crontabs (`crontab -e` / `crontab -`), one file per user,
     // named after its owner — no user column in the file itself, unlike
     // /etc/crontab and /etc/cron.d/*.
-    const userDir = this.vfs.listDirectory('/var/spool/cron/crontabs');
+    const userDir = this.vfs.listDirectory(CRONTABS_DIRECTORY);
     if (userDir) {
       for (const entry of [...userDir].sort((a, b) => a.name.localeCompare(b.name))) {
         if (entry.name.startsWith('.')) continue;
-        this.addFile(`/var/spool/cron/crontabs/${entry.name}`, jobs, entry.name);
+        this.addFile(`${CRONTABS_DIRECTORY}/${entry.name}`, jobs, entry.name);
       }
     }
     return jobs;

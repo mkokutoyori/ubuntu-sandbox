@@ -14,7 +14,7 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
@@ -104,6 +104,13 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
     if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
+    const processHost = dev as unknown as { spawnSystemProcess?(user: string, command: string): number; reapSystemProcess?(pid: number): void } | undefined;
+    if (typeof processHost?.spawnSystemProcess === 'function' && typeof processHost.reapSystemProcess === 'function') {
+      db.instance.setOsProcessPort({
+        spawn: command => processHost.spawnSystemProcess!(ORACLE_OS_USER, command),
+        reap: pid => processHost.reapSystemProcess!(pid),
+      });
+    }
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -923,10 +930,6 @@ Completed: ALTER DATABASE OPEN
 
   provisionOracleOsIdentity(device);
 
-  // Register Oracle background processes so they appear in `ps aux`
-  if (oracleInstances.has(deviceId)) {
-    syncOracleProcessesToDevice(device, oracleInstances.get(deviceId)!);
-  }
 }
 
 /**
@@ -950,7 +953,7 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   // Idempotent: groupadd/useradd answer "already exists" on re-init.
   run(`groupadd -g ${ORACLE_OS_GID} oinstall`);
   run('groupadd -g 54322 dba');
-  run(`useradd -u ${ORACLE_OS_UID} -g oinstall -G dba -m -d /home/oracle -s /bin/bash oracle`);
+  run(`useradd -u ${ORACLE_OS_UID} -g oinstall -G dba -m -d /home/oracle -s /bin/bash ${ORACLE_OS_USER}`);
   if (!superuserAdmittedAsOsdba()) return;
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);
@@ -1001,28 +1004,4 @@ export function syncDatafilesToDevice(device: import('@/network').HostCapableDev
     device.writeFileFromEditor?.(f,
       controlFileBody(i, mergeControlFileImage(parseControlFileImage(current), structure)));
   });
-}
-
-/**
- * Register Oracle background processes (PMON, SMON, etc.) in the device's process table
- * so they appear in `ps aux` output, like on a real Oracle server.
- */
-export function syncOracleProcessesToDevice(device: import('@/network').HostCapableDevice, db: OracleDatabase): void {
-  // Only register if the device supports it (LinuxServer)
-  const dev = device as { registerProcess?: (pid: number, user: string, cmd: string) => void; clearSystemProcesses?: () => void };
-  if (typeof dev.registerProcess !== 'function') return;
-
-  dev.clearSystemProcesses!();
-
-  if (db.instance.state === 'OPEN' || db.instance.state === 'MOUNT') {
-    const sid = ORACLE_CONFIG.SID;
-    const procs = db.instance.getBackgroundProcesses();
-    for (const proc of procs) {
-      dev.registerProcess(proc.pid, 'oracle', backgroundProcessCommand(proc.name, sid));
-    }
-    // Also register the listener if running
-    if (db.instance.listenerStatus === 'running') {
-      dev.registerProcess(db.instance.listener.pid, 'oracle', 'tnslsnr LISTENER -inherit');
-    }
-  }
 }
