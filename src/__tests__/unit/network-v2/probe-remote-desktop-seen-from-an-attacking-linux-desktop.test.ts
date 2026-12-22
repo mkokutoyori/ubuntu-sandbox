@@ -45,10 +45,10 @@ describe('the RDP server seen from an attacking Linux desktop', () => {
 
   it('is recognised by nmap -sV on its own port and on another one', async () => {
     const { desktop, srv } = await buildLab();
-    expect(await desktop.executeCommand(`nmap -sV -p 3389 ${SERVER}`)).toMatch(/3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services/);
+    expect(await desktop.executeCommand(`nmap -Pn -sV -p 3389 ${SERVER}`)).toMatch(/3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services/);
     await srv(`Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 13389`);
     await srv('Restart-Service TermService -Force');
-    expect(await desktop.executeCommand(`nmap -sV -p 13389 ${SERVER}`)).toMatch(/13389\/tcp open {2}ms-wbt-server Microsoft Terminal Services/);
+    expect(await desktop.executeCommand(`nmap -Pn -sV -p 13389 ${SERVER}`)).toMatch(/13389\/tcp open {2}ms-wbt-server Microsoft Terminal Services/);
   });
 
   it('confirms a connection as Windows does', async () => {
@@ -75,6 +75,6 @@ describe('the RDP server seen from an attacking Linux desktop', () => {
 
   it('witness: the port is open to a plain scan', async () => {
     const { desktop } = await buildLab();
-    expect(await desktop.executeCommand(`nmap -p 3389 ${SERVER}`)).toMatch(/3389\/tcp open/);
+    expect(await desktop.executeCommand(`nmap -Pn -p 3389 ${SERVER}`)).toMatch(/3389\/tcp open/);
   });
 });

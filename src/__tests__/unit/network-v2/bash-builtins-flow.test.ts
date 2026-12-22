@@ -5,7 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import { executeBuiltin } from '@/bash/runtime/Builtins';
 import { Environment } from '@/bash/runtime/Environment';
-import { ExitSignal, ReturnSignal, BreakSignal, ContinueSignal } from '@/bash/errors/BashError';
+import { runScriptContent } from '@/bash/runtime/ScriptRunner';
+import { BreakSignal, ContinueSignal } from '@/bash/errors/BashError';
 
 function run(name: string, args: string[]) {
   const env = new Environment();
@@ -16,49 +17,21 @@ function catchSignal(name: string, args: string[]): unknown {
   try { run(name, args); return null; } catch (e) { return e; }
 }
 
+const statusOf = (script: string): number => runScriptContent(script, 'bash', [], () => ({ output: '', exitCode: 0 })).exitCode;
+
 describe('exit builtin', () => {
-  it('should throw ExitSignal with exitCode 0 by default', () => {
-    const e = catchSignal('exit', []);
-    expect(e).toBeInstanceOf(ExitSignal);
-    expect((e as ExitSignal).exitCode).toBe(0);
-  });
-
-  it('should throw ExitSignal with specified exitCode', () => {
-    const e = catchSignal('exit', ['42']);
-    expect(e).toBeInstanceOf(ExitSignal);
-    expect((e as ExitSignal).exitCode).toBe(42);
-  });
-
-  it('should exit with code 2 for non-numeric argument', () => {
-    const e = catchSignal('exit', ['abc']);
-    expect(e).toBeInstanceOf(ExitSignal);
-    expect((e as ExitSignal).exitCode).toBe(2);
-  });
-
-  it('should handle negative exit codes', () => {
-    const e = catchSignal('exit', ['-1']);
-    expect(e).toBeInstanceOf(ExitSignal);
-    expect((e as ExitSignal).exitCode).toBe(255);
+  it.each([
+    ['exit', 0], ['exit 42', 42], ['exit abc', 2], ['exit -1', 255], ['false; exit', 1],
+  ])('%s ends the shell with %i', (script, status) => {
+    expect(statusOf(`${script}\ntrue`)).toBe(status);
   });
 });
 
 describe('return builtin', () => {
-  it('should throw ReturnSignal with exitCode 0 by default', () => {
-    const e = catchSignal('return', []);
-    expect(e).toBeInstanceOf(ReturnSignal);
-    expect((e as ReturnSignal).exitCode).toBe(0);
-  });
-
-  it('should throw ReturnSignal with specified exitCode', () => {
-    const e = catchSignal('return', ['1']);
-    expect(e).toBeInstanceOf(ReturnSignal);
-    expect((e as ReturnSignal).exitCode).toBe(1);
-  });
-
-  it('should return with code 2 for non-numeric argument', () => {
-    const e = catchSignal('return', ['abc']);
-    expect(e).toBeInstanceOf(ReturnSignal);
-    expect((e as ReturnSignal).exitCode).toBe(2);
+  it.each([
+    ['return', 0], ['return 1', 1], ['return abc', 2], ['false; return', 1],
+  ])('%s leaves the function with %i', (body, status) => {
+    expect(statusOf(`f() { ${body}; exit 9; }; f`)).toBe(status);
   });
 });
 

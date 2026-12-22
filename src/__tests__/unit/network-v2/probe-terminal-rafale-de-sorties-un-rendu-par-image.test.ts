@@ -2,7 +2,7 @@
  * Laboratoire « nat-lab » : `debug ip nat` sur R-AKWA, `tcpdump` dans le terminal du serveur web, puis, depuis un hote, 200 curl lances en
  * arriere-plan (`for i in $(seq 1 200); do curl -s -o /dev/null --max-time 5 http://… & done; wait`) faisaient planter l'outil dans le navigateur.
  *
- * Mesure. Rien ne se bloque cote simulation (la rafale se termine en ~3 s) : le serveur affiche ~4 400 lignes de tcpdump, le routeur ~2 400
+ * Mesure. Rien ne se bloque cote simulation (la rafale se termine en ~3 s) : le serveur affiche ~2 200 lignes de tcpdump (onze segments par curl), le routeur ~2 400
  * lignes de debug, chacune par un `addLine` qui appelait `notify()`, donc CHAQUE abonne (`useSyncExternalStore` de TerminalView) une fois par
  * ligne. Les lignes arrivent chacune dans sa propre tache de micro-file (la simulation attend entre deux trames), ce que React ne regroupe pas :
  * 4 408 rendus de TerminalView pour 4 408 lignes, chacun reconstruisant les 5 000 lignes du defilement -- plus de 20 millions de noeuds
@@ -53,7 +53,7 @@ function watch(session: TerminalSession): Watch {
 }
 
 describe('un terminal inonde de lignes ne reveille pas son affichage a chaque ligne', () => {
-  it('200 curl derriere un NAT statique avec tcpdump dans le serveur : moins de 400 reveils pour plus de 4 000 lignes', async () => {
+  it('200 curl derriere un NAT statique avec tcpdump dans le serveur : moins de 400 reveils pour plus de 2 000 lignes', async () => {
     const lab = await tutoNatLab(['ip nat inside source list 1 interface GigabitEthernet0/1 overload', 'ip nat inside source static 192.168.10.10 203.0.113.3']);
     const server = new LinuxTerminalSession('srv', lab.srv);
     submit(server, 'sudo tcpdump -i eth0 -n');
@@ -66,7 +66,7 @@ describe('un terminal inonde de lignes ne reveille pas son affichage a chaque li
     for (let i = 0; i < 2400 && !client.lines.some((line) => line.text === 'FINISHED'); i++) await pause(50);
     await pause(100);
     const added = server.lines.length - before;
-    expect(added).toBeGreaterThan(4000);
+    expect(added).toBeGreaterThan(2000);
     expect(server.getVersion() - versionBefore).toBeGreaterThanOrEqual(added);
     expect(watched.microtaskRenders).toBeLessThan(400);
     expect(watched.lastSeenVersion).toBe(server.getVersion());

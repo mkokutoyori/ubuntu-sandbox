@@ -102,7 +102,7 @@ Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:39 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 23:20 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/22/2026 8:38:25 PM
+TimeCreated : 12/22/2026 11:19:48 PM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
@@ -206,7 +206,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.035/0.035/0.035/0.000 ms
 root@srv-sauvegarde:~# nmap -Pn -p 22,135,445,3389,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:39 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 23:20 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 PORT     STATE    SERVICE
@@ -255,7 +255,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 --- 192.168.20.10 ping statistics ---
 1 packets transmitted, 0 received, 100% packet loss, time 0ms
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:40 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 23:21 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.

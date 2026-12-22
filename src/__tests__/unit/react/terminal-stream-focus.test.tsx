@@ -39,6 +39,7 @@ function fakeSession(opts: { streaming: boolean }) {
     getTheme: () => theme,
     getSessionType: () => 'cisco',
     getPrompt: () => 'R1#',
+    promptSegmentsOf: () => null,
     getInfoBarContent: () => ({ left: 'R1', right: '' }),
     listAsyncJobs: () => [],
     listAttachedStreams: () => (opts.streaming ? ['eth0'] : []),

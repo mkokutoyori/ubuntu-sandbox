@@ -73,7 +73,7 @@ describe('su decided by the PAM stack', () => {
     const { pc, suLines, su } = await labo();
     await su('carol', 'carolpw');
     expect((await suLines()).some((line) => line.includes('session closed'))).toBe(false);
-    (pc as unknown as { handleExit: () => unknown }).handleExit();
+    await pc.executeCommand('exit');
     expect((await suLines()).some((line) => line.includes('session closed for user carol'))).toBe(true);
   });
 

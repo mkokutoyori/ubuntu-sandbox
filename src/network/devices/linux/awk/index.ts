@@ -51,10 +51,23 @@ export function runAwk(options: RunAwkOptions): RunAwkResult {
     const fileWrites: AwkFileWrite[] = [...result.files.entries()].map(([path, v]) => ({
       path, content: v.content, append: v.append,
     }));
-    return { output: result.output, error: null, exitCode: result.exitCode, fileWrites, readsInput: program.rules.some(rule => rule.pattern.type !== 'begin') };
+    return { output: result.output, error: null, exitCode: result.exitCode, fileWrites, readsInput: readsRecords(program) };
   } catch (e) {
     if (e instanceof AwkRuntimeError) return { output: '', error: e.message, exitCode: 2, fileWrites: [], readsInput: false };
     if (e instanceof RangeError) return { output: '', error: 'awk: program nesting too deep', exitCode: 2, fileWrites: [], readsInput: false };
+    throw e;
+  }
+}
+
+function readsRecords(program: ReturnType<typeof AwkParser.parse>): boolean {
+  return program.rules.some((rule) => rule.pattern.type !== 'begin');
+}
+
+export function awkReadsInput(source: string): boolean {
+  try {
+    return readsRecords(AwkParser.parse(source));
+  } catch (e) {
+    if (e instanceof AwkSyntaxError) return false;
     throw e;
   }
 }

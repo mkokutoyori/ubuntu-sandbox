@@ -52,7 +52,7 @@ describe('NetBIOS over TCP/IP per adapter', () => {
     expect(await ps(`(${ENABLED}).TcpipNetbiosOptions`)).toBe('2');
     expect(await ps(`(Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters\\Interfaces\\Tcpip_$((${ENABLED}).SettingID)").NetbiosOptions`)).toBe('2');
     const scan = await client.executeCommand('nmap -Pn -p 139,445 10.0.0.1');
-    expect(scan).toMatch(/139\/tcp closed/);
+    expect(scan).toMatch(/139\/tcp filtered/);
     expect(scan).toMatch(/445\/tcp open/);
   });
 

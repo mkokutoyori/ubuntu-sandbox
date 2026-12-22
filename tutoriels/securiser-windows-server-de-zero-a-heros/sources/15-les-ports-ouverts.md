@@ -44,7 +44,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 {{step:ch15-pirate-tout}}
 
-Les quatre ports `filtered` sont ceux que nous avons fermés aux inconnus dans les trois derniers chapitres. Mais trois autres sont grands ouverts : **135**, **139** et **445**.
+Sur 65 535 portes, 65 532 se taisent. Parmi elles, il y a celles que nous avons fermées aux inconnus dans les trois derniers chapitres (22, 3389, 5985 et 5986), et toutes celles où aucun programme n'écoute : grâce au mode furtif du chapitre 12, le pirate ne peut pas les distinguer. Mais trois portes sont grandes ouvertes : **135**, **139** et **445**.
 
 ::: question
 Faut-il regarder de l'intérieur ou de l'extérieur ?

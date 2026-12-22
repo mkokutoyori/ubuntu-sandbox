@@ -54,7 +54,6 @@ export interface WhereisHost {
   list(directory: string): readonly string[] | null;
   identity(directory: string): number | null;
   canonical(directory: string): string | null;
-  providesBinary(name: string): boolean;
 }
 
 interface Searched {
@@ -145,18 +144,8 @@ class Whereis {
     let count = 0;
     let waiting: string | null = null;
     let line = this.unusual ? '' : `${base}:`;
-    const binaryPresent = this.searched.some((entry) => entry.type === BINARY
-      && (this.host.list(entry.path) ?? []).some((name) => this.matches(base, name, entry.type)));
-    let injected = (want & BINARY) === 0 || binaryPresent || !this.host.providesBinary(base);
-    const injectBinary = (): void => {
-      if (injected) return;
-      injected = true;
-      line += ` /usr/bin/${base}`;
-      count++;
-    };
     for (const entry of this.searched) {
       if ((entry.type & want) === 0) continue;
-      if (entry.type === BINARY) injectBinary();
       for (const name of this.host.list(entry.path) ?? []) {
         if (!this.matches(base, name, entry.type)) continue;
         if (this.unusual && count === 0) waiting = `${entry.path}/${name}`;
@@ -167,7 +156,6 @@ class Whereis {
         count++;
       }
     }
-    injectBinary();
     if (!this.unusual || count > 1) line += '\n';
     this.streams.stdout(line);
   }

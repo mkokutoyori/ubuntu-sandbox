@@ -60,8 +60,8 @@ export class TimerScheduler {
     for (const timer of this.armed.values()) {
       if (timer.next === null || now.getTime() < timer.next.getTime()) continue;
       fired.push(timer.spec.activates);
-      timer.last = timer.next;
-      timer.next = this.nextElapse(timer.spec, timer.next);
+      timer.last = now;
+      timer.next = this.nextElapse(timer.spec, now);
     }
     return fired;
   }
@@ -69,7 +69,7 @@ export class TimerScheduler {
   entries(): TimerEntry[] {
     return [...this.armed.values()]
       .map((t) => ({ unit: t.spec.unit, activates: t.spec.activates, next: t.next, last: t.last }))
-      .sort((a, b) => a.unit.localeCompare(b.unit));
+      .sort((a, b) => (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity) || a.unit.localeCompare(b.unit));
   }
 
   private initialElapse(spec: TimerSpec, now: Date): Date | null {

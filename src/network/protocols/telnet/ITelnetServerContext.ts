@@ -15,6 +15,7 @@
  * than each growing a shell of its own.
  */
 export interface TelnetVtyShell {
+  readonly greeting?: string;
   execute(rawInput: string): string | Promise<string>;
   getPrompt(): string;
   lastEndedSession(): boolean;

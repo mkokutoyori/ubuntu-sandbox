@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -36,7 +37,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  */
 
 import {
-  bashPromptParts, formatBashPrompt, parseBashPrompt, type BashPromptParts,
+  bashPromptParts, formatBashPrompt,
 } from '@/network/devices/linux/shell/BashPrompt';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
@@ -91,6 +92,7 @@ export class SshInteractiveSubShell implements ISubShell {
 
   /** The remote logged us out with its own exit word. */
   private serverEndedSession = false;
+  private serverExitCode: number | undefined;
 
   /** Every line goes through here so the remote's prompt is never missed. */
   private async run(line: string) {
@@ -100,7 +102,10 @@ export class SshInteractiveSubShell implements ISubShell {
     this.serverNestedCompletion = result.nestedCompletion ?? null;
     this.serverClearedScreen = result.clearScreen === true;
     this.serverPendingInput = result.pendingInput ?? null;
-    if (result.sessionEnded) this.serverEndedSession = true;
+    if (result.sessionEnded) {
+      this.serverEndedSession = true;
+      this.serverExitCode = result.exitCode;
+    }
     return result;
   }
 
@@ -163,6 +168,10 @@ export class SshInteractiveSubShell implements ISubShell {
   private hungUpDuringCommand = false;
 
   getPrompt(): string {
+    return plainPrompt(this.getStyledPrompt());
+  }
+
+  getStyledPrompt(): string {
     // The remote's own prompt when it published one: it knows the real
     // home (which may not be /home/<user>, or may not exist at all) and,
     // for a router, the current CLI mode. The local guess below is only
@@ -183,11 +192,6 @@ export class SshInteractiveSubShell implements ISubShell {
 
   private get ownsPosixInput(): boolean {
     return !this.serverNested && this.channel.isPosixShell();
-  }
-
-  getPromptParts(): BashPromptParts | null {
-    if (!this.ownsPosixInput) return null;
-    return parseBashPrompt(this.getPrompt());
   }
 
   /**
@@ -279,6 +283,10 @@ export class SshInteractiveSubShell implements ISubShell {
    * a POSIX shell does, cmd.exe does not
    * (docs/PRD-SSH-Unification.md §4bis B4).
    */
+  endOfFileLine(): string | null {
+    return this.ownsPosixInput ? 'exit' : null;
+  }
+
   handleKey(e: KeyEvent): boolean {
     if (!(e.key === 'd' && e.ctrlKey)) return false;
     return this.channel.isPosixShell?.() ?? true;
@@ -393,6 +401,7 @@ export class SshInteractiveSubShell implements ISubShell {
       return {
         output: [...output, connectionClosedLine(this.remoteHost)],
         exit: true,
+        exitCode: this.serverExitCode,
         prompt: '',
       };
     }

@@ -90,4 +90,13 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'vsftpd': { component: 'main', jammy: '3.0.5-0ubuntu1', 'jammy-updates': '3.0.5-0ubuntu1.1' },
   'wget': { component: 'main', jammy: '1.21.2-2ubuntu1', 'jammy-updates': '1.21.2-2ubuntu1.6', 'jammy-security': '1.21.2-2ubuntu1.6' },
   'unattended-upgrades': { component: 'main', jammy: '2.8ubuntu1' },
+  'dstat': { component: 'universe', jammy: '0.7.4-6.1' },
+  'file': { component: 'main', jammy: '1:5.41-3', 'jammy-updates': '1:5.41-3ubuntu0.1', 'jammy-security': '1:5.41-3ubuntu0.1' },
+  'htop': { component: 'main', jammy: '3.0.5-7build2' },
+  'mailutils': { component: 'universe', jammy: '1:3.14-1' },
+  'man-db': { component: 'main', jammy: '2.10.2-1' },
+  'ncurses-bin': { component: 'main', jammy: '6.3-2', 'jammy-updates': '6.3-2ubuntu0.4', 'jammy-security': '6.3-2ubuntu0.4' },
+  'sysvinit-utils': { component: 'main', jammy: '3.01-1ubuntu1' },
+  'unzip': { component: 'main', jammy: '6.0-26ubuntu3', 'jammy-updates': '6.0-26ubuntu3.2', 'jammy-security': '6.0-26ubuntu3.1' },
+  'zip': { component: 'main', jammy: '3.0-12build2', 'jammy-updates': '3.0-12ubuntu0.1', 'jammy-security': '3.0-12ubuntu0.1' },
 };

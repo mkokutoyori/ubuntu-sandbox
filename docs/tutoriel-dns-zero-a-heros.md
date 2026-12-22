@@ -6424,14 +6424,18 @@ Lis cette commande en quatre temps :
 
 ```
 [1] 42
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ;; Truncated, retrying in TCP mode.
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52
 ;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2
+11 packets captured
+11 packets received by filter
+0 packets dropped by kernel
 [1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
 ```
 
-Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 42` est le numéro de la tâche en arrière-plan, et la dernière ligne, `Done`, annonce sa fin. Maintenant, relis la capture :
+Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 42` est le numéro de la tâche en arrière-plan, et la dernière ligne, `Done`, annonce sa fin. Entre les deux, `tcpdump` parle lui aussi : il dit sur quelle carte il écoute (`listening on eth0`) puis, quand tu l'arrêtes, combien de paquets il a retenus (`11 packets captured`). Maintenant, relis la capture :
 
 ```
 # sur PC-CONSEILLER
@@ -6485,7 +6489,11 @@ sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail
 
 ```
 [1] 44
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 203.0.113.26
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
 [1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53
 ```
 

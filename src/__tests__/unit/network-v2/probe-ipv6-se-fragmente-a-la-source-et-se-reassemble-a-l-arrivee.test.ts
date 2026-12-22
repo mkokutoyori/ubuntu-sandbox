@@ -1260,6 +1260,7 @@ describe('tcpdump words the ICMPv6 errors that fragmentation and routing produce
 
   it('a datagram to a closed UDP port draws "unreachable port" naming the quoted destination and port', async () => {
     const b = await bench();
+    await b.windows.executeCommand('netsh advfirewall set allprofiles state off');
     const capture = b.linux.executeCommand('sudo tcpdump -c 1 -nn -i eth0 icmp6');
     await settle();
     b.linux.sendUdpDatagram6(WINDOWS, 40123, 40000, 'x', 10);

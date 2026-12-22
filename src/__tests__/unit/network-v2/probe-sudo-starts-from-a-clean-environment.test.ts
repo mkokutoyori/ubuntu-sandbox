@@ -68,7 +68,7 @@ describe('around the command', () => {
     await run('export V=4');
     await run('sudo -s');
     expect(await run('echo "=$V= $SUDO_USER"')).toBe('== root');
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await run('echo $V')).toBe('4');
   });
   it('witness: the line keeps its own environment and its directory', async () => {

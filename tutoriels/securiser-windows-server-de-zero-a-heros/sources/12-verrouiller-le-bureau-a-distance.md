@@ -10,6 +10,14 @@ Nous sommes sur `PC-PIRATE`, de l'autre côté du routeur. Au chapitre 1, `nmap`
 
 {{step:ch12-reconnaissance}}
 
+La première réponse est amusante : « l'hôte semble éteint ». Avant de frapper aux portes, `nmap` vérifie qu'il y a quelqu'un, en essayant les ports 80 et 443. Ici, personne ne lui répond, pas même pour dire non.
+
+::: info
+Une machine ordinaire répond « c'est fermé » quand on frappe à un port que rien n'écoute. Le pare-feu Windows, lui, garde le silence : c'est son **mode furtif** (*stealth mode*), actif d'origine. Il ne dit rien de plus que nécessaire. `nmap` ne peut donc pas distinguer un port sans programme d'un port bloqué, et il les range tous les deux sous le mot `filtered`.
+:::
+
+Le silence ne cache pourtant que ce qui est fermé. L'option `-Pn` dit à `nmap` : « ne vérifie pas qu'il y a quelqu'un, frappe quand même ». Et le port 3389, lui, est ouvert : il répond.
+
 Le pirate sait maintenant qu'un Bureau à distance l'attend, sur une machine Windows. Il n'a pas eu besoin de mot de passe pour l'apprendre.
 
 ### Le faux verrou : changer de port
@@ -26,7 +34,7 @@ C'est un conseil très répandu. Essayons-le. Le port se règle dans la valeur `
 
 {{step:ch12-port-trouve}}
 
-Trouvé, et reconnu : `nmap` identifie le service à sa **réponse**, pas à son numéro de port. Balayer les 65 535 ports d'une machine ne prend que quelques minutes. Changer de port vous débarrasse des robots les plus paresseux, donc d'un peu de bruit dans les journaux, mais ce n'est **pas une protection**. Et cela a un prix : tous vos utilisateurs doivent maintenant taper `mstsc /v:192.168.20.10:13389`.
+Trouvé, et reconnu : `nmap` identifie le service à sa **réponse**, pas à son numéro de port. Les 1001 autres ports se sont tus, et cela n'a rien changé : il suffit qu'un seul parle. Balayer les 65 535 ports d'une machine demande de la patience, pas du talent. Changer de port vous débarrasse des robots les plus paresseux, donc d'un peu de bruit dans les journaux, mais ce n'est **pas une protection**. Et cela a un prix : tous vos utilisateurs doivent maintenant taper `mstsc /v:192.168.20.10:13389`.
 
 Remettons le port d'origine :
 
@@ -124,7 +132,7 @@ Dans le pare-feu Windows, une règle qui bloque l'emporte sur une règle qui aut
 
 {{step:ch12-pirate-dehors}}
 
-`filtered` : ses paquets sont jetés sans un mot de réponse. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
+`filtered` : cette fois, le port 3389 se tait comme les autres. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
 
 {{step:ch12-technicien-dedans}}
 

@@ -29,3 +29,7 @@ export function splitRegistryStdin(
   const argv = trailing ? args.slice(0, -1) : args;
   return cmd.readsStdin ? { argv, input: stdin } : { argv };
 }
+
+export function withPipedInput(argv: readonly string[], stdin?: string): string[] {
+  return stdin === undefined || stdin === '' ? [...argv] : [...argv, stdin];
+}

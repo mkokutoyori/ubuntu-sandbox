@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { TypedLine } from '@/bash/history/TypedCommand';
+import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
@@ -202,12 +204,15 @@ import type {
   IpNeighborEntry,
   IpXfrmContext,
   IpMonitorObject,
+  NetnsExecResult,
 } from './linux/LinuxIpCommand';
 import {
   formatIpMonitorLink,
   formatIpMonitorAddr,
   formatIpMonitorRoute,
   formatIpMonitorNeigh,
+  netnsExecFailure,
+  netnsOpenFailure,
 } from './linux/LinuxIpCommand';
 import { DnsService } from './linux/LinuxDnsService';
 import { Bind9Service } from './linux/bind9/Bind9Service';
@@ -323,6 +328,7 @@ import { LogindStateSync } from './linux/network/LogindStateSync';
 import { runTcpdump, type TcpdumpDeps } from './linux/network/tcpdump/TcpdumpRunner';
 import type { TcpreplayDeps } from './linux/network/tcpreplay/TcpreplayRunner';
 import { formatLocalTime } from './linux/system/SystemInfo';
+import { shownOnTerminal } from '@/bash/runtime/OutputLog';
 import { decodeEthernetBytes } from '@/network/capture/wire/WireDecoder';
 import { attachWireImage } from '@/network/core/WireImage';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
@@ -377,12 +383,6 @@ const LOG_DAEMON_INFO = 30;
 // ─── Class ─────────────────────────────────────────────────────────────
 
 const sideOf = (translation: NatTranslation): 'src' | 'dst' => translation.side === 'source' ? 'src' : 'dst';
-
-function shownOnTerminal(result: { readonly output: string; readonly stderr?: string }): string {
-  const stderr = result.stderr ?? '';
-  const separator = result.output !== '' && stderr !== '' && !result.output.endsWith('\n') ? '\n' : '';
-  return `${result.output}${separator}${stderr}`;
-}
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -1008,6 +1008,10 @@ export abstract class LinuxMachine extends EndHost
       return registered?.needsNetworkContext ? registered.readsStdin === true : null;
     };
     this.executor._registryPrivilegeHook = (cmd) => this.commands.get(cmd)?.privilege;
+    this.executor.manualPage = (name) => {
+      const command = this.commands.get(name);
+      return command?.help ? renderManPage(command) : null;
+    };
     this.executor.registeredCommandNames = () => this.commands.list()
       .filter(c => this.commandIsInstalled(c)).map(c => c.name);
 
@@ -1227,10 +1231,11 @@ export abstract class LinuxMachine extends EndHost
       if (optionRefusal) { restore(); return Promise.resolve(asStderrResult(optionRefusal)); }
       const ctx = this.buildCommandContext(outputPiped, argv[0]);
       const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([argv[0], ...args], start);
+      if (cmd.runWithStatus) return audited(() => cmd.runWithStatus!(ctx, args, input)).then((result) => afterPrompts(prompts, result)).finally(restore);
       if (cmd.runWithStatusSync) {
         try { return Promise.resolve(afterPrompts(prompts, audited(() => cmd.runWithStatusSync!(ctx, args, input)))); } finally { restore(); }
       }
-      if (cmd.runWithStatus) return audited(() => cmd.runWithStatus!(ctx, args, input)).then((result) => afterPrompts(prompts, result)).finally(restore);
+
       // Match `_registryCommandHook`'s exit-code inference (used when this
       // same registry command is reached via the synchronous script
       // dispatch default case) so `$?`/`||` chaining behaves identically
@@ -1440,7 +1445,7 @@ export abstract class LinuxMachine extends EndHost
       um.currentUid = 0;
       um.currentGid = 0;
       try {
-        const run = () => this.executor.executeAsync(command);
+        const run = () => this.executor.runNonInteractive(() => this.executor.executeAsync(command));
         return await (pid !== undefined ? this.executor.withProcessIdentityAsync(pid, run) : run());
       } catch {
         return '';
@@ -2001,6 +2006,19 @@ export abstract class LinuxMachine extends EndHost
     // tâche `at` ne partait que si quelqu'un avançait l'horloge à la
     // main — jamais sur le tour autonome de la machine.
     this.executor.fireDueAtJobs(at);
+  }
+
+  private runAnacronService(): void {
+    const manager = this.executor.serviceMgr;
+    const pid = manager.status('anacron')?.mainPid;
+    if (pid === undefined) return;
+    const ran = this.executor.withProcessIdentity(pid, () => this.executor.runNonInteractive(
+      () => this.executor.executeChild('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
+    ));
+    this.executor.processMgr.exit(pid, ran.status);
+    manager.noteMainExited('anacron', { code: ran.status });
+    if (ran.status === 0) manager.deactivateAfterExit('anacron');
+    else manager.markFailed('anacron', 'exit-code');
   }
 
   private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
@@ -3202,8 +3220,17 @@ export abstract class LinuxMachine extends EndHost
       authenticate: (user, password, fromIp) => this.executor.authenticateService('login', user, password, {
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
-      runLine: (user, line) => this.executor.runAsUser(user, () => this.executeCommand(line)),
-      planFor: (user, line) => this.interactionPlanAsUser(line, user),
+      openShell: (user) => {
+        const session = this.openShellSession({ user, parentPid: this.telnetdPid() });
+        return {
+          greeting: session.greeting,
+          run: (line) => this.executeCommandInSession(line, session),
+          planFor: (line) => this.interactionPlanInSession(line, session),
+          prompt: () => this.shellPromptOf(session),
+          ended: () => session.exitStatus !== null,
+          close: () => this.closeShellSession(session),
+        };
+      },
       openSession: (user, fromIp, peerPort) => {
         void peerPort;
         const entry = this.executor.userMgr.getUser(user) as { uid?: number } | undefined;
@@ -3269,6 +3296,8 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     const isTelnet = (p: { deviceId?: string; name?: string }) =>
       p.deviceId === this.id && (p.name === 'telnet' || p.name === 'telnetd');
+    const isAnacron = (p: { name: string; deviceId: string }): boolean => p.name === 'anacron' && p.deviceId === this.id;
+    for (const topic of ['linux.service.started', 'linux.service.restarted'] as const) bus.subscribeWhere(topic, isAnacron, () => this.runAnacronService());
     bus.subscribeWhere('linux.service.started', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.restarted', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.stopped', isTelnet, () => this.detachTelnetTcpListeners());
@@ -3791,7 +3820,7 @@ export abstract class LinuxMachine extends EndHost
       this.executor.setCwd(userEntry.home ?? `/home/${user}`);
     }
     try {
-      const output = this.executor.execute(command);
+      const output = this.executor.runNonInteractive(() => this.executor.execute(command));
       const normalised = output && !output.endsWith('\n') ? `${output}\n` : output;
       return { output: normalised, exitCode: this.executor.lastExitCode ?? 0 };
     } finally {
@@ -4391,7 +4420,8 @@ export abstract class LinuxMachine extends EndHost
         add: (name: string) => this.addNetNamespace(name),
         remove: (name: string) => this.deleteNetNamespace(name),
         list: () => this.listNetNamespaces(),
-        exec: (name: string, cmdLine: string) => this.execInNamespace(name, cmdLine),
+        exec: (name: string, command: readonly string[], stdin?: string) => this.execInNamespace(name, command, stdin),
+        execSync: (name: string, command: readonly string[], stdin?: string) => this.execInNamespaceSync(name, command, stdin),
       },
       maddr: {
         join: (ifName: string, group: string) => this.joinMulticastGroup(ifName, group),
@@ -4796,32 +4826,44 @@ export abstract class LinuxMachine extends EndHost
     return [...this.netNamespaces.keys()];
   }
 
-  /**
-   * Run a command with this namespace's routing/ARP/default-gateway state
-   * swapped in for the duration of the call — genuine isolation between
-   * namespaces reusing the existing route-resolution/ARP logic unchanged.
-   */
-  private async execInNamespace(name: string, cmdLine: string): Promise<string> {
+  private enterNamespace(name: string): (() => void) | null {
     const ns = this.netNamespaces.get(name);
-    if (!ns) return `Cannot open network namespace "${name}": No such file or directory`;
-
-    const savedRouting = this.routingTable;
-    const savedArp = this.arpTable;
-    const savedGateway = this.defaultGateway;
-
+    if (!ns) return null;
+    const saved = { routingTable: this.routingTable, arpTable: this.arpTable, defaultGateway: this.defaultGateway };
     this.routingTable = ns.routingTable;
     this.arpTable = ns.arpTable;
     this.defaultGateway = ns.defaultGateway;
-
-    try {
-      return await this.executeCommand(cmdLine);
-    } finally {
+    return () => {
       ns.routingTable = this.routingTable;
       ns.arpTable = this.arpTable;
       ns.defaultGateway = this.defaultGateway;
-      this.routingTable = savedRouting;
-      this.arpTable = savedArp;
-      this.defaultGateway = savedGateway;
+      this.routingTable = saved.routingTable;
+      this.arpTable = saved.arpTable;
+      this.defaultGateway = saved.defaultGateway;
+    };
+  }
+
+  private async execInNamespace(name: string, command: readonly string[], stdin?: string): Promise<NetnsExecResult> {
+    const leave = this.enterNamespace(name);
+    if (leave === null) return netnsOpenFailure(name);
+    try {
+      const refused = this.executor.execvpErrno(command[0]);
+      if (refused !== null) return netnsExecFailure(command[0], refused);
+      return await this.executor.runInnerCommand([...command], stdin);
+    } finally {
+      leave();
+    }
+  }
+
+  private execInNamespaceSync(name: string, command: readonly string[], stdin?: string): NetnsExecResult {
+    const leave = this.enterNamespace(name);
+    if (leave === null) return netnsOpenFailure(name);
+    try {
+      const refused = this.executor.execvpErrno(command[0]);
+      if (refused !== null) return netnsExecFailure(command[0], refused);
+      return this.executor.runInnerCommandSync([...command], stdin);
+    } finally {
+      leave();
     }
   }
 
@@ -4926,7 +4968,7 @@ export abstract class LinuxMachine extends EndHost
     if (LinuxMachine.SSHPASS_TRANSFER_RE.test(input)) return true;
     if (LinuxMachine.TRANSFER_RE.test(input)) return true;
     const words = LinuxCommandRegistry.commandWordsIn(input);
-    if (words.some(w => w === 'ps' || w === 'man' || w === 'sshd')) return true;
+    if (words.some(w => w === 'ps' || w === 'sshd')) return true;
     if (words.some(w => this.executor.pathScript(w) !== null)) return true;
     // `bash script.sh` / `./script.sh` / `run-parts DIR` at the top of the
     // line: a network command (`ssh`, `curl`, …) may be hiding inside the
@@ -5039,6 +5081,8 @@ export abstract class LinuxMachine extends EndHost
     // but only for a bare invocation. `who | wc -l` etc. must still go
     // through the bash interpreter's real pipe/redirect machinery, or
     // the pipe/flag tokens after `who` get fed to who's own arg parser.
+    if (this.executor.shellOutputRedirected) return this.executor.executeAsync(trimmed);
+
     if (!LinuxMachine.hasCompositeSyntax(trimmed) && !this.hasShellConstructs(trimmed)) {
       const sessionView = this.renderSessionView(trimmed);
       if (sessionView !== null) return sessionView;
@@ -5053,7 +5097,7 @@ export abstract class LinuxMachine extends EndHost
     }
 
     // Single command: strip sudo, try network dispatch.
-    const networkResult = await this.tryNetworkCommand(trimmed);
+    const networkResult = await this.executor.runSingleCommandLine(() => this.tryNetworkCommand(trimmed));
     if (networkResult !== null) return networkResult;
 
     // Otherwise, fall through to the bash interpreter (async: the line
@@ -5217,16 +5261,6 @@ export abstract class LinuxMachine extends EndHost
     const firstCmd = noSudo.split(/[\s|;&]/)[0];
     if (firstCmd) this.executor.setCommandHead(firstCmd);
 
-    // 0. man command — render a manual page from registry metadata
-    if (firstCmd === 'man') {
-      const tokens = noSudo.split(/\s+/);
-      if (tokens.length < 2) return 'What manual page do you want?';
-      const target = tokens[1];
-      const manCmd = this.commands.get(target);
-      if (!manCmd || !manCmd.help) return `No manual entry for ${target}`;
-      return renderManPage(manCmd);
-    }
-
     // 1. Commands registered in the LinuxCommandRegistry
     const cmd = this.commands.get(firstCmd);
     if (cmd && cmd.needsNetworkContext) {
@@ -5266,7 +5300,8 @@ export abstract class LinuxMachine extends EndHost
           : await start();
         this.executor.lastExitCode = result.exitCode;
         if (result.interleaved !== undefined) return result.interleaved;
-        return shownOnTerminal(result).replace(/\n$/, '');
+        const text = shownOnTerminal(result);
+        return cmd.runWithStatusSync === undefined ? text.replace(/\n$/, '') : text;
       };
       return this.withSudoAndPrivilegeGate(
         firstCmd, cmdArgs, isSudo, cmd.privilege,
@@ -5276,14 +5311,9 @@ export abstract class LinuxMachine extends EndHost
             this.executor.lastExitCode = optionRefusal.exitCode;
             return optionRefusal.output;
           }
-          if (cmd.runWithStatusSync) {
-            const result = this.executor.asAuditedProgram([firstCmd, ...cmdArgs], () => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs));
-            this.executor.lastExitCode = result.exitCode;
-            if (result.interleaved !== undefined) return result.interleaved;
-            return result.stderr ? shownOnTerminal(result).replace(/\n$/, '') : shownOnTerminal(result);
-          }
           const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([firstCmd, ...cmdArgs], start);
           if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs)));
+          if (cmd.runWithStatusSync) return settle(async () => audited(() => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs)));
           return settle(async () => ({ output: await audited(() => cmd.run(this.buildCommandContext(), cmdArgs)), exitCode: 0 }));
         },
       );
@@ -6628,7 +6658,6 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.runSshKeygenInteractive(args, terminal);
   }
   getCurrentUid(): number { return this.executor.getCurrentUid(); }
-  handleExit(): { output: string; inSu: boolean } { return this.executor.handleExit(); }
   resetSession(): void { this.executor.resetSession(); }
   checkPassword(username: string, password: string): boolean {
     return this.executor.checkPassword(username, password);
@@ -6684,15 +6713,27 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.vfs.readFile(this.executor.vfs.normalizePath(path, this.executor.getCwd()));
   }
 
+  shellPromptOf(session: LinuxShellSession): string {
+    session.prompt ??= styledPrompt(this.sessionSwap.withinSync(session, () => this.executor.promptString('PS1'), { capture: false }));
+    return session.prompt;
+  }
+
+  readTypedLine(session: LinuxShellSession, line: string): TypedLine {
+    session.linesReadByTerminal = true;
+    return this.sessionSwap.withinSync(session, () => this.executor.readTypedLine(line));
+  }
+
+  fixCommandInSession(session: LinuxShellSession, words: readonly string[]): string | null {
+    return this.sessionSwap.withinSync(session, () => this.executor.fixCommand(words));
+  }
+
+  continuationPromptOf(session: LinuxShellSession): string {
+    return plainPrompt(this.sessionSwap.withinSync(session, () => this.executor.promptString('PS2'), { capture: false }));
+  }
+
   interactionPlanInSession(commandLine: string, session: LinuxShellSession): CommandInteractionPlan | null {
     return this.scopedInteractionPlan(commandLine, { currentUser: session.user, currentUid: session.uid },
       (work) => this.sessionSwap.withinSync(session, work, { capture: false }));
-  }
-
-  interactionPlanAsUser(commandLine: string, user: string): CommandInteractionPlan | null {
-    const uid = (this.executor.userMgr.getUser(user) as { uid?: number } | undefined)?.uid ?? 1000;
-    return this.scopedInteractionPlan(commandLine, { currentUser: user, currentUid: uid },
-      (work) => this.executor.runAsUserSync(user, work));
   }
 
   private scopedInteractionPlan(
@@ -6763,7 +6804,10 @@ export abstract class LinuxMachine extends EndHost
       this._sessionSwap = new SessionSwapWindow({
         snapshot: () => this.executor.snapshotState(),
         swapIn: (s) => this.executor.swapInSession(s),
-        captureInto: (s) => this.executor.captureStateInto(s),
+        captureInto: (s) => {
+          this.executor.captureStateInto(s);
+          s.prompt = null;
+        },
         restore: (b) => this.executor.restoreFromSnapshot(b),
       });
     }
@@ -6783,6 +6827,9 @@ export abstract class LinuxMachine extends EndHost
     cwd?: string;
     parentPid?: number;
     env?: Map<string, string>;
+    readsTerminal?: boolean;
+    remoteCommand?: boolean;
+    environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
   }): LinuxShellSession {
     const userName = init?.user ?? this.executor.getCurrentUser();
@@ -6834,8 +6881,15 @@ export abstract class LinuxMachine extends EndHost
       ttyDevice: this.tty.device(tty),
       shellPid: proc.pid,
       shellPpid: ppid,
+      readsTerminal: init?.readsTerminal,
+      loginShell: init?.remoteCommand !== true,
     });
+    for (const [name, value] of init?.environment ?? []) session.env.set(name, value);
     this.shellSessions.set(session.id, session);
+    const shell = userEntry?.shell ?? '/bin/bash';
+    session.greeting = this.sessionSwap.withinSync(session, () => (init?.remoteCommand === true
+      ? this.executor.runRemoteCommandStartupFiles(shell)
+      : this.executor.startLoginShell(shell) + this.executor.runPromptCommands()));
     return session;
   }
 
@@ -6852,8 +6906,9 @@ export abstract class LinuxMachine extends EndHost
     const id = typeof sessionOrId === 'string' ? sessionOrId : sessionOrId.id;
     const s = this.shellSessions.get(id);
     if (!s) return;
+    if (s.interactive && s.exitStatus === null) this.sessionSwap.withinSync(s, () => this.executor.hangUpShells(), { capture: false });
     try {
-      if (opts?.graceful) this.executor.processMgr.exit(s.shellPid, 0);
+      if (opts?.graceful || s.exitStatus !== null) this.executor.processMgr.exit(s.shellPid, s.exitStatus ?? 0);
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
     } catch { /* ignore */ }
     this.tty.release(s.tty);
@@ -6888,7 +6943,12 @@ export abstract class LinuxMachine extends EndHost
           this.executor.displayColor = opts?.color ?? true;
           this.executor.setExecInput(opts?.stdin);
           try {
-            return await this.executeCommand(command, opts?.typed);
+            const read = session.interactive && !session.linesReadByTerminal
+              ? this.executor.readTypedLine(command) : { kind: 'run' as const, line: command, echo: '' };
+            const output = read.kind === 'run' ? read.echo + await this.executeCommand(read.line, opts?.typed)
+              : read.kind === 'stop' ? read.output.replace(/\n$/, '') : '';
+            const prompted = session.interactive && session.exitStatus === null ? this.executor.runPromptCommands() : '';
+            return prompted === '' ? output : shownOnTerminal({ output, stderr: prompted.replace(/\n$/, '') });
           } finally {
             this.executor.displayColor = false;
             this.executor.setExecInput(undefined);
@@ -6960,6 +7020,13 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.captureLog.subscribe(listener);
   }
 
+  private backgroundTcpdump(pid: number): Pick<TcpdumpDeps, 'stream' | 'onListening'> {
+    return {
+      stream: { line: (text, fd) => (fd === 1 ? this.executor.emitLateStdout(pid, `${text}\n`) : this.executor.emitLateStderr(pid, `${text}\n`)) },
+      onListening: () => this.executor.announceBackgroundRunning(pid),
+    };
+  }
+
   buildTcpdumpDeps(asUser?: string): TcpdumpDeps {
     const pid = this.executor.currentPid();
     const detached = this.executor.runsDetached();
@@ -6994,6 +7061,7 @@ export abstract class LinuxMachine extends EndHost
       },
       onCancelRequested: (cb: () => void): () => void => this.onProcessExit(pid, () => cb()),
       runsDetached: (): boolean => detached,
+      ...(this.executor.isBackgroundJob(pid) ? this.backgroundTcpdump(pid) : {}),
       runsSupervised: (): boolean => this.executor.isSupervised(pid),
       readFile: (path: string): string | null => {
         return this.executor.vfs.readFile(this.executor.vfs.normalizePath(path, cwd));
@@ -7337,17 +7405,6 @@ export abstract class LinuxMachine extends EndHost
       () => this.getCompletions(partial),
       { capture: false },
     );
-  }
-
-  /**
-   * Pop one frame off the session's su stack (the per-terminal one, not
-   * the device-wide shared executor stack). Mirrors `handleExit` but
-   * scoped to a session so `exit` from a `sudo su` only affects the
-   * terminal that ran it. Fix for terminal_gap.md §10.1.
-   */
-  handleExitInSession(session: LinuxShellSession): { output: string; inSu: boolean } {
-    if (session.disposed || !this.isPoweredOn) return { output: '', inSu: false };
-    return this.sessionSwap.withinSync(session, () => this.executor.handleExit());
   }
 
   /**
