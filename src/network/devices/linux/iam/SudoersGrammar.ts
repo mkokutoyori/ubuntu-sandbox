@@ -47,6 +47,7 @@ export interface DefaultsConfig {
   timestampTimeoutMinutes?: number;
   flags: Set<string>;
   entries: string[];
+  settings: DefaultsSetting[];
 }
 
 export interface SudoersInclude {
@@ -211,7 +212,7 @@ function splitRunas(raw: string): [string, string | null] {
 export function parseSudoersText(content: string, sourceFile: string): { parsed: ParsedSudoers; errors: SudoersParseError[] } {
   const aliases = emptyAliasTable();
   const rules: SudoersRule[] = [];
-  const defaults: DefaultsConfig = { flags: new Set(), entries: [] };
+  const defaults: DefaultsConfig = { flags: new Set(), entries: [], settings: [] };
   const includes: SudoersInclude[] = [];
   const errors: SudoersParseError[] = [];
 
@@ -235,6 +236,7 @@ export function parseSudoersText(content: string, sourceFile: string): { parsed:
         const setting = parseDefaultsSetting(flag);
         if (setting === null) continue;
         defaults.entries.push(formatDefaultsSetting(setting));
+        defaults.settings.push(setting);
         if (setting.name === 'secure_path' && setting.value !== null) defaults.securePath = setting.value;
         const minutes = Number(setting.value);
         if (setting.name === 'timestamp_timeout' && setting.value !== null && setting.value !== '' && Number.isFinite(minutes)) defaults.timestampTimeoutMinutes = minutes;
@@ -247,7 +249,7 @@ export function parseSudoersText(content: string, sourceFile: string): { parsed:
   return { parsed: { aliases, rules, defaults, includes }, errors };
 }
 
-interface DefaultsSetting {
+export interface DefaultsSetting {
   readonly name: string;
   readonly negated: boolean;
   readonly operator: '=' | '+=' | '-=' | null;

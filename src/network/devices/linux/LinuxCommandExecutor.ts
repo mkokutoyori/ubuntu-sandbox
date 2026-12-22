@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { sudoEnvironment } from './iam/SudoEnvironment';
 import { DEFAULT_TIMESTAMP_TIMEOUT_MINUTES, SudoTickets } from './iam/SudoTickets';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
 import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
@@ -2438,6 +2439,7 @@ export class LinuxCommandExecutor {
     this.noteSudoExec(['sudo', ...effective]);
     const admission = this.admitSudo(effective[0], effective.slice(1), targetUser, readsPassword ? standardInput ?? null : null);
     if (admission.refusal !== null) return admission.refusal;
+    this.addPamEnvironment(admission.environment());
     const um = this.userMgr;
     const saved = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid };
     const target = um.getUser(targetUser) ?? um.getUser('root')!;
@@ -3517,6 +3519,29 @@ export class LinuxCommandExecutor {
   }
 
   private readonly sudoTickets = new SudoTickets();
+
+  private addPamEnvironment(entries: readonly string[]): void {
+    if (this._cmdEnv === undefined) return;
+    for (const entry of entries) {
+      const end = entry.indexOf('=');
+      if (end > 0) this._cmdEnv[entry.slice(0, end)] ??= entry.slice(end + 1);
+    }
+  }
+
+  private environmentUnderSudo(invocation: SudoInvocation, caller: Readonly<Record<string, string>>): Record<string, string> {
+    const target = this.userMgr.getUser(invocation.settings.runasUser ?? 'root') ?? this.userMgr.getUser('root');
+    const defaults = loadSudoPolicy(this.vfs).engine?.defaults;
+    const [name = '', ...args] = this.sudoAuditedCommand(invocation);
+    return sudoEnvironment({
+      caller, settings: defaults?.settings ?? [], securePath: defaults === undefined ? SUDO_SECURE_PATH : defaults.securePath,
+      target: { username: target?.username ?? 'root', home: target?.home ?? '/root', shell: target?.shell ?? '/bin/bash' },
+      invoker: { username: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid },
+      command: this.sudoLoggedCommand(name, args),
+      preservesAll: invocation.flags.has('preserve-env'), preserved: invocation.settings.preservedVariables,
+      resetsHome: invocation.flags.has('reset-home'), startsShell: invocation.flags.has('shell'),
+      assigned: invocation.environment,
+    });
+  }
 
   sudoRemembers(user: string): boolean {
     const terminal = this.sudoTerminal();
@@ -5183,6 +5208,11 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private environmentBehind(sudo: SudoInvocation | null, env: Record<string, string> | undefined): Record<string, string> | undefined {
+    if (sudo === null || sudo.flags.has('login-shell')) return env;
+    return this.environmentUnderSudo(sudo, env ?? this.environmentOfCommand());
+  }
+
   private dispatchNetworkAware(
     argv: string[],
     env?: Record<string, string>,
@@ -5193,17 +5223,19 @@ export class LinuxCommandExecutor {
     if (!background && this.networkRunner && argv.length > 0) {
       const typed = stdin !== undefined && stdin !== '' && argv.length > 1 && argv[argv.length - 1] === stdin ? argv.slice(0, -1) : argv;
       const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
+      if (sudoLead !== null && env?.PWD) this.syncCwdFromScript(env.PWD);
+      const childEnv = this.environmentBehind(sudoLead, env);
       const viaSudo: SudoLead | null = argv[0] !== 'sudo' ? null
         : { runas: sudoLead?.settings.runasUser ?? 'root', readsPassword: sudoLead?.settings.stdinPassword === true };
       const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
       const previousEnv = this._cmdEnv;
-      this._cmdEnv = env;
+      this._cmdEnv = childEnv;
       const runner = this.networkRunner;
       const pending = effective.length > 0
-        ? this.runNetworkInForeground(effective, () => runner(effective, env, viaSudo, stdin, outputPiped))
+        ? this.runNetworkInForeground(effective, () => runner(effective, childEnv, viaSudo, stdin, outputPiped))
         : null;
       if (pending) return pending.finally(() => { this._cmdEnv = previousEnv; });
-      const wrapped = this.networkCommandBehindWrapper(effective, env, viaSudo, stdin, outputPiped);
+      const wrapped = this.networkCommandBehindWrapper(effective, childEnv, viaSudo, stdin, outputPiped);
       if (wrapped) return wrapped.finally(() => { this._cmdEnv = previousEnv; });
       const suPending = this.tryAwaitedSuCommand(typed, stdin ?? this._scenarioStdin);
       if (suPending) return suPending.finally(() => { this._cmdEnv = previousEnv; });
@@ -5236,18 +5268,26 @@ export class LinuxCommandExecutor {
       const cmd0 = effective[0] ?? '';
       const rest = stdin !== undefined && stdin !== '' && effective.length > 1 && effective[effective.length - 1] === stdin ? effective.slice(1, -1) : effective.slice(1);
       if (env?.PWD) this.syncCwdFromScript(env.PWD);
+      const childEnv = this.environmentBehind(sudoLead, env);
+      const underCommandEnv = <T extends Promise<unknown> | null>(start: () => T): T => {
+        const outerEnv = this._cmdEnv;
+        this._cmdEnv = childEnv ?? outerEnv;
+        const started = start();
+        if (started === null) this._cmdEnv = outerEnv;
+        return started === null ? started : started.finally(() => { this._cmdEnv = outerEnv; }) as T;
+      };
       const scriptForm = (input: string | undefined): Promise<{ output: string; exitCode: number; stderr?: string }> | null => {
         if (cmd0 === 'bash' || cmd0 === 'sh' || cmd0 === 'dash') return this.runBashOrShAsync(cmd0, rest, input);
         if (cmd0 === 'run-parts') return this.handleRunPartsAsync(rest);
         if (cmd0.startsWith('./') || cmd0.startsWith('/')) {
           return this.runDirectScriptAsync(cmd0, rest, input).then(
-            (r) => r ?? this.dispatchFromInterpreter(effective, env, background, outputPiped, input),
+            (r) => r ?? this.dispatchFromInterpreter(effective, childEnv, background, outputPiped, input),
           );
         }
         const onPath = this.pathScript(cmd0);
         if (onPath !== null) {
           return this.runDirectScriptAsync(onPath, rest, input).then(
-            (r) => r ?? this.dispatchFromInterpreter(effective, env, background, outputPiped, input),
+            (r) => r ?? this.dispatchFromInterpreter(effective, childEnv, background, outputPiped, input),
           );
         }
         return null;
@@ -5255,9 +5295,9 @@ export class LinuxCommandExecutor {
       if (sudoLead !== null) {
         const isScriptForm = ['bash', 'sh', 'dash', 'run-parts'].includes(cmd0) || cmd0.startsWith('./') || cmd0.startsWith('/')
           || this.pathScript(cmd0) !== null;
-        if (isScriptForm) return this.runScriptElevated(effective, scriptForm, sudoLead.settings.runasUser ?? 'root', stdin, sudoLead.settings.stdinPassword);
+        if (isScriptForm) return underCommandEnv(() => this.runScriptElevated(effective, scriptForm, sudoLead.settings.runasUser ?? 'root', stdin, sudoLead.settings.stdinPassword));
       } else {
-        const pending = scriptForm(stdin);
+        const pending = underCommandEnv(() => scriptForm(stdin));
         if (pending) return pending;
       }
       const transfer = this.sshTransferInvocation(argv);
@@ -5932,7 +5972,9 @@ export class LinuxCommandExecutor {
       const invocation = parsed.invocation;
       const answered = this.sudoWithoutCommand(invocation);
       if (answered !== null) return answered;
-      if (Object.keys(invocation.environment).length > 0) this._cmdEnv = { ...this.environmentOfCommand(), ...invocation.environment };
+      const callerEnvironment = this.environmentOfCommand();
+      if (callerEnvironment.PWD !== undefined) this.syncCwdFromScript(callerEnvironment.PWD);
+      if (!invocation.flags.has('login-shell')) this._cmdEnv = this.environmentUnderSudo(invocation, callerEnvironment);
       cmdArgs = [...invocation.command, ...(stdinWord === undefined ? [] : [stdinWord])];
       if (invocation.flags.has('shell')) return this.runSudoShell(invocation, cmdArgs);
       const readsStdinPassword = invocation.settings.stdinPassword;
@@ -5946,6 +5988,7 @@ export class LinuxCommandExecutor {
       const audited = carriesStdin ? cmdArgs.slice(0, -1) : cmdArgs;
       const admission = this.admitSudo(audited[0], audited.slice(1), runasUser, passwordInput, undefined, invocation.flags.has('non-interactive'));
       if (admission.refusal !== null) return admission.refusal;
+      this.addPamEnvironment(admission.environment());
       this.sudoPrompts += admission.prompts;
       if (admission.input !== '' && readsStandardInput(audited[0], audited.slice(1))) {
         interpreterStdin = admission.input;
@@ -6041,7 +6084,7 @@ export class LinuxCommandExecutor {
     const settings = invocation.settings;
     const unset = [settings.closeFrom, settings.chdir, settings.chroot, settings.timeout, settings.role, settings.type,
       settings.remoteHost, settings.runasGroup, settings.prompt].every((value) => value === null);
-    return unset && !settings.askpass && !settings.bell && settings.preservedVariables.length === 0
+    return unset && !settings.askpass && !settings.bell
       && !invocation.flags.has('background') && !invocation.flags.has('preserve-groups');
   }
 
@@ -6114,6 +6157,7 @@ export class LinuxCommandExecutor {
     const passwordInput = invocation.settings.stdinPassword ? piped ?? null : null;
     const runAs = invocation.settings.runasUser ?? 'root';
     const loginShell = invocation.flags.has('login-shell');
+    const environment = this.environmentUnderSudo({ ...invocation, command: words }, this.environmentOfCommand());
     const [shell, ...auditedArgs] = this.sudoAuditedCommand({ ...invocation, command: words });
     const admission = this.admitSudo(shell, auditedArgs, runAs, passwordInput, loginShell ? SUDO_LOGIN_SERVICE : undefined, invocation.flags.has('non-interactive'));
     if (admission.refusal !== null) return admission.refusal;
@@ -6125,7 +6169,7 @@ export class LinuxCommandExecutor {
     }
     const target = this.userMgr.getUser(runAs)!;
     const startup = this.enterUserShell(target, {
-      loginShell, shell, interactive: words.length === 0, pamEnvironment: admission.environment(),
+      ...(loginShell ? {} : { environment }), loginShell, shell, interactive: words.length === 0, pamEnvironment: admission.environment(),
       umask: admission.sessionUmask, close: admission.close,
     });
     if (words.length === 0) return { output: startup.replace(/\n+$/, ''), exitCode: 0 };
@@ -9085,6 +9129,7 @@ export class LinuxCommandExecutor {
     entry: {
       readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean;
       readonly pamEnvironment: readonly string[]; readonly umask: number; readonly close: () => void;
+      readonly environment?: Readonly<Record<string, string>>;
     },
   ): string {
     const previous = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask };
@@ -9098,7 +9143,7 @@ export class LinuxCommandExecutor {
       ...previous,
       release: () => {
         this.env.clear();
-        if (entry.loginShell) {
+        if (entry.loginShell || entry.environment !== undefined) {
           this.shellOnlyVariables.clear();
           for (const name of previousShellOnly) this.shellOnlyVariables.add(name);
         }
@@ -9110,6 +9155,12 @@ export class LinuxCommandExecutor {
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
     this.umask = entry.umask;
+    if (!entry.loginShell && entry.environment !== undefined) {
+      this.env.clear();
+      this.shellOnlyVariables.clear();
+      for (const [name, value] of Object.entries(entry.environment)) this.env.set(name, value);
+      return '';
+    }
     if (!entry.loginShell) {
       for (const [name, value] of exportedByCaller) this.env.set(name, value);
       for (const name of identityVariables) this.env.set(name, targetEnvironment[name]);

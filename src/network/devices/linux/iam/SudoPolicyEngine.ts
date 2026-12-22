@@ -231,7 +231,7 @@ export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
   const allErrors: SudoersParseError[] = [];
   const aliases: AliasTable = { User_Alias: new Map(), Host_Alias: new Map(), Runas_Alias: new Map(), Cmnd_Alias: new Map() };
   const rules: SudoersRule[] = [];
-  const defaults: DefaultsConfig = { flags: new Set(), entries: [] };
+  const defaults: DefaultsConfig = { flags: new Set(), entries: [], settings: [] };
 
   const includedFiles = (include: SudoersInclude, from: string): string[] => {
     const base = from.slice(0, from.lastIndexOf('/')) || '/';
@@ -270,6 +270,7 @@ export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
     if (parsed.defaults.timestampTimeoutMinutes !== undefined) defaults.timestampTimeoutMinutes = parsed.defaults.timestampTimeoutMinutes;
     for (const f of parsed.defaults.flags) defaults.flags.add(f);
     defaults.entries.push(...parsed.defaults.entries);
+    defaults.settings.push(...parsed.defaults.settings);
     let cursor = 0;
     for (const include of parsed.includes) {
       rules.push(...parsed.rules.slice(cursor, include.afterRule));
