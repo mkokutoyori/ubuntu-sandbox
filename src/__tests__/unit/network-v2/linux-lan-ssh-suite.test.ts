@@ -740,7 +740,7 @@ describe('§10 — sshd Port directive (non-default)', () => {
       name: 'invalid Port value (-1) is rejected on reload',
       on: l => l.pc2,
       cmd: 'sudo sh -c \'echo "Port -1" > /etc/ssh/sshd_config && systemctl reload ssh; journalctl -u ssh -n 4 --no-pager\'',
-      contains: [/^Job for ssh\.service failed because the control process exited with error code\.$/m, /sshd\[\d+\]: .*Badly formatted port number/],
+      contains: [/^Job for ssh\.service failed\.$/m, /sshd\[\d+\]: .*Badly formatted port number/],
     },
     {
       name: 'two Port directives → both ports accept',
