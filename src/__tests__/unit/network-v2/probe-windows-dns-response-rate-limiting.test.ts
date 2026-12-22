@@ -483,7 +483,7 @@ describe('the mode LogOnly', () => {
     const { clientA, flood, rrl, server } = await lab();
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     await flood(clientA, WEB, 12);
-    expect(await events(server)).toBe('');
+    expect(await events(server)).toBe('Get-WinEvent: No events were found that match the specified selection criteria.');
     await rrl(`wevtutil sl ${ANALYTICAL} /e:true`);
     clock.advance(10_000);
     await flood(clientA, WEB, 12);
@@ -533,7 +533,7 @@ describe('the mode LogOnly', () => {
     await rrl('Set-DnsServerRRL -Mode Enable');
     clock.advance(10_000);
     await flood(clientA, WEB, 8);
-    expect(await events(server)).toBe('');
+    expect(await events(server)).toBe('Get-WinEvent: No events were found that match the specified selection criteria.');
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     clock.advance(10_000);
     await flood(clientA, WEB, 8);

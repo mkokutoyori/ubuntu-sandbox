@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetCounters } from '@/network/core/types';
+import { IPAddress, resetCounters } from '@/network/core/types';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { GenericSwitch } from '@/network/devices/GenericSwitch';
@@ -43,9 +43,9 @@ function makeListenerBinding(server: LinuxServer, opts?: { noBanner?: boolean })
 
 function scanRange(attacker: LinuxPC, targetIp: string, ports: number[]): number[] {
   const open: number[] = [];
-  const host = attacker as unknown as { tcpProbeSync(target: { toString(): string }, port: number): boolean };
+  const host = attacker as unknown as { tcpProbeSync(target: IPAddress, port: number): boolean };
   for (const p of ports) {
-    if (host.tcpProbeSync({ toString: () => targetIp } as never, p)) open.push(p);
+    if (host.tcpProbeSync(new IPAddress(targetIp), p)) open.push(p);
   }
   return open;
 }
