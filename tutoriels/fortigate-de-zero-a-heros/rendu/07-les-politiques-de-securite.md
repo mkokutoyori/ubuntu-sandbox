@@ -73,7 +73,7 @@ FortiOS a ajouté de lui-même un `uuid` : l'identifiant universel de la politiq
 Et maintenant, l'instant de vérité. Reprenons le test qui échouait à la fin du chapitre 4 :
 
 ```console
-[root@pc-admin ~]# ping -c 2 198.51.100.10
+root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.011 ms
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms
@@ -86,7 +86,7 @@ rtt min/avg/max/mdev = 0.007/0.009/0.011/0.002 ms
 Ça passe ! Et le web ?
 
 ```console
-[root@pc-admin ~]# curl -s http://198.51.100.10/
+root@pc-admin:~# curl -s http://198.51.100.10/
 <html><body><h1>Bienvenue sur Internet</h1></body></html>
 ```
 
@@ -120,12 +120,12 @@ reply-shaper=
 per_ip_shaper=
 class_id=0 ha_id=0 policy_dir=0 tunnel=/ vlan_cos=0/255
 state=may_dirty
-statistic(bytes/packets/allow_err): org=396/6/1 reply=501/5/1 tuples=2
+statistic(bytes/packets/allow_err): org=396/6/1 reply=562/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=3->10/10->3
 gwy=203.0.113.1/192.168.10.10
-hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)
-hook=pre dir=reply act=snat 198.51.100.10:80->203.0.113.2:32768(192.168.10.10:32768)
+hook=post dir=org act=snat 192.168.10.10:57786->198.51.100.10:80(203.0.113.2:57786)
+hook=pre dir=reply act=snat 198.51.100.10:80->203.0.113.2:57786(192.168.10.10:57786)
 misc=0 policy_id=1 auth_info=0 chk_client_info=0 vd=0
 serial=00000002 tos=ff/ff app_list=0 app=0 url_cat=0
 total session 2
@@ -135,7 +135,7 @@ Chaque bloc `session info` est une conversation. Les lignes à regarder :
 
 - `proto=1` (ICMP, c'est notre ping) et `proto=6` (TCP, c'est notre `curl`) ;
 - `policy_id=1` : la politique qui a autorisé la conversation ;
-- `hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate ;
+- `hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate (le port `32768` est celui de notre capture : Linux tire le port source de chaque connexion, le vôtre sera différent) ;
 - `hook=pre dir=reply act=snat …` : la réponse sera retraduite à l'envers.
 
 C'est précisément la **traduction d'adresse** du prochain chapitre.
@@ -195,7 +195,7 @@ end
 La commande `move 2 before 1` a placé la politique 2 devant la 1 (remarquez l'ordre d'affichage : 2 puis 1). Vérifions :
 
 ```console
-[root@pc-compta ~]# ping -c 2 198.51.100.10
+root@pc-compta:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
 --- 198.51.100.10 ping statistics ---
@@ -203,7 +203,7 @@ PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 ```
 
 ```console
-[root@pc-admin ~]# ping -c 2 198.51.100.10
+root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.007 ms
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms

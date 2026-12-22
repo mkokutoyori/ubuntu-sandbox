@@ -13,7 +13,7 @@
  *
  * Avant correctif (stash des sources suivies ; les modules nouveaux non
  * suivis restent en place), 10 des 13 cas tombent. Les trois témoins
- * passent dans les deux états : TLS 1.0 au niveau 1 par défaut, une clé de
+ * passent dans les deux états : TLS 1.0 au niveau 0 (Ubuntu part du niveau 2), une clé de
  * 1024 bits au niveau 1, et la signature ECDSA/SHA-256 de TLS 1.2.
  */
 import { decodeHandshakeMessage, encodeHandshakeMessage } from '@/network/tls/messages';
@@ -99,8 +99,8 @@ describe('table des suites et algorithme de ssl_ciph.c', () => {
 });
 
 describe('niveau de sécurité (ssl_cert.c)', () => {
-  it('témoin : au niveau 1 par défaut TLS 1.0 se négocie contre un serveur qui l\'autorise', () => {
-    const { client, server } = lab({ versions: ['1.0'] }, { protocols: ['1.0'] });
+  it('témoin : au niveau 0 TLS 1.0 se négocie contre un serveur qui l\'autorise', () => {
+    const { client, server } = lab({ versions: ['1.0'], cipherList: 'ALL:@SECLEVEL=0' }, { protocols: ['1.0'], cipherList: 'ALL:@SECLEVEL=0' });
     drive(client, server);
     expect(client.result).toBe('success');
   });
@@ -150,8 +150,8 @@ describe('niveau de sécurité (ssl_cert.c)', () => {
 describe('ServerKeyExchange ECDSA avant TLS 1.2 (RFC 4492 §5.4)', () => {
   function signedParts(version: '1.0' | '1.2') {
     const { client, server, leaf } = lab(
-      { versions: [version], cipherList: 'ECDHE-ECDSA-AES128-SHA:ECDHE-ECDSA-AES128-GCM-SHA256' },
-      { protocols: [version] }, { ecdsa: true },
+      { versions: [version], cipherList: 'ECDHE-ECDSA-AES128-SHA:ECDHE-ECDSA-AES128-GCM-SHA256:@SECLEVEL=0' },
+      { protocols: [version], cipherList: 'ALL:@SECLEVEL=0' }, { ecdsa: true },
     );
     const wire = drive(client, server);
     expect(client.result).toBe('success');

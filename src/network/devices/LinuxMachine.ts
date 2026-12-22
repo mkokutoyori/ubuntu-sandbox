@@ -263,7 +263,7 @@ import type { X509Certificate } from '../pki/X509Certificate';
 import type { NatHook, NatHookContext, NatResult, PacketFacts, PacketInfo, LinuxIptablesManager } from './linux/LinuxIptablesManager';
 import { NETFILTER_PERSISTENT_PROGRAM } from './linux/netfilter/NetfilterPersistentPackageFiles';
 import { SYSLOG_PRIORITY_NAMES, type XtLogInfo } from './linux/netfilter/XtLog';
-import { nfLogIpv4Line, type NfLogHook } from './linux/netfilter/NfLogSyslog';
+import { nfLogIpv4Line, nfLogIpv6Line, type NfLogHook } from './linux/netfilter/NfLogSyslog';
 import type { ArrivalMacHeader } from '../layers/link/LinkLayer';
 import { KernelRatelimit } from './linux/KernelRatelimit';
 import { chooseAddressLayout } from './linux/process/AddressSpace';
@@ -5280,7 +5280,7 @@ export abstract class LinuxMachine extends EndHost
             const result = this.executor.asAuditedProgram([firstCmd, ...cmdArgs], () => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs));
             this.executor.lastExitCode = result.exitCode;
             if (result.interleaved !== undefined) return result.interleaved;
-            return shownOnTerminal(result).replace(/\n$/, '');
+            return result.stderr ? shownOnTerminal(result).replace(/\n$/, '') : shownOnTerminal(result);
           }
           const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([firstCmd, ...cmdArgs], start);
           if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs)));
@@ -5813,9 +5813,11 @@ export abstract class LinuxMachine extends EndHost
     ipv6Pkt: import('../core/types').IPv6Packet,
     direction: 'in' | 'out' | 'forward',
     outPortName?: string,
+    arrival?: ArrivalMacHeader,
   ): 'accept' | 'drop' | 'reject' {
     return this.runFilterTable(this.executor.ip6tables, {
       direction, iface: portName, outIface: outPortName, ...this.packetFacts6(ipv6Pkt),
+      ...(arrival === undefined ? {} : { macAddress: arrival.source.toString(), destinationMac: arrival.destination.toString() }),
     }, ipv6Pkt);
   }
 
@@ -5963,8 +5965,8 @@ export abstract class LinuxMachine extends EndHost
 
   private logIptablesLog(info: XtLogInfo, pkt: PacketInfo, subject: object | undefined, mark: number): void {
     const priority = SYSLOG_PRIORITY_NAMES[info.level] ?? 'warning';
-    const datagram = subject as Partial<IPv4Packet> | undefined;
-    if (!pkt.isV6 && datagram?.type === 'ipv4') {
+    const datagram = subject as { readonly type?: string } | undefined;
+    if (datagram?.type === 'ipv4' || datagram?.type === 'ipv6') {
       const inbound = pkt.direction !== 'out';
       const hook: NfLogHook = {
         inIface: inbound ? pkt.iface : undefined,
@@ -5972,7 +5974,8 @@ export abstract class LinuxMachine extends EndHost
         ...(inbound ? this.logMacHeader(pkt) : {}),
         mark,
       };
-      this.executor.logMgr.logKernel('netfilter', nfLogIpv4Line(info, hook, datagram as IPv4Packet), priority);
+      const line = datagram.type === 'ipv4' ? nfLogIpv4Line(info, hook, datagram as IPv4Packet) : nfLogIpv6Line(info, hook, datagram as unknown as IPv6Packet);
+      this.executor.logMgr.logKernel('netfilter', line, priority);
       return;
     }
     const proto = pkt.protocol === 6 ? 'TCP'

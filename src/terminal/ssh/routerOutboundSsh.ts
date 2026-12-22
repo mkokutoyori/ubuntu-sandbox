@@ -1,3 +1,4 @@
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { isOk } from '@/network/protocols/ssh/Result';
 import { ROUTER_SSH_LOCAL_USER } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
@@ -57,7 +58,7 @@ export async function runRouterOutboundSsh(req: RouterOutboundSshRequest): Promi
     if (!isOk(shell)) return '';
     const relayed = await relayScriptedShell(shell.value, '', 0, true);
     shell.value.close();
-    return [relayed.output, `Connection to ${req.host} closed.`].filter((part) => part.length > 0).join('\n');
+    return [relayed.output, connectionClosedLine(req.host)].filter((part) => part.length > 0).join('\n');
   } finally {
     session.disconnect();
   }

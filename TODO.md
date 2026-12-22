@@ -7561,3 +7561,13 @@ what the 257th autobackup of the day does; the simulator writes a three-digit `1
 - `DELETE OBSOLETE`. The CONFIGURE page names it among the deletion commands that obey the policy, while the DELETE page says it does not use the policy
   to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
   a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.
+
+## [FortiGate / IPsec] Deux phases 1 en `authmethod signature` présentent le même certificat
+
+- **Constat** : `programCertificateAuth` (`devices/firewall/vpn/IpsecProgramming.ts`) prend le `certificate` de la PREMIÈRE phase 1 en
+  signature et le donne au moteur IKE pour toute la machine. Une seconde phase 1 qui nomme un autre certificat l'affiche dans `show`
+  mais présente celui de la première.
+- **Mesure** : lu dans le code en fermant le défaut voisin (une phase 1 en certificat imposait un certificat aux tunnels à clé
+  partagée) ; le choix PSK / certificat est maintenant porté par tunnel, le choix du certificat ne l'est pas encore.
+- **Raison du report** : aucun lab du livre n'a deux certificats ; il faut porter `IkeCertAuthConfig` sur l'entrée de crypto map, ce
+  qui touche aussi l'initiateur IKEv1.

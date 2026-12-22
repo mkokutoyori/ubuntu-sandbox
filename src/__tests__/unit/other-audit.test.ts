@@ -238,7 +238,7 @@ describe('Linux Audit Trail System Suite', () => {
       await pc.executeCommand('auditctl -w /etc/passwd -p w -k passwd_write');
       await pc.executeCommand('echo "new_trace::" >> /etc/passwd');
       const auditLog = await pc.executeCommand('cat /var/log/audit/audit.log');
-      expect(auditLog).toContain('exe="/bin/echo"');
+      expect(auditLog).toContain('exe="/usr/bin/echo"');
     });
 
     it('25. should track modifications to /etc/pam.d/ files cleanly', async () => {
@@ -305,7 +305,7 @@ describe('Linux Audit Trail System Suite', () => {
       await pc.executeCommand('su user -c "whoami"');
       const auditLog = await pc.executeCommand('cat /var/log/audit/audit.log');
       expect(auditLog).toContain('key="su_calls"');
-      expect(auditLog).toContain('exe="/bin/su"');
+      expect(auditLog).toContain('exe="/usr/bin/su"');
     });
 
     it('32. should log execution of sudo command explicitly', async () => {

@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { fortios, host, ios } from './steps/builders';
+import { fortios, host, ios, powershell } from './steps/builders';
 
 const SETTLE_MS = 60_000;
 const RECEIVED = /received, 0% packet loss/;
@@ -13,6 +13,7 @@ const campusBase = (lab: string): readonly TutorialStep[] => health(lab, [
   ios('fai', 'show ip interface brief', [/203\.0\.113\.1/, /198\.51\.100\.1/]),
   host('admin-adresse', 'PC-ADMIN', 'ip -4 addr show eth0', [/192\.168\.10\.10\/24/]),
   host('web-local', 'SRV-WEB', 'curl -s http://127.0.0.1/', [/prise de rendez-vous/]),
+  powershell('nomade-adresse', 'PORTABLE-WIN', 'ipconfig\nping -n 1 203.0.113.13', [/203\.0\.113\.14/, /Received = 1/]),
   host('internet-local', 'INTERNET', 'curl -s http://127.0.0.1/', [/Bienvenue sur Internet/]),
 ]);
 
@@ -37,6 +38,8 @@ const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
   host('vers-valmont', 'PC-ADMIN', 'ping -c 3 -W 1 10.50.0.10', [/received/], { forbids: [LOST] }),
   fortios('tunnel-valmont', 'get vpn ipsec tunnel summary', [/'VPN-Valmont' 203\.0\.113\.6:0\s+selectors\(total,up\): 1\/1/]),
   host('teletravail', 'PORTABLE', 'ipsec up siege\nping -c 3 192.168.10.10', [/^connection 'siege' established successfully$/m, /3 received, 0% packet loss/]),
+  powershell('nomade-windows', 'PORTABLE-WIN', 'rasdial Siege paul.martin Clientele2026!\nping -n 3 192.168.10.10', [/Successfully connected to Siege\./, /Received = 3/]),
+  fortios('nomade-identifie', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.1\d/]),
 ]);
 
 const ospfWork = (lab: string): readonly TutorialStep[] => health(lab, [
