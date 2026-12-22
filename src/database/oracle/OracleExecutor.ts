@@ -386,6 +386,7 @@ export class OracleExecutor extends BaseExecutor {
   }
   private _currentRowNum: number = 0;
 
+  private statementClockAt: number | null = null;
   private clockReadingCache: {
     at: number; zone: string; database: OracleTimeZoneSpec;
     sessionZone: OracleTimeZoneSpec | null | undefined; reading: OracleClockReading;
@@ -393,7 +394,7 @@ export class OracleExecutor extends BaseExecutor {
 
   oracleClock(): OracleClockReading {
     const host = this.instance.hostClock();
-    const at = host.nowMs();
+    const at = this.statementClockAt ?? host.nowMs();
     const database = this.instance.timeZone;
     const sessionZone = (this.context.session as { timeZone?: OracleTimeZoneSpec | null } | undefined)?.timeZone;
     const zone = host.zoneName();
@@ -762,6 +763,11 @@ export class OracleExecutor extends BaseExecutor {
     const sessionCursor = (staticText !== undefined || !recursive) && parsed !== null && opensSessionCursor(statement);
     if (sessionCursor) this.openSessionCursor(parsed);
     this.executionDepth += 1;
+    const freezesClock = this.statementClockAt === null;
+    if (freezesClock) this.statementClockAt = this.instance.hostClock().nowMs();
+    const releaseClock = (): void => {
+      if (freezesClock) this.statementClockAt = null;
+    };
     const fgaHits = this.prepareFga(statement);
     const work = this.openStatementWork(recursive);
     let activeMs = 0;
@@ -776,6 +782,7 @@ export class OracleExecutor extends BaseExecutor {
           this.recordAuditForStatement(statement, code, fgaHits);
           this.recordSysOperation(statement, topLevelText, code);
           this.executionDepth -= 1;
+          releaseClock();
           this.closeStatementWork(work);
           if (parsed !== null) this.concludeCursor(parsed, sessionCursor, code, emptyResult(), activeMs + performance.now() - startedAt, work, 'released');
           this.emitError(code, message);
@@ -791,6 +798,7 @@ export class OracleExecutor extends BaseExecutor {
         this.recordAuditForStatement(statement, 0, fgaHits);
         this.recordSysOperation(statement, topLevelText, 0);
         this.executionDepth -= 1;
+        releaseClock();
         this.emitForStatement(statement, result);
         return result;
       },
