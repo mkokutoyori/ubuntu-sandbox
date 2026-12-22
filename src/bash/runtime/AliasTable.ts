@@ -21,7 +21,7 @@ export class ShellAlias {
 
   /** The `alias`-builtin display form: `alias name='value'`. */
   format(): string {
-    return `alias ${this.name}='${this.value.replace(/'/g, "'\\''")}'`;
+    return `alias ${this.name.startsWith('-') ? '-- ' : ''}${this.name}='${this.value.replace(/'/g, "'\\''")}'`;
   }
 
   /** The `alias name` display form (without the leading `alias `). */

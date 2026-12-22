@@ -194,7 +194,7 @@ import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
-import type { BackgroundOutputs, InterruptToken, ShellJobs } from '@/bash/interpreter/BashInterpreter';
+import type { BackgroundOutputs, InterruptToken, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -291,6 +291,12 @@ import {
 } from './iam/SudoCommandLine';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { LinuxJobTable } from './jobs/LinuxJobTable';
+import type { CompletionSource } from '@/bash/runtime/CompletionBuiltins';
+import { parseServicesRecord } from '@/network/core/ports/IanaServiceRegistry';
+import { producesFileNames } from '@/bash/runtime/CompletionBuiltins';
+import { specFor, typedCommand, type TypedCompletion } from '@/bash/runtime/TypedCompletion';
+import { runUlimit } from './limits/Ulimit';
+import { builtinCall } from '@/bash/runtime/BuiltinOptions';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, verboseTranscript as sshVerboseTranscript, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
@@ -6055,7 +6061,7 @@ export class LinuxCommandExecutor {
     return { variables, output: warning, stderr: warning };
   }
 
-  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean } = { interactive: false, login: false }): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } | null {
+  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean; readonly completing?: TypedCompletion } = { interactive: false, login: false }): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } | null {
     if (!this.vfs.exists(path)) return null;
     const result = this.runInsideShell(program, `. ${quoteShellWord(path)}`, variables, shell);
     return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '', exported: result.exported ?? null };
@@ -7070,6 +7076,7 @@ export class LinuxCommandExecutor {
       resolvePath: (path: string, cwd?: string) => {
         return this.vfs.normalizePath(path, cwd ?? this.cwd);
       },
+      physicalPath: (path: string) => this.vfs.realpath(this.vfs.normalizePath(path, this.cwd)),
       getUmask: () => this.umask,
       setUmask: (mask: number) => { this.umask = mask; },
       bindBackgroundStderr: (pid: number, path: string, append: boolean) => {
@@ -7094,6 +7101,25 @@ export class LinuxCommandExecutor {
       shellJobs: () => this.shellJobs(),
       tracksJobs: (operands) => (operands.length === 0 ? this.jobTable.list().some((job) => job.isRunning())
         : operands.every((operand) => (operand.startsWith('%') ? this.jobTable.resolve(operand) !== null : this.isBackgroundJob(Number(operand))))),
+      backgroundJobs: () => this.jobTable.list().map(({ pid, completesAt }) => ({ pid, completesAt })),
+      completionNames: (source, word) => this.completionNames(source, word),
+      presentShell: (shell) => { this.presentedShell = shell; },
+      settleJobs: (discard) => {
+        const now = this.currentTime();
+        this.completeJobsEndedBy((_job, completesAt) => completesAt < now - CLOCK_TICK_MS);
+        const ended = discard ? this.jobTable.list().filter((job) => !job.isRunning() && !job.isStopped()) : [];
+        for (const job of ended) this.jobTable.remove(job.id);
+        return ended.map(({ pid, exitCode }) => ({ pid, status: exitCode ?? 0 }));
+      },
+      reservePid: () => this.processMgr.reservePid(),
+      jobAwaited: (pid) => {
+        const job = this.jobTable.findByPid(pid);
+        if (job !== undefined) this.jobTable.remove(job.id);
+      },
+      jobProcess: (specification) => {
+        const job = this.jobTable.search(specification);
+        return job === null ? null : typeof job === 'string' ? job : job.pid;
+      },
       promptFacts: () => this.promptFacts(),
       historyHost: (variable) => this.historyHost(variable),
       redirectNextBackgroundJob: (outputs: BackgroundOutputs) => { this.nextBackgroundOutputs = outputs; },
@@ -7931,77 +7957,14 @@ export class LinuxCommandExecutor {
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.stderr }) };
       }
       case 'ulimit': {
-        const flag = args[0] ?? '-f';
-        const table: Record<string, [string, string]> = {
-          '-a': ['', ''],
-          '-c': ['core file size          (blocks, -c)', 'unlimited'],
-          '-d': ['data seg size           (kbytes, -d)', 'unlimited'],
-          '-e': ['scheduling priority             (-e)', '0'],
-          '-f': ['file size               (blocks, -f)', 'unlimited'],
-          '-i': ['pending signals                 (-i)', '15730'],
-          '-l': ['max locked memory       (kbytes, -l)', '67108864'],
-          '-m': ['max memory size         (kbytes, -m)', 'unlimited'],
-          '-n': ['open files                      (-n)', '1024'],
-          '-p': ['pipe size            (512 bytes, -p)', '8'],
-          '-q': ['POSIX message queues     (bytes, -q)', '819200'],
-          '-r': ['real-time priority              (-r)', '0'],
-          '-s': ['stack size              (kbytes, -s)', '8192'],
-          '-t': ['cpu time               (seconds, -t)', 'unlimited'],
-          '-u': ['max user processes              (-u)', '15730'],
-          '-v': ['virtual memory          (kbytes, -v)', 'unlimited'],
-          '-x': ['file locks                      (-x)', 'unlimited'],
-        };
-        if (flag === '-a' || flag === '-aH' || flag === '-aS') {
-          const lines: string[] = [];
-          for (const [k, [label, val]] of Object.entries(table)) {
-            if (k === '-a') continue;
-            // `-a` et `-u` doivent dire la même chose de la même limite.
-            const shown = k === '-u' ? String(this.processMgr.nprocLimit(this.ctx().uid))
-              : k === '-n' ? String(this.processMgr.nofileLimit(this.ctx().uid))
-              : val;
-            lines.push(`${label} ${shown}`);
-          }
-          return { output: lines.join('\n'), exitCode: 0 };
-        }
-        // `-u` est la seule limite que le système fait vraiment respecter
-        // (§F5.8) : elle vit donc dans le gestionnaire de processus, et
-        // `ulimit` la lit au lieu d'afficher une constante à lui. Les
-        // autres lignes du tableau restent décoratives, et le tableau est
-        // l'endroit honnête pour le dire.
-        // `-n` et `-u` sont les deux limites que le système fait vraiment
-        // respecter ; elles se règlent de la même façon, donc elles
-        // partagent le même code plutôt que deux copies qui dérivent.
-        if (flag === '-n' || flag === '-u') {
-          const isNofile = flag === '-n';
-          const uid0 = this.ctx().uid;
-          const value0 = args[1];
-          const read = () => (isNofile
-            ? this.processMgr.nofileLimit(uid0)
-            : this.processMgr.nprocLimit(uid0));
-          const hard = () => (isNofile
-            ? this.processMgr.nofileHardLimit(uid0)
-            : this.processMgr.nprocHardLimit(uid0));
-          const label = isNofile ? 'open files' : 'max user processes';
-          if (value0 === undefined) return { output: String(read()), exitCode: 0 };
-          const n0 = value0 === 'unlimited' ? Number.MAX_SAFE_INTEGER : Number(value0);
-          if (!Number.isFinite(n0) || n0 < 0) {
-            return { output: `bash: ulimit: ${value0}: invalid number`, exitCode: 1 };
-          }
-          if (uid0 !== 0 && n0 > hard()) {
-            return {
-              output: `bash: ulimit: ${label}: cannot modify limit: Operation not permitted`,
-              exitCode: 1,
-            };
-          }
-          if (isNofile) this.processMgr.setNofileLimit(uid0, n0);
-          else this.processMgr.setNprocLimit(uid0, n0);
-          return { output: '', exitCode: 0 };
-        }
-        const entry = table[flag];
-        if (!entry) {
-          return { output: `bash: ulimit: ${flag}: invalid option`, exitCode: 2 };
-        }
-        return { output: entry[1], exitCode: 0 };
+        const { uid } = this.ctx();
+        const limits = this.processMgr;
+        const result = runUlimit(args, {
+          privileged: uid === 0,
+          read: (letter, hard) => (letter === 'n' ? (hard ? limits.nofileHardLimit(uid) : limits.nofileLimit(uid)) : hard ? limits.nprocHardLimit(uid) : limits.nprocLimit(uid)),
+          write: (letter, limit) => (letter === 'n' ? limits.setNofileLimit(uid, limit) : limits.setNprocLimit(uid, limit)),
+        });
+        return { output: result.output, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr }) };
       }
       case 'test':
       case '[': return this.handleTest(cmd, args);
@@ -9755,7 +9718,7 @@ export class LinuxCommandExecutor {
     return output;
   }
 
-  private runInsideShell(program: ShellProgram, text: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean } = { interactive: true, login: false }): ScriptResult {
+  private runInsideShell(program: ShellProgram, text: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean; readonly completing?: TypedCompletion } = { interactive: true, login: false }): ScriptResult {
     const outerEnv = this._cmdEnv;
     try {
       return runScriptContent(
@@ -10289,7 +10252,34 @@ export class LinuxCommandExecutor {
   }
 
   /** Build the shell-state view consumed by which / type / command. */
-  private shellIntrospection(searchPath = this.env.get('PATH') ?? ''): ShellIntrospection {
+  private presentedShell: PresentedShell | null = null;
+
+  private completionNames(source: CompletionSource, word: string): readonly string[] {
+    const entriesOf = (directory: string) => (this.vfs.listDirectory(directory) ?? []).filter(({ name }) => name !== '.' && name !== '..');
+    const isDirectory = (path: string): boolean => this.vfs.getType(path) === 'directory';
+    switch (source) {
+      case 'command': return (this.env.get('PATH') ?? '').split(':').filter(Boolean)
+        .flatMap((directory) => entriesOf(directory).filter(({ name }) => {
+          const inode = this.vfs.resolveInode(`${directory}/${name}`);
+          return inode?.type === 'file' && (inode.permissions & 0o111) !== 0;
+        }).map(({ name }) => name));
+      case 'file':
+      case 'directory': {
+        const base = word.slice(0, word.lastIndexOf('/') + 1);
+        const directory = this.vfs.normalizePath(base === '' ? '.' : base, this.cwd);
+        return entriesOf(directory).filter(({ name }) => source === 'file' || isDirectory(`${directory}/${name}`)).map(({ name }) => `${base}${name}`);
+      }
+      case 'user': return this.userMgr.getAllUsers().map(({ username }) => username);
+      case 'group': return this.userMgr.getAllGroups().map(({ name }) => name);
+      case 'service': return (this.vfs.readFile('/etc/services') ?? '').split('\n').map(parseServicesRecord).flatMap((record) => (record === null ? [] : [record.name]));
+      case 'hostname': return (this.vfs.readFile('/etc/hosts') ?? '').split('\n').flatMap((line) => line.replace(/#.*/, '').trim().split(/\s+/).slice(1));
+      default: return this.jobTable.list()
+        .filter((job) => source === 'job' || (source === 'running' ? job.isRunning() : job.isStopped()))
+        .map(({ command }) => command.split(' ')[0]);
+    }
+  }
+
+  private shellIntrospection(searchPath = this.env.get('PATH') ?? '', shell: PresentedShell | null = null): ShellIntrospection {
     const pathDirs = searchPath.split(':').filter(Boolean);
     const vfs = this.vfs;
     const cwd = this.cwd;
@@ -10312,8 +10302,12 @@ export class LinuxCommandExecutor {
       },
       keywordDescription: (n) => SHELL_CATALOG.keyword(n)?.description,
       builtinInfo: (n) => {
-        const b = SHELL_CATALOG.builtin(n);
+        const b = shell?.isDisabled(n) === true ? undefined : SHELL_CATALOG.builtin(n);
         return b ? { description: b.description, special: b.special } : undefined;
+      },
+      hashedLocation: (n) => {
+        const path = shell?.hashedPath(n);
+        return path === undefined ? null : toLocation(path);
       },
       fileMatches: (n) => {
         const out: FileLocation[] = [];
@@ -10373,30 +10367,19 @@ export class LinuxCommandExecutor {
   }
 
   private handleType(args: string[]): { output: string; exitCode: number; stderr?: string } {
-    let typeOnly = false, pathOnly = false, all = false, forcePath = false, skipFunctions = false;
-    const names: string[] = [];
-    for (let i = 0; i < args.length; i++) {
-      const a = args[i];
-      if (a === '--') { for (let j = i + 1; j < args.length; j++) names.push(args[j]); break; }
-      if (a.startsWith('-') && a.length > 1 && !a.startsWith('--')) {
-        for (const f of a.slice(1)) {
-          if (f === 't') typeOnly = true;
-          else if (f === 'p') pathOnly = true;
-          else if (f === 'a') all = true;
-          else if (f === 'P') { forcePath = true; pathOnly = true; }
-          else if (f === 'f') skipFunctions = true;
-        }
-        continue;
-      }
-      names.push(a);
-    }
-
-    const resolver = new CommandResolver(this.shellIntrospection());
+    const { options, operands: names, letters } = builtinCall('type', args);
+    const form = options.filter(({ letter }) => 'tpP'.includes(letter)).at(-1)?.letter;
+    const typeOnly = form === 't';
+    const pathOnly = form === 'p' || form === 'P';
+    const all = letters.has('a');
+    const forcePath = letters.has('P');
+    const skipFunctions = letters.has('f');
+    const resolver = new CommandResolver(this.shellIntrospection(undefined, this.presentedShell));
     const out: string[] = [];
     const errors: string[] = [];
     let exitCode = 0;
     for (const name of names) {
-      const resolutions = resolver.resolveAll(name, { forcePath, skipFunctions });
+      const resolutions = resolver.resolveAll(name, { forcePath, skipFunctions, all });
       const found = resolutions[0].kind !== 'not-found';
       if (!found) {
         exitCode = 1;
@@ -10633,6 +10616,42 @@ export class LinuxCommandExecutor {
 
   /** Tab completion: returns matching completions for a partial input */
   getCompletions(partial: string): string[] {
+    const programmed = this.programmedCompletions(partial);
+    return programmed ?? this.ordinaryCompletions(partial);
+  }
+
+  private completionOutput = '';
+
+  takeCompletionOutput(): string {
+    const output = this.completionOutput;
+    this.completionOutput = '';
+    return output;
+  }
+
+  private programmedCompletions(partial: string): string[] | null {
+    const { completions } = this.shellMemory;
+    if (completions.size === 0 || !isProgrammableCompletionOn(this.env.get('BASHOPTS'))) return null;
+    const typed = typedCommand(partial);
+    const found = specFor(typed, completions);
+    if (found === null) return null;
+    const request: TypedCompletion = { ...found, word: typed.word, line: typed.line, words: typed.words, index: typed.words.length - 1, matches: [] };
+    const status = this.lastExitCode;
+    const variables = this.buildEnvVars();
+    this.completionOutput = this.applyInterpreterResult(this.runInsideShell('bash', '', variables, { interactive: true, login: false, completing: request }), this.cwd, variables);
+    this.lastExitCode = status;
+    const { options } = found.spec;
+    if (request.matches.length === 0) return options.has('default') || options.has('bashdefault') ? null : [];
+    const whole = partial.slice(partial.search(/\S*$/));
+    const kept = whole.slice(0, whole.length - typed.word.length);
+    const names = [...new Set(request.matches)];
+    const spelled = producesFileNames(found.spec)
+      ? names.map((name) => (this.vfs.getType(this.vfs.normalizePath(this.expandTilde(name), this.cwd)) === 'directory' && !name.endsWith('/') ? `${name}/` : name))
+      : names;
+    const ending = spelled.length === 1 && !spelled[0].endsWith('/') && !options.has('nospace') ? ' ' : '';
+    return (options.has('nosort') ? spelled : [...spelled].sort()).map((name) => `${kept}${name}${ending}`);
+  }
+
+  private ordinaryCompletions(partial: string): string[] {
     const trimmed = partial.trimStart();
     if (!trimmed) return [];
 
@@ -11301,6 +11320,7 @@ type ShellLaunch = PlannedLaunch & { readonly memory: ShellMemory };
 type PlannedLaunch = ShellLaunchRun | { readonly kind: 'exit'; readonly result: { output: string; exitCode: number; stderr?: string } };
 
 const HISTORY_FILE_UMASK = 0o177;
+const isProgrammableCompletionOn = (shopt: string | undefined): boolean => shopt === undefined || shopt.split(':').includes('progcomp');
 const INTERACTIVE_SHELLOPTS = 'braceexpand:emacs:hashall:histexpand:history:interactive-comments:monitor';
 
 const TIMEOUT_EXIT_TIMEDOUT = 124;

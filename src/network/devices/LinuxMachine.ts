@@ -7421,6 +7421,11 @@ export abstract class LinuxMachine extends EndHost
     );
   }
 
+  takeCompletionOutput(session: LinuxShellSession): string {
+    if (session.disposed) return '';
+    return this.executor.takeCompletionOutput();
+  }
+
   /**
    * Resolve an absolute path using the per-terminal session's cwd, so
    * editor opens (`nano file`) and file IO use the *active* shell's

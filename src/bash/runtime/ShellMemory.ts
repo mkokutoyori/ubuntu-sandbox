@@ -1,7 +1,11 @@
 import type { Command } from '@/bash/parser/ASTNode';
 import { CommandHistory } from '@/bash/history/CommandHistory';
+import type { CompletionSpecs } from './CompletionBuiltins';
+import { BucketTable, COMPLETION_BUCKETS } from './BucketTable';
 import { AliasTable } from './AliasTable';
 import type { CarriedVariables } from './Environment';
+import { GetoptsPosition } from './GetoptsBuiltin';
+import { HashedCommands } from './HashedCommands';
 import { OutputLog } from './OutputLog';
 import type { StdinSource } from './StdinSource';
 
@@ -22,6 +26,10 @@ export class ShellMemory {
   readonly functions = new Map<string, Command>();
   readonly readonlyFunctions = new Set<string>();
   readonly disabledBuiltins = new Set<string>();
+  readonly directoryStack: string[] = [];
+  readonly hashed = new HashedCommands();
+  readonly completions: CompletionSpecs = new BucketTable(COMPLETION_BUCKETS);
+  readonly getopts = new GetoptsPosition();
   readonly console: OutputConsole = { log: new OutputLog() };
   readonly descriptorOutputs = new Map<number, Sink>();
   readonly descriptorInputs = new Map<number, StdinSource>();

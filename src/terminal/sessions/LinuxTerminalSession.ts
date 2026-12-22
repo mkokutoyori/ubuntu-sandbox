@@ -1127,7 +1127,9 @@ export class LinuxTerminalSession extends TerminalSession {
     // Tab completion must run in *this* terminal's session context so that
     // path completion sees the per-session cwd, not the device-wide shared one.
     const out = this.rootCompletion.handleTab(this.input, this.rootCompletionSource(), false);
-    if (!out.changed && out.suggestions === null) return;
+    const said = this.shell && this.device instanceof LinuxMachine ? this.device.takeCompletionOutput(this.shell) : '';
+    for (const line of said === '' ? [] : said.split('\n')) this.addLine(line);
+    if (said === '' && !out.changed && out.suggestions === null) return;
     this.input = out.input;
     this.tabSuggestions = out.suggestions ? [...out.suggestions] : null;
     this.notify();

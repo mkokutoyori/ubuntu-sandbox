@@ -12,6 +12,7 @@ import { simulationDate } from '@/network/core/SystemClock';
 
 import type { LinuxProcessManager, ProcessInfo, Signal } from './LinuxProcessManager';
 import { SIGNAL_NUMBERS } from './LinuxProcessManager';
+import { killTarget, killUsage, parseKill } from '@/bash/runtime/KillBuiltin';
 import { convertSignalSpecs, signalListing } from '@/bash/runtime/Signals';
 import type { LinuxServiceManager, OperationResult, ServiceUnit, UnitFileChange } from './LinuxServiceManager';
 import type { LinuxJobTable } from './jobs/LinuxJobTable';
@@ -317,79 +318,34 @@ export interface KillResult {
 }
 
 export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
-  if (args.length === 0) {
-    return {
-      output: 'kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]',
-      exitCode: 2,
-    };
-  }
-
-  if (args[0] === '-l' || args[0] === '-L') {
-    const specs = args.slice(1).filter((spec, index) => !(index === 0 && spec === '--'));
-    if (specs.length === 0) return { output: signalListing().replace(/\n$/, ''), exitCode: 0 };
-    const converted = convertSignalSpecs(specs);
+  const request = parseKill(args);
+  if (request.kind === 'usage') return { output: '', stderr: killUsage(), exitCode: 2 };
+  if (request.kind === 'refused') return { output: '', stderr: `${request.message}\n`, exitCode: 1 };
+  if (request.kind === 'listing') {
+    if (request.specifications.length === 0) return { output: signalListing().replace(/\n$/, ''), exitCode: 0 };
+    const converted = convertSignalSpecs(request.specifications);
     return { output: converted.output.replace(/\n$/, ''), ...(converted.diagnostics === '' ? {} : { stderr: converted.diagnostics }), exitCode: converted.exitCode };
   }
 
-  let signal: Signal = 'SIGTERM';
-  let probe = false;
-  const pidArgs: string[] = [];
-
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '-0' || ((a === '-s' || a === '-n') && args[i + 1] === '0')) {
-      probe = true;
-      if (a !== '-0') i++;
-    } else if (a === '-s' || a === '-n') {
-      const sig = parseSignalArg(args[++i] || '');
-      if (!sig) return { output: '', stderr: `kill: ${args[i]}: invalid signal specification\n`, exitCode: 1 };
-      signal = sig;
-    } else if (a.startsWith('-') && a.length > 1) {
-      const sig = parseSignalArg(a);
-      if (!sig) return { output: '', stderr: `kill: ${a.slice(1)}: invalid signal specification\n`, exitCode: 1 };
-      signal = sig;
-    } else {
-      pidArgs.push(a);
-    }
-  }
-
-  if (pidArgs.length === 0) {
-    return { output: 'kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]', exitCode: 2 };
-  }
-
+  const signal = request.signal === null ? null : parseSignalArg(request.signal);
   const errors: string[] = [];
-  let exitCode = 0;
-  for (const pidArg of pidArgs) {
-    if (pidArg.startsWith('%')) {
-      const job = ctx.jobs?.resolve(pidArg);
-      if (!job) {
-        errors.push(`bash: kill: ${pidArg}: no such job`);
-        exitCode = 1;
-        continue;
-      }
-      if (probe) continue;
-      ctx.pm.kill(job.pid, signal);
+  let succeeded = false;
+  for (const word of request.targets) {
+    const target = killTarget(word);
+    if (target.kind === 'invalid') {
+      errors.push(target.message);
       continue;
     }
-    const pid = parseInt(pidArg, 10);
-    if (isNaN(pid)) {
-      errors.push(`kill: ${pidArg}: arguments must be process or job IDs`);
-      exitCode = 1;
+    const pid = target.kind === 'process' ? Math.abs(target.pid) : ctx.jobs?.resolve(target.specification)?.pid;
+    if (pid === undefined) {
+      errors.push(`kill: ${word}: no such job`);
       continue;
     }
-    if (!ctx.pm.get(pid)) {
-      errors.push(`kill: (${pid}) - No such process`);
-      exitCode = 1;
-      continue;
-    }
-    if (probe) continue;
-    const ok = ctx.pm.kill(pid, signal);
-    if (!ok) {
-      errors.push(`kill: (${pid}) - Operation not permitted`);
-      exitCode = 1;
-    }
+    if (!ctx.pm.get(pid)) errors.push(`kill: (${target.kind === 'process' ? target.pid : pid}) - No such process`);
+    else if (signal !== null && !ctx.pm.kill(pid, signal)) errors.push(`kill: (${target.kind === 'process' ? target.pid : pid}) - Operation not permitted`);
+    else succeeded = true;
   }
-  return { output: '', exitCode, ...(errors.length === 0 ? {} : { stderr: `${errors.join('\n')}\n` }) };
+  return { output: '', exitCode: succeeded ? 0 : 1, ...(errors.length === 0 ? {} : { stderr: `${errors.join('\n')}\n` }) };
 }
 
 // ─── pidof / pgrep / pkill ────────────────────────────────────────────

@@ -47,12 +47,13 @@ import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
 import { andOrString, commandString, functionDefinition, prettyPrint, wordSource } from './Unparse';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
-import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
+import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord, singleQuoted } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, KilledSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
 } from '@/bash/errors/BashError';
 import { yieldToEventLoop, yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
-import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Builtins';
+import { BASH_KEYWORD_NAMES, isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Builtins';
+import { BASH_BUILTIN_NAMES } from '@/bash/runtime/EnableBuiltin';
 import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
@@ -62,7 +63,17 @@ import {
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
 import { runFixCommand, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
-import { requestedStatus } from '@/bash/runtime/ExitStatus';
+import { ALIAS_BUCKETS, HASHED_COMMAND_BUCKETS } from '@/bash/runtime/BucketTable';
+import { COMPLETION_KEY, type TypedCompletion } from '@/bash/runtime/TypedCompletion';
+import { TopLevelJump } from '@/bash/runtime/ParameterExpansion';
+import { compgenSpec, generateCompletions, runComplete, runCompopt, type CompletionSource, type CompletionSpec } from '@/bash/runtime/CompletionBuiltins';
+import { legalNumber, requestedStatus } from '@/bash/runtime/ExitStatus';
+import { builtinCall, builtinOptionFailure } from '@/bash/runtime/BuiltinOptions';
+import { loopDeparture } from '@/bash/runtime/FlowBuiltins';
+import { runMapfile } from '@/bash/runtime/MapfileBuiltin';
+import { parseKill } from '@/bash/runtime/KillBuiltin';
+import { runHash } from '@/bash/runtime/HashBuiltin';
+
 import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
 import { shellLevel } from '@/bash/runtime/ShellInvocation';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
@@ -170,6 +181,7 @@ export interface IOContext {
   readFile(path: string): string | null;
   /** Resolve a path relative to cwd. */
   resolvePath(path: string, cwd?: string): string;
+  physicalPath?(path: string): string | null;
   openRefusal?(path: string, access: FileAccess): string | null;
   tellTerminalDescriptors?(descriptors: ReadonlySet<number>): void;
   /** Check if a path exists and its type. Returns null if not found. */
@@ -210,9 +222,21 @@ export interface IOContext {
   executablePath?(name: string, searchPath: string): string | null;
   shellJobs?(): ShellJobs;
   tracksJobs?(operands: readonly string[]): boolean;
+  backgroundJobs?(): ReadonlyArray<{ readonly pid: number; readonly completesAt?: number }>;
+  completionNames?(source: CompletionSource, word: string): readonly string[];
+  presentShell?(shell: PresentedShell): void;
+  reservePid?(): number;
+  jobAwaited?(pid: number): void;
+  settleJobs?(discard: boolean): ReadonlyArray<{ readonly pid: number; readonly status: number }>;
+  jobProcess?(specification: string): number | 'ambiguous' | null;
   redirectNextBackgroundJob?(outputs: BackgroundOutputs): void;
   promptFacts?(): PromptFacts;
   historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
+}
+
+export interface PresentedShell {
+  readonly isDisabled: (name: string) => boolean;
+  readonly hashedPath: (name: string) => string | undefined;
 }
 
 interface ExecRedirect {
@@ -281,6 +305,7 @@ export interface InterpreterOptions {
   login?: boolean;
   commandString?: boolean;
   prettyPrint?: boolean;
+  completing?: TypedCompletion;
   memory?: ShellMemory;
 }
 
@@ -316,6 +341,7 @@ export interface ProgramOutcome {
   readonly killedBy?: string;
 }
 
+const HELD_OUTSIDE_THE_TABLE: ReadonlySet<string> = new Set(['complete', 'compopt', 'bind', 'suspend']);
 const EXITING_AT_ONCE: ReadonlySet<string> = new Set(['exit', 'logout', 'jobs']);
 const LOOP_CHECKPOINT_INTERVAL = 256;
 const SYNCHRONOUS_LOOP_CAP = 10000;
@@ -407,6 +433,7 @@ export class BashInterpreter {
   }
 
   private readonly prettyPrint: boolean;
+  private readonly completing: TypedCompletion | null;
   private readonly commandSource: CommandSource;
   private readonly jobs = new Map<string, number>();
   private jobCounter = 0;
@@ -422,6 +449,7 @@ export class BashInterpreter {
     this.fromStandardInput = options.fromStandardInput ?? false;
     this.dashDiagnostics = options.dashDiagnostics ?? false;
     this.prettyPrint = options.prettyPrint ?? false;
+    this.completing = options.completing ?? null;
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     this.readsTerminal = options.memory !== undefined;
@@ -436,6 +464,7 @@ export class BashInterpreter {
       program: this.dialect,
       prompt: this.promptSource(),
       dynamicVariables: {
+        ...(this.dialect === 'bash' ? { BASHPID: () => String(this.env.processOf(() => this.io?.reservePid?.())) } : {}),
         RANDOM: () => String(Math.floor(Math.random() * 32768)),
         SECONDS: () => String(Math.floor((now() - startedAt) / 1000)),
         EPOCHSECONDS: () => String(Math.floor(now() / 1000)),
@@ -443,6 +472,10 @@ export class BashInterpreter {
         LINENO: () => String(this.currentLine - this.functionBase),
         '-': () => optionFlags(this.env, this.interactive, this.commandSource),
       },
+      liveTables: this.dialect === 'bash' ? {
+        BASH_ALIASES: { buckets: ALIAS_BUCKETS, entries: () => (this.aliases?.list() ?? []).map((alias) => [alias.name, alias.value] as const), set: (name, value) => this.aliases?.define(name, value) },
+        BASH_CMDS: { buckets: HASHED_COMMAND_BUCKETS, entries: () => this.memory.hashed.entries().map(({ name, path }) => [name, path] as const), set: (name, path) => this.memory.hashed.under(this.env).remember(name, path) },
+      } : {},
       variables: options.variables,
       scriptName: options.scriptName ?? 'bash',
       positionalArgs: options.positionalArgs,
@@ -452,6 +485,7 @@ export class BashInterpreter {
       traps: this.memory.traps,
       carried: this.memory.variables,
       disabledBuiltins: this.memory.disabledBuiltins,
+      directoryStack: this.memory.directoryStack,
       readonlyFunctions: this.memory.readonlyFunctions,
     });
     initializeShellOptions(this.env, this.interactive);
@@ -608,6 +642,7 @@ export class BashInterpreter {
     let killedBy: string | undefined;
     if (!this.asyncJob) this.io?.shellSignals?.listen(Number(this.env.get('$')), (name) => this.ignoresSignal(name));
     if (this.prettyPrint) return this.prettyPrintProgram(program);
+    if (this.completing !== null) return yield* this.completeTypedLine(this.completing);
     try {
       const fromString = this.commandSource === 'command';
       let input = InputLines.of(program);
@@ -912,7 +947,7 @@ export class BashInterpreter {
   }
 
   private fatalStatus(e: Error): number {
-    return e instanceof BashRuntimeError && e.fatal && this.commandSource === 'command' && !this.interactive ? 127 : 1;
+    return e instanceof BashRuntimeError && e.fatal && this.commandSource === 'command' && !this.interactive ? 127 : e instanceof TopLevelJump ? e.status : 1;
   }
 
   private failureText(e: Error): string {
@@ -921,6 +956,7 @@ export class BashInterpreter {
 
   private isLineAbort(e: unknown): e is Error {
     if (this.dashDiagnostics && !this.interactive) return false;
+    if (e instanceof TopLevelJump && !this.interactive) return e.status === 1 && this.commandSource !== 'command';
     if (e instanceof BashRuntimeError) return !e.fatal;
     if (e instanceof ArithmeticError) return true;
     return isReadonlyFailure(e);
@@ -964,7 +1000,7 @@ export class BashInterpreter {
       } catch (e) {
         if (!this.isLineAbort(e)) throw e;
         this.emitFailure(e);
-        this.env.lastExitCode = this.dashDiagnostics ? 2 : 1;
+        this.env.lastExitCode = this.dashDiagnostics ? 2 : this.fatalStatus(e);
         abortedLine = this.currentLine;
       }
     }
@@ -1033,6 +1069,7 @@ export class BashInterpreter {
   }
 
   private readonly externalChildren = new Set<string>();
+  private readonly awaitedStatuses = new Map<string, number>();
   private readonly aliasDefinedOnLine = new Map<string, number>();
   private loopDepth = 0;
   private sourceDepth = 0;
@@ -1162,6 +1199,120 @@ export class BashInterpreter {
     this.env.recordBackgroundPid(pid);
   }
 
+  private *runWait(args: string[]): Effects<void> {
+    const { operands, letters, argumentOf } = builtinCall('wait', args);
+    const variable = argumentOf('p');
+    if (variable !== undefined) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*(\[.+\])?$/s.test(variable)) return this.refuseWait(`bash: wait: \`${variable}': not a valid identifier`, 1);
+      this.env.unset(variable);
+    }
+    const keep = (pid: string | null): void => { if (variable !== undefined && pid !== null) this.env.set(variable, pid); };
+    if (letters.has('n')) return yield* this.waitForFirst(operands, keep);
+    if (operands.length === 0) return yield* this.waitForAll();
+    let last: string | null = null;
+    for (const word of operands) {
+      const pid = this.awaitedProcess(word);
+      last = pid;
+      if (pid === null) {
+        if (/^\d/.test(word)) return;
+        continue;
+      }
+      if (yield* this.waitForProcess(pid)) return;
+    }
+    keep(last);
+  }
+
+  private refuseWait(message: string, status: number): void {
+    this.emitError(message);
+    this.env.lastExitCode = status;
+  }
+
+  private settleJobs(discard: boolean): void {
+    if (this.interactive || this.inForkedShell()) return;
+    for (const { pid, status } of this.io?.settleJobs?.(discard) ?? []) this.awaitedStatuses.set(String(pid), this.jobs.get(String(pid)) ?? status);
+  }
+
+  private awaitedProcess(word: string): string | null {
+    if (word.startsWith('%')) {
+      const pid = this.io?.jobProcess?.(word) ?? null;
+      if (typeof pid === 'number') return String(pid);
+      if (pid === 'ambiguous') this.emitError(`bash: wait: ${word.replace(/^%\??/, '')}: ambiguous job spec`);
+      else this.emitError(`bash: wait: ${word}: no such job`);
+      this.env.lastExitCode = 127;
+      return null;
+    }
+    const pid = /^\d/.test(word) ? legalNumber(word) : null;
+    if (pid !== null) return String(pid);
+    this.refuseWait(`bash: wait: \`${word}': not a pid or valid job spec`, 1);
+    return null;
+  }
+
+  private *waitForAll(): Effects<void> {
+    if (yield* this.waitForJobs([])) return;
+    yield* this.waitOutside([]);
+  }
+
+  private *waitForProcess(pid: string): Effects<boolean> {
+    this.waitCutShort = false;
+    if (!(yield* this.waitForJobs([pid]))) yield* this.waitOutside([pid]);
+    if (!this.waitCutShort && !this.interactive) {
+      if (this.env.lastExitCode !== 127) this.awaitedStatuses.set(pid, this.env.lastExitCode);
+      this.io?.jobAwaited?.(Number(pid));
+    }
+    return this.waitCutShort;
+  }
+
+  private *waitOutside(operands: readonly string[]): Effects<void> {
+    const result = normalizeResult(yield { argv: ['wait', ...operands] });
+    this.showChildrenAwaited();
+    this.emitResult(result, result.exitCode, { builtin: 'wait' });
+    this.env.lastExitCode = result.exitCode;
+    yield* this.receiveWhileWaiting();
+  }
+
+  private *waitForFirst(operands: readonly string[], keep: (pid: string | null) => void): Effects<void> {
+    const jobs = this.io?.backgroundJobs?.() ?? [];
+    const own = new Set([...this.jobs.keys(), ...this.externalChildren, ...(this.interactive ? jobs.map(({ pid }) => String(pid)) : [])]);
+    let candidates = [...own];
+    if (operands.length > 0) {
+      candidates = [];
+      for (const word of operands) {
+        const pid = /^\d+$/.test(word) ? word : this.io?.jobProcess?.(word);
+        if (pid !== null && pid !== undefined && own.has(String(pid))) candidates.push(String(pid));
+        else this.emitError(`bash: wait: ${word}: no such job`);
+      }
+    }
+    const endOf = (pid: string): number => jobs.find((job) => String(job.pid) === pid)?.completesAt ?? (this.jobs.has(pid) ? -Infinity : Infinity);
+    const [first] = candidates.sort((a, b) => (endOf(a) < endOf(b) ? -1 : endOf(a) > endOf(b) ? 1 : 0));
+    if (first === undefined) {
+      this.env.lastExitCode = 127;
+      return;
+    }
+    if (yield* this.waitForProcess(first)) return;
+    this.externalChildren.delete(first);
+    keep(first);
+  }
+
+  private *runWithJobProcesses(args: string[], node: SimpleCommand, plan: RedirectPlan): Effects<number | undefined> {
+    const { options, operands } = builtinCall('jobs', args);
+    if (options.slice(0, options.findIndex(({ letter }) => letter === 'x')).some(({ letter }) => 'lpn'.includes(letter))) {
+      this.emitError("bash: jobs: no other options allowed with `-x'");
+      this.env.lastExitCode = 1;
+      return undefined;
+    }
+    const words = operands.map((word) => {
+      const pid = word.startsWith('%') ? this.io?.jobProcess?.(word) : null;
+      return typeof pid === 'number' ? String(pid) : word;
+    });
+    if (words.length === 0) {
+      this.env.lastExitCode = 0;
+      return undefined;
+    }
+    return yield* this.dispatchCommand(words, node, plan);
+  }
+
+  private waitCutShort = false;
+
   private *waitForJobs(operands: string[]): Effects<boolean> {
     this.waitedForeground = true;
     for (const pid of operands.length === 0 ? [...this.jobs.keys()] : operands.filter((operand) => this.jobs.has(operand))) {
@@ -1175,20 +1326,22 @@ export class BashInterpreter {
     }
     this.showChildrenAwaited();
     if (operands.length === 0) {
+      this.awaitedStatuses.clear();
       this.jobs.clear();
       this.env.lastExitCode = 0;
       const elsewhere = this.externalChildren.size > 0 || this.io?.tracksJobs?.(operands) === true;
       this.externalChildren.clear();
       return !elsewhere;
     }
-    if (!operands.some((operand) => this.jobs.has(operand)) && this.io?.tracksJobs?.(operands) === true) return false;
+    if (!operands.some((operand) => this.jobs.has(operand) || this.awaitedStatuses.has(operand)) && this.io?.tracksJobs?.(operands) === true) return false;
     if (operands.every((operand) => this.externalChildren.has(operand))) return false;
     let status = 0;
     for (const operand of operands) {
-      const known = this.jobs.get(operand);
+      const known = this.jobs.get(operand) ?? this.awaitedStatuses.get(operand);
       if (known !== undefined) {
         status = known;
         this.jobs.delete(operand);
+        this.awaitedStatuses.set(operand, status);
       } else if (/^\d+$/.test(operand)) {
         if (!this.dashDiagnostics) this.emitError(`bash: wait: pid ${operand} is not a child of this shell`);
         status = 127;
@@ -1626,39 +1779,41 @@ export class BashInterpreter {
 
     if (this.dashDiagnostics && (yield* this.answeredByDash(args, true))) return undefined;
 
-    // Handle eval: re-parse and execute the joined args
-    if (cmdName === 'eval') {
-      const code = args.slice(1).join(' ');
-      yield* this.underDashCommand('eval', () => this.executeEvalG(this.dashDiagnostics ? code : `${code}\n`, false, this.currentLine + (code.match(/\n/g)?.length ?? 0), `${this.env.get('0')}: eval`));
-      return undefined;
-    }
-
-    // Handle source/.: read file and execute in current environment
-    if (((cmdName === 'source' && !this.dashDiagnostics) || cmdName === '.') && args.length > 1) {
-      if (this.env.isRestricted() && args[1].includes('/')) return this.refuseRestricted(restrictedOperand(cmdName, args[1]));
-      yield* this.executeSource(args[1], args.slice(2), cmdName);
-      return undefined;
-    }
-
     const fn = this.functions.get(cmdName);
+    if (fn) {
+      yield* this.callFunction(fn, args.slice(1), cmdName);
+      return undefined;
+    }
+    if (this.refusesOptions(cmdName, args.slice(1))) return undefined;
+
+    if (cmdName === 'eval') {
+      yield* this.evaluateWords(args.slice(1));
+      return undefined;
+    }
+
+    if ((cmdName === 'source' && !this.dashDiagnostics) || cmdName === '.') {
+      yield* this.sourceWords(cmdName, args.slice(1));
+      return undefined;
+    }
+
     if (cmdName === 'command') {
-      // `command` runs its operand skipping function and alias lookup.
       yield* this.runCommandWord(args.slice(1), (this.pendingBackground || this.takesShellPlace(node)) && !this.pipelineStage);
     } else if (cmdName === 'exec') {
       yield* this.replaceShellWith(args.slice(1));
-    } else if (fn) {
-      yield* this.callFunction(fn, args.slice(1), cmdName);
+    } else if (cmdName === 'wait' && !this.dashDiagnostics) {
+      yield* this.runWait(args.slice(1));
     } else if (cmdName === 'wait' && (yield* this.waitForJobs(args.slice(1)))) {
       return undefined;
+    } else if (cmdName === 'jobs' && !this.dashDiagnostics && builtinCall('jobs', args.slice(1)).letters.has('x')) {
+      return yield* this.runWithJobProcesses(args.slice(1), node, plan);
     } else if (cmdName === 'builtin') {
       yield* this.runBuiltinWord(args.slice(1));
     } else if (cmdName === 'hash') {
-      yield* this.runHash(args.slice(1));
+      this.runHash(args.slice(1));
     } else if (cmdName === 'kill' && (yield* this.signalSelf(args.slice(1)))) {
       return undefined;
-    } else if ((cmdName === 'break' || cmdName === 'continue') && this.loopDepth === 0) {
-      if (!this.dashDiagnostics) this.emitError(`bash: ${cmdName}: only meaningful in a \`for', \`while', or \`until' loop`);
-      this.env.lastExitCode = 0;
+    } else if (HELD_OUTSIDE_THE_TABLE.has(cmdName) && !this.dashDiagnostics && !this.env.isBuiltinDisabled(cmdName)) {
+      yield* this.runHeldBuiltin(cmdName, args.slice(1));
     } else if (cmdName === 'fc' && this.builtinActive('fc')) {
       yield* this.runFixCommand(args.slice(1));
     } else if (this.leavesShell(cmdName)) {
@@ -1666,7 +1821,7 @@ export class BashInterpreter {
     } else if (this.builtinActive(cmdName)) {
       const aliasesBefore = cmdName === 'alias' ? new Map(this.aliases.list().map((alias) => [alias.name, alias.value])) : null;
       this.lastLineOriented = false;
-      this.runBuiltin(cmdName, args.slice(1));
+      yield* this.runBuiltin(cmdName, args.slice(1));
       if (aliasesBefore !== null) {
         for (const alias of this.aliases.list()) {
           if (aliasesBefore.get(alias.name) !== alias.value) this.aliasDefinedOnLine.set(alias.name, this.currentLine);
@@ -1681,7 +1836,14 @@ export class BashInterpreter {
         this.env.lastExitCode = 1;
         return undefined;
       }
-      const words = own?.remaining ?? args;
+      if (this.env.isBuiltinDisabled(cmdName) && this.commandPath(cmdName) === null) {
+        this.emitError(`bash: ${cmdName}: command not found`);
+        this.env.lastExitCode = 127;
+        return undefined;
+      }
+      const hashed = this.locateHashed(cmdName, node);
+      if (hashed === null) return undefined;
+      const words = own?.remaining ?? (hashed === cmdName ? args : [hashed, ...args.slice(1)]);
       const stdinText = this.io?.ignoresStdin?.(words) ? undefined : this.stdin?.readRest();
       const fullArgs = stdinText ? [...words, stdinText] : words;
       const background = this.pendingBackground || undefined;
@@ -1693,11 +1855,16 @@ export class BashInterpreter {
       // attached to the terminal) is what real isatty(STDOUT_FILENO) sees.
       const outputPiped = plan.stdoutRedirected || this.nonLastPipelineStage;
       if (background === true) this.io?.redirectNextBackgroundJob?.({ stdout: this.fileBehind(plan, 1), stderr: this.fileBehind(plan, 2) });
+      if (cmdName === 'jobs') this.settleJobs(this.commandSource === 'command');
+      if (cmdName === 'type') {
+        this.io?.presentShell?.({ isDisabled: (name) => this.env.isBuiltinDisabled(name), hashedPath: (name) => this.memory.hashed.under(this.env).use(name) });
+      }
       if (cmdName === 'test' || cmdName === '[') this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
       let result = normalizeResult(yield {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
+      if (cmdName === 'jobs') this.settleJobs(true);
       result = this.withUnreadableInput(result, args);
       if (this.dashDiagnostics && background !== true && dashBuiltinKind(cmdName) !== undefined) result = { ...result, ...dashChunks(dashWording(cmdName, args.slice(1), result)), interleaved: undefined };
       if (own !== null) result = { ...result, stderr: `${result.stderr ?? ''}${own.refusal}`, interleaved: undefined, chunks: undefined, exitCode: 1 };
@@ -1720,6 +1887,70 @@ export class BashInterpreter {
       }
     }
     return undefined;
+  }
+
+  private refusesOptions(name: string, args: readonly string[]): boolean {
+    if (this.dashDiagnostics || !isShellBuiltinName(name) || this.env.isBuiltinDisabled(name)) return false;
+    if (name === 'caller' && args[0] !== '--help' && this.callFrames.length === 0) return false;
+    if (name === 'bind' && !this.interactive) this.emitError('bash: bind: warning: line editing not enabled');
+    const refusal = this.withoutJobControl(name, args)
+      ? { output: '', stderr: `bash: ${name}: no job control\n`, exitCode: 1 }
+      : name === 'local' && args[0] !== '--help' && this.callFrames.length === 0
+        ? { output: '', stderr: 'bash: local: can only be used in a function\n', exitCode: 1 }
+        : builtinOptionFailure(name, args);
+    if (refusal === null) return false;
+    this.emitResult(refusal, refusal.exitCode, { builtin: name });
+    this.env.lastExitCode = refusal.exitCode;
+    return true;
+  }
+
+  private withoutJobControl(name: string, args: readonly string[]): boolean {
+    return (name === 'fg' || name === 'bg') && args[0] !== '--help' && !this.interactive && !isShellOptionEnabled(this.env, 'monitor');
+  }
+
+  private *evaluateWords(words: readonly string[]): Effects<void> {
+    const code = (words[0] === '--' && !this.dashDiagnostics ? words.slice(1) : words).join(' ');
+    if (code === '' && !this.dashDiagnostics) {
+      this.env.lastExitCode = 0;
+      return;
+    }
+    yield* this.underDashCommand('eval', () => this.executeEvalG(this.dashDiagnostics ? code : `${code}\n`, false, this.currentLine + (code.match(/\n/g)?.length ?? 0), `${this.env.get('0')}: eval`));
+  }
+
+  private *sourceWords(name: string, words: readonly string[]): Effects<void> {
+    const [path, ...rest] = words[0] === '--' && !this.dashDiagnostics ? words.slice(1) : words;
+    if (path === undefined) {
+      if (this.dashDiagnostics) { this.env.lastExitCode = 0; return; }
+      const answer = usageFailure(name, 'filename argument required');
+      this.emitResult(answer, answer.exitCode, { builtin: name });
+      this.env.lastExitCode = answer.exitCode;
+      return;
+    }
+    if (this.env.isRestricted() && path.includes('/')) {
+      this.refuseRestricted(restrictedOperand(name, path));
+      return;
+    }
+    yield* this.executeSource(path, rest, name);
+  }
+
+  private locateHashed(name: string, node: SimpleCommand): string | null {
+    if (this.dashDiagnostics || name.includes('/') || isShellBuiltinName(name) || !isShellOptionEnabled(this.env, 'hashall')) return name;
+    if (node.assignments.some((assignment) => assignment.name === 'PATH')) return name;
+    const table = this.memory.hashed.under(this.env);
+    const own = this.inForkedShell() || this.pipelineStage;
+    const known = own ? table.pathOf(name) : table.use(name);
+    if (known !== undefined) {
+      const found = this.io?.stat?.(this.absolutePath(known));
+      if (found === null) {
+        this.emitError(`bash: ${known}: No such file or directory`);
+        this.env.lastExitCode = 127;
+        return null;
+      }
+      return known === this.commandPath(name) ? name : known;
+    }
+    const path = this.commandPath(name);
+    if (path !== null && path !== name && !own) table.remember(name, path, 1);
+    return name;
   }
 
   private reportKilledChild(killed: { readonly signal: string; readonly pid: number }, node: SimpleCommand): void {
@@ -2021,46 +2252,40 @@ export class BashInterpreter {
    * lookup, or — with `-v` / `-V` — describe how it would resolve.
    */
   private *runCommandWord(rest: string[], inPlace = false): Effects<void> {
-    let mode: 'run' | 'v' | 'V' = 'run';
-    let defaultPath = false;
-    let i = 0;
-    for (; i < rest.length; i++) {
-      const a = rest[i];
-      if (a === '--') { i++; break; }
-      if (!/^-[pvV]+$/.test(a)) break;
-      for (const letter of a.slice(1)) {
-        if (letter === 'p') defaultPath = true;
-        else mode = letter as 'v' | 'V';
-      }
-    }
+    const call = builtinCall('command', rest);
+    const defaultPath = call.letters.has('p');
+    const mode = call.options.filter((option) => option.letter !== 'p').at(-1)?.letter ?? 'run';
     if (defaultPath && this.env.isRestricted()) {
       this.refuseRestricted(restrictedOperand('command', '-p'));
       return;
     }
-    const target = rest.slice(i);
+    const target = call.operands;
     if (target.length === 0) { this.env.lastExitCode = 0; return; }
     const name = target[0];
 
     if (mode !== 'run') {
-      const desc = yield* this.describeResolution(name, mode === 'V');
-      if (desc !== null) {
-        this.log.write(1, desc + '\n');
-        this.env.lastExitCode = 0;
-      } else {
-        if (mode === 'V') this.emitError(`bash: command: ${name}: not found`);
-        this.env.lastExitCode = 1;
+      let found = false;
+      for (const word of target) {
+        const description = yield* this.describeResolution(word, mode === 'V', defaultPath ? CONFSTR_CS_PATH : undefined);
+        if (description !== null) {
+          this.log.write(1, `${description}\n`);
+          found = true;
+        } else if (mode === 'V') this.emitError(`bash: command: ${word}: not found`);
       }
+      this.env.lastExitCode = found ? 0 : 1;
       return;
     }
 
     if (this.dashDiagnostics && (yield* this.answeredByDash(target, false))) return;
+    if (this.refusesOptions(name, target.slice(1))) return;
+    if (yield* this.runHeldBuiltin(name, target.slice(1))) return;
     if (this.leavesShell(name)) {
       yield* this.leaveWith(name, target.slice(1), null);
       return;
     }
     // Execute, skipping function and alias resolution.
     if (this.builtinActive(name)) {
-      this.runBuiltin(name, target.slice(1));
+      yield* this.runBuiltin(name, target.slice(1));
       return;
     }
     if (this.env.isRestricted() && name.includes('/')) {
@@ -2169,7 +2394,8 @@ export class BashInterpreter {
     }
     if (name === 'return') {
       if (this.callFrames.length === 0 && this.sourceDepth === 0) {
-        if (this.dashDiagnostics) throw new ExitSignal(this.statusAskedFor(name, words));
+        const status = this.statusAskedFor(name, words);
+        if (this.dashDiagnostics) throw new ExitSignal(status);
         this.emitError("bash: return: can only `return' from a function or sourced script");
         this.env.lastExitCode = 2;
         return;
@@ -2227,7 +2453,7 @@ export class BashInterpreter {
    * is probed against the external executor, which owns the command
    * registry and the VFS.
    */
-  private *describeResolution(name: string, verbose: boolean): Effects<string | null> {
+  private *describeResolution(name: string, verbose: boolean, searchPath?: string): Effects<string | null> {
     if (this.builtinActive(name)) {
       return verbose ? `${name} is a shell builtin` : name;
     }
@@ -2235,6 +2461,12 @@ export class BashInterpreter {
     if (body !== undefined) {
       return verbose ? `${name} is a function\n${functionDefinition(name, body, { posix: isShellOptionEnabled(this.env, 'posix') }).slice(0, -1)}` : name;
     }
+    if (searchPath !== undefined && !name.includes('/')) {
+      const path = this.commandPath(name, searchPath);
+      return path === null ? null : verbose ? `${name} is ${path}` : path;
+    }
+    const hashed = this.memory.hashed.under(this.env).use(name);
+    if (hashed !== undefined && this.aliases.get(name) === undefined) return verbose ? `${name} is hashed (${hashed})` : hashed;
     const probe = normalizeResult(yield { argv: ['command', verbose ? '-V' : '-v', name] });
     const text = probe.output.trim();
     if (probe.exitCode === 0 && text) return text;
@@ -2694,12 +2926,20 @@ export class BashInterpreter {
     let status = 0;
     for (const item of items) {
       if (!this.dashDiagnostics) yield* this.trace(() => tracedLoopHead(node));
+      if (this.refusesLoopVariable(node.variable)) return;
       this.env.set(node.variable, item);
       const outcome = yield* this.runLoopBody(node.body);
       status = this.env.lastExitCode;
       if (outcome === 'break') break;
     }
     this.env.lastExitCode = status;
+  }
+
+  private refusesLoopVariable(name: string): boolean {
+    if (!this.env.isReadonly(name) || this.dashDiagnostics || isShellOptionEnabled(this.env, 'posix')) return false;
+    this.emitError(`bash: ${name}: readonly variable`);
+    this.env.lastExitCode = 1;
+    return true;
   }
 
   private *runSelect(node: ForClause, items: string[]): Effects<void> {
@@ -2720,6 +2960,7 @@ export class BashInterpreter {
       }
       showMenu = false;
       const choice = Number(record.text);
+      if (this.refusesLoopVariable(node.variable)) return;
       this.env.set(node.variable, Number.isInteger(choice) && choice >= 1 && choice <= items.length ? items[choice - 1] : '');
       const outcome = yield* this.runLoopBody(node.body);
       status = this.env.lastExitCode;
@@ -2834,35 +3075,143 @@ export class BashInterpreter {
   }
 
   private *runBuiltinWord(rest: string[]): Effects<void> {
-    const name = rest[0];
+    const [name, ...words] = builtinCall('builtin', rest).operands;
     if (name === undefined) {
       this.env.lastExitCode = 0;
       return;
     }
-    if (!this.builtinActive(name) && name !== 'hash' && name !== 'builtin') {
+    if (!isShellBuiltinName(name) || this.env.isBuiltinDisabled(name)) {
       this.emitError(`bash: builtin: ${name}: not a shell builtin`);
       this.env.lastExitCode = 1;
       return;
     }
-    if (this.leavesShell(name)) {
-      yield* this.leaveWith(name, rest.slice(1), null);
-      return;
-    }
-    this.runBuiltin(name, rest.slice(1));
+    if (this.refusesOptions(name, words)) return;
+    if (yield* this.runHeldBuiltin(name, words)) return;
+    if (this.leavesShell(name)) yield* this.leaveWith(name, words, null);
+    else if (this.builtinActive(name)) yield* this.runBuiltin(name, words);
+    else yield* this.runFile([name, ...words], this.childEnvironment([]));
   }
 
-  private runBuiltin(name: string, args: string[]): void {
+  private *runHeldBuiltin(name: string, words: string[]): Effects<boolean> {
+    if (this.dashDiagnostics) return false;
+    if (name === 'eval') yield* this.evaluateWords(words);
+    else if (name === 'source' || name === '.') yield* this.sourceWords(name, words);
+    else if (name === 'command') yield* this.runCommandWord(words);
+    else if (name === 'builtin') yield* this.runBuiltinWord(words);
+    else if (name === 'exec') yield* this.replaceShellWith(words);
+    else if (name === 'hash') this.runHash(words);
+    else if (name === 'fc') yield* this.runFixCommand(words);
+    else if (name === 'complete') this.answerBuiltin(runComplete(words, this.memory.completions));
+    else if (name === 'compopt') this.answerBuiltin(runCompopt(words, this.memory.completions, this.completing));
+    else if (name === 'bind') this.env.lastExitCode = 0;
+    else if (name === 'suspend') this.suspendShell(words);
+    else if (name === 'wait') yield* this.runWait(words);
+    else if (name === 'kill') return yield* this.signalSelf(words);
+    else return false;
+    return true;
+  }
+
+  private *runBuiltin(name: string, args: string[]): Effects<void> {
+    if (name === 'break' || name === 'continue') return this.leaveLoop(name, args);
+    if ((name === 'mapfile' || name === 'readarray') && !this.dashDiagnostics) {
+      const run = runMapfile(name, args, this.env, (fd) => (fd === 0 ? this.stdin ?? undefined : this.fdInputs.get(fd)));
+      let step = run.next();
+      for (; step.done !== true; step = run.next()) {
+        yield* this.executeEvalG(`${step.value.command} ${step.value.index} ${singleQuoted(step.value.line)}`, false, this.currentLine);
+      }
+      this.answerBuiltin(step.value);
+      return;
+    }
+    if (name === 'compgen' && !this.dashDiagnostics) return yield* this.completionsOf(args);
     const shared = executeBuiltin(
       name === 'chdir' && this.dashDiagnostics ? 'cd' : name,
       this.dashDiagnostics ? dashArguments(name, args, (variable) => this.env.get(variable)) : args, this.env, this.functions, this.io ?? undefined,
-      this.stdin ?? undefined, this.aliases, (fd) => this.fdInputs.get(fd),
+      this.stdin ?? undefined, this.aliases, (fd) => this.fdInputs.get(fd), this.memory.getopts,
     );
-    const result = this.dashDiagnostics ? dashChunks(dashWording(name, args, shared)) : shared;
+    this.answerBuiltin(this.dashDiagnostics ? dashChunks(dashWording(name, args, shared)) : shared);
+  }
+
+  private answerBuiltin(result: Parameters<BashInterpreter['emitResult']>[0] & { readonly exitCode: number }): void {
     this.emitResult({ ...result, lineOriented: false }, result.exitCode);
     this.env.lastExitCode = result.exitCode;
   }
 
-  private readonly hashedCommands = new Map<string, string>();
+  private suspendShell(words: readonly string[]): void {
+    const refusal = builtinCall('suspend', words).operands.length > 0 ? 'too many arguments'
+      : !this.interactive && !isShellOptionEnabled(this.env, 'monitor') ? 'cannot suspend: no job control'
+        : this.env.isLoginShell() && !builtinCall('suspend', words).letters.has('f') ? 'cannot suspend a login shell' : null;
+    if (refusal === 'too many arguments') throw new TopLevelJump(`suspend: ${refusal}`, 1);
+    if (refusal !== null) this.emitError(`bash: suspend: ${refusal}`);
+    this.env.lastExitCode = refusal === null ? 0 : 1;
+  }
+
+  private *completionsOf(args: string[]): Effects<void> {
+    const request = compgenSpec(args);
+    if ('exitCode' in request) return this.answerBuiltin(request);
+    const { spec, word } = request;
+    if (spec.functionName !== undefined) this.emitError('bash: compgen: warning: -F option may not work as you expect');
+    if (spec.command !== undefined) this.emitError('bash: compgen: warning: -C option may not work as you expect');
+    const matches = yield* this.matchesOf(spec, 'compgen', word, '');
+    this.answerBuiltin({ output: matches.map((match) => `${match}\n`).join(''), exitCode: matches.length > 0 ? 0 : 1 });
+  }
+
+  private *matchesOf(spec: CompletionSpec, command: string, word: string, previous: string): Effects<readonly string[]> {
+    let wordlist: string[] = [];
+    if (spec.words !== undefined) {
+      const [andOr] = parseScript(`: ${spec.words.replace(/\n/g, ' ')}`, 1, 'always', this.dialect).body.commands;
+      const [list] = andOr?.first.commands ?? [];
+      if (list?.type === 'SimpleCommand') wordlist = (yield* this.expandWordsG(list.words)).slice(1);
+    }
+    let reply: readonly string[] = [];
+    if (spec.functionName !== undefined) {
+      const body = this.functions.get(spec.functionName);
+      if (body !== undefined) yield* this.callFunction(body, [command, word, previous], spec.functionName);
+      else if (this.completing !== null) this.log.write(2, `bash: completion: function \`${spec.functionName}' not found\n`);
+      reply = this.env.getArray('COMPREPLY') ?? [];
+      this.env.unset('COMPREPLY');
+    }
+    if (spec.command !== undefined) {
+      const words = [command, word, previous].map(singleQuoted).join(' ');
+      reply = [...reply, ...(yield* this.subcommandG(`${spec.command} ${words}`)).split('\n').filter(Boolean)];
+    }
+    return generateCompletions(spec, word, wordlist, reply, {
+      env: this.env, functions: this.functions, aliases: this.aliases, keywords: BASH_KEYWORD_NAMES, builtins: BASH_BUILTIN_NAMES,
+      names: (source: CompletionSource, prefix) => this.io?.completionNames?.(source, prefix) ?? [],
+      glob: (pattern) => this.io?.globExpand?.(pattern, this.env.get('PWD') ?? '/') ?? [],
+    });
+  }
+
+  private *completeTypedLine(typed: TypedCompletion): Effects<ProgramOutcome> {
+    const { spec, command, word, line, words, index } = typed;
+    const status = this.env.lastExitCode;
+    const described: Readonly<Record<string, string>> = {
+      COMP_LINE: line, COMP_POINT: String([...line].length), COMP_TYPE: String(COMPLETION_KEY), COMP_KEY: String(COMPLETION_KEY),
+    };
+    for (const [name, value] of Object.entries(described)) {
+      if (spec.functionName === undefined && spec.command !== undefined) this.env.export(name, value);
+      else this.env.set(name, value);
+    }
+    this.env.setArray('COMP_WORDS', [...words]);
+    this.env.set('COMP_CWORD', String(index));
+    typed.matches = yield* this.matchesOf(spec, command, word, words[index - 1] ?? '');
+    for (const name of [...Object.keys(described), 'COMP_WORDS', 'COMP_CWORD']) this.env.unset(name);
+    this.env.lastExitCode = status;
+    return { output: this.log.terminal(), exitCode: status, stderr: this.log.stream(2), exited: false, chunks: timedChunks(this.log) };
+  }
+
+  private leaveLoop(name: 'break' | 'continue', args: string[]): void {
+    this.env.lastExitCode = 0;
+    if (this.loopDepth === 0) {
+      if (!this.dashDiagnostics) this.emitError(`bash: ${name}: only meaningful in a \`for', \`while', or \`until' loop`);
+      return;
+    }
+    const { signal, complaint } = loopDeparture(name, this.dashDiagnostics ? dashArguments(name, args, (variable) => this.env.get(variable)) : args, this.loopDepth);
+    if (complaint !== null) {
+      this.emitError(complaint);
+      this.env.lastExitCode = 1;
+    }
+    throw signal;
+  }
 
   private dashShell(): DashShell {
     return {
@@ -2881,7 +3230,7 @@ export class BashInterpreter {
     if (kind === undefined) {
       const path = name.includes('/') ? name : this.commandPath(name);
       if (path !== null) {
-        if (path !== name) this.hashedCommands.set(name, path);
+        if (path !== name) this.memory.hashed.remember(name, path);
         return false;
       }
       this.emitError(`bash: ${name}: not found`);
@@ -2900,11 +3249,11 @@ export class BashInterpreter {
   private *dashDescription(name: string, args: readonly string[]): Effects<DashAnswer> {
     const { operands, letters } = dashOptions(name, args);
     if (name === 'hash') {
-      if (letters.has('r')) this.hashedCommands.clear();
-      else if (operands.length === 0) return { output: [...this.hashedCommands.values()].map((path) => `${path}\n`).join(''), stderr: '', exitCode: 0 };
+      if (letters.has('r')) this.memory.hashed.clear();
+      else if (operands.length === 0) return { output: this.memory.hashed.entries().map(({ path }) => `${path}\n`).join(''), stderr: '', exitCode: 0 };
       for (const word of operands) {
         const path = this.commandPath(word);
-        if (path !== null && dashBuiltinKind(word) === undefined) this.hashedCommands.set(word, path);
+        if (path !== null && dashBuiltinKind(word) === undefined) this.memory.hashed.remember(word, path);
       }
       const missing = operands.filter((word) => dashBuiltinKind(word) === undefined && !this.functions.has(word) && this.commandPath(word) === null);
       return { output: '', stderr: missing.map((word) => `bash: hash: ${word}: not found\n`).join(''), exitCode: missing.length > 0 ? 1 : 0 };
@@ -2925,49 +3274,25 @@ export class BashInterpreter {
     if (result.rerun !== undefined) yield* this.executeEvalG(result.rerun, false, this.currentLine);
   }
 
-  private *runHash(rest: string[]): Effects<void> {
-    const pathname = rest.includes('-p') ? rest[rest.indexOf('-p') + 1] : undefined;
-    if (this.env.isRestricted() && pathname?.includes('/') === true) {
-      this.refuseRestricted(restrictedOperand('hash', pathname));
-      return;
-    }
-    const names = rest.filter((word) => !word.startsWith('-'));
-    if (names.length === 0) {
-      if (!rest.includes('-r')) this.log.write(1, 'hash: hash table empty\n');
-      this.env.lastExitCode = 0;
-      return;
-    }
-    let status = 0;
-    for (const name of names) {
-      if (rest.includes('-p') || rest.includes('-d')) continue;
-      const found = yield* this.describeResolution(name, false);
-      if (found === null) {
-        this.emitError(`bash: hash: ${name}: not found`);
-        status = 1;
-      }
-    }
-    this.env.lastExitCode = status;
+  private runHash(rest: string[]): void {
+    this.answerBuiltin(runHash(rest, {
+      table: this.memory.hashed.under(this.env),
+      enabled: isShellOptionEnabled(this.env, 'hashall'),
+      restricted: this.env.isRestricted(),
+      skipped: (name) => isShellBuiltinName(name) || this.functions.has(name),
+      locate: (name) => { const path = this.commandPath(name); return path === name ? null : path; },
+      isDirectory: (path) => this.io?.stat?.(this.absolutePath(path))?.type === 'directory',
+    }));
   }
 
   private *signalSelf(rest: string[]): Effects<boolean> {
-    let specification = 'TERM';
-    const operands: string[] = [];
-    for (let index = 0; index < rest.length; index++) {
-      const word = rest[index];
-      if (word === '-s' || word === '-n') { specification = rest[++index] ?? specification; continue; }
-      if (/^-(?!l|L)[A-Za-z0-9]+$/.test(word) && operands.length === 0) { specification = word.slice(1); continue; }
-      operands.push(word);
-    }
+    const request = parseKill(rest);
+    if (request.kind !== 'signal') return false;
     const main = String(this.env.get('$'));
-    if (operands.length === 0 || !operands.every((operand) => operand === main)) return false;
-    const name = specification === '0' ? 'EXIT' : signalName(specification);
-    if (name === null) {
-      this.emitError(`bash: kill: ${specification}: invalid signal specification`);
-      this.env.lastExitCode = 1;
-      return true;
-    }
+    if (!request.targets.every((operand) => operand === main)) return false;
     this.env.lastExitCode = 0;
-    if (specification === '0') return true;
+    const name = request.signal;
+    if (name === null) return true;
     if (this.inForkedShell() && this.io?.shellSignals !== undefined) this.io.shellSignals.post(Number(main), name, this.daemonDepth > 0 || this.asyncJob);
     else yield* this.receive(name);
     return true;
@@ -3015,6 +3340,7 @@ export class BashInterpreter {
   private *receiveWhileWaiting(): Effects<boolean> {
     const caught = yield* this.receiveSignals(true);
     if (caught !== undefined) this.env.lastExitCode = 128 + signalNumber(caught);
+    this.waitCutShort = caught !== undefined;
     return caught !== undefined;
   }
 
@@ -3141,6 +3467,7 @@ export class BashInterpreter {
     const parentLog = this.log;
     const parentImage = this.execImage;
     const childEnv = parentEnv.createSubshell();
+    childEnv.adoptProcess(pid);
     this.env = childEnv;
     this.log = new OutputLog(() => io.elapsedClock?.() ?? 0);
     this.execImage = null;

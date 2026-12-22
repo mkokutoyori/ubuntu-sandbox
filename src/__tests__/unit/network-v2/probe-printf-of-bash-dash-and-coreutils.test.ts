@@ -73,7 +73,7 @@ const ROWS: readonly Row[] = [
 let server: LinuxServer;
 
 beforeAll(async () => {
-  server = new LinuxServer('SRV-PRINTF');
+  server = new LinuxServer('linux-server', 'SRV-PRINTF', 0, 0);
   await server.executeCommand('export LANG=C.UTF-8');
 });
 

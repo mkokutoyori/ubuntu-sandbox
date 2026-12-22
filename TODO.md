@@ -1801,11 +1801,13 @@ fichier ; `$HOME` suit l'utilisateur courant. Reste, de l'entree d'origine :
 remplacer par un flux d'octets avec un terminateur explicite est un lot en soi, et le corpus `exec` evite ces cas
 (`EXEC_FILTERS`).
 
-### [bash] `SHELLOPTS` et `BASHOPTS` en lecture seule
-Mesure contre bash 5.2.21 : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` et `SHELLOPTS=x` est refuse ; le simulateur ne
-marque pas la variable en lecture seule. Site : `src/bash/runtime/Environment.ts` (le miroir des options). **Non ferme** : `set -o`
-et `shopt -s` reecrivent ce miroir par le meme chemin qu'une affectation ; il faut un ecrivain interne distinct, en cours avec les
-options des commandes internes.
+### [bash] `bind` et `suspend` : la commande repond, l'effet manque
+Mesure contre bash 5.2.21 pour l'interpretation des options et les messages. `bind` dans un shell interactif est accepte (un `.bashrc` importe
+en contient) mais aucune liaison de touches n'est appliquee ni listee (`bind -p`, `bind -l`, `bind '"\C-x": …'` ne disent rien) : la ligne de saisie du
+terminal est celle de la page, pas une readline avec sa table de fonctions. `suspend` dans un shell non connecte qui a le controle des jobs devrait
+rendre la main au shell parent avec `[1]+  Stopped`. **Non ferme** : il faut, pour le premier, une table des fonctions de readline que l'editeur de
+ligne du terminal lirait (la liste fait 200 noms et chacun a son effet) ; pour le second, un shell fils qui survive arrete (`bash` tape seul n'ouvre
+pas encore un shell imbrique).
 
 ### [bash] `coproc` n'existe pas
 Mesure contre bash 5.2.21 : `coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et une erreur de syntaxe (code 2) sur
