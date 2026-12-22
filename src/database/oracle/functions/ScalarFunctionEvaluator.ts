@@ -67,6 +67,7 @@ export interface ScalarFunctionHost {
   activeTransactionId?(): number | null;
   userId?(username: string): number | null;
   applicationContextValue?(namespace: string, attribute: string): string | null;
+  sysGuid(): CellValue;
 }
 
 const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
@@ -394,7 +395,6 @@ export class ScalarFunctionEvaluator {
 
       // System functions
       case 'USER': return this.host.getContext().currentUser;
-      case 'SYS_GUID': return 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'.replace(/X/g, () => Math.floor(Math.random() * 16).toString(16).toUpperCase());
       case 'SYS_CONTEXT': {
         if (args[0] == null || args[1] == null || (args.length > 2 && args[2] == null)) return null;
         const value = this.sysContextValue(String(args[0]).toUpperCase(), String(args[1]).toUpperCase());
@@ -590,6 +590,7 @@ export class ScalarFunctionEvaluator {
       metadataDdl: args => this.host.getMetadataDDL(args),
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
+      sysGuid: () => this.host.sysGuid(),
     };
   }
 
