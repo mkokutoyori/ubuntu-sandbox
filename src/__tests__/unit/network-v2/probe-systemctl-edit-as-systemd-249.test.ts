@@ -49,7 +49,7 @@ const desktopTerminal = async (): Promise<LinuxTerminalSession> => {
 };
 
 beforeEach(async () => {
-  server = new LinuxServer('S1');
+  server = new LinuxServer('linux-server', 'S1');
   await writeUnit();
   session = new LinuxTerminalSession('t', server);
   await type('sudo -i');

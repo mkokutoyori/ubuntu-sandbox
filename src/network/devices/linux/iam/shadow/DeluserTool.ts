@@ -181,7 +181,7 @@ class Deluser {
       if (inode === null) return;
       if (wholeSystem) {
         if (path.startsWith('/proc/') && inode.uid === uid) return;
-        if (inode.type === 'device') this.out.eprintf(`${this.name}: Cannot handle special file ${path}\n`);
+        if (inode.type === 'chardev' || inode.type === 'blockdev') this.out.eprintf(`${this.name}: Cannot handle special file ${path}\n`);
       } else {
         if (mountpoints.has(path)) return this.say(`Not backing up/removing \`${path}', it is a mount point.`);
         const matched = protectedPaths.find((pattern) => new RegExp(pattern).test(path));

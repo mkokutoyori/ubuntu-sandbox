@@ -203,7 +203,7 @@ import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
-import type { BackgroundOutputs, InterruptToken, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
+import type { BackgroundOutputs, ExternalCommandResult, ExternalRequest, InterruptToken, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, openScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, scriptPreflight, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -294,7 +294,7 @@ import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_
 import { isVendorDaemon, LinuxServiceManager } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { runPstree } from './PstreeCommand';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg, resolveUnitAlias } from './LinuxProcessCommands';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg, resolveUnitAlias, type SysCtlResult } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -4779,7 +4779,7 @@ export class LinuxCommandExecutor {
       const identity = { dashDiagnostics, login, restricted, memory: launch.memory };
       if (launch.kind === 'command') return opened(launch.text, launch.arg0, launch.positional, launch.variables, { ...identity, commandString: true });
       const preflight = scriptPreflight(this.ctx(), launch.text, 'interpreter', dashDiagnostics, launch.identity.shellName);
-      if ('refused' in preflight) return { steps: finishedProgram({ ...preflight.refused, output: '', stderr: preflight.refused.output }), interpreter: null };
+      if ('refused' in preflight) return { steps: finishedProgram({ exitCode: preflight.refused.exitCode, output: '', stderr: preflight.refused.output }), interpreter: null };
       return opened(preflight.content, launch.arg0, launch.positional, launch.variables, identity);
     }
     if (shipped !== null) return { steps: loneCommand([path, ...argv.slice(1)]), interpreter: null };
@@ -6536,7 +6536,7 @@ export class LinuxCommandExecutor {
     background?: boolean,
     outputPiped?: boolean,
     interpreterStdin?: string,
-  ): { output: string; exitCode: number; backgroundPid?: number; lineOriented?: boolean } {
+  ): { output: string; exitCode: number; stderr?: string; backgroundPid?: number; lineOriented?: boolean } {
     const callerLocale = localeCategory(this.commandEnvironment(), 'LC_CTYPE');
     const outerPrompts = this.sudoPrompts;
     this.sudoPrompts = '';

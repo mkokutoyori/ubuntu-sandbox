@@ -23,7 +23,7 @@ const journal = async (name: string): Promise<string[]> =>
   (await run(`journalctl -u ${name} --no-pager`)).trimEnd().split('\n').map((line) => line.replace(/^\w+ +\d+ [\d:]+ \S+ /, '').replace(/\[\d+\]:/, ':'));
 const milliseconds = async (): Promise<number> => Number(await run('date +%s%3N'));
 
-beforeEach(() => { server = new LinuxServer('S1'); });
+beforeEach(() => { server = new LinuxServer('linux-server', 'S1'); });
 
 describe('what the program does decides the state of the unit', () => {
   it('a oneshot unit waits for each command in turn and journals what they write', async () => {

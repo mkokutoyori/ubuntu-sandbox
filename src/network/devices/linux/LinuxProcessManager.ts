@@ -860,8 +860,6 @@ export class LinuxProcessManager {
     return true;
   }
 
-  reservePid(): number { return this.allocPid(); }
-
   /** Allocate the next free PID, wrapping at PID_MAX. */
   reservePid(): number {
     const start = this.nextPid;

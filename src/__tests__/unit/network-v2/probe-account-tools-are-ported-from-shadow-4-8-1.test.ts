@@ -10,7 +10,7 @@
  * missing user name; auth.log carried sentences no tool ever writes; deluser
  * announced the removal of a member who was not one.
  *
- * On the parent commit 21 cases of 22 fail; the witness passes either way.
+ * On the parent commit 22 cases of 23 fail; the witness passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -190,10 +190,10 @@ describe('gpasswd GROUP', () => {
       await settle();
     }
   };
-  const open = async (): Promise<LinuxTerminalSession> => {
+  const open = async (line = 'gpasswd adm'): Promise<LinuxTerminalSession> => {
     const session = new LinuxTerminalSession('t', machine);
-    session.setInput('gpasswd adm');
-    session.setInputBuf('gpasswd adm');
+    session.setInput(line);
+    session.setInputBuf(line);
     session.handleKey(enter);
     await settle();
     return session;
@@ -207,6 +207,12 @@ describe('gpasswd GROUP', () => {
     expect(shown(session)).toContain("They don't match; try again");
     expect(await run('grep ^adm: /etc/gshadow')).toMatch(/^adm:\$6\$/);
     expect((await logged('gpasswd')).at(-1)).toBe('password of group adm changed by root');
+  });
+
+  it('asks the same two questions behind sudo', async () => {
+    const session = await open('sudo gpasswd adm');
+    await answer(session, 'secret', 'secret');
+    expect(await run('grep ^adm: /etc/gshadow')).toMatch(/^adm:\$6\$/);
   });
 
   it('gives up after three tries, and refuses without a terminal', async () => {

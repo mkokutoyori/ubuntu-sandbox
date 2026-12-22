@@ -66,14 +66,13 @@ export class LinuxService extends OSService implements ServiceUnit {
   autoRestartPending?: boolean;
   runState?: RunState;
   finishedCommands?: FinishedCommand[];
-  controlPid?: number;
   ownsAccount?: boolean;
   restartEpochs?: number[];
   readinessDelayMs?: number;
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
-  private readonly loadSettings?: () => ServiceSettings;
+  readonly loadSettings?: () => ServiceSettings;
   private loadedSettings?: ServiceSettings;
 
   constructor(init: ServiceUnit) {

@@ -315,7 +315,7 @@ function sudoPlan(
   }
 
   const groupDialogue = gpasswdInteractionSteps(fullCommand, subParts, device, true);
-  if (groupDialogue !== null) return { steps: [sudoStep, ...groupDialogue] };
+  if (groupDialogue !== null) return { steps: [...asked, ...groupDialogue] };
 
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
   return { steps: [...asked, executeCommandStep(fullCommand)] };
