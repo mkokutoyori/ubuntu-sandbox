@@ -62,6 +62,11 @@ export function windowsPathOf(path: string): string {
   return path.replace(/__PROGRAMDATA__/g, PROGRAM_DATA).replace(/\//g, '\\');
 }
 
+export interface WindowsDefaultShell {
+  readonly path: string;
+  readonly kind: 'cmd' | 'powershell';
+}
+
 export interface WindowsShellExecutor {
   executeCmdCommand(line: string): Promise<string>;
   nowMs?(): number;
@@ -81,6 +86,7 @@ export interface WindowsShellExecutor {
   /** Le port source TCP de la connexion acceptée depuis cette adresse. */
   clientPort?(fromIp: string): number | undefined;
   sshdProcessId?(): number | null;
+  defaultShell?(): WindowsDefaultShell;
 }
 
 /**
@@ -205,7 +211,16 @@ export class WindowsSshServerContext implements ISshServerContext {
   }
 
   userPolicyRefusal(user: string, address: string): string | null {
-    return this.policy.refusal(user, address);
+    const refusal = this.policy.refusal(user, address);
+    if (refusal !== null) return refusal;
+    const shell = this.shellExecutor?.defaultShell?.();
+    return shell === undefined || this.wfs.exists(shell.path)
+      ? null
+      : `shell ${shell.path} does not exist`;
+  }
+
+  private loginShellKind(): 'cmd' | 'powershell' {
+    return this.shellExecutor?.defaultShell?.().kind ?? 'cmd';
   }
 
   maxAuthTriesFor(user: string, clientIp: string): number {
@@ -358,7 +373,7 @@ export class WindowsSshServerContext implements ISshServerContext {
           };
         },
         posixShell: false,
-        loginShellKind: 'cmd',
+        loginShellKind: this.loginShellKind(),
         ...(forwardedAgent === null ? {} : { dispose: () => forwardedAgent.release() }),
       };
     }
@@ -395,7 +410,7 @@ export class WindowsSshServerContext implements ISshServerContext {
         isNested: vty.isNested ? () => vty.isNested!() : undefined,
         // cmd.exe ignores Ctrl+D and has no `clear` — it has `cls`.
         posixShell: false,
-        loginShellKind: 'cmd',
+        loginShellKind: this.loginShellKind(),
         ...(forwardedAgent === null ? {} : { dispose: () => forwardedAgent.release() }),
       };
     }

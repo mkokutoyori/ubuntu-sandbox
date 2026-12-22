@@ -14,6 +14,8 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
+import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
 import type { SqlPlusRun } from '@/terminal/commands/database';
 import { windowsEchoData } from '../icmp/EchoPayload';
@@ -312,7 +314,7 @@ import { linkNeighbourOf, type ScanHost } from '@/network/scan/nmap/NmapProbes';
 import { runNmap } from '@/network/scan/nmap/NmapRun';
 import { cmdPrint } from './windows/WinPrint';
 import { runRunasNonInteractive, runAsUser } from './windows/WinRunas';
-import type { RunasHost } from './windows/WinRunas';
+import type { RunasHost, RunasUserLookup } from './windows/WinRunas';
 import { WinNslookup, type WinNslookupEnvironment } from './windows/nslookup/WinNslookup';
 import { DnsFailureLedger, type DnsLookupFailure } from './windows/dnsLookupFailure';
 import type { NslookupInterpreter } from '../dns/tools/NslookupInterpreter';
@@ -1995,6 +1997,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private openSshdListeners(identity: ListenerIdentity): void {
     this.sshdRuntime ??= { context: this.buildSshServerContext(), ports: new Set() };
+    if (!this.registry.testPath(OPENSSH_REGISTRY_KEY)) this.registry.newItem(OPENSSH_REGISTRY_KEY, true);
     const runtime = this.sshdRuntime;
     const stack = this.getTcpStack();
     const desired = new Set(this.sshdPortsOf(runtime.context));
@@ -2018,6 +2021,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
+  private sshDefaultShell(): WindowsDefaultShell {
+    const configured = this.registry.getItemPropertyValues(OPENSSH_REGISTRY_KEY)?.DefaultShell;
+    const path = typeof configured === 'string' && configured !== '' ? configured : 'C:\\Windows\\System32\\cmd.exe';
+    return { path: path.replace(/\//g, '\\').toLowerCase(), kind: /(^|[\\/])(powershell|pwsh)\.exe$/i.test(path) ? 'powershell' : 'cmd' };
+  }
+
+  openSshHost(): OpenSshHost {
+    return { files: this.fs, services: this.svcMgr, firewallRules: this.firewallRules };
+  }
+
   private closeSshdListeners(): void {
     const runtime = this.sshdRuntime;
     if (runtime === null) return;
@@ -2036,13 +2049,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       executeCmdCommand: (line: string) => this.executeCmdCommand(line),
       nowMs: () => this.simulatedDate().getTime(),
       getCwd: () => this.getCwd(),
-      createVtyShell: (user: string) => this.createVtyShell(user, { elevated: true }),
+      createVtyShell: (user: string) => this.createVtyShell(user, { elevated: true, primaryKind: this.sshDefaultShell().kind }),
       runExecAs: (user: string, line: string, stdin?: string) => this.runExecAs(user, line, stdin),
       createInteractiveShell: () => new SshInteractiveShell(this),
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
       sshdProcessId: () => this.sshdProcessId(),
+      defaultShell: () => this.sshDefaultShell(),
     },
     // Publish a `windows.account.logon` per inbound SSH auth attempt
     // — the SecurityAuditProjection turns each into a 4624 / 4625 in
@@ -4828,12 +4842,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'pwsh.exe': {
         const processPolicy = powerShellProcessPolicy(args);
         if ('error' in processPolicy) return processPolicy.error;
-        return this.inChildProcess(() => this.withProcessExecutionPolicy(processPolicy.policy, () => runPowerShellShim({
-          executeCmdCommand: (l) => this.executeCmdCommand(l),
-          shimState: this.psShimState,
-          runFullPs: (code) => this.runPowerShellCode(code),
-          isPowerShellCommand: (word) => this.powerShellKnows(word),
-        }, args, splitCmdArgs(expanded, true).slice(1))));
+        return this.inChildProcess(() => this.withProcessExecutionPolicy(processPolicy.policy,
+          () => this.launchPowerShell(args, splitCmdArgs(expanded, true).slice(1))));
       }
       case 'ver':     return WindowsPC.VER_STRING;
       case 'hostname': return this.hostname;
@@ -6085,6 +6095,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * server side of the wire, so an SSH client only ever exchanges lines
    * and a prompt (docs/PRD-SSH-Unification.md §4bis B2).
    */
+  private launchPowerShell(args: string[], typedArgs: string[]): ReturnType<typeof runPowerShellShim> {
+    return runPowerShellShim({
+      executeCmdCommand: (line) => this.executeCmdCommand(line),
+      shimState: this.psShimState,
+      runFullPs: (code) => this.runPowerShellCode(code),
+      isPowerShellCommand: (word) => this.powerShellKnows(word),
+    }, args, typedArgs);
+  }
+
   async runExecAs(user: string, line: string, stdin?: string): Promise<{ output: string; exitCode: number }> {
     const sessionUser = this.userMgr.getUser(user)?.name ?? user;
     const previous = this.userMgr.currentUser;
@@ -6097,7 +6116,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     batch.setErrorLevel(0);
     this.buildFileContext().setCwd(`C:\\Users\\${sessionUser}`);
     try {
-      const output = await this.executeCmdCommand(line, stdin);
+      const output = this.sshDefaultShell().kind === 'powershell'
+        ? await this.inChildProcess(() => this.launchPowerShell(['-c', line], ['-c', line]))
+        : await this.executeCmdCommand(line, stdin);
       const level = batch.getErrorLevel();
       return { output, exitCode: level !== 0 ? level : this.lastNativeExitCode(output) };
     } finally {

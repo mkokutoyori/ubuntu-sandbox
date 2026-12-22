@@ -22,6 +22,7 @@ import { findWmiClass } from '@/network/devices/windows/WmiClasses';
 import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
+import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { ServiceControlError, type ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
 import type { WindowsServer } from '@/network/devices/WindowsServer';
@@ -3935,15 +3936,30 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
   private isServerEdition(): boolean { return this.pc.getWindowsEdition() === 'server'; }
 
   list(): CapabilityInfo[] {
-    return RSAT_CAPABILITIES.map(capability => ({
+    const host = this.pc.openSshHost();
+    return [
+      ...OPENSSH_CAPABILITIES.map(capability => ({ capability, installed: openSshInstalled(host, capability) })),
+      ...RSAT_CAPABILITIES.map(capability => ({ capability, installed: this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name) })),
+    ].map(({ capability, installed }) => ({
       name: capability.name, displayName: capability.displayName, description: capability.description,
-      state: this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name) ? 'Installed' : 'NotPresent',
+      state: installed ? 'Installed' : 'NotPresent',
     }));
   }
 
+  private elevationRefusal(): { ok: false; message: string } | null {
+    return this.pc.getUserManager().isCurrentUserAdmin() ? null : { ok: false, message: WIN32_MESSAGES.get(740)! };
+  }
+
   add(name: string): { ok: boolean; message: string } {
+    const refusal = this.elevationRefusal();
+    if (refusal !== null) return refusal;
+    const openSsh = openSshCapabilityNamed(name);
+    if (openSsh !== undefined) {
+      installOpenSsh(this.pc.openSshHost(), openSsh);
+      return { ok: true, message: '' };
+    }
     const capability = RSAT_CAPABILITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
-    if (!capability) return { ok: false, message: `The capability "${name}" is not available: only the RSAT tools built in this simulator can be added.` };
+    if (!capability) return { ok: false, message: `The capability "${name}" is not available: only OpenSSH and the RSAT tools built in this simulator can be added.` };
     if (this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name)) return { ok: true, message: '' };
     this.pc.rsatCapabilities.add(capability.name);
     capability.register(this.pc.cmdletOverlay);
@@ -3951,6 +3967,13 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
   }
 
   remove(name: string): { ok: boolean; message: string } {
+    const refusal = this.elevationRefusal();
+    if (refusal !== null) return refusal;
+    const openSsh = openSshCapabilityNamed(name);
+    if (openSsh !== undefined) {
+      removeOpenSsh(this.pc.openSshHost(), openSsh);
+      return { ok: true, message: '' };
+    }
     const capability = RSAT_CAPABILITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
     if (!capability) return { ok: false, message: `The capability "${name}" is not available.` };
     if (this.isServerEdition()) return { ok: false, message: 'The tools of a Windows Server are part of the edition and cannot be removed here; uninstall the role management feature instead.' };

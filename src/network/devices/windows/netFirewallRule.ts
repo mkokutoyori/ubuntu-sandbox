@@ -359,7 +359,15 @@ export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: Firewall
   return true;
 }
 
+export const OPENSSH_SERVER_FIREWALL_RULE: NetFirewallRuleEntry = {
+  name: 'OpenSSH-Server-In-TCP', displayName: 'OpenSSH Server (sshd)', description: '', group: '',
+  enabled: true, action: 'Allow', direction: 'Inbound', profile: ANY,
+  protocol: 'TCP', localPort: '22', remotePort: ANY,
+  localAddress: ANY, remoteAddress: ANY, builtIn: true,
+};
+
 export const BUILT_IN_FIREWALL_RULES: readonly NetFirewallRuleEntry[] = [
+  OPENSSH_SERVER_FIREWALL_RULE,
   {
     name: 'CoreNet-DHCP-In', displayName: 'Core Networking - Dynamic Host Configuration Protocol (DHCP-In)',
     description: 'Allow DHCP traffic for stateful auto-configuration.', group: 'Core Networking',

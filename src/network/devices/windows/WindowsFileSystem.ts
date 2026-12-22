@@ -13,7 +13,7 @@ import { deferContent } from '@/network/core/DeferredContent';
 import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { normalizeWindowsPath, uncRootOf } from './windowsPath';
-import { WINDOWS_PROGRAMS } from './WinPrograms';
+import { WINDOWS_PROGRAMS, type WinProgram } from './WinPrograms';
 import {
   ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_DIRECTORY, ERROR_DUPLICATE_NAME, ERROR_FILE_NOT_FOUND,
   ERROR_INVALID_NAME, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
@@ -466,16 +466,7 @@ export class WindowsFileSystem {
       }
     }
 
-    for (const program of WINDOWS_PROGRAMS) {
-      const programPath = `${program.directory}\\${program.file}`;
-      this.mkdirp(program.directory);
-      this.createFile(programPath, '');
-      const entry = this.resolve(programPath);
-      if (entry) {
-        entry.size = program.size;
-        entry.attributes.add('archive');
-      }
-    }
+    for (const program of WINDOWS_PROGRAMS) this.installProgram(program);
 
     // Pre-populated sample data files used by tests and demonstrations
     const dataFiles: Array<[string, string]> = [
@@ -931,6 +922,16 @@ export class WindowsFileSystem {
     if (source.type === 'directory') return { ok: false, error: ERROR_NOT_SAME_DEVICE };
     const copied = this.copyFile(srcPath, destPath);
     return copied.ok ? this.deleteFile(srcPath) : copied;
+  }
+
+  installProgram(program: WinProgram): void {
+    const programPath = `${program.directory}\\${program.file}`;
+    this.mkdirp(program.directory);
+    this.createFile(programPath, '');
+    const entry = this.resolve(programPath);
+    if (!entry) return;
+    entry.size = program.size;
+    entry.attributes.add('archive');
   }
 
   private deleteRemoteGlob(remote: RemoteLocation, pattern: string): number {
