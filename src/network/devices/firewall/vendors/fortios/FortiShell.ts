@@ -392,8 +392,8 @@ export class FortiShell {
           ? undefined : utmLog(context, context.utmVerdict, this.fw.now());
         if (utm) { this.fw.getLogStore().append(utm); return; }
         const rule = context.matchedPolicy;
-        if (rule?.implicit === true && !this.logsImplicitDeny()) return;
-        if (rule !== undefined && rule.implicit === false
+        if ((rule === undefined || rule.implicit === true) && !this.logsImplicitDeny()) return;
+        if (rule?.implicit === false
           && !shouldLogTraffic(rule)) return;
         this.fw.getLogStore().append(deniedLog(
           context, this.fw.now(),

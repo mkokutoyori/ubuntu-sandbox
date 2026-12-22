@@ -7561,3 +7561,14 @@ what the 257th autobackup of the day does; the simulator writes a three-digit `1
 - `DELETE OBSOLETE`. The CONFIGURE page names it among the deletion commands that obey the policy, while the DELETE page says it does not use the policy
   to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
   a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.
+
+## [FortiGate / SD-WAN et HA] Trois affichages que la documentation Fortinet doit trancher
+
+- **Constat** : (1) deux routes statiques de même distance et de priorités différentes : `get router info routing-table` n'en montre
+  qu'une ; (2) une route `set sdwan-zone` s'affiche avec la distance 10 ; (3) `execute ha failover unset` et `status` n'existent pas, et
+  `set` n'est pas tenu dans la durée.
+- **Mesure** : lu dans les chapitres 18 et 19 du livre FortiGate, relecture du 22 décembre 2026.
+- **Bloqué par** : `docs.fortinet.com` et `community.fortinet.com` ne sont pas joignables d'ici, aucune capture du dépôt n'a deux
+  routes par défaut ni de grappe, et la référence CLI du dépôt ne couvre que `config`. Le rendu exact ne se devine pas (règle 8).
+- Même famille : `router static6` / `set sdwan-zone` est rangé et rendu sans installer de route ; les membres SD-WAN n'ont pas encore
+  de plan de données IPv6 à qui le confier.

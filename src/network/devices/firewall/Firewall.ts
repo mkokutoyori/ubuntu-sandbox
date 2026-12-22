@@ -1695,7 +1695,8 @@ export class Firewall extends Equipment {
       return;
     }
 
-    if (this.sdwan.getTable().membersOfZone(route.iface).length > 0) {
+    const namesZones = (route.sdwanZones ?? []).length > 0;
+    if (namesZones || this.sdwan.getTable().membersOfZone(route.iface).length > 0) {
       this.sdwanRoutes.set(route.id, route);
       this.installSdwanRoute(route);
       return;
@@ -1714,9 +1715,14 @@ export class Firewall extends Equipment {
     this.bfdStaticRoutes.delete(id);
   }
 
+  private sdwanZonesOf(route: DeclaredStaticRoute): readonly string[] {
+    const zones = route.sdwanZones ?? [];
+    return zones.length > 0 ? zones : [route.iface];
+  }
+
   private installSdwanRoute(route: DeclaredStaticRoute): void {
     const table = this.sdwan.getTable();
-    for (const member of table.membersOfZone(route.iface)) {
+    for (const member of this.sdwanZonesOf(route).flatMap(zone => table.membersOfZone(zone))) {
       if (!this.memberCarriesRoutes(member.sequence)) continue;
       this.getRouteTable().addStatic(route.destination, route.mask,
         member.gateway === '0.0.0.0' ? undefined : member.gateway,
