@@ -271,6 +271,8 @@ export interface RmanStatusKey {
 
 export type RmanStatusRowType = 'SESSION' | 'COMMAND' | 'RECURSIVE OPERATION';
 
+export const RMAN_AUTOBACKUP_OPERATION = 'CONTROL FILE AND SPFILE AUTOBACK';
+
 export interface RmanStatusRow extends RmanStatusKey {
   readonly parent: RmanStatusKey | null;
   readonly session: RmanStatusKey | null;
@@ -283,7 +285,7 @@ export interface RmanStatusRow extends RmanStatusKey {
   readonly endTime: number | null;
   readonly objectType: string | null;
   readonly optimized: boolean;
-  readonly autobackups: number;
+  readonly readBytes: number;
   readonly rmanSid: number;
   readonly clientSessionId: string;
 }

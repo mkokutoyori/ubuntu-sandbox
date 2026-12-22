@@ -163,7 +163,6 @@ import { CRONTAB_GROUP, CRONTAB_HEADER_LINES, CRONTAB_RCSID, CRONTABS_DIRECTORY 
 import { formatCtime } from './time/ctime';
 import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
 import { runWall, type WallHost } from './terminal/Wall';
-import { formatCtime } from './time/ctime';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
@@ -574,7 +573,7 @@ const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['tput',
   'find', 'diff', 'pr', 'join', 'factor', 'tsort', 'strings', 'ptx', 'shuf', 'csplit', 'numfmt', 'base32', 'basenc', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'cut', 'uniq', 'sort', 'basename', 'dirname', 'seq', 'od', 'date', 'split', 'base64', 'cmp', 'cksum', 'fmt', 'readlink', 'realpath', 'rev', 'paste', 'comm', 'fold', 'expand', 'unexpand', 'nl', 'cat', 'head', 'tail', 'tee', 'tr', 'sed', 'awk', 'gawk', 'dd', 'base64', 'rev', 'tac', 'basenc', 'xxd', 'fold',
   'gzip', 'gunzip', 'zcat', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
   'curl', 'wget', 'openssl', 'nc', 'ncat', 'ssh', 'scp', 'sftp', 'telnet',
-  'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf',
+  'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf', 'rman',
   'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'time', 'stdbuf',
   'command', 'exec', 'eval', 'source', '.', 'watch', 'script', 'busybox', 'su', 'runuser', 'chroot',
 ]);
@@ -7820,7 +7819,7 @@ export class LinuxCommandExecutor {
           if (run !== null) return run;
         }
         return {
-          output: RMAN_RELEASE_LINE,
+          output: `${RMAN_RELEASE_LINE}\n`,
           exitCode: 0,
         };
       }

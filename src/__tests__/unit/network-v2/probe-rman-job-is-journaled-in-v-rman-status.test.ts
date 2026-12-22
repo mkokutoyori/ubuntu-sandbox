@@ -11,6 +11,9 @@
  * BACKUP itself completes in the lab. The journal's first version, measured on the book's nightly script (chapter 14), left the control file autobackup that closes a RUN block outside its
  * BACKUP command (a level 1 job of 9 MB read 48K) and gave the job the generated COMMAND_ID where the reference says "either a user-specified SET COMMAND ID or a unique command ID generated
  * by RMAN": against that version, the 2 cases added with the fix fall.
+ * A capture on RMAN 23.26.4 (gvenzl/oracle-free:full) then contradicted three cases, rewritten here: a session whose command failed ends COMPLETED WITH ERRORS (only its command
+ * row is FAILED), the control file autobackup is a row of its own (CONTROL FILE AND SPFILE AUTOBACK) and not part of the BACKUP command, and a COMMAND_ID set inside RUN still names
+ * the commands that follow the block. probe-rman-job-journal-measured-on-rman-23 holds the rest of that capture.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -71,10 +74,12 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(pieces.reduce((total, [bytes]) => total + Number(bytes), 0)).toBe(Number(command[8]));
   });
 
-  it('V$RMAN_OUTPUT holds the lines RMAN printed, tied to the command that printed them', () => {
+  it('V$RMAN_OUTPUT holds the lines RMAN printed, tied to the row that printed them', () => {
     const printed = run('BACKUP TABLESPACE users;').split('\n');
-    const command = statusRows()[1];
-    const journaled = rows(`SELECT rman_status_recid, NVL(output, ' ') FROM v$rman_output ORDER BY recid;`).filter(([owner]) => owner === command[0]).map(([, output]) => output);
+    const [, command, autobackup] = statusRows();
+    const lines = rows(`SELECT rman_status_recid, NVL(output, ' ') FROM v$rman_output ORDER BY recid;`);
+    const journaled = lines.filter(([owner]) => owner === command[0] || owner === autobackup[0]).map(([, output]) => output);
+    expect(lines.filter(([owner]) => owner === autobackup[0]).map(([, output]) => output)[0]).toMatch(/^Starting Control File and SPFILE Autobackup at /);
     expect(journaled.join('')).toBe(printed.map(line => line.trim()).join(''));
     expect(journaled.length).toBeGreaterThan(printed.length - 1);
     expect(Math.max(...journaled.map(output => output.length))).toBeLessThanOrEqual(130);
@@ -93,20 +98,21 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(job[5]).toBe('DISK');
   });
 
-  it('a failed command makes its row and the session FAILED', () => {
+  it('a failed command makes its row FAILED and the session COMPLETED WITH ERRORS', () => {
     run('BACKUP DATAFILE 99;');
     run('EXIT;');
     const [session, command] = statusRows();
     expect([command[4], command[5]]).toEqual(['BACKUP', 'FAILED']);
-    expect(session[5]).toBe('FAILED');
+    expect(session[5]).toBe('COMPLETED WITH ERRORS');
   });
 
-  it('the control file autobackup that closes a RUN block counts in its BACKUP command', () => {
+  it('the control file autobackup that closes a RUN block is a command row of its own, and its piece points to it', () => {
     run('RUN { BACKUP TABLESPACE users; }');
-    const command = statusRows().find(row => row[4] === 'BACKUP')!;
-    const pieces = rows(`SELECT bytes, handle FROM v$backup_piece WHERE rman_status_recid = ${command[0]};`);
-    expect(pieces.some(([, handle]) => /\/autobackup\//.test(handle))).toBe(true);
-    expect(pieces.reduce((total, [bytes]) => total + Number(bytes), 0)).toBe(Number(command[8]));
+    const autobackup = statusRows().find(row => row[4] === 'CONTROL FILE AND SPFILE AUTOBACK')!;
+    expect(autobackup.slice(1, 4)).toEqual([statusRows()[0][0], '1', 'COMMAND']);
+    const pieces = rows(`SELECT bytes, handle FROM v$backup_piece WHERE rman_status_recid = ${autobackup[0]};`);
+    expect(pieces.map(([, handle]) => /\/autobackup\//.test(handle))).toEqual([true]);
+    expect(Number(pieces[0][0])).toBe(Number(autobackup[8]));
   });
 
   it('a job named by SET COMMAND ID carries that name in V$RMAN_BACKUP_JOB_DETAILS', () => {
@@ -115,7 +121,7 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(rows("SELECT command_id, input_type FROM v$rman_backup_job_details;")).toEqual([['nightly', 'DATAFILE FULL']]);
   });
 
-  it('SET COMMAND ID inside RUN names the job and fills CLIENT_INFO until the block ends; the audit trail numbers the same session', () => {
+  it('SET COMMAND ID inside RUN names the job and the commands after it, fills CLIENT_INFO until the block ends; the audit trail numbers the same session', () => {
     const block = run("RUN { SET COMMAND ID TO 'nightly'; BACKUP TABLESPACE users; SQL \"CREATE TABLE seen_by_rman AS SELECT client_info info FROM v$session WHERE program LIKE 'rman%'\"; }");
     expect(block).toMatch(/^sql statement: CREATE TABLE seen_by_rman /m);
     run('LIST BACKUP SUMMARY;');
@@ -123,7 +129,8 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(rows("SELECT NVL(client_info, '-'), 'x' FROM v$session WHERE program LIKE 'rman%';").map(([info]) => info)).toEqual(['-']);
     const status = statusRows();
     expect(status.find(row => row[4] === 'BACKUP')?.[9]).toBe('nightly');
-    expect(status.find(row => row[4] === 'LIST')?.[9]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(status.find(row => row[4] === 'LIST')?.[9]).toBe('nightly');
+    expect(status[0][9]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const audited = rows("SELECT DISTINCT rman_session_recid, 'x' FROM unified_audit_trail WHERE audit_type = 'RMAN_AUDIT';");
     expect(audited.map(([recid]) => recid)).toEqual([status[0][0]]);
   });

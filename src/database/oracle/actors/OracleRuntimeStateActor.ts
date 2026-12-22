@@ -529,9 +529,9 @@ export class OracleRuntimeStateActor {
       };
     }
     const pieces = this.state.backups.filter(piece => piece.rmanStatus !== null && sameRmanStatus(piece.rmanStatus, row));
-    if (pieces.length === 0) return { inputBytes: previous?.inputBytes ?? 0, outputBytes: previous?.outputBytes ?? 0, outputDeviceType: previous?.outputDeviceType ?? null };
+    if (pieces.length === 0) return { inputBytes: Math.max(row.readBytes, previous?.inputBytes ?? 0), outputBytes: previous?.outputBytes ?? 0, outputDeviceType: previous?.outputDeviceType ?? null };
     return {
-      inputBytes: pieces.reduce((total, piece) => total + piece.inputBytes, 0),
+      inputBytes: row.readBytes + pieces.reduce((total, piece) => total + piece.inputBytes, 0),
       outputBytes: pieces.reduce((total, piece) => total + piece.bytes, 0),
       outputDeviceType: 'DISK',
     };
@@ -598,6 +598,7 @@ export class OracleRuntimeStateActor {
     this.state.latches.length = 0;
     this.state.longops.length = 0;
     this.state.sessionMetrics.length = 0;
+    this.state.rmanOutput.length = 0;
     const c = this.state.counters;
     c.dml = c.ddl = c.errors = 0;
     c.redoSwitches = c.archiveLogs = 0;

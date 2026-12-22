@@ -5428,6 +5428,10 @@ although IOS accepts them (BgpNeighborCfg carries no peer-group name, the
 engine no per-family reset). Hard reset by `*`, address, AS, external and
 internal is real (BGPEngine.resetPeers).
 
+## Linux: a command runs whatever `PATH` says, and `rman`/`sqlplus` start without `ORACLE_SID`
+
+Measured while writing chapter 14 of the RMAN book (Dec 2026): `PATH=/nowhere ls /` lists `/`; as root, whose `PATH` has no `$ORACLE_HOME/bin`, `type rman` rightly answers `bash: type: rman: not found` and `rman target /` starts anyway; `env -i /bin/sh -c "rman target /"` connects to the instance with neither `ORACLE_HOME` nor `ORACLE_SID`; a cron job with cron's own `PATH=/usr/bin:/bin` runs `rman` and writes a full backup log, where a real server mails `/bin/sh: 1: rman: not found` to its owner. `type`, `which`, `command -v` and `sudo` (secure_path) resolve through `CommandResolver` and `PATH`; the dispatch of a simple command does not consult it. Not closed: making the dispatch honour `PATH` changes how every test that types `sqlplus` or `rman` as root reaches them (559 test files mention `sqlplus`), and the error `rman`/`sqlplus` print with `ORACLE_SID` or `ORACLE_HOME` unset has no capture or reference page in reach. Chapter 14 of the RMAN book explains the cron environment with the `env` cron really writes, and does not show the failure.
+
 ## `sh -c` speaks bash, not dash
 
 Measured: `sudo sh -c 'echo 3 > /proc/sys/net/ipv4/zorglub'` answers `sh: line 1: /proc/sys/net/ipv4/zorglub: No such file or directory`; Ubuntu's `sh` is dash and says `sh: 1: cannot create /proc/sys/net/ipv4/zorglub: Directory nonexistent`. `probe-procfs-does-not-grow` now runs `bash -c`. A dash diagnostic table is not written.
