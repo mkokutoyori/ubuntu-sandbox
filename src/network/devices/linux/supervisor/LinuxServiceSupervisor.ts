@@ -2,19 +2,15 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { LinuxServiceManager } from '../LinuxServiceManager';
-import { DEFAULT_RESTART_SEC, restartsAfter, startLimitReached } from '../systemd/RestartPolicy';
+import { DEFAULT_RESTART_SEC, endsDaemonCleanly, holdsExit, restartsAfter, startLimitReached, type MainExit } from '../systemd/RestartPolicy';
+import { exitOfDaemon } from '../process/SignalHandlers';
+import type { ExitStatusSet } from '../systemd/ServiceSettings';
 import type { ServiceResult } from '../systemd/ServiceRun';
 import type { UnitTimers } from '../systemd/ServiceRuns';
 
-interface MainExit {
-  readonly code?: number;
-  readonly signal?: string;
-}
-
-const CLEAN_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
-
-function resultOf(exit: MainExit): ServiceResult {
-  if (exit.signal !== undefined) return CLEAN_SIGNALS.has(exit.signal) ? 'success' : 'signal';
+function resultOf(exit: MainExit, success: ExitStatusSet | undefined): ServiceResult {
+  if (holdsExit(success, exit)) return 'success';
+  if (exit.signal !== undefined) return endsDaemonCleanly(exit.signal) ? 'success' : 'signal';
   return (exit.code ?? 0) === 0 ? 'success' : 'exit-code';
 }
 
@@ -29,9 +25,9 @@ export class LinuxServiceSupervisor {
     private readonly after: UnitTimers['after'],
   ) {
     this.off = bus.subscribe('linux.process.exited', (event) => {
-      const { deviceId, pid, signal, exitCode } = event.payload;
+      const { deviceId, pid, comm, signal, exitCode } = event.payload;
       if (deviceId !== this.deviceId) return;
-      this.onMainProcessExit(pid, { code: exitCode, signal });
+      this.onMainProcessExit(pid, exitOfDaemon(comm, { code: exitCode, signal }));
     });
   }
 
@@ -47,8 +43,8 @@ export class LinuxServiceSupervisor {
 
     this.services.noteMainExited(unit.name, { code: exit.code, signal: exit.signal });
 
-    const result = resultOf(exit);
-    if (!restartsAfter(unit.restart, result)) {
+    const result = resultOf(exit, unit.settings?.successStatus);
+    if (!restartsAfter(unit, result)) {
       if (result === 'success') {
         this.services.deactivateAfterExit(unit.name);
       } else {

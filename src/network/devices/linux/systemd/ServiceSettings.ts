@@ -27,6 +27,28 @@ export interface EnvironmentFile {
   readonly optional: boolean;
 }
 
+export interface ExitStatusSet {
+  readonly codes: ReadonlySet<number>;
+  readonly signals: ReadonlySet<string>;
+}
+
+class ExitStatusList implements ExitStatusSet {
+  readonly codes = new Set<number>();
+  readonly signals = new Set<string>();
+
+  assign(value: string): void {
+    if (value === '') {
+      this.codes.clear();
+      this.signals.clear();
+    }
+    for (const word of value.split(/\s+/).filter((item) => item !== '')) {
+      const code = /^\d+$/.test(word) ? Number(word) : exitStatusNamed(word);
+      if (code !== null && code < 256) this.codes.add(code);
+      else if (code === null && signalName(word) !== null) this.signals.add(signalName(word) as string);
+    }
+  }
+}
+
 export interface ServiceSettings {
   readonly commands: Readonly<Record<ExecPhase, readonly ExecCommand[]>>;
   readonly environment: Readonly<Record<string, string>>;
@@ -38,7 +60,9 @@ export interface ServiceSettings {
   readonly pidFile: string | null;
   readonly startTimeoutSeconds: number;
   readonly stopTimeoutSeconds: number;
-  readonly successStatus: { readonly codes: ReadonlySet<number>; readonly signals: ReadonlySet<string> };
+  readonly successStatus: ExitStatusSet;
+  readonly restartPreventStatus: ExitStatusSet;
+  readonly restartForceStatus: ExitStatusSet;
   readonly problems: readonly string[];
   readonly refusal: string | null;
 }
@@ -104,8 +128,9 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
   let pidFile: string | null = null;
   let startTimeout: number | null = null;
   let stopTimeout = DEFAULT_TIMEOUT_SECONDS;
-  const successCodes = new Set<number>();
-  const successSignals = new Set<string>();
+  const successStatus = new ExitStatusList();
+  const restartPreventStatus = new ExitStatusList();
+  const restartForceStatus = new ExitStatusList();
   const problems: string[] = [];
   let badSetting = false;
 
@@ -157,24 +182,16 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
         if (seconds !== null) [startTimeout, stopTimeout] = [seconds, seconds];
         break;
       }
-      case 'SuccessExitStatus':
-        if (value === '') {
-          successCodes.clear();
-          successSignals.clear();
-        }
-        for (const word of value.split(/\s+/).filter((item) => item !== '')) {
-          const code = /^\d+$/.test(word) ? Number(word) : exitStatusNamed(word);
-          if (code !== null && code < 256) successCodes.add(code);
-          else if (code === null && signalName(word) !== null) successSignals.add(signalName(word) as string);
-        }
-        break;
+      case 'SuccessExitStatus': successStatus.assign(value); break;
+      case 'RestartPreventExitStatus': restartPreventStatus.assign(value); break;
+      case 'RestartForceExitStatus': restartForceStatus.assign(value); break;
       default:
     }
   }
   return {
     commands, environment, environmentFiles, workingDirectory, standardOutput, standardError, syslogIdentifier, pidFile,
     startTimeoutSeconds: startTimeout ?? (shape.type === 'oneshot' ? Infinity : DEFAULT_TIMEOUT_SECONDS),
-    stopTimeoutSeconds: stopTimeout, successStatus: { codes: successCodes, signals: successSignals },
+    stopTimeoutSeconds: stopTimeout, successStatus, restartPreventStatus, restartForceStatus,
     problems, refusal: badSetting ? '' : shapeRefusal(commands, shape),
   };
 }

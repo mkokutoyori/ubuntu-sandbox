@@ -2129,7 +2129,7 @@ export abstract class LinuxMachine extends EndHost
     this.installPrometheusStack(vfs);
     this.executor.nginxService = this.nginxService;
     this.installerRsyslog(vfs);
-    this.configureCronPackage(vfs);
+    this.executor.duringImageBuild(() => this.configureCronPackage(vfs));
 
     this.publishNginxPorts();
 
@@ -2229,7 +2229,7 @@ export abstract class LinuxMachine extends EndHost
       vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, 0, 0, 0o022, true);
       vfs.chmod(RSYSLOG_ROTATE_PATH, 0o755);
     }
-    this.configureRsyslogPackage(vfs);
+    this.executor.duringImageBuild(() => this.configureRsyslogPackage(vfs));
     for (const module of RSYSLOG_BINARY_MODULES) {
       const path = `${RSYSLOG_MODULE_DIRECTORY}/${module}.so`;
       if (!vfs.exists(path)) vfs.writeFile(path, '', 0, 0, 0o022, true);

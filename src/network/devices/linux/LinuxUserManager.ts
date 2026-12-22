@@ -585,7 +585,18 @@ export class LinuxUserManager {
   }
 
   logShadowTool(program: string, message: string): void {
+    if (this.syslogAbsent) return;
     this.publish({ topic: 'linux.iam.tool.logged', payload: { deviceId: this.deviceId, program, message, pid: this.toolPid } });
+  }
+
+  whileSyslogIsAbsent<T>(work: () => T): T {
+    const outer = this.syslogAbsent;
+    this.syslogAbsent = true;
+    try {
+      return work();
+    } finally {
+      this.syslogAbsent = outer;
+    }
   }
 
   runningAs<T>(pid: number, work: () => T): T {
@@ -676,6 +687,7 @@ export class LinuxUserManager {
   };
 
   private toolPid: number | undefined;
+  private syslogAbsent = false;
 
   private allocateId(kind: IdKind, system: boolean, preferred?: number): number | null {
     return this.freeId(kind, system, idWindow(kind, system, this.definition), preferred);

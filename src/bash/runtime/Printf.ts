@@ -36,7 +36,7 @@ export interface PrintfDialect {
   readonly paddedEscapes: boolean;
   readonly emptyCharacter: string;
   numericFault(argument: string, fault: NumericFault): PrintfComplaint;
-  directiveFault(directive: string): PrintfComplaint;
+  directiveFault(directive: string, endsTheFormat: boolean): PrintfComplaint;
   brokenEscape(literal: string): { readonly at: number; readonly reason: string } | null;
   digitlessEscape(code: string): string | null;
   quoteWord(value: string): string;
@@ -62,9 +62,8 @@ const BASH_PRINTF: PrintfDialect = {
   numericFault: (argument, fault) => (fault === 'out-of-range'
     ? { message: `warning: ${argument}: Numerical result out of range`, status: 0 }
     : { message: invalidNumber(argument), status: 1 }),
-  directiveFault: (directive) => ({
-    message: directive.length > 1 && !/[-+ #0'*.0-9]$/.test(directive)
-      ? `\`${directive.slice(-1)}': invalid format character` : `\`${directive}': missing format character`,
+  directiveFault: (directive, endsTheFormat) => ({
+    message: endsTheFormat ? `\`${directive}': missing format character` : `\`${directive.slice(-1)}': invalid format character`,
     status: 1,
   }),
   brokenEscape: () => null,
@@ -142,7 +141,7 @@ function parseFormat(format: string, dialect: PrintfDialect): Piece[] {
       }
     }
     while (index < format.length && 'hlLjzt'.includes(format[index])) index++;
-    const refuse = (): Piece[] => [...pieces, { refusal: dialect.directiveFault(format.slice(directiveStart, index + 1)) }];
+    const refuse = (): Piece[] => [...pieces, { refusal: dialect.directiveFault(format.slice(directiveStart, index + 1), index >= format.length) }];
     if (format[index] === '(') {
       if (!dialect.timeFormats) return refuse();
       const close = format.indexOf(')', index);

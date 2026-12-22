@@ -2,6 +2,7 @@ import type { ExecCommand } from './ExecCommand';
 import type { ExecPhase, ServiceSettings } from './ServiceSettings';
 import type { ProcessEnd } from '../process/SteppedProcess';
 import { exitStatusLabel } from './ExitStatus';
+import { endsDaemonCleanly } from './RestartPolicy';
 
 const SERVICE_RESULTS = [
   'success', 'exit-code', 'signal', 'core-dump', 'timeout', 'protocol', 'resources', 'exec-condition', 'start-limit-hit', 'oom-kill',
@@ -52,7 +53,6 @@ const CONTROL_KEYS: Partial<Record<RunState, readonly [ExecPhase, string]>> = {
   'stop-post': ['stopPost', 'ExecStopPost'],
 };
 
-const CLEAN_DAEMON_SIGNALS = new Set(['HUP', 'INT', 'TERM', 'PIPE']);
 const DUMPING_SIGNALS = new Set(['QUIT', 'ILL', 'ABRT', 'FPE', 'SEGV', 'BUS', 'SYS', 'TRAP', 'XCPU', 'XFSZ']);
 const SKIPPING_STATUS_LIMIT = 255;
 
@@ -185,7 +185,7 @@ export class ServiceRun {
   private resultOf(end: ProcessEnd, daemon: boolean): ServiceResult {
     const { codes, signals } = this.options.settings.successStatus;
     if (end.killedBy === undefined) return end.exitCode === 0 || codes.has(end.exitCode) ? 'success' : 'exit-code';
-    return (daemon && CLEAN_DAEMON_SIGNALS.has(end.killedBy)) || signals.has(end.killedBy) ? 'success' : DUMPING_SIGNALS.has(end.killedBy) ? 'core-dump' : 'signal';
+    return (daemon && endsDaemonCleanly(end.killedBy)) || signals.has(end.killedBy) ? 'success' : DUMPING_SIGNALS.has(end.killedBy) ? 'core-dump' : 'signal';
   }
 
   private enterStart(): void {

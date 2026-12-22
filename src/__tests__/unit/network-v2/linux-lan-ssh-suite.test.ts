@@ -456,9 +456,9 @@ describe('§6 — sshd process killed directly: supervisor brings it back', () =
       excludes: [/Connection refused/],
     },
     {
-      name: 'pkill -f sshd — same supervisor-driven recovery',
+      name: 'pkill -9 -f sshd — same supervisor-driven recovery',
       setup: async (l) => {
-        await l.pc2.executeCommand('pkill -f sshd');
+        await l.pc2.executeCommand('pkill -9 -f sshd');
         await waitForRestartSec();
       },
       on: l => l.pc1,

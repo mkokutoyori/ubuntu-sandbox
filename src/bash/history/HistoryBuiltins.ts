@@ -1,5 +1,6 @@
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
+import { splitAtHistoryNumber } from '@/bash/runtime/BuiltinOptions';
 import { legalNumber } from '@/bash/runtime/ExitStatus';
 import type { CommandHistory, HistoryEntry, HistoryHost } from './CommandHistory';
 
@@ -152,14 +153,13 @@ function edited(lines: string[], reversed: boolean, editor: string | null, host:
 }
 
 export function runFixCommand(words: readonly string[], host: HistoryBuiltinHost): HistoryBuiltinResult {
-  const numeric = words.findIndex((word) => /^-?\d+$/.test(word));
-  const optionWords = numeric < 0 ? words : words.slice(0, numeric);
-  const parsed = internalGetopt(optionWords, ':e:lnrs');
+  const { before, from } = splitAtHistoryNumber(words);
+  const parsed = internalGetopt(before, ':e:lnrs');
   if (parsed.kind === 'help') return helpOptionAnswer('fc');
   if (parsed.kind === 'error') return usageFailure('fc', parsed.message);
   const letters = new Set(parsed.options.map((option) => option.letter));
   const editor = parsed.options.filter((option) => option.letter === 'e').at(-1)?.argument ?? null;
-  const operands = numeric < 0 ? parsed.operands : [...parsed.operands, ...words.slice(numeric)];
+  const operands = [...parsed.operands, ...from];
   const { history } = host;
   const fix = new FixCommand(host);
   if (letters.has('s') || editor === '-') {

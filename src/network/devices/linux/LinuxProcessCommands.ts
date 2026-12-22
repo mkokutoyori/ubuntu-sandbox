@@ -31,6 +31,7 @@ import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
 import { LinuxService } from './service/LinuxService';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
 import { exitStatusLabel } from './systemd/ExitStatus';
+import { endsDaemonCleanly } from './systemd/RestartPolicy';
 import { renderDependencyTree } from './systemd/DependencyTree';
 import { formatTimestamp, formatTimestampRelative, systemdClock } from './systemd/SystemdTime';
 import { statusTimestampUsec } from './systemd/UnitTimestamps';
@@ -453,7 +454,7 @@ const UNIT_TABLE: TableStyle = { gap: 1, rule: false, indent: '  ' };
 function endedCleanly(u: LinuxService): boolean {
   const exit = u.lastExit;
   if (exit === undefined) return true;
-  return exit.signal === undefined ? (exit.code ?? 0) === 0 : CLEAN_DAEMON_SIGNALS.has(exit.signal);
+  return exit.signal === undefined ? (exit.code ?? 0) === 0 : endsDaemonCleanly(exit.signal);
 }
 
 function unitActiveHead(u: LinuxService): { head: string; result: string } {
@@ -505,11 +506,9 @@ function exitCause(exit: NonNullable<ServiceUnit['lastExit']>): string {
     : `code=exited, status=${exit.code ?? 0}${exitStatusLabel(exit.code ?? 0) === 'n/a' ? '' : `/${exitStatusLabel(exit.code ?? 0)}`}`;
 }
 
-const CLEAN_DAEMON_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
-
 function finishedCommandLines(u: LinuxService, color: boolean): string[] {
   return (u.finishedCommands ?? []).map((finished) => {
-    const clean = finished.signal === undefined ? finished.code === 0 : CLEAN_DAEMON_SIGNALS.has(finished.signal);
+    const clean = finished.signal === undefined ? finished.code === 0 : endsDaemonCleanly(finished.signal);
     const [on, off] = color && !clean ? [SD_RED, SD_NORMAL] : ['', ''];
     return `    Process: ${finished.pid} ${finished.key}=${finished.argv} ${on}(${exitCause(finished)})${off}`;
   });

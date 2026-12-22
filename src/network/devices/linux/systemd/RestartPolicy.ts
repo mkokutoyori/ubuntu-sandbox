@@ -1,11 +1,34 @@
 import type { ServiceResult } from './ServiceRun';
+import type { ExitStatusSet, ServiceSettings } from './ServiceSettings';
 
 const DEFAULT_START_LIMIT_BURST = 5;
 const DEFAULT_START_LIMIT_INTERVAL_SEC = 10;
 export const DEFAULT_RESTART_SEC = 0.1;
 
-export function restartsAfter(policy: string, result: ServiceResult): boolean {
-  switch (policy) {
+export interface MainExit {
+  readonly code?: number;
+  readonly signal?: string;
+}
+
+const CLEAN_DAEMON_SIGNALS: ReadonlySet<string> = new Set(['HUP', 'INT', 'TERM', 'PIPE']);
+
+export const endsDaemonCleanly = (signal: string): boolean => CLEAN_DAEMON_SIGNALS.has(signal.replace(/^SIG/, ''));
+
+export function holdsExit(set: ExitStatusSet | undefined, exit: MainExit | undefined): boolean {
+  if (set === undefined || exit === undefined) return false;
+  return exit.signal === undefined ? exit.code !== undefined && set.codes.has(exit.code) : set.signals.has(exit.signal.replace(/^SIG/, ''));
+}
+
+export interface RestartingUnit {
+  readonly restart: string;
+  readonly lastExit?: MainExit;
+  readonly settings: ServiceSettings | undefined;
+}
+
+export function restartsAfter({ restart, lastExit, settings }: RestartingUnit, result: ServiceResult): boolean {
+  if (holdsExit(settings?.restartPreventStatus, lastExit)) return false;
+  if (holdsExit(settings?.restartForceStatus, lastExit)) return true;
+  switch (restart) {
     case 'always': return true;
     case 'on-success': return result === 'success';
     case 'on-failure': return result !== 'success' && result !== 'exec-condition';

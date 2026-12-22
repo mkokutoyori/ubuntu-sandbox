@@ -204,6 +204,7 @@ import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostCl
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { BackgroundOutputs, ExternalCommandResult, ExternalRequest, InterruptToken, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
+import { splitAtHistoryNumber } from '@/bash/runtime/BuiltinOptions';
 import { execveScript, openScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, scriptPreflight, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -1307,7 +1308,7 @@ export class LinuxCommandExecutor {
   }
 
   fixCommand(words: readonly string[]): string | null {
-    const letters = internalGetopt(words, ':e:lnrs');
+    const letters = internalGetopt(splitAtHistoryNumber(words).before, ':e:lnrs');
     if (letters.kind !== 'options' || letters.options.some(({ letter, argument }) => 'ls'.includes(letter) || argument === '-')) return null;
     return runFixCommand(words, this.historyHost()).rerun ?? null;
   }
@@ -4942,6 +4943,10 @@ export class LinuxCommandExecutor {
     } catch {
       return { output: '', exitCode: 1 };
     }
+  }
+
+  duringImageBuild<T>(work: () => T): T {
+    return this.asAccount({ name: 'root', uid: 0, gid: 0 }, '/', () => this.userMgr.whileSyslogIsAbsent(work));
   }
 
   private asAccount<T>(account: { name: string; uid: number; gid: number }, directory: string, run: () => T): T {

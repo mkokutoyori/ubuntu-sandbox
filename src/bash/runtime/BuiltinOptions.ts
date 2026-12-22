@@ -31,7 +31,15 @@ export interface BuiltinCall {
   argumentOf(letter: string): string | undefined;
 }
 
+const HISTORY_NUMBER = /^-?\d+$/;
+
+export function splitAtHistoryNumber(words: readonly string[]): { readonly before: readonly string[]; readonly from: readonly string[] } {
+  const at = words.findIndex((word) => HISTORY_NUMBER.test(word));
+  return at < 0 ? { before: words, from: [] } : { before: words.slice(0, at), from: words.slice(at) };
+}
+
 function normalized(name: string, args: readonly string[]): readonly string[] {
+  if (name === 'fc') return splitAtHistoryNumber(args).before;
   if (name !== 'type') return args;
   const end = args.findIndex((word) => !word.startsWith('-'));
   return args.map((word, index) => (end >= 0 && index > end ? word : OBSOLETE_TYPE_OPTIONS[word] ?? word));

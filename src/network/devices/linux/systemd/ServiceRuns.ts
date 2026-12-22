@@ -154,7 +154,7 @@ export class ServiceRuns {
     this.live.delete(unit.name);
     if (service.settings.pidFile !== null) this.programs.removeFile(service.settings.pidFile);
     this.ledger.over(unit, result, service.stopRequested);
-    if (!service.stopRequested && restartsAfter(unit.restart, result)) this.scheduleRestart(unit);
+    if (!service.stopRequested && restartsAfter(unit, result)) this.scheduleRestart(unit);
     else this.restarts.delete(unit.name);
   }
 
