@@ -76,16 +76,12 @@ describe('§F7.7 — a deleted binary stops a registry command', () => {
     expect(await srv.executeCommand('openssl version')).toContain('OpenSSL 3.0.2');
   });
 
-  it('a command the image does NOT ship is never judged missing', async () => {
+  it('the image ships a file for every command, and only the deleted one is missing', async () => {
     const srv = machine();
 
-    // The guard's own guard: only a binary the image really lays down at
-    // boot can be declared missing. `ss` is the example — it has neither a
-    // table entry nor a `binaryPath`, so `/usr/bin/ss` does not exist and
-    // its `rm` proves nothing. Without this reservation, every registry
-    // command with no file would become unreachable.
-    await srv.executeCommand('rm /usr/bin/ss');
     expect(await srv.executeCommand('ss -ltn')).toContain('LISTEN');
+    await srv.executeCommand('rm /usr/bin/ss');
+    expect(await srv.executeCommand('ss -ltn')).toContain('No such file or directory');
     expect(await srv.executeCommand('ping -c 1 127.0.0.1')).not.toContain('No such file or directory');
   });
 

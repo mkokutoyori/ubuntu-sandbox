@@ -40,6 +40,17 @@ function isMacro(token: string): boolean {
   return token.startsWith('@');
 }
 
+function takeFields(text: string, count: number): { fields: string[]; rest: string } {
+  const fields: string[] = [];
+  let rest = text;
+  while (fields.length < count && rest !== '') {
+    const [, field, tail] = /^(\S+)\s*([\s\S]*)$/.exec(rest) as RegExpExecArray;
+    fields.push(field);
+    rest = tail;
+  }
+  return { fields, rest };
+}
+
 export function parseCrontab(content: string, opts: { withUser: boolean }): ParsedCrontab {
   const env: Record<string, string> = {};
   const entries: CrontabEntry[] = [];
@@ -57,11 +68,9 @@ export function parseCrontab(content: string, opts: { withUser: boolean }): Pars
       continue;
     }
 
-    const tokens = line.split(/\s+/);
-    const macro = isMacro(tokens[0]);
-    const parsed = CronSchedule.parseDetailed(
-      macro ? tokens[0] : tokens.slice(0, 5).join(' '));
-    const rest = macro ? tokens.slice(1) : tokens.slice(5);
+    const macro = isMacro(line);
+    const { fields: schedule, rest: afterSchedule } = takeFields(line, macro ? 1 : 5);
+    const parsed = CronSchedule.parseDetailed(schedule.join(' '));
 
     if (!(parsed instanceof CronSchedule)) {
       errors.push({ line: i + 1, raw, reason: `bad ${parsed}` });
@@ -69,12 +78,14 @@ export function parseCrontab(content: string, opts: { withUser: boolean }): Pars
     }
 
     let user: string | undefined;
+    let command = afterSchedule;
     if (opts.withUser) {
-      user = rest.shift();
+      const taken = takeFields(afterSchedule, 1);
+      user = taken.fields[0];
+      command = taken.rest;
       if (!user) { errors.push({ line: i + 1, raw, reason: 'bad command' }); continue; }
     }
 
-    const command = rest.join(' ').trim();
     if (command === '') { errors.push({ line: i + 1, raw, reason: 'bad command' }); continue; }
 
     entries.push({ schedule: parsed, user, command, env: { ...env }, rawLine: line });

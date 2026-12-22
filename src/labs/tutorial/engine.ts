@@ -1,3 +1,4 @@
+import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
@@ -5,7 +6,8 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
-import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { splitCmdArgs } from '@/network/devices/windows/cmdline';
@@ -205,8 +207,7 @@ function bashPromptOf(machine: LinuxMachine, user: string, cwd: string): string 
 
 function promptBefore(device: Equipment, step: TutorialStep, session: unknown): string | undefined {
   if (step.kind === 'shell' && device instanceof LinuxMachine && session !== undefined) {
-    const { user, cwd } = session as LinuxShellSession;
-    return bashPromptOf(device, user, cwd);
+    return plainPrompt(device.shellPromptOf(session as LinuxShellSession));
   }
   if (step.kind === 'shell' && device instanceof WindowsPC && session !== undefined) return device.commandPrompt(session as WindowsShellSession);
   return (device as unknown as SessionCapableDevice).getPrompt?.();
@@ -293,12 +294,6 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         const machine = devices.get(step.device);
         const shellSession = sessions.get(key);
-        if (machine instanceof LinuxMachine && shellSession !== undefined && /^(exit|logout)$/.test(single.trim())) {
-          const left = machine.handleExitInSession(shellSession as LinuxShellSession);
-          if (!left.inSu) sessions.delete(key);
-          parts.push({ command: single, prompt, output: left.output });
-          continue;
-        }
         const played = machine instanceof LinuxMachine && shellSession !== undefined && step.typed !== undefined
           ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, step.typed))
           : null;
@@ -308,6 +303,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
             ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
             : device.executeCommand(single));
         const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
+        if (shellSession instanceof LinuxShellSession && shellSession.exitStatus !== null) sessions.delete(key);
         parts.push({ command: single, prompt, output });
       }
       consoleTap?.close();
@@ -315,13 +311,14 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const command = commands.join('\n');
     const output = parts.map((part) => part.output).filter((text) => text !== '').join('\n');
     for (const [name, pattern] of Object.entries(step.capture ?? {})) {
-      const found = pattern.exec(output);
+      const found = pattern.exec(stripAnsi(output));
       if (found !== null) variables[name] = found[1];
     }
+    const shown = stripAnsi(output);
     records.push({
       step, command, output, parts,
-      missing: step.expects.filter((pattern) => !pattern.test(output)).map(String),
-      forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(output)).map(String),
+      missing: step.expects.filter((pattern) => !pattern.test(shown)).map(String),
+      forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(shown)).map(String),
     });
   }
   return { records, variables };

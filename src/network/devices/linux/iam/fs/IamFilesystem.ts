@@ -25,7 +25,7 @@ import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
 import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
-import { UBUNTU_ADDUSER_CONF, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
+import { UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
 import { createMailbox } from '@/network/smtp/localDelivery';
 import { strerror, type Errno } from '@/network/core/Errno';
 
@@ -55,6 +55,7 @@ export class IamFilesystem {
     for (const file of UBUNTU_SKEL_FILES) {
       this.writeIfAbsent(`${IAM_PATHS.skel}/${file.name}`, file.content, 0o644);
     }
+    for (const file of UBUNTU_ROOT_FILES) this.writeIfAbsent(`/root/${file.name}`, file.content, 0o644);
   }
 
   // ─── Password policy projection ────────────────────────────────────────

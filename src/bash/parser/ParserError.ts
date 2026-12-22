@@ -9,6 +9,8 @@ export interface ParserErrorDetail {
   readonly closer?: string;
   readonly expecting?: string;
   readonly asWord?: boolean;
+  readonly dash?: string;
+  readonly insideHeader?: boolean;
   readonly conditional?: 'unary' | 'binary';
 }
 

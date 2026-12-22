@@ -1549,8 +1549,7 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       expect(ls).toContain('.bash_logout');
 
       // 7. Exit back to root
-      const exitResult = server.handleExit();
-      expect(exitResult.inSu).toBe(true);
+      await server.executeCommand('exit');
 
       const whoamiAfter = await server.executeCommand('whoami');
       expect(whoamiAfter.trim()).toBe('root');
@@ -1595,7 +1594,7 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       expect(sudoCheck).toContain('may run the following commands');
 
       // Exit su session
-      pc.handleExit();
+      await pc.executeCommand('exit');
     });
 
     it('should handle multiple su sessions (nested su)', async () => {
@@ -1617,11 +1616,11 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       expect((await server.executeCommand('pwd')).trim()).toBe('/home/user2');
 
       // Exit back to user1
-      server.handleExit();
+      await server.executeCommand('exit');
       expect((await server.executeCommand('whoami')).trim()).toBe('user1');
 
       // Exit back to root
-      server.handleExit();
+      await server.executeCommand('exit');
       expect((await server.executeCommand('whoami')).trim()).toBe('root');
     });
 

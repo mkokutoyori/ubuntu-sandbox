@@ -394,8 +394,6 @@ export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
       }
       if (probe) continue;
       ctx.pm.kill(job.pid, signal);
-      const TERMINATES = new Set<Signal>(['SIGTERM','SIGINT','SIGQUIT','SIGKILL','SIGHUP']);
-      if (TERMINATES.has(signal)) ctx.jobs?.remove(job.id);
       continue;
     }
     const pid = parseInt(pidArg, 10);

@@ -238,7 +238,7 @@ describe('Linux Audit Trail System Suite', () => {
       await pc.executeCommand('auditctl -w /etc/passwd -p w -k passwd_write');
       await pc.executeCommand('echo "new_trace::" >> /etc/passwd');
       const auditLog = await pc.executeCommand('cat /var/log/audit/audit.log');
-      expect(auditLog).toContain('exe="/usr/bin/echo"');
+      expect(auditLog).toContain('comm="bash" exe="/usr/bin/bash"');
     });
 
     it('25. should track modifications to /etc/pam.d/ files cleanly', async () => {
@@ -467,7 +467,7 @@ describe('Linux Audit Trail System Suite', () => {
       await pc.executeCommand('auditctl -w /etc/passwd -p w -k passwd_write');
       await pc.executeCommand('echo "user_one::" >> /etc/passwd');
       const auditLog = await pc.executeCommand('cat /var/log/audit/audit.log');
-      expect(auditLog).toContain('comm="echo"');
+      expect(auditLog).toContain('comm="bash"');
     });
 
     it('52. should show command logs in aureport -x explicitly', async () => {

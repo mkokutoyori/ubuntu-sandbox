@@ -21,7 +21,7 @@ import type { LinuxNetKernel } from '../LinuxNetKernel';
 import type { DnsService } from '../LinuxDnsService';
 import type { Bind9Service } from '../bind9/Bind9Service';
 import type { LinuxDhcpdService } from '../dhcp/LinuxDhcpdService';
-import type { IpXfrmContext, IpLinkOpsContext, IpMaddrContext } from '../LinuxIpCommand';
+import type { IpXfrmContext, IpLinkOpsContext, IpMaddrContext, NetnsExecResult } from '../LinuxIpCommand';
 import type { LinuxProfile } from '../LinuxProfile';
 import type { LinuxFormatHelpers } from '../LinuxFormatHelpers';
 import type { RadiusClientAgent } from '@/network/radius/RadiusClientAgent';
@@ -96,16 +96,12 @@ export interface LinuxCommandContext {
   /** Virtual interface CRUD for `ip link add/delete` (veth, vlan, dummy). */
   readonly linkOps?: IpLinkOpsContext;
 
-  /**
-   * Network namespace CRUD + exec for `ip netns`. `exec` runs a nested
-   * command with the namespace's own routing/ARP state swapped in, so it
-   * is async even though every other `ip` subcommand is synchronous.
-   */
   readonly netns?: {
     add(name: string): string;
     remove(name: string): string;
     list(): string[];
-    exec(name: string, cmdLine: string): Promise<string>;
+    exec(name: string, command: readonly string[], stdin?: string): Promise<NetnsExecResult>;
+    execSync(name: string, command: readonly string[], stdin?: string): NetnsExecResult;
   };
 
   /** IPv4 multicast membership (IGMP) backing `ip maddr add/del/show`. */

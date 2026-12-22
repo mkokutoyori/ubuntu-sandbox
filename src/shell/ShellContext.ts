@@ -46,7 +46,6 @@ export interface SuFrame {
   readonly cwd: string;
   readonly umask: number;
   readonly release?: () => void;
-  readonly farewell?: string;
 }
 
 export class ShellContext {

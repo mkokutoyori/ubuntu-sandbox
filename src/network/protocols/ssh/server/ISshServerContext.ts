@@ -39,6 +39,7 @@ export interface SshServerConfig {
 }
 
 export interface ILinuxShell {
+  readonly greeting?: string;
   readonly streamSession?: unknown;
   takeSessionHold?(): number;
   execute(line: string, onProgress?: (text: string) => void, stdin?: string): Promise<{

@@ -45,7 +45,7 @@ describe('a copied setuid binary runs as its owner', () => {
     await s.executeCommand('su - camille');
     await s.executeCommand('/var/tmp/.cache-x -p');
     expect(await s.executeCommand('whoami; id -u; id -ru')).toBe('root\n0\n1004');
-    expect(s.handleExit()).toEqual({ output: 'exit', inSu: true });
+    expect(await s.executeCommand('exit')).toBe('exit');
     expect(await s.executeCommand('whoami')).toBe('camille');
   });
 
