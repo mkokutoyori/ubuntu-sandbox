@@ -97,10 +97,10 @@ Revenons à `C$`. Julien peut-il contourner notre belle porte en passant par le 
 root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'julien%Des-velos-pour-tous-2024' -c 'ls'
 tree connect failed: NT_STATUS_ACCESS_DENIED
 root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'Administrator%Le-coffre-du-cabinet-est-ferme-2024' -c 'cd Compta; ls'
-  .                                   D        0  Sun Dec 20 14:45:01 2026
-  ..                                  D        0  Sun Dec 20 14:45:01 2026
-  clients.csv                         A       94  Sun Dec 20 14:28:58 2026
-  factures-2024.csv                   A       11  Sun Dec 20 14:45:01 2026
+  .                                   D        0  Tue Dec 22 07:59:13 2026
+  ..                                  D        0  Tue Dec 22 07:59:13 2026
+  clients.csv                         A       94  Tue Dec 22 07:43:07 2026
+  factures-2024.csv                   A       11  Tue Dec 22 07:59:13 2026
 
 		26214400 blocks of size 4096. 26166401 blocks available
 ```

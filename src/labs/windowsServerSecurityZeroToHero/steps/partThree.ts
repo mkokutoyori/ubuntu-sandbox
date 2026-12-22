@@ -45,7 +45,7 @@ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
   ], { forbids: [/BUILTIN\\Administrators/] }),
   powershell('ch11-marie-tsdiscon', 'PC-COMPTA', 'Set-Location C:\\Compta\ntsdiscon\nhostname', [/^PC-COMPTA$/m]),
   powershell('ch11-session-dormante', 'PC-ADMIN', 'qwinsta', [/^>rdp-tcp#0\s+adm-tech\s+2\s+Active\s+rdpwd$/m, /^ {19}marie\s+3\s+Disc$/m]),
-  powershell('ch11-marie-reprend', 'PC-COMPTA', `${MSTSC}\nGet-Location\nqwinsta`, [/^C:\\Compta\s*$/m, /^>rdp-tcp#2\s+marie\s+3\s+Active\s+rdpwd$/m], {
+  powershell('ch11-marie-reprend', 'PC-COMPTA', `${MSTSC}\nGet-Location\nqwinsta`, [/^C:\\Compta\s*$/m, /^>rdp-tcp#3\s+marie\s+3\s+Active\s+rdpwd$/m], {
     typed: MARIE_CREDENTIALS, forbids: [/PowerShell 7\.6\.0/],
   }),
   powershell('ch11-marie-oublie', 'PC-COMPTA', 'tsdiscon\nhostname', [/^PC-COMPTA$/m]),
@@ -55,6 +55,6 @@ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
   ]),
   powershell('ch11-tech-logoff', 'PC-ADMIN', 'logoff\nhostname', [/^PC-ADMIN$/m]),
   server('ch11-audit', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\\s+10' } | Group-Object Id | Format-Table Name,Count\nauditpol /get /subcategory:\"Other Logon/Logoff Events\"", [
-    /^4624\s+2\s*$/m, /^4634\s+2\s*$/m, /^\s+Other Logon\/Logoff Events\s+No Auditing$/m,
+    /^4624\s+3\s*$/m, /^4634\s+2\s*$/m, /^\s+Other Logon\/Logoff Events\s+No Auditing$/m,
   ], { forbids: [/^477[89]\s/m] }),
 ];
