@@ -120,7 +120,7 @@ describe('the executable of a Linux process is the kernel link', () => {
 
   it('the login shell of an SSH session has comm bash, args -bash and exe /usr/bin/bash, like the console one', async () => {
     const { srv, cli } = await lab();
-    await cli.executeCommand('ssh -o StrictHostKeyChecking=no alice@10.0.0.1 "sleep 30"', 'secret\n');
+    await cli.executeCommand('ssh -tt -o StrictHostKeyChecking=no alice@10.0.0.1 "sleep 30"', 'secret\n');
     const { shell } = await sessionPids(srv);
     expect((await run(srv, `ps -o comm= -p ${shell}`)).trim()).toBe('bash');
     expect((await run(srv, `ps -o args= -p ${shell}`)).trim()).toBe('-bash');

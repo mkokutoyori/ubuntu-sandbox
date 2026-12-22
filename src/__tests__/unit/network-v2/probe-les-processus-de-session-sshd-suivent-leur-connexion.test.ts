@@ -83,8 +83,8 @@ async function processes(machine: LinuxPC): Promise<ProcessRow[]> {
 async function sessionProcesses(machine: LinuxPC, user = 'user'): Promise<ProcessRow[]> {
   const all = await processes(machine);
   const monitors = all.filter((row) => row.args === `sshd: ${user} [priv]`);
-  const shells = all.filter((row) => row.comm === 'bash' && row.args === '-bash' && monitors.some((monitor) => monitor.pid === row.ppid));
-  return [...monitors, ...shells];
+  const children = all.filter((row) => monitors.some((monitor) => monitor.pid === row.ppid));
+  return [...monitors, ...children];
 }
 
 async function tunnel(forward = `9003:${PC3_IP}:8080`, flags = '-f -N', user = 'user'): Promise<void> {
@@ -107,11 +107,11 @@ async function loginctlSessions(machine: LinuxPC): Promise<number> {
 }
 
 describe('the bench is sound (witnesses)', () => {
-  it('a tunnel in progress is one session: a monitor and its shell, listed by ps and by loginctl', async () => {
+  it('a tunnel in progress is one session: a monitor and its child without a terminal, listed by ps and by loginctl', async () => {
     await tunnel();
     const rows = await sessionProcesses(lan.pc2);
-    expect(rows.map((row) => row.comm)).toEqual(['sshd', 'bash']);
-    expect(rows[1].args).toBe('-bash');
+    expect(rows.map((row) => row.comm)).toEqual(['sshd', 'sshd']);
+    expect(rows[1].args).toBe('sshd: user@notty');
     expect(rows[1].ppid).toBe(rows[0].pid);
     expect(rows[0].user).toBe('root');
     expect(rows[1].user).toBe('user');
@@ -155,7 +155,7 @@ describe('the processes of a session end with the session', () => {
   it('the pid loginctl names as the session leader is gone from ps afterwards', async () => {
     await tunnel();
     const listing = await lan.pc2.executeCommand('loginctl list-sessions');
-    const sid = listing.split('\n').find((line) => /\bpts\//.test(line))?.trim().split(/\s+/)[0] ?? '';
+    const sid = listing.split('\n').find((line) => /\buser\b/.test(line) && !/\btty1\b/.test(line))?.trim().split(/\s+/)[0] ?? '';
     expect(sid).toMatch(/^\d+$/);
     const leader = /^Leader=(\d+)$/m.exec(await lan.pc2.executeCommand(`loginctl show-session ${sid}`))?.[1] ?? '';
     expect((await processes(lan.pc2)).some((row) => row.pid === Number(leader))).toBe(true);
@@ -214,7 +214,7 @@ describe('two sessions of one user from one machine are two sessions', () => {
   it('killing the monitor of one session leaves the other connection owned by its own monitor', async () => {
     await tunnel();
     await tunnel(`9004:${PC3_IP}:8081`);
-    const monitors = (await sessionProcesses(lan.pc2)).filter((row) => row.comm === 'sshd');
+    const monitors = (await sessionProcesses(lan.pc2)).filter((row) => row.args.endsWith('[priv]'));
     expect(monitors).toHaveLength(2);
     await lan.pc2.executeCommand(`sudo kill ${monitors[0].pid}`);
     const listing = await lan.pc2.executeCommand('sudo ss -tnp state established sport = :22');

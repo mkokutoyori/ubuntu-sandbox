@@ -146,8 +146,7 @@ describe('LinuxCommand — help & usage', () => {
 
     it('ifconfig on non-existent interface should show clear error', async () => {
       const out = await pc.executeCommand('ifconfig eth99');
-      expect(out).toContain('ifconfig:');
-      expect(out).toContain('eth99');
+      expect(out).toBe('eth99: error fetching interface information: Device not found');
     });
 
     it('dhclient with an unknown option should show the usage block', async () => {

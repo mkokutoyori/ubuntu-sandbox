@@ -3493,6 +3493,11 @@ export abstract class LinuxMachine extends EndHost
       && !open.onTerminal && (fromPort === undefined || open.fromPort === fromPort));
     if (session === undefined) return;
     this.sessionTable.attachTerminal(session);
+    const account = this.executor.userMgr.getUser(user);
+    this.materializePtsNode(session.tty, session.uid, account?.gid ?? session.uid);
+    if (session.shellPid !== undefined) this.persistLogindSession(session, session.shellPid, fromIp);
+    const shell = session.shellPid === undefined ? undefined : this.executor.processMgr.get(session.shellPid);
+    if (shell !== undefined) Object.assign(shell, { command: '-bash', comm: 'bash', exe: STANDARD_BIN_PATHS.bash, tty: session.tty });
     this.recordTerminalLogin(session);
   }
 
@@ -3515,7 +3520,7 @@ export abstract class LinuxMachine extends EndHost
         user, uid, sshdPid: 0,
         fromIp, fromPort: peerPort, fromHost, onTerminal,
       });
-      this.materializePtsNode(session.tty, uid, gid);
+      if (onTerminal) this.materializePtsNode(session.tty, uid, gid);
       const sshdMaster = this.sshdMasterProcess();
       const adoptedPid = this.sshConnectionPid(fromIp, peerPort);
       const adopted = adoptedPid === undefined ? undefined : this.executor.processMgr.get(adoptedPid);
@@ -3527,14 +3532,10 @@ export abstract class LinuxMachine extends EndHost
         ppid: sshdMaster?.pid ?? 1,
         tty: '?',
       });
-      const shell = this.executor.processMgr.spawn({
-        command: '-bash',
-        exe: STANDARD_BIN_PATHS.bash,
-        user, uid, gid,
-        ppid: sshdChild.pid,
-        tty: session.tty,
-        cwd: userEntry?.home ?? `/home/${user}`,
-      });
+      const home = userEntry?.home ?? `/home/${user}`;
+      const shell = this.executor.processMgr.spawn(onTerminal
+        ? { command: '-bash', exe: STANDARD_BIN_PATHS.bash, user, uid, gid, ppid: sshdChild.pid, tty: session.tty, cwd: home }
+        : { command: `sshd: ${user}@notty`, exe: sshdMaster?.exe, user, uid, gid, ppid: sshdChild.pid, tty: '?', cwd: home });
       session.sshdPid = sshdChild.pid;
       session.shellPid = shell.pid;
       this.sshSessionsByPid.set(sshdChild.pid, session);
@@ -3922,7 +3923,8 @@ export abstract class LinuxMachine extends EndHost
 
   private persistLogindSession(session: SshSession, leader: number, fromIp: string): void {
     if (!this.logindSync) return;
-    const { tty, uid, user } = session;
+    const { uid, user } = session;
+    const tty = session.onTerminal ? session.tty : '';
     const sid = String(session.auditId);
     const sessions = this.sessionTable.list();
     const sidsForUser = sessions
@@ -5278,7 +5280,7 @@ export abstract class LinuxMachine extends EndHost
             const result = this.executor.asAuditedProgram([firstCmd, ...cmdArgs], () => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs));
             this.executor.lastExitCode = result.exitCode;
             if (result.interleaved !== undefined) return result.interleaved;
-            return shownOnTerminal(result);
+            return shownOnTerminal(result).replace(/\n$/, '');
           }
           const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([firstCmd, ...cmdArgs], start);
           if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs)));

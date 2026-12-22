@@ -1,10 +1,11 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { findPackage, type PackageEntry } from '../../packages/PackageDatabase';
+import { PACKAGE_DB, findPackage, searchPackages, type PackageEntry } from '../../packages/PackageDatabase';
 import { packageRecords, packageStateOf, type DpkgRecord } from '../../packages/PackageState';
 import { installPackage, removePackage, upgradePackage, type PackageHost } from '../../packages/PackageInstaller';
 import { enabledSources, type AptSource } from '../../packages/AptSources';
 import { archiveVersions, upgradeCandidate, type ArchiveVersion } from '../../packages/AptArchive';
+import { aptCacheCommand } from './AptCache';
 import { appendAptHistory } from '../../packages/AptHistory';
 import {
   ASSUME_YES, CONTINUE_QUESTION, PREAMBLE, READING_LISTS, SIMULATION_FLAGS, UPGRADE_VERBS,
@@ -91,14 +92,47 @@ function list(host: PackageHost, args: readonly string[]): AptResult {
       `${record.entry.name}/${candidate.suites.join(',')} ${candidate.version} ${record.entry.arch} [upgradable from: ${record.version}]`);
     return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
   }
-  const lines = packageRecords(host)
-    .filter((record) => record.state === 'installed')
-    .sort((a, b) => (a.entry.name < b.entry.name ? -1 : 1))
-    .map((record) => {
-      const { origin, status } = installedStatus(host, record);
-      return `${record.entry.name}/${origin} ${record.version} ${record.entry.arch} ${status}`;
-    });
+  const patterns = args.slice(args.indexOf('list') + 1).filter((arg) => !arg.startsWith('-')).map(globExpression);
+  const installedOnly = args.includes('--installed');
+  const lines = knownNames(host)
+    .filter((name) => patterns.length === 0 || patterns.some((pattern) => pattern.test(name)))
+    .map((name) => packageLine(host, name, installedOnly))
+    .filter((line): line is string => line !== null);
   return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
+}
+
+function globExpression(pattern: string): RegExp {
+  const escaped = pattern.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  return new RegExp(`^${escaped}$`);
+}
+
+function knownNames(host: PackageHost): string[] {
+  const installed = packageRecords(host).filter((record) => record.state === 'installed').map((record) => record.entry.name);
+  const archived = PACKAGE_DB.map((entry) => entry.name).filter((name) => archiveVersions(name, sourcesOf(host)).length > 0);
+  return [...new Set([...installed, ...archived])].sort();
+}
+
+function packageLine(host: PackageHost, name: string, installedOnly = false): string | null {
+  const record = packageRecords(host).find((known) => known.entry.name === name && known.state === 'installed');
+  if (record !== undefined) {
+    const upgrade = installedOnly ? null : upgradeCandidate(name, record.version, sourcesOf(host));
+    if (upgrade !== null) return `${name}/${upgrade.suites.join(',')} ${upgrade.version} ${record.entry.arch} [upgradable from: ${record.version}]`;
+    const { origin, status } = installedStatus(host, record);
+    return `${name}/${origin} ${record.version} ${record.entry.arch} ${status}`;
+  }
+  const candidate = archiveVersions(name, sourcesOf(host))[0];
+  if (installedOnly || candidate === undefined) return null;
+  return `${name}/${candidate.suites.join(',')} ${candidate.version} ${findPackage(name)?.arch ?? 'amd64'}`;
+}
+
+function search(host: PackageHost, terms: readonly string[]): AptResult {
+  if (terms.length === 0) return { output: 'E: You must give at least one search pattern', exitCode: 100 };
+  const head = ['Sorting... Done', 'Full Text Search... Done'];
+  const found = searchPackages(terms.join(' '))
+    .map((entry) => ({ entry, line: packageLine(host, entry.name) }))
+    .filter((match) => match.line !== null)
+    .sort((a, b) => (a.entry.name < b.entry.name ? -1 : 1));
+  return { output: [...head, ...found.flatMap(({ entry, line }) => [line as string, `  ${entry.summary}`, ''])].join('\n'), exitCode: 0 };
 }
 
 function debFileName(entry: PackageEntry, version: string = entry.version): string {
@@ -226,7 +260,9 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
 
   if (sub === 'update') return update(host, command);
   if (UPGRADE_VERBS.has(sub)) return upgrade(host, args, [command, ...args].join(' '), ctx.executor);
-  if (sub === 'list' && (args.includes('--installed') || args.includes('--upgradable'))) return list(host, args);
+  if (command === 'apt' && sub === 'list') return list(host, args);
+  if (command === 'apt' && sub === 'search') return search(host, names);
+  if (command === 'apt' && (sub === 'show' || sub === 'policy')) return aptCacheCommand.runWithStatusSync!(ctx, args);
   if (sub === 'install' || sub === 'remove' || sub === 'purge') {
     if (names.length === 0) return { output: [...PREAMBLE, summary(0, 0)].join('\n'), exitCode: 0 };
     const unknown = unknownPackages(names);
@@ -239,14 +275,15 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
     const history = { commandLine: [command, ...args].join(' '), executor: ctx.executor, startedAtMs: ctx.executor.serviceMgr.nowUsec() / 1000 };
     return sub === 'install' ? install(host, names, history) : remove(host, names, sub === 'purge', history);
   }
-  return { output: `Usage: ${command} [update|install|upgrade|remove|purge|list]`, exitCode: 0 };
+  if (sub !== '') return { output: `E: Invalid operation ${sub}`, exitCode: 100 };
+  return { output: `Usage: ${command} [update|install|upgrade|remove|purge|list|search|show]`, exitCode: 0 };
 }
 
 export const aptCommand: LinuxCommand = {
   name: 'apt',
   needsNetworkContext: true,
   manSection: 8,
-  usage: 'apt [options] {update|install|remove|purge|upgrade|list} [package ...]',
+  usage: 'apt [options] {update|install|remove|purge|upgrade|list|search|show|policy} [package ...]',
   help: 'Install, remove and list the packages of this machine.',
   run: (ctx, args) => runApt(ctx, args, 'apt').output,
   runWithStatusSync: (ctx, args) => runApt(ctx, args, 'apt'),

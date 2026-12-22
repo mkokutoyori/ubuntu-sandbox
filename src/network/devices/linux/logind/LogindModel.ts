@@ -64,6 +64,7 @@ export function liveSshSessions(sources: LogindSessionSources): SshSession[] {
     if (record.user === 'reboot') continue;
     sessions.push(byKey.get(`${record.tty}@${record.user}`) ?? synthSession(record));
   }
+  sessions.push(...sources.table.list().filter((session) => !session.onTerminal));
   return sessions;
 }
 
@@ -79,15 +80,16 @@ function virtualConsoleNumber(tty: string): number {
 export function logindSessions(sources: LogindSessionSources): LogindSession[] {
   return liveSshSessions(sources).map((session, index) => {
     const id = loginctlSessionId(session, index);
-    const onSeat = !session.tty.startsWith('pts/');
+    const tty = session.onTerminal === false ? '' : session.tty;
+    const onSeat = tty !== '' && !tty.startsWith('pts/');
     const remote = session.fromIp !== '' && session.fromIp !== ':0';
     return {
       id,
       uid: session.uid,
       user: session.user,
       seat: onSeat ? 'seat0' : '',
-      vtnr: onSeat ? virtualConsoleNumber(session.tty) : 0,
-      tty: session.tty,
+      vtnr: onSeat ? virtualConsoleNumber(tty) : 0,
+      tty,
       leader: session.shellPid ?? session.sshdPid ?? 0,
       sshdPid: session.sshdPid ?? 0,
       loginAtMs: session.loginAt.getTime(),
