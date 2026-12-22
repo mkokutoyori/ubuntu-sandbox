@@ -1149,7 +1149,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('144. should support single quote wrapping of IP address parameters inside traceroute', async () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
-      const output = await topo.pc1.executeCommand("traceroute '10.0.2.10'");
+      const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand("traceroute '10.0.2.10'"));
       expect(output).toContain('traceroute to 10.0.2.10');
     });
 

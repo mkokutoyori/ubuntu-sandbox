@@ -288,11 +288,11 @@ describe('§5 — Windows SSH refused when sshd is stopped', () => {
 
   const rows: Row[] = [
     {
-      name: 'after the sshd service is stopped → Connection refused',
+      name: 'after the sshd service is stopped → Connection timed out',
       setup: (l) => { svcMgrOf(l.win2).stopService('sshd', true); },
       on: l => l.win1,
       cmd: 'ssh User@10.0.0.2',
-      contains: [/Connection refused/],
+      contains: [/Connection timed out/],
       excludes: ['Microsoft Windows'],
     },
     {

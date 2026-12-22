@@ -122,7 +122,7 @@ describe('Scénario 8 (Windows) — collecte et centralisation des logs', () => 
       const { client, srvWeb } = await buildLan();
       await srvWeb.executeCmdCommand('sc stop WinRM');
       const out = await run(ps(client), 'Invoke-Command -ComputerName SRV-WEB -Credential Administrator:admin -ScriptBlock { 1 }');
-      expect(out).toMatch(/The client cannot connect to the destination specified in the request/i);
+      expect(out).toMatch(/WinRM cannot complete the operation\. Verify that the specified computer name is valid/i);
     });
   });
 

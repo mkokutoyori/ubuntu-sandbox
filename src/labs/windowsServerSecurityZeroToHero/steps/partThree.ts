@@ -68,11 +68,11 @@ const pirate = (id: string, input: string, expects: readonly RegExp[]): Tutorial
 const attempt = (password: string, options: string): string => `xfreerdp /v:${s.windows} /u:adm-tech /p:${password} /cert:ignore ${options}`;
 
 export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
-  pirate('ch12-reconnaissance', `nmap -sV -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services$/m, /^Service Info: OS: Windows;/m]),
+  pirate('ch12-reconnaissance', `nmap -sV -p 3389 ${s.windows}\nnmap -Pn -sV -p 3389 ${s.windows}`, [/^Note: Host seems down\./m, /^3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services$/m, /^Service Info: OS: Windows;/m]),
   server('ch12-changer-port', `Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 13389\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 13389\nRestart-Service TermService -Force\nnetstat -an | Select-String "3389.*LISTENING"`, [
     /TCP\s+0\.0\.0\.0:13389\s+0\.0\.0\.0:0\s+LISTENING/,
   ], { forbids: [/0\.0\.0\.0:3389\s/] }),
-  pirate('ch12-port-trouve', `nmap -sV -p 3389,13000-14000 ${s.windows}`, [/^13389\/tcp open\s+ms-wbt-server Microsoft Terminal Services$/m, /^Not shown: 1001 closed tcp ports/m]),
+  pirate('ch12-port-trouve', `nmap -Pn -sV -p 3389,13000-14000 ${s.windows}`, [/^13389\/tcp open\s+ms-wbt-server Microsoft Terminal Services$/m, /^Not shown: 1001 filtered tcp ports/m]),
   server('ch12-port-remis', `Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 3389\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 3389\nRestart-Service TermService -Force\nnetstat -an | Select-String "3389.*LISTENING"`, [
     /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
   ], { forbids: [/13389\s+0/] }),
@@ -94,7 +94,7 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
     /^RemoteDesktop-UserMode-In-TCP True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
   ]),
   server('ch12-restreindre', `Get-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [/^RemoteAddress : 192\.168\.10\.0\/24$/m]),
-  pirate('ch12-toujours-ouvert', `nmap -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),
+  pirate('ch12-toujours-ouvert', `nmap -Pn -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),
   server('ch12-bloquer', 'New-NetFirewallRule -Name RDP-Hors-Cabinet -DisplayName "Bureau a distance hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action', [
     /^Name\s+: RDP-Hors-Cabinet$/m, /^Action\s+: Block$/m,
   ]),
@@ -162,7 +162,7 @@ export const PART_THREE_CHAPTER_THIRTEEN: readonly TutorialStep[] = [
   ]),
   server('ch13-verifier', 'C:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nRestart-Service sshd\nGet-Service sshd', [/^Running\s+sshd\s+OpenSSH SSH Server/m], { forbids: [/line \d+/] }),
   technicianShell('ch13-toujours-dedans', `${SSH_TECHNICIAN} hostname`, [/^SRV-ARPEGE$/m]),
-  pirate('ch13-pirate', `nmap -sV -p 22 ${s.windows}\nssh -o StrictHostKeyChecking=no adm-tech@${s.windows}\nssh -o StrictHostKeyChecking=no marie@${s.windows}`, [
+  pirate('ch13-pirate', `nmap -Pn -sV -p 22 ${s.windows}\nssh -o StrictHostKeyChecking=no adm-tech@${s.windows}\nssh -o StrictHostKeyChecking=no marie@${s.windows}`, [
     /^22\/tcp open\s+ssh\s+OpenSSH for_Windows_8\.6/m, /^adm-tech@192\.168\.20\.10: Permission denied \(publickey\)\.$/m, /^marie@192\.168\.20\.10: Permission denied \(publickey\)\.$/m,
   ]),
   server('ch13-journal', 'Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message', [

@@ -86,23 +86,19 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:07 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000027s latency).
-Not shown: 65528 closed tcp ports (conn-refused)
-PORT     STATE    SERVICE
-22/tcp   filtered ssh
-135/tcp  open     msrpc
-139/tcp  open     netbios-ssn
-445/tcp  open     microsoft-ds
-3389/tcp filtered ms-wbt-server
-5985/tcp filtered wsman
-5986/tcp filtered wsmans
+Host is up (0.000081s latency).
+Not shown: 65532 filtered tcp ports (no-response)
+PORT    STATE SERVICE
+135/tcp open  msrpc
+139/tcp open  netbios-ssn
+445/tcp open  microsoft-ds
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
 
-Les quatre ports `filtered` sont ceux que nous avons fermés aux inconnus dans les trois derniers chapitres. Mais trois autres sont grands ouverts : **135**, **139** et **445**.
+Sur 65 535 portes, 65 532 se taisent. Parmi elles, il y a celles que nous avons fermées aux inconnus dans les trois derniers chapitres (22, 3389, 5985 et 5986), et toutes celles où aucun programme n'écoute : grâce au mode furtif du chapitre 12, le pirate ne peut pas les distinguer. Mais trois portes sont grandes ouvertes : **135**, **139** et **445**.
 
 ::: question
 Faut-il regarder de l'intérieur ou de l'extérieur ?
@@ -212,17 +208,13 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:07 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000027s latency).
-Not shown: 994 closed tcp ports (conn-refused)
-PORT     STATE    SERVICE
-22/tcp   filtered ssh
-135/tcp  open     msrpc
-445/tcp  open     microsoft-ds
-3389/tcp filtered ms-wbt-server
-5985/tcp filtered wsman
-5986/tcp filtered wsmans
+Host is up (0.000081s latency).
+Not shown: 998 filtered tcp ports (no-response)
+PORT    STATE SERVICE
+135/tcp open  msrpc
+445/tcp open  microsoft-ds
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```

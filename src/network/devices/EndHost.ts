@@ -1371,6 +1371,7 @@ export abstract class EndHost extends Equipment {
       nowMs: () => this.getSystemClockMs(),
     };
     this.tcpv2 = new TcpStack(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.tcpv2.setClosedPortAnswers((portName) => this.answersForClosedPorts(portName));
     this.tcpv2.start();
     this.attachListenerProjection();
     const platform = String(type).includes('windows') ? 'windows' : 'linux';
@@ -4259,9 +4260,8 @@ export abstract class EndHost extends Equipment {
       emitIpv6: (destination, build) => this.emitIpv6(destination, build),
       emitIpv6ToGroup: (group, payload, payloadLength, iface) =>
         this.sendIPv6ToGroup(group, IP_PROTO_UDPLITE, payload, payloadLength, iface),
-      replyPortUnreachable: (portName, offending) =>
-        this.sendICMPError(portName, offending, 'destination-unreachable', ICMP_UNREACH_PORT),
-      replyPortUnreachable6: (portName, offending) => this.sendICMPv6Unreachable(portName, offending),
+      replyPortUnreachable: (portName, offending) => this.refuseClosedUdpPort(portName, offending),
+      replyPortUnreachable6: (portName, offending) => this.refuseClosedUdpPort6(portName, offending),
       countLoopbackDatagram: (packet) => {
         this.countLoopbackLeg(packet, 'sent');
         this.countLoopbackLeg(packet, 'delivered');
@@ -4765,10 +4765,23 @@ export abstract class EndHost extends Equipment {
       return;
     }
     this.protocolCounters.udpNoPorts++;
+    this.refuseClosedUdpPort(portName, ipPkt);
+  }
+
+  protected answersForClosedPorts(_portName: string): boolean {
+    return true;
+  }
+
+  private refuseClosedUdpPort(portName: string, offending: IPv4Packet): void {
+    if (!this.answersForClosedPorts(portName)) return;
     Logger.info(this.id, 'udp:port-unreachable',
-      `${this.name}: no listener on UDP ${udp.destinationPort}, ` +
-      `replying port unreachable to ${ipPkt.sourceIP}`);
-    this.sendICMPError(portName, ipPkt, 'destination-unreachable', ICMP_UNREACH_PORT);
+      `${this.name}: no listener on UDP ${(offending.payload as UDPPacket).destinationPort}, ` +
+      `replying port unreachable to ${offending.sourceIP}`);
+    this.sendICMPError(portName, offending, 'destination-unreachable', ICMP_UNREACH_PORT);
+  }
+
+  private refuseClosedUdpPort6(portName: string, offending: IPv6Packet): void {
+    if (this.answersForClosedPorts(portName)) this.sendICMPv6Unreachable(portName, offending);
   }
 
   private deliverUDP6(portName: string, ipv6: IPv6Packet, sourceMac?: string): void {
@@ -4798,7 +4811,7 @@ export abstract class EndHost extends Equipment {
       return;
     }
     this.protocolCounters.udp6NoPorts++;
-    this.sendICMPv6Unreachable(portName, ipv6);
+    this.refuseClosedUdpPort6(portName, ipv6);
   }
 
   private sendICMPv6Unreachable(portName: string, offendingPkt: IPv6Packet, code: number = ICMPV6_UNREACH_PORT): void {
