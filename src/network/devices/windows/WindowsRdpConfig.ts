@@ -1,4 +1,4 @@
-import { RDP_PORT, RdpSessionTable } from './server/rdp/RdpSession';
+import { RDP_PORT, RdpSessionTable, type RdpSessionLimits } from './server/rdp/RdpSession';
 import { NEGOTIATE_SECURITY_LAYER, type RdpServerSecurity } from './server/rdp/RdpNegotiation';
 
 export const TERMINAL_SERVER_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server';
@@ -9,6 +9,11 @@ export const PORT_NUMBER_VALUE = 'PortNumber';
 export const ENABLE_WINSTATION_VALUE = 'fEnableWinStation';
 export const USER_AUTHENTICATION_VALUE = 'UserAuthentication';
 export const SECURITY_LAYER_VALUE = 'SecurityLayer';
+
+export const MAX_DISCONNECTION_TIME_VALUE = 'MaxDisconnectionTime';
+export const MAX_IDLE_TIME_VALUE = 'MaxIdleTime';
+export const MAX_CONNECTION_TIME_VALUE = 'MaxConnectionTime';
+export const RESET_BROKEN_VALUE = 'fResetBroken';
 
 export interface RdpRegistry {
   getItemPropertyValues(path: string): Record<string, string | number> | null;
@@ -34,7 +39,9 @@ export class WindowsRdpConfig {
   readonly sessions = new RdpSessionTable();
   private latchedPort: number | null = null;
 
-  constructor(private readonly registry: RdpRegistry) {}
+  constructor(private readonly registry: RdpRegistry) {
+    this.sessions.attachLimits(() => this.sessionLimits);
+  }
 
   get enabled(): boolean {
     return this.setting(TERMINAL_SERVER_KEY, DENY_CONNECTIONS_VALUE) === 0;
@@ -48,6 +55,15 @@ export class WindowsRdpConfig {
     return {
       networkLevelAuthentication: (this.setting(RDP_TCP_KEY, USER_AUTHENTICATION_VALUE) ?? 1) !== 0,
       securityLayer: this.setting(RDP_TCP_KEY, SECURITY_LAYER_VALUE) ?? NEGOTIATE_SECURITY_LAYER,
+    };
+  }
+
+  get sessionLimits(): RdpSessionLimits {
+    const policies = this.registry.getItemPropertyValues(POLICY_KEY);
+    const policy = (name: string): number => dword(valueNamed(policies, name)) ?? 0;
+    return {
+      disconnectedMs: policy(MAX_DISCONNECTION_TIME_VALUE), idleMs: policy(MAX_IDLE_TIME_VALUE),
+      activeMs: policy(MAX_CONNECTION_TIME_VALUE), endAtLimit: policy(RESET_BROKEN_VALUE) === 1,
     };
   }
 

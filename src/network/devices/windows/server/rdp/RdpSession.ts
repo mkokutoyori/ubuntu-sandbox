@@ -9,6 +9,20 @@ export const CONSOLE_SESSION_ID = 1;
 export const LISTENER_SESSION_ID = 65536;
 const FIRST_REMOTE_SESSION_ID = 2;
 
+export interface RdpSessionLimits {
+  readonly disconnectedMs: number;
+  readonly idleMs: number;
+  readonly activeMs: number;
+  readonly endAtLimit: boolean;
+}
+
+export interface RdpSessionExpiry {
+  readonly sessionId: number;
+  readonly action: 'disconnect' | 'logoff';
+}
+
+export const NO_SESSION_LIMITS: RdpSessionLimits = { disconnectedMs: 0, idleMs: 0, activeMs: 0, endAtLimit: false };
+
 export interface RdpSessionState {
   readonly sessionId: number;
   readonly sessionName: string | null;
@@ -17,6 +31,8 @@ export interface RdpSessionState {
   readonly clientAddress: string;
   readonly logonTimeMs: number;
   readonly lastInputMs: number;
+  readonly stateSinceMs: number;
+  readonly limits: RdpSessionLimits;
 }
 
 type RdpSessionRecord = { -readonly [K in keyof RdpSessionState]: RdpSessionState[K] };
@@ -28,6 +44,7 @@ export class RdpSessionTable {
   private bus: IEventBus = detachedBus();
   private deviceId = '';
   private now: () => number = simulationNowMs;
+  private limitsInForce: () => RdpSessionLimits = () => NO_SESSION_LIMITS;
 
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
@@ -38,12 +55,26 @@ export class RdpSessionTable {
     this.now = now;
   }
 
+  attachLimits(limits: () => RdpSessionLimits): void {
+    this.limitsInForce = limits;
+  }
+
+  expired(): RdpSessionExpiry[] {
+    const now = this.now();
+    const over = (since: number, limit: number): boolean => limit > 0 && now - since >= limit;
+    return [...this.sessions.values()].flatMap(({ sessionId, state, stateSinceMs, lastInputMs, limits }): RdpSessionExpiry[] => {
+      if (state === 'Disconnected') return over(stateSinceMs, limits.disconnectedMs) ? [{ sessionId, action: 'logoff' }] : [];
+      if (state !== 'Active' || !(over(lastInputMs, limits.idleMs) || over(stateSinceMs, limits.activeMs))) return [];
+      return [{ sessionId, action: limits.endAtLimit ? 'logoff' : 'disconnect' }];
+    });
+  }
+
   accept(clientAddress: string): number {
     let sessionId = FIRST_REMOTE_SESSION_ID;
     while (this.sessions.has(sessionId)) sessionId++;
     this.sessions.set(sessionId, {
       sessionId, sessionName: `rdp-tcp#${this.connections++}`, userName: null, state: 'Connected', clientAddress,
-      logonTimeMs: this.now(), lastInputMs: this.now(),
+      logonTimeMs: this.now(), lastInputMs: this.now(), stateSinceMs: this.now(), limits: NO_SESSION_LIMITS,
     });
     return sessionId;
   }
@@ -59,7 +90,8 @@ export class RdpSessionTable {
     const { sessionName, clientAddress } = accepted;
     const now = this.now();
     Object.assign(session, {
-      userName: dormant?.userName ?? userName, state: 'Active', sessionName, clientAddress, lastInputMs: now,
+      userName: dormant?.userName ?? userName, state: 'Active', sessionName, clientAddress, lastInputMs: now, stateSinceMs: now,
+      limits: this.limitsInForce(),
       logonTimeMs: dormant?.logonTimeMs ?? now,
     });
     const transport = this.transports.get(acceptedSessionId);
@@ -98,6 +130,7 @@ export class RdpSessionTable {
       return false;
     }
     session.state = 'Disconnected';
+    session.stateSinceMs = this.now();
     session.sessionName = null;
     return true;
   }

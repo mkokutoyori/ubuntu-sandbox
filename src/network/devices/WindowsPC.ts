@@ -1700,6 +1700,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return true;
   }
 
+  private enforceRdpSessionLimits(): void {
+    for (const { sessionId, action } of this.rdp.sessions.expired()) {
+      if (action === 'logoff') this.logoffRdpSession(sessionId);
+      else this.rdp.sessions.drop(sessionId);
+    }
+  }
+
   private rdpCommand(run: (ctx: RdpCommandContext) => RdpCommandResult): string {
     const result = run({
       sessions: this.rdp.sessions,
@@ -5873,6 +5880,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.getDnsServerRole()?.tick();
     this.getDhcpServerRole()?.tick();
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
+    this.enforceRdpSessionLimits();
   }
 
   /**
