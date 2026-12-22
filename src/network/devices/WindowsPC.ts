@@ -92,6 +92,7 @@ import type { ListenerIdentity } from '../tcp/ListenerSocketSink';
 import { CrossVendorSshHost } from '../protocols/ssh/server/CrossVendorSshHost';
 import { WindowsUserManagerAuthority } from './windows/network/WindowsUserManagerAuthority';
 import type { WinWireTarget } from './windows/network/WindowsSshClient';
+import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import {
   openWireSshConnection, silentConnectIo, relayScriptedShell, wireReachOutcomeRetransmitting, resolveSshTarget,
   type DialledSsh,
@@ -3819,7 +3820,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return refused({ kind: 'rejected', message: 'ssh: failed to open shell channel' });
   }
 
-  private async cmdSsh(args: string[]): Promise<string> {
+  private async cmdSsh(args: string[], piped?: string): Promise<string> {
     this.commandExitStatus = null;
     const withoutSession = sshReplyWithoutSession(args, OPENSSH_WINDOWS_8_6);
     if (withoutSession) return withoutSession.output;
@@ -3833,7 +3834,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const stdin = this._scenarioStdin ?? '';
     try {
       if (parsed.command !== null) {
-        const channel = session.openExecChannel(parsed.command, forwardedAgent === undefined ? undefined : { forwardAgent: true });
+        const onTerminal = parsed.requestTty === 'force' || (parsed.requestTty === 'yes' && piped === undefined);
+        const keyboard = stdin === '' ? [] : stdin.split('\n').slice(skippedLines + scripted.consumed);
+        const channel = session.openExecChannel(parsed.command, {
+          ...(forwardedAgent === undefined ? {} : { forwardAgent: true }),
+          ...(onTerminal ? { ...remoteTerminalOptions({ show: () => undefined, ask: () => keyboard.shift() ?? null }) } : {}),
+          ...(piped === undefined ? {} : { stdin: piped }),
+        });
         if (!isOk(channel)) return '';
         const result = await channel.value.execute();
         channel.value.close();
@@ -5117,7 +5124,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'curl.exe': return this.cmdCurl(args);
       case 'nmap':
       case 'nmap.exe': return this.cmdNmap(args);
-      case 'ssh':      return this.cmdSsh(args);
+      case 'ssh':      return this.cmdSsh(args, stdin);
       case 'sshd':     return Promise.resolve(this.cmdSshd(args));
       case 'ssh-agent':
         return this.runSshAgentTool(args);

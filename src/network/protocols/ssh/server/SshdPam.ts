@@ -25,7 +25,7 @@ export class SshdPam {
   }
 
   private openConnection(user: string, peer: SshPeer): PamServiceSession {
-    return new PamServiceSession(this.pam, SSHD_SERVICE, { caller: ROOT_CALLER, identity: this.identity(peer) }, { user, rhost: peer.ip, tty: SSHD_TTY });
+    return new PamServiceSession(this.pam, SSHD_SERVICE, { caller: ROOT_CALLER, identity: this.identity(peer), daemon: true }, { user, rhost: peer.ip, tty: SSHD_TTY });
   }
 
   private connectionFor(user: string, peer: SshPeer): PamServiceSession {

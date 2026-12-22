@@ -3,6 +3,7 @@ import { modulusHex } from '@/crypto/rsa';
 import type { TlsProtocolVersion, LegacySuiteDefinition } from './legacyCipherSuites';
 
 export const DEFAULT_SECURITY_LEVEL = 1;
+export const DEFAULT_VERSION_SECURITY_LEVEL = 2;
 
 const MIN_BITS: readonly number[] = [0, 80, 112, 128, 192, 256];
 const LOG_2 = Math.LN2;
@@ -44,9 +45,7 @@ export function keySecurityBits(publicKey: PkiPublicKey): number {
 
 export function versionPermitted(level: number, version: TlsProtocolVersion): boolean {
   const lvl = clampLevel(level);
-  if (version === '1.0' && lvl >= 3) return false;
-  if (version === '1.1' && lvl >= 4) return false;
-  return true;
+  return lvl < 2 || (version !== '1.0' && version !== '1.1');
 }
 
 export function cipherPermitted(level: number, suite: LegacySuiteDefinition): boolean {

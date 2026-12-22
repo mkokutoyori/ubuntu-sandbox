@@ -144,7 +144,7 @@ export async function runScriptAsync(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): Promise<ScriptResult> {
@@ -172,7 +172,7 @@ export async function runScriptContentAsync(
     | Promise<{ output: string; exitCode: number; stderr?: string; backgroundPid?: number }>,
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; interrupt?: InterruptToken },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; interrupt?: InterruptToken },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): Promise<ScriptResult> {
@@ -195,6 +195,8 @@ export async function runScriptContentAsync(
       functions,
       daemonMode: identity?.daemonMode,
       interactive: identity?.interactive,
+      fromStandardInput: identity?.fromStandardInput,
+      stdin: identity?.stdin,
       dashDiagnostics: identity?.dashDiagnostics,
       restricted: identity?.restricted,
       login: identity?.login,
@@ -359,7 +361,7 @@ function checkReadPermission(
 function stripShebang(content: string): string {
   if (content.startsWith('#!')) {
     const newline = content.indexOf('\n');
-    return newline >= 0 ? content.substring(newline + 1) : '';
+    return newline >= 0 ? content.substring(newline) : '';
   }
   return content;
 }

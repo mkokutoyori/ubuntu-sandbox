@@ -246,6 +246,9 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   /** RMAN-style identifiers carried for V$BACKUP_SET / V$BACKUP_PIECE. */
   setId: number;
   pieceId: number;
+  setCount?: number;
+  pieceNo?: number;
+  sectionBlocks?: number;
   copyNo?: number;
   type: 'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   handle: string;
@@ -392,12 +395,17 @@ export interface OracleListenerEventPayload extends OracleDeviceRef {
   port?: number;
 }
 
-export interface OracleSessionLongopsPayload extends OracleSessionRef {
+export interface OracleSessionLongopsPayload extends OracleDeviceRef {
+  session: { sid: number; serial: number; username: string };
   opname: string;
   target: string;
+  targetDesc?: string;
   sofar: number;
   totalwork: number;
   units: string;
+  context?: number;
+  startedAt?: number;
+  updatedAt?: number;
 }
 
 /** `sid` is the numeric V$SESSION.SID, not OracleDeviceRef's string instance SID. */

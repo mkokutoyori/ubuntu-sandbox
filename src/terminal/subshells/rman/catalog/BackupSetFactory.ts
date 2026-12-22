@@ -35,6 +35,7 @@ export interface BackupSetSpec {
   readonly elapsedMs?:  number;
   readonly extraPieces?: ReadonlyArray<{ readonly path: string; readonly sizeBytes: number }>;
   readonly copyPaths?: ReadonlyArray<string>;
+  readonly setCount?:   number;
 }
 
 export const BackupSetFactory = {
@@ -81,6 +82,7 @@ export const BackupSetFactory = {
       keepForever:    spec.keepForever,
       keepUntilMs:    spec.keepUntilMs,
       keepLogs:       spec.keepLogs,
+      setCount:       spec.setCount,
     });
   },
 };

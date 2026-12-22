@@ -3,16 +3,13 @@ import type { RmanConfigSnapshot } from '../session/RmanConfig';
 
 const OPTIONS = new WeakMap<ChannelHandle, string>();
 
+export const FIRST_AUTOMATIC_CHANNEL = 'ORA_DISK_1';
+
 export function rememberChannelOptions(handle: ChannelHandle, options: string): void {
   if (options.trim() !== '') OPTIONS.set(handle, options);
 }
 
-function allocatedChannelOptions(handles: Iterable<ChannelHandle>): string | undefined {
-  for (const handle of handles) return OPTIONS.get(handle);
-  return undefined;
-}
-
-function allocatedChannelFormat(options: string | undefined): string | undefined {
+function formatOf(options: string | undefined): string | undefined {
   return /\bFORMAT\s+'([^']*)'/i.exec(options ?? '')?.[1];
 }
 
@@ -21,12 +18,32 @@ export interface ChannelSettings {
   readonly format: string | undefined;
 }
 
+export interface JobChannel extends ChannelSettings {
+  readonly name: string;
+}
+
+export function channelsInForce(
+  allocated: ReadonlyMap<string, ChannelHandle> | undefined, configured: RmanConfigSnapshot | undefined,
+): ReadonlyArray<JobChannel> {
+  if (allocated !== undefined && allocated.size > 0) {
+    return [...allocated].map(([name, handle]) => {
+      const options = OPTIONS.get(handle);
+      return { name, options, format: formatOf(options) };
+    });
+  }
+  return Array.from({ length: configured?.deviceParallelism ?? 1 }, (_, index) => {
+    const numbered = configured?.channelOptions.get(String(index + 1));
+    return {
+      name: `ORA_DISK_${index + 1}`,
+      options: numbered ?? configured?.channelOptions.get(''),
+      format: numbered === undefined ? configured?.channelFormat : formatOf(numbered),
+    };
+  });
+}
+
 export function channelSettingsInForce(
   allocated: ReadonlyMap<string, ChannelHandle> | undefined, configured: RmanConfigSnapshot | undefined,
 ): ChannelSettings {
-  if (allocated !== undefined && allocated.size > 0) {
-    const options = allocatedChannelOptions(allocated.values());
-    return { options, format: allocatedChannelFormat(options) };
-  }
-  return { options: configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'), format: configured?.channelFormat };
+  const [first] = channelsInForce(allocated, configured);
+  return { options: first.options, format: first.format };
 }

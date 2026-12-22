@@ -106,7 +106,7 @@ describe('Scénario 4 — Détection de scan de ports par analyse des flags TCP'
       await pending;
 
       const report = await observer.executeCommand(
-        `sudo tcpdump -nn -r /tmp/syn-capture.pcap | awk '{print $3}' | cut -d. -f1-4 | sort | uniq -c | sort -rn`,
+        `sudo tcpdump -nn -r /tmp/syn-capture.pcap 2>/dev/null | awk '{print $3}' | cut -d. -f1-4 | sort | uniq -c | sort -rn`,
       );
 
       expect(report).toMatch(new RegExp(`${ports.length}\\s+${ATTACKER_IP.replace(/\./g, '\\.')}`));
@@ -201,7 +201,7 @@ describe('Scénario 4 — Détection de scan de ports par analyse des flags TCP'
       await pending;
 
       const topTalkers = await observer.executeCommand(
-        `sudo tcpdump -nn -r /tmp/syn-capture.pcap | awk '{print $3}' | cut -d. -f1-4 | sort | uniq -c | sort -rn | head -1`,
+        `sudo tcpdump -nn -r /tmp/syn-capture.pcap 2>/dev/null | awk '{print $3}' | cut -d. -f1-4 | sort | uniq -c | sort -rn | head -1`,
       );
       expect(topTalkers).toContain(ATTACKER_IP);
       expect(topTalkers.trim().startsWith(String(ports.length))).toBe(true);

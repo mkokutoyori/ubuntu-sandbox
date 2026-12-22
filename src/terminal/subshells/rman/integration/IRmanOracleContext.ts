@@ -156,6 +156,7 @@ export interface IRmanOracleContext {
   getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
+  recordAggregateInput?(blocks: number, startedAt: number, updatedAt: number): void;
   recordBackupPieceDeleted?(handle: string): void;
   recordBackupPieceExpired?(handle: string, expired: boolean): void;
   attachRmanSession?(): number | null;
@@ -189,6 +190,9 @@ export type SqlStatementOutcome =
 export interface RecordedBackupPiece {
   readonly setId:       number;
   readonly pieceId:     number;
+  readonly setCount?:   number;
+  readonly pieceNo?:    number;
+  readonly sectionBlocks?: number;
   readonly copyNo?:     number;
   readonly type:        'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   readonly handle:      string;

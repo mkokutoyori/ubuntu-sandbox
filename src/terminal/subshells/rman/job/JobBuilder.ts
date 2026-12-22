@@ -41,6 +41,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, destination } });
   },
 
+  withSystemFiles(job: RmanJob, systemFiles: 'controlfile' | 'controlfile and spfile'): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, systemFiles } });
+  },
+
   withRate(job: RmanJob, bytesPerSecond: number): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, rate: String(bytesPerSecond) } });
   },

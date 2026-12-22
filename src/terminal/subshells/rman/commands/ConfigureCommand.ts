@@ -161,7 +161,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
         notes = [...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]), 'old RMAN configuration parameters are successfully deleted'];
       }
       else {
-        if (format) cfg.setChannelFormat(format[1]);
+        if (format && selector === '') cfg.setChannelFormat(format[1]);
         const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim().replace(/'[^']*'|[A-Za-z_]+/g, word => word.startsWith("'") ? word : word.toUpperCase());
         delta = cfg.setChannelOptions(selector, kept);
       }

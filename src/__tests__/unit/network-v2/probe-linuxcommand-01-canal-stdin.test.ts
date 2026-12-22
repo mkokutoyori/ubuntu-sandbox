@@ -110,12 +110,10 @@ describe('Scénario 2 — les deux ponts se comportent pareil', () => {
 });
 
 describe('Scénario 3 — ce qui ne déclare rien ne change pas', () => {
-  it('une commande sans `readsStdin` voit toujours le mot de queue', async () => {
+  it('une commande sans `readsStdin` ne recoit que ses propres operandes', async () => {
     const { pc, seen } = lab();
     await pc.executeCommand('printf "a\\nb\\n" | probesilent -x');
-    // Exactement la forme d'avant le canal : rien à ré-écrire dans les
-    // 88 commandes du registre qui ne lisent pas l'entrée standard.
-    expect(seen[0].args).toEqual(['-x', 'a\nb\n']);
+    expect(seen[0].args).toEqual(['-x']);
     expect(seen[0].stdin).toBeUndefined();
   });
 });

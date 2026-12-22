@@ -3442,7 +3442,7 @@ export class PSRuntime {
 
   private pipelineText(pipeInput: PSValue): string | null {
     if (pipeInput === null || pipeInput === undefined) return null;
-    return (Array.isArray(pipeInput) ? pipeInput : [pipeInput]).map(item => psValueToString(item)).join('\n');
+    return (Array.isArray(pipeInput) ? pipeInput : [pipeInput]).map(item => `${psValueToString(item)}\r\n`).join('');
   }
 
   takeNativeResult(): NativeResult | null {

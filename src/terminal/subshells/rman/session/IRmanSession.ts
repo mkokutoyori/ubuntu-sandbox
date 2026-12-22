@@ -27,9 +27,10 @@ export interface IRmanSession {
   getBanner(): string[];
   dispose(): void;
   ownsPendingShutdown?(): boolean;
-  wallNow?(): Date;
+  wallNow?(atMs?: number): Date;
   completionSources?(): RmanCompletionSources;
   echoesCommands?(): boolean;
-  soleUserChannel?(): string | null;
+  userChannelNames?(): ReadonlyArray<string>;
+  automaticChannelCount?(): number;
   continuing?(): boolean;
 }

@@ -136,7 +136,9 @@ export class VfsPath {
   }
 
   canRead(): boolean {
-    return this.allows('r');
+    const granted = this.allows('r');
+    if (!granted) this.vfs.announceRead(this.value, false);
+    return granted;
   }
 
   canWrite(): boolean {

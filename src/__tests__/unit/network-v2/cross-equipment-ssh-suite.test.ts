@@ -400,7 +400,7 @@ describe('§3 — Linux → Windows SSH', () => {
     {
       name: 'PowerShell can be invoked as remote shell',
       on: l => l.linux1,
-      cmd: 'ssh User@10.0.0.4 powershell -Command "Get-Host | Select-Object -ExpandProperty Name"',
+      cmd: 'ssh User@10.0.0.4 \'powershell -Command "Get-Host | Select-Object -ExpandProperty Name"\'',
       contains: [/ConsoleHost|PowerShell/i],
     },
     {
@@ -1639,15 +1639,16 @@ describe('§23 — Concurrent SSH sessions are isolated', () => {
       contains: [/^\/tmp$/m, /^\/var$/m],
     },
     {
-      name: 'who lists every active SSH session in parallel',
+      name: 'ss lists every active SSH session, and who none of them for want of a terminal',
       setup: async (l) => {
         // Keep three long-lived sessions open.
         await l.linux1.executeCommand('ssh -f -N alice@10.0.0.2', 'admin\n');
         await l.lxsrv1.executeCommand('ssh -f -N alice@10.0.0.2', 'admin\n');
         await l.linux2.executeCommand('ssh -f -N alice@10.0.0.3', 'admin\n');
       },
-      on: l => l.linux2, cmd: 'who',
-      contains: [/alice.*pts\/\d+.*10\.0\.0\.1/i, /alice.*pts\/\d+.*10\.0\.0\.3/i],
+      on: l => l.linux2, cmd: 'ss -tn; who',
+      contains: [/ESTAB.*:22 +10\.0\.0\.1:\d+/, /ESTAB.*:22 +10\.0\.0\.3:\d+/],
+      excludes: [/alice.*pts/],
     },
     {
       name: 'env from session A does not leak into session B',

@@ -1,3 +1,4 @@
+import { addHeadersOf, type NginxAddHeader } from './NginxHeaders';
 import { compileNginxRegex } from './NginxRegex';
 import { parseReturn, type NginxReturnRule } from './NginxReturn';
 import {
@@ -18,7 +19,7 @@ export type NginxCondition =
 
 export interface IfOverrides<P = unknown> {
   readonly root?: string;
-  readonly addHeaders: readonly (readonly [string, string])[];
+  readonly addHeaders: readonly NginxAddHeader[];
   readonly proxyPass?: P;
 }
 
@@ -185,12 +186,11 @@ function opOf(node: NginxRewriteDirective, parseProxy: ProxyParser): NginxRewrit
 export type ProxyParser = (raw: string | undefined) => unknown;
 
 function overridesOf(block: readonly NginxRewriteDirective[], parseProxy: ProxyParser): IfOverrides | null {
-  const addHeaders: Array<readonly [string, string]> = [];
+  const addHeaders = addHeadersOf(block);
   let root: string | undefined;
   let proxyPass: unknown;
   for (const node of block) {
     if (node.name === 'root') root = node.args[0];
-    else if (node.name === 'add_header' && node.args.length >= 2) addHeaders.push([node.args[0], node.args[1]]);
     else if (node.name === 'proxy_pass') proxyPass = parseProxy(node.args[0]) ?? undefined;
   }
   return root === undefined && addHeaders.length === 0 && proxyPass === undefined
@@ -207,7 +207,7 @@ export function buildRewriteOps(block: readonly NginxRewriteDirective[], parsePr
   return ops;
 }
 
-function captureMap(match: RegExpExecArray): Map<string, string> {
+export function captureMap(match: RegExpExecArray): Map<string, string> {
   const captures = new Map<string, string>();
   match.forEach((group, index) => { if (index > 0) captures.set(String(index), group ?? ''); });
   for (const [name, group] of Object.entries(match.groups ?? {})) captures.set(name, group ?? '');

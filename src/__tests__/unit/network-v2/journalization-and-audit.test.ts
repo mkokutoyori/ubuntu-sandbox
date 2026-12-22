@@ -117,13 +117,13 @@ describe('AuditTrailProjection', () => {
     expect(log.all()[0].get('msg')).toContain('op=adding user id=1001');
   });
 
-  it('records a USER_CHAUTHTOK event on a password change', () => {
+  it('leaves USER_CHAUTHTOK to PAM on a password change, so that it is recorded once', () => {
     const { bus, log } = wired();
     bus.publish({
       topic: 'linux.iam.user.password-changed',
       payload: { deviceId: 'dev-1', username: 'bob', uid: 1001, disabled: false },
     });
-    expect(log.query({ type: 'USER_CHAUTHTOK' })).toHaveLength(1);
+    expect(log.query({ type: 'USER_CHAUTHTOK' })).toHaveLength(0);
   });
 
   it('records a SERVICE_START event on service activation', () => {

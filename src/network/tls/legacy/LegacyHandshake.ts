@@ -182,6 +182,8 @@ export interface LegacyRenegotiationContext {
 
 type ServerLegacyState = 'awaiting-client-flight' | 'awaiting-resumed-finished' | 'done';
 
+const SERVER_POINT_FORMATS: readonly string[] = ['uncompressed', 'ansiX962_compressed_prime', 'ansiX962_compressed_char2'];
+
 export class LegacyServerHandshake {
   result: 'accept' | 'reject' | null = null;
   lastAlert: TlsAlert | null = null;
@@ -234,6 +236,7 @@ export class LegacyServerHandshake {
   private helloExtensions(): LegacyServerHello['extensions'] {
     const client = this.setup.clientExtensions;
     return {
+      ...(client.pointFormats === true && this.suite.keyExchange.startsWith('ECDHE') ? { ecPointFormats: SERVER_POINT_FORMATS } : {}),
       alpn: this.setup.alpn ?? undefined,
       ...(this.ems ? { extendedMasterSecret: true } : {}),
       ...(client.renegotiationInfo !== null ? { renegotiationInfo: this.renegotiationEcho() } : {}),

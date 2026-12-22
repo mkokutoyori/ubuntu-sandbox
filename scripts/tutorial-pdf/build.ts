@@ -14,6 +14,7 @@ interface Book {
   readonly coverNote: string;
   readonly emblem?: string;
   readonly output: string;
+  readonly numberedChapters?: boolean;
   readonly chapters: readonly string[];
 }
 
@@ -25,7 +26,12 @@ const layout = join(dirname(fileURLToPath(import.meta.url)), 'layout');
 const pagedjs = join(dirname(createRequire(import.meta.url).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js');
 const work = mkdtempSync(join(tmpdir(), 'tutorial-pdf-'));
 
-const markdown = book.chapters.map((chapter) => readFileSync(join(bookDirectory, chapter), 'utf8')).join('\n\n');
+const chapterText = (chapter: string): string => {
+  const text = readFileSync(join(bookDirectory, chapter), 'utf8');
+  const number = Number(/(\d+)-[^/]*$/.exec(chapter)?.[1] ?? 0);
+  return book.numberedChapters === true && number > 0 ? text.replace(/^## (?!Annexe )/m, `## ${number}. `) : text;
+};
+const markdown = book.chapters.map(chapterText).join('\n\n');
 writeFileSync(join(work, 'book.md'), markdown);
 const emblem = book.emblem === undefined ? '' : readFileSync(join(bookDirectory, book.emblem), 'utf8');
 

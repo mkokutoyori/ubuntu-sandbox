@@ -47,3 +47,23 @@ export function augenrulesHost(executor: LinuxCommandExecutor): AugenrulesHost {
   };
 }
 
+
+const RESTORED_RULES = '/etc/audit/audit.rules';
+
+export function saveKernelAudit(executor: LinuxCommandExecutor): string {
+  const { status } = executor.auditRules.kernel;
+  const listed = runAuditctl(auditctlHost(executor, true), ['-l']).stdout;
+  const rules = listed.split('\n').filter((line) => line.startsWith('-'));
+  return ['-D', `-b ${status.backlogLimit}`, `-f ${status.failure}`, `-r ${status.rateLimit}`, ...rules, `-e ${status.enabled}`, ''].join('\n');
+}
+
+export function restoreKernelAudit(executor: LinuxCommandExecutor, saved: string): void {
+  executor.auditRules.rebootReset();
+  const host = auditctlHost(executor, true);
+  const fromSaved: AuditctlHost = {
+    ...host,
+    fileKind: (path) => (path === RESTORED_RULES ? 'file' : host.fileKind(path)),
+    readFile: (path) => (path === RESTORED_RULES ? saved : host.readFile(path)),
+  };
+  executor.auditRules.runAsDaemon(() => runAuditctl(fromSaved, ['-R', RESTORED_RULES]));
+}

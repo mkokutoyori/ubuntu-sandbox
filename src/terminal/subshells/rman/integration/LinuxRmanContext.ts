@@ -523,6 +523,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
         sid:         oracle.instance.config.sid,
         setId:       piece.setId,
         pieceId:     piece.pieceId,
+        setCount:    piece.setCount,
+        pieceNo:     piece.pieceNo,
+        sectionBlocks: piece.sectionBlocks,
         copyNo:      piece.copyNo,
         type:        piece.type,
         handle:      piece.handle,
@@ -537,6 +540,19 @@ export class LinuxRmanContext implements IRmanOracleContext {
         archivedLogs: piece.archivedLogs,
         inputBytes:  piece.inputBytes,
         rmanStatus:  this._rmanStatusRow ?? undefined,
+      },
+    });
+  }
+
+  recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void {
+    const oracle = this._oracle;
+    const session = oracle?.getConnections().find(connection => connection.sid === this._rmanSid);
+    if (!oracle || session === undefined) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.session.longops',
+      payload: {
+        deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, session: { sid: session.sid, serial: session.serial, username: session.username },
+        opname: 'RMAN: aggregate input', target: '37', targetDesc: 'backup', sofar: blocks, totalwork: blocks, units: 'Blocks', context: 3, startedAt, updatedAt,
       },
     });
   }

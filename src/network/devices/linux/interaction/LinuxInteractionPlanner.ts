@@ -40,6 +40,7 @@ export interface LinuxPlannerDevice {
   canSudo(): boolean;
   checkPassword?(user: string, password: string): boolean;
   authenticateSudo?(user: string, password: string): boolean;
+  sudoRemembers?(user: string): boolean;
   abandonSudoAuthentication?(attempts: number, commandLine: string): void;
   beginPasswordChange?(target: string, invoker: PasswordInvoker): PamDialogue;
   setUserGecos?(
@@ -250,20 +251,21 @@ function sudoPlan(
   if (invocation === null || (invocation.mode !== 'run' && invocation.mode !== 'validate')) return null;
   if (invocation.flags.has('implied-shell')) return null;
 
-  const sudoStep = sudoPasswordStep(device, currentUser, fullCommand);
+  const asked = !invocation.settings.ignoreTicket && device.sudoRemembers?.(currentUser) === true
+    ? [] : [sudoPasswordStep(device, currentUser, fullCommand)];
   if (invocation.mode !== 'run' || invocation.settings.runasUser !== null || invocation.flags.has('shell')) {
-    return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+    return { steps: [...asked, executeCommandStep(fullCommand)] };
   }
   const subParts = invocation.command;
   const subCmd = subParts[0];
 
   // sudo passwd with flags (e.g. -l, -u, -S) → authenticate, run as-is.
   if (subCmd === 'passwd' && subParts.length >= 2 && subParts[1].startsWith('-')) {
-    return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+    return { steps: [...asked, executeCommandStep(fullCommand)] };
   }
 
   if (subCmd === 'passwd' && subParts.length === 1) {
-    return { steps: [sudoStep, ...passwordChangeSteps(device, 'root', { uid: 0, name: currentUser })] };
+    return { steps: [...asked, ...passwordChangeSteps(device, 'root', { uid: 0, name: currentUser })] };
   }
 
   // sudo passwd <user> — change another user's password.
@@ -271,7 +273,7 @@ function sudoPlan(
     const targetUser = subParts[subParts.length - 1];
     return {
       steps: [
-        sudoStep,
+        ...asked,
         ...passwordChangeSteps(device, targetUser, { uid: 0, name: currentUser }),
       ],
     };
@@ -286,14 +288,14 @@ function sudoPlan(
       && !(device.userExists?.(req.name) ?? false);
 
     if (!interactive) {
-      return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+      return { steps: [...asked, executeCommandStep(fullCommand)] };
     }
 
     const withPassword = !req.disabledPassword;
     const withGecos = req.gecos === undefined;
     return {
       steps: [
-        sudoStep,
+        ...asked,
         executeCommandStep(fullCommand),
         ...userCreationTail(device, req.name!, withPassword, withGecos, { uid: 0, name: currentUser }),
       ],
@@ -302,16 +304,16 @@ function sudoPlan(
 
   if (subCmd === 'ufw') {
     const confirmation = ufwConfirmationSteps(fullCommand, tokenize(fullCommand), device);
-    if (confirmation !== null) return { steps: [sudoStep, ...confirmation] };
+    if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
 
   if (subCmd === 'apt' || subCmd === 'apt-get') {
     const confirmation = aptConfirmationSteps(fullCommand, tokenize(fullCommand), subCmd, device);
-    if (confirmation !== null) return { steps: [sudoStep, ...confirmation] };
+    if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
 
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
-  return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+  return { steps: [...asked, executeCommandStep(fullCommand)] };
 }
 
 function suPlan(parts: string[]): CommandInteractionPlan {
@@ -372,7 +374,7 @@ function pipelinedSudoPlan(
     const words = segment.split(/\s+/);
     return words[0] === 'sudo' && sudoAsksForPassword(sudoInvocationOf(words.slice(1)));
   });
-  if (!asksForPassword) return null;
+  if (!asksForPassword || device.sudoRemembers?.(currentUser) === true) return null;
   return { steps: [sudoPasswordStep(device, currentUser, fullCommand), executeCommandStep(fullCommand)] };
 }
 

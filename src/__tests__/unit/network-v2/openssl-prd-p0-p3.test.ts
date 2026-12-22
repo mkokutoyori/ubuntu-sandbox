@@ -601,21 +601,17 @@ describe('§P7 — s_client ouvre une vraie connexion', () => {
       .not.toContain('CONNECTED(');
   });
 
-  it('sans -CAfile, il DIT qu\'il n\'a pas de chaîne au lieu d\'en inventer une', async () => {
+  it('un serveur muet n\'a pas présenté de certificat, et il le dit', async () => {
     const { server, client } = reseau();
     server.getTcpStack().listen(8443, { onAccept: () => undefined });
 
     const out = await client.executeCommand(`openssl s_client -connect ${SRV}:8443`);
 
-    // §5 P3 : c'est le seul endroit d'openssl où l'apprenant lit
-    // littéralement « fais confiance ». Un `Verification: OK` fabriqué
-    // serait la pire ligne de tout ce chantier.
-    expect(out).toContain('no peer certificate available in this simulator');
-    expect(out).toContain('Verification: not performed');
-    expect(out).not.toContain('Verification: OK');
+    expect(out).toContain('no peer certificate available\n');
+    expect(out).toContain('New, (NONE), Cipher is (NONE)');
   });
 
-  it('avec -CAfile, il affiche l\'ancre fournie', async () => {
+  it('-CAfile fait confiance à une ancre sans la montrer : elle n\'est pas envoyée par le serveur', async () => {
     const { server, client } = reseau();
     server.getTcpStack().listen(8443, { onAccept: () => undefined });
     await client.executeCommand(
@@ -625,8 +621,8 @@ describe('§P7 — s_client ouvre une vraie connexion', () => {
     const out = await client.executeCommand(
       `openssl s_client -connect ${SRV}:8443 -CAfile /tmp/ancre.crt`);
 
-    expect(out).toContain('s:CN = Ancre Lab');
-    expect(out).toContain('Verification: OK');
+    expect(out).not.toContain('Ancre Lab');
+    expect(out).toContain('CONNECTED');
   });
 
   it('un nom se résout par /etc/hosts, comme les autres clients', async () => {
@@ -643,13 +639,13 @@ describe('§P7 — s_client ouvre une vraie connexion', () => {
 
     const out = await client.executeCommand('openssl s_client -connect nulle-part.lab:443');
 
-    expect(out).toContain('unable to resolve host');
+    expect(out).toContain('Name or service not known\nconnect:errno=0');
   });
 
   it('un -connect malformé est refusé', async () => {
     const { client } = reseau();
     expect(await client.executeCommand('openssl s_client -connect nimportequoi'))
-      .toContain('malformed -connect argument');
+      .toContain('Name or service not known\nconnect:errno=0');
   });
 
   it('`s_server` sans certificat échoue comme openssl, par le fichier par défaut absent', async () => {

@@ -254,11 +254,13 @@ describe('lastlog — advanced multi-layer', () => {
 
     it('D1 a real SSH recordLogin updates the lastlog registry', () => {
       sshContext().recordLogin('alice', '10.0.0.77');
+      sshContext().attachTerminal?.('alice', '10.0.0.77');
       expect(exec2.lastlog.getCurrent('alice')?.sourceHost).toBe('10.0.0.77');
     });
 
     it('D2 the SSH login is reflected by the lastlog command', () => {
       sshContext().recordLogin('alice', '10.0.0.77');
+      sshContext().attachTerminal?.('alice', '10.0.0.77');
       expect(rowFor(exec2.execute('lastlog -u alice'), 'alice')).toContain('10.0.0.77');
     });
 
@@ -278,6 +280,7 @@ describe('lastlog — advanced multi-layer', () => {
 
     it('D5 the SSH source IP propagates to the on-disk projection', () => {
       sshContext().recordLogin('alice', '203.0.113.8');
+      sshContext().attachTerminal?.('alice', '203.0.113.8');
       expect(readLastlogFile(exec2).find(r => r.user === 'alice')?.sourceHost).toBe('203.0.113.8');
     });
 

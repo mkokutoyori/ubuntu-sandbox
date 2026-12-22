@@ -914,6 +914,10 @@ export interface CaTemplateInfo { name: string; displayName: string; eku: readon
 export interface IssuedCertInfo {
   serialNumber: string; subject: string; issuer: string; notBefore: number; notAfter: number;
 }
+export interface StoredCertificateInfo extends IssuedCertInfo {
+  readonly thumbprint: string;
+  readonly enhancedKeyUsage?: readonly string[];
+}
 export interface CertificateRequestResultInfo extends AdcsOpResult {
   certificate?: IssuedCertInfo;
 }
@@ -933,15 +937,15 @@ export interface IAdcsProvider {
 
 export interface IPkiProvider {
   /** `New-SelfSignedCertificate -DnsName <name>` — a locally-trusted, self-signed leaf cert good for `serverAuth`, stored in this device's personal store. */
-  newSelfSignedCertificate(dnsName: string, extKeyUsage?: readonly string[]): IssuedCertInfo & { thumbprint: string };
+  newSelfSignedCertificate(dnsName: string, extKeyUsage?: readonly string[]): StoredCertificateInfo;
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
-  listCertificates(): (IssuedCertInfo & { thumbprint: string })[];
+  listCertificates(): StoredCertificateInfo[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
-  trustRootCertificate(pem: string): (IssuedCertInfo & { thumbprint: string }) | null;
+  trustRootCertificate(pem: string): StoredCertificateInfo | null;
   /** `Get-ChildItem Cert:\<location>` — the store names of a location, null for an unknown location. */
   certificateStores(location: string): readonly string[] | null;
   /** `Get-ChildItem Cert:\<location>\<store>` — the certificates of one store, null for an unknown store. */
-  certificatesIn(location: string, store: string): readonly (IssuedCertInfo & { thumbprint: string })[] | null;
+  certificatesIn(location: string, store: string): readonly StoredCertificateInfo[] | null;
   /** `Remove-Item Cert:\<location>\<store>\<thumbprint>`. */
   removeCertificate(location: string, store: string, thumbprint: string): boolean;
 }

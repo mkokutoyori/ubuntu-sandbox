@@ -110,6 +110,7 @@ export class LinuxLogManager {
   private terminals: JournalTerminals | null = null;
   private bootTime: Date;
   private nextPid = 100;
+  private pidSource: (() => number) | null = null;
   readonly syslogSocket = new SyslogForwardSocket();
   consoleLogLevel = 4;
   private busUnsub: Unsubscribe[] = [];
@@ -398,7 +399,22 @@ export class LinuxLogManager {
    * changes. `tag` is the responsible program (`useradd`, `passwd`, …).
    */
   allocatePid(): number {
-    return this.nextPid++;
+    const pid = this.pidSource?.() ?? this.nextPid++;
+    this.syntheticFacts.delete(pid);
+    return pid;
+  }
+
+  setPidSource(source: () => number): void { this.pidSource = source; }
+
+  private readonly unnamedPids = new Map<string, number>();
+
+  startUnnamed(tag: string): void {
+    this.unnamedPids.set(tag, this.allocatePid());
+  }
+
+  private unnamedPidOf(tag: string): number {
+    if (!this.unnamedPids.has(tag)) this.startUnnamed(tag);
+    return this.unnamedPids.get(tag)!;
   }
 
   logAuth(tag: string, message: string, pid?: number, unit?: string, priority = 'info', facility: SyslogFacilityName = 'auth'): void {
@@ -415,7 +431,8 @@ export class LinuxLogManager {
       // Daemons like sshd keep a stable PID across forked sessions; the
       // caller passes its own so `journalctl -u ssh` shows that single
       // pid instead of one per emitted line.
-      pid: pid ?? this.nextPid++,
+      pid: pid === undefined ? this.allocatePid() : pid === 0 ? this.unnamedPidOf(tag) : pid,
+      displayPid: pid !== 0,
       hostname: this.currentHostname(),
     });
   }
@@ -432,7 +449,7 @@ export class LinuxLogManager {
       unit: unit ?? tag,
       tag,
       message,
-      pid: pid ?? this.nextPid++,
+      pid: pid ?? this.allocatePid(),
       hostname: this.currentHostname(),
     });
   }

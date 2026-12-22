@@ -2,7 +2,7 @@ import { isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { curlDistinguishedName } from '@/network/pki/der/DistinguishedName';
-import { opensslAlertReason } from '@/network/tls/alerts';
+import { opensslAlertReason, opensslErrorLine } from '@/network/tls/alerts';
 import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import type { VerificationReason } from '@/network/pki/CertificateVerifier';
 import { resolveCipherList } from '@/network/tls/legacy/legacyCipherSuites';
@@ -41,6 +41,9 @@ import { binaryStringToBytes, bytesToBinaryString, wireStringOfFileText } from '
 function opensslSuiteName(name: string): string {
   return legacySuiteByName(name)?.opensslName ?? name;
 }
+
+const WRONG_VERSION_NUMBER = 0x10b;
+const NO_PROTOCOLS_AVAILABLE = 0xbf;
 
 const ALL_TLS_VERSIONS: readonly TlsProtocolVersion[] = ['1.0', '1.1', '1.2', '1.3'];
 
@@ -87,6 +90,8 @@ export interface CurlUrl {
 
 export interface CurlHeaderPair { readonly name: string; readonly value: string }
 
+export type CurlResponseHead = Pick<CurlSuccess, 'httpVersion' | 'statusCode' | 'reasonPhrase' | 'headers'>;
+
 export interface TransferStats {
   startedAt: number;
   requestBytes: number;
@@ -101,13 +106,14 @@ export interface TransferStats {
   redirectMs: number;
   sslVerifyResult: number;
   numCerts: number;
+  readonly previousHeads: CurlResponseHead[];
 }
 
 export function newTransferStats(): TransferStats {
   return {
     startedAt: simulationNowMs(), requestBytes: 0, uploadBytes: 0, headerBytes: 0, connects: 0, namelookupAt: null,
     connectAt: null, appconnectAt: null, pretransferAt: null, starttransferAt: null, redirectMs: 0,
-    sslVerifyResult: 0, numCerts: 0,
+    sslVerifyResult: 0, numCerts: 0, previousHeads: [],
   };
 }
 
@@ -293,8 +299,9 @@ function buildRequest(
   for (const header of custom) {
     if (header.value !== null) request.headers.append(header.name, header.value);
   }
-  if (!overridden('Accept')) request.headers.set('Accept', '*/*');
+  if (!overridden('Accept')) request.headers.set('Accept', opts.json ? 'application/json' : '*/*');
   if (opts.compressed && !overridden('Accept-Encoding')) request.headers.set('Accept-Encoding', ACCEPT_ENCODING_VALUE);
+  if (opts.range !== null && !overridden('Range')) request.headers.set('Range', `bytes=${opts.range}`);
   if (opts.referer !== null && !overridden('Referer')) request.headers.set('Referer', opts.referer);
   if (jar) {
     const envoyes = jar.cookiesFor(url.host, url.path.split('?')[0], {
@@ -306,7 +313,7 @@ function buildRequest(
     request.headers.set('Content-Length', String(body.length));
     if (formContentType) request.headers.set('Content-Type', formContentType);
     else if (opts.uploadFile === null && !overridden('Content-Type')) {
-      request.headers.set('Content-Type', 'application/x-www-form-urlencoded');
+      request.headers.set('Content-Type', opts.json ? 'application/json' : 'application/x-www-form-urlencoded');
     }
     request.body = binaryStringToBytes(body);
   }
@@ -636,7 +643,12 @@ async function performHttpRequest(
           ? judgeCertStatus(handshake?.receivedStaple ?? null, session.peerCertificate, handshake?.peerCertificateChain ?? [], anchors, simulationNowMs())
           : null;
         if (!result.ok || !result.response) {
-          if (peerAlert !== null) {
+          if (handshake?.lacksProtocol) {
+            failure = {
+              ok: false, code: 35, message: `curl: (35) OpenSSL/3.0.13: ${opensslErrorLine(NO_PROTOCOLS_AVAILABLE, 'no protocols available')}`,
+              url, remoteIp, method, numRedirects: redirects, trace,
+            };
+          } else if (peerAlert !== null) {
             failure = {
               ok: false, code: 35, message: `curl: (35) OpenSSL/3.0.13: ${opensslAlertReason(peerAlert.description)}`,
               url, remoteIp, method, numRedirects: redirects, trace,
@@ -656,7 +668,7 @@ async function performHttpRequest(
           } else {
             failure = {
               ok: false, code: 35,
-              message: `curl: (35) OpenSSL SSL_connect: SSL routines::wrong version number in connection to ${url.host}:${url.port}`,
+              message: `curl: (35) OpenSSL/3.0.13: ${opensslErrorLine(WRONG_VERSION_NUMBER, 'wrong version number')}`,
               url, remoteIp, method, numRedirects: redirects, trace,
             };
           }
@@ -694,7 +706,7 @@ async function performHttpRequest(
       } catch {
         failure = {
           ok: false, code: 35,
-          message: `curl: (35) OpenSSL SSL_connect: SSL routines::wrong version number in connection to ${url.host}:${url.port}`,
+          message: `curl: (35) OpenSSL/3.0.13: ${opensslErrorLine(WRONG_VERSION_NUMBER, 'wrong version number')}`,
           url, remoteIp, method, numRedirects: redirects, trace,
         };
       } finally {
@@ -781,6 +793,10 @@ async function performHttpRequest(
         };
       }
       stats.redirectMs += simulationNowMs() - hopStartedAt;
+      stats.previousHeads.push({
+        httpVersion: response.httpVersion, statusCode: status, reasonPhrase: response.reasonPhrase ?? '',
+        headers: response.headers.entries().map(([name, value]) => ({ name, value })),
+      });
       trace.push(`* Issue another request to this URL: '${next.url.effective}'`);
       const redirected = redirectMethod(status, method);
       if (redirected !== method) sendBody = false;

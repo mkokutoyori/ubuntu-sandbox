@@ -27,11 +27,12 @@ Voyons-le à l'œuvre. Connectons-nous en Camille, puis essayons de lire le fich
 ```console
 camille@srv-tilleuls:~$ head -n 1 /etc/shadow
 head: cannot open '/etc/shadow' for reading: Permission denied
-camille@srv-tilleuls:~$ echo Camille2024 | sudo -S head -n 1 /etc/shadow
-root:$6$temr9.7jvPfTqn8R$Rz2PF/5PDiqAdhARbDR1y67wgYgTMc6SwmSb6BMHQx.cxwDDssPxKqyDI/67dFUNWb.7xTdxzP7HDgrfybmky1:20807:0:99999:7:::
+camille@srv-tilleuls:~$ sudo head -n 1 /etc/shadow
+[sudo] password for camille:
+root:$6$qdZ5Gg4iVZo5Lowj$eLXNc6gw5mPxwJ36qjTcGdl3cyeU18Kl8VrgwLGzjaA2P1WIYpbRSbjg/ZKWf2M6IkFEdPtlnA1Q.T/Lb2alW.:20809:0:99999:7:::
 ```
 
-Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Sur un vrai terminal, `sudo` vous le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
+Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Il le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
 
 ::: info
 `sudo` retient votre mot de passe pendant quinze minutes : si vous tapez plusieurs commandes `sudo` à la suite, il ne vous le redemandera pas à chaque fois. Pratique, mais ne laissez pas votre terminal ouvert pendant votre pause café !
@@ -40,7 +41,7 @@ Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`,
 Et Julien, qui n'est pas dans le groupe `sudo` ?
 
 ```console
-julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S head -n 1 /etc/shadow
+julien@srv-tilleuls:~$ sudo head -n 1 /etc/shadow
 julien is not in the sudoers file.  This incident will be reported.
 ```
 
@@ -48,8 +49,8 @@ julien is not in the sudoers file.  This incident will be reported.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'COMMAND=' /var/log/auth.log | tail -n 2
-Dec 20 13:18:09 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
-Dec 20 13:18:09 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 22 11:51:09 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 22 11:51:09 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
 ```
 
 Tout y est : l'utilisateur, le terminal, le dossier où il se trouvait, l'identité demandée et la commande exacte. Les commandes réussies de Camille sont notées de la même façon. Voilà la **traçabilité** que `root` partagé ne permettait pas.
@@ -117,7 +118,7 @@ root@srv-tilleuls:/srv/dossiers# visudo -c
 `parsed OK` pour chaque fichier, y compris le `README` qu'Ubuntu dépose dans `/etc/sudoers.d` (il ne contient que des commentaires, mais `sudo` le lit comme les autres) : la syntaxe est correcte. Voyons ce que Julien peut faire maintenant. La commande `sudo -l` (*list*) affiche les droits `sudo` de l'utilisateur qui la tape :
 
 ```console
-julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S -l
+julien@srv-tilleuls:~$ sudo -l
 Matching Defaults entries for julien on srv-tilleuls:
     env_reset, mail_badpass,
     secure_path=/usr/local/sbin\:/usr/local/bin\:/usr/sbin\:/usr/bin\:/sbin\:/bin\:/snap/bin,
@@ -130,10 +131,11 @@ User julien may run the following commands on srv-tilleuls:
 La réponse a deux parties : les réglages `Defaults` qui s'appliquent à Julien (ceux du fichier principal, que `sudo` réaffiche à sa façon, les `:` précédés d'une barre oblique), puis la liste de ce qu'il a le droit de lancer : nos deux commandes, et rien d'autre. Et essayons :
 
 ```console
-julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S systemctl restart nginx
-julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S head -n 1 /etc/shadow
+julien@srv-tilleuls:~$ sudo systemctl restart nginx
+[sudo] password for julien:
+julien@srv-tilleuls:~$ sudo head -n 1 /etc/shadow
 Sorry, user julien is not allowed to execute '/usr/bin/head -n 1 /etc/shadow' as root on srv-tilleuls.
-julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S systemctl stop nginx
+julien@srv-tilleuls:~$ sudo systemctl stop nginx
 Sorry, user julien is not allowed to execute '/usr/bin/systemctl stop nginx' as root on srv-tilleuls.
 ```
 

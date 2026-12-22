@@ -20,7 +20,7 @@ import type { NeighborCacheEntry } from '../host/NeighborCache';
 import type { DestinationPolicy, DestinationSelectionPort } from '../../layers/internet/DestinationSelection';
 import type { Port } from '../../hardware/Port';
 import type { TcpWireOutcome } from '../../tcp/types';
-import type { TcpSocket } from '../../tcp/TcpStack';
+import type { TcpOpenAttempt, TcpSocket } from '../../tcp/TcpStack';
 import type { PortNumber } from '../../core/ports/PortNumber';
 import type { IPAddress, IPv6Address, SubnetMask, MACAddress, IPv4Packet } from '../../core/types';
 import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
@@ -261,7 +261,7 @@ export interface LinuxNetKernel {
   tcpOpen(
     target: IPAddress | IPv6Address, port: number,
     options?: TcpExchangeSocketOptions,
-  ): { outcome: TcpWireOutcome; socket: TcpSocket | null };
+  ): TcpOpenAttempt;
 
   udpConnect(
     target: IPAddress | IPv6Address, port: number,

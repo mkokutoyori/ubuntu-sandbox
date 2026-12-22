@@ -1,4 +1,4 @@
-import type { RmanError } from './RmanError';
+import { rmanErrorMessage, type RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
 import { incompleteCommandExpectation, keywordExpectationAfterValue, keywordExpectationBefore } from './measuredIncompleteCommands';
 import { strayWordAfterPrefix } from './measuredStrayWords';
@@ -695,6 +695,17 @@ function bodyStack(found: string, list: string, line: number, column: number, ba
 
 export function emptyBlockError(column: number): RmanError {
   return bodyStack('}', RMAN_SCRIPT_BODY_KEYWORDS, 1, column);
+}
+
+export function scriptStatementError(source: string, line: number, column: number): RmanError | null {
+  const refused = firstRefusedStatement(source);
+  return refused === null ? null : scriptBodySyntaxError(refused.found, line, column + refused.index);
+}
+
+export function unterminatedStatementError(statement: string, line: number, column: number): RmanError {
+  const probe = strayWordStatementError(`${statement} foo`);
+  const expected = /expecting one of: "(.*)"$/m.exec(probe === null ? '' : rmanErrorMessage(probe))?.[1] ?? ';';
+  return bodyStack('}', expected, line, column);
 }
 
 export function runBodySyntaxError(body: string, firstLine: number, firstColumn: number): RmanError | null {

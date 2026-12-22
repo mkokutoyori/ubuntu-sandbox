@@ -3,6 +3,7 @@ import { isOk, type SshError } from '../../../protocols/ssh/Result';
 import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
 import type { ProxyHop } from '@/terminal/sessions/sshArgs';
 import { relayScriptedShell } from '@/terminal/ssh/wireSshLogin';
+import { runsPipedScripts } from './LinuxSshClient';
 import { connectWireSsh, type WireSshClient, type WireSshTarget } from './WireSshConnector';
 
 export interface ProxyJumpRun {
@@ -53,11 +54,18 @@ export function tunnelThrough(session: SshSession, refusals: string[]): TcpConne
 
 async function runOnSession(session: SshSession, command: string, stdin: string): Promise<ProxyJumpResult> {
   if (command) {
-    const channel = session.openExecChannel(command);
+    const channel = session.openExecChannel(command, stdin === '' ? undefined : { stdin });
     if (!isOk(channel)) return { output: '', exitCode: SSH_FAILURE };
     const result = await channel.value.execute();
     channel.value.close();
     return { output: result.stdout, exitCode: result.exitCode };
+  }
+  if (stdin !== '' && runsPipedScripts(session.serverIdentification)) {
+    const scripted = session.openExecChannel('', { stdin, loginShell: true });
+    if (!isOk(scripted)) return { output: '', exitCode: SSH_FAILURE };
+    const ran = await scripted.value.execute();
+    scripted.value.close();
+    return { output: ran.stdout, exitCode: ran.exitCode };
   }
   const shell = session.openShellChannel();
   if (!isOk(shell)) return { output: '', exitCode: SSH_FAILURE };

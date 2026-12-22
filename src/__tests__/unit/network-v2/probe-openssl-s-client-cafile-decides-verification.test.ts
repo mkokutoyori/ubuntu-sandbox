@@ -47,7 +47,7 @@ async function lab() {
 describe('openssl s_client -CAfile', () => {
   it('witness: without a CA file the private CA is not trusted', async () => {
     const client = await lab();
-    expect(await client.executeCommand('openssl s_client -connect 10.0.0.1:443 </dev/null 2>&1')).toContain('Verify return code: 20 (unable to get local issuer certificate)');
+    expect(await client.executeCommand('openssl s_client -connect 10.0.0.1:443 </dev/null 2>&1')).toContain('Verify return code: 21 (unable to verify the first certificate)');
   });
 
   it('trusts a leaf signed by the CA in the file', async () => {
@@ -57,6 +57,6 @@ describe('openssl s_client -CAfile', () => {
 
   it('still refuses when the file holds another CA', async () => {
     const client = await lab();
-    expect(await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -CAfile /etc/ssl/lab/other.pem </dev/null 2>&1')).toContain('Verify return code: 20');
+    expect(await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -CAfile /etc/ssl/lab/other.pem </dev/null 2>&1')).toContain('Verify return code: 21');
   });
 });

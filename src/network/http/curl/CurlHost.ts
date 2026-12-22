@@ -23,6 +23,7 @@ export interface CurlHost {
   ownsAddress(address: string): boolean;
   trustAnchors(): readonly X509Certificate[];
   readFile(path: string): string | null;
+  readonly manualBuiltIn?: boolean;
   writeFile(target: string, content: string): boolean;
   readonly signal?: AbortSignal;
 }

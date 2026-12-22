@@ -1,7 +1,13 @@
 import type { DatafileInfo } from '../integration/IRmanOracleContext';
 
-export function groupDatafilesPerSet(files: ReadonlyArray<DatafileInfo>, filesPerSet: number): ReadonlyArray<ReadonlyArray<DatafileInfo>> {
-  const sets = Math.ceil(files.length / filesPerSet);
+const DEFAULT_FILES_PER_SET = 64;
+
+export function filesPerSetLimit(count: number, requested: number, channels: number): number {
+  return Math.max(1, Math.min(requested > 0 ? requested : DEFAULT_FILES_PER_SET, Math.ceil(count / channels)));
+}
+
+export function groupDatafilesPerSet(files: ReadonlyArray<DatafileInfo>, filesPerSet: number, population = files.length): ReadonlyArray<ReadonlyArray<DatafileInfo>> {
+  const sets = Math.ceil(population / filesPerSet);
   const bySize = [...files].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
   const groups: DatafileInfo[][] = Array.from({ length: sets }, () => []);
   const loads: number[] = new Array<number>(sets).fill(0);
@@ -9,19 +15,38 @@ export function groupDatafilesPerSet(files: ReadonlyArray<DatafileInfo>, filesPe
     let target = -1;
     for (let candidate = 0; candidate < sets; candidate++) {
       if (groups[candidate].length >= filesPerSet) continue;
-      if (target === -1 || loads[candidate] < loads[target]) target = candidate;
+      if (target === -1 || loads[candidate] <= loads[target]) target = candidate;
     }
     groups[target].push(file);
     loads[target] += file.sizeBytes;
   }
   const order = groups.map((group, index) => index).sort((a, b) => loads[b] - loads[a] || a - b);
-  return order.map(index => groups[index]);
+  return order.map(index => groups[index]).filter(group => group.length > 0);
 }
 
-export function datafileSetOpening(compressed: boolean, incrementalLevel: 0 | 1 | undefined): readonly [string, string] {
+export function datafileSetOpening(compressed: boolean, incrementalLevel: 0 | 1 | undefined, channelId: string): readonly [string, string] {
   const kind = incrementalLevel === undefined ? 'full' : `incremental level ${incrementalLevel}`;
   return [
-    `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} ${kind} datafile backup set`,
-    'channel ORA_DISK_1: specifying datafile(s) in backup set',
+    `channel ${channelId}: starting${compressed ? ' compressed' : ''} ${kind} datafile backup set`,
+    `channel ${channelId}: specifying datafile(s) in backup set`,
   ];
+}
+
+export function groupArchivedLogsPerSet<Log>(logs: ReadonlyArray<Log>, bytesOf: (log: Log) => number, channels: number, filesPerSet: number): ReadonlyArray<ReadonlyArray<Log>> {
+  const limit = filesPerSetLimit(logs.length, filesPerSet, channels);
+  const share = logs.reduce((total, log) => total + bytesOf(log), 0) / channels;
+  const groups: Log[][] = [];
+  let open: Log[] | null = null;
+  let load = 0;
+  for (const log of logs) {
+    if (open === null) {
+      open = [];
+      load = 0;
+      groups.push(open);
+    }
+    open.push(log);
+    load += bytesOf(log);
+    if (load >= share || open.length >= limit) open = null;
+  }
+  return groups;
 }

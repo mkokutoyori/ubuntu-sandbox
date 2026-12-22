@@ -223,7 +223,32 @@ function clientSendEnvPatterns(opts: SshClientOpts, flags: string[]): string[] {
 
 
 
-export function execChannelOptionsFor(opts: SshClientOpts, args: string[]): ExecChannelOptions {
+export const NO_TERMINAL_ON_STDIN = 'Pseudo-terminal will not be allocated because stdin is not a terminal.';
+
+export function readsNothing(args: string[]): boolean {
+  const { flags } = splitSshCommandLine(args);
+  return flags.includes('-n') || flags.includes('-f');
+}
+
+export function runsPipedScripts(serverIdentification: string | null): boolean {
+  return serverIdentification !== null && /OpenSSH/i.test(serverIdentification) && !/windows/i.test(serverIdentification);
+}
+
+function terminalWish(flags: readonly string[]): 'none' | 'asked' | 'forced' {
+  if (flags.includes('-T')) return 'none';
+  const asked = flags.filter((flag) => flag === '-t').length;
+  if (flags.includes('-tt') || asked > 1) return 'forced';
+  return asked === 1 ? 'asked' : 'none';
+}
+
+export function terminalRefusedByStdin(args: string[], withoutCommand: boolean, piped: boolean): boolean {
+  const { flags } = splitSshCommandLine(args);
+  if (!piped || flags.includes('-T') || flags.includes('-q')) return false;
+  const wish = terminalWish(flags);
+  return wish === 'asked' || (withoutCommand && wish === 'none');
+}
+
+export function execChannelOptionsFor(opts: SshClientOpts, args: string[], piped = false): ExecChannelOptions {
   const { flags } = splitSshCommandLine(args);
   const callerEnv = opts.callerEnv ?? {};
   const send = clientSendEnvPatterns(opts, flags);
@@ -231,7 +256,8 @@ export function execChannelOptionsFor(opts: SshClientOpts, args: string[]): Exec
   for (const [name, value] of Object.entries(callerEnv)) {
     if (envNameMatches(name, send)) environment.set(name, value);
   }
-  const wantsTty = (flags.includes('-t') || flags.includes('-tt')) && !flags.includes('-T');
+  const wish = terminalWish(flags);
+  const wantsTty = wish === 'forced' || (wish === 'asked' && !piped);
   return {
     environment,
     ...(wantsAgentForwarding(flags) ? { forwardAgent: true } : {}),
@@ -598,32 +624,6 @@ function connectionClosed(host: string): string {
 }
 
 
-export type RemoteQuoting = 'posix' | 'cmd';
-
-
-/**
- * Reconstruct the remote command from the positional argv that followed
- * the host. A single token is the whole command verbatim
- * (`ssh host "uname -a"`); multiple tokens are individual argv words, so
- * any containing whitespace are re-quoted to survive the remote shell's
- * re-parse intact (`ssh host bash -lc 'echo $0'`).
- */
-export function joinRemoteCommand(tokens: string[], quoting: RemoteQuoting = 'posix'): string {
-  if (tokens.length === 0) return '';
-  if (tokens.length === 1) return tokens[0].trim();
-  const quote = quoting === 'cmd'
-    ? (t: string) => `"${t.replace(/"/g, '\\"')}"`
-    : (t: string) => `'${t.replace(/'/g, "'\\''")}'`;
-  return tokens
-    .map((t) => (/\s/.test(t) ? quote(t) : t))
-    .join(' ')
-    .trim();
-}
-
-
-
-
-
-export function remoteQuotingOf(serverIdentification: string | null): RemoteQuoting {
-  return serverIdentification !== null && /windows/i.test(serverIdentification) ? 'cmd' : 'posix';
+export function joinRemoteCommand(tokens: readonly string[]): string {
+  return tokens.join(' ').trim();
 }

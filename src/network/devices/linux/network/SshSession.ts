@@ -36,6 +36,7 @@ export interface SshSessionInit {
   /** Auto-set to `new Date()`; expose as override for tests. */
   loginAt?: Date;
   auditId?: number;
+  onTerminal?: boolean;
 }
 
 export class SshSession {
@@ -58,6 +59,7 @@ export class SshSession {
   /** Login class (POSIX) — informational. */
   loginClass: string = 'user';
   auditId: number;
+  onTerminal: boolean;
 
   // ─── flags ─────────────────────────────────────────────────────────
   /** True after `loginctl terminate-session` or remote logout. */
@@ -80,6 +82,7 @@ export class SshSession {
     this.loginAt = init.loginAt ?? simulationDate();
     this.lastActivityAt = this.loginAt;
     this.auditId = init.auditId ?? 0;
+    this.onTerminal = init.onTerminal ?? true;
   }
 
   isActive(): boolean { return !this.closed; }

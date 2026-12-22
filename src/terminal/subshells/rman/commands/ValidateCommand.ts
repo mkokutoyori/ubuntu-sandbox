@@ -23,7 +23,8 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import type { RmanJob } from '../job/types';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
-import { channelRateBytes, sectionSizeBytes } from './BackupCommand';
+import { sectionSizeBytes } from './BackupCommand';
+import { channelRateBytes } from '../core/channelLimits';
 import { channelSettingsInForce } from '../core/channelAllocation';
 
 export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';

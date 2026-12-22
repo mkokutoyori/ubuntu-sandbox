@@ -381,7 +381,7 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.backup.recorded', scoped<{
-        deviceId: string; setId: number; pieceId: number; copyNo?: number; type: string;
+        deviceId: string; setId: number; pieceId: number; setCount?: number; pieceNo?: number; sectionBlocks?: number; copyNo?: number; type: string;
         handle: string; bytes: number; startedAt: number; completedAt: number;
         status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean;
         datafiles?: ReadonlyArray<BackupDatafileRecord>;
@@ -391,6 +391,9 @@ export class OracleRuntimeStateActor {
         this.state.backups.push({
           setId: p.setId,
           pieceId: p.pieceId,
+          setCount: p.setCount ?? p.setId,
+          pieceNo: p.pieceNo ?? 1,
+          sectionBlocks: p.sectionBlocks ?? 0,
           copyNo: p.copyNo,
           type: p.type,
           handle: p.handle,
@@ -470,16 +473,14 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.session.longops', scoped<{
-        deviceId: string; sessionId: string; opname: string; target: string;
-        sofar: number; totalwork: number; units: string;
+        deviceId: string; session: { sid: number; serial: number; username: string }; opname: string; target: string;
+        targetDesc?: string; sofar: number; totalwork: number; units: string; context?: number; startedAt?: number; updatedAt?: number;
       }>((p) => {
-        const sess = this.state.sessions.get(p.sessionId);
-        if (!sess) return;
         this.state.longops.push({
-          sessionId: p.sessionId, sid: sess.sid,
-          opname: p.opname, target: p.target,
+          ...p.session,
+          opname: p.opname, target: p.target, targetDesc: p.targetDesc ?? '',
           sofar: p.sofar, totalwork: p.totalwork, units: p.units,
-          ts: hostNowMs(),
+          context: p.context ?? 0, startedAt: p.startedAt ?? hostNowMs(), ts: p.updatedAt ?? hostNowMs(),
         });
       })),
 

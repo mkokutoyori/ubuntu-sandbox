@@ -158,7 +158,7 @@ describe('zip / unzip — archive with member listing', () => {
     const unzipOut = await h.executeCommand(
       'cd /root && unzip bundle.zip -d /srv/www');
     expect(unzipOut).toContain('Archive:  bundle.zip');
-    expect(unzipOut).toContain('inflating: a.txt');
+    expect(unzipOut).toContain(' extracting: /srv/www/a.txt ');
     expect(await h.executeCommand('cat /srv/www/a.txt')).toBe('alpha');
     expect(await h.executeCommand('cat /srv/www/b.txt')).toBe('beta');
   });

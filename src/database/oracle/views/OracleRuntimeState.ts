@@ -166,6 +166,9 @@ export interface RuntimeLatchRecord {
 export interface RuntimeBackupRecord {
   setId: number;
   pieceId: number;
+  setCount: number;
+  pieceNo: number;
+  sectionBlocks: number;
   copyNo?: number;
   type: string;
   handle: string;
@@ -189,13 +192,17 @@ export interface RuntimeRmanStatusRecord extends RmanStatusRow {
 }
 
 export interface RuntimeLongopsRecord {
-  sessionId: string;
   sid: number;
+  serial: number;
+  username: string;
   opname: string;
   target: string;
+  targetDesc: string;
   sofar: number;
   totalwork: number;
   units: string;
+  context: number;
+  startedAt: number;
   ts: number;
 }
 
