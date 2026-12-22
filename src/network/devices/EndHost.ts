@@ -51,6 +51,7 @@ import {
   TcpStack, TCP_SOMAXCONN, DUAL_STACK, IPV4_ONLY, ipFamilyOf, wildcardAddressOf,
   type IpFamily, type TcpOptionPolicy, type TcpMibSink, type OwnerExit, type TcpEgress, type TcpOrigination,
   type TcpExchangeOptions, type TcpSocket,
+  type TcpOpenAttempt,
 } from '../tcp/TcpStack';
 import { RFC_RETRY_POLICY, type TcpRetryPolicy } from '../tcp/TcpRetryPolicy';
 import type { TcpEcnPolicy } from '../tcp/TcpEcn';
@@ -214,6 +215,7 @@ export type { ARPEntry } from '../core/types';
 
 /** Linux reachable time default (RFC 4861 §10): 30 seconds */
 const NEIGHBOR_QUEUE_TIMEOUT_MS = 2000;
+const NEIGHBOR_RETRANSMIT_MS = 1000;
 const UNSPECIFIED_IPV4 = '0.0.0.0';
 export const ARP_REACHABLE_TIME_MS = 30_000;
 export const ARP_GC_STALE_TIME_MS = 60_000;
@@ -461,6 +463,8 @@ export interface TcpExchangeSocketOptions {
   ttlFloor?: TtlFloor;
   shutdownWrite?: boolean;
   owner?: { pid: number; service?: string };
+  halfOpen?: TcpSocket;
+  keepHalfOpen?: boolean;
 }
 
 export interface ConnectedUdpSocket {
@@ -665,7 +669,7 @@ export abstract class EndHost extends Equipment {
   private readonly inFlightNdpSolicitations: Set<string> = new Set();
   /** In-flight ARP solicitations for forwarding — dedup signal for
    *  fwdQueueAndResolve (replaces the pendingARPs map after Phase 5.5). */
-  private inFlightFwdARPs: Set<string> = new Set();
+  private readonly inFlightFwdARPs = new Map<string, number>();
   /** Reassembles fragments of datagrams addressed to this host (RFC 791 §3.2). */
   private readonly ipv4Reassembler = new IPv4Reassembler(
     (firstFragment, ingressPort) => {
@@ -3174,8 +3178,10 @@ export abstract class EndHost extends Equipment {
       (hop) => this.inFlightFwdARPs.delete(hop));
 
     // Send ARP request if not already in flight for this next hop.
-    if (!this.inFlightFwdARPs.has(key)) {
-      this.inFlightFwdARPs.add(key);
+    const askedAt = this.inFlightFwdARPs.get(key);
+    const now = this.getScheduler().now();
+    if (askedAt === undefined || now - askedAt >= NEIGHBOR_RETRANSMIT_MS) {
+      this.inFlightFwdARPs.set(key, now);
       const myIP = port.getIPAddress();
       if (!myIP) return;
       const arpReq: ARPPacket = {
@@ -5883,7 +5889,7 @@ export abstract class EndHost extends Equipment {
   tcpOpen(
     targetIP: IPAddress | IPv6Address, port: number,
     options: TcpExchangeSocketOptions = {},
-  ): { outcome: TcpWireOutcome; socket: TcpSocket | null } {
+  ): TcpOpenAttempt {
     return this.tcpv2.open(targetIP.toString(), port, this.tcpEgressOptions(targetIP, options));
   }
 
@@ -5901,6 +5907,8 @@ export abstract class EndHost extends Equipment {
       ...(options.ttlFloor === undefined ? {} : { ttlFloor: options.ttlFloor }),
       ...(options.shutdownWrite === undefined ? {} : { shutdownWrite: options.shutdownWrite }),
       ...(options.owner === undefined ? {} : { owner: options.owner }),
+      ...(options.halfOpen === undefined ? {} : { halfOpen: options.halfOpen }),
+      ...(options.keepHalfOpen === undefined ? {} : { keepHalfOpen: options.keepHalfOpen }),
     };
   }
 

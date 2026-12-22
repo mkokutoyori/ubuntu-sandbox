@@ -396,6 +396,14 @@ export interface TcpExchangeOptions {
   ttlFloor?: TtlFloor;
   shutdownWrite?: boolean;
   owner?: { pid: number; service?: string };
+  halfOpen?: TcpSocket;
+  keepHalfOpen?: boolean;
+}
+
+export interface TcpOpenAttempt {
+  readonly outcome: TcpWireOutcome;
+  readonly socket: TcpSocket | null;
+  readonly halfOpen?: TcpSocket;
 }
 
 export interface TcpConnectOptions {
@@ -1421,8 +1429,8 @@ export class TcpStack {
 
   open(
     remoteIp: string, remotePort: number, opts: TcpExchangeOptions = {},
-  ): { outcome: TcpWireOutcome; socket: TcpSocket | null } {
-    const socket = this.connect(remoteIp, remotePort, {
+  ): TcpOpenAttempt {
+    const socket = opts.halfOpen ?? this.connect(remoteIp, remotePort, {
       ...(opts.localPort === undefined ? {} : { localPort: opts.localPort }),
       ...(opts.localIp === undefined ? {} : { localIp: opts.localIp }),
       ...(opts.ttl === undefined ? {} : { ttl: opts.ttl }),
@@ -1432,11 +1440,32 @@ export class TcpStack {
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
       const outcome = socket.connectProhibited ? socket.prohibitedOutcome : socket.connectRefused ? 'refused' : 'timeout';
+      if (outcome === 'timeout' && opts.keepHalfOpen === true) return { outcome, socket: null, halfOpen: socket };
       socket.close();
       return { outcome, socket: null };
     }
     if (opts.owner !== undefined) this.setSocketOwner(socket, opts.owner.pid, opts.owner.service);
     return { outcome: 'open', socket };
+  }
+
+  private readonly heldConnections = new Map<string, TcpSocket>();
+
+  openForLaterDial(remoteIp: string, remotePort: number, opts: Pick<TcpExchangeOptions, 'halfOpen' | 'keepHalfOpen'> = {}): TcpOpenAttempt {
+    const attempt = this.open(remoteIp, remotePort, opts);
+    const { socket } = attempt;
+    if (socket !== null) {
+      const key = `${remoteIp}|${remotePort}`;
+      this.heldConnections.get(key)?.close();
+      this.heldConnections.set(key, socket);
+    }
+    return attempt;
+  }
+
+  takeHeldConnection(remoteIp: string, remotePort: number): TcpSocket | null {
+    const key = `${remoteIp}|${remotePort}`;
+    const held = this.heldConnections.get(key);
+    this.heldConnections.delete(key);
+    return held === undefined || (held.closed && !held.hasUnreadData) ? null : held;
   }
 
   exchange(
