@@ -150,11 +150,11 @@ PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
 PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "SeNetworkLogonRight|SeInteractiveLogonRight|SeRemoteInteractiveLogonRight|SeDebugPrivilege|SeBackupPrivilege"
-C:\Windows\Temp\droits.inf:4:SeNetworkLogonRight = *S-1-1-0,*S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
-C:\Windows\Temp\droits.inf:5:SeBackupPrivilege = *S-1-5-32-544,*S-1-5-32-551
-C:\Windows\Temp\droits.inf:9:SeDebugPrivilege = *S-1-5-32-544
-C:\Windows\Temp\droits.inf:17:SeInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
-C:\Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
+Windows\Temp\droits.inf:4:SeNetworkLogonRight = *S-1-1-0,*S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
+Windows\Temp\droits.inf:5:SeBackupPrivilege = *S-1-5-32-544,*S-1-5-32-551
+Windows\Temp\droits.inf:9:SeDebugPrivilege = *S-1-5-32-544
+Windows\Temp\droits.inf:17:SeInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
+Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
 ```
 
 Chaque ligne associe un droit à une liste de comptes. Les comptes y sont écrits sous forme de SID, précédés d'une étoile, parce qu'un SID ne change jamais alors qu'un nom peut être modifié. Il suffit d'en connaître une poignée pour tout lire :
@@ -281,7 +281,7 @@ PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
 PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern Deny
-C:\Windows\Temp\droits.inf:35:SeDenyNetworkLogonRight = Administrator,Guest
+Windows\Temp\droits.inf:35:SeDenyNetworkLogonRight = Administrator,Guest
 ```
 
 Vérifions depuis `PC-ADMIN` :
