@@ -1,3 +1,4 @@
+import { physicalMemoryBytes } from './system/PhysicalMemory';
 import type { ShellContext } from './LinuxFileCommands';
 import type { MemoryProfile, StorageDevice } from '../host/hardware';
 import type { MountEntry } from './MountTable';
@@ -88,10 +89,11 @@ const TMPFS_SIZES_KB: Readonly<Record<string, number>> = {
 const EXT_BYTES_PER_INODE = 16384;
 const TMPFS_BYTES_PER_INODE = 4096;
 
-function tmpfsDeclaredSizeKb(entry: MountEntry): number | undefined {
+export function tmpfsCapacityKb(entry: MountEntry, files: { readFile(path: string): string | null }): number {
   const size = [...entry.options].find((option) => option.startsWith('size='));
   const match = size === undefined ? null : /^size=(\d+)k$/.exec(size);
-  return match === null ? undefined : Number(match[1]);
+  if (match !== null) return Number(match[1]);
+  return TMPFS_SIZES_KB[entry.target] ?? Math.floor(physicalMemoryBytes(files) / 1024 / 2 / 4) * 4;
 }
 
 function inodeCapacityOf(fstype: string, sizeKb: number): number {
@@ -126,7 +128,7 @@ function dfRow(
       inodesUsed: Math.max(0, remote.totalFiles - remote.freeFiles),
     };
   }
-  const declaredTmpfsKb = entry.fstype === 'tmpfs' ? tmpfsDeclaredSizeKb(entry) : undefined;
+  const declaredTmpfsKb = entry.fstype === 'tmpfs' ? tmpfsCapacityKb(entry, ctx.vfs) : undefined;
   const sizeKb = partSizeKb ?? declaredTmpfsKb ?? TMPFS_SIZES_KB[entry.target] ?? 0;
   const tmpfsUsedKb = entry.fstype === 'tmpfs' ? Math.ceil(ctx.vfs.bytesUnder(entry.target) / 4096) * 4 : 0;
   const usedKb = partSizeKb !== undefined
@@ -184,7 +186,7 @@ export function filesystemRowFor(ctx: DfContext, absolutePath: string): DfEntry 
   let best: MountEntry | undefined;
   for (const entry of ctx.mounts) {
     const covers = entry.target === '/' || absolutePath === entry.target || absolutePath.startsWith(`${entry.target}/`);
-    if (covers && (best === undefined || entry.target.length > best.target.length)) best = entry;
+    if (covers && (best === undefined || entry.target.length >= best.target.length)) best = entry;
   }
   return dfRow(ctx, best ?? ctx.mounts[0], best === undefined ? undefined : sizes.get(best.source));
 }

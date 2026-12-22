@@ -104,7 +104,7 @@ export class MountEntry {
 
   mergeOptions(opts: Iterable<string>): void {
     for (const raw of opts) {
-      const opt = raw.trim();
+      const opt = this.fstype === 'tmpfs' && raw.trim().startsWith('size=') ? tmpfsSizeOption(raw.trim().slice(5)) : raw.trim();
       if (!opt || opt === 'remount' || opt === 'bind' || USERSPACE_ONLY_OPTIONS.has(opt) || opt.startsWith('x-')) continue;
       if (opt === 'ro') { this.setReadOnly(true); continue; }
       if (opt === 'rw') { this.setReadOnly(false); continue; }
@@ -182,7 +182,7 @@ export class MountTable {
 
   find(target: string): MountEntry | undefined {
     const t = normalizeTarget(target);
-    return this.entries.find((e) => e.target === t);
+    return [...this.entries].reverse().find((e) => e.target === t);
   }
 
   resolve(path: string): MountEntry | undefined {
@@ -190,7 +190,7 @@ export class MountTable {
     let best: MountEntry | undefined;
     for (const e of this.entries) {
       if (e.target === p || p === e.target || isUnder(p, e.target)) {
-        if (!best || e.target.length > best.target.length) best = e;
+        if (!best || e.target.length >= best.target.length) best = e;
       }
     }
     return best;
@@ -209,6 +209,12 @@ export class MountTable {
 
   isReadOnly(path: string): boolean {
     return this.resolve(path)?.readOnly ?? false;
+  }
+
+  stack(entry: MountEntry): MountEntry {
+    this.entries.push(entry);
+    this.sort();
+    return entry;
   }
 
   mount(entry: MountEntry): MountEntry {
@@ -248,7 +254,7 @@ export class MountTable {
 
   umount(target: string): boolean {
     const t = normalizeTarget(target);
-    const idx = this.entries.findIndex((e) => e.target === t);
+    const idx = this.entries.map((e) => e.target).lastIndexOf(t);
     if (idx < 0) return false;
     this.entries.splice(idx, 1);
     return true;
