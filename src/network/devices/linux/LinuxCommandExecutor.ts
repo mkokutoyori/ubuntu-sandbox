@@ -6460,7 +6460,7 @@ export class LinuxCommandExecutor {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         const inode = this.vfs.resolveInode(absPath);
         if (!inode) return null;
-        if (inode.type !== 'directory') return { type: 'file' as const };
+        if (inode.type !== 'directory') return { type: 'file' as const, executable: this.mayExecute(absPath) };
         return { type: 'directory' as const, searchable: this.vfs.path(absPath, '/', this.currentPathActor()).canExecute() };
       },
       globExpand: (pattern: string, cwd: string, options) => this.vfs.globExpand(pattern, cwd, options),

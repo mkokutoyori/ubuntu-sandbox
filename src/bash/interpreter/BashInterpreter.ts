@@ -44,7 +44,11 @@ import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Bu
 import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
-import { lastUnitTail, soleCommandTail, subshellTail, TRAPS_KEEPING_EXEC_IN_PLACE, type InPlaceTail } from './ExecInPlace';
+import {
+  EXEC_OPTIONS, fullPathname, lastUnitTail, soleCommandTail, subshellTail, TRAPS_KEEPING_EXEC_IN_PLACE, withoutOperands, type InPlaceTail,
+} from './ExecInPlace';
+import { internalGetopt } from '@/bash/runtime/InternalGetopt';
+import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
 import { shellLevel } from '@/bash/runtime/ShellInvocation';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
 import { OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -143,7 +147,7 @@ export interface IOContext {
   /** Resolve a path relative to cwd. */
   resolvePath(path: string, cwd?: string): string;
   /** Check if a path exists and its type. Returns null if not found. */
-  stat?(path: string): { type: 'file' | 'directory' } | null;
+  stat?(path: string): { type: 'file' | 'directory'; executable?: boolean } | null;
   /**
    * Expand a shell glob (`*`, `?`, `[…]`) against the live filesystem.
    * Returns the matched paths, or `null` to indicate the host could not
@@ -611,12 +615,15 @@ export class BashInterpreter {
       this.env = savedEnv.createSubshell();
       setShellOption(this.env, 'SHELLOPTS', 'verbose', false);
       this.inPlaceTail = this.dashDiagnostics ? null : lastUnitTail(ast.body, true);
+      this.substitutionDepth++;
       try {
         yield* this.visitCommandList(ast.body);
         status = this.env.lastExitCode;
       } catch (e) {
         if (!(e instanceof ExitSignal)) throw e;
         status = e.exitCode;
+      } finally {
+        this.substitutionDepth--;
       }
     } catch (e) {
       if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
@@ -844,7 +851,7 @@ export class BashInterpreter {
   private inPlaceTail: InPlaceTail | null = null;
   private pipelineStage = false;
   private parenSubshellDepth = 0;
-  private replacingShell = false;
+  private substitutionDepth = 0;
   private execImage: string[] | null = null;
   private daemonDepth = 0;
 
@@ -1153,12 +1160,16 @@ export class BashInterpreter {
     how: { readonly dropsShellLevel: boolean; readonly namesCommand: boolean; readonly searchPath?: string },
   ): Record<string, string> {
     if (this.dashDiagnostics) return environment;
-    const searchPath = how.searchPath ?? this.env.get('PATH');
-    const path = name.includes('/') || searchPath === undefined || searchPath === '' ? name : this.io?.executablePath?.(name, searchPath);
-    if (path === null || path === undefined) return environment;
+    const path = this.commandPath(name, how.searchPath);
+    if (path === null) return environment;
     if (how.dropsShellLevel) environment.SHLVL = String(shellLevel(this.env.get('SHLVL'), -1).level);
     if (how.namesCommand) environment._ = path;
     return environment;
+  }
+
+  private commandPath(name: string, searchPath = this.env.get('PATH')): string | null {
+    if (name.includes('/') || searchPath === undefined || searchPath === '') return name;
+    return this.io?.executablePath?.(name, searchPath) ?? null;
   }
 
   private programTail(program: Program, fromString: boolean): InPlaceTail | null {
@@ -1290,7 +1301,7 @@ export class BashInterpreter {
     // `exec >> file 2>> errfile` (no command, only redirections) rewires
     // the shell's own stdout/stderr for the rest of the script.
     // `exec cmd …` (a real command follows) is unrelated, not handled here.
-    if (cmdName === 'exec' && args.length === 1 && node.redirections.length > 0) {
+    if (cmdName === 'exec' && node.redirections.length > 0 && withoutOperands(internalGetopt(args.slice(1), EXEC_OPTIONS))) {
       yield* this.applyExecRedirections(node.redirections);
       return;
     }
@@ -1353,16 +1364,7 @@ export class BashInterpreter {
       // `command` runs its operand skipping function and alias lookup.
       yield* this.runCommandWord(args.slice(1), (this.pendingBackground || this.takesShellPlace(node)) && !this.pipelineStage);
     } else if (cmdName === 'exec') {
-      if (args.length > 1 && this.env.isRestricted()) return this.refuseRestricted(restrictedBuiltin('exec'));
-      if (args.length > 1) {
-        this.execImage = args.slice(1);
-        this.replacingShell = true;
-        try {
-          yield* this.runCommandWord(args.slice(1), this.parenSubshellDepth === 0);
-        } finally {
-          this.replacingShell = false;
-        }
-      }
+      yield* this.replaceShellWith(args.slice(1));
     } else if (fn) {
       yield* this.callFunction(fn, args.slice(1), cmdName);
     } else if (cmdName === 'wait' && this.waitForJobs(args.slice(1))) {
@@ -1613,16 +1615,74 @@ export class BashInterpreter {
       this.refuseRestricted(restrictedCommandName(name));
       return;
     }
+    yield* this.runFile(target, this.externalEnvironment(name, this.childEnvironment([]), {
+      dropsShellLevel: inPlace, namesCommand: true, searchPath: defaultPath ? CONFSTR_CS_PATH : undefined,
+    }));
+  }
+
+  private *runFile(target: readonly string[], environment: Record<string, string>): Effects<number> {
     const stdinText = this.io?.ignoresStdin?.(target) ? undefined : this.stdin?.readRest();
-    const fullArgs = stdinText ? [...target, stdinText] : target;
-    const envSnapshot = this.externalEnvironment(name, this.childEnvironment([]), {
-      dropsShellLevel: inPlace, namesCommand: !this.replacingShell, searchPath: defaultPath ? CONFSTR_CS_PATH : undefined,
-    });
     const result = normalizeResult(yield {
-      argv: fullArgs, env: envSnapshot, stdin: stdinText,
+      argv: stdinText ? [...target, stdinText] : [...target], env: environment, stdin: stdinText,
     });
     this.emitResult(result, result.exitCode);
     this.env.lastExitCode = result.exitCode;
+    return result.exitCode;
+  }
+
+  private *replaceShellWith(words: readonly string[]): Effects<void> {
+    const parsed = internalGetopt(words, EXEC_OPTIONS);
+    if (parsed.kind !== 'options') {
+      const answer = parsed.kind === 'help' ? helpOptionAnswer('exec') : usageFailure('exec', parsed.message);
+      this.emitResult(answer, answer.exitCode, { builtin: 'exec' });
+      this.env.lastExitCode = answer.exitCode;
+      return;
+    }
+    const command = parsed.operands;
+    if (command.length === 0) {
+      this.env.lastExitCode = 0;
+      return;
+    }
+    if (this.env.isRestricted()) {
+      this.refuseRestricted(restrictedBuiltin('exec'));
+      return;
+    }
+    const name = command[0];
+    const found = name.includes('/') || this.io?.executablePath === undefined ? name : this.commandPath(name);
+    if (found === null) {
+      const directory = this.io?.stat?.(name)?.type === 'directory';
+      this.emitError(directory ? `bash: exec: ${name}: cannot execute: Is a directory` : `bash: exec: ${name}: not found`);
+      this.failedExec(directory ? 126 : 127);
+      return;
+    }
+    const refusal = this.execveRefusal(fullPathname(found, this.env.get('PWD') ?? '/'), name.includes('/'));
+    if (refusal !== null) {
+      for (const line of refusal.lines) this.emitError(line);
+      this.failedExec(refusal.status);
+      return;
+    }
+    const cleanEnvironment = parsed.options.some((option) => option.letter === 'c');
+    this.execImage = [...command];
+    const status = yield* this.runFile(command, cleanEnvironment ? {} : this.externalEnvironment(name, this.childEnvironment([]), {
+      dropsShellLevel: this.parenSubshellDepth === 0, namesCommand: false,
+    }));
+    this.env.clearTrap('EXIT');
+    throw new ExitSignal(status);
+  }
+
+  private execveRefusal(path: string, named: boolean): { readonly lines: readonly string[]; readonly status: number } | null {
+    const file = this.io?.stat?.(path);
+    if (file === undefined || (file === null && !named)) return null;
+    if (file === null) return { lines: [`bash: ${path}: No such file or directory`], status: 127 };
+    const reason = file.type === 'directory' ? 'Is a directory' : file.executable === false ? 'Permission denied' : null;
+    if (reason === null) return null;
+    return { lines: [`bash: ${path}: ${reason}`, `bash: exec: ${path}: cannot execute: ${reason}`], status: 126 };
+  }
+
+  private failedExec(status: number): void {
+    const subshell = this.parenSubshellDepth > 0 || this.substitutionDepth > 0 || this.daemonDepth > 0 || this.pipelineStage || this.asyncJob;
+    if (subshell || (!this.interactive && !isShellOptionEnabled(this.env, 'execfail'))) throw new ExitSignal(status);
+    this.env.lastExitCode = status;
   }
 
   /**

@@ -24,7 +24,7 @@ import { runDeclaration } from './Declare';
 import { runSet, runShopt } from './OptionBuiltins';
 import { signalListing, signalName } from './Signals';
 import { BASH_BUILTIN_NAMES, builtinEnable } from './EnableBuiltin';
-import { builtinHelp, firstInvalidOption, invalidOptionFailure } from './HelpBuiltin';
+import { builtinHelp, builtinOptionFailure } from './HelpBuiltin';
 import type { OptionResult } from './OptionBuiltins';
 import type { DeclarationCommand } from './Declare';
 import { restrictedBuiltin } from './RestrictedShell';
@@ -71,8 +71,8 @@ export function executeBuiltin(
   readFd?: (fd: number) => StdinReader | undefined,
 ): BuiltinResult {
   if (OPTION_CHECKED_BUILTINS.has(name)) {
-    const invalid = firstInvalidOption(name, args);
-    if (invalid !== null) return invalidOptionFailure(name, invalid);
+    const failure = builtinOptionFailure(name, args);
+    if (failure !== null) return failure;
   }
   switch (name) {
     case 'echo': return builtinEcho(args);

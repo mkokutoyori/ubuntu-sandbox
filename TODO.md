@@ -971,6 +971,10 @@ Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` r
 `bash -c` gardent `bash`. **Pourquoi ce n'est pas ferme** : le prefixe est ecrit en dur (`bash: `) dans des centaines de messages de
 l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
 shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
+La meme brique manque a `exec -a NOM` et `exec -l` (builtins/exec.def de bash 5.2 : `args[0]` devient NOM, ou `-` suivi du
+nom avec `-l`) : le simulateur accepte ces options et lance l'image sous son propre nom, parce qu'aucune requete de
+l'interpreteur vers l'executeur (`ExternalRequest`) ne porte d'argument zero distinct du nom cherche ; `exec -l bash` n'ouvre
+donc pas de shell de connexion et `exec -a foo bash -c 'echo $0'` repond `bash`.
 
 ### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
 Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne

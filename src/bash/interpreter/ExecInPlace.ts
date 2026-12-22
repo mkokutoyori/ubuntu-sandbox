@@ -1,4 +1,5 @@
 import type { AndOrList, CommandList, Pipeline, SimpleCommand } from '@/bash/parser/ASTNode';
+import type { GetoptOutcome } from '@/bash/runtime/InternalGetopt';
 
 export interface InPlaceTail {
   readonly command: SimpleCommand;
@@ -37,4 +38,16 @@ export function soleCommandTail(body: CommandList): InPlaceTail | null {
 
 export function subshellTail(body: CommandList): InPlaceTail | null {
   return soleCommandTail(body) ?? lastUnitTail(body, false);
+}
+
+export const EXEC_OPTIONS = 'cla:';
+
+export function withoutOperands(outcome: GetoptOutcome): boolean {
+  return outcome.kind === 'options' && outcome.operands.length === 0;
+}
+
+export function fullPathname(file: string, workingDirectory: string): string {
+  if (file.startsWith('/')) return file;
+  const relative = file.startsWith('./') ? file.slice(2) : file;
+  return workingDirectory.endsWith('/') ? `${workingDirectory}${relative}` : `${workingDirectory}/${relative}`;
 }
