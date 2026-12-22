@@ -399,7 +399,15 @@ export class RmanJobEngine implements IRmanJobEngine {
     const items = this._incrementalGroups(tagged, datafiles, tag).flatMap(group => this._datafileItems(group.job, what, group.datafiles, channels.length));
     const [first] = items;
     if (opened && first !== undefined) items[0] = this._unitItem({ ...first.unit, opening: undefined }, first.weight);
-    return this._runWork(job, parallel ? this._withSystemFiles(tagged, what, items) : items);
+    return this._withAggregateInput(datafiles, () => this._runWork(job, parallel ? this._withSystemFiles(tagged, what, items) : items));
+  }
+
+  private _withAggregateInput(datafiles: ReadonlyArray<DatafileInfo>, work: () => Result<void, RmanError>): Result<void, RmanError> {
+    const startedAt = rmanNowMs(this._ctx);
+    const outcome = work();
+    const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
+    if (outcome.ok) this._ctx.recordAggregateInput?.(datafiles.reduce((blocks, file) => blocks + Math.ceil(file.sizeBytes / blockSize), 0), startedAt, rmanNowMs(this._ctx));
+    return outcome;
   }
 
   private _incrementalGroups(job: RmanJob, datafiles: ReadonlyArray<DatafileInfo>, tag: RmanTag): ReadonlyArray<{ job: RmanJob; datafiles: ReadonlyArray<DatafileInfo> }> {
@@ -951,7 +959,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         ...smallItems,
       ];
     }).sort((a, b) => b.weight - a.weight);
-    return this._runWork(job, channels > 1 ? this._withSystemFiles(job, what, items) : items);
+    return this._withAggregateInput(datafiles, () => this._runWork(job, channels > 1 ? this._withSystemFiles(job, what, items) : items));
   }
 
   private _sectionedItem(job: RmanJob, what: string, file: DatafileInfo, blocks: number, sectionBlocks: number, blockSize: number): WeighedItem {

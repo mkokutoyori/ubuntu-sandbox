@@ -544,6 +544,19 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
+  recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void {
+    const oracle = this._oracle;
+    const session = oracle?.getConnections().find(connection => connection.sid === this._rmanSid);
+    if (!oracle || session === undefined) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.session.longops',
+      payload: {
+        deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, session: { sid: session.sid, serial: session.serial, username: session.username },
+        opname: 'RMAN: aggregate input', target: '37', targetDesc: 'backup', sofar: blocks, totalwork: blocks, units: 'Blocks', context: 3, startedAt, updatedAt,
+      },
+    });
+  }
+
   attachRmanSession(): number | null {
     if (this._rmanSid !== null) return this._rmanSid;
     if (this._netSession) {

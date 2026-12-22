@@ -336,7 +336,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   private _runStatement(line: string): SubShellResult {
     const trimmed = line.trim();
-    if (!trimmed) return { output: [], exit: false, prompt: this.getPrompt() };
+    if (!trimmed && this._session.continuing?.() !== true) return { output: [], exit: false, prompt: this.getPrompt() };
 
     // Drain stale buffer
     this._outputBuffer.length = 0;
