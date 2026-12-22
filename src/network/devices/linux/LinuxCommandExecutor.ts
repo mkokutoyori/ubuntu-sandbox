@@ -14,6 +14,7 @@ import { nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
 import { runUfw } from './commands/system/Ufw';
+import { CONFSTR_CS_PATH } from './commands/system/Getconf';
 import { dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
@@ -1954,19 +1955,21 @@ export class LinuxCommandExecutor {
 
   pathScript(name: string): string | null {
     if (name === '' || name.includes('/')) return null;
-    const directories = (this.env.get('PATH') ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin').split(':');
-    if (!directories.some((directory) => this.vfs.getType(`${directory === '' ? '.' : directory}/${name}`) === 'file')) return null;
+    const searchPath = this.commandEnvironment().PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    if (!searchPath.split(':').some((directory) => this.vfs.getType(`${directory === '' ? '.' : directory}/${name}`) === 'file')) return null;
     if (STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name)) return null;
-    const resolved = this.resolveExecutablePath(name);
+    const resolved = this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
     const lines = (this.vfs.readFile(resolved) ?? '').split('\n');
     const isScript = lines[0].startsWith('#!') && lines.slice(1).some((line) => line.trim() !== '' && !line.trim().startsWith('#'));
     return isScript ? resolved : null;
   }
 
-  resolveExecutablePath(name: string): string | null {
-    const resolver = new CommandResolver(this.shellIntrospection());
-    return resolver.resolveAll(name, { forcePath: true }).find((candidate) => candidate.kind === 'file')?.path ?? null;
+  resolveExecutablePath(name: string, searchPath?: string): string | null {
+    const files = new CommandResolver(this.shellIntrospection(searchPath))
+      .resolveAll(name, { forcePath: true })
+      .filter((candidate) => candidate.kind === 'file');
+    return (files.find((candidate) => this.mayExecute(candidate.path ?? '')) ?? files[0])?.path ?? null;
   }
 
   processLinkSources(): ProcessLinkSources {
@@ -5595,12 +5598,28 @@ export class LinuxCommandExecutor {
         await runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', identity, this.buildIOContext(), startup.variables)));
   }
 
-  execvpErrno(program: string): 'ENOENT' | 'EACCES' | null {
-    if (!program.includes('/')) return null;
-    const path = this.vfs.normalizePath(program, this.cwd);
+  execvpErrno(program: string, environment: Record<string, string> = this.commandEnvironment()): 'ENOENT' | 'EACCES' | null {
+    if (program.includes('/')) return this.execveErrno(this.vfs.normalizePath(program, this.cwd));
+    const candidates = new CommandResolver(this.shellIntrospection(environment.PATH ?? CONFSTR_CS_PATH))
+      .resolveAll(program, { forcePath: true })
+      .filter((resolution) => resolution.kind === 'file');
+    if (candidates.length === 0) return 'ENOENT';
+    return candidates.some((candidate) => candidate.details.location?.synthetic === true || this.execveErrno(candidate.path ?? '') === null) ? null : 'EACCES';
+  }
+
+  private execveErrno(path: string): 'ENOENT' | 'EACCES' | null {
     const inode = this.vfs.resolveInode(path);
     if (inode === null) return 'ENOENT';
     return inode.type === 'directory' || !this.mayExecute(path) ? 'EACCES' : null;
+  }
+
+  private envExecFailure(
+    program: string, errno: 'ENOENT' | 'EACCES', notes: string,
+  ): { output: string; exitCode: number; stderr: string; interleaved: string } {
+    const failure = this.wrapperExecFailure('env', program, errno, 'quoted', notes);
+    if (errno !== 'ENOENT' || !/\s/.test(program)) return failure;
+    const hint = 'env: use -[v]S to pass options in shebang lines\n';
+    return { ...failure, stderr: failure.stderr + hint, interleaved: failure.interleaved + hint };
   }
 
   private wrapperExecFailure(
@@ -7139,6 +7158,8 @@ export class LinuxCommandExecutor {
           const saved = this.cwd;
           this.cwd = cwd;
           try {
+            const refused = this.execvpErrno(argv[0]);
+            if (refused !== null) return { stdout: '', stderr: '', exitCode: refused === 'ENOENT' ? 127 : 126, execErrno: refused };
             return this.runClosed(argv, isSudo);
           } finally {
             this.cwd = saved;
@@ -7265,13 +7286,10 @@ export class LinuxCommandExecutor {
         const inherited = this.environmentOfCommand();
         const plan = planStdbuf('stdbuf', args, inherited);
         if (!('command' in plan)) return asDispatch(plan);
-        const refused = this.execvpErrno(plan.command[0]);
+        const environment = { ...inherited, ...plan.env };
+        const refused = this.execvpErrno(plan.command[0], environment);
         if (refused !== null) return this.wrapperExecFailure('stdbuf', plan.command[0], refused, 'failed-to-run');
-        const result = this.dispatchFromInterpreter(plan.command, { ...inherited, ...plan.env });
-        if (result.exitCode === 127 && /command not found|No such file or directory/.test(`${result.output}${(result as { stderr?: string }).stderr ?? ''}`)) {
-          return this.wrapperExecFailure('stdbuf', plan.command[0], 'ENOENT', 'failed-to-run');
-        }
-        return result;
+        return this.dispatchFromInterpreter(plan.command, environment);
       }
       case 'link': return asDispatch(runLink(c, args));
       case 'unlink': return asDispatch(runUnlink(c, args));
@@ -7456,20 +7474,16 @@ export class LinuxCommandExecutor {
           this.cwd = target;
           plan.env['PWD'] = target;
         }
-        const refused = this.execvpErrno(plan.command[0]);
+        const refused = this.execvpErrno(plan.command[0], plan.env);
         if (refused !== null) {
           this.cwd = previousCwd;
-          return this.wrapperExecFailure('env', plan.command[0], refused, 'quoted', notes);
+          return this.envExecFailure(plan.command[0], refused, notes);
         }
         let result: { output: string; exitCode: number };
         try {
           result = this.dispatchFromInterpreter([...plan.command], plan.env);
         } finally {
           this.cwd = previousCwd;
-        }
-        if (result.exitCode === 127 && /command not found/.test(result.output)) {
-          const line = `${notes}env: ${quoteLocale(plan.command[0])}: No such file or directory\n${/\s/.test(plan.command[0]) ? 'env: use -[v]S to pass options in shebang lines\n' : ''}`;
-          return { output: '', exitCode: 127, stderr: line, interleaved: line };
         }
         return notes === '' ? result : { ...result, stderr: notes, interleaved: notes + result.output };
       }
@@ -7982,16 +7996,17 @@ export class LinuxCommandExecutor {
 
       default: {
         // Check if it's an executable script (./script.sh or /path/to/script)
-        if (cmd.includes('/')) {
-          const absPath = this.vfs.normalizePath(cmd, this.cwd);
+        const script = cmd.includes('/') ? cmd : this.pathScript(cmd);
+        if (script !== null) {
+          const absPath = this.vfs.normalizePath(script, this.cwd);
           const shellName = this.childShellRunning ? 'bash: line 1: ' : '';
-          if (!this.vfs.exists(absPath)) return { output: `${shellName}${cmd}: No such file or directory`, exitCode: 127 };
-          if (this.vfs.getType(absPath) === 'directory') return { output: `${shellName}${cmd}: Is a directory`, exitCode: 126 };
+          if (!this.vfs.exists(absPath)) return { output: `${shellName}${script}: No such file or directory`, exitCode: 127 };
+          if (this.vfs.getType(absPath) === 'directory') return { output: `${shellName}${script}: Is a directory`, exitCode: 126 };
           const commandLine = ['/bin/bash', absPath, ...args].join(' ');
-          const startup = this.directScriptStartup(absPath, cmd);
+          const startup = this.directScriptStartup(absPath, script);
           return this.runScriptProcess(commandLine, (identity, bridge) =>
             LinuxCommandExecutor.withPreamble({ output: startup.warning, stderr: startup.warning },
-              runScript(c, cmd, args, bridge, this.aliases, this.functions, 'direct', { ...identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), startup.variables)));
+              runScript(c, script, args, bridge, this.aliases, this.functions, 'direct', { ...identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), startup.variables)));
         }
 
         // `stdin` was popped off `args` above for the switch cases here that
