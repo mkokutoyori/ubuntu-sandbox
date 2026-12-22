@@ -192,13 +192,17 @@ export interface RuntimeRmanStatusRecord extends RmanStatusRow {
 }
 
 export interface RuntimeLongopsRecord {
-  sessionId: string;
   sid: number;
+  serial: number;
+  username: string;
   opname: string;
   target: string;
+  targetDesc: string;
   sofar: number;
   totalwork: number;
   units: string;
+  context: number;
+  startedAt: number;
   ts: number;
 }
 
