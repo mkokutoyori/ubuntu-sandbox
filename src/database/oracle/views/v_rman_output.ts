@@ -21,8 +21,8 @@ registerView({
       runtime.rmanOutput.map(line => [
         line.rmanSid, line.recid, line.stamp,
         line.session.recid, line.session.stamp,
-        line.output === '' ? null : line.output,
-        line.owner.recid, line.owner.stamp,
+        line.output,
+        line.owner?.recid ?? 0, line.owner?.stamp ?? 0,
         line.session.recid,
       ]),
     );
