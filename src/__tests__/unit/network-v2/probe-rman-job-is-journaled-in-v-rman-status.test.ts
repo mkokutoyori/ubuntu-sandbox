@@ -7,7 +7,10 @@
  * Measured before the fix, while preparing chapter 14 of the RMAN book: V$RMAN_STATUS held one row per backup SET (no session, no command, every row FAILED once its piece was deleted),
  * V$RMAN_OUTPUT held invented lines ("Starting FULL backup ..."), V$RMAN_BACKUP_JOB_DETAILS was empty in the book lab, V$BACKUP_PIECE.RMAN_STATUS_RECID was 0, RMAN opened no session of its
  * own (`rman target /` left nothing in V$SESSION), SET COMMAND ID was accepted and ignored, and UNIFIED_AUDIT_TRAIL numbered RMAN sessions from a private counter of its own.
- * Discriminated with git stash on src/database and src/terminal: 7 of the 8 cases fall. Passes either way: the witness, the interactive BACKUP itself completes in the lab.
+ * Discriminated with git stash on src/database and src/terminal: against the sources before the journal, 7 of the first 8 cases fall. Passes either way: the witness, the interactive
+ * BACKUP itself completes in the lab. The journal's first version, measured on the book's nightly script (chapter 14), left the control file autobackup that closes a RUN block outside its
+ * BACKUP command (a level 1 job of 9 MB read 48K) and gave the job the generated COMMAND_ID where the reference says "either a user-specified SET COMMAND ID or a unique command ID generated
+ * by RMAN": against that version, the 2 cases added with the fix fall.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -96,6 +99,20 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     const [session, command] = statusRows();
     expect([command[4], command[5]]).toEqual(['BACKUP', 'FAILED']);
     expect(session[5]).toBe('FAILED');
+  });
+
+  it('the control file autobackup that closes a RUN block counts in its BACKUP command', () => {
+    run('RUN { BACKUP TABLESPACE users; }');
+    const command = statusRows().find(row => row[4] === 'BACKUP')!;
+    const pieces = rows(`SELECT bytes, handle FROM v$backup_piece WHERE rman_status_recid = ${command[0]};`);
+    expect(pieces.some(([, handle]) => /\/autobackup\//.test(handle))).toBe(true);
+    expect(pieces.reduce((total, [bytes]) => total + Number(bytes), 0)).toBe(Number(command[8]));
+  });
+
+  it('a job named by SET COMMAND ID carries that name in V$RMAN_BACKUP_JOB_DETAILS', () => {
+    run("RUN { SET COMMAND ID TO 'nightly'; BACKUP TABLESPACE users; }");
+    run('EXIT;');
+    expect(rows("SELECT command_id, input_type FROM v$rman_backup_job_details;")).toEqual([['nightly', 'DATAFILE FULL']]);
   });
 
   it('SET COMMAND ID inside RUN names the job and fills CLIENT_INFO until the block ends; the audit trail numbers the same session', () => {
