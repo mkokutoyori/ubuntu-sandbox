@@ -77,7 +77,7 @@ describe('certificats du simulateur ↔ openssl réel', () => {
   it('empreinte SHA-256 : celle d\'un openssl réel sur le même fichier', async () => {
     const { srv, leafPem } = await simulatedLab();
     writeFileSync(join(dir, 'leaf3.pem'), leafPem);
-    const expected = real('x509', '-in', join(dir, 'leaf3.pem'), '-noout', '-fingerprint', '-sha256').trim().replace('sha256 Fingerprint=', 'SHA256 Fingerprint=');
+    const expected = real('x509', '-in', join(dir, 'leaf3.pem'), '-noout', '-fingerprint', '-sha256').trim();
     expect((await srv.executeCommand('openssl x509 -in /tmp/leaf.crt -noout -fingerprint -sha256')).trim()).toBe(expected);
   });
 });
