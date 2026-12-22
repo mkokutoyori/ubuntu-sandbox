@@ -32,7 +32,7 @@ registerView({
       const inputPerSecond = perSecond(inputBytes, elapsedSeconds);
       const outputPerSecond = perSecond(outputBytes, elapsedSeconds);
       return [[
-        session.recid, session.recid, session.stamp, session.commandId,
+        session.recid, session.recid, session.stamp, backups[0].commandId,
         new Date(startTime).toISOString(),
         endTime === null ? null : new Date(endTime).toISOString(),
         inputBytes, outputBytes, null, null, null,

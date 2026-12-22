@@ -67,7 +67,9 @@ export class RmanJobJournal {
   }
 
   statement(): void {
+    if (this._command === null) return;
     this._command = null;
+    this._ctx.setRmanStatusRow?.(null);
   }
 
   begin(command: string): void {
@@ -91,7 +93,6 @@ export class RmanJobJournal {
     if (command === null || command.row.endTime !== null) return;
     command.failed = failed;
     command.row = { ...command.row, endTime: rmanNowMs(this._ctx) };
-    this._ctx.setRmanStatusRow?.(null);
     this._publish(command);
   }
 
