@@ -17,6 +17,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     private readonly _localDevice: Equipment,
     initial: LinuxRmanContext,
     private readonly _onRetarget?: (deviceId: string) => void,
+    private readonly _launchingUser?: string,
   ) {
     this._current = initial;
     this._opened.push(initial);
@@ -104,7 +105,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     const peer = resolved.ctx;
     this._opened.push(peer);
@@ -119,7 +120,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
 
   connectTarget(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     this._current = resolved.ctx;
     this._opened.push(resolved.ctx);

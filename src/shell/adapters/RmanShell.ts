@@ -35,6 +35,7 @@ export class RmanShell extends AbstractShell {
     try {
       const bequeathHost = opts.device as RmanBequeathHost;
       const created = ReactiveRmanSubShell.create(opts.device, args, {
+        user: opts.user,
         environment,
         ...(bequeathHost.rmanBequeathLogonError === undefined ? {} : { bequeathLogonError: () => bequeathHost.rmanBequeathLogonError?.(opts.user) }),
       });

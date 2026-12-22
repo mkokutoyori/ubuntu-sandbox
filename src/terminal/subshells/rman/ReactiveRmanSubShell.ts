@@ -67,6 +67,7 @@ const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHA
 const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export interface RmanLaunch {
+  readonly user?: string;
   readonly environment?: EnvironmentLookup;
   readonly bequeathLogonError?: () => string | undefined;
 }
@@ -143,10 +144,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const cible = targetIdx === -1 ? '' : (args[targetIdx + 1] ?? '');
     const identifier = targetIdx === -1 || refusedConnection !== null ? undefined : /@(\S+)/.exec(cible)?.[1];
     const resolved = identifier
-      ? LinuxRmanContext.forTarget(device, identifier, credentialsOf(cible))
+      ? LinuxRmanContext.forTarget(device, identifier, credentialsOf(cible), launch.user)
       : null;
     const targetId = resolved?.ok === true ? resolved.deviceId : localId;
-    const ctx = resolved?.ok === true ? resolved.ctx : LinuxRmanContext.forDevice(device);
+    const ctx = resolved?.ok === true ? resolved.ctx : LinuxRmanContext.forDevice(device, launch.user);
     const bus = device.getBus();
     const sessionId = `${localId}-${simulationNowMs().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -161,7 +162,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       .withConfig(DeviceConfigRegistry.get(targetId))
       .withClientNls(clientNls)
       .withBequeathLogonError(launch.bequeathLogonError);
-    const retargetable = new RetargetableRmanContext(device, ctx);
+    const retargetable = new RetargetableRmanContext(device, ctx, undefined, launch.user);
     const session = new RmanSession(builder.build(), retargetable);
     const banner  = session.getBanner();
     if (refusedConnection !== null) banner.push(...rmanCommandLineLogonFailure(refusedConnection, refusal.error));
