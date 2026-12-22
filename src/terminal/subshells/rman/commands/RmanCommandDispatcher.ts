@@ -92,8 +92,15 @@ function filesPerSetClausesLast(text: string): string {
   return clauses.length === 0 ? text : text.replace(/\s+(?:FILESPERSET|COPIES)\s+\d+\b/gi, '') + clauses.join('');
 }
 
+const HOLDS_SCRIPT_BODY = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b/i;
+
+function singleSpaced(statement: string): string {
+  if (HOLDS_SCRIPT_BODY.test(statement)) return statement;
+  return statement.replace(/'[^']*'|"[^"]*"|\s+/g, token => (/^\s/.test(token) ? ' ' : token));
+}
+
 function normalizedBackupLine(line: string): string {
-  return filesPerSetClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(line.trim()))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return filesPerSetClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(singleSpaced(line.trim())))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`));
 }
 

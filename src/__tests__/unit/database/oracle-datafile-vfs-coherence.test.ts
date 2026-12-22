@@ -104,6 +104,7 @@ describe('rm of a datafile follows the real Oracle failure ladder', () => {
     const rman2 = ReactiveRmanSubShell.create(srv, ['target', '/']);
     const restoreOut = rman2.subShell.processLine('restore datafile 4;').output.join('\n');
     expect(restoreOut).not.toMatch(/RMAN-06023/);
+    expect(rman2.subShell.processLine('recover datafile 4;').output.join('\n')).toContain('media recovery complete');
     rman2.subShell.dispose();
     expect(sh(srv, `ls ${USERS_DBF}`)).toContain('users01.dbf');
 

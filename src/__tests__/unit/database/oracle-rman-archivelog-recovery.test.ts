@@ -132,11 +132,12 @@ describe('la reprise roule en avant au-dela de la sauvegarde', () => {
     expect(out).toMatch(/o1_mf_annnn_/);
   });
 
-  it('TEMOIN — sans journal archive, RECOVER refuse au lieu de mentir', () => {
+  it('TEMOIN — sans journal archive et groupes en ligne reutilises, RECOVER refuse au lieu de mentir', () => {
     lab.sql(lab.prod, 'CREATE TABLE clients (id NUMBER);');
     lab.sql(lab.prod, 'INSERT INTO clients VALUES (1);');
     lab.sql(lab.prod, 'COMMIT;');
     rman('BACKUP DATABASE;');
+    for (let index = 0; index < 4; index++) lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
     const out = rman(
       'SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE;');
     expect(out).toContain('RMAN-06054');

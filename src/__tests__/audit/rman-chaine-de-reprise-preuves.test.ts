@@ -47,6 +47,10 @@
  *    deplace l'autorite vers le fichier de controle et ne doit pas la
  *    casser.
  *
+ * Correction posterieure (mesure 19.3 EE) : le lab sauvegardait APRES les cinq changements de journal, donc aucun
+ * de ces journaux ne servait a la reprise ; il sauvegarde maintenant avant. Les journaux 4 et 5 effaces restent
+ * lisibles dans leurs groupes en ligne : RMAN n en reclame pas la sauvegarde, d ou [1, 2, 3].
+ *
  * Pieges de ce lab, payes une fois chacun : `lab.rman()` lance `rman`
  * SANS `target /`, et RESTORE exige l'etat MOUNT — toute mesure prise
  * sans les deux mesure autre chose. Et un COUNT(*) ne se lit pas par
@@ -91,8 +95,8 @@ function enArchivelog(srv: LinuxServer): SqlPlusSubShell {
 function chaineDeCinq(): { srv: LinuxServer; sql: SqlPlusSubShell } {
   const srv = lab.prod;
   const sql = enArchivelog(srv);
-  for (let i = 0; i < 5; i++) sql.processLine('ALTER SYSTEM SWITCH LOGFILE;');
   rman(srv, ['BACKUP DATABASE;', 'EXIT;']);
+  for (let i = 0; i < 5; i++) sql.processLine('ALTER SYSTEM SWITCH LOGFILE;');
   return { srv, sql };
 }
 
@@ -188,7 +192,7 @@ describe('un trou dans la chaine arrete la reprise', () => {
       .map(l => /RMAN-06025: no backup of archived log for thread 1 with sequence (\d+)/.exec(l))
       .filter((m): m is RegExpExecArray => m !== null)
       .map(m => Number(m[1]));
-    expect(sequences).toEqual([1, 2, 3, 4, 5]);
+    expect(sequences).toEqual([1, 2, 3]);
     sql.dispose();
   });
 

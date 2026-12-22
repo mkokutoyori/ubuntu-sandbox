@@ -37,7 +37,7 @@ registerView({
           Math.floor(bytes / (ts.blockSize || 8192)),
           ts.blockSize || 8192,
           df.needsRecovery === true ? 'RECOVER' : ts.name === 'SYSTEM' ? 'SYSTEM' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',
-          ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' || df.offline === true ? 'DISABLED' : 'READ WRITE'),
+          ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
           DEFAULT_CREATION_TIME,
           datafileCheckpoint(df, instance).scn,
           datafileCheckpoint(df, instance).time,

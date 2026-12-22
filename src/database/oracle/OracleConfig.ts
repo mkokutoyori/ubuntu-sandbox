@@ -860,6 +860,8 @@ export const ORACLE_ERRORS = {
   ORA_03113: 'ORA-03113: end-of-file on communication channel',
   ORA_03114: 'ORA-03114: not connected to ORACLE',
   ORA_03135: 'ORA-03135: connection lost contact',
+  ORA_01113: 'ORA-01113: file %s needs media recovery',
+  ORA_01157: 'ORA-01157: cannot identify/lock data file %s - see DBWR trace file',
   ORA_01110: "ORA-01110: data file %s: '%s'",
   ORA_00283: 'ORA-00283: recovery session canceled due to errors',
   ORA_01124: 'ORA-01124: cannot recover data file %s - file is in use or recovery',

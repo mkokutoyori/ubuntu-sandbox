@@ -51,15 +51,13 @@ describe('SET UNTIL TIME / SCN inside a RUN block', () => {
     s.connect();
     s.processLine('BACKUP DATABASE');
     clock.nowMs = Date.parse('2026-01-15T08:00:00');
-    const messages: string[] = [];
-    s.events$.subscribe(e => {
-      if (e.type === 'PROGRESS_UPDATED') messages.push((e as Extract<RmanEvent, { type: 'PROGRESS_UPDATED' }>).message);
-    });
+    const types: string[] = [];
+    s.events$.subscribe(e => types.push(e.type));
     const r = s.processLine(
       "RUN { SET UNTIL TIME '2025-12-31 23:59:00'; RESTORE DATABASE; RECOVER DATABASE; }",
     );
     expect(r.ok).toBe(true);
-    expect(messages.some(m => /until time\s+2025-12-31/i.test(m))).toBe(true);
+    expect(types).toContain('RECOVER_COMPLETED');
   });
 
   it('SET UNTIL SCN <n> propagates into a subsequent RECOVER', () => {

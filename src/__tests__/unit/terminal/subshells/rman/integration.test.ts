@@ -80,6 +80,8 @@ describe('§11.2 — RESTORE then RECOVER', () => {
     const { session } = RmanSession.create(['target', '/'], makeCtx());
     const events: RmanEvent[] = [];
     session.events$.subscribe(e => events.push(e));
+    session.processLine('BACKUP DATABASE');
+    session.processLine('RESTORE DATABASE');
     session.processLine('RECOVER DATABASE');
     session.dispose();
     expect(events.some(e => e.type === 'RECOVER_STARTED')).toBe(true);

@@ -54,7 +54,7 @@ export class RecoverCommand implements IRmanCommand<void> {
     }
 
     if (/^PREVIEW$/i.test(trailing.trim())) opts.preview = true;
-    else if (scope === 'DATABASE' && /^NOREDO$/i.test(trailing.trim()) && ctx.getInstanceState?.() === 'OPEN') opts.noRedo = true;
+    else if (scope === 'DATABASE' && /^NOREDO$/i.test(trailing.trim())) opts.noRedo = true;
     else if (trailing.trim()) {
       const until = parseUntilClause(trailing, ctx);
       if (until.ok === false) return until;

@@ -8,6 +8,8 @@ import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 
 export interface DatafileInfo {
@@ -17,6 +19,7 @@ export interface DatafileInfo {
   readonly tablespace: string;
   readonly readOnly?:  boolean;
   readonly offline?:   boolean;
+  readonly needsRecovery?: boolean;
   readonly frozenCheckpointScn?: number;
   readonly frozenCheckpointTimeMs?: number;
 }
@@ -127,7 +130,8 @@ export interface IRmanOracleContext {
   isDatafileOffline?(fileNo: number): boolean;
   isOpenReadOnly?(): boolean;
   /** Marks a datafile as restored from a backup older than the control file (needs media recovery) or recovered. */
-  setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean): void;
+  setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void;
+  getOnlineRedo?(): ReadonlyArray<OnlineRedoLog>;
   /**
    * Resolve a `user/pass@identifier` target through Oracle Net, opening
    * the same TCP connection `sqlplus` opens. Absent on contexts with no
