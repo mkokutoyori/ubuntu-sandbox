@@ -157,7 +157,7 @@ describe('netfilter as Ubuntu 22.04 ships it', () => {
 
   it('run-parts reports a failing script and exits 1', async () => {
     const server = new LinuxServer('linux-server', 'SRV');
-    await server.executeCommand('mkdir /tmp/parts && printf "exit 7\\n" > /tmp/parts/a && chmod +x /tmp/parts/a');
+    await server.executeCommand('mkdir /tmp/parts && printf \'#!/bin/sh\\nexit 7\\n\' > /tmp/parts/a && chmod +x /tmp/parts/a');
     expect(await server.executeCommand('run-parts -v --arg=go /tmp/parts; echo "status $?"')).toBe([
       'run-parts: executing /tmp/parts/a go',
       'run-parts: /tmp/parts/a exited with return code 7',

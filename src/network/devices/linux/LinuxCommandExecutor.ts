@@ -167,7 +167,8 @@ import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostCl
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
-import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
+import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
+import { strerror } from './audit/tools/AuditErrnoMessages';
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
@@ -8242,8 +8243,9 @@ export class LinuxCommandExecutor {
    * child's cwd / env mutations never leak back to the parent shell.
    */
   private runPartsExecRefusal(absPath: string, content: string): { stdout: string; stderr: string; exitCode: number } | null {
-    if (!content.includes('\u0000')) return null;
-    return { stdout: '', stderr: `run-parts: failed to exec ${absPath}: Exec format error`, exitCode: 1 };
+    const verdict = execveScript(this.ctx(), content);
+    if (verdict.kind === 'script') return null;
+    return { stdout: '', stderr: `run-parts: failed to exec ${absPath}: ${strerror(verdict.errno)}`, exitCode: 1 };
   }
 
   private runPartsRunScript(
