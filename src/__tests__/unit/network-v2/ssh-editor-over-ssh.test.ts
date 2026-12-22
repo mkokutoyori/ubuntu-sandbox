@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
@@ -36,7 +37,7 @@ describe('Editors open and save correctly when invoked through SSH', () => {
 
   beforeEach(async () => {
     EquipmentRegistry.resetInstance();
-    winA = new WindowsPC('windows-pc', 'winA', 0, 0);
+    winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
     linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
     const sw = new CiscoSwitch('switch-cisco', 'SW', 8, 0, 0);
     [winA, linuxA, sw].forEach((d) => d.powerOn());

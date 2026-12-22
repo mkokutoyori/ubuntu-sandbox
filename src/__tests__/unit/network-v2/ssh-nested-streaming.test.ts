@@ -7,6 +7,7 @@
  * The ip monitor case also pinned a gap on the way: a secondary address added with ip addr add was never announced on
  * the bus, so monitor stayed silent.  The ping and journalctl -f cases already in the file are the witnesses.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -53,7 +54,7 @@ describe('SSH Windows -> Linux is a transparent transport for behaviour', () => 
 
   beforeEach(async () => {
     EquipmentRegistry.resetInstance();
-    win = new WindowsPC('windows-pc', 'PC1', 0, 0);
+    win = acceptNewHostKeys(new WindowsPC('windows-pc', 'PC1', 0, 0));
     const linux = new LinuxPC('linux-pc', 'PC2', 0, 0);
     linuxHost = linux;
     const sw = new CiscoSwitch('switch-cisco', 'SW', 24, 0, 0);

@@ -13,7 +13,7 @@ import { deferContent } from '@/network/core/DeferredContent';
 import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { normalizeWindowsPath, uncRootOf } from './windowsPath';
-import { WINDOWS_PROGRAMS } from './WinPrograms';
+import { WINDOWS_PROGRAMS, type WinProgram } from './WinPrograms';
 import {
   ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_DIRECTORY, ERROR_DUPLICATE_NAME, ERROR_FILE_NOT_FOUND,
   ERROR_INVALID_NAME, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
@@ -88,7 +88,7 @@ function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
   return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
 }
 
-function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
+export function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
   return permissions.some((permission) => {
     const word = permission.toLowerCase();
     if (word === 'fullcontrol' || word === 'modify') return true;
@@ -466,16 +466,7 @@ export class WindowsFileSystem {
       }
     }
 
-    for (const program of WINDOWS_PROGRAMS) {
-      const programPath = `${program.directory}\\${program.file}`;
-      this.mkdirp(program.directory);
-      this.createFile(programPath, '');
-      const entry = this.resolve(programPath);
-      if (entry) {
-        entry.size = program.size;
-        entry.attributes.add('archive');
-      }
-    }
+    for (const program of WINDOWS_PROGRAMS) this.installProgram(program);
 
     // Pre-populated sample data files used by tests and demonstrations
     const dataFiles: Array<[string, string]> = [
@@ -933,6 +924,16 @@ export class WindowsFileSystem {
     return copied.ok ? this.deleteFile(srcPath) : copied;
   }
 
+  installProgram(program: WinProgram): void {
+    const programPath = `${program.directory}\\${program.file}`;
+    this.mkdirp(program.directory);
+    this.createFile(programPath, '');
+    const entry = this.resolve(programPath);
+    if (!entry) return;
+    entry.size = program.size;
+    entry.attributes.add('archive');
+  }
+
   private deleteRemoteGlob(remote: RemoteLocation, pattern: string): number {
     const regex = this.globToRegex(pattern);
     let deleted = 0;
@@ -1362,7 +1363,7 @@ export class WindowsFileSystem {
     for (const name of ['User', 'alice', 'bob', 'carl', 'dave', 'Administrator']) this.seedProfileAcl(name);
     const container = ['OI', 'CI'] as const;
     this.addACE('C:\\Users\\Public', { principal: 'Everyone', type: 'allow', permissions: ['Modify'], inherit: container });
-    const readable = ['C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
+    const readable = ['C:\\Users', 'C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
     for (const path of readable) {
       this.addACE(path, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'], inherit: container });
       this.addACE(path, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: container });
@@ -1370,6 +1371,7 @@ export class WindowsFileSystem {
       const entry = this.resolve(path);
       if (entry) entry.aclProtected = true;
     }
+    this.addACE('C:\\Users', { principal: 'Everyone', type: 'allow', permissions: ['ReadAndExecute', 'Read', 'Execute'], inherit: container });
     this.addACE('C:\\Windows\\Temp', { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['Modify'], inherit: container });
   }
 

@@ -3,7 +3,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type {
   PolicyAction, PolicyContentEntry, PolicyCriteriaText, PolicyCriterionType, PolicyKind, PolicyView,
 } from '@/powershell/providers/PSProviders';
-import { psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, registerPSDisplayFormatter, withTypeName } from '@/powershell/runtime/PSExpansion';
 
 const CRITERIA_TYPE_NAME = 'DnsServerPolicyCriteria';
 
@@ -12,10 +12,6 @@ const CONTENT_TYPE_NAME = 'DnsServerPolicyContent';
 registerPSDisplayFormatter(CRITERIA_TYPE_NAME, () => CRITERIA_TYPE_NAME);
 
 registerPSDisplayFormatter(CONTENT_TYPE_NAME, () => CONTENT_TYPE_NAME);
-
-function typed(typeName: string, fields: Record<string, PSValue>): Record<string, PSValue> {
-  return Object.defineProperty({ ...fields }, '__type', { value: typeName, enumerable: false });
-}
 
 export const POLICY_CRITERIA_PARAMETERS: ReadonlyArray<{
   readonly parameter: string; readonly key: string; readonly type: PolicyCriterionType; readonly criteriaType: string;
@@ -50,13 +46,13 @@ function capitalised(action: PolicyAction): string {
 export function policyObject(view: PolicyView): Record<string, PSValue> {
   const criteria = POLICY_CRITERIA_PARAMETERS.flatMap(({ type, criteriaType }) => {
     const text = view.criteria[type];
-    return text === null ? [] : [typed(CRITERIA_TYPE_NAME, { CriteriaType: criteriaType, Criteria: text })];
+    return text === null ? [] : [withTypeName({ CriteriaType: criteriaType, Criteria: text }, CRITERIA_TYPE_NAME)];
   });
   return {
     Action: capitalised(view.action),
     AppliesOn: view.kind,
     Condition: view.condition === 'AND' ? 'And' : 'Or',
-    Content: view.content.length === 0 ? null : view.content.map(entry => typed(CONTENT_TYPE_NAME, { ScopeName: entry.scope, Weight: entry.weight })),
+    Content: view.content.length === 0 ? null : view.content.map(entry => withTypeName({ ScopeName: entry.scope, Weight: entry.weight }, CONTENT_TYPE_NAME)),
     Criteria: criteria,
     IsEnabled: view.enabled,
     Level: view.zone === null ? 'Server' : 'Zone',

@@ -420,7 +420,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
         <>
           <div className="px-2 py-1">
             <pre className="whitespace-pre-wrap" style={{ color: theme.textColor, margin: 0, fontFamily: 'inherit', lineHeight: '1.25' }}>
-              {'Microsoft Windows [Version 10.0.22631.6649]\n(c) Microsoft Corporation. All rights reserved.'}
+              {(session as WindowsTerminalSession).cmdBanner}
             </pre>
             <div style={{ height: '1.25em' }} />
           </div>

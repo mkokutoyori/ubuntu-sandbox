@@ -20,7 +20,7 @@ import type {
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { NON_INTERACTIVE_HOST, confirmationDue } from '../confirmation';
-import { remoteCimRefusal } from '../cimCommon';
+import { fail, remoteCimRefusal } from '../cimCommon';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { win32ErrorOf } from '@/network/devices/windows/dnsLookupFailure';
 import {
@@ -163,8 +163,7 @@ function selectedAdapters(
   const selection = netAdapterSelectionOf(ctx);
   const matched = selectNetAdapters(net.getAdapters(), selection);
   if (matched.length === 0 && !selectionIsEmpty(selection)) {
-    ctx.emitError(`${cmdlet} : ${noMatchingNetAdapter(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingNetAdapter(selection));
   }
   return matched;
 }
@@ -271,8 +270,7 @@ export class GetNetIPAddressCmdlet implements ICmdlet {
     const selection = netIPSelectionOf(ctx, net);
     const matched = selectNetIPAddresses(net.getIPAddresses(), selection);
     if (matched.length === 0 && Object.values(selection).some(v => v !== undefined)) {
-      ctx.emitError(`Get-NetIPAddress : ${noMatchingNetIPAddress(selection)}`);
-      return null;
+      return fail(ctx, 'Get-NetIPAddress', noMatchingNetIPAddress(selection));
     }
     return matched.map(ipToPSObject) as PSValue;
   }
@@ -383,14 +381,13 @@ export class GetNetIPInterfaceCmdlet implements ICmdlet {
       [selection.connectionState, r => r.connectionState],
     ]);
     if (matched.length === 0 && Object.values(selection).some(v => v !== undefined)) {
-      ctx.emitError(`${this.displayName} : ${cimNotFound('MSFT_NetIPInterface', [
+      return fail(ctx, this.displayName, cimNotFound('MSFT_NetIPInterface', [
         ['InterfaceAlias', selection.interfaceAlias],
         ['InterfaceIndex', selection.interfaceIndex],
         ['AddressFamily', selection.addressFamily],
         ['Dhcp', selection.dhcp],
         ['ConnectionState', selection.connectionState],
-      ])}`);
-      return null;
+      ]));
     }
     return matched.map(r => ({
       ifIndex:         r.ifIndex,
@@ -938,8 +935,7 @@ export class GetNetRouteCmdlet implements ICmdlet {
     }
     const matched = selectNetRoutes(net.getRoutes(), selection);
     if (matched.length === 0 && Object.values(selection).some(v => v !== undefined)) {
-      ctx.emitError(`Get-NetRoute : ${noMatchingNetRoute(selection)}`);
-      return null;
+      return fail(ctx, 'Get-NetRoute', noMatchingNetRoute(selection));
     }
     return matched.map(routeToPSObject) as PSValue;
   }
@@ -975,8 +971,7 @@ export class GetNetPrefixPolicyCmdlet implements ICmdlet {
     };
     const matched = selectNetPrefixPolicies(net.getPrefixPolicies?.() ?? [], selection);
     if (matched.length === 0 && !prefixPolicySelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingNetPrefixPolicy(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingNetPrefixPolicy(selection));
     }
     return matched.map(prefixPolicyToPSObject) as PSValue;
   }
@@ -1043,8 +1038,7 @@ function selectedNeighbors(
   if (enumProblem) { ctx.emitError(`${displayName} : ${enumProblem}`); return null; }
   const matched = selectNetNeighbors(net.getNeighbors(), selection);
   if (matched.length === 0 && !neighborSelectionIsEmpty(selection)) {
-    ctx.emitError(`${displayName} : ${noMatchingNetNeighbor(selection)}`);
-    return null;
+    return fail(ctx, displayName, noMatchingNetNeighbor(selection));
   }
   return matched;
 }
@@ -1423,8 +1417,7 @@ export class GetNetTCPConnectionCmdlet implements ICmdlet {
     }));
     const matched = selectNetTcpConnections(rows, selection);
     if (matched.length === 0 && !netTcpSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingNetTcpConnection(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingNetTcpConnection(selection));
     }
     return matched.map(r => ({
       LocalAddress:   r.localAddress,
@@ -1477,8 +1470,7 @@ export class GetNetUDPEndpointCmdlet implements ICmdlet {
     const rows = (net.getUdpEndpoints?.() ?? []) as NetUdpEndpointRow[];
     const matched = selectNetUdpEndpoints(rows, selection);
     if (matched.length === 0 && !udpEndpointSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingNetUdpEndpoint(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingNetUdpEndpoint(selection));
     }
     return matched.map(e => ({
       LocalAddress:  e.localAddress,
@@ -1559,8 +1551,7 @@ export class RemoveNetIPAddressCmdlet implements ICmdlet {
     }
     const matched = selectNetIPAddresses(net.getIPAddresses(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Remove-NetIPAddress : ${noMatchingNetIPAddress(selection)}`);
-      return null;
+      return fail(ctx, 'Remove-NetIPAddress', noMatchingNetIPAddress(selection));
     }
     if (ctx.named['whatif'] === true) {
       for (const e of matched) {
@@ -1665,8 +1656,7 @@ export class RemoveNetRouteCmdlet implements ICmdlet {
     }
     const matched = selectNetRoutes(net.getRoutes(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Remove-NetRoute : ${noMatchingNetRoute(selection)}`);
-      return null;
+      return fail(ctx, 'Remove-NetRoute', noMatchingNetRoute(selection));
     }
     if (ctx.named['whatif'] === true) {
       for (const r of matched) {
@@ -1707,8 +1697,7 @@ export class SetNetIPAddressCmdlet implements ICmdlet {
     }
     const matched = selectNetIPAddresses(net.getIPAddresses(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Set-NetIPAddress : ${noMatchingNetIPAddress(selection)}`);
-      return null;
+      return fail(ctx, 'Set-NetIPAddress', noMatchingNetIPAddress(selection));
     }
 
     const update: NetIPAddressUpdate = {
@@ -1764,8 +1753,7 @@ export class SetNetRouteCmdlet implements ICmdlet {
     }
     const matched = selectNetRoutes(net.getRoutes(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Set-NetRoute : ${noMatchingNetRoute(selection)}`);
-      return null;
+      return fail(ctx, 'Set-NetRoute', noMatchingNetRoute(selection));
     }
 
     const update: NetRouteUpdate = {};
@@ -2105,8 +2093,7 @@ export class GetDnsClientServerAddressCmdlet implements ICmdlet {
     }
     const matched = selectDnsClientServerAddresses(rows, selection);
     if (matched.length === 0 && !dnsServerSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingDnsClientServerAddress(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingDnsClientServerAddress(selection));
     }
     return matched.map(r => ({
       InterfaceAlias:  r.ifAlias,
@@ -2180,8 +2167,7 @@ export class GetDnsClientCacheCmdlet implements ICmdlet {
     const rows = requireNetwork(ctx).getDnsClientCache?.() ?? [];
     const matched = selectDnsCacheEntries(rows, selection);
     if (matched.length === 0 && !dnsCacheSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingDnsCacheEntry(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingDnsCacheEntry(selection));
     }
     return matched.map(r => ({
       Entry:      r.entry,
@@ -2372,8 +2358,7 @@ function selectedFirewallRules(
   }
   const matched = selectFirewallRules(net.getFirewallRules(), selection);
   if (matched.length === 0) {
-    ctx.emitError(`${cmdlet} : ${noMatchingFirewallRule(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingFirewallRule(selection));
   }
   return matched;
 }
@@ -2624,8 +2609,7 @@ function matchedProfiles(
   const selection = netProfileSelectionOf(ctx, net, filters);
   const matched = selectNetConnectionProfiles(connectionProfiles(net), selection);
   if (matched.length === 0 && !profileSelectionIsEmpty(selection)) {
-    ctx.emitError(`${cmdlet} : ${noMatchingNetConnectionProfile(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingNetConnectionProfile(selection));
   }
   return matched;
 }
@@ -2753,8 +2737,7 @@ function matchedFirewallProfiles(
   const selection = { name: list('name') };
   const matched = selectFirewallProfiles(net.getFirewallProfiles(), selection);
   if (matched.length === 0) {
-    ctx.emitError(`${cmdlet} : ${noMatchingFirewallProfile(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingFirewallProfile(selection));
   }
   return matched;
 }

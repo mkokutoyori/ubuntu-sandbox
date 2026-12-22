@@ -67,7 +67,7 @@ export function neighborSelectionIsEmpty(selection: NetNeighborSelection): boole
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingNetNeighbor(selection: NetNeighborSelection): string {
+export function noMatchingNetNeighbor(selection: NetNeighborSelection): string | null {
   return cimNotFound(NET_NEIGHBOR_CIM_CLASS, [
     ['IPAddress', selection.ipAddress],
     ['InterfaceAlias', selection.interfaceAlias],

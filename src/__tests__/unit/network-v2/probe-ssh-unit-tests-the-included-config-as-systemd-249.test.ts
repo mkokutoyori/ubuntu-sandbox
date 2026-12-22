@@ -4,7 +4,8 @@
  * AUTHORITY: systemd v249. src/core/service.c logs a failing ExecStartPre/ExecReload through unit_log_process_exit
  * (src/core/unit.c: "%s exited, code=%s, status=%i/%s", kind "Control process", NOTICE for an exit()), src/shared/exit-status.c
  * names 255 EXCEPTION, src/core/job.c writes "Failed to start %s." for a start job and "Reload failed for %s." for a reload job, and
- * systemctl answers "Job for %s failed because the control process exited with error code." The lines sshd -t printed go to the
+ * systemctl answers "Job for %s failed because the control process exited with error code." for a start; after a refused
+ * reload the Result of the unit is still success, so bus-wait-for-jobs.c prints "Job for %s failed." alone. The lines sshd -t printed go to the
  * journal under the sshd identifier and one pid. openssh-portable V_8_9_P1 servconf.c gives those lines.
  * Discriminated with git stash on src/network: 3 of the 4 cases fall. Before the fix the pre-check read /etc/ssh/sshd_config alone,
  * so a bad drop-in was reloaded and restarted as a good one. Passes either way: the WITNESS, a bad option in sshd_config itself,

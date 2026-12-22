@@ -3,7 +3,7 @@
  * ouvre UNE connexion, et c'est le serveur qui annonce son invite de mot
  * de passe, son verdict, son message du jour et le type de son shell.
  *
- * L'AUTORITE est OpenSSH : `ssh user@host` ouvre la connexion TCP, negocie,
+ * L'AUTORITE est OpenSSH : `ssh -o StrictHostKeyChecking=accept-new user@host` ouvre la connexion TCP, negocie,
  * puis affiche l'invite que le SERVEUR a demandee (RFC 4252 §5.1), et un
  * refus de connexion est la reponse TCP du pair (RST), pas un verdict
  * rendu avant d'avoir emis une trame.
@@ -22,7 +22,7 @@
  * avant, 3 des 6 cas tombent (le refus, l'invite Linux, l'invite Cisco
  * n'emettent aucune trame). Les 3 autres passent des deux cotes et sont
  * des TEMOINS : le refus garde sa phrase, le bon secret ouvre un shell
- * et le mauvais rend `bad-password`, et la banniere du routeur porte
+ * et le mauvais rend `prompt`, et la banniere du routeur porte
  * son `banner motd` — deplacer l'origine de l'information ne
  * change pas ce qu'elle dit.
  */
@@ -87,7 +87,7 @@ describe('une seule connexion, decidee par le serveur', () => {
     const { host, srv } = await lab();
     await srv.executeCommand('sudo systemctl stop ssh');
     const before = framesOut(host);
-    const attempt = await tryInterpretSshLaunch(`ssh root@${SERVER_IP}`, launchOpts(host));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new root@${SERVER_IP}`, launchOpts(host));
     expect(attempt?.kind).toBe('error');
     expect(framesOut(host) - before).toBeGreaterThan(0);
   });
@@ -95,7 +95,7 @@ describe('une seule connexion, decidee par le serveur', () => {
   it('l\'invite Linux n\'existe que sur une connexion deja ouverte', async () => {
     const { host } = await lab();
     const before = framesOut(host);
-    const attempt = await tryInterpretSshLaunch(`ssh root@${SERVER_IP}`, launchOpts(host));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new root@${SERVER_IP}`, launchOpts(host));
     expect(attempt?.kind).toBe('pending');
     expect(framesOut(host) - before).toBeGreaterThan(0);
   });
@@ -103,7 +103,7 @@ describe('une seule connexion, decidee par le serveur', () => {
   it('l\'invite Cisco n\'existe que sur une connexion deja ouverte', async () => {
     const { host } = await lab();
     const before = framesOut(host);
-    const attempt = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${ROUTER_IP}`, launchOpts(host));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${ROUTER_IP}`, launchOpts(host));
     expect(attempt?.kind).toBe('pending');
     expect(framesOut(host) - before).toBeGreaterThan(0);
   });
@@ -111,7 +111,7 @@ describe('une seule connexion, decidee par le serveur', () => {
   it('TEMOIN : un refus garde sa phrase', async () => {
     const { host, srv } = await lab();
     await srv.executeCommand('sudo systemctl stop ssh');
-    const attempt = await tryInterpretSshLaunch(`ssh root@${SERVER_IP}`, launchOpts(host));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new root@${SERVER_IP}`, launchOpts(host));
     expect(attempt?.result.output.join('\n')).toMatch(/Connection refused/);
   });
 
@@ -122,11 +122,11 @@ describe('une seule connexion, decidee par le serveur', () => {
     }).executor.userMgr;
     userMgr.useradd('alice', { m: true });
     userMgr.setPassword('alice', 'alicepw');
-    const bad = await tryInterpretSshLaunch(`ssh alice@${SERVER_IP}`, launchOpts(host));
+    const bad = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, launchOpts(host));
     const badOutcome = await finalisePendingAuth(
       (bad as { pendingAuth: Parameters<typeof finalisePendingAuth>[0] }).pendingAuth, 'nope');
-    expect(badOutcome.kind).toBe('bad-password');
-    const good = await tryInterpretSshLaunch(`ssh alice@${SERVER_IP}`, launchOpts(host));
+    expect(badOutcome.kind).toBe('prompt');
+    const good = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`, launchOpts(host));
     const goodOutcome = await finalisePendingAuth(
       (good as { pendingAuth: Parameters<typeof finalisePendingAuth>[0] }).pendingAuth, 'alicepw');
     expect(goodOutcome.kind).toBe('success');
@@ -137,7 +137,7 @@ describe('une seule connexion, decidee par le serveur', () => {
     for (const c of ['enable', 'configure terminal', 'banner motd #Bienvenue sur R1#', 'end']) {
       await r1.executeCommand(c);
     }
-    const attempt = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${ROUTER_IP}`, launchOpts(host));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${ROUTER_IP}`, launchOpts(host));
     const outcome = await finalisePendingAuth(
       (attempt as { pendingAuth: Parameters<typeof finalisePendingAuth>[0] }).pendingAuth, ROUTER_SSH_PASSWORD);
     expect(outcome.kind).toBe('success');

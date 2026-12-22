@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { allowLegacyIosSsh, allowLegacyIosSshServer, allowLegacyIosSshServerOnVrp } from '@/__tests__/unit/network-v2/iosLegacySsh';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -112,7 +113,7 @@ async function labFor(clientKind: Vendor, peerKind: Vendor, legacyOnServer = tru
   if (peerKind === 'linux') {
     if (clientKind === 'cisco' && legacyOnServer) allowLegacyIosSshServer(srv);
   } else if (peerKind === 'windows') {
-    const peer = new WindowsPC('windows-pc', 'WINPEER');
+    const peer = acceptNewHostKeys(new WindowsPC('windows-pc', 'WINPEER'));
     peer.getPorts()[0].configureIP(new IPAddress(peerIp), MASK);
     new Cable('cp').connect(peer.getPorts()[0], sw.getPorts()[4]);
     if (clientKind === 'cisco' && legacyOnServer) allowLegacyIosSshServer(peer);
@@ -137,7 +138,7 @@ async function labFor(clientKind: Vendor, peerKind: Vendor, legacyOnServer = tru
     allowLegacyIosSsh(pc);
     term = new LinuxTerminalSession('t1', pc);
   } else if (clientKind === 'windows') {
-    const win = new WindowsPC('windows-pc', 'WIN1');
+    const win = acceptNewHostKeys(new WindowsPC('windows-pc', 'WIN1'));
     win.getPorts()[0].configureIP(new IPAddress('10.0.70.2'), MASK);
     clientCable.connect(win.getPorts()[0], sw.getPorts()[2]);
     allowLegacyIosSsh(win);

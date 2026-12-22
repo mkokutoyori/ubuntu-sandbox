@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
+import { ADMINISTRATOR_PASSWORD, ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { dotted, powershell, server, attackerAs } from './builders';
 
 const { servers: s, offices: o } = ARPEGE;
@@ -107,4 +107,69 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
   server('ch12-marie-inactive', 'quser', [/^ marie\s+\d+\s+Disc\s+\d+\s/m], { advanceMs: 32 * MINUTE }),
   server('ch12-marie-fermee', 'quser', [/^>administrator\s+console/m], { advanceMs: 61 * MINUTE, forbids: [/marie/] }),
   powershell('ch12-marie-chez-elle', 'PC-COMPTA', 'hostname\nhostname', [/^PC-COMPTA$/m]),
+];
+
+const SSH_DIRECTORY = 'C:\\ProgramData\\ssh';
+const ADMINISTRATORS_KEYS = `${SSH_DIRECTORY}\\administrators_authorized_keys`;
+const PROFILE = 'C:\\Users\\User';
+const SSH_TECHNICIAN = `ssh adm-tech@${s.windows}`;
+const KEY_PASSPHRASE = 'Mon-vieux-trousseau-rouille';
+const FIRST_CONTACT = `yes\n${HARDENED_PASSWORDS.technician}`;
+const SERVICE_FACTS = 'Get-Service sshd | Format-List Name,DisplayName,Status,StartType';
+const technicianShell = (id: string, input: string, expects: readonly RegExp[], options: Partial<TutorialStep> = {}): TutorialStep =>
+  powershell(id, 'PC-ADMIN', input, expects, options);
+
+export const PART_THREE_CHAPTER_THIRTEEN: readonly TutorialStep[] = [
+  server('ch13-capacite', 'Get-WindowsCapability -Online -Name OpenSSH*', [
+    /^Name\s+: OpenSSH\.Client~~~~0\.0\.1\.0\nState\s+: Installed$/m, /^Name\s+: OpenSSH\.Server~~~~0\.0\.1\.0\nState\s+: NotPresent$/m,
+  ]),
+  server('ch13-installer', 'Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0', [/^Online\s+: True$/m, /^RestartNeeded\s*: False$/m]),
+  server('ch13-demarrer', `${SERVICE_FACTS}\nStart-Service sshd\nSet-Service -Name sshd -StartupType Automatic\n${SERVICE_FACTS}`, [
+    /^Status\s+: Stopped$/m, /^StartType\s+: Manual$/m, /^Status\s+: Running$/m, /^StartType\s+: Automatic$/m,
+  ]),
+  server('ch13-regle', 'Get-NetFirewallRule -Name *ssh* | Format-List Name,DisplayName,Enabled,Direction,Action\nnetstat -an | Select-String ":22 "', [
+    /^Name\s+: OpenSSH-Server-In-TCP$/m, /^Enabled\s+: True$/m, /TCP\s+0\.0\.0\.0:22\s+0\.0\.0\.0:0\s+LISTENING/,
+  ]),
+  server('ch13-empreinte', `ssh-keygen -lf ${SSH_DIRECTORY}\\ssh_host_ed25519_key.pub`, [/^256 SHA256:\S+ system@SRV-ARPEGE \(ED25519\)$/mi]),
+  technicianShell('ch13-premiere-connexion', SSH_TECHNICIAN, [
+    /^The authenticity of host '192\.168\.20\.10 \(192\.168\.20\.10\)' can't be established\.$/m, /^ED25519 key fingerprint is SHA256:\S+\.$/m,
+    /\(yes\/no\/\[fingerprint\]\)\? yes$/m, /^Microsoft Windows \[Version 10\.0\.20348\.\d+\]$/m,
+  ], { typed: FIRST_CONTACT, forbids: [escaped(HARDENED_PASSWORDS.technician)] }),
+  technicianShell('ch13-ou-suis-je', 'hostname\nwhoami /groups | findstr /i "Label"\nexit\nhostname', [
+    /^SRV-ARPEGE$/m, /Mandatory Label\\High Mandatory Level/, /^Connection to 192\.168\.20\.10 closed\.$/m, /^PC-ADMIN$/m,
+  ], { forbids: [/^logout$/m] }),
+  technicianShell('ch13-known-hosts', `Get-Content ${PROFILE}\\.ssh\\known_hosts`, [/^192\.168\.20\.10 ssh-ed25519 AAAA/m]),
+  technicianShell('ch13-creer-cle', 'ssh-keygen -t ed25519', [/^Your public key has been saved in /m, /^SHA256:\S+ user@PC-ADMIN$/m], {
+    typed: `\n${KEY_PASSPHRASE}\n${KEY_PASSPHRASE}`, forbids: [escaped(KEY_PASSPHRASE)],
+  }),
+  technicianShell('ch13-cle-publique', `Get-ChildItem ${PROFILE}\\.ssh | Format-Table Name,Length\nGet-Content ${PROFILE}\\.ssh\\id_ed25519.pub`, [
+    /^id_ed25519\s+\d+\s*$/m, /^id_ed25519\.pub\s+\d+\s*$/m, /^ssh-ed25519 AAAA\S+ user@PC-ADMIN$/m,
+  ]),
+  technicianShell('ch13-copier-cle', `scp ${PROFILE}\\.ssh\\id_ed25519.pub adm-tech@${s.windows}:C:/Users/adm-tech/cle.pub`, [/^id_ed25519\.pub\s+100%/m], { typed: HARDENED_PASSWORDS.technician }),
+  server('ch13-config', `Get-Content ${SSH_DIRECTORY}\\sshd_config | Select-String "^[^#]"`, [
+    /^AuthorizedKeysFile\s+\.ssh\/authorized_keys$/m, /^Match Group administrators$/m, /administrators_authorized_keys$/m,
+  ]),
+  server('ch13-poser-cle', `Copy-Item C:\\Users\\adm-tech\\cle.pub ${ADMINISTRATORS_KEYS}\nRemove-Item C:\\Users\\adm-tech\\cle.pub\nicacls ${ADMINISTRATORS_KEYS}`, [/Users:\(I\)/]),
+  server('ch13-reparer-acl', `icacls ${ADMINISTRATORS_KEYS} /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"\nicacls ${ADMINISTRATORS_KEYS}`, [
+    /BUILTIN\\Administrators:\(F\)/, /NT AUTHORITY\\SYSTEM:\(F\)/,
+  ], { forbids: [/Authenticated Users/] }),
+  technicianShell('ch13-entrer-par-cle', `${SSH_TECHNICIAN} hostname`, [/^Enter passphrase for key '/m, /^SRV-ARPEGE$/m], { typed: KEY_PASSPHRASE, forbids: [/'s password:/, escaped(KEY_PASSPHRASE)] }),
+  technicianShell('ch13-agent', 'Start-Process pwsh -Verb RunAs\nSet-Service ssh-agent -StartupType Automatic\nStart-Service ssh-agent\nGet-Service ssh-agent | Format-List Name,Status,StartType\nexit', [/^Status\s+: Running$/m, /^StartType : Automatic$/m], { typed: `Administrator\n${ADMINISTRATOR_PASSWORD}`, forbids: [escaped(ADMINISTRATOR_PASSWORD)] }),
+  technicianShell('ch13-ssh-add', 'ssh-add', [/^Identity added: /m], { typed: KEY_PASSPHRASE }),
+  technicianShell('ch13-sans-rien-taper', `ssh-add -l\n${SSH_TECHNICIAN} hostname`, [/^256 SHA256:\S+ user@PC-ADMIN \(ED25519\)$/m, /^SRV-ARPEGE$/m], { forbids: [/passphrase|password/] }),
+  server('ch13-durcir', `Copy-Item ${SSH_DIRECTORY}\\sshd_config ${SSH_DIRECTORY}\\sshd_config.avant\n$config = Get-Content ${SSH_DIRECTORY}\\sshd_config\n$config = $config -replace '^#PasswordAuthentication yes','PasswordAuthentication no'\n$config = $config -replace '^#MaxAuthTries 6',"MaxAuthTries 3\`nAllowGroups administrators"\n$config | Set-Content ${SSH_DIRECTORY}\\sshd_config\nGet-Content ${SSH_DIRECTORY}\\sshd_config | Select-String "^[^#]"`, [
+    /^MaxAuthTries 3\nAllowGroups administrators\n/m, /^PasswordAuthentication no$/m,
+  ]),
+  server('ch13-verifier', 'C:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nRestart-Service sshd\nGet-Service sshd', [/^Running\s+sshd\s+OpenSSH SSH Server/m], { forbids: [/line \d+/] }),
+  technicianShell('ch13-toujours-dedans', `${SSH_TECHNICIAN} hostname`, [/^SRV-ARPEGE$/m]),
+  pirate('ch13-pirate', `nmap -sV -p 22 ${s.windows}\nssh -o StrictHostKeyChecking=no adm-tech@${s.windows}\nssh -o StrictHostKeyChecking=no marie@${s.windows}`, [
+    /^22\/tcp open\s+ssh\s+OpenSSH for_Windows_8\.6/m, /^adm-tech@192\.168\.20\.10: Permission denied \(publickey\)\.$/m, /^marie@192\.168\.20\.10: Permission denied \(publickey\)\.$/m,
+  ]),
+  server('ch13-journal', 'Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message', [
+    /User marie from 203\.0\.113\.66 not allowed because none of user's groups are listed in AllowGroups/, /authenticating user adm-tech 203\.0\.113\.66/, 
+  ]),
+  server('ch13-bloquer', 'New-NetFirewallRule -Name SSH-Hors-Cabinet -DisplayName "SSH hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action', [/^Name\s+: SSH-Hors-Cabinet$/m, /^Action\s+: Block$/m]),
+  pirate('ch13-pirate-dehors', `nmap -Pn -p 22 ${s.windows}`, [/^22\/tcp filtered ssh$/m]),
+  server('ch13-shell', 'New-ItemProperty -Path HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShell -Value C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -PropertyType String -Force | Out-Null\nGet-ItemProperty HKLM:\\SOFTWARE\\OpenSSH | Format-List DefaultShell', [/^DefaultShell : .*powershell\.exe$/m]),
+  technicianShell('ch13-powershell-distant', `${SSH_TECHNICIAN} "Get-Service sshd | Format-List Name,Status"\n${SSH_TECHNICIAN}\nhostname\nexit`, [/^Status : Running$/m, /^PowerShell 7\.6\.0$/m, /^SRV-ARPEGE$/m]),
 ];

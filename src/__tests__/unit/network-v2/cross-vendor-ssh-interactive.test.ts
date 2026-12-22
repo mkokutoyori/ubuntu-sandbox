@@ -30,6 +30,7 @@
  * matrix so adding a vendor or a user is one line.
  */
 
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { allowLegacyIosSsh } from '@/__tests__/unit/network-v2/iosLegacySsh';
 import { describe, expect, beforeEach, test } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -57,8 +58,8 @@ async function buildXLan(): Promise<XLan> {
   EquipmentRegistry.getInstance().clear();
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
   const linuxB = new LinuxPC('linux-pc', 'linuxB', 0, 0);
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   const ciscoR = new CiscoRouter('ciscoR', 0, 0);
   const hwR = new HuaweiRouter('hwR', 0, 0);
   const sw = new GenericSwitch('switch-generic', 'core-sw', 16, 0, 0);

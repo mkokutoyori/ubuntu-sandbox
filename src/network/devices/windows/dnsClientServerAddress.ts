@@ -30,7 +30,7 @@ export function dnsServerSelectionIsEmpty(selection: DnsClientServerAddressSelec
 
 export function noMatchingDnsClientServerAddress(
   selection: DnsClientServerAddressSelection,
-): string {
+): string | null {
   return cimNotFound('MSFT_DNSClientServerAddress', [
     ['InterfaceAlias', selection.interfaceAlias],
     ['InterfaceIndex', selection.interfaceIndex],

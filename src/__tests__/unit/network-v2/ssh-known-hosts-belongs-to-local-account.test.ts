@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { Cable } from '@/network/hardware/Cable';
@@ -29,7 +30,7 @@ const flush = async () => {
 interface Lab { term: WindowsTerminalSession; win: WindowsPC; linux: LinuxServer }
 
 async function lab(): Promise<Lab> {
-  const win = new WindowsPC('windows-pc', 'WIN1');
+  const win = acceptNewHostKeys(new WindowsPC('windows-pc', 'WIN1'));
   const linux = new LinuxServer('linux-server', 'LNX1');
   win.getPorts()[0].configureIP(new IPAddress('10.0.40.1'), MASK);
   linux.getPorts()[0].configureIP(new IPAddress('10.0.40.2'), MASK);

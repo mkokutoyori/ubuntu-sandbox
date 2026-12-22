@@ -5,6 +5,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 8.
  */
 
+import { createOpenSshDirectories, insecureKeyFile } from '@/network/devices/windows/WindowsOpenSshFiles';
 import { guardedFileSystem, principalOf } from '@/network/devices/windows/WindowsFsAccess';
 import { WINDOWS_OPENSSH_SSHD_CONFIG } from './WindowsSshdConfigFile';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
@@ -62,6 +63,11 @@ export function windowsPathOf(path: string): string {
   return path.replace(/__PROGRAMDATA__/g, PROGRAM_DATA).replace(/\//g, '\\');
 }
 
+export interface WindowsDefaultShell {
+  readonly path: string;
+  readonly kind: 'cmd' | 'powershell';
+}
+
 export interface WindowsShellExecutor {
   executeCmdCommand(line: string): Promise<string>;
   nowMs?(): number;
@@ -81,6 +87,8 @@ export interface WindowsShellExecutor {
   /** Le port source TCP de la connexion acceptée depuis cette adresse. */
   clientPort?(fromIp: string): number | undefined;
   sshdProcessId?(): number | null;
+  defaultShell?(): WindowsDefaultShell;
+  sidOf?(principal: string): string;
 }
 
 /**
@@ -205,7 +213,16 @@ export class WindowsSshServerContext implements ISshServerContext {
   }
 
   userPolicyRefusal(user: string, address: string): string | null {
-    return this.policy.refusal(user, address);
+    const refusal = this.policy.refusal(user, address);
+    if (refusal !== null) return refusal;
+    const shell = this.shellExecutor?.defaultShell?.();
+    return shell === undefined || this.wfs.exists(shell.path)
+      ? null
+      : `shell ${shell.path} does not exist`;
+  }
+
+  private loginShellKind(): 'cmd' | 'powershell' {
+    return this.shellExecutor?.defaultShell?.().kind ?? 'cmd';
   }
 
   maxAuthTriesFor(user: string, clientIp: string): number {
@@ -285,7 +302,7 @@ export class WindowsSshServerContext implements ISshServerContext {
     if (plain !== null && this.certificates().revocationRefusal(user, plain, source) !== null) return null;
     for (const entry of this.policy.view(user, source.ip).authorizedKeysFile) {
       const path = this.authorizedKeysPath(entry, user, home);
-      const result = this.wfs.readFile(path);
+      const result = this.trustedKeyFile(path, user, source);
       if (!result.ok || !result.content) continue;
       const admitted = findAdmittedKey(result.content, publicKey, source);
       if (admitted !== null) {
@@ -294,6 +311,21 @@ export class WindowsSshServerContext implements ISshServerContext {
       }
     }
     return null;
+  }
+
+  private trustedKeyFile(path: string, user: string, source: KeySource): ReturnType<WindowsFileSystem['readFile']> {
+    const result = this.wfs.readFile(path);
+    if (!result.ok || !this.policy.config.strictModes) return result;
+    const problem = insecureKeyFile(this.wfs, path, user);
+    if (problem === null) return result;
+    if (source.ip !== '') {
+      if (problem.principal !== null) {
+        const sid = this.shellExecutor?.sidOf?.(problem.principal) ?? 'S-1-0-0';
+        this.operationalLog?.(`Bad permissions. Try removing permissions for user: ${problem.principal} (${sid}) on file ${path}.`);
+      }
+      this.operationalLog?.('Authentication refused.');
+    }
+    return { ok: false, error: 'Access is denied.' };
   }
 
   nowMs(): number {
@@ -320,7 +352,7 @@ export class WindowsSshServerContext implements ISshServerContext {
     let authorizedKeys: { path: string; text: string } | null = null;
     for (const entry of this.policy.view(user, source.ip).authorizedKeysFile) {
       const path = this.authorizedKeysPath(entry, user, home);
-      const result = this.wfs.readFile(path);
+      const result = this.trustedKeyFile(path, user, source);
       if (result.ok && result.content) { authorizedKeys = { path, text: result.content }; break; }
     }
     const admitted = this.certificates().admit(user, { uid: 0, home }, certificate, source, authorizedKeys);
@@ -358,7 +390,7 @@ export class WindowsSshServerContext implements ISshServerContext {
           };
         },
         posixShell: false,
-        loginShellKind: 'cmd',
+        loginShellKind: this.loginShellKind(),
         ...(forwardedAgent === null ? {} : { dispose: () => forwardedAgent.release() }),
       };
     }
@@ -395,7 +427,7 @@ export class WindowsSshServerContext implements ISshServerContext {
         isNested: vty.isNested ? () => vty.isNested!() : undefined,
         // cmd.exe ignores Ctrl+D and has no `clear` — it has `cls`.
         posixShell: false,
-        loginShellKind: 'cmd',
+        loginShellKind: this.loginShellKind(),
         ...(forwardedAgent === null ? {} : { dispose: () => forwardedAgent.release() }),
       };
     }
@@ -490,9 +522,7 @@ export class WindowsSshServerContext implements ISshServerContext {
   // ─── private ─────────────────────────────────────────────────────
 
   private ensureSshDir(): void {
-    if (!this.wfs.exists(SSH_DIR)) {
-      this.wfs.mkdirp(SSH_DIR);
-    }
+    createOpenSshDirectories(this.wfs);
   }
 
   private hostKeyFiles(): HostKeyFileAccess {
@@ -522,7 +552,7 @@ export class WindowsSshServerContext implements ISshServerContext {
   }
 
   private loadOrGenerateHostKey(): SshHostKey {
-    provisionHostKeyFiles(this.hostKeyFiles(), SSH_DIR, '\\', this.hostname);
+    provisionHostKeyFiles(this.hostKeyFiles(), SSH_DIR, '\\', this.hostname, `system@${this.hostname}`);
     const pub = this.wfs.readFile(HOST_KEY_PUB_PATH).content ?? '';
     const priv = this.wfs.readFile(HOST_KEY_PATH).content ?? '';
     return SshHostKey.fromFiles(pub.trim().split(/\s+/)[1] ?? pub.trim(), priv.trim(), 'ssh-ed25519');

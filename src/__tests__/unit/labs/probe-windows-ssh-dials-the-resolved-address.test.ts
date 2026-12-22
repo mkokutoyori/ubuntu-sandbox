@@ -45,6 +45,10 @@ async function type(session: TerminalSession, line: string): Promise<void> {
   session.setInputBuf(line);
   session.handleKey(key('Enter'));
   await settle();
+  if (session.currentInputMode.type !== 'interactive-text') return;
+  session.setInputBuf('yes');
+  session.handleKey(key('Enter'));
+  await settle();
 }
 
 async function terminalOf(name: string, shell: 'cmd' | 'powershell'): Promise<WindowsTerminalSession> {

@@ -1,8 +1,7 @@
-import type { IShell, ShellLineResult } from './IShell';
+import type { IShell, PendingInputDirective, ShellLineResult } from './IShell';
 import type { InputBroker } from './input';
-import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
 import {
-  tryInterpretSshLaunch, finalisePendingAuth, abandonPendingAuth, SSH_PASSWORD_PROMPTS,
+  tryInterpretSshLaunch, finalisePendingAuth, abandonPendingAuth,
   type PendingSshAuth, type SshLaunchOptions,
 } from './sshLauncher';
 
@@ -31,7 +30,7 @@ export class NestedSshLogin {
       return settled.kind === 'done' ? settled.result : { output: [] };
     }
     if (broker?.capabilities().interactive === true) {
-      return this.askUntilSettled(attempt.pendingAuth, broker);
+      return this.askUntilSettled(attempt.pendingAuth, attempt.result, broker);
     }
     this.pending = attempt.pendingAuth;
     return attempt.result;
@@ -41,12 +40,7 @@ export class NestedSshLogin {
     const auth = this.pending;
     if (auth === null) return { output: [] };
     const settled = await this.settle(auth, value);
-    if (settled.kind === 'retry') {
-      return {
-        output: [OPENSSH_PASSWORD_RETRY_NOTICE],
-        pendingInput: { kind: 'password', promptText: `${auth.user}@${auth.host}'s password: ` },
-      };
-    }
+    if (settled.kind === 'prompt') return settled.result;
     this.pending = null;
     return settled.result;
   }
@@ -57,39 +51,37 @@ export class NestedSshLogin {
     this.pending = null;
   }
 
-  private async askUntilSettled(auth: PendingSshAuth, broker: InputBroker): Promise<NestedSshLaunch> {
-    const promptText = `${auth.user}@${auth.host}'s password: `;
+  private async askUntilSettled(
+    auth: PendingSshAuth, opening: ShellLineResult, broker: InputBroker,
+  ): Promise<NestedSshLaunch> {
+    let asked: { readonly output: readonly string[]; readonly pendingInput?: PendingInputDirective } = opening;
     for (;;) {
-      const password = await broker.password(promptText);
-      if (password === null) {
+      for (const line of asked.output) broker.emit(line);
+      const { kind, promptText } = asked.pendingInput!;
+      const typed = kind === 'password' ? await broker.password(promptText) : await broker.ask(promptText, { trim: false });
+      if (typed === null) {
         abandonPendingAuth(auth);
         return { output: [] };
       }
-      const settled = await this.settle(auth, password);
+      const settled = await this.settle(auth, typed);
       if (settled.kind === 'done') return settled.result;
-      broker.emit(OPENSSH_PASSWORD_RETRY_NOTICE);
+      asked = settled.result;
     }
   }
 
   private async settle(
     auth: PendingSshAuth, password: string,
-  ): Promise<{ kind: 'done'; result: NestedSshLaunch } | { kind: 'retry' }> {
+  ): Promise<{ kind: 'done'; result: NestedSshLaunch } | { kind: 'prompt'; result: NestedSshLaunch }> {
     const finalised = await finalisePendingAuth(auth, password);
     switch (finalised.kind) {
       case 'refused':
-        return { kind: 'done', result: { output: finalised.message.split('\n') } };
+        return { kind: 'done', result: { output: finalised.message === '' ? [] : finalised.message.split('\n') } };
       case 'exec':
         return { kind: 'done', result: { output: [...finalised.banner, ...finalised.lines] } };
       case 'success':
         return { kind: 'done', result: { output: [...finalised.banner], childShell: finalised.shell } };
-      case 'bad-password':
-        if (auth.attempts >= SSH_PASSWORD_PROMPTS) {
-          return {
-            kind: 'done',
-            result: { output: [`${auth.user}@${auth.host}: Permission denied (publickey,password).`] },
-          };
-        }
-        return { kind: 'retry' };
+      case 'prompt':
+        return { kind: 'prompt', result: { output: finalised.lines, pendingInput: finalised.pendingInput } };
     }
   }
 }
