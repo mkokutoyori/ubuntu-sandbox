@@ -88,7 +88,7 @@ import {
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 import { AtSubShell } from '@/terminal/subshells/AtSubShell';
-import { AT_PROMPT } from '@/network/devices/linux/at/AtCommand';
+import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
 import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
@@ -949,10 +949,6 @@ export class LinuxTerminalSession extends TerminalSession {
         await this.enterXfreerdp(this.device, words.slice(1));
         return;
       }
-      if ((parts[0] === 'at' || parts[0] === 'batch') && this.device instanceof LinuxMachine && this.shell && this.device.hasProgramFile(`/usr/bin/${parts[0]}`) && !/[$`|;&<>()*?]/.test(noSudo)) {
-        await this.enterAt(this.device, this.shell, parts[0], words.slice(1));
-        return;
-      }
       if (parts[0] === 'ssh-copy-id') {
         this.enterSshCopyId(words.slice(1));
         return;
@@ -1017,32 +1013,11 @@ export class LinuxTerminalSession extends TerminalSession {
     try {
       const shell = this.ensureRootBash();
       if (shell) {
-        const interactiveExecutor = (this.device as { executor?: {
-          interactiveTerminal: boolean;
-          interactiveOutput: ((line: string) => void) | null;
-          takeInteractiveHandoff(): import('@/network/devices/linux/commands/crypto/InteractiveHandoff').InteractiveHandoff | null;
-        } }).executor;
-        if (interactiveExecutor) {
-          interactiveExecutor.interactiveTerminal = true;
-          interactiveExecutor.interactiveOutput = (line) => { this.addLine(line); this.notify(); };
-        }
-        let result;
-        try {
-          result = await this.inForeground(() => shell.processLine(trimmed));
-        } finally {
-          if (interactiveExecutor) {
-            interactiveExecutor.interactiveTerminal = false;
-            interactiveExecutor.interactiveOutput = null;
-          }
-        }
-        const handoff = interactiveExecutor?.takeInteractiveHandoff() ?? null;
-        if (handoff) {
+        const result = await this.withInteractiveTerminal(() => this.inForeground(() => shell.processLine(trimmed)));
+        const handoff = this.interactiveHandoff();
+        if (handoff !== null) {
           for (const line of result.output) this.addLine(line);
-          this.activeSubShell = handoff.kind === 'tls-client'
-            ? new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); })
-            : new OpenSslSServerSubShell(handoff.controller);
-          this._inputBuf = '';
-          this.notify();
+          this.enterHandoff(handoff);
           return;
         }
         // Shell explicitly asked for a clear (clear / cls / reset), OR
@@ -1109,6 +1084,46 @@ export class LinuxTerminalSession extends TerminalSession {
         this.addLine(`Error: ${err}`, 'error');
       }
     }
+  }
+
+  private handoffPort(): InteractiveHandoffPort | undefined {
+    return (this.device as { executor?: InteractiveHandoffPort }).executor;
+  }
+
+  private interactiveHandoff(): InteractiveHandoff | null {
+    return this.handoffPort()?.takeInteractiveHandoff() ?? null;
+  }
+
+  private async withInteractiveTerminal<T>(run: () => Promise<T>): Promise<T> {
+    const port = this.handoffPort();
+    if (port === undefined) return run();
+    port.interactiveTerminal = true;
+    port.interactiveOutput = (line) => { this.addLine(line); this.notify(); };
+    try {
+      return await run();
+    } finally {
+      port.interactiveTerminal = false;
+      port.interactiveOutput = null;
+    }
+  }
+
+  protected override executeInFlow(command: string): Promise<string> {
+    return this.withInteractiveTerminal(() => super.executeInFlow(command));
+  }
+
+  private enterHandoff(handoff: InteractiveHandoff): void {
+    switch (handoff.kind) {
+      case 'tls-client':
+        this.activeSubShell = new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); });
+        break;
+      case 'at':
+        this.activeSubShell = new AtSubShell(handoff.typing);
+        break;
+      default:
+        this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
+    }
+    this._inputBuf = '';
+    this.notify();
   }
 
   // ── Tab completion ──────────────────────────────────────────────
@@ -1845,6 +1860,12 @@ export class LinuxTerminalSession extends TerminalSession {
 
   /** Post-flow hook: sync device state and handle special actions (e.g. enter sqlplus). */
   protected override onFlowComplete(ctx: FlowContext): void {
+    const handoff = this.interactiveHandoff();
+    if (handoff !== null) {
+      this.syncDeviceState();
+      this.enterHandoff(handoff);
+      return;
+    }
     const captureTool = ctx.metadata.get('enter_capture_tool') as string | undefined;
     if (captureTool) {
       const { command, argv } = JSON.parse(captureTool) as { command: string; argv: string[] };
@@ -2154,21 +2175,6 @@ export class LinuxTerminalSession extends TerminalSession {
       key,
     });
     this._inputBuf = '';
-    this.notify();
-  }
-
-  private async enterAt(machine: LinuxMachine, shell: LinuxShellSession, name: 'at' | 'batch', args: string[]): Promise<void> {
-    const said = await machine.typeAtJobInSession(name, args, shell);
-    if ('finish' in said) {
-      const introduction = said.said.slice(0, -AT_PROMPT.length).replace(/\n$/, '');
-      for (const line of introduction.split('\n')) this.addLine(line);
-      this.activeSubShell = new AtSubShell(said);
-      this._inputBuf = '';
-    } else {
-      shell.lastExitCode = said.exitCode;
-      const shown = `${said.stderr}${said.output}`.replace(/\n$/, '');
-      if (shown !== '') for (const line of shown.split('\n')) this.addLine(line);
-    }
     this.notify();
   }
 

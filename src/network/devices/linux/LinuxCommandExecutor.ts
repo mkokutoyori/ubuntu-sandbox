@@ -37,7 +37,7 @@ import { dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
 import { TimeZone } from '@/network/core/time/TimeZone';
-import type { InteractiveHandoff } from './commands/crypto/InteractiveHandoff';
+import type { InteractiveHandoff } from './InteractiveHandoff';
 import { simulationDate } from '@/network/core/SystemClock';
 import { runAusearch } from './audit/tools/AusearchTool';
 import { runAureport } from './audit/tools/AureportTool';
@@ -285,7 +285,7 @@ import type { ServiceSocketServer } from './ports/ServiceSocketServer';
 import type { NginxControl } from './http/nginx/LinuxNginxService';
 import type { ApacheControl } from './http/apache/LinuxApacheService';
 import { LinuxServiceJournalProjection } from './LinuxServiceJournalProjection';
-import { runAt, runBatch, typeAtJob, type AtHost, type AtResult, type AtTyping } from './at/AtCommand';
+import { AT_PROMPT, runAt, runBatch, typeAtJob, type AtHost, type AtResult } from './at/AtCommand';
 import { AtDaemon, signalAtDaemon } from './at/AtDaemon';
 import { atPermission } from './at/AtPermissions';
 import { AtSpool } from './at/AtSpool';
@@ -5029,12 +5029,17 @@ export class LinuxCommandExecutor {
 
   private runAtCommand(name: 'at' | 'atq' | 'atrm' | 'batch', args: string[], stdin: string | undefined): AtResult {
     const host = this.atHost(stdin);
+    if (stdin === undefined && this.interactiveTerminal && !this.childShellRunning && (name === 'at' || name === 'batch')) {
+      return this.typeAtJob(name, args, host);
+    }
     return name === 'batch' ? runBatch(args, host) : runAt(name, args, host);
   }
 
-  typeAtJob(name: 'at' | 'batch', args: readonly string[]): AtResult | AtTyping {
-    const said = typeAtJob(name, args, { ...this.atHost(undefined), typedAtTheTerminal: true });
-    return 'finish' in said ? { ...said, finish: (typed) => this.answeringAtSignal(() => said.finish(typed)) } : said;
+  private typeAtJob(name: 'at' | 'batch', args: readonly string[], host: AtHost): AtResult {
+    const said = typeAtJob(name, args, { ...host, typedAtTheTerminal: true });
+    if (!('finish' in said)) return said;
+    this.offerInteractive({ kind: 'at', typing: { ...said, finish: (typed) => this.answeringAtSignal(() => said.finish(typed)) } });
+    return { output: said.said.slice(0, -AT_PROMPT.length), stderr: '', exitCode: 0 };
   }
 
   private answeringAtSignal<T>(run: () => T): T {

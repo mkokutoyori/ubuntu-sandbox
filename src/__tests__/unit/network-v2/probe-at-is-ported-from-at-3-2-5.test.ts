@@ -10,7 +10,8 @@
  * line without running either.
  *
  * DISCRIMINATION: on the parent tree 36 cases of 39 fall. The three that pass either
- * way are `5pm`, `12am` and `10:20`, which the former grammar read too.
+ * way are `5pm`, `12am` and `10:20`, which the former grammar read too. The two
+ * cases behind sudo and env came later and fall on the first version of the port.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -201,6 +202,31 @@ describe('at typed in a terminal', () => {
     expect(shown().slice(-5)[0]).toMatch(/^at \w{3} Dec 22 /);
     expect(shown().slice(-2)).toEqual(['at> <EOT>', expect.stringMatching(/^job 1 at Tue Dec 22 /)]);
     expect(await run('cat /tmp/one /tmp/two')).toBe('one\ntwo');
+  });
+
+  it('reads the keyboard behind sudo, once the password is given', async () => {
+    await run('useradd -m -s /bin/bash carol; echo carol:pw | chpasswd; usermod -aG sudo carol');
+    const { session, type, press, shown } = await terminal();
+    await type('su - carol');
+    await type('sudo at now');
+    if (session.getPrompt() !== 'at> ') {
+      session.setPasswordBuf('pw');
+      await press('Enter');
+    }
+    expect(session.getPrompt()).toBe('at> ');
+    await type('id -un > /tmp/who');
+    await press('d', true);
+    expect(shown().at(-1)).toMatch(/^job 1 at Tue Dec 22 /);
+    expect(await run('cat /tmp/who')).toBe('root');
+  });
+
+  it('reads the keyboard behind a wrapper', async () => {
+    const { session, type, press } = await terminal();
+    await type('env GREETING=hello at now');
+    expect(session.getPrompt()).toBe('at> ');
+    await type('echo $GREETING > /tmp/greeting');
+    await press('d', true);
+    expect(await run('cat /tmp/greeting')).toBe('hello');
   });
 
   it('gives up on Ctrl-C, without a job', async () => {
