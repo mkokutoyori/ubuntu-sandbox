@@ -208,7 +208,7 @@ export class LinuxServer extends LinuxMachine {
     const target = targetIndex === -1 ? undefined : args[targetIndex + 1];
     if (caller.isDbaGroup || (target !== undefined && target !== '/')) return null;
     const probe = createSQLPlusSession(this.id, ['/', 'as', 'sysdba'], caller);
-    if (!probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01031))) {
+    if (!probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01017))) {
       probe.session.disconnect();
       return null;
     }
@@ -218,7 +218,7 @@ export class LinuxServer extends LinuxMachine {
         ...RMAN_ERROR_STACK_HEADER,
         RMAN_ERRORS.RMAN_00554,
         rmanMessage(RMAN_ERRORS.RMAN_04005, ''),
-        ORACLE_ERRORS.ORA_01031,
+        ORACLE_ERRORS.ORA_01017,
       ].join('\n'),
       exitCode: 1,
     };

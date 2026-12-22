@@ -26,7 +26,10 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog, type DependentsScope, type PackageMemberRow } from './OracleCatalog';
+import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
+import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
+import { sysAuditRecord } from './security/audit/OsAuditFile';
+import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
 import type { SqlCommandHost, TriggerFiring } from './SqlCommandHost';
@@ -117,6 +120,10 @@ export interface CursorState {
   isOpen: boolean;
 }
 
+function administrativeAuditUser(auth: AdminConnectAuth | undefined): string {
+  return (auth?.transport ?? 'beq') === 'tcp' ? (auth?.username || 'SYS').toUpperCase() : '/';
+}
+
 export interface ConnectionInfo {
   username: string;
   schema: string;
@@ -130,6 +137,7 @@ export interface ConnectionInfo {
   /** OS identity captured at logon, replayed in the LOGOFF trace. */
   osCtx?: OsSecurityContext;
   transport?: ConnectTransport;
+  auditUser?: string;
   executor?: OracleExecutor;
 }
 
@@ -383,11 +391,51 @@ export class OracleDatabase implements SqlCommandHost {
     return evaluator;
   }
 
-  private logon(user: string, sid: number, returncode: number, osCtx: OsSecurityContext, privilege = 'CREATE SESSION', mandatory = false): void {
+  private logon(
+    user: string, sid: number, returncode: number, osCtx: OsSecurityContext, privilege = 'CREATE SESSION', mandatory = false,
+    context: AuditRecordContext = {},
+  ): void {
     const evaluator = this.auditEvaluator(user);
     this.catalog.recordLogon(user, sid, returncode, osCtx.osUser, osCtx.hostname, osCtx.terminal, privilege, {
       conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory,
-    });
+    }, context);
+  }
+
+  private failedLogon(user: string, returncode: number, osCtx: OsSecurityContext, transport: ConnectTransport, authMethod: AuthenticationMethod): void {
+    const auditSessionId = this.storage.nextAuditSessionId();
+    this.instance.withTransientServerProcess(transport === 'beq', process => this.logon(user, auditSessionId, returncode, osCtx,
+      'CREATE SESSION', false, { process, commentText: this.logonComment(user, authMethod, transport, osCtx) }));
+  }
+
+  private clientAddress(transport: ConnectTransport, osCtx: OsSecurityContext): string {
+    if (transport !== 'tcp') return '';
+    return `(ADDRESS=(PROTOCOL=tcp)(HOST=${osCtx.clientIp ?? this.instance.hostAddress()})(PORT=${osCtx.clientPort ?? 0}))`;
+  }
+
+  private logonComment(user: string, authMethod: AuthenticationMethod, transport: ConnectTransport, osCtx: OsSecurityContext): string {
+    const authenticated = `Authenticated by: ${connectAuthenticationType(authMethod)};AUTHENTICATED IDENTITY: ${user}`;
+    return transport === 'tcp' ? `${authenticated}; Client address: ${this.clientAddress(transport, osCtx)}` : authenticated;
+  }
+
+  private appendSysAudit(
+    process: OsAuditProcess | null,
+    info: Pick<ConnectionInfo, 'auditUser' | 'role' | 'osCtx' | 'transport'>,
+    action: string, actionNumber: number, status: number,
+  ): void {
+    if (process === null || this.catalog.auditTrailMode().xml) return;
+    const osCtx = info.osCtx ?? DEFAULT_OS_CONTEXT;
+    this.instance.osAuditTrail.append(process, sysAuditRecord(this.instance.osAuditStamp(), {
+      action, databaseUser: info.auditUser ?? '/', privilege: info.role ?? 'NONE', clientUser: osCtx.osUser,
+      clientTerminal: osCtx.terminal, status, dbid: this.instance.getDbId(), sessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
+      userhost: osCtx.hostname, clientAddress: this.clientAddress(info.transport ?? 'beq', osCtx), actionNumber,
+    }));
+  }
+
+  recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void {
+    const info = this.connections.get(sessionSid);
+    if (info === undefined || info.role === undefined || info.role === 'NORMAL') return;
+    if (!sysOperationsAudited(this.instance)) return;
+    this.appendSysAudit(this.instance.auditProcessOf(sessionSid), info, text, commandType, returncode);
   }
 
   killSession(sid: number, serial: number, termination: SessionTermination, requesterSid: number): KillOutcome {
@@ -420,7 +468,7 @@ export class OracleDatabase implements SqlCommandHost {
     const pending = this.sessionsOfService(service).map(session => `${session.sid},${session.serial}`);
     getDefaultScheduler().setTimeout(() => {
       const svcb = this.instance.getBackgroundProcesses().find(process => process.name === 'SVCB');
-      const requester: TerminationRequester = { name: 'SVCB', pid: svcb?.pid ?? 0 };
+      const requester: TerminationRequester = { name: 'SVCB', orapid: svcb?.orapid ?? 0, ospid: svcb?.pid ?? 0 };
       for (const session of this.sessionsOfService(service)) {
         if (pending.includes(`${session.sid},${session.serial}`)) this.terminateSession(session, termination, requester);
       }
@@ -433,7 +481,8 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private userRequester(sid: number): TerminationRequester {
-    return { name: 'USER', pid: this.instance.getServerProcess(sid)?.pid ?? 0 };
+    const process = this.instance.getServerProcess(sid);
+    return { name: 'USER', orapid: process?.orapid ?? 0, ospid: process?.pid ?? 0 };
   }
 
   private logAlertEntries(entries: readonly string[]): void {
@@ -441,9 +490,10 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private terminateSession(victim: ActiveSessionInfo, termination: SessionTermination, requester: TerminationRequester): void {
-    const pid = this.instance.getServerProcess(victim.sid)?.pid ?? 0;
+    const process = this.instance.getServerProcess(victim.sid);
+    const pid = process?.pid ?? 0;
     const error = terminationError(termination, { sid: victim.sid, serial: victim.serial, pid, overNetwork: victim.clientIp !== null });
-    this.logAlertEntries(terminationAlertEntries(termination, requester, { sid: victim.sid, serial: victim.serial, pid }));
+    this.logAlertEntries(terminationAlertEntries(termination, requester, { sid: victim.sid, serial: victim.serial, orapid: process?.orapid ?? 0, ospid: pid }));
     const executor = this.connections.get(victim.sid)?.executor;
     if (termination.postTransaction && termination.hard === null && executor?.hasActiveTransaction) {
       this.securityEngine.sessions.terminateAfterTransaction(victim.sid, victim.serial, error);
@@ -730,20 +780,13 @@ export class OracleDatabase implements SqlCommandHost {
         proxyGrant = this.catalog.getProxyUsers().find(
           r => r.client === upperUser && r.proxy === upperProxy);
         if (!proxyGrant) {
-          this.logon(upperProxy, 0, 28150, osCtx);
-          this.instance.logAlertEvent(`Failed proxy logon: ${upperProxy}[${upperUser}] ORA-28150`);
+          this.failedLogon(upperProxy, 28150, osCtx, transport, 'PASSWORD');
           throw new Error(`ORA-28150: proxy not authorized to connect as client`);
         }
       }
 
-      /**
-       * Wrap a failed-auth throw so every rejection path also leaves a
-       * trace in the audit trail and alert log. SESSIONID 0 is the
-       * canonical Oracle marker for "no session was ever opened".
-       */
       const failLogon = (code: number, message: string): never => {
-        this.logon(upperUser, 0, code, osCtx);
-        this.instance.logAlertEvent(`Failed logon: user=${upperUser} ORA-${String(code).padStart(5, '0')}`);
+        this.failedLogon(upperUser, code, osCtx, transport, user?.authenticationType === 'EXTERNAL' ? 'EXTERNAL' : 'PASSWORD');
         this.publishConnectionTrace({
           username: upperUser, sessionId: 0, serial: 0, osCtx, transport,
           authMethod: 'PASSWORD', role: 'NORMAL',
@@ -835,11 +878,9 @@ export class OracleDatabase implements SqlCommandHost {
         throw new Error(sessionResult.error ?? 'ORA-02391: exceeded simultaneous SESSIONS_PER_USER limit');
       }
       const auditSessionId = this.storage.nextAuditSessionId();
-      this.logon(upperUser, auditSessionId, 0, osCtx);
       const previous = this.securityEngine.loginTracker.getLastSuccessfulLogin(upperUser);
       this.securityEngine.loginTracker.recordLogon(upperUser, hostNowMs());
       const previousLogon = previous === null ? null : hostTimestampTzText(this.instance.hostClock(), previous.getTime());
-      this.instance.logAlertEvent(`Logon: user=${upperUser} sid=${sid}`);
       const authMethod: AuthenticationMethod =
         user?.authenticationType === 'EXTERNAL' ? 'EXTERNAL'
         : user?.authenticationType === 'GLOBAL' ? 'GLOBAL'
@@ -849,6 +890,9 @@ export class OracleDatabase implements SqlCommandHost {
       const session = this.openSession({
         sid, serial, username: upperUser, osCtx, authenticationMethod: authMethod,
         transport, proxyUser: upperProxy, auditSessionId,
+      });
+      this.logon(upperUser, auditSessionId, 0, osCtx, 'CREATE SESSION', false, {
+        process: this.instance.auditProcessOf(sid), commentText: this.logonComment(upperUser, authMethod, transport, osCtx),
       });
       this.publishConnectionTrace({
         username: upperUser, sessionId: sid, serial, osCtx, transport,
@@ -876,21 +920,15 @@ export class OracleDatabase implements SqlCommandHost {
     });
   }
 
-  /**
-   * Reject a bequeath `AS SYSDBA`/`AS SYSOPER` attempt from an OS user
-   * outside the dba group. Real Oracle leaves a trace of every refused
-   * privileged logon (OS audit file + audit trail, SESSIONID 0) before
-   * returning ORA-01031 — failures must be as observable as successes.
-   */
   private rejectOsAuthentication(role: AdministrativeRole, osCtx: OsSecurityContext): never {
-    this.logon('SYS', 0, 1031, osCtx, role, true);
-    this.instance.logAlertEvent(
-      `Failed ${role} logon: os_user=${osCtx.osUser} not in dba group (ORA-01031)`);
+    this.logon('', 0, 1017, osCtx, role, true);
+    this.instance.withTransientServerProcess(true, process => this.appendSysAudit(process,
+      { auditUser: '/', role: undefined, osCtx, transport: 'beq' }, 'CONNECT', auditActionNumber('LOGON'), 1017));
     this.publishConnectionTrace({
       username: 'SYS', sessionId: 0, serial: 0, osCtx, transport: 'beq',
-      authMethod: role, role, outcome: 'FAILURE', returncode: 1031,
+      authMethod: role, role, outcome: 'FAILURE', returncode: 1017,
     });
-    throw new Error('ORA-01031: insufficient privileges');
+    throw oracleFailure(ORACLE_ERRORS.ORA_01017);
   }
 
   /**
@@ -901,8 +939,8 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string): never {
     this.logon(user, 0, 1017, osCtx, role, true);
-    this.instance.logAlertEvent(
-      `Failed ${role} logon: user=${user} password-file authentication failed (ORA-01017)`);
+    this.instance.withTransientServerProcess(false, process => this.appendSysAudit(process,
+      { auditUser: user, role: undefined, osCtx, transport: 'tcp' }, 'CONNECT', auditActionNumber('LOGON'), 1017));
     this.publishConnectionTrace({
       username: user, sessionId: 0, serial: 0, osCtx, transport: 'tcp',
       authMethod: role, role, outcome: 'FAILURE', returncode: 1017,
@@ -958,19 +996,18 @@ export class OracleDatabase implements SqlCommandHost {
         authMethod: 'SYSDBA',
         osCtx,
         transport: auth?.transport ?? 'beq',
+        auditUser: administrativeAuditUser(auth),
       };
       this.connections.set(sid, connInfo);
 
-      // Register SYSDBA session with matching sid/serial
       const sessionId = String(sid);
       this.securityEngine.openSession(sessionId, 'SYS', 'SYS', { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' }, this.catalog, sid, serial);
-      // Record audit + alert log — SYSDBA logons are first-class events.
-      this.logon('SYS', ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, 'SYSDBA', true);
-      this.instance.logAlertEvent(`Logon: user=SYS sid=${sid} as SYSDBA`);
+      this.logon('SYS', ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, 'SYSDBA', false);
       const sysSession = this.openSession({
         sid, serial, username: 'SYS', osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         authenticationMethod: 'SYSDBA', transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
       });
+      this.appendSysAudit(this.instance.auditProcessOf(sid), connInfo, 'CONNECT', auditActionNumber('LOGON'), 0);
       this.publishConnectionTrace({
         username: 'SYS', sessionId: sid, serial, osCtx, transport: connInfo.transport,
         authMethod: 'SYSDBA', role: 'SYSDBA', outcome: 'SUCCESS', returncode: 0,
@@ -1028,6 +1065,7 @@ export class OracleDatabase implements SqlCommandHost {
         authMethod: role,
         osCtx,
         transport: auth?.transport ?? 'beq',
+        auditUser: administrativeAuditUser(auth),
       };
       this.connections.set(sid, connInfo);
 
@@ -1035,11 +1073,13 @@ export class OracleDatabase implements SqlCommandHost {
       this.securityEngine.openSession(sessionId, account, account,
         { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         this.catalog, sid, serial);
+      this.logon(account, ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, role, false);
 
       const administratorSession = this.openSession({
         sid, serial, username: account, osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         authenticationMethod: role, transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
       });
+      this.appendSysAudit(this.instance.auditProcessOf(sid), connInfo, 'CONNECT', auditActionNumber('LOGON'), 0);
       this.publishConnectionTrace({
         username: account, sessionId: sid, serial, osCtx, transport: connInfo.transport,
         authMethod: role, role, outcome: 'SUCCESS', returncode: 0,
@@ -1075,11 +1115,9 @@ export class OracleDatabase implements SqlCommandHost {
         const evaluator = this.auditEvaluator(conn.username);
         this.catalog.recordLogoff(conn.username, this.sessions.get(sid)?.auditSessionId ?? 0, conn.osCtx?.osUser, conn.osCtx?.hostname, conn.osCtx?.terminal,
           privileged ? conn.role : 'CREATE SESSION', {
-            conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory: privileged,
-          });
+            conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory: false,
+          }, privileged ? {} : { process: this.instance.auditProcessOf(sid), logoff: this.logoffStatistics(sid) });
         const role = conn.role ?? 'NORMAL';
-        this.instance.logAlertEvent(
-          `Logoff: user=${conn.username} sid=${sid}${role === 'NORMAL' ? '' : ` as ${role}`}`);
         this.publishConnectionTrace({
           username: conn.username, sessionId: sid, serial: conn.serial,
           osCtx: conn.osCtx ?? DEFAULT_OS_CONTEXT, transport: conn.transport ?? 'beq',
@@ -1091,6 +1129,17 @@ export class OracleDatabase implements SqlCommandHost {
       this.securityEngine.closeSession(String(sid));
       this.closeSession(sid);
     });
+  }
+
+  private logoffStatistics(sid: number): LogoffStatistics {
+    const statistics = this.instance.getRuntimeState().statistics;
+    return {
+      physicalReads: statistics.sessionValue(sid, 'physical reads'),
+      logicalReads: statistics.sessionValue(sid, 'session logical reads'),
+      logicalWrites: statistics.sessionValue(sid, 'db block changes'),
+      deadlocks: 0,
+      cpuCentiseconds: statistics.sessionValue(sid, 'CPU used by this session'),
+    };
   }
 
   /** Build and publish the rich oracle.security.connection-traced event. */

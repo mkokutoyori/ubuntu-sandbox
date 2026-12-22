@@ -5,6 +5,8 @@
  */
 
 
+import { isAdministrativeMethod, type OracleSession } from './security/OracleSession';
+import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
@@ -70,7 +72,7 @@ import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
-import { FIRST_SQL_EXEC_ID, failsAtParse, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
+import { FIRST_SQL_EXEC_ID, auditOrGrantAction, failsAtParse, statementCommandType, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
 import type { SqlIdentity } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
@@ -756,6 +758,7 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
     const recursive = this.recursiveDepth > 0 || this.executionDepth > 0;
+    const topLevelText = recursive || staticText !== undefined || parsed === null ? null : this._lastSqlText;
     const sessionCursor = (staticText !== undefined || !recursive) && parsed !== null && opensSessionCursor(statement);
     if (sessionCursor) this.openSessionCursor(parsed);
     this.executionDepth += 1;
@@ -771,6 +774,7 @@ export class OracleExecutor extends BaseExecutor {
           const code = e instanceof OracleError ? parseInt(e.code.replace('ORA-', ''), 10) : 600;
           const message = e instanceof Error ? e.message : String(e);
           this.recordAuditForStatement(statement, code, fgaHits);
+          this.recordSysOperation(statement, topLevelText, code);
           this.executionDepth -= 1;
           this.closeStatementWork(work);
           if (parsed !== null) this.concludeCursor(parsed, sessionCursor, code, emptyResult(), activeMs + performance.now() - startedAt, work, 'released');
@@ -785,11 +789,18 @@ export class OracleExecutor extends BaseExecutor {
         this.closeStatementWork(work);
         if (parsed !== null) this.concludeCursor(parsed, sessionCursor, null, result, activeMs, work, idleCursorAfter(statement, result.rows.length));
         this.recordAuditForStatement(statement, 0, fgaHits);
+        this.recordSysOperation(statement, topLevelText, 0);
         this.executionDepth -= 1;
         this.emitForStatement(statement, result);
         return result;
       },
     );
+  }
+
+  private recordSysOperation(statement: Statement, text: string | null, returncode: number): void {
+    const sid = (this.context.session as OracleSession | undefined)?.sid;
+    if (text === null || sid === undefined) return;
+    this.commandHost?.recordSysOperation(sid, text.replace(/;\s*$/, ''), statementCommandType(statement), returncode);
   }
 
   private sliceUntil = Infinity;
@@ -1365,20 +1376,23 @@ export class OracleExecutor extends BaseExecutor {
     const terminal = session?.terminal ?? 'pts/0';
     const timestamp = hostNowDate();
     if (audited) {
+      const sessionSid = (this.context.session as OracleSession | undefined)?.sid;
       catalog.recordAudit({
         sessionId: session?.auditSessionId ?? 0, username: this.context.currentSchema, actionName: action, objName: objInfo.name,
         objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, statementType: action, osUsername,
         userhost, terminal, timestamp, statementId: this.statementCounter, scn: this.instance.getCurrentScn(), ...details,
-      });
+      }, { process: sessionSid === undefined ? null : this.instance.auditProcessOf(sessionSid) });
     }
-    const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
-      && String(this.instance.getParameter('audit_sys_operations') ?? 'TRUE').toUpperCase() !== 'FALSE';
+    const oracleSession = this.context.session as OracleSession | undefined;
+    const sysOperation = oracleSession !== undefined && isAdministrativeMethod(oracleSession.authenticationMethod)
+      && sysOperationsAudited(this.instance);
     this.bus.publish({
       topic: 'oracle.audit.recorded',
       payload: {
         deviceId: this.deviceId, sid: this.sid, sessionId: sessionIdNum, username: this.context.currentSchema,
         actionName: action, objName: objInfo.name ?? null, objOwner: objInfo.owner ?? null, returncode, sqlText,
         timestamp, osUsername, userhost, terminal, audited, sysOperation,
+        spid: oracleSession === undefined ? null : this.instance.auditProcessOf(oracleSession.sid)?.spid ?? null,
       },
     });
   }
@@ -1407,18 +1421,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private auditActionOf(statement: Statement, named: string | null): string | null {
-    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
-      const verb = statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT';
-      const target = statement as unknown as { onObject?: unknown; onSpecial?: { kind: string } };
-      if (target.onSpecial?.kind === 'DEFAULT') return `${verb} DEFAULT`;
-      return target.onObject || target.onSpecial ? `${verb} OBJECT` : `SYSTEM ${verb}`;
-    }
-    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
-      const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
-      const onObject = (statement as unknown as { objectName?: string }).objectName !== undefined;
-      return onObject ? `${verb} OBJECT` : `SYSTEM ${verb}`;
-    }
-    return named;
+    return auditOrGrantAction(statement) ?? named;
   }
 
   private getActionName(stmt: Statement): string | null {

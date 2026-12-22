@@ -1,5 +1,8 @@
 /*
- * Sonde — root n'est pas OSDBA : `sqlplus / as sysdba` et `rman target /` lances par root sont refuses (ORA-01031).
+ * Sonde — root n'est pas OSDBA : `sqlplus / as sysdba` et `rman target /` lances par root sont refuses (ORA-01017).
+ *
+ * Mesure sur 19.9.1 (uid 0, groupes root seulement) : `sqlplus / as sysdba` repond `ORA-01017: invalid username/password; logon denied`,
+ * `rman target /` repond RMAN-00554 puis RMAN-04005 et la meme ORA-01017 ; ORA-01031 etait une premisse fausse de ce fichier.
  *
  * Releve AVANT : la machine Oracle etait provisionnee « comme si ses administrateurs etaient DBA » : root, alice, bob, carl et dave etaient ajoutes au groupe `dba`.
  * Un `sqlplus / as sysdba` tape en root passait, alors qu'Oracle (Database Installation Guide for Linux, OSDBA group) n'admet par authentification systeme que les
@@ -38,12 +41,12 @@ describe('qui est OSDBA', () => {
     expect(await server.executeCommand("su - oracle -c \"sqlplus -s / as sysdba <<'E'\nSELECT 7 AS n FROM dual;\nE\"")).toMatch(/-{10}\s+7\b/);
   });
 
-  it('root est refuse : ORA-01031', async () => {
-    expect(await asSysdba('')).toContain('ORA-01031');
+  it('root est refuse : ORA-01017', async () => {
+    expect(await asSysdba('')).toContain('ORA-01017: invalid username/password; logon denied');
   });
 
   it('rman target / lance par root est refuse', async () => {
-    expect(await server.executeCommand("printf 'SHOW ALL;\\n' | rman target /")).toMatch(/ORA-01031|RMAN-04005/);
+    expect(await server.executeCommand("printf 'SHOW ALL;\\n' | rman target /")).toMatch(/RMAN-04005: error from target database: \nORA-01017: invalid username\/password; logon denied/);
   });
 
   it('root n est pas membre du groupe dba', async () => {

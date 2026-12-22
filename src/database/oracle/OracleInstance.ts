@@ -15,15 +15,18 @@ import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
 import { omfChangeTrackingPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
-import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 import { SysGuidSequence } from './identity/SysGuidSequence';
+import { ORACLE_HOME_VERSION_LINE } from './commands/OracleRelease';
+import { OsAuditTrail, type OsAuditProcess } from './security/audit/OsAuditTrail';
+import type { AuditKernelIdentity, AuditProcessIdentity } from './security/audit/OsAuditFile';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
 import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
@@ -103,18 +106,37 @@ function changeTrackingCreationFailure(path: string, errno: Errno): string {
 export interface OracleHostIdentity {
   readonly hostName: string;
   readonly address: IPAddress | null;
+  readonly kernel: AuditKernelIdentity | null;
 }
 
-const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null };
+const UNKNOWN_KERNEL: AuditKernelIdentity = { sysname: 'Linux', release: '', version: '', machine: 'x86_64' };
+
+const FIRST_ORACLE_PID = 2;
+
+const IDLE_INSTANCE_ORACLE_PID = 0;
+
+const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null, kernel: null };
 
 export interface BackgroundProcess {
   name: string;
   pid: number;
+  orapid: number;
   description: string;
+}
+
+export interface OracleProcessEntry {
+  readonly orapid: number;
+  readonly spid: number | null;
+  readonly pname: string | null;
+  readonly program: string;
+  readonly osUser: string | null;
+  readonly background: boolean;
+  readonly description: string | null;
 }
 
 export interface ServerProcess {
   pid: number;
+  orapid: number;
   sessionSid: number;
   serial: number;
   username: string;
@@ -175,8 +197,30 @@ export class OracleInstance {
     this._osProcesses = port;
   }
 
-  private spawnBackgroundProcess(name: string): BackgroundProcess {
-    return { name, pid: this._osProcesses.spawn(backgroundProcessCommand(name, this.config.sid)), description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+  private spawnBackgroundProcess(name: string, orapid = this.freeOraclePid()): BackgroundProcess {
+    return { name, pid: this._osProcesses.spawn(backgroundProcessCommand(name, this.config.sid)), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+  }
+
+  private takenOraclePids(): Set<number> {
+    return new Set([...this._backgroundProcesses, ...this._serverProcesses.values()].map(process => process.orapid));
+  }
+
+  private freeOraclePid(): number {
+    const taken = this.takenOraclePids();
+    let orapid = FIRST_ORACLE_PID;
+    while (taken.has(orapid)) orapid += 1;
+    return orapid;
+  }
+
+  private freeOraclePidFromTop(): number {
+    const taken = this.takenOraclePids();
+    let orapid = this.highestOraclePid();
+    while (taken.has(orapid)) orapid -= 1;
+    return orapid;
+  }
+
+  highestOraclePid(): number {
+    return Number(this.getParameter('processes') ?? 300) - 1;
   }
 
   /**
@@ -431,6 +475,53 @@ export class OracleInstance {
 
   hostName(): string {
     return this._hostIdentity().hostName;
+  }
+
+  readonly osAuditTrail = new OsAuditTrail({
+    directory: () => String(this.getParameter('audit_file_dest') ?? ORACLE_CONFIG.AUDIT_DIR),
+    identity: process => this.auditProcessIdentity(process),
+    wallNow: () => hostWallDate(this.hostClock()),
+    append: (path, text, created) => this.getBus().publish({
+      topic: 'oracle.audit.os-file-appended',
+      payload: { ...this.ref(), path, text, created, timestamp: hostNowDate() },
+    }),
+  });
+
+  osAuditStamp(): string {
+    return hostAuditStamp(this.hostClock());
+  }
+
+  private auditProcessIdentity(process: OsAuditProcess): AuditProcessIdentity {
+    return {
+      instanceName: this.config.sid,
+      versionBanner: this.getVersionBanner(),
+      oracleHome: ORACLE_CONFIG.HOME,
+      nodeName: this.hostName(),
+      kernel: this._hostIdentity().kernel ?? UNKNOWN_KERNEL,
+      redoThread: this._state === 'MOUNT' || this._state === 'OPEN' ? 1 : null,
+      orapid: process.orapid,
+      spid: process.spid,
+      image: process.image,
+    };
+  }
+
+  auditProcessOf(sessionSid: number): OsAuditProcess | null {
+    const server = this._serverProcesses.get(sessionSid);
+    if (server === undefined) return null;
+    const image = server.orapid === IDLE_INSTANCE_ORACLE_PID ? '' : this.serverProcessProgram(server);
+    return { spid: server.pid, orapid: server.orapid, image };
+  }
+
+  withTransientServerProcess(local: boolean, run: (process: OsAuditProcess) => void): void {
+    const spid = this._osProcesses.spawn(this.serverProcessCommand(local));
+    const orapid = this._state === 'SHUTDOWN' ? IDLE_INSTANCE_ORACLE_PID : this.freeOraclePid();
+    const image = orapid === IDLE_INSTANCE_ORACLE_PID ? '' : this.serverProcessProgram({ local });
+    try {
+      run({ spid, orapid, image });
+    } finally {
+      this._osProcesses.reap(spid);
+      this.osAuditTrail.close(spid);
+    }
   }
 
   hostAddress(): string {
@@ -1457,7 +1548,11 @@ export class OracleInstance {
     const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'SVCB', 'MMON', 'MMNL'];
     if (this._archiveLogMode) names.push('ARC0');
     if (this._changeTracking !== null) names.push(CHANGE_TRACKING_WRITER);
-    this._backgroundProcesses = names.map(name => this.spawnBackgroundProcess(name));
+    this._backgroundProcesses = [];
+    for (const name of names) this._backgroundProcesses.push(this.spawnBackgroundProcess(name));
+    for (const server of this._serverProcesses.values()) {
+      if (server.orapid === IDLE_INSTANCE_ORACLE_PID) server.orapid = this.freeOraclePidFromTop();
+    }
     for (const p of this._backgroundProcesses) {
       this.getBus().publish({
         topic: 'oracle.instance.background-process-started',
@@ -1511,7 +1606,7 @@ export class OracleInstance {
         payload: { ...this.ref(), name: proc.name, pid: proc.pid },
       });
       this._osProcesses.reap(proc.pid);
-      proc.pid = this.spawnBackgroundProcess(proc.name).pid;
+      proc.pid = this.spawnBackgroundProcess(proc.name, proc.orapid).pid;
       this.logAlert(`Process termination detected (ospid: ${pid})`);
       this.logAlert(`Restarting dead background process ${proc.name}`);
       this.getBus().publish({
@@ -1533,7 +1628,8 @@ export class OracleInstance {
   spawnServerProcess(args: {
     sessionSid: number; serial: number; username: string; osUser: string; local: boolean;
   }): ServerProcess {
-    const proc: ServerProcess = { pid: this._osProcesses.spawn(this.serverProcessCommand(args.local)), ...args };
+    const orapid = this._state === 'SHUTDOWN' ? IDLE_INSTANCE_ORACLE_PID : this.freeOraclePid();
+    const proc: ServerProcess = { pid: this._osProcesses.spawn(this.serverProcessCommand(args.local)), orapid, ...args };
     this._serverProcesses.set(args.sessionSid, proc);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-started',
@@ -1562,11 +1658,29 @@ export class OracleInstance {
     if (!proc) return;
     this._serverProcesses.delete(sessionSid);
     this._sysGuidSequences.delete(proc.pid);
+    this.osAuditTrail.close(proc.pid);
     this._osProcesses.reap(proc.pid);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-stopped',
       payload: { ...this.ref(), pid: proc.pid, sessionSid },
     });
+  }
+
+  serverProcessProgram(process: Pick<ServerProcess, 'local'>): string {
+    return process.local ? `oracle@${this.hostName()} (TNS V1-V3)` : `oracle@${this.hostName()}`;
+  }
+
+  processTable(): OracleProcessEntry[] {
+    const pseudo: OracleProcessEntry = { orapid: 1, spid: null, pname: null, program: 'PSEUDO', osUser: null, background: false, description: null };
+    const background = this._backgroundProcesses.map((process): OracleProcessEntry => ({
+      orapid: process.orapid, spid: process.pid, pname: process.name, program: `oracle@${this.hostName()} (${process.name})`,
+      osUser: ORACLE_OS_USER, background: true, description: process.description,
+    }));
+    const servers = [...this._serverProcesses.values()].map((process): OracleProcessEntry => ({
+      orapid: process.orapid, spid: process.pid, pname: null, program: this.serverProcessProgram(process),
+      osUser: process.osUser, background: false, description: null,
+    }));
+    return [pseudo, ...background, ...servers].sort((left, right) => left.orapid - right.orapid);
   }
 
   getServerProcesses(): ServerProcess[] {
@@ -2252,7 +2366,7 @@ export class OracleInstance {
   getVersionBanner(): string[] {
     return [
       'Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production',
-      'Version 19.3.0.0.0',
+      ORACLE_HOME_VERSION_LINE,
     ];
   }
 

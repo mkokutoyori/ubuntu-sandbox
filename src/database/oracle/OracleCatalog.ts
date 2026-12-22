@@ -1,4 +1,7 @@
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import type { OsAuditProcess } from './security/audit/OsAuditTrail';
+import { ADMINISTRATIVE_PRIVILEGES } from './security/systemPrivileges';
+import { standardAuditFields, standardAuditRecord } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
@@ -168,6 +171,14 @@ export interface AuditEntryCore {
   statementType: string | null;
 }
 
+export interface LogoffStatistics {
+  physicalReads: number;
+  logicalReads: number;
+  logicalWrites: number;
+  deadlocks: number;
+  cpuCentiseconds: number;
+}
+
 export interface AuditEntry extends AuditEntryCore {
   entryId: number;
   statementId: number;
@@ -177,6 +188,15 @@ export interface AuditEntry extends AuditEntryCore {
   objPrivilege: string | null;
   adminOption: string | null;
   auditOption: string | null;
+  commentText?: string | null;
+  osProcess?: string | null;
+  logoff?: LogoffStatistics | null;
+}
+
+export interface AuditRecordContext {
+  process?: OsAuditProcess | null;
+  commentText?: string | null;
+  logoff?: LogoffStatistics | null;
 }
 
 /**
@@ -866,13 +886,16 @@ export class OracleCatalog extends BaseCatalog {
 
   private auditEntryCounters = new Map<number, number>();
 
-  recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+  recordAudit(
+    entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>,
+    context: AuditRecordContext = {},
+  ): void {
     const mode = this.auditTrailMode();
-    if (!mode.db) return;
+    if (!mode.db && !mode.os) return;
     const sessionId = entry.sessionId ?? this.sessionId;
     const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
     this.auditEntryCounters.set(sessionId, entryId);
-    this.auditTrail.push({
+    const record: AuditEntry = {
       entryId,
       statementId: entry.statementId ?? entryId,
       scn: entry.scn ?? null,
@@ -894,7 +917,18 @@ export class OracleCatalog extends BaseCatalog {
       privUsed: entry.privUsed ?? null,
       sqlText: mode.extended ? (entry.sqlText ?? null) : null,
       statementType: entry.statementType ?? entry.actionName,
-    });
+      commentText: context.commentText ?? null,
+      osProcess: context.process ? String(context.process.spid) : null,
+      logoff: context.logoff ?? null,
+    };
+    if (mode.os) {
+      if (context.process) {
+        this.instance.osAuditTrail.append(context.process,
+          standardAuditRecord(this.instance.osAuditStamp(), standardAuditFields(record, this.instance.getDbId())));
+      }
+      return;
+    }
+    this.auditTrail.push(record);
     if (this.auditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
       this.auditTrail.splice(0, this.auditTrail.length - OracleCatalog.MAX_AUDIT_ENTRIES);
     }
@@ -912,13 +946,14 @@ export class OracleCatalog extends BaseCatalog {
     username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost',
     terminal = 'pts/0', privilege = 'CREATE SESSION',
     unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+    context: AuditRecordContext = {},
   ): void {
     const user = username.toUpperCase();
-    if (this.sessionAudited(username, returncode, privilege)) {
+    if (!ADMINISTRATIVE_PRIVILEGES.has(privilege) && this.sessionAudited(username, returncode, privilege)) {
       this.recordAudit({
         sessionId, username: user, actionName: 'LOGON', returncode, osUsername, userhost, terminal,
         privUsed: privilege, statementType: 'LOGON',
-      });
+      }, context);
     }
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
@@ -938,13 +973,14 @@ export class OracleCatalog extends BaseCatalog {
     username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0',
     privilege = 'CREATE SESSION',
     unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+    context: AuditRecordContext = {},
   ): void {
     const user = username.toUpperCase();
     if (this.sessionAudited(username, 0)) {
       this.recordAudit({
         sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
         privUsed: privilege, statementType: 'LOGOFF',
-      });
+      }, context);
     }
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,

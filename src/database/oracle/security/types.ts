@@ -110,6 +110,7 @@ export interface OsSecurityContext {
   program: string;
   /** Client's real IPv4, set only for TCP (Oracle Net) connections — used by DCD. */
   clientIp?: string;
+  clientPort?: number;
 }
 
 export const DEFAULT_OS_CONTEXT: OsSecurityContext = {

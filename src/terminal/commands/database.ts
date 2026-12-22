@@ -358,11 +358,15 @@ export interface SqlPlusSessionOptions {
 }
 
 function hostIdentityOf(deviceId: string): OracleHostIdentity {
-  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { getHostname?: () => string } | null;
+  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
+    getHostname?: () => string;
+    kernelIdentity?: () => { sysname: string; release: string; version: string; machine: string };
+  } | null;
   const address = primaryIpv4(device);
   return {
     hostName: device?.getHostname?.() ?? 'localhost',
     address: address === undefined ? null : new IPAddress(address),
+    kernel: device?.kernelIdentity?.() ?? null,
   };
 }
 

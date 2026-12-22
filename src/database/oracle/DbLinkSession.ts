@@ -87,7 +87,7 @@ export class WireDbLinkSession implements DbLinkSession {
       body: {
         username,
         password,
-        asSysdba: logon.asSysdba ?? false,
+        privilege: logon.asSysdba ? 'SYSDBA' : undefined,
         identity: {
           osUser: osContext.osUser,
           osGroup: osContext.osGroup,

@@ -68,11 +68,11 @@ const SPECS: Readonly<Record<string, ColumnSpec>> = {
   AUDIT_OPTION: { meta: str('AUDIT_OPTION', 40), value: e => e.auditOption },
   SES_ACTIONS: { meta: str('SES_ACTIONS', 19), value: e => sessionSummary(e) },
   LOGOFF_TIME: { meta: date('LOGOFF_TIME'), value: (e, c) => c.logoffOf(e.sessionId)?.timestamp.toISOString() ?? null },
-  LOGOFF_LREAD: { meta: num('LOGOFF_LREAD'), value: () => null },
-  LOGOFF_PREAD: { meta: num('LOGOFF_PREAD'), value: () => null },
-  LOGOFF_LWRITE: { meta: num('LOGOFF_LWRITE'), value: () => null },
-  LOGOFF_DLOCK: { meta: str('LOGOFF_DLOCK', 40), value: () => null },
-  COMMENT_TEXT: { meta: str('COMMENT_TEXT', 4000), value: e => (e.actionName === 'LOGON' ? 'Authenticated by: DATABASE' : null) },
+  LOGOFF_LREAD: { meta: num('LOGOFF_LREAD'), value: (e, c) => c.logoffOf(e.sessionId)?.logoff?.logicalReads ?? null },
+  LOGOFF_PREAD: { meta: num('LOGOFF_PREAD'), value: (e, c) => c.logoffOf(e.sessionId)?.logoff?.physicalReads ?? null },
+  LOGOFF_LWRITE: { meta: num('LOGOFF_LWRITE'), value: (e, c) => c.logoffOf(e.sessionId)?.logoff?.logicalWrites ?? null },
+  LOGOFF_DLOCK: { meta: str('LOGOFF_DLOCK', 40), value: (e, c) => nullableText(c.logoffOf(e.sessionId)?.logoff?.deadlocks) },
+  COMMENT_TEXT: { meta: str('COMMENT_TEXT', 4000), value: e => e.commentText ?? null },
   SESSIONID: { meta: num('SESSIONID'), value: e => e.sessionId },
   ENTRYID: { meta: num('ENTRYID'), value: e => e.entryId },
   STATEMENTID: { meta: num('STATEMENTID'), value: e => e.statementId },
@@ -80,12 +80,12 @@ const SPECS: Readonly<Record<string, ColumnSpec>> = {
   PRIV_USED: { meta: str('PRIV_USED', 40), value: e => e.privUsed },
   CLIENT_ID: { meta: str('CLIENT_ID', 128), value: () => null },
   ECONTEXT_ID: { meta: str('ECONTEXT_ID', 64), value: () => null },
-  SESSION_CPU: { meta: num('SESSION_CPU'), value: () => null },
+  SESSION_CPU: { meta: num('SESSION_CPU'), value: (e, c) => c.logoffOf(e.sessionId)?.logoff?.cpuCentiseconds ?? null },
   EXTENDED_TIMESTAMP: { meta: { name: 'EXTENDED_TIMESTAMP', dataType: oracleTimestamp(6) }, value: e => e.timestamp.toISOString() },
   PROXY_SESSIONID: { meta: num('PROXY_SESSIONID'), value: () => null },
   GLOBAL_UID: { meta: str('GLOBAL_UID', 32), value: () => null },
   INSTANCE_NUMBER: { meta: num('INSTANCE_NUMBER'), value: (_e, c) => c.instanceNumber },
-  OS_PROCESS: { meta: str('OS_PROCESS', 16), value: () => null },
+  OS_PROCESS: { meta: str('OS_PROCESS', 16), value: e => e.osProcess ?? null },
   TRANSACTIONID: { meta: str('TRANSACTIONID', 16), value: () => null },
   SCN: { meta: num('SCN'), value: e => e.scn },
   SQL_BIND: { meta: str('SQL_BIND', 2000), value: () => null },
@@ -95,6 +95,10 @@ const SPECS: Readonly<Record<string, ColumnSpec>> = {
   RLS_INFO: { meta: str('RLS_INFO', 4000), value: () => null },
   CURRENT_USER: { meta: str('CURRENT_USER', 128), value: e => e.username },
 };
+
+function nullableText(value: number | undefined): string | null {
+  return value === undefined ? null : String(value);
+}
 
 export const DBA_AUDIT_TRAIL_COLUMNS = [
   'OS_USERNAME', 'USERNAME', 'USERHOST', 'TERMINAL', 'TIMESTAMP', 'OWNER', 'OBJ_NAME', 'ACTION', 'ACTION_NAME',

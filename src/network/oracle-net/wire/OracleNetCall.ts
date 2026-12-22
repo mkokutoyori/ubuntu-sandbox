@@ -1,3 +1,4 @@
+import type { AdministrativeRole } from '@/database/oracle/security/OracleSession';
 import { encodeData } from './NsPacket';
 import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 
@@ -31,7 +32,7 @@ export interface OracleNetClientIdentity {
 export interface OracleNetLogonRequest {
   readonly username: string;
   readonly password: string;
-  readonly asSysdba: boolean;
+  readonly privilege?: AdministrativeRole;
   readonly identity: OracleNetClientIdentity;
   readonly proxyUser?: string;
   readonly newPassword?: string;

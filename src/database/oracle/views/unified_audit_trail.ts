@@ -84,7 +84,7 @@ registerView({
       set('INSTANCE_ID', 1);
       set('DBID', dbId);
       set('AUTHENTICATION_TYPE', '(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0)));');
-      set('DBUSERNAME', f.user);
+      set('DBUSERNAME', f.user === '' ? null : f.user);
       set('ENTRY_ID', entryId++);
       set('STATEMENT_ID', entryId - 1);
       set('EVENT_TIMESTAMP', when.toISOString());
@@ -96,7 +96,7 @@ registerView({
       set('OBJECT_NAME', f.objectName);
       set('SQL_TEXT', f.sqlText);
       set('SYSTEM_PRIVILEGE_USED', f.privilegesUsed);
-      set('CURRENT_USER', f.user);
+      set('CURRENT_USER', f.user === '' ? null : f.user);
       set('UNIFIED_AUDIT_POLICIES', f.policies);
       set('FGA_POLICY_NAME', f.fgaPolicy ?? null);
       set('DV_ACTION_NAME', f.dvAction ?? null);

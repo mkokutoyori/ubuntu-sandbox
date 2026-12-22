@@ -156,18 +156,17 @@ describe('local bequeath AS SYSDBA is unaffected (OS authentication)', () => {
   });
 });
 
-describe('the LOGOFF audit record carries the session role', () => {
-  it('a SYSDBA disconnect is audited as LOGOFF with SYSTEM_PRIVILEGE_USED = SYSDBA', () => {
+describe('a SYSDBA connection leaves no LOGON or LOGOFF row in the unified trail', () => {
+  it('as measured on 19.9.1 after DBMS_AUDIT_MGMT.FLUSH_UNIFIED_AUDIT_TRAIL, while a failed logon does', () => {
     const srv = new LinuxServer('linux-server', 'orcl', 0, 0);
-    // First SYSDBA session connects then disconnects (logoff trace).
     SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell.dispose();
+    SqlPlusSubShell.create(srv, ['nobody/wrong']).subShell.dispose();
 
-    // A fresh SYSDBA session inspects the persistent audit journal.
     const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     const out = run(sh,
-      "SELECT system_privilege_used FROM unified_audit_trail " +
-      "WHERE action_name = 'LOGOFF' AND dbusername = 'SYS';");
-    expect(out).toMatch(/SYSDBA/);
-    expect(out).not.toMatch(/CREATE SESSION/);
+      "SELECT dbusername || ' ' || action_name || ' ' || return_code FROM unified_audit_trail " +
+      "WHERE action_name IN ('LOGON', 'LOGOFF');");
+    expect(out).toMatch(/NOBODY LOGON 1017/);
+    expect(out).not.toMatch(/SYS LOG(ON|OFF)/);
   });
 });

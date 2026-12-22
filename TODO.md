@@ -6102,7 +6102,6 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 - [tests] `tuto-dns-zero-a-heros.test.ts` (groupes H et J) echoue deja sur la base, sans rapport avec tcpdump : `Get-DnsServerResourceRecord -ZoneName horizon.local` rend les enregistrements dynamiques avec une colonne Timestamp datee du jour (`N 11/30/2026 T`) la ou la normalisation du test attend `D`. Vu le 2026-11-30 en rejouant le fichier sur l'arbre mis de cote (`git stash -u`) : 2 echecs identiques. Non corrige ici : la normalisation des dates du test (ou l'horloge du simulateur) est a revoir avec le tutoriel DNS.
 - [tests] `new_firewall/fortigate-battery-10-sdwan-vxlan-pqc.test.ts` (9 echecs : 455, 460, 465, 467, 468, 472, 486, 492, 500) et `fortigate-battery-05-ha-vrf-dpi-radius.test.ts` (245, `show` de la detection link-flap d'errdisable refuse par `% Invalid input detected`) echouent deja sur la base, sans rapport avec tcpdump : mesure le 2026-11-30 sur l'arbre mis de cote (`git stash -u`), apres la fusion de `origin/mandeng`. Non ferme : les commandes FortiGate (`diagnose sys sdwan packet...`, VXLAN, MACsec, WireGuard, RSS) et le `show` errdisable viennent d'autres travaux ; a rejouer par leur auteur.
-- [tests] `labs/ecommerce-lumiere-tutorial.test.ts` (« replays every step ... », l'etape `acces-audit @ORA-PRD` : `SELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031` rend `no rows selected`) echoue deja sur la base, sans rapport avec tcpdump ni les scripts RMAN : mesure le 2026-11-30 sur l'arbre mis de cote (`git stash -u`).
 
 ## Battery 09 — what is left red and why (13)
 
@@ -7095,10 +7094,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 ## [tutorial-render] the rendered prompt is not the simulator's prompt
 
 The tutorial renderer prints `[oracle@srv-ora ~]$` / `[root@srv-ora ~]#` before each shell command; the terminal of the simulator prints `oracle@srv-ora:~$` / `root@srv-ora:~#` (`formatBashPrompt`). A learner who compares the two sees two different machines. Not closed: changing the renderer regenerates every rendered tutorial (Lumière, DNS, RMAN) and their tests compare the rendered text; it is planned with the RMAN tutorial's next section.
-
-## [oracle-audit-file-sid-case] audit file names lower-case the SID
-
-`OracleFilesystemSync` writes the audit files of `adump` under a lower-cased SID (lines building `<sid>_ora_<pid>_<n>.aud`), where the process names and the trace files now keep the SID as written (`ora_pmon_ORCL`, `ORCL_ora_1234.trc`, measured on Oracle Free: `db_pmon_FREE`, `FREE_aqpc_190.trc`). Not measured for audit files: the reference container writes its audit trail to the unified audit table and `adump` stays empty, so the real name cannot be read there.
 
 ## [oracle-topology-export] what the export of an Oracle database does not carry
 

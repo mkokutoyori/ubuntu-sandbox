@@ -503,6 +503,13 @@ export interface OracleServerParameterFileWrittenPayload extends OracleDeviceRef
   text: string;
 }
 
+export interface OracleAuditOsFileAppendedPayload extends OracleDeviceRef {
+  path: string;
+  text: string;
+  created: boolean;
+  timestamp: Date;
+}
+
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   sessionId: number;
   username: string;
@@ -517,6 +524,7 @@ export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   terminal: string;
   audited: boolean;
   sysOperation: boolean;
+  spid: number | null;
 }
 
 // ── Security & forensic events ────────────────────────────────────────
@@ -748,6 +756,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
+  | { topic: 'oracle.audit.os-file-appended';           payload: OracleAuditOsFileAppendedPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
   | { topic: 'oracle.flashback.event';                   payload: OracleFlashbackEventPayload }

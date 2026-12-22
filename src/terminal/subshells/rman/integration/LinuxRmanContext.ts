@@ -167,7 +167,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const answer = logonOverOracleNet(session, {
       username: credentials?.username || 'SYS',
       password: credentials?.password ?? '',
-      asSysdba: credentials?.asSysdba ?? true,
+      privilege: credentials?.asSysdba ?? true ? 'SYSDBA' : undefined,
       identity: {
         osUser: 'oracle',
         osGroup: 'dba',

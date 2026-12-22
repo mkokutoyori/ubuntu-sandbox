@@ -379,6 +379,12 @@ function endsWithContinuationMark(line: string): boolean {
   return line.length > 1 && line.endsWith('-') && !line.trimStart().startsWith('--');
 }
 
+function sessionUserOf(asSysdba: boolean, administrativeRole: AdministrativeRole | undefined, username: string): string {
+  if (asSysdba) return 'SYS';
+  if (administrativeRole === undefined) return username.toUpperCase();
+  return administrativeRole === 'SYSOPER' ? 'PUBLIC' : administrativeRole;
+}
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -706,7 +712,7 @@ export class SQLPlusSession {
       body: {
         username: this.asSysdba ? (this.currentUser || 'SYS') : this.currentUser,
         password: this.lastPassword,
-        asSysdba: this.asSysdba,
+        privilege: this.connectionPrivilege ?? undefined,
         identity: {
           osUser: this.osCtx.osUser,
           osGroup: this.osCtx.osGroup,
@@ -965,7 +971,7 @@ export class SQLPlusSession {
         body: {
           username: asSysdba ? (username || 'SYS') : username,
           password,
-          asSysdba,
+          privilege: asSysdba ? 'SYSDBA' : administrativeRole,
           identity: {
             osUser: this.osCtx.osUser,
             osGroup: this.osCtx.osGroup,
@@ -983,12 +989,12 @@ export class SQLPlusSession {
         this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
-      this.connectionPrivilege = asSysdba ? 'SYSDBA' : null;
+      this.connectionPrivilege = asSysdba ? 'SYSDBA' : administrativeRole ?? null;
       this.connected = true;
       this.applyAutotrace(AUTOTRACE_OFF);
       this.resetServerOutput();
       this.successfulLogons++;
-      this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
+      this.currentUser = sessionUserOf(asSysdba, administrativeRole, username);
       this.logonGreeting = answer.result?.logon ?? null;
       output.push(CONNECTED);
       return output;
@@ -1017,7 +1023,7 @@ export class SQLPlusSession {
       this.applyAutotrace(AUTOTRACE_OFF);
       this.resetServerOutput();
       this.successfulLogons++;
-      this.currentUser = asSysdba ? 'SYS' : administrativeRole === undefined ? username.toUpperCase() : administrativeRole === 'SYSOPER' ? 'PUBLIC' : administrativeRole;
+      this.currentUser = sessionUserOf(asSysdba, administrativeRole, username);
       const idle = this.db.instance.state === 'SHUTDOWN';
       this.logonGreeting = { previousLogon: result.previousLogon ?? null, versionBanner: idle ? null : this.db.instance.getVersionBanner() };
 
@@ -3180,6 +3186,23 @@ export class SQLPlusSession {
 
   private oradebugSession: number | null = null;
 
+  private oradebugAttach(words: string[]): string {
+    const [command, value] = [words[0].toUpperCase(), words[1]];
+    if (words.length < 2 || words.length > 3) return oracleError(ORACLE_ERRORS.ORA_00073, command, '1', '2');
+    if (!/^\d+$/.test(value)) return ORACLE_ERRORS.ORA_01858;
+    const inst = this.db.instance;
+    const processes = inst.processTable();
+    if (command === 'SETOSPID') {
+      const found = processes.find(process => process.spid === Number(value));
+      return found === undefined ? oracleError(ORACLE_ERRORS.ORA_00072, value) : `Oracle pid: ${found.orapid}, Unix process pid: ${found.spid}, image: ${found.program}`;
+    }
+    const orapid = Number(value);
+    if (orapid < 1 || orapid > inst.highestOraclePid()) return oracleError(ORACLE_ERRORS.ORA_00071, String(inst.highestOraclePid()));
+    const found = processes.find(process => process.orapid === orapid);
+    if (found === undefined || found.spid === null) return oracleError(ORACLE_ERRORS.ORA_00072, `Unix process pid: 0, image: ${found?.program ?? ''}`);
+    return `Oracle pid: ${found.orapid}, Unix process pid: ${found.spid}, image: ${found.program}`;
+  }
+
   private handleOradebug(line: string): SQLPlusResult {
     const rest = line.replace(/^ORADEBUG\s*/i, '').trim();
     const upper = rest.toUpperCase();
@@ -3195,7 +3218,7 @@ export class SQLPlusSession {
       return { output: ['Statement processed.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (upper.startsWith('SETOSPID') || upper.startsWith('SETORAPID')) {
-      return { output: ['Oracle pid: 1, Unix process pid: 1000, image: oracle@localhost'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: [this.oradebugAttach(rest.split(/\s+/))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (upper.startsWith('DUMP ') || upper.startsWith('EVENT ') || upper.startsWith('SESSION_EVENT')
         || upper.startsWith('SHORT_STACK') || upper.startsWith('UNLIMIT') || upper.startsWith('SUSPEND')

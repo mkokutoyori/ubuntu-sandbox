@@ -183,13 +183,18 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       terminal: body.identity?.terminal ?? 'unknown',
       program: body.identity?.program ?? context.programName ?? 'sqlplus',
       clientIp: context.peer.remoteIp,
+      clientPort: context.peer.remotePort,
     };
     try {
-      const session: ServerSession = body.asSysdba
+      const session: ServerSession = body.privilege === 'SYSDBA'
         ? database.connectAsSysdba(osContext, {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
-        : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
+        : body.privilege !== undefined
+          ? database.connectAsRole(body.privilege, osContext, {
+              username: body.username || body.privilege, password: body.password, transport: 'tcp',
+            })
+          : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
       return encodeResponse({

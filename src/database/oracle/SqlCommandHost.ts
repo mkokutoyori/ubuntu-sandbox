@@ -22,6 +22,7 @@ export interface TriggerFiring {
 }
 
 export interface SqlCommandHost {
+  recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void;
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null;
   compileTrigger(trigger: TriggerMeta): Array<{ line: number; position: number; text: string }>;
   execLockTable(stmt: LockTableStatement, ctx: ExecutionContext): ResultSet;

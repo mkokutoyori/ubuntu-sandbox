@@ -108,7 +108,6 @@ const REPLAYS: readonly Replay[] = [
       14: 'follows from 13',
       15: 'follows from 13',
       16: 'follows from 13',
-      17: 'no logon record of the session in the reference window',
       22: 'AUDSYS objects of the dictionary are not modelled',
       24: 'DBA_TAB_COLUMNS does not describe the registry views',
     },

@@ -9,7 +9,7 @@ import { executeOverOracleNet, logonOverOracleNet } from '@/network/oracle-net/O
 import { primaryIpv4, resolveOracleConnectTarget } from './oracleNet';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { startObserver } from './DgmgrlObserver';
-import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { registerBrokerCommandRunner } from '@/adapters/OracleBrokerDmon';
 import { BROKER_COMMAND_PARAMETER } from '@/database/oracle/executor/InstanceAdminExecutor';
 import { encodeBrokerCommand } from '@/database/oracle/dataguard/BrokerCommandCodec';
@@ -110,7 +110,7 @@ function remoteExecute(localDevice: HostCapableDevice, identifier: string, state
     return { ok: true, outputs };
   }
   const session = resolved.session as never;
-  const entree = logonOverOracleNet(session, { username: 'SYS', password: 'oracle', asSysdba: true, identity: IDENTITY });
+  const entree = logonOverOracleNet(session, { username: 'SYS', password: 'oracle', privilege: 'SYSDBA', identity: IDENTITY });
   if (entree.status === OracleNetCallStatus.Error) {
     resolved.session.close();
     return { ok: false, error: entree.error };
@@ -533,6 +533,8 @@ function execute(device: HostCapableDevice, instance: OracleInstance, state: Bro
   return [`DGM-16905: syntax error at or near "${text.split(/\s+/)[0]}"`];
 }
 
+const DGMGRL_NOT_LOGGED_ON = 'not logged on';
+
 function commandsOf(args: readonly string[], stdin: string | undefined): string[] {
   const fromArgs = args.filter((a) => !a.startsWith('-')).slice(1);
   const fromStdin = (stdin ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '');
@@ -596,11 +598,13 @@ export function runDgmgrl(device: HostCapableDevice, args: readonly string[], st
   const remote = bequeath || !connection.includes('@') ? null : connection.slice(connection.indexOf('@') + 1);
   if (bequeath) {
     const probe = createSQLPlusSession(device.getId(), ['/', 'as', 'sysdba'], osContext);
-    if (probe.loginOutput.some((line) => /ORA-01031/.test(line))) {
-      probe.session.disconnect();
-      return [...out, ORACLE_ERRORS.ORA_01031, `Error: ${ORACLE_ERRORS.ORA_01031}`].join('\n');
-    }
+    const admitted = probe.session.isConnected();
+    const refusal = probe.loginOutput.find((line) => oracleErrorCode(line) !== 0) ?? ORACLE_ERRORS.ORA_01017;
     probe.session.disconnect();
+    if (!admitted) {
+      const unanswered = commandsOf(args, stdin).flatMap((command) => [`DGMGRL> ${command.replace(/;$/, '')}`, DGMGRL_NOT_LOGGED_ON]);
+      return [...out, refusal, '', ...unanswered].join('\n');
+    }
   }
   const instance = remote === null ? getOracleDatabase(device.getId()).instance : null;
   const connectedTo = instance !== null ? instance.config.sid.toUpperCase() : (remote!.split('/').pop() ?? '').toUpperCase();
