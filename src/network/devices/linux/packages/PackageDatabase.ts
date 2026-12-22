@@ -124,6 +124,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     programFiles: pluginFilePaths(LIBSASL2_MODULES_GSSAPI_PLUGINS) },
   { name: 'libuser', version: '1:0.63~dfsg-4build1', arch: 'amd64',
     summary: 'user and group account administration library', },
+  { name: 'libcap2-bin', version: '1:2.44-1build3', arch: 'amd64',
+    summary: 'POSIX 1003.1e capabilities (utilities)', },
   { name: 'lldpd', version: '1.0.16-1', arch: 'amd64',
     summary: 'implementation of IEEE 802.1ab (LLDP)', units: ['lldpd'] },
   { name: 'logrotate', version: '3.19.0-1ubuntu1.1', arch: 'amd64',

@@ -1131,6 +1131,12 @@ export class RmanJobEngine implements IRmanJobEngine {
     return snapshot.ok ? selected.filter(log => timesBackedUp(snapshot.value.sets, log) < times) : selected;
   }
 
+  private _availableArchivedLogSets(): BackupSet[] {
+    const snap = this._catalog.listAll();
+    if (snap.ok === false) return [];
+    return snap.value.sets.filter(set => set.type === 'ARCHIVELOG').flatMap(set => availableCopiesOf(set) ?? []);
+  }
+
   private _archivedLogs(): ReadonlyArray<ArchivedLogRecord> {
     const declares = this._ctx.getArchivedLogs?.();
     if (declares !== undefined) return [...declares].sort(redoOrder(this._ctx));
@@ -1459,7 +1465,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'preview', pct: 60,
         message: restorePreviewLines(suppliers.map(supplyOf), this._archivedLogs(),
-          params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx, this._ctx.dbName, params.summary === 'true').join('\n'),
+          params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx, this._ctx.dbName, params.summary === 'true',
+          this._availableArchivedLogSets()).join('\n'),
       });
       return ok(undefined);
     }

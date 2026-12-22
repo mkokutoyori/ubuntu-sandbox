@@ -140,7 +140,7 @@ export class InstanceAdminExecutor {
         throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\nLRM-00104: '${given}' is not a legal integer for '${parameterName.toLowerCase()}'`);
       }
       if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
-        const refusal = this.instance.resizeMemory(parameterName, given);
+        const refusal = this.instance.parameterChangeRefusal(parameterName, given);
         if (refusal !== null) throw oracleFailure(refusal);
       }
       this.instance.setParameter(stmt.parameter, stmt.value, scope, stmt.comment);

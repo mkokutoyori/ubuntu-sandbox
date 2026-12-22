@@ -123,6 +123,7 @@ import { runRmdir } from './coreutils/RmdirCommand';
 import { runSort } from './coreutils/SortCommand';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
 import { asDispatch, docsResult, quoteLocale } from './coreutils/CoreutilsKit';
+import { strerror } from '@/network/core/Errno';
 import { coreutilsIO } from './coreutils/CoreutilsFiles';
 import { runFile, scriptDescription, type FileDescribeOptions, type FileHost } from './coreutils/FileCommand';
 import { cmdFind, cmdLocate, cmdCommand, cmdUpdatedb } from './LinuxSearchCommands';
@@ -159,6 +160,7 @@ import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf'
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
+import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
 import { HardwareProfile } from '../host/hardware';
@@ -643,6 +645,10 @@ const SETUID_ROOT_BINARIES: readonly string[] = [
 ];
 
 const SETGID_BINARIES: readonly (readonly [string, string])[] = [['chage', 'shadow']];
+
+const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
+  ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
+];
 
 function parseAclEntry(entry: string): { kind: 'user' | 'group'; name: string; perms: number } | null {
   const m = /^([ug])(?::([^:]*))?(?::([rwx-]{0,3}))?$/.exec(entry);
@@ -3745,6 +3751,7 @@ export class LinuxCommandExecutor {
         return { output: out, exitCode: this.lastExitCode };
       },
       runAsChild: (nice: number, cmd: string) => this.runAsChild(nice, cmd),
+      execvpErrno: (program: string) => this.execvpErrno(program),
     };
   }
 
@@ -5422,15 +5429,31 @@ export class LinuxCommandExecutor {
       runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', identity, this.buildIOContext(), { ...this.commandEnvironment() }));
   }
 
+  execvpErrno(program: string): 'ENOENT' | 'EACCES' | null {
+    if (!program.includes('/')) return null;
+    const path = this.vfs.normalizePath(program, this.cwd);
+    const inode = this.vfs.resolveInode(path);
+    if (inode === null) return 'ENOENT';
+    return inode.type === 'directory' || !this.mayExecute(path) ? 'EACCES' : null;
+  }
+
+  private wrapperExecFailure(
+    wrapper: string, program: string, errno: 'ENOENT' | 'EACCES', form: 'quoted' | 'failed-to-run', before = '',
+  ): { output: string; exitCode: number; stderr: string; interleaved: string } {
+    const what = form === 'quoted' ? quoteLocale(program) : `failed to run command ${quoteLocale(program)}`;
+    const line = `${before}${wrapper}: ${what}: ${strerror(errno)}\n`;
+    return { output: '', exitCode: errno === 'ENOENT' ? 127 : 126, stderr: line, interleaved: line };
+  }
+
   private mayExecute(absPath: string): boolean {
     if (this.mountTable.resolve(absPath)?.options.has('noexec') === true) return false;
-    return this.userMgr.currentUid === 0 || this.path(absPath).canExecute();
+    return this.path(absPath).canExecute();
   }
 
   private unexecutableShippedBinary(command: string): { output: string; exitCode: number } | null {
-    if (!command.startsWith('/') || this.userMgr.currentUid === 0) return null;
+    if (!command.startsWith('/')) return null;
     const path = this.vfs.normalizePath(command, this.cwd);
-    if (shippedCommandAt(path, this.vfs.readFile(path)) === null || this.path(path).canExecute()) return null;
+    if (shippedCommandAt(path, this.vfs.readFile(path)) === null || this.mayExecute(path)) return null;
     return { output: `${command}: Permission denied`, exitCode: 126 };
   }
 
@@ -6363,6 +6386,14 @@ export class LinuxCommandExecutor {
       this.vfs.chown(path, 0, gid);
       this.vfs.chmod(path, 0o2755);
     }
+    for (const [path, text] of FILE_CAPABILITY_BINARIES) {
+      const state = capabilitiesFromText(text);
+      const encoded = state === null ? 'EINVAL' : stateToFileCapabilities(state);
+      if (encoded === 'EINVAL') continue;
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
+      this.vfs.chmod(path, 0o755);
+      this.vfs.setFileCapabilities(path, encoded);
+    }
   }
 
   private auditSender(): AuditSender {
@@ -7010,9 +7041,11 @@ export class LinuxCommandExecutor {
         const inherited = this.environmentOfCommand();
         const plan = planStdbuf('stdbuf', args, inherited);
         if (!('command' in plan)) return asDispatch(plan);
+        const refused = this.execvpErrno(plan.command[0]);
+        if (refused !== null) return this.wrapperExecFailure('stdbuf', plan.command[0], refused, 'failed-to-run');
         const result = this.dispatchFromInterpreter(plan.command, { ...inherited, ...plan.env });
         if (result.exitCode === 127 && /command not found|No such file or directory/.test(`${result.output}${(result as { stderr?: string }).stderr ?? ''}`)) {
-          return { output: '', stderr: `stdbuf: failed to run command ${quoteLocale(plan.command[0])}: No such file or directory`, exitCode: 127 };
+          return this.wrapperExecFailure('stdbuf', plan.command[0], 'ENOENT', 'failed-to-run');
         }
         return result;
       }
@@ -7204,6 +7237,11 @@ export class LinuxCommandExecutor {
           }
           this.cwd = target;
           plan.env['PWD'] = target;
+        }
+        const refused = this.execvpErrno(plan.command[0]);
+        if (refused !== null) {
+          this.cwd = previousCwd;
+          return this.wrapperExecFailure('env', plan.command[0], refused, 'quoted', notes);
         }
         let result: { output: string; exitCode: number };
         try {
@@ -7560,6 +7598,8 @@ export class LinuxCommandExecutor {
       case 'xargs': {
         const r = runXargs(args, stdin, {
           run: (argv) => {
+            const refused = this.execvpErrno(argv[0]);
+            if (refused !== null) return { output: '', exitCode: refused === 'ENOENT' ? 127 : 126, execErrno: refused };
             const closed = this.runClosed(argv, isSudo);
             return { output: closed.stdout, exitCode: closed.exitCode };
           },
@@ -9716,6 +9756,12 @@ export class LinuxCommandExecutor {
     if (!outputPiped && target === null) {
       return nohupResult('', 125, `nohup: failed to open '${this.getHomeDir()}/nohup.out': Permission denied`);
     }
+    const refused = this.execvpErrno(args[0]);
+    if (refused !== null) {
+      const ignoring = stdin === undefined ? 'ignoring input and ' : '';
+      const notice = target === null ? `nohup: ${ignoring}redirecting stderr to stdout\n` : `nohup: ${ignoring}appending output to '${target.shown}'\n`;
+      return this.wrapperExecFailure('nohup', args[0], refused, 'failed-to-run', notice);
+    }
     const output = this.execute(args.join(' '));
     return this.nohupDeliver({ output, exitCode: this.lastExitCode }, stdin, target);
   }
@@ -9765,6 +9811,8 @@ export class LinuxCommandExecutor {
   private runTimeout(args: string[]): { output: string; exitCode: number; stderr?: string } {
     const parsed = parseTimeoutInvocation(args);
     if ('error' in parsed) return { output: parsed.error, exitCode: TIMEOUT_EXIT_CANCELED };
+    const refused = this.execvpErrno(parsed.command[0]);
+    if (refused !== null) return this.wrapperExecFailure('timeout', parsed.command[0], refused, 'failed-to-run');
     const heldBefore = this.sessionHoldSeconds;
     this.waitScopes.push(0);
     let result: { output: string; exitCode: number; stderr?: string };

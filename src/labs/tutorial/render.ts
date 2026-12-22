@@ -16,9 +16,13 @@ function isBannerLine(line: string, previous: string | undefined): boolean {
   return BANNER.some((pattern) => pattern.test(trimmed)) || (trimmed === ORACLE_HOME_VERSION_LINE && RMAN_BANNER_OPENING.test(previous?.trim() ?? ''));
 }
 
+function withoutBanner(text: string, keepBanner = false): string[] {
+  const lines = text.split('\n');
+  return keepBanner ? lines : lines.filter((line, index) => !isBannerLine(line, lines[index - 1]));
+}
+
 function squeeze(text: string, keepBanner = false): string[] {
-  const lines = text.replace(ANSI, '').split('\n');
-  const kept = keepBanner ? lines : lines.filter((line, index) => !isBannerLine(line, lines[index - 1]));
+  const kept = withoutBanner(text.replace(ANSI, ''), keepBanner);
   const squeezed: string[] = [];
   for (const line of kept) {
     if (line.trim() === '' && (squeezed.length === 0 || squeezed[squeezed.length - 1].trim() === '')) continue;
@@ -64,7 +68,7 @@ export function renderStep(record: TutorialRecord, variables: Readonly<Record<st
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
     return [opening, ...record.parts.flatMap((part) => shellLines(record, part, variables)), '```'].join('\n');
   }
-  const transcript = record.parts.flatMap((part) => [`${part.prompt ?? ''}${substituteVariables(part.command, variables)}`, ...cut(part.output === '' ? [] : part.output.split('\n'), record.step.head, record.step.tail, record.step.shows)]);
+  const transcript = record.parts.flatMap((part) => [`${part.prompt ?? ''}${substituteVariables(part.command, variables)}`, ...cut(part.output === '' ? [] : withoutBanner(part.output, record.step.keepBanner), record.step.head, record.step.tail, record.step.shows)]);
   return [opening, ...squeeze(transcript.join('\n'), record.step.keepBanner), '```'].join('\n');
 }
 

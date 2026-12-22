@@ -2,6 +2,8 @@ import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 
 export const PROJECT_NAME = 'RMAN de zero a heros - Le Refuge';
 
+export const BOOK_CLOCK_ORIGIN_MS = Date.UTC(2026, 11, 21, 17, 8, 0);
+
 export const LAN_PREFIX = 24;
 export const LAN_NETWORK = '192.168.50.0';
 

@@ -151,7 +151,7 @@ export class VfsPath {
     const node = this.inode();
     if (!node) return false;
     if (this.vfs.protectedSymlinkRefuses(this.value, this.actor.uid)) return false;
-    if (this.actor.uid === 0) return true;
+    if (this.actor.uid === 0) return mode !== 'x' || node.type === 'directory' || (node.permissions & 0o111) !== 0;
     if (!this.ancestorsAreSearchable()) return false;
     return this.permits(this.value, node, mode);
   }

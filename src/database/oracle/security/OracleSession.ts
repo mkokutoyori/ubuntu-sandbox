@@ -237,7 +237,6 @@ export class OracleSession {
   state: 'WAITING' | 'WAITED SHORT TIME' | 'WAITED KNOWN TIME' | 'WAITED UNKNOWN TIME';
   secondsInWait: number;
   blockingSession: number | null;
-  resourceConsumerGroup: string;
 
   constructor(init: OracleSessionInit) {
     this.sid = init.sid;
@@ -296,7 +295,6 @@ export class OracleSession {
     this.state = 'WAITING';
     this.secondsInWait = 0;
     this.blockingSession = null;
-    this.resourceConsumerGroup = 'DEFAULT_CONSUMER_GROUP';
   }
 
   // ── USERENV lookup ─────────────────────────────────────────────

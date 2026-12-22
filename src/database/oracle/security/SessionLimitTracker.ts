@@ -57,6 +57,8 @@ export interface ActiveSessionInfo {
   state: 'WAITING' | 'WAITED SHORT TIME' | 'WAITED KNOWN TIME' | 'WAITED UNKNOWN TIME';
   service: string;
   resourceConsumerGroup: string;
+  resourceMappingAttribute: string | null;
+  mappedConsumerGroup: string | null;
 }
 
 export class SessionLimitTracker {
@@ -106,6 +108,8 @@ export class SessionLimitTracker {
       state: 'WAITING',
       service: 'orcl',
       resourceConsumerGroup: 'DEFAULT_CONSUMER_GROUP',
+      resourceMappingAttribute: null,
+      mappedConsumerGroup: null,
     };
     this.sessions.set(sessionId, info);
     return info;
