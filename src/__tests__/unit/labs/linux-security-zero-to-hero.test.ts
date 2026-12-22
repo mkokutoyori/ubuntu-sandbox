@@ -27,7 +27,7 @@ import { renderTutorial } from '@/labs/tutorial/render';
 import { buildClinic } from '@/labs/linuxSecurityZeroToHero/clinic';
 import { CLINIC_DEVICES, PROJECT_NAME } from '@/labs/linuxSecurityZeroToHero/plan';
 import { LAB_HEALTH } from '@/labs/linuxSecurityZeroToHero/labHealth';
-import { BOOK_STEPS, CHECKPOINT_LABS, stepsThrough } from '@/labs/linuxSecurityZeroToHero/steps';
+import { BOOK_STEPS, CHECKPOINT_LABS, REPLAYED_STEPS, stepsThrough } from '@/labs/linuxSecurityZeroToHero/steps';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros');
 const LAB_DIR = join(BOOK_DIR, 'labs');
@@ -74,7 +74,7 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
     const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
     expect(stepFailures(await runTutorial(devices, stepsThrough(through))), file).toEqual([]);
     const { deviceInstances, connections } = useNetworkStore.getState();
-    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections);
+    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: true });
     expect(topology.devices.map((device) => device.name).sort()).toEqual([...CLINIC_DEVICES].sort());
     if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
   }, 1_800_000);
@@ -95,7 +95,7 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
 
   it.skipIf(!existsSync(DEPARTURE_LAB))('replays every step on the reopened lab and each prints what the book says', async () => {
     const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
-    const run = await runTutorial(devices, BOOK_STEPS);
+    const run = await runTutorial(devices, REPLAYED_STEPS);
     if (process.env.TUTORIAL_DUMP) {
       writeFileSync(process.env.TUTORIAL_DUMP, run.records.map((record) => `### ${record.step.id} @${record.step.device}\n${record.command}\n${record.output}`).join('\n\n'));
     }

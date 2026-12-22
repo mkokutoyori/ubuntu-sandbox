@@ -3,7 +3,7 @@ import { linux } from './builders';
 
 export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch20-en-marche', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running', [
-    /^  vsftpd\.service +loaded active running vsftpd FTP server$/m, /^  fail2ban\.service +loaded active running Fail2Ban Service$/m, /^13 loaded units listed\.$/m,
+    /^ {2}vsftpd\.service +loaded active running vsftpd FTP server$/m, /^ {2}fail2ban\.service +loaded active running Fail2Ban Service$/m, /^13 loaded units listed\.$/m,
   ], { forbids: [/Pass --all/] }),
   linux('ch20-a-l-ecoute', 'SRV-TILLEULS', 'ss -tlnp', [
     /^LISTEN +0 +32 +0\.0\.0\.0:21 +0\.0\.0\.0:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
@@ -28,7 +28,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ls: cannot access '\/etc\/vsftpd\.conf': No such file or directory$/m, /^Unit vsftpd\.service could not be found\.$/m,
   ]),
   linux('ch20-endormis', 'SRV-TILLEULS', 'dpkg -l | grep -E "snmp|telnet"\nsystemctl is-enabled snmpd\nsystemctl is-active snmpd\napt purge -y snmpd snmptrapd', [
-    /^ii  snmpd +5\.9\.1/m, /^ii  inetutils-telnet /m, /^disabled\ninactive$/m, /^  snmpd\* snmptrapd\*$/m,
+    /^ii {2}snmpd +5\.9\.1/m, /^ii {2}inetutils-telnet /m, /^disabled\ninactive$/m, /^ {2}snmpd\* snmptrapd\*$/m,
   ]),
   linux('ch20-etats', 'SRV-TILLEULS', 'systemctl list-unit-files apt-daily.service apt-daily.timer\nsystemctl cat apt-daily.timer', [
     /^apt-daily\.service static +-$/m, /^apt-daily\.timer +enabled enabled$/m, /^2 unit files listed\.$/m,
@@ -54,7 +54,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^sudo\/jammy-updates,jammy-security 1\.9\.9-1ubuntu2\.8 amd64 \[upgradable from: 1\.9\.9-1ubuntu2\.4\]$/m,
   ]),
   linux('ch21-politique', 'SRV-TILLEULS', 'apt-cache policy openssh-server', [
-    /^  Installed: 1:8\.9p1-3ubuntu0\.6\n  Candidate: 1:8\.9p1-3ubuntu0\.18$/m, /^ \*\*\* 1:8\.9p1-3ubuntu0\.6 100\n {8}100 \/var\/lib\/dpkg\/status$/m,
+    /^ {2}Installed: 1:8\.9p1-3ubuntu0\.6\n {2}Candidate: 1:8\.9p1-3ubuntu0\.18$/m, /^ \*\*\* 1:8\.9p1-3ubuntu0\.6 100\n {8}100 \/var\/lib\/dpkg\/status$/m,
     /^ {8}500 http:\/\/security\.ubuntu\.com\/ubuntu jammy-security\/main amd64 Packages$/m,
   ]),
   linux('ch21-comparer', 'SRV-TILLEULS', 'dpkg --compare-versions 1:8.9p1-3ubuntu0.18 gt 1:8.9p1-3ubuntu0.6 && echo "0.18 vient après 0.6"\ndpkg --compare-versions 2.0~rc1 lt 2.0 && echo "2.0~rc1 vient avant 2.0"\ndpkg --compare-versions 1:1.0 gt 9.9 && echo "l\'époque l\'emporte"', [
@@ -90,14 +90,14 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^tcpdump\/jammy-updates 4\.99\.1-3ubuntu0\.2 amd64 \[upgradable from: 4\.99\.1-3build2\]$/m,
   ], { forbids: [/openssh/] }),
   linux('ch21-a-la-main', 'SRV-TILLEULS', 'apt upgrade', [
-    /^  chrony e2fsprogs iptables ldap-utils systemd systemd-sysv tcpdump$/m, /^7 upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
+    /^ {2}chrony e2fsprogs iptables ldap-utils systemd systemd-sysv tcpdump$/m, /^7 upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
     /^Do you want to continue\? \[Y\/n\] Y$/m, /^Unpacking systemd \(249\.11-0ubuntu3\.23\) over \(249\.11-0ubuntu3\) \.\.\.$/m, /^Setting up tcpdump \(4\.99\.1-3ubuntu0\.2\) \.\.\.$/m,
   ], { typed: 'Y' }),
   linux('ch21-bilan', 'SRV-TILLEULS', 'apt list --upgradable\nsystemctl --version | head -n 1\nsystemctl is-active chrony nginx ssh', [
     /^Listing\.\.\. Done\nsystemd 249 \(249\.11-0ubuntu3\.23\)\nactive\nactive\nactive$/m,
   ]),
   linux('ch22-proc', 'SRV-TILLEULS', 'ls /proc/sys\ncat /proc/sys/net/ipv4/ip_forward\nsysctl net.ipv4.ip_forward', [
-    /fs\S*  \S*kernel\S*  \S*net\S*  \S*vm/, /^0\nnet\.ipv4\.ip_forward = 0$/m,
+    /fs\S* {2}\S*kernel\S* {2}\S*net\S* {2}\S*vm/, /^0\nnet\.ipv4\.ip_forward = 0$/m,
   ]),
   linux('ch22-dmesg', 'SRV-TILLEULS', 'su camille -c "dmesg | head -n 3"\nsysctl kernel.dmesg_restrict', [
     /^dmesg: read kernel buffer failed: Operation not permitted$/m, /^kernel\.dmesg_restrict = 1$/m,

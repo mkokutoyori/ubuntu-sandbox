@@ -47,6 +47,53 @@ const figures = {
       { from: 'rsa', to: 'small' },
     ],
   }),
+  'chaine-de-confiance': boxes({
+    width: 690, height: 200,
+    items: [
+      { id: 'authority', x: 20, y: 20, w: 180, h: 44, text: 'Autorite des Tilleuls\nsa clé privée signe', fill: '#fff1e0', stroke: '#d9822b' },
+      { id: 'certificate', x: 255, y: 20, w: 180, h: 44, text: 'certificat\nnom + clé publique', fill: '#eef7e8', stroke: '#3f7d20' },
+      { id: 'server', x: 490, y: 20, w: 180, h: 44, text: 'srv-tilleuls\nle présente', fill: '#e8f1fb', stroke: '#2f6fb0' },
+      { id: 'store', x: 20, y: 136, w: 180, h: 44, text: 'autorités connues\ndu système', fill: '#f2f5f9', stroke: '#5b6770' },
+      { id: 'browser', x: 490, y: 136, w: 180, h: 44, text: 'le navigateur\nvérifie la signature', fill: '#f2f5f9', stroke: '#5b6770' },
+    ],
+    arrows: [
+      { from: 'authority', to: 'certificate' },
+      { from: 'certificate', to: 'server' },
+      { from: 'server', to: 'browser', vertical: true },
+      { from: 'authority', to: 'store', vertical: true },
+      { from: 'store', to: 'browser' },
+    ],
+  }),
+  auditd: boxes({
+    width: 690, height: 200,
+    items: [
+      { id: 'cat', x: 20, y: 20, w: 150, h: 44, text: 'cat, nginx, sudo\nles programmes', fill: '#f2f5f9', stroke: '#5b6770' },
+      { id: 'kernel', x: 270, y: 20, w: 150, h: 44, text: 'le noyau\nseul passage', fill: '#fff1e0', stroke: '#d9822b' },
+      { id: 'file', x: 520, y: 20, w: 150, h: 44, text: 'patients.csv\nle disque', fill: '#eef7e8', stroke: '#3f7d20' },
+      { id: 'auditd', x: 270, y: 136, w: 150, h: 44, text: 'auditd\naudit.log', fill: '#e8f1fb', stroke: '#2f6fb0' },
+      { id: 'vault', x: 520, y: 136, w: 150, h: 44, text: 'SRV-SAUVEGARDE\nle coffre', fill: '#e8f1fb', stroke: '#2f6fb0' },
+    ],
+    arrows: [
+      { from: 'cat', to: 'kernel' },
+      { from: 'kernel', to: 'file' },
+      { from: 'kernel', to: 'auditd', vertical: true },
+      { from: 'auditd', to: 'vault' },
+    ],
+  }),
+  coffre: boxes({
+    width: 690, height: 200,
+    items: [
+      { id: 'server', x: 20, y: 20, w: 150, h: 44, text: 'SRV-TILLEULS\nla copie de travail', fill: '#fff1e0', stroke: '#d9822b' },
+      { id: 'slot', x: 270, y: 20, w: 150, h: 44, text: 'la fente\ndéposer, rien d’autre', fill: '#f2f5f9', stroke: '#5b6770' },
+      { id: 'vault', x: 520, y: 20, w: 150, h: 44, text: 'SRV-SAUVEGARDE\nles archives', fill: '#e8f1fb', stroke: '#2f6fb0' },
+      { id: 'outside', x: 520, y: 136, w: 150, h: 44, text: 'hors de la clinique\ndisque débranché', fill: '#eef7e8', stroke: '#3f7d20' },
+    ],
+    arrows: [
+      { from: 'server', to: 'slot' },
+      { from: 'slot', to: 'vault' },
+      { from: 'vault', to: 'outside', vertical: true },
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

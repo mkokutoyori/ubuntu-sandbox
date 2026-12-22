@@ -6,7 +6,7 @@ const RECEIVED = /2 packets transmitted, 2 received, 0% packet loss/;
 const { router: r, servers: s } = TILLEULS;
 
 const health = (lab: string, steps: readonly TutorialStep[]): readonly TutorialStep[] =>
-  steps.map((step) => ({ ...step, id: `${lab}:${step.id}` }));
+  steps.map((step) => ({ ...step, id: step.id.startsWith(`${lab}:`) ? step.id : `${lab}:${step.id}` }));
 
 const departure = (lab: string): readonly TutorialStep[] => health(lab, [
   ios('routeur', 'R-TILLEULS', 'enable\nshow ip interface brief', [
@@ -54,7 +54,7 @@ const armouredDoor = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('cle-de-julien', 'SRV-TILLEULS', 'stat -c "%a %U" /home/julien/.ssh /home/julien/.ssh/authorized_keys\ngrep -c julien@pc-accueil /home/julien/.ssh/authorized_keys', [/^700 julien\n600 julien\n1$/m]),
 ]);
 
-const lockedClinic = (lab: string): readonly TutorialStep[] => health(lab, [
+const lockedClinic = (lab: string, siteStatus = 200): readonly TutorialStep[] => health(lab, [
   linux('pare-feu-du-serveur', 'SRV-TILLEULS', 'ufw status\nsystemctl is-active ssh fail2ban nginx', [
     /^Status: active$/m, /^22\/tcp +LIMIT +192\.168\.10\.0\/24/m, /^active\nactive\nactive$/m,
   ]),
@@ -67,12 +67,12 @@ const lockedClinic = (lab: string): readonly TutorialStep[] => health(lab, [
   ios('acl-appliquee', 'R-TILLEULS', 'enable\nshow running-config | include access-group|access-class', [
     /^ ip access-group DEPUIS-INTERNET in$/m, /^ access-class ADMINISTRATION in$/m,
   ], { typed: 'Tilleuls-Routeur-2024' }),
-  linux('internet-voit-le-site', 'PC-PIRATE', `curl -s -o /dev/null -w "%{http_code}\\n" http://${s.clinic}`, [/^200$/m]),
+  linux('internet-voit-le-site', 'PC-PIRATE', `curl -s -o /dev/null -w "%{http_code}\\n" http://${s.clinic}`, [new RegExp(`^${siteStatus}$`, 'm')]),
   linux('internet-ne-voit-pas-la-sauvegarde', 'PC-PIRATE', 'nc -zv -w 2 192.168.20.20 22', [/^nc: connect to 192\.168\.20\.20 port 22 \(tcp\) failed: No route to host$/m], { forbids: [/succeeded/] }),
 ]);
 
-const reducedSurface = (lab: string): readonly TutorialStep[] => health(lab, [
-  ...lockedClinic(lab),
+const reducedSurface = (lab: string, siteStatus = 200): readonly TutorialStep[] => health(lab, [
+  ...lockedClinic(lab, siteStatus),
   linux('tmp-en-memoire', 'SRV-TILLEULS', 'findmnt -n -o FSTYPE,OPTIONS /tmp', [/^tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m]),
   linux('tmp-sans-execution', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho lance\\n' > /tmp/essai.sh\nchmod +x /tmp/essai.sh\n/tmp/essai.sh", [/^bash: \/tmp\/essai\.sh: Permission denied$/m], { forbids: [/^lance$/m] }),
   linux('journal-en-ajout', 'SRV-TILLEULS', 'lsattr /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log', [
@@ -85,10 +85,44 @@ const reducedSurface = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('pas-de-nouveau-suid', 'SRV-TILLEULS', 'find / -xdev -perm -4000 -type f -newer /usr/bin/passwd 2>/dev/null | wc -l', [/^0$/m]),
 ]);
 
+const encryptedClinic = (lab: string): readonly TutorialStep[] => health(lab, [
+  ...reducedSurface(lab, 301),
+  linux('site-chiffre', 'PC-ADMIN', 'curl -sI https://srv-tilleuls/ | grep -iE "^HTTP|^Strict"', [/^HTTP\/1\.1 200 OK\s*$/m, /^Strict-Transport-Security: /m]),
+  linux('redirection', 'PC-ADMIN', 'curl -sI http://srv-tilleuls/ | grep -E "^HTTP|^Location"', [/^HTTP\/1\.1 301 Moved Permanently\s*$/m, /^Location: https:\/\/srv-tilleuls\//m]),
+  linux('tls-ancien-refuse', 'PC-ADMIN', 'curl -s --tls-max 1.1 https://srv-tilleuls/\necho "retour $?"', [/^retour 35$/m]),
+  linux('certificat', 'SRV-TILLEULS', 'openssl verify -CAfile /var/www/site/ac.crt /etc/ssl/certs/srv-tilleuls.crt\nstat -c "%a %U" /etc/ssl/private/srv-tilleuls.key', [/srv-tilleuls\.crt: OK$/m, /^600 root$/m]),
+]);
+
+const watchedClinic = (lab: string): readonly TutorialStep[] => health(lab, [
+  ...encryptedClinic(lab),
+  linux('boite-noire', 'SRV-TILLEULS', 'systemctl is-active auditd\nauditctl -s | head -n 1\nauditctl -l | wc -l', [/^active\nenabled 2\n10$/m]),
+  linux('coffre-a-journaux', 'SRV-SAUVEGARDE', 'ss -tln | grep -c ":514 "\nls /var/log/distant', [/^[1-9]\d*\n[\s\S]*srv-tilleuls/m]),
+  linux('journal-envoye', 'SRV-TILLEULS', 'logger -t essai "temoin du lab"', [], { advanceMs: 60_000 }),
+  linux('journal-recu', 'SRV-SAUVEGARDE', 'grep -c "temoin du lab" /var/log/distant/srv-tilleuls/essai.log', [/^1$/m]),
+  linux('sauvegarde', 'SRV-TILLEULS', 'sauvegarde', [/^recu : .*\.tar, \d{5,} octets$/m]),
+  linux('fente-du-coffre', 'SRV-TILLEULS', 'ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 "rm -rf /srv/depots" < /dev/null', [/^rien recu$/m]),
+  linux('archives', 'SRV-SAUVEGARDE', "find /srv/depots -name '*.tar' | wc -l", [/^[3-9]$/m]),
+]);
+
+const crimeScene = (lab: string): readonly TutorialStep[] => health(lab, [
+  linux('demande-de-rancon', 'PC-ADMIN', 'curl -s https://srv-tilleuls', [/VOS DOSSIERS SONT CHEZ NOUS/]),
+  linux('dossiers-verrouilles', 'SRV-TILLEULS', 'ls /srv/dossiers', [/patients\.csv\.verrouille$/m]),
+  linux('second-root', 'SRV-TILLEULS', "awk -F: '$3 == 0 {print $1}' /etc/passwd", [/^root\nsupport$/m]),
+  linux('passe-partout', 'SRV-TILLEULS', 'find / -xdev -type f -perm -4000 -newer /usr/local/sbin/sauvegarde', [/^\/usr\/local\/bin\/\.maj$/m], { forbids: [/^\/usr\/bin\//m] }),
+  linux('boite-noire-arretee', 'SRV-TILLEULS', 'systemctl is-active auditd\nauditctl -s | head -n 1', [/^inactive\nenabled 2$/m]),
+  linux('boite-noire-bavarde', 'SRV-TILLEULS', 'ausearch -k racine -ul julien -i | grep -c proctitle=', [/^9$/m]),
+  linux('journal-efface', 'SRV-TILLEULS', 'grep -c julien /var/log/auth.log', [/^0$/m]),
+  linux('coffre-intact', 'SRV-SAUVEGARDE', 'grep -c "(to camille) julien" /var/log/distant/srv-tilleuls/su.log\nls /srv/depots | wc -l', [/^1\n2$/m]),
+  linux('les-dossiers-sont-sortis', 'PC-PIRATE', 'grep -c Moka /root/butin.txt', [/^1$/m]),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-clinique.json': departure('00'),
   '09-comptes-en-ordre.json': accountsInOrder('09'),
   '14-porte-blindee.json': armouredDoor('14'),
   '19-clinique-verrouillee.json': lockedClinic('19'),
   '23-surface-reduite.json': reducedSurface('23'),
+  '25-clinique-chiffree.json': encryptedClinic('25'),
+  '28-coffre-et-boite-noire.json': watchedClinic('28'),
+  '29-vendredi-soir.json': crimeScene('29'),
 };
