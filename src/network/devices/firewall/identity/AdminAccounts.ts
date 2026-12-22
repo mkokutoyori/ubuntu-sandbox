@@ -1,7 +1,6 @@
-import type { TcpStack } from '../../../tcp/TcpStack';
 import { parseAuthorizedKeysLine } from '../../../protocols/ssh/SshPureUtils';
-import { dialLdap } from '../../windows/server/ad/ldap/LdapClient';
 import { trustHostAllows, type AccessMatrix } from '../authz/AccessMatrix';
+import type { LdapAuthenticationResult, LdapServerProfile } from './LdapAuthentication';
 import type { IdentitySource } from './IdentityTable';
 import type { PasswordHistory } from './PasswordHistory';
 
@@ -53,12 +52,6 @@ export function authenticateApiKey(
     return { name: user.name, profile: user.profile };
   }
   return null;
-}
-
-export interface LdapBindTarget {
-  readonly address: string;
-  readonly baseDn?: string;
-  readonly cnid?: string;
 }
 
 export function applyAdminAccount(
@@ -114,38 +107,32 @@ export function adminTrustsSource(
   return trustHostAllows(admin.trustHosts, source);
 }
 
-export function ldapBind(
-  tcp: TcpStack, server: LdapBindTarget, user: string, password: string,
-): boolean {
-  const dialed = dialLdap(tcp, server.address);
-  if (!dialed.ok || !dialed.client) return false;
-
-  const dn = `${server.cnid ?? 'cn'}=${user},${server.baseDn ?? ''}`;
-  const bound = dialed.client.bind(dn, password);
-  dialed.client.unbind();
-  return bound.ok;
+export interface RadiusRound {
+  readonly result: 'accept' | 'reject' | 'timeout';
+  readonly groups: readonly string[];
 }
 
-export type RadiusRound = 'accept' | 'reject' | 'timeout';
-
 export interface RemoteAuthDeps {
-  readonly tcp: TcpStack;
   readonly server: (name: string) => DeclaredAuthServer | undefined;
+  readonly ldapRound: (
+    servers: readonly string[], profile: LdapServerProfile, user: string, password: string,
+  ) => Promise<LdapAuthenticationResult>;
   readonly radiusRound: (
     address: string, user: string, password: string, authType: string | undefined,
   ) => Promise<RadiusRound>;
   readonly tacacs: AuthenticatingAgent;
 }
 
-export interface DeclaredAuthServer extends LdapBindTarget {
+export interface DeclaredAuthServer {
   readonly kind: IdentitySource;
   readonly address: string;
   readonly authType?: string;
   readonly secondaryAddress?: string;
   readonly tertiaryAddress?: string;
+  readonly ldap?: LdapServerProfile;
 }
 
-function radiusAddresses(server: DeclaredAuthServer): readonly string[] {
+function serverAddresses(server: DeclaredAuthServer): readonly string[] {
   return [server.address, server.secondaryAddress, server.tertiaryAddress]
     .filter((address): address is string => address !== undefined && address !== '' && address !== '0.0.0.0');
 }
@@ -160,22 +147,27 @@ export interface RemoteAuthResult {
   readonly accepted: boolean;
   readonly server?: string;
   readonly source?: IdentitySource;
+  readonly groups?: readonly string[];
 }
 
 export async function remoteAuthenticate(
-  deps: RemoteAuthDeps, server: string, user: string, password: string,
+  deps: RemoteAuthDeps, server: string, user: string, password: string, authType?: string,
 ): Promise<RemoteAuthResult> {
   const declared = deps.server(server);
   if (!declared) return { accepted: false };
 
   if (declared.kind === 'ldap') {
-    return { accepted: ldapBind(deps.tcp, declared, user, password), server, source: 'ldap' };
+    if (declared.ldap === undefined) return { accepted: false, server, source: 'ldap' };
+    const outcome = await deps.ldapRound(serverAddresses(declared), declared.ldap, user, password);
+    return { accepted: outcome.kind === 'accept', server, source: 'ldap', groups: outcome.groups };
   }
 
   if (declared.kind === 'radius') {
-    for (const address of radiusAddresses(declared)) {
-      const round = await deps.radiusRound(address, user, password, declared.authType);
-      if (round !== 'timeout') return { accepted: round === 'accept', server, source: 'radius' };
+    for (const address of serverAddresses(declared)) {
+      const round = await deps.radiusRound(address, user, password, authType ?? declared.authType);
+      if (round.result !== 'timeout') {
+        return { accepted: round.result === 'accept', server, source: 'radius', groups: round.groups };
+      }
     }
     return { accepted: false, server, source: 'radius' };
   }

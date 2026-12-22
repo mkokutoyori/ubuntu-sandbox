@@ -109,6 +109,8 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
+import { ProxiedSessions } from './session/ProxiedSessions';
+import { answersProxiedConnection, upstreamLegOf, type UpstreamLeg } from './inspection/TcpInterceptor';
 import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
 import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
@@ -146,7 +148,10 @@ import { buildFirewallAgents } from './FirewallAgents';
 import { AccessMatrix } from './authz/AccessMatrix';
 import { AuthPortal, type RemoteAuthOutcome } from './auth/AuthPortal';
 import type { FirewallPortals, PortalPorts } from './auth/FirewallPortals';
-import { remoteAuthenticate, type AdminAccountDraft, type ApiPrincipal, type ApiUserDraft } from './identity/AdminAccounts';
+import {
+  remoteAuthenticate, type AdminAccountDraft, type ApiPrincipal, type ApiUserDraft, type RadiusRound,
+} from './identity/AdminAccounts';
+import { authenticateOverLdap, type LdapAuthenticationResult, type LdapServerProfile } from './identity/LdapAuthentication';
 import type { PasswordHistory } from './identity/PasswordHistory';
 import { FirewallIpv6 } from './l3/FirewallIpv6';
 import { FirewallNat66 } from './nat/FirewallNat66';
@@ -161,7 +166,8 @@ import type { BgpNeighborStateChangedPayload } from '../../bgp/events';
 import type { OspfNeighborStateChangedPayload } from '../../ospf/events';
 import { isBgpFsmState } from '../../snmp/Bgp4MibNotifications';
 import type { Ipv6Counters } from '../router/IPv6DataPlane';
-import type { RadiusClientAgent } from '../../radius/RadiusClientAgent';
+import type { RadiusClientAgent, RadiusRoundOutcome } from '../../radius/RadiusClientAgent';
+import { FORTINET_GROUP_NAME, FORTINET_VENDOR_ID, textVsaValues } from '../../radius/dictionary';
 import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { IdentityTable } from './identity/IdentityTable';
 import type { RemoteServer, UserDirectory } from './identity/UserDirectory';
@@ -281,7 +287,7 @@ export interface TrafficLogger {
   onDenied(context: PacketContext): void;
   onDosAnomaly?(finding: DosFinding, iface: string, traffic: DosTraffic): void;
   onLocalTraffic?(facts: LocalTrafficFacts): void;
-  onSniffed?(context: PacketContext, verdict: UtmVerdict): void;
+  onInspected?(context: PacketContext, verdict: UtmVerdict): void;
 }
 
 const ETHERNET_OVERHEAD_BYTES = 18;
@@ -461,6 +467,7 @@ export class Firewall extends Equipment {
   private readonly captivePortal: CaptivePortalRedirect;
   private authPortalSecureHttp = false;
   private readonly modeCfg = new ModeCfgPool();
+  private readonly proxiedSessions = new ProxiedSessions();
   private readonly deepInspection = new SslDeepInspection({
     tcp: () => this.tcp,
     localCertificate: (name) => this.getCertificateStore().local(name),
@@ -470,11 +477,13 @@ export class Firewall extends Equipment {
     now: () => this.services.now(),
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+    onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
   });
   private readonly clearHttpProxy = new ClearHttpProxy({
     tcp: () => this.tcp,
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+    onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
   });
   private readonly sslOffload = new SslOffload({
     tcp: () => this.tcp,
@@ -482,6 +491,7 @@ export class Firewall extends Equipment {
     trustAnchors: () => this.getCertificateStore().trustAnchors(),
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+    onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
   });
   private readonly sslOffloadVips = new Map<string, {
     name: string; mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' };
@@ -2048,6 +2058,7 @@ export class Firewall extends Equipment {
   sendIpv4FrameArpAware(
     iface: string, packet: IPv4Packet, nextHop: IPAddress,
   ): void {
+    this.proxiedSessions.account(packet);
     this.forward(iface, packet, nextHop.toString());
   }
 
@@ -2069,31 +2080,71 @@ export class Firewall extends Equipment {
     return attempt.outcome === 'delivered';
   }
 
-  private remoteAuthenticate(
-    vdom: string, server: string, user: string, password: string,
+  remoteAuthenticate(
+    vdom: string, server: string, user: string, password: string, authType?: string,
   ): Promise<RemoteAuthOutcome> {
     return remoteAuthenticate({
-      tcp: this.tcp,
+      ldapRound: (servers, profile, name, secret) => this.ldapRound(servers, profile, name, secret),
       server: (n) => this.getVdom(vdom).users.getServer(n),
       radiusRound: (address, name, secret, authType) => this.radiusRound(address, name, secret, authType),
       tacacs: this.tacacs,
-    }, server, user, password);
+    }, server, user, password, authType);
+  }
+
+  private async ldapRound(
+    servers: readonly string[], profile: LdapServerProfile, user: string, password: string,
+  ): Promise<LdapAuthenticationResult> {
+    let last: LdapAuthenticationResult = { kind: 'unreachable', groups: [] };
+    for (const server of servers) {
+      const address = await this.addressOfHost(server);
+      if (address === null) continue;
+      last = authenticateOverLdap({
+        tcp: this.tcp,
+        authority: (name) => this.getCertificateStore().authority(name)?.certificate,
+      }, address, server, profile, user, password);
+      if (last.kind !== 'unreachable') return last;
+    }
+    return last;
+  }
+
+  private async addressOfHost(name: string): Promise<string | null> {
+    if (isValidIPv4(name)) return name;
+    await this.awaitHostName(name);
+    return this.resolveHostName(name);
+  }
+
+  private async radiusExchange(
+    method: string, user: string, password: string, address: string,
+  ): Promise<RadiusRoundOutcome> {
+    if (method !== 'ms_chap_v2') return this.radius.authenticateWithAttributes(user, password, method === 'chap' ? 'chap' : 'pap', address);
+    const outcome = await this.radius.authenticateMsChapV2(user, password, address);
+    return { result: outcome.kind, attributes: outcome.kind === 'accept' ? outcome.attributes : [] };
   }
 
   private async radiusRound(
     address: string, user: string, password: string, authType: string | undefined,
-  ): Promise<'accept' | 'reject' | 'timeout'> {
+  ): Promise<RadiusRound> {
     const methods = authType === 'pap' ? ['pap']
       : authType === 'chap' ? ['chap']
         : authType === 'ms_chap_v2' ? ['ms_chap_v2']
           : ['pap', 'ms_chap_v2', 'chap'];
+    const reached = await this.reachableRadiusServer(address);
+    if (reached === null) return { result: 'timeout', groups: [] };
     for (const method of methods) {
-      const round = method === 'pap' ? await this.radius.authenticateWithOutcome(user, password, address)
-        : method === 'chap' ? await this.radius.authenticateChapWithOutcome(user, password, address)
-          : (await this.radius.authenticateMsChapV2(user, password, address)).kind;
-      if (round !== 'reject') return round;
+      const round = await this.radiusExchange(method, user, password, reached);
+      if (round.result !== 'reject') {
+        return { result: round.result, groups: textVsaValues(round.attributes, FORTINET_VENDOR_ID, FORTINET_GROUP_NAME) };
+      }
     }
-    return 'reject';
+    return { result: 'reject', groups: [] };
+  }
+
+  private async reachableRadiusServer(declared: string): Promise<string | null> {
+    const address = await this.addressOfHost(declared);
+    if (address === null || address === declared) return address;
+    const settings = this.radius.getConfig().servers.find((server) => server.ip === declared);
+    this.radius.addServer(address, settings?.sharedSecret ?? '', { port: settings?.authPort });
+    return address;
   }
 
   registerRadiusServer(server: Pick<RemoteServer,
@@ -2776,8 +2827,7 @@ export class Firewall extends Equipment {
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
     resolve: async (name) => {
-      await this.awaitHostName(name);
-      return this.resolveHostName(name) ?? (isValidIPv4(name) ? name : null);
+      return this.addressOfHost(name);
     },
     ingressInterface: (localIp) => this.interfaces.owningInterface(localIp),
     egressInterface: (destination) => this.getRouteTable().resolveNextHop(destination)?.iface,
@@ -3468,7 +3518,7 @@ export class Firewall extends Equipment {
     } as SecurityRule, utm, undefined, transport, true);
     if (verdict === undefined || profile.logTraffic === 'disable') return;
     const context = makePacketContext({ ingressPort: portName, packet, arrivedAt: this.services.now() });
-    this.trafficLogger?.onSniffed?.(context, { ...verdict, blocked: false });
+    this.trafficLogger?.onInspected?.(context, { ...verdict, blocked: false });
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {
@@ -3737,11 +3787,17 @@ export class Firewall extends Equipment {
 
     if (this.discardsDuplicate(portName, packet)) return;
     if (this.deepInspection.owns(packet)) {
+      this.proxiedSessions.account(packet);
       this.deepInspection.resume(portName, packet);
       return;
     }
     if (this.clearHttpProxy.owns(packet)) {
+      this.proxiedSessions.account(packet);
       this.clearHttpProxy.resume(portName, packet);
+      return;
+    }
+    if (answersProxiedConnection(this.tcp, packet)) {
+      this.tcp.handleIp(portName, packet.sourceIP, packet);
       return;
     }
     if (this.sslOffload.owns(packet)) {
@@ -3776,8 +3832,9 @@ export class Firewall extends Equipment {
 
     this.dnsObservations.observe(packet, this.services.now());
     const forwarded = outcome.payload ?? context;
-    if (this.interceptForDeepInspection(portName, packet, context)) return;
-    if (this.interceptForClearHttp(portName, packet, context)) return;
+    const leg = upstreamLegOf(forwarded.packet as IPv4Packet);
+    if (this.interceptForDeepInspection(portName, packet, context, leg)) return;
+    if (this.interceptForClearHttp(portName, packet, context, leg)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
     if (forwarded.egressPort === undefined) return;
     const recorded = this.recordRouteOnEgress(
@@ -3988,26 +4045,47 @@ export class Firewall extends Equipment {
     }
     context.utmVerdict = verdict;
     this.services.onUtmVerdict?.(verdict, context);
+    this.trafficLogger?.onInspected?.(context, verdict);
     return verdict;
   }
 
+  private serveUninterceptedConnection(socket: TcpSocket): void {
+    if (this.adminServer === null) { socket.close(); return; }
+    this.adminServer.adopt(socket);
+  }
+
+  private trackProxied(packet: IPv4Packet, context: PacketContext): (() => void) | undefined {
+    if (context.session === undefined) return undefined;
+    return this.proxiedSessions.track(packet, context.session, this.getVdom(context.vdom).sessions);
+  }
+
+  private rewritesRequests(rule: SecurityRule): boolean {
+    const web = rule.webFilterProfile === undefined ? undefined : this.getUtmProfiles().getWebFilter(rule.webFilterProfile);
+    const restricts = (web?.youtubeRestrict ?? 'none') !== 'none' || (web?.vimeoRestrict ?? '') !== '';
+    return (web?.safeSearch ?? []).length > 0 || restricts;
+  }
+
+  private answersWithReplacementPages(rule: SecurityRule): boolean {
+    return (rule.webFilterProfile ?? rule.antivirusProfile ?? rule.fileFilterProfile) !== undefined;
+  }
+
   private interceptForClearHttp(
-    portName: string, packet: IPv4Packet, context: PacketContext,
+    portName: string, packet: IPv4Packet, context: PacketContext, upstream: UpstreamLeg,
   ): boolean {
     const rule = context.matchedPolicy;
-    if (rule === undefined || rule.utmEnabled !== true || rule.inspectionMode !== 'proxy' || rule.webFilterProfile === undefined) return false;
-    const web = this.getUtmProfiles().getWebFilter(rule.webFilterProfile);
-    const restricts = (web?.youtubeRestrict ?? 'none') !== 'none' || (web?.vimeoRestrict ?? '') !== '';
-    if ((web?.safeSearch ?? []).length === 0 && !restricts) return false;
+    if (rule === undefined || rule.utmEnabled !== true || rule.inspectionMode !== 'proxy') return false;
+    if (!this.rewritesRequests(rule) && !this.answersWithReplacementPages(rule)) return false;
     return this.clearHttpProxy.capture(portName, packet, {
-      name: web?.name ?? rule.webFilterProfile,
-      ports: [80],
+      name: rule.webFilterProfile ?? rule.id,
+      upstream,
+      onReleased: this.trackProxied(packet, context),
+      ports: this.getUtmProfiles().getProtocolOptions(rule.protocolOptions).httpPorts,
       inspect: (direction, payload) => this.scanDecrypted(rule, direction, payload, context),
     });
   }
 
   private interceptForDeepInspection(
-    portName: string, packet: IPv4Packet, context: PacketContext,
+    portName: string, packet: IPv4Packet, context: PacketContext, upstream: UpstreamLeg,
   ): boolean {
     const rule = context.matchedPolicy;
     const name = rule?.sslSshProfile;
@@ -4018,6 +4096,8 @@ export class Firewall extends Equipment {
     return this.deepInspection.capture(portName, packet, {
       name: profile.name,
       ports: profile.httpsPorts,
+      upstream,
+      onReleased: this.trackProxied(packet, context),
       caName: profile.caName,
       untrustedCaName: profile.untrustedCaName ?? 'Fortinet_CA_Untrusted',
       serverCertMode: profile.serverCertMode ?? 're-sign',

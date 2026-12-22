@@ -221,7 +221,7 @@ root@portable:~# ipsec reload
 Reloading strongSwan IPsec configuration...
 root@portable:~# ipsec statusall siege
 Status of IKE charon daemon (strongSwan 5.9.5, Linux 5.15.0-130-generic, x86_64):
-  uptime: 0 seconds, since Dec 22 18:15:00 2026
+  uptime: 0 seconds, since Dec 22 20:29:37 2026
   worker threads: 11 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0, scheduled: 0
   loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
 Listening IP addresses:
@@ -257,12 +257,12 @@ initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.2
 selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
 XAuth authentication of 'marie.durand' (myself) successful
 IKE_SA siege[1] established between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9945s
-maximum IKE_SA lifetime 10485s
+scheduling reauthentication in 10235s
+maximum IKE_SA lifetime 10775s
 installing DNS server 192.168.10.1 to /etc/resolv.conf
 installing new virtual IP 192.168.200.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/MODP_2048/NO_EXT_SEQ
-CHILD_SA siege{1} established with SPIs 1b315dae_i 20927c62_o and TS 192.168.200.10/32 === 192.168.10.0/24
+CHILD_SA siege{1} established with SPIs fcac2804_i d6fb1b51_o and TS 192.168.200.10/32 === 192.168.10.0/24
 connection 'siege' established successfully
 ```
 
@@ -352,8 +352,8 @@ Quand Marie a fini sa journée, elle ferme le tunnel. L'adresse virtuelle, la ro
 
 ```console
 root@portable:~# ipsec down siege
-closing CHILD_SA siege{1} with SPIs 1b315dae_i (252 bytes) 20927c62_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
-sending DELETE for ESP CHILD_SA with SPI 1b315dae
+closing CHILD_SA siege{1} with SPIs fcac2804_i (252 bytes) d6fb1b51_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
+sending DELETE for ESP CHILD_SA with SPI fcac2804
 deleting IKE_SA siege[1] between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
 sending DELETE for IKE_SA siege[1]
 IKE_SA [1] closed successfully
@@ -479,8 +479,8 @@ root@pc-admin:~/pki# openssl req -x509 -new -key brumevent-ca.key -sha256 -days 
 root@pc-admin:~/pki# openssl x509 -in brumevent-ca.crt -noout -subject -issuer -dates
 subject=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
 issuer=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
-notBefore=Dec 22 18:15:02 2026 GMT
-notAfter=Dec 19 18:15:02 2036 GMT
+notBefore=Dec 22 20:29:39 2026 GMT
+notAfter=Dec 19 20:29:39 2036 GMT
 ```
 
 - `genrsa -out brumevent-ca.key 2048` : une clé RSA de 2048 bits ;
@@ -498,7 +498,7 @@ C'est le FortiGate qui fabrique **sa propre** clé privée et la **demande** de 
 
 ```fortios
 FGT-01 # execute vpn certificate local generate rsa FGT-VPN 2048 203.0.113.2 FR Brumevent Brumevent "Caisse locale de Brumevent" Informatique
-FGT-01 # execute vpn certificate local export tftp FGT-VPN FGT-VPN.csr 192.168.10.10
+FGT-01 # execute vpn certificate local export tftp FGT-VPN csr FGT-VPN.csr 192.168.10.10
 ```
 
 Les arguments, dans l'ordre : le type de clé (`rsa`), le nom du certificat dans le FortiGate (`FGT-VPN`), la taille de la clé, puis le **sujet** : `203.0.113.2`. Ce n'est pas un hasard : Windows vérifie que le nom inscrit dans le certificat correspond à l'adresse qu'il appelle. Suivent le pays, la région, la ville, l'organisation et le service.
@@ -754,7 +754,7 @@ brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
 ```console
 root@pc-admin:~/pki# curl -s http://192.168.20.10/brumevent-ca.crt | head -n 2
 -----BEGIN CERTIFICATE-----
-MIIDfTCCAmWgAwIBAgIUDOaCp2RL6YNGyM4Dgflj+aoLsdkwDQYJKoZIhvcNAQEL
+MIIDfTCCAmWgAwIBAgIUVZzTvwcKpP1Hr36vkTGLJ6OtTrcwDQYJKoZIhvcNAQEL
 ```
 
 ::: info
@@ -770,7 +770,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath C:\Users\Administrator\b
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-1E729CD4BC33B8DEADAA65E66955AC982C8A89DD  CN=Brumevent Root C…
+49CACEF6A6AE7EF666E8045919562BF498075AA2  CN=Brumevent Root C…
 ```
 
 `Import-Certificate` affiche l'empreinte (*thumbprint*) et le début du sujet du certificat installé. Avant d'installer un certificat racine, on compare toujours son empreinte avec celle que donne l'administrateur par un autre canal (téléphone, courrier) : installer une fausse autorité, c'est accepter tous les faux serveurs qu'elle signera.

@@ -519,9 +519,9 @@ export class FortiSocle {
       name, type: 'REST', optional: true, description, leadingOnly: true,
       alternatives: [...extra, ...this.deps.candidatesFor([source]).filter(candidate => candidate.description !== 'Predefined object.')],
     });
-    const run = (words: readonly string[]) =>
+    const run = (path: readonly string[]) =>
       (_s: CliSession, args: Readonly<Record<string, string>>): string =>
-        this.deps.diagnose([...words, ...(args.rest ?? '').split(/\s+/).filter(Boolean)]);
+        this.deps.diagnose([...path, ...words(args.rest)]);
     const run2 = (words: readonly string[]) =>
       (_s: CliSession, args: Readonly<Record<string, string>>): string =>
         this.deps.runExecute([...words, ...(args.rest ?? '').split(/\s+/).filter(Boolean)]);

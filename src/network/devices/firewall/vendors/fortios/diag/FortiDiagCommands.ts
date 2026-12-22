@@ -355,7 +355,37 @@ function diagnoseCheckused(rest: readonly string[], deps: FortiDiagDeps): string
   return FortiMessages.unknownPath(datasource);
 }
 
-function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): string {
+const RADIUS_TEST_METHODS: ReadonlyMap<string, string> = new Map([
+  ['pap', 'pap'], ['chap', 'chap'], ['mschap2', 'ms_chap_v2'],
+]);
+const RADIUS_SESSION_ID_SPACE = 2 ** 47;
+const GROUP_LABEL = 'Group membership(s) - ';
+
+function groupMembership(groups: readonly string[]): string {
+  return groups.map((group, index) => `${index === 0 ? GROUP_LABEL : ' '.repeat(GROUP_LABEL.length)}${group}`).join('\n');
+}
+
+async function testLdapServer(deps: FortiDiagDeps, server: string, user: string, password: string): Promise<string> {
+  const outcome = await deps.fw.remoteAuthenticate(deps.vdom(), server, user, password);
+  if (!outcome.accepted) return `authenticate '${user}' against '${server}' failed!`;
+  return [`authenticate '${user}' against '${server}' succeeded!`, groupMembership(outcome.groups ?? [])]
+    .filter(line => line !== '').join('\n');
+}
+
+async function testRadiusServer(
+  deps: FortiDiagDeps, server: string, asked: string, method: string, user: string, password: string,
+): Promise<string> {
+  const outcome = await deps.fw.remoteAuthenticate(deps.vdom(), server, user, password, method);
+  const session = `assigned_rad_session_id=${Math.floor(Math.random() * RADIUS_SESSION_ID_SPACE)} session_timeout=0 secs idle_timeout=0 secs!`;
+  if (!outcome.accepted) return `authenticate '${user}' against '${asked}' failed, ${session}`;
+  return [`authenticate '${user}' against '${asked}' succeeded, server=primary ${session}`, groupMembership(outcome.groups ?? [])]
+    .filter(line => line !== '').join('\n');
+}
+
+export type DiagnosticAnswer = string | { readonly awaiting: Promise<string> };
+
+export function diagnoseAuthserver(typed: readonly string[], deps: FortiDiagDeps): DiagnosticAnswer {
+  const rest = typed.map(unquote);
   if (rest.length === 0) return FortiMessages.incompleteSubcommand('a server type');
   if (rest[0] === 'local') {
     return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
@@ -363,13 +393,15 @@ function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): strin
   if (rest[0] === 'ldap') {
     if (rest.length < 4) return '<server_name> <username> <password>';
     if (!(deps.configTree().existingTable(['user', 'ldap'])?.has(rest[1]) ?? false)) return `'${rest[1]}' is not a valid ldap server name`;
-    return FortiMessages.unimplemented('test authserver ldap', 'the LDAP bind of this command is not sent over the wire by the FortiGate in this simulator.');
+    return { awaiting: testLdapServer(deps, rest[1], rest[2], rest[3]) };
   }
   if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
   if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
   const known = deps.configTree().existingTable(['user', 'radius'])?.has(rest[1]) ?? false;
   if (!known) return `'${rest[1]}' is not a valid radius server name`;
-  return FortiMessages.unimplemented('test authserver radius', 'the RADIUS exchange of this command is not built; the authentication portal and `execute radius-test` reach the same server.');
+  const method = RADIUS_TEST_METHODS.get(rest[2]);
+  if (method === undefined) return FortiMessages.parseError(rest[2]);
+  return { awaiting: testRadiusServer(deps, rest[1], rest[2], method, rest[3], rest[4]) };
 }
 
 function diagnoseAuthd(rest: readonly string[]): string {
@@ -381,7 +413,6 @@ function diagnoseAuthd(rest: readonly string[]): string {
 }
 
 function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
-  if (rest[0] === 'authserver') return diagnoseAuthserver(rest.slice(1), deps);
   if (rest[0] !== 'application') {
     return FortiMessages.unknownPath(`test ${rest.join(' ')}`);
   }

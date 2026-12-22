@@ -832,11 +832,11 @@ export const IPS_SENSOR: FortiTableSpec = {
       help: 'IPS sensor filter.',
       attributes: [
         listAttributeAlways('rule', 'Identifiers of the rules selected by the filter.'),
-        { ...word('location', 'Protect client or server traffic.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...word('location', 'Protect client or server traffic.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
         { ...choice('default-action', 'Signature default action filter.', [
           { keyword: 'all', description: 'Selects signatures with any default action.' },
           { keyword: 'pass', description: "Selects signatures with default action 'pass'." },
@@ -889,7 +889,7 @@ export const IPS_SENSOR: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const split = (entry: FortiObjectView, name: string): string[] =>
-      (entry.effective(name)[0] ?? 'all').split(/\s+/).filter(token => token !== '');
+      (entry.effective(name).length === 0 ? ['all'] : [...entry.effective(name)]).flatMap(value => value.split(/\s+/)).filter(token => token !== '');
     context.device.applyIpsSensor({
       name: object.key,
       entries: listOf(object, 'entries').map(entry => ({

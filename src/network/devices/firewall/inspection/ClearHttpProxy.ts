@@ -1,11 +1,13 @@
 import type { TcpStack, TcpSocket } from '../../../tcp/TcpStack';
-import { TcpInterceptor } from './TcpInterceptor';
+import { TcpInterceptor, type UpstreamLeg } from './TcpInterceptor';
 import type { UtmVerdict } from './ContentInspector';
 import { replacementPageFor, renderReplacementPage } from './ReplacementMessages';
 
 export interface ClearHttpProfile {
   readonly name: string;
   readonly ports: readonly number[];
+  readonly upstream: UpstreamLeg;
+  readonly onReleased?: () => void;
   readonly inspect: (direction: 'request' | 'response', payload: string) => UtmVerdict | undefined;
 }
 
@@ -13,6 +15,7 @@ export interface ClearHttpDeps {
   readonly tcp: () => TcpStack;
   readonly claimPort?: (port: number) => void;
   readonly releasePort?: (port: number) => void;
+  readonly onUnclaimed?: (socket: TcpSocket) => void;
   readonly onUtmBlocked?: (verdict: UtmVerdict) => void;
 }
 
@@ -22,7 +25,7 @@ export class ClearHttpProxy extends TcpInterceptor<ClearHttpProfile> {
   }
 
   protected accept(clientSocket: TcpSocket, profile: ClearHttpProfile): void {
-    const upstream = this.deps.tcp().connect(clientSocket.localIp, clientSocket.localPort);
+    const upstream = this.deps.tcp().connect(profile.upstream.address, profile.upstream.port, { localIp: profile.upstream.source });
     if (!upstream || upstream.state !== 'established') { clientSocket.close(); return; }
     clientSocket.onClose(() => { upstream.close(); });
 
@@ -44,7 +47,7 @@ export class ClearHttpProxy extends TcpInterceptor<ClearHttpProfile> {
   }
 
   private refuse(clientSocket: TcpSocket, upstream: TcpSocket, verdict: UtmVerdict): void {
-    clientSocket.write(renderReplacementPage(replacementPageFor(verdict)));
+    if (verdict.kind !== 'ips-blocked') clientSocket.write(renderReplacementPage(replacementPageFor(verdict)));
     this.deps.onUtmBlocked?.(verdict);
     upstream.close();
     clientSocket.close();

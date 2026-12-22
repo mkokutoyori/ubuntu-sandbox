@@ -28,6 +28,7 @@ export interface SslOffloadDeps {
   readonly trustAnchors: () => readonly X509Certificate[];
   readonly claimPort?: (port: number) => void;
   readonly releasePort?: (port: number) => void;
+  readonly onUnclaimed?: (socket: TcpSocket) => void;
   readonly onOffloaded?: (vip: string, server: string) => void;
 }
 

@@ -96,11 +96,11 @@ describe('TP 15 — activer l\'inspection profonde proprement', () => {
       expect(pem).toContain('BEGIN CERTIFICATE');
 
       const vu = await fgt.executeCommand(
-        'execute vpn certificate local export tftp Fortinet_CA_SSL fortinet_ca.cer 192.168.10.10');
+        'execute vpn certificate local export tftp Fortinet_CA_SSL cer fortinet_ca.cer 192.168.10.10');
       expect(vu).not.toMatch(/Unknown action|command parse error|no UDP socket layer/i);
 
       const absent = await fgt.executeCommand(
-        'execute vpn certificate local export tftp Absent fortinet_ca.cer 192.168.10.10');
+        'execute vpn certificate local export tftp Absent cer fortinet_ca.cer 192.168.10.10');
       expect(absent).toMatch(/does not exist/i);
     });
 

@@ -70,6 +70,51 @@ const figures = {
       { from: 'FortiGate', to: 'Postes', toLabel: 'LAN → sortie autorisée' },
     ],
   }),
+  clairval: topology({
+    width: 640, height: 400,
+    zones: [
+      { x: 10, y: 10, w: 250, h: 100, label: 'Internet et opérateur', fill: '#f2f5f9', stroke: '#a9bad0' },
+      { x: 470, y: 95, w: 160, h: 190, label: 'DMZ', fill: '#fff1e0', stroke: '#e0a96b' },
+      { x: 10, y: 285, w: 440, h: 110, label: 'Un VLAN par population', fill: '#eef7e8', stroke: '#9cc37f' },
+    ],
+    nodes: [
+      { id: 'SITES', kind: 'cloud', x: 25, y: 35, sub: '198.51.100.0/24' },
+      { id: 'R-OPC', kind: 'router', x: 170, y: 40, sub: 'opérateur' },
+      { id: 'FGT-CLV', kind: 'firewall', x: 290, y: 120, sub: 'FortiGate' },
+      { id: 'SW-CLV', kind: 'switch', x: 200, y: 205, sub: 'commutateur Cisco' },
+      { id: 'SW-DMZ', kind: 'switch', x: 485, y: 125, sub: 'commutateur' },
+      { id: 'SRV-RDV', kind: 'server', x: 485, y: 205, sub: '172.16.60.10' },
+      { id: 'SRV-DOC', kind: 'server', x: 560, y: 205, sub: '172.16.60.20' },
+      { id: 'PC-GUICHET', kind: 'pc', x: 25, y: 310, sub: 'VLAN 10' },
+      { id: 'PC-CONSEIL', kind: 'pc', x: 135, y: 310, sub: 'VLAN 40' },
+      { id: 'PC-VISITEUR', kind: 'pc', x: 245, y: 310, sub: 'VLAN 20' },
+      { id: 'SRV-AD', kind: 'server', x: 360, y: 310, sub: 'VLAN 30' },
+    ],
+    links: [
+      { from: 'SITES', to: 'R-OPC' },
+      { from: 'R-OPC', to: 'FGT-CLV', toLabel: 'wan1' },
+      { from: 'FGT-CLV', to: 'SW-CLV', fromLabel: 'port1', toLabel: 'trunk' },
+      { from: 'FGT-CLV', to: 'SW-DMZ', fromLabel: 'port2' },
+      { from: 'SW-DMZ', to: 'SRV-RDV' },
+      { from: 'SW-DMZ', to: 'SRV-DOC' },
+      { from: 'SW-CLV', to: 'PC-GUICHET' },
+      { from: 'SW-CLV', to: 'PC-CONSEIL' },
+      { from: 'SW-CLV', to: 'PC-VISITEUR' },
+      { from: 'SW-CLV', to: 'SRV-AD' },
+    ],
+  }),
+  'inspection-ssl': boxes({
+    width: 640, height: 130,
+    items: [
+      { id: 'poste', x: 10, y: 35, w: 120, h: 60, text: 'PC-GUICHET\nvoit « FortiGate CA »', fill: '#eef7e8', stroke: '#3f7d20' },
+      { id: 'fgt', x: 250, y: 20, w: 140, h: 90, text: 'FortiGate\nle contenu est en clair\nantivirus, filtres…', fill: '#fdecea', stroke: '#c0392b' },
+      { id: 'site', x: 510, y: 35, w: 120, h: 60, text: 'Le site\nautorité publique', fill: '#e8f1fb', stroke: '#2f6fb0' },
+    ],
+    arrows: [
+      { from: 'poste', to: 'fgt', label: 'tunnel chiffré n° 1' },
+      { from: 'fgt', to: 'site', label: 'tunnel chiffré n° 2' },
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);

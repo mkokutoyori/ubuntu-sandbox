@@ -27,10 +27,17 @@
     "rendu/17-le-routage-dynamique.md",
     "rendu/18-sd-wan.md",
     "rendu/19-haute-disponibilite.md",
-    "rendu/20-journaux-et-supervision.md",
-    "rendu/21-depanner-avec-methode.md",
-    "rendu/22-durcir-et-sauvegarder.md",
-    "rendu/23-grille-d-audit.md",
-    "rendu/24-tp-final-audit.md"
-  ]
+    "rendu/20-vlan-et-zones.md",
+    "rendu/21-connaitre-les-personnes.md",
+    "rendu/22-nat-avance.md",
+    "rendu/23-inspection-ssl.md",
+    "rendu/24-intrusions-et-applications.md",
+    "rendu/25-tp-clairval.md",
+    "rendu/26-journaux-et-supervision.md",
+    "rendu/27-depanner-avec-methode.md",
+    "rendu/28-durcir-et-sauvegarder.md",
+    "rendu/29-grille-d-audit.md",
+    "rendu/30-tp-final-audit.md"
+  ],
+  "numberedChapters": true
 }

@@ -172,10 +172,10 @@ Mode: HA A-P
 Group: 0
 Debug: 0
 Cluster Uptime: 0 days 0:0:20
-Cluster state change time: 2026-12-22 19:18:36
+Cluster state change time: 2026-12-22 21:33:13
 Primary selected using:
-    <2026/12/22 19:18:36> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
-    <2026/12/22 19:18:36> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
+    <2026/12/22 21:33:13> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
+    <2026/12/22 21:33:13> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -271,7 +271,7 @@ HA Health Status: OK
 Model: FortiGate-VM64
 Mode: HA A-P
 [... 5 lignes omises ...]
-    <2026/12/22 19:19:17> FGVMEV0067247873 is selected as the master because it's the only member in the cluster.
+    <2026/12/22 21:33:54> FGVMEV0067247873 is selected as the master because it's the only member in the cluster.
 [... 23 lignes omises ...]
         port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=784/10/0/0, tx=588/8/0/0
 Primary : FGT-B, FGVMEV0067247873, HA cluster index = 0

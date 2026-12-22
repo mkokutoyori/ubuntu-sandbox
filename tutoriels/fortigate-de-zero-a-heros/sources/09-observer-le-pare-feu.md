@@ -103,7 +103,7 @@ La commande `execute log filter category 0` sélectionne les journaux de **trafi
 Chaque ligne se lit comme une phrase : « le poste 192.168.10.10 a joint 192.168.20.10 en TCP/80, la politique 4 *LAN-vers-DMZ* l'a autorisé, 396 octets sont partis ». C'est la matière première de toute enquête, et la preuve qu'un auditeur demandera.
 
 ::: info
-Dans ce cours, les journaux sont stockés sur le disque de notre boîtier virtuel. En production, on les envoie en général à un serveur central (**syslog**) ou à un outil dédié (FortiAnalyzer) : un attaquant qui prend le pare-feu peut effacer ses journaux locaux, pas ceux qu'il a déjà envoyés ailleurs. Nous y reviendrons en partie 6.
+Dans ce cours, les journaux sont stockés sur le disque de notre boîtier virtuel. En production, on les envoie en général à un serveur central (**syslog**) ou à un outil dédié (FortiAnalyzer) : un attaquant qui prend le pare-feu peut effacer ses journaux locaux, pas ceux qu'il a déjà envoyés ailleurs. Nous y reviendrons en partie 7.
 :::
 
 ::: summary
