@@ -70,7 +70,7 @@ describe('SET UNTIL TIME / SCN inside a RUN block', () => {
     });
     const r = s.processLine('RUN { SET UNTIL SCN 1900000; RESTORE DATABASE; RECOVER DATABASE; }');
     expect(r.ok).toBe(true);
-    expect(recovered).toContain(1_900_000);
+    expect(recovered).toContain(1_899_999);
   });
 });
 

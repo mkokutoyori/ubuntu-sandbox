@@ -105,8 +105,8 @@ BS Key  Size       Device Type Elapsed Time Completion Time
   List of Archived Logs in backup set 23
   Thrd Seq     Low SCN    Low Time  Next SCN   Next Time
   ---- ------- ---------- --------- ---------- ---------
-  1    2       1000697    21-DEC-26 1000700    21-DEC-26
-  1    3       1000700    21-DEC-26 1000713    21-DEC-26
+  1    2       1000699    21-DEC-26 1000702    21-DEC-26
+  1    3       1000702    21-DEC-26 1000715    21-DEC-26
 ```
 
 Pour chaque jeu, la liste des journaux qu'il contient, avec leur intervalle de SCN : `Low SCN`, le numéro du premier changement que contient le journal, et `Next SCN`, celui du premier changement du journal suivant. Chaque journal couvre ainsi une tranche de l'histoire de la base, et les tranches se suivent sans trou. C'est grâce à ces numéros que RMAN saura, le jour d'une restauration, quels journaux rejouer.

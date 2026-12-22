@@ -372,6 +372,8 @@ export class OracleExecutor extends BaseExecutor {
     constructType: (n, a) => this.constructUserType(n, a),
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
+    scnAt: timeMs => this.instance.scnAt(timeMs),
+    timeOfScn: scn => this.instance.timeOfScn(scn),
     packageExecutable: packageName => this.privileges.canExecuteSysPackage(packageName),
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
@@ -758,7 +760,8 @@ export class OracleExecutor extends BaseExecutor {
 
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
-    this.rowidWanted = this.mentionsRowid(statement);
+    this.rowidWanted = this.mentionsPseudoColumn(statement, 'ROWID');
+    this.rowScnWanted = this.mentionsPseudoColumn(statement, 'ORA_ROWSCN');
     const staticText = this.staticCursorText;
     this.staticCursorText = undefined;
     const parsed = this.emitSqlParsed(statement, staticText);
@@ -3307,16 +3310,25 @@ export class OracleExecutor extends BaseExecutor {
       _qualifiedNames: [c.name, `${prefix}.${c.name}`],
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
 
+    const pseudoColumn = (name: string, type: string): void => {
+      columns.push({
+        name, dataType: parseOracleType(type), ordinalPosition: columns.length, invisible: true,
+        _qualifiedNames: [name, `${prefix}.${name}`],
+      } as unknown as StorageColMeta);
+    };
+    let shown = rows;
     if (this.rowidWanted && rows.length === storageRows.length) {
       const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(schema, tableName) ?? 0;
       const tableKey = `${schema}.${tableName}`;
-      columns.push({
-        name: 'ROWID', dataType: parseOracleType('ROWID'), ordinalPosition: columns.length, invisible: true,
-        _qualifiedNames: ['ROWID', `${prefix}.ROWID`],
-      } as unknown as StorageColMeta);
-      return { rows: rows.map((row, index) => [...row, encodeRowid(dataObjectId, serialOf(tableKey, storageRows[index]))] as StorageRow), columns };
+      pseudoColumn('ROWID', 'ROWID');
+      shown = shown.map((row, index) => [...row, encodeRowid(dataObjectId, serialOf(tableKey, storageRows[index]))] as StorageRow);
     }
-    return { rows, columns };
+    if (this.rowScnWanted) {
+      const scn = this.instance.lastChangeScn(schema, tableName);
+      pseudoColumn('ORA_ROWSCN', 'NUMBER');
+      shown = shown.map(row => [...row, scn] as StorageRow);
+    }
+    return { rows: shown, columns };
   }
 
   private catalogNameOf(ref: import('../engine/parser/ASTNode').TableRef, name: string): string {
@@ -3344,21 +3356,22 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private rowidWanted = false;
+  private rowScnWanted = false;
   private rowidTarget: { schema: string; table: string } | null = null;
-  private readonly rowidMentions = new WeakMap<object, boolean>();
+  private readonly pseudoColumnMentions = { ROWID: new WeakMap<object, boolean>(), ORA_ROWSCN: new WeakMap<object, boolean>() };
 
-  private mentionsRowid(node: unknown): boolean {
+  private mentionsPseudoColumn(node: unknown, name: 'ROWID' | 'ORA_ROWSCN'): boolean {
     if (node === null || typeof node !== 'object') return false;
-    const cached = this.rowidMentions.get(node);
+    const cached = this.pseudoColumnMentions[name].get(node);
     if (cached !== undefined) return cached;
     let found = false;
-    if (Array.isArray(node)) found = node.some(child => this.mentionsRowid(child));
+    if (Array.isArray(node)) found = node.some(child => this.mentionsPseudoColumn(child, name));
     else {
       const candidate = node as { type?: unknown; name?: unknown };
-      found = candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.name.toUpperCase() === 'ROWID'
-        || Object.values(node).some(child => this.mentionsRowid(child));
+      found = candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.name.toUpperCase() === name
+        || Object.values(node).some(child => this.mentionsPseudoColumn(child, name));
     }
-    this.rowidMentions.set(node, found);
+    this.pseudoColumnMentions[name].set(node, found);
     return found;
   }
 

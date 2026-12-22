@@ -98,7 +98,7 @@ registerView({
         instance.switchoverStatus, brokerStarted ? 'ENABLED' : 'DISABLED', 'NONE',
         supp.min, yesNo(supp.pk), yesNo(supp.ui),
         yesNo(instance.forceLogging), 13, 'Linux x86 64-bit', 1, 1,
-        instance.getCurrentScn(), yesNo(instance.flashbackOn),
+        instance.scnForQuery(), yesNo(instance.flashbackOn),
         yesNo(supp.fk), yesNo(supp.all), instance.config.sid, 0,
         'DISABLED', 'DISABLED', null, 0, null, null, 'NO', null, 'NO', null,
         'YES', 0, 'NOT APPLICABLE', dbid, 'NO', 'NO', 'DISABLED',

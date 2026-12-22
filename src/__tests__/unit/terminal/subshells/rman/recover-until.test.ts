@@ -27,7 +27,7 @@ function ctx(): IRmanOracleContext {
 describe('RECOVER UNTIL …', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('RECOVER DATABASE UNTIL SCN 1900000 stops at that SCN', () => {
+  it('RECOVER DATABASE UNTIL SCN 1900000 recovers through SCN 1899999, the limit being noninclusive', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     s.connect();
     let toScn = -1;
@@ -35,7 +35,7 @@ describe('RECOVER UNTIL …', () => {
       if (e.type === 'RECOVER_COMPLETED') toScn = e.toScn.value;
     });
     s.processLine('RECOVER DATABASE UNTIL SCN 1900000');
-    expect(toScn).toBe(1900000);
+    expect(toScn).toBe(1899999);
   });
 
   it("RECOVER DATABASE UNTIL TIME '06-MAY-2026 14:30:22' parses and emits", () => {

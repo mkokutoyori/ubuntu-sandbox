@@ -22,7 +22,7 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
+import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
@@ -63,6 +63,8 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  scnAt?(timeMs: number): number | null;
+  timeOfScn?(scn: number): number | null;
   packageExecutable?(packageName: string): boolean;
   activeTransactionId?(): number | null;
   userId?(username: string): number | null;
@@ -329,6 +331,19 @@ export class ScalarFunctionEvaluator {
       // Date functions
       case 'SYSDATE': return this.host.clockText().sysdate;
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
+      case 'TIMESTAMP_TO_SCN': {
+        if (args[0] == null) return null;
+        const instant = instantMsOf(args[0], this.host.serverZone());
+        const scn = instant === null ? null : this.host.scnAt?.(instant) ?? null;
+        if (scn === null) throw oracleFailure(ORACLE_ERRORS.ORA_08180);
+        return scn;
+      }
+      case 'SCN_TO_TIMESTAMP': {
+        if (args[0] == null) return null;
+        const instant = this.host.timeOfScn?.(Number(args[0])) ?? null;
+        if (instant === null) throw oracleFailure(ORACLE_ERRORS.ORA_08181);
+        return wallTimestampOf(instant, this.host.serverZone());
+      }
       case 'TO_CHAR': {
         if (args[0] == null) return null;
         if (typeof args[0] === 'number') {

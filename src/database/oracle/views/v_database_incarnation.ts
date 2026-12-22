@@ -21,7 +21,7 @@ registerView({
         col.num('RESETLOGS_ID'), col.num('PRIOR_INCARNATION#'), col.str('FLASHBACK_DATABASE_ALLOWED', 26), col.num('CON_ID'),
       ],
       incarnations.map((incarnation, index) => {
-        const prior = incarnations[index - 1];
+        const prior = incarnations.find(candidate => candidate.key === incarnation.priorKey);
         return [
           incarnation.key, incarnation.resetScn, incarnation.resetTime,
           prior?.resetScn ?? 0, prior?.resetTime ?? null, incarnation.status,
