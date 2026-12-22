@@ -7378,9 +7378,6 @@ simulator could carry the stored configuration as state behind the path, with th
 Le chapitre 23 du livre de securite Linux a fait porter `chattr`/`lsattr` (e2fsprogs
 1.46.5), `i` et `a` (fs/namei.c, fs/attr.c), les montages tmpfs, `noexec`, `remount` et le
 jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
-- le paquet `cron` n'a pas son postinst : pas de groupe `crontab`, donc `crontab` n'est
-  plus SUID (il ne l'est pas sur jammy) mais pas non plus 2755 root:crontab, et
-  `/var/spool/cron/crontabs` n'est pas 1730 root:crontab ni ses fichiers 600 user:crontab ;
 - seul `useradd` interroge `pw_lock`/`pw_open` sur un fichier de comptes immuable ;
   `usermod`, `userdel`, `groupadd`, `passwd`, `chpasswd`, `chage`, `gpasswd` ecrivent
   encore la base sans ce controle (chacun a son ordre et ses codes dans shadow 4.8.1) ;

@@ -68,7 +68,13 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 {{step:ch23-sgid}}
 
-Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`.
+Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin.
+
+Et `ping` ? Il a besoin d'envoyer des paquets ICMP bruts, ce qu'un utilisateur ordinaire n'a pas le droit de faire, et il fut longtemps SUID `root` pour cette seule raison. Ubuntu lui donne aujourd'hui beaucoup moins : une **capacité**, c'est-à-dire un seul des pouvoirs de `root`, ici `cap_net_raw`, le droit d'ouvrir une socket brute. Les capacités ne se voient pas dans `ls -l`, il faut les demander à `getcap` :
+
+{{step:ch23-capacites}}
+
+`=ep` signifie que la capacité est *permise* et *effective* dès le lancement du programme. Si `ping` contenait une faille, l'attaquant n'obtiendrait que le droit d'envoyer des paquets bruts, pas celui de lire `/etc/shadow`. Ajoutez donc `getcap -r /` à votre ronde : une capacité inattendue, `cap_setuid` ou `cap_dac_override` sur un programme inconnu, vaut une copie SUID de `bash`.
 
 Pourquoi tant d'attention ? Parce qu'un programme SUID `root` est un **raccourci vers les pleins pouvoirs**. S'il contient une faille, n'importe qui peut l'exploiter pour devenir `root`. Et un attaquant qui a été `root` un instant aime laisser derrière lui une copie de `bash` avec le bit SUID, bien cachée : elle lui rendra les pleins pouvoirs à la prochaine visite. Jouons le rôle de cet attaquant, puis celui de l'administrateur qui fait sa ronde. L'option `-newer /usr/bin/passwd` ne garde que les fichiers modifiés **après** `passwd`, c'est-à-dire après l'installation du système :
 
@@ -116,6 +122,7 @@ Les attributs sont une fonction des systèmes de fichiers `ext2`, `ext3` et `ext
 - `noexec` est un ralentisseur, pas un mur : `sh script` lit un script sans l'exécuter.
 - `mount -o remount` change les options d'un point de montage existant, et seulement d'un point de montage.
 - Un programme **SUID** s'exécute avec l'identité de son propriétaire, un programme **SGID** avec celle de son groupe ; on les recense avec `find / -xdev -perm -4000` et `-perm -2000`, et tout nouveau venu doit être expliqué.
+- Une **capacité** de fichier ne donne qu'un des pouvoirs de `root` (`cap_net_raw` pour `ping`) ; `getcap -r /` les recense.
 - `find / -xdev -type f -perm -0002` trouve les fichiers modifiables par tous, `-nouser -o -nogroup` ceux dont le propriétaire a disparu.
 - `chattr +i` rend un fichier immuable, même pour `root` ; `chattr +a` n'autorise que l'ajout, idéal pour un journal ; `lsattr` affiche les attributs.
 :::

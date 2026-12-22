@@ -46,7 +46,7 @@ Nous l'avons vu au chapitre précédent : tout le monde peut écrire dans `/tmp`
 root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# chmod +x /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/outil.sh
--rwxr-xr-x 1 root root 57 Dec 21 23:58 /tmp/outil.sh
+-rwxr-xr-x 1 root root 57 Dec 22 02:54 /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# /tmp/outil.sh
 Le programme tourne en tant que root
 ```
@@ -120,7 +120,7 @@ root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/mount
 /usr/bin/umount
 root@srv-tilleuls:/srv/dossiers# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 10 Dec 21 21:58 /usr/bin/passwd
+-rwsr-xr-x 1 root root 10 Dec 22 00:53 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -129,10 +129,21 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 ```console
 root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root shadow 18 Dec 21 21:58 /usr/bin/chage
+-rwxr-sr-x 1 root crontab 10 Dec 22 00:53 /usr/bin/crontab
+-rwxr-sr-x 1 root shadow 18 Dec 22 00:53 /usr/bin/chage
 ```
 
-Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`.
+Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin.
+
+Et `ping` ? Il a besoin d'envoyer des paquets ICMP bruts, ce qu'un utilisateur ordinaire n'a pas le droit de faire, et il fut longtemps SUID `root` pour cette seule raison. Ubuntu lui donne aujourd'hui beaucoup moins : une **capacité**, c'est-à-dire un seul des pouvoirs de `root`, ici `cap_net_raw`, le droit d'ouvrir une socket brute. Les capacités ne se voient pas dans `ls -l`, il faut les demander à `getcap` :
+
+```console
+root@srv-tilleuls:/srv/dossiers# getcap -r / 2>/dev/null
+/usr/bin/ping cap_net_raw=ep
+/usr/bin/mtr-packet cap_net_raw=ep
+```
+
+`=ep` signifie que la capacité est *permise* et *effective* dès le lancement du programme. Si `ping` contenait une faille, l'attaquant n'obtiendrait que le droit d'envoyer des paquets bruts, pas celui de lire `/etc/shadow`. Ajoutez donc `getcap -r /` à votre ronde : une capacité inattendue, `cap_setuid` ou `cap_dac_override` sur un programme inconnu, vaut une copie SUID de `bash`.
 
 Pourquoi tant d'attention ? Parce qu'un programme SUID `root` est un **raccourci vers les pleins pouvoirs**. S'il contient une faille, n'importe qui peut l'exploiter pour devenir `root`. Et un attaquant qui a été `root` un instant aime laisser derrière lui une copie de `bash` avec le bit SUID, bien cachée : elle lui rendra les pleins pouvoirs à la prochaine visite. Jouons le rôle de cet attaquant, puis celui de l'administrateur qui fait sa ronde. L'option `-newer /usr/bin/passwd` ne garde que les fichiers modifiés **après** `passwd`, c'est-à-dire après l'installation du système :
 
@@ -195,7 +206,7 @@ bash: /srv/dossiers/acces.log: Operation not permitted
 root@srv-tilleuls:/srv/dossiers# rm -f /srv/dossiers/acces.log
 rm: cannot remove '/srv/dossiers/acces.log': Operation not permitted
 root@srv-tilleuls:/srv/dossiers# cat /srv/dossiers/acces.log
-2026-12-21 camille a ouvert le dossier 42
+2026-12-22 camille a ouvert le dossier 42
 root@srv-tilleuls:/srv/dossiers# lsattr /srv/dossiers/acces.log
 -----a--------e------- /srv/dossiers/acces.log
 ```
@@ -227,6 +238,7 @@ tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0
 - `noexec` est un ralentisseur, pas un mur : `sh script` lit un script sans l'exécuter.
 - `mount -o remount` change les options d'un point de montage existant, et seulement d'un point de montage.
 - Un programme **SUID** s'exécute avec l'identité de son propriétaire, un programme **SGID** avec celle de son groupe ; on les recense avec `find / -xdev -perm -4000` et `-perm -2000`, et tout nouveau venu doit être expliqué.
+- Une **capacité** de fichier ne donne qu'un des pouvoirs de `root` (`cap_net_raw` pour `ping`) ; `getcap -r /` les recense.
 - `find / -xdev -type f -perm -0002` trouve les fichiers modifiables par tous, `-nouser -o -nogroup` ceux dont le propriétaire a disparu.
 - `chattr +i` rend un fichier immuable, même pour `root` ; `chattr +a` n'autorise que l'ajout, idéal pour un journal ; `lsattr` affiche les attributs.
 :::
