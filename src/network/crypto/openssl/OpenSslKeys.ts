@@ -73,11 +73,14 @@ export function loadCertificate(host: OpenSslHost, path: string | undefined, des
   if (read.ok === false) return read;
   const certificate = pemToCert(inputPem(read.value, 'CERTIFICATE'));
   return certificate === null
-    ? refused(`Could not read ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`)
+    ? refused(withErrors(
+      host, `Could not read ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`,
+      read.value.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED] : [],
+    ))
     : loaded(certificate);
 }
 
-function describesKey(description: string, failed: string): string {
+export function describesKey(description: string, failed: string): string {
   return description.includes(failed) ? description : `${failed} of ${description}`;
 }
 
@@ -116,7 +119,7 @@ export function loadPrivateKey(
       ? refused(withErrors(host, `${promptFailure(from)}\n${failure}`, [DECODE_UNSUPPORTED, ...NO_PASS_PHRASE]))
       : refused(withErrors(host, failure, [DECODE_UNSUPPORTED, BAD_DECRYPT, PKCS12_CIPHERFINAL]));
   }
-  return refused(withErrors(host, failure, text.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED, DECODE_UNSUPPORTED] : []));
+  return refused(withErrors(host, failure, /-----BEGIN (?!CERTIFICATE-)/.test(text) ? [DECODE_UNSUPPORTED, DECODE_UNSUPPORTED] : []));
 }
 
 export function loadPublicKey(

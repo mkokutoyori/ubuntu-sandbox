@@ -7,6 +7,7 @@ import { encodeName, decodeName } from './DistinguishedName';
 import {
   OID, encodeSubjectPublicKeyInfo, decodeSubjectPublicKeyInfo, encodeExtensionSequence, decodeExtensionSequence,
   algorithmIdentifier, algorithmFrom, signatureToDer, signatureFromDer,
+  extensionNodes, type ExtensionNode,
 } from './X509Der';
 
 type RequestFields = Pick<CertificateRequest, 'subject' | 'publicKey' | 'extensions'>;
@@ -61,6 +62,16 @@ export function decodeCertificateRequest(bytes: Uint8Array): CertificateRequest 
   };
   RECEIVED_INFO.set(decoded, info.raw);
   return decoded;
+}
+
+export function requestExtensionNodes(csr: RequestFields): ExtensionNode[] {
+  const attributes = children(parseDer(certificationRequestInfoOf(csr)))[3];
+  if (attributes === undefined) return [];
+  for (const attribute of children(attributes)) {
+    const [type, values] = children(attribute);
+    if (oidValue(type) === OID.extensionRequest) return extensionNodes(children(values)[0]);
+  }
+  return [];
 }
 
 export function verifyCertificateRequestSignature(csr: CertificateRequest): boolean {
