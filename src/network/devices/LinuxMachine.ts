@@ -378,9 +378,10 @@ const LOG_DAEMON_INFO = 30;
 
 const sideOf = (translation: NatTranslation): 'src' | 'dst' => translation.side === 'source' ? 'src' : 'dst';
 
-function withPromptOutput(output: string, prompted: string): string {
-  const separator = output === '' || output.endsWith('\n') ? '' : '\n';
-  return `${output}${separator}${prompted.replace(/\n$/, '')}`;
+function shownOnTerminal(result: { readonly output: string; readonly stderr?: string }): string {
+  const stderr = result.stderr ?? '';
+  const separator = result.output !== '' && stderr !== '' && !result.output.endsWith('\n') ? '\n' : '';
+  return `${result.output}${separator}${stderr}`;
 }
 
 export abstract class LinuxMachine extends EndHost
@@ -5227,7 +5228,7 @@ export abstract class LinuxMachine extends EndHost
           : await start();
         this.executor.lastExitCode = result.exitCode;
         if (result.interleaved !== undefined) return result.interleaved;
-        const text = [result.output, result.stderr].filter((s) => s).join('\n');
+        const text = shownOnTerminal(result);
         return cmd.runWithStatusSync === undefined ? text.replace(/\n$/, '') : text;
       };
       return this.withSudoAndPrivilegeGate(
@@ -6856,7 +6857,7 @@ export abstract class LinuxMachine extends EndHost
             const output = read.kind === 'run' ? read.echo + await this.executeCommand(read.line, opts?.typed)
               : read.kind === 'stop' ? read.output.replace(/\n$/, '') : '';
             const prompted = session.interactive && session.exitStatus === null ? this.executor.runPromptCommands() : '';
-            return prompted === '' ? output : withPromptOutput(output, prompted);
+            return prompted === '' ? output : shownOnTerminal({ output, stderr: prompted.replace(/\n$/, '') });
           } finally {
             this.executor.displayColor = false;
             this.executor.setExecInput(undefined);

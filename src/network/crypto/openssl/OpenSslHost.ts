@@ -89,6 +89,8 @@ export interface TlsPeerProbeOptions {
 export interface OpenSslHost {
   readFile(path: string): string | null;
   writeFile(path: string, content: string, ownerOnly?: boolean): boolean;
+  trustAnchors?(): readonly X509Certificate[];
+  certificateDirectory?(path: string): readonly X509Certificate[];
   ensureDirectory(path: string): void;
   readErrno(path: string): Errno | null;
   writeErrno(path: string): Errno | null;

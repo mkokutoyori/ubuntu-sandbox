@@ -4,6 +4,7 @@ export type OptionEntry =
   | { readonly kind: 'header'; readonly text: string }
   | { readonly kind: 'section'; readonly text: string }
   | { readonly kind: 'parameters' }
+  | { readonly kind: 'more'; readonly help: string }
   | { readonly kind: 'option'; readonly name: string; readonly valtype: string; readonly help: string };
 
 export interface OptionTable {
@@ -28,6 +29,7 @@ export const section = (text: string): OptionEntry => ({ kind: 'section', text: 
 export const header = (text: string): OptionEntry => ({ kind: 'header', text });
 export const option = (name: string, valtype: string, help: string): OptionEntry => ({ kind: 'option', name, valtype, help });
 export const parameters: OptionEntry = { kind: 'parameters' };
+export const more = (help: string): OptionEntry => ({ kind: 'more', help });
 
 export const HELP_OPTION = option('help', '-', 'Display this summary');
 
@@ -63,6 +65,7 @@ export function optionHelp(table: OptionTable): string {
   for (const entry of table.entries) {
     if (entry.kind === 'header') { text += entry.text.replace('%s', table.prog); continue; }
     if (entry.kind === 'section') { text += `\n${entry.text}`; continue; }
+    if (entry.kind === 'more') { text += `${' '.repeat(width)}  ${entry.help}\n`; continue; }
     if (entry.kind === 'parameters') { doingParameters = true; text += '\nParameters:\n'; continue; }
     const value = entry.valtype === '-' ? '' : ` ${VALTYPE_PARAMETERS[entry.valtype] ?? 'parm'}`;
     const flag = ` ${doingParameters ? '' : '-'}${entry.name === '' ? '*' : entry.name}${value}`;
@@ -98,6 +101,10 @@ export class CommandLine {
     return undefined;
   }
 
+  inOrder(): readonly (readonly [string, string])[] {
+    return this.options;
+  }
+
   wantsDer(name = 'outform'): boolean {
     return /^[dD]/.test(this.value(name) ?? '');
   }
@@ -126,7 +133,7 @@ export function parseLong(text: string): number | null {
 }
 
 function valueRefusal(prog: string, entry: NamedOption, value: string): string | null {
-  if (entry.valtype === 'p' || entry.valtype === 'n' || entry.valtype === 'N') {
+  if (entry.valtype === 'p' || entry.valtype === 'n' || entry.valtype === 'N' || entry.valtype === 'M') {
     const parsed = parseLong(value);
     if (parsed === null) return numberError(prog, value);
     if (entry.valtype === 'p' && parsed <= 0) return `${prog}: Non-positive number "${value}" for option -${entry.name}`;
@@ -138,7 +145,9 @@ function valueRefusal(prog: string, entry: NamedOption, value: string): string |
   return `${prog}: Bad format "${value}"\n${prog}: Invalid format "${value}" for option -${entry.name}`;
 }
 
-export function parseCommandLine(table: OptionTable, argv: readonly string[]): CommandLineOutcome {
+export function parseCommandLine(
+  table: OptionTable, argv: readonly string[], isDirectory: (path: string) => boolean = () => true,
+): CommandLineOutcome {
   const { prog } = table;
   const known = table.entries.filter((entry): entry is NamedOption => entry.kind === 'option' && entry.name !== '');
   const acceptsUnknown = table.entries.some((entry) => entry.kind === 'option' && entry.name === '');
@@ -169,7 +178,7 @@ export function parseCommandLine(table: OptionTable, argv: readonly string[]): C
       if (index >= argv.length) return refuse(`${prog}: Option -${entry.name} needs a value`);
       value = argv[index++];
     }
-    const refusal = valueRefusal(prog, entry, value);
+    const refusal = entry.valtype === '/' && !isDirectory(value) ? `${prog}: Not a directory: ${value}` : valueRefusal(prog, entry, value);
     if (refusal !== null) return refuse(refusal);
     options.push([entry.name, value]);
   }

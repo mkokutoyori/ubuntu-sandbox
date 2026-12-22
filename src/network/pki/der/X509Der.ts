@@ -122,7 +122,7 @@ export function keyIdentifierBytes(text: string): Uint8Array {
   return hexToBytes(hex);
 }
 
-function keyIdentifierText(bytes: Uint8Array): string {
+export function keyIdentifierText(bytes: Uint8Array): string {
   return (bytesToHex(bytes).toUpperCase().match(/../g) ?? []).join(':');
 }
 
@@ -181,6 +181,11 @@ function keyUsageBits(usage: readonly string[]): Uint8Array {
   flags.forEach((set, index) => { if (set) bytes[index >> 3] |= 0x80 >> (index & 7); });
   const unused = highest < 0 ? 0 : length * 8 - (highest + 1);
   return der.bitString(bytes, unused);
+}
+
+export function keyUsageNames(node: DerNode): (typeof KEY_USAGE_ORDER[number])[] {
+  const { bytes } = bitStringBytes(node);
+  return KEY_USAGE_ORDER.filter((_, index) => (bytes[index >> 3] ?? 0) & (0x80 >> (index & 7)));
 }
 
 export function extension(oid: string, critical: boolean, value: Uint8Array): Uint8Array {
@@ -262,16 +267,12 @@ export function decodeExtensionSequence(sequence: DerNode): Extensions {
         break;
       }
       case OID.keyUsage: {
-        const { bytes } = bitStringBytes(value);
-        result.keyUsage = KEY_USAGE_ORDER.filter((_, index) => (bytes[index >> 3] ?? 0) & (0x80 >> (index & 7)));
+        result.keyUsage = keyUsageNames(value);
         mark('keyUsage');
         break;
       }
       case OID.extKeyUsage: {
-        result.extKeyUsage = children(value).map((node) => {
-          const dotted = oidValue(node);
-          return Object.entries(EXTENDED_KEY_USAGE_OIDS).find(([, o]) => o === dotted)?.[0] ?? dotted;
-        });
+        result.extKeyUsage = children(value).map((node) => extendedKeyUsageName(oidValue(node)));
         mark('extendedKeyUsage');
         break;
       }
@@ -314,6 +315,33 @@ export function decodeExtensionSequence(sequence: DerNode): Extensions {
   return result;
 }
 
+export interface ExtensionNode {
+  readonly oid: string;
+  readonly critical: boolean;
+  readonly value: Uint8Array;
+}
+
+export function extensionNodes(sequence: DerNode): ExtensionNode[] {
+  return children(sequence).map((entry) => {
+    const parts = children(entry);
+    return { oid: oidValue(parts[0]), critical: parts.length === 3 && parts[1].content[0] !== 0, value: parts[parts.length - 1].content };
+  });
+}
+
+export function certificateExtensionNodes(cert: X509CertificateFields): ExtensionNode[] {
+  const wrapper = tbsFieldNodes(cert).find((field) => field.tag === contextTag(3, true));
+  return wrapper === undefined ? [] : extensionNodes(children(wrapper)[0]);
+}
+
+export function certificateVersion(cert: X509CertificateFields): number {
+  const first = children(parseDer(tbsBytesOf(cert)))[0];
+  return first.tag === contextTag(0, true) ? Number(integerValue(children(first)[0])) + 1 : 1;
+}
+
+export function extendedKeyUsageName(oid: string): string {
+  return Object.entries(EXTENDED_KEY_USAGE_OIDS).find(([, known]) => known === oid)?.[0] ?? oid;
+}
+
 function decodeExtensions(wrapper: DerNode): Extensions {
   return decodeExtensionSequence(children(wrapper)[0]);
 }
@@ -321,7 +349,7 @@ function decodeExtensions(wrapper: DerNode): Extensions {
 export function encodeTbsCertificate(fields: X509CertificateFields): Uint8Array {
   const extensions = fields.extensions ? encodeExtensions(fields.extensions) : null;
   return der.sequence(
-    der.explicit(0, der.integer(2n)),
+    ...(extensions === null ? [] : [der.explicit(0, der.integer(2n))]),
     serialInteger(fields.serialNumber),
     algorithmIdentifier(fields.signatureAlgorithm),
     encodeName(fields.issuer),

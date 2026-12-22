@@ -262,7 +262,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           : step.kind === 'ios' && step.typed !== undefined
             ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
             : device.executeCommand(single));
-        const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
+        const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
         if (shellSession instanceof LinuxShellSession && shellSession.exitStatus !== null) sessions.delete(key);
         parts.push({ command: single, prompt, output });
       }

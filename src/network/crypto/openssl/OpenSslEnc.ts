@@ -19,6 +19,8 @@ import {
 } from '@/crypto/encoding';
 import { parseArgs } from './OpenSslArgs';
 import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
+import { finishWith, readInputText } from './OpenSslIo';
+import { BAD_DECRYPT, fetchUnsupported, withErrors } from './OpenSslErrorQueue';
 
 interface Algo {
   readonly keyLen: number;
@@ -105,11 +107,9 @@ const LEGACY_PROVIDER_CIPHERS: Readonly<Record<string, readonly [string, number]
   'bf-cbc': ['BF-CBC', 11], blowfish: ['BF-CBC', 11], 'cast5-cbc': ['CAST5-CBC', 18], cast: ['CAST5-CBC', 18],
 };
 
-export function legacyProviderCipherError(name: string): string | null {
+export function legacyProviderCipherError(host: OpenSslHost, name: string): string | null {
   const entry = LEGACY_PROVIDER_CIPHERS[name];
-  if (!entry) return null;
-  return `Error setting cipher ${entry[0]}\n00007F0000000000:error:0308010C:digital envelope routines:inner_evp_generic_fetch:`
-    + `unsupported:../crypto/evp/evp_fetch.c:386:Global default library context, Algorithm (${entry[0]} : ${entry[1]}), Properties ()`;
+  return entry === undefined ? null : withErrors(host, `Error setting cipher ${entry[0]}`, [fetchUnsupported(`${entry[0]} : ${entry[1]}`, '')]);
 }
 
 export const ENC_KNOWN_UNIMPLEMENTED: readonly string[] = [];
@@ -142,7 +142,7 @@ export function runEnc(
       for (const flag of opts.keys()) {
         const candidate = flag.slice(1);
         if (ENC_AEAD_CIPHERS.includes(candidate)) return fail('enc: AEAD ciphers not supported\nenc: Use -help for summary.');
-        const legacy = legacyProviderCipherError(candidate);
+        const legacy = legacyProviderCipherError(host, candidate);
         if (legacy !== null) return fail(legacy);
         if (ENC_KNOWN_UNIMPLEMENTED.includes(candidate)) return fail(`openssl: '${candidate}' is not implemented in this simulator`);
       }
@@ -152,7 +152,7 @@ export function runEnc(
   const algo = ENC_ALGOS[name];
   if (!algo) {
     if (ENC_AEAD_CIPHERS.includes(name)) return fail('enc: AEAD ciphers not supported\nenc: Use -help for summary.');
-    return fail(legacyProviderCipherError(name) ?? `openssl: '${name}' is not implemented in this simulator`);
+    return fail(legacyProviderCipherError(host, name) ?? `openssl: '${name}' is not implemented in this simulator`);
   }
 
   const password = passwordFrom(host, opts);
@@ -161,7 +161,11 @@ export function runEnc(
   }
 
   const inPath = opts.get('-in');
-  const input = opts.has('-P') ? '' : typeof inPath === 'string' ? host.readFile(inPath) : host.stdin();
+  if (typeof inPath === 'string' && !opts.has('-P')) {
+    const readable = readInputText(host, inPath, 'binary');
+    if (readable.ok === false) return fail(readable.error);
+  }
+  const input = opts.has('-P') ? '' : typeof inPath === 'string' ? host.readFile(inPath) ?? '' : host.stdin();
   if (input === null) {
     return typeof inPath === 'string'
       ? fail(`${inPath}: No such file or directory`)
@@ -203,7 +207,7 @@ export function runEnc(
       if (opts.has('-P')) return ok(trace);
       const content = assemble(salt, body, headerless, armoured, opts.has('-A'));
       if (typeof out === 'string') {
-        return host.writeFile(out, content) ? ok(trace) : fail(`${out}: cannot write`);
+        return { ...finishWith(host, { path: out, mode: 'binary' }, content), output: trace };
       }
       return ok(`${trace}\n${content}`);
     }
@@ -231,7 +235,7 @@ export function runEnc(
   try {
     plain = algo.open(key, iv, body);
   } catch {
-    return badDecrypt();
+    return badDecrypt(host);
   }
   return write(host, out, bytesToFileText(plain), '');
 }
@@ -251,22 +255,12 @@ function assemble(
   return `${singleLine ? encoded : (encoded.match(/.{1,64}/g) ?? []).join('\n')}\n`;
 }
 
-function badDecrypt(): OpenSslResult {
-  // The real openssl's message, verbose second line included: reproducing
-  // it keeps a learner from believing the simulator is buggy the day they
-  // meet the real one.
-  return fail('bad decrypt\n40E7F1B8C87F0000:error:1C800064:Provider routines:'
-    + 'ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/'
-    + 'ciphercommon_block.c:107:');
+function badDecrypt(host: OpenSslHost): OpenSslResult {
+  return fail(withErrors(host, 'bad decrypt', [BAD_DECRYPT]));
 }
 
 function write(
   host: OpenSslHost, out: string | true | undefined, content: string, trace: string,
 ): OpenSslResult {
-  if (typeof out === 'string') {
-    return host.writeFile(out, content)
-      ? { output: '', stderr: trace, exitCode: 0 }
-      : fail(`${out}: cannot write`);
-  }
-  return { output: content, stderr: trace, exitCode: 0, raw: true };
+  return finishWith(host, { path: typeof out === 'string' ? out : undefined, mode: 'binary' }, content, trace);
 }

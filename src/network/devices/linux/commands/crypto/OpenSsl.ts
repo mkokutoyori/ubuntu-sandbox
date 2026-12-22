@@ -2,6 +2,7 @@ import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 import type { Errno } from '@/network/core/Errno';
 import { PathError } from '../../VfsPath';
+import { pemToCertChain } from '@/network/pki/pem';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
@@ -45,6 +46,9 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
   return {
     readFile: (p) => (readErrno(p) === null ? vfs.readFile(at(p).value) : null),
     readErrno,
+    trustAnchors: () => ctx.tlsTrustAnchors,
+    certificateDirectory: (p) => (vfs.listDirectory(at(p).value) ?? [])
+      .flatMap((entry) => pemToCertChain(readErrno(`${p}/${entry.name}`) === null ? vfs.readFile(`${at(p).value}/${entry.name}`) ?? '' : '')),
     ensureDirectory: (p) => { if (!at(p).exists()) vfs.mkdirp(at(p).value, 0o755, actor.uid, actor.gid); },
     writeErrno: (p) => (at(p).isDirectory() ? 'EISDIR' : refusalOf(() => at(p).assertWritable())),
     writeFile: (p, contenu, ownerOnly = false) => refusalOf(() => at(p).assertWritable()) === null && vfs.writeFile(
