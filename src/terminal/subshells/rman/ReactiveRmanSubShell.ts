@@ -41,7 +41,7 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
+import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
 import { RmanStatementReader, positionInStatement, type ReadStatement } from './core/statementReader';
 import { unknownWordSyntaxError } from './core/storedScriptSyntax';
 import type { DeletionPreview } from './commands/DeleteCommand';
@@ -430,7 +430,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
           this._repositoryNoticePrinted = true;
-          this._push(REPOSITORY_NOTICE);
+          this._repositoryNoticeDue = true;
         }
         break;
       case 'CHANNEL_RELEASED':
@@ -641,6 +641,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private _repositoryNoticeDue = false;
   private _noticeBeforeUserChannel = false;
   private _numbersMessages = false;
   private _lastPieceWasCopy = false;
@@ -656,6 +657,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     return at < 0 ? [REPOSITORY_NOTICE, ...lines] : [...lines.slice(0, at), REPOSITORY_NOTICE, ...lines.slice(at)];
   }
   private _push(line: string): void {
+    if (this._repositoryNoticeDue && line !== RMAN_CURRENT_LOG_ARCHIVED) {
+      this._repositoryNoticeDue = false;
+      this._push(REPOSITORY_NOTICE);
+    }
     const alias = this._session.soleUserChannel?.() ?? null;
     this._outputBuffer.push(alias === null ? line : line.replaceAll('ORA_DISK_1', alias));
   }

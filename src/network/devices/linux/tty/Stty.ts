@@ -5,6 +5,7 @@ import { STTY_HELP_LINES, STTY_VERSION_LINES } from './SttyHelp';
 import { CONTROL_INFO, MODE_INFO, OMIT, REV, SANE_SET, SANE_UNSET, type ControlInfo, type ModeInfo } from './SttyModes';
 import { baudCode, baudValue, CC, CFLAG, IFLAG, LFLAG, NCCS, OFLAG, POSIX_VDISABLE, Termios } from './Termios';
 import type { TtyDevice } from './TtyDevice';
+import { strerror } from '@/network/core/Errno';
 
 export interface TtyCommandResult {
   readonly stdout: string;
@@ -19,14 +20,6 @@ export interface SttyHost {
   readonly columns: number;
   openDevice(path: string): TtyDevice | { readonly errno: SttyErrno };
 }
-
-const ERRNO_TEXT: Readonly<Record<SttyErrno | 'EINVAL', string>> = {
-  ENOENT: 'No such file or directory',
-  EACCES: 'Permission denied',
-  ENXIO: 'No such device or address',
-  ENOTTY: 'Inappropriate ioctl for device',
-  EINVAL: 'Invalid argument',
-};
 
 const INT_MAX = 2147483647n;
 const UNSIGNED_CHAR_MAX = 255n;
@@ -92,7 +85,7 @@ class SttyRun {
   }
 
   private error(status: number, errno: SttyErrno | 'EINVAL' | 'EOVERFLOW' | null, message: string): void {
-    const suffix = errno === null ? '' : `: ${errno === 'EOVERFLOW' ? 'Value too large for defined data type' : ERRNO_TEXT[errno]}`;
+    const suffix = errno === null ? '' : `: ${strerror(errno)}`;
     this.stderr += `stty: ${message}${suffix}\n`;
     if (status !== 0) throw new SttyExit(status);
   }

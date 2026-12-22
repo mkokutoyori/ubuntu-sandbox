@@ -651,15 +651,21 @@ export class RmanSession implements IRmanSession {
 
   private _wireReactiveStreams(): void {
     this._unsubs.push(
-      this._bus.jobStarted$.subscribe(() => {
+      this._bus.jobStarted$.subscribe((event) => {
         if (this._state === 'CONNECTED') this._transition('RUNNING_JOB');
+        this._journal.jobStarted(event.operation, this._blockDepth > 0);
       }),
-      this._bus.jobCompleted$.subscribe(() => {
+      this._bus.jobCompleted$.subscribe((event) => {
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
+        this._journal.jobEnded(event.operation, false);
       }),
       this._bus.jobFailed$.subscribe((event) => {
         this._failedJob = event.error;
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
+        this._journal.jobEnded(event.operation, true);
+      }),
+      this._bus.events$.subscribe((event) => {
+        if (event.type === 'VALIDATION_REPORT' && event.bytesRead !== undefined) this._journal.read(event.bytesRead);
       }),
       this._pool.allocations$.subscribe(e => this._bus.emit(e)),
       this._pool.releases$.subscribe(e   => this._bus.emit(e)),

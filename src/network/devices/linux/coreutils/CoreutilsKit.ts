@@ -1,5 +1,6 @@
 import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
+import { isUtf8Locale } from '../locale/LocaleEnvironment';
 
 export interface CoreutilsRun {
   readonly stdout: string;
@@ -79,7 +80,7 @@ export function asDispatch(run: CoreutilsRun): { output: string; exitCode: numbe
 let curlyQuotes = true;
 
 export function useLocaleQuotes(locale: string): void {
-  curlyQuotes = /utf-?8/i.test(locale);
+  curlyQuotes = isUtf8Locale(locale);
 }
 
 export const usesCurlyQuotes = (): boolean => curlyQuotes;

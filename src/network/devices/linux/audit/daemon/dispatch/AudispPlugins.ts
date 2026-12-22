@@ -4,6 +4,7 @@ import { extractFeedTimestamp } from '../../tools/AuparseFeed';
 import type { Interpreter } from '../../tools/AuditInterpret';
 import { posixDirname } from '../AuditdConfig';
 import type { LocalDatagramSockets, UnixStreamEnd } from '../../../syslog/LocalDatagramSockets';
+import { errnoText } from '@/network/core/Errno';
 
 export interface PluginHost {
   readonly sockets: LocalDatagramSockets;
@@ -118,13 +119,6 @@ export const audispSyslog: PluginProgram = (args, host) => {
   };
 };
 
-const UNIX_ERRNO_TEXT: Readonly<Record<string, string>> = {
-  EADDRINUSE: 'Address already in use',
-  ENOENT: 'No such file or directory',
-  EACCES: 'Permission denied',
-  ECONNREFUSED: 'Connection refused',
-};
-
 const AF_UNIX_DEFAULT_PATH = '/var/run/audispd_events';
 const AF_UNIX_DEFAULT_MODE = 0o640;
 const AF_UNIX_SOCKET_MODE_AFTER_UMASK = 0o700;
@@ -183,7 +177,7 @@ export const audispAfUnix: PluginProgram = (args, host) => {
     },
   );
   if ('errno' in bound) {
-    log(LOG_ERR, `Couldn't bind af_unix socket (${UNIX_ERRNO_TEXT[bound.errno]})`);
+    log(LOG_ERR, `Couldn't bind af_unix socket (${errnoText(bound.errno)})`);
     log(LOG_ERR, 'audisp-af_unix plugin exiting');
     return null;
   }

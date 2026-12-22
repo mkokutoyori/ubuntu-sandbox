@@ -7,8 +7,8 @@ const DISPLAY_UNITS: ReadonlyArray<readonly [number, string]> = [
 ];
 
 export function displaySize(bytes: number): string {
-  const unit = DISPLAY_UNITS.find(([size]) => bytes >= size);
-  return unit === undefined ? `${bytes}B` : `${(bytes / unit[0]).toFixed(2)}${unit[1]}`;
+  const [size, name] = DISPLAY_UNITS.find(([threshold]) => bytes >= threshold) ?? DISPLAY_UNITS[DISPLAY_UNITS.length - 1];
+  return `${(bytes / size).toFixed(2)}${name}`;
 }
 
 export function displayDuration(ms: number): string {

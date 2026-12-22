@@ -11,6 +11,7 @@ export interface JobStep {
   readonly name:    string;
   readonly pct:     number;
   readonly message: string;
+  readonly beforeChannel?: boolean;
 }
 
 export interface RmanJob {

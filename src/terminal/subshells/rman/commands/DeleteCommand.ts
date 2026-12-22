@@ -68,7 +68,8 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         if (snap.ok === false) return snap;
         const { sets: obsoleteSets, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
         return engine.run(JobBuilder.deleteObsolete(obsoleteSets.map(s => s.bsKey), NO_OBSOLETE_BACKUP, {
-          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx, obsoleteLogs),
+          retention: true, policyDescription: activePolicy.describe().toLowerCase(),
+          listing: obsoleteSets.length + obsoleteLogs.length === 0 ? [] : obsoleteTableLines(obsoleteSets, ctx, obsoleteLogs),
           logRecids: obsoleteLogs.map(log => log.recid ?? 0),
         }));
       }

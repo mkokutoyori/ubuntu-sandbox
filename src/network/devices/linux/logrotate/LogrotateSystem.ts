@@ -1,23 +1,8 @@
 import type { LocalCalendar } from './CalendarTime';
+import type { Errno as LinuxErrno } from '@/network/core/Errno';
 
-export type Errno =
-  | 'ENODATA' | 'ELOOP' | 'ENOENT' | 'EEXIST' | 'ENOTDIR' | 'EISDIR' | 'EACCES' | 'EPERM' | 'ENOTSUP' | 'ENOTEMPTY' | 'EXDEV' | 'EAGAIN' | 'EIO';
-
-export const STRERROR: Readonly<Record<Errno, string>> = {
-  ENODATA: 'No data available',
-  ELOOP: 'Too many levels of symbolic links',
-  ENOENT: 'No such file or directory',
-  EEXIST: 'File exists',
-  ENOTDIR: 'Not a directory',
-  EISDIR: 'Is a directory',
-  EACCES: 'Permission denied',
-  EPERM: 'Operation not permitted',
-  ENOTSUP: 'Operation not supported',
-  ENOTEMPTY: 'Directory not empty',
-  EXDEV: 'Invalid cross-device link',
-  EAGAIN: 'Resource temporarily unavailable',
-  EIO: 'Input/output error',
-};
+export type Errno = Extract<LinuxErrno,
+  'ENODATA' | 'ELOOP' | 'ENOENT' | 'EEXIST' | 'ENOTDIR' | 'EISDIR' | 'EACCES' | 'EPERM' | 'EOPNOTSUPP' | 'ENOTEMPTY' | 'EXDEV' | 'EAGAIN' | 'EIO'>;
 
 export interface FileStat {
   readonly type: 'file' | 'directory' | 'symlink' | 'other';
