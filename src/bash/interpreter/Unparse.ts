@@ -485,6 +485,10 @@ export function functionEnvironmentValue(body: Command): string {
   return new CommandPrinter({ posix: false, comsub: false }).environmentFunction(body);
 }
 
+export function andOrString(entry: AndOrList): string {
+  return new CommandPrinter({ posix: false, comsub: false }).print(andOrNode(entry));
+}
+
 export function commandString(command: Command): string {
   return new CommandPrinter({ posix: false, comsub: false }).print(commandNode(command));
 }

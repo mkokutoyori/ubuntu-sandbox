@@ -43,7 +43,7 @@ import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Si
 import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
-import { commandString, functionDefinition, prettyPrint, wordSource } from './Unparse';
+import { andOrString, commandString, functionDefinition, prettyPrint, wordSource } from './Unparse';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
@@ -89,7 +89,7 @@ export interface ExternalCommandResult {
    */
   stderr?: string;
   interleaved?: string;
-  chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
+  chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>;
   backgroundPid?: number;
   lineOriented?: boolean;
 }
@@ -194,7 +194,10 @@ export interface IOContext {
   releaseShellDescriptor?(fd: number): void;
   holdBackgroundStdin?(pid: number, path: string): void;
   beginBackgroundSubshell?(label: string): number;
-  endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean }): void;
+  endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: readonly BackgroundChunk[]; exitCode: number; parked: boolean }): void;
+  elapsedClock?(): number;
+  awaitBackground?(pid: number): number | undefined;
+  backgroundOutput?: BackgroundOutputPort;
   backgroundAnnouncement?(pid: number): string | null;
   labelBackgroundJob?(pid: number, command: string): void;
   ignoresStdin?(argv: readonly string[]): boolean;
@@ -279,7 +282,27 @@ export interface InterruptToken {
   requested: boolean;
 }
 
+export interface BackgroundChunk {
+  readonly fd: 1 | 2;
+  readonly text: string;
+  readonly at: number;
+}
+
+export interface BackgroundOutputPort {
+  before(writers?: ReadonlySet<number>): readonly BackgroundWrite[];
+  upToNow(writers?: ReadonlySet<number>): readonly BackgroundWrite[];
+  allOf(writers: ReadonlySet<number>): readonly BackgroundWrite[];
+  orphan(writers: ReadonlySet<number>): void;
+}
+
+export interface BackgroundWrite {
+  readonly pid: number;
+  readonly fd: 1 | 2;
+  readonly text: string;
+}
+
 export interface ProgramOutcome {
+  readonly chunks: readonly BackgroundChunk[];
   readonly output: string;
   readonly exitCode: number;
   readonly stderr: string;
@@ -571,7 +594,7 @@ export class BashInterpreter {
   }
 
   private *runProgram(program: Program): Effects<ProgramOutcome> {
-    this.log = new OutputLog();
+    this.log = new OutputLog(() => this.io?.elapsedClock?.() ?? 0);
     this.memory.console.log = this.log;
     if (this.memory.outputs.size > 0) this.execRedirect = { log: this.log, from: 0, targets: this.memory.outputs, pipedStreams: new Set() };
     let exited = false;
@@ -609,6 +632,8 @@ export class BashInterpreter {
       }
     }
     if (exited || !this.readsTerminal) yield* this.fireExitTrap();
+    this.showChildrenAwaited();
+    if (!this.readsTerminal) this.io?.backgroundOutput?.orphan(new Set(this.backgroundLogs.keys()));
     this.settleExecRedirect();
     const redirect = this.execRedirect;
     if (redirect?.pipe !== undefined && this.io) {
@@ -617,9 +642,9 @@ export class BashInterpreter {
       this.io.writeFile(path, piped.terminal(), false);
       const stderr = this.log.stream(2);
       const output = this.log.terminal() + (yield* this.subcommandG(`${redirect.pipe} < ${path}`));
-      return { output, exitCode: this.env.lastExitCode, stderr, exited };
+      return { output, exitCode: this.env.lastExitCode, stderr, exited, chunks: [{ fd: 1, text: output, at: this.io.elapsedClock?.() ?? 0 }] };
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited, chunks: timedChunks(this.log) };
   }
 
   // ─── Expansion bridge (replay with memoization) ───────────────
@@ -719,6 +744,7 @@ export class BashInterpreter {
         throw e;
       }
     } finally {
+      this.settleBackground(inner);
       this.env = savedEnv;
       this.log = outer;
       endProcess();
@@ -848,7 +874,7 @@ export class BashInterpreter {
       this.reportSyntaxFailure(program.syntaxFailure, this.syntaxLabel());
       this.env.lastExitCode = 1;
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited: false };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited: false, chunks: timedChunks(this.log) };
   }
 
   private reportSyntaxFailure(failure: SyntaxFailure, label: string): void {
@@ -934,10 +960,60 @@ export class BashInterpreter {
     }
   }
 
+  private runsInsideTheShell(command: SimpleCommand): boolean {
+    if (this.io?.beginBackgroundSubshell === undefined) return false;
+    if (command.words.length === 0) return true;
+    const name = literalHeadName(command);
+    return this.functions.has(name) || (this.builtinActive(name) && name !== 'exec');
+  }
+
+  private readonly backgroundLogs = new Map<number, OutputLog>();
+  private readonly backgroundLines = new Map<number, number>();
+
+  private launchedInto(pid: number): void {
+    this.backgroundLogs.set(pid, this.log);
+  }
+
+  private listenedChildren(): ReadonlySet<number> | undefined {
+    return this.readsTerminal ? undefined : new Set(this.backgroundLogs.keys());
+  }
+
+  private showChildrenAwaited(): void {
+    this.showBackgroundWrites(this.io?.backgroundOutput?.upToNow(this.listenedChildren()));
+  }
+
+  private showBackgroundWrites(writes: readonly BackgroundWrite[] | undefined): void {
+    for (const { pid, fd, text } of writes ?? []) {
+      const line = this.backgroundLines.get(pid);
+      (this.backgroundLogs.get(pid) ?? this.log).write(fd, fd === 2 && line !== undefined ? this.saidAtLine(line, text) : text, 'never');
+    }
+  }
+
+  private saidAtLine(line: number, text: string): string {
+    const current = this.currentLine;
+    this.currentLine = line;
+    try {
+      return this.prefixDiagnostics(text);
+    } finally {
+      this.currentLine = current;
+    }
+  }
+
+  private childrenWritingTo(log: OutputLog): ReadonlySet<number> {
+    return new Set([...this.backgroundLogs].filter(([, target]) => target === log).map(([pid]) => pid));
+  }
+
+  private settleBackground(log: OutputLog): void {
+    const writers = this.childrenWritingTo(log);
+    this.showBackgroundWrites(this.io?.backgroundOutput?.allOf(writers));
+    for (const pid of writers) this.backgroundLogs.delete(pid);
+  }
+
   private *visitCommandList(node: CommandList): Effects<void> {
     for (const andOr of node.commands) {
       this.statusFromGuard = false;
       yield* this.visitAndOrList(andOr);
+      this.showBackgroundWrites(this.io?.backgroundOutput?.before(this.listenedChildren()));
       if (this.errexitSuppress === 0 && this.isErrExit() && this.env.lastExitCode !== 0
           && !this.lastPipelineNegated && !this.statusFromGuard) {
         throw new ExitSignal(this.env.lastExitCode);
@@ -953,6 +1029,7 @@ export class BashInterpreter {
   private lastLineOriented: boolean | undefined = undefined;
   private pendingBackground = false;
   private backgroundLastStage = false;
+  private pipelineLabel: string | null = null;
   private inPlaceTail: InPlaceTail | null = null;
   private pipelineStage = false;
   private parenSubshellDepth = 0;
@@ -963,7 +1040,7 @@ export class BashInterpreter {
   private *visitAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
         && node.first.commands.length === 1 && !node.first.negated
-        && node.first.commands[0].type === 'SimpleCommand') {
+        && node.first.commands[0].type === 'SimpleCommand' && !this.runsInsideTheShell(node.first.commands[0])) {
       this.pendingBackground = true;
       try {
         yield* this.visitPipeline(node.first);
@@ -986,19 +1063,26 @@ export class BashInterpreter {
     if (node.background && node.rest.length === 0 && !node.first.negated
         && node.first.commands.length === 1 && isLoopCommand(node.first.commands[0])
         && this.io?.beginBackgroundSubshell !== undefined) {
-      yield* this.runBackgroundGroup(loopAsGroup(node, node.first.commands[0]), commandString(node.first.commands[0]));
+      yield* this.runBackgroundGroup(foregroundGroup(node), commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
     if (node.background && node.rest.length === 0 && !node.first.negated
         && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')) {
       this.backgroundLastStage = true;
+      this.pipelineLabel = andOrString(node);
       try {
         yield* this.visitPipeline(node.first);
       } finally {
+        this.pipelineLabel = null;
         this.backgroundLastStage = false;
         this.pendingBackground = false;
       }
+      this.env.lastExitCode = 0;
+      return;
+    }
+    if (node.background && this.io?.beginBackgroundSubshell !== undefined) {
+      yield* this.runBackgroundGroup(foregroundGroup(node), andOrString({ ...node, background: false }), isLoneSimpleCommand(node));
       this.env.lastExitCode = 0;
       return;
     }
@@ -1056,6 +1140,11 @@ export class BashInterpreter {
   }
 
   private waitForJobs(operands: string[]): boolean {
+    for (const pid of operands.length === 0 ? [...this.jobs.keys()] : operands.filter((operand) => this.jobs.has(operand))) {
+      const killedWith = this.io?.awaitBackground?.(Number(pid));
+      if (killedWith !== undefined) this.jobs.set(pid, killedWith);
+    }
+    this.showChildrenAwaited();
     if (operands.length === 0) {
       this.jobs.clear();
       this.env.lastExitCode = 0;
@@ -1149,6 +1238,8 @@ export class BashInterpreter {
         this.awayFromTerminal = savedAway;
         if (!isLast) this.errexitSuppress--;
         endProcess?.();
+        if (!isLast) this.settleBackground(stage);
+        for (const pid of this.childrenWritingTo(stage)) this.backgroundLogs.set(pid, outer);
         this.log = outer;
         this.stdin = outerStdin;
       }
@@ -1463,7 +1554,7 @@ export class BashInterpreter {
     const backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan));
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
-      this.io?.labelBackgroundJob?.(backgroundedPid, commandString(node));
+      this.io?.labelBackgroundJob?.(backgroundedPid, this.pipelineLabel ?? commandString(node));
       this.bindBackgroundStreams(plan, backgroundedPid);
       this.announceBackground(backgroundedPid);
     }
@@ -1570,14 +1661,17 @@ export class BashInterpreter {
       if (this.dashDiagnostics && background !== true && dashBuiltinKind(cmdName) !== undefined) result = { ...result, ...dashChunks(dashWording(cmdName, args.slice(1), result)), interleaved: undefined };
       if (own !== null) result = { ...result, stderr: `${result.stderr ?? ''}${own.refusal}`, interleaved: undefined, chunks: undefined, exitCode: 1 };
       this.lastLineOriented = result.lineOriented;
+      if (cmdName === 'wait') this.showChildrenAwaited();
       if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
-        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, isShellProgram(cmdName)), interleaved: undefined, output: '' };
+        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, isShellProgram(cmdName)), interleaved: undefined, chunks: undefined, output: '' };
       }
       this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: isShellProgram(cmdName) });
       this.env.lastExitCode = result.exitCode;
       if (result.backgroundPid !== undefined) {
         this.env.recordBackgroundPid(String(result.backgroundPid));
         this.externalChildren.add(String(result.backgroundPid));
+        this.launchedInto(result.backgroundPid);
+        if (!isShellProgram(cmdName)) this.backgroundLines.set(result.backgroundPid, this.currentLine);
         return result.backgroundPid;
       }
     }
@@ -1657,18 +1751,18 @@ export class BashInterpreter {
   }
 
   private emitResult(
-    result: { output: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>; lineOriented?: boolean },
+    result: { output: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>; lineOriented?: boolean },
     exitCode: number,
     source: { builtin?: string; childShell?: boolean } = {},
   ): void {
     const newline: Newline = result.lineOriented === true ? 'always' : result.lineOriented === false ? 'never' : 'terminal';
-    if (result.stderr === undefined) {
+    if (result.stderr === undefined && (result.chunks === undefined || result.chunks.length === 0)) {
       this.log.write(1, result.output, newline, exitCode !== 0);
       return;
     }
     if (result.chunks !== undefined && result.chunks.length > 0) {
       for (const chunk of result.chunks) {
-        this.log.write(chunk.fd, chunk.fd === 2 && this.dashDiagnostics && source.childShell !== true ? this.prefixDiagnostics(chunk.text) : chunk.text, 'never');
+        this.log.write(chunk.fd, chunk.fd === 2 && this.dashDiagnostics && source.childShell !== true ? this.prefixDiagnostics(chunk.text) : chunk.text, 'never', false, false, chunk.at);
       }
       return;
     }
@@ -2203,7 +2297,7 @@ export class BashInterpreter {
         const directory = this.io.stat?.(path)?.type === 'directory';
         const content = directory ? '' : this.io.readFile(path);
         if (content === null) return fail(this.openingFailure(target, strerror('ENOENT'), false));
-        const opened = new StdinSource(content, directory ? strerror('EISDIR') : undefined);
+        const opened = new StdinSource(content, directory ? strerror('EISDIR') : undefined, path);
         readers.push({ path, source: opened });
         bindInput(descriptor, opened);
         if (descriptor === 0) plan.stdinPath = path;
@@ -2299,6 +2393,7 @@ export class BashInterpreter {
       releaseDescriptors();
       if (inner !== null) {
         const lasting = this.execRedirect?.log === inner ? this.execRedirect.targets : null;
+        this.settleBackground(inner);
         if (lasting !== null) this.settleExecRedirect();
         this.log = outer;
         this.deliver(plan, inner, command);
@@ -2344,7 +2439,7 @@ export class BashInterpreter {
       switch (sink.kind) {
         case 'out': this.log.write(1, fd === 2 && chunk.ambiguous ? withTrailingNewline(chunk.text) : chunk.text, fd === 2 && chunk.ambiguous ? 'never' : chunk.newline, chunk.ambiguous && chunk.fd === 1); break;
         case 'original': sink.console.log.write(sink.stream, chunk.text, chunk.newline, false, true); break;
-        case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : withTrailingNewline(chunk.text), 'never'); break;
+        case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : chunkText(chunk), 'never'); break;
         case 'file':
           try {
             this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
@@ -2418,8 +2513,13 @@ export class BashInterpreter {
       if (sink.kind === 'file') this.io?.holdShellDescriptor?.(descriptor, sink.path, 'w');
     }
     for (const [descriptor, source] of plan.inputs) {
-      if (source === null) this.fdInputs.delete(descriptor);
-      else this.fdInputs.set(descriptor, source);
+      if (source === null) {
+        this.fdInputs.delete(descriptor);
+        if (descriptor > 2) this.io?.releaseShellDescriptor?.(descriptor);
+        continue;
+      }
+      this.fdInputs.set(descriptor, source);
+      if (descriptor > 2 && source.path !== undefined) this.io?.holdShellDescriptor?.(descriptor, source.path, 'r');
     }
   }
 
@@ -2936,18 +3036,19 @@ export class BashInterpreter {
     if (text) this.log.write(1, `${text}\n`, 'never');
   }
 
-  private *runBackgroundGroup(group: Subshell | BraceGroup, label: string): Effects<void> {
+  private *runBackgroundGroup(group: Subshell | BraceGroup, label: string, loneCommand = false): Effects<void> {
     const io = this.io!;
     const pid = io.beginBackgroundSubshell!(label);
     this.env.recordBackgroundPid(String(pid));
+    this.launchedInto(pid);
     const parentEnv = this.env;
     const parentLog = this.log;
     const parentImage = this.execImage;
     const childEnv = parentEnv.createSubshell();
     this.env = childEnv;
-    this.log = new OutputLog();
+    this.log = new OutputLog(() => io.elapsedClock?.() ?? 0);
     this.execImage = null;
-    let output = '';
+    let output: readonly BackgroundChunk[] = [];
     let parked = false;
     const endProcess = this.forkProcessState();
     this.daemonDepth++;
@@ -2955,11 +3056,12 @@ export class BashInterpreter {
       yield* this.withRedirections(group.redirections, () => this.inChildShell(group, () => this.visitCommandList(group.body)));
     } catch (error) {
       if (error instanceof DaemonParkSignal) parked = true;
-      else childEnv.lastExitCode = this.isolatedStatus(error);
+      else childEnv.lastExitCode = this.isolatedStatus(error, loneCommand);
     } finally {
       endProcess();
       this.daemonDepth--;
-      output = this.log.terminal();
+      this.settleBackground(this.log);
+      output = timedChunks(this.log);
       this.log = parentLog;
       this.env = parentEnv;
     }
@@ -3185,9 +3287,12 @@ function isLoopCommand(command: Pipeline['commands'][number]): boolean {
     || command.type === 'CStyleForClause' || (command.type === 'ForClause' && command.select !== true);
 }
 
-function loopAsGroup(node: AndOrList, loop: Pipeline['commands'][number]): BraceGroup {
-  const foreground: AndOrList = { ...node, first: { ...node.first, commands: [loop] }, rest: [], background: false };
-  return { type: 'BraceGroup', body: { type: 'CommandList', commands: [foreground] }, redirections: [] };
+function timedChunks(log: OutputLog): readonly BackgroundChunk[] {
+  return log.entries().map((chunk) => ({ fd: chunk.fd, text: chunkText(chunk), at: chunk.at ?? 0 }));
+}
+
+function foregroundGroup(node: AndOrList): BraceGroup {
+  return { type: 'BraceGroup', body: { type: 'CommandList', commands: [{ ...node, background: false }] }, redirections: [] };
 }
 
 /** True for a bare `true`/`:` (expectTrue) or `false` (!expectTrue) condition

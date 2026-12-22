@@ -9,7 +9,7 @@ export interface StdinReader {
 export class StdinSource implements StdinReader {
   private position = 0;
 
-  constructor(private data: string, readonly failure?: string) {}
+  constructor(private data: string, readonly failure?: string, readonly path?: string) {}
 
   truncate(): void {
     this.data = '';

@@ -52,9 +52,7 @@ const UNPORTED_STEPS: ReadonlySet<string> = new Set([
   ...[
     'umask 022; builtin umask 077; umask',
     'command -V umask',
-    'type -a umask',
     'enable -n umask; umask 077; echo rc=$?; enable umask; umask',
-    'umask 022; which umask; echo rc=$?',
   ].map((command) => `umask-scopes|${command}`),
   ...[
     'ps -M', 'ps Z', 'ps --context', 'ps -Z; echo rc=$?',

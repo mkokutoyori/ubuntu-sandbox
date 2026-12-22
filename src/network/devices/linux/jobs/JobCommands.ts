@@ -111,12 +111,8 @@ export function cmdFg(args: string[], ctx: JobCmdContext): JobResult {
   const lines: string[] = [];
   // bash echoes the command line being resumed.
   lines.push(j.command.replace(/\s*&\s*$/, ''));
-  // The simulator runs background jobs eagerly during `cmd &`, so by the
-  // time fg picks them up the captured stdout is already buffered on the
-  // job. Re-emit it so the user sees what the resumed command produced
-  // (matches the bytes that would have hit the terminal had the command
-  // been started in the foreground).
-  if (j.capturedOutput) lines.push(j.capturedOutput.replace(/\n$/, ''));
+  const written = ctx.jobs.output.takeOf(new Set([j.pid])).map(({ text }) => text).join('');
+  if (written !== '') lines.push(written.replace(/\n$/, ''));
   const exit = j.exitCode ?? 0;
   ctx.jobs.remove(j.id);
   return { output: lines.join('\n'), exitCode: exit };

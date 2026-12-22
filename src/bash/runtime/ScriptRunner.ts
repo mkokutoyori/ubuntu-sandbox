@@ -13,7 +13,7 @@
 import type { ShellContext } from '@/network/devices/linux/LinuxFileCommands';
 import type { INode } from '@/network/devices/linux/VirtualFileSystem';
 import { parseScript } from '@/bash/parser/ParseScript';
-import { BashInterpreter, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
+import { BashInterpreter, type BackgroundChunk, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
 import { DaemonParkSignal } from '@/bash/errors/BashError';
 import type { ShellMemory } from '@/bash/runtime/ShellMemory';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
@@ -32,6 +32,7 @@ export interface ScriptResult {
    * merged terminal view; this lets callers route stderr independently.
    */
   stderr?: string;
+  chunks?: readonly BackgroundChunk[];
   exited?: boolean;
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the

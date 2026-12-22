@@ -327,6 +327,7 @@ import { LogindStateSync } from './linux/network/LogindStateSync';
 import { runTcpdump, type TcpdumpDeps } from './linux/network/tcpdump/TcpdumpRunner';
 import type { TcpreplayDeps } from './linux/network/tcpreplay/TcpreplayRunner';
 import { formatLocalTime } from './linux/system/SystemInfo';
+import { shownOnTerminal } from '@/bash/runtime/OutputLog';
 import { decodeEthernetBytes } from '@/network/capture/wire/WireDecoder';
 import { attachWireImage } from '@/network/core/WireImage';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
@@ -381,12 +382,6 @@ const LOG_DAEMON_INFO = 30;
 // ─── Class ─────────────────────────────────────────────────────────────
 
 const sideOf = (translation: NatTranslation): 'src' | 'dst' => translation.side === 'source' ? 'src' : 'dst';
-
-function shownOnTerminal(result: { readonly output: string; readonly stderr?: string }): string {
-  const stderr = result.stderr ?? '';
-  const separator = result.output !== '' && stderr !== '' && !result.output.endsWith('\n') ? '\n' : '';
-  return `${result.output}${separator}${stderr}`;
-}
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -5051,7 +5046,7 @@ export abstract class LinuxMachine extends EndHost
     }
 
     // Single command: strip sudo, try network dispatch.
-    const networkResult = await this.tryNetworkCommand(trimmed);
+    const networkResult = await this.executor.runSingleCommandLine(() => this.tryNetworkCommand(trimmed));
     if (networkResult !== null) return networkResult;
 
     // Otherwise, fall through to the bash interpreter (async: the line
@@ -6963,6 +6958,13 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.captureLog.subscribe(listener);
   }
 
+  private backgroundTcpdump(pid: number): Pick<TcpdumpDeps, 'stream' | 'onListening'> {
+    return {
+      stream: { line: (text, fd) => (fd === 1 ? this.executor.emitLateStdout(pid, `${text}\n`) : this.executor.emitLateStderr(pid, `${text}\n`)) },
+      onListening: () => this.executor.announceBackgroundRunning(pid),
+    };
+  }
+
   buildTcpdumpDeps(asUser?: string): TcpdumpDeps {
     const pid = this.executor.currentPid();
     const detached = this.executor.runsDetached();
@@ -6997,6 +6999,7 @@ export abstract class LinuxMachine extends EndHost
       },
       onCancelRequested: (cb: () => void): () => void => this.onProcessExit(pid, () => cb()),
       runsDetached: (): boolean => detached,
+      ...(this.executor.isBackgroundJob(pid) ? this.backgroundTcpdump(pid) : {}),
       runsSupervised: (): boolean => this.executor.isSupervised(pid),
       readFile: (path: string): string | null => {
         return this.executor.vfs.readFile(this.executor.vfs.normalizePath(path, cwd));

@@ -10,6 +10,7 @@
  * The table does NOT execute commands itself; it is a registry. The
  * shell decides what to actually run and when to remove entries.
  */
+import { BackgroundOutput } from './BackgroundOutput';
 import { LinuxJob, type JobState, type LinuxJobInit } from './LinuxJob';
 
 export { LinuxJob };
@@ -25,6 +26,7 @@ export type JobEntry = LinuxJob;
 export class LinuxJobTable {
   private jobs = new Map<number, LinuxJob>();
   private nextId = 1;
+  readonly output = new BackgroundOutput((pid) => this.findByPid(pid));
   private currentId: number | null = null;
   private previousId: number | null = null;
 

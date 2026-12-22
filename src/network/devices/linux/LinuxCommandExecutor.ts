@@ -1,3 +1,5 @@
+import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
+import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 /**
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
@@ -190,7 +192,8 @@ import { SystemIdentity } from '../host/identity';
 import type { BackgroundOutputs, InterruptToken, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
-import { withTrailingNewline } from '@/bash/runtime/OutputLog';
+import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
+import type { BackgroundOutput, TimedOutput } from './jobs/BackgroundOutput';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, shellStartupVariables, stringDumpOf, type ShellInvocation, type ShellProgram, type ShellStartup } from '@/bash/runtime/ShellInvocation';
 import { loginDefsEnvironment } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
@@ -747,6 +750,7 @@ const HOST_KEY_ADDED_NOTICE = 'Warning: Permanently added';
 interface SplitRedirections {
   argv: string[];
   stdoutPath?: string;
+  stdoutAppend: boolean;
   stdinPath?: string;
   stderrPath?: string;
   stderrAppend: boolean;
@@ -755,6 +759,7 @@ interface SplitRedirections {
 function splitRedirections(tokens: string[]): SplitRedirections {
   const argv: string[] = [];
   let stdoutPath: string | undefined;
+  let stdoutAppend = false;
   let stdinPath: string | undefined;
   let stderrPath: string | undefined;
   let stderrAppend = false;
@@ -775,13 +780,14 @@ function splitRedirections(tokens: string[]): SplitRedirections {
       stderrAppend = err[1] === '>>';
     } else if (out) {
       stdoutPath = out[2] !== '' ? out[2] : tokens[++i];
+      stdoutAppend = out[1] === '>>';
     } else if (input) {
       stdinPath = input[1] !== '' ? input[1] : tokens[++i];
     } else {
       argv.push(token);
     }
   }
-  return { argv, stdoutPath, stdinPath, stderrPath, stderrAppend };
+  return { argv, stdoutPath, stdoutAppend, stdinPath, stderrPath, stderrAppend };
 }
 
 const AUDIT_SYSLOG_PRIORITY: Readonly<Record<AuditPriority, number>> = {
@@ -1454,7 +1460,7 @@ export class LinuxCommandExecutor {
       const handler = job.parkedInterp.getTrap(sigName);
       if (!handler) return 'no-trap';
       const result = job.parkedInterp.runInterrupt(handler);
-      job.capturedOutput = (job.capturedOutput ?? '') + result.output;
+      this.jobTable.output.add(pid, [{ fd: 1, text: result.output, at: this.currentTime() }], job.completesAt ?? this.currentTime());
       if (result.exited) {
         job.parkedInterp = undefined;
         job.exitCode = result.exitCode;
@@ -2036,17 +2042,17 @@ export class LinuxCommandExecutor {
   }
 
   private endBackgroundSubshell(
-    pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean },
+    pid: number, outcome: { cwd: string; image: readonly string[] | null; output: readonly TimedOutput[]; exitCode: number; parked: boolean },
   ): void {
     const seconds = this.waitScopes.pop() ?? 0;
     this.bashPids.pop();
     this.processMgr.replaceImage(pid, this.vfs.normalizePath(outcome.cwd, this.cwd), outcome.image);
     const job = this.jobTable.findByPid(pid);
     if (job === undefined) return;
-    job.capturedOutput = outcome.output;
     job.exitCode = outcome.exitCode;
     job.durationMs = outcome.parked ? PERSISTENT_LISTENER_DURATION_MS : Math.round(seconds * 1000);
-    job.completesAt = this.logicalNow() + job.durationMs;
+    job.completesAt = this.currentTime() + job.durationMs;
+    this.jobTable.output.add(pid, outcome.output, job.completesAt);
   }
 
   private holdDescriptorsOfBackgroundJob(pid: number, commandLine: string): void {
@@ -4029,24 +4035,33 @@ export class LinuxCommandExecutor {
     return { pm: this.processMgr, jobs: this.jobTable, followStates: () => this.followJobProcesses() };
   }
 
+  private endsOn(pid: number, signal: Signal): boolean {
+    return signal === 'SIGKILL' || !this.signalAwarePids.has(pid);
+  }
+
+  private noticeChildrenAfter(argv: readonly string[]): void {
+    if (argv.length > 0 && !isShellBuiltinName(argv[0])) this.followJobProcesses();
+  }
+
   private followJobProcesses(): void {
     for (const job of this.jobTable.list()) {
       const state = this.processMgr.get(job.pid)?.state;
       const held = state === 'T';
       const killedBy = state === undefined || state === 'Z' ? this.processMgr.lastKillSignal(job.pid) : undefined;
-      if (killedBy !== undefined && !job.isFinished()) {
+      if (killedBy !== undefined && !job.isFinished() && this.endsOn(job.pid, killedBy)) {
         job.complete({ signal: killedBy });
         job.exitCode = 128 + SIGNAL_NUMBERS[killedBy];
+        this.jobTable.output.silence(job.pid, this.currentTime());
         job.completesAt = this.logicalNow();
         job.notified = false;
         continue;
       }
-      if (state === undefined && !job.isFinished() && job.completesAt === undefined && job.exitCode !== undefined) {
+      if (state === undefined && !job.isFinished() && job.exitCode !== undefined && (job.completesAt ?? Infinity) > this.logicalNow()) {
         job.complete({ exitCode: job.exitCode });
         job.completesAt = this.logicalNow();
         continue;
       }
-      if (held && job.isRunning()) {
+      if (held && job.isRunning() && this.monitorMode()) {
         job.suspend(this.processMgr.lastKillSignal(job.pid), this.logicalNow());
         this.jobTable.promote(job.id);
       } else if (!held && job.isStopped()) {
@@ -4196,7 +4211,8 @@ export class LinuxCommandExecutor {
     // auth.log line and session-table entry, file writes, … — must still
     // happen so `jobs`, `who`, `w` and the logs stay coherent. The
     // command's own stdout is detached from the terminal.
-    let captured = '';
+    let captured: readonly TimedOutput[] = [];
+    let spentSeconds = 0;
     let exitCode = 0;
     let parked = false;
     const program = privileged.length === 0 ? '' : basenameOf(privileged[0]);
@@ -4208,7 +4224,7 @@ export class LinuxCommandExecutor {
       try {
         this.withProcessIdentity(proc.pid, () => {
           const r = this.runNonInteractive(() => this.executeCoreWithResult(cmdLine, true, pipedInput));
-          captured = r.text;
+          captured = r.chunks;
           exitCode = this.lastExitCode;
           if (r.parked) {
             parked = true;
@@ -4216,19 +4232,26 @@ export class LinuxCommandExecutor {
             this.processMgr.setState(proc.pid, 'S');
           }
         });
-      } catch { /* background failures are silent */ } finally { this.waitScopes.pop(); this.umask = parentUmask; this.jobScriptPid = null; }
+      } catch { /* background failures are silent */ } finally { spentSeconds = this.waitScopes.pop() ?? 0; this.umask = parentUmask; this.jobScriptPid = null; }
     };
     if (!runsOnTheNetwork) runHere();
     // The job's own command (e.g. `nc -l` binding a socket) runs *after*
     // syncProcPids() already materialized its fresh /proc/<pid>/fd/ — so
     // anything it opens during that run is invisible until refreshed here.
-    this.materializeProcFd(proc.pid);
+    this.refreshProcDescriptors(proc.pid);
     const noNetworkWork: Promise<unknown> = Promise.resolve();
     let settled: Promise<unknown> = noNetworkWork;
     if ((runsOnTheNetwork || exitCode === 127) && this.networkRunner) {
       const typedTokens = leadingAssignments(simpleTokenize(cmdLine)).rest;
-      const { argv: netArgv, stdoutPath, stdinPath, stderrPath, stderrAppend } = splitRedirections(
+      const { argv: netArgv, stdoutPath, stdoutAppend, stdinPath, stderrPath, stderrAppend } = splitRedirections(
         typedTokens[0] === 'sudo' ? sudoRunCommand(typedTokens.slice(1)) : typedTokens);
+      const refused = stdoutPath === undefined || !runsOnTheNetwork ? null : this.openBackgroundStdout(stdoutPath, stdoutAppend);
+      if (refused !== null) {
+        job.exitCode = 1;
+        job.completesAt = this.currentTime();
+        this.jobTable.output.add(proc.pid, [{ fd: 2, text: `${refused}\n`, at: job.completesAt }], job.completesAt);
+        return { pid: proc.pid, jobId: job.id, settled };
+      }
       if (stdoutPath !== undefined) this.ioContext().bindBackgroundStdout?.(proc.pid, this.vfs.normalizePath(stdoutPath, this.cwd));
       if (stderrPath !== undefined) this.bindBackgroundStderr(proc.pid, this.vfs.normalizePath(stderrPath, this.cwd), stderrAppend);
       const netStdin = stdinPath === undefined ? pipedInput
@@ -4255,11 +4278,12 @@ export class LinuxCommandExecutor {
         if (pending === null) ownTimeline?.close();
       }
       this.runningBackgroundJobPid = null;
-      this.materializeProcFd(proc.pid);
+      this.refreshProcDescriptors(proc.pid);
       if (pending === null && runsOnTheNetwork) runHere();
       if (pending) {
-        captured = '';
+        captured = [];
         exitCode = 0;
+        let unshown = '';
         const finished = pending
           .then((r) => {
             job.exitCode = r.exitCode;
@@ -4268,7 +4292,7 @@ export class LinuxCommandExecutor {
               this.emitLateStdout(proc.pid, withTrailingNewline(r.interleaved));
               return;
             }
-            if (stdoutFile === undefined) job.capturedOutput = r.output;
+            if (stdoutFile === undefined) unshown = shownOnTerminal(r);
             else if (r.output !== '') this.emitLateStdout(proc.pid, withTrailingNewline(r.output));
             if (r.stderr) this.emitLateStderr(proc.pid, `${r.stderr}\n`);
           })
@@ -4283,6 +4307,7 @@ export class LinuxCommandExecutor {
               job.durationMs = Math.round(spentMs);
               job.completesAt = startedAt + job.durationMs;
             }
+            this.jobTable.output.add(proc.pid, [{ fd: 1, text: withTrailingNewline(unshown), at: job.completesAt }], job.completesAt);
           });
         const running = new Promise<void>((resolve) => {
           this.backgroundRunning.set(proc.pid, () => { ownTimeline?.close(); resolve(); });
@@ -4298,12 +4323,13 @@ export class LinuxCommandExecutor {
     // to drain when the user actually waits on it. A parked job never
     // auto-completes — only actually signalling it removes it.
     if (!parked && settled === noNetworkWork) {
-      job.durationMs = parseBackgroundDurationMs(cmdLine);
-      job.completesAt = this.logicalNow() + job.durationMs;
+      job.durationMs = Math.max(parseBackgroundDurationMs(cmdLine), Math.round(spentSeconds * 1000));
+      job.completesAt = this.currentTime() + job.durationMs;
     }
     if (settled === noNetworkWork) {
-      job.capturedOutput = captured;
       job.exitCode = exitCode;
+      const endsAt = job.completesAt ?? this.currentTime();
+      this.jobTable.output.add(proc.pid, captured.map((chunk) => ({ ...chunk, at: parked ? this.currentTime() : Math.min(chunk.at, endsAt) })), endsAt);
     }
     return { pid: proc.pid, jobId: job.id, settled };
   }
@@ -4316,6 +4342,10 @@ export class LinuxCommandExecutor {
   bindClock(port: HostClockPort): void {
     this.clockPort = port;
     this.bootMonotonicMs = port.monotonic();
+  }
+
+  private currentTime(): number {
+    return this.logicalNow() + this.waitScopes.reduce((total, seconds) => total + seconds, 0) * 1000;
   }
 
   private logicalNow(): number {
@@ -4425,6 +4455,20 @@ export class LinuxCommandExecutor {
     };
   }
 
+  private runUnattendedShell(argv: string[], env: Record<string, string>, input: string | undefined, untilEveryWriterEnds: boolean): { output: string; exitCode: number } {
+    const outerJobs = this.jobTable;
+    this.jobTable = new LinuxJobTable();
+    try {
+      const result: { output: string; exitCode: number; interleaved?: string } = this.runNonInteractive(
+        () => this.readingExecInput(input, () => this.dispatchFromInterpreter(argv, env)));
+      const late = untilEveryWriterEnds ? this.jobTable.output.takeAll().map(({ text }) => text).join('') : '';
+      const own = result.interleaved ?? result.output;
+      return { output: late !== '' && own !== '' ? `${withTrailingNewline(own)}${late}` : own + late, exitCode: result.exitCode };
+    } finally {
+      this.jobTable = outerJobs;
+    }
+  }
+
   private runCronJob(command: string, ctx: CronRunContext): { output: string; exitCode: number } {
     const um = this.userMgr;
     const prev = {
@@ -4439,9 +4483,7 @@ export class LinuxCommandExecutor {
       this.setCwd(this.vfs.getType(home) === 'directory' ? home : '/');
     }
     try {
-      const result: { output: string; exitCode: number; interleaved?: string } = this.runNonInteractive(
-        () => this.readingExecInput(ctx.input, () => this.dispatchFromInterpreter([ctx.env.SHELL, '-c', command], ctx.env)));
-      return { output: result.interleaved ?? result.output, exitCode: result.exitCode };
+      return this.runUnattendedShell([ctx.env.SHELL, '-c', command], ctx.env, ctx.input, true);
     } catch {
       return { output: '', exitCode: 1 };
     } finally {
@@ -4501,7 +4543,7 @@ export class LinuxCommandExecutor {
           this.userMgr.currentUid = entry.uid;
           this.userMgr.currentGid = entry.gid;
         }
-        output = this.runNonInteractive(() => this.execute(job.command)) ?? '';
+        output = this.runUnattendedShell(['sh', '-c', job.command], this.commandEnvironment(), undefined, false).output;
       } catch { void 0; } finally {
         this.userMgr.currentUser = prev.user;
         this.userMgr.currentUid = prev.uid;
@@ -4556,25 +4598,42 @@ export class LinuxCommandExecutor {
     if (proc) this.processMgr.setState(job.pid, 'Z');
   }
 
-  private withJobNotices(output: string): string {
+  private withJobNotices(foreground: string): string {
     const lineEnd = this.logicalNow();
+    this.showLateOutput();
+    const written = this.jobTable.output.takeUntil(lineEnd).map(({ text }) => text).join('').replace(/\n$/, '');
+    const output = foreground !== '' && written !== '' ? `${foreground}\n${written}` : foreground + written;
     this.completeJobsEndedBy((job, completesAt) => completesAt <= lineEnd && this.outlivedByItsLine(job));
     const notices = this.drainFinishedJobNotices();
     this.followJobProcesses();
+    if (!this.monitorMode()) this.drainFinishedJobNotices();
     if (notices.length === 0) return output;
     return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');
   }
 
   private drainFinishedJobNotices(): string[] {
     const out: string[] = [];
+    const announced = this.monitorMode();
     const now = this.logicalNow();
     for (const job of this.jobTable.list()) {
       if (job.isStopped() && !job.notified) out.push('', formatJob(this.jobTable, job, false));
       if (!job.isFinished() || job.notified) continue;
       if (job.completesAt === undefined || job.completesAt > now) continue;
-      out.push(formatJob(this.jobTable, job, false));
+      if (announced) out.push(formatJob(this.jobTable, job, false));
+      else job.notified = true;
     }
     return out;
+  }
+
+  private statusOfEndedJob(spec: string | undefined): number {
+    if (spec === undefined) return 0;
+    this.followJobProcesses();
+    const job = spec.startsWith('%') ? this.jobTable.resolve(spec) : this.jobTable.findByPid(Number(spec));
+    return job?.isFinished() === true ? job.exitCode ?? 0 : 0;
+  }
+
+  private promptFollows(): boolean {
+    return this.waitScopes.length === 0 && !this.childShellRunning && this.currentBashPid() === this.shellPid;
   }
 
   private handleWait(args: string[]): string {
@@ -4592,15 +4651,16 @@ export class LinuxCommandExecutor {
         if (job && job.isRunning()) targets.push(job);
       }
     }
-    let last = 0;
+    let last = this.statusOfEndedJob(specs[specs.length - 1]);
     for (const job of targets) {
       if (job.completesAt !== undefined && scoped) {
-        this.spendSeconds(Math.max(0, job.completesAt - this.logicalNow()) / 1000);
+        this.spendSeconds(Math.max(0, job.completesAt - this.currentTime()) / 1000);
         job.notified = true;
       } else if (job.completesAt !== undefined) {
         this.stepClock(job.completesAt - this.logicalNow());
         this.completeBackgroundJob(job);
         last = job.exitCode ?? 0;
+        if (this.promptFollows()) continue;
         this.processMgr.reap(job.pid);
         this.jobTable.remove(job.id);
       }
@@ -4898,9 +4958,9 @@ export class LinuxCommandExecutor {
     input: string,
     daemonMode: boolean,
     stdin?: string,
-  ): { text: string; parked: boolean; interp?: BashInterpreter } {
+  ): { text: string; chunks: readonly TimedOutput[]; parked: boolean; interp?: BashInterpreter } {
     const trimmed = input.trim();
-    if (!trimmed) { this.lastExitCode = 0; return { text: '', parked: false }; }
+    if (!trimmed) { this.lastExitCode = 0; return { text: '', chunks: [], parked: false }; }
     this.currentCommandHead = extractCommandHead(trimmed);
 
     this.syncProcPids();
@@ -4911,7 +4971,7 @@ export class LinuxCommandExecutor {
     if (!daemonMode) {
       // Handle top-level background `cmd &` (and `nohup cmd &`).
       const bgHandled = this.handleBackgroundIfTrailing(trimmed);
-      if (bgHandled !== null) return { text: bgHandled, parked: false };
+      if (bgHandled !== null) return { text: bgHandled, chunks: [], parked: false };
     }
 
     const savedDaemonMode = this.daemonMode;
@@ -4942,7 +5002,7 @@ export class LinuxCommandExecutor {
 
     const text = this.applyInterpreterResult(result, initialPwd, initialVars);
     if (memory !== undefined) this.leaveTerminalShell(result, framesBefore);
-    return { text, parked: !!result.parked, interp: result.interp };
+    return { text, chunks: result.chunks ?? [{ fd: 1, text: result.output, at: this.currentTime() }], parked: !!result.parked, interp: result.interp };
   }
 
   /**
@@ -5039,6 +5099,21 @@ export class LinuxCommandExecutor {
     return this.supervisedPids.has(pid);
   }
 
+  async runSingleCommandLine(run: () => Promise<string | null>): Promise<string | null> {
+    this.executeDepth++;
+    try {
+      const top = this.executeDepth === 1;
+      if (top) this.reapDueBackgroundJobs();
+      const out = await run();
+      if (!top || out === null) return out;
+      this.followJobProcesses();
+      settleOrderedDeliveries();
+      return this.withJobNotices(out);
+    } finally {
+      this.executeDepth--;
+    }
+  }
+
   /**
    * Async twin of {@link execute}: same pipeline, driven through the
    * interpreter's async driver so network commands compose with full
@@ -5051,6 +5126,7 @@ export class LinuxCommandExecutor {
       const top = this.executeDepth === 1;
       if (top) this.reapDueBackgroundJobs();
       const out = await this.executeCoreAsync(input);
+      settleOrderedDeliveries();
       return top ? this.withJobNotices(out) : out;
     } finally {
       this.executeDepth--;
@@ -5117,7 +5193,10 @@ export class LinuxCommandExecutor {
     const outcome = this.dispatchNetworkAware(argv, env, background, stdin, outputPiped);
     const lineOriented = writesLines(argv);
     return outcome instanceof Promise
-      ? outcome.then((result) => ({ ...result, lineOriented: lineOriented || reportsOwnFailure(argv, result.exitCode) }))
+      ? outcome.then((result) => {
+        this.noticeChildrenAfter(argv);
+        return { ...result, lineOriented: lineOriented || reportsOwnFailure(argv, result.exitCode) };
+      })
       : { ...outcome, lineOriented: lineOriented || reportsOwnFailure(argv, outcome.exitCode) };
   }
 
@@ -5327,7 +5406,7 @@ export class LinuxCommandExecutor {
   private readonly signalAwarePids = new Set<number>();
 
   markSignalAware(pid: number): void {
-    if (pid === this.foregroundNetworkPid || this.supervisedPids.has(pid)) this.signalAwarePids.add(pid);
+    if (pid === this.foregroundNetworkPid || this.supervisedPids.has(pid) || this.isBackgroundJob(pid)) this.signalAwarePids.add(pid);
   }
 
   private runNetworkInForeground(
@@ -5508,17 +5587,17 @@ export class LinuxCommandExecutor {
       this.shellMemory = outerMemory;
       if (adopted === null) {
         this.bashPids.pop();
+        outerJobs.output.inherit(this.jobTable.output);
         this.jobTable = outerJobs;
       }
     }
   }
 
-  private static separateStreams(result: ScriptResult): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
+  private static separateStreams(result: ScriptResult): { output: string; exitCode: number; stderr?: string; interleaved?: string; chunks?: readonly TimedOutput[] } {
     const stderr = result.stderr ?? '';
-    if (stderr === '') return { output: result.output, exitCode: result.exitCode };
-    const errorLines = new Set(stderr.split('\n').filter((line) => line.length > 0));
-    const stdoutOnly = result.output.split('\n').filter((line) => !errorLines.has(line)).join('\n');
-    return { output: stdoutOnly, exitCode: result.exitCode, stderr, interleaved: result.output };
+    if (stderr === '') return { output: result.output, exitCode: result.exitCode, chunks: result.chunks };
+    const stdoutOnly = (result.chunks ?? []).filter(({ fd }) => fd === 1).map(({ text }) => text).join('');
+    return { output: stdoutOnly, exitCode: result.exitCode, stderr, interleaved: result.output, chunks: result.chunks };
   }
 
   /**
@@ -5582,6 +5661,7 @@ export class LinuxCommandExecutor {
       this.shellMemory = outerMemory;
       if (adopted === null) {
         this.bashPids.pop();
+        outerJobs.output.inherit(this.jobTable.output);
         this.jobTable = outerJobs;
       }
     }
@@ -5660,7 +5740,13 @@ export class LinuxCommandExecutor {
 
   private static withPreamble(preamble: { readonly output: string; readonly stderr: string }, result: ScriptResult): ScriptResult {
     if (preamble.output === '' && preamble.stderr === '') return result;
-    return { ...result, output: preamble.output + result.output, stderr: preamble.stderr + (result.stderr ?? '') };
+    const before: TimedOutput[] = preamble.output === '' ? [] : [{ fd: preamble.output === preamble.stderr ? 2 : 1, text: preamble.output, at: result.chunks?.[0]?.at ?? 0 }];
+    return {
+      ...result,
+      output: preamble.output + result.output,
+      stderr: preamble.stderr + (result.stderr ?? ''),
+      ...(result.chunks === undefined ? {} : { chunks: [...before, ...result.chunks] }),
+    };
   }
 
   /**
@@ -5818,6 +5904,7 @@ export class LinuxCommandExecutor {
   ): { output: string; exitCode: number; backgroundPid?: number; lineOriented?: boolean } {
     const callerLocale = localeCategory(this.commandEnvironment(), 'LC_CTYPE');
     const result = this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin);
+    this.noticeChildrenAfter(argv);
     useLocaleQuotes(callerLocale);
     const innerLineOriented = (result as { lineOriented?: boolean }).lineOriented === true;
     return { ...result, lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
@@ -6487,7 +6574,7 @@ export class LinuxCommandExecutor {
 
   private readonly lateStdout = new Map<number, {
     file?: { path: string; uid: number; gid: number; umask: number };
-    pending: string[];
+    pending: TimedOutput[];
   }>();
 
   private appendLateStdout(file: { path: string; uid: number; gid: number; umask: number }, text: string): void {
@@ -6496,8 +6583,18 @@ export class LinuxCommandExecutor {
 
   private readonly lateStderr = new Map<number, {
     file?: { path: string; uid: number; gid: number; umask: number };
-    pending: string[];
+    pending: TimedOutput[];
   }>();
+
+  private openBackgroundStdout(path: string, append: boolean): string | null {
+    try {
+      this.ioContext().writeFile(path, '', append);
+      return null;
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return error.message;
+    }
+  }
 
   private bindBackgroundStderr(pid: number, path: string, append: boolean): void {
     const file = { path, uid: this.ctx().uid, gid: this.ctx().gid, umask: this.umask };
@@ -6506,7 +6603,7 @@ export class LinuxCommandExecutor {
     const sink = this.lateStderr.get(pid) ?? { pending: [] };
     sink.file = file;
     this.lateStderr.set(pid, sink);
-    for (const text of sink.pending.splice(0)) this.appendLateStdout(file, text);
+    for (const { text } of sink.pending.splice(0)) this.appendLateStdout(file, text);
   }
 
   private readonly backgroundRunning = new Map<number, () => void>();
@@ -6522,26 +6619,37 @@ export class LinuxCommandExecutor {
 
   emitLateStderr(pid: number, text: string): void {
     if (text === '') return;
-    if (!this.processMgr.get(pid)) {
+    if (!this.processMgr.get(pid) && !this.isBackgroundJob(pid)) {
       this.lateStderr.delete(pid);
       return;
     }
     const sink = this.lateStderr.get(pid) ?? { pending: [] };
     this.lateStderr.set(pid, sink);
     if (sink.file) this.appendLateStdout(sink.file, text);
-    else sink.pending.push(text);
+    else sink.pending.push({ fd: 2, text, at: this.currentTime() });
   }
 
   emitLateStdout(pid: number, text: string): void {
     if (text === '') return;
-    if (!this.processMgr.get(pid)) {
+    if (!this.processMgr.get(pid) && !this.isBackgroundJob(pid)) {
       this.lateStdout.delete(pid);
       return;
     }
     const sink = this.lateStdout.get(pid) ?? { pending: [] };
     this.lateStdout.set(pid, sink);
     if (sink.file) this.appendLateStdout(sink.file, text);
-    else sink.pending.push(text);
+    else sink.pending.push({ fd: 1, text, at: this.currentTime() });
+  }
+
+  private backgroundOutput(): BackgroundOutput {
+    this.showLateOutput();
+    return this.jobTable.output;
+  }
+
+  private showLateOutput(): void {
+    for (const sinks of [this.lateStdout, this.lateStderr]) {
+      for (const [pid, sink] of sinks) this.jobTable.output.add(pid, sink.pending.splice(0), this.jobTable.findByPid(pid)?.completesAt ?? this.currentTime());
+    }
   }
 
   private ioContext(): import('@/bash/interpreter/BashInterpreter').IOContext {
@@ -6601,6 +6709,22 @@ export class LinuxCommandExecutor {
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
+      elapsedClock: () => this.currentTime(),
+      awaitBackground: (pid: number) => {
+        this.followJobProcesses();
+        const job = this.jobTable.findByPid(pid);
+        if (job?.completesAt === undefined) return undefined;
+        if (job.state === 'Killed') return job.exitCode;
+        this.spendSeconds(Math.max(0, job.completesAt - this.currentTime()) / 1000);
+        if (this.promptFollows() && job.isRunning()) this.completeBackgroundJob(job);
+        return undefined;
+      },
+      backgroundOutput: {
+        before: (writers) => this.backgroundOutput().takeUntil(this.currentTime() - CLOCK_TICK_MS, writers),
+        upToNow: (writers) => this.backgroundOutput().takeUntil(this.currentTime(), writers),
+        allOf: (writers) => this.backgroundOutput().takeOf(writers),
+        orphan: (writers) => this.backgroundOutput().orphan(writers),
+      },
       holdShellDescriptor: (fd: number, path: string, mode: 'r' | 'w' | 'a') => {
         const pid = this.currentBashPid();
         this.processMgr.holdDescriptor(pid, fd, path, mode);
@@ -6620,7 +6744,7 @@ export class LinuxCommandExecutor {
         sink.file = { path, uid: this.ctx().uid, gid: this.ctx().gid, umask: this.umask };
         this.lateStdout.set(pid, sink);
         const pending = sink.pending.splice(0);
-        for (const text of pending) this.appendLateStdout(sink.file, text);
+        for (const { text } of pending) this.appendLateStdout(sink.file, text);
       },
       stat: (path: string) => {
         const absPath = this.vfs.normalizePath(path, this.cwd);
@@ -10619,6 +10743,8 @@ function quoteShellWord(word: string): string {
   if (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(word)) return word;
   return `'${word.replace(/'/g, "'\\''")}'`;
 }
+
+const CLOCK_TICK_MS = 0.001;
 
 function parseBackgroundDurationMs(cmdLine: string): number {
   if (isBackgroundListener(cmdLine)) return PERSISTENT_LISTENER_DURATION_MS;

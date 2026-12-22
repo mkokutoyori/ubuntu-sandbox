@@ -25,7 +25,7 @@ async function minuteOf(crontab: string): Promise<void> {
 
 describe('a cron job', () => {
   beforeEach(async () => {
-    machine = new LinuxServer('S1');
+    machine = new LinuxServer('linux-server', 'S1');
     await root('id bob || useradd -m bob');
   });
 
@@ -71,7 +71,7 @@ describe('a cron job', () => {
     await minuteOf('* * * * * echo out; false');
     const mail = (await root('cat /var/mail/bob')).split('\n');
     expect(mail.slice(1, 13)).toEqual([
-      'From: root (Cron Daemon)', 'To: bob', 'Subject: Cron <bob@Server> echo out; false (failed)', 'MIME-Version: 1.0',
+      'From: root (Cron Daemon)', 'To: bob', 'Subject: Cron <bob@S1> echo out; false (failed)', 'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', 'X-Cron-Env: <SHELL=/bin/sh>',
       'X-Cron-Env: <HOME=/home/bob>', 'X-Cron-Env: <PATH=/usr/bin:/bin>', 'X-Cron-Env: <LOGNAME=bob>', '', 'out',
     ]);
