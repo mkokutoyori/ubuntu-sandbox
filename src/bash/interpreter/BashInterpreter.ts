@@ -47,7 +47,7 @@ import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
 
-import { OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
+import { OutputLog, withTrailingNewline, type WrittenChunk } from '@/bash/runtime/OutputLog';
 import type { Newline } from '@/bash/runtime/OutputLog';
 import { StdinSource } from '@/bash/runtime/StdinSource';
 import { fnmatch } from '@/network/devices/linux/fs/Glob';
@@ -56,8 +56,7 @@ import { BashLexer } from '@/bash/lexer/BashLexer';
 import { BashParser } from '@/bash/parser/BashParser';
 import { LexerError } from '@/bash/lexer/LexerError';
 import { ParserError } from '@/bash/parser/ParserError';
-
-const STANDARD_OUTPUT_WRITERS: ReadonlySet<string> = new Set(['head', 'tail']);
+import { standardOutputFailure } from '@/bash/interpreter/StandardOutputFailure';
 
 /** Result from executing an external command. */
 export interface ExternalCommandResult {
@@ -364,7 +363,7 @@ export class BashInterpreter {
   // ─── Public API ───────────────────────────────────────────────
 
   /** Execute a Program AST synchronously. External commands must be sync. */
-  execute(program: Program): { output: string; exitCode: number; stderr: string; stdout?: string } {
+  execute(program: Program): { output: string; exitCode: number; stderr: string; stdout?: string; chunks?: readonly WrittenChunk[] } {
     return this.driveSync(this.runProgram(program));
   }
 
@@ -372,7 +371,7 @@ export class BashInterpreter {
    * Execute a Program AST, awaiting Promise-returning external commands.
    * Semantically identical to {@link execute} for synchronous externals.
    */
-  executeAsync(program: Program): Promise<{ output: string; exitCode: number; stderr: string; stdout?: string }> {
+  executeAsync(program: Program): Promise<{ output: string; exitCode: number; stderr: string; stdout?: string; chunks?: readonly WrittenChunk[] }> {
     return this.driveAsync(this.runProgram(program));
   }
 
@@ -483,7 +482,7 @@ export class BashInterpreter {
     return step.value;
   }
 
-  private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string; stdout?: string }> {
+  private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string; stdout?: string; chunks?: readonly WrittenChunk[] }> {
     this.log = new OutputLog();
     if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
@@ -532,7 +531,7 @@ export class BashInterpreter {
       const remaining = excluded.has(2) ? before.stream(2) : stderr;
       return { output: before.terminal() + after.terminal(excluded) + piped, exitCode: this.env.lastExitCode, stderr: remaining };
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr, stdout: this.log.stream(1) };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr, stdout: this.log.stream(1), chunks: this.log.written() };
   }
 
   // ─── Expansion bridge (replay with memoization) ───────────────
@@ -722,7 +721,7 @@ export class BashInterpreter {
     return name ?? 'bash';
   }
 
-  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string; stdout?: string } {
+  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string; stdout?: string; chunks?: readonly WrittenChunk[] } {
     this.log.write(1, prettyPrint(program), 'never');
     this.env.lastExitCode = 0;
     if (program.syntaxFailure !== undefined) {
@@ -1755,7 +1754,7 @@ export class BashInterpreter {
             this.io!.writeFile(sink.path, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text, true);
           } catch (e) {
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
-            this.env.lastExitCode = 1;
+            this.env.lastExitCode = e instanceof RedirectWriteError && command !== undefined ? standardOutputFailure(command, e.reason).status : 1;
           }
           break;
         default: break;
@@ -1835,8 +1834,7 @@ export class BashInterpreter {
   private redirectFailureText(error: Error, command: string | undefined): string {
     if (!(error instanceof RedirectWriteError)) return error.message;
     if (command === undefined) return `bash: write error: ${error.reason}`;
-    if (STANDARD_OUTPUT_WRITERS.has(command)) return `${command}: error writing 'standard output': ${error.reason}`;
-    return `${isBuiltin(command) ? 'bash: ' : ''}${command}: write error: ${error.reason}`;
+    return `${isBuiltin(command) ? 'bash: ' : ''}${standardOutputFailure(command, error.reason).text}`;
   }
 
   // ─── If ───────────────────────────────────────────────────────

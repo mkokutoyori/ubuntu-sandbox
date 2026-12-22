@@ -157,7 +157,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
-  chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', sudo: '/usr/bin/sudo',
+  chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', runuser: '/usr/sbin/runuser', sudo: '/usr/bin/sudo',
   chattr: '/usr/bin/chattr', lsattr: '/usr/bin/lsattr',
   getcap: '/usr/sbin/getcap', setcap: '/usr/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride',
   expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/usr/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/usr/sbin/pam_extrausers_chkpwd',
@@ -265,20 +265,6 @@ export function canonicalBinPath(path: string): string {
   return path;
 }
 
-/**
- * Per-command file dependencies, for commands whose own module is not a
- * `LinuxCommand` object to hang a `criticalFiles` field off — the ~269
- * cases still living in `LinuxCommandExecutor`'s switch.
- *
- * Each message is the real tool's, verbatim.
- */
-export const COMMAND_CRITICAL_FILES: Readonly<Record<string, readonly CriticalRequirement[]>> = {
-  sudo: [{
-    path: '/etc/sudoers',
-    onMissing: 'sudo: /etc/sudoers is required',
-  }],
-};
-
 /** What a shell prints when the executable itself is gone (exit 127). */
 export function commandNotFoundMessage(name: string, path: string): string {
   return `bash: ${path}: No such file or directory`;
@@ -315,9 +301,8 @@ export function checkCommandDependencies(
     // lookup used the physical one — same as a real merged-/usr system.
     return { message: commandNotFoundMessage(name, path), exitCode: 127 };
   }
-  const requirements = extra ?? COMMAND_CRITICAL_FILES[name];
-  if (requirements) {
-    const missing = firstMissingRequirement(probe, requirements);
+  if (extra) {
+    const missing = firstMissingRequirement(probe, extra);
     if (missing) return { message: missing, exitCode: 1 };
   }
   return null;

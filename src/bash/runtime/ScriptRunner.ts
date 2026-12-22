@@ -10,6 +10,7 @@
  * - Shebang detection (#!/bin/bash, #!/bin/sh)
  */
 
+import type { WrittenChunk } from './OutputLog';
 import type { ShellContext } from '@/network/devices/linux/LinuxFileCommands';
 import type { INode } from '@/network/devices/linux/VirtualFileSystem';
 import { parseScript } from '@/bash/parser/ParseScript';
@@ -32,6 +33,7 @@ export interface ScriptResult {
    */
   stderr?: string;
   stdout?: string;
+  chunks?: readonly WrittenChunk[];
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the
    *  live interpreter, kept alive so `kill -SIGNAL` can fire its traps. */

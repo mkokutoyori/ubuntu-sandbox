@@ -76,7 +76,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   sar: 'sysstat', iostat: 'sysstat', mpstat: 'sysstat', pidstat: 'sysstat',
   tar: 'tar',
   traceroute: 'traceroute', traceroute6: 'traceroute',
-  su: 'util-linux', logger: 'bsdutils', dmesg: 'util-linux',
+  su: 'util-linux', runuser: 'util-linux', logger: 'bsdutils', dmesg: 'util-linux',
   swapon: 'util-linux', swapoff: 'util-linux', getopt: 'util-linux',
   lsblk: 'util-linux', mount: 'util-linux', umount: 'util-linux',
   hexdump: 'util-linux', rev: 'util-linux', script: 'bsdutils',

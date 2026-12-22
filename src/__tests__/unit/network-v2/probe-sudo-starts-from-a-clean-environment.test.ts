@@ -37,7 +37,7 @@ describe('what a command receives', () => {
     ]);
   });
   it('who asked, for a person who is not root', async () => {
-    expect(await run("su - eve -c 'export V=9; sudo printenv V SUDO_USER SUDO_UID HOME'")).toMatch(/^eve\n\d+\n\/root$/);
+    expect(await run("su - eve --session-command 'export V=9; sudo printenv V SUDO_USER SUDO_UID HOME'")).toMatch(/^eve\n\d+\n\/root$/);
   });
   it('the assignments of the line, in a program and in a script', async () => {
     await run("printf '#!/bin/bash\\necho \"$V $SUDO_USER\"\\n' > /tmp/v.sh; chmod +x /tmp/v.sh; export V=4");

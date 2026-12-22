@@ -364,7 +364,7 @@ describe('Linux auditctl Advanced Integration Suite', () => {
     it('33. should include login user ID (auid) in execution records even when running under sudo (euid=0)', async () => {
       const pc = await setupDebugLAN(); // setup hosts
       await pc.executeCommand('auditctl -w /usr/bin/whoami -p x -k whoami_exec');
-      await pc.executeCommand('su user -c "sudo -S whoami"');
+      await pc.executeCommand('su user -c "echo admin | sudo -S whoami"');
       const auditLog = await pc.executeCommand('cat /var/log/audit/audit.log');
       expect(auditLog).toContain('auid=1000'); // original login user is user (1000)
       expect(auditLog).toContain('euid=0'); // running as root via sudo

@@ -22,7 +22,7 @@ import type { PathActor } from './VfsPath';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export function actorOf(ctx: ShellContext): PathActor {
-  const groups = ctx.userMgr.getUserGroups(ctx.userMgr.currentUser) ?? [];
+  const groups = ctx.userMgr.processGroups() ?? [];
   return {
     uid: ctx.uid,
     gid: ctx.gid,
