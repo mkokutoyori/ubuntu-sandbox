@@ -31,8 +31,8 @@ Ce sont des fichiers bien réels, sur le disque de `srv-ora` :
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
-total 384
--rw-r----- 1 oracle oinstall 392236 Dec 21 17:08 1_2_1252283503.dbf
+total 544
+-rw-r----- 1 oracle oinstall 555189 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 Un seul journal pour l'instant, celui du chapitre 4, et il ne pèse pas bien lourd.
@@ -63,10 +63,10 @@ channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=2 RECID=1 STAMP=1252602481
-input archived log thread=1 sequence=3 RECID=2 STAMP=1252602660
+input archived log thread=1 sequence=3 RECID=2 STAMP=1252602659
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0n5aicp4_1_1.bkp tag=TAG20261221T171100 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0n5aicp3_1_1.bkp tag=TAG20261221T171059 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -98,15 +98,15 @@ List of Backup Sets
 
 BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
-23      656.96K    DISK        00:00:01     21-DEC-26
-        BP Key: 23   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171100
-        Piece Name: /sauvegardes/ORCL_20261221_0n5aicp4_1_1.bkp
+23      816.22K    DISK        00:00:01     21-DEC-26
+        BP Key: 23   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171059
+        Piece Name: /sauvegardes/ORCL_20261221_0n5aicp3_1_1.bkp
 
   List of Archived Logs in backup set 23
   Thrd Seq     Low SCN    Low Time  Next SCN   Next Time
   ---- ------- ---------- --------- ---------- ---------
-  1    2       1000673    21-DEC-26 1000676    21-DEC-26
-  1    3       1000676    21-DEC-26 1000689    21-DEC-26
+  1    2       1000697    21-DEC-26 1000700    21-DEC-26
+  1    3       1000700    21-DEC-26 1000713    21-DEC-26
 ```
 
 Pour chaque jeu, la liste des journaux qu'il contient, avec leur intervalle de SCN : `Low SCN`, le numéro du premier changement que contient le journal, et `Next SCN`, celui du premier changement du journal suivant. Chaque journal couvre ainsi une tranche de l'histoire de la base, et les tranches se suivent sans trou. C'est grâce à ces numéros que RMAN saura, le jour d'une restauration, quels journaux rejouer.
@@ -129,11 +129,11 @@ channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=2 RECID=1 STAMP=1252602481
-input archived log thread=1 sequence=3 RECID=2 STAMP=1252602660
-input archived log thread=1 sequence=4 RECID=3 STAMP=1252602662
+input archived log thread=1 sequence=3 RECID=2 STAMP=1252602659
+input archived log thread=1 sequence=4 RECID=3 STAMP=1252602661
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0p5aicp6_1_1.bkp tag=TAG20261221T171102 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0p5aicp5_1_1.bkp tag=TAG20261221T171101 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -159,10 +159,10 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=5 RECID=4 STAMP=1252602664
+input archived log thread=1 sequence=5 RECID=4 STAMP=1252602663
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0r5aicp8_1_1.bkp tag=TAG20261221T171104 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0r5aicp7_1_1.bkp tag=TAG20261221T171103 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -191,20 +191,20 @@ channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=2 RECID=1 STAMP=1252602481
-input archived log thread=1 sequence=3 RECID=2 STAMP=1252602660
-input archived log thread=1 sequence=4 RECID=3 STAMP=1252602662
-input archived log thread=1 sequence=5 RECID=4 STAMP=1252602664
-input archived log thread=1 sequence=6 RECID=5 STAMP=1252602666
+input archived log thread=1 sequence=3 RECID=2 STAMP=1252602659
+input archived log thread=1 sequence=4 RECID=3 STAMP=1252602661
+input archived log thread=1 sequence=5 RECID=4 STAMP=1252602663
+input archived log thread=1 sequence=6 RECID=5 STAMP=1252602665
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0t5aicpa_1_1.bkp tag=TAG20261221T171106 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0t5aicp9_1_1.bkp tag=TAG20261221T171105 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
 archived log file name=/u01/app/oracle/archivelog/1_2_1252283503.dbf RECID=1 STAMP=1252602481
-archived log file name=/u01/app/oracle/archivelog/1_3_1252283503.dbf RECID=2 STAMP=1252602660
-archived log file name=/u01/app/oracle/archivelog/1_4_1252283503.dbf RECID=3 STAMP=1252602662
-archived log file name=/u01/app/oracle/archivelog/1_5_1252283503.dbf RECID=4 STAMP=1252602664
-archived log file name=/u01/app/oracle/archivelog/1_6_1252283503.dbf RECID=5 STAMP=1252602666
+archived log file name=/u01/app/oracle/archivelog/1_3_1252283503.dbf RECID=2 STAMP=1252602659
+archived log file name=/u01/app/oracle/archivelog/1_4_1252283503.dbf RECID=3 STAMP=1252602661
+archived log file name=/u01/app/oracle/archivelog/1_5_1252283503.dbf RECID=4 STAMP=1252602663
+archived log file name=/u01/app/oracle/archivelog/1_6_1252283503.dbf RECID=5 STAMP=1252602665
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
@@ -305,12 +305,12 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=7 RECID=6 STAMP=1252602668
-input archived log thread=1 sequence=8 RECID=7 STAMP=1252602668
-input archived log thread=1 sequence=9 RECID=8 STAMP=1252602668
+input archived log thread=1 sequence=7 RECID=6 STAMP=1252602667
+input archived log thread=1 sequence=8 RECID=7 STAMP=1252602667
+input archived log thread=1 sequence=9 RECID=8 STAMP=1252602667
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0v5aicpc_1_1.bkp tag=TAG20261221T171108 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0v5aicpb_1_1.bkp tag=TAG20261221T171107 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -345,11 +345,11 @@ Key     Thrd Seq     S Low Time
         Name: /u01/app/oracle/archivelog/1_9_1252283503.dbf
 
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_7_1252283503.dbf RECID=6 STAMP=1252602668
+archived log file name=/u01/app/oracle/archivelog/1_7_1252283503.dbf RECID=6 STAMP=1252602667
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_8_1252283503.dbf RECID=7 STAMP=1252602668
+archived log file name=/u01/app/oracle/archivelog/1_8_1252283503.dbf RECID=7 STAMP=1252602667
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_9_1252283503.dbf RECID=8 STAMP=1252602668
+archived log file name=/u01/app/oracle/archivelog/1_9_1252283503.dbf RECID=8 STAMP=1252602667
 Deleted 3 objects
 ```
 
@@ -382,13 +382,13 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=10 RECID=9 STAMP=1252602670
+input archived log thread=1 sequence=10 RECID=9 STAMP=1252602669
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_115aicpe_1_1.bkp tag=TAG20261221T171110 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_115aicpd_1_1.bkp tag=TAG20261221T171109 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_10_1252283503.dbf RECID=9 STAMP=1252602670
+archived log file name=/u01/app/oracle/archivelog/1_10_1252283503.dbf RECID=9 STAMP=1252602669
 Finished backup at 21-DEC-26
 
 Starting backup at 21-DEC-26
@@ -402,7 +402,7 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_125aicpf_1_1.bkp tag=TAG20261221T171111 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_125aicpe_1_1.bkp tag=TAG20261221T171110 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
@@ -411,13 +411,13 @@ current log archived
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=11 RECID=10 STAMP=1252602698
+input archived log thread=1 sequence=11 RECID=10 STAMP=1252602697
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_135aicqa_1_1.bkp tag=TAG20261221T171138 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_135aicq9_1_1.bkp tag=TAG20261221T171137 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_11_1252283503.dbf RECID=10 STAMP=1252602698
+archived log file name=/u01/app/oracle/archivelog/1_11_1252283503.dbf RECID=10 STAMP=1252602697
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
@@ -469,9 +469,9 @@ Le répertoire des archives se remplit :
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 828
--rw-r----- 1 oracle oinstall 280490 Dec 21 17:11 1_12_1252283503.dbf
--rw-r----- 1 oracle oinstall 280490 Dec 21 17:11 1_13_1252283503.dbf
--rw-r----- 1 oracle oinstall 280490 Dec 21 17:11 1_14_1252283503.dbf
+-rw-r----- 1 oracle oinstall 280620 Dec 21 17:11 1_12_1252283503.dbf
+-rw-r----- 1 oracle oinstall 280620 Dec 21 17:11 1_13_1252283503.dbf
+-rw-r----- 1 oracle oinstall 280620 Dec 21 17:11 1_14_1252283503.dbf
 ```
 
 La commande qui fait tout le travail est celle de ce chapitre, sans la base :
@@ -489,19 +489,19 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=12 RECID=11 STAMP=1252602700
-input archived log thread=1 sequence=13 RECID=12 STAMP=1252602700
-input archived log thread=1 sequence=14 RECID=13 STAMP=1252602700
-input archived log thread=1 sequence=15 RECID=14 STAMP=1252602700
+input archived log thread=1 sequence=12 RECID=11 STAMP=1252602699
+input archived log thread=1 sequence=13 RECID=12 STAMP=1252602699
+input archived log thread=1 sequence=14 RECID=13 STAMP=1252602699
+input archived log thread=1 sequence=15 RECID=14 STAMP=1252602699
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_155aicqc_1_1.bkp tag=TAG20261221T171140 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_155aicqb_1_1.bkp tag=TAG20261221T171139 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_12_1252283503.dbf RECID=11 STAMP=1252602700
-archived log file name=/u01/app/oracle/archivelog/1_13_1252283503.dbf RECID=12 STAMP=1252602700
-archived log file name=/u01/app/oracle/archivelog/1_14_1252283503.dbf RECID=13 STAMP=1252602700
-archived log file name=/u01/app/oracle/archivelog/1_15_1252283503.dbf RECID=14 STAMP=1252602700
+archived log file name=/u01/app/oracle/archivelog/1_12_1252283503.dbf RECID=11 STAMP=1252602699
+archived log file name=/u01/app/oracle/archivelog/1_13_1252283503.dbf RECID=12 STAMP=1252602699
+archived log file name=/u01/app/oracle/archivelog/1_14_1252283503.dbf RECID=13 STAMP=1252602699
+archived log file name=/u01/app/oracle/archivelog/1_15_1252283503.dbf RECID=14 STAMP=1252602699
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
@@ -520,9 +520,9 @@ Le disque de `srv-ora` est libéré. Côté `srv-sauv`, le morceau est arrivé :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | head -3
-total 7056300
+total 7056784
 -rw-r----- 1 oracle oinstall    9650176 Dec 21 17:11 c-1603570525-20261221-0a
--rw-r----- 1 oracle oinstall    1121960 Dec 21 17:11 ORCL_20261221_155aicqc_1_1.bkp
+-rw-r----- 1 oracle oinstall    1122480 Dec 21 17:11 ORCL_20261221_155aicqb_1_1.bkp
 ```
 
 ::: summary

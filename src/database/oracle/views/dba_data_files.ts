@@ -7,6 +7,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { datafileStatus } from './_datafileStatus';
 import { parseSize, bytesToBlocks, DEFAULT_BLOCK_SIZE, UNLIMITED_DATAFILE_BYTES, fileHeaderBytes } from './_fileSize';
 
 registerView({
@@ -40,7 +41,7 @@ registerView({
           df.autoextend ? bytesToBlocks(df.nextSize ? parseSize(df.nextSize) : 8 * 1024 * 1024, ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
           userBytes,
           userBlocks,
-          df.needsRecovery === true ? 'RECOVER' : ts.name === 'SYSTEM' ? 'SYSTEM' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',
+          datafileStatus(ts, df),
         ]);
       }
     }

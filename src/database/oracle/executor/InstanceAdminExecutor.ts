@@ -24,7 +24,7 @@ import type {
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { FrozenCheckpoint, OracleStorage } from '../OracleStorage';
+import type { DatafileEntry, OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
@@ -334,9 +334,10 @@ export class InstanceAdminExecutor {
     }
     // RENAME FILE 'old' [, 'old2'] TO 'new' [, 'new2']
     // MOVE DATAFILE 'old' TO 'new' [KEEP|REUSE]
-    const renameMatch = /^\s*(?:RENAME\s+FILE|MOVE\s+DATAFILE)\s+(.+)$/i.exec(stmt.action);
+    const renameMatch = /^\s*(RENAME\s+FILE|MOVE\s+DATAFILE)\s+(.+)$/i.exec(stmt.action);
     if (renameMatch) {
-      this.applyDatafileRename(renameMatch[1]);
+      if (/^MOVE/i.test(renameMatch[1])) this.applyDatafileMove(renameMatch[2]);
+      else this.applyDatafileRename(renameMatch[2]);
       return emptyResult('Database altered.');
     }
     const datafileState = /^\s*DATAFILE\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
@@ -380,10 +381,13 @@ export class InstanceAdminExecutor {
       : this.storage.datafileState(Number(designator));
     if (state === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01516), oracleError(ORACLE_ERRORS.ORA_01516, designator.replace(/'/g, '')).replace(/^ORA-\d+: /, ''));
     if (online) {
-      this.requireDatafileUsable(state.fileNo, state.path);
+      if (this.instance.state === 'OPEN') this.requireDatafileUsable(state.fileNo, state.path);
+      else if ((state.entry.restoredCheckpoint?.scn ?? 0) >= this.instance.getCheckpointScn()) this.forgetStop(state.entry);
       state.entry.offline = false;
+      delete state.entry.stopScn;
       return;
     }
+    if (state.tablespace.name === 'SYSTEM' && this.instance.state === 'OPEN') throw oracleFailure(ORACLE_ERRORS.ORA_01541);
     if (!this.instance.archiveLogMode && !forDrop) {
       throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
     }
@@ -391,7 +395,13 @@ export class InstanceAdminExecutor {
     state.entry.offline = true;
   }
 
-  private leaveWithoutCheckpoint(entry: { needsRecovery?: boolean; restoredCheckpoint?: FrozenCheckpoint }): void {
+  private forgetStop(entry: DatafileEntry): void {
+    delete entry.needsRecovery;
+    delete entry.restoredCheckpoint;
+  }
+
+  private leaveWithoutCheckpoint(entry: DatafileEntry): void {
+    if (this.instance.state === 'OPEN') entry.stopScn = this.instance.getCurrentScn();
     if (entry.needsRecovery === true) return;
     entry.needsRecovery = true;
     entry.restoredCheckpoint = { scn: this.instance.getCheckpointScn(), timeMs: this.instance.getCheckpointTime().getTime() };
@@ -424,23 +434,41 @@ export class InstanceAdminExecutor {
    * `oracle.storage.datafile-renamed` event per actual rename.
    */
   private applyDatafileRename(tail: string): void {
-    const [lhs, rhs] = tail.split(/\bTO\b/i);
-    const pick = (s: string | undefined): string[] =>
-      (s ?? '').match(/'([^']*)'/g)?.map(q => q.slice(1, -1)) ?? [];
-    const olds = pick(lhs);
-    const news = pick(rhs);
-    if (olds.length === 0) return;
-    for (let i = 0; i < olds.length; i++) {
-      const oldPath = olds[i];
-      const newPath = news[i] ?? olds[i];
-      if (!newPath || newPath === oldPath) continue;
-      const ts = this.storage.renameDatafile(oldPath, newPath);
-      if (!ts) continue;
-      this.bus.publish({
-        topic: 'oracle.storage.datafile-renamed',
-        payload: { deviceId: this.deviceId, sid: this.sid, tablespace: ts, oldPath, newPath },
-      });
+    for (const [oldPath, newPath] of this.renamePairs(tail)) this.renameInControlFile(oldPath, newPath, ORACLE_ERRORS.ORA_01511);
+  }
+
+  private applyDatafileMove(tail: string): void {
+    for (const [oldPath, newPath] of this.renamePairs(tail)) {
+      this.publishRename(oldPath, newPath, /\bKEEP\s*$/i.test(tail) ? 'COPY' : 'MOVE');
     }
+  }
+
+  private renamePairs(tail: string): [string, string][] {
+    const [lhs, rhs] = tail.split(/\bTO\b/i);
+    const pathsOf = (text: string | undefined): string[] => [...(text ?? '').matchAll(/'([^']*)'|\b(\d+)\b/g)]
+      .map((found) => found[1] ?? this.storage.datafileState(Number(found[2]))?.path ?? found[2]);
+    const targets = pathsOf(rhs);
+    return pathsOf(lhs).map((oldPath, index): [string, string] => [oldPath, targets[index] ?? oldPath]).filter(([oldPath, newPath]) => newPath !== '' && newPath !== oldPath);
+  }
+
+  private renameInControlFile(oldPath: string, newPath: string, headline: string): void {
+    const file = this.storage.datafileStateByPath(oldPath);
+    const refuse = (...lines: string[]): never => { throw oracleFailure([headline, ...lines].join('\n')); };
+    if (file !== null) {
+      const owner = oracleError(ORACLE_ERRORS.ORA_01110, file.fileNo, file.path);
+      if (this.instance.state === 'OPEN' && !this.storage.datafileIsOffline(file.fileNo)) refuse(oracleError(ORACLE_ERRORS.ORA_01121, file.fileNo), owner);
+      if (this.instance.hostFileIsMissing(newPath)) refuse(oracleError(ORACLE_ERRORS.ORA_01141, file.fileNo, newPath), owner, ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7));
+    }
+    this.publishRename(oldPath, newPath, 'CONTROL_FILE_ONLY');
+  }
+
+  private publishRename(oldPath: string, newPath: string, onDisk: 'CONTROL_FILE_ONLY' | 'MOVE' | 'COPY'): void {
+    const tablespace = this.storage.renameDatafile(oldPath, newPath);
+    if (tablespace === null) return;
+    this.bus.publish({
+      topic: 'oracle.storage.datafile-renamed',
+      payload: { deviceId: this.deviceId, sid: this.sid, tablespace, oldPath, newPath, onDisk },
+    });
   }
 
   // ── Tablespaces ───────────────────────────────────────────────────
@@ -467,6 +495,7 @@ export class InstanceAdminExecutor {
       path: file.path, size: file.size, autoextend: file.autoextend?.on ?? false,
       maxSize: file.autoextend?.maxSize,
       nextSize: file.autoextend?.next,
+      creation: this.instance.creationPoint(),
     }));
     const uniformBytes = stmt.uniformSize === undefined ? undefined : parseSize(stmt.uniformSize);
     this.storage.createTablespace({
@@ -555,7 +584,7 @@ export class InstanceAdminExecutor {
     switch (action.kind) {
       case 'ADD_DATAFILE': {
         if (ts.bigfile) throw oracleFailure(ORACLE_ERRORS.ORA_32771);
-        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize, nextSize: action.nextSize };
+        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize, nextSize: action.nextSize, creation: this.instance.creationPoint() };
         const updated = storage.addDatafileToTablespace(name, df);
         if (!updated) return;
         this.bus.publish({
@@ -572,13 +601,15 @@ export class InstanceAdminExecutor {
         const old = ts.status;
         if (action.kind === 'ONLINE' && old === 'OFFLINE') {
           for (const file of storage.listDatafiles().filter((candidate) => candidate.tablespace === ts.name)) this.requireDatafileUsable(file.fileNo, file.path);
-          for (const entry of ts.datafiles) entry.offline = false;
+          for (const entry of ts.datafiles) { entry.offline = false; delete entry.stopScn; }
         }
         if (!(action.kind === 'ONLINE' && old === 'READ ONLY') && storage.setTablespaceStatus(name, 'ONLINE')) publishStatus(old, 'ONLINE');
         return;
       }
       case 'OFFLINE': {
         const old = ts.status;
+        if (ts.name === 'SYSTEM') throw oracleFailure(ORACLE_ERRORS.ORA_01541);
+        if (ts.name === (this.instance.getParameter('undo_tablespace') ?? '').toUpperCase()) throw oracleFailure(ORACLE_ERRORS.ORA_30042);
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
@@ -601,12 +632,7 @@ export class InstanceAdminExecutor {
         return;
       }
       case 'RENAME_DATAFILE': {
-        const owner = storage.renameDatafile(action.oldPath, action.newPath);
-        if (!owner) return;
-        this.bus.publish({
-          topic: 'oracle.storage.datafile-renamed',
-          payload: { deviceId: this.deviceId, sid: this.sid, tablespace: owner, oldPath: action.oldPath, newPath: action.newPath },
-        });
+        this.renameInControlFile(action.oldPath, action.newPath, ORACLE_ERRORS.ORA_01525);
         return;
       }
       case 'LOGGING':         ts.logging = true; return;

@@ -8,7 +8,9 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { datafileLastChange, datafileStatus } from './_datafileStatus';
 import { parseSize } from './_fileSize';
+import { SEEDED_CREATION_SCN } from './_datafileHeader';
 import { datafileCheckpoint } from './_datafileCheckpoint';
 
 /** Stable, deterministic creation timestamp for the seeded datafiles. */
@@ -36,12 +38,15 @@ registerView({
           bytes,
           Math.floor(bytes / (ts.blockSize || 8192)),
           ts.blockSize || 8192,
-          df.needsRecovery === true ? 'RECOVER' : ts.name === 'SYSTEM' ? 'SYSTEM' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',
+          datafileStatus(ts, df),
           ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
-          DEFAULT_CREATION_TIME,
+          df.creation === undefined ? DEFAULT_CREATION_TIME : new Date(df.creation.timeMs),
           datafileCheckpoint(df, instance).scn,
           datafileCheckpoint(df, instance).time,
           df.autoextend ? 'YES' : 'NO',
+          'NO',
+          datafileLastChange(ts, df, instance),
+          df.creation?.scn ?? SEEDED_CREATION_SCN,
         ]);
         fileNum++;
       }
@@ -62,8 +67,10 @@ registerView({
         { name: 'CHECKPOINT_TIME', dataType: oracleDate() },
         { name: 'AUTOEXTENSIBLE', dataType: oracleVarchar2(3) },
         { name: 'RECOVER', dataType: oracleVarchar2(3) },
+        { name: 'LAST_CHANGE#', dataType: oracleNumber(20) },
+        { name: 'CREATION_CHANGE#', dataType: oracleNumber(20) },
       ],
-      rows.map(r => [...r, 'NO'])
+      rows
     );
   },
 });

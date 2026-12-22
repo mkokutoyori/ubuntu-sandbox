@@ -97,9 +97,13 @@ describe('ALTER TABLESPACE …', () => {
     s.dispose();
   });
 
-  it('RENAME DATAFILE moves the file on the VFS', () => {
+  it('RENAME DATAFILE records the path the operating system moved the file to', () => {
     const s = setup('alter-rename-df');
+    sql(s, 'ALTER TABLESPACE app_data OFFLINE;');
+    sql(s, 'HOST mkdir -p /u02/oradata/ORCL; mv /u01/oradata/ORCL/app_data01.dbf /u02/oradata/ORCL/app_data01.dbf');
     sql(s, "ALTER TABLESPACE app_data RENAME DATAFILE '/u01/oradata/ORCL/app_data01.dbf' TO '/u02/oradata/ORCL/app_data01.dbf';");
+    expect(sql(s, 'ALTER TABLESPACE app_data ONLINE;')).toContain('Tablespace altered.');
+    expect(sql(s, 'SELECT name FROM v$datafile;')).toContain('/u02/oradata/ORCL/app_data01.dbf');
     expect(sql(s, 'HOST ls /u01/oradata/ORCL/')).not.toContain('app_data01.dbf');
     expect(sql(s, 'HOST ls /u02/oradata/ORCL/')).toContain('app_data01.dbf');
     s.dispose();

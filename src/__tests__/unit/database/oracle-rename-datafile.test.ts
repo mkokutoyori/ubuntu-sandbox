@@ -1,7 +1,7 @@
 /**
- * ALTER DATABASE RENAME FILE — must rename the datafile in both the
- * Oracle catalog (v$datafile / dba_data_files) and on the device VFS,
- * otherwise the path advertised by the views is broken.
+ * ALTER DATABASE RENAME FILE — writes the new path in the control file
+ * (v$datafile / dba_data_files). The operating system moves the file:
+ * Oracle refuses a new name under which no file is found (ORA-01141).
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -23,16 +23,22 @@ function ls(s: { processLine: (l: string) => { output: string[] } }, p: string):
   return s.processLine(`HOST ls ${p}`).output.join('\n');
 }
 
+function relocate(srv: LinuxServer, s: { processLine: (l: string) => { output: string[] } }): string {
+  s.processLine('SHUTDOWN IMMEDIATE');
+  srv.executeShellCommandSync('mkdir -p /u02/oradata/ORCL; mv /u01/oradata/ORCL/app_data01.dbf /u02/oradata/ORCL/app_data01.dbf');
+  s.processLine('STARTUP MOUNT');
+  s.processLine("ALTER DATABASE RENAME FILE '/u01/oradata/ORCL/app_data01.dbf' TO '/u02/oradata/ORCL/app_data01.dbf';");
+  return s.processLine('ALTER DATABASE OPEN;').output.join('\n');
+}
+
 describe('ALTER DATABASE RENAME FILE', () => {
-  it('moves the datafile to the new path on the VFS', () => {
+  it('opens on the file moved by the operating system', () => {
     const srv = new LinuxServer('linux-server', 'ora-rename', 100, 100);
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
     subShell.processLine("CREATE TABLESPACE app_data DATAFILE '/u01/oradata/ORCL/app_data01.dbf' SIZE 100M;");
     expect(ls(subShell, '/u01/oradata/ORCL/')).toContain('app_data01.dbf');
 
-    subShell.processLine(
-      "ALTER DATABASE RENAME FILE '/u01/oradata/ORCL/app_data01.dbf' TO '/u02/oradata/ORCL/app_data01.dbf';"
-    );
+    expect(relocate(srv, subShell)).toContain('Database altered.');
 
     // Old path is gone, new path exists.
     expect(ls(subShell, '/u01/oradata/ORCL/')).not.toContain('app_data01.dbf');
@@ -44,9 +50,7 @@ describe('ALTER DATABASE RENAME FILE', () => {
     const srv = new LinuxServer('linux-server', 'ora-rename-cat', 100, 100);
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
     subShell.processLine("CREATE TABLESPACE app_data DATAFILE '/u01/oradata/ORCL/app_data01.dbf' SIZE 100M;");
-    subShell.processLine(
-      "ALTER DATABASE RENAME FILE '/u01/oradata/ORCL/app_data01.dbf' TO '/u02/oradata/ORCL/app_data01.dbf';"
-    );
+    expect(relocate(srv, subShell)).toContain('Database altered.');
     const v = subShell.processLine('SELECT name FROM v$datafile;').output.join('\n');
     expect(v).toContain('/u02/oradata/ORCL/app_data01.dbf');
     expect(v).not.toContain('/u01/oradata/ORCL/app_data01.dbf');
