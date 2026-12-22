@@ -172,11 +172,8 @@ describe('Scénario 7 — Analyse statistique de trafic LAN', () => {
       await captureLanStats(pc, srv);
 
       const icmpCount = await pc.executeCommand(
-        `sudo tcpdump -nn -r /tmp/lan-stats.pcap 'icmp' | wc -l`,
+        `sudo tcpdump -nn -r /tmp/lan-stats.pcap 'icmp' 2>/dev/null | wc -l`,
       );
-      // `wc -l`'s real stdout is the first line; tcpdump's own summary
-      // footer (fd 2, bypasses the pipe) trails after it, exactly like a
-      // real terminal showing both streams for an unredirected command.
       expect(Number(icmpCount.split('\n')[0].trim())).toBe(PING_COUNT * 2);
 
       const volumeReport = await pc.executeCommand(
