@@ -275,6 +275,7 @@ import {
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { SshFingerprint } from '@/network/protocols/ssh/SshFingerprint';
+import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { NetkitTelnetClient } from '@/network/protocols/telnet/client/NetkitTelnetClient';
 import { DeviceNetkitHost } from '@/network/protocols/telnet/client/DeviceNetkitHost';
@@ -486,7 +487,7 @@ function sudoNotInSudoers(user: string): string {
   return `${user} is not in the sudoers file.  This incident will be reported.`;
 }
 
-const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set(['tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs']);
+const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set(['tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus']);
 
 const READ_STDIN_WITHOUT_OPERAND: ReadonlySet<string> = new Set([
   'cat', 'wc', 'sort', 'uniq', 'head', 'tail', 'cut', 'base64', 'dd', 'less', 'more', 'rev', 'nl', 'xxd', 'tac', 'od',
@@ -543,6 +544,7 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
   if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
+  if (command === 'rman') return parseRmanInvocation(args).commandFile === null;
   const valued = OPTIONS_TAKING_VALUE[command] ?? new Set<string>();
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
@@ -4723,13 +4725,23 @@ export class LinuxCommandExecutor {
   }
 
   executeChild(input: string, stdin?: string): { output: string; status: number } {
-    this.execInput = stdin;
-    this.childShellRunning = true;
+    return this.readingExecInput(stdin, () => {
+      this.childShellRunning = true;
+      try {
+        return this.executeRaw(input);
+      } finally {
+        this.childShellRunning = false;
+      }
+    });
+  }
+
+  private readingExecInput<T>(input: string | undefined, run: () => T): T {
+    const outer = this.execInput;
+    this.execInput = input;
     try {
-      return this.executeRaw(input);
+      return run();
     } finally {
-      this.execInput = undefined;
-      this.childShellRunning = false;
+      this.execInput = outer;
     }
   }
 
@@ -7514,13 +7526,13 @@ export class LinuxCommandExecutor {
         const launch = this.shellLaunch(cmd, args, stdin);
         if (launch.kind === 'exit') return launch.result;
         if (launch.kind === 'command') {
-          this.execInput = stdin ?? this.execInput;
-          return this.runScriptProcess(`${cmd} -c ${launch.text}`, (identity, bridge) =>
+          const runCommandString = () => this.runScriptProcess(`${cmd} -c ${launch.text}`, (identity, bridge) =>
             LinuxCommandExecutor.withPreamble(launch.preamble, runScriptContent(
               launch.text, launch.arg0, launch.positional, bridge,
               launch.variables, this.buildIOContext(),
               { ...identity, ...launch.identity, daemonMode: this.daemonMode, stdin: this.scriptInput(stdin), commandString: true }, this.aliases, this.functions,
             )));
+          return stdin === undefined ? runCommandString() : this.readingExecInput(stdin, runCommandString);
         }
         if (launch.kind === 'script') {
           return this.runScriptProcess(`${cmd} ${[launch.text, ...launch.positional].join(' ')}`, (identity, bridge) =>
@@ -8753,12 +8765,17 @@ export class LinuxCommandExecutor {
    */
   private beginSuSession(
     targetUser: string, loginShell: boolean, stdin?: string, shell: string | null = null, interactive = false,
-  ): { ok: true; restore: () => void; messages: string } | { ok: false; result: { output: string; exitCode: number; stderr?: string } } {
+  ): { ok: true; restore: () => void; messages: string; input: string | undefined } | { ok: false; result: { output: string; exitCode: number; stderr?: string } } {
     const user = this.userMgr.getUser(targetUser);
     if (!user) return { ok: false, result: { output: `su: user ${targetUser} does not exist`, exitCode: 1 } };
 
     const previous = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask };
-    const supplied = (stdin ?? '').replace(/\n+$/, '').split('\n').pop() ?? '';
+    let input = stdin;
+    const typedPassword = (): string => {
+      const [password, ...following] = (input ?? '').split('\n');
+      input = input === undefined ? undefined : following.join('\n');
+      return password;
+    };
     const pid = this.logMgr.allocatePid();
     const session = new PamServiceSession(
       this.pam,
@@ -8768,7 +8785,7 @@ export class LinuxCommandExecutor {
     );
     this.publishFsAccess(resolveExePath('su'), 'x', 'execve');
     this.publishSyscall('execve', resolveExePath('su'));
-    let code = session.authenticate(() => supplied, true);
+    let code = session.authenticate(typedPassword, true);
     if (code === PamReturn.SUCCESS) code = session.account();
     const refusal = session.takeLoginMessages().join('');
     if (code !== PamReturn.SUCCESS) {
@@ -8815,7 +8832,7 @@ export class LinuxCommandExecutor {
         session.end();
       },
     });
-    return { ok: true, messages: messages + startup, restore: () => { this.popSuFrame(); } };
+    return { ok: true, messages: messages + startup, input, restore: () => { this.popSuFrame(); } };
   }
 
   private enterUserShell(
@@ -8921,10 +8938,11 @@ export class LinuxCommandExecutor {
 
     // `su <user> -c "<command>"` runs a single command as the target user
     // and immediately restores the caller's identity.
-    if (command !== null) {
+    const script = command ?? (session.input?.trim() ? session.input : null);
+    if (script !== null) {
       let ran: { output: string; status: number };
       try {
-        ran = this.executeRaw(command);
+        ran = session.input === undefined ? this.executeRaw(script) : this.executeChild(script, command === null ? '' : session.input);
       } finally {
         session.restore();
       }
@@ -8964,10 +8982,16 @@ export class LinuxCommandExecutor {
     try {
       if (/[|;&<>]/.test(command)) {
         this.lastRawOutput = null;
-        const output = await this.executeAsync(command);
-        return { output: this.lastRawOutput ?? output, exitCode: this.lastExitCode };
+        const outer = this.execInput;
+        this.execInput = session.input ?? outer;
+        try {
+          const output = await this.executeAsync(command);
+          return { output: this.lastRawOutput ?? output, exitCode: this.lastExitCode };
+        } finally {
+          this.execInput = outer;
+        }
       }
-      const pending = this.networkRunner!(innerArgv, env);
+      const pending = this.networkRunner!(innerArgv, env, undefined, session.input);
       const result = await (pending ?? { output: '', exitCode: 0 });
       const ownLines = writesLines(innerArgv) || reportsOwnFailure(innerArgv, result.exitCode);
       return ownLines ? { ...result, output: withTrailingNewline(result.output) } : result;
