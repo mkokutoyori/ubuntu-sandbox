@@ -4,6 +4,7 @@ import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles'
 import { LIBC_PATH } from './process/AddressSpace';
 import { EXT4_EXTENTS_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
 import type { Errno } from '@/network/core/Errno';
+import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { deferContent } from '@/network/core/DeferredContent';
@@ -110,6 +111,7 @@ export interface INode {
   deviceType?: string;
   rdev?: { major: number; minor: number };
   attributeFlags?: number;
+  fileCapabilities?: FileCapabilitySet;
   /**
    * Generated pseudo-file: when set, the content is produced by this
    * function on every read (like a real procfs entry), never stored.
@@ -257,6 +259,7 @@ export class VirtualFileSystem {
   }
 
   private resize(inode: INode, size: number): void {
+    if (inode.fileCapabilities !== undefined) delete inode.fileCapabilities;
     if (this.countsAgainstCapacity(inode)) this.bytesInUse += size - inode.size;
     inode.size = size;
     inode.revision = (inode.revision ?? 0) + 1;
@@ -609,6 +612,25 @@ export class VirtualFileSystem {
         this.inodes.delete(childId);
       }
     }
+  }
+
+  fileCapabilitiesOf(path: string): FileCapabilitySet | null {
+    return this.resolveInode(path)?.fileCapabilities ?? null;
+  }
+
+  setFileCapabilities(path: string, capabilities: FileCapabilitySet | null): Errno | null {
+    const inode = this.resolveInode(path);
+    if (inode === null) return 'ENOENT';
+    if (this.isImmutable(inode) || this.isAppendOnly(inode)) return 'EPERM';
+    if (capabilities === null) {
+      if (inode.fileCapabilities === undefined) return 'ENODATA';
+      delete inode.fileCapabilities;
+    } else {
+      inode.fileCapabilities = capabilities;
+    }
+    inode.ctime = this.nowMs();
+    this.emitDirectoryEvent(path, 'attrib');
+    return null;
   }
 
   inodeFlags(inode: INode): number {
@@ -1763,6 +1785,7 @@ export class VirtualFileSystem {
     const inode = this.resolveInode(path, follow);
     if (!inode) return false;
     if (this.maySetattr(path, 'attributes', follow) !== null) return false;
+    if (inode.fileCapabilities !== undefined) delete inode.fileCapabilities;
     inode.uid = uid;
     if (gid !== undefined) inode.gid = gid;
     inode.ctime = this.nowMs();
