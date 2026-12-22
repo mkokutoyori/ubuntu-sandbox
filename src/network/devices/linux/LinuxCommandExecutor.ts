@@ -487,6 +487,7 @@ const DEFAULT_TERMINAL = 'pts/0';
 const SUDO_NEEDS_TERMINAL = 'sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper';
 const SUDO_NEEDS_PASSWORD = 'sudo: a password is required';
 const SUDO_PASSWORD_TRIES = 3;
+const KILLED_JOB_TURNS = 64;
 const SILENCE = { output: '', stderr: '' };
 
 export interface SudoAdmission {
@@ -4522,6 +4523,12 @@ export class LinuxCommandExecutor {
     this.completeJobsEndedBy((_job, completesAt) => completesAt <= now);
   }
 
+  private async killedJobsEnd(): Promise<void> {
+    const ending = (): boolean => this.jobTable.list().some((job) => job.isRunning() && job.completesAt === undefined
+      && this.processMgr.lastKillSignal(job.pid) !== undefined);
+    for (let turn = 0; turn < KILLED_JOB_TURNS && ending(); turn++) await Promise.resolve();
+  }
+
   private outlivedByItsLine(job: import('./jobs/LinuxJob').LinuxJob): boolean {
     return (job.durationMs ?? 0) > 0 || this.processMgr.lastKillSignal(job.pid) !== undefined;
   }
@@ -5084,7 +5091,9 @@ export class LinuxCommandExecutor {
       const top = this.executeDepth === 1;
       if (top) this.reapDueBackgroundJobs();
       const out = await this.executeCoreAsync(input);
-      return top ? this.withJobNotices(out) : out;
+      if (!top) return out;
+      await this.killedJobsEnd();
+      return this.withJobNotices(out);
     } finally {
       this.executeDepth--;
       this._cmdEnv = outerEnv;

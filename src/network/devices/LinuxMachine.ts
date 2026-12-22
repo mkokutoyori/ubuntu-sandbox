@@ -5280,7 +5280,7 @@ export abstract class LinuxMachine extends EndHost
             const result = this.executor.asAuditedProgram([firstCmd, ...cmdArgs], () => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs));
             this.executor.lastExitCode = result.exitCode;
             if (result.interleaved !== undefined) return result.interleaved;
-            return shownOnTerminal(result);
+            return shownOnTerminal(result).replace(/\n$/, '');
           }
           const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([firstCmd, ...cmdArgs], start);
           if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs)));

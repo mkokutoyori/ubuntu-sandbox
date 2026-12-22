@@ -30,7 +30,7 @@ beforeEach(() => {
   EquipmentRegistry.resetInstance();
 });
 
-const SSH = 'sshpass -p admin ssh -o StrictHostKeyChecking=no alice@10.0.0.2';
+const SSH = 'sshpass -p admin ssh -tt -o StrictHostKeyChecking=no alice@10.0.0.2';
 
 async function lab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   const pc = new LinuxPC('linux-pc', 'pc', 0, 0);
