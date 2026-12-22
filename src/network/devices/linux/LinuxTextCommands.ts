@@ -44,6 +44,10 @@ const GREP_MATCH_ON = '\u001b[01;31m\u001b[K';
 const GREP_MATCH_OFF = '\u001b[m\u001b[K';
 
 /** Entoure chaque correspondance de la ligne, sans toucher au reste. */
+function coloursWhen(when: string, toTerminal: boolean): boolean {
+  return ['always', 'yes', 'force'].includes(when) || (['auto', 'tty', 'if-tty'].includes(when) && toTerminal);
+}
+
 function colorierCorrespondances(ligne: string, matchers: RegExp[]): string {
   const bornes: Array<[number, number]> = [];
   for (const re of matchers) {
@@ -216,7 +220,7 @@ export function cmdGrep(
       switch (item.long) {
         case 'help': return { output: GREP_HELP, exitCode: 0 };
         case 'no-ignore-case': fl.caseInsensitive = false; break;
-        case 'color': case 'colour': fl.color = !['never', 'no', 'none'].includes(item.argument ?? 'auto'); break;
+        case 'color': case 'colour': fl.color = coloursWhen(item.argument ?? 'auto', ctx.isPiped !== true); break;
         case 'label': fl.label = value; break;
         case 'group-separator': fl.groupSeparator = value; break;
         case 'no-group-separator': fl.groupSeparator = null; break;

@@ -285,11 +285,7 @@ export class BashInterpreter {
   private lastSubstitutionStatus: number | null = null;
   private currentLine = 1;
   private statusFromGuard = false;
-  /**
-   * True while running any stage of a pipeline *except the last* — see
-   * `runPipelineStages`: its stdout feeds a pipe, not the terminal.
-   */
-  private nonLastPipelineStage = false;
+  private stdoutLeavesTerminal = false;
   private functions: Map<string, Command>;
   /** Command aliases — shared with the owning shell when one is passed. */
   readonly aliases: AliasTable;
@@ -596,6 +592,8 @@ export class BashInterpreter {
     const inner = new OutputLog();
     const savedEnv = this.env;
     const savedUmask = this.captureUmask();
+    const savedStdoutLeavesTerminal = this.stdoutLeavesTerminal;
+    this.stdoutLeavesTerminal = true;
     let status = 0;
     try {
       const lexer = new BashLexer();
@@ -626,6 +624,7 @@ export class BashInterpreter {
     } finally {
       this.env = savedEnv;
       this.log = outer;
+      this.stdoutLeavesTerminal = savedStdoutLeavesTerminal;
       this.restoreUmask(savedUmask);
     }
     this.forward(inner, outer, false);
@@ -1004,8 +1003,8 @@ export class BashInterpreter {
         this.pendingBackground = true;
       }
       if (!isLast) this.errexitSuppress++;
-      const savedNonLastStage = this.nonLastPipelineStage;
-      if (!isLast) this.nonLastPipelineStage = true;
+      const savedNonLastStage = this.stdoutLeavesTerminal;
+      if (!isLast) this.stdoutLeavesTerminal = true;
       const shellEnv = this.env;
       const runsInSubshell = !(isLast && isShellOptionEnabled(shellEnv, 'lastpipe'));
       if (runsInSubshell) this.env = shellEnv.createSubshell();
@@ -1020,7 +1019,7 @@ export class BashInterpreter {
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
-        this.nonLastPipelineStage = savedNonLastStage;
+        this.stdoutLeavesTerminal = savedNonLastStage;
         if (!isLast) this.errexitSuppress--;
         this.log = outer;
         this.stdin = outerStdin;
@@ -1367,7 +1366,7 @@ export class BashInterpreter {
       this.pendingBackground = false;
       // Stdout specifically (not a `2>`-only redirect, which leaves fd 1
       // attached to the terminal) is what real isatty(STDOUT_FILENO) sees.
-      const outputPiped = plan.stdoutRedirected || this.nonLastPipelineStage;
+      const outputPiped = plan.stdoutRedirected || this.stdoutLeavesTerminal || this.execRedirect?.stdout !== undefined;
       let result: ReturnType<typeof normalizeResult> = normalizeResult(yield {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
@@ -1718,11 +1717,14 @@ export class BashInterpreter {
     const outer = this.log;
     const capture = plan.sinks.size > 0;
     const inner = capture ? new OutputLog() : null;
+    const savedStdoutLeavesTerminal = this.stdoutLeavesTerminal;
+    if (plan.stdoutRedirected) this.stdoutLeavesTerminal = true;
     if (inner !== null) this.log = inner;
     try {
       return yield* body();
     } finally {
       this.stdin = savedStdin;
+      this.stdoutLeavesTerminal = savedStdoutLeavesTerminal;
       if (inner !== null) {
         this.log = outer;
         this.deliver(plan, inner, command);
@@ -2298,7 +2300,7 @@ export class BashInterpreter {
       case '-v': return this.variableIsSet(v);
       case '-o': return isShellOptionEnabled(this.env, v);
     }
-    const result = normalizeResult(yield { argv: ['test', op, v], env: this.childEnvironment([]) });
+    const result = normalizeResult(yield { argv: ['test', op, v], env: this.childEnvironment([]), outputPiped: this.stdoutLeavesTerminal });
     return result.exitCode === 0;
   }
 

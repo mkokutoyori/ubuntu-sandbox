@@ -12,6 +12,7 @@ import { splitCmdArgs } from '@/network/devices/windows/cmdline';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
+import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import type { IShell } from '@/shell/IShell';
 import { NestedSshLogin } from '@/shell/NestedSshLogin';
 import { WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
@@ -313,7 +314,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       consoleTap?.close();
     }
     const command = commands.join('\n');
-    const output = parts.map((part) => part.output).filter((text) => text !== '').join('\n');
+    const output = stripAnsi(parts.map((part) => part.output).filter((text) => text !== '').join('\n'));
     for (const [name, pattern] of Object.entries(step.capture ?? {})) {
       const found = pattern.exec(output);
       if (found !== null) variables[name] = found[1];
