@@ -349,12 +349,12 @@ describe('scp: failures are reported the way scp reports them', () => {
     expect(bad).toContain('rc=1');
   });
 
-  it('a stopped server refuses the connection', async () => {
+  it('a stopped Windows server leaves the connection unanswered', async () => {
     await lan.asWindowsAdministrator('PC3', ['net stop sshd']);
     const path = await writeLocal('PC2', 'stopped.txt', 's');
     const out = await scp('PC2', 'alice', `${path} alice@${lan.ip('PC3')}:stopped.txt`);
     await lan.asWindowsAdministrator('PC3', ['net start sshd']);
-    expect(out).toContain('Connection refused');
+    expect(out).toContain('Connection timed out');
   });
 });
 

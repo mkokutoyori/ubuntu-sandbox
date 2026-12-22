@@ -167,11 +167,21 @@ export function adoptMachineDates(value: PSValue, providers: PSProviders): PSVal
   return walk(value);
 }
 
+const CIM_CALENDAR_DAY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+
+function calendarMidnight(text: string, zoneName: string | undefined): number | null {
+  const [, month, day, year] = CIM_CALENDAR_DAY.exec(text)?.map(Number) ?? [];
+  if (year === undefined) return null;
+  const zone = zoneName === undefined ? null : TimeZone.parse(zoneName);
+  const wall = Date.UTC(year, month - 1, day);
+  return zone === null ? wall : utcMsForLocal(zone, wall);
+}
+
 export function cimRowToObject(row: Record<string, string>, providers: PSProviders): Record<string, PSValue> {
   const zone = providers.identity?.timezone;
   const out: Record<string, PSValue> = {};
   for (const [key, value] of Object.entries(row)) {
-    const instant = typeof value === 'string' ? parseCimDateTime(value) : null;
+    const instant = typeof value === 'string' ? parseCimDateTime(value) ?? (key === 'InstalledOn' ? calendarMidnight(value, zone) : null) : null;
     out[key] = instant === null ? value : (ZonedDate.in(instant, zone) as unknown as PSValue);
   }
   return out;

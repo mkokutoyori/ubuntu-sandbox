@@ -20,6 +20,7 @@ import { dhcpEnabledFor } from './WinAdapterFacts';
 import { splitCmdArgs } from './cmdline';
 import type { ProcessSession } from './WindowsProcessManager';
 import { adapterDisplayName, type WindowsAdapterIdentity } from './netAdapter';
+import type { InstalledUpdate } from './updates/InstalledUpdates';
 import { aliasNotFound, parseWmicProperties, wmicQuery } from './Wmic';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { csvLine, renderListBlock } from './WinListFormat';
@@ -70,6 +71,8 @@ export interface WinSystemContext {
   /** Boot timestamp, when the host lifecycle reports one. */
   bootedAt(): Date | null;
   readonly timezone?: string;
+  installedUpdates?(): readonly InstalledUpdate[];
+  accountNameOf?(sid: string): string;
   nowMs?(): number;
   readonly hardware: {
     manufacturer: string;
@@ -162,6 +165,9 @@ export function cmdSysteminfo(ctx: WinSystemContext): string {
   lines.push(`System Model:              ${ctx.hardware.productName}`);
   lines.push(`System Type:               x64-based PC`);
   lines.push(...systeminfoHardwareLines(ctx));
+  const updates = ctx.installedUpdates?.() ?? [];
+  lines.push(`Hotfix(s):                 ${updates.length === 0 ? 'N/A' : `${updates.length} Hotfix(s) Installed.`}`);
+  updates.forEach((update, index) => lines.push(`                           [${String(index + 1).padStart(2, '0')}]: ${update.hotFixId}`));
   lines.push(`Network Card(s):           ${ctx.ports.size} NIC(s) Installed.`);
   let idx = 1;
   for (const [name, port] of ctx.ports) {
