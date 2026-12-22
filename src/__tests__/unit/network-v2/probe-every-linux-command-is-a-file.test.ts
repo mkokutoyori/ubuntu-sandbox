@@ -9,7 +9,8 @@
  * wrong directory, builtins without a program (`cd`) were found by `exec`, and commands nobody wrote (`more`, `xz`,
  * `emacs`) were announced by `which`. `man` worked alone on its line and nowhere else, with another text than man-db 2.11.2.
  *
- * Discriminated against the parent commit: @@FALLS@@
+ * Discriminated against the parent commit: 21 of the 22 cases fall. `ls is /usr/bin/ls` passes either way: it is the witness, that file was
+ * already on the disk.
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';

@@ -1994,6 +1994,19 @@ export abstract class LinuxMachine extends EndHost
     this.executor.fireDueAtJobs(at);
   }
 
+  private runAnacronService(): void {
+    const manager = this.executor.serviceMgr;
+    const pid = manager.status('anacron')?.mainPid;
+    if (pid === undefined) return;
+    const ran = this.executor.withProcessIdentity(pid, () => this.executor.runNonInteractive(
+      () => this.executor.executeChild('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
+    ));
+    this.executor.processMgr.exit(pid, ran.status);
+    manager.noteMainExited('anacron', { code: ran.status });
+    if (ran.status === 0) manager.deactivateAfterExit('anacron');
+    else manager.markFailed('anacron', 'exit-code');
+  }
+
   private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
     const um = this.executor.userMgr;
     const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.executor.getCwd() };
@@ -3257,6 +3270,8 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     const isTelnet = (p: { deviceId?: string; name?: string }) =>
       p.deviceId === this.id && (p.name === 'telnet' || p.name === 'telnetd');
+    const isAnacron = (p: { name: string; deviceId: string }): boolean => p.name === 'anacron' && p.deviceId === this.id;
+    for (const topic of ['linux.service.started', 'linux.service.restarted'] as const) bus.subscribeWhere(topic, isAnacron, () => this.runAnacronService());
     bus.subscribeWhere('linux.service.started', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.restarted', isTelnet, () => this.attachTelnetTcpListeners());
     bus.subscribeWhere('linux.service.stopped', isTelnet, () => this.detachTelnetTcpListeners());

@@ -185,9 +185,38 @@ interface DefaultTimer {
   timerLines: string[];
   serviceDescription: string;
   execStart: string;
+  serviceFile?: string;
 }
 
+const ANACRON_SERVICE = [
+  '[Unit]',
+  'Description=Run anacron jobs',
+  'After=time-sync.target',
+  'ConditionACPower=true',
+  'Documentation=man:anacron man:anacrontab',
+  '',
+  '[Service]',
+  'EnvironmentFile=/etc/default/anacron',
+  'ExecStart=/usr/sbin/anacron -d -q $ANACRON_ARGS',
+  'IgnoreSIGPIPE=false',
+  'KillMode=mixed',
+  'TimeoutStopSec=infinity',
+  'KillSignal=SIGUSR1',
+  '',
+  '[Install]',
+  'WantedBy=multi-user.target',
+  '',
+].join('\n');
+
 const DEFAULT_TIMERS: readonly DefaultTimer[] = [
+  {
+    name: 'anacron',
+    description: 'Trigger anacron every hour',
+    timerLines: ['OnCalendar=*-*-* 07..23:30', 'RandomizedDelaySec=5m', 'Persistent=true'],
+    serviceDescription: 'Run anacron jobs',
+    execStart: '/usr/sbin/anacron -d -q $ANACRON_ARGS',
+    serviceFile: ANACRON_SERVICE,
+  },
   {
     name: 'apt-daily',
     description: 'Daily apt download activities',
@@ -1963,7 +1992,7 @@ export class LinuxServiceManager {
       // afficherait une colonne ACTIVATES qui ne désigne rien.
       const servicePath = `${SYSTEM_UNIT_DIR}/${t.name}.service`;
       if (!this.vfs.exists(servicePath)) {
-        this.vfs.writeFile(servicePath, [
+        this.vfs.writeFile(servicePath, t.serviceFile ?? [
           '[Unit]',
           `Description=${t.serviceDescription}`,
           '',

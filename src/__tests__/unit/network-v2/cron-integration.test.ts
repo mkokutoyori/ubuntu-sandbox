@@ -132,11 +132,20 @@ describe('cron integration — run-parts and periodic directories', () => {
     expect(vfsOf(pc).exists('/tmp/nope2')).toBe(false);
   });
 
-  it('CI-17 a script in /etc/cron.daily runs via the system crontab at 06:25', async () => {
+  it('CI-17 a script in /etc/cron.daily is left to anacron at 06:25 and runs at its 07:30 timer', async () => {
     // cron.daily scripts are executable; run-parts skips non-exec files.
     vfsOf(pc).writeFile('/etc/cron.daily/report', '#!/bin/sh\ntouch /tmp/daily-ran\n', 0, 0, 0o022);
     await pc.executeCommand('sudo chmod +x /etc/cron.daily/report');
-    pc.cronTick(new Date(2030, 0, 1, 6, 25));
+    const at = (days: number, hour: number, minute: number): void => {
+      const day = new Date();
+      pc.cronTick(new Date(day.getFullYear(), day.getMonth(), day.getDate() + days, hour, minute));
+    };
+    at(1, 23, 36);
+    vfsOf(pc).deleteFile('/tmp/daily-ran');
+    vfsOf(pc).deleteFile('/var/spool/anacron/cron.daily');
+    at(2, 6, 25);
+    expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(false);
+    at(2, 7, 36);
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);
   });
 
