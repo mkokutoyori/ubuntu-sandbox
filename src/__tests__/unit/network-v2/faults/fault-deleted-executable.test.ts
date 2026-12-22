@@ -91,7 +91,7 @@ describe('le binaire d\'un démon est un vrai fichier du disque', () => {
     // Un binaire posé en 0644 root-writable-par-tous serait une porte
     // dérobée, pas un système de fichiers : la panne §F5.10 doit rester
     // une erreur d'administrateur.
-    expect(await pc.executeCommand('rm /usr/sbin/sshd'))
+    expect(await pc.executeCommand('rm -f /usr/sbin/sshd'))
       .toContain("rm: cannot remove '/usr/sbin/sshd': Permission denied");
     expect(await pc.executeCommand('ls -l /usr/sbin/sshd')).toContain('root root');
   });
