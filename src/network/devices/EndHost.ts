@@ -465,6 +465,7 @@ export interface TcpExchangeSocketOptions {
   owner?: { pid: number; service?: string };
   halfOpen?: TcpSocket;
   keepHalfOpen?: boolean;
+  allowHalfOpen?: boolean;
 }
 
 export interface ConnectedUdpSocket {
@@ -5920,6 +5921,7 @@ export abstract class EndHost extends Equipment {
       ...(options.owner === undefined ? {} : { owner: options.owner }),
       ...(options.halfOpen === undefined ? {} : { halfOpen: options.halfOpen }),
       ...(options.keepHalfOpen === undefined ? {} : { keepHalfOpen: options.keepHalfOpen }),
+      ...(options.allowHalfOpen === undefined ? {} : { allowHalfOpen: options.allowHalfOpen }),
     };
   }
 

@@ -34,6 +34,8 @@ export interface DescriptorSources {
   readonly socketIds?: readonly number[];
 }
 
+export const socketName = (inode: number): string => `socket:[${inode}]`;
+
 /**
  * La table de descripteurs du processus, dans l'ordre des numéros.
  *
@@ -43,7 +45,7 @@ export interface DescriptorSources {
  */
 export function openDescriptors(p: DescriptorSources): OpenDescriptor[] {
   const out: OpenDescriptor[] = [];
-  const stdTarget = p.tty && p.tty !== '?' ? `/dev/${p.tty}` : `socket:[${10000 + p.pid}]`;
+  const stdTarget = p.tty && p.tty !== '?' ? `/dev/${p.tty}` : socketName(10000 + p.pid);
   const redirected = new Map((p.openFiles ?? []).filter((f) => f.fd < 3).map((f) => [f.fd, f] as const));
   for (const n of [0, 1, 2]) {
     const file = redirected.get(n);
@@ -57,7 +59,9 @@ export function openDescriptors(p: DescriptorSources): OpenDescriptor[] {
     nextFd = Math.max(nextFd, f.fd + 1);
   }
   for (const id of p.socketIds ?? []) {
-    out.push({ fd: nextFd, target: `socket:[${id}]`, writable: true });
+    const target = socketName(id);
+    if (out.some((descriptor) => descriptor.target === target)) continue;
+    out.push({ fd: nextFd, target, writable: true });
     nextFd++;
   }
   return out;

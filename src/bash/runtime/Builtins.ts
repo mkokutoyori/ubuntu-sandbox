@@ -305,7 +305,7 @@ function builtinRead(args: string[], env: Environment, input?: StdinReader, read
   }
   if (names.length > 0 && !READABLE_NAME.test(names[0])) return fail(`bash: read: \`${names[0]}': not a valid identifier`);
   const source = fd === 0 ? input : readFd?.(fd);
-  if (timeout === 0) return { output: '', exitCode: source === undefined ? 1 : 0 };
+  if (timeout === 0) return { output: '', exitCode: source?.ready() === true ? 0 : 1 };
   if (source?.failure !== undefined) return fail(`bash: read: read error: ${fd}: ${source.failure}`);
 
   const characters: ReadCharacter[] = [];

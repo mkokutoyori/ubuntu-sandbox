@@ -73,7 +73,7 @@ export interface ProcessCmdContext {
    * lui-meme, execve la commande, et disparait avec elle — le shell qui
    * l'a lance n'est jamais touche.
    */
-  runAsChild?: (nice: number, cmd: string) => { output: string; exitCode: number };
+  runAsChild?: (nice: number, command: readonly string[]) => { output: string; exitCode: number; stderr?: string };
   execvpErrno?: (program: string) => 'ENOENT' | 'EACCES' | null;
 }
 

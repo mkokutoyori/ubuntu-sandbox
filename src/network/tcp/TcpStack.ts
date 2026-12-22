@@ -399,6 +399,7 @@ export interface TcpExchangeOptions {
   owner?: { pid: number; service?: string };
   halfOpen?: TcpSocket;
   keepHalfOpen?: boolean;
+  allowHalfOpen?: boolean;
   rawBytes?: boolean;
 }
 
@@ -640,6 +641,8 @@ export class TcpSocket {
   _fireUrgent(lastUrgentByte: string): void {
     for (const handler of [...this.urgentHandlers]) handler(lastUrgentByte);
   }
+  shutdownWrite(): TcpUserCallResult { return this.stack._initiateClose(this); }
+
   close(): TcpUserCallResult {
     this.appClosed = true;
     return this.stack._initiateClose(this);
@@ -1438,6 +1441,7 @@ export class TcpStack {
       ...(opts.ttl === undefined ? {} : { ttl: opts.ttl }),
       ...(opts.diffServ === undefined ? {} : { diffServ: opts.diffServ }),
       ...(opts.ttlFloor === undefined ? {} : { ttlFloor: opts.ttlFloor }),
+      ...(opts.allowHalfOpen === undefined ? {} : { allowHalfOpen: opts.allowHalfOpen }),
     });
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
@@ -1483,7 +1487,7 @@ export class TcpStack {
       else if (chunk instanceof Uint8Array) received += opts.rawBytes === true ? bytesToBinaryString(chunk) : new TextDecoder().decode(chunk);
     });
     if (payload.length > 0) socket.write(payload);
-    if (opts.shutdownWrite === true) socket.close();
+    if (opts.shutdownWrite === true) socket.shutdownWrite();
     stop();
     socket.close();
     return { outcome: 'open', received };
@@ -2815,6 +2819,11 @@ export class TcpStack {
   ): void {
     const state = socket.state;
     if (state !== 'established' && state !== 'fin-wait-1' && state !== 'fin-wait-2') return;
+    if (socket.appClosed && payloadSize > 0 && seqLt(socket.recvNext, (seg.sequence + payloadSize) >>> 0)) {
+      this.sendRst(socket.localIp, socket.remoteIp, seg);
+      this._teardown(socket, 'rst');
+      return;
+    }
     const window = this.heldWindow(socket);
     const skip = seqLt(seg.sequence, socket.recvNext) ? (socket.recvNext - seg.sequence) >>> 0 : 0;
     const textStart = (seg.sequence + skip) >>> 0;

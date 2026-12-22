@@ -99,7 +99,7 @@ import { KeyringTable } from './kernel/KeyringTable';
 import { LinuxNetworkConfigManager } from './LinuxNetworkConfigManager';
 import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, cmdPwd, expandGlob } from './LinuxFileCommands';
 import { cmdGrep, cmdAwk, awkOptionError, cmdSed } from './LinuxTextCommands';
-import { runHead } from './coreutils/HeadCommand';
+import { headIsServed, runHead } from './coreutils/HeadCommand';
 import { runWc } from './coreutils/WcCommand';
 import { runCut } from './coreutils/CutCommand';
 import { runTr } from './coreutils/TrCommand';
@@ -203,8 +203,11 @@ import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
-import type { BackgroundOutputs, ExternalCommandResult, ExternalRequest, InterruptToken, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
+import { ForegroundInterrupt } from './ForegroundInterrupt';
+import { mentionsNetworkPath, type ShellNetwork } from '@/bash/runtime/ShellConnection';
 import { splitAtHistoryNumber } from '@/bash/runtime/BuiltinOptions';
+import { ANYTHING, EVERYTHING, type InputNeeds } from '@/bash/runtime/InputNeeds';
+import type { BackgroundOutputs, ExternalCommandResult, ExternalRequest, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, openScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, scriptPreflight, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -427,7 +430,7 @@ import { runGetent, runGetentAsync } from './nss/GetentCommand';
 import type { GetentResult } from './nss/GetentCommand';
 import type { NssHostEntry, NssServiceEntry } from './nss/types';
 import { IPAddress } from '../../core/types';
-import { openDescriptors, descriptorCount, type DescriptorSources } from './process/FileDescriptorTable';
+import { openDescriptors, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
 import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
 import { parseNanoCommandLine } from './editors/nano/NanoCommandLine';
 import { applyRcfiles, type RcHost } from './editors/nano/NanoRc';
@@ -2220,7 +2223,7 @@ export class LinuxCommandExecutor {
     }
   }
 
-  private refreshProcDescriptors(pid: number): void {
+  refreshProcDescriptors(pid: number): void {
     if (this.materializedProcPids.has(pid)) this.materializeProcFd(pid);
     else this.syncProcPids();
   }
@@ -2233,10 +2236,14 @@ export class LinuxCommandExecutor {
       tty: p?.tty,
       openFiles: p?.openFiles,
       socketIds: [
-        ...(this.socketTable === null ? [] : socketIdsOwnedBy(this.socketTable, this.socketProcesses(), pid)),
+        ...(this.socketTable === null ? [] : socketIdsOwnedBy(this.socketTable, this.tcpStackOfHost(), this.socketProcesses(), pid)),
         ...this.localDatagramSockets.inodesHeldBy(pid),
       ],
     };
+  }
+
+  socketNameOf(protocol: 'tcp' | 'udp', localPort: number): string {
+    return socketName(this.socketTable?.findByLocalPort(localPort, protocol)?.id ?? 0);
   }
 
   descriptorCountOf(pid: number): number {
@@ -3989,7 +3996,7 @@ export class LinuxCommandExecutor {
   }
 
   unixSocketOwners(row: UnixSocketRow): Array<{ pid: number; uid: number; name: string; fd: number }> {
-    const target = `socket:[${row.inode}]`;
+    const target = socketName(row.inode);
     const owners: Array<{ pid: number; uid: number; name: string; fd: number }> = [];
     for (const pid of row.holders) {
       const process = this.processMgr.get(pid);
@@ -4168,7 +4175,7 @@ export class LinuxCommandExecutor {
   }
 
   /** Build the context object passed to ps/top/kill/pgrep/pkill commands. */
-  private processCmdContext() {
+  private processCmdContext(stdin?: string, outputPiped?: boolean) {
     return {
       pm: this.processMgr,
       userUid: (name: string) => this.userMgr.resolveUid(name),
@@ -4189,7 +4196,7 @@ export class LinuxCommandExecutor {
         const out = this.execute(cmd);
         return { output: out, exitCode: this.lastExitCode };
       },
-      runAsChild: (nice: number, cmd: string) => this.runAsChild(nice, cmd),
+      runAsChild: (nice: number, command: readonly string[]) => this.runAsChild(nice, command, stdin, outputPiped),
       execvpErrno: (program: string) => this.execvpErrno(program),
     };
   }
@@ -4200,9 +4207,17 @@ export class LinuxCommandExecutor {
    * processus abaisse est l'enfant, pas le shell, et il disparait avec
    * la commande.
    */
-  private runAsChild(nice: number, cmd: string): { output: string; exitCode: number } {
+  private runWrapped(
+    command: readonly string[], env: Record<string, string> | undefined, stdin: string | undefined, outputPiped: boolean | undefined,
+  ): { output: string; exitCode: number; stderr?: string } {
+    return this.dispatchFromInterpreter(stdin ? [...command, stdin] : [...command], env, undefined, outputPiped, stdin);
+  }
+
+  private runAsChild(
+    nice: number, command: readonly string[], stdin: string | undefined, outputPiped: boolean | undefined,
+  ): { output: string; exitCode: number; stderr?: string } {
     const child = this.processMgr.spawn({
-      command: cmd,
+      command: command.join(' '),
       user: this.userMgr.currentUser,
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
@@ -4210,11 +4225,13 @@ export class LinuxCommandExecutor {
       tty: 'pts/0',
       nice,
     });
+    let exitCode = 0;
     try {
-      const out = this.withProcessIdentity(child.pid, () => this.execute(cmd));
-      return { output: out, exitCode: this.lastExitCode };
+      const result = this.withProcessIdentity(child.pid, () => this.runWrapped(command, this._cmdEnv, stdin, outputPiped));
+      ({ exitCode } = result);
+      return result;
     } finally {
-      this.processMgr.exit(child.pid, this.lastExitCode);
+      this.processMgr.exit(child.pid, exitCode);
       this.processMgr.reap(child.pid);
     }
   }
@@ -4600,6 +4617,16 @@ export class LinuxCommandExecutor {
 
   attachProcessTimers(timers: { schedule(callback: () => void, delayMs: number): () => void }): void {
     this.processTimers = timers;
+  }
+
+  private shellNetwork: ShellNetwork | null = null;
+
+  setShellNetwork(network: ShellNetwork): void {
+    this.shellNetwork = network;
+  }
+
+  shellHoldsConnections(): boolean {
+    return (this.shellMemory?.connections.size ?? 0) > 0;
   }
 
   scheduleAfter(delayMs: number, callback: () => void): () => void {
@@ -5691,7 +5718,7 @@ export class LinuxCommandExecutor {
     const initialPwd = this.cwd;
     const initialVars = this.buildEnvVars();
     const outerInterrupt = this.interpreterInterrupt;
-    const interrupt: InterruptToken = { requested: false };
+    const interrupt = new ForegroundInterrupt();
     this.interpreterInterrupt = interrupt;
     const result = await runScriptContentAsync(
       trimmed,
@@ -5955,11 +5982,11 @@ export class LinuxCommandExecutor {
     return this.foregroundNetworkPid;
   }
 
-  private interpreterInterrupt: InterruptToken | null = null;
+  private interpreterInterrupt: ForegroundInterrupt | null = null;
 
   interruptInterpreter(): boolean {
     if (this.interpreterInterrupt === null || this.interpreterInterrupt.requested) return false;
-    this.interpreterInterrupt.requested = true;
+    this.interpreterInterrupt.request();
     return true;
   }
 
@@ -7383,6 +7410,8 @@ export class LinuxCommandExecutor {
         if (job !== undefined) job.command = `${command} &`;
       },
       ignoresStdin: (argv: readonly string[]) => this.leavesStandardInput(argv),
+      inputNeeds: (argv: readonly string[]) => inputNeedsOf(argv),
+      network: this.shellNetwork ?? undefined,
       shellJobs: () => this.shellJobs(),
       tracksJobs: (operands) => (operands.length === 0 ? this.jobTable.list().some((job) => job.isRunning())
         : operands.every((operand) => (operand.startsWith('%') ? this.jobTable.resolve(operand) !== null : this.isBackgroundJob(Number(operand))))),
@@ -7429,7 +7458,7 @@ export class LinuxCommandExecutor {
         allOf: (writers) => this.backgroundOutput().takeOf(writers),
         orphan: (writers) => this.backgroundOutput().orphan(writers),
       },
-      holdShellDescriptor: (fd: number, path: string, mode: 'r' | 'w' | 'a') => {
+      holdShellDescriptor: (fd: number, path: string, mode: 'r' | 'w' | 'rw' | 'a') => {
         const pid = this.currentBashPid();
         this.processMgr.holdDescriptor(pid, fd, path, mode);
         this.refreshProcDescriptors(pid);
@@ -8274,7 +8303,7 @@ export class LinuxCommandExecutor {
         const environment = { ...inherited, ...plan.env };
         const refused = this.execvpErrno(plan.command[0], environment);
         if (refused !== null) return this.wrapperExecFailure('stdbuf', plan.command[0], refused, 'failed-to-run');
-        return this.dispatchFromInterpreter(plan.command, environment);
+        return this.runWrapped(plan.command, environment, stdin, outputPiped);
       }
       case 'link': return asDispatch(runLink(c, args));
       case 'unlink': return asDispatch(runUnlink(c, args));
@@ -8436,7 +8465,7 @@ export class LinuxCommandExecutor {
         }
         let result: { output: string; exitCode: number };
         try {
-          result = this.dispatchFromInterpreter([...plan.command], plan.env);
+          result = this.runWrapped(plan.command, plan.env, stdin, outputPiped);
         } finally {
           this.cwd = previousCwd;
         }
@@ -8446,7 +8475,7 @@ export class LinuxCommandExecutor {
       case 'printenv': return asDispatch(runPrintenv(args, this.environmentOfCommand()));
 
       // time — run a command and report its elapsed wall/user/sys time
-      case 'time': return this.handleTime(args);
+      case 'time': return this.handleTime(args, stdin, outputPiped);
       case 'watch': return this.handleWatch(args);
 
       // locale — report the active locale, sourced from the live shell
@@ -8580,7 +8609,7 @@ export class LinuxCommandExecutor {
       // `trap '... exit 130' INT; sleep N` body, we surface the trap
       // body's effect (exit 130 + the trap echo) so cross-equipment
       // signal-relay tests stay coherent without an event-loop.
-      case 'timeout': return this.runTimeout(args);
+      case 'timeout': return this.runTimeout(args, stdin, outputPiped);
 
       case 'nohup': return this.runNohup(args, stdin, outputPiped);
 
@@ -8615,7 +8644,7 @@ export class LinuxCommandExecutor {
       }
 
       // Priorities / scheduling — set with one cmd, read back with another
-      case 'nice': return cmdNice(args, this.processCmdContext());
+      case 'nice': return cmdNice(args, this.processCmdContext(stdin, outputPiped));
       case 'renice': return cmdRenice(args, this.processCmdContext());
       case 'chrt': return cmdChrt(args, this.processCmdContext());
       case 'ionice': return cmdIonice(args, this.processCmdContext());
@@ -10719,12 +10748,12 @@ export class LinuxCommandExecutor {
     return asDispatch(runExpr(args));
   }
 
-  private handleTime(args: string[]): { output: string; exitCode: number } {
+  private handleTime(args: string[], stdin: string | undefined, outputPiped: boolean): { output: string; exitCode: number } {
     const fmt = chooseTimeFormat(this.commandEnvironment());
     if (args.length === 0) {
       return { output: formatTimes({ realMs: 0, userMs: 0, sysMs: 0 }, fmt), exitCode: 0 };
     }
-    const { result, timing } = measure(() => this.dispatchFromInterpreter(args, this._cmdEnv));
+    const { result, timing } = measure(() => this.runWrapped(args, this._cmdEnv, stdin, outputPiped));
     const body = result.output ? result.output.replace(/\n$/, '') + '\n' : '';
     return { output: body + formatTimes(timing, fmt), exitCode: result.exitCode };
   }
@@ -11086,8 +11115,7 @@ export class LinuxCommandExecutor {
       const notice = target === null ? `nohup: ${ignoring}redirecting stderr to stdout\n` : `nohup: ${ignoring}appending output to '${target.shown}'\n`;
       return this.wrapperExecFailure('nohup', args[0], refused, 'failed-to-run', notice);
     }
-    const output = this.execute(args.join(' '));
-    return this.nohupDeliver({ output, exitCode: this.lastExitCode }, stdin, target);
+    return this.nohupDeliver(this.runWrapped(args, this._cmdEnv, stdin, true), stdin, target);
   }
 
   private nohupDeliver(
@@ -11109,11 +11137,13 @@ export class LinuxCommandExecutor {
   ): Promise<{ output: string; exitCode: number; stderr?: string }> | null {
     const run = (inner: string[], innerEnv: Record<string, string> | undefined, piped: boolean | undefined) => {
       if (inner.length === 0) return null;
+      if (SHELL_INTERPRETERS.has(basenameOf(inner[0]))) return this.runBashOrShAsync(basenameOf(inner[0]), inner.slice(1), stdin);
       return this.isNetworkCommandName(inner[0])
         ? this.networkRunner?.(inner, innerEnv, viaSudo, stdin, piped) ?? null
         : this.networkCommandBehindWrapper(inner, innerEnv, viaSudo, stdin, piped);
     };
-    if (!this.isNetworkCommandName(basenameOf(programBehindWrappers(argv)[0] ?? ''))) return null;
+    const program = basenameOf(programBehindWrappers(argv)[0] ?? '');
+    if (!this.isNetworkCommandName(program) && !(SHELL_INTERPRETERS.has(program) && argv.some(mentionsNetworkPath))) return null;
     const args = argv.slice(1);
     switch (argv[0]) {
       case 'timeout': {
@@ -11142,7 +11172,7 @@ export class LinuxCommandExecutor {
     }
   }
 
-  private runTimeout(args: string[]): { output: string; exitCode: number; stderr?: string } {
+  private runTimeout(args: string[], stdin: string | undefined, outputPiped: boolean): { output: string; exitCode: number; stderr?: string } {
     const parsed = parseTimeoutInvocation(args);
     if ('error' in parsed) return { output: parsed.error, exitCode: TIMEOUT_EXIT_CANCELED };
     const refused = this.execvpErrno(parsed.command[0]);
@@ -11152,7 +11182,7 @@ export class LinuxCommandExecutor {
     let result: { output: string; exitCode: number; stderr?: string };
     let spent = 0;
     try {
-      result = this.dispatchFromInterpreter(parsed.command, this._cmdEnv);
+      result = this.runWrapped(parsed.command, this._cmdEnv, stdin, outputPiped);
     } finally {
       spent = this.waitScopes.pop() ?? 0;
     }
@@ -11616,6 +11646,19 @@ function parseTimeoutInvocation(args: readonly string[]): TimeoutInvocation | { 
   const durationSeconds = parseDuration(operands[0]);
   if (durationSeconds === null) return refuse(`timeout: invalid time interval ${quoteLocale(operands[0])}`);
   return { durationSeconds, signal, killAfterSeconds, preserveStatus, verbose, command: operands.slice(1) };
+}
+
+function inputNeedsOf(argv: readonly string[]): InputNeeds {
+  const name = basenameOf(argv[0] ?? '');
+  if (name === 'timeout') {
+    const invocation = parseTimeoutInvocation(argv.slice(1));
+    if ('error' in invocation) return ANYTHING;
+    const inner = inputNeedsOf(invocation.command);
+    if (invocation.durationSeconds === 0) return inner;
+    return { ...inner, limitMs: invocation.durationSeconds * 1000, expiredStatus: timedOutStatus(invocation, invocation.signal, 128 + SIGNAL_NUMBERS[invocation.signal]) };
+  }
+  if (COMMAND_WRAPPERS.has(name) && name !== 'xargs') return inputNeedsOf(wrappedArgv(name, argv.slice(1)));
+  return name === 'head' ? { ...EVERYTHING, enough: headIsServed(argv.slice(1)) } : EVERYTHING;
 }
 
 function timeoutNotice(invocation: TimeoutInvocation, signal: Signal): string {

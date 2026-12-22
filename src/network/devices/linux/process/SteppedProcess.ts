@@ -172,6 +172,7 @@ export class SteppedProcess {
       this.checkpoints = 0;
       return { request: null, feed: { result: NOTHING }, busySeconds: BUSY_LOOP_SLICE_SECONDS };
     }
+    if (request.until !== undefined) return { request: null, feed: request.until().then(() => ({ result: NOTHING, seconds: 0 })) };
     try {
       const raw = this.host.dispatch(request);
       return { request, feed: raw instanceof Promise ? raw : { result: normalizeResult(raw) } };

@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
+import { ShellNetworkPort } from './linux/ShellNetworkPort';
 import type { TypedLine } from '@/bash/history/TypedCommand';
 import type { UnitEditHost } from './linux/systemd/UnitEdit';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
@@ -976,6 +978,7 @@ export abstract class LinuxMachine extends EndHost
       } catch { return 'timeout'; }
     });
     this.executor.setTcpConnector((host, port) => this.tcpConnect(host, port));
+    this.executor.setShellNetwork(new ShellNetworkPort(this.executor, this.net));
 
     // 4. Command registry
     this.commands = new LinuxCommandRegistry();
@@ -4908,6 +4911,7 @@ export abstract class LinuxMachine extends EndHost
    */
   private containsNetworkCommand(input: string): boolean {
     if (this.commands.hasNetworkCommandIn(input)) return true;
+    if (mentionsNetworkPath(input) || this.executor.shellHoldsConnections()) return true;
     if (input.includes('/var/lib/dhcp/')) return true;
     if (LinuxMachine.SSHPASS_TRANSFER_RE.test(input)) return true;
     if (LinuxMachine.TRANSFER_RE.test(input)) return true;
@@ -6860,6 +6864,7 @@ export abstract class LinuxMachine extends EndHost
       if (opts?.graceful || s.exitStatus !== null) this.executor.processMgr.exit(s.shellPid, s.exitStatus ?? 0);
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
     } catch { /* ignore */ }
+    s.memory.closeConnections();
     this.tty.release(s.tty);
     s.dispose();
     this.shellSessions.delete(id);

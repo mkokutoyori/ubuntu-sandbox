@@ -101,7 +101,7 @@ export function cmdNice(args: string[], ctx: ProcessCmdContext): CmdResult {
     return { output: '', stderr: `nice: ${quoteLocale(cmd[0])}: ${strerror(refused)}`, exitCode: refused === 'ENOENT' ? 127 : 126 };
   }
   if (!ctx.runAsChild) return { output: '', exitCode: 0 };
-  return ctx.runAsChild(clampNice(heritee + adj), cmd.join(' '));
+  return ctx.runAsChild(clampNice(heritee + adj), cmd);
 }
 
 // ─── renice ────────────────────────────────────────────────────────────

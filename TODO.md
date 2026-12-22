@@ -922,6 +922,14 @@ message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie 
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
 
+### [bash] une connexion `/dev/tcp` ne coule pas dans une commande qui tourne
+
+`cat <&3` sur une connexion `/dev/tcp` lit tout ce que le pair envoie jusqu'a la fin, au delai de `timeout` ou a Ctrl-C, puis l'affiche d'un coup : un vrai `cat` l'affiche au
+fur et a mesure. De meme `cat <&3 &` ne recoit que ce qui est deja arrive au moment ou il est lance, `commande > /dev/tcp/H/P &` n'envoie rien, et `bash -i >& /dev/tcp/H/P 0>&1`
+(un shell interactif dont le clavier est la connexion) ne lit pas ses lignes sur elle. Vu en ecrivant `ShellNetworkPort`. Pourquoi ouvert : une commande recoit aujourd'hui son
+entree entiere et rend sa sortie entiere ; la faire lire et ecrire pendant qu'elle tourne demande que chaque commande qui lit son entree devienne un processus a flux (un chantier
+sur toutes les coreutils), pas un ajout a la redirection.
+
 ### [bash] ce qui suit `su` ou `sudo su` sur la meme ligne tourne tout de suite
 
 `sudo su; whoami` : bash attend la fin du shell root avant d'executer `whoami`, qui repond alors `user`. Ici le shell ouvert est un cadre
