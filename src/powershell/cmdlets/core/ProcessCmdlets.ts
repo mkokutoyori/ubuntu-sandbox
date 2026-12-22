@@ -188,6 +188,16 @@ export class StopProcessCmdlet implements ICmdlet {
 /** Route ERROR-prefixed messages through emitError (so -EA SilentlyContinue
  *  suppresses them) and other messages through emit. */
 function emitMsg(ctx: CmdletContext, msg: string): void {
+  for (const line of msg.split(/\n(?=ERROR:|SUCCESS:)/)) emitOutcome(ctx, line);
+}
+
+function emitOutcome(ctx: CmdletContext, msg: string): void {
+  const protectedProcess = /^ERROR: The process "(.+?)(?:\.exe)?" with PID (\d+) could not be terminated\.\nReason: (.+)$/i.exec(msg);
+  if (protectedProcess !== null) {
+    const [, name, pid, reason] = protectedProcess;
+    ctx.emitError(`Stop-Process: Cannot stop process "${name} (${pid})" because of the following error: ${reason}`);
+    return;
+  }
   if (/^ERROR:\s*/i.test(msg)) {
     ctx.emitError(msg.replace(/^ERROR:\s*/i, ''));
     return;

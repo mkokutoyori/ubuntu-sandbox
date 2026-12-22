@@ -31,7 +31,7 @@ function wsusUpdateObject(update: WsusUpdateInfo): Record<string, PSValue> {
     value: { Title: update.title, KnowledgebaseArticles: [update.kbId.replace(/^KB/, '')], UpdateClassificationTitle: update.classification },
     enumerable: false,
   });
-  return Object.defineProperty(row, KB_ID, { value: update.kbId, enumerable: false });
+  return Object.defineProperty(row, KB_ID, { value: update.id, enumerable: false });
 }
 
 function choice(ctx: CmdletContext, cmdlet: string, parameter: string, values: readonly string[]): string | null {
@@ -131,6 +131,40 @@ export class DenyWsusUpdateCmdlet implements ICmdlet {
   }
 }
 
+const PRODUCT_TITLE = '__productTitle__';
+
+export class GetWsusProductCmdlet implements ICmdlet {
+  readonly name = 'get-wsusproduct';
+  readonly aliases = [] as const;
+  readonly parameters = ['TitleIncludes', 'UpdateServer'] as const;
+  readonly displayName = 'Get-WsusProduct';
+
+  execute(ctx: CmdletContext): PSValue {
+    const part = psValueToString(ctx.named['titleincludes'] ?? '').toLowerCase();
+    return requireWsus(ctx, this.displayName).listProducts().filter(({ title }) => title.toLowerCase().includes(part)).map(({ title, id }) => {
+      const row: Record<string, PSValue> = { Title: title, ID: id };
+      Object.defineProperty(row, 'Product', { value: { Title: title, Id: id }, enumerable: false });
+      return Object.defineProperty(row, PRODUCT_TITLE, { value: title, enumerable: false });
+    });
+  }
+}
+
+export class SetWsusProductCmdlet implements ICmdlet {
+  readonly name = 'set-wsusproduct';
+  readonly aliases = [] as const;
+  readonly parameters = ['Product', 'Disable'] as const;
+  readonly displayName = 'Set-WsusProduct';
+
+  execute(ctx: CmdletContext): PSValue {
+    const wsus = requireWsus(ctx, this.displayName);
+    for (const product of ([] as PSValue[]).concat(ctx.named['product'] ?? ctx.pipeInput ?? [])) {
+      const title = (product as unknown as Record<string, string | undefined>)[PRODUCT_TITLE];
+      if (title !== undefined) wsus.selectProduct(title, ctx.named['disable'] !== true);
+    }
+    return null;
+  }
+}
+
 export class GetWsusServerCmdlet implements ICmdlet {
   readonly name = 'get-wsusserver';
   readonly aliases = [] as const;
@@ -142,6 +176,11 @@ export class GetWsusServerCmdlet implements ICmdlet {
     const groupObject = (name: string): PSValue => ({ Name: name });
     return withMethods({ Name: ctx.providers.network?.getHostname?.() ?? '', PortNumber: wsus.port() }, {
       GetComputerTargetGroups: () => wsus.listGroups().map(groupObject),
+      GetSubscription: () => withMethods({}, {
+        StartSynchronization: () => { wsus.synchronise(); return null; },
+        StartSynchronizationForCategoryOnly: () => null,
+        GetSynchronizationStatus: () => 'NotProcessing',
+      }),
       CreateComputerTargetGroup: (name) => {
         const result = wsus.createGroup(psValueToString(name));
         if (!result.ok) throw new PSRuntimeError(`MethodInvocationException: Exception calling "CreateComputerTargetGroup" with "1" argument(s): "${result.message}"`);

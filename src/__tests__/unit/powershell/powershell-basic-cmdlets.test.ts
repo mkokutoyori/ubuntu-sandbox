@@ -2814,7 +2814,7 @@ describe('22. Stop-Process', () => {
     const pc = createPC(); const ps = createPS(pc);
     pc.setCurrentUser('Administrator');
     const out = await ps.execute('Stop-Process -Name csrss');
-    expect(out).toContain('critical');
+    expect(out).toMatch(/Cannot stop process "csrss \(\d+\)" because of the following error: Access is denied\./);
   });
   it('error non-existent process', async () => {
     const pc = createPC(); const ps = createPS(pc);

@@ -1,7 +1,9 @@
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+import { uuidFromSeed } from '../../../host/hardware/HardwareIdentity';
 import {
   CUMULATIVE_UPDATES, updateByKb, updateTitle, type CumulativeUpdate,
 } from '../../updates/WindowsReleases';
+import { DEFINITION_KB, definitionUpdateTitle, definitionVersionAt, isNewerVersion } from '../../defender/DefenderCatalog';
 
 export const WSUS_PORT = 8530;
 export const ALL_COMPUTERS = 'All Computers';
@@ -17,6 +19,7 @@ export interface WsusClientIdentity {
   readonly build: string;
   readonly revision: number;
   readonly targetGroup: string;
+  readonly definitions?: string;
 }
 
 export interface WsusComputer extends WsusClientIdentity {
@@ -26,6 +29,7 @@ export interface WsusComputer extends WsusClientIdentity {
 }
 
 export interface WsusUpdate {
+  readonly id: string;
   readonly kbId: string;
   readonly title: string;
   readonly classification: string;
@@ -41,7 +45,17 @@ export interface WsusState {
   readonly declined: readonly string[];
   readonly approvals: ReadonlyArray<{ readonly group: string; readonly kbId: string; readonly action: WsusApprovalAction }>;
   readonly computers: readonly WsusComputer[];
+  readonly products?: readonly string[];
+  readonly definitions?: readonly string[];
 }
+
+export interface WsusProduct { readonly title: string; readonly id: string; readonly enabled: boolean }
+
+export const DEFENDER_PRODUCT = 'Microsoft Defender Antivirus';
+const PRODUCT_CATALOG: readonly string[] = [DEFENDER_PRODUCT, 'Microsoft Server operating system-21H2', 'Windows 11'];
+const INITIAL_PRODUCTS: readonly string[] = PRODUCT_CATALOG.filter((title) => title !== DEFENDER_PRODUCT);
+
+const definitionId = (version: string): string => `${DEFINITION_KB}:${version}`;
 
 const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -53,7 +67,38 @@ export class WindowsWsusRole {
 
   constructor(private readonly nowMs: () => number) {}
 
-  listCatalog(): WsusUpdate[] { return CUMULATIVE_UPDATES.map((update) => this.describe(update)); }
+  private products = new Set(INITIAL_PRODUCTS);
+  private definitions: string[] = [];
+
+  listCatalog(): WsusUpdate[] {
+    return [...CUMULATIVE_UPDATES.map((update) => this.describe(update)), ...this.definitions.map((version) => this.describeDefinitions(version))];
+  }
+
+  listProducts(): WsusProduct[] {
+    return PRODUCT_CATALOG.map((title) => ({ title, id: uuidFromSeed(`wsus-product:${title}`), enabled: this.products.has(title) }));
+  }
+
+  selectProduct(title: string, enabled: boolean): void {
+    if (enabled) this.products.add(title);
+    else this.products.delete(title);
+  }
+
+  synchroniseCatalog(): void {
+    const latest = definitionVersionAt(this.nowMs());
+    if (this.products.has(DEFENDER_PRODUCT) && !this.definitions.includes(latest)) this.definitions.push(latest);
+  }
+
+  definitionsFor(client: WsusClientIdentity, address: string): string | null {
+    this.recordStatus(client, address);
+    const group = this.groupOf(client);
+    const newest = this.definitions.filter((version) => this.actionFor(definitionId(version), group) === 'Install')
+      .reduce<string | null>((best, version) => (best === null || isNewerVersion(version, best) ? version : best), null);
+    return newest !== null && isNewerVersion(newest, client.definitions ?? '0') ? newest : null;
+  }
+
+  private updateId(id: string): string | null {
+    return updateByKb(id)?.kbId ?? this.definitions.map(definitionId).find((known) => known === id) ?? null;
+  }
 
   listComputers(): WsusComputer[] { return [...this.computers.values()]; }
 
@@ -65,24 +110,24 @@ export class WindowsWsusRole {
     return { ok: true, message: '' };
   }
 
-  approve(kbId: string, targetGroup: string, action: WsusApprovalAction): WsusOpResult {
-    const update = updateByKb(kbId);
+  approve(updateId: string, targetGroup: string, action: WsusApprovalAction): WsusOpResult {
+    const update = this.updateId(updateId);
     const group = this.findGroup(targetGroup);
-    if (update === null) return { ok: false, message: `The update "${kbId}" was not found.` };
+    if (update === null) return { ok: false, message: `The update "${updateId}" was not found.` };
     if (group === null) return { ok: false, message: `The computer target group "${targetGroup}" was not found.` };
     const decisions = this.approvals.get(group) ?? new Map<string, WsusApprovalAction>();
     this.approvals.set(group, decisions);
-    if (action === 'NotApproved') decisions.delete(update.kbId);
-    else decisions.set(update.kbId, action);
-    this.declined.delete(update.kbId);
+    if (action === 'NotApproved') decisions.delete(update);
+    else decisions.set(update, action);
+    this.declined.delete(update);
     return { ok: true, message: '' };
   }
 
-  decline(kbId: string): WsusOpResult {
-    const update = updateByKb(kbId);
-    if (update === null) return { ok: false, message: `The update "${kbId}" was not found.` };
-    for (const decisions of this.approvals.values()) decisions.delete(update.kbId);
-    this.declined.add(update.kbId);
+  decline(updateId: string): WsusOpResult {
+    const update = this.updateId(updateId);
+    if (update === null) return { ok: false, message: `The update "${updateId}" was not found.` };
+    for (const decisions of this.approvals.values()) decisions.delete(update);
+    this.declined.add(update);
     return { ok: true, message: '' };
   }
 
@@ -96,21 +141,26 @@ export class WindowsWsusRole {
   }
 
   recordStatus(client: WsusClientIdentity, address: string): void {
-    this.computers.set(client.computer.toLowerCase(), { ...client, address, group: this.groupOf(client), lastStatusMs: this.nowMs() });
+    const known = this.computers.get(client.computer.toLowerCase());
+    this.computers.set(client.computer.toLowerCase(), { ...known, ...client, address, group: this.groupOf(client), lastStatusMs: this.nowMs() });
   }
 
-  offers(kbId: string): boolean {
-    return [...this.approvals.values()].some((decisions) => decisions.get(kbId) === 'Install');
+  offers(id: string): boolean {
+    return [...this.approvals.values()].some((decisions) => decisions.get(id) === 'Install');
   }
 
   exportState(): WsusState | null {
     const approvals = [...this.approvals].flatMap(([group, decisions]) => [...decisions].map(([kbId, action]) => ({ group, kbId, action })));
     const state: WsusState = { groups: [...this.groups], declined: [...this.declined], approvals, computers: this.listComputers() };
-    return Object.values(state).every((list) => list.length === 0) ? null : state;
+    const chosen = [...this.products].filter((title) => !INITIAL_PRODUCTS.includes(title));
+    if (chosen.length === 0 && this.definitions.length === 0) return Object.values(state).every((list) => list.length === 0) ? null : state;
+    return { ...state, products: [...this.products], definitions: [...this.definitions] };
   }
 
   restoreState(state: WsusState): void {
     this.groups = [...state.groups];
+    if (state.products) this.products = new Set(state.products);
+    this.definitions = [...(state.definitions ?? [])];
     for (const kbId of state.declined) this.declined.add(kbId);
     for (const { group, kbId, action } of state.approvals) this.approve(kbId, group, action);
     for (const computer of state.computers) this.computers.set(computer.computer.toLowerCase(), computer);
@@ -129,23 +179,34 @@ export class WindowsWsusRole {
   private describe(update: CumulativeUpdate): WsusUpdate {
     const computers = this.listComputers();
     const needing = computers.filter((computer) => computer.build === update.build && computer.revision < update.revision).length;
-    const decision = [...this.approvals.values()].map((decisions) => decisions.get(update.kbId)).find((action) => action !== undefined);
+    return { id: update.kbId, kbId: update.kbId, title: updateTitle(update), classification: 'Security Updates', ...this.standing(update.kbId, computers.length, needing) };
+  }
+
+  private describeDefinitions(version: string): WsusUpdate {
+    const computers = this.listComputers().filter((computer) => computer.definitions !== undefined);
+    const needing = computers.filter((computer) => isNewerVersion(version, computer.definitions!)).length;
+    const id = definitionId(version);
+    return { id, kbId: DEFINITION_KB, title: definitionUpdateTitle(version), classification: 'Definition Updates', ...this.standing(id, computers.length, needing) };
+  }
+
+  private standing(id: string, computers: number, needing: number): Pick<WsusUpdate, 'approved' | 'installedOrNotApplicablePercentage' | 'computersNeeding'> {
+    const decision = [...this.approvals.values()].map((decisions) => decisions.get(id)).find((action) => action !== undefined);
     return {
-      kbId: update.kbId, title: updateTitle(update), classification: 'Security Updates',
-      approved: this.declined.has(update.kbId) ? 'Declined' : (decision ?? 'NotApproved') as WsusApprovedState,
-      installedOrNotApplicablePercentage: computers.length === 0 ? null : Math.round(((computers.length - needing) / computers.length) * 100),
+      approved: this.declined.has(id) ? 'Declined' : (decision ?? 'NotApproved') as WsusApprovedState,
+      installedOrNotApplicablePercentage: computers === 0 ? null : Math.round(((computers - needing) / computers) * 100),
       computersNeeding: needing,
     };
   }
 }
 
 type WsusRequest =
-  | { readonly kind: 'synchronise' | 'report'; readonly client: WsusClientIdentity }
+  | { readonly kind: 'synchronise' | 'report' | 'definitions'; readonly client: WsusClientIdentity }
   | { readonly kind: 'download'; readonly kbId: string };
 
 type WsusReply =
   | { readonly kind: 'updates'; readonly kbIds: readonly string[] }
   | { readonly kind: 'reported' }
+  | { readonly kind: 'definitions'; readonly version: string | null }
   | { readonly kind: 'content'; readonly content: string | null };
 
 const encode = (message: WsusRequest | WsusReply): Uint8Array => new TextEncoder().encode(JSON.stringify(message));
@@ -169,6 +230,7 @@ export class WsusServerHandler {
   private answer(request: WsusRequest, remoteIp: string): WsusReply | null {
     switch (request.kind) {
       case 'synchronise': return { kind: 'updates', kbIds: this.role.synchronise(request.client, remoteIp) };
+      case 'definitions': return { kind: 'definitions', version: this.role.definitionsFor(request.client, remoteIp) };
       case 'report': this.role.recordStatus(request.client, remoteIp); return { kind: 'reported' };
       case 'download': return { kind: 'content', content: this.role.offers(request.kbId) ? `MSCF ${request.kbId}` : null };
       default: return null;
@@ -199,4 +261,13 @@ export function reportToWsus(tcpStack: TcpStack, address: string, port: number, 
 export function downloadWsusUpdate(tcpStack: TcpStack, address: string, port: number, kbId: string): string | null {
   const reply = exchange(tcpStack, address, port, { kind: 'download', kbId });
   return reply?.kind === 'content' ? reply.content : null;
+}
+
+export function definitionsFromWsus(
+  tcpStack: TcpStack, address: string, port: number, client: WsusClientIdentity,
+): { readonly version: string | null } | null {
+  const reply = exchange(tcpStack, address, port, { kind: 'definitions', client });
+  if (reply?.kind !== 'definitions') return null;
+  if (reply.version === null) return { version: null };
+  return downloadWsusUpdate(tcpStack, address, port, definitionId(reply.version)) === null ? null : { version: reply.version };
 }
