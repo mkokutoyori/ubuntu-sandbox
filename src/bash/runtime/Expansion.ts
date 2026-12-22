@@ -1,3 +1,4 @@
+import { dashArithmetic } from '@/bash/dash/DashArithmetic';
 import type { Word } from '@/bash/parser/ASTNode';
 import { SPECIAL_PARAMETER_NAMES } from '@/bash/lexer/Token';
 import { hasMagic } from '@/network/devices/linux/fs/Glob';
@@ -57,6 +58,7 @@ function expandTilde(source: string, ctx: Context): string {
     const home = env.get('HOME');
     return home === undefined ? source : home + tail;
   }
+  if (env.isDash() && (user === '+' || user === '-')) return source;
   if (user === '+') return (env.get('PWD') ?? source) + (env.get('PWD') === undefined ? '' : tail);
   if (user === '-') return (env.get('OLDPWD') ?? source) + (env.get('OLDPWD') === undefined ? '' : tail);
   if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(user)) return source;
@@ -613,7 +615,7 @@ function braceExpand(atoms: readonly Atom[]): Atom[][] {
 }
 
 function braceAlternatives(word: Word, env: Environment): Word[] {
-  if (!isShellOptionEnabled(env, 'braceexpand')) return [word];
+  if (env.isDash() || !isShellOptionEnabled(env, 'braceexpand')) return [word];
   const atoms = toAtoms(word);
   if (!atoms.some((atom) => isChar(atom, '{'))) return [word];
   const expanded = braceExpand(atoms);
@@ -678,5 +680,6 @@ export function expandArithmeticText(expr: string, env: Environment, execCmd?: C
 }
 
 export function evaluateArithmetic(expr: string, env: Environment, execCmd?: CommandSubstitutionFn): string {
-  return String(evaluateArithmeticExpression(expandArithmeticText(expr, env, execCmd), env));
+  const text = expandArithmeticText(expr, env, execCmd);
+  return String(evaluateArithmeticExpression(env.isDash() ? dashArithmetic(text, (name) => env.get(name)) : text, env));
 }

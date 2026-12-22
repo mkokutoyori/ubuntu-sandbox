@@ -876,7 +876,7 @@ function builtinTrap(args: string[], env: Environment): BuiltinResult {
   }
   const operands = args[0] === '--' ? args.slice(1) : args;
   if (operands.length === 0) return { output: listing(), exitCode: 0 };
-  const clearing = operands[0] === '-' || (/^\d+$/.test(operands[0]) && operands.length === 1);
+  const clearing = operands[0] === '-' || (operands.length === 1 && signalName(operands[0]) !== null);
   const action = clearing ? '' : operands[0];
   const specs = clearing ? (operands[0] === '-' ? operands.slice(1) : operands) : operands.slice(1);
   if (specs.length === 0) return fail('trap: usage: trap [-lp] [[arg] signal_spec ...]', 2);

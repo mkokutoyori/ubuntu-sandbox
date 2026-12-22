@@ -1815,28 +1815,16 @@ fichier ; `$HOME` suit l'utilisateur courant. Reste, de l'entree d'origine :
 remplacer par un flux d'octets avec un terminateur explicite est un lot en soi, et le corpus `exec` evite ces cas
 (`EXEC_FILTERS`).
 
-### [bash] la redirection en lecture-ecriture `<>` et `SHELLOPTS` en lecture seule
-Mesure contre bash 5.2.21 (`bash -c 'cat <> f'`) : le vrai ouvre `f` en lecture-ecriture (`O_RDWR|O_CREAT`) sur le
-descripteur 0 par defaut, et le decalage est partage entre la lecture et l'ecriture ; le simulateur refuse le jeton
-(`bash: -c: syntax error near unexpected token `>'`, code 2). En mode restreint, le vrai refuse `<>` comme une sortie
-(`f: restricted: cannot redirect output`) ; le refus de `openRedirections` s'y appliquera des que l'operateur existera.
-Meme mesure : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` sur le vrai, alors que le simulateur ne marque pas
-la variable en lecture seule (`SHELLOPTS=x` y passe sans erreur).
-**Report** : le modele des descripteurs (`fdInputs` instantane en lecture, `fdOutputs` puits en ajout) n'a pas de
-decalage partage ; ecrire `<>` sans lui donnerait la moitie de l'effet. `SHELLOPTS` n'est qu'un miroir recalcule des
-options et le rendre lecture seule demande que `set -o`/`shopt -s` le reecrivent sans passer par le garde de
-`setReadonly`.
+### [bash] `SHELLOPTS` et `BASHOPTS` en lecture seule
+Mesure contre bash 5.2.21 : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` et `SHELLOPTS=x` est refuse ; le simulateur ne
+marque pas la variable en lecture seule. Site : `src/bash/runtime/Environment.ts` (le miroir des options). **Non ferme** : `set -o`
+et `shopt -s` reecrivent ce miroir par le meme chemin qu'une affectation ; il faut un ecrivain interne distinct, en cours avec les
+options des commandes internes.
 
-### [bash] `export -f` ne passe pas par l'environnement, et `coproc` n'existe pas
-Mesure contre bash 5.2.21 : `f() { echo in-f; }; export -f f; env | grep BASH_FUNC` rend `BASH_FUNC_f%%=() {  echo in-f`
-sur le vrai ; le simulateur n'ecrit aucune variable `BASH_FUNC_f%%`, et l'enfant `bash -c f` trouve quand meme la
-fonction, y compris sous `env -i bash -c f` ou le vrai repond `f: command not found` : la definition traverse la memoire,
-pas l'environnement (le texte a ecrire est celui de `functionDefinition` de `Unparse.ts`, sans le nom). Meme mesure :
-`coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et `syntax error near unexpected token `{'` (code 2)
-sur le simulateur, ou `coproc` n'est qu'un nom de mot reserve pour `type`/`compgen -k`.
-**Report** : l'export de fonction demande que l'environnement d'un enfant soit le seul canal (retirer le partage en
-memoire touche tous les lancements de `bash` du simulateur) ; `coproc` demande deux tubes nommes dans `${C[@]}`, ce que le
-modele des descripteurs (`fdInputs` instantane) ne sait pas exprimer.
+### [bash] `coproc` n'existe pas
+Mesure contre bash 5.2.21 : `coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et une erreur de syntaxe (code 2) sur
+le simulateur, ou `coproc` n'est qu'un mot reserve pour `type`/`compgen -k`. **Non ferme** : il faut deux tubes ouverts dans
+`${C[@]}` entre deux processus qui avancent ensemble, et l'interpreteur execute un job d'arriere-plan d'une traite.
 
 ### [vim] Motifs : quelques manquements mesures apres le traducteur `VimRegex`
 Mesure avec les labos `vim-pattern-oracle.test.ts` (7661 cas enregistres
@@ -1923,16 +1911,6 @@ buffer? » quand le linter parle d'un autre fichier existant. La reponse « non 
 portees (`probe-nano-lint.test.ts`) ; « oui » ouvre un nouveau tampon, ce que le moteur ne sait
 pas faire (tampons multiples, `-F`, `M-<` `M->`) : il agit alors comme « non ». Meme brique que
 `^R` en mode vue (entree suivante).
-
-### [machine Linux] `dash` : analyse seulement, l'execution reste celle de bash
-`dash` existe (Ubuntu en livre une, c'est la cible de `/bin/sh`) et `sh` parle comme elle : les diagnostics d'analyse sont ceux
-de dash 0.5.12 releves sur le binaire reel (`t.sh: 2: Syntax error: end of file unexpected (expecting "fi")`, `"fi" unexpected`,
-`Unterminated quoted string`, `Missing '}'`, `Missing '))'`, `EOF in backquote substitution`, `newline unexpected`, `word unexpected
-(expecting ")")` ; 48 scripts, sonde `probe-dash-diagnostics-analyse`). Ce qui reste : dash n'a pas la grammaire de bash, or c'est
-l'analyseur de bash qui tourne, donc `x=(1 2)`, `[[ ]]`, `function f {`, `<(cmd)`, `${a[0]}`, `echo {1..3}` passent sans erreur
-la ou dash repond `Syntax error: "(" unexpected` ; l'execution (`echo -e`, `local`, `$RANDOM`, `source`) est celle de bash ; les
-diagnostics d'EXECUTION de dash (`sh: 1: foo: not found`, `sh: 1: cd: can't cd to x`) ne sont pas ceux de bash non plus et ne sont pas portes ;
-le texte d'une erreur dans une substitution imbriquee garde la forme de bash.
 
 ### [nano] correcteur orthographique INTERNE (`^T ^S` sans `speller`)
 Lu dans `do_int_speller` de nano 7.2 (text.c) : sans `speller`, nano lance `hunspell -l` (a defaut
@@ -5418,10 +5396,6 @@ internal is real (BGPEngine.resetPeers).
 ## Linux: a command runs whatever `PATH` says, and `rman`/`sqlplus` start without `ORACLE_SID`
 
 Measured while writing chapter 14 of the RMAN book (Dec 2026): `PATH=/nowhere ls /` lists `/`; as root, whose `PATH` has no `$ORACLE_HOME/bin`, `type rman` rightly answers `bash: type: rman: not found` and `rman target /` starts anyway; `env -i /bin/sh -c "rman target /"` connects to the instance with neither `ORACLE_HOME` nor `ORACLE_SID`; a cron job with cron's own `PATH=/usr/bin:/bin` runs `rman` and writes a full backup log, where a real server mails `/bin/sh: 1: rman: not found` to its owner. `type`, `which`, `command -v` and `sudo` (secure_path) resolve through `CommandResolver` and `PATH`; the dispatch of a simple command does not consult it. Not closed: making the dispatch honour `PATH` changes how every test that types `sqlplus` or `rman` as root reaches them (559 test files mention `sqlplus`), and the error `rman`/`sqlplus` print with `ORACLE_SID` or `ORACLE_HOME` unset has no capture or reference page in reach. Chapter 14 of the RMAN book explains the cron environment with the `env` cron really writes, and does not show the failure.
-
-## `sh -c` speaks bash, not dash
-
-Measured: `sudo sh -c 'echo 3 > /proc/sys/net/ipv4/zorglub'` answers `sh: line 1: /proc/sys/net/ipv4/zorglub: No such file or directory`; Ubuntu's `sh` is dash and says `sh: 1: cannot create /proc/sys/net/ipv4/zorglub: Directory nonexistent`. `probe-procfs-does-not-grow` now runs `bash -c`. A dash diagnostic table is not written.
 
 ## Linux coreutils without an option table
 

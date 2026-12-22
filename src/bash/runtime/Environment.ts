@@ -1,3 +1,4 @@
+import type { ShellProgram } from './ShellInvocation';
 import type { PromptClock, PromptFacts } from './PromptString';
 import { evaluateArithmeticExpression } from './Arithmetic';
 import type { ArithmeticScope } from './Arithmetic';
@@ -50,6 +51,7 @@ export function parentShellOptions(variables: Readonly<Record<string, string>>):
 }
 
 export interface EnvironmentOptions {
+  readonly program?: ShellProgram;
   variables?: VariableSeed;
   scriptName?: string;
   positionalArgs?: string[];
@@ -157,6 +159,10 @@ export class Environment implements ArithmeticScope {
     return this.parent === null ? this.prompt : this.parent.promptSource();
   }
 
+  private readonly program: ShellProgram;
+
+  isDash(): boolean { return this.program === 'dash'; }
+
   constructor(options: EnvironmentOptions = {}) {
     this.pid = options.pid ?? Math.floor(Math.random() * 30000) + 1000;
     this.ppid = options.ppid;
@@ -166,8 +172,10 @@ export class Environment implements ArithmeticScope {
     if (options.initialExitCode !== undefined) this._lastExitCode = options.initialExitCode;
     this.dynamic = options.dynamicVariables ?? {};
     this.prompt = options.prompt;
-    for (const [name, value] of Object.entries(DEFAULT_SHELL_VARIABLES)) this.store(name, value, false);
-    BASH_VERSION_INFORMATION.forEach((value, index) => this.arrayEntry('BASH_VERSINFO').indexed.set(index, value));
+    this.program = options.program ?? 'bash';
+    if (this.program === 'dash') this.store('IFS', DEFAULT_SHELL_VARIABLES.IFS, false);
+    else for (const [name, value] of Object.entries(DEFAULT_SHELL_VARIABLES)) this.store(name, value, false);
+    if (this.program === 'bash') BASH_VERSION_INFORMATION.forEach((value, index) => this.arrayEntry('BASH_VERSINFO').indexed.set(index, value));
     if (options.variables) {
       const shellOnly = options.variables[SHELL_ONLY_VARIABLES];
       for (const [name, value] of Object.entries(options.variables)) {
@@ -259,7 +267,7 @@ export class Environment implements ArithmeticScope {
   get(name: string): string | undefined {
     const special = this.getSpecial(name);
     if (special !== undefined) return special;
-    const computed = this.dynamic[name];
+    const computed = this.program === 'dash' && name !== '-' ? undefined : this.dynamic[name];
     if (computed !== undefined) return computed();
     const resolved = this.resolveName(name);
     const found = this.find(resolved);
@@ -603,7 +611,7 @@ export class Environment implements ArithmeticScope {
   // ─── Scope management ─────────────────────────────────────────
 
   createChild(): Environment {
-    const child = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic, prompt: this.promptSource() });
+    const child = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic, prompt: this.promptSource(), program: this.program });
     child.variables.clear();
     child.parent = this;
     child.positional = undefined;
@@ -612,7 +620,7 @@ export class Environment implements ArithmeticScope {
   }
 
   createSubshell(): Environment {
-    const sub = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic, prompt: this.promptSource() });
+    const sub = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic, prompt: this.promptSource(), program: this.program });
     sub.variables.clear();
     for (const name of this.storedNames()) {
       const found = this.find(name);

@@ -85,7 +85,7 @@ export function runScriptContent(
 
   let interp: BashInterpreter | undefined;
   try {
-    const ast = parseScript(source, identity?.firstLine ?? 1, identity?.interactive === true ? 'always' : 'declared');
+    const ast = parseScript(source, identity?.firstLine ?? 1, identity?.interactive === true ? 'always' : 'declared', identity?.dashDiagnostics === true ? 'dash' : 'bash');
 
     interp = new BashInterpreter({
       executeCommand: (args, env, background, outputPiped, stdin) => executeCommand(args, env, background, outputPiped, stdin),
@@ -185,7 +185,7 @@ export async function runScriptContentAsync(
 
   let interp: BashInterpreter | undefined;
   try {
-    const ast = parseScript(source, identity?.firstLine ?? 1, identity?.interactive === true ? 'always' : 'declared');
+    const ast = parseScript(source, identity?.firstLine ?? 1, identity?.interactive === true ? 'always' : 'declared', identity?.dashDiagnostics === true ? 'dash' : 'bash');
 
     interp = new BashInterpreter({
       executeCommand: (args, env, background, outputPiped, stdin) => executeCommand(args, env, background, outputPiped, stdin),

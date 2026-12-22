@@ -110,7 +110,7 @@ describe('export -f', () => {
     ['the value in the environment', ['f() { echo A; }; export -f f', "printenv 'BASH_FUNC_f%%'"], '() {  echo A\n}'],
     ['a new body is exported again', ['f() { echo A; }; export -f f', 'f() { echo B; }', 'bash -c f'], 'B'],
     ['export -nf withdraws it', ['f() { echo A; }; export -f f', 'export -nf f', 'bash -c f'], 'bash: line 1: f: command not found'],
-    ['dash does not read it', ['f() { echo A; }; export -f f', 'sh -c f'], 'sh: line 1: f: command not found'],
+    ['dash does not read it', ['f() { echo A; }; export -f f', 'sh -c f'], 'sh: 1: f: not found'],
     ['set does not show the variable', ['f() { echo A; }; export -f f', 'export -p | grep -c FUNC_'], '0'],
     ['env -i drops it', ['f() { echo A; }; export -f f', 'env -i bash -c f'], 'bash: line 1: f: command not found'],
     ['declare -F names the attribute', ['f() { echo A; }; export -f f', 'declare -F'], 'declare -fx f'],

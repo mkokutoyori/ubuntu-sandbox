@@ -25,7 +25,7 @@ export class ExpansionError extends BashError {
 
 /** Arithmetic evaluation errors (division by zero, bad expression). */
 export class ArithmeticError extends BashError {
-  constructor(message: string, position?: SourcePosition) {
+  constructor(message: string, position?: SourcePosition, public readonly fault?: { readonly expression: string; readonly reason: string }) {
     super(message, position);
     this.name = 'ArithmeticError';
   }

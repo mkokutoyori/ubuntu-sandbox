@@ -105,7 +105,10 @@ function parseBody(body: string): Parsed {
   return { mode: 'plain', reference: parsed.reference, operation: parsed.rest };
 }
 
+const DASH_PARAMETER = /^(?:#(?:[A-Za-z_]\w*|[0-9]+|[@*#?$!-])?|(?:[A-Za-z_]\w*|[0-9]+|[@*#?$!-])(?::?[-=?+].*|[%#].*)?)$/s;
+
 export function expandParameter(body: string, host: ParameterHost): ParameterResult {
+  if (host.env.isDash() && !DASH_PARAMETER.test(body)) throw new BashRuntimeError(`\${${body}}: bad substitution`);
   try {
     return expandParsed(body, host);
   } catch (e) {
@@ -224,7 +227,7 @@ function defaulting(
     }
     default:
       if (!missing) return present;
-      throw new BashRuntimeError(`${display(reference)}: ${word === '' ? 'parameter null or not set' : host.operand(word)}`, true);
+      throw new BashRuntimeError(`${display(reference)}: ${word === '' ? (colon ? 'parameter null or not set' : 'parameter not set') : host.operand(word)}`, true);
   }
 }
 

@@ -1,6 +1,6 @@
 import { bytesToFileText } from '@/crypto/encoding';
 
-export type EscapeDialect = 'ansi-c' | 'echo' | 'printf-b' | 'printf-format';
+export type EscapeDialect = 'ansi-c' | 'echo' | 'dash' | 'printf-b' | 'printf-format';
 
 export interface DecodedEscapes {
   readonly text: string;
@@ -47,7 +47,7 @@ export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): 
     }
     const code = source[index + 1];
     index += 2;
-    if (code in SIMPLE && !(dialect === 'printf-format' && code === 'E')) {
+    if (code in SIMPLE && !((dialect === 'printf-format' || dialect === 'dash') && code === 'E')) {
       text += SIMPLE[code];
       continue;
     }
@@ -62,7 +62,7 @@ export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): 
       }
       if (dialect !== 'ansi-c') return { text: resolveBytes(text), stopped: true };
     }
-    if (code === 'x') {
+    if (code === 'x' && dialect !== 'dash') {
       const digits = takeDigits(source, index, 2, /[0-9a-fA-F]/);
       if (digits !== '') {
         text += byteCharacter(parseInt(digits, 16));
@@ -70,7 +70,7 @@ export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): 
         continue;
       }
     }
-    if (code === 'u' || code === 'U') {
+    if ((code === 'u' || code === 'U') && dialect !== 'dash') {
       const digits = takeDigits(source, index, code === 'u' ? 4 : 8, /[0-9a-fA-F]/);
       if (digits !== '') {
         text += String.fromCodePoint(parseInt(digits, 16));
