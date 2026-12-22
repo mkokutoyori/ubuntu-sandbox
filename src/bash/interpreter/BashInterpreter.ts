@@ -18,6 +18,7 @@
  * is replayed. Each unique occurrence executes exactly once.
  */
 
+import type { ShellSignalPort } from '../runtime/ShellSignals';
 import type { ShellProgram } from '@/bash/runtime/ShellInvocation';
 import {
   dashAnswer, dashArguments, dashBuiltinKind, dashChunks, dashDiagnostic, dashExecOperands, dashFailure, dashOptions, dashWording, describeForDash,
@@ -39,7 +40,7 @@ import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { initializeShellOptions, isShellOptionEnabled, optionFlags, setShellOption, type CommandSource } from '@/bash/runtime/ShellOptions';
 import { InputLines } from '@/bash/interpreter/InputLines';
 import { restrictedBuiltin, restrictedCommandName, restrictedOperand, restrictedRedirection } from '@/bash/runtime/RestrictedShell';
-import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
+import { signalDescription, signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
 import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
@@ -48,7 +49,7 @@ import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './St
 import { strerror } from '@/network/core/Errno';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
 import {
-  ArithmeticError, ExitSignal, InterruptSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
+  ArithmeticError, ExitSignal, InterruptSignal, KilledSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
 } from '@/bash/errors/BashError';
 import { yieldToEventLoop, yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Builtins';
@@ -93,6 +94,7 @@ export interface ExternalCommandResult {
   chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>;
   backgroundPid?: number;
   lineOriented?: boolean;
+  killedBy?: { readonly signal: string; readonly pid: number };
 }
 
 /**
@@ -197,8 +199,9 @@ export interface IOContext {
   beginBackgroundSubshell?(label: string): number;
   endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: readonly BackgroundChunk[]; exitCode: number; parked: boolean }): void;
   elapsedClock?(): number;
-  awaitBackground?(pid: number): number | undefined;
+  awaitBackground?(pid: number): number | 'interrupted' | undefined;
   backgroundOutput?: BackgroundOutputPort;
+  shellSignals?: ShellSignalPort;
   backgroundAnnouncement?(pid: number): string | null;
   endedJobNotices?(): string;
   forkJobs?(): () => void;
@@ -310,6 +313,7 @@ export interface ProgramOutcome {
   readonly exitCode: number;
   readonly stderr: string;
   readonly exited: boolean;
+  readonly killedBy?: string;
 }
 
 const EXITING_AT_ONCE: ReadonlySet<string> = new Set(['exit', 'logout', 'jobs']);
@@ -601,6 +605,8 @@ export class BashInterpreter {
     this.memory.console.log = this.log;
     if (this.memory.outputs.size > 0) this.execRedirect = { log: this.log, from: 0, targets: this.memory.outputs, pipedStreams: new Set() };
     let exited = false;
+    let killedBy: string | undefined;
+    if (!this.asyncJob) this.io?.shellSignals?.listen(Number(this.env.get('$')), (name) => this.ignoresSignal(name));
     if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
       const fromString = this.commandSource === 'command';
@@ -621,6 +627,7 @@ export class BashInterpreter {
       if (e instanceof ExitSignal) {
         this.env.lastExitCode = e.exitCode;
         exited = !(e instanceof InterruptSignal);
+        if (e instanceof KilledSignal) killedBy = e.signal;
       } else if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
         this.emitFailure(e);
         this.env.lastExitCode = this.dashDiagnostics ? 2 : this.fatalStatus(e);
@@ -647,7 +654,7 @@ export class BashInterpreter {
       const output = this.log.terminal() + (yield* this.subcommandG(`${redirect.pipe} < ${path}`));
       return { output, exitCode: this.env.lastExitCode, stderr, exited, chunks: [{ fd: 1, text: output, at: this.io.elapsedClock?.() ?? 0 }] };
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited, chunks: timedChunks(this.log) };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited, killedBy, chunks: timedChunks(this.log) };
   }
 
   // ─── Expansion bridge (replay with memoization) ───────────────
@@ -967,7 +974,7 @@ export class BashInterpreter {
     if (this.io?.beginBackgroundSubshell === undefined) return false;
     if (command.words.length === 0) return true;
     const name = literalHeadName(command);
-    return this.functions.has(name) || (this.builtinActive(name) && name !== 'exec');
+    return this.functions.has(name) || name === 'kill' || (this.builtinActive(name) && name !== 'exec');
   }
 
   private readonly backgroundLogs = new Map<number, OutputLog>();
@@ -1017,6 +1024,7 @@ export class BashInterpreter {
       this.statusFromGuard = false;
       yield* this.visitAndOrList(andOr);
       this.showBackgroundWrites(this.io?.backgroundOutput?.before(this.listenedChildren()));
+      yield* this.receiveSignals();
       if (this.errexitSuppress === 0 && this.isErrExit() && this.env.lastExitCode !== 0
           && !this.lastPipelineNegated && !this.statusFromGuard) {
         throw new ExitSignal(this.env.lastExitCode);
@@ -1154,10 +1162,15 @@ export class BashInterpreter {
     this.env.recordBackgroundPid(pid);
   }
 
-  private waitForJobs(operands: string[]): boolean {
+  private *waitForJobs(operands: string[]): Effects<boolean> {
     this.waitedForeground = true;
     for (const pid of operands.length === 0 ? [...this.jobs.keys()] : operands.filter((operand) => this.jobs.has(operand))) {
-      const killedWith = this.io?.awaitBackground?.(Number(pid));
+      let killedWith = this.io?.awaitBackground?.(Number(pid));
+      while (killedWith === 'interrupted') {
+        this.showChildrenAwaited();
+        if (yield* this.receiveWhileWaiting()) return true;
+        killedWith = this.io?.awaitBackground?.(Number(pid));
+      }
       if (killedWith !== undefined) this.jobs.set(pid, killedWith);
     }
     this.showChildrenAwaited();
@@ -1635,7 +1648,7 @@ export class BashInterpreter {
       yield* this.replaceShellWith(args.slice(1));
     } else if (fn) {
       yield* this.callFunction(fn, args.slice(1), cmdName);
-    } else if (cmdName === 'wait' && this.waitForJobs(args.slice(1))) {
+    } else if (cmdName === 'wait' && (yield* this.waitForJobs(args.slice(1)))) {
       return undefined;
     } else if (cmdName === 'builtin') {
       yield* this.runBuiltinWord(args.slice(1));
@@ -1696,6 +1709,8 @@ export class BashInterpreter {
       }
       this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: isShellProgram(cmdName) });
       this.env.lastExitCode = result.exitCode;
+      if (result.killedBy !== undefined) this.reportKilledChild(result.killedBy, node);
+      if (cmdName === 'wait') yield* this.receiveWhileWaiting();
       if (result.backgroundPid !== undefined) {
         this.env.recordBackgroundPid(String(result.backgroundPid));
         this.externalChildren.add(String(result.backgroundPid));
@@ -1705,6 +1720,14 @@ export class BashInterpreter {
       }
     }
     return undefined;
+  }
+
+  private reportKilledChild(killed: { readonly signal: string; readonly pid: number }, node: SimpleCommand): void {
+    const { signal, pid } = killed;
+    if (signal === 'INT' || signal === 'PIPE') return;
+    const reason = signalDescription(signal);
+    if (this.interactive || this.dashDiagnostics || signal === 'TERM' || this.lookupTrapInherited(signal) !== undefined) this.log.write(2, `${reason}\n`, 'never');
+    else this.log.write(2, `${this.diagnosticPrefix()}${String(pid).padStart(5)} ${reason.padEnd(24)}${commandString(node)}\n`, 'never');
   }
 
   private absolutePath(path: string): string {
@@ -2125,7 +2148,7 @@ export class BashInterpreter {
   }
 
   private inSubshell(): boolean {
-    return this.parenSubshellDepth > 0 || this.substitutionDepth > 0 || this.daemonDepth > 0 || this.pipelineStage || this.asyncJob;
+    return this.inForkedShell();
   }
 
   private leavesShell(name: string): boolean {
@@ -2930,8 +2953,8 @@ export class BashInterpreter {
       if (/^-(?!l|L)[A-Za-z0-9]+$/.test(word) && operands.length === 0) { specification = word.slice(1); continue; }
       operands.push(word);
     }
-    const own = String(this.env.get('$'));
-    if (operands.length === 0 || !operands.every((operand) => operand === own)) return false;
+    const main = String(this.env.get('$'));
+    if (operands.length === 0 || !operands.every((operand) => operand === main)) return false;
     const name = specification === '0' ? 'EXIT' : signalName(specification);
     if (name === null) {
       this.emitError(`bash: kill: ${specification}: invalid signal specification`);
@@ -2940,18 +2963,54 @@ export class BashInterpreter {
     }
     this.env.lastExitCode = 0;
     if (specification === '0') return true;
+    if (this.inForkedShell() && this.io?.shellSignals !== undefined) this.io.shellSignals.post(Number(main), name, this.daemonDepth > 0 || this.asyncJob);
+    else yield* this.receive(name);
+    return true;
+  }
+
+  private inForkedShell(): boolean {
+    return this.parenSubshellDepth > 0 || this.substitutionDepth > 0 || this.daemonDepth > 0 || this.pipelineStage || this.asyncJob;
+  }
+
+  private *receive(name: string): Effects<boolean> {
     const handler = this.lookupTrapInherited(name);
-    if (handler !== undefined) {
+    if (handler !== undefined && name !== 'KILL' && name !== 'STOP') {
+      const status = this.env.lastExitCode;
       if (handler !== '') yield* this.executeEvalG(handler, false, this.currentLine);
-      return true;
+      this.env.lastExitCode = status;
+      return handler !== '';
     }
     if (this.readsTerminal && !this.inSubshell()) {
       if (name === 'INT') throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
-      if (name === 'TERM' || name === 'QUIT') return true;
+      if (name === 'TERM' || name === 'QUIT') return false;
     }
     if (name === 'KILL') this.env.clearTrap('EXIT');
-    if (terminatesByDefault(name)) throw new ExitSignal(128 + signalNumber(name));
-    return true;
+    if (terminatesByDefault(name)) throw new KilledSignal(name, 128 + signalNumber(name));
+    return false;
+  }
+
+  private ignoresSignal(name: string): boolean {
+    if (name === 'KILL' || name === 'STOP') return false;
+    const handler = this.lookupTrapInherited(name);
+    if (handler !== undefined) return handler === '';
+    return !terminatesByDefault(name) || (this.readsTerminal && (name === 'TERM' || name === 'QUIT'));
+  }
+
+  private *receiveSignals(waiting = false): Effects<string | undefined> {
+    const box = this.io?.shellSignals;
+    if (box === undefined || this.inForkedShell()) return undefined;
+    const pid = Number(this.env.get('$'));
+    let caught: string | undefined;
+    for (let name = box.take(pid, waiting); name !== undefined; name = box.take(pid, waiting)) {
+      if (yield* this.receive(name)) caught ??= name;
+    }
+    return caught;
+  }
+
+  private *receiveWhileWaiting(): Effects<boolean> {
+    const caught = yield* this.receiveSignals(true);
+    if (caught !== undefined) this.env.lastExitCode = 128 + signalNumber(caught);
+    return caught !== undefined;
   }
 
   // ─── Eval ─────────────────────────────────────────────────────

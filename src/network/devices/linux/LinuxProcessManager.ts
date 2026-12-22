@@ -539,6 +539,12 @@ export class LinuxProcessManager {
     };
   }
 
+  private runningShellHook: ((pid: number, signal: Signal) => boolean) | null = null;
+
+  attachRunningShells(receives: (pid: number, signal: Signal) => boolean): void {
+    this.runningShellHook = receives;
+  }
+
   attachSignalTrapHandler(fn: (pid: number, signal: Signal) => 'terminated' | 'handled' | 'no-trap'): void {
     this.trapHandlerHook = fn;
   }
@@ -589,6 +595,8 @@ export class LinuxProcessManager {
       daemonTrap();
       return true;
     }
+
+    if (opts?.silent !== true && this.runningShellHook?.(pid, signal) === true) return true;
 
     switch (signal) {
       case 'SIGSTOP':

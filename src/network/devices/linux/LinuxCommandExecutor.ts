@@ -1,3 +1,4 @@
+import { ShellSignals } from '@/bash/runtime/ShellSignals';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
 import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 /**
@@ -1521,6 +1522,11 @@ export class LinuxCommandExecutor {
     this.processMgr.setClock(this.wallNow);
     // Lets a trapped signal actually run its handler before kill() applies
     // the default action — see LinuxProcessManager.trapHandlerHook.
+    this.processMgr.attachRunningShells((pid, signal) => {
+      if (JOB_CONTROL_SIGNALS.has(signal) || !this.interpretsNow(pid)) return false;
+      this.shellSignals.post(pid, signal.replace(/^SIG/, ''), this.jobScriptPid !== null);
+      return true;
+    });
     this.processMgr.attachSignalTrapHandler((pid, signal) => {
       const job = this.jobTable.findByPid(pid);
       if (!job?.parkedInterp) return 'no-trap';
@@ -4840,6 +4846,13 @@ export class LinuxCommandExecutor {
     return this.waitScopes.length === 0 && !this.childShellRunning && this.currentBashPid() === this.shellPid;
   }
 
+  private waitIsInterrupted(completesAt: number): boolean {
+    const interruptedAt = this.shellSignals.nextAt(this.currentBashPid());
+    if (interruptedAt === undefined || interruptedAt > completesAt) return false;
+    this.spendSeconds(Math.max(0, interruptedAt - this.currentTime()) / 1000);
+    return true;
+  }
+
   private handleWait(args: string[]): string {
     const specs = args.filter((a) => !a.startsWith('-'));
     const scoped = this.waitScopes.length > 0;
@@ -4857,6 +4870,7 @@ export class LinuxCommandExecutor {
     }
     let last = this.statusOfEndedJob(specs[specs.length - 1]);
     for (const job of targets) {
+      if (job.completesAt !== undefined && this.waitIsInterrupted(job.completesAt)) return '';
       if (job.completesAt !== undefined && scoped) {
         this.spendSeconds(Math.max(0, job.completesAt - this.currentTime()) / 1000);
         job.notified = true;
@@ -5698,6 +5712,12 @@ export class LinuxCommandExecutor {
 
   runsDetached(): boolean { return this.daemonMode; }
 
+  private readonly shellSignals = new ShellSignals(() => this.currentTime());
+
+  private interpretsNow(pid: number): boolean {
+    return this.bashPids.includes(pid) || (pid === this.shellPid && this.executeDepth > 0);
+  }
+
   private currentBashPid(): number {
     return this.bashPids[this.bashPids.length - 1] ?? this.shellPid;
   }
@@ -5807,7 +5827,7 @@ export class LinuxCommandExecutor {
         throw new DaemonParkSignal(result.output, result.interp);
       }
       if (adopted === null && this.processMgr.get(proc.pid)) this.processMgr.exit(proc.pid, result.exitCode);
-      return LinuxCommandExecutor.separateStreams(result);
+      return { ...LinuxCommandExecutor.separateStreams(result), ...(result.killedBy === undefined ? {} : { killedBy: { signal: result.killedBy, pid: proc.pid } }) };
     } finally {
       this.shellMemory = outerMemory;
       if (adopted === null) {
@@ -5883,7 +5903,7 @@ export class LinuxCommandExecutor {
         throw new DaemonParkSignal(result.output, result.interp);
       }
       if (adopted === null && this.processMgr.get(proc.pid)) this.processMgr.exit(proc.pid, result.exitCode);
-      return LinuxCommandExecutor.separateStreams(result);
+      return { ...LinuxCommandExecutor.separateStreams(result), ...(result.killedBy === undefined ? {} : { killedBy: { signal: result.killedBy, pid: proc.pid } }) };
     } finally {
       this.shellMemory = outerMemory;
       if (adopted === null) {
@@ -7002,10 +7022,12 @@ export class LinuxCommandExecutor {
         const job = this.jobTable.findByPid(pid);
         if (job?.completesAt === undefined) return undefined;
         if (job.state === 'Killed') return job.exitCode;
+        if (this.waitIsInterrupted(job.completesAt)) return 'interrupted';
         this.spendSeconds(Math.max(0, job.completesAt - this.currentTime()) / 1000);
         if (this.promptFollows() && job.isRunning()) this.completeBackgroundJob(job);
         return undefined;
       },
+      shellSignals: this.shellSignals,
       backgroundOutput: {
         before: (writers) => this.backgroundOutput().takeUntil(this.currentTime() - CLOCK_TICK_MS, writers),
         upToNow: (writers) => this.backgroundOutput().takeUntil(this.currentTime(), writers),
@@ -11069,6 +11091,8 @@ function quoteShellWord(word: string): string {
 }
 
 const CLOCK_TICK_MS = 0.001;
+
+const JOB_CONTROL_SIGNALS: ReadonlySet<Signal> = new Set(['SIGSTOP', 'SIGTSTP', 'SIGTTIN', 'SIGTTOU', 'SIGCONT']);
 
 function parseBackgroundDurationMs(cmdLine: string): number {
   if (isBackgroundListener(cmdLine)) return PERSISTENT_LISTENER_DURATION_MS;

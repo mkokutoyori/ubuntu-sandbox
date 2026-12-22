@@ -34,6 +34,7 @@ export interface ScriptResult {
   stderr?: string;
   chunks?: readonly BackgroundChunk[];
   exited?: boolean;
+  killedBy?: string;
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the
    *  live interpreter, kept alive so `kill -SIGNAL` can fire its traps. */

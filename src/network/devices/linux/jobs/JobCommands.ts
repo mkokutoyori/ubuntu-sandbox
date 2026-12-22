@@ -6,6 +6,7 @@
  * util-linux closely enough for the dump-driven tests to parse it.
  */
 
+import { signalDescription } from '@/bash/runtime/Signals';
 import type { LinuxProcessManager, ProcessInfo } from '../LinuxProcessManager';
 import type { LinuxJobTable, JobEntry } from './LinuxJobTable';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
@@ -38,13 +39,9 @@ const STOP_REASONS: Readonly<Record<string, string>> = {
   SIGSTOP: 'Stopped (signal)', SIGTTIN: 'Stopped (tty input)', SIGTTOU: 'Stopped (tty output)',
 };
 
-const KILL_REASONS: Readonly<Record<string, string>> = {
-  SIGHUP: 'Hangup', SIGINT: 'Interrupt', SIGQUIT: 'Quit', SIGKILL: 'Killed', SIGTERM: 'Terminated', SIGUSR1: 'User defined signal 1',
-};
-
 function printableStatus(j: JobEntry, long: boolean): string {
   if (j.state === 'Continued') return 'Running';
-  if (j.state === 'Killed') return KILL_REASONS[j.signal ?? ''] ?? 'Killed';
+  if (j.state === 'Killed') return signalDescription(j.signal ?? 'SIGKILL');
   if (long && j.state === 'Stopped') return STOP_REASONS[j.signal ?? ''] ?? 'Stopped';
   return j.state === 'Exit' ? `Exit ${j.exitCode ?? 1}` : j.state;
 }

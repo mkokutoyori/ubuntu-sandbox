@@ -357,31 +357,6 @@ export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
     return { output: 'kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]', exitCode: 2 };
   }
 
-  // Self-kill with a terminating signal: bash exits with 128+signum
-  // (e.g. SIGINT → 130). Common pattern used by tests that simulate
-  // Ctrl-C: `bash -c 'kill -INT \$\$'`.
-  const sigNum = SIGNAL_NUMBERS[signal] ?? 0;
-  // SIGABRT/SIGSEGV aren't part of the Signal union this simulator
-  // supports (no core-dump signals) - `signal` can never equal them.
-  const TERMINATING_SIGS = new Set<Signal>([
-    'SIGTERM', 'SIGINT', 'SIGQUIT', 'SIGKILL', 'SIGHUP', 'SIGPIPE',
-  ]);
-  if (TERMINATING_SIGS.has(signal)) {
-    for (const pidStr of pidArgs) {
-      const n = Number.parseInt(pidStr, 10);
-      if (!Number.isFinite(n) || n <= 0 || n >= 100000) continue;
-      const tracked = ctx.pm.get(n);
-      // Unknown PID? Fall through to the normal loop so the kernel-style
-      // "No such process" diagnostic is emitted with the correct exit code.
-      if (!tracked) continue;
-      if (tracked.pid === 1) continue;
-      if (tracked.pid !== (ctx.shellPid ?? -1)) continue;
-      // Self-kill of the current shell with a terminating signal: bash
-      // exits with 128 + signum (e.g. SIGINT → 130).
-      return { output: '', exitCode: 128 + sigNum };
-    }
-  }
-
   const errors: string[] = [];
   let exitCode = 0;
   for (const pidArg of pidArgs) {
