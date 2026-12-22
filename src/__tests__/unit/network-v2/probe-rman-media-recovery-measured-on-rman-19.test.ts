@@ -5,7 +5,8 @@
  * (`starting incremental datafile backup set restore`); each section of a sectioned backup is its own `starting datafile backup set restore`; V$RECOVER_FILE, V$DATAFILE_HEADER and V$RECOVERY_LOG follow the files (FILE NOT FOUND,
  * OFFLINE NORMAL with a zero checkpoint, RECOVER = YES); ALTER DATABASE DATAFILE n OFFLINE leaves the file in RECOVER, and ONLINE is ORA-01113 until it is recovered; extra blanks between the words of a command are ignored.
  * Before: the committed row was lost by a crash, RECOVER asked for an archived log that did not exist (RMAN-06054), the level 1 piece itself was restored, and the two views were always empty.
- * Discriminated with git stash on src/terminal, src/database and src/adapters: 12 of the 14 cases fall. The two that pass either way are the witness (a complete cycle with one archived log) and the non-regression `RECOVER DATAFILE n leaves the other files as they are`.
+ * Added later: an archived log removed by DELETE INPUT read as an empty file, which hid the online group holding the same redo and lost the committed row; that case falls without the `readFile` correction of LinuxRmanContext.
+ * Discriminated with git stash on src/terminal, src/database and src/adapters: 12 of the 14 first cases fall. The two that pass either way are the witness (a complete cycle with one archived log) and the non-regression `RECOVER DATAFILE n leaves the other files as they are`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -68,6 +69,17 @@ describe('RECOVER reads the online logs', () => {
     expect([...out.matchAll(/archived log for thread 1 with sequence (\d+) is already on disk/g)].map(match => match[1])).toEqual(['1', '2', '3', '4']);
     expect([...out.matchAll(/^archived log file name=\S+ thread=1 sequence=(\d+)$/gm)].map(match => match[1])).toEqual(['1', '2']);
     expect(out).toMatch(/\nstarting media recovery\n\narchived log for thread 1 [\s\S]*\nmedia recovery complete, elapsed time: \d\d:\d\d:\d\d\nFinished recover at /);
+  });
+
+  it('a log deleted once backed up does not hide the online group that still holds its redo', () => {
+    rman('BACKUP DATABASE;');
+    add('Mina');
+    switches(1);
+    rman('BACKUP ARCHIVELOG ALL DELETE INPUT;');
+    loseRefuge();
+    const out = rman('STARTUP MOUNT;', 'RESTORE DATAFILE 5;', 'RECOVER DATAFILE 5;', 'ALTER DATABASE OPEN;');
+    expect(out).toContain('media recovery complete');
+    expect(cats()).toEqual(['Felix', 'Mina']);
   });
 
   it('with no log to read, a blank line separates the end of the recovery from Finished recover', () => {
