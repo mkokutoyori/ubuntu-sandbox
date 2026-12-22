@@ -39,16 +39,14 @@ import { parseWinPathpingArgs, runPathping } from '@/network/devices/windows/Win
 import type { PingResult, TracerouteHopResult } from '@/network/devices/EndHost';
 import type { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import { isOk } from '@/network/protocols/ssh/Result';
-import type { SshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshPathOfWindowsPath } from '@/network/protocols/ssh/localFs/WindowsSshLocalFs';
 import {
   openWireSshShell, openWireSshConnection, silentConnectIo, resolveSshTarget,
 } from '@/terminal/ssh/wireSshLogin';
+import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
-import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
+import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD, type ParsedSshLine } from '@/terminal/sessions/sshArgs';
 import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
-import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
-import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { firstConfiguredIp, establishedSessionLiveness } from '@/network/protocols/ssh/sessionLiveness';
 import type { AsyncJobContext } from '@/terminal/async';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
@@ -868,9 +866,7 @@ export class WindowsTerminalSession extends TerminalSession {
 
   // ── SSH interactive intercept ──────────────────────────────────
 
-  private parseInteractiveSsh(
-    line: string,
-  ): { user: string | null; host: string; port: number; command: string | null; quiet: boolean; algorithms: SshAlgorithmPreferences; strict: StrictHostKeyChecking | undefined; identityFiles: readonly string[]; authentication: SshClientAuthentication } | null {
+  private parseInteractiveSsh(line: string): ParsedSshLine | null {
     const parsed = parseSshCommandLine(line, WINDOWS_SSH_COMMAND_WORD);
     if (parsed === null || parsed.host === '') return null;
     return parsed;
@@ -954,7 +950,7 @@ export class WindowsTerminalSession extends TerminalSession {
     if (outcome.kind !== 'connected') return true;
 
     if (parsed.command !== null) {
-      await this.runSshExec(outcome.session, parsed.command);
+      await this.runSshExec(outcome.session, parsed.command, parsed.requestTty === 'yes' || parsed.requestTty === 'force');
       return true;
     }
 
@@ -989,13 +985,26 @@ export class WindowsTerminalSession extends TerminalSession {
       : connection;
   }
 
-  private async runSshExec(session: SshSession, command: string): Promise<void> {
+  private async askThroughSsh(prompt: string, secret: boolean): Promise<string | null> {
     try {
-      const channel = session.openExecChannel(command);
+      return await this.createSshTerminalIO().readInput(prompt, secret);
+    } finally {
+      this.pendingSshIO = null;
+      if (this.inputMode.type === 'password' || this.inputMode.type === 'interactive-text') this.inputMode = { type: 'normal' };
+    }
+  }
+
+  private async runSshExec(session: SshSession, command: string, onTerminal: boolean): Promise<void> {
+    try {
+      const channel = session.openExecChannel(command, onTerminal ? remoteTerminalOptions({
+        size: this.windowSize ?? undefined, show: (line) => this.addLine(line),
+        ask: (prompt, secret) => this.askThroughSsh(prompt, secret),
+      }) : undefined);
       if (!isOk(channel)) return;
       const result = await channel.value.execute();
       channel.value.close();
-      for (const outputLine of (result?.stdout ?? '').replace(/\n+$/, '').split('\n')) {
+      const unshown = result.unshownStdout === undefined ? result.stdout : result.unshownStdout.replace(/^\n/, '');
+      for (const outputLine of unshown.replace(/\n+$/, '').split('\n')) {
         if (outputLine.length > 0) this.addLine(outputLine);
       }
     } finally {

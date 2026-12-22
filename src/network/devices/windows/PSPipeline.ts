@@ -770,7 +770,7 @@ export function formatDefault(objects: PSObject[]): string {
     const columns = defaultCols.join(', ');
     const certificates = certificateParents(objects);
     if (certificates !== null) {
-      return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${formatTable(group.rows, columns)}`).join('');
+      return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
     }
     return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
   }
@@ -841,6 +841,21 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
   return [...groups.entries()]
     .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns)}`)
     .join('\n');
+}
+
+const THUMBPRINT_WIDTH = 41;
+const CERTIFICATE_SUBJECT_WIDTH = 20;
+
+function certificateTable(rows: PSObject[]): string {
+  const cell = (text: string, width: number): string => `${text.length > width ? `${text.slice(0, width - 1)}…` : padToWidth(text, width)} `;
+  const line = (thumbprint: string, subject: string, usages: string): string =>
+    `${cell(thumbprint, THUMBPRINT_WIDTH)}${cell(subject, CERTIFICATE_SUBJECT_WIDTH)}${usages}`.trimEnd();
+  const body = rows.map((row) => {
+    const usages = (row.EnhancedKeyUsageList as unknown as Array<{ FriendlyName: string }> | undefined) ?? [];
+    const names = usages.map((usage) => usage.FriendlyName);
+    return line(String(row.Thumbprint ?? ''), String(row.Subject ?? ''), names.length > 1 ? `{${names.join(', ')}}` : names.join(''));
+  });
+  return ['', line('Thumbprint', 'Subject', 'EnhancedKeyUsageList'), line('----------', '-------', '--------------------'), ...body].join('\n');
 }
 
 function certificateParents(objects: PSObject[]): Array<{ parent: string; rows: PSObject[] }> | null {

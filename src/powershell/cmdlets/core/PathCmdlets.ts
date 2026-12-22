@@ -29,6 +29,7 @@ import { registryProviderPath } from '@/network/devices/windows/PSRegistryProvid
 import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
 } from '@/network/devices/windows/PSCertificatePaths';
+import { certificateObject } from './CertificateObject';
 import type { DirEntry } from '@/powershell/providers/PSProviders';
 import { directoryNotFoundMessage, UnauthorizedAccessError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
@@ -47,10 +48,7 @@ function certificateObjects(ctx: CmdletContext, path: string): PSValue {
     return listing.names.map((name) => ({ Name: name, PSChildName: name })) as PSValue;
   }
   const parent = certificateProviderPath(listing.location, listing.store);
-  return listing.entries.map((entry) => ({
-    Thumbprint: entry.thumbprint, Subject: entry.subject, Issuer: entry.issuer, NotBefore: new Date(entry.notBefore).toISOString(),
-    NotAfter: new Date(entry.notAfter).toISOString(), PSParentPath: parent,
-  })) as PSValue;
+  return listing.entries.map((entry) => certificateObject(entry, parent)) as PSValue;
 }
 
 const CONTENT_NOT_SUPPORTED = 'Cannot use interface. The IContentCmdletProvider interface is not implemented by this provider.';
