@@ -279,6 +279,11 @@ class Copier {
     if (!keepContent) {
       const content = request.attributesOnly ? '' : ctx.vfs.readFile(source) ?? inode.content;
       const created = ctx.vfs.createFileAt(target, content, inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+      if (created === null && !ctx.vfs.hasRoomFor(target, content, false)) {
+        ctx.vfs.createFileAt(target, '', inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+        this.fail(`error writing ${quoteShell(targetName)}: ${strerror('ENOSPC')}`);
+        return;
+      }
       if (created === null) {
         const refused = ctx.vfs.mayOpenForWrite(target, { append: false, truncate: true });
         this.fail(`cannot create regular file ${quoteShell(targetName)}: ${refused === null ? 'No such file or directory' : strerror(refused)}`);

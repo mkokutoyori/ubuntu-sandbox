@@ -1,3 +1,4 @@
+import type { Errno } from '@/network/core/Errno';
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
@@ -87,7 +88,10 @@ export interface TlsPeerProbeOptions {
 
 export interface OpenSslHost {
   readFile(path: string): string | null;
-  writeFile(path: string, content: string): boolean;
+  writeFile(path: string, content: string, ownerOnly?: boolean): boolean;
+  ensureDirectory(path: string): void;
+  readErrno(path: string): Errno | null;
+  writeErrno(path: string): Errno | null;
   fileExists(path: string): boolean;
   /** Millisecondes depuis l'époque — l'horloge de la machine simulée. */
   now(): number;
@@ -145,6 +149,8 @@ export interface OpenSslHost {
 
   workingDirectory?(): string;
 
+  environmentVariable?(name: string): string | null;
+
   /** Résolution par `/etc/hosts` — synchrone, pour la même raison. */
   resolveHost(nom: string): string | null;
 }
@@ -153,6 +159,7 @@ export interface OpenSslResult {
   output: string;
   stderr: string;
   exitCode: number;
+  raw?: boolean;
   channel?: TlsPeerChannelPort;
   channelVersion?: string;
   streamServer?: TlsStreamServerPort;

@@ -18,6 +18,7 @@ export interface IRmanSession {
   processLine(line: string): Result<string[], RmanError>;
   parseError?(line: string): RmanError | null;
   deletionPreview?(line: string): Result<DeletionPreview | null, RmanError>;
+  recordPrinted?(lines: readonly string[]): void;
   takeSuspendedDeletion?(): DeletionPreview | null;
   getBanner(): string[];
   dispose(): void;

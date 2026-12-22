@@ -66,7 +66,7 @@ import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, currentIncarnationScn, isBackupOf, redoOrder, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
 import { archivedLogKeptLines, deletionPolicyAllows, parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
-import { RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
 export class RmanJobEngine implements IRmanJobEngine {
@@ -105,7 +105,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._bus.emit({ type: 'JOB_STARTED', jobId: job.id, operation: job.operation, startedAt: start, ...(job.params?.withoutStartBanner === 'true' ? { withoutBanner: true } : {}), ...(job.params?.continuesSet === 'true' ? { continuesSet: true } : {}) });
 
     if ((job.operation === 'BACKUP_ARCHIVELOG' || job.params?.backupFlavor === 'true') && job.params?.archiveCurrent === 'true' && this._ctx.archiveCurrentLog?.() === true) {
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: RMAN_CURRENT_LOG_ARCHIVED });
     }
 
     const oversizedSet = this._maxSetSizeRefusal(job);
@@ -120,6 +120,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (job.params?.deviceType !== undefined && job.params.deviceType !== 'DISK') {
       this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, job.params.deviceType, ''), ORACLE_ERRORS.ORA_27001), start);
       return ok(undefined);
+    }
+
+    for (const step of job.steps.filter(step => step.beforeChannel === true)) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: step.name, pct: step.pct, message: step.message });
     }
 
     // 1. Allocate channel
@@ -145,7 +149,7 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     try {
       this._announceKeep(job);
-      for (const step of job.steps) {
+      for (const step of job.steps.filter(step => step.beforeChannel !== true)) {
         if (this._cancelled.has(job.id)) {
           this._bus.emit({ type: 'JOB_CANCELLED', jobId: job.id, operation: job.operation });
           return ok(undefined);
@@ -416,6 +420,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         : isArchivelog
           ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
           : (this._backupSetBytesOf(datafiles, freeBytes) || 1_000_000);
+    const inputBytes = isDatafileBackup ? datafiles.reduce((total, df) => total + df.sizeBytes, 0) : rawSize;
     if (isDatafileBackup) this._ctx.switchChangeTrackingBitmap?.();
     const isIncrementalLevel1 = incLevel === 1 && isDatafileBackup;
     const incrementalStartScns = isIncrementalLevel1 ? this._incrementalStartScns(datafiles, cumulative) : undefined;
@@ -675,6 +680,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         archivedLogs: i === 1 && isArchivelog
           ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
           : [],
+        inputBytes: i === 1 ? inputBytes : 0,
       });
 
       for (const duplicate of set.pieces.filter(piece => piece.key.copy > 1)) {
@@ -717,6 +723,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           archivedLogs: piece.key.bpKey === 1 && isArchivelog
             ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
             : [],
+          inputBytes: piece.key.bpKey === 1 ? inputBytes : 0,
         });
       }
       this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: storedSize, ...this._withThrottle(job, Math.max(storedSize, scannedBytes), totalMs) });
@@ -2133,7 +2140,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}` });
       }
     }
-    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), ...this._withThrottle(job, files.reduce((total, file) => total + file.blocksExamined * blockSize, 0), 1_000), ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}) });
+    const bytesRead = files.reduce((total, file) => total + file.blocksExamined * blockSize, 0);
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), ...this._withThrottle(job, bytesRead, 1_000), ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}), bytesRead });
     if (fileFilter === undefined && tsFilter === undefined) this._emitControlFileSpfileValidation(job);
     let corrompus = 0;
     for (const f of files) {
@@ -2299,7 +2307,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       if ('fault' in block) return err({ code: 'ERROR_STACK', message: block.fault });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_set', pct: 30, message: block.lines.join('\n') });
     }
-    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none' });
+    const bytesRead = sets.reduce((total, set) => total + set.pieces.reduce((sum, piece) => sum + piece.sizeBytes, 0), 0);
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none', bytesRead });
     return ok(undefined);
   }
 

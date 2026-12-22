@@ -216,6 +216,7 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00571,
 ];
 
+export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
 export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';

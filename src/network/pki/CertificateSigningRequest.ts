@@ -1,4 +1,4 @@
-import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from './PkiKeyPair';
+import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey } from './PkiKeyPair';
 import type { CertificateRequest } from './pem';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
 import { certificationRequestInfoOf, verifyCertificateRequestSignature } from './der/CsrDer';
@@ -17,7 +17,7 @@ export function buildCertificateRequest(
   const signature = PkiKeyPair.sign(keys.privateKey, certificationRequestInfoOf(body));
   return {
     ...body,
-    signatureAlgorithm: signature.startsWith('ecdsa:') ? 'ecdsa-with-SHA256' : 'sha256WithRSAEncryption',
+    signatureAlgorithm: signatureAlgorithmOf(keys.privateKey.algorithm),
     signature,
   };
 }

@@ -49,7 +49,7 @@ registerView({
         b.status === 'DELETED' ? 'YES' : 'NO',
         b.bytes,
         b.handle.includes('/fast_recovery_area/') ? 'YES' : 'NO',
-        0, 0, 'NO', 'NO', 'NO', 'NO', 'NO', 'YES', null, 0,
+        b.rmanStatus?.recid ?? 0, b.rmanStatus?.stamp ?? 0, 'NO', 'NO', 'NO', 'NO', 'NO', 'YES', null, 0,
       ]),
     );
   },

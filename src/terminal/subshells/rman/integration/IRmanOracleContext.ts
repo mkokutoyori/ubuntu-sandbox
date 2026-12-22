@@ -4,7 +4,7 @@
  */
 
 import type { DbId } from '../values/DbId';
-import type { BackupDatafileRecord } from '@/database/oracle/events';
+import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -158,6 +158,13 @@ export interface IRmanOracleContext {
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordBackupPieceDeleted?(handle: string): void;
   recordBackupPieceExpired?(handle: string, expired: boolean): void;
+  attachRmanSession?(): number | null;
+  detachRmanSession?(): void;
+  createRmanStatusRow?(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null;
+  updateRmanStatusRow?(row: RmanStatusRow): void;
+  setRmanStatusRow?(key: RmanStatusKey | null): void;
+  recordRmanOutput?(line: Omit<RmanOutputLine, 'recid' | 'stamp'>): void;
+  setRmanClientInfo?(info: string | null): void;
   recordAudit?(record: RmanAuditRecord): void;
   recordArchivedLogDeleted?(path: string): void;
   recordArchivedLogExpired?(path: string, expired: boolean): void;
@@ -193,4 +200,5 @@ export interface RecordedBackupPiece {
   readonly controlfileIncluded?: boolean;
   readonly datafiles?: ReadonlyArray<BackupDatafileRecord>;
   readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
+  readonly inputBytes?: number;
 }

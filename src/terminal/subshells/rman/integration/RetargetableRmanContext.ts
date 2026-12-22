@@ -2,6 +2,7 @@ import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
 } from './IRmanOracleContext';
+import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import type { DbId } from '../values/DbId';
@@ -73,6 +74,13 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
   recordBackupPieceExpired(handle: string, expired: boolean): void { this._current.recordBackupPieceExpired(handle, expired); }
+  attachRmanSession(): number | null { return this._current.attachRmanSession(); }
+  detachRmanSession(): void { this._current.detachRmanSession(); }
+  createRmanStatusRow(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null { return this._current.createRmanStatusRow(row); }
+  updateRmanStatusRow(row: RmanStatusRow): void { this._current.updateRmanStatusRow(row); }
+  setRmanStatusRow(key: RmanStatusKey | null): void { this._current.setRmanStatusRow(key); }
+  recordRmanOutput(line: Omit<RmanOutputLine, 'recid' | 'stamp'>): void { this._current.recordRmanOutput(line); }
+  setRmanClientInfo(info: string | null): void { this._current.setRmanClientInfo(info); }
   recordAudit(record: RmanAuditRecord): void { this._current.recordAudit(record); }
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
   recordArchivedLogExpired(path: string, expired: boolean): void { this._current.recordArchivedLogExpired?.(path, expired); }

@@ -38,6 +38,7 @@ export interface RmanCommandContext {
   readonly setBackupCopies?: { value?: number };
   readonly setAutobackupFormat?: { value?: string };
   readonly setEcho?: { value: boolean };
+  readonly setCommandId?: (id: string) => void;
   readonly parallelismWarning?: { shown: boolean };
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;

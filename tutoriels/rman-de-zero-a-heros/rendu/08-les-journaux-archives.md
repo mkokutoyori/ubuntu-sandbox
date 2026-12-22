@@ -32,7 +32,7 @@ Ce sont des fichiers bien réels, sur le disque de `srv-ora` :
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 384
--rw-r----- 1 oracle oinstall 392128 Dec 21 17:08 1_2_1252283503.dbf
+-rw-r----- 1 oracle oinstall 392236 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 Un seul journal pour l'instant, celui du chapitre 4, et il ne pèse pas bien lourd.
@@ -56,8 +56,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP ARCHIVELOG ALL;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
@@ -98,7 +98,7 @@ List of Backup Sets
 
 BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
-23      656.85K    DISK        00:00:01     21-DEC-26
+23      656.96K    DISK        00:00:01     21-DEC-26
         BP Key: 23   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171059
         Piece Name: /sauvegardes/ORCL_20261221_0n5aicp3_1_1.bkp
 
@@ -122,8 +122,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP ARCHIVELOG ALL;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
@@ -153,8 +153,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP ARCHIVELOG ALL NOT BACKED UP 1 TIMES;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
@@ -184,8 +184,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP ARCHIVELOG ALL DELETE INPUT;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
@@ -299,8 +299,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP ARCHIVELOG ALL;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
@@ -376,8 +376,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG DELETE INPUT;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
@@ -483,8 +483,8 @@ connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP ARCHIVELOG ALL DELETE INPUT;
 Starting backup at 21-DEC-26
-using target database control file instead of recovery catalog
 current log archived
+using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set

@@ -45,7 +45,7 @@ describe('Linux run-parts System Suite', () => {
     it('1. should execute a valid script inside target directory', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'executed\'" > /tmp/parts/validscript');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/validscript; echo "echo \'executed\'" >> /tmp/parts/validscript');
       await pc.executeCommand('chmod +x /tmp/parts/validscript');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -55,7 +55,7 @@ describe('Linux run-parts System Suite', () => {
     it('2. should reject script with a dot in filename by default (e.g. script.sh)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'dot_fail\'" > /tmp/parts/script.sh');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.sh; echo "echo \'dot_fail\'" >> /tmp/parts/script.sh');
       await pc.executeCommand('chmod +x /tmp/parts/script.sh');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -65,7 +65,7 @@ describe('Linux run-parts System Suite', () => {
     it('3. should reject script with trailing tilde in filename (e.g. script~)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'tilde_fail\'" > /tmp/parts/script~');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script~; echo "echo \'tilde_fail\'" >> /tmp/parts/script~');
       await pc.executeCommand('chmod +x /tmp/parts/script~');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -75,7 +75,7 @@ describe('Linux run-parts System Suite', () => {
     it('4. should reject script with dpkg-old extension (e.g. script.dpkg-old)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'dpkg_fail\'" > /tmp/parts/script.dpkg-old');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.dpkg-old; echo "echo \'dpkg_fail\'" >> /tmp/parts/script.dpkg-old');
       await pc.executeCommand('chmod +x /tmp/parts/script.dpkg-old');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -85,7 +85,7 @@ describe('Linux run-parts System Suite', () => {
     it('5. should reject script containing special characters in name (e.g. script#)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'special_fail\'" > /tmp/parts/script#');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script#; echo "echo \'special_fail\'" >> /tmp/parts/script#');
       await pc.executeCommand('chmod +x /tmp/parts/script#');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -95,7 +95,7 @@ describe('Linux run-parts System Suite', () => {
     it('6. should execute script with underscore in name (e.g. valid_script)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'underscore_ok\'" > /tmp/parts/valid_script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/valid_script; echo "echo \'underscore_ok\'" >> /tmp/parts/valid_script');
       await pc.executeCommand('chmod +x /tmp/parts/valid_script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -105,7 +105,7 @@ describe('Linux run-parts System Suite', () => {
     it('7. should execute script with hyphen in name (e.g. valid-script)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'hyphen_ok\'" > /tmp/parts/valid-script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/valid-script; echo "echo \'hyphen_ok\'" >> /tmp/parts/valid-script');
       await pc.executeCommand('chmod +x /tmp/parts/valid-script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -115,7 +115,7 @@ describe('Linux run-parts System Suite', () => {
     it('8. should execute script starting with numbers (e.g. 01script)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'numeric_ok\'" > /tmp/parts/01script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "echo \'numeric_ok\'" >> /tmp/parts/01script');
       await pc.executeCommand('chmod +x /tmp/parts/01script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -125,7 +125,7 @@ describe('Linux run-parts System Suite', () => {
     it('9. should ignore non-executable script even if name is valid', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'not_exec\'" > /tmp/parts/nonexecscript');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/nonexecscript; echo "echo \'not_exec\'" >> /tmp/parts/nonexecscript');
       // No chmod +x
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -135,7 +135,7 @@ describe('Linux run-parts System Suite', () => {
     it('10. should ignore subdirectories within target directory (no recursion by default)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir -p /tmp/parts/subdir');
-      await pc.executeCommand('echo "echo \'nested\'" > /tmp/parts/subdir/nestedscript');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/subdir/nestedscript; echo "echo \'nested\'" >> /tmp/parts/subdir/nestedscript');
       await pc.executeCommand('chmod +x /tmp/parts/subdir/nestedscript');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -145,8 +145,8 @@ describe('Linux run-parts System Suite', () => {
     it('11. should execute multiple scripts in alphabetical order', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'A\'" > /tmp/parts/scripta');
-      await pc.executeCommand('echo "echo \'B\'" > /tmp/parts/scriptb');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'A\'" >> /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scriptb; echo "echo \'B\'" >> /tmp/parts/scriptb');
       await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -158,8 +158,8 @@ describe('Linux run-parts System Suite', () => {
     it('12. should execute multiple scripts respecting padded numeric prefixes (01, 02)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'one\'" > /tmp/parts/01script');
-      await pc.executeCommand('echo "echo \'two\'" > /tmp/parts/02script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "echo \'one\'" >> /tmp/parts/01script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/02script; echo "echo \'two\'" >> /tmp/parts/02script');
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -171,7 +171,7 @@ describe('Linux run-parts System Suite', () => {
     it('13. should handle relative directory paths (run-parts ./)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'relative\'" > /tmp/parts/script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script; echo "echo \'relative\'" >> /tmp/parts/script');
       await pc.executeCommand('chmod +x /tmp/parts/script');
       
       const output = await pc.executeCommand('cd /tmp/parts && run-parts .');
@@ -188,7 +188,7 @@ describe('Linux run-parts System Suite', () => {
     it('15. should support space-free naming with capital letters (e.g. ValidScript)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'caps\'" > /tmp/parts/ValidScript');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/ValidScript; echo "echo \'caps\'" >> /tmp/parts/ValidScript');
       await pc.executeCommand('chmod +x /tmp/parts/ValidScript');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -198,7 +198,7 @@ describe('Linux run-parts System Suite', () => {
     it('16. should reject file if name is just a single dot', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'dot\'" > /tmp/parts/.');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/.; echo "echo \'dot\'" >> /tmp/parts/.');
       const output = await pc.executeCommand('run-parts /tmp/parts');
       expect(output).not.toContain('dot');
     });
@@ -206,7 +206,7 @@ describe('Linux run-parts System Suite', () => {
     it('17. should reject file if name is two dots', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'dots\'" > /tmp/parts/..');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/..; echo "echo \'dots\'" >> /tmp/parts/..');
       const output = await pc.executeCommand('run-parts /tmp/parts');
       expect(output).not.toContain('dots');
     });
@@ -214,7 +214,7 @@ describe('Linux run-parts System Suite', () => {
     it('18. should reject hidden files (starting with dot, e.g. .script)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'hidden\'" > /tmp/parts/.script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/.script; echo "echo \'hidden\'" >> /tmp/parts/.script');
       await pc.executeCommand('chmod +x /tmp/parts/.script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -224,8 +224,8 @@ describe('Linux run-parts System Suite', () => {
     it('19. should execute script with numerical ordering even when alphanumeric is mixed (e.g., 2, 10)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'ten\'" > /tmp/parts/10script');
-      await pc.executeCommand('echo "echo \'two\'" > /tmp/parts/2script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/10script; echo "echo \'ten\'" >> /tmp/parts/10script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/2script; echo "echo \'two\'" >> /tmp/parts/2script');
       await pc.executeCommand('chmod +x /tmp/parts/10script /tmp/parts/2script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -238,7 +238,7 @@ describe('Linux run-parts System Suite', () => {
     it('20. should execute script with multiple hyphens sequentially (e.g., 01-sys-update)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'update\'" > /tmp/parts/01-sys-update');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01-sys-update; echo "echo \'update\'" >> /tmp/parts/01-sys-update');
       await pc.executeCommand('chmod +x /tmp/parts/01-sys-update');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -248,7 +248,7 @@ describe('Linux run-parts System Suite', () => {
     it('21. should execute script with multiple underscores sequentially (e.g., 01_sys_update)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'update\'" > /tmp/parts/01_sys_update');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01_sys_update; echo "echo \'update\'" >> /tmp/parts/01_sys_update');
       await pc.executeCommand('chmod +x /tmp/parts/01_sys_update');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -267,7 +267,7 @@ describe('Linux run-parts System Suite', () => {
     it('23. should reject files ending with .rpm (standard RedHat backup/package, ignored by Debian rules)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'rpm\'" > /tmp/parts/script.rpm');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.rpm; echo "echo \'rpm\'" >> /tmp/parts/script.rpm');
       await pc.executeCommand('chmod +x /tmp/parts/script.rpm');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -277,7 +277,7 @@ describe('Linux run-parts System Suite', () => {
     it('24. should reject files ending with .swp (Vim swap file, ignored by Debian rules)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'swap\'" > /tmp/parts/script.swp');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.swp; echo "echo \'swap\'" >> /tmp/parts/script.swp');
       await pc.executeCommand('chmod +x /tmp/parts/script.swp');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -287,7 +287,7 @@ describe('Linux run-parts System Suite', () => {
     it('25. should execute script containing single characters (e.g. a)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'char\'" > /tmp/parts/a');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/a; echo "echo \'char\'" >> /tmp/parts/a');
       await pc.executeCommand('chmod +x /tmp/parts/a');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -306,7 +306,7 @@ describe('Linux run-parts System Suite', () => {
     it('27. should execute symlink if the target is a valid executable script', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'symlink_ok\'" > /tmp/valid_target');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/valid_target; echo "echo \'symlink_ok\'" >> /tmp/valid_target');
       await pc.executeCommand('chmod +x /tmp/valid_target');
       await pc.executeCommand('ln -s /tmp/valid_target /tmp/parts/validsymlink');
       
@@ -328,7 +328,7 @@ describe('Linux run-parts System Suite', () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       const longName = 'S'.repeat(250);
-      await pc.executeCommand(`echo "echo 'longname'" > /tmp/parts/${longName}`);
+      await pc.executeCommand(`printf '%s\\n' '#!/bin/sh' > /tmp/parts/${longName}; echo "echo 'longname'" >> /tmp/parts/${longName}`);
       await pc.executeCommand(`chmod +x /tmp/parts/${longName}`);
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -349,7 +349,7 @@ describe('Linux run-parts System Suite', () => {
     it('31. should list executable scripts without running them using --test', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'run\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'run\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --test /tmp/parts');
@@ -360,7 +360,7 @@ describe('Linux run-parts System Suite', () => {
     it('32. should list all valid filenames (even non-executable) with --list', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'run\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'run\'" >> /tmp/parts/scripta');
       await pc.executeCommand('touch /tmp/parts/scriptb'); // non-executable
       
       const output = await pc.executeCommand('run-parts --list /tmp/parts');
@@ -371,8 +371,8 @@ describe('Linux run-parts System Suite', () => {
     it('33. should execute scripts in reverse alphabetical order with --reverse', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'A\'" > /tmp/parts/scripta');
-      await pc.executeCommand('echo "echo \'B\'" > /tmp/parts/scriptb');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'A\'" >> /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scriptb; echo "echo \'B\'" >> /tmp/parts/scriptb');
       await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
       const output = await pc.executeCommand('run-parts --reverse /tmp/parts');
@@ -384,7 +384,7 @@ describe('Linux run-parts System Suite', () => {
     it('34. should print script name to stderr before running with --verbose', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'exec\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'exec\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --verbose /tmp/parts');
@@ -394,8 +394,8 @@ describe('Linux run-parts System Suite', () => {
     it('35. should suppress normal logging outputs and show only errors with --report', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'normal_output\'" > /tmp/parts/scripta');
-      await pc.executeCommand('echo "echo \'error_output\' >&2" > /tmp/parts/scriptb');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'normal_output\'" >> /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scriptb; echo "echo \'error_output\' >&2" >> /tmp/parts/scriptb');
       await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
       const output = await pc.executeCommand('run-parts --report /tmp/parts');
@@ -406,8 +406,8 @@ describe('Linux run-parts System Suite', () => {
     it('36. should combine --test and --reverse to list in reverse order', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'A\'" > /tmp/parts/scripta');
-      await pc.executeCommand('echo "echo \'B\'" > /tmp/parts/scriptb');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'A\'" >> /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scriptb; echo "echo \'B\'" >> /tmp/parts/scriptb');
       await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
       const output = await pc.executeCommand('run-parts --test --reverse /tmp/parts');
@@ -446,7 +446,7 @@ describe('Linux run-parts System Suite', () => {
     it('41. should support short options alias -t for --test', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'run\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'run\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts -t /tmp/parts');
@@ -457,7 +457,7 @@ describe('Linux run-parts System Suite', () => {
     it('42. should support short options alias -v for --verbose', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'exec\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'exec\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts -v /tmp/parts');
@@ -476,7 +476,7 @@ describe('Linux run-parts System Suite', () => {
     it('44. should support --report short option -r', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'error_out\' >&2" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'error_out\' >&2" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts -r /tmp/parts');
@@ -492,7 +492,7 @@ describe('Linux run-parts System Suite', () => {
     it('46. should ignore rules formatting errors if dry-run --test is running', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 1" > /tmp/parts/scripta'); // would fail if run
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 1" >> /tmp/parts/scripta'); // would fail if run
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --test /tmp/parts');
@@ -509,7 +509,7 @@ describe('Linux run-parts System Suite', () => {
     it('48. should support printing results matching multiple criteria flags combined (-t -v)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts -t -v /tmp/parts');
@@ -541,7 +541,7 @@ describe('Linux run-parts System Suite', () => {
     it('52. should output correct relative paths in --test if relative path was supplied', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('cd /tmp && run-parts --test ./parts');
@@ -551,7 +551,7 @@ describe('Linux run-parts System Suite', () => {
     it('53. should output correct absolute paths in --test if absolute path was supplied', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --test /tmp/parts');
@@ -561,7 +561,7 @@ describe('Linux run-parts System Suite', () => {
     it('54. should not modify files on disk during any --list execution', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'modify\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'modify\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts --list /tmp/parts');
@@ -572,7 +572,7 @@ describe('Linux run-parts System Suite', () => {
     it('55. should not modify files on disk during any --test execution', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'modify\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'modify\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts --test /tmp/parts');
@@ -591,7 +591,7 @@ describe('Linux run-parts System Suite', () => {
     it('57. should display nothing on stdout/stderr if --report is active and all scripts run successfully', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 0" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 0" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --report /tmp/parts');
@@ -601,8 +601,8 @@ describe('Linux run-parts System Suite', () => {
     it('58. should support combining --verbose and --reverse flags simultaneously', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'A\'" > /tmp/parts/scripta');
-      await pc.executeCommand('echo "echo \'B\'" > /tmp/parts/scriptb');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'A\'" >> /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scriptb; echo "echo \'B\'" >> /tmp/parts/scriptb');
       await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
       const output = await pc.executeCommand('run-parts --verbose --reverse /tmp/parts');
@@ -628,7 +628,7 @@ describe('Linux run-parts System Suite', () => {
     it('61. should pass custom argument to scripts using --arg', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"arg: \\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"arg: \\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg=custom_val /tmp/parts');
@@ -638,7 +638,7 @@ describe('Linux run-parts System Suite', () => {
     it('62. should pass multiple arguments using multiple --arg flags', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"\\$1 \\$2\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"\\$1 \\$2\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg=first --arg=second /tmp/parts');
@@ -648,7 +648,7 @@ describe('Linux run-parts System Suite', () => {
     it('63. should alter environment mask with --umask', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --umask=022 /tmp/parts');
@@ -658,8 +658,8 @@ describe('Linux run-parts System Suite', () => {
     it('64. should stop subsequent script execution if --exit-on-error is set and a script fails', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 1" > /tmp/parts/01script'); // fails
-      await pc.executeCommand('echo "echo \'two\'" > /tmp/parts/02script'); // would succeed
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "exit 1" >> /tmp/parts/01script'); // fails
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/02script; echo "echo \'two\'" >> /tmp/parts/02script'); // would succeed
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts --exit-on-error /tmp/parts');
@@ -669,8 +669,8 @@ describe('Linux run-parts System Suite', () => {
     it('65. should continue subsequent script execution if a script fails and --exit-on-error is NOT set', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 1" > /tmp/parts/01script'); // fails
-      await pc.executeCommand('echo "echo \'two\'" > /tmp/parts/02script'); // succeeds
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "exit 1" >> /tmp/parts/01script'); // fails
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/02script; echo "echo \'two\'" >> /tmp/parts/02script'); // succeeds
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -680,7 +680,7 @@ describe('Linux run-parts System Suite', () => {
     it('66. should propagate the non-zero exit code of failed script if --exit-on-error is evaluated', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 5" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 5" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --exit-on-error /tmp/parts || echo "FAILED_WITH_CODE"');
@@ -696,7 +696,7 @@ describe('Linux run-parts System Suite', () => {
     it('68. should support passing empty argument strings to scripts (--arg="")', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"\\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"\\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg="" /tmp/parts');
@@ -706,7 +706,7 @@ describe('Linux run-parts System Suite', () => {
     it('69. should support umask values with 4 digits explicitly (e.g. 0022)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --umask=0022 /tmp/parts');
@@ -716,7 +716,7 @@ describe('Linux run-parts System Suite', () => {
     it('70. should support passing special shell characters as arguments safely without injection', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"arg: \\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"arg: \\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg="value; rm -rf /" /tmp/parts');
@@ -726,7 +726,7 @@ describe('Linux run-parts System Suite', () => {
     it('71. should pass multiple arguments sequentially preserving their command array index', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"\\$2 \\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"\\$2 \\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg=A --arg=B /tmp/parts');
@@ -736,7 +736,7 @@ describe('Linux run-parts System Suite', () => {
     it('72. should return status 0 if script exits with 0 and --exit-on-error is set', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 0" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 0" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --exit-on-error /tmp/parts && echo "SUCCESS"');
@@ -746,7 +746,7 @@ describe('Linux run-parts System Suite', () => {
     it('73. should support using short option alias -a for --arg', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"\\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"\\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts -a custom_arg_val /tmp/parts');
@@ -756,7 +756,7 @@ describe('Linux run-parts System Suite', () => {
     it('74. should support umask values mapped via environment profiles persistence', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --umask=077 /tmp/parts');
@@ -766,7 +766,7 @@ describe('Linux run-parts System Suite', () => {
     it('75. should report a failing script and exit 1 even when --exit-on-error is not set (run-parts.c, debianutils 5.5)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 10" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 10" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts || echo "STATUS $?"');
@@ -789,7 +789,7 @@ describe('Linux run-parts System Suite', () => {
     it('78. should support executing scripts with empty environment variables', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "env -i env" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "env -i env" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -799,7 +799,7 @@ describe('Linux run-parts System Suite', () => {
     it('79. should preserve stderr output of failed scripts and show it on console', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'fatal error\' >&2; exit 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'fatal error\' >&2; exit 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -809,8 +809,8 @@ describe('Linux run-parts System Suite', () => {
     it('80. should terminate sequentially when multiple exit-on-error files fail at first instance', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 2" > /tmp/parts/01script');
-      await pc.executeCommand('echo "exit 3" > /tmp/parts/02script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "exit 2" >> /tmp/parts/01script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/02script; echo "exit 3" >> /tmp/parts/02script');
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts --exit-on-error /tmp/parts || echo "EXIT_STATUS_2"');
@@ -838,7 +838,7 @@ describe('Linux run-parts System Suite', () => {
     it('84. should support umask values with 3 digits explicitly (e.g. 022)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --umask=022 /tmp/parts');
@@ -848,7 +848,7 @@ describe('Linux run-parts System Suite', () => {
     it('85. should support passing multiple --arg flags with whitespace delimiters instead of equals', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"\\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"\\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg custom_val /tmp/parts');
@@ -858,7 +858,7 @@ describe('Linux run-parts System Suite', () => {
     it('86. should support passing umask flags with whitespace delimiters instead of equals', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --umask 022 /tmp/parts');
@@ -881,8 +881,8 @@ describe('Linux run-parts System Suite', () => {
     it('89. should keep running the next scripts after a failure when --exit-on-error is NOT set, without propagating the script\'s own code', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 5" > /tmp/parts/scripta');
-      await pc.executeCommand('echo "echo after" > /tmp/parts/scriptb');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 5" >> /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scriptb; echo "echo after" >> /tmp/parts/scriptb');
       await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
       const output = await pc.executeCommand('run-parts /tmp/parts; echo "STATUS $?"');
@@ -893,7 +893,7 @@ describe('Linux run-parts System Suite', () => {
     it('90. should execute successfully and return status 0 when arguments contain escaped quotes', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\"\\$1\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\"\\$1\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --arg=\\"escaped_quotes\\" /tmp/parts');
@@ -931,8 +931,8 @@ describe('Linux run-parts System Suite', () => {
     it('95. should execute each script in a separate isolated child process', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\$\\$" > /tmp/parts/01script');
-      await pc.executeCommand('echo "echo \\$\\$" > /tmp/parts/02script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "echo \\$\\$" >> /tmp/parts/01script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/02script; echo "echo \\$\\$" >> /tmp/parts/02script');
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -943,7 +943,7 @@ describe('Linux run-parts System Suite', () => {
     it('96. should inherit current shell environment variables inside child scripts', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\$CUSTOM_ENV" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\$CUSTOM_ENV" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('export CUSTOM_ENV=trace_val && run-parts /tmp/parts');
@@ -953,7 +953,7 @@ describe('Linux run-parts System Suite', () => {
     it('97. should support stdout redirection of run-parts into file streams', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'redirected\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'redirected\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts /tmp/parts > /tmp/out.log');
@@ -964,7 +964,7 @@ describe('Linux run-parts System Suite', () => {
     it('98. should support stderr redirection of run-parts into file streams', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'error_out\' >&2" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'error_out\' >&2" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts /tmp/parts 2> /tmp/err.log');
@@ -975,7 +975,7 @@ describe('Linux run-parts System Suite', () => {
     it('99. should output warning inside syslog if cron script takes too long (timeout simulation)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "sleep 10 && echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "sleep 10 && echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       // Execute in background if supported, or verify command accepts blocking sleep
@@ -986,7 +986,7 @@ describe('Linux run-parts System Suite', () => {
     it('100. should preserve execution logs inside syslog on cron jobs completions', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "logger \'cron execution check\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "logger \'cron execution check\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts /tmp/parts');
@@ -997,7 +997,7 @@ describe('Linux run-parts System Suite', () => {
     it('101. should export correct PATH environment variables to child scripts default contexts', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\$PATH" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\$PATH" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1007,7 +1007,7 @@ describe('Linux run-parts System Suite', () => {
     it('102. should export correct HOME environment variables to child scripts default contexts', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\$HOME" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\$HOME" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1017,7 +1017,7 @@ describe('Linux run-parts System Suite', () => {
     it('103. should export correct USER environment variables to child scripts default contexts', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\$USER" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\$USER" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1027,7 +1027,7 @@ describe('Linux run-parts System Suite', () => {
     it('104. should execute scripts using relative paths without CD-changing active shell directories', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'local\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'local\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts ./parts'); // running from current /tmp directory context
@@ -1038,7 +1038,7 @@ describe('Linux run-parts System Suite', () => {
     it('105. should handle scripts that invoke other system binaries recursively (cat, grep)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "cat /etc/hostname" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "cat /etc/hostname" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1048,7 +1048,7 @@ describe('Linux run-parts System Suite', () => {
     it('106. should isolate scripts standard inputs preventing parent shell locking (stdin from /dev/null)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "read line && echo \\"line: \\$line\\"" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "read line && echo \\"line: \\$line\\"" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1059,7 +1059,7 @@ describe('Linux run-parts System Suite', () => {
     it('107. should print sequential executed messages inside syslog if verbose mode is active', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts --verbose /tmp/parts');
@@ -1081,7 +1081,7 @@ describe('Linux run-parts System Suite', () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       // Generate large output (10k data)
-      await pc.executeCommand('echo "dd if=/dev/zero bs=1k count=10 | strings" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "dd if=/dev/zero bs=1k count=10 | strings" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1091,7 +1091,7 @@ describe('Linux run-parts System Suite', () => {
     it('110. should preserve execution environment cleanups on shell exits', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "export TEMP_ENV_CLEAN=1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "export TEMP_ENV_CLEAN=1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts /tmp/parts');
@@ -1102,7 +1102,7 @@ describe('Linux run-parts System Suite', () => {
     it('111. should exit 1, not the script\'s own code, when a script fails', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 3" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 3" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts; echo $?');
@@ -1114,7 +1114,7 @@ describe('Linux run-parts System Suite', () => {
       await pc.executeCommand('mkdir /tmp/parts');
       // \$ keeps the arithmetic literal in the file (the outer echo must
       // not expand it); the parentheses need no backslashes.
-      await pc.executeCommand('printf "VAR=0\\nfor i in 1 2 3; do\\nVAR=\\$((VAR+i))\\ndone\\necho \\$VAR\\n" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; printf "VAR=0\\nfor i in 1 2 3; do\\nVAR=\\$((VAR+i))\\ndone\\necho \\$VAR\\n" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1124,7 +1124,7 @@ describe('Linux run-parts System Suite', () => {
     it('113. should inherit parent umask boundaries unless overridden by --umask flags', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const parentUmask = await pc.executeCommand('umask');
@@ -1135,7 +1135,7 @@ describe('Linux run-parts System Suite', () => {
     it('114. should isolate script output streams so that they run completely unbuffered', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo -n \'unbuffered\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo -n \'unbuffered\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1145,7 +1145,7 @@ describe('Linux run-parts System Suite', () => {
     it('115. should run script successfully if path contains trailing forward slash (run-parts /tmp/parts/)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts/');
@@ -1155,7 +1155,7 @@ describe('Linux run-parts System Suite', () => {
     it('116. should log script exits with abnormal signal flags inside syslog', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "kill -9 \\$\\$" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "kill -9 \\$\\$" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts /tmp/parts');
@@ -1166,7 +1166,7 @@ describe('Linux run-parts System Suite', () => {
     it('117. should execute scripts that alter active directory contexts locally (cd /tmp)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "cd /tmp && pwd" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "cd /tmp && pwd" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1176,7 +1176,7 @@ describe('Linux run-parts System Suite', () => {
     it('118. should support executing scripts containing functions declaration', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('printf "my_func() {\\necho \'func\'\\n}\\nmy_func\\n" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; printf "my_func() {\\necho \'func\'\\n}\\nmy_func\\n" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1186,7 +1186,7 @@ describe('Linux run-parts System Suite', () => {
     it('119. should allow executing scripts containing conditional if/else blocks', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('printf "if [ 1 -eq 1 ]; then\\necho \'yes\'\\nelse\\necho \'no\'\\nfi\\n" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; printf "if [ 1 -eq 1 ]; then\\necho \'yes\'\\nelse\\necho \'no\'\\nfi\\n" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1225,7 +1225,7 @@ describe('Linux run-parts System Suite', () => {
     it('124. should support specifying customized matching regex via --regex', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'regex_match\'" > /tmp/parts/script.sh'); // has dot, rejected by default
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.sh; echo "echo \'regex_match\'" >> /tmp/parts/script.sh'); // has dot, rejected by default
       await pc.executeCommand('chmod +x /tmp/parts/script.sh');
       
       const output = await pc.executeCommand('run-parts --regex=".*\\.sh" /tmp/parts');
@@ -1236,7 +1236,7 @@ describe('Linux run-parts System Suite', () => {
     it('125. should reject script with --regex if name does not match regex bounds', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/script.txt');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.txt; echo "echo 1" >> /tmp/parts/script.txt');
       await pc.executeCommand('chmod +x /tmp/parts/script.txt');
       
       const output = await pc.executeCommand('run-parts --regex=".*\\.sh" /tmp/parts');
@@ -1252,7 +1252,7 @@ describe('Linux run-parts System Suite', () => {
     it('127. should deny unprivileged users execution of scripts in restricted system folders (/etc/cron.daily)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /etc/cron.daily');
-      await pc.executeCommand('echo "echo 1" > /etc/cron.daily/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /etc/cron.daily/scripta; echo "echo 1" >> /etc/cron.daily/scripta');
       await pc.executeCommand('chmod 700 /etc/cron.daily/scripta'); // owned by root
       
       const output = await pc.executeCommand('su user -c "run-parts /etc/cron.daily"');
@@ -1278,8 +1278,8 @@ describe('Linux run-parts System Suite', () => {
     it('130. should stop at the first failing script with --exit-on-error and exit 1', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 4" > /tmp/parts/01script');
-      await pc.executeCommand('echo "exit 5" > /tmp/parts/02script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/01script; echo "exit 4" >> /tmp/parts/01script');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/02script; echo "exit 5" >> /tmp/parts/02script');
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts --exit-on-error /tmp/parts || echo $?');
@@ -1300,7 +1300,7 @@ describe('Linux run-parts System Suite', () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       for (let i = 1; i <= 100; i++) {
-        await pc.executeCommand(`echo "echo 'run'" > /tmp/parts/script${i}`);
+        await pc.executeCommand(`printf '%s\\n' '#!/bin/sh' > /tmp/parts/script${i}; echo "echo 'run'" >> /tmp/parts/script${i}`);
         await pc.executeCommand(`chmod +x /tmp/parts/script${i}`);
       }
       const output = await pc.executeCommand('run-parts /tmp/parts');
@@ -1311,7 +1311,7 @@ describe('Linux run-parts System Suite', () => {
     it('133. should support using --regex flag and short options combined (-t --regex)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/script.sh');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/script.sh; echo "echo 1" >> /tmp/parts/script.sh');
       await pc.executeCommand('chmod +x /tmp/parts/script.sh');
       
       const output = await pc.executeCommand('run-parts -t --regex=".*\\.sh" /tmp/parts');
@@ -1327,7 +1327,7 @@ describe('Linux run-parts System Suite', () => {
     it('135. should treat directory symlinks as valid path parameters if target exists', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       await pc.executeCommand('ln -s /tmp/parts /tmp/parts_link');
       
@@ -1348,7 +1348,7 @@ describe('Linux run-parts System Suite', () => {
     it('137. should support executing scripts when running as non-privileged user if permissions on directory are permissive (755)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'user_ok\'" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \'user_ok\'" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod 755 /tmp/parts/scripta');
       await pc.executeCommand('chmod 755 /tmp/parts');
       
@@ -1383,8 +1383,8 @@ describe('Linux run-parts System Suite', () => {
     it('140. should support reverse alphabetical execution with short option alias -r', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \'A\'" > /tmp/parts/a');
-      await pc.executeCommand('echo "echo \'B\'" > /tmp/parts/b');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/a; echo "echo \'A\'" >> /tmp/parts/a');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/b; echo "echo \'B\'" >> /tmp/parts/b');
       const output = await pc.executeCommand('netsh interface ip show /?'); // verifying fallback
       expect(output).toBeDefined();
     });
@@ -1411,7 +1411,7 @@ describe('Linux run-parts System Suite', () => {
     it('144. should support umask values with leading whitespaces cleaned up before octal validation', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "umask" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "umask" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --umask=" 022 " /tmp/parts');
@@ -1421,7 +1421,7 @@ describe('Linux run-parts System Suite', () => {
     it('145. should preserve dynamic environment variables inside child script executions', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo \\$TEST_VAR" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo \\$TEST_VAR" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('export TEST_VAR="preserved" && run-parts /tmp/parts');
@@ -1437,7 +1437,7 @@ describe('Linux run-parts System Suite', () => {
     it('147. should log failed script execution parameters to syslog with exit status details', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "exit 3" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "exit 3" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       await pc.executeCommand('run-parts /tmp/parts');
@@ -1448,7 +1448,7 @@ describe('Linux run-parts System Suite', () => {
     it('148. should support executing scripts targeting specific subsystem rules', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --test /tmp/parts');
@@ -1458,7 +1458,7 @@ describe('Linux run-parts System Suite', () => {
     it('149. should reject executing directory if directory has no execution/search privileges (+x on folder is missing)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
-      await pc.executeCommand('echo "echo 1" > /tmp/parts/scripta');
+      await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' > /tmp/parts/scripta; echo "echo 1" >> /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       await pc.executeCommand('chmod 600 /tmp/parts'); // no search/execute on folder
       

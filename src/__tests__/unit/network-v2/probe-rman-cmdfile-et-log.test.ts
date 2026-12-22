@@ -6,6 +6,10 @@
  * dans le VFS de la machine et ecrit le journal ; le lanceur de shell ne pousse plus un sous-shell pour une ligne en lot ;
  * le code de sortie reste 1 si le journal contient une erreur RMAN-/ORA-.
  * Non source (TODO.md [rman]) : le texte d'un fichier de commandes introuvable, ici `cmdfile=<f>: No such file or directory`.
+ * Une capture sur RMAN 23.26.4 a ensuite dementi « rien a l'ecran » : avec `log=`, RMAN ecrit encore a l'ecran ses invites, une
+ * par ligne lue plus celle de la fin du fichier, sans retour a la ligne (`RMAN> 2> 3> rc=0` pour un fichier de deux lignes
+ * suivi de `echo rc=$?`). Une faute de syntaxe arrete la lecture : le journal de `BACKUP DATABSE;` montre `RMAN> BACKUP DATABSE;`
+ * puis la pile, sans invite `2>`. Les deux cas qui figeaient l'ecran vide sont corriges en consequence.
  *
  * Discrimine par `git stash` sur src : 5 des 7 cas tombent avant. TEMOINS : l'entree par stdin (heredoc) et la ligne
  * `rman target /` seule, qui valent avant comme apres.
@@ -58,10 +62,10 @@ describe('rman cmdfile and log', () => {
     expect(await run('rman target / @/tmp/b.rman')).toContain('AT1');
   });
 
-  it('log= sends the output to the file and none to the screen', async () => {
+  it('log= sends the output to the file and only the prompts to the screen', async () => {
     await writeFile('/tmp/c.rman', ['CONNECT TARGET /;', "BACKUP DATABASE TAG 'LOG1';"]);
     const screen = await run('rman target / cmdfile=/tmp/c.rman log=/tmp/c.log');
-    expect(screen.trim()).toBe('');
+    expect(screen.trim()).toBe('RMAN> 2> 3>');
     expect(await run('cat /tmp/c.log')).toContain('LOG1');
   });
 
@@ -78,7 +82,7 @@ describe('rman cmdfile and log', () => {
   it('the exit status is 1 when the log holds an RMAN error, 0 otherwise', async () => {
     await writeFile('/tmp/bad.rman', ['CONNECT TARGET /;', 'FROBNICATE;']);
     await writeFile('/tmp/good.rman', ['CONNECT TARGET /;', 'LIST BACKUP SUMMARY;']);
-    expect((await run('rman target / cmdfile=/tmp/bad.rman log=/tmp/bad.log; echo rc=$?')).trim()).toBe('rc=1');
-    expect((await run('rman target / cmdfile=/tmp/good.rman log=/tmp/good.log; echo rc=$?')).trim()).toBe('rc=0');
+    expect((await run('rman target / cmdfile=/tmp/bad.rman log=/tmp/bad.log; echo rc=$?')).trim()).toBe('RMAN> 2> rc=1');
+    expect((await run('rman target / cmdfile=/tmp/good.rman log=/tmp/good.log; echo rc=$?')).trim()).toBe('RMAN> 2> 3> rc=0');
   });
 });

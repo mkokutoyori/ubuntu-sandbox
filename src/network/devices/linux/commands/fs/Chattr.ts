@@ -15,6 +15,8 @@ const LSATTR_USAGE = 'Usage: lsattr [-RVadlpv] [files...]';
 
 type ErrnoOrNone = Errno | null;
 
+const EXT4_SETVERSION_WARNING_SITE = '__ext4_ioctl:878';
+
 class E2pFiles {
   constructor(private readonly ctx: LinuxCommandContext) {}
 
@@ -98,7 +100,10 @@ class E2pFiles {
   setVersion(name: string): ErrnoOrNone {
     const opened = this.openReadOnly(name);
     if ('errno' in opened) return opened.errno;
+    if (!this.supportsFileattr(name)) return 'ENOTTY';
     if (this.uid() !== 0 && opened.inode.uid !== this.uid()) return 'EPERM';
+    const device = (this.ctx.executor.mountTable.resolve(this.absolute(name))?.source ?? '').replace(/^\/dev\//, '');
+    this.ctx.executor.logMgr.logKernel('kernel', `EXT4-fs warning (device ${device}): ${EXT4_SETVERSION_WARNING_SITE}: Setting inode version is not supported with metadata_csum enabled.`);
     return 'ENOTTY';
   }
 

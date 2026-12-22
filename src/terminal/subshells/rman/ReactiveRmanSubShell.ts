@@ -43,7 +43,7 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
+import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
 import { RmanStatementReader, positionInStatement, type ReadStatement } from './core/statementReader';
 import { unknownWordSyntaxError } from './core/storedScriptSyntax';
 import type { DeletionPreview } from './commands/DeleteCommand';
@@ -351,7 +351,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       if (announces) this._repositoryNoticePrinted = true;
       const shown = this._channels.apply(trimmed.toUpperCase(), [...(announces ? [REPOSITORY_NOTICE] : []), ...preview.value.listing, ...this._outputBuffer]);
       this._outputBuffer.length = 0;
-      this._spool.record(shown);
+      this._printed(shown);
       return { output: shown, exit: false, prompt: this.getPrompt() };
     }
 
@@ -365,7 +365,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), announced) : [];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
       const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
-      this._spool.record(failed);
+      this._printed(failed);
       return {
         output: failed,
         exit: false,
@@ -386,7 +386,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const output = this._channels.apply(upper, this._noticeAhead([...(printsNotice ? [REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
-    this._spool.record(output);
+    this._printed(output);
     const hostShell = this._hostShellRequested;
     this._hostShellRequested = false;
     return { output, exit: exitNow, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
@@ -407,8 +407,13 @@ export class ReactiveRmanSubShell implements ISubShell {
     const lines = result === undefined ? [] : result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._outputBuffer.length = 0;
-    this._spool.record(lines);
+    this._printed(lines);
     return { output: lines, exit: false, prompt: this.getPrompt() };
+  }
+
+  private _printed(lines: readonly string[]): void {
+    this._spool.record(lines);
+    this._session.recordPrinted?.(lines);
   }
 
   dispose(): void {
@@ -444,7 +449,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
           this._repositoryNoticePrinted = true;
-          this._push(REPOSITORY_NOTICE);
+          this._repositoryNoticeDue = true;
         }
         break;
       case 'CHANNEL_RELEASED':
@@ -655,6 +660,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private _repositoryNoticeDue = false;
   private _noticeBeforeUserChannel = false;
   private _numbersMessages = false;
   private _lastPieceWasCopy = false;
@@ -670,6 +676,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     return at < 0 ? [REPOSITORY_NOTICE, ...lines] : [...lines.slice(0, at), REPOSITORY_NOTICE, ...lines.slice(at)];
   }
   private _push(line: string): void {
+    if (this._repositoryNoticeDue && line !== RMAN_CURRENT_LOG_ARCHIVED) {
+      this._repositoryNoticeDue = false;
+      this._push(REPOSITORY_NOTICE);
+    }
     const alias = this._session.soleUserChannel?.() ?? null;
     this._outputBuffer.push(alias === null ? line : line.replaceAll('ORA_DISK_1', alias));
   }

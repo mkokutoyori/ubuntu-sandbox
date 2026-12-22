@@ -1,5 +1,5 @@
 import { hostNowMs } from '../time/OracleHostClock';
-import type { BackupDatafileRecord } from '../events';
+import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '../events';
 import { StatisticsLedger } from '../statistics/SystemStatistics';
 import { BACKGROUND_SESSIONS } from './_sessionCounts';
 /**
@@ -178,6 +178,14 @@ export interface RuntimeBackupRecord {
   controlfileIncluded: boolean;
   datafiles: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
+  inputBytes: number;
+  rmanStatus: RmanStatusKey | null;
+}
+
+export interface RuntimeRmanStatusRecord extends RmanStatusRow {
+  inputBytes: number;
+  outputBytes: number;
+  outputDeviceType: string | null;
 }
 
 export interface RuntimeLongopsRecord {
@@ -249,6 +257,8 @@ export class OracleRuntimeState {
   readonly alertEntries: RuntimeAlertRecord[] = [];
   readonly latches: RuntimeLatchRecord[] = [];
   readonly backups: RuntimeBackupRecord[] = [];
+  readonly rmanStatus: RuntimeRmanStatusRecord[] = [];
+  readonly rmanOutput: RmanOutputLine[] = [];
   readonly longops: RuntimeLongopsRecord[] = [];
   readonly sessionMetrics: RuntimeSessionMetricRecord[] = [];
   readonly flashbackHistory: RuntimeFlashbackRecord[] = [];
@@ -279,6 +289,8 @@ export interface RuntimeStateBudget {
   readonly alertEntries: number;
   readonly latches: number;
   readonly backups: number;
+  readonly rmanStatus: number;
+  readonly rmanOutput: number;
   readonly longops: number;
   readonly sessionMetrics: number;
   readonly flashbackHistory: number;
@@ -294,6 +306,8 @@ export const DEFAULT_RUNTIME_BUDGET: RuntimeStateBudget = Object.freeze({
   alertEntries: 500,
   latches: 500,
   backups: 200,
+  rmanStatus: 1000,
+  rmanOutput: 32768,
   longops: 200,
   sessionMetrics: 1000,
   flashbackHistory: 200,

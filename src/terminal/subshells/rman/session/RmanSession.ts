@@ -34,6 +34,7 @@ import type { IRmanOracleContext, RmanCredentials } from '../integration/IRmanOr
 import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
+import { RmanJobJournal } from './RmanJobJournal';
 import { RmanConfig } from './RmanConfig';
 import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanJob } from '../job/types';
@@ -147,6 +148,7 @@ export class RmanSession implements IRmanSession {
   readonly activeJob$:      RmanObservable<string | null>;
   readonly activeChannels$: RmanObservable<ReadonlySet<string>>;
   private readonly _aggregations: ReactiveAggregations;
+  private readonly _journal: RmanJobJournal;
   private readonly _bridge?: RmanBusBridge;
   readonly sessionId: string;
 
@@ -184,6 +186,7 @@ export class RmanSession implements IRmanSession {
     this.activeChannels$  = this._aggregations.activeChannels$;
 
     this.sessionId = _options.sessionId ?? `rman-${simulationNowMs().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    this._journal = new RmanJobJournal(this._ctx, this.sessionId);
     if (_options.sharedBus) {
       this._bridge = new RmanBusBridge(_options.sharedBus, this.sessionId, this.events$);
       this._bridge.start();
@@ -225,6 +228,7 @@ export class RmanSession implements IRmanSession {
     if (this._state === 'CONNECTED' || this._state === 'RUNNING_JOB') return ok(undefined);
     this._transition('CONNECTING');
     this._transition('CONNECTED');
+    this._journal.open();
     this._bus.emit({
       type: 'CONNECTED',
       dbId: String(this._options.dbId.value),
@@ -252,6 +256,7 @@ export class RmanSession implements IRmanSession {
   }
 
   processLine(line: string): Result<string[], RmanError> {
+    this._journal.statement();
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
     if (this._scriptCapture !== null) {
@@ -401,7 +406,25 @@ export class RmanSession implements IRmanSession {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
     if (this._inBlock || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
     if (this.parseError(line) !== null) return ok(null);
-    return this._dispatcher.preview(cleaned, this._cmdCtx());
+    const preview = this._dispatcher.preview(cleaned, this._cmdCtx());
+    if (preview.ok === false || preview.value === null) return preview;
+    const asked = preview.value;
+    this._journal.statement();
+    this._journal.begin(cleaned);
+    const journaled = <T>(answer: () => Result<T, RmanError>): Result<T, RmanError> => {
+      const answered = answer();
+      this._journal.end(answered.ok === false);
+      return answered;
+    };
+    return ok({
+      ...asked,
+      proceed: () => journaled(asked.proceed),
+      ...(asked.declined === undefined ? {} : { declined: () => journaled(asked.declined!) }),
+    });
+  }
+
+  recordPrinted(lines: readonly string[]): void {
+    this._journal.print(lines);
   }
 
   private _captureScriptLine(trimmed: string, raw: string): Result<string[], RmanError> {
@@ -495,6 +518,7 @@ export class RmanSession implements IRmanSession {
       setBackupCopies: this._setBackupCopies,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
+      setCommandId: (id: string) => this._journal.setCommandId(id, this._blockDepth > 0),
       parallelismWarning: this._parallelismWarning,
       setUntil:     this._setUntil,
       scripts:      this._catalog.scripts,
@@ -511,15 +535,17 @@ export class RmanSession implements IRmanSession {
 
   private _dispatchAudited(command: string): Result<string[], RmanError> {
     this._failedJob = null;
+    this._journal.begin(command);
     const dispatched = this._dispatcher.dispatch(command, this._cmdCtx());
     const result: Result<string[], RmanError> = dispatched.ok && this._failedJob ? err(this._failedJob) : dispatched;
+    this._journal.end(result.ok === false);
     const audited = isRmanParseRefusal(result) || (/^CHANGE\b/i.test(command.trim()) && matchedNothing(result)) ? null : classifyRmanCommand(command);
     if (audited && this._ctx.recordAudit) {
       for (const entry of audited) {
         const key = `${entry.operation}|${entry.objectType}|${entry.deviceType}`;
         if (this._auditedOperations.has(key)) continue;
         this._auditedOperations.add(key);
-        this._ctx.recordAudit({ ...entry, sessionKey: this.sessionId, user: this._targetUser, returncode: 0 });
+        this._ctx.recordAudit({ ...entry, session: this._journal.sessionRow, user: this._targetUser, returncode: 0 });
       }
     }
     return dispatched;
@@ -599,7 +625,10 @@ export class RmanSession implements IRmanSession {
     } finally {
       this._engine.scriptName = null;
       this._blockDepth -= 1;
-      if (this._blockDepth === 0 && this._suspendedDeletion === null) this._owedAutobackup = undefined;
+      if (this._blockDepth === 0 && this._suspendedDeletion === null) {
+        this._owedAutobackup = undefined;
+        this._journal.endBlock();
+      }
       if (this._suspendedDeletion === null) {
         this._setNewname.clear();
         this._setBackupCopies.value = undefined;
@@ -625,6 +654,7 @@ export class RmanSession implements IRmanSession {
   dispose(): void {
     if (this._disposed) return;
     this._disposed = true;
+    this._journal.close();
     if (this._state !== 'DISCONNECTED') this._transition('DISCONNECTED');
     this._bus.emit({ type: 'DISCONNECTED' });
     for (const u of this._unsubs) u();
@@ -642,15 +672,21 @@ export class RmanSession implements IRmanSession {
 
   private _wireReactiveStreams(): void {
     this._unsubs.push(
-      this._bus.jobStarted$.subscribe(() => {
+      this._bus.jobStarted$.subscribe((event) => {
         if (this._state === 'CONNECTED') this._transition('RUNNING_JOB');
+        this._journal.jobStarted(event.operation, this._blockDepth > 0);
       }),
-      this._bus.jobCompleted$.subscribe(() => {
+      this._bus.jobCompleted$.subscribe((event) => {
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
+        this._journal.jobEnded(event.operation, false);
       }),
       this._bus.jobFailed$.subscribe((event) => {
         this._failedJob = event.error;
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
+        this._journal.jobEnded(event.operation, true);
+      }),
+      this._bus.events$.subscribe((event) => {
+        if (event.type === 'VALIDATION_REPORT' && event.bytesRead !== undefined) this._journal.read(event.bytesRead);
       }),
       this._pool.allocations$.subscribe(e => this._bus.emit(e)),
       this._pool.releases$.subscribe(e   => this._bus.emit(e)),

@@ -116,7 +116,7 @@ describe('cron integration — daemon execution', () => {
 describe('cron integration — run-parts and periodic directories', () => {
   it('CI-15 run-parts executes every script in a directory', async () => {
     await pc.executeCommand('mkdir -p /tmp/parts');
-    await pc.executeCommand('echo "touch /tmp/part-ran" > /tmp/parts/job1');
+    await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' \'touch /tmp/part-ran\' > /tmp/parts/job1');
     // run-parts only runs executable scripts (like the real binary).
     await pc.executeCommand('chmod +x /tmp/parts/job1');
     await pc.executeCommand('run-parts /tmp/parts');
@@ -134,7 +134,7 @@ describe('cron integration — run-parts and periodic directories', () => {
 
   it('CI-17 a script in /etc/cron.daily runs via the system crontab at 06:25', async () => {
     // cron.daily scripts are executable; run-parts skips non-exec files.
-    vfsOf(pc).writeFile('/etc/cron.daily/report', 'touch /tmp/daily-ran\n', 0, 0, 0o022);
+    vfsOf(pc).writeFile('/etc/cron.daily/report', '#!/bin/sh\ntouch /tmp/daily-ran\n', 0, 0, 0o022);
     await pc.executeCommand('sudo chmod +x /etc/cron.daily/report');
     pc.cronTick(new Date(2030, 0, 1, 6, 25));
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);

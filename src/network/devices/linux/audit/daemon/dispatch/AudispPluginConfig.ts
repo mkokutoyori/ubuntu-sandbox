@@ -1,5 +1,6 @@
+import { strerror } from '@/network/core/Errno';
 import {
-  ERRNO_TEXT, posixDirname, readConfigLines, splitNameValue, type AuditMessage, type AuditdConfigFs, type NameValue,
+  posixDirname, readConfigLines, splitNameValue, type AuditMessage, type AuditdConfigFs, type NameValue,
 } from '../AuditdConfig';
 
 export type PluginType = 'ALWAYS';
@@ -125,7 +126,7 @@ function sanityCheck(config: PluginConfig, file: string, fs: AuditdConfigFs, mes
   if (config.path.toLowerCase().startsWith('builtin_')) return 0;
   const stat = fs.stat(config.path, true);
   if (stat.ok === false) {
-    messages.push({ priority: 'ERR', text: `Unable to stat ${config.path} (${ERRNO_TEXT[stat.errno]})` });
+    messages.push({ priority: 'ERR', text: `Unable to stat ${config.path} (${strerror(stat.errno)})` });
     return 1;
   }
   if (stat.info.kind !== 'file') {
@@ -152,7 +153,7 @@ export function loadPluginConfig(fs: AuditdConfigFs, file: string): PluginConfig
   const stat = fs.stat(file, true);
   if (stat.ok === false) {
     if (stat.errno !== 'ENOENT') {
-      messages.push({ priority: 'ERR', text: `Error opening ${file} (${ERRNO_TEXT[stat.errno]})` });
+      messages.push({ priority: 'ERR', text: `Error opening ${file} (${strerror(stat.errno)})` });
       return fail();
     }
     messages.push({ priority: 'WARNING', text: `Config file ${file} doesn't exist, skipping` });

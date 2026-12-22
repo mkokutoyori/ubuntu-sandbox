@@ -48,6 +48,8 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'lsof': { component: 'main', jammy: '4.93.2+dfsg-1.1build2' },
   'mtr-tiny': { component: 'main', jammy: '0.95-1' },
   'libcap2-bin': { component: 'main', jammy: '1:2.44-1build3' },
+  'libpam-modules-bin': { component: 'main', jammy: '1.4.0-11ubuntu2' },
+  'bsdutils': { component: 'main', jammy: '1:2.37.2-4ubuntu3' },
   'ncal': { component: 'universe', jammy: '12.1.7+nmu3ubuntu2' },
   'netfilter-persistent': { component: 'universe', jammy: '1.0.16' },
   'net-tools': { component: 'main', jammy: '1.60+git20181103.0eebece-1ubuntu5', 'jammy-updates': '1.60+git20181103.0eebece-1ubuntu5.4', 'jammy-security': '1.60+git20181103.0eebece-1ubuntu5.4' },

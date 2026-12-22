@@ -46,7 +46,7 @@ Nous l'avons vu au chapitre précédent : tout le monde peut écrire dans `/tmp`
 root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# chmod +x /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/outil.sh
--rwxr-xr-x 1 root root 57 Dec 22 02:54 /tmp/outil.sh
+-rwxr-xr-x 1 root root 57 Dec 22 04:59 /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# /tmp/outil.sh
 Le programme tourne en tant que root
 ```
@@ -120,7 +120,7 @@ root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/mount
 /usr/bin/umount
 root@srv-tilleuls:/srv/dossiers# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 10 Dec 22 00:53 /usr/bin/passwd
+-rwsr-xr-x 1 root root 10 Dec 22 02:58 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -129,11 +129,15 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 ```console
 root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root crontab 10 Dec 22 00:53 /usr/bin/crontab
--rwxr-sr-x 1 root shadow 18 Dec 22 00:53 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 10 Dec 22 02:58 /usr/bin/expiry
+-rwxr-sr-x 1 root tty 10 Dec 22 02:58 /usr/bin/wall
+-rwxr-sr-x 1 root crontab 10 Dec 22 02:58 /usr/bin/crontab
+-rwxr-sr-x 1 root shadow 18 Dec 22 02:58 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 10 Dec 22 02:58 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 10 Dec 22 02:58 /usr/sbin/pam_extrausers_chkpwd
 ```
 
-Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin.
+Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin. `expiry` lit lui aussi `/etc/shadow` pour vous dire quand votre mot de passe expire, `wall` appartient au groupe `tty` pour écrire un message sur le terminal de chaque utilisateur connecté, et `unix_chkpwd` est l'aide de PAM qui vérifie le mot de passe d'un programme qui ne tourne pas en `root`, un économiseur d'écran par exemple. Chacun reçoit un seul droit, celui d'un groupe, jamais celui de `root` : c'est la bonne façon de donner un pouvoir.
 
 Et `ping` ? Il a besoin d'envoyer des paquets ICMP bruts, ce qu'un utilisateur ordinaire n'a pas le droit de faire, et il fut longtemps SUID `root` pour cette seule raison. Ubuntu lui donne aujourd'hui beaucoup moins : une **capacité**, c'est-à-dire un seul des pouvoirs de `root`, ici `cap_net_raw`, le droit d'ouvrir une socket brute. Les capacités ne se voient pas dans `ls -l`, il faut les demander à `getcap` :
 

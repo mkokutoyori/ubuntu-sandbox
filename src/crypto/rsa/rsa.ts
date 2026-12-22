@@ -89,16 +89,15 @@ export function defaultRandom(n: number): Uint8Array {
  * temps un module de 2047.
  */
 function randomOddCandidate(bits: number, random: RandomBytes): bigint {
-  const bytes = random(bits / 8);
-  bytes[0] |= 0xc0;
-  bytes[bytes.length - 1] |= 1;
   let n = 0n;
-  for (const b of bytes) n = (n << 8n) | BigInt(b);
+  for (const b of random(Math.ceil(bits / 8))) n = (n << 8n) | BigInt(b);
+  n &= (1n << BigInt(bits)) - 1n;
+  n |= (3n << BigInt(bits - 2)) | 1n;
   return n;
 }
 
 /** Miller-Rabin (RFC 8017 le laisse au générateur ; c'est le test usuel). */
-export function isProbablePrime(n: bigint, rounds = 20, random: RandomBytes = defaultRandom): boolean {
+export function isProbablePrime(n: bigint, rounds = 20, random: RandomBytes = defaultRandom, onRoundPassed: () => void = () => {}): boolean {
   if (n < 2n) return false;
   for (const p of SMALL_PRIMES) {
     if (n === p) return true;
@@ -122,6 +121,7 @@ export function isProbablePrime(n: bigint, rounds = 20, random: RandomBytes = de
       if (x === n - 1n) { temoin = false; break; }
     }
     if (temoin) return false;
+    onRoundPassed();
   }
   return true;
 }
@@ -154,7 +154,13 @@ function millerRabinRounds(bits: number): number {
   return 20;
 }
 
-function generatePrime(bits: number, random: RandomBytes): bigint {
+export type PrimeGenerationEvent = 0 | 1 | 2 | 3;
+
+function openSslMillerRabinChecks(bits: number): number {
+  return bits > 2048 ? 128 : 64;
+}
+
+function generatePrime(bits: number, random: RandomBytes, progress?: (event: PrimeGenerationEvent) => void): bigint {
   for (;;) {
     const start = randomOddCandidate(bits, random);
     const residues = SIEVE_PRIMES.map((p) => Number(start % BigInt(p)));
@@ -164,7 +170,9 @@ function generatePrime(bits: number, random: RandomBytes): bigint {
       if (bitLength(candidate) !== bits) break;
       if (candidate % PUBLIC_EXPONENT === 0n) continue;
       if ((candidate - 1n) % PUBLIC_EXPONENT === 0n) continue; // e doit être inversible mod (p-1)
-      if (isProbablePrime(candidate, millerRabinRounds(bits), random)) return candidate;
+      progress?.(0);
+      const rounds = progress === undefined ? millerRabinRounds(bits) : openSslMillerRabinChecks(bits);
+      if (isProbablePrime(candidate, rounds, random, () => progress?.(1))) return candidate;
     }
   }
 }
@@ -175,17 +183,15 @@ export interface RsaKeyPair {
 }
 
 export function generateRsaKeyPair(
-  bits: number = DEFAULT_MODULUS_BITS, random: RandomBytes = defaultRandom,
+  bits: number = DEFAULT_MODULUS_BITS, random: RandomBytes = defaultRandom, progress?: (event: PrimeGenerationEvent) => void,
 ): RsaKeyPair {
-  if (bits < 512 || bits % 16 !== 0) {
-    // 512 est le plancher praticable : une signature PKCS#1 v1.5 sur
-    // SHA-256 occupe 62 octets, et un module de 512 bits en offre 64.
-    throw new RangeError('RSA: modulus must be a multiple of 16 and at least 512 bits');
-  }
+  if (!Number.isInteger(bits) || bits < 512) throw new RangeError('RSA: modulus must be at least 512 bits');
   for (;;) {
-    const p = generatePrime(bits / 2, random);
-    const q = generatePrime(bits / 2, random);
-    if (p === q) continue;
+    const p = generatePrime(Math.ceil(bits / 2), random, progress);
+    progress?.(3);
+    const q = generatePrime(Math.floor(bits / 2), random, progress);
+    progress?.(3);
+    if (p === q) { progress?.(2); continue; }
     const n = p * q;
     if (bitLength(n) !== bits) continue;
     const phi = (p - 1n) * (q - 1n);
@@ -218,41 +224,64 @@ export function beToBig(bytes: Uint8Array): bigint {
   return n;
 }
 
-/**
- * Le `DigestInfo` DER de SHA-256, tel que la RFC 8017 §9.2 note 1 le
- * donne. C'est une constante de la norme, pas un encodeur : la seule
- * variante que ce module signe est SHA-256.
- */
-const SHA256_DIGEST_INFO_PREFIX = Uint8Array.from([
-  0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
-  0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
-]);
+export type RsaDigestName =
+  | 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'sha512-224' | 'sha512-256'
+  | 'sha3-224' | 'sha3-256' | 'sha3-384' | 'sha3-512' | 'md5sha1';
 
 export type RsaSignatureHash = 'sha1' | 'sha256' | 'sha512' | 'md5sha1';
 
-const SHA512_DIGEST_INFO_PREFIX = Uint8Array.from([
-  0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
-  0x03, 0x04, 0x02, 0x03, 0x05, 0x00, 0x04, 0x40,
-]);
+const NIST_HASH_ARC = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02];
 
-const SHA1_DIGEST_INFO_PREFIX = Uint8Array.from([
-  0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
-]);
+const DIGEST_OID_CONTENT: Readonly<Record<Exclude<RsaDigestName, 'md5sha1'>, readonly number[]>> = {
+  md5: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x05],
+  sha1: [0x2b, 0x0e, 0x03, 0x02, 0x1a],
+  sha256: [...NIST_HASH_ARC, 0x01], sha384: [...NIST_HASH_ARC, 0x02], sha512: [...NIST_HASH_ARC, 0x03],
+  sha224: [...NIST_HASH_ARC, 0x04], 'sha512-224': [...NIST_HASH_ARC, 0x05], 'sha512-256': [...NIST_HASH_ARC, 0x06],
+  'sha3-224': [...NIST_HASH_ARC, 0x07], 'sha3-256': [...NIST_HASH_ARC, 0x08],
+  'sha3-384': [...NIST_HASH_ARC, 0x09], 'sha3-512': [...NIST_HASH_ARC, 0x0a],
+};
+
+export function rsaDigestInfo(name: RsaDigestName, digest: Uint8Array): Uint8Array {
+  if (name === 'md5sha1') return digest;
+  const oid = DIGEST_OID_CONTENT[name];
+  const algorithm = [0x06, oid.length, ...oid, 0x05, 0x00];
+  const body = [0x30, algorithm.length, ...algorithm, 0x04, digest.length, ...digest];
+  return Uint8Array.from([0x30, body.length, ...body]);
+}
 
 function digestInfoOf(message: Uint8Array, hash: RsaSignatureHash): Uint8Array {
   if (hash === 'md5sha1') {
     const raw = new Uint8Array(36);
     raw.set(md5(message), 0);
     raw.set(sha1(message), 16);
-    return raw;
+    return rsaDigestInfo(hash, raw);
   }
-  const prefix = hash === 'sha1' ? SHA1_DIGEST_INFO_PREFIX
-    : hash === 'sha512' ? SHA512_DIGEST_INFO_PREFIX : SHA256_DIGEST_INFO_PREFIX;
-  const digest = hash === 'sha1' ? sha1(message) : hash === 'sha512' ? sha512(message) : sha256(message);
-  const t = new Uint8Array(prefix.length + digest.length);
-  t.set(prefix, 0);
-  t.set(digest, prefix.length);
-  return t;
+  return rsaDigestInfo(hash, hash === 'sha1' ? sha1(message) : hash === 'sha512' ? sha512(message) : sha256(message));
+}
+
+function padType1(t: Uint8Array, emLen: number): Uint8Array {
+  if (emLen < t.length + 11) throw new RangeError('RSA: intended encoded message length too short');
+  const em = new Uint8Array(emLen);
+  em[1] = 0x01;
+  em.fill(0xff, 2, emLen - t.length - 1);
+  em.set(t, emLen - t.length);
+  return em;
+}
+
+export function rsaPrivateEncryptType1(key: RsaPrivateKey, block: Uint8Array): Uint8Array {
+  const k = byteLength(key.n);
+  return bigToBe(modPow(beToBig(padType1(block, k)), key.d, key.n), k);
+}
+
+export function rsaPublicDecryptType1(key: RsaPublicKey, signature: Uint8Array): Uint8Array | null {
+  const k = byteLength(key.n);
+  const s = beToBig(signature);
+  if (signature.length !== k || s >= key.n) return null;
+  const em = bigToBe(modPow(s, key.e, key.n), k);
+  if (em[0] !== 0x00 || em[1] !== 0x01) return null;
+  let i = 2;
+  while (i < k && em[i] === 0xff) i++;
+  return i < 10 || i === k || em[i] !== 0x00 ? null : em.slice(i + 1);
 }
 
 /**
@@ -264,16 +293,7 @@ function digestInfoOf(message: Uint8Array, hash: RsaSignatureHash): Uint8Array {
 export function emsaPkcs1V15(
   message: Uint8Array, emLen: number, hash: RsaSignatureHash = 'sha256',
 ): Uint8Array {
-  const t = digestInfoOf(message, hash);
-  if (emLen < t.length + 11) throw new RangeError('RSA: intended encoded message length too short');
-
-  const em = new Uint8Array(emLen);
-  em[0] = 0x00;
-  em[1] = 0x01;
-  em.fill(0xff, 2, emLen - t.length - 1);
-  em[emLen - t.length - 1] = 0x00;
-  em.set(t, emLen - t.length);
-  return em;
+  return padType1(digestInfoOf(message, hash), emLen);
 }
 
 /** `RSASSA-PKCS1-V1_5-SIGN` (§8.2.1). */

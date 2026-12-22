@@ -248,7 +248,7 @@ describe('openssl : clés chiffrées et extensions X509v3', () => {
     await srv.executeCommand(`openssl genrsa -out ${PKI}/k.key 1024`);
     await srv.executeCommand(`openssl rsa -in ${PKI}/k.key -aes256 -passout pass:s3cret -out ${PKI}/k-enc.key`);
     expect(await srv.executeCommand(`cat ${PKI}/k-enc.key`)).toContain('BEGIN ENCRYPTED PRIVATE KEY');
-    expect(await srv.executeCommand(`openssl rsa -in ${PKI}/k-enc.key -noout -modulus`)).toContain('unable to load Private Key');
+    expect(await srv.executeCommand(`openssl rsa -in ${PKI}/k-enc.key -noout -modulus`)).toContain('Could not read private key from');
     const plain = await srv.executeCommand(`openssl rsa -in ${PKI}/k-enc.key -passin pass:s3cret -noout -modulus`);
     const original = await srv.executeCommand(`openssl rsa -in ${PKI}/k.key -noout -modulus`);
     expect(plain.trim()).toBe(original.trim());

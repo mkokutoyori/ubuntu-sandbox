@@ -160,6 +160,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', sudo: '/usr/bin/sudo',
   chattr: '/usr/bin/chattr', lsattr: '/usr/bin/lsattr',
   getcap: '/usr/sbin/getcap', setcap: '/usr/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride',
+  expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/usr/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/usr/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
   grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
   uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',

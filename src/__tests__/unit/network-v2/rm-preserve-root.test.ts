@@ -43,7 +43,7 @@ describe('rm --preserve-root failsafe', () => {
     const pc: any = new LinuxPC('pc1', 'PC1', 0, 0);
     expect((await pc.executeCommand('whoami')).trim()).toBe('user');
     const out = await pc.executeCommand('rm /etc/passwd');
-    expect(out).toContain('Permission denied');
+    expect(out).toBe("rm: remove write-protected regular file '/etc/passwd'? ");
     expect(pc.executor.vfs.exists('/etc/passwd')).toBe(true);
     const forced = await pc.executeCommand('rm -f /etc/passwd');
     expect(forced).toContain('Permission denied');
@@ -67,7 +67,7 @@ describe('rm --preserve-root failsafe', () => {
   it('enforces the sticky bit in /tmp (cannot remove another user file)', async () => {
     const pc: any = new LinuxPC('pc1', 'PC1', 0, 0);
     pc.executor.vfs.writeFile('/tmp/rootfile', 'x', 0, 0, 0o022);
-    const out = await pc.executeCommand('rm /tmp/rootfile');
+    const out = await pc.executeCommand('rm -f /tmp/rootfile');
     expect(out).toContain('Operation not permitted');
     expect(pc.executor.vfs.exists('/tmp/rootfile')).toBe(true);
   });

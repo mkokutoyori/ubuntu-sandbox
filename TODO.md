@@ -542,6 +542,36 @@ et, depuis le chapitre 13 du livre RMAN, `oracle.backup.expired`, ce que CROSSCH
 fait diverger : c'est ainsi que V$BACKUP_PIECE disait `A` d'une piece que LIST marquait `X`. La fermeture naturelle est celle de cette
 entree : faire des enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture.
 
+### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
+**Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
+(`rman@<hote> (TNS V1-V3)` dans V$SESSION, ligne SESSION de V$RMAN_STATUS), ses canaux n'en ouvrent toujours aucune :
+`channel ORA_DISK_1: SID=100 device type=DISK` annonce un SID qu'aucune ligne de V$SESSION ne porte. Ce SID est invente a
+cinq endroits qui disent le meme fait chacun a sa facon (`channel/ReactiveChannelPool.ts` `_sidCounter = 100`,
+`core/automaticChannelSession.ts`, `core/maintenanceChannels.ts` `nextSid`, `core/unknownTarget.ts` `COPY_CHANNEL`,
+`commands/ChangeCommand.ts` `CHANNEL`). Trois choses en dependent et ne sont pas faites : V$SESSION_LONGOPS (la reference
+19c, « Tuning RMAN Performance », donne ses lignes `RMAN: full datafile backup`, `RMAN: aggregate input|output` avec le SID
+du canal), la forme `id=<chaine>, ch=<canal>` que SET COMMAND ID ecrit dans CLIENT_INFO des canaux, et l'attribution
+des lignes de V$RMAN_OUTPUT d'un bloc RUN a chacune de ses commandes : le terminal imprime la sortie du bloc d'un seul
+tenant apres le bloc, a travers sa couche de texte des canaux (`allocated channel` / `using channel`), si bien que toutes
+ses lignes vont a la derniere commande journalisee du bloc.
+**Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
+passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
+lignes `SID=100` des rendus du livre changent avec elle.
+
+### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
+**Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)
+pour la sauvegarde automatique du fichier de controle et du SPFILE ; le simulateur compte ses octets dans la ligne de la
+commande et la compte dans AUTOBACKUP_COUNT, sans ligne propre.
+**Pourquoi ce n'est pas ferme** : le libelle de sa colonne OPERATION n'apparait que dans des extraits de recherche ; aucune
+page de reference ni capture joignable depuis cet environnement ne le donne (regle 8).
+
+### [oracle] RMAN : RESTORE et RECOVER ne comptent ni INPUT_BYTES ni OUTPUT_BYTES dans V$RMAN_STATUS
+**Mesure** : une ligne RESTORE de V$RMAN_STATUS garde INPUT_BYTES et OUTPUT_BYTES a 0 ; seules les pieces que BACKUP ecrit
+sont rattachees a leur commande (V$BACKUP_PIECE.RMAN_STATUS_RECID).
+**Pourquoi ce n'est pas ferme** : les chemins de restauration de `RmanJobEngine` sont cinq (jeu de sauvegarde, copie,
+SECTION SIZE, journal archive, sauvegarde automatique) ; chacun doit dire les octets de pieces lus et de fichiers ecrits.
+A fermer avec la partie 3 du livre, qui enseigne la restauration.
+
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range
 les autorites par cle dans une table de module : une reouverture dans un meme processus reutilise l'autorite
@@ -937,12 +967,15 @@ message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie 
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
 
-### [tests] le differentiel coreutils compare `date +%Y%m%d%q` a la date du jour
-Mesure le 19 decembre 2026 : `probe-linux-coreutils-differential.test.ts` echoue sur la ligne 160, `date +%Y%m%d%q`, avec ou sans
-modification du simulateur. La capture `ubuntu-24.04-coreutils-capture.json` a ete prise le 11 decembre 2026 (`202612114`) et la
-rejoue compare cette sortie a l'horloge simulee du jour : la ligne ne passe que le jour de la capture. **Pourquoi ce n'est pas ferme** :
-il faut que le rejeu fixe l'horloge simulee a la date de la capture (ou que la capture enregistre sa date), dans la sonde et son
-harnais, hors du livre en cours ; desserrer la comparaison effacerait la verification de `%q`.
+### [bash] `_` n'est pas exporte a une commande externe, et la derniere commande de `bash -c` est lancee avec un fork
+Mesure (sources de bash 5.2.15, Debian 5.2.15-2 : execute_cmd.c `execute_disk_command`, builtins/evalstring.c
+`should_suppress_fork` / `optimize_connection_fork`, `ONESHOT` defini dans config-top.h) : bash met `_=<chemin complet>` dans
+l'environnement de chaque commande externe qu'il lance (`put_command_name_into_env`) ; le simulateur ne le fait pas,
+`env -i bash -c env` n'affiche donc pas `_=/usr/bin/env`. La derniere commande simple d'une chaine `bash -c` (seule, ou apres `;`,
+`&&`, `||`, sans redirection ni piege) est executee sans fork, et `execute_disk_command` baisse alors SHLVL de un dans son
+environnement (`adjust_shell_level (-1)`) : `bash -c 'bash -c "echo \$SHLVL"'` repond 2 depuis une session a SHLVL=1, le
+simulateur 3 ; `env -i bash -c env` montre `SHLVL=0`, le simulateur 1. **Pourquoi ce n'est pas ferme** : trouve en terminant le
+changement de l'environnement des commandes, ferme dans son propre commit avec sa sonde.
 
 ### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
 Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
@@ -5398,6 +5431,10 @@ although IOS accepts them (BgpNeighborCfg carries no peer-group name, the
 engine no per-family reset). Hard reset by `*`, address, AS, external and
 internal is real (BGPEngine.resetPeers).
 
+## Linux: a command runs whatever `PATH` says, and `rman`/`sqlplus` start without `ORACLE_SID`
+
+Measured while writing chapter 14 of the RMAN book (Dec 2026): `PATH=/nowhere ls /` lists `/`; as root, whose `PATH` has no `$ORACLE_HOME/bin`, `type rman` rightly answers `bash: type: rman: not found` and `rman target /` starts anyway; `env -i /bin/sh -c "rman target /"` connects to the instance with neither `ORACLE_HOME` nor `ORACLE_SID`; a cron job with cron's own `PATH=/usr/bin:/bin` runs `rman` and writes a full backup log, where a real server mails `/bin/sh: 1: rman: not found` to its owner. `type`, `which`, `command -v` and `sudo` (secure_path) resolve through `CommandResolver` and `PATH`; the dispatch of a simple command does not consult it. Not closed: making the dispatch honour `PATH` changes how every test that types `sqlplus` or `rman` as root reaches them (559 test files mention `sqlplus`), and the error `rman`/`sqlplus` print with `ORACLE_SID` or `ORACLE_HOME` unset has no capture or reference page in reach. Chapter 14 of the RMAN book explains the cron environment with the `env` cron really writes, and does not show the failure.
+
 ## `sh -c` speaks bash, not dash
 
 Measured: `sudo sh -c 'echo 3 > /proc/sys/net/ipv4/zorglub'` answers `sh: line 1: /proc/sys/net/ipv4/zorglub: No such file or directory`; Ubuntu's `sh` is dash and says `sh: 1: cannot create /proc/sys/net/ipv4/zorglub: Directory nonexistent`. `probe-procfs-does-not-grow` now runs `bash -c`. A dash diagnostic table is not written.
@@ -7368,28 +7405,6 @@ path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored
 change: the database is a binary ESE file whose size and content no capture here gives; the
 simulator could carry the stored configuration as state behind the path, with the file present,
 `/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
-
-### [linux] attributs, montages et bits speciaux : ce qui reste apres le chapitre 23
-Le chapitre 23 du livre de securite Linux a fait porter `chattr`/`lsattr` (e2fsprogs
-1.46.5), `i` et `a` (fs/namei.c, fs/attr.c), les montages tmpfs, `noexec`, `remount` et le
-jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
-- seul `useradd` interroge `pw_lock`/`pw_open` sur un fichier de comptes immuable ;
-  `usermod`, `userdel`, `groupadd`, `passwd`, `chpasswd`, `chage`, `gpasswd` ecrivent
-  encore la base sans ce controle (chacun a son ordre et ses codes dans shadow 4.8.1) ;
-- `rm` ne demande jamais « remove write-protected regular file » (coreutils le demande
-  quand `faccessat(W_OK)` echoue et que l'entree est un terminal) ; le livre utilise `-f` ;
-- les attributs `A`, `S`, `D`, `d`, `s`, `u`, `c`, `t`, `T`, `j`, `P`, `x` sont acceptes et
-  affiches, comme ext4 les stocke, mais aucun n'a d'effet (seuls `i` et `a` decident) ;
-  `chattr -v` repond ENOTTY comme ext4 avec metadata_csum sans ecrire l'avertissement
-  `EXT4-fs warning ... Setting inode version is not supported with metadata_csum enabled.`
-  dans le journal du noyau ;
-- `nosuid` n'agit que sur l'euid que voit l'audit : un binaire copie puis rendu SUID
-  (`cp /usr/bin/bash x; chmod u+s x`) ne donne pas d'euid 0 a qui le lance ;
-- les binaires SGID `expiry`, `wall`, `unix_chkpwd`, `pam_extrausers_chkpwd` (paquets
-  passwd, bsdutils, libpam-modules-bin de jammy) n'existent pas dans l'image ;
-- un tmpfs ne compte pas sa propre capacite : son `size=` est affiche par `df` mais une
-  ecriture n'y est pas refusee au-dela ; deux montages empiles sur le meme point ne
-  sont pas modelises.
 
 ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
 

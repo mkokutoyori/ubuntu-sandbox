@@ -180,7 +180,7 @@ export class BackupCommand implements IRmanCommand<void> {
       case 'incrementalDatafile': {
         const requested = Number(args[0]);
         const cumulative = (args[1] ?? '').toUpperCase() === 'CUMULATIVE';
-        const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
+        const clauseOpts = parseBackupOptions(args.slice(1).join(' ').split(/\bPLUS\s+ARCHIVELOG\b/i)[0]);
         if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
         clauseOpts.cumulative = cumulative || clauseOpts.cumulative;
         clauseOpts.compressed = clauseOpts.compressed || opts.compressed;
@@ -188,7 +188,7 @@ export class BackupCommand implements IRmanCommand<void> {
         const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
         const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
         const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;
-        result = run(JobBuilder.backupIncremental(requested, { ...clauseOpts, tablespaces, fileNos }));
+        result = withArchivedLogs(() => run(JobBuilder.backupIncremental(requested, { ...clauseOpts, tablespaces, fileNos })));
         break;
       }
       case 'controlfile':

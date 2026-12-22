@@ -26,6 +26,7 @@ import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
 import { fileLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
+import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
@@ -51,6 +52,8 @@ import { rmanStartupFailure } from '@/terminal/subshells/rman/RmanClientNls';
 
 
 const SMTPD_FIRST_PID = 3100;
+
+const RMAN_ECHO_PROMPT = /^((?:RMAN|\d+)>)(?: |$)/;
 
 export class LinuxServer extends LinuxMachine {
   /** freeradius-equivalent: a Linux Server can host the RADIUS protocol server (PRD-RADIUS P8) — not just Cisco/Huawei routers. */
@@ -218,6 +221,11 @@ export class LinuxServer extends LinuxMachine {
   }
 
   private *rmanScriptSteps(args: string[], stdin?: string): Generator<void, RmanRun> {
+    const run = yield* this.rmanScriptRun(args, stdin);
+    return run.logged ? run : { ...run, output: withTrailingNewline(run.output) };
+  }
+
+  private *rmanScriptRun(args: string[], stdin?: string): Generator<void, RmanRun & { logged?: boolean }> {
     const invocation = parseRmanInvocation(args);
     const commandLineFailure = rmanCommandLineFailure(args);
     if (commandLineFailure !== null) return { output: commandLineFailure, exitCode: 1 };
@@ -255,7 +263,7 @@ export class LinuxServer extends LinuxMachine {
     if (invocation.logFile === null) return { output, exitCode };
     const user = this.executor.ctx();
     vfs.writeFile(vfs.normalizePath(invocation.logFile, cwd), `${output}\n`, user.uid, user.gid, user.umask, invocation.appendToLog);
-    return { output: '', exitCode };
+    return { output: out.flatMap(line => RMAN_ECHO_PROMPT.exec(line)?.[1] ?? []).map(prompt => `${prompt} `).join(''), exitCode, logged: true };
   }
 
   /** Real freeradius ships a working-but-minimal default config (localhost-only client, no users) — so does this. */

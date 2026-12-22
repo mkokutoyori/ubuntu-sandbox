@@ -118,6 +118,7 @@ export class LinuxShellSession {
   umask: number;
   env: Map<string, string>;
   suStack: SuFrame[] = [];
+  realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
   commandHistory: string[] = [];
   lastExitCode: number = 0;
   /** PID of the most recent background job — backs `$!`. */
