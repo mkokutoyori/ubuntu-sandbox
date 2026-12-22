@@ -230,6 +230,7 @@ const LOOP_CHECKPOINT_INTERVAL = 256;
 const SYNCHRONOUS_LOOP_CAP = 10000;
 const SYNCHRONOUS_ARITHMETIC_LOOP_CAP = 100_000;
 const INTERRUPTED_EXIT_CODE = 130;
+const BAD_INTERPRETER = /: bad interpreter: [^\n]*\n?$/;
 
 /**
  * Raised by the memoized substitution lookup when synchronous expansion
@@ -1371,9 +1372,9 @@ export class BashInterpreter {
     return undefined;
   }
 
-  private diagnosticPrefix(): string {
+  private diagnosticPrefix(withLine = true): string {
     if (this.interactive) return 'bash: ';
-    return `${this.env.get('0')}: line ${this.currentLine}: `;
+    return withLine ? `${this.env.get('0')}: line ${this.currentLine}: ` : `${this.env.get('0')}: `;
   }
 
   private prefixDiagnostics(text: string, bare = false, builtin?: string, childShell = false): string {
@@ -1382,7 +1383,7 @@ export class BashInterpreter {
     return withTrailingNewline(text).split(/(?<=\n)/).map((raw) => {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
       const line = named ? `bash: ${raw}` : raw.replace(/^bash: line \d+: /, 'bash: ');
-      if (line.startsWith('bash: ')) return prefix + line.slice(6);
+      if (line.startsWith('bash: ')) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
       return bare && /: (command not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + line : line;
     }).join('');
   }

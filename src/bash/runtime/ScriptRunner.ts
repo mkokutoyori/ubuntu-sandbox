@@ -16,6 +16,9 @@ import { parseScript } from '@/bash/parser/ParseScript';
 import { BashInterpreter, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
 import { DaemonParkSignal } from '@/bash/errors/BashError';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
+import { fileTextOfWireString } from '@/crypto/encoding';
+import { execveVerdict, leadingBytes, type ExecveVerdict } from '@/network/devices/linux/process/Execve';
+import { strerror, type Errno } from '@/network/core/Errno';
 
 export interface ScriptResult {
   output: string;
@@ -50,34 +53,10 @@ export function runScript(
   io: IOContext,
   inherited?: Record<string, string>,
 ): ScriptResult {
-  const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
+  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true);
+  if ('refused' in preflight) return preflight.refused;
+  const { content } = preflight;
 
-  // 1. Check file existence
-  const inode = ctx.vfs.resolveInode(absPath);
-  if (!inode) {
-    return { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 };
-  }
-
-  if (inode.type === 'directory') {
-    return { output: `bash: ${scriptPath}: Is a directory\n`, exitCode: 126 };
-  }
-
-  // 2. Direct invocation (./script) needs the execute bit; running the
-  //    file through an interpreter (`bash script`) only needs to read it.
-  const permitted = invocation === 'interpreter'
-    ? checkReadPermission(inode, ctx.uid, ctx.gid, ctx.userMgr)
-    : checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr);
-  if (!permitted) {
-    return { output: `bash: ${scriptPath}: Permission denied\n`, exitCode: 126 };
-  }
-
-  // 3. Read file content
-  const content = ctx.vfs.readFile(absPath);
-  if (content === null) {
-    return { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 };
-  }
-
-  // 4. Execute
   return runScriptContent(
     content, scriptPath, scriptArgs, executeCommand,
     inherited ?? buildEnvVars(ctx), io, identity, aliases, functions,
@@ -169,28 +148,9 @@ export async function runScriptAsync(
   io: IOContext,
   inherited?: Record<string, string>,
 ): Promise<ScriptResult> {
-  const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
-
-  const inode = ctx.vfs.resolveInode(absPath);
-  if (!inode) {
-    return { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 };
-  }
-
-  if (inode.type === 'directory') {
-    return { output: `bash: ${scriptPath}: Is a directory\n`, exitCode: 126 };
-  }
-
-  const permitted = invocation === 'interpreter'
-    ? checkReadPermission(inode, ctx.uid, ctx.gid, ctx.userMgr)
-    : checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr);
-  if (!permitted) {
-    return { output: `bash: ${scriptPath}: Permission denied\n`, exitCode: 126 };
-  }
-
-  const content = ctx.vfs.readFile(absPath);
-  if (content === null) {
-    return { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 };
-  }
+  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true);
+  if ('refused' in preflight) return preflight.refused;
+  const { content } = preflight;
 
   return runScriptContentAsync(
     content, scriptPath, scriptArgs, executeCommand,
@@ -260,6 +220,80 @@ export async function runScriptContentAsync(
     const normalized = msg.replace(/Lexer error|Parse error/, 'syntax error');
     return { output: `bash: ${scriptName}: ${normalized}\n`, exitCode: 2 };
   }
+}
+
+const HASH_BANG_BUFSIZ = 128;
+const SHELL_SCRIPT_SAMPLE_SIZE = 80;
+const EX_NOEXEC = 126;
+const EX_BINARY_FILE = 126;
+
+type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
+
+function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean): Preflight {
+  const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
+  const inode = ctx.vfs.resolveInode(absPath);
+  if (!inode) return { refused: { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 } };
+  if (inode.type === 'directory') return { refused: { output: `bash: ${scriptPath}: Is a directory\n`, exitCode: 126 } };
+  const permitted = invocation === 'interpreter'
+    ? checkReadPermission(inode, ctx.uid, ctx.gid, ctx.userMgr)
+    : checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr);
+  if (!permitted) return { refused: { output: `bash: ${scriptPath}: Permission denied\n`, exitCode: 126 } };
+  const content = ctx.vfs.readFile(absPath);
+  if (content === null) return { refused: { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 } };
+  const refusal = invocation === 'direct' ? shellExecveRefusal(ctx, scriptPath, content) : dash ? null : shellScriptRefusal(scriptPath, content);
+  return refusal === null ? { content } : { refused: refusal };
+}
+
+export function execveScript(ctx: ShellContext, content: string): ExecveVerdict {
+  return execveVerdict(content, (interpreter) => openExecutable(ctx, interpreter));
+}
+
+function openExecutable(ctx: ShellContext, path: string): Errno | null {
+  const components = ctx.vfs.normalizePath(path, ctx.cwd).split('/').filter((component) => component !== '');
+  for (let depth = 1; depth < components.length; depth++) {
+    const ancestor = ctx.vfs.resolveInode(`/${components.slice(0, depth).join('/')}`);
+    if (!ancestor) return 'ENOENT';
+    if (ancestor.type !== 'directory') return 'ENOTDIR';
+  }
+  const inode = ctx.vfs.resolveInode(`/${components.join('/')}`);
+  if (!inode) return 'ENOENT';
+  if (inode.type !== 'file' || !checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr)) return 'EACCES';
+  return null;
+}
+
+function shellExecveRefusal(ctx: ShellContext, command: string, content: string): ScriptResult | null {
+  const verdict = execveScript(ctx, content);
+  if (verdict.kind === 'script') return null;
+  const sample = leadingBytes(content, HASH_BANG_BUFSIZ);
+  if (verdict.errno !== 'ENOEXEC') {
+    return { output: `bash: ${command}: ${sampleInterpreter(sample)}: bad interpreter: ${strerror(verdict.errno)}\n`, exitCode: EX_NOEXEC };
+  }
+  if (!leadingLineIsBinary(sample)) return null;
+  return { output: `bash: ${command}: cannot execute binary file: ${strerror(verdict.errno)}\n`, exitCode: EX_BINARY_FILE };
+}
+
+function shellScriptRefusal(filename: string, content: string): ScriptResult | null {
+  if (!leadingLineIsBinary(leadingBytes(content, SHELL_SCRIPT_SAMPLE_SIZE))) return null;
+  return { output: `${filename}: ${filename}: cannot execute binary file\n`, exitCode: EX_BINARY_FILE };
+}
+
+function leadingLineIsBinary(sample: string): boolean {
+  for (const character of sample) {
+    if (character === '\n') return false;
+    if (character === '\0') return true;
+  }
+  return false;
+}
+
+function sampleInterpreter(sample: string): string {
+  const text = sample.slice(0, Math.max(0, sample.length - 1));
+  const isBlank = (character: string): boolean => character === ' ' || character === '\t';
+  let at = 2;
+  while (at < text.length && isBlank(text[at])) at++;
+  const start = at;
+  while (at < text.length && !isBlank(text[at]) && text[at] !== '\n') at++;
+  const name = text.slice(start, at).split('\0')[0];
+  return fileTextOfWireString(name.endsWith('\r') ? `${name.slice(0, -1)}^M` : name);
 }
 
 // ─── Permission Checking ────────────────────────────────────────

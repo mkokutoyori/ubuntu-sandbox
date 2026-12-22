@@ -114,6 +114,8 @@ import type { SplitHost } from './coreutils/SplitCommand';
 import { runMkfifo } from './coreutils/MkfifoCommand';
 import { runReadlink, runRealpath } from './coreutils/RealpathCommands';
 import { useLocaleQuotes } from './coreutils/CoreutilsKit';
+import { isUtf8Locale, localeCategory } from './locale/LocaleEnvironment';
+import { parseShebangLine } from './process/Execve';
 import { runCp, cpOperands } from './coreutils/CpCommand';
 import { runMv, mvOperands } from './coreutils/MvCommand';
 import { runLn } from './coreutils/LnCommand';
@@ -175,10 +177,10 @@ import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostCl
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
-import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
-import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
+import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
+import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
-import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
+import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, shellStartupVariables, stringDumpOf, type ShellInvocation, type ShellProgram, type ShellStartup } from '@/bash/runtime/ShellInvocation';
 import { loginDefsEnvironment } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
@@ -3849,7 +3851,7 @@ export class LinuxCommandExecutor {
     return {
       pm: this.processMgr,
       userUid: (name: string) => this.userMgr.resolveUid(name),
-      utf8Locale: /utf-?8/i.test(this.commandEnvironment().LC_ALL || this.commandEnvironment().LANG || ''),
+      utf8Locale: isUtf8Locale(localeCategory(this.commandEnvironment(), 'LC_CTYPE')),
       groupGid: (name: string) => this.userMgr.resolveGid(name),
       currentUser: this.userMgr.currentUser,
       currentUid: this.userMgr.currentUid,
@@ -4556,7 +4558,7 @@ export class LinuxCommandExecutor {
   }
 
   localZone(): string | undefined {
-    const raw = (this._cmdEnv ?? Object.fromEntries(this.env))['TZ'];
+    const raw = this.commandEnvironment().TZ;
     if (raw === undefined) return this.identity.timezone;
     const name = raw.replace(/^:/, '');
     return name !== '' && TimeZone.parse(name) !== null ? name : undefined;
@@ -5448,7 +5450,8 @@ export class LinuxCommandExecutor {
       : operands.length > 0 && !invocation.readFromStdin ? 'script'
         : stdin !== undefined && stdin !== '' ? 'stdin' : 'none';
     if (mode === 'none') return { kind: 'exit', result: { output: invocation.listing, exitCode: 0 } };
-    const startup = this.runShellStartupFiles(program, invocation, invocationVariables(program, { ...this.commandEnvironment() }, invocation), dump);
+    const initial = this.shellStartup(program, cmd, program === 'bash' && invocation.login);
+    const startup = this.runShellStartupFiles(program, invocation, invocationVariables(program, initial.variables, invocation), dump);
     const arg0 = mode === 'command' ? operands[0] ?? cmd : mode === 'script' ? operands[0] : cmd;
     const debuggerStart = program === 'bash' && invocation.longOptions.has('debugger') && (mode !== 'stdin' || !invocation.interactive)
       ? this.startDebugger(program, arg0, startup.variables) : { variables: startup.variables, output: '', stderr: '' };
@@ -5460,8 +5463,8 @@ export class LinuxCommandExecutor {
     const prettyPrintRequested = program === 'bash' && invocation.longOptions.has('pretty-print') && mode !== 'command';
     const prettyPrintWarning = prettyPrintRequested && invocation.interactive ? `${cmd}: warning: pretty-printing mode ignored in interactive shells\n` : '';
     const preamble = {
-      output: invocation.listing + startup.output + debuggerStart.output + inputDump + prettyPrintWarning,
-      stderr: startup.stderr + debuggerStart.stderr + prettyPrintWarning,
+      output: initial.warning + invocation.listing + startup.output + debuggerStart.output + inputDump + prettyPrintWarning,
+      stderr: initial.warning + startup.stderr + debuggerStart.stderr + prettyPrintWarning,
     };
     const identity = {
       dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive,
@@ -5575,8 +5578,10 @@ export class LinuxCommandExecutor {
     this.publishSyscallOutcome('execve', absPath, canExec, canExec ? 0 : -13);
     if (!canExec) return { output: `${cmd}: Permission denied`, exitCode: 126 };
     const commandLine = ['/bin/bash', absPath, ...args].join(' ');
-    return this.runScriptProcessAsync(commandLine, (identity, bridge) =>
-      runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', identity, this.buildIOContext(), { ...this.commandEnvironment() }));
+    const startup = this.directScriptStartup(absPath, cmd);
+    return this.runScriptProcessAsync(commandLine, async (identity, bridge) =>
+      LinuxCommandExecutor.withPreamble({ output: startup.warning, stderr: startup.warning },
+        await runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', identity, this.buildIOContext(), startup.variables)));
   }
 
   execvpErrno(program: string): 'ENOENT' | 'EACCES' | null {
@@ -5635,7 +5640,9 @@ export class LinuxCommandExecutor {
     outputPiped?: boolean,
     interpreterStdin?: string,
   ): { output: string; exitCode: number; backgroundPid?: number; lineOriented?: boolean } {
+    const callerLocale = localeCategory(this.commandEnvironment(), 'LC_CTYPE');
     const result = this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin);
+    useLocaleQuotes(callerLocale);
     const innerLineOriented = (result as { lineOriented?: boolean }).lineOriented === true;
     return { ...result, lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
   }
@@ -6438,7 +6445,7 @@ export class LinuxCommandExecutor {
   }
 
   private runShellStartupFiles(program: ShellProgram, invocation: ShellInvocation, inherited: Record<string, string>, dump: StringDump | null): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } {
-    let variables = invocation.interactive && !inherited.PS1 ? { ...inherited, PS1: DEFAULT_PRIMARY_PROMPT } : inherited;
+    let variables = invocation.interactive && !inherited.PS1 ? seedWithShellOnly({ ...inherited, PS1: DEFAULT_PRIMARY_PROMPT }, shellOnlyNames(inherited)) : inherited;
     let output = '';
     let stderr = '';
     let exported: readonly string[] | null = null;
@@ -6488,10 +6495,29 @@ export class LinuxCommandExecutor {
   }
 
   commandEnvironment(): Readonly<Record<string, string>> {
-    const inherited = this.buildEnvVars();
-    for (const name of this.shellOnlyVariables) delete inherited[name];
-    if (!this.env.has('SHELLOPTS')) delete inherited.SHELLOPTS;
-    return { ...inherited, ...(this._cmdEnv ?? {}) };
+    return { ...(this._cmdEnv ?? this.buildEnvVars(false)) };
+  }
+
+  private shellStartup(program: ShellProgram, name: string, login: boolean): ShellStartup {
+    const account = this.userMgr.getUser(this.userMgr.currentUser);
+    const cwd = this.vfs.resolveInode(this.cwd);
+    return shellStartupVariables(program, this.commandEnvironment(), {
+      name,
+      cwd: this.cwd,
+      hostname: kernelHostname(this.vfs),
+      uid: this.userMgr.currentUid,
+      euid: this.userMgr.currentUid,
+      passwdShell: account?.shell ?? '/bin/sh',
+      passwdHome: this.homeDirectoryOf(this.userMgr.currentUser),
+      login,
+      namesCwd: (path) => cwd !== null && cwd !== undefined && this.vfs.resolveInode(path) === cwd,
+    });
+  }
+
+  private directScriptStartup(absPath: string, name: string): ShellStartup {
+    const line = parseShebangLine(this.vfs.readFile(absPath) ?? '');
+    const interpreter = line === null ? '' : line.interpreter.slice(line.interpreter.lastIndexOf('/') + 1);
+    return this.shellStartup(interpreter === 'sh' || interpreter === 'dash' ? 'dash' : 'bash', name, false);
   }
 
   private liveShellOptions(live: Readonly<Record<string, string>>): readonly string[] {
@@ -6503,7 +6529,7 @@ export class LinuxCommandExecutor {
   }
 
   environmentOfCommand(): Readonly<Record<string, string>> {
-    return this._cmdEnv ?? this.buildEnvVars(false);
+    return this.commandEnvironment();
   }
 
   /** Build initial environment variables for the bash interpreter. */
@@ -6899,7 +6925,7 @@ export class LinuxCommandExecutor {
       return { ...listed, exitCode: refused ? 2 : listed.exitCode, output: renamed(listed.output) ?? '', stderr: renamed(listed.stderr), interleaved: renamed(listed.interleaved) };
     }
     const c = this.ctx(outputPiped);
-    useLocaleQuotes(this.env.get('LC_ALL') || this.env.get('LC_CTYPE') || this.env.get('LANG') || '');
+    useLocaleQuotes(localeCategory(this.commandEnvironment(), 'LC_CTYPE'));
     if (!cmd.startsWith('/') && !cmd.startsWith('.')) this.currentCommandHead = cmd;
 
     // A registered LinuxCommand's own `privilege` field is authoritative
@@ -7796,7 +7822,7 @@ export class LinuxCommandExecutor {
       // are shell builtins resolved inside the bash interpreter; they only
       // reach this dispatcher when the interpreter is bypassed.
       case 'tput': {
-        const result = runTput(args, this.windowSize, this._cmdEnv?.['TERM'] ?? this.env.get('TERM'), stdin);
+        const result = runTput(args, this.windowSize, this.commandEnvironment().TERM, stdin);
         return { output: result.stdout, exitCode: result.exitCode, stderr: result.stderr } as { output: string; exitCode: number };
       }
       case 'set':
@@ -7939,7 +7965,7 @@ export class LinuxCommandExecutor {
       case 'realpath': return asDispatch(runRealpath(c, args));
       case 'ps': return runPsCommand({ executor: this, outputPiped: c.isPiped }, args);
       case 'mktemp': {
-        const result = runMktemp(this, args, (name) => (this._cmdEnv ?? Object.fromEntries(this.env))[name]);
+        const result = runMktemp(this, args, (name) => this.commandEnvironment()[name]);
         return { output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
 
@@ -7951,8 +7977,10 @@ export class LinuxCommandExecutor {
           if (!this.vfs.exists(absPath)) return { output: `${shellName}${cmd}: No such file or directory`, exitCode: 127 };
           if (this.vfs.getType(absPath) === 'directory') return { output: `${shellName}${cmd}: Is a directory`, exitCode: 126 };
           const commandLine = ['/bin/bash', absPath, ...args].join(' ');
+          const startup = this.directScriptStartup(absPath, cmd);
           return this.runScriptProcess(commandLine, (identity, bridge) =>
-            runScript(c, cmd, args, bridge, this.aliases, this.functions, 'direct', { ...identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), { ...this.commandEnvironment() }));
+            LinuxCommandExecutor.withPreamble({ output: startup.warning, stderr: startup.warning },
+              runScript(c, cmd, args, bridge, this.aliases, this.functions, 'direct', { ...identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), startup.variables)));
         }
 
         // `stdin` was popped off `args` above for the switch cases here that
@@ -8485,8 +8513,9 @@ export class LinuxCommandExecutor {
    * child's cwd / env mutations never leak back to the parent shell.
    */
   private runPartsExecRefusal(absPath: string, content: string): { stdout: string; stderr: string; exitCode: number } | null {
-    if (!content.includes('\u0000')) return null;
-    return { stdout: '', stderr: `run-parts: failed to exec ${absPath}: Exec format error`, exitCode: 1 };
+    const verdict = execveScript(this.ctx(), content);
+    if (verdict.kind === 'script') return null;
+    return { stdout: '', stderr: `run-parts: failed to exec ${absPath}: ${strerror(verdict.errno)}`, exitCode: 1 };
   }
 
   private runPartsRunScript(
@@ -8637,7 +8666,7 @@ export class LinuxCommandExecutor {
       start: ({ lifetime, socket }) => this.startSshAgent(lifetime, socket),
       kill: (pid) => this.stopSshAgent(pid),
       runWith: async (argv, agent) => {
-        const environment = { ...(this._cmdEnv ?? {}), SSH_AUTH_SOCK: agent.socket, SSH_AGENT_PID: String(agent.pid) };
+        const environment = { ...this.commandEnvironment(), SSH_AUTH_SOCK: agent.socket, SSH_AGENT_PID: String(agent.pid) };
         const previous = this._cmdEnv;
         this._cmdEnv = environment;
         try {
@@ -9631,7 +9660,7 @@ export class LinuxCommandExecutor {
   }
 
   private handleTime(args: string[]): { output: string; exitCode: number } {
-    const fmt = chooseTimeFormat(this._cmdEnv ?? Object.fromEntries(this.env));
+    const fmt = chooseTimeFormat(this.commandEnvironment());
     if (args.length === 0) {
       return { output: formatTimes({ realMs: 0, userMs: 0, sysMs: 0 }, fmt), exitCode: 0 };
     }

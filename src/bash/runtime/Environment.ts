@@ -32,6 +32,10 @@ export function seedWithShellOnly(variables: Record<string, string>, shellOnly: 
   return seed;
 }
 
+export function shellOnlyNames(variables: Record<string, string>): ReadonlySet<string> {
+  return (variables as VariableSeed)[SHELL_ONLY_VARIABLES] ?? new Set();
+}
+
 const PARENT_SHELL_OPTIONS: unique symbol = Symbol('parentShellOptions');
 
 export function withParentShellOptions(variables: Record<string, string>, shellOptions: string | undefined): Record<string, string> {

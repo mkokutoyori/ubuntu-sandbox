@@ -27,6 +27,7 @@ import { parseAuditdArguments } from '@/network/devices/linux/audit/tools/Auditd
 import { splitChainText, splitPipeStages } from '@/network/devices/linux/LinuxShellParser';
 import type { AsyncJobContext } from '@/terminal/async';
 import { stopObserversOf, untilObserversStop } from '@/terminal/commands/DgmgrlObserver';
+import { errnoText } from '@/network/core/Errno';
 
 export interface StreamScreen {
   mark(): void;
@@ -460,20 +461,13 @@ function planNcUnix(dev: LinuxMachine, session: LinuxShellSession, commandLine: 
       },
     });
     if ('errno' in connection) {
-      ctx.sink.line(`nc: ${path}: ${UNIX_CONNECT_TEXT[connection.errno]}`);
+      ctx.sink.line(`nc: ${path}: ${errnoText(connection.errno)}`);
       resolve();
       return;
     }
     ctx.onCancel(() => { connection.close(); resolve(); });
   }));
 }
-
-const UNIX_CONNECT_TEXT: Readonly<Record<string, string>> = {
-  ENOENT: 'No such file or directory',
-  ECONNREFUSED: 'Connection refused',
-  EACCES: 'Permission denied',
-  EADDRINUSE: 'Address already in use',
-};
 
 function planWatch(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[], screen: StreamScreen): StreamPlan | null {
   if (toks[0] !== 'watch') return null;

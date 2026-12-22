@@ -1,6 +1,6 @@
 import { AUPARSE_TABLES, FIELD_TYPES } from './AuparseTables';
 import { SYSCALL_TABLES } from './AuditSyscallTables';
-import { strerror } from './AuditErrnoMessages';
+import { strerrorByNumber } from '@/network/core/Errno';
 import { errnoToName } from './AuditErrnoTable';
 import { AUDIT } from './AuditConstants';
 import { bytesToCString, isDigit, isHexDigit, unescapeBytes } from './AuditCString';
@@ -313,7 +313,7 @@ export class Interpreter {
     const ival = BigInt.asIntN(64, parseCInteger(val, 10));
     if (ival < 0n) {
       const code = Number(-ival);
-      return `${errnoToName(code) ?? '(null)'}(${strerror(code)})`;
+      return `${errnoToName(code) ?? '(null)'}(${strerrorByNumber(code)})`;
     }
     return val;
   }
