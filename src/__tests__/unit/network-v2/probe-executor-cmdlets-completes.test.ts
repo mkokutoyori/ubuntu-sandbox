@@ -87,10 +87,10 @@ describe('les cmdlets restees dans l executeur sont servies par l interpreteur',
     expect(await ps('rvpa C:\\')).toContain('C:');
   });
 
-  it('Get-ComputerInfo lit le MEME registre que systeminfo', async () => {
+  it('Get-ComputerInfo nomme le systeme comme systeminfo', async () => {
     const pc = client();
     const ps = shell(pc);
-    const out = await ps('(Get-ComputerInfo).WindowsProductName');
+    const out = await ps('(Get-ComputerInfo).OsName');
     const info = await pc.executeCmdCommand('systeminfo');
     expect(out.trim()).not.toBe('');
     expect(info).toContain(out.trim());

@@ -164,7 +164,7 @@ import {
   POWERSHELL_OPERATIONAL_LOG, POWERSHELL_PROVIDER, SCRIPT_BLOCK_LOGGED, PIPELINE_EXECUTION_DETAIL,
   loggedModuleNames, moduleIsLogged, pipelineExecutionDetailMessage,
 } from './windows/WinPowerShellLogging';
-import { psVersionTable, POWERSHELL_PROCESS_ID, POWERSHELL_HOST_APPLICATION } from '@/powershell/runtime/PSEnvironment';
+import { POWERSHELL_PROCESS_ID, POWERSHELL_HOST_APPLICATION } from '@/powershell/runtime/PSEnvironment';
 import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipelinePropertyParameterNames, canonicalCommandName } from './windows/PowerShellModuleExports';
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
@@ -182,7 +182,7 @@ import { PortProxyTable } from './windows/PortProxyTable';
 import { PrefixPolicyStore } from './windows/PrefixPolicyStore';
 import type { DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
-import { WindowsServiceManager } from './windows/WindowsServiceManager';
+import { ServiceControlError, WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
 import { cmdSecedit } from './windows/security/WinSecedit';
 import { WindowsWinRmConfig, WINRM_FIREWALL_RULES, WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmTransport } from './windows/WindowsWinRmConfig';
@@ -313,8 +313,9 @@ import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './win
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
 import { generateRsaKeyPair, type RsaKeyPair } from '@/crypto/rsa';
-import { WindowsWsusClientConfig } from './windows/WindowsWsusClientConfig';
-import { WSUS_PORT, WsusServerHandler, queryWsusApprovedUpdates, type WsusUpdate } from './windows/server/wsus/WsusRole';
+import { WindowsPowerControl } from './windows/power/WindowsPowerControl';
+import { WindowsUpdateAgent } from './windows/updates/WindowsUpdateAgent';
+import { WSUS_PORT, WsusServerHandler } from './windows/server/wsus/WsusRole';
 import { LPD_PORT, LpdServerHandler } from './windows/server/print/LpdTransport';
 import { cmdLpr } from './windows/WinLpr';
 import { WindowsLicensingState } from './windows/licensing/LicensingState';
@@ -550,8 +551,6 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private readonly ntdsOptions = new Set<NtdsOption>();
   /** This DC's own StartTLS identity (PRD-Windows-Server-Advanced.md §5 P11) — lazily created once and reused across connections, mirroring a real DC's stable machine certificate. */
   private ldapStartTlsIdentity: { cert: X509Certificate; keyPair: { privateKey: PkiPrivateKey } } | null = null;
-  /** Windows Update client redirection toward a WSUS server (PRD-Windows-Server-Advanced.md §5 P19) — unset by default (points at Windows Update directly, out of this simulator's scope); set via `Set-WUSettings -WUServer`. */
-  readonly wsus: WindowsWsusClientConfig = new WindowsWsusClientConfig();
   /** Activation/licensing state (PRD-Windows-Server-Advanced.md §5 P21) — ships on every SKU; toggled via `slmgr /ipk`/`/ato`. */
   readonly licensing: WindowsLicensingState = new WindowsLicensingState();
   /** This host's own RDP TLS identity (§5 P17) — lazily created once, mirroring `ldapStartTlsIdentity`'s own convention. */
@@ -1152,10 +1151,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private transcriptHeaderFields(startedAt: Date): TranscriptHeaderFields {
     const user = this.userMgr.currentUser || 'Administrator';
     const account = `${this.getEnvVars().get('USERDOMAIN') ?? this.getHostname().toUpperCase()}\\${user}`;
-    const os = String(psVersionTable().OS).replace('Windows ', 'Windows NT ');
+    const { release } = this.identity.kernel;
     return {
       startedAt, username: account, runAsUser: account, configurationName: '',
-      machine: this.getHostname().toUpperCase(), osVersion: `${os}.0`,
+      machine: this.getHostname().toUpperCase(), osRelease: release,
       hostApplication: POWERSHELL_HOST_APPLICATION, processId: this.powerShellHostPids.at(-1) ?? POWERSHELL_PROCESS_ID,
     };
   }
@@ -1290,6 +1289,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   override powerOn(): void {
+    if (!this.getIsPoweredOn()) {
+      this.eventLog.writeEventLog('System', 'EventLog', 6005, 'Information', 'The Event log service was started.');
+      this.updateAgent.completeAtBoot();
+    }
     super.powerOn();
     this.prefixPolicies.boot();
     this.reconcileListeners();
@@ -1297,6 +1300,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   override powerOff(): void {
+    if (this.getIsPoweredOn()) {
+      this.power.forget();
+      this.eventLog.writeEventLog('System', 'EventLog', 6006, 'Information', 'The Event log service was stopped.');
+    }
     if (this.taskTimer !== null) {
       this.hostTimers.clear(this.taskTimer);
       this.taskTimer = null;
@@ -2499,9 +2506,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!target) {
       return { ok: false, error: `The computer "${computerName}" could not be resolved.` };
     }
-    const authentication = this.winRmAuthentication(computerName, credential);
-    if (authentication === null) return { ok: false, error: 'Access is denied.' };
+    const own = this.networkIdentity();
+    const authentication = this.winRmAuthentication(computerName, credential) ?? { credential: { username: own.account, password: own.secret } };
     return runWinRmRequest({ tcpStack: this.getTcpStack(), targetIp: target.toString(), request, workstation: this.hostname, ...authentication });
+  }
+
+  private runShutdown(args: string[]): string {
+    const result = this.power.runShutdown(args);
+    this.commandExitStatus = result.exitCode;
+    return result.output;
   }
 
   private runRemoteTool(command: string, remote: RemoteTarget): string {
@@ -5165,6 +5178,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'prompt':  return this.cmdPrompt(expanded);
       case 'setx':    return this.cmdSetx(args);
       case 'schtasks': return this.cmdSchtasks(args);
+      case 'shutdown':
+      case 'shutdown.exe': return this.runShutdown(args);
       case 'print':    return cmdPrint(this.buildNetContext(), args);
       case 'lpr':      return cmdLpr({ hostname: this.getHostname(), owner: this.userMgr.currentUser, fs: this.getFileSystem(), tcpStack: this.getTcpStack() }, args);
       case 'slmgr':
@@ -5989,6 +6004,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (lower === 'tasklist') return this.cmdTasklist(args);
     if (lower === 'taskkill') return this.cmdTaskkillLocal(args);
     if (lower === 'schtasks') return this.cmdSchtasks(args);
+    if (lower === 'shutdown' || lower === 'shutdown.exe') return this.runShutdown(args);
     if (lower === 'ver') return `\n${this.windowsVersionLine()}`;
     if (lower === 'hostname') return this.hostname;
     if (lower === 'vol')  return this.cmdVol(args);
@@ -6269,7 +6285,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   advanceTime(ms: number): void {
     let remaining = ms;
     for (let trigger = 0; trigger < 20_000; trigger++) {
-      const wait = this.nextScheduledTrigger() - this.simulatedDate().getTime();
+      const wait = Math.min(this.nextScheduledTrigger(), this.updateAgent.nextDueMs()) - this.simulatedDate().getTime();
       if (!(wait > 0 && wait < remaining)) break;
       this.stepClock(wait);
       this.runDueWork(wait);
@@ -6288,6 +6304,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.getDhcpServerRole()?.tick();
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
     this.enforceRdpSessionLimits();
+    if (this.isPoweredOn) this.updateAgent.tick();
   }
 
   /**
@@ -7394,12 +7411,56 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   getPrintServerRole(): import('./windows/server/print/PrintServerRole').WindowsPrintServerRole | null { return null; }
 
-  /** `Get-WindowsUpdate` — this client's WSUS-approved updates for its configured target group (PRD-Windows-Server-Advanced.md §5 P19); empty if `Set-WUSettings -WUServer` was never run or the server can't be reached. */
-  getWindowsUpdates(): WsusUpdate[] {
-    if (!this.wsus.wuServer) return [];
-    const res = queryWsusApprovedUpdates(this.getTcpStack(), this.wsus.wuServer, this.wsus.targetGroup ?? '');
-    return res.ok ? res.updates : [];
-  }
+  readonly power: WindowsPowerControl = new WindowsPowerControl({
+    computer: () => this.hostname.toUpperCase(),
+    user: () => `${this.getEnvVars().get('USERDOMAIN') ?? this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`,
+    holdsPrivilege: (name) => this.currentAccessToken()?.privileges.some((privilege) => privilege.definition.name === name) ?? false,
+    record: (eventId, message) => { this.eventLog.writeEventLog('System', 'User32', eventId, 'Information', message); },
+    runRemote: (computer, line) => {
+      const outcome = this.runRemoteCommand(computer, line);
+      return { ok: outcome.ok, output: outcome.ok ? outcome.output : outcome.error };
+    },
+    requestedRemotely: () => this.logonSession !== null,
+    signOut: () => this.rdpCommand((ctx) => cmdLogoff(ctx, [])),
+    apply: (kind) => {
+      for (const session of this.rdp.sessions.list()) if (session.sessionId > CONSOLE_SESSION_ID) this.logoffRdpSession(session.sessionId);
+      this.getTcpStack().abortEveryConnection();
+      this.powerOff();
+      if (kind === 'restart') this.powerOn();
+    },
+    schedule: (run, ms) => this.hostTimers.setTimeout(run, ms),
+    cancel: (timer) => { this.hostTimers.clear(timer); },
+  });
+
+  readonly updateAgent: WindowsUpdateAgent = new WindowsUpdateAgent({
+    registry: this.registry,
+    tcp: () => this.getTcpStack(),
+    resolve: (name) => this.resolveHostnameSync(name)?.toString() ?? null,
+    identity: () => ({ computer: this.hostname, operatingSystem: this.identity.os.prettyName }),
+    nowMs: () => this.simulatedDate().getTime(),
+    localTime: (atMs) => {
+      const local = ZonedDate.in(atMs, this.identity.timezone);
+      return { weekday: local.getDay(), hour: local.getHours() };
+    },
+    isAdmin: () => this.userMgr.isCurrentUserAdmin(),
+    startService: (name) => {
+      const refusal = this.svcMgr.startRefusal(name, true);
+      if (refusal === ServiceControlError.ServiceAlreadyRunning) return true;
+      return refusal === ServiceControlError.None && this.svcMgr.startService(name, true) === '';
+    },
+    readFile: (path) => {
+      const file = this.fs.readFile(path);
+      return file.ok ? file.content ?? '' : null;
+    },
+    writeFile: (path, content) => {
+      this.fs.mkdirp(path.slice(0, path.lastIndexOf('\\')));
+      this.fs.createFile(path, content);
+    },
+    record: (eventId, message, data) => {
+      this.eventLog.writeEventLog('System', 'Microsoft-Windows-WindowsUpdateClient', eventId, 'Information', message, data);
+    },
+    restart: () => { this.power.restartForUpdates(); },
+  });
 
   /** Get the process manager (for PowerShellExecutor and other integrations) */
   getProcessManager(): WindowsProcessManager { return this.procMgr; }

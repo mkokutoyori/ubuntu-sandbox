@@ -837,6 +837,11 @@ export class NewItemCmdlet implements ICmdlet {
   }
 }
 
+function reportRegistryFailure(ctx: CmdletContext, failure: string): null {
+  if (failure !== '') ctx.emitError(failure.replace(/^([A-Za-z]+-[A-Za-z]+) :/, '$1:'));
+  return null;
+}
+
 function createItem(ctx: CmdletContext, path: string, typedType: string): PSValue {
   const force = ctx.named['force'] === true;
   if (isWsmanPath(path)) return newWsmanItem(ctx, path);
@@ -850,8 +855,9 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
     if (!ctx.providers.registry) requireRegistryProvider(path);
     if (!ctx.shouldProcess(`Item: ${registryProviderPath(path)}`, 'New Item')) return null;
     const created = ctx.providers.registry.newItem(path, force);
+    if (/^New-Item ?:/.test(created)) return reportRegistryFailure(ctx, created);
     const value = ctx.named['value'];
-    if (value !== undefined && !created.startsWith('New-Item :')) {
+    if (value !== undefined) {
       const failure = ctx.providers.registry.setItemProperty(path, '(default)', psValueToString(value));
       if (failure !== '') ctx.emitError(failure);
     }
@@ -1631,7 +1637,7 @@ export class SetItemPropertyCmdlet implements ICmdlet {
     const value = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.setItemProperty(path, name, value);
+      return reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
@@ -1712,7 +1718,7 @@ export class RemoveItemPropertyCmdlet implements ICmdlet {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[1] ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.removeItemProperty(path, name);
+      return reportRegistryFailure(ctx, ctx.providers.registry.removeItemProperty(path, name));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);

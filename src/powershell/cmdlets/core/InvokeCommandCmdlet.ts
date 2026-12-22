@@ -2,13 +2,13 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
-import type { RemoteRunspace } from '@/powershell/providers/PSProviders';
+import type { RemoteConnectionRequest, RemoteRunspace } from '@/powershell/providers/PSProviders';
 import { NULL_OR_EMPTY_COLLECTION } from '@/powershell/runtime/semantics/PSParameterBinder';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { markRemoteOrigin } from '@/powershell/remoting/WireValue';
 import {
-  connectionRequests, isSessionObject, remotingOf, reportConnectionFailure, sessionEntryOf, sessionNotOpen,
+  connectionRequests, isSessionObject, namedCredential, remotingOf, reportConnectionFailure, sessionEntryOf, sessionNotOpen,
 } from './RemotingCmdlets';
 import { jobInfoToPS } from './jobInfo';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
@@ -52,6 +52,18 @@ export function deliverRemoteItems(
     else ctx.emitInformation((item.value as Record<string, PSValue>).MessageData ?? message(), listOf((item.value as Record<string, PSValue>).Tags).map(psValueToString));
   }
   return output;
+}
+
+export function runOnComputer(
+  ctx: CmdletContext, request: RemoteConnectionRequest, script: string, args: readonly PSValue[],
+): { readonly results: readonly PSValue[] } | { readonly error: string } {
+  const credential = namedCredential(ctx, 'credential');
+  const opened = ctx.providers.remoting?.openRunspace({ ...request, ...(credential === undefined ? {} : { credential }) });
+  if (opened === undefined) return { error: 'The RPC server is unavailable.' };
+  if ('error' in opened) return opened;
+  const results = runInRunspace(ctx, opened, { script, arguments: [...args], input: [], variables: {} }, false);
+  opened.close();
+  return { results };
 }
 
 export function runInRunspace(ctx: CmdletContext, runspace: RemoteRunspace, script: RemoteScript, showComputerName: boolean): PSValue[] {

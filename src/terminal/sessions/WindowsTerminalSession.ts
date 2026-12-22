@@ -273,6 +273,13 @@ export class WindowsTerminalSession extends TerminalSession {
   onRequestClose(cb: () => void): void { this._onRequestClose = cb; }
   onShellModeChange(cb: (mode: 'cmd' | 'powershell') => void): void { this._onShellModeChange = cb; }
 
+  override markDisconnected(reason: string, notice?: string): void {
+    for (const sub of [...this.subShellStack, ...(this.activeSubShell ? [this.activeSubShell] : [])]) sub.dispose();
+    this.subShellStack = [];
+    this.activeSubShell = null;
+    super.markDisconnected(reason, notice);
+  }
+
   async init(): Promise<void> {
     if (!this.runAsAdministrator || !(this.device instanceof WindowsPC)) return;
     await this.runPowerShellOneShot('Start-Process cmd -Verb RunAs');

@@ -69,6 +69,7 @@ export const SysteminfoCmdlet = new NativeShim('systeminfo');
 export const TasklistCmdlet  = new NativeShim('tasklist');
 export const TaskkillCmdlet  = new NativeShim('taskkill');
 export const SchtasksCmdlet  = new NativeShim('schtasks');
+export const ShutdownCmdlet  = new NativeShim('shutdown');
 export const VerCmdlet       = new NativeShim('ver');
 export const WhoamiCmdlet    = new NativeShim('whoami');
 export const NslookupCmdlet  = new NativeShim('nslookup');

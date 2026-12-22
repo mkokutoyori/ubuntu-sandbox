@@ -1229,6 +1229,10 @@ export class TcpStack {
     return count;
   }
 
+  abortEveryConnection(): void {
+    for (const socket of Array.from(this.sockets.values())) this._abort(socket);
+  }
+
   setSocketOwner(socket: TcpSocket, pid: number, service?: string): void {
     socket.ownerPid = pid;
     socket.ownerService = service ?? null;
