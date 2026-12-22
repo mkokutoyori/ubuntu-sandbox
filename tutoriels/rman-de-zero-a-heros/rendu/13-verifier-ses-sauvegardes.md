@@ -18,10 +18,10 @@ Pendant que vous lisiez le chapitre 12, Bernard, le bénévole qui s'occupe des 
 root@srv-sauv:~# mkdir /srv/rangement
 root@srv-sauv:~# mv /srv/sauvegardes/c-* /srv/rangement/
 root@srv-sauv:~# ls /srv/sauvegardes
-ORCL_20261221_1d5aj4mf_1_1.bkp	ORCL_20270106_2v5bqmg7_1_1.bkp
-ORCL_20261222_275aj4po_1_1.bkp	ORCL_20270106_305bqmg8_1_1.bkp
-ORCL_20270106_2t5bqmfb_1_1.bkp	ORCL_20270106_325bqmga_1_1.bkp
-ORCL_20270106_2u5bqmg6_1_1.bkp
+ORCL_20261221_1d5aicqj_1_1.bkp	ORCL_20270105_2v5bpuka_1_1.bkp
+ORCL_20261221_275aicts_1_1.bkp	ORCL_20270105_305bpukb_1_1.bkp
+ORCL_20270105_2t5bpuje_1_1.bkp	ORCL_20270105_325bpukd_1_1.bkp
+ORCL_20270105_2u5bpuk9_1_1.bkp
 ```
 
 Plus aucun fichier `c-…` dans le partage. Bernard est content, et RMAN ne s'est aperçu de rien.
@@ -46,23 +46,23 @@ using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20261221_1d5aj4mf_1_1.bkp RECID=45 STAMP=1252627152
+backup piece handle=/sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp RECID=45 STAMP=1252602708
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20261222_275aj4po_1_1.bkp RECID=74 STAMP=1252627257
+backup piece handle=/sauvegardes/ORCL_20261221_275aicts_1_1.bkp RECID=74 STAMP=1252602813
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/home/oracle/double/ORCL_20261222_275aj4po_1_2.bkp RECID=75 STAMP=1252627257
+backup piece handle=/home/oracle/double/ORCL_20261221_275aicts_1_2.bkp RECID=75 STAMP=1252602813
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270106_2t5bqmfb_1_1.bkp RECID=97 STAMP=1253923334
+backup piece handle=/sauvegardes/ORCL_20270105_2t5bpuje_1_1.bkp RECID=97 STAMP=1253898889
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270106_2u5bqmg6_1_1.bkp RECID=98 STAMP=1253923335
+backup piece handle=/sauvegardes/ORCL_20270105_2u5bpuk9_1_1.bkp RECID=98 STAMP=1253898890
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270106_2v5bqmg7_1_1.bkp RECID=99 STAMP=1253923336
+backup piece handle=/sauvegardes/ORCL_20270105_2v5bpuka_1_1.bkp RECID=99 STAMP=1253898891
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270106_305bqmg8_1_1.bkp RECID=100 STAMP=1253923337
+backup piece handle=/sauvegardes/ORCL_20270105_305bpukb_1_1.bkp RECID=100 STAMP=1253898892
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp RECID=102 STAMP=1253923365
+backup piece handle=/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp RECID=102 STAMP=1253898920
 crosschecked backup piece: found to be 'EXPIRED'
-backup piece handle=/sauvegardes/c-1603570525-20270106-01 RECID=103 STAMP=1253923366
+backup piece handle=/sauvegardes/c-1603570525-20270105-01 RECID=103 STAMP=1253898921
 Crosschecked 9 objects
 ```
 
@@ -90,7 +90,7 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-99      B  F  X DISK        06-JAN-27       1       1       NO         TAG20270106T000245
+99      B  F  X DISK        05-JAN-27       1       1       NO         TAG20270105T171520
 ```
 
 La colonne `S` (*status*) vaut `X` : c'est la lettre d'une sauvegarde expirée, là où une sauvegarde disponible porte `A`.
@@ -129,15 +129,15 @@ SQL> SELECT recid, status, handle FROM v$backup_piece
 
      RECID S HANDLE
 ---------- - --------------------------------------------------
-        45 A /sauvegardes/ORCL_20261221_1d5aj4mf_1_1.bkp
-        74 A /sauvegardes/ORCL_20261222_275aj4po_1_1.bkp
-        75 A /home/oracle/double/ORCL_20261222_275aj4po_1_2.bkp
-        97 A /sauvegardes/ORCL_20270106_2t5bqmfb_1_1.bkp
-        98 A /sauvegardes/ORCL_20270106_2u5bqmg6_1_1.bkp
-        99 A /sauvegardes/ORCL_20270106_2v5bqmg7_1_1.bkp
-       100 A /sauvegardes/ORCL_20270106_305bqmg8_1_1.bkp
-       102 A /sauvegardes/ORCL_20270106_325bqmga_1_1.bkp
-       103 X /sauvegardes/c-1603570525-20270106-01
+        45 A /sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp
+        74 A /sauvegardes/ORCL_20261221_275aicts_1_1.bkp
+        75 A /home/oracle/double/ORCL_20261221_275aicts_1_2.bkp
+        97 A /sauvegardes/ORCL_20270105_2t5bpuje_1_1.bkp
+        98 A /sauvegardes/ORCL_20270105_2u5bpuk9_1_1.bkp
+        99 A /sauvegardes/ORCL_20270105_2v5bpuka_1_1.bkp
+       100 A /sauvegardes/ORCL_20270105_305bpukb_1_1.bkp
+       102 A /sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
+       103 X /sauvegardes/c-1603570525-20270105-01
 
 9 rows selected.
 ```
@@ -151,7 +151,7 @@ Bernard, à qui vous avez expliqué la situation, remet le fichier à sa place :
 ```console
 root@srv-sauv:~# mv /srv/rangement/c-* /srv/sauvegardes/
 root@srv-sauv:~# ls /srv/sauvegardes | grep c-
-c-1603570525-20270106-01
+c-1603570525-20270105-01
 ```
 
 Il suffit de relancer la vérification : une pièce expirée que `CROSSCHECK` retrouve redevient disponible.
@@ -166,10 +166,10 @@ using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20261221_1d5aj4mf_1_1.bkp RECID=45 STAMP=1252627152
+backup piece handle=/sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp RECID=45 STAMP=1252602708
 [... 14 lignes omises ...]
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/c-1603570525-20270106-01 RECID=103 STAMP=1253923366
+backup piece handle=/sauvegardes/c-1603570525-20270105-01 RECID=103 STAMP=1253898921
 Crosschecked 9 objects
 ```
 
@@ -203,7 +203,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> VALIDATE TABLESPACE refuge_data;
-Starting validate at 14-JAN-27
+Starting validate at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -223,7 +223,7 @@ File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
   Index      0              48
   Other      0              128
 
-Finished validate at 14-JAN-27
+Finished validate at 13-JAN-27
 ```
 
 La première partie ressemble à une sauvegarde : RMAN alloue un canal et nomme les fichiers qu'il lit. La seconde est un rapport, `List of Datafiles`, avec une ligne par fichier :
@@ -248,7 +248,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> VALIDATE DATABASE;
-Starting validate at 14-JAN-27
+Starting validate at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -288,7 +288,7 @@ File Type    Status Blocks Failing Blocks Examined
 ------------ ------ -------------- ---------------
 SPFILE       OK     0              1
 Control File OK     0              1
-Finished validate at 14-JAN-27
+Finished validate at 13-JAN-27
 ```
 
 Sept fichiers `OK`, le fichier de contrôle et le SPFILE aussi. Si un bloc avait été trouvé corrompu, `VALIDATE` l'aurait noté dans une vue que tout DBA connaît :
@@ -313,7 +313,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP VALIDATE CHECK LOGICAL DATABASE;
-Starting backup at 14-JAN-27
+Starting backup at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -364,7 +364,7 @@ File Type    Status Blocks Failing Blocks Examined
 ------------ ------ -------------- ---------------
 SPFILE       OK     0              1
 Control File OK     0              1
-Finished backup at 14-JAN-27
+Finished backup at 13-JAN-27
 ```
 
 `BACKUP VALIDATE` lit tout ce que lirait `BACKUP DATABASE`, mais ne produit aucune pièce : regardez, il n'y a pas de ligne `piece handle=`. C'est la façon habituelle de vérifier une base avant une opération délicate.
@@ -386,29 +386,29 @@ List of Backup Sets
 
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
-98      Incr 0  1.32G      DISK        00:00:27     06-JAN-27
+98      Incr 0  1.32G      DISK        00:00:27     05-JAN-27
         BP Key: 102   Status: AVAILABLE  Compressed: NO  Tag: DIMANCHE
-        Piece Name: /sauvegardes/ORCL_20270106_325bqmga_1_1.bkp
+        Piece Name: /sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
   List of Datafiles in backup set 98
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1    0  Full 1000768    06-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
-  2    0  Full 1000768    06-JAN-27              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-  3    0  Full 1000768    06-JAN-27              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
-  4    0  Full 1000768    06-JAN-27              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
-  5    0  Full 1000768    06-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
-  7    0  Full 1000768    06-JAN-27              NO    /u01/app/oracle/oradata/ORCL/photos01.dbf
+  1    0  Full 1000768    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  2    0  Full 1000768    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+  3    0  Full 1000768    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+  4    0  Full 1000768    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
+  5    0  Full 1000768    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  7    0  Full 1000768    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/photos01.dbf
 ```
 
 Le jeu 98 tient en une seule pièce. Sur `srv-sauv`, écrasons un kilo-octet de zéros au milieu de cette pièce, à 100 Ko du début, sans toucher au reste (`conv=notrunc` empêche `dd` de couper le fichier) :
 
 ```console
-root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
+root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-1024 bytes (1.0 kB, 1.0 KiB) copied, 0.00049289 s, 2.1 MB/s
-root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp
--rw-r----- 1 oracle oinstall 1422655488 Dec 22 00:02 /srv/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp
+1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0517416 s, 19.8 kB/s
+root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
+-rw-r----- 1 oracle oinstall 1422655488 Dec 21 17:15 /srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
 ```
 
 Même nom, même taille, même propriétaire : `ls` ne voit aucune différence. Et `CROSSCHECK` ?
@@ -423,7 +423,7 @@ using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp RECID=102 STAMP=1253923365
+backup piece handle=/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp RECID=102 STAMP=1253898920
 Crosschecked 1 objects
 ```
 
@@ -435,7 +435,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> VALIDATE BACKUPSET 98;
-Starting validate at 14-JAN-27
+Starting validate at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -443,9 +443,9 @@ channel ORA_DISK_1: SID=100 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of validate command at 01/14/2027 00:02:46
-ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270106_325bqmga_1_1.bkp
-ORA-19501: read error on file "/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp"
+RMAN-03002: failure of validate command at 01/13/2027 17:15:21
+ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
+ORA-19501: read error on file "/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp"
 ```
 
 Cette fois, RMAN s'arrête. Lisez la pile d'erreurs **de bas en haut**, comme toujours :
@@ -475,9 +475,9 @@ channel ORA_DISK_1: SID=100 device type=DISK
 List of Backup Pieces
 BP Key  BS Key  Pc# Cp# Status      Device Type Piece Name
 ------- ------- --- --- ----------- ----------- ----------
-102     98      1   1   AVAILABLE   DISK        /sauvegardes/ORCL_20270106_325bqmga_1_1.bkp
+102     98      1   1   AVAILABLE   DISK        /sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
 deleted backup piece
-backup piece handle=/sauvegardes/ORCL_20270106_325bqmga_1_1.bkp RECID=102 STAMP=1253923365
+backup piece handle=/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp RECID=102 STAMP=1253898920
 Deleted 1 objects
 ```
 
@@ -487,7 +487,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP INCREMENTAL LEVEL 0 DATABASE TAG 'dimanche';
-Starting backup at 14-JAN-27
+Starting backup at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -500,15 +500,15 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
-channel ORA_DISK_1: starting piece 1 at 14-JAN-27
-channel ORA_DISK_1: finished piece 1 at 14-JAN-27
-piece handle=/sauvegardes/ORCL_20270114_345cfph6_1_1.bkp tag=DIMANCHE comment=NONE
+channel ORA_DISK_1: starting piece 1 at 13-JAN-27
+channel ORA_DISK_1: finished piece 1 at 13-JAN-27
+piece handle=/sauvegardes/ORCL_20270113_345cf1l9_1_1.bkp tag=DIMANCHE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
-Finished backup at 14-JAN-27
+Finished backup at 13-JAN-27
 
-Starting Control File and SPFILE Autobackup at 14-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270114-00 comment=NONE
-Finished Control File and SPFILE Autobackup at 14-JAN-27
+Starting Control File and SPFILE Autobackup at 13-JAN-27
+piece handle=/sauvegardes/c-1603570525-20270113-00 comment=NONE
+Finished Control File and SPFILE Autobackup at 13-JAN-27
 ```
 
 Le fichier 6 est encore sauté par l'optimisation : sa sauvegarde du bilan, dans le jeu 93, est toujours là et intacte.
@@ -523,22 +523,22 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> RESTORE DATABASE VALIDATE;
-Starting restore at 14-JAN-27
+Starting restore at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
 channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270106_2t5bqmfb_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270106_2t5bqmfb_1_1.bkp tag=BILAN_2026
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270105_2t5bpuje_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270105_2t5bpuje_1_1.bkp tag=BILAN_2026
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
 channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270114_345cfph6_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270114_345cfph6_1_1.bkp tag=DIMANCHE
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270113_345cf1l9_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270113_345cf1l9_1_1.bkp tag=DIMANCHE
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
-Finished restore at 14-JAN-27
+Finished restore at 13-JAN-27
 ```
 
 `RESTORE … VALIDATE` choisit les sauvegardes exactement comme le ferait une vraie restauration, puis les lit entièrement, sans rien écrire. RMAN a pris deux jeux : le bilan pour le fichier 6, le nouveau dimanche pour les autres. Tout se lit. C'est la seule vérification qui réponde vraiment à la question « puis-je restaurer ? » : faites-la régulièrement, et toujours avant de compter sur une sauvegarde.
@@ -551,7 +551,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> RESTORE DATABASE PREVIEW SUMMARY;
-Starting restore at 14-JAN-27
+Starting restore at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -560,8 +560,8 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-93      B  F  A DISK        06-JAN-27       1       1       NO         BILAN_2026
-100     B  0  A DISK        14-JAN-27       1       1       NO         DIMANCHE
+93      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
+100     B  0  A DISK        13-JAN-27       1       1       NO         DIMANCHE
 
 List of Archived Log Copies for database with db_unique_name ORCL
 =====================================================================
@@ -574,7 +574,7 @@ Key     Thrd Seq     S Low Time
 recovery will be done up to SCN 1000770
 Media recovery start SCN is 1000720
 Recovery must be done beyond SCN 1000770 to clear datafile fuzziness
-Finished restore at 14-JAN-27
+Finished restore at 13-JAN-27
 ```
 
 `PREVIEW` n'ouvre aucun fichier : il consulte le fichier de contrôle et dresse la liste de courses de la restauration. On y voit les deux jeux de sauvegarde, puis les journaux archivés dont la récupération aura besoin : la séquence 16, toujours sur le disque. Les trois dernières lignes parlent de SCN, et nous les comprendrons pleinement dans la partie 3 :
@@ -618,7 +618,7 @@ using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253923334
+archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898889
 Crosschecked 1 objects
 ```
 
@@ -678,7 +678,7 @@ Key     Thrd Seq     S Low Time
 
 Do you really want to delete the above objects (enter YES or NO)? YES
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253923334
+archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898889
 Deleted 1 EXPIRED objects
 ```
 
@@ -697,15 +697,15 @@ List of Backup Sets
 
 BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
-94      913.74K    DISK        00:00:01     06-JAN-27
+94      913.15K    DISK        00:00:01     05-JAN-27
         BP Key: 98   Status: AVAILABLE  Compressed: NO  Tag: BILAN_2026
-        Piece Name: /sauvegardes/ORCL_20270106_2u5bqmg6_1_1.bkp
-        Keep: BACKUP_LOGS        Until: 06-JAN-28
+        Piece Name: /sauvegardes/ORCL_20270105_2u5bpuk9_1_1.bkp
+        Keep: BACKUP_LOGS        Until: 05-JAN-28
 
   List of Archived Logs in backup set 94
   Thrd Seq     Low SCN    Low Time  Next SCN   Next Time
   ---- ------- ---------- --------- ---------- ---------
-  1    16      1000709    21-DEC-26 1000766    06-JAN-27
+  1    16      1000709    21-DEC-26 1000766    05-JAN-27
 ```
 
 Et `PREVIEW` le sait :
@@ -716,7 +716,7 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> RESTORE DATABASE PREVIEW SUMMARY;
-Starting restore at 14-JAN-27
+Starting restore at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -725,14 +725,14 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-93      B  F  A DISK        06-JAN-27       1       1       NO         BILAN_2026
-100     B  0  A DISK        14-JAN-27       1       1       NO         DIMANCHE
-94      B  A  A DISK        06-JAN-27       1       1       NO         BILAN_2026
+93      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
+100     B  0  A DISK        13-JAN-27       1       1       NO         DIMANCHE
+94      B  A  A DISK        05-JAN-27       1       1       NO         BILAN_2026
 
 recovery will be done up to SCN 1000770
 Media recovery start SCN is 1000720
 Recovery must be done beyond SCN 1000770 to clear datafile fuzziness
-Finished restore at 14-JAN-27
+Finished restore at 13-JAN-27
 ```
 
 Pour la séquence 16, RMAN prendrait maintenant le jeu 94 : il restaurera le journal depuis la sauvegarde, avant de le rejouer. C'est toute la différence entre un fichier perdu et une information perdue : tant qu'une sauvegarde le contient, rien n'est perdu.
