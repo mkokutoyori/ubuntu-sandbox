@@ -370,7 +370,7 @@ function hostIdentityOf(deviceId: string): OracleHostIdentity {
   };
 }
 
-function hostClockOf(device: unknown): OracleHostClock | null {
+export function hostClockOf(device: unknown): OracleHostClock | null {
   const host = device as { hostWallClock?: () => OracleHostClock } | null;
   return typeof host?.hostWallClock === 'function' ? host.hostWallClock() : null;
 }

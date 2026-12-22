@@ -1,10 +1,11 @@
-import { ORACLE_TOOLS_COPYRIGHT_LINE } from '@/database/oracle/commands/OracleRelease';
+import { ORACLE_HOME_VERSION_LINE, ORACLE_TOOLS_COPYRIGHT_LINE } from '@/database/oracle/commands/OracleRelease';
+import { DEFAULT_HOST_CLOCK, hostBannerTime } from '@/database/oracle/time/OracleHostClock';
 import type { HostCapableDevice } from '@/network';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import type { OracleInstance } from '@/database/oracle/OracleInstance';
 import { StandbyDatabase, type ProtectionMode } from '@/database/oracle/dataguard/DataGuardConfiguration';
 import { readArchiveDestinations } from '@/database/oracle/dataguard/ArchiveDestination';
-import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
+import { OracleNetCallStatus, oracleNetClientIdentity, type OracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
 import { executeOverOracleNet, logonOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { primaryIpv4, resolveOracleConnectTarget } from './oracleNet';
 import { getDefaultScheduler } from '@/events/Scheduler';
@@ -13,7 +14,7 @@ import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/O
 import { registerBrokerCommandRunner } from '@/adapters/OracleBrokerDmon';
 import { BROKER_COMMAND_PARAMETER } from '@/database/oracle/executor/InstanceAdminExecutor';
 import { encodeBrokerCommand } from '@/database/oracle/dataguard/BrokerCommandCodec';
-import { createSQLPlusSession, getOracleDatabase } from './database';
+import { createSQLPlusSession, getOracleDatabase, hostClockOf } from './database';
 
 const PROTECTION_WORDS: Readonly<Record<string, ProtectionMode>> = {
   MAXPERFORMANCE: 'MAXIMUM PERFORMANCE',
@@ -97,7 +98,15 @@ export function __resetBrokers(): void { /* the configuration lives in each inst
 
 const unquote = (text: string): string => text.trim().replace(/^['"]|['"]$/g, '');
 
-function remoteExecute(localDevice: HostCapableDevice, identifier: string, statements: readonly string[]): { ok: true; outputs: string[] } | { ok: false; error: string } {
+interface RemoteLogon {
+  readonly username: string;
+  readonly password: string;
+  readonly identity: OracleNetClientIdentity;
+}
+
+const BROKER_LOGON: RemoteLogon = { username: 'SYS', password: 'oracle', identity: IDENTITY };
+
+function remoteExecute(localDevice: HostCapableDevice, identifier: string, statements: readonly string[], logon: RemoteLogon = BROKER_LOGON): { ok: true; outputs: string[] } | { ok: false; error: string } {
   const resolved = resolveOracleConnectTarget(localDevice, identifier, getOracleDatabase);
   if (resolved.ok === false) return { ok: false, error: resolved.error };
   if (resolved.remote === false) {
@@ -110,7 +119,7 @@ function remoteExecute(localDevice: HostCapableDevice, identifier: string, state
     return { ok: true, outputs };
   }
   const session = resolved.session as never;
-  const entree = logonOverOracleNet(session, { username: 'SYS', password: 'oracle', privilege: 'SYSDBA', identity: IDENTITY });
+  const entree = logonOverOracleNet(session, { username: logon.username, password: logon.password, privilege: 'SYSDBA', identity: logon.identity });
   if (entree.status === OracleNetCallStatus.Error) {
     resolved.session.close();
     return { ok: false, error: entree.error };
@@ -566,8 +575,8 @@ function launchObserverFor(device: HostCapableDevice, instance: OracleInstance |
     : ['Observer started'];
 }
 
-function viaDatabase(device: HostCapableDevice, identifier: string, command: string): string[] {
-  const sent = remoteExecute(device, identifier, [`ALTER SYSTEM SET "${BROKER_COMMAND_PARAMETER}"='${encodeBrokerCommand(command)}'`]);
+function viaDatabase(device: HostCapableDevice, identifier: string, command: string, logon?: RemoteLogon): string[] {
+  const sent = remoteExecute(device, identifier, [`ALTER SYSTEM SET "${BROKER_COMMAND_PARAMETER}"='${encodeBrokerCommand(command)}'`], logon);
   return sent.ok === true ? sent.outputs[0].trim().split('\n') : [`Error: ${sent.error}`];
 }
 
@@ -586,39 +595,91 @@ export function runBrokerCommand(device: HostCapableDevice, instance: OracleInst
 
 registerBrokerCommandRunner((device, database, command) => runBrokerCommand(device, database.instance, command).join('\n'));
 
+interface DgmgrlLink {
+  readonly instance: OracleInstance | null;
+  readonly remote: string | null;
+  readonly logon?: RemoteLogon;
+}
+
+const DGMGRL_RELEASE_LINE = 'DGMGRL for Linux: Release 19.0.0.0.0 - Production';
+const DGMGRL_WELCOME = 'Welcome to DGMGRL, type "help" for information.';
+const DGMGRL_CONNECT_FAILED = 'Failed.';
+const DGMGRL_CONNECT = /^CONNECT\s+(\S+)\s*;?$/i;
+const DGMGRL_LEAVE = /^(EXIT|QUIT)\s*;?$/i;
+const FIRST_ORACLE_NET_ERROR = 12150;
+const FIRST_NLS_ERROR = 12700;
+
+function dgmgrlBanner(device: HostCapableDevice): string[] {
+  return [
+    `${DGMGRL_RELEASE_LINE} on ${hostBannerTime(hostClockOf(device) ?? DEFAULT_HOST_CLOCK)}`,
+    ORACLE_HOME_VERSION_LINE,
+    '',
+    ORACLE_TOOLS_COPYRIGHT_LINE,
+    '',
+    DGMGRL_WELCOME,
+  ];
+}
+
+function isOracleNetFailure(line: string): boolean {
+  const code = oracleErrorCode(line);
+  return code >= FIRST_ORACLE_NET_ERROR && code < FIRST_NLS_ERROR;
+}
+
+function connectDgmgrl(device: HostCapableDevice, identifier: string, osContext: OsSecurityContext, silent: boolean, out: string[]): DgmgrlLink | null {
+  const walletless = identifier.startsWith('/@') ? '/' : identifier;
+  const role = walletless === '/' ? 'SYSDG' : 'SYSDBA';
+  const probe = createSQLPlusSession(device.getId(), [walletless, 'as', role.toLowerCase()], osContext);
+  const admitted = probe.session.isConnected();
+  const refusal = probe.loginOutput.find((line) => oracleErrorCode(line) !== 0) ?? ORACLE_ERRORS.ORA_01017;
+  probe.session.disconnect();
+  if (!admitted) {
+    if (isOracleNetFailure(refusal)) out.push(`Unable to connect to database using ${identifier.slice(identifier.indexOf('@') + 1)}`, refusal.trim(), '', DGMGRL_CONNECT_FAILED);
+    else out.push(refusal.trim(), '');
+    return null;
+  }
+  const local = walletless === '/' || !identifier.includes('@');
+  const instance = local ? getOracleDatabase(device.getId()).instance : null;
+  const remote = local ? null : identifier.slice(identifier.indexOf('@') + 1);
+  out.push(`Connected to "${instance !== null ? instance.config.sid.toUpperCase() : (remote!.split('/').pop() ?? '').toUpperCase()}"`);
+  if (!silent) out.push(`Connected as ${role}.`);
+  if (remote === null) return { instance, remote };
+  const credentials = identifier.slice(0, identifier.indexOf('@'));
+  const slash = credentials.indexOf('/');
+  return {
+    instance, remote,
+    logon: {
+      username: slash < 0 ? credentials : credentials.slice(0, slash),
+      password: slash < 0 ? '' : credentials.slice(slash + 1),
+      identity: oracleNetClientIdentity(osContext),
+    },
+  };
+}
+
 export function runDgmgrl(device: HostCapableDevice, args: readonly string[], stdin: string | undefined, osContext: OsSecurityContext): string {
-  const options = args.filter((a) => a.startsWith('-'));
-  const silent = options.includes('-silent');
-  const connection = args.find((a) => !a.startsWith('-')) ?? '/';
-  const out: string[] = [];
-  if (!silent) {
-    out.push('', 'DGMGRL for Linux: Release 19.0.0.0.0 - Production', '', ORACLE_TOOLS_COPYRIGHT_LINE, '', 'Welcome to DGMGRL, type "help" for information.');
-  }
-  const bequeath = connection === '/' || connection.startsWith('/@');
-  const remote = bequeath || !connection.includes('@') ? null : connection.slice(connection.indexOf('@') + 1);
-  if (bequeath) {
-    const probe = createSQLPlusSession(device.getId(), ['/', 'as', 'sysdba'], osContext);
-    const admitted = probe.session.isConnected();
-    const refusal = probe.loginOutput.find((line) => oracleErrorCode(line) !== 0) ?? ORACLE_ERRORS.ORA_01017;
-    probe.session.disconnect();
-    if (!admitted) {
-      const unanswered = commandsOf(args, stdin).flatMap((command) => [`DGMGRL> ${command.replace(/;$/, '')}`, DGMGRL_NOT_LOGGED_ON]);
-      return [...out, refusal, '', ...unanswered].join('\n');
-    }
-  }
-  const instance = remote === null ? getOracleDatabase(device.getId()).instance : null;
-  const connectedTo = instance !== null ? instance.config.sid.toUpperCase() : (remote!.split('/').pop() ?? '').toUpperCase();
-  out.push(`Connected to "${connectedTo}"`, 'Connected as SYSDBA.');
+  const silent = args.includes('-silent');
+  const identifier = args.find((a) => !a.startsWith('-')) ?? null;
+  const out: string[] = silent ? [] : dgmgrlBanner(device);
+  let link = identifier === null ? null : connectDgmgrl(device, identifier, osContext, silent, out);
   for (const command of commandsOf(args, stdin)) {
     out.push(`DGMGRL> ${command.replace(/;$/, '')}`);
+    const connect = DGMGRL_CONNECT.exec(command.trim());
+    if (connect !== null) {
+      link = connectDgmgrl(device, connect[1], osContext, silent, out);
+      continue;
+    }
+    if (DGMGRL_LEAVE.test(command.trim())) break;
+    if (link === null) {
+      out.push(DGMGRL_NOT_LOGGED_ON);
+      continue;
+    }
     const started = START_OBSERVER.exec(command.trim());
     if (started !== null) {
-      const launched = launchObserverFor(device, instance, remote, started);
+      const launched = launchObserverFor(device, link.instance, link.remote, started);
       out.push(...launched);
       if (launched.includes('Observer started')) break;
       continue;
     }
-    out.push(...(instance !== null ? runBrokerCommand(device, instance, command) : viaDatabase(device, remote!, command)));
+    out.push(...(link.instance !== null ? runBrokerCommand(device, link.instance, command) : viaDatabase(device, link.remote!, command, link.logon)));
   }
   return out.join('\n');
 }
