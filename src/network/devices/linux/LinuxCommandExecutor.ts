@@ -161,6 +161,10 @@ import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { CRONTAB_GROUP, CRONTABS_DIRECTORY } from './cron/CronSpool';
 import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
+import { runWall, type WallHost } from './terminal/Wall';
+import { formatCtime } from './time/ctime';
+import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
+import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
@@ -642,7 +646,10 @@ const SETUID_ROOT_BINARIES: readonly string[] = [
   'passwd', 'su', 'sudo', 'chsh', 'chfn', 'newgrp', 'gpasswd', 'mount', 'umount',
 ];
 
-const SETGID_BINARIES: readonly (readonly [string, string])[] = [['chage', 'shadow']];
+const SETGID_BINARIES: readonly (readonly [string, string])[] = [
+  ['chage', 'shadow'], ['expiry', 'shadow'], ['wall', 'tty'], ['unix_chkpwd', 'shadow'], ['pam_extrausers_chkpwd', 'shadow'],
+];
+const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
 
 const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
   ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
@@ -804,6 +811,89 @@ export class LinuxCommandExecutor {
   }
 
   private terminalTypeAhead: string[] = [];
+  private terminalWriter: ((tty: string, text: string) => void) | null = null;
+
+  attachTerminalWriter(writer: (tty: string, text: string) => void): void {
+    this.terminalWriter = writer;
+  }
+
+  private effectiveGidOf(program: string): number {
+    const path = resolveExePath(program);
+    const inode = this.vfs.resolveInode(path);
+    const nosuid = this.mountTable.resolve(path)?.options.has('nosuid') === true;
+    return inode !== null && (inode.permissions & 0o2000) !== 0 && !nosuid ? inode.gid : this.userMgr.currentGid;
+  }
+
+  private wallHost(stdin: string | undefined): WallHost {
+    const egid = this.effectiveGidOf('wall');
+    return {
+      uid: this.userMgr.currentUid,
+      gid: this.userMgr.currentGid,
+      egid,
+      loginName: () => this.loginName(),
+      hostname: () => kernelHostname(this.vfs),
+      standardOutputTty: () => (this.hasControllingTty() ? `/dev/${this.ttyDevice.name}` : null),
+      now: () => formatCtime(this.simulatedDate(), this.localZone()),
+      stdin: () => stdin ?? '',
+      fileExists: (path) => this.vfs.exists(this.vfs.normalizePath(path, this.cwd)),
+      readFile: (path) => this.vfs.readFile(this.vfs.normalizePath(path, this.cwd)),
+      groupId: (name) => this.userMgr.getGroup(name)?.gid ?? null,
+      groupExists: (gid) => this.userMgr.getGroupByGid(gid) !== undefined,
+      primaryGroup: (user) => this.userMgr.getUser(user)?.gid ?? null,
+      groupsOf: (user) => this.userMgr.getUserGroups(user).map((group) => group.gid),
+      recipients: () => this.sessionTable?.list().map((session) => ({ user: session.user, tty: session.tty })) ?? [],
+      mayWrite: (tty) => {
+        if (this.userMgr.currentUid === 0) return true;
+        const node = this.vfs.resolveInode(`/dev/${tty}`);
+        if (node === null) return true;
+        if (node.uid === this.userMgr.currentUid) return (node.permissions & 0o200) !== 0;
+        if (node.gid === egid) return (node.permissions & 0o020) !== 0;
+        return (node.permissions & 0o002) !== 0;
+      },
+      write: (tty, text) => this.terminalWriter?.(tty, text),
+    };
+  }
+
+  private shadowAgeOf(name: string): ShadowAgeRecord | null {
+    const account = this.userMgr.getAccount(name);
+    if (account === undefined) return null;
+    return {
+      lastChange: account.lastChange, min: account.minDays, max: account.maxDays,
+      warn: account.warnDays, inactive: account.inactiveDays, expire: account.expireDate,
+    };
+  }
+
+  private runExpiryTool(args: string[]): { output: string; stderr: string; exitCode: number } {
+    return runExpiry(args, {
+      account: () => {
+        const entry = this.userMgr.getUserByUid(this.userMgr.currentUid);
+        return entry === undefined ? null : { name: entry.username, passwdField: 'x', shadow: this.shadowAgeOf(entry.username) };
+      },
+      today: () => Math.floor(this.simulatedDate().getTime() / 86_400_000),
+      changePassword: (user) => this.dispatch('passwd', [user]),
+    });
+  }
+
+  private runChkpwdHelper(program: string, args: string[], stdin: string | undefined): { output: string; stderr: string; exitCode: number } {
+    const extrausers = program === 'pam_extrausers_chkpwd';
+    return runUnixChkpwd(args, {
+      program,
+      uid: this.userMgr.currentUid,
+      stdinIsTerminal: stdin === undefined && this.hasControllingTty(),
+      stdin: stdin ?? '',
+      account: (user) => {
+        if (extrausers && !(this.vfs.readFile(EXTRAUSERS_SHADOW) ?? '').split('\n').some((line) => line.startsWith(`${user}:`))) return null;
+        const account = this.userMgr.getAccount(user);
+        if (account === undefined) return null;
+        const age = this.shadowAgeOf(user);
+        return { hash: account.shadowSecret, shadow: age === null ? null : { hash: account.shadowSecret, ...age } };
+      },
+      passwordMatches: (user, password) => this.userMgr.passwordMatches(user, password),
+      today: () => Math.floor(this.simulatedDate().getTime() / 86_400_000),
+      log: (priority, message) => this.logMgr.logAuth(program, message, this.logMgr.allocatePid(), undefined, priority, 'authpriv'),
+      sleep: (seconds) => { this.sessionHoldSeconds += seconds; this.spendSeconds(seconds); },
+    });
+  }
 
   typeAheadOnTerminal(lines: readonly string[]): void {
     this.terminalTypeAhead = [...lines];
@@ -7443,6 +7533,10 @@ export class LinuxCommandExecutor {
       // ps — process listing backed by ProcessManager
 
       // date, uptime, uname, tty, runlevel, hostnamectl — system info
+      case 'wall': return asDispatch(runWall(args, this.wallHost(stdin)));
+      case 'expiry': return this.runExpiryTool(args);
+      case 'unix_chkpwd':
+      case 'pam_extrausers_chkpwd': return this.runChkpwdHelper(cmd, args, stdin);
       case 'tty': {
         // `not a tty` (exit 1) when running without a controlling terminal —
         // e.g. ssh exec-mode without -t. The SSH client overlays SSH_NO_TTY=1.

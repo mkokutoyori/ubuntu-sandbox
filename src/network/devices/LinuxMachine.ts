@@ -1020,6 +1020,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.logMgr.attachJournalTimers(machineTimers);
     this.executor.attachProcessTimers(machineTimers);
     this.executor.logMgr.attachTerminals({ sessions: () => this.loggedInTerminals().map((terminal) => terminal.tty), write: (tty, text) => this.writeTerminal(tty, text) });
+    this.executor.attachTerminalWriter((tty, text) => this.writeTerminal(tty, text));
     this.executor.iptables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
     this.executor.ip6tables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
 
