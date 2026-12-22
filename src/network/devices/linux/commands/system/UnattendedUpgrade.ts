@@ -93,7 +93,6 @@ export const unattendedUpgradeCommand: LinuxCommand = {
   name: PROGRAM,
   package: 'unattended-upgrades',
   needsNetworkContext: true,
-  ignoresStdin: true,
   ownsHelpOption: true,
   manSection: 8,
   usage: `${PROGRAM} [options]`,

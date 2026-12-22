@@ -26,6 +26,7 @@ export interface ExecResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly exitCode: number;
+  readonly unshownStdout?: string;
   /**
    * The remote's prompt after this line ran, when the server publishes
    * one. Lets a client render the vendor's real prompt (`R1(config)#`,
@@ -134,6 +135,8 @@ export interface ExecChannelOptions {
   readonly pty?: { readonly term: string; readonly columns: number; readonly rows: number };
   readonly forwardAgent?: boolean;
   readonly stdin?: string;
+  readonly loginShell?: boolean;
+  readonly answer?: (shown: string) => string | null | Promise<string | null>;
 }
 
 export interface ISshExecChannel extends ISshChannel {

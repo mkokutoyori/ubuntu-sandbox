@@ -49,6 +49,7 @@ async function runChronyc(ctx: LinuxCommandContext, args: string[], stdin?: stri
 export const chronycCommand: LinuxCommand = {
   name: 'chronyc',
   needsNetworkContext: true,
+  readsStdin: true,
   binaryPath: '/usr/bin/chronyc',
   usage: 'chronyc [-4|-6] [-n] [-N] [-c] [-e] [-m] [-h host] [-p port] [-v] [command]',
   async run(ctx: LinuxCommandContext, argv: string[], stdin?: string): Promise<string> {

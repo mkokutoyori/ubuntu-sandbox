@@ -111,6 +111,11 @@ export interface LinuxSshServerContextOptions {
   device?: unknown;
 }
 
+const NOT_IN_BTMP: ReadonlySet<string> = new Set(['publickey', 'hostbased', 'unknown']);
+const SUDO_IN_LINE = /(?:^|[;&|(]\s*|\s&&\s+)sudo\s/;
+const SUDO_VALIDATE = 'sudo -v';
+const UNAUDITED_FAILURES: ReadonlySet<string> = new Set(['max_auth_tries', 'account_expired', 'pam_account_denied', 'password_expired']);
+
 export class LinuxSshServerContext implements ISshServerContext {
   readonly hostKey: SshHostKey;
   readonly config: Readonly<SshServerConfig>;
@@ -179,6 +184,13 @@ export class LinuxSshServerContext implements ISshServerContext {
           pidFor: (ip, port) => this.connectionPid(ip, port),
         })
       : null;
+
+    this.events.on('auth_failure', (event) => {
+      if (event.kind === 'auth_failure' && !UNAUDITED_FAILURES.has(event.reason)) this.auditRefusedLogin(event.user, event.validUser !== false, event.ip, event.port);
+    });
+    this.events.on('auth_invalid_user', (event) => {
+      if (event.kind === 'auth_invalid_user') this.auditRefusedLogin(event.user, false, event.ip, event.port);
+    });
 
     const jailHost = this.executor;
     if (opts.fail2ban !== undefined) {
@@ -376,6 +388,8 @@ export class LinuxSshServerContext implements ISshServerContext {
     });
     return this.certificateService;
   }
+
+  readonly shellReadsScripts = true;
 
   forcedCommand(user: SshUserContext, clientIp: string, keyOptions: AuthorizedKeyOptions | null): string | null {
     return this.accessPolicy().forceCommand(user.username, clientIp) ?? keyOptions?.command ?? null;
@@ -617,7 +631,8 @@ export class LinuxSshServerContext implements ISshServerContext {
       }
       const agentSocket = opts?.agent === undefined ? null : device.bindForwardedAgent(userCtx.username, opts.agent);
       if (agentSocket !== null) session.env.set('SSH_AUTH_SOCK', agentSocket.path);
-      const ptyRc = opts?.exec && opts.exec.pty !== null && opts.exec.keyOptions?.noPty !== true
+      const onTerminal = opts?.exec !== undefined && opts.exec.pty !== null && opts.exec.keyOptions?.noPty !== true;
+      const ptyRc = onTerminal
         ? this.vfs.readFile(`${userCtx.homeDirectory}/.bashrc`) ?? ''
         : '';
       if (opts?.clientIp) {
@@ -636,12 +651,25 @@ export class LinuxSshServerContext implements ISshServerContext {
       });
       const nestedSsh = new NestedSshLogin();
       let challengeOwner: 'login' | 'stack' | 'plan' | null = null;
+      const runLine = (line: string, stdin?: string): Promise<string> =>
+        device.executeCommandInSession(ptyRc.trim() === '' ? line : `${ptyRc}\n${line}`, session, { color: interactive || onTerminal, stdin });
       const dialogue = new VtyInteraction({
         shell: { interactionPlanFor: (line: string) => device.interactionPlanInSession(line, session) },
         device,
-        run: (line: string) => device.executeCommandInSession(line, session, { color: true }),
+        run: (line: string) => runLine(line),
         settle: (output: string) => output,
       });
+      let afterAuthentication: string | null = null;
+      const settledDialogue = async (output: string) => {
+        const pending = dialogue.lastPendingInput() ?? undefined;
+        const next = afterAuthentication;
+        if (pending !== undefined || next === null || session.lastExitCode !== 0) {
+          return stepResult(output === '' ? [] : [output], session.lastExitCode, pending, 'plan');
+        }
+        afterAuthentication = null;
+        const said = await runLine(next);
+        return stepResult([output, said].filter((text) => text !== ''), session.lastExitCode, undefined, 'plan');
+      };
       const stepResult = (
         output: readonly string[], exitCode: number, pendingInput: SubShellStackStep['pendingInput'],
         owner: 'login' | 'stack' | 'plan',
@@ -658,10 +686,10 @@ export class LinuxSshServerContext implements ISshServerContext {
         streamSession: session,
         loginShellKind: 'bash',
         takeSessionHold: () => device.takeSessionHold(),
+        refuseInput: () => 'sudo: no password was provided\nsudo: a password is required\n',
         provideInput: async (value: string) => {
           if (challengeOwner === 'plan') {
-            const output = await dialogue.handleInput(value);
-            return stepResult(output === '' ? [] : [output], session.lastExitCode, dialogue.lastPendingInput() ?? undefined, 'plan');
+            return settledDialogue(await dialogue.handleInput(value));
           }
           if (challengeOwner === 'stack' && subShells.active) {
             const routed = await subShells.answer(value);
@@ -690,13 +718,20 @@ export class LinuxSshServerContext implements ISshServerContext {
               sourceDevice: device as unknown as Equipment,
             });
             if (ssh) return loginResult(ssh);
-            if (!ptyRc.trim() && device.interactionPlanInSession(line, session) !== null) {
+            if (device.interactionPlanInSession(line, session) !== null) {
               const output = await dialogue.execute(line);
               return stepResult(output === '' ? [] : [output], session.lastExitCode, dialogue.lastPendingInput() ?? undefined, 'plan');
             }
           }
-          const toRun = ptyRc.trim() ? `${ptyRc}\n${line}` : line;
-          const stdout = await device.executeCommandInSession(toRun, session, { color: interactive, stdin });
+          if (onTerminal) {
+            const asks = device.interactionPlanInSession(line, session) !== null ? line
+              : SUDO_IN_LINE.test(line) && device.interactionPlanInSession(SUDO_VALIDATE, session) !== null ? SUDO_VALIDATE : null;
+            if (asks !== null) {
+              afterAuthentication = asks === line ? null : line;
+              return settledDialogue(await dialogue.execute(asks));
+            }
+          }
+          const stdout = await runLine(line, stdin);
           // The shell session's own `$?`, captured by the command pipeline.
           // Guessing it from the output text used to report success for
           // anything the pattern missed — `false`, a failing grep, a
@@ -823,7 +858,11 @@ export class LinuxSshServerContext implements ISshServerContext {
 
   recordLogin(user: string, fromIp: string): void {
     this.openPamSession(user, fromIp);
-    if (this.device instanceof LinuxMachine) this.device.openSshSessionRecord(user, fromIp, fromIp);
+    if (this.device instanceof LinuxMachine) this.device.openSshSessionRecord(user, fromIp, fromIp, false);
+  }
+
+  attachTerminal(user: string, fromIp: string): void {
+    if (this.device instanceof LinuxMachine) this.device.attachSshTerminal(user, fromIp, this.clientPort(fromIp));
     else this.executor?.lastlog.record(user, fromIp, 'pts/0');
   }
 
@@ -834,6 +873,11 @@ export class LinuxSshServerContext implements ISshServerContext {
   clientPort(fromIp: string): number | undefined {
     const machine = this.device as { sshClientPort?: (ip: string) => number } | null;
     return machine?.sshClientPort?.(fromIp);
+  }
+
+  private auditRefusedLogin(user: string, valid: boolean, ip: string, port: number | undefined): void {
+    const pid = this.connectionPid(ip, port) ?? 0;
+    this.executor?.recordAuditLogin(pid, { name: valid ? user : '(invalid user)', id: null, tty: 'sshd', success: false, addr: ip });
   }
 
   openPamSession(user: string, fromIp: string): void {
@@ -861,7 +905,8 @@ export class LinuxSshServerContext implements ISshServerContext {
     machine?.sshWireConnectionClosed?.(user, fromIp, fromPort);
   }
 
-  recordAuthFailure(user: string, fromIp: string): void {
+  recordAuthFailure(user: string, fromIp: string, reason: string): void {
+    if (NOT_IN_BTMP.has(reason)) return;
     if (this.device instanceof LinuxMachine) this.device.recordFailedSshLogin(user || 'invalid user', fromIp);
   }
 

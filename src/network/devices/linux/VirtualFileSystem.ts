@@ -203,6 +203,8 @@ export interface VfsWriteEvent {
 }
 
 export type VfsDirectoryEventKind = 'close-write' | 'moved-to' | 'create' | 'attrib';
+export type VfsReadListener = (path: string, granted: boolean) => void;
+
 export type VfsDirectoryListener = (name: string, kind: VfsDirectoryEventKind) => void;
 
 export type VfsChange =
@@ -220,6 +222,7 @@ export class VirtualFileSystem {
   /** Per-path subscribers — see `onWrite()`. */
   private writeListeners: Map<string, Set<VfsWriteListener>> = new Map();
   private directoryListeners: Map<number, Set<VfsDirectoryListener>> = new Map();
+  private readonly readListeners = new Set<VfsReadListener>();
   private changeListeners = new Set<(change: VfsChange) => void>();
   private readOnlyResolver?: (path: string) => boolean;
   private remoteMountPort: RemoteMountPort | null = null;
@@ -1133,6 +1136,7 @@ export class VirtualFileSystem {
 
     if (inode.type !== 'file') return null;
     this.touchAccessTime(inode, path);
+    this.announceRead(this.normalizePath(path), true);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
   }
@@ -1534,6 +1538,16 @@ export class VirtualFileSystem {
       s.delete(listener);
       if (s.size === 0) this.writeListeners.delete(key);
     };
+  }
+
+  onRead(listener: VfsReadListener): () => void {
+    this.readListeners.add(listener);
+    return () => { this.readListeners.delete(listener); };
+  }
+
+  announceRead(path: string, granted: boolean): void {
+    if (this.readListeners.size === 0) return;
+    for (const listener of this.readListeners) listener(path, granted);
   }
 
   onDirectoryEvent(directory: string, listener: VfsDirectoryListener): (() => void) | null {

@@ -4,7 +4,7 @@ import { AUDIT_PATHS } from './LinuxAuditLog';
 import { KernelRatelimit } from '../KernelRatelimit';
 import { SHIPPED_AUDITD_CONF } from './daemon/AuditdConfFile';
 import { SHIPPED_AUDISP_AF_UNIX_CONF, SHIPPED_AUDISP_SYSLOG_CONF } from './daemon/AudispConfFiles';
-import { AUDIT_UNSET, encodeValue, ttyForAudit, userMessageFields } from './AuditUserMessage';
+import { AUDIT_UNSET, encodeValue, ttyForAudit, untrustedString, userMessageFields } from './AuditUserMessage';
 import {
   X86_64_ARCH, decodeRule, fieldsMatch, maskCoversSyscall, pathCriteriaMatch, permissionBit,
   type AuditEvent, type DecodedRule,
@@ -37,6 +37,8 @@ export interface AuditActorContext {
   gid: number;
   egid: number;
   auid: number;
+  ses: number;
+  argv?: readonly string[];
   comm: string;
   exe: string;
   tty: string;
@@ -76,11 +78,12 @@ const DIRFD_FIRST: ReadonlySet<string> = new Set([
 ]);
 
 const DEFAULT_ACTOR: AuditActorContext = {
-  pid: 1, ppid: 0, uid: 0, euid: 0, gid: 0, egid: 0, auid: 0,
+  pid: 1, ppid: 0, uid: 0, euid: 0, gid: 0, egid: 0, auid: 0, ses: 1,
   comm: 'kernel', exe: '/sbin/init', tty: '(none)', success: true,
 };
 
 const AUDIT_DEVICE = 0xfd00;
+const PROCTITLE_BYTES = 128;
 
 export const AUDIT_PACKAGE_FILES: readonly string[] = [
   '/etc/audit/plugins.d/syslog.conf', '/etc/audit/plugins.d/af_unix.conf',
@@ -114,6 +117,7 @@ export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
 
 export class LinuxAuditRules {
   readonly kernel: AuditKernelState;
+  private readonly readWatches = new Set<RuleData>();
   private readonly watchedInodes = new Map<RuleData, number>();
   private readonly writeHooks: Array<{ rule: RuleData; unsubscribe: () => void }> = [];
   private actorContextProvider: (() => AuditActorContext) | null = null;
@@ -155,6 +159,10 @@ export class LinuxAuditRules {
     this.actorContextProvider = provider;
   }
 
+  get watchesReads(): boolean {
+    return this.kernel.status.enabled !== 0 && this.readWatches.size > 0;
+  }
+
   get hasExitRules(): boolean {
     return this.kernel.status.enabled !== 0 && this.kernel.lists[K.AUDIT_FILTER_EXIT].length > 0;
   }
@@ -185,12 +193,8 @@ export class LinuxAuditRules {
     }
   }
 
-  private session(): number {
-    return this.daemonActive ? AUDIT_UNSET : 1;
-  }
-
   private actor(): AuditActorContext {
-    if (this.daemonActive) return { ...DEFAULT_ACTOR, auid: AUDIT_UNSET, comm: 'auditd', exe: '/usr/sbin/auditd' };
+    if (this.daemonActive) return { ...DEFAULT_ACTOR, auid: AUDIT_UNSET, ses: AUDIT_UNSET, comm: 'auditd', exe: '/usr/sbin/auditd' };
     return this.actorContextProvider?.() ?? DEFAULT_ACTOR;
   }
 
@@ -201,25 +205,26 @@ export class LinuxAuditRules {
     else this.unhookWatch(rule);
     const actor = this.actor();
     this.auditLog.record('CONFIG_CHANGE', {
-      auid: actor.auid, ses: this.session(), subj: 'unconfined', op, key: decoded.key ?? '(null)', list: decoded.list, res: 1,
+      auid: actor.auid, ses: actor.ses, subj: 'unconfined', op, key: decoded.key ?? '(null)', list: decoded.list, res: 1,
     });
   }
 
   private onConfigChanged(name: string, oldValue: number, newValue: number, ok: boolean): void {
     const actor = this.actor();
     this.auditLog.record('CONFIG_CHANGE', {
-      op: 'set', [name]: newValue, old: oldValue, auid: actor.auid, ses: this.session(), subj: 'unconfined', res: ok ? 1 : 0,
+      op: 'set', [name]: newValue, old: oldValue, auid: actor.auid, ses: actor.ses, subj: 'unconfined', res: ok ? 1 : 0,
     });
   }
 
   private onUserMessage(type: number, text: string): void {
     const actor = this.actor();
     this.auditLog.record(msgTypeToName(type) ?? 'USER', userMessageFields(
-      { pid: actor.pid, uid: actor.uid, auid: actor.auid, ses: this.session() }, text,
+      { pid: actor.pid, uid: actor.uid, auid: actor.auid, ses: actor.ses }, text,
     ));
   }
 
   private hookWatch(rule: RuleData, decoded: DecodedRule): void {
+    if (((decoded.permission ?? 0) & K.AUDIT_PERM_READ) !== 0) this.readWatches.add(rule);
     if (decoded.watchPath === null || decoded.list !== K.AUDIT_FILTER_EXIT) return;
     const inode = this.vfs.resolveInode(decoded.watchPath);
     if (inode) this.watchedInodes.set(rule, inode.id);
@@ -236,6 +241,7 @@ export class LinuxAuditRules {
       this.writeHooks[i].unsubscribe();
       this.writeHooks.splice(i, 1);
     }
+    for (const stored of [...this.readWatches]) if (stored.sameAs(rule)) this.readWatches.delete(stored);
     for (const stored of [...this.watchedInodes.keys()]) if (stored.sameAs(rule)) this.watchedInodes.delete(stored);
   }
 
@@ -244,6 +250,7 @@ export class LinuxAuditRules {
     for (const hook of this.writeHooks) hook.unsubscribe();
     this.writeHooks.length = 0;
     this.watchedInodes.clear();
+    this.readWatches.clear();
     this.kernel.clearRules();
   }
 
@@ -251,6 +258,7 @@ export class LinuxAuditRules {
     for (const hook of this.writeHooks) hook.unsubscribe();
     this.writeHooks.length = 0;
     this.watchedInodes.clear();
+    this.readWatches.clear();
     this.kernel.clearRules();
     this.kernel.status = newStatus();
     this.kernel.features = { vers: this.kernel.features.vers, mask: this.kernel.features.mask, features: 0, lock: 0 };
@@ -304,7 +312,7 @@ export class LinuxAuditRules {
     return {
       syscall, path,
       pid: actor.pid, ppid: actor.ppid, uid: actor.uid, euid: actor.euid, gid: actor.gid, egid: actor.egid,
-      auid: actor.auid, session: 1,
+      auid: actor.auid, session: actor.ses,
       exit: detail?.exit ?? (actor.success ? (FD_RETURNING.has(syscall) ? 3 : 0) : -13),
       success: actor.success, exe: actor.exe, arguments: args,
       inode: inode ? { dev: AUDIT_DEVICE, ino: inode.id, uid: inode.uid, gid: inode.gid, permissions: inode.permissions } : undefined,
@@ -395,14 +403,14 @@ export class LinuxAuditRules {
       sgid: ctx.egid,
       fsgid: ctx.egid,
       tty: ttyForAudit(ctx.tty).replace('/', ''),
-      ses: 1,
+      ses: ctx.ses,
       comm: ctx.comm,
       exe: ctx.exe,
       subj: 'unconfined',
       key: key ?? '(null)',
     };
     const parts: Array<{ type: string; fields?: Record<string, string | number> }> =
-      [{ type: 'SYSCALL', fields: syscallFields }, { type: 'CWD', fields: { cwd: ctx.cwd ?? '/' } }];
+      [{ type: 'SYSCALL', fields: syscallFields }, ...(syscall === 'execve' ? [execveRecord(ctx)] : []), { type: 'CWD', fields: { cwd: ctx.cwd ?? '/' } }];
     if (path !== undefined) {
       parts.push({ type: 'PATH', fields: {
         item: 0,
@@ -413,13 +421,23 @@ export class LinuxAuditRules {
         ouid: inode?.uid ?? 0,
         ogid: inode?.gid ?? 0,
         rdev: '00:00',
-        nametype: writingSyscall(syscall) ? 'NORMAL' : 'PARENT',
+        nametype: 'NORMAL',
         cap_fp: 0, cap_fi: 0, cap_fe: 0, cap_fver: 0, cap_frootid: 0,
       } });
     }
-    parts.push({ type: 'PROCTITLE', fields: { proctitle: encodeValue(ctx.comm) } });
+    parts.push({ type: 'PROCTITLE', fields: { proctitle: processTitle(ctx) } });
     this.auditLog.recordEvent(parts);
   }
+}
+
+function processTitle(ctx: AuditActorContext): string {
+  const title = (ctx.argv ?? [ctx.comm]).join('\0');
+  return title.length > PROCTITLE_BYTES ? encodeValue(title.slice(0, PROCTITLE_BYTES)) : untrustedString(title);
+}
+
+function execveRecord(ctx: AuditActorContext): { type: string; fields: Record<string, string | number> } {
+  const argv = ctx.argv ?? [ctx.comm];
+  return { type: 'EXECVE', fields: { argc: argv.length, ...Object.fromEntries(argv.map((word, index) => [`a${index}`, untrustedString(word)])) } };
 }
 
 function defaultSyscallFor(perm: 'r' | 'w' | 'x' | 'a'): string {
