@@ -99,7 +99,8 @@ export class LinuxBashShell extends AbstractShell {
   }
 
   override getActivationBanner(): readonly string[] {
-    return [];
+    const greeting = this.ownsSession ? this.session?.greeting ?? '' : '';
+    return greeting === '' ? [] : greeting.replace(/\n$/, '').split('\n');
   }
 
   protected override exitWords: ReadonlySet<string> = new Set();

@@ -323,21 +323,6 @@ reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
 tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
 `/var/lib/dpkg/info` a l'installation.
 
-### [linux] `ls` colore sans alias, et a travers un tube
-
-Mesure en preparant le TP du chapitre 19 du livre de securite Linux. Dans
-une fenetre de terminal, `type ls` repond `ls is /usr/bin/ls` (aucun alias),
-et pourtant `ls -d /home` ecrit `\x1b[1;34m/home\x1b[0m` ; `ls -d /home | cat`
-aussi. GNU ls (coreutils `ls.c`) ne colore pas sans `--color`, et avec
-`--color=auto` seulement si sa sortie est un terminal : sur Ubuntu, la couleur
-vient de l'alias `ls='ls --color=auto'` du `~/.bashrc`. Le simulateur decide
-la couleur par session (`displayColor`, vrai pour toute commande d'une
-fenetre) au lieu de l'alias et de `isatty(1)`, et un serveur n'a pas de
-`/root/.bashrc`. Le corriger suppose que la session interactive lise son
-`~/.bashrc` (alias compris) et que chaque etage d'un tube sache s'il ecrit
-dans un terminal ; cela change chaque test qui lit des couleurs. Le livre
-n'est pas touche : son rendu retire les sequences ANSI.
-
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion

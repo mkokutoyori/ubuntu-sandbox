@@ -2,6 +2,8 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { defaultShellOptionNames } from '@/bash/runtime/ShellOptions';
+import { UBUNTU_SYSTEM_BASHRC } from './iam/fs/UbuntuAccountFiles';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
 import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
@@ -1415,10 +1417,7 @@ export class LinuxCommandExecutor {
         + 'fi\n', 0, 0, 0o022);
     }
     if (this.vfs.readFile('/etc/bash.bashrc') == null) {
-      this.vfs.writeFile('/etc/bash.bashrc',
-        '# System-wide .bashrc file for interactive bash(1) shells.\n\n'
-        + 'if [ -z "$PS1" ]; then\n  return\nfi\n\nHISTCONTROL=ignoreboth\nHISTSIZE=1000\nHISTFILESIZE=2000\n',
-        0, 0, 0o022);
+      this.vfs.writeFile('/etc/bash.bashrc', UBUNTU_SYSTEM_BASHRC, 0, 0, 0o022);
     }
     if (!this.vfs.exists('/etc/profile.d')) this.vfs.mkdirp('/etc/profile.d', 0o755, 0, 0);
 
@@ -3945,6 +3944,7 @@ export class LinuxCommandExecutor {
     if (!endsWithUnquotedAmp(input)) return null;
     let cmdLine = input.replace(/\s*&\s*$/, '').trim();
     if (!cmdLine || !isSingleSimpleCommand(cmdLine)) return null;
+    if (this.aliases.has(cmdLine.split(/\s/, 1)[0])) return null;
 
     // `nohup CMD &` — strip the nohup wrapper and detach from the shell.
     let nohup = false;
@@ -4607,7 +4607,7 @@ export class LinuxCommandExecutor {
       umask: this.umask,
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
-      color: this.displayColor,
+      color: this.displayColor && !outputPiped,
       isPiped: outputPiped || this.childShellRunning,
       envOverride: this.envOverride ?? undefined,
       openRefusal: (absPath: string, append?: boolean) => this.openRefusal(absPath, append),
@@ -5549,13 +5549,13 @@ export class LinuxCommandExecutor {
     return { variables, output: warning, stderr: warning };
   }
 
-  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } | null {
+  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean } = { interactive: false, login: false }): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } | null {
     if (!this.vfs.exists(path)) return null;
     const result = runScriptContent(
       `. ${quoteShellWord(path)}`, program, [],
       (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
       variables, this.buildIOContext(),
-      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0 },
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0, dashDiagnostics: program === 'dash', memory: this.shellMemory, ...shell },
       this.aliases, this.functions,
     );
     return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '', exported: result.exported ?? null };
@@ -6542,7 +6542,7 @@ export class LinuxCommandExecutor {
         output += dumpTranslatableStrings(content, named, dump);
         return true;
       }
-      const result = this.sourceStartupFile(program, path, variables);
+      const result = this.sourceStartupFile(program, path, variables, { interactive: invocation.interactive, login: program === 'bash' && invocation.login });
       if (result === null) return false;
       variables = result.variables;
       exported = result.exported;
@@ -8958,23 +8958,49 @@ export class LinuxCommandExecutor {
     }
   }
 
+  startLoginShell(shell: string): string {
+    return this.runEntryStartupFiles(shell, ['-l', '-i']);
+  }
+
+  runRemoteCommandStartupFiles(shell: string): string {
+    if (!shell.endsWith('/bash')) return '';
+    const inherited = this.buildEnvVars(false);
+    let variables = inherited;
+    let output = '';
+    for (const file of ['/etc/bash.bashrc', `${inherited.HOME}/.bashrc`]) {
+      const result = this.sourceStartupFile('bash', file, variables);
+      if (result === null) continue;
+      variables = result.variables;
+      output += result.output;
+      this.keepStartupVariables(inherited, result);
+    }
+    return output;
+  }
+
   private runEntryStartupFiles(shell: string, options: string[]): string {
     const program: ShellProgram = shell.slice(shell.lastIndexOf('/') + 1) === 'bash' ? 'bash' : 'dash';
     const outcome = parseShellInvocation(program, program, options);
     if (outcome.kind === 'exit') return '';
-    const inherited = this.buildEnvVars(false);
+    const login = program === 'bash' && outcome.invocation.login;
+    const inherited = { SHELLOPTS: INTERACTIVE_SHELLOPTS, BASHOPTS: defaultShellOptionNames(outcome.invocation.interactive).join(':'), ...this.buildEnvVars(false) };
     const loginDirectory = this.cwd;
-    const startup = this.runShellStartupFiles(program, outcome.invocation, invocationVariables(program, inherited, outcome.invocation), null);
+    const startup = this.runShellStartupFiles(program, outcome.invocation, invocationVariables(program, login ? { ...inherited, BASH: shell } : inherited, outcome.invocation), null);
     const directory = startup.variables.PWD;
     this.cwd = directory !== undefined && this.vfs.resolveInode(directory)?.type === 'directory' ? directory : loginDirectory;
+    this.keepStartupVariables(inherited, startup);
+    return startup.output;
+  }
+
+  private keepStartupVariables(inherited: Readonly<Record<string, string>>, startup: { readonly variables: Record<string, string>; readonly exported: readonly string[] | null }): void {
     const exported = startup.exported === null ? null : new Set(startup.exported);
+    for (const name of Object.keys(inherited)) if (!(name in startup.variables)) this.env.delete(name);
     for (const [name, value] of Object.entries(startup.variables)) {
       if (/^\d+$/.test(name) || ['?', '$', '!', '@', '#', '*', '0', '-', '_', 'PWD', 'OLDPWD', 'PIPESTATUS'].includes(name)) continue;
       if (value === inherited[name]) continue;
-      if (exported !== null && !exported.has(name)) continue;
       this.env.set(name, value);
+      if (exported === null || exported.has(name)) this.shellOnlyVariables.delete(name);
+      else this.shellOnlyVariables.add(name);
     }
-    return startup.output;
   }
 
   private pushSuFrame(frame: SuFrame, login: boolean): void {

@@ -271,6 +271,7 @@ class TelnetSession {
       ? handle.greeting.join('').replace(/\n+$/, '')
       : this.ctx.motd?.();
     if (greeting) this.write(`\n${greeting}\n`);
+    if (this.shell?.greeting) this.write(this.shell.greeting);
     this.offAsyncOutput = this.shell?.subscribeAsyncOutput?.((out) => this.write(`\n${out}\n`)) ?? null;
     this.write('\n');
     this.writePrompt();

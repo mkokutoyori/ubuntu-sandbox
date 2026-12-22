@@ -58,7 +58,7 @@ import { chunkText, OutputLog, withTrailingNewline } from '@/bash/runtime/Output
 import type { Newline } from '@/bash/runtime/OutputLog';
 import { StdinSource } from '@/bash/runtime/StdinSource';
 import { fnmatch } from '@/network/devices/linux/fs/Glob';
-import { AliasTable } from '@/bash/runtime/AliasTable';
+import { AliasTable, type ShellAlias } from '@/bash/runtime/AliasTable';
 import { BashLexer } from '@/bash/lexer/BashLexer';
 import { BashParser } from '@/bash/parser/BashParser';
 import { LexerError } from '@/bash/lexer/LexerError';
@@ -1091,6 +1091,25 @@ export class BashInterpreter {
   // ─── Simple Command ───────────────────────────────────────────
 
   private *visitSimpleCommand(node: SimpleCommand): Effects<void> {
+    const alias = this.aliasSubstitution(node);
+    if (alias === null) {
+      yield* this.visitPlainCommand(node);
+      return;
+    }
+    const outer = this.aliasesInFlight;
+    this.aliasesInFlight = alias.names;
+    try {
+      const unit = alias.body.commands.at(0);
+      const alone = unit !== undefined && alias.body.commands.length === 1 && unit.rest.length === 0 && unit.background !== true
+        && unit.first.commands.length === 1 && unit.first.negated !== true ? unit.first.commands[0] : null;
+      if (alone?.type === 'SimpleCommand') yield* this.visitSimpleCommand(alone);
+      else yield* this.visitCommandList(alias.body);
+    } finally {
+      this.aliasesInFlight = outer;
+    }
+  }
+
+  private *visitPlainCommand(node: SimpleCommand): Effects<void> {
     const restorePrefixAssignments = this.capturePrefixAssignments(node);
     const outerLastArgument = this.lastArgument;
     this.lastArgument = undefined;
@@ -1308,7 +1327,7 @@ export class BashInterpreter {
       }
     }
 
-    const args = this.expandAliases(yield* this.expandWordsG(node.words));
+    const args = yield* this.expandWordsG(node.words);
     if (args.length === 0) {
       this.lastArgument = '';
       if (!assignmentsFirst) yield* this.applyCommandAssignments(node, null);
@@ -1516,25 +1535,52 @@ export class BashInterpreter {
     this.log.write(2, this.prefixDiagnostics(result.stderr, false, source.builtin, source.childShell), 'never');
   }
 
-  /**
-   * Command-position alias expansion. Substitutes the first word with its
-   * alias body, repeating while the new head is itself an alias — but
-   * never re-expanding a name already seen, so `alias ls='ls -p'`
-   * terminates instead of looping forever.
-   */
-  private expandAliases(args: string[]): string[] {
-    if (args.length === 0 || this.aliases.size === 0 || !isShellOptionEnabled(this.env, 'expand_aliases')) return args;
-    let result = args;
-    const seen = new Set<string>();
-    while (result.length > 0) {
-      const head = result[0];
-      if (seen.has(head)) break;
-      const alias = this.aliases.get(head);
-      if (!alias || this.aliasDefinedOnLine.get(head) === this.currentLine) break;
-      seen.add(head);
-      result = [...alias.tokens(), ...result.slice(1)];
+  private aliasesInFlight: ReadonlySet<string> = new Set();
+
+  private aliasNamed(word: Word | undefined, inFlight: ReadonlySet<string>): ShellAlias | null {
+    if (word?.type !== 'LiteralWord' || inFlight.has(word.value)) return null;
+    const alias = this.aliases.get(word.value);
+    return alias === undefined || this.aliasDefinedOnLine.get(word.value) === this.currentLine ? null : alias;
+  }
+
+  private aliasSubstitution(node: SimpleCommand): { readonly body: CommandList; readonly names: ReadonlySet<string> } | null {
+    if (this.aliases.size === 0 || node.words.length === 0 || !isShellOptionEnabled(this.env, 'expand_aliases')) return null;
+    if (node.position !== undefined) this.currentLine = node.position.line;
+    const alias = this.aliasNamed(node.words[0], this.aliasesInFlight);
+    if (alias === null) return null;
+    const names = new Set(this.aliasesInFlight).add(alias.name);
+    let text = alias.value;
+    let following = node.words.slice(1);
+    for (let last = alias; last.expandsNextWord;) {
+      const next = this.aliasNamed(following[0], names);
+      if (next === null) break;
+      names.add(next.name);
+      text += next.value;
+      following = following.slice(1);
+      last = next;
     }
-    return result;
+    const { body, syntaxFailure } = parseScript(text, this.currentLine, 'always');
+    if (syntaxFailure !== undefined) {
+      this.reportSyntaxFailure(syntaxFailure, this.syntaxLabel());
+      return { names, body: { type: 'CommandList', commands: [] } };
+    }
+    const lastUnit = body.commands.at(-1);
+    const lastPipeline = lastUnit === undefined ? undefined : lastUnit.rest.at(-1)?.pipeline ?? lastUnit.first;
+    const tail = lastPipeline?.commands.at(-1);
+    if (lastPipeline === undefined) {
+      return { names, body: { type: 'CommandList', commands: [{ type: 'AndOrList', first: { type: 'Pipeline', commands: [{ ...node, words: following }] }, rest: [] }] } };
+    }
+    if (tail?.type === 'SimpleCommand') {
+      tail.words.push(...following);
+      tail.redirections.push(...node.redirections);
+    } else if (following.length > 0) {
+      throw new BashRuntimeError(`syntax error near unexpected token \`${literalText(following[0])}'`);
+    } else if (tail !== undefined && 'redirections' in tail) {
+      tail.redirections = [...(tail.redirections ?? []), ...node.redirections];
+    }
+    const head = body.commands[0].first.commands[0];
+    if (head.type === 'SimpleCommand') head.assignments.unshift(...node.assignments);
+    return { names, body };
   }
 
   /**

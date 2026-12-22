@@ -216,7 +216,7 @@ export function cmdGrep(
       switch (item.long) {
         case 'help': return { output: GREP_HELP, exitCode: 0 };
         case 'no-ignore-case': fl.caseInsensitive = false; break;
-        case 'color': case 'colour': fl.color = !['never', 'no', 'none'].includes(item.argument ?? 'auto'); break;
+        case 'color': case 'colour': fl.color = ['always', 'yes', 'force'].includes(item.argument ?? 'auto') || (ctx.color === true && !['never', 'no', 'none'].includes(item.argument ?? 'auto')); break;
         case 'label': fl.label = value; break;
         case 'group-separator': fl.groupSeparator = value; break;
         case 'no-group-separator': fl.groupSeparator = null; break;

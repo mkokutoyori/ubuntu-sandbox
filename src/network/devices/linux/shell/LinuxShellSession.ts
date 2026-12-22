@@ -86,6 +86,7 @@ export interface LinuxShellSessionInit {
   /** Parent PID — typically sshd's PID when SSH, init (1) for console logins. */
   shellPpid: number;
   readsTerminal?: boolean;
+  loginShell?: boolean;
 }
 
 /**
@@ -123,7 +124,8 @@ export class LinuxShellSession {
   realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
   commandHistory: string[] = [];
   lastExitCode: number = 0;
-  memory: ShellMemory = new ShellMemory(true);
+  memory: ShellMemory;
+  greeting = '';
   exitStatus: number | null = null;
   readonly readsTerminal: boolean;
   /** PID of the most recent background job — backs `$!`. */
@@ -140,6 +142,7 @@ export class LinuxShellSession {
   disposed: boolean = false;
 
   constructor(init: LinuxShellSessionInit) {
+    this.memory = new ShellMemory(init.loginShell !== false);
     this.id = `lshell-${nextSessionSeq++}`;
     this.tty = init.tty;
     this.ttyDevice = init.ttyDevice ?? new TtyDevice(init.tty);

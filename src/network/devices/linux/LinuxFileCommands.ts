@@ -261,7 +261,7 @@ function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: L
     timing: { field: 'mtime', style: null, reverse: false },
     format: ctx.isPiped === true ? 'single' : 'columns',
     all: 'none', showInode: false, showSize: false, human: null, scale: null, indicator: 'none', quoting: 'literal',
-    hideControl: false, useColor: ctx.color === true, sort: 'name', groupDirectoriesFirst: false,
+    hideControl: false, useColor: false, sort: 'name', groupDirectoriesFirst: false,
     recursive: false, ignore: [], hide: [], ignoreBackups: false, width: DEFAULT_LINE_WIDTH, zero: false, dired: false, hyperlink: false, tabSize: 8,
     context: false, hideOwner: false, hideGroup: false, numeric: false, author: false, dereference: 'none',
   };

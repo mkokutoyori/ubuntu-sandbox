@@ -17,6 +17,7 @@ export interface LinuxTelnetAccount {
 }
 
 export interface LinuxTelnetShell {
+  readonly greeting: string;
   run(line: string): Promise<string>;
   planFor(line: string): CommandInteractionPlan | null;
   prompt(): string;
@@ -102,6 +103,7 @@ export class LinuxTelnetServerContext implements ITelnetServerContext {
       settle: (output: string) => output,
     });
     return {
+      greeting: shell.greeting,
       execute: async (rawInput: string): Promise<string> => {
         const line = rawInput.trim();
         if (line.length === 0) return '';

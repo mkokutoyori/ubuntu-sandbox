@@ -531,6 +531,8 @@ export class LinuxTerminalSession extends TerminalSession {
     // pre-register the default shells so bash's SUBSHELL_TRIGGERS find
     // the SqlPlus / RMAN / SFTP adapters when the user invokes them.
     installDefaultShells();
+    const greeting = this.shell?.greeting ?? '';
+    if (greeting !== '') for (const line of greeting.replace(/\n$/, '').split('\n')) this.addLine(line);
   }
 
   // ── Input mode ──────────────────────────────────────────────────
@@ -1689,8 +1691,8 @@ export class LinuxTerminalSession extends TerminalSession {
    * Returns true if a flow was started, false otherwise.
    */
   private resolveActionLine(command: string): string {
-    const aliases = (this.device as unknown as { executor?: { aliases?: { get: (n: string) => { tokens(): string[] } | undefined } } }).executor?.aliases;
-    if (!aliases) return command;
+    const aliases = this.shell?.memory.aliases;
+    if (aliases === undefined || aliases.size === 0) return command;
     const trimmed = command.replace(/^\s+/, '');
     const m = /^(\S+)(\s[\s\S]*)?$/.exec(trimmed);
     if (!m) return command;

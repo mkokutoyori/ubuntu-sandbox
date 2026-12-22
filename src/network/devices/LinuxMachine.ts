@@ -3173,6 +3173,7 @@ export abstract class LinuxMachine extends EndHost
       openShell: (user) => {
         const session = this.openShellSession({ user, parentPid: this.telnetdPid() });
         return {
+          greeting: session.greeting,
           run: (line) => this.executeCommandInSession(line, session),
           planFor: (line) => this.interactionPlanInSession(line, session),
           prompt: () => this.shellPromptOf(session),
@@ -6727,6 +6728,8 @@ export abstract class LinuxMachine extends EndHost
     parentPid?: number;
     env?: Map<string, string>;
     readsTerminal?: boolean;
+    remoteCommand?: boolean;
+    environment?: ReadonlyMap<string, string>;
   }): LinuxShellSession {
     const userName = init?.user ?? this.executor.getCurrentUser();
     const userEntry = this.executor.userMgr.getUser(userName);
@@ -6776,8 +6779,14 @@ export abstract class LinuxMachine extends EndHost
       shellPid: proc.pid,
       shellPpid: ppid,
       readsTerminal: init?.readsTerminal,
+      loginShell: init?.remoteCommand !== true,
     });
+    for (const [name, value] of init?.environment ?? []) session.env.set(name, value);
     this.shellSessions.set(session.id, session);
+    const shell = userEntry?.shell ?? '/bin/bash';
+    session.greeting = this.sessionSwap.withinSync(session, () => (init?.remoteCommand === true
+      ? this.executor.runRemoteCommandStartupFiles(shell)
+      : this.executor.startLoginShell(shell)));
     return session;
   }
 

@@ -17,6 +17,7 @@ const DEFAULT_SHELL_VARIABLES: Readonly<Record<string, string>> = {
   OSTYPE: 'linux-gnu',
   HOSTTYPE: 'x86_64',
   MACHTYPE,
+  BASH: '/usr/bin/bash',
   BASH_VERSION,
 };
 
