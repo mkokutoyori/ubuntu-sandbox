@@ -876,17 +876,14 @@ le connait. Le simulateur n'a pas de notion de modele qui decide du vocabulaire 
 **Pourquoi ce n'est pas ferme** : il faut d'abord fixer quel modele est le `switch-cisco` de la palette (sa flash dit 2960, son EVPN dit 9600)
 et faire porter le vocabulaire par ce modele ; trancher l'un ou l'autre a l'aveugle casserait soit le test, soit les labs EVPN.
 
-### [linux] `ip netns exec` rend `[object Promise]` par le chemin synchrone
-Quatre cas de `linux-ip-netns.test.ts` (« ip netns exec runs a real
-command… », « two namespaces have fully independent routing tables… »,
-« a namespace's state survives… », « … on a nonexistent namespace fails
-with a real error ») recoivent la chaine `[object Promise]` : la commande
-executee dans l'espace de noms est asynchrone et le chemin qui la lance ne
-l'attend pas.
-**Mesure** : rouge sur `744c03998`, avant le travail strongSwan, et
-identique apres.
-**Report** : trouve en passant ; a reprendre avec le chemin d'execution
-des commandes asynchrones dans un espace de noms.
+### [linux] un espace de noms reseau ne bascule que la table de routage, la table ARP et la passerelle
+Mesure (sonde probe-ip-netns-exec-runs-the-command) : `ip netns exec ns1 …` execute la commande avec les routes, les voisins et la
+passerelle de `ns1`, mais un espace neuf voit encore toutes les interfaces de la machine (`ip netns exec ns1 ip link` liste `eth0`),
+ses sockets, son netfilter et ses sysctl ; un vrai n'a que `lo`, eteinte, et `ip route add … via` y repond `Error: Nexthop has invalid
+gateway.` tant qu'aucune interface n'y est deplacee. `ip link set dev X netns NOM`, `ip netns set|identify|pids|monitor|attach|list-id`
+n'existent pas (refuses comme verbes inconnus). **Pourquoi ce n'est pas ferme** : c'est un sous-systeme, il faut une pile reseau par
+espace (interfaces, `lo`, tables de sockets, netfilter, `/proc/sys/net`) et l'appartenance d'un processus a un espace ; les
+tests de linux-ip-netns.test.ts ajoutent une route via `eth0` dans un espace neuf et devront alors deplacer l'interface d'abord.
 
 ### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
 `cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète

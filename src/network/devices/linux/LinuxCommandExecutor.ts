@@ -188,7 +188,7 @@ import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
 import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
 import { AliasTable } from '@/bash/runtime/AliasTable';
-import { type IpNetworkContext } from './LinuxIpCommand';
+import { type IpNetworkContext, netnsExecRequest } from './LinuxIpCommand';
 import { cmdDf, runDu, cmdFree, tmpfsCapacityKb } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
 import { cmdMpstat } from './system/Mpstat';
@@ -387,6 +387,7 @@ import { parseNanoCommandLine } from './editors/nano/NanoCommandLine';
 import { applyRcfiles, type RcHost } from './editors/nano/NanoRc';
 import { invalidOperatingDirectoryMessage, operatingDirectoryRoot, type OperatingDirectoryHost } from './editors/nano/NanoOperatingDirectory';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { withPipedInput } from './commands/registryStdin';
 
 /** Commands that commonly read from stdin when piped. */
 function baseGroupGid(name: string): number | null {
@@ -504,6 +505,8 @@ const NEVER_READ_STDIN: ReadonlySet<string> = new Set([
 
 function ignoresStandardInput(argv: readonly string[]): boolean {
   const command = (argv[0] ?? '').split('/').pop() ?? '';
+  const namespaced = command === 'ip' ? netnsExecRequest(argv.slice(1)) : null;
+  if (namespaced !== null) return ignoresStandardInput(namespaced.command);
   if (NEVER_READ_STDIN.has(command)) return true;
   const known = ALWAYS_READ_STDIN.has(command) || READ_STDIN_WITHOUT_OPERAND.has(command) || READ_STDIN_WITH_ONE_OPERAND.has(command);
   return known && !readsStandardInput(command, argv.slice(1));
@@ -1159,10 +1162,18 @@ export class LinuxCommandExecutor {
     const previous = this.sshpassPassword;
     this.sshpassPassword = password;
     try {
-      return await this.dispatchMaybeNetwork(argv, this._cmdEnv, false, stdin, false);
+      return await this.runInnerCommand(argv, stdin);
     } finally {
       this.sshpassPassword = previous;
     }
+  }
+
+  runInnerCommand(argv: string[], stdin?: string): Promise<{ output: string; exitCode: number; stderr?: string }> {
+    return Promise.resolve(this.dispatchMaybeNetwork(withPipedInput(argv, stdin), this._cmdEnv, false, stdin, false));
+  }
+
+  runInnerCommandSync(argv: string[], stdin?: string): { output: string; exitCode: number; stderr?: string } {
+    return this.dispatchFromInterpreter(withPipedInput(argv, stdin), this._cmdEnv, false, false, stdin);
   }
   setTcpConnector(connector: ((host: string, port: number) => Promise<unknown>) | null): void {
     this.tcpConnector = connector;

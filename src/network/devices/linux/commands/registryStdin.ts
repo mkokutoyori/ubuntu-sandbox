@@ -33,3 +33,7 @@ export function splitRegistryStdin(
   }
   return { argv: trailing ? args : [...args, stdin] };
 }
+
+export function withPipedInput(argv: readonly string[], stdin?: string): string[] {
+  return stdin === undefined || stdin === '' ? [...argv] : [...argv, stdin];
+}

@@ -197,12 +197,15 @@ import type {
   IpNeighborEntry,
   IpXfrmContext,
   IpMonitorObject,
+  NetnsExecResult,
 } from './linux/LinuxIpCommand';
 import {
   formatIpMonitorLink,
   formatIpMonitorAddr,
   formatIpMonitorRoute,
   formatIpMonitorNeigh,
+  netnsExecFailure,
+  netnsOpenFailure,
 } from './linux/LinuxIpCommand';
 import { DnsService } from './linux/LinuxDnsService';
 import { Bind9Service } from './linux/bind9/Bind9Service';
@@ -1206,10 +1209,10 @@ export abstract class LinuxMachine extends EndHost
       const optionRefusal = refuseUnknownGnuOption(argv[0], args);
       if (optionRefusal) { restore(); return Promise.resolve(asStderrResult(optionRefusal)); }
       const ctx = this.buildCommandContext(outputPiped, argv[0]);
+      if (cmd.runWithStatus) return cmd.runWithStatus(ctx, args, input).finally(restore);
       if (cmd.runWithStatusSync) {
         try { return Promise.resolve(cmd.runWithStatusSync(ctx, args, input)); } finally { restore(); }
       }
-      if (cmd.runWithStatus) return cmd.runWithStatus(ctx, args, input).finally(restore);
       // Match `_registryCommandHook`'s exit-code inference (used when this
       // same registry command is reached via the synchronous script
       // dispatch default case) so `$?`/`||` chaining behaves identically
@@ -4329,7 +4332,8 @@ export abstract class LinuxMachine extends EndHost
         add: (name: string) => this.addNetNamespace(name),
         remove: (name: string) => this.deleteNetNamespace(name),
         list: () => this.listNetNamespaces(),
-        exec: (name: string, cmdLine: string) => this.execInNamespace(name, cmdLine),
+        exec: (name: string, command: readonly string[], stdin?: string) => this.execInNamespace(name, command, stdin),
+        execSync: (name: string, command: readonly string[], stdin?: string) => this.execInNamespaceSync(name, command, stdin),
       },
       maddr: {
         join: (ifName: string, group: string) => this.joinMulticastGroup(ifName, group),
@@ -4734,32 +4738,44 @@ export abstract class LinuxMachine extends EndHost
     return [...this.netNamespaces.keys()];
   }
 
-  /**
-   * Run a command with this namespace's routing/ARP/default-gateway state
-   * swapped in for the duration of the call — genuine isolation between
-   * namespaces reusing the existing route-resolution/ARP logic unchanged.
-   */
-  private async execInNamespace(name: string, cmdLine: string): Promise<string> {
+  private enterNamespace(name: string): (() => void) | null {
     const ns = this.netNamespaces.get(name);
-    if (!ns) return `Cannot open network namespace "${name}": No such file or directory`;
-
-    const savedRouting = this.routingTable;
-    const savedArp = this.arpTable;
-    const savedGateway = this.defaultGateway;
-
+    if (!ns) return null;
+    const saved = { routingTable: this.routingTable, arpTable: this.arpTable, defaultGateway: this.defaultGateway };
     this.routingTable = ns.routingTable;
     this.arpTable = ns.arpTable;
     this.defaultGateway = ns.defaultGateway;
-
-    try {
-      return await this.executeCommand(cmdLine);
-    } finally {
+    return () => {
       ns.routingTable = this.routingTable;
       ns.arpTable = this.arpTable;
       ns.defaultGateway = this.defaultGateway;
-      this.routingTable = savedRouting;
-      this.arpTable = savedArp;
-      this.defaultGateway = savedGateway;
+      this.routingTable = saved.routingTable;
+      this.arpTable = saved.arpTable;
+      this.defaultGateway = saved.defaultGateway;
+    };
+  }
+
+  private async execInNamespace(name: string, command: readonly string[], stdin?: string): Promise<NetnsExecResult> {
+    const leave = this.enterNamespace(name);
+    if (leave === null) return netnsOpenFailure(name);
+    try {
+      const refused = this.executor.execvpErrno(command[0]);
+      if (refused !== null) return netnsExecFailure(command[0], refused);
+      return await this.executor.runInnerCommand([...command], stdin);
+    } finally {
+      leave();
+    }
+  }
+
+  private execInNamespaceSync(name: string, command: readonly string[], stdin?: string): NetnsExecResult {
+    const leave = this.enterNamespace(name);
+    if (leave === null) return netnsOpenFailure(name);
+    try {
+      const refused = this.executor.execvpErrno(command[0]);
+      if (refused !== null) return netnsExecFailure(command[0], refused);
+      return this.executor.runInnerCommandSync([...command], stdin);
+    } finally {
+      leave();
     }
   }
 
@@ -5199,7 +5215,8 @@ export abstract class LinuxMachine extends EndHost
           : await start();
         this.executor.lastExitCode = result.exitCode;
         if (result.interleaved !== undefined) return result.interleaved;
-        return [result.output, result.stderr].filter((s) => s).join('\n').replace(/\n$/, '');
+        const text = [result.output, result.stderr].filter((s) => s).join('\n');
+        return cmd.runWithStatusSync === undefined ? text.replace(/\n$/, '') : text;
       };
       return this.withSudoAndPrivilegeGate(
         firstCmd, cmdArgs, isSudo, cmd.privilege,
@@ -5209,13 +5226,8 @@ export abstract class LinuxMachine extends EndHost
             this.executor.lastExitCode = optionRefusal.exitCode;
             return optionRefusal.output;
           }
-          if (cmd.runWithStatusSync) {
-            const result = cmd.runWithStatusSync(this.buildCommandContext(), cmdArgs);
-            this.executor.lastExitCode = result.exitCode;
-            if (result.interleaved !== undefined) return result.interleaved;
-            return [result.output, result.stderr].filter((s) => s).join('\n');
-          }
           if (cmd.runWithStatus) return settle(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs));
+          if (cmd.runWithStatusSync) return settle(async () => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs));
           return settle(async () => ({ output: await cmd.run(this.buildCommandContext(), cmdArgs), exitCode: 0 }));
         },
       );
