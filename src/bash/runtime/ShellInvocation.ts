@@ -1,7 +1,7 @@
 import { SET_OPTIONS, SHOPT_OPTIONS, DEFAULT_SET_OPTIONS, defaultShellOptionNames } from './ShellOptions';
 import { builtinUsage } from './HelpBuiltin';
 import { optionColumn, reusableOptionLine } from './OptionBuiltins';
-import { BASH_VERSION, MACHTYPE } from './Environment';
+import { BASH_VERSION, MACHTYPE, seedWithShellOnly, shellOnlyNames, type VariableSeed } from './Environment';
 import type { StringDump } from '@/bash/parser/TranslatableStrings';
 
 export type ShellProgram = 'bash' | 'dash';
@@ -261,7 +261,7 @@ function applySettings(enabled: readonly string[], settings: readonly OptionSett
 }
 
 export function invocationVariables(program: ShellProgram, variables: Record<string, string>, invocation: ShellInvocation): Record<string, string> {
-  const result = { ...variables };
+  const result = seedWithShellOnly({ ...variables }, shellOnlyNames(variables));
   if (invocation.setOptions.length > 0) {
     result.SHELLOPTS = applySettings((variables.SHELLOPTS ?? DEFAULT_SET_OPTIONS.join(':')).split(':').filter(Boolean), invocation.setOptions);
   }
@@ -270,4 +270,60 @@ export function invocationVariables(program: ShellProgram, variables: Record<str
     result.BASHOPTS = applySettings(defaultShellOptionNames(invocation.interactive), shellOptions);
   }
   return result;
+}
+
+export interface ShellStartupFacts {
+  readonly name: string;
+  readonly cwd: string;
+  readonly hostname: string;
+  readonly uid: number;
+  readonly euid: number;
+  readonly passwdShell: string;
+  readonly passwdHome: string;
+  readonly login: boolean;
+  readonly namesCwd: (path: string) => boolean;
+}
+
+export interface ShellStartup {
+  readonly variables: VariableSeed;
+  readonly warning: string;
+}
+
+const BASH_DEFAULT_PATH = '/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:.';
+const DASH_DEFAULT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+const SHELL_LEVEL_LIMIT = 1000;
+const LEGAL_NUMBER = /^[ \t\n\v\f\r]*[-+]?\d+[ \t]*$/;
+
+function shellLevel(imported: string | undefined): { level: number; warning: string | null } {
+  const old = imported !== undefined && LEGAL_NUMBER.test(imported) ? Number.parseInt(imported.trim(), 10) : 0;
+  const level = old + 1;
+  if (level < 0) return { level: 0, warning: null };
+  if (level >= SHELL_LEVEL_LIMIT) return { level: 1, warning: `shell level (${level}) too high, resetting to 1` };
+  return { level, warning: null };
+}
+
+export function shellStartupVariables(program: ShellProgram, environment: Readonly<Record<string, string>>, facts: ShellStartupFacts): ShellStartup {
+  const variables: Record<string, string> = { ...environment };
+  const shellOnly = new Set<string>();
+  const setIfNot = (name: string, value: string): void => {
+    if (name in variables) return;
+    variables[name] = value;
+    shellOnly.add(name);
+  };
+  if (program === 'dash') {
+    setIfNot('PATH', DASH_DEFAULT_PATH);
+    return { variables: seedWithShellOnly(variables, shellOnly), warning: '' };
+  }
+  const pwd = variables.PWD;
+  if (pwd === undefined || !pwd.startsWith('/') || !facts.namesCwd(pwd)) variables.PWD = facts.cwd;
+  setIfNot('PATH', BASH_DEFAULT_PATH);
+  setIfNot('TERM', 'dumb');
+  setIfNot('HOSTNAME', facts.hostname);
+  const { level, warning } = shellLevel(variables.SHLVL);
+  variables.SHLVL = String(level);
+  if (facts.login) setIfNot('HOME', facts.passwdHome);
+  setIfNot('SHELL', facts.passwdShell);
+  variables.UID = String(facts.uid);
+  variables.EUID = String(facts.euid);
+  return { variables: seedWithShellOnly(variables, shellOnly), warning: warning === null ? '' : `${facts.name}: warning: ${warning}\n` };
 }

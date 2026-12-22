@@ -2,9 +2,10 @@
  * Differential corpora of error-path command lines replayed on a real ubuntu:24.04 container (coreutils 9.4, sed 4.9, bash 5.2.21, find 4.9, mawk 1.3.4, LANG=en_US.UTF-8, uid 1000), the release the simulator's bash builtins and coreutils probes model.
  * `coreutils` (234 lines: coreutils, grep, sed, awk, find, bash builtins, each after a fixed file setup, wrapped as `{ cmd ; } 2>&1; echo rc=$?`) and `shell` (349 lines: bash syntax errors, builtins, text and system tools, run as `bash -c`, the status read back separately).
  * Fixed here: grep -A/-B/-C and -m validation, kill without operand, printf missing format character, date %q, awk exit status and unreadable file, the invalid-option gate of trap/unset/mapfile/readarray/export with the usage line taken from the help topic, read -t/-n/identifier checks, mapfile -n, getopts usage, set -o status, export -f of an unknown function, declare usage.
+ * The coreutils corpus is replayed on the day it was captured (its `date +%Y%m%d%q` line reads 20261211), with only Date faked.
  * Measured before the fixes: the second test falls on every one of those lines. Known divergences are named with a reason; a known one that now matches must leave the list (third test). Quoting-style lines are the same messages that 13 older probes pin the other way round: arbitration is recorded in TODO.md.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 
@@ -14,7 +15,20 @@ const normalise = (text: string): string => text.replace(/[A-Z][a-z]{2} +\d+ +\d
 
 interface Entry { index: number; command: string; output: string }
 
+const CAPTURE_DAYS: Readonly<Record<string, string>> = { coreutils: '2026-12-11T12:00:00Z' };
+
 async function replay(name: string, wrapped: boolean) {
+  const captureDay = CAPTURE_DAYS[name];
+  if (captureDay === undefined) return replayCapture(name, wrapped);
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(captureDay) });
+  try {
+    return await replayCapture(name, wrapped);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+async function replayCapture(name: string, wrapped: boolean) {
   const capture: Entry[] = JSON.parse(readFileSync(`${dir}ubuntu-24.04-${name}-capture.json`, 'utf8')).entries;
   const rows = [];
   for (const entry of capture) {
