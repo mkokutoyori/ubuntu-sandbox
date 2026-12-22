@@ -192,9 +192,10 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
         local as import('@/network').HostCapableDevice, connectString, getOracleDatabase);
     });
 
+    const startingDatabase = db;
     const sync = new OracleFilesystemSync(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
-      resolveDatabase: (id) => oracleInstances.get(id) ?? null,
+      resolveDatabase: (id) => oracleInstances.get(id) ?? (id === deviceId ? startingDatabase : null),
     });
     sync.start();
     oracleFsSyncs.set(deviceId, sync);
@@ -962,15 +963,6 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);
   }
-}
-
-/**
- * Write updated alert log to the VFS.
- */
-export function syncAlertLogToDevice(device: import('@/network').HostCapableDevice, alertLogEntries: string[]): void {
-  const sid = ORACLE_CONFIG.SID;
-  const path = `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`;
-  device.writeFileFromEditor?.(path, alertLogEntries.join('\n') + '\n');
 }
 
 /**

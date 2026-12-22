@@ -279,10 +279,6 @@
   "command": "openssl x509 -in /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"
  },
- "117": {
-  "command": "openssl x509 -in /tmp/w/a.txt",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "118": {
   "command": "openssl genrsa -z",
   "reason": "not reproduced yet, see TODO.md"
@@ -313,18 +309,6 @@
  },
  "125": {
   "command": "openssl enc -aes-256-cbc -in /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "126": {
-  "command": "openssl rand",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "127": {
-  "command": "openssl rand abc",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "128": {
-  "command": "openssl rand -hex",
   "reason": "not reproduced yet, see TODO.md"
  },
  "129": {
