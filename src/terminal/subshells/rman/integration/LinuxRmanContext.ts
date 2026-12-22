@@ -841,7 +841,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
       },
       readFile: (path): Result<Uint8Array, RmanError> => {
         try {
-          return ok(new TextEncoder().encode(read(path) ?? ''));
+          const text = read(path);
+          return text === null
+            ? err({ code: 'VFS_READ_ERROR', message: ORACLE_ERRORS.ORA_27037, path })
+            : ok(new TextEncoder().encode(text));
         } catch (e) {
           return err({ code: 'VFS_READ_ERROR', message: String(e), path });
         }
