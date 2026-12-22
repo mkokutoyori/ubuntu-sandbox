@@ -127,12 +127,12 @@ describe('`--data-urlencode`', () => {
   it('n\'encode QUE la valeur d\'une paire `nom=valeur`', async () => {
     // Encoder le tout enverrait `a%3Db%20c`, que rien ne sait relire.
     expect(await cli.executeCommand('curl -s --data-urlencode "a=b c&d" http://10.0.0.2:8080/'))
-      .toContain('corps=[a=b%20c%26d]');
+      .toContain('corps=[a=b+c%26d]');
   });
 
   it('encode en entier une chaîne sans `=`', async () => {
     expect(await cli.executeCommand('curl -s --data-urlencode "b c&d" http://10.0.0.2:8080/'))
-      .toContain('corps=[b%20c%26d]');
+      .toContain('corps=[b+c%26d]');
   });
 
   it('fait un POST, comme `-d`', async () => {

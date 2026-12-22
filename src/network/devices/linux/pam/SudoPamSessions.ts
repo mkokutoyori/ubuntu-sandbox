@@ -1,11 +1,10 @@
 import type { LinuxPam } from './LinuxPam';
 import type { PamCaller } from './PamLinuxHost';
 import { PamServiceSession } from './PamServiceSession';
-import { PamReturn } from './PamReturnCode';
+import { PamFlag, PamReturn } from './PamReturnCode';
 
 const SUDO_SERVICE = 'sudo';
 export const SUDO_LOGIN_SERVICE = 'sudo-i';
-const SUDO_TTY = '/dev/pts/0';
 const NO_SYSLOG_PID = 0;
 
 export type SudoEntry =
@@ -14,6 +13,7 @@ export type SudoEntry =
     readonly begin: (runAs: string) => number;
     readonly environment: () => readonly string[];
     readonly close: () => void;
+    readonly abandon: () => void;
   }
   | { readonly ok: false; readonly stage: 'authentication' | 'account'; readonly messages: string };
 
@@ -23,6 +23,7 @@ export class SudoPamSessions {
   constructor(
     private readonly pam: LinuxPam,
     private readonly caller: () => PamCaller,
+    private readonly terminal: () => string | undefined,
   ) {}
 
   private open(user: string, service = SUDO_SERVICE): PamServiceSession {
@@ -30,7 +31,7 @@ export class SudoPamSessions {
       this.pam,
       service,
       { caller: this.caller(), identity: { tag: 'sudo', pid: NO_SYSLOG_PID } },
-      { user, ruser: user, tty: SUDO_TTY },
+      { user, ruser: user, tty: this.terminal() },
     );
   }
 
@@ -40,6 +41,10 @@ export class SudoPamSessions {
       this.held = { session: this.open(user), service: SUDO_SERVICE };
     }
     return this.held.session.authenticate(() => password, true) === PamReturn.SUCCESS;
+  }
+
+  isAuthenticated(user: string): boolean {
+    return this.held?.session.user === user;
   }
 
   abandonAuthentication(): void {
@@ -72,10 +77,11 @@ export class SudoPamSessions {
       ok: true,
       begin: (runAs) => {
         transaction.transaction.handle.user = runAs;
-        transaction.openSession();
+        transaction.openSession(PamFlag.REINITIALIZE_CRED);
         return transaction.sessionUmask;
       },
       environment: () => transaction.transaction.handle.environmentList(),
+      abandon: () => transaction.end(),
       close: () => {
         transaction.closeSession();
         transaction.end();

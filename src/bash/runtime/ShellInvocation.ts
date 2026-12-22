@@ -132,6 +132,24 @@ const DASH_GRAMMAR: Grammar = {
   missingCommand: (shellName) => `${shellName}: 0: -c requires an argument\n`,
 };
 
+export function dashSetRefusal(args: readonly string[]): string | null {
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    if (word === '--' || word === '-' || !/^[-+]./.test(word)) return null;
+    for (const letter of word.slice(1)) {
+      if (letter !== 'o') {
+        if (!DASH_FLAG_LETTERS.has(letter)) return `Illegal option ${word[0]}${letter}`;
+        continue;
+      }
+      const name = args[index + 1];
+      if (name === undefined) continue;
+      if (!DASH_OPTION_NAMES.has(name)) return `Illegal option ${word[0]}o ${name}`;
+      index++;
+    }
+  }
+  return null;
+}
+
 function parseLongOptions(shellName: string, args: readonly string[]): { at: number; long: Set<string>; rcFile: string | null } | InvocationOutcome {
   const long = new Set<string>();
   let rcFile: string | null = null;

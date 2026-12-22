@@ -163,6 +163,8 @@ describe('§P4 — les journaux', () => {
 
   it('un 404 va aussi dans error.log, avec le chemin cherché', async () => {
     const { server, client } = await serving();
+    await server.executeCommand("sudo sed -i '/try_files/d' /etc/nginx/sites-available/default");
+    await server.executeCommand('systemctl reload nginx');
 
     await client.executeCommand(`curl -sS http://${SRV_IP}/introuvable.html`);
 

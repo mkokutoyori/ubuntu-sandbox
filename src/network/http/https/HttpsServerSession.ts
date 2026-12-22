@@ -158,10 +158,10 @@ export class HttpsServerSession {
     let deferred: ReturnType<typeof parseRequest> | null = null;
     let unsubscribe: () => void = () => undefined;
 
-    const emit = (response: HttpMessage, shouldClose: boolean): void => {
+    const emit = (response: HttpMessage, shouldClose: boolean, withoutBody = false): void => {
       this.applyHsts(response);
       const chunked = response.headers.get('Transfer-Encoding')?.toLowerCase() === 'chunked';
-      const responseBytes = binaryStringToBytes(encodeResponse(response, { chunked }));
+      const responseBytes = binaryStringToBytes(encodeResponse(response, { chunked, withoutBody }));
       channel.write(responseBytes);
       if (shouldClose) {
         unsubscribe();
@@ -200,7 +200,7 @@ export class HttpsServerSession {
         const shouldClose =
           parsed.message.headers.get('Connection')?.toLowerCase() === 'close' ||
           response.headers.get('Connection')?.toLowerCase() === 'close';
-        emit(response, shouldClose);
+        emit(response, shouldClose, method === 'HEAD');
       };
       if (produced instanceof Promise) enqueue(() => produced.then(settle));
       else enqueue(() => { settle(produced); });

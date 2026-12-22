@@ -86,9 +86,9 @@ describe('défauts de mod_ssl (Debian ssl.conf : SSLProtocol all -SSLv3, SSLCiph
     expect(await sh(srv, 'ls /etc/apache2/mods-enabled')).toContain('socache_shmcb.load');
   });
 
-  it('SSLProtocol all inclut TLSv1.1 : un client TLS 1.1 passe', async () => {
-    const srv = machine(); await lab(srv); await up(srv);
-    expect(await sh(srv, 'curl -sS -k --tlsv1.1 --tls-max 1.1 https://127.0.0.1/')).toContain('It works!');
+  it('SSLProtocol all inclut TLSv1.1, que le niveau de sécurité 2 d\'Ubuntu ferme : il faut @SECLEVEL=0 des deux côtés', async () => {
+    const srv = machine(); await lab(srv); await up(srv, '  SSLCipherSuite DEFAULT@SECLEVEL=0\n');
+    expect(await sh(srv, 'curl -sS -k --ciphers DEFAULT@SECLEVEL=0 --tlsv1.1 --tls-max 1.1 https://127.0.0.1/')).toContain('It works!');
   });
 });
 
@@ -113,8 +113,8 @@ describe('SSLProtocol (ssl_cmd_protocol_parse, ssl_init_ctx_protocol)', () => {
   });
 
   it('+TLSv1.1 +TLSv1.2 +TLSv1.3 : contigus, TLS 1.1 passe', async () => {
-    const srv = machine(); await lab(srv); await up(srv, '  SSLProtocol -all +TLSv1.1 +TLSv1.2 +TLSv1.3\n');
-    expect(await sh(srv, 'curl -sS -k --tlsv1.1 --tls-max 1.1 https://127.0.0.1/')).toContain('It works!');
+    const srv = machine(); await lab(srv); await up(srv, '  SSLProtocol -all +TLSv1.1 +TLSv1.2 +TLSv1.3\n  SSLCipherSuite DEFAULT@SECLEVEL=0\n');
+    expect(await sh(srv, 'curl -sS -k --ciphers DEFAULT@SECLEVEL=0 --tlsv1.1 --tls-max 1.1 https://127.0.0.1/')).toContain('It works!');
   });
 
   it('un protocole inconnu : « Illegal protocol », SSLv2 « no longer supported », -all seul « No SSL protocols available »', async () => {

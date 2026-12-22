@@ -127,7 +127,7 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 13:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 11:51 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)
@@ -144,7 +144,7 @@ En une fraction de seconde, nous savons que le serveur ouvre trois portes au mon
 Deuxième étape : essayer d'entrer par la porte `22`, avec le compte de l'administrateur, `root`, et un mot de passe au hasard. Au hasard ? Pas tout à fait : les robots commencent toujours par le nom de la machine, de l'entreprise ou de la ville. Essayons `tilleuls`. On demande, au passage, d'afficher les trois premières lignes du fichier des patients :
 
 ```console
-root@pc-pirate:~# sshpass -p tilleuls ssh -o StrictHostKeyChecking=no root@192.168.20.10 "hostname; head -n 3 /srv/dossiers/patients.csv"
+root@pc-pirate:~# sshpass -p tilleuls ssh -o StrictHostKeyChecking=no -t root@192.168.20.10 "hostname; head -n 3 /srv/dossiers/patients.csv"
 srv-tilleuls
 id;animal;espece;proprietaire;telephone;dernier_soin
 1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage

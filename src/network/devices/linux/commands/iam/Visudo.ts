@@ -4,6 +4,8 @@ import { checkSudoersFile } from '../../iam/PwGrCheck';
 import { loadSudoPolicy } from '../../iam/SudoPolicyEngine';
 import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 
+const SUDOERS_MODE = 0o440;
+
 function targetPath(args: string[]): string {
   const fIdx = args.indexOf('-f');
   if (fIdx !== -1 && args[fIdx + 1]) return args[fIdx + 1];
@@ -18,6 +20,7 @@ function targetPath(args: string[]): string {
  */
 function runCheckedChain(ctx: LinuxCommandContext): { output: string; exitCode: number } {
   const load = loadSudoPolicy(ctx.executor.vfs);
+  let misplaced = false;
   const lines: string[] = [];
   for (const path of load.checkedFiles) {
     const fileErrors = load.errors.filter((e) => e.file === path);
@@ -26,15 +29,16 @@ function runCheckedChain(ctx: LinuxCommandContext): { output: string; exitCode: 
       lines.push(`>>> ${path}: syntax error near line ${first.lineNo} <<<`);
       lines.push(first.message);
     } else {
-      lines.push(`${path}: parsed OK`);
+      const inode = ctx.executor.vfs.resolveInode(path);
+      const faults = inode === null ? [] : [
+        ...(inode.uid !== 0 || inode.gid !== 0 ? [`${path}: wrong owner (uid, gid) should be (0, 0)`] : []),
+        ...((inode.permissions & 0o7777) !== SUDOERS_MODE ? [`${path}: bad permissions, should be mode 0440`] : []),
+      ];
+      if (faults.length > 0) misplaced = true;
+      lines.push(...(faults.length > 0 ? faults : [`${path}: parsed OK`]));
     }
   }
-  for (const skipped of load.skippedFiles) {
-    if (skipped.reason.startsWith('insecure permissions')) {
-      lines.push(`visudo: ${skipped.path}: ${skipped.reason}`);
-    }
-  }
-  return { output: lines.join('\n'), exitCode: load.ok ? 0 : 1 };
+  return { output: lines.join('\n'), exitCode: load.ok && !misplaced ? 0 : 1 };
 }
 
 /**

@@ -123,6 +123,7 @@ import type { HostIcmpUnreachablePayload } from './host/events';
 import { buildUdpOverIpv4 } from '../layers/transport/UdpEgress';
 import { evaluateIpv6Acl, formatIpv6AclLogMessage } from './router/Ipv6AclEngine';
 
+const ARP_REQUEST_INTERVAL_MS = 1000;
 const EPHEMERAL_TRACE_PORT_BASE = 49152;
 const EPHEMERAL_TRACE_PORT_SPAN = 16384;
 
@@ -474,7 +475,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     // `log` / `log-input` : le moteur signale la correspondance, l'equipement
     // la met en forme comme IOS et la pousse dans le journal.
     e.setLogSink((ev) => {
-      Logger.info(this.id, 'router:acl-log', formatAclLogMessage(ev));
+      const { mnemonic, text } = formatAclLogMessage(ev);
+      Logger.info(this.id, 'router:acl-log', text, { mnemonic });
     });
     e.setClockSource(() => this.getSystemClockMs());
     e.setTimeRangeResolver((name, now) => {
@@ -603,7 +605,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     this.icmpv6ErrorIntervalDefault(), () => this.getRouterScheduler().now());
   /** In-flight ARP solicitations for forwarding — dedup signal that replaces
    *  pendingARPs use as a "request-already-sent" check (Phase 5.8). */
-  private inFlightFwdARPs: Set<string> = new Set();
+  private readonly inFlightFwdARPs = new Map<string, number>();
   /** Reassembles fragments of datagrams addressed to this router itself (RFC 791 §3.2). */
   private readonly ipv4Reassembler = new IPv4Reassembler(
     (firstFragment, ingressPort) => {
@@ -4000,8 +4002,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
     this.packetQueue.push({ frame: pkt, outIface: iface, nextHopIP, timer, ...(mpls ? { mpls } : {}) });
 
-    if (!this.inFlightFwdARPs.has(key)) {
-      this.inFlightFwdARPs.add(key);
+    const askedAt = this.inFlightFwdARPs.get(key);
+    const now = this.getRouterScheduler().now();
+    if (askedAt === undefined || now - askedAt >= ARP_REQUEST_INTERVAL_MS) {
+      this.inFlightFwdARPs.set(key, now);
       const myIP = port.getIPAddress()!;
       const arpReq: ARPPacket = {
         type: 'arp', operation: 'request',
@@ -4031,7 +4035,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (!port || !myIP || !port.getIsUp()) return false;
     const key = targetIP.toString();
     if (this.arpTable.get(key) || this.inFlightFwdARPs.has(key)) return false;
-    this.inFlightFwdARPs.add(key);
+    this.inFlightFwdARPs.set(key, this.getRouterScheduler().now());
     const arpReq: ARPPacket = {
       type: 'arp', operation: 'request',
       senderMAC: port.getMAC(), senderIP: myIP,

@@ -170,7 +170,7 @@ describe('Scénario 8 — Détection de flood réseau et mesure d\'impact', () =
       await runFloodCapture(attacker, observer, '-tt');
 
       const icmpCount = Number((await observer.executeCommand(
-        `sudo tcpdump -tt -nn -r /tmp/flood-capture.pcap 'icmp' | wc -l`,
+        `sudo tcpdump -tt -nn -r /tmp/flood-capture.pcap 'icmp' 2>/dev/null | wc -l`,
       )).split('\n')[0].trim());
       expect(icmpCount).toBe(FLOOD_COUNT * 2);
 

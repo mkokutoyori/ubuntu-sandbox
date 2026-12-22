@@ -1,3 +1,6 @@
+import {
+  createICMPv6EchoReply, createICMPv6EchoRequest, createIPv4Packet, createIPv6Packet, IPAddress, IPv6Address,
+} from '@/network/core/types';
 import { wireImageOf } from '@/network/core/WireImage';
 import type { NflogMeta } from './TcpdumpNflog';
 import type { ChdlcMeta } from './TcpdumpChdlc';
@@ -1233,47 +1236,16 @@ export function makeLoopbackIcmpFrame(
   icmpType: 'echo-request' | 'echo-reply',
   at: Date,
 ): CaptureFrame {
-  const total = 20 + 8 + dataSize;
-  const header = [
-    0x45,
-    0,
-    ...u16(total),
-    ...u16(id & 0xffff),
-    ...u16(0),
-    ttl & 0xff,
-    IP_PROTO_ICMP,
-    ...u16(0),
-    ...ipv4ToBytes(fromIp),
-    ...ipv4ToBytes(toIp),
-  ];
-  const icmp = [icmpTypeNumber(icmpType), 0, ...u16(0), ...u16(id & 0xffff), ...u16(seq & 0xffff)];
-  for (let i = 0; i < dataSize; i++) icmp.push(i & 0xff);
-  return {
-    at,
-    iface: 'lo',
-    direction: icmpType === 'echo-request' ? 'out' : 'in',
-    linkType: 'EN10MB',
-    srcMac: '00:00:00:00:00:00',
-    dstMac: '00:00:00:00:00:00',
-    etherType: ETHERTYPE_IPV4,
-    l3: 'ipv4',
-    l4: 'icmp',
-    length: total,
-    srcIp: fromIp,
-    dstIp: toIp,
-    ttl,
-    ipId: id,
-    ipProtocol: IP_PROTO_ICMP,
-    ipTotalLength: total,
-    ipHeaderLen: 20,
-    icmpType,
-    icmpCode: 0,
-    icmpId: id,
-    icmpSeq: seq,
-    payloadLength: dataSize + 8,
-    raw: [...header, ...icmp],
-    rawLinkOffset: 0,
-  };
+  const v6 = IPv6Address.tryParse(fromIp);
+  const payload = v6 === null
+    ? createIPv4Packet(new IPAddress(fromIp), new IPAddress(toIp), IP_PROTO_ICMP, ttl, {
+      type: 'icmp', icmpType, code: 0, id, sequence: seq, dataSize,
+    }, 8 + dataSize)
+    : createIPv6Packet(v6, new IPv6Address(toIp), IP_PROTO_ICMPV6, ttl,
+      icmpType === 'echo-request' ? createICMPv6EchoRequest(id, seq, dataSize) : createICMPv6EchoReply(id, seq, dataSize), 8 + dataSize);
+  return decodeEthernetFrame({
+    srcMAC: LOOPBACK_MAC, dstMAC: LOOPBACK_MAC, etherType: v6 === null ? ETHERTYPE_IPV4 : ETHERTYPE_IPV6, payload,
+  } as EthernetFrame, 'lo', icmpType === 'echo-request' ? 'out' : 'in', at);
 }
 
 const LINK_HEADER_BYTES: Readonly<Record<string, number>> = { LINUX_SLL: 16, LINUX_SLL2: 20, NULL: 4, LOOP: 4, RAW: 0 };

@@ -46,7 +46,7 @@ describe('sudo decided by the PAM stack', () => {
 
   it('the right password passes with sudo -S — WITNESS', async () => {
     const { pc } = await labo();
-    expect(await pc.executeCommand('echo userpw | sudo -S whoami')).toBe('root');
+    expect(await pc.executeCommand('echo userpw | sudo -S whoami')).toBe('[sudo] password for user: root');
   });
 
   it('a successful sudo logs the command line, opens then closes the session, without a pid', async () => {
@@ -69,7 +69,7 @@ describe('sudo decided by the PAM stack', () => {
 
   it('a wrong password with sudo -S writes the pam_unix failure with the /dev tty then the attempt line', async () => {
     const { pc, sudoLines } = await labo();
-    expect(await pc.executeCommand('echo wrong | sudo -S whoami')).toBe('[sudo] password for user: \nSorry, try again.\nsudo: 1 incorrect password attempt');
+    expect(await pc.executeCommand('echo wrong | sudo -S whoami')).toBe('[sudo] password for user: Sorry, try again.\n[sudo] password for user: \nsudo: no password was provided\nsudo: 1 incorrect password attempt');
     const lines = await sudoLines();
     expect(lines).toContain('sudo: pam_unix(sudo:auth): authentication failure; logname=user uid=1000 euid=0 tty=/dev/pts/0 ruser=user rhost=  user=user');
     expect(lines.some((line) => /^sudo:     user : 1 incorrect password attempt ; TTY=pts\/0 ;/.test(line))).toBe(true);

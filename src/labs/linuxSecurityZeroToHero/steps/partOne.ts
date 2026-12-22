@@ -9,7 +9,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('avant-propos-invite', 'SRV-TILLEULS', 'hostname', [/^srv-tilleuls$/m]),
 
   linux('ch01-nmap', 'PC-PIRATE', `nmap ${s.clinic}`, [/^21\/tcp\s+open\s+ftp$/m, /^22\/tcp\s+open\s+ssh$/m, /^80\/tcp\s+open\s+http$/m], { forbids: [/1521/] }),
-  linux('ch01-entree', 'PC-PIRATE', `sshpass -p ${ROOT_PASSWORD} ssh -o StrictHostKeyChecking=no root@${s.clinic} "hostname; head -n 3 /srv/dossiers/patients.csv"`, [
+  linux('ch01-entree', 'PC-PIRATE', `sshpass -p ${ROOT_PASSWORD} ssh -o StrictHostKeyChecking=no -t root@${s.clinic} "hostname; head -n 3 /srv/dossiers/patients.csv"`, [
     /^srv-tilleuls$/m, /^1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage$/m,
   ]),
 

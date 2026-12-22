@@ -153,7 +153,7 @@ describe('Scénario 6 — Détection d\'un tunnel DNS', () => {
       });
 
       const report = await pc.executeCommand(
-        `sudo tcpdump -nn -vvv -r /tmp/dns-anomaly.pcap 'port 53' | ` +
+        `sudo tcpdump -nn -vvv -r /tmp/dns-anomaly.pcap 'port 53' 2>/dev/null | ` +
         `grep -oP '${QUERY_LINE}' | ` +
         `awk '{sub(/\\.$/, "", $2); n=split($2, p, "."); print p[n-2]"."p[n-1]"."p[n]}' | sort | uniq -c | sort -rn | head -1`,
       );

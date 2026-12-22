@@ -161,6 +161,8 @@ export interface FileAccessedPayload extends LinuxDeviceRef {
   gid: number;
   egid: number;
   auid: number;
+  ses: number;
+  argv?: readonly string[];
   comm: string;
   exe: string;
   tty: string;
@@ -181,6 +183,8 @@ export interface SyscallInvokedPayload extends LinuxDeviceRef {
   gid: number;
   egid: number;
   auid: number;
+  ses: number;
+  argv?: readonly string[];
   comm: string;
   exe: string;
   tty: string;

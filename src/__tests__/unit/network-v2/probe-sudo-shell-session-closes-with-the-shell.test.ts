@@ -34,7 +34,7 @@ const leaveShell = (server: LinuxServer): void => {
 
 async function sessions(server: LinuxServer): Promise<string[]> {
   const out = await server.executeCommand('journalctl --no-pager | grep -E "session (opened|closed)"');
-  return out.split('\n').filter(Boolean).map((line) => /(\w+(?:\[\d+\])?): pam_unix\((\S+):session\): session (opened|closed)/.exec(line)?.slice(1).join(' ') ?? line);
+  return out.split('\n').filter(Boolean).map((line) => /(\w+(?:\[\d+\])?): pam_unix\((\S+):session\): session (opened|closed)/.exec(line)?.slice(1).join(' ').replace(/^sudo\[\d+\]/, 'sudo') ?? line);
 }
 
 describe('sudo shells and the journal', () => {

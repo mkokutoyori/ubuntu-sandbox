@@ -71,7 +71,13 @@ export class PamTransaction<H extends PamHost = PamHost> {
   private *dispatch(choice: PamChoice, type: PamModuleType, flags: number): PamConversationFlow<number> {
     const loaded = this.stacks();
     this.handle.moduleResults.length = 0;
-    return yield* dispatchChain(this.handle, this.registry, loaded.stacks[type], choice, flags);
+    this.handle.grantors.length = 0;
+    const code = yield* dispatchChain(this.handle, this.registry, loaded.stacks[type], choice, flags);
+    if (choice !== 'chauthtok' || (flags & PamFlag.UPDATE_AUTHTOK) !== 0 || code !== PamReturn.SUCCESS) {
+      const { user, rhost, tty } = this.handle;
+      this.host.audit?.({ choice, flags, code, grantors: code === PamReturn.SUCCESS ? [...this.handle.grantors] : [], user, rhost, tty });
+    }
+    return code;
   }
 
   end(): void {

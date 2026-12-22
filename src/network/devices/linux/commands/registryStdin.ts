@@ -12,8 +12,7 @@ import type { LinuxCommand } from './LinuxCommand';
  *
  * - a command declaring `readsStdin` gets the content on the `stdin`
  *   parameter, and the duplicate trailing word is removed from its argv;
- * - a command that doesn't gets exactly what it got before this existed —
- *   the trailing word, and no `stdin` parameter.
+ * - a command that doesn't gets its own operands and nothing else.
  *
  * The two bridges reach here with argv in different shapes (one has already
  * popped the trailing word, the other has not), which is why the trailing
@@ -25,11 +24,8 @@ export function splitRegistryStdin(
   stdin?: string,
 ): { argv: string[]; input?: string } {
   if (stdin === undefined) return { argv: args };
-  if (stdin === '' && !cmd.readsStdin) return { argv: args };
+  if (stdin === '') return cmd.readsStdin ? { argv: args, input: stdin } : { argv: args };
   const trailing = args.length > 0 && args[args.length - 1] === stdin;
-  if (cmd.ignoresStdin) return { argv: trailing ? args.slice(0, -1) : args };
-  if (cmd.readsStdin) {
-    return { argv: trailing ? args.slice(0, -1) : args, input: stdin };
-  }
-  return { argv: trailing ? args : [...args, stdin] };
+  const argv = trailing ? args.slice(0, -1) : args;
+  return cmd.readsStdin ? { argv, input: stdin } : { argv };
 }

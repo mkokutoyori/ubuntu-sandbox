@@ -6,12 +6,13 @@ import type { CurlHost } from '@/network/http/curl/CurlHost';
 import { runCurl, CURL_FLAGS, CURL_USAGE } from '@/network/http/curl/CurlEngine';
 import { linuxCurlHost } from './LinuxCurlHost';
 
-export function commandCurlHost(ctx: LinuxCommandContext, signal: AbortSignal): CurlHost {
+export function commandCurlHost(ctx: LinuxCommandContext, signal: AbortSignal, standardInput = ''): CurlHost {
   return linuxCurlHost({
     signal,
     net: ctx.net,
     trustAnchors: () => ctx.tlsTrustAnchors,
     readFile(path: string): string | null {
+      if (path === '-') return standardInput;
       const vfs = ctx.executor.vfs;
       return vfs.readFile(vfs.normalizePath(path, ctx.executor.getCwd()));
     },
@@ -28,10 +29,10 @@ export function commandCurlHost(ctx: LinuxCommandContext, signal: AbortSignal): 
   });
 }
 
-async function runCurlInterruptibly(ctx: LinuxCommandContext, args: string[]) {
+async function runCurlInterruptibly(ctx: LinuxCommandContext, args: string[], stdin?: string) {
   const interruption = listenForInterruption(ctx);
   try {
-    const result = await runCurl(commandCurlHost(ctx, interruption.signal), args);
+    const result = await runCurl(commandCurlHost(ctx, interruption.signal, stdin), args);
     const status = interruption.exitStatus();
     if (status !== null) return { output: '', exitCode: status, stderr: '' };
     return { output: result.output, exitCode: result.exitCode, stderr: result.stderr };
@@ -44,6 +45,7 @@ export const curlCommand: LinuxCommand = {
   name: 'curl',
   package: 'curl',
   needsNetworkContext: true,
+  readsStdin: true,
   foregroundClient: true,
   complete: makeArgCompleter({ flags: [...CURL_FLAGS] }),
   manSection: 1,
@@ -70,8 +72,8 @@ export const curlCommand: LinuxCommand = {
     { flag: '--max-redirs', description: 'Maximum number of redirects to follow.', takesArg: true, argName: 'num' },
   ],
 
-  async run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
-    const result = await runCurlInterruptibly(ctx, args);
+  async run(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<string> {
+    const result = await runCurlInterruptibly(ctx, args, stdin);
     return [result.output, result.stderr].filter((s) => s.length > 0).join('\n');
   },
 

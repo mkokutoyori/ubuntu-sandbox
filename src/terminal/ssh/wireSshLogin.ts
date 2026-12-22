@@ -38,7 +38,7 @@ import { IPAddress } from '@/network/core/types';
 import { OPENSSH_SSH, sshWireFailureLine, type SshDialect } from '@/terminal/ssh/sshDialect';
 import { parseDialAddress } from '@/network/tcp/dial';
 import type { TcpFlags, TcpWireOutcome } from '@/network/tcp/types';
-import type { StatelessProbeReply } from '@/network/tcp/TcpStack';
+import type { StatelessProbeReply, TcpOpenAttempt, TcpStack } from '@/network/tcp/TcpStack';
 import { retransmitSilentSyn } from '@/network/tcp/SynRetransmission';
 import { getDefaultScheduler } from '@/events/Scheduler';
 
@@ -198,6 +198,17 @@ export function sshUnreachableReason(device: unknown, host: string): string {
   return routed ? 'No route to host' : 'Network is unreachable';
 }
 
+async function dialRetransmitting(device: Equipment, address: string, port: number): Promise<TcpWireOutcome> {
+  const stack = (device as unknown as { getTcpStack?: () => Partial<Pick<TcpStack, 'openForLaterDial'>> }).getTcpStack?.();
+  if (stack?.openForLaterDial === undefined) return wireReachOutcomeRetransmitting(device, address, port);
+  const opened = await retransmitSilentSyn<TcpOpenAttempt>(
+    (previous, last) => stack.openForLaterDial!(address, port, { halfOpen: previous?.halfOpen, keepHalfOpen: !last }),
+    (attempt) => attempt.outcome === 'timeout',
+    (ms) => getDefaultScheduler().delay(ms),
+  );
+  return opened.outcome;
+}
+
 export type SshTargetResolution =
   | { readonly kind: 'ready'; readonly address: string }
   | {
@@ -219,7 +230,7 @@ export async function resolveSshTarget(
     const unrouted = sshUnreachableReason(device, address) === 'Network is unreachable';
     return { kind: 'failed', line: unrouted ? dialect.unreachable(typedHost, port) : dialect.noRoute(typedHost, port) };
   }
-  const reach = await wireReachOutcomeRetransmitting(device, address, port);
+  const reach = await dialRetransmitting(device, address, port);
   if (reach !== 'open') {
     return { kind: 'failed', line: sshWireFailureLine(dialect, reach, typedHost, port), address, outcome: reach };
   }
@@ -271,8 +282,9 @@ export async function openWireSshConnection(
   });
   const relaySilentOutput = (): void => {
     if (silentHandler === null || req.quiet === true) return;
-    for (const warning of silentHandler.warnings.splice(0)) for (const line of warning.split('\n')) req.io.writeLine(line, 'warning');
-    for (const notice of silentHandler.notices.splice(0)) req.io.writeLine(notice, 'info');
+    for (const { level, text } of silentHandler.takeSaid()) {
+      for (const line of level === 'warning' ? text.split('\n') : [text]) req.io.writeLine(line, level);
+    }
   };
 
   const builder = SshConnectOptionsBuilder.create()

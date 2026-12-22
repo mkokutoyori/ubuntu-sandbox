@@ -215,6 +215,7 @@ export interface ParsedSshLine {
   readonly host: string;
   readonly port: number;
   readonly command: string | null;
+  readonly requestTty?: 'yes' | 'no' | 'force';
   readonly quiet: boolean;
   readonly algorithms: SshAlgorithmPreferences;
   readonly strict: StrictHostKeyChecking | undefined;
@@ -222,12 +223,16 @@ export interface ParsedSshLine {
   readonly authentication: SshClientAuthentication;
 }
 
+function quotedWords(line: string): string[] {
+  return (line.match(/(?:[^\s"']|"[^"]*"|'[^']*'|["'])+/g) ?? []).map((word) => word.replace(/"([^"]*)"|'([^']*)'/g, (_, double?: string, single?: string) => double ?? single ?? ''));
+}
+
 export function parseSshCommandLine(
   line: string, commandWord: RegExp = /^ssh(\s|$)/,
 ): ParsedSshLine | null {
   const trimmed = line.trim();
   if (!commandWord.test(trimmed)) return null;
-  const tokens = trimmed.split(/\s+/).slice(1);
+  const tokens = quotedWords(trimmed).slice(1);
 
   const parsed = parseSshArgs(tokens);
   if (parsed === null) {
@@ -244,6 +249,7 @@ export function parseSshCommandLine(
     host,
     port: parsed.port,
     command: parsed.command,
+    requestTty: parsed.requestTty,
     quiet: parsed.quiet,
     algorithms: parsed.algorithms,
     strict: parsed.strict,

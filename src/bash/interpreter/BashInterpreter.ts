@@ -27,6 +27,8 @@ import type {
 } from '@/bash/parser/ASTNode';
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
 import { parseScript } from '@/bash/parser/ParseScript';
+import { dashSetRefusal } from '../runtime/ShellInvocation';
+import { dashRedirectFailure, dashWording, isMissingFromDash } from '../runtime/DashDialect';
 import { Environment, withParentShellOptions } from '@/bash/runtime/Environment';
 import { initializeShellOptions, isShellOptionEnabled, optionFlags, setShellOption, type CommandSource } from '@/bash/runtime/ShellOptions';
 import { InputLines } from '@/bash/interpreter/InputLines';
@@ -69,6 +71,7 @@ export interface ExternalCommandResult {
    */
   stderr?: string;
   interleaved?: string;
+  prompts?: string;
   chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
   backgroundPid?: number;
   lineOriented?: boolean;
@@ -230,6 +233,7 @@ const LOOP_CHECKPOINT_INTERVAL = 256;
 const SYNCHRONOUS_LOOP_CAP = 10000;
 const SYNCHRONOUS_ARITHMETIC_LOOP_CAP = 100_000;
 const INTERRUPTED_EXIT_CODE = 130;
+const DASH_FATAL_USAGE: ReadonlySet<string> = new Set(['cd', 'export', 'readonly', 'unset', 'local', 'shift']);
 const BAD_INTERPRETER = /: bad interpreter: [^\n]*\n?$/;
 
 /**
@@ -497,7 +501,7 @@ export class BashInterpreter {
         this.env.lastExitCode = e.exitCode;
       } else if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
         this.emitError(`bash: ${e.message}`);
-        this.env.lastExitCode = 1;
+        this.env.lastExitCode = this.fatalStatus();
       } else if (e instanceof DaemonParkSignal) {
         throw e; // parked, not exiting — no EXIT trap
       } else {
@@ -745,7 +749,7 @@ export class BashInterpreter {
     if (e instanceof ExitSignal) return e.exitCode;
     if (!this.isLineAbort(e)) throw e;
     this.emitError(`bash: ${e.message.replace(/^bash: /, '')}`);
-    return 1;
+    return this.fatalStatus();
   }
 
   private isLineAbort(e: unknown): e is Error {
@@ -792,7 +796,8 @@ export class BashInterpreter {
       } catch (e) {
         if (!this.isLineAbort(e)) throw e;
         this.emitError(`bash: ${e.message.replace(/^bash: /, '')}`);
-        this.env.lastExitCode = 1;
+        this.env.lastExitCode = this.fatalStatus();
+        if (this.dashDiagnostics) throw new ExitSignal(2);
         abortedLine = this.currentLine;
       }
     }
@@ -972,7 +977,6 @@ export class BashInterpreter {
     let pipeInput = '';
     const outer = this.log;
     const outerStdin = this.stdin;
-    const deferredErrors = new OutputLog();
     for (let i = 0; i < node.commands.length; i++) {
       const cmd = node.commands[i];
       const stage = new OutputLog();
@@ -1012,10 +1016,9 @@ export class BashInterpreter {
       }
       this.env.lastExitCode = stageStatus;
       stageCodes.push(stageStatus);
-      this.forward(stage, isLast ? outer : deferredErrors, isLast);
+      this.forward(stage, outer, isLast);
       pipeInput = stage.stream(1);
     }
-    this.forward(deferredErrors, outer, false);
     this.env.setArray('PIPESTATUS', stageCodes.map(String));
     if (this.isPipefail()) {
       const nonZero = stageCodes.filter(c => c !== 0);
@@ -1025,6 +1028,7 @@ export class BashInterpreter {
   }
 
   private *visitCommand(node: Command): Effects<void> {
+    if ((node.type === 'DoubleBracket' || node.type === 'ArithmeticCommand') && node.position !== undefined) this.currentLine = node.position.line;
     switch (node.type) {
       case 'SimpleCommand': yield* this.visitSimpleCommand(node); break;
       case 'IfClause': yield* this.withRedirections(node.redirections, () => this.visitIf(node)); break;
@@ -1173,9 +1177,9 @@ export class BashInterpreter {
           refused = true;
           continue;
         }
-        if (e instanceof BashRuntimeError || e instanceof ArithmeticError || this.isLineAbort(e)) throw e;
+        if (e instanceof ExitSignal || e instanceof BashRuntimeError || e instanceof ArithmeticError || this.isLineAbort(e)) throw e;
         if (e instanceof Error) this.emitError(e.message);
-        this.env.lastExitCode = 1;
+        this.env.lastExitCode = this.fatalStatus();
         return 'failed';
       }
     }
@@ -1195,7 +1199,13 @@ export class BashInterpreter {
     // compute the head word once (cheap literal check) and have
     // `applyAssignment` skip the parent-walk by declaring each name
     // local first.
-    const declaration = declarationCommand(literalHeadName(node));
+    const headName = literalHeadName(node);
+    if (this.dashDiagnostics && headName !== null && isMissingFromDash(headName) && !this.functions.has(headName)) {
+      this.emitError(`bash: ${headName}: command not found`);
+      this.env.lastExitCode = 127;
+      return;
+    }
+    const declaration = declarationCommand(headName);
     const absorbedDecl = node.assignments.length > 0 && declaration !== null;
     const assignmentsFirst = node.words.length === 0 || declaration !== null;
 
@@ -1203,7 +1213,7 @@ export class BashInterpreter {
     if (assignmentsFirst) {
       const outcome = yield* this.applyCommandAssignments(node, declaration);
       if (outcome === 'failed') {
-        if (node.words.length === 0) throw new ExitSignal(1);
+        if (node.words.length === 0) throw new ExitSignal(this.fatalStatus());
         return;
       }
       refused = outcome === 'refused';
@@ -1239,7 +1249,7 @@ export class BashInterpreter {
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.env.lastExitCode = 1;
+      this.env.lastExitCode = this.fatalStatus();
       return;
     }
     if (!assignmentsFirst) {
@@ -1266,7 +1276,7 @@ export class BashInterpreter {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
       if (plan.failed) {
-        this.env.lastExitCode = 1;
+        this.env.lastExitCode = this.fatalStatus();
         return;
       }
     }
@@ -1298,7 +1308,7 @@ export class BashInterpreter {
       if (args.length > 1 && this.env.isRestricted()) return this.refuseRestricted(restrictedBuiltin('exec'));
       if (args.length > 1) {
         this.execImage = args.slice(1);
-        yield* this.runCommandWord(args.slice(1));
+        yield* this.runCommandWord(args.slice(1), true);
       }
     } else if (fn) {
       yield* this.callFunction(fn, args.slice(1), cmdName);
@@ -1318,6 +1328,9 @@ export class BashInterpreter {
       this.env.lastExitCode = 2;
     } else if (cmdName === 'exit' && args.length > 1 && !this.exitArgumentsValid(args.slice(1))) {
       return undefined;
+    } else if (cmdName === 'set' && this.dashDiagnostics && dashSetRefusal(args.slice(1)) !== null) {
+      this.log.write(2, `${this.syntaxLabel()}: ${this.currentLine}: set: ${dashSetRefusal(args.slice(1))}\n`, 'never');
+      throw new ExitSignal(2);
     } else if (this.builtinActive(cmdName)) {
       const aliasesBefore = cmdName === 'alias' ? new Map(this.aliases.list().map((alias) => [alias.name, alias.value])) : null;
       const result = executeBuiltin(
@@ -1326,7 +1339,7 @@ export class BashInterpreter {
       );
       this.lastLineOriented = false;
       this.emitResult({ ...result, lineOriented: false }, result.exitCode);
-      this.env.lastExitCode = result.exitCode;
+      this.env.lastExitCode = result.exitCode === 1 && (result.stderr ?? '') !== '' && DASH_FATAL_USAGE.has(cmdName) ? this.fatalStatus() : result.exitCode;
       if (aliasesBefore !== null) {
         for (const alias of this.aliases.list()) {
           if (aliasesBefore.get(alias.name) !== alias.value) this.aliasDefinedOnLine.set(alias.name, this.currentLine);
@@ -1343,14 +1356,12 @@ export class BashInterpreter {
       // Stdout specifically (not a `2>`-only redirect, which leaves fd 1
       // attached to the terminal) is what real isatty(STDOUT_FILENO) sees.
       const outputPiped = plan.stdoutRedirected || this.nonLastPipelineStage;
-      let result = normalizeResult(yield {
+      let result: ReturnType<typeof normalizeResult> = normalizeResult(yield {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
       this.lastLineOriented = result.lineOriented;
-      if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
-        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, cmdName === 'bash' || cmdName === 'sh'), interleaved: undefined, output: '' };
-      }
+      result = this.attributeLaunchFailure(result, cmdName);
       this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: cmdName === 'bash' || cmdName === 'sh' });
       this.env.lastExitCode = result.exitCode;
       if (result.backgroundPid !== undefined) {
@@ -1374,6 +1385,7 @@ export class BashInterpreter {
 
   private diagnosticPrefix(withLine = true): string {
     if (this.interactive) return 'bash: ';
+    if (this.dashDiagnostics) return `${this.env.get('0')}: ${this.currentLine}: `;
     return withLine ? `${this.env.get('0')}: line ${this.currentLine}: ` : `${this.env.get('0')}: `;
   }
 
@@ -1383,8 +1395,9 @@ export class BashInterpreter {
     return withTrailingNewline(text).split(/(?<=\n)/).map((raw) => {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
       const line = named ? `bash: ${raw}` : raw.replace(/^bash: line \d+: /, 'bash: ');
+      if (line.startsWith('bash: ') && this.dashDiagnostics) return `${prefix}${dashWording(line.slice(6, -1))}\n`;
       if (line.startsWith('bash: ')) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
-      return bare && /: (command not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + line : line;
+      return bare && /: (command not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + (this.dashDiagnostics ? `${dashWording(line.slice(0, -1))}\n` : line) : line;
     }).join('');
   }
 
@@ -1393,11 +1406,12 @@ export class BashInterpreter {
   }
 
   private emitResult(
-    result: { output: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>; lineOriented?: boolean },
+    result: { output: string; prompts?: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>; lineOriented?: boolean },
     exitCode: number,
     source: { builtin?: string; childShell?: boolean } = {},
   ): void {
     const newline: Newline = result.lineOriented === true ? 'always' : result.lineOriented === false ? 'never' : 'terminal';
+    if (result.prompts !== undefined) this.log.write(2, result.prompts, 'never');
     if (result.stderr === undefined) {
       this.log.write(1, result.output, newline, exitCode !== 0);
       return;
@@ -1456,6 +1470,10 @@ export class BashInterpreter {
    */
   private *applyAssignment(assign: Assignment): Effects<void> {
     const { name } = assign;
+    if (assign.arrayElements !== undefined && this.dashDiagnostics) {
+      this.log.write(2, `${this.syntaxLabel()}: ${this.currentLine}: Syntax error: "(" unexpected\n`, 'never');
+      throw new ExitSignal(2);
+    }
     if (assign.arrayElements !== undefined) {
       const elements = yield* this.expandWordsG(assign.arrayElements);
       const explicit = elements.map((element) => /^\[([^\]]*)\]=(.*)$/s.exec(element));
@@ -1501,7 +1519,7 @@ export class BashInterpreter {
    * The `command` builtin: run an operand skipping function and alias
    * lookup, or — with `-v` / `-V` — describe how it would resolve.
    */
-  private *runCommandWord(rest: string[]): Effects<void> {
+  private *runCommandWord(rest: string[], replacing = false): Effects<void> {
     let mode: 'run' | 'v' | 'V' = 'run';
     let defaultPath = false;
     let i = 0;
@@ -1554,8 +1572,16 @@ export class BashInterpreter {
     const result = normalizeResult(yield {
       argv: fullArgs, env: envSnapshot, stdin: stdinText,
     });
-    this.emitResult(result, result.exitCode);
+    this.emitResult(this.attributeLaunchFailure(result, name, replacing), result.exitCode);
     this.env.lastExitCode = result.exitCode;
+  }
+
+  private attributeLaunchFailure(result: ReturnType<typeof normalizeResult>, cmdName: string, replacing = false): ReturnType<typeof normalizeResult> {
+    if (result.stderr !== undefined || result.output === '' || (result.exitCode !== 126 && result.exitCode !== 127)) return result;
+    const childShell = cmdName === 'bash' || cmdName === 'sh';
+    const said = (childShell ? result.output : result.output.replace(/^bash: /, '')).replace(/^(\/[^:]*): command not found/, '$1: No such file or directory');
+    const text = replacing ? said.replace(/^(.*): command not found/, 'bash: exec: $1: not found') : said;
+    return { ...result, stderr: this.prefixDiagnostics(text, true, undefined, childShell), interleaved: undefined, output: '' };
   }
 
   /**
@@ -1608,8 +1634,8 @@ export class BashInterpreter {
     if (redirections.length === 0) return plan;
     const sinkOf = (fd: number): Sink | undefined =>
       plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' } : fd === 2 ? { kind: 'err' } : undefined);
-    const fail = (message: string): RedirectPlan => {
-      this.emitError(message);
+    const fail = (message: string, direction?: 'open' | 'create'): RedirectPlan => {
+      this.emitError(this.dashDiagnostics && direction !== undefined ? `bash: ${dashRedirectFailure(direction, message)}` : message);
       plan.failed = true;
       return plan;
     };
@@ -1626,7 +1652,7 @@ export class BashInterpreter {
       if (op === '<') {
         const descriptor = redir.fd ?? 0;
         const content = this.io.readFile(this.absolutePath(target));
-        if (content === null) return fail(`bash: ${target}: No such file or directory`);
+        if (content === null) return fail(`bash: ${target}: No such file or directory`, 'open');
         if (descriptor === 0) plan.stdin = content;
         else this.fdInputs.set(descriptor, new StdinSource(content));
         continue;
@@ -1658,12 +1684,12 @@ export class BashInterpreter {
       const descriptor = both ? 1 : (redir.fd ?? 1);
       const path = this.absolutePath(target);
       if (op === '>' && isShellOptionEnabled(this.env, 'noclobber') && this.io.stat?.(path)?.type === 'file') {
-        return fail(`bash: ${target}: cannot overwrite existing file`);
+        return fail(`bash: ${target}: cannot overwrite existing file`, 'create');
       }
       try {
         this.io.writeFile(path, '', append);
       } catch (e) {
-        return fail(e instanceof Error ? this.redirectFailureText(e, undefined) : `bash: ${target}: cannot redirect`);
+        return fail(e instanceof Error ? this.redirectFailureText(e, undefined) : `bash: ${target}: cannot redirect`, 'create');
       }
       const sink: Sink = { kind: 'file', path };
       plan.sinks.set(descriptor, sink);
@@ -1698,7 +1724,7 @@ export class BashInterpreter {
     }
     const plan = yield* this.openRedirections(redirections);
     if (plan.failed) {
-      this.env.lastExitCode = 1;
+      this.env.lastExitCode = this.fatalStatus();
       return;
     }
     yield* this.runWithPlan(plan, undefined, body);
@@ -1994,8 +2020,12 @@ export class BashInterpreter {
     }
   }
 
+  private fatalStatus(): number {
+    return this.dashDiagnostics ? 2 : 1;
+  }
+
   private builtinActive(name: string): boolean {
-    return isBuiltin(name) && !this.env.isBuiltinDisabled(name);
+    return isBuiltin(name) && !this.env.isBuiltinDisabled(name) && !(this.dashDiagnostics && isMissingFromDash(name));
   }
 
   private *runBuiltinWord(rest: string[]): Effects<void> {
@@ -2211,6 +2241,11 @@ export class BashInterpreter {
   // ─── [[ … ]] Extended Test ────────────────────────────────────
 
   private *visitDoubleBracket(node: DoubleBracket): Effects<void> {
+    if (this.dashDiagnostics) {
+      this.emitError('bash: [[: command not found');
+      this.env.lastExitCode = 127;
+      return;
+    }
     const value = yield* this.evalDB(node.expr);
     this.env.lastExitCode = value ? 0 : 1;
   }
