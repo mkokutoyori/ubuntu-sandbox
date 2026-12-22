@@ -214,7 +214,7 @@ export function selectNetIPAddresses<T extends NetIPAddressRow>(
   ]);
 }
 
-export function noMatchingNetIPAddress(selection: NetIPAddressSelection): string {
+export function noMatchingNetIPAddress(selection: NetIPAddressSelection): string | null {
   return cimNotFound('MSFT_NetIPAddress', [
     ['IPAddress', selection.ipAddress],
     ['InterfaceAlias', selection.interfaceAlias],

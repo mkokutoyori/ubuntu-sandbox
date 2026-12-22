@@ -327,7 +327,7 @@ export function selectFirewallRules<T extends NetFirewallRuleEntry>(
   ]);
 }
 
-export function noMatchingFirewallRule(selection: NetFirewallSelection): string {
+export function noMatchingFirewallRule(selection: NetFirewallSelection): string | null {
   return cimNotFound('MSFT_NetFirewallRule', [
     ['Name', selection.name],
     ['DisplayName', selection.displayName],

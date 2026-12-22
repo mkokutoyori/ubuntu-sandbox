@@ -66,7 +66,7 @@ export function dnsCacheSelectionIsEmpty(selection: DnsCacheSelection): boolean 
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingDnsCacheEntry(selection: DnsCacheSelection): string {
+export function noMatchingDnsCacheEntry(selection: DnsCacheSelection): string | null {
   return cimNotFound(DNS_CACHE_CIM_CLASS, [
     ['Entry', selection.entry],
     ['Name', selection.name],

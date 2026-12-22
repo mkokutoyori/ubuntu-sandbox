@@ -50,7 +50,7 @@ export function udpEndpointSelectionIsEmpty(selection: NetUdpEndpointSelection):
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingNetUdpEndpoint(selection: NetUdpEndpointSelection): string {
+export function noMatchingNetUdpEndpoint(selection: NetUdpEndpointSelection): string | null {
   return cimNotFound(NET_UDP_ENDPOINT_CIM_CLASS, [
     ['LocalAddress', selection.localAddress],
     ['LocalPort', selection.localPort],
