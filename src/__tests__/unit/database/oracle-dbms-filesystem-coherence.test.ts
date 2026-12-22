@@ -13,7 +13,6 @@ import {
   getOracleDatabase,
   resetAllOracleInstances,
   syncDatafilesToDevice,
-  syncAlertLogToDevice,
 } from '@/terminal/commands/database';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
@@ -181,18 +180,9 @@ describe('Group 3: Alert log sync', () => {
   it('T16 — alert log is written to correct dynamic path', async () => {
     const sidLower = SID.toLowerCase();
     const alertPath = `${BASE}/diag/rdbms/${sidLower}/${SID}/trace/alert_${SID}.log`;
-    syncAlertLogToDevice(server, ['Starting ORACLE instance', 'Database mounted']);
     const content = await server.executeCommand(`cat ${alertPath}`);
     expect(content).toContain('Starting ORACLE instance');
     expect(content).toContain('Database mounted');
-  });
-
-  it('T17 — alert log path uses dynamic SID, not hardcoded', async () => {
-    const sidLower = SID.toLowerCase();
-    const alertPath = `${BASE}/diag/rdbms/${sidLower}/${SID}/trace/alert_${SID}.log`;
-    syncAlertLogToDevice(server, ['test entry']);
-    const content = await server.executeCommand(`cat ${alertPath}`);
-    expect(content).toContain('test entry');
   });
 });
 

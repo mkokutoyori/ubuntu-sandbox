@@ -24,6 +24,7 @@ function events(pc: WindowsServer) {
 describe('PRD-Winlogon.md P5 — modèle d\'élévation UAC réel', () => {
   it('un membre d\'Administrators qui exécute SANS élever obtient %%1938 (jeton filtré), pas %%1937', async () => {
     const dc = new WindowsServer('DC01');
+    dc.auditPolicy.set('Process Creation', { success: true });
     dc.setCurrentUser('Administrator');
     // `net localgroup` exige l'admin appelant — 'alice' est un des
     // comptes standard pré-amorcés (mot de passe = nom d'utilisateur).
@@ -42,6 +43,7 @@ describe('PRD-Winlogon.md P5 — modèle d\'élévation UAC réel', () => {
 
   it('runas /user:Administrator conserve %%1937 pour un processus lancé pendant l\'élévation', async () => {
     const dc = new WindowsServer('DC01');
+    dc.auditPolicy.set('Process Creation', { success: true });
     dc.setCurrentUser('bob');
     expect(dc.getUserManager().isCurrentUserAdmin()).toBe(false);
 
@@ -69,6 +71,7 @@ describe('PRD-Winlogon.md P5 — modèle d\'élévation UAC réel', () => {
 
   it('un utilisateur non-administrateur ordinaire reste %%1936 (comportement historique inchangé)', async () => {
     const dc = new WindowsServer('DC01');
+    dc.auditPolicy.set('Process Creation', { success: true });
     dc.setCurrentUser('bob');
     expect(dc.getUserManager().isCurrentUserAdmin()).toBe(false);
 

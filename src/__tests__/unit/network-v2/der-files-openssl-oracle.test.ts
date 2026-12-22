@@ -70,9 +70,10 @@ describe('fichiers DER ↔ openssl réel', () => {
     expect(verdict.stderr).toContain('verify OK');
   });
 
-  it('genrsa -outform DER et rsa -inform DER : même clé, même module qu\'openssl', async () => {
+  it('rsa -outform DER et rsa -inform DER : même clé, même module qu\'openssl', async () => {
     const srv = newServer('K1');
-    await srv.executeCommand('openssl genrsa -outform DER -out /tmp/k.der 1024');
+    await srv.executeCommand('openssl genrsa -out /tmp/k.pem 1024');
+    await srv.executeCommand('openssl rsa -in /tmp/k.pem -outform DER -out /tmp/k.der');
     const der = exported(srv, '/tmp/k.der', 'k.der');
     expect(real('rsa', '-inform', 'DER', '-in', der, '-check', '-noout').stdout).toContain('RSA key ok');
     const expected = real('rsa', '-inform', 'DER', '-in', der, '-noout', '-modulus').stdout.trim();

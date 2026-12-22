@@ -41,7 +41,7 @@ async function lab(site: string, files: Record<string, string> = {}) {
   await server.executeCommand('echo open-page > /var/www/html/open/index.html');
   for (const [path, content] of Object.entries(files)) await server.executeCommand(`printf '%s\\n' '${content}' > ${path}`);
   await server.executeCommand(`printf '${site}' > /etc/nginx/sites-enabled/default`);
-  const started = await server.executeCommand('systemctl start nginx');
+  const started = await server.executeCommand('systemctl start nginx; journalctl -u nginx --no-pager');
   return { client, server, started };
 }
 
@@ -56,12 +56,12 @@ describe('apr1', () => {
 
   it('WITNESS openssl passwd -1 keeps its known vector', async () => {
     const { server } = await lab('server { listen 80; }\\n');
-    expect(await server.executeCommand('openssl passwd -1 -salt xxxxxxxx password')).toBe('$1$xxxxxxxx$UYCIxa628.9qXjpQCjM4a.');
+    expect((await server.executeCommand('openssl passwd -1 -salt xxxxxxxx password')).trimEnd()).toBe('$1$xxxxxxxx$UYCIxa628.9qXjpQCjM4a.');
   });
 
   it('openssl passwd -apr1 prints the Apache vector', async () => {
     const { server } = await lab('server { listen 80; }\\n');
-    expect(await server.executeCommand('openssl passwd -apr1 -salt r31..... myPassword')).toBe(APACHE_VECTOR);
+    expect((await server.executeCommand('openssl passwd -apr1 -salt r31..... myPassword')).trimEnd()).toBe(APACHE_VECTOR);
   });
 });
 

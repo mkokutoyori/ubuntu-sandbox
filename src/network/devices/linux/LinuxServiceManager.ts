@@ -799,7 +799,7 @@ export class LinuxServiceManager {
    * the simulator's analogue of systemd's `ExecReload=/usr/sbin/sshd -t`.
    * A failing check aborts the reload and surfaces the error to the caller.
    */
-  private configChecks = new Map<string, () => OperationResult>();
+  private configChecks = new Map<string, (job: 'start' | 'reload') => OperationResult>();
   private startOnlyChecks = new Set<string>();
   /**
    * Listener specs registered at runtime for units that are not part of
@@ -837,7 +837,7 @@ export class LinuxServiceManager {
    * `reload` so an invalid on-disk config is rejected exactly as `sshd -t`
    * would reject it, instead of being silently applied.
    */
-  registerConfigCheck(name: string, check: () => OperationResult, options: { checksOnReload: boolean } = { checksOnReload: true }): void {
+  registerConfigCheck(name: string, check: (job: 'start' | 'reload') => OperationResult, options: { checksOnReload: boolean } = { checksOnReload: true }): void {
     const unitName = name.replace(/\.service$/, '');
     this.configChecks.set(unitName, check);
     if (!options.checksOnReload) this.startOnlyChecks.add(unitName);
@@ -856,9 +856,9 @@ export class LinuxServiceManager {
    * de suite. Il echoue exactement comme il aurait echoue au demarrage,
    * et l'unite tombe alors en `failed` — ce que systemd aurait fait.
    */
-  private reconcileAlreadyActive(unitName: string, check: () => OperationResult): void {
+  private reconcileAlreadyActive(unitName: string, check: (job: 'start' | 'reload') => OperationResult): void {
     if (!this.isActive(unitName)) return;
-    const verdict = check();
+    const verdict = check('start');
     if (!verdict.ok) this.markFailed(unitName, verdict.error ?? 'configuration check failed');
   }
 
@@ -898,7 +898,7 @@ export class LinuxServiceManager {
       topic: 'linux.service.control-exited',
       payload: { deviceId: this.deviceId, name, job, ...verdict.controlExit },
     });
-    return { ok: false, verbatim: true, error: jobFailedMessage(name, 'exit-code') };
+    return { ok: false, verbatim: true, error: jobFailedMessage(name, job === 'reload' ? undefined : 'exit-code') };
   }
 
   private emitJob(topic: 'linux.service.starting' | 'linux.service.stopping' | 'linux.service.reloading', name: string): void {
@@ -1075,7 +1075,7 @@ export class LinuxServiceManager {
     }
     const check = this.configChecks.get(u.name);
     if (check) {
-      const verdict = this.controlCommandVerdict(u.name, 'start', check());
+      const verdict = this.controlCommandVerdict(u.name, 'start', check('start'));
       if (!verdict.ok) {
         this.markFailed(u.name, verdict.verbatim ? 'exit-code' : (verdict.error ?? 'configuration check failed'));
         return verdict;
@@ -1222,21 +1222,39 @@ export class LinuxServiceManager {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
-    if (u.state !== 'active' || u.mainPid === undefined) {
-      return { ok: false, error: `Job for ${name}.service failed because the unit is not active.` };
-    }
     if (!u.execReload) {
       return { ok: false, error: `Job type reload is not applicable for unit ${name}.service.` };
     }
+    if (u.state !== 'active' || u.mainPid === undefined) {
+      return { ok: false, verbatim: true, error: `${fullUnitName(u.name)} is not active, cannot reload.` };
+    }
     const check = this.startOnlyChecks.has(u.name) ? undefined : this.configChecks.get(u.name);
     if (check) {
-      const verdict = this.controlCommandVerdict(u.name, 'reload', check());
+      const verdict = this.controlCommandVerdict(u.name, 'reload', check('reload'));
       if (!verdict.ok) return verdict;
     }
     this.emitJob('linux.service.reloading', u.name);
     this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
     this.emitLifecycle('reload', u.name);
     return { ok: true };
+  }
+
+  reloadOrRestart(name: string): OperationResult {
+    const unit = this.requireUnit(name);
+    if (!unit.ok) return unit;
+    return unit.unit.execReload && unit.unit.state === 'active' ? this.reload(name) : this.restart(name);
+  }
+
+  tryRestart(name: string): OperationResult {
+    const unit = this.requireUnit(name);
+    if (!unit.ok) return unit;
+    return unit.unit.state === 'active' ? this.restart(name) : { ok: true };
+  }
+
+  tryReloadOrRestart(name: string): OperationResult {
+    const unit = this.requireUnit(name);
+    if (!unit.ok) return unit;
+    return unit.unit.state === 'active' ? this.reloadOrRestart(name) : { ok: true };
   }
 
   kill(name: string, signal: Signal): OperationResult {

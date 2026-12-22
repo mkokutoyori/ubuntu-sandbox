@@ -11,13 +11,9 @@
 
 import { connectErrno } from '@/network/tcp/types';
 import { errnoNumber } from '@/network/core/Errno';
-import { md4, md5, sha1, sha256, sha512, MD5, SHA1, SHA256, SHA512 } from '@/crypto/hash';
 import { APR1_MAGIC, md5Crypt, sha256Crypt, sha512Crypt } from '@/crypto/passwords';
-import {
-  bytesToBase64, base64ToBytes, bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8, bytesToFileText, fileTextToBytes,
-} from '@/crypto/encoding';
-import { PkiKeyPair } from '@/network/pki/PkiKeyPair';
-import { publicPartOf, modulusHex, materialToPublicKey, bitLength } from '@/crypto/rsa';
+import { bytesToBase64, base64ToBytes, bytesToHex, hexToBytes, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { materialToPublicKey, bitLength } from '@/crypto/rsa';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { modpGroup, namedGroupOf } from '@/crypto/dh/modp';
 import { isProbablePrime } from '@/crypto/rsa';
@@ -28,43 +24,16 @@ import {
   type OcspCertId, type OcspRequestMessage, type OcspResponseMessage, type OcspStatusSource,
 } from '@/network/pki/OcspWire';
 import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
-import { hmac } from '@/crypto/mac';
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
-import { parseOpensslConfig, buildExtensions, type CertificateExtensions } from './X509v3Config';
-import { materialToP256Public } from '@/crypto/ecc';
-import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
-import { encodeCertificate, canonicalSerial, sameSerial } from '@/network/pki/der/X509Der';
+import { canonicalSerial, sameSerial } from '@/network/pki/der/X509Der';
 import { opensslDistinguishedName, slashDistinguishedName, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
-import {
-  certToPem, pemToCert as strictPemToCert, pemToCertChain, privateKeyToPem, pemToPrivateKey as strictPemToPrivateKey, publicKeyToPem,
-  pemToPublicKey as strictPemToPublicKey, csrToPem, pemToCsr as strictPemToCsr, crlToPem, pemToCrl as strictPemToCrl, type CertificateRequest,
-  derFromPem, isDerText, armourDer, type PemLabel,
-  encryptedPrivateKeyToPem, traditionalEncryptedKeyToPem, pemToEncryptedPrivateKey, isEncryptedPrivateKeyPem, pemToPrivateKeyWithPassphrase,
-} from '@/network/pki/pem';
-import type { KeyEncryptionCipher } from '@/network/pki/der/EncryptedKeyDer';
-
-function inputPem(text: string, label: PemLabel): string {
-  return isDerText(text) ? armourDer(text, label) : text;
-}
+import { certToPem, pemToCert as strictPemToCert, pemToCertChain, pemToCsr as strictPemToCsr, crlToPem, pemToCrl as strictPemToCrl, type CertificateRequest, derFromPem, pemToPrivateKeyWithPassphrase } from '@/network/pki/pem';
 
 function pemToCert(text: string): X509Certificate | null { return strictPemToCert(inputPem(text, 'CERTIFICATE')); }
 function pemToCsr(text: string): CertificateRequest | null { return strictPemToCsr(inputPem(text, 'CERTIFICATE REQUEST')); }
 function pemToCrl(text: string): CertificateRevocationList | null { return strictPemToCrl(inputPem(text, 'X509 CRL')); }
 function pemToDhParameters(text: string): DhParameters | null { return strictPemToDhParameters(inputPem(text, 'DH PARAMETERS')); }
-function pemToPublicKey(text: string): PkiPublicKey | null { return strictPemToPublicKey(inputPem(text, 'PUBLIC KEY')); }
-
-function privateKeyInput(text: string): string {
-  if (!isDerText(text)) return text;
-  for (const label of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'] as const) {
-    const candidate = armourDer(text, label);
-    if (strictPemToPrivateKey(candidate)) return candidate;
-  }
-  return armourDer(text, 'ENCRYPTED PRIVATE KEY');
-}
-
-function pemToPrivateKey(text: string): PkiPrivateKey | null { return strictPemToPrivateKey(privateKeyInput(text)); }
-
 function wantsDer(opts: Map<string, string | true>): boolean {
   const form = opts.get('-outform');
   return typeof form === 'string' && form.toUpperCase() === 'DER';
@@ -73,13 +42,11 @@ function wantsDer(opts: Map<string, string | true>): boolean {
 function emitDer(host: OpenSslHost, opts: Map<string, string | true>, lines: readonly string[], der: string, message = ''): OpenSslResult {
   const out = opts.get('-out');
   if (typeof out === 'string') {
-    return host.writeFile(out, der) ? { output: lines.join('\n'), stderr: message, exitCode: 0 } : fail(`${out}: cannot write`);
+    return host.writeFile(out, der) ? { output: lines.join('\n'), stderr: message, exitCode: 0 } : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
   }
-  return { output: [...lines, der].join('\n'), stderr: message, exitCode: 0 };
+  return { output: [...lines, der].join('\n'), stderr: message, exitCode: 0, raw: true };
 }
-import type { PkiPublicKey } from '@/network/pki/PkiKeyPair';
-import { buildCertificateRequest } from '@/network/pki/CertificateSigningRequest';
-import { CertificateVerifier, type VerificationReason } from '@/network/pki/CertificateVerifier';
+import type { VerificationReason } from '@/network/pki/CertificateVerifier';
 import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import { CertificateRevocationList, type RevokedEntry } from '@/network/pki/CertificateRevocationList';
 import { MANDATORY_CIPHER_SUITES } from '@/network/tls/cipherSuites';
@@ -93,10 +60,20 @@ import {
 import { DEFAULT_SECURITY_LEVEL, cipherPermitted, tls13CipherPermitted } from '@/network/tls/legacy/securityPolicy';
 import { opensslAlertReason, type AlertDescription } from '@/network/tls/alerts';
 import { crlVersionOf } from '@/network/pki/der/CrlDer';
-import { publicKeyTextLines, signatureTextLines, certificateRequestText, peerChainLines, opensslHexDump } from './OpenSslText';
+import { opensslDate, shownSerial, signatureTextLines, peerChainLines, opensslHexDump, labeledBignumLines } from './OpenSslText';
 import { verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
-import { parseArgs, parseSubject, REAL_OPENSSL_SUBCOMMANDS } from './OpenSslArgs';
+import { parseArgs, REAL_OPENSSL_SUBCOMMANDS } from './OpenSslArgs';
 import { opensslHelpLines } from './OpenSslHelp';
+import { strerror } from '@/network/core/Errno';
+import { DIGEST_COMMANDS, legacyDigestErrors } from './OpenSslDigests';
+import { runDgst, runRand } from './OpenSslDgst';
+import { runEc, runEcparam, runGenpkey, runGenRsa, runPkcs8, runPkey, runRsa } from './OpenSslKeyCommands';
+import { inputPem, passPhraseSource, pemToPrivateKey, privateKeyInput } from './OpenSslKeys';
+import { runReq } from './OpenSslReq';
+import { runVerify } from './OpenSslVerify';
+import { extensionsFromFile, runX509 } from './OpenSslX509';
+import { certificateText } from './OpenSslCertificateText';
+import { runPkeyutl, runRsautl } from './OpenSslPkeyutl';
 import { runEnc, ENC_ALGOS, ENC_KNOWN_UNIMPLEMENTED } from './OpenSslEnc';
 import type { TlsHandshakeDetails } from '@/network/tls/tlsPeerProbe';
 import { sslSessionFromPem, sslSessionToPem } from '@/network/tls/sslSession';
@@ -109,28 +86,27 @@ import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { OPENSSL_VERSION_DATE, OPENSSL_VERSION_TEXT } from './opensslVersion';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
-const DIGESTS: Readonly<Record<string, { label: string; fn: (s: string) => string }>> = {
-  md4: { label: 'MD4', fn: (s) => bytesToHex(md4(fileTextToBytes(s))) },
-  md5: { label: 'MD5', fn: (s) => bytesToHex(md5(fileTextToBytes(s))) },
-  sha1: { label: 'SHA1', fn: (s) => bytesToHex(sha1(fileTextToBytes(s))) },
-  sha256: { label: 'SHA2-256', fn: (s) => bytesToHex(sha256(fileTextToBytes(s))) },
-  sha512: { label: 'SHA2-512', fn: (s) => bytesToHex(sha512(fileTextToBytes(s))) },
-};
-
-/** Ce qu'openssl connaît et que ce build n'offre pas — §8.2/§8.3. */
-const KNOWN_UNIMPLEMENTED_DIGESTS = [
-  'sha224', 'sha384', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512',
-  'shake128', 'shake256', 'blake2b512', 'blake2s256', 'rmd160', 'ripemd160', 'sm3',
-];
-
 const IMPLEMENTED = new Set([
   'version', 'help', 'dgst', 'rand', 'base64', 'passwd', 'genrsa', 'genpkey',
   'rsa', 'pkey', 'req', 'x509', 'verify', 'list', 'errstr', 'prime',
   'ciphers', 'info', 'ca', 'crl', 'dhparam', 'ocsp',
   'ec', 'ecparam', 'pkcs8', 'pkeyutl', 'rsautl', 'rehash', 's_client',
   'enc', ...Object.keys(ENC_ALGOS),
-  ...Object.keys(DIGESTS),
+  ...DIGEST_COMMANDS,
 ]);
+
+function unreadable(host: OpenSslHost, path: string): string {
+  return strerror(host.readErrno(path) ?? 'ENOENT');
+}
+
+function unwritable(host: OpenSslHost, path: string): string {
+  return strerror(host.writeErrno(path) ?? 'ENOSPC');
+}
+
+function textOption(opts: Map<string, string | true>, name: string): string | undefined {
+  const value = opts.get(name);
+  return typeof value === 'string' ? value : undefined;
+}
 
 function notImplemented(name: string): OpenSslResult {
   return fail(`openssl: '${name}' is not implemented in this simulator`);
@@ -140,95 +116,9 @@ function invalidCommand(name: string): OpenSslResult {
   return fail(`Invalid command '${name}'; type "help" for a list.`);
 }
 
-/** `Aug  5 08:00:00 2026 GMT` — trois lettres, jour sur deux colonnes. */
-function opensslDate(ms: number): string {
-  const d = new Date(ms);
-  const mois = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const p = (n: number) => String(n).padStart(2, '0');
-  const jour = padToWidth(String(d.getUTCDate()), 2, 'right');
-  return `${mois[d.getUTCMonth()]} ${jour} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:`
-    + `${p(d.getUTCSeconds())} ${d.getUTCFullYear()} GMT`;
-}
-
 function readInput(host: OpenSslHost, path: string | undefined): string | null {
   if (path === undefined) return host.stdin() ?? '';
   return host.readFile(path);
-}
-
-/** The algorithms `-hmac` can use, keyed by their openssl name. */
-const HMAC_HASHES: Readonly<Record<string, typeof SHA256>> = {
-  md5: MD5, sha1: SHA1, sha256: SHA256, sha512: SHA512,
-};
-
-// ─── dgst ───────────────────────────────────────────────────────────
-
-function runDgst(host: OpenSslHost, argv: readonly string[], forced?: string): OpenSslResult {
-  const { opts, operands } = parseArgs('dgst', argv);
-
-  let algo = forced ?? 'sha256';
-  if (!forced) {
-    for (const nom of Object.keys(DIGESTS)) if (opts.has(`-${nom}`)) algo = nom;
-    for (const nom of KNOWN_UNIMPLEMENTED_DIGESTS) {
-      if (opts.has(`-${nom}`)) return notImplemented(nom);
-    }
-  }
-  const d = DIGESTS[algo];
-  if (!d) return notImplemented(algo);
-
-  const hmacKey = opts.get('-hmac');
-  const lignes: string[] = [];
-  const cibles = operands.length > 0 ? operands : [undefined];
-
-  for (const cible of cibles) {
-    const contenu = readInput(host, cible);
-    if (contenu === null) {
-      return fail(`${cible}: No such file or directory`);
-    }
-    // The HMAC is `src/crypto/mac`'s — the real one, not a digest of the
-    // key concatenated to the message. It takes the ALGORITHM (block size
-    // and output size both matter in RFC 2104), hence the object rather
-    // than its name.
-    const empreinte = typeof hmacKey === 'string'
-      ? bytesToHex(hmac(HMAC_HASHES[algo] ?? SHA256, utf8ToBytes(hmacKey), fileTextToBytes(contenu)))
-      : d.fn(contenu);
-
-    if (opts.has('-r')) {
-      lignes.push(`${empreinte} *${cible ?? '-'}`);
-    } else if (opts.has('-binary')) {
-      lignes.push(empreinte);
-    } else if (typeof hmacKey === 'string') {
-      lignes.push(`HMAC-${d.label}(${cible ?? 'stdin'})= ${empreinte}`);
-    } else {
-      lignes.push(`${d.label}(${cible ?? 'stdin'})= ${empreinte}`);
-    }
-  }
-
-  const sortie = lignes.join('\n');
-  const out = opts.get('-out');
-  if (typeof out === 'string') {
-    return host.writeFile(out, sortie + '\n') ? ok() : fail(`${out}: cannot write`);
-  }
-  return ok(sortie);
-}
-
-// ─── rand ───────────────────────────────────────────────────────────
-
-function runRand(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts, operands } = parseArgs('rand', argv);
-  const n = Number(operands[0]);
-  if (!Number.isFinite(n) || n <= 0) {
-    return fail('openssl: rand: a positive byte count is required');
-  }
-  const octets = host.randomBytes(n);
-  const sortie = opts.has('-hex') ? bytesToHex(octets)
-    : opts.has('-base64') ? bytesToBase64(octets)
-      : bytesToUtf8(octets);
-
-  const out = opts.get('-out');
-  if (typeof out === 'string') {
-    return host.writeFile(out, sortie) ? ok() : fail(`${out}: cannot write`);
-  }
-  return ok(sortie);
 }
 
 // ─── base64 ─────────────────────────────────────────────────────────
@@ -252,9 +142,9 @@ function runBase64(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
 
   const out = opts.get('-out');
   if (typeof out === 'string') {
-    return host.writeFile(out, opts.has('-d') ? sortie : sortie + '\n') ? ok() : fail(`${out}: cannot write`);
+    return host.writeFile(out, opts.has('-d') ? sortie : sortie + '\n') ? ok() : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
   }
-  return ok(sortie);
+  return opts.has('-d') ? { ...ok(sortie), raw: true } : ok(sortie);
 }
 
 // ─── passwd ─────────────────────────────────────────────────────────
@@ -277,457 +167,11 @@ function runPasswd(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
 
 // ─── clés ───────────────────────────────────────────────────────────
 
-function runGenRsa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts, operands } = parseArgs('genrsa', argv);
-  const bits = Number(operands[0] ?? 2048);
-  if (!Number.isInteger(bits) || bits < 512 || bits % 16 !== 0) {
-    return fail(`openssl: genrsa: invalid modulus size ${operands[0]}`);
-  }
-  // La taille demandée est HONORÉE : le module fait réellement ce nombre
-  // de bits, ce qu'`openssl rsa -text` affiche ensuite en le mesurant.
-  const paire = PkiKeyPair.generate('rsa', bits);
-  const written = privateKeyPem(host, paire.privateKey, opts, opts.has('-traditional'));
-  if ('error' in written) return fail(written.error);
-  const pem = wantsDer(opts) ? derFromPem(written.pem) ?? written.pem : written.pem;
-  const out = opts.get('-out');
-  const trace = `Generating RSA private key, ${bits} bit long modulus (2 primes)`;
-  if (typeof out === 'string') {
-    return host.writeFile(out, pem)
-      ? { output: '', stderr: trace, exitCode: 0 }
-      : fail(`${out}: cannot write`);
-  }
-  return { output: pem, stderr: trace, exitCode: 0 };
-}
-
-function runRsa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('rsa', argv);
-  const chemin = opts.get('-in');
-  if (typeof chemin !== 'string') return fail('openssl: rsa: -in is required');
-  const texte = host.readFile(chemin);
-  if (texte === null) return fail(`Can't open "${chemin}" for reading, No such file or directory`);
-  const cle = privateKeyFrom(host, texte, opts);
-  if (!cle) return fail('unable to load Private Key');
-
-  const lignes: string[] = [];
-  if (opts.has('-text')) {
-    // La taille est MESURÉE sur le module, pas annoncée : une clé de 512
-    // bits ne doit pas se présenter comme une clé de 2048.
-    const pub = materialToPublicKey(cle.material);
-    lignes.push(`Private-Key: (${pub ? bitLength(pub.n) : 0} bit, 2 primes)`);
-    lignes.push('modulus:');
-    const mod = modulusHex(cle.material);
-    if (mod) for (const ligne of mod.toLowerCase().match(/.{1,30}/g) ?? []) lignes.push(`    ${ligne}`);
-  }
-  if (opts.has('-check')) lignes.push('RSA key ok');
-  // The modulus is a PUBLIC quantity — it is half of the public key, and
-  // `x509 -modulus` prints exactly the same value for the certificate
-  // that certifies this key. Printing the private material here broke the
-  // canonical check every admin uses to pair a key with its certificate
-  // (`openssl x509 -noout -modulus | openssl md5` against `openssl rsa
-  // -noout -modulus | openssl md5`): a matching pair reported as
-  // mismatched, and the secret leaked into output people paste around.
-  if (opts.has('-modulus')) {
-    lignes.push(`Modulus=${modulusHex(cle.material) ?? ''}`);
-  }
-
-  let der: string | null = null;
-  if (!opts.has('-noout')) {
-    let pem: string;
-    if (opts.has('-pubout')) {
-      pem = publicKeyToPem({ algorithm: cle.algorithm, material: publicPartOf(cle.material) });
-    } else {
-      const written = privateKeyPem(host, cle, opts);
-      if ('error' in written) return fail(written.error);
-      pem = written.pem;
-    }
-    if (wantsDer(opts)) der = derFromPem(pem);
-    else lignes.push(pem);
-  }
-  if (der !== null) return emitDer(host, opts, lignes, der, 'writing RSA key');
-  const sortie = lignes.join('\n');
-  const out = opts.get('-out');
-  if (typeof out === 'string') {
-    return host.writeFile(out, sortie + '\n') ? ok('writing RSA key') : fail(`${out}: cannot write`);
-  }
-  return ok(sortie);
-}
-
 // ─── req ────────────────────────────────────────────────────────────
-
-function readRequest(host: OpenSslHost, opts: Map<string, string | true>, path: string): OpenSslResult {
-  const text = host.readFile(path);
-  if (text === null) return fail(`Can't open "${path}" for reading, No such file or directory`);
-  const csr = pemToCsr(text);
-  if (!csr) return fail('Unable to load X509 request');
-
-  let verification = '';
-  if (opts.has('-verify')) {
-    verification = verifyCertificateRequest(csr)
-      ? 'Certificate request self-signature verify OK'
-      : 'Certificate request self-signature verify failure';
-  }
-  const lines: string[] = [];
-  if (opts.has('-text')) lines.push(...certificateRequestText(csr));
-  if (opts.has('-subject')) lines.push(`subject=${opensslDistinguishedName(csr.subject)}`);
-  if (opts.has('-modulus')) lines.push(`Modulus=${modulusHex(csr.publicKey.material)?.toUpperCase() ?? ''}`);
-  if (opts.has('-pubkey')) lines.push(publicKeyToPem(csr.publicKey).trimEnd());
-  if (!opts.has('-noout') && wantsDer(opts)) return emitDer(host, opts, lines, derFromPem(csrToPem(csr)) ?? '', verification);
-  if (!opts.has('-noout')) lines.push(csrToPem(csr).trimEnd());
-  const output = lines.join('\n');
-  const out = opts.get('-out');
-  if (typeof out === 'string' && output !== '') {
-    return host.writeFile(out, `${output}\n`) ? { output: '', stderr: verification, exitCode: 0 } : fail(`${out}: cannot write`);
-  }
-  return { output, stderr: verification, exitCode: 0 };
-}
-
-function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('req', argv);
-  const requestPath = opts.get('-in');
-  if (typeof requestPath === 'string' && !opts.has('-new') && !opts.has('-newkey') && !opts.has('-x509')) {
-    return readRequest(host, opts, requestPath);
-  }
-
-  const subjBrut = opts.get('-subj');
-  if (typeof subjBrut !== 'string') {
-    // Le mode interactif est le comportement par défaut d'openssl et il
-    // est prévu par le PRD (§13.8) ; il demande l'infrastructure
-    // `InteractiveFlow`, qui n'est pas branchée ici. On le dit plutôt
-    // que de faire semblant d'avoir un sujet.
-    return fail('openssl: req: interactive mode is not implemented in this simulator; use -subj');
-  }
-  const sujet = parseSubject(subjBrut);
-
-  let cle = null as ReturnType<typeof pemToPrivateKey>;
-  const cheminCle = opts.get('-key');
-  if (typeof cheminCle === 'string') {
-    const t = host.readFile(cheminCle);
-    if (t === null) return fail(`Can't open "${cheminCle}" for reading, No such file or directory`);
-    cle = privateKeyFrom(host, t, opts);
-    if (!cle) return fail('unable to load Private Key');
-  }
-
-  const keyout = opts.get('-keyout');
-  if (!cle) {
-    // `-newkey rsa:2048` demande une taille, et elle est honorée : le
-    // module fait réellement ce nombre de bits.
-    const newkey = opts.get('-newkey');
-    const demande = typeof newkey === 'string' ? /^rsa:(\d+)$/.exec(newkey) : null;
-    const bits = demande ? Number(demande[1]) : undefined;
-    if (bits !== undefined && (!Number.isInteger(bits) || bits < 512 || bits % 16 !== 0)) {
-      return fail(`openssl: req: invalid modulus size ${demande?.[1]}`);
-    }
-    const paire = bits === undefined ? PkiKeyPair.generate('rsa') : PkiKeyPair.generate('rsa', bits);
-    cle = paire.privateKey;
-    if (typeof keyout === 'string') {
-      const written = privateKeyPem(host, cle, opts);
-      if ('error' in written) return fail(written.error);
-      if (!host.writeFile(keyout, written.pem)) return fail(`${keyout}: cannot write`);
-    }
-  }
-
-  // `publicPartOf` et non un `replace` : le matériel privé porte
-  // maintenant l'exposant secret, qu'une simple substitution de préfixe
-  // laisserait dans la moitié « publique ».
-  const publique = { algorithm: cle.algorithm, material: publicPartOf(cle.material) };
-  const altNames = typeof opts.get('-addext') === 'string'
-    ? String(opts.get('-addext')).replace(/^subjectAltName\s*=\s*/, '').split(',').map((s) => s.trim())
-    : undefined;
-
-  const out = opts.get('-out');
-
-  if (opts.has('-x509')) {
-    const jours = Number(opts.get('-days') ?? 30);
-    // The certificate MUST certify the key we just wrote to `-keyout`.
-    // Letting the helper generate its own produced a `.crt` and a `.key`
-    // that did not correspond — invisible to every command that reads one
-    // without the other, and fatal the moment nginx presented them.
-    const addExtensions = repeatedOption(argv, '-addext').map((text): [string, string] => {
-      const eq = text.indexOf('=');
-      return [text.slice(0, eq).trim(), text.slice(eq + 1).trim()];
-    });
-    const overridden = new Set(addExtensions.map(([name]) => name));
-    const entries: [string, string][] = [
-      ...([['subjectKeyIdentifier', 'hash'], ['authorityKeyIdentifier', 'keyid:always,issuer'], ['basicConstraints', 'critical,CA:true']] as [string, string][])
-        .filter(([name]) => !overridden.has(name)),
-      ...addExtensions,
-    ];
-    const selfIssuer = { publicKey: publique, subject: sujet, issuer: sujet, serialNumber: '' } as unknown as X509Certificate;
-    const built = buildExtensions(entries, { sections: new Map() }, { publicKey: publique, issuer: selfIssuer });
-    if (built.ok === false) return fail(`Error Loading extension section v3_ca\n${built.error}`);
-    const { cert } = generateSelfSignedCertificate(sujet, {
-      now: host.now(),
-      validityMs: jours * 24 * 3600 * 1000,
-      keyPair: { publicKey: publique, privateKey: cle },
-      extensions: built.extensions,
-    });
-    const pem = wantsDer(opts) ? derFromPem(certToPem(cert)) ?? '' : certToPem(cert);
-    if (typeof out === 'string') {
-      return host.writeFile(out, pem) ? ok() : fail(`${out}: cannot write`);
-    }
-    return ok(pem);
-  }
-
-  const requestPem = csrToPem(
-    buildCertificateRequest(sujet, { publicKey: publique, privateKey: cle }, altNames));
-  const pem = wantsDer(opts) ? derFromPem(requestPem) ?? '' : requestPem;
-  if (typeof out === 'string') {
-    return host.writeFile(out, pem) ? ok() : fail(`${out}: cannot write`);
-  }
-  return ok(pem);
-}
 
 // ─── x509 ───────────────────────────────────────────────────────────
 
-function runX509(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('x509', argv);
-  const chemin = opts.get('-in');
-  if (typeof chemin !== 'string') return fail('openssl: x509: -in is required');
-  const texte = host.readFile(chemin);
-  if (texte === null) return fail(`Can't open "${chemin}" for reading, No such file or directory`);
-
-  // `-req` : l'entrée est un CSR à signer par une autorité.
-  if (opts.has('-req')) return signCsr(host, opts, texte);
-
-  const cert = pemToCert(texte);
-  if (!cert) return fail('unable to load certificate');
-
-  const lignes: string[] = [];
-  if (opts.has('-subject')) lignes.push(`subject=${opensslDistinguishedName(cert.subject)}`);
-  if (opts.has('-issuer')) lignes.push(`issuer=${opensslDistinguishedName(cert.issuer)}`);
-  if (opts.has('-serial')) lignes.push(`serial=${shownSerial(cert.serialNumber)}`);
-  if (opts.has('-startdate') || opts.has('-dates')) {
-    lignes.push(`notBefore=${opensslDate(cert.notBefore)}`);
-  }
-  if (opts.has('-enddate') || opts.has('-dates')) {
-    lignes.push(`notAfter=${opensslDate(cert.notAfter)}`);
-  }
-  if (opts.has('-fingerprint')) {
-    const brut = bytesToHex(SHA256.digest(encodeCertificate(cert))).toUpperCase();
-    lignes.push(`SHA256 Fingerprint=${(brut.match(/.{2}/g) ?? []).join(':')}`);
-  }
-  // Le MÊME module que `rsa -modulus`, par la même fonction : c'est
-  // exactement le contrôle qu'un administrateur fait pour apparier une
-  // clé et son certificat, et deux rendus différents le casseraient.
-  if (opts.has('-modulus')) lignes.push(`Modulus=${modulusHex(cert.publicKey.material) ?? ''}`);
-  if (opts.has('-text')) lignes.push(...renderText(cert));
-
-  const checkend = opts.get('-checkend');
-  if (typeof checkend === 'string') {
-    const reste = cert.notAfter - host.now();
-    const expire = reste < Number(checkend) * 1000;
-    return {
-      output: expire ? 'Certificate will expire' : 'Certificate will not expire',
-      stderr: '', exitCode: expire ? 1 : 0,
-    };
-  }
-
-  if (!opts.has('-noout') && wantsDer(opts)) return emitDer(host, opts, lignes, derFromPem(certToPem(cert)) ?? '');
-  if (!opts.has('-noout')) lignes.push(certToPem(cert).trimEnd());
-
-  const sortie = lignes.join('\n');
-  const out = opts.get('-out');
-  if (typeof out === 'string') {
-    return host.writeFile(out, sortie + '\n') ? ok() : fail(`${out}: cannot write`);
-  }
-  return ok(sortie);
-}
-
-function shownSerial(serial: string): string {
-  const digits = serial.replace(/^0+/, '').toUpperCase();
-  return digits.length % 2 === 1 ? `0${digits}` : digits === '' ? '00' : digits;
-}
-
-function renderText(cert: X509Certificate): string[] {
-  const l: string[] = [
-    'Certificate:',
-    '    Data:',
-    `        Version: 3 (0x2)`,
-    `        Serial Number: ${shownSerial(cert.serialNumber)}`,
-    `        Signature Algorithm: ${cert.signatureAlgorithm}`,
-    `        Issuer: ${opensslDistinguishedName(cert.issuer)}`,
-    '        Validity',
-    `            Not Before: ${opensslDate(cert.notBefore)}`,
-    `            Not After : ${opensslDate(cert.notAfter)}`,
-    `        Subject: ${opensslDistinguishedName(cert.subject)}`,
-    ...publicKeyTextLines(cert.publicKey),
-  ];
-  const ext = cert.extensions;
-  const critical = new Set(ext?.criticalExtensions ?? []);
-  const mark = (name: string): string => (critical.has(name) ? ' critical' : '');
-  const lines: string[] = [];
-  if (ext?.basicConstraints) {
-    lines.push(`            X509v3 Basic Constraints:${mark('basicConstraints')}`);
-    lines.push(`                CA:${ext.basicConstraints.cA ? 'TRUE' : 'FALSE'}${ext.basicConstraints.pathLenConstraint !== undefined ? `, pathlen:${ext.basicConstraints.pathLenConstraint}` : ''}`);
-  }
-  if (ext?.keyUsage && ext.keyUsage.length > 0) {
-    lines.push(`            X509v3 Key Usage:${mark('keyUsage')}`, `                ${ext.keyUsage.join(', ')}`);
-  }
-  if (ext?.extKeyUsage && ext.extKeyUsage.length > 0) {
-    lines.push(`            X509v3 Extended Key Usage:${mark('extendedKeyUsage')}`, `                ${ext.extKeyUsage.join(', ')}`);
-  }
-  if (ext?.subjectAltName && ext.subjectAltName.length > 0) {
-    lines.push('            X509v3 Subject Alternative Name:', `                ${ext.subjectAltName.join(', ')}`);
-  }
-  if (ext?.authorityInfoAccess && ext.authorityInfoAccess.length > 0) {
-    lines.push('            Authority Information Access:',
-      ...ext.authorityInfoAccess.map((a) => `                ${a.method === 'OCSP' ? 'OCSP' : 'CA Issuers'} - URI:${a.uri}`));
-  }
-  if (lines.length > 0) l.push('        X509v3 extensions:', ...lines);
-  l.push(...signatureTextLines(cert.signatureAlgorithm, cert.signature));
-  return l;
-}
-
-function extensionsFromFile(
-  host: OpenSslHost, opts: Map<string, string | true>,
-  csr: { readonly publicKey: { readonly material: string }; readonly extensions?: { readonly subjectAltName?: readonly string[] } },
-  issuer: X509Certificate,
-): { readonly extensions: CertificateExtensions | undefined } | { readonly error: string } {
-  let extensions: CertificateExtensions | undefined = csr.extensions?.subjectAltName
-    ? { subjectAltName: csr.extensions.subjectAltName }
-    : undefined;
-  const extfile = opts.get('-extfile');
-  if (typeof extfile !== 'string') return { extensions };
-  const configText = host.readFile(extfile);
-  if (configText === null) return { error: `Can't open "${extfile}" for reading, No such file or directory` };
-  const config = parseOpensslConfig(configText);
-  const requested = opts.get('-extensions');
-  const sectionName = typeof requested === 'string'
-    ? requested
-    : config.sections.get('default')?.find(([key]) => key === 'extensions')?.[1] ?? 'default';
-  const entries = config.sections.get(sectionName);
-  if (entries === undefined) {
-    return { error: `Error checking extension section ${sectionName}\nerror in extension: no such section ${sectionName}` };
-  }
-  const built = buildExtensions(entries, config, { publicKey: csr.publicKey, issuer });
-  if (built.ok === false) return { error: `Error adding extensions from section ${sectionName}\n${built.error}` };
-  extensions = built.extensions;
-  return { extensions };
-}
-
-function signCsr(
-  host: OpenSslHost, opts: Map<string, string | true>, texteCsr: string,
-): OpenSslResult {
-  const csr = pemToCsr(texteCsr);
-  if (!csr) return fail('unable to load certificate request');
-  if (!verifyCertificateRequest(csr)) return fail('Certificate request self-signature did not match the contents');
-
-  const cheminCa = opts.get('-CA');
-  const cheminCaKey = opts.get('-CAkey');
-  const cheminSignKey = opts.get('-signkey');
-  let ca: X509Certificate | null;
-  let caKey: PkiPrivateKey | null;
-  if (typeof cheminCa === 'string' && typeof cheminCaKey === 'string') {
-    const texteCa = host.readFile(cheminCa);
-    const texteCaKey = host.readFile(cheminCaKey);
-    if (texteCa === null) return fail(`Can't open "${cheminCa}" for reading, No such file or directory`);
-    if (texteCaKey === null) return fail(`Can't open "${cheminCaKey}" for reading, No such file or directory`);
-    ca = pemToCert(texteCa);
-    caKey = privateKeyFrom(host, texteCaKey, opts);
-    if (!ca) return fail('unable to load certificate');
-    if (!caKey) return fail('unable to load CA Private Key');
-  } else if (typeof cheminSignKey === 'string') {
-    const texteKey = host.readFile(cheminSignKey);
-    if (texteKey === null) return fail(`Can't open "${cheminSignKey}" for reading, No such file or directory`);
-    caKey = privateKeyFrom(host, texteKey, opts);
-    if (!caKey) return fail('unable to load Private Key');
-    ca = { subject: csr.subject, issuer: csr.subject, publicKey: csr.publicKey, serialNumber: '' } as unknown as X509Certificate;
-  } else {
-    return fail('openssl: x509 -req: -CA and -CAkey, or -signkey, are required');
-  }
-
-  const jours = Number(opts.get('-days') ?? 30);
-  const loaded = extensionsFromFile(host, opts, csr, ca);
-  if ('error' in loaded) return fail(loaded.error);
-  const extensions = loaded.extensions;
-  const champs = {
-    version: 3 as const,
-    serialNumber: bytesToHex(host.randomBytes(8)),
-    subject: csr.subject,
-    issuer: ca.subject,
-    notBefore: host.now(),
-    notAfter: host.now() + jours * 24 * 3600 * 1000,
-    publicKey: csr.publicKey,
-    signatureAlgorithm: 'sha256WithRSAEncryption' as const,
-    extensions,
-  };
-  const cert: X509Certificate = signCertificate(champs, caKey);
-
-  const pem = certToPem(cert);
-  const out = opts.get('-out');
-  const trace = `Certificate request self-signature ok\nsubject=${csr.subject}`;
-  if (typeof out === 'string') {
-    return host.writeFile(out, pem)
-      ? { output: '', stderr: trace, exitCode: 0 }
-      : fail(`${out}: cannot write`);
-  }
-  return { output: pem, stderr: trace, exitCode: 0 };
-}
-
 // ─── verify ─────────────────────────────────────────────────────────
-
-function runVerify(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts, operands } = parseArgs('verify', argv);
-  const ancres: X509Certificate[] = [];
-  const caFile = opts.get('-CAfile');
-  if (typeof caFile === 'string') {
-    const t = host.readFile(caFile);
-    if (t === null) return fail(`Can't open "${caFile}" for reading, No such file or directory`);
-    // Un `-CAfile` est un FAISCEAU : c'est ainsi qu'on approuve plusieurs
-    // racines d'un coup, et `pemToCert` n'en lisait que la première.
-    ancres.push(...pemToCertChain(t));
-  }
-
-  const intermediaires: X509Certificate[] = [];
-  const untrustedFile = opts.get('-untrusted');
-  if (typeof untrustedFile === 'string') {
-    const t = host.readFile(untrustedFile);
-    if (t === null) return fail(`Can't open "${untrustedFile}" for reading, No such file or directory`);
-    intermediaires.push(...pemToCertChain(t));
-  }
-
-  // `-crl_check` sans `-CRLfile` n'a rien à consulter : openssl refuse
-  // alors la chaîne plutôt que de laisser passer, et c'est le mode
-  // `crl-strict` du vérificateur — une révocation qu'on ne peut pas
-  // vérifier n'est pas une absence de révocation.
-  const listes: CertificateRevocationList[] = [];
-  const crlFile = opts.get('-CRLfile');
-  if (typeof crlFile === 'string') {
-    const t = host.readFile(crlFile);
-    if (t === null) return fail(`Can't open "${crlFile}" for reading, No such file or directory`);
-    const l = pemToCrl(t);
-    if (l) listes.push(l);
-  }
-
-  // Le même objet que `curl --cacert` : deux avis divergents sur les
-  // mêmes deux fichiers seraient pires que deux avis faux.
-  const verificateur = new CertificateVerifier({
-    trustAnchors: ancres,
-    clock: () => host.now(),
-    crls: listes,
-    revocationCheck: opts.has('-crl_check') ? 'crl-strict' : 'none',
-  });
-
-  const lignes: string[] = [];
-  let echec = false;
-  for (const cible of operands) {
-    const t = host.readFile(cible);
-    if (t === null) { lignes.push(`${cible}: No such file or directory`); echec = true; continue; }
-    const cert = pemToCert(t);
-    if (!cert) { lignes.push(`unable to load certificate`); echec = true; continue; }
-
-    const verdict = verificateur.verify(cert, undefined, intermediaires);
-    if (verdict.ok) { lignes.push(`${cible}: OK`); continue; }
-
-    const { n, texte } = x509VerifyError(verdict.reason, cert, listes);
-    lignes.push(opensslDistinguishedName(cert.subject));
-    lignes.push(`error ${n} at 0 depth lookup: ${texte}`);
-    lignes.push(`error ${cible}: verification failed`);
-    echec = true;
-  }
-  // Code 2, et pas 1 : `1` signale une erreur d'usage (§11.1).
-  return { output: lignes.join('\n'), stderr: '', exitCode: echec ? 2 : 0 };
-}
 
 // ─── description ────────────────────────────────────────────────────
 
@@ -750,7 +194,7 @@ function runVersion(argv: readonly string[]): OpenSslResult {
 function runList(argv: readonly string[]): OpenSslResult {
   const { opts } = parseArgs('list', argv);
   if (opts.has('-digest-algorithms')) {
-    return ok(Object.keys(DIGESTS).map((d) => d.toUpperCase()).join('\n'));
+    return ok([...DIGEST_COMMANDS].map((d) => d.toUpperCase()).join('\n'));
   }
   if (opts.has('-commands')) return ok([...IMPLEMENTED].sort().join('\n'));
   return ok('Use -commands, -digest-algorithms or -cipher-algorithms');
@@ -780,25 +224,14 @@ const DH_PREGENERATED_GROUPS: ReadonlyMap<number, number> = new Map([
   [768, 1], [1024, 2], [1536, 5], [2048, 14], [3072, 15], [4096, 16], [6144, 17], [8192, 18],
 ]);
 
-function labeledBignum(label: string, value: bigint): string[] {
-  if (value < 0x10000000000000000n) return [`${label} ${value.toString()} (0x${value.toString(16)})`];
-  let hex = value.toString(16);
-  if (hex.length % 2 === 1) hex = `0${hex}`;
-  const bytes = hex.match(/../g)!;
-  const lines: string[] = [label];
-  const padded = hex[0] >= '8' ? ['00', ...bytes] : bytes;
-  for (let i = 0; i < padded.length; i += 15) lines.push(`    ${padded.slice(i, i + 15).join(':')}${i + 15 < padded.length ? ':' : ''}`);
-  return lines;
-}
-
 function dhParametersText(parameters: DhParameters): string {
   const bits = parameters.prime.toString(2).length;
   const named = namedGroupOf(parameters.prime, parameters.generator);
   const lines = [
     `DH Parameters: (${bits} bit)`,
     ...(named !== undefined ? [`GROUP: ${named}`] : [
-      ...labeledBignum('P:   ', parameters.prime),
-      ...labeledBignum('G:   ', parameters.generator),
+      ...labeledBignumLines('P:   ', parameters.prime),
+      ...labeledBignumLines('G:   ', parameters.generator),
     ]),
   ];
   return lines.map((line) => `    ${line}`).join('\n');
@@ -843,7 +276,7 @@ function runDhparam(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   if (!opts.has('-noout')) chunks.push(dhParametersToPem(parameters).replace(/\n$/, ''));
   const body = chunks.join('\n');
   if (typeof out === 'string') {
-    if (!host.writeFile(out, body === '' ? '' : `${body}\n`)) return fail(`${out}: cannot write`);
+    if (!host.writeFile(out, body === '' ? '' : `${body}\n`)) return fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
     return { output: '', stderr: messages.join('\n'), exitCode: 0 };
   }
   return { output: body, stderr: messages.join('\n'), exitCode: 0 };
@@ -942,6 +375,12 @@ interface CaIndexEntry {
   sujet: string;
 }
 
+function repeatedOption(argv: readonly string[], name: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length - 1; i++) if (argv[i] === name) out.push(argv[i + 1]);
+  return out;
+}
+
 function lireIndex(host: OpenSslHost, chemin: string = CA_INDEX): CaIndexEntry[] {
   const texte = host.readFile(chemin);
   if (texte === null) return [];
@@ -962,6 +401,7 @@ function ecrireIndex(host: OpenSslHost, entrees: readonly CaIndexEntry[]): boole
   const texte = entrees
     .map((e) => `${e.etat}\t${e.expiration}\t${e.revocation}\t${e.serie}\tunknown\t${e.sujet}`)
     .join('\n');
+  host.ensureDirectory(CA_INDEX.slice(0, CA_INDEX.lastIndexOf('/')));
   return host.writeFile(CA_INDEX, texte + '\n');
 }
 
@@ -987,12 +427,6 @@ function dateIndex(ms: number): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getUTCFullYear() % 100)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}`
     + `${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`;
-}
-
-function repeatedOption(argv: readonly string[], name: string): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < argv.length - 1; i++) if (argv[i] === name) out.push(argv[i + 1]);
-  return out;
 }
 
 const OCSP_STATUS_NAMES: Readonly<Record<OcspResponseMessage['status'], string>> = {
@@ -1054,7 +488,7 @@ function ocspResponseText(response: OcspResponseMessage): string[] {
     lines.push(...signatureTextLines(response.signatureAlgorithm, response.signature));
   }
   for (const certificate of response.responderCertificates ?? []) {
-    lines.push(...compatNames(renderText(certificate)), certToPem(certificate).trimEnd());
+    lines.push(...compatNames(certificateText(certificate)), certToPem(certificate).trimEnd());
   }
   return lines;
 }
@@ -1067,7 +501,7 @@ function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   };
   const read = (path: string, what: string): string | OpenSslResult => {
     const content = host.readFile(path);
-    return content === null ? fail(`Error loading ${what}\nCan't open "${path}" for reading, No such file or directory`) : content;
+    return content === null ? fail(`Error loading ${what}\nCan't open "${path}" for reading, ${unreadable(host, path)}`) : content;
   };
   const stderr: string[] = [];
   const out: string[] = [];
@@ -1207,7 +641,7 @@ function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
 
   const reqout = text('-reqout');
   if (request !== null && (opts.has('-text') || opts.has('-req_text'))) out.push(...ocspRequestText(request));
-  if (reqout !== null && request !== null && !host.writeFile(reqout, bytesToFileText(encodeOcspRequest(request)))) return fail(`${reqout}: cannot write`);
+  if (reqout !== null && request !== null && !host.writeFile(reqout, bytesToFileText(encodeOcspRequest(request)))) return fail(`Can't open "${reqout}" for writing, ${unwritable(host, reqout)}`);
 
   let response: OcspResponseMessage | null = null;
   const respout = text('-respout');
@@ -1235,7 +669,7 @@ function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     return fail('Need an OCSP response: use -respin, -url or a local responder (-index with -reqin)');
   }
 
-  if (respout !== null && !host.writeFile(respout, bytesToFileText(encodeOcspResponse(response)))) return fail(`${respout}: cannot write`);
+  if (respout !== null && !host.writeFile(respout, bytesToFileText(encodeOcspResponse(response)))) return fail(`Can't open "${respout}" for writing, ${unwritable(host, respout)}`);
   if (opts.has('-text') || opts.has('-resp_text')) out.push(...ocspResponseText(response));
   if (response.status !== 'successful') {
     stderr.push(`Responder Error: ${OCSP_STATUS_NAMES[response.status]} (${OCSP_RESPONSE_STATUS_CODE[response.status]})`);
@@ -1350,7 +784,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     const pem = crlToPem(crl);
     const out = opts.get('-out');
     if (typeof out === 'string') {
-      return host.writeFile(out, pem) ? ok() : fail(`${out}: cannot write`);
+      return host.writeFile(out, pem) ? ok() : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
     }
     return ok(pem);
   }
@@ -1371,7 +805,10 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const serieCourante = Number.parseInt(host.readFile(CA_SERIAL)?.trim() ?? '1000', 16);
   const serie = evenHex(serieCourante);
 
-  const caExtensions = extensionsFromFile(host, opts, csr, ca);
+  const caExtensions = extensionsFromFile(host, {
+    file: textOption(opts, '-extfile'), section: textOption(opts, '-extensions'),
+    inherited: csr.extensions?.subjectAltName ? { subjectAltName: csr.extensions.subjectAltName } : undefined,
+  }, csr, ca);
   if ('error' in caExtensions) return fail(caExtensions.error);
   const startText = opts.get('-startdate');
   const endText = opts.get('-enddate');
@@ -1440,7 +877,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   if (typeof out === 'string') {
     return host.writeFile(out, pem)
       ? { output: '', stderr: text, exitCode: 0 }
-      : fail(`${out}: cannot write`);
+      : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
   }
   return { output: pem, stderr: text, exitCode: 0 };
 }
@@ -1480,7 +917,7 @@ function runCrl(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const chemin = opts.get('-in');
   if (typeof chemin !== 'string') return fail('openssl: crl: -in is required');
   const texte = host.readFile(chemin);
-  if (texte === null) return fail(`Can't open "${chemin}" for reading, No such file or directory`);
+  if (texte === null) return fail(`Can't open "${chemin}" for reading, ${unreadable(host, chemin)}`);
   const crl = pemToCrl(texte);
   if (!crl) return fail('unable to load CRL');
 
@@ -1494,271 +931,24 @@ function runCrl(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   if (!opts.has('-noout') && wantsDer(opts)) return emitDer(host, opts, lignes, derFromPem(crlToPem(crl)) ?? '');
   if (!opts.has('-noout')) lignes.push(crlToPem(crl).trimEnd());
   const crlOut = opts.get('-out');
-  if (typeof crlOut === 'string') return host.writeFile(crlOut, `${lignes.join('\n')}\n`) ? ok() : fail(`${crlOut}: cannot write`);
+  if (typeof crlOut === 'string') return host.writeFile(crlOut, `${lignes.join('\n')}\n`) ? ok() : fail(`Can't open "${crlOut}" for writing, ${unwritable(host, crlOut)}`);
   return ok(lignes.join('\n'));
 }
 
 // ─── §P6 : le reste de la PKI ───────────────────────────────────────
 
-/**
- * `ec` / `ecparam`.
- *
- * La signature ECDSA est RÉELLE depuis l'étage 4 (P-256, RFC 6979) — ce
- * commentaire disait le contraire. Et c'est précisément ce qui a rendu un
- * défaut visible : tant que la courbe n'était qu'une étiquette,
- * `-name secp384r1 -genkey` pouvait rendre n'importe quoi ; maintenant
- * qu'une clé EC porte un vrai point sur une vraie courbe, rendre une clé
- * P-256 à qui demande P-384 est un mensonge de la machine sur elle-même.
- * Seule P-256 est implémentée ici, et `-genkey` le dit.
- */
-/**
- * Les courbes qu'`ecparam` sait NOMMER — décrire n'est pas fabriquer.
- *
- * Le nom NIST est une TABLE et non une découpe du nom OpenSSL : le
- * calcul précédent (`P-${courbe.slice(5, 8)}`) rendait `P-84r` pour
- * `secp384r1` et `P-21r` pour `secp521r1`. Personne ne l'avait vu parce
- * que rien ne lisait ces deux lignes.
- */
-const COURBES_CONNUES: Readonly<Record<string, string>> = {
-  prime256v1: 'P-256',
-  secp384r1: 'P-384',
-  secp521r1: 'P-521',
-};
-/** Celle qu'il sait fabriquer. */
-const COURBE_IMPLEMENTEE = 'prime256v1';
-function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('ecparam', argv);
-  const courbe = typeof opts.get('-name') === 'string' ? String(opts.get('-name')) : 'prime256v1';
-  const nomNist = COURBES_CONNUES[courbe];
-  if (!nomNist) {
-    return fail(`unknown curve name (${courbe})`);
-  }
-  if (!opts.has('-genkey')) {
-    // Décrire une courbe nommée est un fait sur la courbe, pas une
-    // prétention à savoir en fabriquer une clé.
-    return ok(`ASN1 OID: ${courbe}\nNIST CURVE: ${nomNist}`);
-  }
-  if (courbe !== COURBE_IMPLEMENTEE) {
-    // Refuser plutôt que rendre une clé d'une AUTRE courbe que celle
-    // demandée. Le message est celui de la troisième famille du §5 P4 :
-    // openssl connaît cette courbe, ce build ne l'implémente pas.
-    return fail(`openssl: ecparam -name ${courbe}: is not implemented in this simulator`);
-  }
-  const paire = PkiKeyPair.generate('ecdsa');
-  const written = privateKeyPem(host, paire.privateKey, opts, true);
-  if ('error' in written) return fail(written.error);
-  const pem = written.pem;
-  const out = opts.get('-out');
-  if (typeof out === 'string') {
-    return host.writeFile(out, pem) ? ok() : fail(`${out}: cannot write`);
-  }
-  return ok(pem);
-}
-
-function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('ec', argv);
-  const chemin = opts.get('-in');
-  if (typeof chemin !== 'string') return fail('openssl: ec: -in is required');
-  const texte = host.readFile(chemin);
-  if (texte === null) return fail(`Can't open "${chemin}" for reading, No such file or directory`);
-  const cle = privateKeyFrom(host, texte, opts);
-  if (!cle) return fail('unable to load Key');
-  if (cle.algorithm !== 'ecdsa') return fail('unable to load Key');
-
-  const lignes: string[] = ['read EC key'];
-  if (opts.has('-text')) {
-    // Lu SUR la clé, pas récité : c'est la même exigence que pour
-    // `rsa -text`, dont la taille est mesurée sur le module.
-    const q = materialToP256Public(cle.material);
-    if (!q) return fail('unable to load Key');
-    lignes.push('Private-Key: (256 bit)');
-    lignes.push(`ASN1 OID: ${COURBE_IMPLEMENTEE}`);
-    lignes.push('NIST CURVE: P-256');
-  }
-  let der: string | null = null;
-  if (!opts.has('-noout')) {
-    let pem: string;
-    if (opts.has('-pubout')) {
-      pem = publicKeyToPem({ algorithm: 'ecdsa', material: publicPartOf(cle.material) });
-    } else {
-      const written = privateKeyPem(host, cle, opts, true);
-      if ('error' in written) return fail(written.error);
-      pem = written.pem;
-    }
-    if (wantsDer(opts)) der = derFromPem(pem);
-    else lignes.push(pem);
-  }
-  if (der !== null) return emitDer(host, opts, lignes, der, 'read EC key');
-  const ecOut = opts.get('-out');
-  if (typeof ecOut === 'string') {
-    const written = lignes.filter((line) => line !== 'read EC key').join('\n');
-    return host.writeFile(ecOut, `${written}\n`) ? { output: '', stderr: 'read EC key', exitCode: 0 } : fail(`${ecOut}: cannot write`);
-  }
-  return ok(lignes.join('\n'));
-}
-
-/**
- * `pkcs8` convertit entre la forme historique (`RSA PRIVATE KEY`) et
- * PKCS#8 (`PRIVATE KEY`). C'est une conversion de FORME, pas de
- * contenu : la clé sort identique, seule son armure change — et c'est
- * exactement ce que fait le vrai outil.
- */
-/** `pass:secret` ou `file:chemin` (première ligne) — les sources non interactives de apps/apps.c. */
-function phraseDePasse(valeur: string | true | undefined, host?: OpenSslHost): string | null {
-  if (typeof valeur !== 'string') return null;
-  if (valeur.startsWith('pass:')) return valeur.slice(5);
-  if (valeur.startsWith('file:') && host) {
-    const contenu = host.readFile(valeur.slice(5));
-    return contenu === null ? null : (contenu.split('\n')[0] ?? '').replace(/\r$/, '');
-  }
-  return null;
-}
-
-const PKCS8_V2_CIPHERS: Readonly<Record<string, KeyEncryptionCipher | undefined>> = {
-  'aes-128-cbc': 'aes-128-cbc', 'aes128': 'aes-128-cbc', 'aes-192-cbc': 'aes-192-cbc', 'aes192': 'aes-192-cbc',
-  'aes-256-cbc': 'aes-256-cbc', 'aes256': 'aes-256-cbc', 'des-ede3-cbc': 'des-ede3-cbc', 'des3': 'des-ede3-cbc',
-};
-
-const KEY_CIPHER_FOR_FLAG: Readonly<Record<string, KeyEncryptionCipher | undefined>> = {
-  '-aes128': 'aes-128-cbc', '-aes192': 'aes-192-cbc', '-aes256': 'aes-256-cbc', '-des3': 'des-ede3-cbc',
-};
-
-const CIPHER_FLAGS: readonly string[] = [
-  '-aes128', '-aes192', '-aes256', '-des3', '-camellia128', '-camellia192', '-camellia256',
-  '-aria128', '-aria192', '-aria256',
-];
-
-function privateKeyPem(
-  host: OpenSslHost, key: PkiPrivateKey, opts: Map<string, string | true>, traditional = false,
-): { readonly pem: string } | { readonly error: string } {
-  const requested = CIPHER_FLAGS.find((flag) => opts.has(flag));
-  const encrypt = requested !== undefined || (opts.has('-passout') && !opts.has('-nodes') && !opts.has('-noenc'));
-  if (!encrypt) return { pem: privateKeyToPem(key, traditional) };
-  const passout = phraseDePasse(opts.get('-passout'), host);
-  if (passout === null) return { error: 'unable to write key\nopenssl: a passphrase source is required: -passout pass:... or file:...' };
-  const cipher = requested === undefined ? 'aes-256-cbc' as const : KEY_CIPHER_FOR_FLAG[requested];
-  if (cipher === undefined) return { error: `unable to write key\nopenssl: '${requested?.slice(1)}' is not implemented in this simulator` };
-  if (traditional) return { pem: traditionalEncryptedKeyToPem(key, passout, cipher, (n) => host.randomBytes(n)) };
-  return { pem: encryptedPrivateKeyToPem(key, passout, (n) => host.randomBytes(n), cipher) };
+function passPhrase(value: string | true | undefined, host: OpenSslHost): string | null {
+  if (typeof value !== 'string') return null;
+  const read = passPhraseSource(host, value);
+  return read.ok === false ? null : read.value;
 }
 
 function privateKeyFrom(
   host: OpenSslHost, text: string, opts: Map<string, string | true>,
 ): PkiPrivateKey | null {
-  return pemToPrivateKeyWithPassphrase(privateKeyInput(text), phraseDePasse(opts.get('-passin'), host));
+  return pemToPrivateKeyWithPassphrase(privateKeyInput(text), passPhrase(opts.get('-passin'), host));
 }
 
-/**
- * `pkcs8` convertit la FORME d'une clé, et `-topk8` la chiffre — c'est
- * `-nocrypt` qui demande le clair, pas l'inverse.
- *
- * Ce qui était faux : `-topk8` rendait toujours une clé en clair,
- * `-nocrypt` n'était même pas lu. Un TP y apprenait donc le contraire de
- * ce que la commande enseigne, et l'étiquette `ENCRYPTED PRIVATE KEY`,
- * présente dans `PemLabel`, n'était jamais écrite par personne.
- */
-function runPkcs8(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('pkcs8', argv);
-  const chemin = opts.get('-in');
-  if (typeof chemin !== 'string') return fail('openssl: pkcs8: -in is required');
-  const texte = host.readFile(chemin);
-  if (texte === null) return fail(`Can't open "${chemin}" for reading, No such file or directory`);
-
-  const passin = phraseDePasse(opts.get('-passin'));
-  const keyText = privateKeyInput(texte);
-  let cle = pemToPrivateKey(keyText);
-  if (!cle && isEncryptedPrivateKeyPem(keyText)) {
-    if (passin === null) {
-      // Sans terminal, un vrai openssl ne peut pas demander la phrase et
-      // échoue ici plutôt que de rendre une clé.
-      return fail('unable to load key\nopenssl: pkcs8: an encrypted key needs -passin pass:...');
-    }
-    cle = pemToEncryptedPrivateKey(keyText, passin);
-    if (!cle) return fail('unable to load key\nbad decrypt');
-  }
-  if (!cle) return fail('unable to load key');
-
-  let pem: string;
-  if (opts.has('-topk8') && !opts.has('-nocrypt')) {
-    const passout = phraseDePasse(opts.get('-passout'));
-    if (passout === null) {
-      return fail('unable to write key\nopenssl: pkcs8 -topk8: use -nocrypt, or -passout pass:...');
-    }
-    const v2 = opts.get('-v2');
-    let cipher: KeyEncryptionCipher = 'aes-256-cbc';
-    if (typeof v2 === 'string') {
-      const named = PKCS8_V2_CIPHERS[v2.toLowerCase()];
-      if (named === undefined) return fail(`Unknown cipher ${v2}`);
-      cipher = named;
-    }
-    pem = encryptedPrivateKeyToPem(cle, passout, (n) => host.randomBytes(n), cipher);
-  } else {
-    // `-topk8` demande la forme PKCS#8 ; sans lui, openssl fait l'inverse.
-    pem = privateKeyToPem(cle, !opts.has('-topk8'));
-  }
-  if (wantsDer(opts)) pem = derFromPem(pem) ?? pem;
-
-  const out = opts.get('-out');
-  if (typeof out === 'string') {
-    return host.writeFile(out, pem) ? ok() : fail(`${out}: cannot write`);
-  }
-  return ok(pem);
-}
-
-/**
- * `pkeyutl` signe et vérifie avec `PkiKeyPair`, qui sait faire les deux
- * pour de bon (la signature est simulée, sa VÉRIFICATION est réelle —
- * une signature falsifiée est rejetée).
- */
-function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('pkeyutl', argv);
-  const chemin = opts.get('-in');
-  if (typeof chemin !== 'string') return fail('openssl: pkeyutl: -in is required');
-  const donnees = host.readFile(chemin);
-  if (donnees === null) return fail(`Can't open "${chemin}" for reading, No such file or directory`);
-
-  if (opts.has('-sign')) {
-    const cheminCle = opts.get('-inkey');
-    if (typeof cheminCle !== 'string') return fail('openssl: pkeyutl -sign: -inkey is required');
-    const t = host.readFile(cheminCle);
-    if (t === null) return fail(`Can't open "${cheminCle}" for reading, No such file or directory`);
-    const cle = privateKeyFrom(host, t, opts);
-    if (!cle) return fail('unable to load Private Key');
-    const signature = PkiKeyPair.sign(cle, donnees);
-    const out = opts.get('-out');
-    if (typeof out === 'string') {
-      return host.writeFile(out, signature) ? ok() : fail(`${out}: cannot write`);
-    }
-    return ok(signature);
-  }
-
-  if (opts.has('-verify')) {
-    const cheminCle = opts.get('-inkey') ?? opts.get('-pubin');
-    const cheminSig = opts.get('-sigfile');
-    if (typeof cheminCle !== 'string' || typeof cheminSig !== 'string') {
-      return fail('openssl: pkeyutl -verify: -inkey and -sigfile are required');
-    }
-    const tc = host.readFile(cheminCle);
-    const ts = host.readFile(cheminSig);
-    if (tc === null || ts === null) return fail('unable to load key or signature');
-    const pub = pemToPublicKey(tc)
-      ?? (() => {
-        const priv = pemToPrivateKey(tc);
-        return priv ? { algorithm: priv.algorithm, material: publicPartOf(priv.material) } : null;
-      })();
-    if (!pub) return fail('unable to load Public Key');
-    const bon = PkiKeyPair.verify(pub, donnees, ts.trim());
-    return { output: bon ? 'Signature Verified Successfully' : 'Signature Verification Failure', stderr: '', exitCode: bon ? 0 : 1 };
-  }
-
-  return notImplemented('pkeyutl (encrypt/decrypt/derive)');
-}
-
-/**
- * `rehash` crée les liens `<hash>.0` d'un répertoire d'ancres — ce que
- * `-CApath` lit. Le nom du lien est l'empreinte du sujet, tronquée à 8
- * chiffres hexadécimaux comme le fait `c_rehash`.
- */
 function runRehash(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const { operands } = parseArgs('rehash', argv);
   const dir = operands[0];
@@ -1770,26 +960,10 @@ function runRehash(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
 
 const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 
-const VERIFY_CODES: Readonly<Record<string, readonly [number, string]>> = {
-  expired: [10, 'certificate has expired'],
-  'not-yet-valid': [9, 'certificate is not yet valid'],
-  revoked: [23, 'certificate revoked'],
-  'bad-signature': [7, 'certificate signature failure'],
-  'hostname-mismatch': [62, 'Hostname mismatch'],
-  'not-a-ca': [24, 'invalid CA certificate'],
-  'path-length': [25, 'path length constraint exceeded'],
-  'key-usage': [26, 'unsupported certificate purpose'],
-  purpose: [26, 'unsupported certificate purpose'],
-};
-
 function verifyCodeFor(chain: readonly X509Certificate[], reason: string | null): readonly [number, string] {
   if (reason === null) return [0, 'ok'];
-  const known = VERIFY_CODES[reason];
-  if (known) return known;
-  const top = chain[chain.length - 1];
-  const selfSigned = top !== undefined && top.subject === top.issuer;
-  if (selfSigned) return chain.length === 1 ? [18, 'self-signed certificate'] : [19, 'self-signed certificate in certificate chain'];
-  return [20, 'unable to get local issuer certificate'];
+  const { n, texte } = x509VerifyError(reason as VerificationReason, chain[0], [], chain);
+  return [n, texte];
 }
 
 function finishSClientReport(
@@ -1954,7 +1128,7 @@ function runSClientCore(host: OpenSslHost, argv: readonly string[], interactive:
   let fileAnchors: X509Certificate[] = [];
   if (typeof cheminCa === 'string') {
     const t = host.readFile(cheminCa);
-    if (t === null) return fail(`Can't open "${cheminCa}" for reading, No such file or directory`);
+    if (t === null) return fail(`Can't open "${cheminCa}" for reading, ${unreadable(host, cheminCa)}`);
     ancre = pemToCert(t);
     fileAnchors = pemToCertChain(t);
   }
@@ -1963,7 +1137,7 @@ function runSClientCore(host: OpenSslHost, argv: readonly string[], interactive:
   const crls: CertificateRevocationList[] = [];
   if (typeof crlPath === 'string') {
     const crlText = host.readFile(crlPath);
-    if (crlText === null) return fail(`Can't open "${crlPath}" for reading, No such file or directory`, 1);
+    if (crlText === null) return fail(`Can't open "${crlPath}" for reading, ${unreadable(host, crlPath)}`, 1);
     const crl = pemToCrl(crlText);
     if (crl) crls.push(crl);
   }
@@ -1992,10 +1166,10 @@ function runSClientCore(host: OpenSslHost, argv: readonly string[], interactive:
   const clientCertPath = opts.get('-cert');
   if (typeof clientCertPath === 'string') {
     const certText = host.readFile(clientCertPath);
-    if (certText === null) return fail(`Can't open "${clientCertPath}" for reading, No such file or directory`, 1);
+    if (certText === null) return fail(`Can't open "${clientCertPath}" for reading, ${unreadable(host, clientCertPath)}`, 1);
     const keyPath = typeof opts.get('-key') === 'string' ? opts.get('-key') as string : clientCertPath;
     const keyText = host.readFile(keyPath);
-    if (keyText === null) return fail(`Can't open "${keyPath}" for reading, No such file or directory`, 1);
+    if (keyText === null) return fail(`Can't open "${keyPath}" for reading, ${unreadable(host, keyPath)}`, 1);
     const key = pemToPrivateKey(keyText);
     const chain = pemToCertChain(certText);
     if (key === null || chain.length === 0) return fail('Error getting private key or certificate', 1);
@@ -2017,7 +1191,7 @@ function runSClientCore(host: OpenSslHost, argv: readonly string[], interactive:
   const earlyPath = opts.get('-early_data');
   if (typeof earlyPath === 'string') {
     const earlyText = host.readFile(earlyPath);
-    if (earlyText === null) return fail(`Can't open "${earlyPath}" for reading, No such file or directory`, 1);
+    if (earlyText === null) return fail(`Can't open "${earlyPath}" for reading, ${unreadable(host, earlyPath)}`, 1);
     earlyData = fileTextToBytes(earlyText);
   }
   const startTlsValue = opts.get('-starttls');
@@ -2151,10 +1325,10 @@ function runSServer(
   const certPath = typeof opts.get('-cert') === 'string' ? opts.get('-cert') as string : 'server.pem';
   const keyPath = typeof opts.get('-key') === 'string' ? opts.get('-key') as string : certPath;
   const certText = host.readFile(certPath);
-  if (certText === null) return fail(`Can't open "${certPath}" for reading, No such file or directory`, 1);
+  if (certText === null) return fail(`Can't open "${certPath}" for reading, ${unreadable(host, certPath)}`, 1);
   const chain = pemToCertChain(certText);
   const keyText = host.readFile(keyPath);
-  if (keyText === null) return fail(`Can't open "${keyPath}" for reading, No such file or directory`, 1);
+  if (keyText === null) return fail(`Can't open "${keyPath}" for reading, ${unreadable(host, keyPath)}`, 1);
   const privateKey = pemToPrivateKey(keyText);
   if (chain.length === 0 || privateKey === null) return fail('Error getting private key or certificate', 1);
   const mode = opts.has('-www') ? 'www' : opts.has('-WWW') ? 'WWW' : opts.has('-HTTP') ? 'HTTP' : null;
@@ -2175,7 +1349,7 @@ function runSServer(
     const caPath = opts.get('-CAfile');
     if (typeof caPath !== 'string') return fail('Error: -Verify/-verify needs -CAfile to locate the trusted certificates', 1);
     const caText = host.readFile(caPath);
-    if (caText === null) return fail(`Can't open "${caPath}" for reading, No such file or directory`, 1);
+    if (caText === null) return fail(`Can't open "${caPath}" for reading, ${unreadable(host, caPath)}`, 1);
     clientAuth = { anchors: pemToCertChain(caText), required: opts.has('-Verify') };
   }
   if (mode === null) {
@@ -2215,10 +1389,16 @@ function runHelp(): OpenSslResult {
 
 // ─── dispatch ───────────────────────────────────────────────────────
 
-export function runOpenSsl(
-  host: OpenSslHost, argv: readonly string[],
-  options: { readonly interactive?: boolean; readonly print?: (line: string) => void } = {},
-): OpenSslResult {
+interface RunOptions { readonly interactive?: boolean; readonly print?: (line: string) => void }
+
+const terminated = (text: string): string => (text === '' || text.endsWith('\n') ? text : `${text}\n`);
+
+export function runOpenSsl(host: OpenSslHost, argv: readonly string[], options: RunOptions = {}): OpenSslResult {
+  const result = dispatch(host, argv, options);
+  return { ...result, output: result.raw === true ? result.output : terminated(result.output), stderr: terminated(result.stderr) };
+}
+
+function dispatch(host: OpenSslHost, argv: readonly string[], options: RunOptions): OpenSslResult {
   const sub = argv[0];
   if (sub === undefined) return runHelp();
   const reste = argv.slice(1);
@@ -2226,8 +1406,7 @@ export function runOpenSsl(
   if (sub === 'version') return runVersion(reste);
   if (sub === 'help' || sub === '--help') return runHelp();
   if (sub === 'dgst') return runDgst(host, reste);
-  if (DIGESTS[sub]) return runDgst(host, reste, sub);
-  if (KNOWN_UNIMPLEMENTED_DIGESTS.includes(sub)) return notImplemented(sub);
+  if (DIGEST_COMMANDS.has(sub) || legacyDigestErrors(sub) !== null) return runDgst(host, reste, sub);
   if (sub === 'rand') return runRand(host, reste);
   if (sub === 'base64') return runBase64(host, reste);
   if (sub === 'enc') return runEnc(host, reste);
@@ -2235,7 +1414,9 @@ export function runOpenSsl(
   if (ENC_KNOWN_UNIMPLEMENTED.includes(sub)) return notImplemented(sub);
   if (sub === 'passwd') return runPasswd(host, reste);
   if (sub === 'genrsa') return runGenRsa(host, reste);
-  if (sub === 'rsa' || sub === 'pkey') return runRsa(host, reste);
+  if (sub === 'genpkey') return runGenpkey(host, reste);
+  if (sub === 'rsa') return runRsa(host, reste);
+  if (sub === 'pkey') return runPkey(host, reste);
   if (sub === 'req') return runReq(host, reste);
   if (sub === 'x509') return runX509(host, reste);
   if (sub === 'verify') return runVerify(host, reste);
@@ -2244,7 +1425,8 @@ export function runOpenSsl(
   if (sub === 'ec') return runEc(host, reste);
   if (sub === 'ecparam') return runEcparam(host, reste);
   if (sub === 'pkcs8') return runPkcs8(host, reste);
-  if (sub === 'pkeyutl' || sub === 'rsautl') return runPkeyutl(host, reste);
+  if (sub === 'pkeyutl') return runPkeyutl(host, reste);
+  if (sub === 'rsautl') return runRsautl(host, reste);
   if (sub === 'rehash') return runRehash(host, reste);
   if (sub === 'ciphers') return runCiphers(reste);
   if (sub === 'info') return runInfo(reste);

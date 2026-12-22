@@ -107,15 +107,3 @@ export function parseArgs(sub: string, argv: readonly string[]): ParsedArgs {
   }
   return { opts, operands };
 }
-
-/** `-subj "/C=FR/O=Lab/CN=www.lab"` → `C = FR, O = Lab, CN = www.lab`. */
-export function parseSubject(subj: string): string {
-  const parts = subj.split('/').filter((p) => p.trim().length > 0);
-  const rendered: string[] = [];
-  for (const p of parts) {
-    const eq = p.indexOf('=');
-    if (eq === -1) continue;
-    rendered.push(`${p.slice(0, eq).trim()} = ${p.slice(eq + 1).trim()}`);
-  }
-  return rendered.join(', ');
-}

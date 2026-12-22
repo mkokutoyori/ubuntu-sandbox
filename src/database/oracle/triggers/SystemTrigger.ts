@@ -1,75 +1,72 @@
 import { hostNowDate } from '../time/OracleHostClock';
-/**
- * SystemTrigger — concrete representation of a database-level event
- * trigger (`CREATE TRIGGER name AFTER LOGON ON DATABASE` and the
- * other 9 system events Oracle supports).
- *
- * Oracle's full taxonomy (from the SQL Reference, "CREATE TRIGGER"):
- *   AFTER  STARTUP   ON DATABASE
- *   BEFORE SHUTDOWN  ON DATABASE
- *   AFTER  LOGON     ON {DATABASE | SCHEMA}
- *   BEFORE LOGOFF    ON {DATABASE | SCHEMA}
- *   AFTER  SERVERERROR ON DATABASE
- *   AFTER  CREATE / ALTER / DROP ON {DATABASE | SCHEMA}
- *
- * We model each with `timing`, `event`, `scope`, an optional owner
- * schema (when scope=SCHEMA), the verbatim PL/SQL body, and an
- * `enabled` flag flipped by ALTER TRIGGER … {ENABLE|DISABLE}.
- */
-
-
 
 export type TriggerTiming = 'BEFORE' | 'AFTER';
-export type TriggerEvent =
-  | 'STARTUP' | 'SHUTDOWN'
-  | 'LOGON'   | 'LOGOFF'
-  | 'SERVERERROR'
-  | 'CREATE'  | 'ALTER' | 'DROP' | 'DDL';
+
+export const CATALOGUED_EVENT_ORDER = [
+  'STARTUP', 'SHUTDOWN', 'SERVERERROR', 'LOGON', 'LOGOFF', 'CREATE', 'ALTER', 'DROP', 'ANALYZE', 'COMMENT', 'GRANT', 'REVOKE',
+  'TRUNCATE', 'RENAME', 'ASSOCIATE STATISTICS', 'AUDIT', 'DISASSOCIATE STATISTICS', 'NOAUDIT', 'DDL', 'SUSPEND',
+] as const;
+
+export type TriggerEvent = typeof CATALOGUED_EVENT_ORDER[number];
 export type TriggerScope = 'DATABASE' | 'SCHEMA';
+
+const DATABASE_ONLY_NAMES: Readonly<Partial<Record<TriggerEvent, string>>> = { SERVERERROR: 'ERROR' };
+const NOT_DDL: ReadonlySet<TriggerEvent> = new Set(['STARTUP', 'SHUTDOWN', 'SERVERERROR', 'LOGON', 'LOGOFF', 'SUSPEND']);
+
+export interface SystemTriggerDefinition {
+  owner: string;
+  name: string;
+  timing: TriggerTiming;
+  events: readonly TriggerEvent[];
+  scope: TriggerScope;
+  scopeSchema: string | null;
+  whenCondition: string | null;
+  body: string;
+  description: string;
+  sourceText: string;
+  enabled: boolean;
+}
 
 export class SystemTrigger {
   readonly owner: string;
   readonly name: string;
   readonly timing: TriggerTiming;
-  readonly event: TriggerEvent;
+  readonly events: readonly TriggerEvent[];
   readonly scope: TriggerScope;
   readonly scopeSchema: string | null;
-  body: string;
+  readonly whenCondition: string | null;
+  readonly body: string;
+  readonly description: string;
+  readonly sourceText: string;
   enabled: boolean;
-  readonly created: Date;
-  /** Updated at every successful firing — used by DBA_TRIGGERS / V$TRIGGERS. */
+  valid = true;
   lastFiredAt: Date | null = null;
-  /** Cumulative firing count. */
-  fireCount: number = 0;
+  fireCount = 0;
 
-  constructor(init: {
-    owner: string; name: string;
-    timing: TriggerTiming; event: TriggerEvent;
-    scope: TriggerScope; scopeSchema?: string | null;
-    body: string; enabled?: boolean; created?: Date;
-  }) {
-    this.owner = init.owner.toUpperCase();
-    this.name = init.name.toUpperCase();
-    this.timing = init.timing;
-    this.event = init.event;
-    this.scope = init.scope;
-    this.scopeSchema = init.scopeSchema ? init.scopeSchema.toUpperCase() : null;
-    this.body = init.body;
-    this.enabled = init.enabled ?? true;
-    this.created = init.created ?? hostNowDate();
+  constructor(definition: SystemTriggerDefinition) {
+    this.owner = definition.owner.toUpperCase();
+    this.name = definition.name.toUpperCase();
+    this.timing = definition.timing;
+    this.events = CATALOGUED_EVENT_ORDER.filter(event => definition.events.includes(event));
+    this.scope = definition.scope;
+    this.scopeSchema = definition.scopeSchema?.toUpperCase() ?? null;
+    this.whenCondition = definition.whenCondition;
+    this.body = definition.body;
+    this.description = definition.description;
+    this.sourceText = definition.sourceText;
+    this.enabled = definition.enabled;
   }
 
-  /** Does this trigger apply for the given event + (schema, ifScope)? */
-  matches(event: TriggerEvent, username?: string): boolean {
-    if (!this.enabled) return false;
-    if (this.event !== event && !(this.event === 'DDL' && (event === 'CREATE' || event === 'ALTER' || event === 'DROP'))) return false;
-    if (this.scope === 'SCHEMA') {
-      return !!username && this.scopeSchema === username.toUpperCase();
-    }
-    return true; // DATABASE-scoped fires for every user
+  get cataloguedEvents(): string {
+    return `${this.events.map(event => DATABASE_ONLY_NAMES[event] ?? event).join(' OR ')} `;
   }
 
-  /** Stamp a successful firing. */
+  matches(event: TriggerEvent, timing: TriggerTiming, username: string): boolean {
+    if (!this.enabled || this.timing !== timing) return false;
+    if (!this.events.includes(event) && !(this.events.includes('DDL') && !NOT_DDL.has(event))) return false;
+    return this.scope === 'DATABASE' || this.scopeSchema === username.toUpperCase();
+  }
+
   recordFiring(at: Date = hostNowDate()): void {
     this.lastFiredAt = at;
     this.fireCount++;

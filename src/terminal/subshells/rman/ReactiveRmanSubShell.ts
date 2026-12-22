@@ -1,6 +1,8 @@
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
+import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
+import { rmanClientLogonError, rmanCommandLineConnection, rmanCommandLineLogonFailure } from './RmanClientNls';
 import { withMessageNumbers } from './core/messageNumbers';
 import { AutomaticChannelSession, USER_CHANNEL_ALLOCATED } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
@@ -64,6 +66,11 @@ const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
+export interface RmanLaunch {
+  readonly environment?: EnvironmentLookup;
+  readonly bequeathLogonError?: () => string | undefined;
+}
+
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
   readonly connection = 'subshell' as const;
@@ -122,11 +129,19 @@ export class ReactiveRmanSubShell implements ISubShell {
   static create(
     device: Equipment,
     args: string[],
-  ): { subShell: ReactiveRmanSubShell; banner: string[] } {
+    launch: RmanLaunch = {},
+  ): { subShell: ReactiveRmanSubShell; banner: string[]; exited: boolean } {
     const localId = (device as { id?: string }).id ?? 'default';
+    const clientNls = clientNlsOf(launch.environment ?? (() => undefined));
     const targetIdx = args.findIndex(a => a.toUpperCase() === 'TARGET');
+    const clientLogonError = rmanClientLogonError(clientNls);
+    const bequeathError = clientLogonError === null && targetIdx !== -1 && args[targetIdx + 1] === '/' ? launch.bequeathLogonError?.() : undefined;
+    const refusal = clientLogonError !== null
+      ? { connection: rmanCommandLineConnection(args), error: clientLogonError }
+      : { connection: bequeathError === undefined ? null : 'target' as const, error: bequeathError ?? '' };
+    const refusedConnection = refusal.connection;
     const cible = targetIdx === -1 ? '' : (args[targetIdx + 1] ?? '');
-    const identifier = targetIdx === -1 ? undefined : /@(\S+)/.exec(cible)?.[1];
+    const identifier = targetIdx === -1 || refusedConnection !== null ? undefined : /@(\S+)/.exec(cible)?.[1];
     const resolved = identifier
       ? LinuxRmanContext.forTarget(device, identifier, credentialsOf(cible))
       : null;
@@ -143,11 +158,14 @@ export class ReactiveRmanSubShell implements ISubShell {
       // pieces that were already written.
       .withCatalog(DeviceCatalogRegistry.get(targetId))
       // Device-scoped config — CONFIGURE statements persist across sessions.
-      .withConfig(DeviceConfigRegistry.get(targetId));
+      .withConfig(DeviceConfigRegistry.get(targetId))
+      .withClientNls(clientNls)
+      .withBequeathLogonError(launch.bequeathLogonError);
     const retargetable = new RetargetableRmanContext(device, ctx);
     const session = new RmanSession(builder.build(), retargetable);
     const banner  = session.getBanner();
-    if (targetIdx !== -1) {
+    if (refusedConnection !== null) banner.push(...rmanCommandLineLogonFailure(refusedConnection, refusal.error));
+    if (targetIdx !== -1 && refusedConnection === null) {
       if (resolved?.ok === false) {
         banner.push(...RMAN_ERROR_STACK_HEADER);
         banner.push(rmanMessage(RMAN_ERRORS.RMAN_04006, resolved.error));
@@ -158,7 +176,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       }
     }
     const auxiliaryIdx = args.findIndex(a => a.toUpperCase() === 'AUXILIARY');
-    if (auxiliaryIdx !== -1) {
+    if (auxiliaryIdx !== -1 && refusedConnection === null) {
       const connected = session.processLine(`CONNECT AUXILIARY ${args[auxiliaryIdx + 1] ?? '/'}`);
       if (connected.ok === false) banner.push(...RMAN_ERROR_STACK_HEADER, ...connected.error.message.split('\n'), '');
       else banner.splice(Math.max(0, banner.length - 1), 0, ...connected.value);
@@ -168,15 +186,16 @@ export class ReactiveRmanSubShell implements ISubShell {
     const deviceId      = (device as { id?: string }).id ?? '';
     const oracleWatcher = deviceId ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
     const subShell = new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx), loggerActor, oracleWatcher);
-    if (targetIdx !== -1 && rmanUsesNoCatalog(args)) {
+    if (targetIdx !== -1 && refusedConnection === null && rmanUsesNoCatalog(args)) {
       banner.splice(Math.max(0, banner.length - 1), 0, RMAN_REPOSITORY_NOTICE);
       subShell.announceRepository();
     }
+    const exited = refusedConnection !== null;
     if (rmanNumbersMessages(args)) {
       subShell._numbersMessages = true;
-      return { subShell, banner: withMessageNumbers(banner) };
+      return { subShell, banner: withMessageNumbers(banner), exited };
     }
-    return { subShell, banner };
+    return { subShell, banner, exited };
   }
 
   // ── ISubShell ────────────────────────────────────────────────────

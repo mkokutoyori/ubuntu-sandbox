@@ -75,8 +75,9 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
       add(view.owner, view.name, 'MATERIALIZED VIEW', view.owner, view.name, 'TABLE', null, 'REF');
       for (const base of view.baseTables) add(view.owner, view.name, 'MATERIALIZED VIEW', base.schema, base.table, catalog.resolveObjectType(base.schema, base.table), null, 'REF');
     }
-    for (const trigger of storage.getAllTriggers()) {
-      add(trigger.schema, trigger.name, 'TRIGGER', trigger.tableSchema, trigger.tableName, 'TABLE');
+    const systemTriggers = catalog.systemTriggers().map(trigger => ({ schema: trigger.owner, name: trigger.name, body: trigger.body, tableSchema: null, tableName: null }));
+    for (const trigger of [...storage.getAllTriggers(), ...systemTriggers]) {
+      if (trigger.tableSchema !== null) add(trigger.schema, trigger.name, 'TRIGGER', trigger.tableSchema, trigger.tableName, 'TABLE');
       if (STANDARD_TYPES.test(trigger.body) || PLSQL_STANDARD_CONSTRUCTS.test(scrubbed(trigger.body)) || /(?<![\w.])(?:DBMS|UTL)_\w+\s*\./i.test(scrubbed(trigger.body))) add(trigger.schema, trigger.name, 'TRIGGER', 'SYS', 'STANDARD', 'PACKAGE');
       sqlReferences(trigger.schema, trigger.name, 'TRIGGER', trigger.body);
     }

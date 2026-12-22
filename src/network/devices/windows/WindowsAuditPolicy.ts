@@ -60,11 +60,14 @@ const CLIENT_SERVER_BASELINE: ReadonlyArray<readonly [string, AuditSetting]> = [
   ['Logoff', { success: true, failure: false }],
   ['Account Lockout', { success: true, failure: false }],
   ['Special Logon', { success: true, failure: false }],
+  ['Network Policy Server', { success: true, failure: true }],
   ['Audit Policy Change', { success: true, failure: false }],
-  ['Process Creation', { success: true, failure: false }],
-  ['Process Termination', { success: true, failure: false }],
+  ['Authentication Policy Change', { success: true, failure: false }],
   ['User Account Management', { success: true, failure: false }],
   ['Security Group Management', { success: true, failure: false }],
+  ['Other System Events', { success: true, failure: true }],
+  ['Security State Change', { success: true, failure: false }],
+  ['System Integrity', { success: true, failure: true }],
 ];
 
 const DOMAIN_CONTROLLER_BASELINE: ReadonlyArray<readonly [string, AuditSetting]> = [
@@ -98,7 +101,6 @@ export class WindowsAuditPolicy {
   private subcategories = new Map<string, AuditEntry>(
     AUDIT_CATEGORIES.map((def) => [def.name.toLowerCase(), { success: false, failure: false, displayName: def.name }]),
   );
-  private baselineProfile: AuditBaselineProfile = 'client';
   private options: Record<AuditGlobalOptionName, boolean> = {
     CrashOnAuditFail: false,
     FullPrivilegeAuditing: false,
@@ -196,7 +198,6 @@ export class WindowsAuditPolicy {
   }
 
   seedDefaults(profile: AuditBaselineProfile): void {
-    this.baselineProfile = profile;
     this.seeding = true;
     for (const entry of this.subcategories.values()) {
       entry.success = false;
@@ -210,7 +211,9 @@ export class WindowsAuditPolicy {
   }
 
   clear(): void {
-    this.seedDefaults(this.baselineProfile);
+    for (const definition of AUDIT_CATEGORIES) this.set(definition.name, { success: false, failure: false });
+    for (const name of GLOBAL_OPTION_NAMES) this.options[name] = false;
+    this.perUser.clear();
   }
 
   formatGet(subcategories: string): string {
@@ -549,7 +552,7 @@ export function cmdAuditpol(
     if (!isAdmin) return NO_PRIVILEGE;
     if (!policy.canAccessPolicy(isAdmin)) return ACCESS_DENIED_SD;
     if (opts['y'] === undefined) {
-      return 'This operation will clear the current audit policy and restore the default policy. Use /y to confirm.';
+      return 'This operation will clear the current audit policy. Use /y to confirm.';
     }
     policy.clear();
     return 'The command was successfully executed.';

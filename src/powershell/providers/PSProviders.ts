@@ -1004,7 +1004,7 @@ export interface IDfsProvider {
 
 export interface RdpOpResult { ok: boolean; message: string }
 export interface RdpSessionInfo {
-  sessionId: number; userName: string; state: 'Active' | 'Disconnected'; clientAddress: string;
+  sessionId: number; userName: string | null; state: 'Connected' | 'Active' | 'Disconnected'; clientAddress: string;
 }
 
 export interface IRdpProvider {

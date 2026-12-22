@@ -29,7 +29,7 @@ import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessage
 import type { Errno } from '@/network/core/Errno';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
-import type { OsSecurityContext } from '@/database/oracle/security/types';
+import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
@@ -43,9 +43,9 @@ import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/orac
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
-  logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
+  callOverOracleNet, logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
 } from '@/network/oracle-net/OracleNetSqlClient';
-import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
+import { OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
 
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
@@ -63,8 +63,8 @@ interface FsCapableEquipment {
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
-function rmanProgramOn(hostname: string): string {
-  return `rman@${hostname} (TNS V1-V3)`;
+function rmanCallerOn(device: Equipment): OsSecurityContext {
+  return (device as HostCapableDevice).oracleCaller?.('rman') ?? DEFAULT_OS_CONTEXT;
 }
 
 export class LinuxRmanContext implements IRmanOracleContext {
@@ -171,20 +171,19 @@ export class LinuxRmanContext implements IRmanOracleContext {
   private static logonOn(
     session: OracleNetSession, localDevice: Equipment, credentials?: RmanCredentials,
   ): string | null {
-    const hote = localDevice as unknown as { getHostname?: () => string };
     const answer = logonOverOracleNet(session, {
       username: credentials?.username || 'SYS',
       password: credentials?.password ?? '',
-      asSysdba: credentials?.asSysdba ?? true,
-      identity: {
-        osUser: 'oracle',
-        osGroup: 'dba',
-        hostname: hote.getHostname?.() ?? 'unknown',
-        terminal: 'pts/0',
-        program: rmanProgramOn(hote.getHostname?.() ?? 'unknown'),
-      },
+      privilege: credentials?.asSysdba ?? true ? 'SYSDBA' : undefined,
+      identity: oracleNetClientIdentity(rmanCallerOn(localDevice)),
     });
     return answer.status === OracleNetCallStatus.Error ? answer.error : null;
+  }
+
+  disconnect(): void {
+    if (this._netSession === null || !this._netSession.isOpen()) return;
+    callOverOracleNet(this._netSession, { call: OracleNetCallId.Logoff, body: {} });
+    this._netSession.close();
   }
 
   static forDevice(device: Equipment): LinuxRmanContext {
@@ -550,7 +549,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const oracle = this._oracle;
     if (!oracle || oracle.instance.state === 'SHUTDOWN') return null;
     try {
-      const connection = oracle.connectAsSysdba(this._rmanOsContext());
+      const connection = oracle.connectAsSysdba(rmanCallerOn(this._device));
       this._sysdbaExecutor = connection.executor;
       this._rmanSid = connection.sid;
     } catch {
@@ -606,12 +605,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   private _rmanExecutor(oracle: OracleDatabase): import('@/database/oracle/OracleExecutor').OracleExecutor {
     if (this._sysdbaExecutor === null) this.attachRmanSession();
-    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(this._rmanOsContext()).executor);
-  }
-
-  private _rmanOsContext(): OsSecurityContext {
-    const hostname = (this._device as unknown as { getHostname?: () => string }).getHostname?.() ?? 'localhost';
-    return { osUser: 'oracle', osGroup: 'dba', isDbaGroup: true, hostname, terminal: 'pts/0', program: rmanProgramOn(hostname) };
+    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(rmanCallerOn(this._device)).executor);
   }
 
   recordAudit(record: RmanAuditRecord): void {

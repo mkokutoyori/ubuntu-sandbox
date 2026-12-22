@@ -1,10 +1,14 @@
 import { RDP_PORT, RdpSessionTable } from './server/rdp/RdpSession';
+import { NEGOTIATE_SECURITY_LAYER, type RdpServerSecurity } from './server/rdp/RdpNegotiation';
 
 export const TERMINAL_SERVER_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server';
 export const DENY_CONNECTIONS_VALUE = 'fDenyTSConnections';
 export const RDP_TCP_KEY = `${TERMINAL_SERVER_KEY}\\WinStations\\RDP-Tcp`;
+export const POLICY_KEY = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services';
 export const PORT_NUMBER_VALUE = 'PortNumber';
 export const ENABLE_WINSTATION_VALUE = 'fEnableWinStation';
+export const USER_AUTHENTICATION_VALUE = 'UserAuthentication';
+export const SECURITY_LAYER_VALUE = 'SecurityLayer';
 
 export interface RdpRegistry {
   getItemPropertyValues(path: string): Record<string, string | number> | null;
@@ -33,11 +37,23 @@ export class WindowsRdpConfig {
   constructor(private readonly registry: RdpRegistry) {}
 
   get enabled(): boolean {
-    return dword(valueNamed(this.registry.getItemPropertyValues(TERMINAL_SERVER_KEY), DENY_CONNECTIONS_VALUE)) === 0;
+    return this.setting(TERMINAL_SERVER_KEY, DENY_CONNECTIONS_VALUE) === 0;
   }
 
   get listenerEnabled(): boolean {
     return dword(valueNamed(this.registry.getItemPropertyValues(RDP_TCP_KEY), ENABLE_WINSTATION_VALUE)) !== 0;
+  }
+
+  get security(): RdpServerSecurity {
+    return {
+      networkLevelAuthentication: (this.setting(RDP_TCP_KEY, USER_AUTHENTICATION_VALUE) ?? 1) !== 0,
+      securityLayer: this.setting(RDP_TCP_KEY, SECURITY_LAYER_VALUE) ?? NEGOTIATE_SECURITY_LAYER,
+    };
+  }
+
+  private setting(key: string, name: string): number | null {
+    return dword(valueNamed(this.registry.getItemPropertyValues(POLICY_KEY), name))
+      ?? dword(valueNamed(this.registry.getItemPropertyValues(key), name));
   }
 
   get configuredPort(): number {

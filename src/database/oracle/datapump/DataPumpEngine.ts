@@ -82,7 +82,7 @@ export interface TransferReport {
 }
 
 /** Schemas that never travel in a dump — Oracle excludes the dictionary. */
-const EXCLUDED_SCHEMAS = new Set(['SYS', 'SYSTEM', 'OUTLN', 'DBSNMP', 'AUDSYS', 'CTXSYS', 'XDB']);
+export const EXCLUDED_SCHEMAS: ReadonlySet<string> = new Set(['SYS', 'SYSTEM', 'OUTLN', 'DBSNMP', 'AUDSYS', 'CTXSYS', 'XDB']);
 
 /**
  * Data Pump engine: real export/import against the simulated database.

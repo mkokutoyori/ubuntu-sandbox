@@ -24,6 +24,7 @@ const field = (out: string, name: string): string =>
 describe('Scénario 1 — `gli` compte ce qui est réellement là', () => {
   it('le nombre d\'enregistrements suit les écritures', async () => {
     const dc = new WindowsServer('DC01');
+    dc.auditPolicy.set('Process Creation', { success: true });
     const before = Number(field(
       String(await dc.executeCmdCommand('wevtutil gli Security')), 'numberOfLogRecords'));
     expect(before).toBeGreaterThan(0);

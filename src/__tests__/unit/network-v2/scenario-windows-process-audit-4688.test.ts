@@ -44,6 +44,7 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
 
     it('gap confirmé : même après ProcessCreationIncludeCmdLine_Enabled = 1, le champ CommandLine de 4688 reste absent (aucune ligne de commande n\'est jamais propagée jusqu\'à l\'audit)', async () => {
       const dc = new WindowsServer('DC01');
+      dc.auditPolicy.set('Process Creation', { success: true });
       const sh = ps(dc);
       await run(sh, 'New-Item -Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit" -Force');
       await run(sh, 'Set-ItemProperty -Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit" -Name "ProcessCreationIncludeCmdLine_Enabled" -Value 1 -Type DWord');
@@ -64,6 +65,8 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
   describe('analyse des événements 4688', () => {
     it('la création puis la fin d\'un processus journalisent bien 4688 puis 4689', async () => {
       const dc = new WindowsServer('DC01');
+      dc.auditPolicy.set('Process Creation', { success: true });
+      dc.auditPolicy.set('Process Termination', { success: true });
       const proc = dc.getProcessManager().spawnProcess('notepad.exe', 100, 'DC01\\Administrator', {});
       dc.getProcessManager().killProcess(proc.pid, true, true);
 
@@ -74,6 +77,7 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
 
     it('4688 mentionne le nouveau nom de processus et son PID dans le message', async () => {
       const dc = new WindowsServer('DC01');
+      dc.auditPolicy.set('Process Creation', { success: true });
       dc.getProcessManager().spawnProcess('notepad.exe', 100, 'DC01\\Administrator', {});
 
       const entries = (dc.eventLog.getEntriesStructured('Security', { newest: 50 }) ?? [])
@@ -84,6 +88,7 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
 
     it('gap confirmé : NewProcessName, ParentProcessName, SubjectUserName, NewProcessId et ProcessId (parent) sont tous absents de l\'EventData de 4688', async () => {
       const dc = new WindowsServer('DC01');
+      dc.auditPolicy.set('Process Creation', { success: true });
       const sh = ps(dc);
       dc.getProcessManager().spawnProcess('cmd.exe', 1234, 'DC01\\Administrator', {});
 
@@ -109,6 +114,7 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
   describe('détection de processus suspects (Find-SuspiciousProcesses)', () => {
     it('gap confirmé : un powershell.exe encodé (-EncodedCommand) n\'est jamais détecté, car CommandLine n\'existe jamais dans l\'EventData', async () => {
       const dc = new WindowsServer('DC01');
+      dc.auditPolicy.set('Process Creation', { success: true });
       const sh = ps(dc);
       // La ligne de commande n'entre dans 4688 que sous la stratégie qui
       // l'autorise — c'est tout l'objet du réglage. Sans elle, la

@@ -2,7 +2,7 @@ import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
-import { DataPumpEngine, type DataPumpDump } from '../datapump/DataPumpEngine';
+import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
 import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
@@ -103,6 +103,14 @@ const accounts: DeltaSection = {
   },
 };
 
+function tablesAddedToSystemSchemas(live: OracleDatabase, factory: OracleDatabase): DataPumpDump['tables'] {
+  const schemas = live.storage.getSchemas().filter((schema) => EXCLUDED_SCHEMAS.has(schema.toUpperCase()));
+  const added = schemas.flatMap((schema) => live.storage.getTableNames(schema)
+    .filter((name) => !factory.storage.tableExists(schema, name))
+    .map((name) => `${schema}.${name}`));
+  return added.length === 0 ? [] : new DataPumpEngine(live).export({ schemas, tables: added }).dump.tables;
+}
+
 const tables: DeltaSection = {
   capture(live, factory) {
     const factoryTables = new Map(new DataPumpEngine(factory).export({ full: true }).dump.tables
@@ -114,7 +122,7 @@ const tables: DeltaSection = {
       .filter((k) => !liveTables.has(k))
       .map((k) => ({ schema: k.slice(0, k.indexOf('.')), name: k.slice(k.indexOf('.') + 1) }));
     return {
-      dump: { ...dump, tables: changed },
+      dump: { ...dump, tables: [...changed, ...tablesAddedToSystemSchemas(live, factory)] },
       ...(droppedTables.length > 0 ? { droppedTables } : {}),
     };
   },
@@ -136,6 +144,7 @@ function listSchemaObjects(db: OracleDatabase): SchemaObjectRef[] {
   }
   for (const s of db.storage.getAllSynonyms()) refs.push({ kind: 'SYNONYM', owner: s.owner, name: s.name });
   for (const t of db.storage.getAllTriggers()) refs.push({ kind: 'TRIGGER', owner: t.schema, name: t.name });
+  for (const t of db.instance.systemTriggers.list()) refs.push({ kind: 'TRIGGER', owner: t.owner, name: t.name });
   for (const u of db.catalog.getStoredUnits()) {
     const kind = u.type.toUpperCase().replace(' ', '_');
     if (kind === 'PROCEDURE' || kind === 'FUNCTION' || kind === 'PACKAGE' || kind === 'PACKAGE_BODY') {
@@ -390,5 +399,7 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
 }
 
 export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta): void {
-  for (const section of SECTIONS) section.restore(db, delta);
+  db.instance.systemTriggers.withoutFiring(() => {
+    for (const section of SECTIONS) section.restore(db, delta);
+  });
 }

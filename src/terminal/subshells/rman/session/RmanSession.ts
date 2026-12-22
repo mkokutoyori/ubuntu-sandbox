@@ -41,6 +41,7 @@ import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation, type ParallelismWarning } from '../core/maintenanceChannels';
 import { notConnectedToTargetError } from '../core/notConnected';
 import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, emptyBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
@@ -54,6 +55,8 @@ const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
  * session, et sans eux un mot de passe faux valait un mot de passe
  * juste. Une seule lecture pour les trois portes.
  */
+const OS_AUTHENTICATED_TARGET = /^CONNECT\s+TARGET(?:\s+\/)?$/i;
+
 export function credentialsOf(ligne: string, asSysdba = true): RmanCredentials | undefined {
   const jeton = ligne.split(/\s+/).find((mot) => mot.includes('@'));
   const avant = jeton?.split('@')[0];
@@ -359,6 +362,8 @@ export class RmanSession implements IRmanSession {
     }
 
     if (cleanedUpper.startsWith('CONNECT TARGET')) {
+      const refused = this._clientLogonRefusal('target') ?? this._bequeathLogonRefusal(cleaned);
+      if (refused !== null) return err(refused);
       const identifier = /@(\S+)/.exec(cleaned)?.[1]?.replace(/;$/, '');
       const outcome = identifier && this._ctx.connectTarget
         ? this._ctx.connectTarget(identifier, credentialsOf(cleaned))
@@ -470,6 +475,8 @@ export class RmanSession implements IRmanSession {
     if (!identifier) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CONNECT_CATALOG));
     }
+    const refused = this._clientLogonRefusal('catalog');
+    if (refused !== null) return err(refused);
     const outcome = this._ctx.connectPeer?.(identifier, credentialsOf(line, false));
     if (!outcome || outcome.ok === false) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_04004, outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER));
@@ -485,6 +492,8 @@ export class RmanSession implements IRmanSession {
   }
 
   private _connectAuxiliary(line: string): Result<string[], RmanError> {
+    const refused = this._clientLogonRefusal('auxiliary');
+    if (refused !== null) return err(refused);
     const identifier = /@(\S+)/.exec(line)?.[1]?.replace(/;$/, '');
     if (!identifier) {
       this._auxiliaryConnected = true;
@@ -497,6 +506,17 @@ export class RmanSession implements IRmanSession {
     this._auxiliary = outcome.context;
     this._auxiliaryConnected = true;
     return ok([`connected to auxiliary database: ${outcome.dbName}`]);
+  }
+
+  private _clientLogonRefusal(connection: RmanConnection): RmanError | null {
+    const oracleError = this._options.clientNls === undefined ? null : rmanClientLogonError(this._options.clientNls);
+    return oracleError === null ? null : rmanSessionLogonFailure(connection, oracleError);
+  }
+
+  private _bequeathLogonRefusal(line: string): RmanError | null {
+    if (!OS_AUTHENTICATED_TARGET.test(line)) return null;
+    const oracleError = this._options.bequeathLogonError?.();
+    return oracleError === undefined ? null : rmanSessionLogonFailure('target', oracleError);
   }
 
   private _cmdCtx() {
@@ -665,6 +685,7 @@ export class RmanSession implements IRmanSession {
     this._aggregations.dispose();
     this._bridge?.stop();
     this._pool.dispose();
+    this._ctx.disconnect?.();
     // Only dispose the catalog we created — external (device-scoped)
     // catalogs survive across sessions and are owned by their registry.
     if (this._ownsCatalog) this._catalog.dispose();

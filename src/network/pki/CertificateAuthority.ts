@@ -1,4 +1,4 @@
-import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from './PkiKeyPair';
+import { PkiKeyPair, signatureAlgorithmOf, type PkiKeyAlgorithm, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import type { CertificateRequest } from './pem';
 import { verifyCertificateRequest } from './CertificateSigningRequest';
 import { type X509Certificate, type X509CertificateFields, signCertificate } from './X509Certificate';
@@ -9,7 +9,7 @@ export interface IssueOptions {
   readonly notBefore: number;
   readonly notAfter: number;
   readonly subjectAltNames?: readonly string[];
-  readonly signatureAlgorithm?: 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256';
+  readonly signatureAlgorithm?: PkiSignatureAlgorithm;
   readonly crlDistributionPoints?: readonly string[];
   readonly serialNumber?: string;
   /** RFC 5280 §4.2.1.12 Extended Key Usage — e.g. `['serverAuth']` from an AD CS certificate template. */
@@ -33,7 +33,7 @@ export interface IssuedCertificate {
 export interface CertificateAuthorityOptions {
   readonly now: number;
   readonly validityMs?: number;
-  readonly algorithm?: 'rsa' | 'ecdsa';
+  readonly algorithm?: PkiKeyAlgorithm;
   readonly keyBits?: number;
 }
 
@@ -72,7 +72,7 @@ export class CertificateAuthority {
       notBefore: opts.now,
       notAfter: opts.now + (opts.validityMs ?? 10 * 365 * 24 * 3600 * 1000),
       publicKey: keys.publicKey,
-      signatureAlgorithm: opts.algorithm === 'ecdsa' ? 'ecdsa-with-SHA256' : 'sha256WithRSAEncryption',
+      signatureAlgorithm: signatureAlgorithmOf(keys.privateKey.algorithm),
       extensions: Object.freeze({
         basicConstraints: Object.freeze({ cA: true }),
         keyUsage: Object.freeze(['keyCertSign', 'cRLSign'] as const),

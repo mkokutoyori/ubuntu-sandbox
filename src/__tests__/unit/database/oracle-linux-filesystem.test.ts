@@ -13,7 +13,6 @@ import {
   initOracleFilesystem,
   getOracleDatabase,
   resetAllOracleInstances,
-  syncAlertLogToDevice,
 } from '@/terminal/commands/database';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { resetCounters } from '@/network/core/types';
@@ -282,7 +281,6 @@ describe('Group 4: Dynamic state synchronization to VFS', () => {
 
     // Shutdown instance
     db.instance.shutdown('IMMEDIATE');
-    syncAlertLogToDevice(server, db.instance.getAlertLog());
 
     const afterShutdown = await server.executeCommand(`cat ${alertPath}`);
     expect(afterShutdown).toContain('Shutting down');
@@ -290,7 +288,6 @@ describe('Group 4: Dynamic state synchronization to VFS', () => {
 
     // Restart
     db.instance.startup();
-    syncAlertLogToDevice(server, db.instance.getAlertLog());
 
     const afterRestart = await server.executeCommand(`cat ${alertPath}`);
     // Should contain both shutdown and new startup entries
@@ -314,7 +311,6 @@ describe('Group 4: Dynamic state synchronization to VFS', () => {
     const alertPath = `${BASE}/diag/rdbms/orcl/${SID}/trace/alert_${SID}.log`;
 
     db.instance.switchLogfile();
-    syncAlertLogToDevice(server, db.instance.getAlertLog());
 
     const content = await server.executeCommand(`cat ${alertPath}`);
     expect(content).toContain('advanced to log sequence');

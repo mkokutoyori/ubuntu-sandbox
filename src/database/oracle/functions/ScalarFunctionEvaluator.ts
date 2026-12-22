@@ -394,7 +394,6 @@ export class ScalarFunctionEvaluator {
       }
 
       // System functions
-      case 'USER': return this.host.getContext().currentUser;
       case 'SYS_CONTEXT': {
         if (args[0] == null || args[1] == null || (args.length > 2 && args[2] == null)) return null;
         const value = this.sysContextValue(String(args[0]).toUpperCase(), String(args[1]).toUpperCase());
@@ -579,14 +578,15 @@ export class ScalarFunctionEvaluator {
 
   private functionContext(): SqlFunctionContext {
     const context = this.host.getContext();
+    const sessionUser = (context.session as { sessionUser?: string } | undefined)?.sessionUser ?? context.currentUser;
     return {
-      currentUser: context.currentUser,
+      sessionUser,
       currentSchema: context.currentSchema,
       compare: (a, b) => this.host.compareValues(a, b),
       coerceDate: value => this.wallDate(value as CellValue),
       clockText: () => this.host.clockText(),
       formatDate,
-      userId: () => this.host.userId?.(context.currentUser) ?? null,
+      userId: () => this.host.userId?.(sessionUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),

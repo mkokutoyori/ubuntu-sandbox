@@ -5,6 +5,9 @@
  */
 
 
+import { schemaObjectEvent, type SystemEvent } from './triggers/systemEvents';
+import { isAdministrativeMethod, type OracleSession } from './security/OracleSession';
+import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
@@ -70,7 +73,7 @@ import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
-import { FIRST_SQL_EXEC_ID, failsAtParse, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
+import { FIRST_SQL_EXEC_ID, auditOrGrantAction, failsAtParse, statementCommandType, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
 import type { SqlIdentity } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
@@ -384,6 +387,7 @@ export class OracleExecutor extends BaseExecutor {
   }
   private _currentRowNum: number = 0;
 
+  private statementClockAt: number | null = null;
   private clockReadingCache: {
     at: number; zone: string; database: OracleTimeZoneSpec;
     sessionZone: OracleTimeZoneSpec | null | undefined; reading: OracleClockReading;
@@ -391,7 +395,7 @@ export class OracleExecutor extends BaseExecutor {
 
   oracleClock(): OracleClockReading {
     const host = this.instance.hostClock();
-    const at = host.nowMs();
+    const at = this.statementClockAt ?? host.nowMs();
     const database = this.instance.timeZone;
     const sessionZone = (this.context.session as { timeZone?: OracleTimeZoneSpec | null } | undefined)?.timeZone;
     const zone = host.zoneName();
@@ -756,9 +760,15 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
     const recursive = this.recursiveDepth > 0 || this.executionDepth > 0;
+    const topLevelText = recursive || staticText !== undefined || parsed === null ? null : this._lastSqlText;
     const sessionCursor = (staticText !== undefined || !recursive) && parsed !== null && opensSessionCursor(statement);
     if (sessionCursor) this.openSessionCursor(parsed);
     this.executionDepth += 1;
+    const freezesClock = this.statementClockAt === null;
+    if (freezesClock) this.statementClockAt = this.instance.hostClock().nowMs();
+    const releaseClock = (): void => {
+      if (freezesClock) this.statementClockAt = null;
+    };
     const fgaHits = this.prepareFga(statement);
     const work = this.openStatementWork(recursive);
     let activeMs = 0;
@@ -771,7 +781,9 @@ export class OracleExecutor extends BaseExecutor {
           const code = e instanceof OracleError ? parseInt(e.code.replace('ORA-', ''), 10) : 600;
           const message = e instanceof Error ? e.message : String(e);
           this.recordAuditForStatement(statement, code, fgaHits);
+          this.recordSysOperation(statement, topLevelText, code);
           this.executionDepth -= 1;
+          releaseClock();
           this.closeStatementWork(work);
           if (parsed !== null) this.concludeCursor(parsed, sessionCursor, code, emptyResult(), activeMs + performance.now() - startedAt, work, 'released');
           this.emitError(code, message);
@@ -780,16 +792,71 @@ export class OracleExecutor extends BaseExecutor {
           activeMs += performance.now() - startedAt;
         }
       },
-      () => this.executeStatement(statement),
+      () => this.executeWithDdlTriggers(statement),
       (result) => {
         this.closeStatementWork(work);
         if (parsed !== null) this.concludeCursor(parsed, sessionCursor, null, result, activeMs, work, idleCursorAfter(statement, result.rows.length));
         this.recordAuditForStatement(statement, 0, fgaHits);
+        this.recordSysOperation(statement, topLevelText, 0);
         this.executionDepth -= 1;
+        releaseClock();
         this.emitForStatement(statement, result);
         return result;
       },
     );
+  }
+
+  private executeWithDdlTriggers(statement: Statement): ResultSet {
+    if (this.commandHost === null || !DDL_STATEMENT_TYPES.has(statement.type)) return this.executeStatement(statement);
+    return this.commandHost.withDdlTriggers(this, this._lastSqlText, () => this.ddlEventsOf(statement), () => this.executeStatement(statement));
+  }
+
+  private ddlEventsOf(statement: Statement): SystemEvent[] {
+    const event = this.ddlEventOf(statement);
+    if (event === null) return [];
+    if (event.objectType === 'SNAPSHOT' && event.event === 'CREATE') return [{ ...event, event: 'COMMENT', objectType: 'TABLE' }, event];
+    if (statement.type !== 'DropUserStatement') return [event];
+    const dropped = (this.catalog as OracleCatalog).enumerateObjects()
+      .filter(object => object.owner === event.objectName && object.subobject === null)
+      .map((object): SystemEvent => ({ event: 'DROP', objectOwner: object.owner, objectName: object.name, objectType: object.type }));
+    return [...dropped, event];
+  }
+
+  private ddlEventOf(statement: Statement): SystemEvent | null {
+    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') return this.grantEventOf(statement);
+    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
+      return { event: statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT', objectOwner: null, objectName: null, objectType: null };
+    }
+    const action = statement.type === 'AnalyzeStatement' ? 'ANALYZE' : this.getActionName(statement);
+    if (action === null) return null;
+    const { name, owner } = this.getObjInfo(statement);
+    return schemaObjectEvent(action, (statement as { isPublic?: boolean }).isPublic === true ? 'PUBLIC' : owner, name);
+  }
+
+  private grantEventOf(statement: Statement): SystemEvent {
+    const grant = statement as unknown as { objectName?: string; objectSchema?: string; privileges?: string[] };
+    const event = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
+    if (grant.objectName !== undefined) {
+      return { event, objectType: 'OBJECT PRIVILEGE', objectName: grant.objectName.toUpperCase(), objectOwner: (grant.objectSchema ?? this.context.currentSchema).toUpperCase() };
+    }
+    const everyOneIsRole = (grant.privileges ?? []).every(privilege => (this.catalog as OracleCatalog).roleExists(privilege.toUpperCase()));
+    return { event, objectType: everyOneIsRole ? 'ROLE PRIVILEGE' : 'SYSTEM PRIVILEGE', objectName: null, objectOwner: null };
+  }
+
+  private raisedEvent: SystemEvent | null = null;
+
+  get systemEvent(): SystemEvent | null { return this.raisedEvent; }
+
+  duringSystemEvent<T>(event: SystemEvent, run: () => T): T {
+    const outer = this.raisedEvent;
+    this.raisedEvent = event;
+    try { return run(); } finally { this.raisedEvent = outer; }
+  }
+
+  private recordSysOperation(statement: Statement, text: string | null, returncode: number): void {
+    const sid = (this.context.session as OracleSession | undefined)?.sid;
+    if (text === null || sid === undefined) return;
+    this.commandHost?.recordSysOperation(sid, text.replace(/;\s*$/, ''), statementCommandType(statement), returncode);
   }
 
   private sliceUntil = Infinity;
@@ -1365,20 +1432,23 @@ export class OracleExecutor extends BaseExecutor {
     const terminal = session?.terminal ?? 'pts/0';
     const timestamp = hostNowDate();
     if (audited) {
+      const sessionSid = (this.context.session as OracleSession | undefined)?.sid;
       catalog.recordAudit({
         sessionId: session?.auditSessionId ?? 0, username: this.context.currentSchema, actionName: action, objName: objInfo.name,
         objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, statementType: action, osUsername,
         userhost, terminal, timestamp, statementId: this.statementCounter, scn: this.instance.getCurrentScn(), ...details,
-      });
+      }, { process: sessionSid === undefined ? null : this.instance.auditProcessOf(sessionSid) });
     }
-    const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
-      && String(this.instance.getParameter('audit_sys_operations') ?? 'TRUE').toUpperCase() !== 'FALSE';
+    const oracleSession = this.context.session as OracleSession | undefined;
+    const sysOperation = oracleSession !== undefined && isAdministrativeMethod(oracleSession.authenticationMethod)
+      && sysOperationsAudited(this.instance);
     this.bus.publish({
       topic: 'oracle.audit.recorded',
       payload: {
         deviceId: this.deviceId, sid: this.sid, sessionId: sessionIdNum, username: this.context.currentSchema,
         actionName: action, objName: objInfo.name ?? null, objOwner: objInfo.owner ?? null, returncode, sqlText,
         timestamp, osUsername, userhost, terminal, audited, sysOperation,
+        spid: oracleSession === undefined ? null : this.instance.auditProcessOf(oracleSession.sid)?.spid ?? null,
       },
     });
   }
@@ -1407,18 +1477,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private auditActionOf(statement: Statement, named: string | null): string | null {
-    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
-      const verb = statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT';
-      const target = statement as unknown as { onObject?: unknown; onSpecial?: { kind: string } };
-      if (target.onSpecial?.kind === 'DEFAULT') return `${verb} DEFAULT`;
-      return target.onObject || target.onSpecial ? `${verb} OBJECT` : `SYSTEM ${verb}`;
-    }
-    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
-      const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
-      const onObject = (statement as unknown as { objectName?: string }).objectName !== undefined;
-      return onObject ? `${verb} OBJECT` : `SYSTEM ${verb}`;
-    }
-    return named;
+    return auditOrGrantAction(statement) ?? named;
   }
 
   private getActionName(stmt: Statement): string | null {
@@ -8105,12 +8164,15 @@ export class OracleExecutor extends BaseExecutor {
 
   replaceOrRefuseTrigger(schema: string, name: string, orReplace: boolean, sourceText?: string): void {
     if (!orReplace) {
-      if (!this.storage.getAllTriggers().some(existing => existing.schema === schema && existing.name === name)) return;
+      const taken = this.storage.getAllTriggers().some(existing => existing.schema === schema && existing.name === name)
+        || this.instance.systemTriggers.byName(schema, name) !== undefined;
+      if (!taken) return;
       const text = sourceText ?? this._lastSqlText;
       const at = new RegExp(`\\btrigger\\s+(?:"?[\\w$#]+"?\\.)?"?(${name})"?`, 'i').exec(text);
       throw this.positionedFailure(at === null ? 0 : at.index + at[0].length - at[1].length - (at[0].endsWith('"') ? 1 : 0), ORACLE_ERRORS.ORA_04081, name);
     }
     try { this.storage.dropTrigger(schema, name); } catch { /* ignore if not exists */ }
+    this.instance.systemTriggers.drop(schema, name);
   }
 
   defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
@@ -8164,7 +8226,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     const trigger = this.storage.getAllTriggers().find((t) => t.schema === schema && t.name === name);
-    if (!trigger) throw new OracleError(4080, `trigger '${name}' does not exist`);
+    if (!trigger) return this.alterSystemTrigger(schema, name, stmt.action);
     const catalog = this.catalog as OracleCatalog;
     if (stmt.action === 'COMPILE') {
       const errors = this.commandHost?.compileTrigger(trigger) ?? [];
@@ -8187,15 +8249,24 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Trigger altered.');
   }
 
+  private alterSystemTrigger(schema: string, name: string, action: string): ResultSet {
+    const trigger = this.instance.systemTriggers.byName(schema, name);
+    if (trigger === undefined) this.refuse(ORACLE_ERRORS.ORA_04080, name);
+    if (action === 'RENAME') this.refuse(ORACLE_ERRORS.ORA_25020);
+    if (action === 'COMPILE') {
+      return emptyResult(this.requireCommandHost().compileSystemTrigger(trigger!) ? 'Trigger altered.' : 'Warning: Trigger altered with compilation errors.');
+    }
+    trigger!.enabled = action === 'ENABLE';
+    return emptyResult('Trigger altered.');
+  }
+
   private executeDropTrigger(stmt: DropTriggerStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     const exists = this.storage.getAllTriggers()
       .some(t => t.schema === schema && t.name === name);
-    if (!exists) {
-      throw new OracleError(4080, `trigger '${name}' does not exist`);
-    }
-    this.storage.dropTrigger(schema, name);
+    if (exists) this.storage.dropTrigger(schema, name);
+    else if (!this.instance.systemTriggers.drop(schema, name)) this.refuse(ORACLE_ERRORS.ORA_04080, name);
     (this.catalog as OracleCatalog).clearCompilationErrors(schema, name, 'TRIGGER');
     return emptyResult('Trigger dropped.');
   }
@@ -8303,6 +8374,12 @@ export class OracleExecutor extends BaseExecutor {
         }
       }
     }
+  }
+
+  withDefinerRights<T>(owner: string, run: () => T): T {
+    const session = this.context.session as OracleSession | undefined;
+    const rights = (): T => this.withRightsOf(owner, run);
+    return session === undefined ? rights() : session.actingAs(owner, rights);
   }
 
   withRightsOf<T>(owner: string, run: () => T): T {
@@ -8469,8 +8546,13 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private sessionPseudoColumn(name: 'USER' | 'UID'): CellValue {
-    if (name === 'USER') return this.context.currentUser;
-    return (this.catalog as OracleCatalog).getUser(this.context.currentUser.toUpperCase())?.userId ?? null;
+    const user = this.sessionUser();
+    if (name === 'USER') return user;
+    return (this.catalog as OracleCatalog).getUser(user.toUpperCase())?.userId ?? null;
+  }
+
+  sessionUser(): string {
+    return (this.context.session as OracleSession | undefined)?.sessionUser ?? this.context.currentUser;
   }
 
   private openCallBudget(): CallResourceBudget | null {

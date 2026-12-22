@@ -66,7 +66,7 @@ export class OracleRoleTransition {
     }
     const session = ouverture.session as never;
     const entree = logonOverOracleNet(session, {
-      username: 'SYS', password: 'oracle', asSysdba: true, identity: IDENTITY,
+      username: 'SYS', password: 'oracle', privilege: 'SYSDBA', identity: IDENTITY,
     });
     if (entree.status === OracleNetCallStatus.Error) {
       ouverture.session.close();

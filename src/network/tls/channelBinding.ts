@@ -23,6 +23,7 @@ type Digest = (data: Uint8Array) => Uint8Array;
 const END_POINT_DIGEST: Readonly<Record<X509Certificate['signatureAlgorithm'], Digest>> = {
   sha256WithRSAEncryption: sha256,
   'ecdsa-with-SHA256': sha256,
+  ED25519: sha256,
 };
 
 export function tlsServerEndPointOfDer(certificateDer: Uint8Array, digest: Digest): Uint8Array {

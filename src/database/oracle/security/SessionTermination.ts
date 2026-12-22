@@ -21,7 +21,8 @@ export type KillOutcome = 'terminated' | 'unknown-session' | 'current-session';
 
 export interface TerminationRequester {
   readonly name: 'USER' | 'SVCB';
-  readonly pid: number;
+  readonly orapid: number;
+  readonly ospid: number;
 }
 
 export interface TerminationVictim {
@@ -99,7 +100,7 @@ function alertBlock(termination: SessionTermination, requester: TerminationReque
     `KILL SESSION for sid=(${sid}, ${serial}):`,
     `  Reason = ${termination.reason}`,
     `  Mode = ${terminationMode(termination)}`,
-    `  Requestor = ${requester.name} (orapid = ${requester.pid}, ospid = ${requester.pid}, inst = 1)`,
+    `  Requestor = ${requester.name} (orapid = ${requester.orapid}, ospid = ${requester.ospid}, inst = 1)`,
     `  Owner = ${owner}`,
     `  Result = ORA-${result}`,
   ].join('\n');
@@ -108,13 +109,13 @@ function alertBlock(termination: SessionTermination, requester: TerminationReque
 export function terminationAlertEntries(
   termination: SessionTermination,
   requester: TerminationRequester,
-  victim: { readonly sid: number; readonly serial: number; readonly pid: number },
+  victim: { readonly sid: number; readonly serial: number; readonly orapid: number; readonly ospid: number },
 ): string[] {
-  const block = alertBlock(termination, requester, victim.sid, victim.serial, `Process: USER (orapid = ${victim.pid}, ospid = ${victim.pid})`, 0);
+  const block = alertBlock(termination, requester, victim.sid, victim.serial, `Process: USER (orapid = ${victim.orapid}, ospid = ${victim.ospid})`, 0);
   if (termination.hard === null) return [block];
   return [
-    `Process termination requested for pid ${victim.pid} [source = rdbms], [info = 2] `
-      + `[request issued by pid: ${requester.pid}, uid: ${ORACLE_OS_UID}]`,
+    `Process termination requested for pid ${victim.ospid} [source = rdbms], [info = 2] `
+      + `[request issued by pid: ${requester.ospid}, uid: ${ORACLE_OS_UID}]`,
     block,
   ];
 }

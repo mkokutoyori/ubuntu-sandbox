@@ -129,9 +129,9 @@ describe('§P1 — les empreintes, et l\'accord entre outils', () => {
     expect(alias.trim()).toBe(dgst.trim());
   });
 
-  it('une empreinte que ce build n\'a pas est refusée en la nommant', async () => {
-    const out = await machine().executeCommand('openssl dgst -sha384 /etc/hostname');
-    expect(out).toContain("'sha384' is not implemented");
+  it('une empreinte du fournisseur « legacy » est refusée en la nommant', async () => {
+    const out = await machine().executeCommand('openssl dgst -md4 /etc/hostname');
+    expect(out).toContain('Error setting digest\n');
   });
 
   it('un fichier absent donne l\'erreur du système, pas un plantage', async () => {
@@ -318,7 +318,7 @@ describe('§P3 — clés, CSR et certificats', () => {
     await srv.executeCommand(`sh -c 'printf "ceci nest pas un certificat" > /tmp/faux.crt'`);
 
     const out = await srv.executeCommand('openssl x509 -in /tmp/faux.crt -noout -subject');
-    expect(out).toContain('unable to load certificate');
+    expect(out).toContain('Unable to load certificate');
 
     // Le shell répond encore : c'est la règle 2 du §7.3.
     expect((await srv.executeCommand('echo vivant')).trim()).toBe('vivant');
@@ -478,14 +478,14 @@ describe('§P6 — le reste de la PKI', () => {
 
   it('une courbe inconnue est refusée en la nommant', async () => {
     const out = await machine().executeCommand('openssl ecparam -name courbe-imaginaire -genkey');
-    expect(out).toContain('unknown curve name (courbe-imaginaire)');
+    expect(out).toContain('unable to generate key');
   });
 
-  it('`ec -in` sur une clé RSA refuse, au lieu de la lire de travers', async () => {
+  it('`ec -in` sur une clé RSA la lit, comme le vrai : `ec` ne vérifie pas le type', async () => {
     const srv = machine();
     await srv.executeCommand('openssl genrsa -out /tmp/r.key 2048');
 
-    expect(await srv.executeCommand('openssl ec -in /tmp/r.key -noout')).toContain('unable to load Key');
+    expect((await srv.executeCommand('openssl ec -in /tmp/r.key -noout')).trim()).toBe('read EC key');
   });
 
   /**

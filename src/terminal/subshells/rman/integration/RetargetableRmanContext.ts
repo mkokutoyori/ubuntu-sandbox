@@ -11,6 +11,7 @@ import { LinuxRmanContext } from './LinuxRmanContext';
 
 export class RetargetableRmanContext implements IRmanOracleContext {
   private _current: LinuxRmanContext;
+  private readonly _opened: LinuxRmanContext[] = [];
 
   constructor(
     private readonly _localDevice: Equipment,
@@ -18,6 +19,11 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     private readonly _onRetarget?: (deviceId: string) => void,
   ) {
     this._current = initial;
+    this._opened.push(initial);
+  }
+
+  disconnect(): void {
+    for (const context of this._opened.splice(0)) context.disconnect();
   }
 
   get dbId(): DbId { return this._current.dbId; }
@@ -101,6 +107,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     const peer = resolved.ctx;
+    this._opened.push(peer);
     return {
       ok: true,
       dbName: peer.dbName,
@@ -115,6 +122,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     this._current = resolved.ctx;
+    this._opened.push(resolved.ctx);
     this._onRetarget?.(resolved.deviceId);
     return {
       ok: true,

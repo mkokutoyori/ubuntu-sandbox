@@ -48,6 +48,12 @@ export interface AbstractShellOptions {
   readonly connection?: ShellConnection;
 }
 
+export function launchEnvironment(opts: AbstractShellOptions): (name: string) => string | undefined {
+  if (opts.context.env.size > 0) return (name) => opts.context.env.get(name);
+  const device = opts.device as { editorEnvironmentVariable?: (name: string) => string | null };
+  return (name) => device.editorEnvironmentVariable?.(name) ?? undefined;
+}
+
 export abstract class AbstractShell implements IShell {
   /** Stable identifier — `bash`, `cmd`, `powershell`, … */
   abstract readonly kind: string;

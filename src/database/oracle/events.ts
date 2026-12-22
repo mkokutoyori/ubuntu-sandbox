@@ -5,10 +5,8 @@ import type { AdministrativeRole } from './security/OracleSession';
  * Topics are scoped by `deviceId` so multiple Oracle-bearing servers
  * coexist on the shared bus without cross-talk.
  *
- * Currently emitted alongside the legacy
- * `syncAlertLogToDevice` / `syncDatafilesToDevice` /
- * `syncOracleProcessesToDevice` calls. Phase 7's `OracleFilesystemSync`
- * adapter subscribes to these and centralises the FS materialisation.
+ * The `OracleFilesystemSync` adapter subscribes to these and centralises
+ * the FS materialisation.
  */
 
 import type { InstanceState } from './OracleInstance';
@@ -548,6 +546,13 @@ export interface OracleServerParameterFileWrittenPayload extends OracleDeviceRef
   text: string;
 }
 
+export interface OracleAuditOsFileAppendedPayload extends OracleDeviceRef {
+  path: string;
+  text: string;
+  created: boolean;
+  timestamp: Date;
+}
+
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   sessionId: number;
   username: string;
@@ -562,6 +567,7 @@ export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   terminal: string;
   audited: boolean;
   sysOperation: boolean;
+  spid: number | null;
 }
 
 // ── Security & forensic events ────────────────────────────────────────
@@ -795,6 +801,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
+  | { topic: 'oracle.audit.os-file-appended';           payload: OracleAuditOsFileAppendedPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
   | { topic: 'oracle.flashback.event';                   payload: OracleFlashbackEventPayload }

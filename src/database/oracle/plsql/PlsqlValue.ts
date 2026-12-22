@@ -217,6 +217,7 @@ export interface PlsqlHost {
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;
+  sessionUser(): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
   statementColumns?(sql: string): ReadonlySet<string>;
   columnListOffsets?(sql: string): ReadonlySet<number>;

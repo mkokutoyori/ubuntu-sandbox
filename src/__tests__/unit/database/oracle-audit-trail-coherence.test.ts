@@ -74,15 +74,15 @@ describe('audit_trail=DB keeps ordinary activity out of adump/', () => {
     expect(audDump(srv)).toMatch(/CREATE TABLESPACE/i);
   });
 
-  it('a FAILED logon is mandatorily audited to the OS trail', () => {
+  it('a FAILED ordinary logon goes to DBA_AUDIT_TRAIL under DB, not to the OS trail', () => {
     const srv = boot('at-db-3');
     makeNormalUser(srv, 'WHO', 'right');
+    const db = getRegisteredOracleDatabase(srv.getId())!;
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     const bad = SqlPlusSubShell.create(srv, ['WHO/wrong']).subShell;
     bad.dispose();
-    const dump = audDump(srv);
-    // The failed attempt for WHO is recorded (STATUS 1017), even under DB.
-    expect(dump).toMatch(/DATABASE USER:\s*WHO/);
-    expect(dump).toMatch(/STATUS:\s*1017/);
+    expect(audDump(srv)).not.toMatch(/"WHO"/);
+    expect(db.catalog.getAuditTrail().some(e => e.username === 'WHO' && e.returncode === 1017)).toBe(true);
   });
 });
 
@@ -91,9 +91,10 @@ describe('audit_trail=OS sends ordinary activity to adump/', () => {
     const srv = boot('at-os-1');
     const db = getRegisteredOracleDatabase(srv.getId())!;
     db.instance.setParameter('audit_trail', 'OS');
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     makeNormalUser(srv, 'OSUSER', 'pw');
     const u = SqlPlusSubShell.create(srv, ['OSUSER/pw']).subShell;
     u.dispose();
-    expect(audDump(srv)).toMatch(/DATABASE USER:\s*OSUSER/);
+    expect(audDump(srv)).toMatch(/USERID:\[6\] "OSUSER"/);
   });
 });

@@ -1,5 +1,4 @@
-import type { PkiPublicKey } from './PkiKeyPair';
-import { PkiKeyPair } from './PkiKeyPair';
+import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import { sameSerial, canonicalSerial } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
 import { tbsBytesOfCrl, rememberReceivedTbs } from './der/CrlDer';
@@ -15,7 +14,7 @@ export interface CrlFields {
   readonly issuer: string;
   readonly thisUpdate: number;
   readonly nextUpdate: number;
-  readonly signatureAlgorithm: 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256';
+  readonly signatureAlgorithm: PkiSignatureAlgorithm;
   readonly revoked: readonly RevokedEntry[];
   readonly crlNumber?: number;
   readonly authorityKeyIdentifier?: string;
@@ -26,7 +25,7 @@ export class CertificateRevocationList implements CrlFields {
   readonly issuer: string;
   readonly thisUpdate: number;
   readonly nextUpdate: number;
-  readonly signatureAlgorithm: 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256';
+  readonly signatureAlgorithm: PkiSignatureAlgorithm;
   readonly revoked: readonly RevokedEntry[];
   readonly crlNumber?: number;
   readonly authorityKeyIdentifier?: string;
@@ -76,8 +75,8 @@ export class CertificateRevocationList implements CrlFields {
     return crl;
   }
 
-  static sign(fields: CrlFields, signerKey: { algorithm: 'rsa' | 'ecdsa'; material: string }): CertificateRevocationList {
-    const normalized = CertificateRevocationList.normalize(fields);
+  static sign(fields: CrlFields, signerKey: PkiPrivateKey): CertificateRevocationList {
+    const normalized = CertificateRevocationList.normalize({ ...fields, signatureAlgorithm: signatureAlgorithmOf(signerKey.algorithm) });
     const sig = PkiKeyPair.sign(signerKey, CertificateRevocationList.tbs(normalized));
     return new CertificateRevocationList(normalized, sig);
   }

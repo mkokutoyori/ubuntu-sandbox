@@ -1,4 +1,4 @@
-import type { OracleDatabase } from '../OracleDatabase';
+import type { OracleDatabase, SessionEnding } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracle-net/OracleNetService';
 import {
@@ -18,6 +18,10 @@ interface ServerSession {
   readonly sid: number;
   readonly executor: OracleExecutor;
   readonly previousLogon?: string | null;
+}
+
+function sessionKeyOf(context: OracleNetCallContext): string {
+  return `${context.peer.remoteIp}:${context.peer.remotePort}`;
 }
 
 function errorText(error: unknown): string {
@@ -47,7 +51,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         error: 'ORA-01034: ORACLE not available',
       });
     }
-    const key = `${context.peer.remoteIp}:${context.peer.remotePort}`;
+    const key = sessionKeyOf(context);
 
     if (decoded.call === OracleNetCallId.Identify) {
       return encodeResponse({
@@ -183,13 +187,19 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       terminal: body.identity?.terminal ?? 'unknown',
       program: body.identity?.program ?? context.programName ?? 'sqlplus',
       clientIp: context.peer.remoteIp,
+      clientPort: context.peer.remotePort,
+      ...(body.identity?.nls === undefined ? {} : { nls: body.identity.nls }),
     };
     try {
-      const session: ServerSession = body.asSysdba
+      const session: ServerSession = body.privilege === 'SYSDBA'
         ? database.connectAsSysdba(osContext, {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
-        : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
+        : body.privilege !== undefined
+          ? database.connectAsRole(body.privilege, osContext, {
+              username: body.username || body.privilege, password: body.password, transport: 'tcp',
+            })
+          : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
       return encodeResponse({
@@ -263,14 +273,20 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
   }
 
   private logoff(database: OracleDatabase, key: string): Uint8Array {
-    this.closeSession(database, key);
+    const refused = this.closeSession(database, key);
+    if (refused !== null) return encodeResponse({ status: OracleNetCallStatus.Error, error: refused });
     return encodeResponse({ status: OracleNetCallStatus.Ok, result: null });
   }
 
-  private closeSession(database: OracleDatabase, key: string): void {
+  connectionClosed(context: OracleNetCallContext): void {
+    const database = this.resolveDatabase();
+    if (database !== null) this.closeSession(database, sessionKeyOf(context), 'LOGOFF BY CLEANUP');
+  }
+
+  private closeSession(database: OracleDatabase, key: string, ending: SessionEnding = 'LOGOFF'): string | null {
     const session = this.sessions.get(key);
-    if (!session) return;
+    if (!session) return null;
     this.sessions.delete(key);
-    try { database.disconnect(session.sid); } catch { /* already gone */ }
+    try { return database.disconnect(session.sid, ending); } catch { return null; }
   }
 }

@@ -656,6 +656,10 @@ export abstract class EndHost extends Equipment {
    */
   protected readonly identity: SystemIdentity;
 
+  kernelIdentity(): SystemIdentity['kernel'] {
+    return this.identity.kernel;
+  }
+
   // ─── IPv4 State ─────────────────────────────────────────────────
   /** ARP cache: IP string → { mac, iface, timestamp } */
   protected arpTable: Map<string, ARPEntry> = new Map();

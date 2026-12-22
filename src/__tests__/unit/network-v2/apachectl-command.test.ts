@@ -122,7 +122,8 @@ describe('§M4a — configtest and the daemon judge alike', () => {
     // Two views, one verdict: a command saying "Syntax OK" about a file
     // `systemctl start` refuses would be worse than no command at all.
     expect(test).toContain('No such file or directory');
-    expect(start).toContain('No such file or directory');
+    expect(start).toContain('Job for apache2.service failed because the control process exited with error code.');
+    expect(await srv.executeCommand('journalctl -u apache2 --no-pager')).toContain('No such file or directory');
     expect(await srv.executeCommand('ss -ltn')).not.toMatch(/:80\s/);
   });
 });

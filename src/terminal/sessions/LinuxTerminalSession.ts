@@ -62,6 +62,7 @@ import {
 } from './TerminalSession';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
+import { RdpDesktopShell } from '@/shell/adapters/RdpDesktopShell';
 import { validateSudoersContent } from '@/network/devices/linux/iam/PwGrCheck';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
@@ -997,6 +998,10 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'ssh-keygen' && !/[$`|;&<>()*?]/.test(noSudo)) {
         await this.enterSshKeygen(splitShellWords(noSudo).words.slice(1));
+        return;
+      }
+      if (parts[0] === 'xfreerdp' && this.device instanceof LinuxMachine && this.device.commandInstalled('xfreerdp') && !/[$`|;&<>()*?]/.test(noSudo)) {
+        await this.enterXfreerdp(this.device, words.slice(1));
         return;
       }
       if (parts[0] === 'ssh-copy-id') {
@@ -2628,6 +2633,39 @@ export class LinuxTerminalSession extends TerminalSession {
       loginName: parsed.loginName,
       quiet: parsed.quiet,
     };
+  }
+
+  private async enterXfreerdp(machine: LinuxMachine, args: string[]): Promise<void> {
+    const broker = new PromiseInputBrokerLib(this.getInputHost());
+    const show = (text: string): void => {
+      for (const line of text.replace(/\n$/, '').split('\n')) this.addLine(line);
+      this.notify();
+    };
+    const outcome = await machine.runXfreerdpInteractive(args, {
+      write: (_descriptor, text) => show(text),
+      readLine: (prompt) => broker.ask(prompt, { trim: false }),
+      readSecret: (prompt) => broker.password(prompt, { trim: false }),
+    });
+    if (this.shell) this.shell.lastExitCode = outcome.exitCode;
+    const session = outcome.session;
+    if (session === undefined) {
+      this.notify();
+      return;
+    }
+    const opening = await session.desktop.open();
+    const { username, host } = session.settings;
+    this.pushIShellAsSubShell(new RdpDesktopShell({
+      device: this.device, user: username ?? '', computerName: host ?? '', desktop: session.desktop,
+      closedByServer: (errorInfo) => ({ output: [], exitCode: session.closedByServer(errorInfo) }),
+    }));
+    if (opening.output !== '') show(opening.output);
+    if (opening.pending !== null) {
+      this.subShellPendingInput = opening.pending;
+      this.inputMode = opening.pending.kind === 'password'
+        ? { type: 'password', promptText: opening.pending.promptText }
+        : { type: 'interactive-text', promptText: opening.pending.promptText };
+      this.notify();
+    }
   }
 
   private async enterSshKeygen(args: string[]): Promise<void> {

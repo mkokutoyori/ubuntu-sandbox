@@ -5,20 +5,24 @@ import { ShellContext } from '../ShellContext';
 import type { RichOutputLine, LineType } from '@/terminal/core/types';
 import { styleWindowsOutput } from '@/terminal/core/windowsOutputStyle';
 import { CONTINUATION_PROMPT } from '@/terminal/subshells/PowerShellSubShell';
-import type { RdpDesktopScreen, RdpRemoteDesktop } from '@/network/devices/windows/server/rdp/RdpSession';
+import type { RdpRemoteDesktop } from '@/network/devices/windows/server/rdp/RdpClient';
+import type { RdpDesktopScreen } from '@/network/devices/windows/server/rdp/RdpMessages';
 
 export interface RdpDesktopShellOptions {
   readonly device: Equipment;
   readonly user: string;
   readonly computerName: string;
   readonly desktop: RdpRemoteDesktop;
+  readonly closedByServer?: (errorInfo: number | null) => { readonly output: readonly string[]; readonly exitCode: number };
 }
 
-function shown(screen: RdpDesktopScreen): ShellLineResult {
+function shown(screen: RdpDesktopScreen, closedByServer: RdpDesktopShellOptions['closedByServer']): ShellLineResult {
+  const closing = screen.closed ? closedByServer?.(screen.errorInfo ?? null) : undefined;
   return {
-    output: screen.output === '' ? [] : screen.output.split('\n'),
+    output: [...(screen.output === '' ? [] : screen.output.split('\n')), ...(closing?.output ?? [])],
     clearScreen: screen.cleared,
     exit: screen.closed,
+    ...(closing === undefined ? {} : { exitCode: closing.exitCode }),
     ...(screen.pending === null ? {} : { pendingInput: screen.pending }),
   };
 }
@@ -30,6 +34,7 @@ export class RdpDesktopShell extends AbstractShell {
   protected override passesTypedLines = true;
 
   private readonly desktop: RdpRemoteDesktop;
+  private readonly closedByServer: RdpDesktopShellOptions['closedByServer'];
 
   constructor(opts: RdpDesktopShellOptions) {
     super({
@@ -38,6 +43,7 @@ export class RdpDesktopShell extends AbstractShell {
       context: new ShellContext(opts.computerName, ShellContext.userCredentials(opts.user), ''),
     });
     this.desktop = opts.desktop;
+    this.closedByServer = opts.closedByServer;
   }
 
   getPrompt(): string {
@@ -50,7 +56,7 @@ export class RdpDesktopShell extends AbstractShell {
 
   protected async dispatch(line: string): Promise<ShellLineResult> {
     try {
-      return shown(await this.desktop.type(line));
+      return shown(await this.desktop.type(line), this.closedByServer);
     } catch {
       return { output: [], exit: true };
     }
@@ -58,7 +64,7 @@ export class RdpDesktopShell extends AbstractShell {
 
   async handleInput(value: string): Promise<ShellLineResult> {
     try {
-      const result = shown(await this.desktop.answer(value));
+      const result = shown(await this.desktop.answer(value), this.closedByServer);
       return { ...result, styledOutput: this.synthesizeStyledOutput(result.output) };
     } catch {
       return { output: [], exit: true };

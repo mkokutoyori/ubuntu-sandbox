@@ -34,11 +34,14 @@ function run(sh: SqlPlusSubShell, sql: string): string {
 }
 
 describe('security audit — connection traces', () => {
-  it('UNIFIED_AUDIT_TRAIL records the SYSDBA logon', () => {
+  it('UNIFIED_AUDIT_TRAIL keeps no LOGON row of a SYSDBA session, and keeps a failed logon', () => {
     const sh = newSession('sec-conn-1');
-    const out = run(sh, `SELECT DBUSERNAME, ACTION_NAME FROM UNIFIED_AUDIT_TRAIL WHERE DBUSERNAME='SYS';`);
-    expect(out).toMatch(/SYS/);
-    expect(out).toMatch(/LOGON/);
+    run(sh, 'CREATE USER sec_witness IDENTIFIED BY pw;');
+    run(sh, 'CONNECT sec_witness/wrong');
+    run(sh, 'CONNECT / AS SYSDBA');
+    const out = run(sh, `SELECT DBUSERNAME, ACTION_NAME, RETURN_CODE FROM UNIFIED_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON';`);
+    expect(out).toMatch(/SEC_WITNESS\s+LOGON\s+1017/);
+    expect(out).not.toMatch(/^SYS\s+LOGON/m);
     sh.dispose();
   });
 

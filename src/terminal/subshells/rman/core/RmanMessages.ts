@@ -5,6 +5,8 @@ import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
+  RMAN_00600: 'RMAN-00600: internal error, arguments [%s] [%s] [%s] [%s] [%s]',
+  RMAN_03999: 'RMAN-03999: Oracle error occurred while converting a date: ORA-%s: %s',
   RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
   RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
   RMAN_06532: 'RMAN-06532: redundancy count must be greater than zero',

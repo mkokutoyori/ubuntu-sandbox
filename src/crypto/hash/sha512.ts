@@ -157,6 +157,21 @@ export const SHA384: HashAlgorithm = {
   createState: () => new Sha512State(undefined, H384_INIT, SHA384_DIGEST_SIZE),
 };
 
+function truncatedInitial(name: string): Uint32Array {
+  const state = new Sha512State(undefined, H_INIT.map((word) => word ^ 0xa5a5a5a5));
+  const view = new DataView(state.update(utf8ToBytes(name)).digest().buffer);
+  return Uint32Array.from({ length: 16 }, (_, index) => view.getUint32(index * 4));
+}
+
+function truncatedSha512(name: string, digestSize: number): HashAlgorithm {
+  let initial: Uint32Array | null = null;
+  const createState = (): Sha512State => new Sha512State(undefined, initial ??= truncatedInitial(name), digestSize);
+  return { blockSize: BLOCK_SIZE, digestSize, digest: (input) => createState().update(input).digest(), createState };
+}
+
+export const SHA512_224: HashAlgorithm = truncatedSha512('SHA-512/224', 28);
+export const SHA512_256: HashAlgorithm = truncatedSha512('SHA-512/256', 32);
+
 // ─── Compression ──────────────────────────────────────────────────────────
 
 /** Run the SHA-512 compression function on one 128-byte block at `off`. */

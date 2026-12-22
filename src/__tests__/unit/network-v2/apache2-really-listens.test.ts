@@ -198,7 +198,8 @@ describe('§M4a — the port-80 conflict, in both directions', () => {
     await srv.executeCommand('systemctl start nginx');
     expect(await srv.executeCommand('ss -ltn')).toMatch(/:80\s/);
 
-    const out = await startApache(srv);
+    expect(await startApache(srv)).toContain('Job for apache2.service failed because the control process exited with error code.');
+    const out = await srv.executeCommand('journalctl -u apache2 --no-pager');
 
     expect(out).toContain('Address already in use');
     expect(out).toContain('AH00072: make_sock: could not bind to address 0.0.0.0:80');
@@ -211,7 +212,8 @@ describe('§M4a — the port-80 conflict, in both directions', () => {
     const srv = machine();
     await startApache(srv);
 
-    const out = await srv.executeCommand('systemctl start nginx');
+    expect(await srv.executeCommand('systemctl start nginx')).toContain('Job for nginx.service failed because the control process exited with error code.');
+    const out = await srv.executeCommand('journalctl -u nginx --no-pager');
 
     expect(out).toContain('Address already in use');
     // nginx does not say `AH00072` — each server has its own wording, and

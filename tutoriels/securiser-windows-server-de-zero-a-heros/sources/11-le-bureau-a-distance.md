@@ -126,7 +126,7 @@ La session de Marie est toujours là, avec l'ID 3, dans l'état `Disc` (*disconn
 
 {{step:ch11-marie-reprend}}
 
-Pas de nouvelle bannière PowerShell, et l'invite est restée dans `C:\Compta` : c'est la même session, toujours l'ID 3, rattachée à une nouvelle connexion (`rdp-tcp#2` ; la `rdp-tcp#1` était celle qu'elle vient de fermer). Pour la fermer vraiment, il faut **se déconnecter de sa session** (*log off*) avec la commande `logoff`, tapée dans la session. Mais Marie est pressée, et elle ferme encore la fenêtre :
+Pas de nouvelle bannière PowerShell, et l'invite est restée dans `C:\Compta` : c'est la même session, toujours l'ID 3, rattachée à une nouvelle connexion (`rdp-tcp#3` : la `rdp-tcp#1` a servi à son essai refusé, la `rdp-tcp#2` est celle qu'elle vient de fermer). Pour la fermer vraiment, il faut **se déconnecter de sa session** (*log off*) avec la commande `logoff`, tapée dans la session. Mais Marie est pressée, et elle ferme encore la fenêtre :
 
 {{step:ch11-marie-oublie}}
 
@@ -158,7 +158,7 @@ Chaque ouverture de session par le Bureau à distance laisse un **4624** de type
 
 {{step:ch11-audit}}
 
-Deux ouvertures (celle du technicien et la première de Marie ; sa reconnexion n'en est pas une nouvelle), deux fermetures, et aucune trace des allers-retours de Marie. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
+Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion, car Windows vérifie de nouveau son identité avant de lui rendre sa session. Deux fermetures seulement, puisqu'il n'y a jamais eu que deux sessions. Et rien qui dise que Marie est partie puis revenue : trois 4624 pour deux sessions, c'est au lecteur du journal de le deviner. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
 
 ::: summary
 - Le Bureau à distance (RDP) écoute sur le port **TCP 3389** ; il exige le service `TermService`, `fDenyTSConnections` à **0** et la règle de pare-feu `RemoteDesktop-UserMode-In-TCP`. Le port est la valeur `PortNumber` de la clé `RDP-Tcp`.

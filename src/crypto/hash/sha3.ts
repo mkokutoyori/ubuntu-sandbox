@@ -4,6 +4,7 @@ const MASK = (1n << 64n) - 1n;
 const LANES = 25;
 const ROUNDS = 24;
 const SHA3_DOMAIN_SUFFIX = 0x06;
+const SHAKE_DOMAIN_SUFFIX = 0x1f;
 const PAD_END = 0x80;
 
 function lfsrBit(t: number): number {
@@ -72,17 +73,30 @@ function absorbBlock(state: bigint[], block: Uint8Array, rate: number): void {
 
 export type Sha3Bits = 224 | 256 | 384 | 512;
 
-export function sha3(bits: Sha3Bits, input: Uint8Array): Uint8Array {
-  const rate = 200 - 2 * (bits / 8);
+export type ShakeBits = 128 | 256;
+
+function sponge(rate: number, suffix: number, input: Uint8Array, outputBytes: number): Uint8Array {
   const padded = new Uint8Array(Math.ceil((input.length + 1) / rate) * rate);
   padded.set(input);
-  padded[input.length] ^= SHA3_DOMAIN_SUFFIX;
+  padded[input.length] ^= suffix;
   padded[padded.length - 1] ^= PAD_END;
   const state = new Array<bigint>(LANES).fill(0n);
   for (let offset = 0; offset < padded.length; offset += rate) absorbBlock(state, padded.subarray(offset, offset + rate), rate);
-  const out = new Uint8Array(bits / 8);
-  for (let index = 0; index < out.length; index++) out[index] = Number((state[Math.floor(index / 8)] >> BigInt(8 * (index % 8))) & 0xffn);
+  const out = new Uint8Array(outputBytes);
+  for (let index = 0; index < out.length; index++) {
+    const position = index % rate;
+    if (index > 0 && position === 0) permute(state);
+    out[index] = Number((state[Math.floor(position / 8)] >> BigInt(8 * (position % 8))) & 0xffn);
+  }
   return out;
+}
+
+export function sha3(bits: Sha3Bits, input: Uint8Array): Uint8Array {
+  return sponge(200 - 2 * (bits / 8), SHA3_DOMAIN_SUFFIX, input, bits / 8);
+}
+
+export function shake(bits: ShakeBits, input: Uint8Array, outputBytes: number = bits / 8): Uint8Array {
+  return sponge(200 - 2 * (bits / 8), SHAKE_DOMAIN_SUFFIX, input, outputBytes);
 }
 
 export function sha3Algorithm(bits: Sha3Bits): HashAlgorithm {

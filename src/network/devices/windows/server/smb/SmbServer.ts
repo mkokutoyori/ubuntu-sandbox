@@ -1,3 +1,4 @@
+import { stripLocalQualifier } from '../../LocalAccountName';
 /**
  * SmbServerHandler — server-side endpoint registered on TCP port 445
  * (PRD-Windows-Server.md §5 P3). Mirrors `SshServerHandler`'s shape: a
@@ -81,14 +82,6 @@ function referralTargetsFor(
   }
   const folder = segments.slice(2).join('\\');
   return (namespaces.resolve(namespacePath, folder) ?? []).map(asTarget);
-}
-
-/** Strips a `<hostname>\name` qualifier that refers to THIS server; leaves any other qualifier (a domain reference) or a bare name untouched. */
-function stripLocalQualifier(raw: string, hostname: string): string {
-  const backslash = raw.indexOf('\\');
-  if (backslash === -1) return raw;
-  const prefix = raw.slice(0, backslash);
-  return prefix.toLowerCase() === hostname.toLowerCase() ? raw.slice(backslash + 1) : raw;
 }
 
 const SESSION_SETUP_REFUSAL: Partial<Record<WindowsLogonFailureCause, SmbStatus>> = {
