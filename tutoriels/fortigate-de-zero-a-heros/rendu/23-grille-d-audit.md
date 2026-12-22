@@ -60,8 +60,9 @@ FGT-01 # show firewall policy | grep service
         set service "ALL"
         set service "ALL"
         set service "HTTP"
-        set service "HTTP" "HTTPS" "PING"
+        set service "HTTP" "HTTPS" "PING" "SSH"
         set service "HTTP" "HTTPS" "DNS"
+        set service "ALL"
         set service "ALL"
         set service "ALL"
         set service "ALL"
@@ -112,7 +113,7 @@ server-version=4, stratum=16
 Un tunnel avec `auto-negotiate` ne se monte qu'au premier paquet qui en a besoin. Un ping vers l'agence de Valmont le réveille :
 
 ```console
-[root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
+root@pc-admin:~# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
 64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
@@ -126,6 +127,7 @@ rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 FGT-01 # get vpn ipsec tunnel summary
 'VPN-Valmont' 203.0.113.6:0  selectors(total,up): 1/1  rx(pkt,err): 2/0  tx(pkt,err): 2/0
 'VPN-Teletravail' 0.0.0.0:0  selectors(total,up): 1/0  rx(pkt,err): 0/0  tx(pkt,err): 0/0
+'VPN-Nomades' 0.0.0.0:0  selectors(total,up): 1/0  rx(pkt,err): 0/0  tx(pkt,err): 0/0
 ```
 
 Le tunnel de Valmont est monté (`selectors(total,up): 1/1`) ; celui du télétravail est en attente (`1/0`), aucun client n'est connecté pour l'instant. On y adjoindrait la relecture des algorithmes (`aes256-sha256`, `dhgrp 14` : acceptables) et la façon dont le secret est géré (clé pré-partagée forte et renouvelée, ou certificats).

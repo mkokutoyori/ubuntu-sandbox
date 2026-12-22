@@ -45,10 +45,10 @@ Les journaux gardés *uniquement* sur le pare-feu ont un défaut majeur : qui pr
 Dans notre laboratoire, le poste d'administration fait office de collecteur. On active la réception sur le poste (`rsyslog`, le service standard de Linux) :
 
 ```console
-[root@pc-admin ~]# sudo sed -i 's/^#module(load="imudp")/module(load="imudp")/' /etc/rsyslog.conf
-[root@pc-admin ~]# sudo sed -i 's/^#input(type="imudp" port="514")/input(type="imudp" port="514")/' /etc/rsyslog.conf
-[root@pc-admin ~]# sudo systemctl restart rsyslog
-[root@pc-admin ~]# sudo systemctl is-active rsyslog
+root@pc-admin:~# sudo sed -i 's/^#module(load="imudp")/module(load="imudp")/' /etc/rsyslog.conf
+root@pc-admin:~# sudo sed -i 's/^#input(type="imudp" port="514")/input(type="imudp" port="514")/' /etc/rsyslog.conf
+root@pc-admin:~# sudo systemctl restart rsyslog
+root@pc-admin:~# sudo systemctl is-active rsyslog
 active
 ```
 
@@ -83,13 +83,13 @@ end
 Générons du trafic, puis cherchons-le **sur le collecteur**, pas sur le pare-feu :
 
 ```console
-[root@pc-admin ~]# curl -s -m 5 http://198.51.100.10/
+root@pc-admin:~# curl -s -m 5 http://198.51.100.10/
 <html><body><h1>Bienvenue sur Internet</h1></body></html>
 ```
 
 ```console
-[root@pc-admin ~]# sudo grep -a "type=\"traffic\"" /var/log/syslog | tail -n 1
-Dec 16 13:34:12 192.168.10.1 date=2026-12-16 time=14:34:12 eventtime=1797428052445527800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="tcp/80" trandisp="snat" transip=203.0.113.2 transport=32768 action="close" duration=1 sentbyte=396 rcvdbyte=501 sentpkt=6 rcvdpkt=5
+root@pc-admin:~# sudo grep -a "type=\"traffic\"" /var/log/syslog | tail -n 1
+Dec 22 16:07:38 192.168.10.1 date=2026-12-22 time=17:07:38 eventtime=1797955658058160400 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=48386 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="tcp/80" trandisp="snat" transip=203.0.113.2 transport=48386 action="close" duration=1 sentbyte=396 rcvdbyte=562 sentpkt=6 rcvdpkt=5
 ```
 
 La ligne est arrivée sur le poste : l'adresse du FortiGate (`192.168.10.1`) la précède, suivie du journal complet. Même si le pare-feu était détruit demain, cette trace subsisterait.
@@ -106,9 +106,9 @@ Le journal d'événements garde la trace de **chaque modification de configurati
 FGT-01 # config system global
 FGT-01 (global) # set admintimeout 10
 FGT-01 (global) # end
-[... 67 lignes omises ...]
-61: date=2026-12-16 time=14:34:11 eventtime=1797428051445485600 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=61 cfgpath="log.syslogd.filter" cfgattr="severity|forward-traffic" msg="Edit log.syslogd.filter"
-62: date=2026-12-16 time=14:34:26 eventtime=1797428066445539000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=62 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
+[... 74 lignes omises ...]
+68: date=2026-12-22 time=17:07:37 eventtime=1797955657058116000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=68 cfgpath="log.syslogd.filter" cfgattr="severity|forward-traffic" msg="Edit log.syslogd.filter"
+69: date=2026-12-22 time=17:07:52 eventtime=1797955672058172000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=69 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
 ```
 
 Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.

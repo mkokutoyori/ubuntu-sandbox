@@ -7,7 +7,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 const figures = {
   campus: topology({
-    width: 640, height: 365,
+    width: 640, height: 385,
     zones: [
       { x: 118, y: 10, w: 267, h: 108, label: 'Opérateur', fill: '#f2f5f9', stroke: '#a9bad0' },
       { x: 340, y: 150, w: 290, h: 170, label: "Réseau de l'agence" },
@@ -19,12 +19,13 @@ const figures = {
       { id: 'SW-LAN', kind: 'switch', x: 420, y: 180, sub: 'commutateur' },
       { id: 'PC-ADMIN', kind: 'pc', x: 360, y: 255, sub: '192.168.10.10' },
       { id: 'PC-COMPTA', kind: 'pc', x: 500, y: 255, sub: '192.168.10.11' },
-      { id: 'SRV-WEB', kind: 'server', x: 30, y: 230, sub: '192.168.20.10' },
-      { id: 'PC-SALLE', kind: 'pc', x: 150, y: 285, sub: 'salle de réunion' },
+      { id: 'SRV-WEB', kind: 'server', x: 30, y: 268, sub: '192.168.20.10' },
+      { id: 'PC-SALLE', kind: 'pc', x: 150, y: 305, sub: 'salle de réunion' },
       { id: 'SW-OPERATEUR', kind: 'switch', x: 135, y: 40, sub: 'commutateur opérateur' },
-      { id: 'PORTABLE', kind: 'pc', x: 20, y: 40, sub: 'télétravailleur' },
-      { id: 'FGT-02', kind: 'firewall', x: 135, y: 140, sub: 'agence de Valmont' },
-      { id: 'PC-VALMONT', kind: 'pc', x: 20, y: 140, sub: '10.50.0.10' },
+      { id: 'PORTABLE', kind: 'pc', x: 20, y: 10, sub: 'Marie, sous Linux' },
+      { id: 'PORTABLE-WIN', kind: 'pc', x: 20, y: 90, sub: 'Paul, sous Windows' },
+      { id: 'FGT-02', kind: 'firewall', x: 135, y: 175, sub: 'agence de Valmont' },
+      { id: 'PC-VALMONT', kind: 'pc', x: 20, y: 175, sub: '10.50.0.10' },
     ],
     links: [
       { from: 'INTERNET', to: 'R-ISP', toLabel: 'Gi0/1' },
@@ -36,6 +37,7 @@ const figures = {
       { from: 'SW-OPERATEUR', to: 'FGT-02' },
       { from: 'FGT-02', to: 'PC-VALMONT' },
       { from: 'SW-OPERATEUR', to: 'PORTABLE' },
+      { from: 'SW-OPERATEUR', to: 'PORTABLE-WIN' },
       { from: 'SW-LAN', to: 'PC-ADMIN' },
       { from: 'SW-LAN', to: 'PC-COMPTA' },
     ],

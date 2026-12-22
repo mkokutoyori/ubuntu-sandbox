@@ -88,7 +88,7 @@ Les commandes sont présentées dans des cadres comme celui-ci, avec l'**invite*
 
 ```fortios
 FGT-01 # execute date
-current date is: 2026-12-16
+current date is: 2026-12-22
 ```
 
 L'invite vous dit **où** taper la commande :
@@ -99,7 +99,7 @@ L'invite vous dit **où** taper la commande :
 | `FGT-01 (interface) #` | sur le FortiGate, à l'intérieur d'une table de configuration (ici, celle des interfaces) |
 | `FGT-01 (port1) #` | sur le FortiGate, en train de modifier un élément précis (ici, `port1`) |
 | `R-ISP#` | sur le routeur Cisco de l'opérateur |
-| `[root@pc-admin ~]#` | dans le terminal du poste Linux `pc-admin` |
+| `root@pc-admin:~#` | dans le terminal du poste Linux `pc-admin` |
 
 Vous ne tapez évidemment que ce qui suit l'invite ; le reste, c'est ce que la machine vous répond.
 

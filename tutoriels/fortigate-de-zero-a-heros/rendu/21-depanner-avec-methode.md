@@ -29,7 +29,7 @@ FGT-01 (policy) # end
 D'abord, le symptôme, depuis « Internet » (le code 28 signifie que la connexion a expiré) :
 
 ```console
-[root@internet ~]# curl -sS -m 5 http://203.0.113.2/; echo "[code=$?]"
+root@internet:~# curl -sS -m 5 http://203.0.113.2/; echo "[code=$?]"
 curl: (28) Failed to connect to 203.0.113.2 port 80 after 5000 ms: Timeout was reached
 [code=28]
 ```
@@ -46,7 +46,7 @@ FGT-01 # diagnose debug enable
 ```
 
 ```console
-[root@internet ~]# curl -sS -m 5 http://203.0.113.2/; echo "[code=$?]"
+root@internet:~# curl -sS -m 5 http://203.0.113.2/; echo "[code=$?]"
 curl: (28) Failed to connect to 203.0.113.2 port 80 after 5000 ms: Timeout was reached
 [code=28]
 ```
@@ -55,7 +55,7 @@ Que décide le pare-feu ?
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 198.51.100.10:32768->203.0.113.2:80) tun_id=0.0.0.0 from wan1."
+id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 198.51.100.10:36866->203.0.113.2:80) tun_id=0.0.0.0 from wan1."
 id=20085 trace_id=2 msg="find a route: flag=04000000 gw-203.0.113.2 via port2"
 id=20085 trace_id=2 msg="Denied by forward policy check (policy 0)"
 [... 14 lignes omises ...]
@@ -95,7 +95,7 @@ FGT-01 # diagnose debug reset
 ```
 
 ```console
-[root@internet ~]# curl -sS -m 5 http://203.0.113.2/
+root@internet:~# curl -sS -m 5 http://203.0.113.2/
 <html><body><h1>Caisse locale de Brumevent - prise de rendez-vous</h1></body></html>
 ```
 
@@ -123,14 +123,14 @@ FGT-01 # diagnose debug enable
 ```
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 http://198.51.100.10/; echo "[code=$?]"
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/; echo "[code=$?]"
 curl: (28) Failed to connect to 198.51.100.10 port 80 after 5000 ms: Timeout was reached
 [code=28]
 ```
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=9 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32768->198.51.100.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=9 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:37518->198.51.100.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=9 msg="find a route: flag=04000000 gw-198.51.100.10 via wan1"
 id=20085 trace_id=9 msg="Denied by forward policy check (policy 0)"
 [... 5 lignes omises ...]
@@ -149,7 +149,7 @@ FGT-01 # diagnose debug reset
 ```
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 http://198.51.100.10/
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/
 <html><body><h1>Bienvenue sur Internet</h1></body></html>
 ```
 
@@ -166,7 +166,7 @@ FGT-01 (vip) # end
 ```
 
 ```console
-[root@internet ~]# curl -sS -m 5 http://203.0.113.2/; echo "[code=$?]"
+root@internet:~# curl -sS -m 5 http://203.0.113.2/; echo "[code=$?]"
 curl: (28) Failed to connect to 203.0.113.2 port 80 after 5000 ms: Timeout was reached
 [code=28]
 ```
@@ -187,8 +187,8 @@ state=may_dirty
 statistic(bytes/packets/allow_err): org=180/3/1 reply=0/0/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 [... 2 lignes omises ...]
-hook=pre dir=org act=dnat 198.51.100.10:32771->203.0.113.2:80(192.168.20.99:80)
-hook=post dir=reply act=dnat 192.168.20.99:80->198.51.100.10:32771(198.51.100.10:32771)
+hook=pre dir=org act=dnat 198.51.100.10:50220->203.0.113.2:80(192.168.20.99:80)
+hook=post dir=reply act=dnat 192.168.20.99:80->198.51.100.10:50220(198.51.100.10:50220)
 misc=0 policy_id=3 auth_info=0 chk_client_info=0 vd=0
 serial=0000000a tos=ff/ff app_list=0 app=0 url_cat=0
 total session 1
@@ -208,7 +208,7 @@ FGT-01 # diagnose sys session clear
 ```
 
 ```console
-[root@internet ~]# curl -sS -m 5 http://203.0.113.2/
+root@internet:~# curl -sS -m 5 http://203.0.113.2/
 <html><body><h1>Caisse locale de Brumevent - prise de rendez-vous</h1></body></html>
 ```
 

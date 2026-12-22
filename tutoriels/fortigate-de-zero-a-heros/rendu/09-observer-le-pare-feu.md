@@ -27,20 +27,20 @@ FGT-01 # diagnose debug enable
 Puis on génère le trafic, depuis le poste :
 
 ```console
-[root@pc-admin ~]# curl -s --connect-timeout 3 http://192.168.20.10/
+root@pc-admin:~# curl -s --connect-timeout 3 http://192.168.20.10/
 ```
 
 Le `curl` n'affiche rien : il a expiré. Voyons pourquoi :
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38288->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=2 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=2 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38288->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=3 msg="allocate a new session-00000006"
 id=20085 trace_id=3 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38288->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=4 msg="allocate a new session-00000006"
 id=20085 trace_id=4 msg="Denied by forward policy check (policy 0)"
 ```
@@ -89,7 +89,7 @@ FGT-01 # diagnose debug enable
 ```
 
 ```console
-[root@pc-admin ~]# curl -s --connect-timeout 3 http://192.168.20.10/
+root@pc-admin:~# curl -s --connect-timeout 3 http://192.168.20.10/
 <html><body><h1>Caisse locale de Brumevent - prise de rendez-vous</h1></body></html>
 ```
 
@@ -97,11 +97,11 @@ Cette fois le serveur répond. Et le diagnostic ?
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32770->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:37308->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=6 msg="allocate a new session-00000007"
 id=20085 trace_id=6 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=6 msg="Allowed by Policy-4:"
-id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32770->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:37308->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 [... 12 lignes omises ...]
 id=20085 trace_id=11 msg="allocate a new session-00000007"
 id=20085 trace_id=11 msg="Allowed by Policy-4:"
@@ -128,7 +128,7 @@ Le `debug flow` montre la *pensée* du FortiGate. Le **sniffer** montre la *réa
 Générons un ping, puis capturons-le :
 
 ```console
-[root@pc-admin ~]# ping -c 2 192.168.20.10
+root@pc-admin:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.005 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.005 ms
@@ -171,14 +171,14 @@ Le debug est éphémère. Pour garder une trace, il y a les **journaux** (*logs*
 ```fortios
 FGT-01 # execute log filter category 0
 FGT-01 # execute log display
-7 logs found.
-7 logs returned.
+10 logs found.
+10 logs returned.
 100.0% of logs has been searched.
 
-[... 4 lignes omises ...]
-5: date=2026-12-16 time=14:29:04 eventtime=1797427744943122400 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
-6: date=2026-12-16 time=14:29:05 eventtime=1797427745443170600 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32769 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 action="deny" policyid=0 service="tcp/80" sentbyte=0 rcvdbyte=0
-7: date=2026-12-16 time=14:29:06 eventtime=1797427746443202000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=32770 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="tcp/80" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=528 sentpkt=6 rcvdpkt=5
+[... 7 lignes omises ...]
+8: date=2026-12-22 time=17:02:30 eventtime=1797955350455158000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
+9: date=2026-12-22 time=17:02:30 eventtime=1797955350955207400 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=38288 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 action="deny" policyid=0 service="tcp/80" sentbyte=0 rcvdbyte=0
+10: date=2026-12-22 time=17:02:31 eventtime=1797955351955243800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=37308 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="tcp/80" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=589 sentpkt=6 rcvdpkt=5
 ```
 
 La commande `execute log filter category 0` sélectionne les journaux de **trafic** (la catégorie 0) ; `execute log display` les affiche. Chaque entrée est une suite de `clé=valeur`. Les plus utiles :

@@ -135,14 +135,14 @@ Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `w
 Testons. D'abord un site qui n'est pas sur la liste :
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/
+root@pc-admin:~# curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/
 <html><body><h1>Bienvenue sur Internet</h1></body></html>
 ```
 
 La page s'affiche. Maintenant le site interdit (on simule le nom de site avec l'en-tête `Host`, car notre « Internet » est un seul serveur) :
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"
+root@pc-admin:~# curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"
 curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 [code=28]
 ```
@@ -156,7 +156,7 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-16 time=14:29:09 eventtime=1797427749443302400 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
+1: date=2026-12-22 time=17:02:34 eventtime=1797955354955371000 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=35142 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
@@ -172,13 +172,13 @@ Un fichier se reconnaît à son **extension** (`.jpg`, `.exe`), mais l'extension
 Plaçons deux fichiers sur notre serveur « Internet » : un faux (`photo.jpg`, qui est en réalité un exécutable) et un vrai (`vraie.jpg`, qui commence bien par la signature d'une image JPEG) :
 
 ```console
-[root@internet ~]# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www/site/photo.jpg >/dev/null
-[root@internet ~]# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
-[root@internet ~]# ls -l /var/www/site
+root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www/site/photo.jpg >/dev/null
+root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
+root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 16 13:29 index.html
--rw-r--r-- 1 root root 10 Dec 16 13:29 photo.jpg
--rw-r--r-- 1 root root 16 Dec 16 13:29 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 22 16:02 index.html
+-rw-r--r-- 1 root root 10 Dec 22 16:02 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 22 16:02 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :
@@ -210,7 +210,7 @@ FGT-01 (policy) # end
 La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour les téléchargements (`http-get`) et les envois (`http-post`), quelle que soit la direction. Essayons de télécharger la fausse photo :
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 http://198.51.100.10/photo.jpg; echo "[code=$?]"
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/photo.jpg; echo "[code=$?]"
 curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 [code=28]
 ```
@@ -218,7 +218,7 @@ curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 Rien n'est livré : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 http://198.51.100.10/vraie.jpg
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/vraie.jpg
 ÿØÿà vraie image
 ```
 

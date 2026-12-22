@@ -36,14 +36,14 @@ FGT-01 (policy) # end
 Notez la précision de `srcaddr "SRV-WEB-prive"` : on n'a pas autorisé toute la DMZ, seulement ce serveur-là ; et `service "HTTP" "HTTPS" "DNS"` : trois services, pas `ALL`. Testons depuis le serveur web :
 
 ```console
-[root@srv-web ~]# curl -s --connect-timeout 3 http://198.51.100.10/
+root@srv-web:~# curl -s --connect-timeout 3 http://198.51.100.10/
 <html><body><h1>Bienvenue sur Internet</h1></body></html>
 ```
 
 Le serveur sort. Et vers le LAN ?
 
 ```console
-[root@srv-web ~]# curl -s --connect-timeout 3 http://192.168.10.10/; echo "code=$?"
+root@srv-web:~# curl -s --connect-timeout 3 http://192.168.10.10/; echo "code=$?"
 code=28
 ```
 
