@@ -5,7 +5,7 @@ import { attacker, dotted, linux, powershell, server, serverAs } from './builder
 const { servers: s, internet: i } = ARPEGE;
 const MACHINE_SID = 'S-1-5-21-3623811015-3361044348-30300820';
 const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsPlainText -Force)`;
-const memberRow = (name: string, rid: number): RegExp => new RegExp(`^User\\s+${name}\\s+Local\\s+${MACHINE_SID}-${rid}\\s*$`, 'm');
+const memberRow = (name: string, rid: number): RegExp => new RegExp(`^User\\s+SRV-ARPEGE\\\\${name}\\s+Local\\s+${MACHINE_SID}-${rid}\\s*$`, 'm');
 const SECEDIT_DONE = /^The task has completed successfully\.$/m;
 
 export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
@@ -26,7 +26,7 @@ export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
   server('ch05-compte-admin', `New-LocalUser -Name adm-tech -FullName "Technicien du cabinet" -Description "Compte d'administration nominatif" -Password ${secure(HARDENED_PASSWORDS.technician)}\nAdd-LocalGroupMember -Group Administrators -Member adm-tech`, [
     /^adm-tech\s+True\s+Compte d'administration nominatif\s*$/m,
   ]),
-  server('ch05-bilan', 'Get-LocalGroupMember Administrators | Format-Table Name\nnet user paul', [/^adm-tech\s*$/m, /^Local Group Memberships\s+\*Users\s+\*Comptables$/m], { forbids: [/stagiaire/] }),
+  server('ch05-bilan', 'Get-LocalGroupMember Administrators | Format-Table Name\nnet user paul', [/^SRV-ARPEGE\\adm-tech\s*$/m, /^Local Group Memberships\s+\*Users\s+\*Comptables$/m], { forbids: [/stagiaire/] }),
 ];
 
 export const PART_TWO_CHAPTER_SIX: readonly TutorialStep[] = [

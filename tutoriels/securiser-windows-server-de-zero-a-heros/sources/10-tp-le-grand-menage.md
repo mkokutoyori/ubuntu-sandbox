@@ -121,7 +121,7 @@ Plus aucun compte oublié n'est actif ; deux administrateurs seulement, dont un 
 | 2 | Trop de comptes administrateurs | critique | **fermé** (chapitres 5 et 9) |
 | 3 | Aucune exigence sur les mots de passe, aucun verrouillage | critique | **fermé** (chapitre 6) |
 | 4 | Le partage `Compta` est ouvert à tous en contrôle total | critique | **fermé** (chapitres 7 et 8) |
-| 5 | Quatre ports ouverts à tout le réseau | élevée | ouvert : chapitres 15 et 16 |
+| 5 | Cinq ports ouverts à tout le réseau | élevée | ouvert : chapitres 15 et 16 |
 | 6 | Pare-feu qui laisse tout entrer par défaut | critique | ouvert : chapitre 16 |
 | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
 | 8 | Bureau à distance ouvert à tous | élevée | ouvert : chapitres 11 et 12 |

@@ -52,9 +52,9 @@ Name Enabled Description
 ---- ------- -----------
 paul False   Collaborateur
 PS C:\> Get-LocalGroupMember Comptables
-ObjectClass Name  PrincipalSource SID
------------ ----  --------------- ---
-User        marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
+ObjectClass Name             PrincipalSource SID
+----------- ----             --------------- ---
+User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
 ```
 
 `Enabled False` : le compte existe toujours, mais il ne peut plus ouvrir aucune session. Et `Comptables` ne contient plus que Marie.
@@ -209,8 +209,8 @@ sophie
 PS C:\> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
-Administrator
-adm-tech
+SRV-ARPEGE\Administrator
+SRV-ARPEGE\adm-tech
 PS C:\> net accounts | Select-String "Minimum password length|Lockout threshold"
 Minimum password length:                              12
 Lockout threshold:                                    5

@@ -158,7 +158,10 @@ export function adoptMachineDates(value: PSValue, providers: PSProviders): PSVal
     const proto = Object.getPrototypeOf(node);
     if (proto !== Object.prototype && proto !== null) return node;
     const record = node as Record<string, PSValue>;
-    for (const key of Object.keys(record)) record[key] = walk(record[key]);
+    for (const key of Object.keys(record)) {
+      const adopted = walk(record[key]);
+      if (adopted !== record[key]) record[key] = adopted;
+    }
     return node;
   };
   return walk(value);

@@ -140,7 +140,7 @@ describe('client DNS de Windows en DNS sur HTTPS', () => {
 
   it('Import-Certificate range l\'autorite dans la racine locale et refuse ce qui n\'est ni un certificat ni la racine', async () => {
     const { ps, trustAuthority } = await lab({ udpOpen: true });
-    expect(await trustAuthority()).toMatch(/Subject\s+:\s+CN=Test CA/);
+    expect(await trustAuthority()).toMatch(/^[0-9A-F]{40}\s+CN=Test CA/m);
     expect(await ps('Import-Certificate -FilePath C:\\absent.pem -CertStoreLocation Cert:\\LocalMachine\\Root')).toContain("Cannot find path 'C:\\absent.pem'");
     expect(await ps(`Import-Certificate -FilePath ${CA_PATH} -CertStoreLocation Cert:\\CurrentUser\\My`)).toContain('cannot receive a certificate without a private key');
   }, LONG);
@@ -162,7 +162,7 @@ describe('Cert: lecteur de magasins de certificats', () => {
   it('la meme empreinte sort de Import-Certificate, du lecteur Cert: et de Get-Item', async () => {
     const { ps, trustAuthority } = await lab({ udpOpen: true });
     const imported = await trustAuthority();
-    const thumbprint = /Thumbprint\s+:\s+([0-9A-F]{40})/.exec(imported)?.[1];
+    const thumbprint = /^([0-9A-F]{40})\s+CN=/m.exec(imported)?.[1];
     expect(thumbprint).toMatch(/^[0-9A-F]{40}$/);
     expect(await ps(`Get-Item Cert:\\LocalMachine\\Root\\${thumbprint}`)).toContain('CN=Test CA');
     expect(await ps(`Test-Path Cert:\\LocalMachine\\Root\\${thumbprint}`)).toBe('True');
@@ -173,7 +173,7 @@ describe('Cert: lecteur de magasins de certificats', () => {
 
   it('Remove-Item retire l\'autorite : le client DoH cesse de lui faire confiance', async () => {
     const { ps, resolve, configure, trustAuthority } = await lab({ udpOpen: false });
-    const thumbprint = /Thumbprint\s+:\s+([0-9A-F]{40})/.exec(await trustAuthority())?.[1];
+    const thumbprint = /^([0-9A-F]{40})\s+CN=/m.exec(await trustAuthority())?.[1];
     await configure('-AutoUpgrade');
     expect(await resolve()).toContain('203.0.113.20');
     await ps(`Remove-Item Cert:\\LocalMachine\\Root\\${thumbprint}`);
@@ -184,11 +184,11 @@ describe('Cert: lecteur de magasins de certificats', () => {
   it('le magasin personnel montre le certificat de New-SelfSignedCertificate sous la meme empreinte', async () => {
     const { ps } = await lab({ udpOpen: true });
     const created = await ps('New-SelfSignedCertificate -DnsName web.banquehorizon.com');
-    const thumbprint = /Thumbprint\s+:\s+([0-9A-F]{40})/.exec(created)?.[1];
+    const thumbprint = /^([0-9A-F]{40})\s+CN=/m.exec(created)?.[1];
     expect(thumbprint).toMatch(THUMBPRINT);
     const listing = await ps('Get-ChildItem Cert:\\LocalMachine\\My');
     expect(listing).toContain(thumbprint);
-    expect(listing).toContain('CN=web.banquehorizon.com');
+    expect(listing).toMatch(/CN=web\.banquehoriz/);
   }, LONG);
 
   it('un magasin inconnu est refuse comme un chemin inexistant, et les magasins se listent', async () => {

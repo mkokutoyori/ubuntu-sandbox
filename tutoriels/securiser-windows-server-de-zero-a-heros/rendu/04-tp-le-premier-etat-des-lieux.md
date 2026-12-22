@@ -57,11 +57,11 @@ Six comptes en tout, dont quatre actifs ordinaires : `Administrator`, `marie`, `
 
 ```powershell
 PS C:\> Get-LocalGroupMember Administrators | Format-Table Name,PrincipalSource
-Name          PrincipalSource
-----          ---------------
-Administrator Local
-marie         Local
-stagiaire     Local
+Name                     PrincipalSource
+----                     ---------------
+SRV-ARPEGE\Administrator Local
+SRV-ARPEGE\marie         Local
+SRV-ARPEGE\stagiaire     Local
 ```
 
 Trois comptes ont les pleins pouvoirs sur la machine : `Administrator`, `marie` et `stagiaire`. Marie est comptable : elle n'a pas besoin de gérer le serveur. Quant au stagiaire… **Défaut n°2 (critique)** : des droits d'administration distribués sans raison. *Commande : `Get-LocalGroupMember Administrators`.*
@@ -112,6 +112,7 @@ LocalPort
       139
       445
      3389
+     5985
 ```
 
 Le serveur écoute sur les ports `135` (RPC), `139` et `445` (partage de fichiers) et `3389` (Bureau à distance), des **adresses `0.0.0.0`**, c'est-à-dire *toutes* ses adresses : donc ouverts à tout le réseau, Internet compris. **Défaut n°5 (élevé)**. *Commande : `Get-NetTCPConnection -State Listen`.*

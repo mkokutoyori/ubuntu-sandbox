@@ -25,6 +25,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 const shellOf = (d: WindowsServer | WindowsPC) => PowerShellSubShell.create(d).subShell;
 const run = async (sh: ReturnType<typeof shellOf>, line: string): Promise<string> => (await sh.processLine(line)).output.join('\n').trim();
@@ -48,6 +49,7 @@ describe('workgroup machines', () => {
     b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), mask);
     a.setCurrentUser('Administrator');
     b.setCurrentUser('Administrator');
+    trustEveryRemoteHost(b);
     const shellA = shellOf(a);
     onA = (line) => run(shellA, line);
     await onA('New-LocalUser -Name smbuser -Password (ConvertTo-SecureString "Passw0rd!" -AsPlainText -Force) | Out-Null');

@@ -15,6 +15,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 beforeEach(() => {
   resetCounters();
@@ -49,6 +50,7 @@ async function buildLan(): Promise<{ dc: WindowsServer; member: WindowsServer; c
 
   member.setCurrentUser('Administrator');
   client.setCurrentUser('Administrator');
+  trustEveryRemoteHost(client);
   return { dc, member, client, cDc, cMember, cClient };
 }
 
@@ -429,7 +431,7 @@ describe('Domain accounts accepted by SMB (P3) and WinRM (P4)', () => {
   it('Invoke-Command accepts a domain credential against a WinRM-enabled domain member', async () => {
     const { member, client } = await buildLan();
     await run(ps(member), 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.40.10');
-    await member.executeCmdCommand('winrm quickconfig');
+    await member.executeCmdCommand('net localgroup Administrators LAB\\alice /add');
     const out = await run(ps(client), 'Invoke-Command -ComputerName SRV1 -Credential LAB\\alice:alicepw -ScriptBlock { $env:COMPUTERNAME }');
     expect(out.trim()).toBe('SRV1');
   });
@@ -437,9 +439,9 @@ describe('Domain accounts accepted by SMB (P3) and WinRM (P4)', () => {
   it('Invoke-Command rejects a bad domain password', async () => {
     const { member, client } = await buildLan();
     await run(ps(member), 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.40.10');
-    await member.executeCmdCommand('winrm quickconfig');
+    await member.executeCmdCommand('net localgroup Administrators LAB\\alice /add');
     const out = await run(ps(client), 'Invoke-Command -ComputerName SRV1 -Credential LAB\\alice:wrongpassword -ScriptBlock { 1 }');
-    expect(out).toMatch(/WinRM cannot complete the operation/i);
+    expect(out).toMatch(/The user name or password is incorrect/i);
   });
 });
 

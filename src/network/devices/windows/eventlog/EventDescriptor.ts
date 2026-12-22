@@ -1,3 +1,4 @@
+import { WINRM_EVENTS, WINRM_PROVIDER, type WinRmEventId } from '../server/winrm/WinRmEvents';
 import { AUDIT_CATEGORIES } from '../WindowsAuditCategoryCatalog';
 
 export interface EventClassified {
@@ -33,6 +34,7 @@ const PROVIDER_GUIDS: Record<string, string> = {
   'microsoft-windows-eventlog': '{FC65DDD8-D6EF-4962-83D5-6E5CFE9CE148}',
   'service control manager': '{555908D1-A6D7-4695-8E1E-26931D2012F4}',
   'microsoft-windows-kernel-general': '{A68CA8B7-004F-D7B6-A698-07E2DE0F1F5D}',
+  'microsoft-windows-winrm': '{A7975C8F-AC13-49F1-87DA-5A984A4AB417}',
   powershellcore: '{F90714A8-5509-434A-BF6D-B1624C8A19A2}',
 };
 
@@ -152,6 +154,15 @@ export function describeEvent(event: EventClassified): EventDescriptor {
       level: 4, levelName: 'Information', taskId: 0, taskName: scheduled.task,
       opcode: scheduled.opcode?.id ?? 0, opcodeName: scheduled.opcode?.name ?? 'Info',
       keywords: '0x8000000000000000', keywordNames: [], version: scheduled.version ?? 0, providerGuid: null,
+    };
+  }
+
+  const winRm = provider === WINRM_PROVIDER.toLowerCase() ? WINRM_EVENTS[event.eventId as WinRmEventId] : undefined;
+  if (winRm !== undefined) {
+    return {
+      level: level.level, levelName: level.name, taskId: winRm.task.id, taskName: winRm.task.name,
+      opcode: winRm.opcode.id, opcodeName: winRm.opcode.name,
+      keywords: winRm.keywords, keywordNames: [], version: 0, providerGuid: PROVIDER_GUIDS[provider],
     };
   }
 

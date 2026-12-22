@@ -156,7 +156,7 @@ describe('the services the real Windows holds on both families', () => {
   it('netstat -p tcpv6 lists exactly those rows', async () => {
     const { windows } = await lab();
     const rows = await rowsOf(windows, '-ano -p tcpv6');
-    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445']);
+    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445', '[::]:5985']);
   });
 
   it('Get-NetTCPConnection lists them too, with the owner of the IPv4 twin', async () => {
@@ -167,10 +167,11 @@ describe('the services the real Windows holds on both families', () => {
     expect(new Set(owners.map((cells) => cells[2])).size).toBe(1);
   });
 
-  it('WinRM opens 5985 on both families at PID 4 once it is configured', async () => {
+  it('WinRM opens 5985 on both families at PID 4 once its service runs', async () => {
     const { windows, reach6 } = await lab();
+    await windows.executeCommand('sc stop WinRM');
     expect(listening(await rowsOf(windows, '-ano'), '[::]:5985')).toBeUndefined();
-    await windows.executeCommand('winrm quickconfig');
+    await windows.executeCommand('sc start WinRM');
     const rows = await rowsOf(windows, '-ano');
     expect(listening(rows, '0.0.0.0:5985')?.pid).toBe(4);
     expect(listening(rows, '[::]:5985')?.pid).toBe(4);

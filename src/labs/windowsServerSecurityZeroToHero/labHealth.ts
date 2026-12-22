@@ -35,7 +35,7 @@ const comptaAs = (account: string, password: string): string =>
   `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
 
 const endOfPartTwo = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
-  server('administrateurs', 'Get-LocalGroupMember Administrators | Format-Table Name', [/^Administrator\s*$/m, /^adm-tech\s*$/m], { forbids: [/^marie\s*$/m, /stagiaire/] }),
+  server('administrateurs', 'Get-LocalGroupMember Administrators | Format-Table Name', [/^SRV-ARPEGE\\Administrator\s*$/m, /^SRV-ARPEGE\\adm-tech\s*$/m], { forbids: [/marie/, /stagiaire/] }),
   server('comptes', 'Get-LocalUser | Format-Table Name,Enabled', [/^paul\s+False\s*$/m, /^sophie\s+True\s*$/m], { forbids: [/stagiaire/] }),
   server('politique', 'net accounts', [/^Minimum password length:\s+12$/m, /^Lockout threshold:\s+5$/m]),
   server('ntfs', 'icacls C:\\Compta\nicacls C:\\Compta\\Archives', [

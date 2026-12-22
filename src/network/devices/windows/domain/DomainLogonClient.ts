@@ -16,7 +16,7 @@
 
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { discoverDc, rootDnOf } from './DcHostnameDiscovery';
-import type { DomainMembership, DomainSession } from './DomainTypes';
+import type { DomainMembership, DomainPrincipal, DomainSession } from './DomainTypes';
 import { bindLdapWithKerberos } from './KerberosLdapBind';
 import { KrbErrorCode } from '@/network/kerberos/types';
 import type { LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
@@ -61,6 +61,27 @@ function readGroups(ldap: LdapClient, membership: DomainMembership, sam: string)
   const search = ldap.search(rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['memberOf']);
   const memberOfDns = search.entries[0]?.attributes.find(a => a.type.toLowerCase() === 'memberof')?.values ?? [];
   return memberOfDns.map(leafCn).filter((g): g is string => g !== null);
+}
+
+export function lookupDomainPrincipal(
+  tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, sam: string,
+): DomainPrincipal | null {
+  const session = bindLdapWithKerberos({
+    tcpStack, dcAddress: membership.dcAddress, domainName: membership.dnsName, user: bind.user, password: bind.password,
+  });
+  if (session.failure !== undefined || !session.client) return null;
+  const found = session.client.search(
+    rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['sAMAccountName', 'objectSid', 'objectClass'],
+  );
+  session.client.unbind();
+  const entry = found.entries[0];
+  if (entry === undefined) return null;
+  const valuesOf = (type: string): readonly string[] => entry.attributes.find((attribute) => attribute.type.toLowerCase() === type)?.values ?? [];
+  return {
+    account: `${membership.netbiosName}\\${valuesOf('samaccountname')[0] ?? sam}`,
+    kind: valuesOf('objectclass').some((value) => value.toLowerCase() === 'group') ? 'Group' : 'User',
+    sid: valuesOf('objectsid')[0] ?? '',
+  };
 }
 
 export function lookupDomainGroups(

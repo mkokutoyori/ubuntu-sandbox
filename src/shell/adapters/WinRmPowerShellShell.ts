@@ -12,6 +12,7 @@ export interface WinRmPowerShellOptions {
   readonly user: string;
   readonly computerName: string;
   readonly runspace: WinRmRunspace;
+  readonly keepOpen: boolean;
 }
 
 function processingFailed(computerName: string, message: string): string {
@@ -27,6 +28,7 @@ export class WinRmPowerShellShell extends AbstractShell {
 
   private readonly computerName: string;
   private readonly runspace: WinRmRunspace;
+  private readonly keepOpen: boolean;
   private completionOrigin: number | null = null;
 
   constructor(opts: WinRmPowerShellOptions) {
@@ -37,6 +39,7 @@ export class WinRmPowerShellShell extends AbstractShell {
     });
     this.computerName = opts.computerName;
     this.runspace = opts.runspace;
+    this.keepOpen = opts.keepOpen;
   }
 
   getPrompt(): string {
@@ -84,6 +87,6 @@ export class WinRmPowerShellShell extends AbstractShell {
   }
 
   protected override onDispose(): void {
-    this.runspace.close();
+    if (!this.keepOpen) this.runspace.close();
   }
 }

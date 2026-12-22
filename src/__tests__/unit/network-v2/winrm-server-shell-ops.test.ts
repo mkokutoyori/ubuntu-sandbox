@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { WinRmServerHandler, type WinRmIdentity, type WinRmServerContext } from '@/network/devices/windows/server/winrm/WinRmServer';
-import type { WinRmShellHost, WinRmShellReply, WinRmShellCompletion } from '@/network/devices/windows/server/winrm/WinRmShell';
+import type { WinRmInvocationReply, WinRmShellHost, WinRmShellReply, WinRmShellCompletion } from '@/network/devices/windows/server/winrm/WinRmShell';
 import type { TcpStream } from '@/network/tcp/types';
 import type { WindowsUserManager } from '@/network/devices/windows/WindowsUserManager';
 
@@ -44,6 +44,7 @@ class RecordingHost implements WinRmShellHost {
     this.lines.push(line);
     return this.answer(line);
   }
+  invoke(): WinRmInvocationReply { return { ok: true }; }
   close(): void { this.closed++; }
 }
 

@@ -9,6 +9,7 @@
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
+import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
 import { bootSecurityEvents } from './eventlog/BootEvents';
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
 import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
@@ -223,6 +224,9 @@ export class PSEventLogProvider {
     // enregistrée, démarrée, action lancée puis terminée. C'est là qu'on
     // va voir pourquoi une tâche n'a pas fait ce qu'on croyait ; sans
     // lui, `Get-WinEvent` répondait que le journal n'existe pas.
+    this.logs.set(WINRM_OPERATIONAL_LOG.toLowerCase(), {
+      logName: WINRM_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
+    });
     this.logs.set('microsoft-windows-taskscheduler/operational', {
       logName: 'Microsoft-Windows-TaskScheduler/Operational', created: simulationDate(),
       maxSizeKB: 10240, overflow: 'OverwriteAsNeeded',

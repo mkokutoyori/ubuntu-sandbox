@@ -76,7 +76,7 @@ const BAREWORD_LEADERS: ReadonlySet<PSTokenType> = new Set([
 const BAREWORD_GLUE: ReadonlySet<PSTokenType> = new Set([
   PSTokenType.MODULO, PSTokenType.MULTIPLY, PSTokenType.DIVIDE,
   PSTokenType.DOT, PSTokenType.RANGE, PSTokenType.WORD, PSTokenType.NUMBER,
-  PSTokenType.MINUS,
+  PSTokenType.MINUS, PSTokenType.PLUS,
 ]);
 
 const VARIABLE_TEXT_GLUE: ReadonlySet<PSTokenType> = new Set([
@@ -860,7 +860,7 @@ export class PSParser {
         this.advance();
         break;
       }
-      if (!BAREWORD_GLUE.has(nxt.type) && !(variableHead && nxt.type === PSTokenType.PLUS)) break;
+      if (!BAREWORD_GLUE.has(nxt.type)) break;
       parts.push({ text: tokenText(nxt), expandable: false });
       this.advance();
       prevEnd = nxt.end ?? nxt.position.offset + nxt.value.length;

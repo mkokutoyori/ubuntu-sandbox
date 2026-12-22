@@ -146,6 +146,8 @@ export class WindowsServer extends WindowsPC {
   constructor(name: string = 'WinServer', x: number = 0, y: number = 0) {
     super('windows-server', name, x, y);
     this.setCurrentUser('Administrator');
+    this.winrm.enable();
+    this.allowRemoteManagementThroughFirewall();
     this.accountsPolicy.restore({ computerRole: 'SERVER', passwordComplexity: true });
     this.declareRoleListeners();
     this.roleManager.onFeatureLifecycle(() => this.materializeInstalledRoles());
@@ -559,6 +561,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: true, message: `What if: Performing the operation "Install-ADDSForest" on target "${this.getHostname()}".` };
     }
     this.directoryStore = new DirectoryStore(domainName, netbios, safeModeAdminPassword, { now: () => this.directoryDate(), invocationId: opts.invocationId });
+    this.getUserManager().trustDomainGroups(netbios);
     this.directoryPromotion = {
       kind: 'forest', domainName, netbiosName: netbios, safeModeAdminPassword,
       forestMode: forestLevel.keyword, domainMode: domainLevel.keyword,
@@ -1462,6 +1465,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore = new DirectoryStore(newDomainDnsName, netbios, safeModeAdminPassword, {
       sharedSchemaValidator: join.schemaValidator, now: () => this.directoryDate(), invocationId: promotion.invocationId,
     });
+    this.getUserManager().trustDomainGroups(netbios);
     this.directoryPromotion = { ...promotion, invocationId: this.directoryStore.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore.promoteDomainController(this.getHostname(), safeModeAdminPassword);
     this.directoryStore.ensureKrbtgtPrincipal(randomSecret());
@@ -1746,6 +1750,7 @@ export class WindowsServer extends WindowsPC {
     store.assignServerToSite(this.getHostname(), initialSite, ownIp ?? undefined);
     this.directoryPromotion = { ...promotion, invocationId: store.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore = store;
+    this.getUserManager().trustDomainGroups(store.netbiosName);
     this.provisionSysvol(domainName);
     this.registerDcServices();
     this.armChangeNotificationReplication();
