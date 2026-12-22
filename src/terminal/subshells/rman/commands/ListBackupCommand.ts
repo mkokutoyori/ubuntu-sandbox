@@ -15,7 +15,7 @@ import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode, type IncludedFileFocus } from '../core/backupSetReport';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
-import { archivedLogTimeFailure, currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, selectBackedUpArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, selectBackedUpArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -82,7 +82,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const like = /\bLIKE\s+'([^']*)'/i.exec(filters)?.[1];
       const recoverable = /\bRECOVERABLE\b/i.test(filters);
       const completed = /\bCOMPLETED\s+.+$/i.exec(filters)?.[0];
-      const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
+      const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx), ctx.hostZoneName?.());
       if (completed !== undefined && window === null) return err(unreadableTime(ctx));
       const matches = like === undefined ? null : likeRegExp(like);
       const kept = (set: BackupSet): boolean => (matches === null || set.pieces.some(piece => matches.test(piece.path))) && (window === null || completedWithin(window, set.completionTime));
@@ -140,7 +140,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (snap.ok === false) return snap;
 
     if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) {
-      const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx));
+      const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx), ctx.hostZoneName?.());
       if (/\bTAG\s+\S/i.test(args[0] ?? '')) return ok(['']);
       if (range.timeError !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), ...archivedLogTimeFailure(range.timeError)));
       if (/\bCOMPLETED\b/i.test(args[0] ?? '') && range.completed === undefined) return err(unreadableTime(ctx));
@@ -234,7 +234,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       return ok(this._detail(sets, ctx, includedFileFocus(specification)));
     }
     if (args[0] !== undefined) {
-      const window = parseCompletedClause(args[0], rmanNowMs(ctx));
+      const window = parseCompletedClause(args[0], rmanNowMs(ctx), ctx.hostZoneName?.());
       if (window === null) {
         return err(unreadableTime(ctx));
       }
@@ -250,7 +250,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
 
   private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, onlyExpired = false, allListed = true): string[] {
     const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
-    const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log), currentIncarnationScn(ctx));
+    const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log), inCurrentIncarnation(ctx));
     if (selected.length === 0 && (range.backedUpTimes !== undefined || (range.like !== undefined && allListed) || range.completed !== undefined)) return [''];
     return archivedLogLines(selected, ctx.dbName, ctx);
   }

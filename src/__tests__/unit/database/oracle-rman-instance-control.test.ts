@@ -24,11 +24,9 @@
  * Discrimination par `git stash push -- src/terminal` : 5 cas sur 6
  * tombent avant le correctif.
  *
- * Le sixieme est le TEMOIN — « SWITCH DATAFILE et RESET DATABASE
- * impriment toujours sans agir ». Il passe des deux cotes et il est ecrit
- * pour cela : ces deux verbes appartiennent au lot des incarnations et
- * des copies d'image (R5), ils ne sont PAS fermes ici, et la sonde le
- * dit au lieu de laisser croire que R3 les couvre.
+ * Le sixieme (SWITCH DATAFILE et RESET DATABASE) a ete ecrit comme TEMOIN
+ * de deux verbes qui imprimaient sans agir ; ils agissent depuis, et le cas
+ * tient maintenant leurs refus mesures.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -122,8 +120,8 @@ describe('le cycle complet se joue sans quitter RMAN', () => {
     expect(out).toContain('ORA-27101: shared memory realm does not exist');
   });
 
-  it('SWITCH DATAFILE ALL hors bloc est refuse comme sur RMAN 23.26 ; TEMOIN — RESET DATABASE imprime encore sans agir', () => {
+  it('SWITCH DATAFILE ALL hors bloc est refuse comme sur RMAN 23.26 ; RESET DATABASE sans cle est refuse comme sur RMAN 19.3', () => {
     expect(rman('SWITCH DATAFILE ALL;')).toContain('found "all": expecting one of: "double-quoted-string, integer, single-quoted-string"');
-    expect(rman('RESET DATABASE;')).toContain('database reset to current incarnation');
+    expect(rman('RESET DATABASE;')).toContain('RMAN-20008: incarnation key must be specified in NOCATALOG mode');
   });
 });

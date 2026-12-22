@@ -558,7 +558,7 @@ export function captureOracleState(deviceId: string): OracleTopologyState | null
 export interface OracleIdentityState {
   readonly dbid: number;
   readonly scn: number;
-  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
+  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime' | 'priorKey'> & { readonly resetTime: string; readonly priorKey?: number }>;
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
   readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
@@ -581,7 +581,7 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
   identitiesAwaitingTheirDatabase.set(deviceId, {
     dbid: state.dbid,
     scn: state.scn,
-    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
+    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, priorKey: incarnation.priorKey ?? incarnation.key - 1, resetTime: new Date(incarnation.resetTime) })),
     archiveLogMode: state.archiveLogMode,
     forceLogging: state.forceLogging,
     changeTracking: state.changeTracking,
