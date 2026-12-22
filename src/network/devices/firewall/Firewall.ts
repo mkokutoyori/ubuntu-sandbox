@@ -1916,6 +1916,7 @@ export class Firewall extends Equipment {
   }
 
   bringUpIpsecTunnel(name: string, v?: string): boolean {
+    this.syncIpsecTunnels(v);
     const brought = bringUpTunnel(this.ipsec, this.getVdom(v).tunnels, name);
     this.applyAssignedConfiguration(name, v);
     return brought;
@@ -1940,6 +1941,7 @@ export class Firewall extends Equipment {
   clearIpsecGateway(name: string, v?: string): void {
     const tunnels = this.getVdom(v).tunnels;
     if (!this.dropIpsecGateway(name, v)) return;
+    this.syncIpsecTunnels(v);
     bringUpTunnel(this.ipsec, tunnels, name);
   }
 
