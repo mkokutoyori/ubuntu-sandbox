@@ -255,10 +255,6 @@
   "command": "setfacl",
   "reason": "not reproduced yet, see TODO.md"
  },
- "342": {
-  "command": "curl",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "343": {
   "command": "curl -z",
   "reason": "not reproduced yet, see TODO.md"
