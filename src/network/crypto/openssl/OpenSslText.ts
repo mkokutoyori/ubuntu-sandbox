@@ -6,7 +6,7 @@ import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
 
 type Extensions = NonNullable<X509CertificateFields['extensions']>;
 
-function colonHex(bytes: Uint8Array, perLine: number, indent: string): string[] {
+export function colonHexLines(bytes: Uint8Array, perLine: number, indent: string): string[] {
   const pairs = bytesToHex(bytes).match(/../g) ?? [];
   const lines: string[] = [];
   for (let i = 0; i < pairs.length; i += perLine) {
@@ -14,6 +14,11 @@ function colonHex(bytes: Uint8Array, perLine: number, indent: string): string[] 
     lines.push(`${indent}${chunk}${i + perLine < pairs.length ? ':' : ''}`);
   }
   return lines;
+}
+
+export function labeledBignumLines(label: string, value: bigint): string[] {
+  if (value < 0x10000000000000000n) return [`${label} ${value.toString()} (0x${value.toString(16)})`];
+  return [label, ...colonHexLines(signedMagnitude(value.toString(16)), 15, '    ')];
 }
 
 function signedMagnitude(hex: string): Uint8Array {
@@ -33,8 +38,18 @@ export function publicKeyTextLines(key: PkiPublicKey): string[] {
       '            Public Key Algorithm: rsaEncryption',
       `                Public-Key: (${bitLength(rsa.n)} bit)`,
       '                Modulus:',
-      ...colonHex(signedMagnitude(rsa.n.toString(16)), 15, '                    '),
+      ...colonHexLines(signedMagnitude(rsa.n.toString(16)), 15, '                    '),
       `                Exponent: ${rsa.e} (0x${rsa.e.toString(16)})`,
+    ];
+  }
+  const edwards = /^ed25519-pub:([0-9a-fA-F]+)$/.exec(key.material);
+  if (edwards) {
+    return [
+      '        Subject Public Key Info:',
+      '            Public Key Algorithm: ED25519',
+      '                ED25519 Public-Key:',
+      '                pub:',
+      ...colonHexLines(hexToBytes(edwards[1]), 15, '                    '),
     ];
   }
   const point = /^ec-pub:([0-9a-fA-F]+)$/.exec(key.material);
@@ -44,7 +59,7 @@ export function publicKeyTextLines(key: PkiPublicKey): string[] {
       '            Public Key Algorithm: id-ecPublicKey',
       '                Public-Key: (256 bit)',
       '                pub:',
-      ...colonHex(hexToBytes(point[1]), 15, '                    '),
+      ...colonHexLines(hexToBytes(point[1]), 15, '                    '),
       '                ASN1 OID: prime256v1',
       '                NIST CURVE: P-256',
     ];
@@ -54,7 +69,7 @@ export function publicKeyTextLines(key: PkiPublicKey): string[] {
 
 export function signatureTextLines(algorithm: string, signature: string): string[] {
   const bytes = signature === '' ? new Uint8Array(0) : hexToBytes(signature.slice(signature.indexOf(':') + 1));
-  return [`    Signature Algorithm: ${algorithm}`, '    Signature Value:', ...colonHex(bytes, 18, '        ')];
+  return [`    Signature Algorithm: ${algorithm}`, '    Signature Value:', ...colonHexLines(bytes, 18, '        ')];
 }
 
 function generalNameText(entry: string): string {
@@ -102,8 +117,9 @@ export function peerChainLines(chain: readonly X509Certificate[], formatDate: (m
   const lines: string[] = [];
   chain.forEach((cert, depth) => {
     const rsa = materialToPublicKey(cert.publicKey.material);
-    const keyText = rsa ? `rsaEncryption, ${bitLength(rsa.n)} (bit)` : `id-ecPublicKey, 256 (bit)`;
-    const sigalg = cert.signatureAlgorithm === 'ecdsa-with-SHA256' ? 'ecdsa-with-SHA256' : 'RSA-SHA256';
+    const keyText = rsa ? `rsaEncryption, ${bitLength(rsa.n)} (bit)`
+      : cert.publicKey.algorithm === 'ed25519' ? 'ED25519, 256 (bit)' : 'id-ecPublicKey, 256 (bit)';
+    const sigalg = cert.signatureAlgorithm === 'sha256WithRSAEncryption' ? 'RSA-SHA256' : cert.signatureAlgorithm;
     lines.push(` ${depth} s:${opensslDistinguishedName(cert.subject)}`, `   i:${opensslDistinguishedName(cert.issuer)}`,
       `   a:PKEY: ${keyText}; sigalg: ${sigalg}`,
       `   v:NotBefore: ${formatDate(cert.notBefore)}; NotAfter: ${formatDate(cert.notAfter)}`);

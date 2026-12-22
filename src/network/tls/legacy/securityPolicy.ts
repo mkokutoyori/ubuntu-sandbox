@@ -36,7 +36,7 @@ export function ffcSecurityBits(modulusBits: number): number {
 }
 
 export function keySecurityBits(publicKey: PkiPublicKey): number {
-  if (publicKey.algorithm === 'ecdsa') return 128;
+  if (publicKey.algorithm !== 'rsa') return 128;
   const modulus = modulusHex(publicKey.material);
   if (modulus === null) return -1;
   return ffcSecurityBits(modulus.replace(/^0+/, '').length * 4);

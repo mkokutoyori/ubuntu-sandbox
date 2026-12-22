@@ -268,5 +268,5 @@ function write(
       ? { output: '', stderr: trace, exitCode: 0 }
       : fail(`${out}: cannot write`);
   }
-  return { output: content, stderr: trace, exitCode: 0 };
+  return { output: content, stderr: trace, exitCode: 0, raw: true };
 }

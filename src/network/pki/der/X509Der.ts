@@ -15,6 +15,7 @@ export const OID = {
   ecPublicKey: '1.2.840.10045.2.1',
   prime256v1: '1.2.840.10045.3.1.7',
   ecdsaWithSHA256: '1.2.840.10045.4.3.2',
+  ed25519: '1.3.101.112',
   subjectKeyIdentifier: '2.5.29.14',
   keyUsage: '2.5.29.15',
   subjectAltName: '2.5.29.17',
@@ -67,15 +68,16 @@ function serialInteger(text: string): Uint8Array {
 }
 
 export function algorithmIdentifier(algorithm: SignatureAlgorithm): Uint8Array {
-  return algorithm === 'ecdsa-with-SHA256'
-    ? der.sequence(der.oid(OID.ecdsaWithSHA256))
-    : der.sequence(der.oid(OID.sha256WithRSAEncryption), der.null());
+  if (algorithm === 'ecdsa-with-SHA256') return der.sequence(der.oid(OID.ecdsaWithSHA256));
+  if (algorithm === 'ED25519') return der.sequence(der.oid(OID.ed25519));
+  return der.sequence(der.oid(OID.sha256WithRSAEncryption), der.null());
 }
 
 export function algorithmFrom(node: DerNode): SignatureAlgorithm {
   const oid = oidValue(children(node)[0]);
   if (oid === OID.sha256WithRSAEncryption) return 'sha256WithRSAEncryption';
   if (oid === OID.ecdsaWithSHA256) return 'ecdsa-with-SHA256';
+  if (oid === OID.ed25519) return 'ED25519';
   throw new DerError(`unsupported signature algorithm ${oid}`);
 }
 
@@ -88,6 +90,9 @@ export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   }
   if (parts[0] === 'ec-pub' && parts[1]?.length === 130) {
     return der.sequence(der.sequence(der.oid(OID.ecPublicKey), der.oid(OID.prime256v1)), der.bitString(hexToBytes(parts[1])));
+  }
+  if (parts[0] === 'ed25519-pub') {
+    return der.sequence(der.sequence(der.oid(OID.ed25519)), der.bitString(hexToBytes(parts[1])));
   }
   throw new DerError('public key has no DER form');
 }
@@ -102,6 +107,7 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
     return { algorithm: 'rsa', material: `rsa-pub:${bytesToHex(integerMagnitude(modulus))}:${integerValue(exponent).toString(16)}` };
   }
   if (oid === OID.ecPublicKey) return { algorithm: 'ecdsa', material: `ec-pub:${bytesToHex(body)}` };
+  if (oid === OID.ed25519) return { algorithm: 'ed25519', material: `ed25519-pub:${bytesToHex(body)}` };
   throw new DerError(`unsupported public key algorithm ${oid}`);
 }
 
@@ -335,6 +341,7 @@ export function signatureToDer(algorithm: SignatureAlgorithm, signature: string)
 }
 
 export function signatureFromDer(algorithm: SignatureAlgorithm, bytes: Uint8Array): string {
+  if (algorithm === 'ED25519') return `ed25519:${bytesToHex(bytes)}`;
   if (algorithm !== 'ecdsa-with-SHA256') return `rsa:${bytesToHex(bytes)}`;
   const [r, s] = children(parseDer(bytes));
   const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(32 - value.length), value]);

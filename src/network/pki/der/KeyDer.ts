@@ -1,6 +1,6 @@
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { modInverse, modPow } from '@/crypto/rsa/rsa';
-import type { PkiPrivateKey, PkiPublicKey } from '../PkiKeyPair';
+import { ed25519PrivateToMaterial, materialToEd25519Seed, type PkiPrivateKey, type PkiPublicKey } from '../PkiKeyPair';
 import { der, children, parseDer, integerMagnitude, integerValue, oidValue, unsignedIntegerBytes, bitStringBytes, contextTag, DerError } from './Asn1';
 import { OID, encodeSubjectPublicKeyInfo, decodeSubjectPublicKeyInfo } from './X509Der';
 
@@ -98,6 +98,8 @@ export function encodePrivateKeyPkcs8(key: PkiPrivateKey): Uint8Array {
   if (key.algorithm === 'rsa') {
     return der.sequence(der.integer(0n), der.sequence(der.oid(OID.rsaEncryption), der.null()), der.octetString(encodeRsaPrivateKeyPkcs1(key.material)));
   }
+  const seed = materialToEd25519Seed(key.material);
+  if (seed !== null) return der.sequence(der.integer(0n), der.sequence(der.oid(OID.ed25519)), der.octetString(der.octetString(seed)));
   return der.sequence(der.integer(0n), der.sequence(der.oid(OID.ecPublicKey), P256_OID_ENCODED()), der.octetString(encodeEcPrivateKeySec1(key.material)));
 }
 
@@ -106,6 +108,7 @@ export function decodePrivateKeyPkcs8(bytes: Uint8Array): PkiPrivateKey {
   const oid = oidValue(children(algorithm)[0]);
   if (oid === OID.rsaEncryption) return decodeRsaPrivateKeyPkcs1(body.content);
   if (oid === OID.ecPublicKey) return decodeEcPrivateKeySec1(body.content);
+  if (oid === OID.ed25519) return { algorithm: 'ed25519', material: ed25519PrivateToMaterial(parseDer(body.content).content) };
   throw new DerError(`unsupported key algorithm ${oid}`);
 }
 

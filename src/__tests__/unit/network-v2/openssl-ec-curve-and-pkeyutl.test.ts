@@ -65,15 +65,15 @@ describe('ecparam ne rend que la courbe demandée', () => {
     const s = machine();
     // La distinction du PRD : ce qu'openssl ne connaît pas et ce que ce
     // build n'implémente pas ne se disent pas de la même façon.
-    expect(await s.executeCommand('openssl ecparam -name brainpoolP256r1 -genkey'))
-      .toContain('unknown curve name');
+    expect(await s.executeCommand('openssl ecparam -name courbe-imaginaire -genkey'))
+      .toContain('unable to generate key');
   });
 
   it('DÉCRIRE une courbe non implémentée reste permis', async () => {
     const s = machine();
     // Nommer l'OID d'une courbe est un fait sur la courbe, pas une
     // prétention à savoir en fabriquer une clé.
-    const out = await s.executeCommand('openssl ecparam -name secp384r1');
+    const out = await s.executeCommand('openssl ecparam -name secp384r1 -noout -text');
     expect(out).toContain('ASN1 OID: secp384r1');
     expect(out).toContain('NIST CURVE: P-384');
   });
@@ -128,7 +128,7 @@ describe('pkeyutl signe et vérifie réellement', () => {
     // C'est le point qui distingue une vraie signature d'un condensé : la
     // moitié publique suffit à vérifier, et ne permet pas de signer.
     expect(await s.executeCommand(
-      'openssl pkeyutl -verify -in /tmp/m.txt -inkey /tmp/k.pub -sigfile /tmp/m.sig'))
+      'openssl pkeyutl -verify -pubin -in /tmp/m.txt -inkey /tmp/k.pub -sigfile /tmp/m.sig'))
       .toContain('Signature Verified Successfully');
   });
 

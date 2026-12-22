@@ -1,0 +1,142 @@
+import { bytesToHex } from '@/crypto/encoding';
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
+import type { OpenSslHost } from './OpenSslHost';
+
+export interface QueuedError {
+  readonly code: number;
+  readonly library: string;
+  readonly routine: string;
+  readonly reason: string;
+  readonly file: string;
+  readonly line: number;
+  readonly data?: string;
+}
+
+const SYSTEM_ERROR_FLAG = 0x80000000;
+const BSS_FILE = '../crypto/bio/bss_file.c';
+const FILE_STORE = '../providers/implementations/storemgmt/file_store.c';
+
+function systemError(errno: Errno, routine: string, file: string, line: number, data: string): QueuedError {
+  return { code: SYSTEM_ERROR_FLAG + errnoNumber(errno), library: 'system library', routine, reason: strerror(errno), file, line, data };
+}
+
+const UNREGISTERED_SCHEME: QueuedError = {
+  code: 0x16000069, library: 'STORE routines', routine: 'ossl_store_get0_loader_int', reason: 'unregistered scheme',
+  file: '../crypto/store/store_register.c', line: 237, data: 'scheme=file',
+};
+
+export const DECODE_UNSUPPORTED: QueuedError = {
+  code: 0x1608010c, library: 'STORE routines', routine: 'ossl_store_handle_load_result', reason: 'unsupported',
+  file: '../crypto/store/store_result.c', line: 151,
+};
+
+export const BAD_DECRYPT: QueuedError = {
+  code: 0x1c800064, library: 'Provider routines', routine: 'ossl_cipher_unpadblock', reason: 'bad decrypt',
+  file: '../providers/implementations/ciphers/ciphercommon_block.c', line: 124,
+};
+
+export const PKCS12_CIPHERFINAL: QueuedError = {
+  code: 0x11800074, library: 'PKCS12 routines', routine: 'PKCS12_pbe_crypt_ex', reason: 'pkcs12 cipherfinal error',
+  file: '../crypto/pkcs12/p12_decr.c', line: 86, data: 'maybe wrong password',
+};
+
+export const KEY_SIZE_TOO_SMALL: QueuedError = {
+  code: 0x1c8000ab, library: 'Provider routines', routine: 'rsa_gen_set_params', reason: 'key size too small',
+  file: '../providers/implementations/keymgmt/rsa_kmgmt.c', line: 514,
+};
+
+export const SIGNATURE_KEYTYPE_UNSUPPORTED: QueuedError = {
+  code: 0x03000096, library: 'digital envelope routines', routine: 'evp_pkey_signature_init',
+  reason: 'operation not supported for this keytype', file: '../crypto/evp/signature.c', line: 529,
+};
+
+export function rsaError(code: number, routine: string, reason: string, file: string, line: number): QueuedError {
+  return { code: 0x02000000 + code, library: 'rsa routines', routine, reason, file: `../crypto/rsa/${file}`, line };
+}
+
+export const PROVIDER_RSA_VERIFY: QueuedError = {
+  code: 0x1c880004, library: 'Provider routines', routine: 'rsa_verify', reason: 'RSA lib',
+  file: '../providers/implementations/signature/rsa_sig.c', line: 775,
+};
+
+export function digestNotAllowed(name: string): QueuedError {
+  return {
+    code: 0x1c8000ae, library: 'Provider routines', routine: 'rsa_setup_md', reason: 'digest not allowed',
+    file: '../providers/implementations/signature/rsa_sig.c', line: 305, data: `digest=${name}`,
+  };
+}
+
+export function fetchUnsupported(algorithm: string, properties: string): QueuedError {
+  return {
+    code: 0x0308010c, library: 'digital envelope routines', routine: 'inner_evp_generic_fetch', reason: 'unsupported',
+    file: '../crypto/evp/evp_fetch.c', line: 349,
+    data: `Global default library context, Algorithm (${algorithm}), Properties (${properties})`,
+  };
+}
+
+export const DIGEST_INITIALIZATION: QueuedError = {
+  code: 0x03000086, library: 'digital envelope routines', routine: 'evp_md_init_internal', reason: 'initialization error',
+  file: '../crypto/evp/digest.c', line: 252,
+};
+
+export function controlNotSupported(name: string, value: string): QueuedError {
+  return {
+    code: 0x03000093, library: 'digital envelope routines', routine: 'default_fixup_args', reason: 'command not supported',
+    file: '../crypto/evp/ctrl_params_translate.c', line: 582, data: `[action:2, state:4] name=${name}, value=${value}`,
+  };
+}
+
+export function openFailed(path: string, mode: string, errno: Errno): readonly QueuedError[] {
+  return [
+    systemError(errno, 'BIO_new_file', BSS_FILE, 67, `calling fopen(${path}, ${mode})`),
+    errno === 'ENOENT'
+      ? { code: 0x10000080, library: 'BIO routines', routine: 'BIO_new_file', reason: 'no such file', file: BSS_FILE, line: 75 }
+      : { code: 0x10080002, library: 'BIO routines', routine: 'BIO_new_file', reason: 'system lib', file: BSS_FILE, line: 77 },
+  ];
+}
+
+export function readFilenameFailed(path: string, errno: Errno): readonly QueuedError[] {
+  return [
+    systemError(errno, 'file_ctrl', BSS_FILE, 297, `calling fopen(${path}, r)`),
+    { code: 0x10080002, library: 'BIO routines', routine: 'file_ctrl', reason: 'system lib', file: BSS_FILE, line: 300 },
+  ];
+}
+
+export const DIRECTORY_READ: readonly QueuedError[] = [
+  systemError('EISDIR', 'file_read', BSS_FILE, 148, 'calling fread()'),
+  { code: 0x10080002, library: 'BIO routines', routine: 'file_read', reason: 'system lib', file: BSS_FILE, line: 150 },
+];
+
+export function storeOpenFailed(path: string, errno: Errno): readonly QueuedError[] {
+  return [
+    UNREGISTERED_SCHEME,
+    ...(errno === 'ENOENT'
+      ? [systemError(errno, 'file_open', FILE_STORE, 269, `calling stat(${path})`)]
+      : openFailed(path, 'rb', errno)),
+  ];
+}
+
+function threadIdentifier(host: OpenSslHost): string {
+  const random = bytesToHex(host.randomBytes(4)).toUpperCase();
+  return `40${random[0]}7${random.slice(2)}7F0000`;
+}
+
+export function printErrors(host: OpenSslHost, errors: readonly QueuedError[]): string {
+  const thread = threadIdentifier(host);
+  return errors.map((error) => {
+    const code = error.code.toString(16).toUpperCase().padStart(8, '0');
+    return `${thread}:error:${code}:${error.library}:${error.routine}:${error.reason}:${error.file}:${error.line}:${error.data ?? ''}`;
+  }).join('\n');
+}
+
+export function withErrors(host: OpenSslHost, message: string, errors: readonly QueuedError[]): string {
+  const queue = errors.length === 0 ? '' : printErrors(host, errors);
+  return [message, queue].filter((part) => part !== '').join('\n');
+}
+
+export function noStartLine(label: string): QueuedError {
+  return {
+    code: 0x0480006c, library: 'PEM routines', routine: 'get_name', reason: 'no start line',
+    file: '../crypto/pem/pem_lib.c', line: 763, data: `Expecting: ${label}`,
+  };
+}

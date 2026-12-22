@@ -86,7 +86,9 @@ function rewriteAndRun(tokens: readonly string[], extra: (values: ReadonlyMap<st
   return {
     kind: 'run',
     run: async (rt: InteractionRuntime) => {
-      const result = await rt.exec([...tokens, ...extra(rt.values)].map(shellQuote).join(' '));
+      const added = extra(rt.values);
+      const words = added[0]?.startsWith('-') ? [...tokens.slice(0, 2), ...added, ...tokens.slice(2)] : [...tokens, ...added];
+      const result = await rt.exec(words.map(shellQuote).join(' '));
       if (result) rt.output(result);
     },
   };
@@ -157,7 +159,7 @@ function requestPlan(tokens: readonly string[], device: OpensslPlannerDevice): C
 }
 
 const CIPHER_FLAGS: readonly string[] = [
-  '-aes128', '-aes192', '-aes256', '-des3', '-camellia128', '-camellia192', '-camellia256',
+  '-aes128', '-aes192', '-aes256', '-des3', '-aes-128-cbc', '-aes-192-cbc', '-aes-256-cbc', '-des-ede3-cbc', '-camellia128', '-camellia192', '-camellia256',
   '-aria128', '-aria192', '-aria256',
 ];
 
@@ -198,13 +200,13 @@ function passwdPlan(tokens: readonly string[]): CommandInteractionPlan | null {
   };
 }
 
-function genrsaPlan(tokens: readonly string[]): CommandInteractionPlan | null {
+function keyWritingPlan(tokens: readonly string[], option: string): CommandInteractionPlan | null {
   const flags = new Set(tokens);
-  if (!CIPHER_FLAGS.some((flag) => flags.has(flag)) || flags.has('-passout') || flags.has('-help')) return null;
+  if (!CIPHER_FLAGS.some((flag) => flags.has(flag)) || flags.has(option) || flags.has('-help')) return null;
   return {
     steps: [
       ...secretSteps('Enter PEM pass phrase:', 'pem_pass_phrase', MINIMUM_PASS_PHRASE_LENGTH, true),
-      rewriteAndRun(tokens, (values) => ['-passout', `pass:${values.get('pem_pass_phrase') ?? ''}`]),
+      rewriteAndRun(tokens, (values) => [option, `pass:${values.get('pem_pass_phrase') ?? ''}`]),
     ],
   };
 }
@@ -313,7 +315,9 @@ export function buildOpensslInteractionPlan(
   if (sub !== undefined && ENC_ALGOS[sub] !== undefined) return encryptionPlan(tokens, sub);
   if (sub === 'passwd') return passwdPlan(tokens);
   if (sub === 'ca') return caSigningPlan(tokens, device) ?? encryptedKeyPlan(tokens, device);
-  if (sub === 'genrsa') return genrsaPlan(tokens);
+  if (sub === 'genrsa') return keyWritingPlan(tokens, '-passout');
+  if (sub === 'genpkey') return keyWritingPlan(tokens, '-pass');
+  if (sub === 'rsa' || sub === 'pkey' || sub === 'ec') return encryptedKeyPlan(tokens, device) ?? keyWritingPlan(tokens, '-passout');
   if (sub === 'pkcs8') return pkcs8Plan(tokens) ?? encryptedKeyPlan(tokens, device);
   return encryptedKeyPlan(tokens, device);
 }

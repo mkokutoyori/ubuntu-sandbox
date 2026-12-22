@@ -56,12 +56,12 @@ describe('apr1', () => {
 
   it('WITNESS openssl passwd -1 keeps its known vector', async () => {
     const { server } = await lab('server { listen 80; }\\n');
-    expect(await server.executeCommand('openssl passwd -1 -salt xxxxxxxx password')).toBe('$1$xxxxxxxx$UYCIxa628.9qXjpQCjM4a.');
+    expect((await server.executeCommand('openssl passwd -1 -salt xxxxxxxx password')).trimEnd()).toBe('$1$xxxxxxxx$UYCIxa628.9qXjpQCjM4a.');
   });
 
   it('openssl passwd -apr1 prints the Apache vector', async () => {
     const { server } = await lab('server { listen 80; }\\n');
-    expect(await server.executeCommand('openssl passwd -apr1 -salt r31..... myPassword')).toBe(APACHE_VECTOR);
+    expect((await server.executeCommand('openssl passwd -apr1 -salt r31..... myPassword')).trimEnd()).toBe(APACHE_VECTOR);
   });
 });
 

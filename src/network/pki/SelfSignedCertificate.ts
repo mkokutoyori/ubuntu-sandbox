@@ -7,7 +7,7 @@
  */
 import { simulationNowMs } from '@/network/core/SystemClock';
 
-import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from './PkiKeyPair';
+import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey } from './PkiKeyPair';
 import { type X509Certificate, type X509CertificateFields, signCertificate } from './X509Certificate';
 
 export interface SelfSignedCertificateOptions {
@@ -60,7 +60,7 @@ export function generateSelfSignedCertificate(
     notBefore: opts.now,
     notAfter: opts.now + (opts.validityMs ?? 365 * 24 * 3600 * 1000),
     publicKey: keys.publicKey,
-    signatureAlgorithm: 'sha256WithRSAEncryption',
+    signatureAlgorithm: signatureAlgorithmOf(keys.privateKey.algorithm),
     extensions: opts.extensions ?? Object.freeze({
       basicConstraints: Object.freeze({ cA: false }),
       keyUsage: Object.freeze(['digitalSignature', 'keyEncipherment'] as const),
@@ -80,7 +80,7 @@ export function selfSignedServiceCertificate(
   const fields: X509CertificateFields = {
     version: 3, serialNumber: '1', subject: name, issuer: name,
     notBefore: now - 1000, notAfter: now + 365 * 24 * 3600 * 1000,
-    publicKey: keyPair.publicKey, signatureAlgorithm: 'sha256WithRSAEncryption',
+    publicKey: keyPair.publicKey, signatureAlgorithm: signatureAlgorithmOf(keyPair.privateKey.algorithm),
     ...(subjectAltNames.length > 0 ? { extensions: { subjectAltName: subjectAltNames } } : {}),
   };
   return { cert: signCertificate(fields, keyPair.privateKey), keyPair };
