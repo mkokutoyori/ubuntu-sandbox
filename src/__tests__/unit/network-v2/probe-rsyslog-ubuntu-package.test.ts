@@ -108,11 +108,11 @@ describe('rsyslog installed as the Ubuntu 22.04 package installs it', () => {
     const host = server();
     expect(await host.executeCommand('adduser --system --group svc')).toBe([
       "Adding system user `svc' (UID 101) ...",
-      "Adding new group `svc' (GID 102) ...",
+      "Adding new group `svc' (GID 103) ...",
       "Adding new user `svc' (UID 101) with group `svc' ...",
       "Creating home directory `/home/svc' ...",
     ].join('\n'));
-    expect((await host.executeCommand('getent passwd svc')).trim()).toBe('svc:x:101:102::/home/svc:/usr/sbin/nologin');
+    expect((await host.executeCommand('getent passwd svc')).trim()).toBe('svc:x:101:103::/home/svc:/usr/sbin/nologin');
   });
 
   it('adduser --system --quiet says nothing and puts the account in nogroup', async () => {

@@ -202,9 +202,7 @@ Profitons-en pour chercher une autre catégorie de fichiers sensibles : les prog
 root@srv-tilleuls:~# find / -perm -4000 -type f 2>/dev/null
 /usr/bin/sudo
 /usr/bin/su
-/usr/bin/ping
 /usr/bin/passwd
-/usr/bin/crontab
 /usr/bin/chsh
 /usr/bin/chfn
 /usr/bin/newgrp
@@ -221,7 +219,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 13:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 00:53 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)

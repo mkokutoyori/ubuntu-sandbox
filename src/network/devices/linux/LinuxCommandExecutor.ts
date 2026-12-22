@@ -159,6 +159,7 @@ import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
 import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
+import { CRONTAB_GROUP, CRONTABS_DIRECTORY } from './cron/CronSpool';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
@@ -3591,7 +3592,14 @@ export class LinuxCommandExecutor {
   }
 
   private runClosed(argv: readonly string[], isSudo: boolean): { stdout: string; stderr: string; exitCode: number } {
-    const result = this.dispatch(argv[0], argv.slice(1), undefined, isSudo);
+    const aliasColor = this.displayColor;
+    this.displayColor = false;
+    let result: ReturnType<LinuxCommandExecutor['dispatch']>;
+    try {
+      result = this.dispatch(argv[0], argv.slice(1), undefined, isSudo);
+    } finally {
+      this.displayColor = aliasColor;
+    }
     const closed = (text: string): string => (text === '' || text.endsWith('\n') ? text : `${text}\n`);
     const printsNothing = argv[0] === 'echo' && argv.slice(1).some((word) => /^-[neE]*n[neE]*$/.test(word));
     const echoLine = argv[0] === 'echo' && !printsNothing && result.exitCode === 0;
@@ -7914,7 +7922,7 @@ export class LinuxCommandExecutor {
    * `vim` sur le spool ferait tourner une tâche que `-l` ne montre pas.
    */
   private readCrontabFile(user: string): string | null {
-    const raw = this.vfs.readFile(`/var/spool/cron/crontabs/${user}`);
+    const raw = this.vfs.readFile(`${CRONTABS_DIRECTORY}/${user}`);
     if (raw === null) return null;
     const body = raw.split('\n').filter((l) => l.trim().length > 0);
     return body.length > 0 ? body.join('\n') : null;
@@ -7922,12 +7930,12 @@ export class LinuxCommandExecutor {
 
   installCrontab(content: string, user: string): void {
     this.cron.install(content, user);
-    this.vfs.mkdirp('/var/spool/cron/crontabs', 0o1730, 0, 0);
-    this.vfs.writeFile(
-      `/var/spool/cron/crontabs/${user}`,
-      content.endsWith('\n') ? content : content + '\n',
-      0, 0, 0o077,
-    );
+    const spoolGroup = this.userMgr.getGroup(CRONTAB_GROUP)?.gid ?? 0;
+    this.vfs.mkdirp(CRONTABS_DIRECTORY, 0o1730, 0, spoolGroup);
+    const tab = `${CRONTABS_DIRECTORY}/${user}`;
+    this.vfs.writeFile(tab, content.endsWith('\n') ? content : content + '\n', 0, 0, 0o077);
+    this.vfs.chown(tab, this.userMgr.getUser(user)?.uid ?? 0, spoolGroup);
+    this.vfs.chmod(tab, 0o600);
     if (this.serviceMgr.isActive('cron')) {
       this.logMgr.logDaemon('cron', `(${user}) RELOAD (crontabs/${user})`);
     }
@@ -7935,7 +7943,7 @@ export class LinuxCommandExecutor {
 
   removeCrontab(user: string): void {
     this.cron.remove(user);
-    this.vfs.deleteFile(`/var/spool/cron/crontabs/${user}`);
+    this.vfs.deleteFile(`${CRONTABS_DIRECTORY}/${user}`);
     if (this.serviceMgr.isActive('cron')) {
       this.logMgr.logDaemon('cron', `(${user}) DELETE (crontabs/${user})`);
     }
@@ -9080,6 +9088,7 @@ export class LinuxCommandExecutor {
   /** `adduser --group <group>` / `addgroup <group>` — create a group. */
   private adduserCreateGroup(req: AdduserRequest, cmd: string): { output: string; exitCode: number } {
     if (!req.name) return { output: `${cmd}: missing group name`, exitCode: 1 };
+    if (req.system) return this.adduserCreateSystemGroup(req, req.name, cmd);
     if (this.userMgr.getGroup(req.name)) {
       return { output: `${cmd}: The group \`${req.name}' already exists.`, exitCode: 1 };
     }
@@ -9090,6 +9099,33 @@ export class LinuxCommandExecutor {
       output: `Adding group \`${req.name}' (GID ${group.gid}) ...\nDone.`,
       exitCode: 0,
     };
+  }
+
+  private adduserCreateSystemGroup(req: AdduserRequest, name: string, cmd: string): { output: string; exitCode: number } {
+    const ranges = adduserSystemRanges(this.vfs.readFile(IAM_PATHS.adduserConf));
+    const verbose = !req.quiet;
+    const existing = this.userMgr.getGroup(name);
+    if (existing !== undefined) {
+      if (existing.gid >= ranges.firstSystemGid && existing.gid <= ranges.lastSystemGid) {
+        return { output: verbose ? `${cmd}: The group \`${name}' already exists as a system group. Exiting.` : '', exitCode: 0 };
+      }
+      const differs = req.gid !== undefined && req.gid !== existing.gid;
+      const reason = differs ? 'already exists, but has a different GID' : 'already exists and is not a system group';
+      return { output: `${verbose ? `${cmd}: ` : ''}The group \`${name}' ${reason}. Exiting.`, exitCode: 1 };
+    }
+    if (req.gid !== undefined && this.userMgr.getGroupByGid(req.gid) !== undefined) {
+      return { output: `${cmd}: The GID \`${req.gid}' is already in use.`, exitCode: 1 };
+    }
+    const gid = req.gid ?? this.userMgr.firstFreeGid(ranges.firstSystemGid, ranges.lastSystemGid);
+    if (gid === null) {
+      return {
+        output: `${cmd}: No GID is available in the range ${ranges.firstSystemGid}-${ranges.lastSystemGid} (FIRST_SYS_GID - LAST_SYS_GID).\n${cmd}: The group \`${name}' was not created.`,
+        exitCode: 1,
+      };
+    }
+    const result = this.userMgr.groupadd(name, { g: gid });
+    if (result) return { output: `${cmd}: ${result}`, exitCode: 1 };
+    return { output: verbose ? `Adding group \`${name}' (GID ${gid}) ...\nDone.` : '', exitCode: 0 };
   }
 
   private handleChfn(args: string[]): { output: string; exitCode: number } {
