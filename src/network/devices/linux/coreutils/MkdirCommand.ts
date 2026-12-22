@@ -80,13 +80,12 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
         fail(segments.slice(0, Math.max(1, segments.length - depth)).join('/'), 'Not a directory');
         continue;
       }
-      if (ctx.uid !== 0) {
-        let ancestor = path.parent();
-        while (!ancestor.exists() && ancestor.value !== '/') ancestor = ancestor.parent();
-        if (!ancestor.isWritableDir()) { fail(operand, 'Permission denied'); continue; }
-      }
       const missing: string[] = [];
       for (let probe = absPath; probe !== '/' && !ctx.vfs.exists(probe); probe = probe.slice(0, probe.lastIndexOf('/')) || '/') missing.unshift(probe);
+      if (ctx.uid !== 0 && !ctx.vfs.path(missing[0], '/', actor).parent().isWritableDir()) {
+        fail(displayedComponent(operand, absPath, missing, missing[0]), 'Permission denied');
+        continue;
+      }
       let blocked = false;
       for (const component of missing) {
         const last = component === absPath;

@@ -61,9 +61,9 @@ describe('LinuxFlowBuilder.build — sudo', () => {
     expect(buildFlow('sudo', 'user', 1000, device)).toBeNull();
   });
 
-  it('returns null for sudo -l', () => {
+  it('asks for sudo -l too', () => {
     const device = createMockDevice();
-    expect(buildFlow('sudo -l', 'user', 1000, device)).toBeNull();
+    expect(buildFlow('sudo -l', 'user', 1000, device)?.[0].kind).toBe('password');
   });
 
   it('builds password + execute for generic sudo command', () => {

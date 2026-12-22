@@ -1,5 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { InputQueue, Streams, docsResult, quoteLocale, quotef, readFailureText, toBytes, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { InputQueue, Streams, docsResult, quoteLocale, quotef, readFailureText, toBytes, usageFailure, writeFailureLine, writeOutput, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'echo', letter: 'e', takesArgument: false },
@@ -168,8 +168,8 @@ export function runShuf(args: readonly string[], io: CoreutilsIO, fallback: Rand
   }
   const text = picked.map((line) => `${line}${eol}`).join('');
   if (outfile !== null) {
-    if (io.write === undefined || !io.write(outfile, text)) return fail(`shuf: ${quotef(outfile)}: No such file or directory`);
-    return streams.result();
+    const failure = writeOutput(io, outfile, text);
+    return failure === null ? streams.result() : fail(writeFailureLine('shuf', outfile, failure));
   }
   streams.stdout(text);
   return streams.result();

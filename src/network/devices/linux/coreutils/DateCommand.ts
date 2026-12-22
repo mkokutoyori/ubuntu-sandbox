@@ -27,6 +27,7 @@ export interface DateHost {
   setClock(epochMs: number): void;
   fileMtimeMs(name: string): number | null;
   readLines(name: string): string[] | null;
+  readRefusal?(name: string): string | null;
 }
 
 const ISO_FORMATS: readonly (readonly [string, string])[] = [
@@ -120,7 +121,7 @@ export function runDate(args: readonly string[], timezone: string | undefined, h
   };
   if (fileName !== null) {
     const lines = host.readLines(fileName);
-    if (lines === null) return fail(`date: ${fileName}: No such file or directory`);
+    if (lines === null) return fail(`date: ${fileName}: ${host.readRefusal?.(fileName) ?? 'No such file or directory'}`);
     for (const line of lines) {
       const prefixed = withZonePrefix(line, zone);
       const parsed = parseDateSpec(prefixed.spec, host.nowMs, prefixed.zone);

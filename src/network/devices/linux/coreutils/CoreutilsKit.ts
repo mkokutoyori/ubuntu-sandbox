@@ -21,7 +21,9 @@ export interface CoreutilsIO {
   read(name: string): FileRead;
   readBytes?(name: string, count: number): string | null;
   write?(name: string, text: string): boolean;
+  openRefusal?(name: string): string | null;
   remove?(name: string): boolean;
+  removalRefusal?(name: string): string | null;
 }
 
 export class Streams {
@@ -47,6 +49,22 @@ export class Streams {
   result(): CoreutilsRun {
     return { stdout: this.out, stderr: this.err, interleaved: this.both, exitCode: this.exitCode };
   }
+}
+
+export interface WriteFailure {
+  readonly stage: 'open' | 'write';
+  readonly reason: string;
+}
+
+export function writeOutput(io: CoreutilsIO, name: string, text: string): WriteFailure | null {
+  const refusal = io.openRefusal?.(name) ?? null;
+  if (refusal !== null) return { stage: 'open', reason: refusal };
+  if (io.write === undefined) return { stage: 'open', reason: 'No such file or directory' };
+  return io.write(name, text) ? null : { stage: 'write', reason: 'No space left on device' };
+}
+
+export function writeFailureLine(program: string, name: string, failure: WriteFailure): string {
+  return failure.stage === 'open' ? `${program}: ${quotef(name)}: ${failure.reason}` : `${program}: write error: ${failure.reason}`;
 }
 
 export function readFailureText(read: FileRead): string {

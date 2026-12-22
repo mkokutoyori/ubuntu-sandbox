@@ -3,6 +3,7 @@
  */
 
 import { sudoEnvironment } from './iam/SudoEnvironment';
+import { userFileView, withOverrides } from './UserFileView';
 import { parseSuCommandLine, type SuProgram, type SuRequest } from './iam/SuCommandLine';
 import { SudoTickets } from './iam/SudoTickets';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
@@ -980,7 +981,7 @@ export class LinuxCommandExecutor {
       now: () => formatCtime(this.simulatedDate(), this.localZone()),
       stdin: () => stdin ?? '',
       fileExists: (path) => this.vfs.exists(this.vfs.normalizePath(path, this.cwd)),
-      readFile: (path) => this.vfs.readFile(this.vfs.normalizePath(path, this.cwd)),
+      readFile: (path) => this.readForUser(path),
       groupId: (name) => this.userMgr.getGroup(name)?.gid ?? null,
       groupExists: (gid) => this.userMgr.getGroupByGid(gid) !== undefined,
       primaryGroup: (user) => this.userMgr.getUser(user)?.gid ?? null,
@@ -2585,7 +2586,7 @@ export class LinuxCommandExecutor {
       },
       attachServer: (program) => this.attachLocalSftpServer(program),
       readBatch: (path) => {
-        const body = this.vfs.readFile(this.vfs.normalizePath(path, this.cwd));
+        const body = this.readForUser(path);
         return body === null ? { failure: 'No such file or directory' } : { content: body };
       },
       connect: async (request) => {
@@ -2759,7 +2760,7 @@ export class LinuxCommandExecutor {
 
   wireSshClient(): WireSshClient {
     return {
-      vfs: this.vfs as never,
+      vfs: this.fileAccess() as never,
       user: this.userMgr.currentUser,
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
@@ -3418,7 +3419,7 @@ export class LinuxCommandExecutor {
       probe: (ip, port, hostKeyAlgorithms) => this.sshHostKeyProbe?.(ip, port, hostKeyAlgorithms) ?? null,
       readFile: (path) => {
         const absolute = this.vfs.normalizePath(path, this.cwd);
-        return this.vfs.exists(absolute) ? this.vfs.readFile(absolute) : null;
+        return this.fileAccess().readFile(absolute);
       },
       stdin,
     });
@@ -3426,7 +3427,7 @@ export class LinuxCommandExecutor {
   }
 
   private keygenHost(): SshKeygenHost {
-    return vfsKeygenHost(this.vfs, {
+    return vfsKeygenHost(this.fileAccess(), {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       user: this.userMgr.currentUser,
@@ -3468,7 +3469,7 @@ export class LinuxCommandExecutor {
     const password = offeredPassword !== '' ? offeredPassword : this.sshpassPassword ?? (typedPassword === '' ? undefined : typedPassword);
     return runSshCopyId(args.map((word) => this.expandTilde(word)), {
       home,
-      readable: (path) => this.vfs.readFile(this.vfs.normalizePath(path, this.cwd)),
+      readable: (path) => this.readForUser(path),
       newestPublicKey: () => this.newestFirstPublicKeys(`${home}/.ssh`)[0] ?? null,
       agentKeys: async () => {
         const port = this.agentPort();
@@ -4417,7 +4418,7 @@ export class LinuxCommandExecutor {
       if (stdoutPath !== undefined) this.ioContext().bindBackgroundStdout?.(proc.pid, this.vfs.normalizePath(stdoutPath, this.cwd));
       if (stderrPath !== undefined) this.bindBackgroundStderr(proc.pid, this.vfs.normalizePath(stderrPath, this.cwd), stderrAppend);
       const netStdin = stdinPath === undefined ? pipedInput
-        : this.vfs.readFile(this.vfs.normalizePath(stdinPath, this.cwd)) ?? undefined;
+        : this.readForUser(stdinPath) ?? undefined;
       const runner = this.networkRunner;
       this.runningBackgroundJobPid = proc.pid;
       const callerIdentity = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
@@ -4945,9 +4946,26 @@ export class LinuxCommandExecutor {
     };
   }
 
+  private userFiles: VirtualFileSystem | null = null;
+
+  fileAccess(): VirtualFileSystem {
+    if (this.userMgr.currentUid === 0) return this.vfs;
+    this.userFiles ??= userFileView(this.vfs, () => this.currentPathActor());
+    return this.userFiles;
+  }
+
+  forCommands(): LinuxCommandExecutor {
+    const executor = this as LinuxCommandExecutor;
+    return withOverrides(executor, { get vfs() { return executor.fileAccess(); } } as Partial<LinuxCommandExecutor>);
+  }
+
+  private readForUser(path: string): string | null {
+    return this.fileAccess().readFile(this.vfs.normalizePath(path, this.cwd));
+  }
+
   ctx(outputPiped = false): ShellContext {
     return {
-      vfs: this.vfs,
+      vfs: this.fileAccess(),
       userMgr: this.userMgr,
       cwd: this.cwd,
       umask: this.umask,
@@ -5097,13 +5115,40 @@ export class LinuxCommandExecutor {
 
   executeChild(input: string, stdin?: string): RanShell {
     return this.readingExecInput(stdin, () => {
+      const outer = this.childShellRunning;
       this.childShellRunning = true;
       try {
         return this.executeRaw(input);
       } finally {
-        this.childShellRunning = false;
+        this.childShellRunning = outer;
       }
     });
+  }
+
+  private commandStringShell = false;
+
+  private async inCommandStringShell<T>(run: () => T | Promise<T>): Promise<T> {
+    const outer = this.commandStringShell;
+    this.commandStringShell = true;
+    try {
+      return await run();
+    } finally {
+      this.commandStringShell = outer;
+    }
+  }
+
+  private executeCommandString(command: string): RanShell {
+    const outer = this.commandStringShell;
+    this.commandStringShell = true;
+    try {
+      return this.executeRaw(command);
+    } finally {
+      this.commandStringShell = outer;
+    }
+  }
+
+  private get shellIsInteractive(): boolean {
+    return !this.childShellRunning && !this.commandStringShell;
   }
 
   private readingExecInput<T>(input: string | undefined, run: () => T): T {
@@ -5178,7 +5223,7 @@ export class LinuxCommandExecutor {
         (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
         initialVars,
         io,
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, interactive: !this.childShellRunning },
+        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, interactive: this.shellIsInteractive },
         this.aliases,
         this.functions,
       );
@@ -5332,7 +5377,7 @@ export class LinuxCommandExecutor {
       (argv, env, background, outputPiped, stdin) => this.dispatchMaybeNetwork(argv, env, background, stdin, outputPiped),
       initialVars,
       io,
-      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, interactive: !this.childShellRunning, interrupt },
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, interactive: this.shellIsInteractive, interrupt },
       this.aliases,
       this.functions,
     ).finally(() => { this.interpreterInterrupt = outerInterrupt; });
@@ -5864,7 +5909,7 @@ export class LinuxCommandExecutor {
     const debuggerStart = program === 'bash' && invocation.longOptions.has('debugger') && (mode !== 'stdin' || !invocation.interactive)
       ? this.startDebugger(program, arg0, startup.variables) : { variables: startup.variables, output: '', stderr: '' };
     const inputDump = dump === null ? '' : dumpTranslatableStrings(
-      mode === 'command' ? commandString as string : mode === 'script' ? this.vfs.readFile(this.vfs.normalizePath(operands[0], this.cwd)) ?? '' : stdin as string,
+      mode === 'command' ? commandString as string : mode === 'script' ? this.readForUser(operands[0]) ?? '' : stdin as string,
       mode === 'command' ? '-c' : arg0, dump,
     );
     const variables = debuggerStart.variables;
@@ -6397,7 +6442,7 @@ export class LinuxCommandExecutor {
     let ran: RanShell;
     try {
       const command = sudoShellCommand(words);
-      ran = commandStdin === undefined ? this.executeRaw(command) : this.executeChild(command, commandStdin);
+      ran = commandStdin === undefined ? this.executeCommandString(command) : this.executeChild(command, commandStdin);
     } finally {
       this.popSuFrame();
     }
@@ -6778,6 +6823,10 @@ export class LinuxCommandExecutor {
     return this.checkPermission(parent, 'w') ? null : this.refuseOpen(absPath, 'Permission denied');
   }
 
+  writeRefusal(absPath: string, append = false): string | null {
+    return this.openRefusal(absPath, append);
+  }
+
   private refuseOpen(absPath: string, reason: string): string {
     this.publishFsAccessOutcome(absPath, 'w', 'openat', false);
     return reason;
@@ -6862,10 +6911,8 @@ export class LinuxCommandExecutor {
         if (!written && !room) throw new RedirectWriteError(strerror('ENOSPC'));
         this.auditRules.onAccessIndirect(absPath, 'w', 'openat', this.snapshotActor());
       },
-      readFile: (path: string) => {
-        const absPath = this.vfs.normalizePath(path, this.cwd);
-        return this.vfs.readFile(absPath);
-      },
+      readFile: (path: string) => this.readForUser(path),
+      readRefusal: (path: string) => this.vfs.path(path, this.cwd, this.currentPathActor()).openRefusal(),
       resolvePath: (path: string, cwd?: string) => {
         return this.vfs.normalizePath(path, cwd ?? this.cwd);
       },
@@ -6908,12 +6955,12 @@ export class LinuxCommandExecutor {
       },
       stat: (path: string) => {
         const absPath = this.vfs.normalizePath(path, this.cwd);
-        const inode = this.vfs.resolveInode(absPath);
+        const inode = this.fileAccess().resolveInode(absPath);
         if (!inode) return null;
         if (inode.type !== 'directory') return { type: 'file' as const };
         return { type: 'directory' as const, searchable: this.vfs.path(absPath, '/', this.currentPathActor()).canExecute() };
       },
-      globExpand: (pattern: string, cwd: string, options) => this.vfs.globExpand(pattern, cwd, options),
+      globExpand: (pattern: string, cwd: string, options) => this.fileAccess().globExpand(pattern, cwd, options),
       homeFor: (user: string) => {
         const u = this.userMgr.getUser(user);
         return u ? u.home : null;
@@ -6935,7 +6982,7 @@ export class LinuxCommandExecutor {
       const named = file.startsWith('~/') ? `${home}${file.slice(1)}` : file;
       const path = this.vfs.normalizePath(named, this.cwd);
       if (dump !== null) {
-        const content = this.vfs.exists(path) ? this.vfs.readFile(path) : null;
+        const content = this.fileAccess().readFile(path);
         if (content === null) return false;
         output += dumpTranslatableStrings(content, named, dump);
         return true;
@@ -8142,9 +8189,9 @@ export class LinuxCommandExecutor {
 
       // `truncate` lives in `commands/fs/Truncate.ts` as a `LinuxCommand`;
       // this case only routes to it, so there is one implementation.
-      case 'truncate': return runTruncate(this, args);
-      case 'dd': return runDd(this, args, stdin);
-      case 'fallocate': return runFallocate(this, args);
+      case 'truncate': return runTruncate(this.forCommands(), args);
+      case 'dd': return runDd(this.forCommands(), args, stdin);
+      case 'fallocate': return runFallocate(this.forCommands(), args);
       case 'sync': return asDispatch(runSync(c, args));
       // kill — send signal via process manager
       case 'kill': {
@@ -8308,21 +8355,22 @@ export class LinuxCommandExecutor {
       case 'file': return asDispatch(runFile(this.fileHost(), args, stdin));
       case 'diff': {
         const compared = cmdDiff({
-        readFile: (p) => this.vfs.readFile(p),
-        normalizePath: (p, cwd) => this.vfs.normalizePath(p, cwd),
+        readFile: (p) => this.fileAccess().readFile(p),
+        readRefusal: (p) => this.fileAccess().readRefusal(p),
+        normalizePath: (p, cwd) => this.fileAccess().normalizePath(p, cwd),
         stat: (p) => {
-          const node = this.vfs.resolveInode(p);
+          const node = this.fileAccess().resolveInode(p);
           if (!node) return null;
           return { type: node.type === 'directory' ? 'directory' : node.type === 'file' ? 'file' : 'other', mtimeMs: node.mtime };
         },
         lstat: (p) => {
-          const node = this.vfs.lstat(p);
+          const node = this.fileAccess().lstat(p);
           if (!node) return null;
           return { type: node.type === 'directory' ? 'directory' : node.type === 'file' ? 'file' : node.type === 'symlink' ? 'symlink' : 'other', mtimeMs: node.mtime };
         },
-        linkTarget: (p) => { const node = this.vfs.lstat(p); return node && node.type === 'symlink' ? this.vfs.linkTarget(node) : null; },
+        linkTarget: (p) => { const node = this.fileAccess().lstat(p); return node && node.type === 'symlink' ? this.fileAccess().linkTarget(node) : null; },
         now: () => this.simulatedDate().getTime(),
-        list: (p) => this.vfs.listDirectory(p)?.map((entry) => entry.name) ?? null,
+        list: (p) => this.fileAccess().listDirectory(p)?.map((entry) => entry.name) ?? null,
         formatTime: (ms) => formatStatTime(ms, this.identity.timezone),
       }, this.cwd, args);
         return compared.exitCode === 2 ? { output: '', stderr: compared.output, exitCode: 2 } : { ...compared, stderr: '' };
@@ -8353,7 +8401,8 @@ export class LinuxCommandExecutor {
             const closed = this.runClosed(argv, isSudo);
             return { output: closed.stdout, exitCode: closed.exitCode };
           },
-          readFile: (path) => this.vfs.readFile(this.vfs.normalizePath(path, this.cwd)),
+          readFile: (path) => this.readForUser(path),
+          readRefusal: (path) => this.fileAccess().readRefusal(this.vfs.normalizePath(path, this.cwd)),
         });
         return { output: r.stdout, exitCode: r.exitCode, stderr: r.stderr } as { output: string; exitCode: number };
       }
@@ -8504,7 +8553,7 @@ export class LinuxCommandExecutor {
       case 'realpath': return asDispatch(runRealpath(c, args));
       case 'ps': return runPsCommand({ executor: this, outputPiped: c.isPiped }, args);
       case 'mktemp': {
-        const result = runMktemp(this, args, (name) => this.commandEnvironment()[name]);
+        const result = runMktemp(this.forCommands(), args, (name) => this.commandEnvironment()[name]);
         return { output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
 
@@ -8512,9 +8561,12 @@ export class LinuxCommandExecutor {
         // Check if it's an executable script (./script.sh or /path/to/script)
         if (cmd.includes('/')) {
           const absPath = this.vfs.normalizePath(cmd, this.cwd);
-          const shellName = this.childShellRunning ? 'bash: line 1: ' : '';
-          if (!this.vfs.exists(absPath)) return { output: `${shellName}${cmd}: No such file or directory`, exitCode: 127 };
-          if (this.vfs.getType(absPath) === 'directory') return { output: `${shellName}${cmd}: Is a directory`, exitCode: 126 };
+          const files = this.fileAccess();
+          if (!files.exists(absPath)) {
+            const absence = files.absenceOf(absPath);
+            return { output: `${cmd}: ${absence}`, exitCode: absence === 'Permission denied' ? 126 : 127 };
+          }
+          if (this.vfs.getType(absPath) === 'directory') return { output: `${cmd}: Is a directory`, exitCode: 126 };
           const startup = this.directScriptStartup(absPath, cmd);
           const commandLine = [startup.interpreter, absPath, ...args].join(' ');
           return this.runScriptProcess(commandLine, (identity, bridge) =>
@@ -8531,7 +8583,7 @@ export class LinuxCommandExecutor {
         const registryResult = this._registryCommandHook?.(cmd, args, stdin, c.isPiped);
         if (registryResult) return registryResult;
 
-        return { output: `${this.childShellRunning ? 'bash: line 1: ' : ''}${cmd}: command not found`, exitCode: 127 };
+        return { output: `${cmd}: command not found`, exitCode: 127 };
       }
     }
   }
@@ -8600,7 +8652,7 @@ export class LinuxCommandExecutor {
     return { output: atDenialMessage(commande), exitCode: 1 };
   }
 
-  handleCrontab(args: string[], stdin?: string): { output: string; exitCode: number } {
+  handleCrontab(args: string[], stdin?: string): { output: string; exitCode: number; stderr?: string } {
     let targetUser = this.userMgr.currentUser;
     let explicitUser = false;
     let op: 'list' | 'remove' | 'install' | 'edit' | null = null;
@@ -8651,8 +8703,8 @@ export class LinuxCommandExecutor {
       if (fileArg === '-') {
         content = stdin ?? '';
       } else {
-        content = this.vfs.readFile(this.vfs.normalizePath(fileArg!, this.cwd));
-        if (content === null) return { output: `crontab: ${fileArg}: No such file or directory`, exitCode: 1 };
+        content = this.readForUser(fileArg!);
+        if (content === null) return { output: '', stderr: `${fileArg}: ${this.fileAccess().readRefusal(this.vfs.normalizePath(fileArg!, this.cwd)) ?? 'No such file or directory'}\n`, exitCode: 1 };
       }
       // Une ligne fautive fait tout refuser : le vrai crontab n'installe
       // pas la moitié d'un fichier, et laisse en place celui d'avant.
@@ -9154,7 +9206,7 @@ export class LinuxCommandExecutor {
     const current = username === this.userMgr.currentUser;
     const entry = current ? undefined : this.userMgr.getUser(username);
     if (!current && entry === undefined) return null;
-    const groups = this.userMgr.getUserGroups(username);
+    const groups = current ? this.userMgr.processGroups() : this.userMgr.getUserGroups(username);
     return {
       uid: current ? this.userMgr.currentUid : entry!.uid,
       gid: current ? this.userMgr.currentGid : entry!.gid,
@@ -9183,7 +9235,7 @@ export class LinuxCommandExecutor {
       agentUnavailable: socket === undefined || socket === ''
         ? 'Could not open a connection to your authentication agent.'
         : 'Error connecting to agent: No such file or directory',
-      reader: { readFile: (path: string) => this.vfs.readFile(absolute(path)) },
+      reader: { readFile: (path: string) => this.fileAccess().readFile(absolute(path)) },
       homeDir: this.sshHomeDir(),
       release: OPENSSH_UBUNTU_22_04,
       privateKeyMode: (path: string) => {
@@ -9479,7 +9531,7 @@ export class LinuxCommandExecutor {
     if (script !== null) {
       let ran: RanShell;
       try {
-        ran = session.input === undefined ? this.executeRaw(script) : this.executeChild(script, command === null ? '' : session.input);
+        ran = session.input === undefined ? this.executeCommandString(script) : this.executeChild(script, command === null ? '' : session.input);
       } finally {
         session.restore();
       }
@@ -9511,7 +9563,7 @@ export class LinuxCommandExecutor {
       const outer = this.execInput;
       this.execInput = session.input ?? outer;
       try {
-        const output = await this.executeAsync(command);
+        const output = await this.inCommandStringShell(() => this.executeAsync(command));
         return shellOutcome(session.messages, this.ranShell(output));
       } finally {
         this.execInput = outer;
@@ -10001,8 +10053,9 @@ export class LinuxCommandExecutor {
    */
   private tailFs(): TailFs {
     return {
-      readFile: (p) => this.vfs.readFile(p),
-      exists: (p) => this.vfs.exists(p),
+      readFile: (p) => this.fileAccess().readFile(p),
+      readRefusal: (p) => this.fileAccess().readRefusal(p),
+      exists: (p) => this.fileAccess().exists(p),
       normalizePath: (p, cwd) => this.vfs.normalizePath(p, cwd),
       isDirectory: (p) => this.vfs.getType(p) === 'directory',
       onWrite: (p, listener) => this.vfs.onWrite(p, listener),
@@ -10177,9 +10230,9 @@ export class LinuxCommandExecutor {
 
   private handleTest(cmd: string, args: string[]): { output: string; exitCode: number; stderr?: string } {
     const fs: TestFs = {
-      exists: (p) => this.vfs.exists(p),
-      resolveInode: (p) => this.vfs.resolveInode(p),
-      getType: (p, follow) => this.vfs.getType(p, follow),
+      exists: (p) => this.fileAccess().exists(p),
+      resolveInode: (p) => this.fileAccess().resolveInode(p),
+      getType: (p, follow) => this.fileAccess().getType(p, follow),
       normalizePath: (p, cwd) => this.vfs.normalizePath(p, cwd),
     };
     const env: TestEnv = {
@@ -10379,8 +10432,7 @@ export class LinuxCommandExecutor {
 
   /** Read a file from the virtual filesystem (returns null if not found) */
   readFile(path: string): string | null {
-    const absPath = this.vfs.normalizePath(path, this.cwd);
-    return this.vfs.readFile(absPath);
+    return this.readForUser(path);
   }
 
   /** Tab completion: returns matching completions for a partial input */
@@ -10806,17 +10858,18 @@ export class LinuxCommandExecutor {
     return {
       describe: (target, options) => this.describeFile(target, options),
       describeStream: (content, options) => this.describeFileContent(content, options),
-      readFile: (path) => this.vfs.readFile(this.vfs.normalizePath(path, this.cwd)),
+      readRefusal: (path) => this.fileAccess().readRefusal(this.vfs.normalizePath(path, this.cwd)),
+      readFile: (path) => this.readForUser(path),
       exists: (path) => this.vfs.exists(this.vfs.normalizePath(path, this.cwd)),
     };
   }
 
   private describeFile(target: string, options: FileDescribeOptions): string | null {
     const abs = this.vfs.normalizePath(target, this.cwd);
-    const entry = this.vfs.resolveInode(abs, false);
+    const entry = this.fileAccess().resolveInode(abs, false);
     if (!entry) return null;
     if (entry.type === 'symlink') {
-      const resolved = this.vfs.resolveInode(abs, true);
+      const resolved = this.fileAccess().resolveInode(abs, true);
       if (options.follow) return resolved ? this.describeFile(this.vfs.realpath(abs) ?? abs, options) : null;
       return `${resolved ? '' : 'broken '}symbolic link to ${entry.target}`;
     }
@@ -10828,7 +10881,8 @@ export class LinuxCommandExecutor {
     }
     if (entry.type === 'socket') return 'socket';
     if (entry.type === 'fifo') return 'fifo (named pipe)';
-    return this.describeFileContent(this.vfs.readFile(abs) ?? entry.content, options);
+    const text = this.fileAccess().readFile(abs);
+    return text === null ? 'regular file, no read permission' : this.describeFileContent(text, options);
   }
 
   private describeFileContent(whole: string, options: FileDescribeOptions): string {

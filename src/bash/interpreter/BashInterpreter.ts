@@ -140,6 +140,7 @@ function terminalText(output: string, lineOriented: boolean | undefined): string
 export interface IOContext {
   writeFile(path: string, content: string, append: boolean): void;
   readFile(path: string): string | null;
+  readRefusal?(path: string): string | null;
   /** Resolve a path relative to cwd. */
   resolvePath(path: string, cwd?: string): string;
   /** Check if a path exists and its type. Returns null if not found. */
@@ -587,7 +588,7 @@ export class BashInterpreter {
         this.lastSubstitutionStatus = 0;
         return content;
       }
-      this.emitError(`bash: ${fileOnly[1]}: No such file or directory`);
+      this.emitError(this.unreadable(fileOnly[1]));
       this.lastSubstitutionStatus = 1;
       return '';
     }
@@ -1664,7 +1665,7 @@ export class BashInterpreter {
       if (op === '<') {
         const descriptor = redir.fd ?? 0;
         const content = this.io.readFile(this.absolutePath(target));
-        if (content === null) return fail(`bash: ${target}: No such file or directory`, 'open');
+        if (content === null) return fail(this.unreadable(target), 'open');
         if (descriptor === 0) plan.stdin = content;
         else this.fdInputs.set(descriptor, new StdinSource(content));
         continue;
@@ -1786,7 +1787,7 @@ export class BashInterpreter {
       if (redir.op === '<' && fd >= 3) {
         const content = this.io?.readFile(this.absolutePath(target));
         if (content == null) {
-          this.emitError(`bash: ${target}: No such file or directory`);
+          this.emitError(this.unreadable(target));
           this.env.lastExitCode = 1;
           return;
         }
@@ -1829,6 +1830,10 @@ export class BashInterpreter {
       else this.execRedirect.stdout = { path, append };
     }
     this.env.lastExitCode = 0;
+  }
+
+  private unreadable(file: string): string {
+    return `bash: ${file}: ${this.io?.readRefusal?.(this.absolutePath(file)) ?? 'No such file or directory'}`;
   }
 
   private redirectFailureText(error: Error, command: string | undefined): string {
@@ -2147,7 +2152,7 @@ export class BashInterpreter {
     const path = this.absolutePath(filePath);
     const content = this.io.readFile(path);
     if (content === null) {
-      this.emitError(`bash: ${filePath}: No such file or directory`);
+      this.emitError(this.unreadable(filePath));
       this.env.lastExitCode = 1;
       return;
     }

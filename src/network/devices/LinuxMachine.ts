@@ -4347,7 +4347,7 @@ export abstract class LinuxMachine extends EndHost
         return this.executor.processMgr.whenKilled(pid, listener);
       },
       supervised: this.executor.isSupervised(pid),
-      executor: this.executor,
+      executor: this.executor.forCommands(),
       radtestClient: this.radtestClient,
       radacctClient: this.radacctClient,
       coaClient: this.coaClient,

@@ -28,7 +28,7 @@ export function cmdFind(ctx: ShellContext, args: string[], host?: FindHost, stdi
   for (const start of plan.starts) {
     const absStart = ctx.vfs.normalizePath(start, ctx.cwd);
     if (start === '' || (!ctx.vfs.exists(absStart) && ctx.vfs.lstat(absStart) === null)) {
-      emitError(`find: ${quoteLocale(start)}: No such file or directory`);
+      emitError(`find: ${quoteLocale(start)}: ${start === '' ? 'No such file or directory' : ctx.vfs.absenceOf(absStart)}`);
       continue;
     }
     const typed = start.replace(/\/+$/, '') || '/';
@@ -51,7 +51,7 @@ export function cmdFind(ctx: ShellContext, args: string[], host?: FindHost, stdi
     });
   }
   plan.finish();
-  for (const [path, content] of plan.files) ctx.vfs.writeFile(path, content, ctx.uid, ctx.gid, 0o022);
+  for (const [path, content] of plan.files) ctx.vfs.writeFile(path, content, ctx.uid, ctx.gid, ctx.umask);
   const render = (stream: 'stdout' | 'stderr' | 'both'): string => plan.output
     .filter((record) => stream === 'both' || record.stream === stream)
     .map((record) => record.text + record.terminator).join('');

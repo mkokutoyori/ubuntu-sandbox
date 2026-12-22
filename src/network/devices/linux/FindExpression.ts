@@ -749,6 +749,8 @@ class FindParser {
         this.hasAction = true;
         this.postOrder = true;
         return (run) => {
+          const kept = ctx.vfs.removalRefusal(run.path);
+          if (kept !== null) { this.fail(`find: cannot delete '${run.display}': ${kept}`); return false; }
           const done = run.inode.type === 'directory' ? ctx.vfs.rmdir(run.path) : ctx.vfs.deleteFile(run.path);
           if (!done) {
             this.fail(`find: cannot delete '${run.display}': ${run.inode.type === 'directory' ? 'Directory not empty' : 'No such file or directory'}`);

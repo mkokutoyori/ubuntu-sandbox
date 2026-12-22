@@ -11,6 +11,7 @@ const REWORDINGS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(.*): unbound variable$/, '$1: parameter not set'],
   [/^(\w+): parameter null or not set$/, '$1: parameter not set or null'],
   [/^(\w+): readonly variable$/, '$1: is read only'],
+  [/^(\w+): write error: .*$/, '$1: $1: I/O error'],
   [/^cd: (.*): (?:No such file or directory|Not a directory|Permission denied)$/, "cd: can't cd to $1"],
   [/^(unset|export|readonly): `([^'=]*)(?:=[^']*)?': not a valid identifier$/, '$1: $2: bad variable name'],
   [/^(?:\.: )?(\S+): file not found$/, '.: $1: not found'],

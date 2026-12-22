@@ -57,11 +57,11 @@ export class VfsPath {
   }
 
   inode(): INode | null {
-    return this.vfs.resolveInode(this.value, true);
+    return this.isReachable() ? this.vfs.resolveInode(this.value, true) : null;
   }
 
   lstatNode(): INode | null {
-    return this.vfs.resolveInode(this.value, false);
+    return this.isReachable() ? this.vfs.resolveInode(this.value, false) : null;
   }
 
   exists(): boolean {
@@ -109,6 +109,7 @@ export class VfsPath {
   }
 
   removalRefusal(): string | null {
+    if (!this.isReachable()) return 'Permission denied';
     const entry = this.lstatNode();
     const parent = this.parent();
     const directory = parent.inode();
@@ -123,7 +124,7 @@ export class VfsPath {
   }
 
   renameRefusal(target: VfsPath): string | null {
-    if (this.lstatNode() === null) return 'No such file or directory';
+    if (this.lstatNode() === null) return this.isReachable() ? 'No such file or directory' : 'Permission denied';
     const directory = target.parent();
     const node = directory.inode();
     if (node === null) return 'No such file or directory';
@@ -133,6 +134,22 @@ export class VfsPath {
     if (this.actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
     if (target.lexists()) return target.removalRefusal();
     return this.vfs.mayCreate(target.value) === null ? null : 'Operation not permitted';
+  }
+
+  openRefusal(): string | null {
+    if (!this.isReachable()) return 'Permission denied';
+    const node = this.inode();
+    if (node === null) return this.vfs.symlinkLoops(this.value) ? 'Too many levels of symbolic links' : 'No such file or directory';
+    if (!this.canRead()) return 'Permission denied';
+    return null;
+  }
+
+  isReachable(): boolean {
+    return this.actor.uid === 0 || this.ancestorsAreSearchable();
+  }
+
+  absence(): string {
+    return this.isReachable() ? 'No such file or directory' : 'Permission denied';
   }
 
   canRead(): boolean {

@@ -2,7 +2,7 @@ import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { cmdUseradd } from '../../LinuxUserCommands';
 import { parseUseraddArgs } from '../../iam/useraddOptions';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { Deny } from '../../iam/policy/CommandPrivilegePolicy';
 
 const USERADD_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-u', aliases: ['--uid'], dest: 'uid', takesArg: true, argName: 'uid', description: 'Set the numeric UID of the new account' },
@@ -41,7 +41,7 @@ export const useraddCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'useradd [options] LOGIN',
   options: USERADD_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
+  privilege: { deny: Deny.accountsLocked('/etc/passwd') },
   run: (ctx, args) => run(ctx, args).output,
   runWithStatus: (ctx, args) => Promise.resolve(run(ctx, args)),
 };

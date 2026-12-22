@@ -82,8 +82,9 @@ function readFile(ctx: LinuxCommandContext, name: string): string | null {
   return ctx.executor.vfs.readFile(ctx.executor.vfs.normalizePath(name, ctx.executor.getCwd()));
 }
 
-function missing(cmd: string, name: string): string {
-  return `${cmd}: ${name}: No such file or directory`;
+function missing(ctx: LinuxCommandContext, cmd: string, name: string): string {
+  const { vfs } = ctx.executor;
+  return `${cmd}: ${name}: ${vfs.readRefusal(vfs.normalizePath(name, ctx.executor.getCwd())) ?? 'No such file or directory'}`;
 }
 
 /** Les lignes d'un contenu, sans la ligne vide finale d'un fichier terminé par \n. */
@@ -103,7 +104,7 @@ function inputs(ctx: LinuxCommandContext, files: string[], stdin: string | undef
   for (const f of files) {
     if (f === '-') { contents.push(stdin ?? ''); continue; }
     const c = readFile(ctx, f);
-    if (c === null) return missing(cmd, f);
+    if (c === null) return missing(ctx, cmd, f);
     contents.push(c);
   }
   return contents;

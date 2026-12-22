@@ -1,5 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { Streams, docsResult, quotef, quoteLocale, quoteShell, readFailureText, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, quotef, quoteLocale, quoteShell, readFailureText, usageFailure, writeFailureLine, writeOutput, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'count', letter: 'c', takesArgument: false },
@@ -165,8 +165,9 @@ export function runUniq(args: readonly string[], io: CoreutilsIO): CoreutilsRun 
     }
   }
   if (outputName !== undefined && outputName !== '-') {
-    if (io.write?.(outputName, out) !== true) {
-      streams.diagnostic(`uniq: ${quotef(outputName)}: No such file or directory`);
+    const failure = writeOutput(io, outputName, out);
+    if (failure !== null) {
+      streams.diagnostic(writeFailureLine('uniq', outputName, failure));
       streams.exitCode = 1;
     }
   } else streams.stdout(out);

@@ -471,7 +471,7 @@ export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
       const inode = ctx.vfs.resolveInode(absPath, followsLink)
         ?? ctx.vfs.resolveInode(absPath, false);
       if (!inode) {
-        failures.push(`ls: cannot access '${p}': No such file or directory`);
+        failures.push(`ls: cannot access '${p}': ${ctx.vfs.absenceOf(absPath)}`);
       } else if (inode.type !== 'directory' || dirOnly) {
         listedFiles.push({ name: p, inode, absPath });
       } else {
@@ -566,13 +566,13 @@ function sortEntries(entries: LsEntry[], opts: LsOpts): LsEntry[] {
 }
 
 function listDir(ctx: ShellContext, absPath: string, displayPath: string, opts: LsOpts, diagnostics: string[]): string | null {
-  const entries = ctx.vfs.listDirectory(absPath);
-  if (!entries) {
-    diagnostics.push(`ls: cannot access '${displayPath}': No such file or directory`);
+  if (ctx.uid !== 0 && ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
+    diagnostics.push(`ls: cannot open directory '${displayPath}': Permission denied`);
     return null;
   }
-  if (ctx.uid !== 0 && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
-    diagnostics.push(`ls: cannot open directory '${displayPath}': Permission denied`);
+  const entries = ctx.vfs.listDirectory(absPath);
+  if (!entries) {
+    diagnostics.push(`ls: cannot access '${displayPath}': ${ctx.vfs.absenceOf(absPath)}`);
     return null;
   }
 
@@ -935,9 +935,14 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
     const missing: string[] = [];
     for (let probe = absolute; probe !== '/' && !ctx.vfs.exists(probe); probe = probe.slice(0, probe.lastIndexOf('/')) || '/') missing.unshift(probe);
     for (const component of missing) {
+      const shown = displayedComponent(display, absolute, missing, component);
+      if (ctx.uid !== 0 && !ctx.vfs.path(component, '/', actorOf(ctx)).parent().isWritableDir()) {
+        messages.push(`install: cannot create directory '${shown}': Permission denied`);
+        return;
+      }
       ctx.vfs.mkdir(component, component === absolute ? mode : INSTALL_DEFAULT_MODE, ctx.uid, ctx.gid);
       if (uid !== ctx.uid || gid !== ctx.gid) ctx.vfs.chown(component, uid, gid);
-      if (request.verbose) messages.push(`install: creating directory '${displayedComponent(display, absolute, missing, component)}'`);
+      if (request.verbose) messages.push(`install: creating directory '${shown}'`);
     }
   };
   if (request.directories) {
@@ -959,7 +964,7 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
   for (const sourceName of operands) {
     const source = ctx.vfs.resolveInode(ctx.vfs.normalizePath(sourceName, ctx.cwd));
     if (source === null) {
-      messages.push(`install: cannot stat '${sourceName}': No such file or directory`);
+      messages.push(`install: cannot stat '${sourceName}': ${ctx.vfs.absenceOf(ctx.vfs.normalizePath(sourceName, ctx.cwd))}`);
       continue;
     }
     if (source.type === 'directory') {
@@ -970,15 +975,28 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
     const target = intoDirectory ? `${destination.replace(/\/$/, '')}/${base}` : destination;
     const targetName = intoDirectory ? `${destinationName.replace(/\/$/, '')}/${base}` : destinationName;
     if (request.createLeading) makeDirectories(target.slice(0, target.lastIndexOf('/')) || '/', targetName);
-    if (ctx.vfs.lstat(target) !== null) ctx.vfs.deleteFile(target);
-    if (ctx.vfs.createFileAt(target, source.content, mode, ctx.uid, ctx.gid) === null) {
-      messages.push(`install: cannot create regular file '${targetName}': No such file or directory`);
+    const content = ctx.vfs.readFile(ctx.vfs.normalizePath(sourceName, ctx.cwd));
+    if (content === null) {
+      messages.push(`install: cannot open '${sourceName}' for reading: Permission denied`);
+      continue;
+    }
+    if (ctx.vfs.lstat(target) !== null) {
+      const kept = ctx.vfs.removalRefusal(target);
+      if (kept !== null) {
+        messages.push(`install: cannot remove '${targetName}': ${kept}`);
+        continue;
+      }
+      ctx.vfs.deleteFile(target);
+    }
+    const refused = ctx.openRefusal?.(target) ?? null;
+    if (refused !== null || ctx.vfs.createFileAt(target, content, mode, ctx.uid, ctx.gid) === null) {
+      messages.push(`install: cannot create regular file '${targetName}': ${refused ?? 'No such file or directory'}`);
       continue;
     }
     ctx.vfs.chmod(target, mode);
     if (uid !== ctx.uid || gid !== ctx.gid) ctx.vfs.chown(target, uid, gid);
     if (request.verbose) messages.push(`'${sourceName}' -> '${targetName}'`);
-    if (request.strip && !source.content.startsWith('\x7fELF')) {
+    if (request.strip && !content.startsWith('\x7fELF')) {
       messages.push(`strip: ${targetName}: file format not recognized`, 'install: strip process terminated abnormally');
       ctx.vfs.deleteFile(target);
     }

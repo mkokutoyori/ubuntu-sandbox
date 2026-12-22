@@ -230,7 +230,7 @@ export function cmdGrep(
         case 'exclude-dir': fl.excludeDirGlobs.push(value); break;
         case 'exclude-from': {
           const text = ctx.vfs.readFile(ctx.vfs.normalizePath(value, ctx.cwd));
-          if (text === null) return { output: `grep: ${value}: No such file or directory`, exitCode: 2 };
+          if (text === null) return { output: `grep: ${value}: ${unreadable(ctx, value)}`, exitCode: 2 };
           fl.excludeGlobs.push(...splitInputLines(text));
           break;
         }
@@ -242,7 +242,7 @@ export function cmdGrep(
       case 'e': patterns.push(value); patternGiven = true; break;
       case 'f': {
         const text = ctx.vfs.readFile(ctx.vfs.normalizePath(value, ctx.cwd));
-        if (text === null) return { output: `grep: ${value}: No such file or directory`, exitCode: 2 };
+        if (text === null) return { output: `grep: ${value}: ${unreadable(ctx, value)}`, exitCode: 2 };
         addPatternsFromFile(ctx, value, patterns);
         patternGiven = true;
         break;
@@ -335,7 +335,7 @@ export function cmdGrep(
   for (const f of files) {
     const absPath = ctx.vfs.normalizePath(f, ctx.cwd);
     const isDirectory = ctx.vfs.getType(absPath) === 'directory';
-    if (fl.recursive && isDirectory) collectFiles(ctx, absPath, f, fileList, fl.excludeDirGlobs);
+    if (fl.recursive && isDirectory) collectFiles(ctx, absPath, f, fileList, fl.excludeDirGlobs, (display) => failWith(`grep: ${display}: Permission denied`));
     else if (isDirectory && fl.directories === 'skip') continue;
     else if (isDirectory) { failWith(`grep: ${f}: Is a directory`); continue; }
     else fileList.push(f);
@@ -347,7 +347,7 @@ export function cmdGrep(
   for (const f of filtered) {
     const content = ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd));
     if (content === null) {
-      failWith(`grep: ${f}: No such file or directory`);
+      failWith(`grep: ${f}: ${unreadable(ctx, f)}`);
       continue;
     }
     if (fl.quiet) {
@@ -535,16 +535,20 @@ function grepStream(run: GrepRun, content: string, name: string): number {
   return selected.length;
 }
 
-function collectFiles(ctx: ShellContext, absDir: string, displayDir: string, out: string[], excludeDirs: readonly string[] = []): void {
+function unreadable(ctx: ShellContext, name: string): string {
+  return ctx.vfs.readRefusal(ctx.vfs.normalizePath(name, ctx.cwd)) ?? 'No such file or directory';
+}
+
+function collectFiles(ctx: ShellContext, absDir: string, displayDir: string, out: string[], excludeDirs: readonly string[] = [], refused?: (display: string) => void): void {
   const entries = ctx.vfs.listDirectory(absDir);
-  if (!entries) return;
+  if (!entries) { refused?.(displayDir); return; }
   for (const e of entries) {
     if (e.name === '.' || e.name === '..') continue;
     const childAbs = absDir + '/' + e.name;
     const childDisplay = displayDir + '/' + e.name;
     if (e.inode.type === 'directory') {
       if (excludeDirs.some((glob) => globToRegExp(glob).test(e.name))) continue;
-      collectFiles(ctx, childAbs, childDisplay, out, excludeDirs);
+      collectFiles(ctx, childAbs, childDisplay, out, excludeDirs, refused);
     } else if (e.inode.type === 'file') {
       out.push(childDisplay);
     }
@@ -647,6 +651,8 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { out
     handlePositional(a);
   }
 
+  const unread = programFiles.find((file) => ctx.vfs.readRefusal(ctx.vfs.normalizePath(file, ctx.cwd)) !== null);
+  if (unread !== undefined) return { output: `awk: cannot open "${unread}" (${unreadable(ctx, unread)})\n`, exitCode: 2 };
   if (programFiles.length > 0) {
     program = programFiles
       .map(f => ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd)) ?? '')
@@ -655,12 +661,12 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { out
   if (program === null) program = '';
 
   const fileAssign: Array<{ filename: string; content: string }> = [];
-  let unreadable: string | null = null;
+  let refused: string | null = null;
   for (const f of files) {
     const eq = f.match(/^([A-Za-z_]\w*)=(.*)$/);
     if (eq) { assignments[eq[1]] = decodeAwkArg(eq[2]); continue; }
     const content = ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd));
-    if (content === null) { unreadable = f; break; }
+    if (content === null) { refused = f; break; }
     fileAssign.push({ filename: f, content });
   }
   const sources = fileAssign.length > 0 ? fileAssign : [{ filename: '', content: stdin ?? '' }];
@@ -678,11 +684,13 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { out
     const result = runAwk({ program, fieldSep, assignments, sources, host });
     for (const w of result.fileWrites) {
       const abs = ctx.vfs.normalizePath(w.path, ctx.cwd);
+      const denied = ctx.openRefusal?.(abs, w.append) ?? null;
+      if (denied !== null) return { output: `${result.output}awk: cannot open "${w.path}" for output (${denied})\n`, exitCode: 2 };
       const prior = w.append ? (ctx.vfs.readFile(abs) ?? '') : '';
       ctx.vfs.writeFile(abs, prior + w.content, ctx.uid, ctx.gid, 0o022);
     }
     if (result.error) return { output: `${result.error}\n`, exitCode: result.exitCode };
-    if (unreadable !== null && result.readsInput) return { output: `${result.output}awk: cannot open "${unreadable}" (No such file or directory)\n`, exitCode: 2 };
+    if (refused !== null && result.readsInput) return { output: `${result.output}awk: cannot open "${refused}" (${unreadable(ctx, refused)})\n`, exitCode: 2 };
     return { output: result.output, exitCode: result.exitCode };
   } catch {
     const legacyVars = new Map<string, string>(Object.entries(assignments));

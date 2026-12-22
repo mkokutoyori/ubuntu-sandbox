@@ -38,10 +38,9 @@ export function runRmdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     const base = shown.replace(/\/+$/, '').slice(shown.replace(/\/+$/, '').lastIndexOf('/') + 1);
     if (path.value === '/') reason = 'Device or resource busy';
     else if (base === '.') reason = 'Invalid argument';
-    else if (inode === null) reason = 'No such file or directory';
+    else if (inode === null) reason = path.absence();
     else if (inode.type !== 'directory') reason = 'Not a directory';
-    else if (inode.children.size > 2) reason = 'Directory not empty';
-    else reason = path.removalRefusal();
+    else reason = path.removalRefusal() ?? (inode.children.size > 2 ? 'Directory not empty' : null);
     if (reason === null) {
       ctx.vfs.rmdir(path.value);
       return true;
