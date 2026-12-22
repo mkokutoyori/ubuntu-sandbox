@@ -1311,7 +1311,7 @@ export class CommandTrie {
    * Non-final tokens are expanded to their canonical keywords
    * ("conf te" → "configure terminal").
    */
-  tabCandidates(input: string): string[] {
+  tabCandidates(input: string, keywordFitsElsewhere = false): string[] {
     this.viderDeclarationsEnAttente();
     const tokens = input.trim().split(/\s+/).filter(t => t.length > 0);
     if (tokens.length === 0 || input.endsWith(' ')) return [];
@@ -1447,7 +1447,7 @@ export class CommandTrie {
     // reviennent dès qu'aucun mot-clé ne correspond (`interface 0/1`,
     // `ip route 10.0.0.0 255.255.255.`), et `?` continue de les lister,
     // ce qui reste le bon endroit pour découvrir les ports réels.
-    if (results.length === 0) {
+    if (results.length === 0 && !keywordFitsElsewhere) {
       for (const c of this.collectSuggestions(requete, new Set<SuggestionOrigin>(['dynamic']))) {
         if (c.keyword.toLowerCase().startsWith(partialLower)) push(c.keyword);
       }

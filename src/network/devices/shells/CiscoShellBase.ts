@@ -7690,7 +7690,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    */
   protected socleSuggestions(
     input: string, trigger: CompletionTrigger, device?: TDevice,
-  ): Array<{ keyword: string; description: string }> {
+  ): Array<{ keyword: string; description: string; isArgument?: boolean }> {
     const table = this.socleTable();
     if (!table) return [];
 
@@ -7732,7 +7732,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           vus.add(cle);
           return true;
         })
-        .map(({ keyword, description }) => ({ keyword, description }));
+        .map(({ keyword, description, isArgument }) => ({ keyword, description, isArgument }));
     } finally {
       this.deviceRef = precedent;
     }
@@ -9018,11 +9018,13 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       const precedent = this.deviceRef;
       this.deviceRef = device;
       try {
-        const base = this.withUniversalCandidates(input, trie.tabCandidates(input))
+        const migrated = input.endsWith(' ') ? [] : this.socleSuggestions(input, 'TAB', device);
+        const keywordFits = migrated.some((s) => !s.isArgument);
+        const base = this.withUniversalCandidates(input, trie.tabCandidates(input, keywordFits))
           .filter((c) => this.laSessionVoit(c));
         if (input.endsWith(' ')) return base.sort();
         const amont = this.amontCanonique(input);
-        for (const { keyword } of this.socleSuggestions(input, 'TAB', device)) {
+        for (const { keyword } of migrated) {
           const ligne = `${amont} ${keyword}`.trim();
           if (!base.includes(ligne)) base.push(ligne);
         }

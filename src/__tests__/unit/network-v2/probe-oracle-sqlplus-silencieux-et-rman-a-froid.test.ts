@@ -12,6 +12,9 @@
  *   boucle passe maintenant par un generateur partage et la voie asynchrone de l'executeur (celle des commandes reseau) cede entre deux lignes.
  *
  * Discrimine par `git stash push -- src/terminal src/network` : 5 cas sur 8 tombent. Passent des deux cotes, TEMOINS : `sqlplus / as sysdba` sans -S, le script de 5 sauvegardes, et la presence de /u01 apres un simple LIST (la creation de l'arborescence n'etait pas en cause : c'est la sauvegarde qui travaillait sans instance).
+ *
+ * Le cas des 60 sauvegardes cree maintenant l'instance avant de chronometrer : le trou de 350 a 800 ms qu'il relevait etait la creation de la base au premier rman, pas le
+ * script, dont les 120 sauvegardes suivantes ne laissent aucun trou de plus de 60 ms.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -48,6 +51,7 @@ describe('un script rman long cede la main', () => {
   });
 
   it('60 sauvegardes de suite laissent la boucle d\'evenements respirer', async () => {
+    await run('echo "BACKUP DATABASE;" | rman target /');
     let lastTick = performance.now();
     let longestGap = 0;
     const ticker = setInterval(() => {

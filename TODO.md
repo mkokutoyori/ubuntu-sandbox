@@ -870,20 +870,6 @@ n'existent pas (refuses comme verbes inconnus). **Pourquoi ce n'est pas ferme** 
 espace (interfaces, `lo`, tables de sockets, netfilter, `/proc/sys/net`) et l'appartenance d'un processus a un espace ; les
 tests de linux-ip-netns.test.ts ajoutent une route via `eth0` dans un espace neuf et devront alors deplacer l'interface d'abord.
 
-### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
-`cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète
-le type, puis les ports réels ») attend `['interface FastEthernet']` et
-recoit en plus `interface FastEthernet0/1` … `0/8`.
-**Mesure** : rouge sur la base de la branche, sans aucune modification de
-la session (vu pendant la regression du popup de completion des
-sous-shells, qui ne touche pas au CLI reseau). Le prefixe commun reste
-`interface FastEthernet`, donc Tab au niveau de la session complete
-encore comme IOS ; c'est la liste des candidats qui differe.
-**Pourquoi ce n'est pas ferme** : hors du changement en cours. Il faut
-d'abord decider ce que la liste doit contenir (ce que `?` annonce sur
-`interface Fa?` dans une capture IOS reelle, pas la memoire) avant de
-corriger le moteur ou le test.
-
 ### [vacl] `match ipv6 address` : refus CORRECT, entree gardee comme garde-fou
 Cette entree ne demande RIEN. Elle est ecrite pour empecher qu'on
 « corrige » un refus qui est juste.
