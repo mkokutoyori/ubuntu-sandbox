@@ -392,7 +392,7 @@ describe('a session that cannot be opened leaves the local prompt alone', () => 
     const { console: shell } = await lab({ quickconfig: false });
     const local = shell.prompt;
     const out = await shell.run(`Enter-PSSession SRV1 ${ADMIN}`);
-    expect(out).toContain('The client cannot connect to the destination specified in the request.');
+    expect(out).toContain('WinRM cannot complete the operation');
     expect(shell.prompt).toBe(local);
   });
 

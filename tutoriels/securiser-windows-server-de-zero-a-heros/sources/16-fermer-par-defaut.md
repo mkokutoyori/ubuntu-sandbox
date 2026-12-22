@@ -67,7 +67,7 @@ Nous y sommes. Une seule commande :
 
 {{step:ch16-pirate}}
 
-Le 135 a disparu : aucune règle n'en parlait, l'action par défaut l'a jeté. Mais **le port 445 est toujours ouvert** ! Et le 139 est `closed` et non `filtered` : personne n'y écoute plus, mais ses paquets, eux, arrivent bien jusqu'au serveur. Quelqu'un leur ouvre la porte.
+Le 135 a disparu : aucune règle n'en parlait, l'action par défaut l'a jeté. Mais **le port 445 est toujours ouvert** ! Quelqu'un lui ouvre la porte.
 
 ### La règle que personne n'a écrite
 

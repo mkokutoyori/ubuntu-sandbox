@@ -143,6 +143,7 @@ describe('a stopped service refuses connections instead of answering', () => {
 
   it('a real ssh client is told Connection refused by a stopped sshd', async () => {
     const { linux, windows } = await lab();
+    await windows.executeCommand('netsh advfirewall set allprofiles state off');
     await windows.executeCommand('sc stop sshd');
     const out = await linux.executeCommand('ssh -o StrictHostKeyChecking=no -o BatchMode=yes User@10.0.0.7 hostname');
     expect(out).toContain('Connection refused');

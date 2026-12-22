@@ -70,7 +70,7 @@ describe('Test-WSMan — real reachability, not a topology shortcut', () => {
     const { srv, client } = await buildLan();
     await srv.executeCmdCommand('sc stop WinRM');
     const out = await run(ps(client), 'Test-WSMan -ComputerName SRV1');
-    expect(out).toMatch(/The client cannot connect to the destination specified in the request/i);
+    expect(out).toMatch(/WinRM cannot complete the operation\. Verify that the specified computer name is valid/i);
   });
 
   it('succeeds against a server that kept its defaults', async () => {
@@ -98,7 +98,7 @@ describe('Invoke-Command -ComputerName — real dial + auth', () => {
     const { srv, client } = await buildLan();
     await srv.executeCmdCommand('sc stop WinRM');
     const out = await run(ps(client), 'Invoke-Command -ComputerName SRV1 -Credential Administrator:admin -ScriptBlock { 1 }');
-    expect(out).toMatch(/The client cannot connect to the destination specified in the request/i);
+    expect(out).toMatch(/WinRM cannot complete the operation\. Verify that the specified computer name is valid/i);
   });
 
   it('fails with a bad password', async () => {

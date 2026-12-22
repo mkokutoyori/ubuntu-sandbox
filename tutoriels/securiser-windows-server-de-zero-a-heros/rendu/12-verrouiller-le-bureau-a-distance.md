@@ -10,9 +10,13 @@ Nous sommes sur `PC-PIRATE`, de l'autre côté du routeur. Au chapitre 1, `nmap`
 
 ```console
 user@pc-pirate:~$ nmap -sV -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:08 UTC
+Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn
+Nmap done: 1 IP address (0 hosts up) scanned in 0.05 seconds
+user@pc-pirate:~$ nmap -Pn -sV -p 3389 192.168.20.10
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:08 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000033s latency).
+Host is up (0.000081s latency).
 PORT     STATE SERVICE       VERSION
 3389/tcp open  ms-wbt-server Microsoft Terminal Services
 Service Info: OS: Windows; CPE: cpe:/o:microsoft:windows
@@ -20,6 +24,14 @@ Service Info: OS: Windows; CPE: cpe:/o:microsoft:windows
 Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
+
+La première réponse est amusante : « l'hôte semble éteint ». Avant de frapper aux portes, `nmap` vérifie qu'il y a quelqu'un, en essayant les ports 80 et 443. Ici, personne ne lui répond, pas même pour dire non.
+
+::: info
+Une machine ordinaire répond « c'est fermé » quand on frappe à un port que rien n'écoute. Le pare-feu Windows, lui, garde le silence : c'est son **mode furtif** (*stealth mode*), actif d'origine. Il ne dit rien de plus que nécessaire. `nmap` ne peut donc pas distinguer un port sans programme d'un port bloqué, et il les range tous les deux sous le mot `filtered`.
+:::
+
+Le silence ne cache pourtant que ce qui est fermé. L'option `-Pn` dit à `nmap` : « ne vérifie pas qu'il y a quelqu'un, frappe quand même ». Et le port 3389, lui, est ouvert : il répond.
 
 Le pirate sait maintenant qu'un Bureau à distance l'attend, sur une machine Windows. Il n'a pas eu besoin de mot de passe pour l'apprendre.
 
@@ -43,11 +55,11 @@ PS C:\> netstat -an | Select-String "3389.*LISTENING"
 `Get-NetFirewallPortFilter` lit la partie « ports » d'une règle, et `Set-NetFirewallPortFilter` la modifie. Le serveur écoute désormais sur le port 13389, et plus rien ne répond sur 3389. Retournons chez le pirate, qui balaie un peu plus large :
 
 ```console
-user@pc-pirate:~$ nmap -sV -p 3389,13000-14000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
+user@pc-pirate:~$ nmap -Pn -sV -p 3389,13000-14000 192.168.20.10
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:08 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000027s latency).
-Not shown: 1001 closed tcp ports (conn-refused)
+Host is up (0.000081s latency).
+Not shown: 1001 filtered tcp ports (no-response)
 PORT      STATE SERVICE       VERSION
 13389/tcp open  ms-wbt-server Microsoft Terminal Services
 Service Info: OS: Windows; CPE: cpe:/o:microsoft:windows
@@ -56,7 +68,7 @@ Service detection performed. Please report any incorrect results at https://nmap
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
 
-Trouvé, et reconnu : `nmap` identifie le service à sa **réponse**, pas à son numéro de port. Balayer les 65 535 ports d'une machine ne prend que quelques minutes. Changer de port vous débarrasse des robots les plus paresseux, donc d'un peu de bruit dans les journaux, mais ce n'est **pas une protection**. Et cela a un prix : tous vos utilisateurs doivent maintenant taper `mstsc /v:192.168.20.10:13389`.
+Trouvé, et reconnu : `nmap` identifie le service à sa **réponse**, pas à son numéro de port. Les 1001 autres ports se sont tus, et cela n'a rien changé : il suffit qu'un seul parle. Balayer les 65 535 ports d'une machine demande de la patience, pas du talent. Changer de port vous débarrasse des robots les plus paresseux, donc d'un peu de bruit dans les journaux, mais ce n'est **pas une protection**. Et cela a un prix : tous vos utilisateurs doivent maintenant taper `mstsc /v:192.168.20.10:13389`.
 
 Remettons le port d'origine :
 
@@ -95,10 +107,10 @@ Que se passe-t-il pour un client qui refuse NLA ? Sous Linux, le client du Burea
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore /sec:tls
-[17:30:29:287] [60:61] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
+[20:08:47:573] [59:60] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
+[20:08:47:573] [59:60] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
+[20:08:47:573] [59:60] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
+[20:08:47:573] [59:60] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
 ```
 
 `HYBRID_REQUIRED_BY_SERVER` : le serveur exige NLA (son nom technique est « sécurité hybride »), et raccroche. Aucun mot de passe n'a été échangé, aucune session n'a été créée.
@@ -109,12 +121,12 @@ Le pirate accepte donc NLA. Il connaît un nom de compte, `adm-tech`, et essaie 
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore +auth-only
-[17:30:29:287] [60:61] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[17:30:29:287] [60:61] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
-[17:30:29:287] [60:61] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[20:08:47:573] [59:60] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[20:08:47:574] [59:60] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
+[20:08:47:574] [59:60] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
+[20:08:47:574] [59:60] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
+[20:08:47:574] [59:60] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
+[20:08:47:574] [59:60] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 Refusé : `STATUS_LOGON_FAILURE`. Le chapitre 6 a servi à quelque chose. Et comme toujours, le serveur a noté :
@@ -215,10 +227,10 @@ RemoteAddress : 192.168.10.0/24
 Et vérifions, toujours, du point de vue de l'attaquant :
 
 ```console
-user@pc-pirate:~$ nmap -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
+user@pc-pirate:~$ nmap -Pn -p 3389 192.168.20.10
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:08 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000033s latency).
+Host is up (0.000081s latency).
 PORT     STATE SERVICE
 3389/tcp open  ms-wbt-server
 
@@ -244,7 +256,7 @@ Dans le pare-feu Windows, une règle qui bloque l'emporte sur une règle qui aut
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 20:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -252,13 +264,13 @@ PORT     STATE    SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ignore +auth-only
-[17:30:30:741] [60:61] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[17:30:30:741] [60:61] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
-[17:30:30:741] [60:61] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
-[17:30:30:741] [60:61] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[20:08:49:027] [59:60] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[20:08:49:027] [59:60] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
+[20:08:49:027] [59:60] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
+[20:08:49:027] [59:60] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
-`filtered` : ses paquets sont jetés sans un mot de réponse. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
+`filtered` : cette fois, le port 3389 se tait comme les autres. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
 
 ```powershell
 PS C:\Users\User> mstsc /v:192.168.20.10
@@ -314,8 +326,8 @@ Une demi-heure passe :
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 5:14 PM
- marie                                     2  Disc          32   12/22/2026 5:30 PM
+>administrator         console             1  Active      none   12/22/2026 7:52 PM
+ marie                                     2  Disc          32   12/22/2026 8:08 PM
 ```
 
 La session de Marie est `Disc` : le serveur l'a déconnectée. Son travail est encore là si elle revient. Elle ne revient pas ; une heure plus tard :
@@ -323,7 +335,7 @@ La session de Marie est `Disc` : le serveur l'a déconnectée. Son travail est e
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 5:14 PM
+>administrator         console             1  Active      none   12/22/2026 7:52 PM
 ```
 
 Plus de session, plus de jeton vivant. Quand Marie revient à son poste, son premier `hostname` part dans une fenêtre morte, qui se ferme ; le second répond depuis son propre poste :
