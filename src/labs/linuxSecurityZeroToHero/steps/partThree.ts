@@ -27,7 +27,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linux('ch12-effectif', 'SRV-TILLEULS', "sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|pubkeyauthentication|kbdinteractiveauthentication|maxauthtries|logingracetime|x11forwarding|allowusers)'", [/^permitrootlogin yes$/m, /^passwordauthentication yes$/m, /^maxauthtries 6$/m, /^logingracetime 120$/m], { forbids: [/^allowusers/m] }),
   linux('ch12-faute', 'SRV-TILLEULS', "tee /etc/ssh/sshd_config.d/10-tilleuls.conf <<'EOF'\nPermitRootLogn no\nEOF\nsshd -t\necho $?", [/^\/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf: line 1: Bad configuration option: PermitRootLogn$/m, /^\/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf: terminating, 1 bad configuration options\n255$/m]),
   linux('ch12-filet', 'SRV-TILLEULS', 'systemctl reload ssh\njournalctl -u ssh -n 4 --no-pager\nsystemctl is-active ssh', [
-    /^Job for ssh\.service failed because the control process exited with error code\.$/m,
+    /^Job for ssh\.service failed\.$/m,
     /sshd\[\d+\]: \/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf: line 1: Bad configuration option: PermitRootLogn$/m,
     /systemd\[1\]: ssh\.service: Control process exited, code=exited, status=255\/EXCEPTION$/m,
     /systemd\[1\]: Reload failed for OpenBSD Secure Shell server\.$/m,

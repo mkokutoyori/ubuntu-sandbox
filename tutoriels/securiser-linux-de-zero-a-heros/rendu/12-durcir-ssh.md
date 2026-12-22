@@ -67,7 +67,7 @@ Et si j'avais oublié `sshd -t` ? Ubuntu a prévu un filet : avant de recharger 
 
 ```console
 root@srv-tilleuls:/srv/dossiers# systemctl reload ssh
-Job for ssh.service failed because the control process exited with error code.
+Job for ssh.service failed.
 See "systemctl status ssh.service" and "journalctl -xeu ssh.service" for details.
 root@srv-tilleuls:/srv/dossiers# journalctl -u ssh -n 4 --no-pager
 Dec 20 13:18:09 srv-tilleuls sshd[126]: /etc/ssh/sshd_config.d/10-tilleuls.conf: line 1: Bad configuration option: PermitRootLogn
