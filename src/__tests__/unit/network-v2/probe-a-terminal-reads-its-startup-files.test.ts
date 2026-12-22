@@ -12,7 +12,7 @@
  * An alias was a list of words put in front of the command after expansion: no list, no loop, no expansion in its text, and a quoted
  * name was replaced too (parse.y reads the text of an alias in place of an unquoted first word).
  *
- * Discriminated with git stash: 25 of 35 cases fall. The 10 others pass either way: the cases named "witness", the prompt that is
+ * Discriminated with git stash: 25 of 35 cases fall; the last two, added after, fall on the parent commit of their fix. The 10 others pass either way: the cases named "witness", the prompt that is
  * not exported and does not reach bash -c (it was empty everywhere), `ls` through its alias (every `ls` was painted), `grep` in a
  * pipe (it had no alias) and the alias with an empty value.
  */
@@ -109,5 +109,17 @@ describe('an alias is replaced by its text before the line is read', () => {
     ['witness: two that name each other', ['alias a=b b=a', 'a'], 'bash: a: command not found'],
   ])('%s', async (_what, lines, expected) => {
     expect(await inTerminal(server(), 'root', ...lines)).toBe(expected);
+  });
+});
+
+describe('the startup files leave the shell as the typed lines build it', () => {
+  it('ssh-add sees the agent that this terminal started', async () => {
+    expect(await inTerminal(server(), 'root', 'eval $(ssh-agent)', 'ssh-add -l')).toBe('The agent has no identities.');
+  });
+
+  it('a line of a script host says nothing when it exits', async () => {
+    const machine = server();
+    expect(await machine.executeCommand('exit 300')).toBe('');
+    expect(await machine.executeCommand('echo $?')).toBe('44');
   });
 });

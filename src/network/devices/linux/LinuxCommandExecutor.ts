@@ -1116,7 +1116,7 @@ export class LinuxCommandExecutor {
   private _cmdEnv?: Record<string, string>;
   // Stack for su sessions: stores previous user context
   private suStack: SuFrame[] = [];
-  private shellMemory = new ShellMemory(true);
+  private shellMemory = ShellMemory.withoutTerminal();
   private shellReadsTerminal = true;
   private shellExitStatus: number | null = null;
   // Command history (like bash HISTFILE)
@@ -9109,7 +9109,7 @@ export class LinuxCommandExecutor {
     if (result.exited !== true || this.suStack.length > framesBefore) return;
     if (this.popSuFrame() === null) {
       this.shellExitStatus = result.exitCode;
-      this.shellMemory = new ShellMemory(true);
+      this.shellMemory = ShellMemory.withoutTerminal();
     }
     this.lastExitCode = result.exitCode;
   }
@@ -9171,13 +9171,18 @@ export class LinuxCommandExecutor {
   }
 
   private runInsideShell(program: ShellProgram, text: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean } = { interactive: true, login: false }): ScriptResult {
-    return runScriptContent(
-      text, program, [],
-      (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
-      variables, this.buildIOContext(),
-      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, dashDiagnostics: program === 'dash', memory: this.shellMemory, ...shell },
-      this.aliases, this.functions,
-    );
+    const outerEnv = this._cmdEnv;
+    try {
+      return runScriptContent(
+        text, program, [],
+        (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
+        variables, this.buildIOContext(),
+        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, dashDiagnostics: program === 'dash', memory: this.shellMemory, ...shell },
+        this.aliases, this.functions,
+      );
+    } finally {
+      this._cmdEnv = outerEnv;
+    }
   }
 
   private shellJobs(): ShellJobs {

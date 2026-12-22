@@ -1,3 +1,4 @@
+import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
@@ -270,13 +271,14 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const command = commands.join('\n');
     const output = parts.map((part) => part.output).filter((text) => text !== '').join('\n');
     for (const [name, pattern] of Object.entries(step.capture ?? {})) {
-      const found = pattern.exec(output);
+      const found = pattern.exec(stripAnsi(output));
       if (found !== null) variables[name] = found[1];
     }
+    const shown = stripAnsi(output);
     records.push({
       step, command, output, parts,
-      missing: step.expects.filter((pattern) => !pattern.test(output)).map(String),
-      forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(output)).map(String),
+      missing: step.expects.filter((pattern) => !pattern.test(shown)).map(String),
+      forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(shown)).map(String),
     });
   }
   return { records, variables };

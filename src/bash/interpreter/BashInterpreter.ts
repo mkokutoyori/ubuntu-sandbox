@@ -1814,7 +1814,7 @@ export class BashInterpreter {
     }
     const terminal = this.readsTerminal && !this.inSubshell();
     const login = this.env.isLoginShell() && !this.inSubshell();
-    if (name === 'exit' && terminal) this.log.write(2, login ? 'logout\n' : 'exit\n');
+    if (name === 'exit' && terminal && this.memory.announcesExit) this.log.write(2, login ? 'logout\n' : 'exit\n');
     if (name === 'logout' && !login) {
       this.emitError("bash: logout: not login shell: use `exit'");
       this.env.lastExitCode = 1;

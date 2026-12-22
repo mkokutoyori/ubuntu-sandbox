@@ -29,6 +29,13 @@ export class ShellMemory {
   commandNumber = 0;
   startedAt: number | null = null;
   lastBuiltin: string | null = null;
+  announcesExit = true;
 
   constructor(readonly login: boolean, readonly shellOnlyVariables: Set<string> = new Set()) {}
+
+  static withoutTerminal(): ShellMemory {
+    const memory = new ShellMemory(true);
+    memory.announcesExit = false;
+    return memory;
+  }
 }

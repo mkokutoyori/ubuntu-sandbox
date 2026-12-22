@@ -90,12 +90,12 @@ describe('a wrapper finds its program in the PATH, as execvp does', () => {
 
   it('stdbuf does not take the failure of its child for its own', async () => {
     const pc = await machineWithScripts();
-    expect(await pc.executeCommand('stdbuf -oL bash -c nosuch; echo rc=$?')).toBe('bash: nosuch: command not found\nrc=127');
+    expect(await pc.executeCommand('stdbuf -oL bash -c nosuch; echo rc=$?')).toBe('bash: line 1: nosuch: command not found\nrc=127');
   });
 
   it('find -exec does not take the failure of its child for its own', async () => {
     const pc = await machineWithScripts();
-    expect(await pc.executeCommand('find /tmp -maxdepth 0 -exec bash -c nosuch \\;')).toBe('bash: nosuch: command not found');
+    expect(await pc.executeCommand('find /tmp -maxdepth 0 -exec bash -c nosuch \\;')).toBe('bash: line 1: nosuch: command not found');
   });
 
   it('a file found without the execute bit is EACCES, status 126', async () => {

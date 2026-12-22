@@ -1,4 +1,5 @@
 import { TUTORIAL_VARIABLE_NAME, substituteVariables, type StepKind, type TutorialPart, type TutorialRecord, type TutorialRun } from './engine';
+import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import { ORACLE_HOME_VERSION_LINE } from '@/database/oracle/commands/OracleRelease';
 
 export interface RenderOptions {
@@ -9,7 +10,6 @@ const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', s
 
 const RMAN_BANNER_OPENING = /^Recovery Manager: Release/;
 const BANNER = [RMAN_BANNER_OPENING, /^Copyright \(c\)/];
-const ANSI = /\x1b\[[0-9;]*m/g;
 
 function isBannerLine(line: string, previous: string | undefined): boolean {
   const trimmed = line.trim();
@@ -22,7 +22,7 @@ function withoutBanner(text: string, keepBanner = false): string[] {
 }
 
 function squeeze(text: string, keepBanner = false): string[] {
-  const kept = withoutBanner(text.replace(ANSI, ''), keepBanner);
+  const kept = withoutBanner(stripAnsi(text), keepBanner);
   const squeezed: string[] = [];
   for (const line of kept) {
     if (line.trim() === '' && (squeezed.length === 0 || squeezed[squeezed.length - 1].trim() === '')) continue;
