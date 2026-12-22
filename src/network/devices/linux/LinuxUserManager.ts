@@ -1279,7 +1279,22 @@ export class LinuxUserManager {
 
   // ─── Query commands ───────────────────────────────────────────────
 
+  realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
+
+  private setuidRealUser(username: string | undefined): { readonly user: string; readonly uid: number; readonly gid: number } | null {
+    if (username !== undefined && username !== '') return null;
+    const real = this.realIdentity;
+    return real !== null && real.uid !== this.currentUid ? real : null;
+  }
+
   id(username?: string): string {
+    const real = this.setuidRealUser(username);
+    if (real !== null) {
+      const effective = `${this.currentUid}(${this.currentUser})`;
+      const primary = this.getGroupByGid(real.gid);
+      const groups = this.getUserGroups(real.user).map((g) => `${g.gid}(${g.name})`).join(',');
+      return `uid=${real.uid}(${real.user}) gid=${real.gid}(${primary?.name ?? real.gid}) euid=${effective} groups=${groups}`;
+    }
     const name = username || this.currentUser;
     this.reloadIfChanged();
     const user = this.users.get(name);
@@ -1325,6 +1340,8 @@ export class LinuxUserManager {
 
     const groups = this.getUserGroups(name);
     const primary = this.getGroupByGid(user.gid);
+    const real = opts.r === true ? this.setuidRealUser(username) : null;
+    if (opts.u && real !== null) return opts.n ? real.user : String(real.uid);
     if (opts.u) return opts.n ? user.username : String(user.uid);
     if (opts.g) return opts.n ? (primary?.name ?? String(user.gid)) : String(user.gid);
     // -G : every group id (or name with -n)

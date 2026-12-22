@@ -650,6 +650,7 @@ const SETGID_BINARIES: readonly (readonly [string, string])[] = [
   ['chage', 'shadow'], ['expiry', 'shadow'], ['wall', 'tty'], ['unix_chkpwd', 'shadow'], ['pam_extrausers_chkpwd', 'shadow'],
 ];
 const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
+const SETUID_DROPPING_SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash', 'rbash']);
 
 const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
   ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
@@ -822,6 +823,44 @@ export class LinuxCommandExecutor {
     const inode = this.vfs.resolveInode(path);
     const nosuid = this.mountTable.resolve(path)?.options.has('nosuid') === true;
     return inode !== null && (inode.permissions & 0o2000) !== 0 && !nosuid ? inode.gid : this.userMgr.currentGid;
+  }
+
+  private setuidOwnerOf(argv0: string): { readonly user: string; readonly uid: number } | null {
+    if (!argv0.includes('/')) return null;
+    const path = this.vfs.normalizePath(argv0, this.cwd);
+    const inode = this.vfs.resolveInode(path);
+    if (inode === null || inode.type !== 'file' || (inode.permissions & 0o4000) === 0) return null;
+    if (inode.uid === this.userMgr.currentUid || this.mountTable.resolve(path)?.options.has('nosuid') === true) return null;
+    const command = shippedCommandAt(path, inode.content);
+    if (command === null || canonicalBinPath(path) === canonicalBinPath(resolveExePath(command))) return null;
+    const owner = this.userMgr.getUserByUid(inode.uid);
+    return owner === undefined ? null : { user: owner.username, uid: owner.uid };
+  }
+
+  private runSetuid<T>(owner: { readonly user: string; readonly uid: number }, run: () => T): T {
+    const saved = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, real: this.userMgr.realIdentity };
+    this.userMgr.realIdentity = saved.real ?? { user: saved.user, uid: saved.uid, gid: this.userMgr.currentGid };
+    this.userMgr.currentUser = owner.user;
+    this.userMgr.currentUid = owner.uid;
+    try {
+      return run();
+    } finally {
+      this.userMgr.currentUser = saved.user;
+      this.userMgr.currentUid = saved.uid;
+      this.userMgr.realIdentity = saved.real;
+    }
+  }
+
+  private enterSetuidShell(owner: { readonly user: string; readonly uid: number }): void {
+    const real = this.userMgr.realIdentity;
+    this.suStack.push({
+      user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask,
+      farewell: 'exit',
+      release: () => { this.userMgr.realIdentity = real; },
+    });
+    this.userMgr.realIdentity = real ?? { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
+    this.userMgr.currentUser = owner.user;
+    this.userMgr.currentUid = owner.uid;
   }
 
   private wallHost(stdin: string | undefined): WallHost {
@@ -4579,6 +4618,7 @@ export class LinuxCommandExecutor {
       umask: this.umask,
       env: new Map(this.env),
       suStack: [...this.suStack],
+      realIdentity: this.userMgr.realIdentity,
       commandHistory: this.commandHistory,
       shellPid: this.shellPid,
       shellPpid: this.shellPpid,
@@ -4597,6 +4637,7 @@ export class LinuxCommandExecutor {
     this.umask = s.umask;
     this.env = new Map(s.env);
     this.suStack = [...s.suStack];
+    this.userMgr.realIdentity = s.realIdentity;
     this.commandHistory = s.commandHistory;
     this.shellPid = s.shellPid;
     this.shellPpid = s.shellPpid;
@@ -4614,6 +4655,7 @@ export class LinuxCommandExecutor {
     s.umask = this.umask;
     s.env = new Map(this.env);
     s.suStack = [...this.suStack];
+    s.realIdentity = this.userMgr.realIdentity;
     s.lastExitCode = this.lastExitCode;
     // commandHistory + jobTable are passed by reference, so any in-place
     // mutations during execute() are already reflected on the session.
@@ -4628,6 +4670,7 @@ export class LinuxCommandExecutor {
     this.umask = b.umask;
     this.env = b.env;
     this.suStack = b.suStack;
+    this.userMgr.realIdentity = b.realIdentity;
     this.commandHistory = b.commandHistory;
     this.shellPid = b.shellPid;
     this.shellPpid = b.shellPpid;
@@ -5577,7 +5620,22 @@ export class LinuxCommandExecutor {
     if (argv.length === 0) return { output: '', exitCode: 0 };
     const unexecutable = this.unexecutableShippedBinary(argv[0]);
     if (unexecutable !== null) return unexecutable;
+    const setuidOwner = this.setuidOwnerOf(argv[0]);
     argv = this.shippedBinaryInvocation(argv);
+    if (setuidOwner !== null && !background) {
+      const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
+      const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
+      const privileged = options.some((word) => word.includes('p'));
+      if (!shell || privileged) {
+        const interactive = shell && argv.slice(1).every((word) => /^-[A-Za-z]+$/.test(word)) && !options.some((word) => word.includes('c'));
+        if (interactive) {
+          this.enterSetuidShell(setuidOwner);
+          return { output: '', exitCode: 0 };
+        }
+        const resolved = argv;
+        return this.runSetuid(setuidOwner, () => this.dispatchResolved(resolved, env, background, outputPiped, interpreterStdin));
+      }
+    }
     if (background) {
       const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
       const spawned = this.spawnBackgroundJob((fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' '), false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
@@ -6490,6 +6548,7 @@ export class LinuxCommandExecutor {
 
   private snapshotActor(): import('./audit/LinuxAuditRules').AuditActorContext {
     const cur = this.userMgr.currentUid;
+    const realUid = this.userMgr.realIdentity?.uid ?? cur;
     const gid = this.userMgr.currentGid;
     const loginUid = this.suStack.length > 0 ? this.suStack[0].uid : cur;
     const head = this.currentCommandHead;
@@ -6505,7 +6564,7 @@ export class LinuxCommandExecutor {
     return {
       pid: this.currentBashPid() || 1,
       ppid: this.processMgr.get(this.currentBashPid())?.ppid ?? this.shellPpid ?? 1,
-      uid: cur,
+      uid: realUid,
       euid,
       gid,
       egid: euid === 0 ? 0 : gid,
@@ -8852,7 +8911,8 @@ export class LinuxCommandExecutor {
 
   /** Handle exit/logout — pops su stack if in su session */
   handleExit(): { output: string; inSu: boolean } {
-    return this.popSuFrame() === null ? { output: '', inSu: false } : { output: 'logout', inSu: true };
+    const frame = this.popSuFrame();
+    return frame === null ? { output: '', inSu: false } : { output: frame.farewell ?? 'logout', inSu: true };
   }
 
   /** Reset terminal session — clear su stack and restore original user/cwd */

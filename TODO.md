@@ -7413,8 +7413,6 @@ jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
   `chattr -v` repond ENOTTY comme ext4 avec metadata_csum sans ecrire l'avertissement
   `EXT4-fs warning ... Setting inode version is not supported with metadata_csum enabled.`
   dans le journal du noyau ;
-- `nosuid` n'agit que sur l'euid que voit l'audit : un binaire copie puis rendu SUID
-  (`cp /usr/bin/bash x; chmod u+s x`) ne donne pas d'euid 0 a qui le lance ;
 - un tmpfs ne compte pas sa propre capacite : son `size=` est affiche par `df` mais une
   ecriture n'y est pas refusee au-dela ; deux montages empiles sur le meme point ne
   sont pas modelises.
