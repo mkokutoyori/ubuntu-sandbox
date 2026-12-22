@@ -14,8 +14,8 @@
  * evaluated the mapping before the session existed, and never again. And the switcher listened on the bus and the
  * device id the database had at construction: once the database was attached to its server, it heard no connection
  * and no SQL execution at all, so neither the logon mapping nor the switch after SWITCH_TIME ever happened.
- * The mapping itself is added through ResourceManager here: DBMS_RESOURCE_MANAGER.SET_CONSUMER_GROUP_MAPPING is not
- * implemented yet, and lands in the following commit.
+ * The mappings are declared as on the real database: in a pending area, under a plan ZZ_PLAN whose directives name
+ * the groups, activated through resource_manager_plan.
  *
  * Discriminated with `git stash push -- src/database`: 5 of the 7 cases fail. Two pass either way:
  * - the WITNESS that SYS AS SYSDBA over bequeath has the program name as module;
@@ -29,7 +29,6 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { getOracleDatabase } from '@/terminal/commands/database';
-import { ConsumerGroup, GroupMapping } from '@/database/oracle/resource/ResourceManager';
 
 const SERVER_IP = '10.20.0.1';
 const CLIENT_IP = '10.20.0.2';
@@ -62,10 +61,19 @@ async function withUser(server: LinuxServer): Promise<void> {
 const MODULE = "SELECT module || '|' || program || '|' || sys_context('USERENV','MODULE') FROM v$session WHERE sid = sys_context('USERENV','SID');";
 const GROUP = (label: string) => `SELECT '${label} ' || resource_consumer_group FROM v$session WHERE sid = sys_context('USERENV','SID');`;
 
-function addMapping(server: LinuxServer, mapping: GroupMapping): void {
-  const resourceManager = getOracleDatabase(server.id).instance.resourceManager;
-  resourceManager.createConsumerGroup(new ConsumerGroup(mapping.consumerGroup, 'EMPHASIS', 'zz'));
-  resourceManager.addMapping(mapping);
+async function withMappings(server: LinuxServer, mappings: string[]): Promise<void> {
+  const exec = (call: string): string => `EXEC DBMS_RESOURCE_MANAGER.${call};`;
+  await run(server, '/ as sysdba', [
+    exec('CREATE_PENDING_AREA'),
+    exec("CREATE_CONSUMER_GROUP('ZZ_SQLPLUS_GRP','zz')"), exec("CREATE_CONSUMER_GROUP('ZZ_ACTION_GRP','zz')"),
+    exec("CREATE_PLAN('ZZ_PLAN','zz')"),
+    exec("CREATE_PLAN_DIRECTIVE(plan=>'ZZ_PLAN', group_or_subplan=>'ZZ_SQLPLUS_GRP', comment=>'zz', mgmt_p1=>40)"),
+    exec("CREATE_PLAN_DIRECTIVE(plan=>'ZZ_PLAN', group_or_subplan=>'ZZ_ACTION_GRP', comment=>'zz', mgmt_p1=>10)"),
+    exec("CREATE_PLAN_DIRECTIVE(plan=>'ZZ_PLAN', group_or_subplan=>'OTHER_GROUPS', comment=>'zz', mgmt_p1=>50)"),
+    ...mappings.map(mapping => exec(`SET_CONSUMER_GROUP_MAPPING(${mapping})`)),
+    exec('SUBMIT_PENDING_AREA'),
+    "ALTER SYSTEM SET resource_manager_plan = 'ZZ_PLAN' SCOPE = MEMORY;",
+  ]);
 }
 
 beforeEach(() => {
@@ -110,14 +118,14 @@ describe('the consumer group mapping reads the live module', () => {
   it('MODULE_NAME SQL*Plus maps the session at logon', async () => {
     const { server } = buildLab();
     await withUser(server);
-    addMapping(server, new GroupMapping('MODULE_NAME', 'SQL*Plus', 'ZZ_SQLPLUS_GRP'));
+    await withMappings(server, ["'MODULE_NAME','SQL*Plus','ZZ_SQLPLUS_GRP'"]);
     expect(await run(server, 'zzc/Zz_pass1', [GROUP('login')])).toEqual(['login ZZ_SQLPLUS_GRP']);
   });
 
   it('changing the module moves the session out of the group at once', async () => {
     const { server } = buildLab();
     await withUser(server);
-    addMapping(server, new GroupMapping('MODULE_NAME', 'SQL*Plus', 'ZZ_SQLPLUS_GRP'));
+    await withMappings(server, ["'MODULE_NAME','SQL*Plus','ZZ_SQLPLUS_GRP'"]);
     expect(await run(server, 'zzc/Zz_pass1', [
       "EXEC DBMS_APPLICATION_INFO.SET_MODULE('other', NULL)",
       GROUP('other'),
@@ -127,8 +135,7 @@ describe('the consumer group mapping reads the live module', () => {
   it('MODULE_NAME_ACTION takes the session when SET_MODULE names module and action, and lets it go on SET_ACTION', async () => {
     const { server } = buildLab();
     await withUser(server);
-    addMapping(server, new GroupMapping('MODULE_NAME', 'SQL*Plus', 'ZZ_SQLPLUS_GRP'));
-    addMapping(server, new GroupMapping('MODULE_NAME_ACTION', 'app.batch', 'ZZ_ACTION_GRP'));
+    await withMappings(server, ["'MODULE_NAME','SQL*Plus','ZZ_SQLPLUS_GRP'", "'MODULE_NAME_ACTION','app.batch','ZZ_ACTION_GRP'"]);
     expect(await run(server, 'zzc/Zz_pass1', [
       "EXEC DBMS_APPLICATION_INFO.SET_MODULE('app', 'batch')",
       GROUP('modact'),

@@ -1,18 +1,3 @@
-/**
- * ConsumerGroupSwitcher — applies ResourceManager mappings + switch
- * rules to live sessions in response to bus traffic.
- *
- * Behaviours:
- *   • On `oracle.security.connection-traced` outcome=SUCCESS, look
- *     up the consumer group for the new session via the active plan
- *     and stamp it on the SessionLimitTracker row.
- *   • On `oracle.sql.executed`, if the cumulative execution time of
- *     the session's current group exceeds the directive's
- *     `switch_time`, move the session to `switch_group` (mirrors
- *     real Oracle's CPU-quantum switching).
- *   • Publishes `oracle.resource.consumer-group-switched` so audit
- *     trails and views can react.
- */
 
 
 
@@ -45,6 +30,12 @@ export class ConsumerGroupSwitcher {
     this.applyMapping(sid, 'MAPPING');
   }
 
+  remapAll(): void {
+    for (const session of this.engine.sessions.getAllSessions()) {
+      if (session.type === 'USER') this.applyMapping(session.sid, 'MAPPING');
+    }
+  }
+
   attach(bus: IEventBus): void {
     this.stop();
     this.bus = bus;
@@ -55,9 +46,16 @@ export class ConsumerGroupSwitcher {
         this.assignInitialGroup(e.payload.sessionId);
       }),
 
+      bus.subscribe('oracle.instance.parameter-changed', (e) => {
+        if (e.payload.deviceId !== this.deviceId()) return;
+        if (e.payload.key === 'resource_manager_plan' && e.payload.scope !== 'SPFILE') this.remapAll();
+      }),
+
       bus.subscribe('oracle.sql.executed', (e) => {
         if (e.payload.deviceId !== this.deviceId()) return;
         const sid = parseInt(e.payload.sessionId, 10) || 0;
+        const group = this.engine.sessions.getSessionBySid(sid)?.resourceConsumerGroup;
+        if (group !== undefined) this.rm.recordRequest(group);
         const elapsed = e.payload.elapsedMicros / 1_000_000;
         const total = (this.execSeconds.get(sid) ?? 0) + elapsed;
         this.execSeconds.set(sid, total);
@@ -67,7 +65,9 @@ export class ConsumerGroupSwitcher {
       // Reset on shutdown.
       bus.subscribe('oracle.instance.state-changed', (e) => {
         if (e.payload.deviceId !== this.deviceId()) return;
-        if (e.payload.newState === 'SHUTDOWN') this.execSeconds.clear();
+        if (e.payload.newState !== 'SHUTDOWN') return;
+        this.execSeconds.clear();
+        this.rm.resetRuntimeStatistics();
       }),
     );
   }
@@ -87,13 +87,15 @@ export class ConsumerGroupSwitcher {
     const s = this.engine.sessions.getSessionBySid(sid);
     if (!s) return;
     const identity = this.applicationIdentity(sid);
-    const group = this.rm.resolveConsumerGroup({
+    const resolution = this.rm.resolveSession({
       username: s.username, service: s.service, osUser: s.osUser,
       program: s.program, machine: s.machine,
       module: identity?.module ?? null, action: identity?.action ?? null,
       clientIdentifier: identity?.clientIdentifier ?? null,
     });
-    if (group !== s.resourceConsumerGroup) this.applySwitch(sid, group, reason);
+    s.resourceMappingAttribute = resolution.mappingAttribute;
+    s.mappedConsumerGroup = resolution.mappedConsumerGroup;
+    if (resolution.consumerGroup !== s.resourceConsumerGroup) this.applySwitch(sid, resolution.consumerGroup, reason);
   }
 
   private evaluateSwitch(sid: number, totalSeconds: number): void {

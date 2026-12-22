@@ -1,29 +1,23 @@
-/**
- * DBA_RSRC_PLANS — Resource Manager plans. Backed by ResourceManager.
- */
-
-import { col } from './_columns';
+import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const COLUMNS: readonly ColumnSpec[] = [
+  ['PLAN_ID', 'num'], ['PLAN', 'str'], ['NUM_PLAN_DIRECTIVES', 'num'], ['CPU_METHOD', 'str'], ['MGMT_METHOD', 'str'],
+  ['ACTIVE_SESS_POOL_MTH', 'str'], ['PARALLEL_DEGREE_LIMIT_MTH', 'str'], ['QUEUEING_MTH', 'str'], ['SUB_PLAN', 'str', 3],
+  ['COMMENTS', 'str', 2000], ['STATUS', 'str'], ['MANDATORY', 'str', 3],
+];
+
 registerView({
   name: 'DBA_RSRC_PLANS',
-  comment: 'Resource Manager plans',
+  comment: 'All the resource plans',
   query({ instance }) {
-    return queryResult(
-      [
-        col.str('PLAN', 30),
-        col.str('CPU_METHOD', 12),
-        col.str('STATUS', 16),
-        col.str('COMMENTS', 240),
-        col.str('MANDATORY', 3),
-        col.str('SUB_PLAN', 3),
-      ],
-      instance.resourceManager.getPlans().map(p => [
-        p.name, p.cpuMethod, p.status, p.comment,
-        p.mandatory ? 'YES' : 'NO',
-        p.subPlan ? 'YES' : 'NO',
-      ]),
-    );
+    return queryResult(columnsOf(COLUMNS), rowsOf(COLUMNS, instance.resourceManager.versions().flatMap(({ catalog, status }) =>
+      [...catalog.plans.values()].map(plan => ({
+        PLAN_ID: plan.id, PLAN: plan.name, NUM_PLAN_DIRECTIVES: catalog.directivesOf(plan.name).length, CPU_METHOD: plan.method,
+        MGMT_METHOD: plan.method, ACTIVE_SESS_POOL_MTH: 'ACTIVE_SESS_POOL_ABSOLUTE', PARALLEL_DEGREE_LIMIT_MTH: 'PARALLEL_DEGREE_LIMIT_ABSOLUTE',
+        QUEUEING_MTH: 'FIFO_TIMEOUT', SUB_PLAN: plan.subPlan ? 'YES' : 'NO', COMMENTS: plan.comment, STATUS: status,
+        MANDATORY: plan.mandatory ? 'YES' : 'NO',
+      })))));
   },
 });

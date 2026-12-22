@@ -633,6 +633,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.securityEngine, this.instance.resourceManager,
       (sid) => this.sessions.get(sid));
     this.instance.onBusChanged((bus) => this.consumerGroupSwitcher.attach(bus));
+    this.instance.resourceManager.onSubmitted(() => this.consumerGroupSwitcher.remapAll());
     // Statistics + plan generator — both need storage.
     this.instance.attachStatistics(this.storage);
     this.planGenerator = new PlanGenerator(this.storage, this.instance);
