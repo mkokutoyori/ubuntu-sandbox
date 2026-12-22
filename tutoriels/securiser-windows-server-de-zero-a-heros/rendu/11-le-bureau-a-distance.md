@@ -41,6 +41,7 @@ Name    : RemoteDesktop-UserMode-In-TCP
 Enabled : True
 PS C:\> netstat -an | Select-String ":3389"
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
+  TCP    [::]:3389              [::]:0                 LISTENING
 ```
 
 - le service `TermService` **tourne** (`Running`) ;
@@ -186,8 +187,8 @@ Le nom `rdp-tcp#0` est celui de la **connexion** ; le numéro 2 est celui de la 
 ```powershell
 PS C:\Users\adm-tech> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
- administrator         console             1  Active      none   12/22/2026 3:16 PM
->adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 3:32 PM
+ administrator         console             1  Active      none   12/22/2026 5:14 PM
+>adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
 ```
 
 Le point dans la colonne `IDLE TIME` signifie « actif il y a moins d'une minute ». La console, elle, affiche `none`.
@@ -341,14 +342,14 @@ Et la session de Marie ? Fermer la session d'un autre utilisateur demande le **c
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 3:16 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 3:32 PM
- marie                                     3  Disc           .   12/22/2026 3:32 PM
+>administrator         console             1  Active      none   12/22/2026 5:14 PM
+ adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
+ marie                                     3  Disc           .   12/22/2026 5:30 PM
 PS C:\> logoff 3
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 3:16 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 3:32 PM
+>administrator         console             1  Active      none   12/22/2026 5:14 PM
+ adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
 ```
 
 La session de Marie a disparu. Le technicien a fini ; il ferme **sa** session proprement, avec `logoff` sans argument, qui ferme la session courante :

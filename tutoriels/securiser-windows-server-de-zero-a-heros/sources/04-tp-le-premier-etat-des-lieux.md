@@ -65,7 +65,7 @@ Le dossier `C:\Compta` est partagé sous le nom `Compta`, et l'accès est accord
 
 {{step:ch04-ports}}
 
-Le serveur écoute sur les ports `135` (RPC), `139` et `445` (partage de fichiers), `3389` (Bureau à distance) et `5985` (administration à distance, WinRM), des **adresses `0.0.0.0`**, c'est-à-dire *toutes* ses adresses : donc ouverts à tout le réseau, Internet compris. **Défaut n°5 (élevé)**. *Commande : `Get-NetTCPConnection -State Listen`.*
+Le serveur écoute sur les ports `135` (RPC), `139` et `445` (partage de fichiers), `3389` (Bureau à distance) et `5985` (administration à distance, WinRM). L'adresse **`0.0.0.0`** veut dire *toutes* ses adresses, et `192.168.20.10` est justement celle par laquelle on lui parle : ces ports sont donc ouverts à tout le réseau, Internet compris. (Le filtre `-notlike "*:*"` écarte les lignes IPv6, qui répètent les mêmes ports.) **Défaut n°5 (élevé)**. *Commande : `Get-NetTCPConnection -State Listen`.*
 
 **6. Le pare-feu.**
 

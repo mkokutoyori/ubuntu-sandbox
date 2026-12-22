@@ -61,7 +61,7 @@ Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1 | Forma
 ];
 
 const PROTECT_COMPTA = 'icacls C:\\Compta /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)M"';
-const fetchCompta = (account: string, password: string): string =>
+export const fetchCompta = (account: string, password: string): string =>
   `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
 
 export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [

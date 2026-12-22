@@ -2,6 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from './plan';
 import { dotted, ios, linux, powershell, server } from './steps/builders';
 import { MARIE_CREDENTIALS, MSTSC, TECHNICIAN_CREDENTIALS } from './steps/partThree';
+import { reach, reached } from './steps/partThreeFirewall';
 
 const { router: r, servers: s } = ARPEGE;
 
@@ -57,7 +58,20 @@ const endOfPartTwo = (lab: string): readonly TutorialStep[] => [...network(lab),
   ]),
 ])];
 
+const endOfPartThree = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
+  server('ports', "(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '", [/^22 135 445 3389 5986$/m]),
+  server('pare-feu', 'Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked', [/^Domain\s+Block\s+True\s*$/m, /^Private\s+Block\s+True\s*$/m, /^Public\s+Block\s+True\s*$/m]),
+  server('regles', 'Compare-Object (Get-Content C:\\Administration\\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)\n(Get-Content C:\\Administration\\regles.txt).Count', [/^22$/m], { forbids: [/=>/, /<=/] }),
+  server('relais', 'netsh interface portproxy show all\nGet-ItemProperty "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient" | Format-List Enable*', [/^EnableMulticast : 0$/m], { forbids: [/8445/] }),
+  powershell('poste-admin', 'PC-ADMIN', reach('22,135,445,3389,5986'), [reached(22, true), reached(135, false), reached(445, true), reached(3389, true), reached(5986, true)]),
+  powershell('poste-compta', 'PC-COMPTA', reach('445,3389,5986'), [reached(445, true), reached(3389, true), reached(5986, false)]),
+  linux('sophie-lit', 'SRV-SAUVEGARDE', comptaAs('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
+  linux('pirate-dehors', 'PC-PIRATE', `ping -c 1 -W 1 ${s.windows}\nnmap -Pn ${s.windows}`, [/100% packet loss/, /1000 filtered/], { forbids: [/\/tcp\s+open/] }),
+  powershell('bureau-a-distance-technicien', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
+  '17-fin-de-la-partie-3.json': endOfPartThree('17-fin-de-la-partie-3'),
 };

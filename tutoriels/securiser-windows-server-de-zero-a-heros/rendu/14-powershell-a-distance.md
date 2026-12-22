@@ -19,10 +19,10 @@ PS C:\> netstat -an | Select-String ":5985 "
   TCP    [::]:5985              [::]:0                 LISTENING
 ```
 
-Il tourne, il démarre tout seul et il écoute sur le port **5985**. Sur un serveur, Microsoft l'active d'origine ; sur un poste, il est arrêté. Voici donc la troisième porte d'administration du serveur, après le 3389 et le 22, et celle-là, personne au cabinet ne savait qu'elle existait.
+Il tourne, il démarre tout seul et il écoute sur le port **5985**. Sur un serveur, Microsoft l'active d'origine ; sur un poste, il est arrêté. Voici donc la troisième porte d'administration du serveur, après le 3389 et le 22, et celle-là, personne au cabinet ne se souvient de l'avoir ouverte. Elle figurait pourtant dans notre état des lieux du chapitre 4.
 
 ::: remember
-Une porte que l'on n'a pas ouverte soi-même est une porte que personne ne surveille. C'est pour cela que nous avons commencé, au chapitre 4, par un état des lieux.
+Une porte que l'on n'a pas ouverte soi-même est une porte que personne ne surveille. C'est pour cela que nous avons commencé par un état des lieux.
 :::
 
 `Test-WSMan` permet de vérifier, depuis un poste, que quelqu'un répond de l'autre côté :
@@ -253,13 +253,13 @@ PS C:\> $cert
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-609010E4C20C691B01F4E83592632F69AB74839A  CN=SRV-ARPEGE        Server Authentication
+BDAE2BFBE207D265935050348D1E1D0EC4D177A6  CN=SRV-ARPEGE        Server Authentication
 PS C:\> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---          12/22/2026  5:05 PM            721 winrm.cer
+-a---          12/22/2026  7:03 PM            721 winrm.cer
 ```
 
 Ajoutons à WinRM une seconde écoute, en HTTPS, qui présentera ce certificat. Son port est le **5986**. Et puisque nous touchons à cette porte, limitons-la tout de suite, comme au chapitre 12, avec une règle qui bloque tout le monde sauf `PC-ADMIN` (la plage d'adresses saute par-dessus `192.168.10.10`) :
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-609010E4C20C691B01F4E83592632F69AB74839A  CN=SRV-ARPEGE        Server Authentication
+BDAE2BFBE207D265935050348D1E1D0EC4D177A6  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = 609010E4C20C691B01F4E83592632F69AB74839A
+    CertificateThumbprint = BDAE2BFBE207D265935050348D1E1D0EC4D177A6
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 
@@ -352,7 +352,7 @@ Listener
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:05 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:03 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -362,7 +362,7 @@ PORT     STATE    SERVICE
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
 
-`filtered` sur les deux lignes : le pare-feu ne répond même pas à qui n'est pas `PC-ADMIN`. Le pirate ne sait donc pas que le 5985 est fermé, ni que le 5986 attend quelqu'un. La porte dont personne ne connaissait l'existence n'a plus qu'une clé, un seul visiteur admis, et un journal.
+`filtered` sur les deux lignes : le pare-feu ne répond même pas à qui n'est pas `PC-ADMIN`. Le pirate ne sait donc pas que le 5985 est fermé, ni que le 5986 attend quelqu'un. La porte que personne ne se souvenait d'avoir ouverte n'a plus qu'une clé, un seul visiteur admis, et un journal.
 
 Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est présenté, le **91** qu'une session s'est ouverte juste après :
 
@@ -370,8 +370,8 @@ Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est pr
 PS C:\> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap
           TimeCreated  Id Message
           -----------  -- -------
-12/22/2026 5:05:22 PM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
-12/22/2026 5:05:22 PM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
+12/22/2026 7:03:31 PM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
+12/22/2026 7:03:31 PM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
 ```
 
 Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.
