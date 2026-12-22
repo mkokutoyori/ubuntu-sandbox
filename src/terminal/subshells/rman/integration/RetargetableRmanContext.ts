@@ -68,7 +68,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   changeTrackingCovers(parentCheckpointScn: number): boolean { return this._current.changeTrackingCovers?.(parentCheckpointScn) ?? false; }
   restartChangeTracking(): void { this._current.restartChangeTracking?.(); }
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
-  markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
+  markIncompleteRecovery(throughScn?: number): void { this._current.markIncompleteRecovery(throughScn); }
+  resetToIncarnation(key: number): string | null { return this._current.resetToIncarnation(key); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
   getFlashbackState() { return this._current.getFlashbackState?.() ?? { on: false }; }
   flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string { return this._current.flashbackDatabase?.(target) ?? ''; }

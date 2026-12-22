@@ -5135,6 +5135,8 @@ export class LinuxCommandExecutor {
     return this.userFiles;
   }
 
+  get machineExecutor(): LinuxCommandExecutor { return this; }
+
   forCommands(): LinuxCommandExecutor {
     const executor = this as LinuxCommandExecutor;
     return withOverrides(executor, { get vfs() { return executor.fileAccess(); } } as Partial<LinuxCommandExecutor>);

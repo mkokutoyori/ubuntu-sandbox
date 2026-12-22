@@ -409,7 +409,7 @@ export class VirtualFileSystem {
       '/etc/network', '/etc/network/interfaces.d', '/etc/network/if-up.d',
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
-      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron',
+      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron', '/var/spool/anacron',
       '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
       '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
       '/boot', '/srv',

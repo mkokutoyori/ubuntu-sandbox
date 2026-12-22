@@ -42,11 +42,14 @@ function archivelog(): void {
   lab.rman(lab.prod, 'SHUTDOWN IMMEDIATE;\nSTARTUP MOUNT;\nSQL "ALTER DATABASE ARCHIVELOG";\nALTER DATABASE OPEN;');
 }
 
+let commitOfTheFirstRow = 0;
+
 function flashbackWorld(): number {
   archivelog();
   expect(prod('ALTER DATABASE FLASHBACK ON;')).toContain('Database altered.');
   prod('CREATE TABLE orders (id NUMBER);');
   prod('INSERT INTO orders VALUES (1);\nCOMMIT;');
+  commitOfTheFirstRow = Number(/\d{4,}/.exec(prod('SELECT MAX(ora_rowscn) FROM orders;'))?.[0] ?? '0');
   const target = scnOf();
   prod('INSERT INTO orders VALUES (2);\nCOMMIT;');
   prod('INSERT INTO orders VALUES (3);\nCOMMIT;');
@@ -101,8 +104,8 @@ describe('flashback database', () => {
   });
 
   it('TO BEFORE SCN stops one log earlier than TO SCN', () => {
-    const target = flashbackWorld();
-    mountedFlashback(`FLASHBACK DATABASE TO BEFORE SCN ${target};`);
+    flashbackWorld();
+    mountedFlashback(`FLASHBACK DATABASE TO BEFORE SCN ${commitOfTheFirstRow};`);
     prod('ALTER DATABASE OPEN RESETLOGS;');
     expect(prod('SELECT COUNT(*) AS n FROM orders;')).toMatch(/no rows selected|\b0\b/);
   });

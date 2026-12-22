@@ -15,7 +15,8 @@ import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
 import { omfChangeTrackingPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
-import { DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { wallTimestampOf } from './functions/dateSupport';
 import { SysGuidSequence } from './identity/SysGuidSequence';
 import { ORACLE_HOME_VERSION_LINE } from './commands/OracleRelease';
 import { OsAuditTrail, type OsAuditProcess } from './security/audit/OsAuditTrail';
@@ -86,7 +87,8 @@ export interface DatabaseIncarnation {
   key: number;
   resetScn: number;
   resetTime: Date;
-  status: 'CURRENT' | 'PARENT';
+  status: 'CURRENT' | 'PARENT' | 'ORPHAN';
+  priorKey: number;
 }
 
 export interface DatabaseIdentity {
@@ -200,6 +202,10 @@ export interface StandbyLogGroup {
   status: 'UNASSIGNED' | 'ACTIVE';
 }
 
+interface ScnMoment { readonly scn: number; readonly timeMs: number }
+
+const SCN_TIME_PRECISION_MS = 3_000;
+const SCN_TIMELINE_LENGTH = 4_096;
 const INITIAL_SCN = 1_000_000;
 
 export class OracleInstance {
@@ -272,7 +278,8 @@ export class OracleInstance {
    *  datafile headers (V$DATAFILE / V$DATAFILE_HEADER agree by design). */
   private _currentScn = INITIAL_SCN;
   private _resetlogsRequired = false;
-  private _incarnations: DatabaseIncarnation[] = [{ key: 1, resetScn: 1, resetTime: hostNowDate(), status: 'CURRENT' }];
+  private _recoveredThroughScn: number | undefined;
+  private _incarnations: DatabaseIncarnation[] = [{ key: 1, resetScn: 1, resetTime: hostNowDate(), status: 'CURRENT', priorKey: 0 }];
   private _checkpointScn = 1_000_000;
   private _normalCloseCheckpointScn: number | undefined;
   private _checkpointTime = hostNowDate();
@@ -741,6 +748,8 @@ export class OracleInstance {
   getCurrentScn(): number { return this._currentScn; }
   getInitialScn(): number { return INITIAL_SCN; }
 
+  scnForQuery(): number { return this._state === 'OPEN' && this.databaseRole === 'PRIMARY' ? this.advanceScn() : this._currentScn; }
+
   /** Advance the SCN (commits, checkpoints) and return the new value. */
   advanceScn(delta: number = 1): number {
     this._currentScn += delta;
@@ -751,10 +760,41 @@ export class OracleInstance {
   getCheckpointScn(): number { return this._checkpointScn; }
 
   private _redoBuffer: RedoRecord[] = [];
+  private _scnTimeline: ScnMoment[] = [];
+  private _changeBaselineScn = INITIAL_SCN;
+  private readonly _lastChangeScn = new Map<string, number>();
+
+  private noteScnMoment(scn: number, timeMs: number): void {
+    const last = this._scnTimeline[this._scnTimeline.length - 1];
+    if (last !== undefined && timeMs - last.timeMs < SCN_TIME_PRECISION_MS) return;
+    this._scnTimeline.push({ scn, timeMs });
+    if (this._scnTimeline.length > SCN_TIMELINE_LENGTH) this._scnTimeline.shift();
+  }
+
+  private scnMoments(): ScnMoment[] {
+    const now = { scn: this._currentScn, timeMs: this._hostClock.nowMs() };
+    return [...this._scnTimeline, now].filter(moment => moment.scn <= this._currentScn).sort((a, b) => a.scn - b.scn || a.timeMs - b.timeMs);
+  }
+
+  scnAt(timeMs: number): number | null {
+    return this.scnMoments().filter(moment => moment.timeMs <= timeMs).at(-1)?.scn ?? null;
+  }
+
+  timeOfScn(scn: number): number | null {
+    if (scn > this._currentScn) return null;
+    const moments = this.scnMoments();
+    return scn < moments[0].scn ? null : moments.find(moment => moment.scn >= scn)?.timeMs ?? null;
+  }
+
+  lastChangeScn(schema: string, table: string): number {
+    return Math.min(this._currentScn, this._lastChangeScn.get(`${schema}.${table}`) ?? this._changeBaselineScn);
+  }
 
   appendRedo(changes: readonly UndoRecord[], scn: number): void {
     const atMs = this._hostClock.nowMs();
+    this.noteScnMoment(scn, atMs);
     for (const change of changes) {
+      this._lastChangeScn.set(`${change.schema}.${change.table}`, scn);
       for (const row of change.kind === 'update' ? [change.before, change.after] : [change.row]) flattenRowStrings(row);
       this._redoBuffer.push({ ...change, scn, atMs });
     }
@@ -1559,13 +1599,14 @@ export class OracleInstance {
       }
       const obstacle = this.datafileObstacleToOpen();
       if (obstacle !== null) throw obstacle;
-      if (resetlogs === 'RESETLOGS' && !this._resetlogsRequired) {
+      if (resetlogs === 'RESETLOGS' && !this.resetlogsRequired) {
         throw new OracleError(1139, 'RESETLOGS option only valid after an incomplete database recovery');
       }
-      if (resetlogs === undefined && this._resetlogsRequired) {
+      if (readOnly && this.resetlogsRequired) throw oracleFailure(ORACLE_ERRORS.ORA_16005);
+      if (resetlogs === undefined && this.resetlogsRequired) {
         throw new OracleError(1589, 'must use RESETLOGS or NORESETLOGS option for database open');
       }
-      if (resetlogs === 'NORESETLOGS' && this._resetlogsRequired) {
+      if (resetlogs === 'NORESETLOGS' && this.resetlogsRequired) {
         throw new OracleError(1588, 'must use RESETLOGS option for database open');
       }
       if (resetlogs === 'RESETLOGS') this.registerIncarnation();
@@ -1573,9 +1614,30 @@ export class OracleInstance {
     });
   }
 
-  markIncompleteRecovery(): void { this._resetlogsRequired = true; }
+  markIncompleteRecovery(throughScn?: number): void {
+    this._resetlogsRequired = true;
+    if (throughScn !== undefined) this._recoveredThroughScn = throughScn;
+  }
 
-  get resetlogsRequired(): boolean { return this._resetlogsRequired; }
+  get resetlogsRequired(): boolean { return this._resetlogsRequired || this.getCurrentIncarnation() !== this.lastOpenedIncarnation(); }
+
+  private lastOpenedIncarnation(): DatabaseIncarnation {
+    return this._incarnations[this._incarnations.length - 1];
+  }
+
+  resetToIncarnation(key: number): string | null {
+    if (this._state === 'OPEN') return ORACLE_ERRORS.ORA_19910;
+    if (!this._incarnations.some(incarnation => incarnation.key === key)) return oracleError(ORACLE_ERRORS.ORA_19902, key);
+    this.targetIncarnation(key);
+    this._recoveredThroughScn = undefined;
+    return null;
+  }
+
+  private targetIncarnation(key: number): void {
+    const ancestors = new Set<number>();
+    for (let at = this._incarnations.find(incarnation => incarnation.key === key); at !== undefined; at = this._incarnations.find(incarnation => incarnation.key === at?.priorKey)) ancestors.add(at.key);
+    for (const incarnation of this._incarnations) incarnation.status = incarnation.key === key ? 'CURRENT' : ancestors.has(incarnation.key) ? 'PARENT' : 'ORPHAN';
+  }
 
   getIncarnations(): ReadonlyArray<DatabaseIncarnation> { return this._incarnations; }
 
@@ -1593,6 +1655,8 @@ export class OracleInstance {
   adoptIdentity(identity: DatabaseIdentity): void {
     this._dbid = identity.dbid;
     this._currentScn = Math.max(this._currentScn, identity.scn);
+    this._changeBaselineScn = this._currentScn;
+    this.noteScnMoment(this._currentScn, this._hostClock.nowMs());
     this._incarnations = identity.incarnations.map((incarnation) => ({ ...incarnation }));
     if (identity.archiveLogMode !== undefined) this._archiveLogMode = identity.archiveLogMode;
     if (identity.forceLogging !== undefined) this._forceLogging = identity.forceLogging;
@@ -1600,11 +1664,15 @@ export class OracleInstance {
   }
 
   getCurrentIncarnation(): DatabaseIncarnation {
-    return this._incarnations[this._incarnations.length - 1];
+    return this._incarnations.find(incarnation => incarnation.status === 'CURRENT') ?? this.lastOpenedIncarnation();
   }
 
   getResetlogsId(): number {
     return this.stampAt(this.getCurrentIncarnation().resetTime.getTime());
+  }
+
+  wallTimestampAt(epochMs: number): string {
+    return wallTimestampOf(epochMs, hostZoneOf(this._hostClock));
   }
 
   stampAt(epochMs: number): number {
@@ -1615,10 +1683,10 @@ export class OracleInstance {
     return this._incarnations.find(incarnation => this.stampAt(incarnation.resetTime.getTime()) === resetlogsId) ?? this.getCurrentIncarnation();
   }
 
-  archivedLogPathFor(sequence: number): string {
+  archivedLogPathFor(sequence: number, resetlogsId = this.getResetlogsId()): string {
     const params = this.getAllParameters();
     return archivedLogPath(params, {
-      thread: 1, sequence, resetlogsId: this.getResetlogsId(),
+      thread: 1, sequence, resetlogsId,
       activationId: this.getActivationId(), dbId: this.getDbId(),
     }, {
       oracleHome: ORACLE_CONFIG.HOME,
@@ -1629,19 +1697,23 @@ export class OracleInstance {
   }
 
   private registerIncarnation(): void {
-    const previous = this._incarnations[this._incarnations.length - 1];
-    const resetScn = this.advanceScn(1);
+    const opened = this.lastOpenedIncarnation();
+    const previous = this._recoveredThroughScn === undefined ? opened : this.getCurrentIncarnation();
+    const closingScn = this.advanceScn(2);
+    const resetScn = Math.min(closingScn, (this._recoveredThroughScn ?? closingScn) + 2);
     const resetAt = this._hostClock.nowMs();
-    const closed = this.closeCurrentLog(resetScn, resetAt);
+    const closed = this.closeCurrentLog(closingScn, resetAt);
     if (this._archiveLogMode) this.archiveClosedLog(closed);
-    previous.status = 'PARENT';
-    this._incarnations.push({ key: previous.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT' });
+    this._incarnations.push({ key: opened.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT', priorKey: previous.key });
+    this.targetIncarnation(opened.key + 1);
     this._resetlogsRequired = false;
+    this._recoveredThroughScn = undefined;
+    this._crashed = false;
     this.logAlert(`RESETLOGS after incomplete recovery UNTIL CHANGE ${resetScn - 1}`);
     this.logAlert(`Resetting resetlogs activation ID ${this.getActivationId()}`);
     this.clearOnlineLogs(resetScn, resetAt);
     this._redoBuffer = [];
-    this._archivedThroughScn = resetScn;
+    this._archivedThroughScn = closingScn;
   }
 
   private clearOnlineLogs(resetScn: number, resetAt: number): void {
@@ -1933,7 +2005,7 @@ export class OracleInstance {
       firstTime: current?.firstTime ?? nextAt,
       nextScn,
       nextTime: nextAt,
-      resetlogsId: this.getResetlogsId(),
+      resetlogsId: this.stampAt(this.lastOpenedIncarnation().resetTime.getTime()),
     };
   }
 
@@ -1941,7 +2013,7 @@ export class OracleInstance {
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
       payload: {
-        ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence),
+        ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence, closed.resetlogsId),
         scn: closed.nextScn, redo: this.redoToArchive(closed), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
         firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: closed.nextTime,
       },
@@ -1955,6 +2027,7 @@ export class OracleInstance {
   private openRedoGroup(group: RedoLogGroup, scn: number, atMs: number): void {
     group.firstScn = scn;
     group.firstTime = atMs;
+    this.noteScnMoment(Math.max(scn, this._currentScn), atMs);
     group.nextScn = undefined;
     group.nextTime = undefined;
   }
@@ -2489,16 +2562,16 @@ export class OracleInstance {
     return 'Database altered.';
   }
 
-  private _restorePoints: { name: string; scn: number; time: Date; guarantee: boolean }[] = [];
+  private _restorePoints: { name: string; scn: number; time: Date; guarantee: boolean; incarnation: number }[] = [];
 
-  getRestorePoints(): readonly { name: string; scn: number; time: Date; guarantee: boolean }[] {
+  getRestorePoints(): readonly { name: string; scn: number; time: Date; guarantee: boolean; incarnation: number }[] {
     return this._restorePoints;
   }
 
   createRestorePoint(name: string, guarantee: boolean): string {
     const upper = name.toUpperCase();
     if (this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38778, upper);
-    this._restorePoints.push({ name: upper, scn: this.getCurrentScn(), time: hostNowDate(), guarantee });
+    this._restorePoints.push({ name: upper, scn: this.advanceScn(), time: hostNowDate(), guarantee, incarnation: this.getCurrentIncarnation().key });
     this.logAlert(`Created ${guarantee ? 'guaranteed ' : ''}restore point ${upper}`);
     return 'Restore point created.';
   }
@@ -2525,7 +2598,7 @@ export class OracleInstance {
     if (!restored) return `${ORACLE_ERRORS.ORA_38754}`;
     this._flashbackLogs = this._flashbackLogs.filter((log) => log.seq <= entry.seq);
     this._currentScn = entry.scn;
-    this._resetlogsRequired = true;
+    this.markIncompleteRecovery(entry.scn);
     this.logAlert(`FLASHBACK DATABASE TO SCN ${entry.scn}`);
     return 'Flashback complete.';
   }

@@ -255,8 +255,12 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.getOnlineRedo() ?? [];
   }
 
-  markIncompleteRecovery(): void {
-    this._oracle?.instance.markIncompleteRecovery();
+  markIncompleteRecovery(throughScn?: number): void {
+    this._oracle?.instance.markIncompleteRecovery(throughScn);
+  }
+
+  resetToIncarnation(key: number): string | null {
+    return this._oracle?.instance.resetToIncarnation(key) ?? null;
   }
 
   readSpfile(): string | null {
@@ -809,10 +813,12 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     const tousEnregistres = this._oracle?.instance.getRuntimeState().archivedLogs ?? [];
     const enregistres = tousEnregistres.filter(l => !l.deleted);
-    if (tousEnregistres.length > 0) {
+    const instance = this._oracle?.instance;
+    if (instance !== undefined && tousEnregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
         firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,
+        incarnation: l.resetlogsId === undefined ? undefined : instance.incarnationOfResetlogsId(l.resetlogsId).key,
       }));
     }
     if (this._oracle) return [];

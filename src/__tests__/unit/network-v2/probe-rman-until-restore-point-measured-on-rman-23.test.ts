@@ -81,9 +81,9 @@ describe('syntax', () => {
 });
 
 describe('SET UNTIL RESTORE POINT', () => {
-  it('answers (point) in a block and the next restore looks the point up', () => {
+  it('answers as 19.3 does in a block and the next restore looks the point up', () => {
     const out = batch('run { set until restore point foo; restore database; }');
-    expect(out).toContain('executing command: SET until clause (point)');
+    expect(out).toContain('executing command: SET until clause\n');
     expect(out).toContain('RMAN-06749: restore point FOO does not exist.');
   });
   it('outside a block is RMAN-03031', () => {

@@ -173,9 +173,9 @@ SQL> SELECT incremental_level AS lv, incremental_change# AS depuis,
 
         LV     DEPUIS        CKP     BLOCKS BLOCKS_READ
 ---------- ---------- ---------- ---------- -----------
-         0          0    1000762        208         208
-         1    1000762    1000763          1         208
-         1    1000763    1000766          3         208
+         0          0    1000764        208         208
+         1    1000764    1000765          1         208
+         1    1000765    1000768          3         208
 ```
 
 Prenez les lignes une par une :
@@ -272,7 +272,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_2h5aicu9_1_1.bkp tag=MARDI comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_2h5aicu8_1_1.bkp tag=MARDI comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -298,7 +298,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_2j5aicub_1_1.bkp tag=CUMUL_MARDI comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_2j5aicua_1_1.bkp tag=CUMUL_MARDI comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -312,8 +312,8 @@ Le canal annonce toujours `incremental level 1` : un cumulatif est un niveau 1, 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
 total 11525072
--rw-r----- 1 oracle oinstall     163840 Dec 21 17:13 ORCL_20261221_2j5aicub_1_1.bkp
--rw-r----- 1 oracle oinstall     106496 Dec 21 17:13 ORCL_20261221_2h5aicu9_1_1.bkp
+-rw-r----- 1 oracle oinstall     163840 Dec 21 17:13 ORCL_20261221_2j5aicua_1_1.bkp
+-rw-r----- 1 oracle oinstall     106496 Dec 21 17:13 ORCL_20261221_2h5aicu8_1_1.bkp
 -rw-r----- 1 oracle oinstall      65536 Dec 21 17:13 ORCL_20261221_2f5aicu4_1_1.bkp
 ```
 
@@ -389,7 +389,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_2l5aicud_1_1.bkp tag=TAG20261221T171349 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_2l5aicuc_1_1.bkp tag=TAG20261221T171348 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -427,7 +427,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_2n5aicuf_1_1.bkp tag=TAG20261221T171351 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_2n5aicue_1_1.bkp tag=TAG20261221T171350 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -499,7 +499,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_2p5aicuh_1_1.bkp tag=DIMANCHE comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_2p5aicug_1_1.bkp tag=DIMANCHE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
@@ -549,7 +549,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_2r5aicvd_1_1.bkp tag=MERCREDI comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_2r5aicvc_1_1.bkp tag=MERCREDI comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 

@@ -60,6 +60,9 @@ export const PART_EIGHT_STEPS: readonly TutorialStep[] = [
   linux('ch29-uid0', 'SRV-TILLEULS', "awk -F: '$3 == 0 {print $1, $6, $7}' /etc/passwd", [/^root \/root \/bin\/bash\nsupport \/root \/bin\/bash$/m]),
   linux('ch29-suid', 'SRV-TILLEULS', 'find / -xdev -type f -perm -4000 -newer /usr/local/sbin/sauvegarde -ls\nls -l /bin/bash', [/-rwsr-xr-x .*\/usr\/local\/bin\/\.maj$/m]),
   linux('ch29-recents', 'SRV-TILLEULS', 'find /etc /usr /home /root/.ssh /var/www /var/tmp -type f -newer /usr/local/sbin/sauvegarde\ncat /etc/cron.d/maj-systeme', [/^\/etc\/cron\.d\/maj-systeme$/m, /^\/var\/www\/site\/index\.html$/m, /^\*\/10 \* \* \* \* root curl /m]),
+  linux('ch29-programmes', 'SRV-TILLEULS', "dpkg -V > /root/incident/dpkg.txt\ngrep -c ' c ' /root/incident/dpkg.txt\ngrep -v ' c ' /root/incident/dpkg.txt\necho \"code de retour : $?\"\ndpkg -S /usr/local/bin/.maj", [
+    /^[1-9]\d*\ncode de retour : 1$/m, /^dpkg-query: no path found matching pattern \/usr\/local\/bin\/\.maj$/m,
+  ]),
   linux('ch29-nettoyer', 'SRV-TILLEULS', "rm /etc/cron.d/maj-systeme /usr/local/bin/.maj /var/tmp/.maj.sh\nuserdel support\nsed -i '/^support:/d' /etc/passwd /etc/shadow\npwck -r | grep -i support\nawk -F: '$3 == 0 {print $1}' /etc/passwd", [/^root$/m], { forbids: [/^support$/m] }),
   linux('ch29-secrets', 'SRV-TILLEULS', "echo 'camille:Trois-Hiboux-Sous-La-Neige' | chpasswd\necho 'julien:Vieux-Tracteur-Bleu-Du-Sud' | chpasswd\n> /home/julien/.ssh/authorized_keys\npasswd -S camille\nls -l /home/julien/.ssh/authorized_keys", [/^camille P /m, /^-rw------- 1 julien julien 0 /m]),
   linux('ch29-su', 'SRV-TILLEULS', "sed -i 's/^# auth       required   pam_wheel.so$/auth       required   pam_wheel.so use_uid group=sudo/' /etc/pam.d/su\ngrep pam_wheel /etc/pam.d/su | head -n 2", [/^auth +required +pam_wheel\.so use_uid group=sudo$/m]),

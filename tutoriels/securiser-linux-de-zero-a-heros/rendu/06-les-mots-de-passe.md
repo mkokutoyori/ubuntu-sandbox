@@ -25,11 +25,11 @@ Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
 ```console
 root@srv-tilleuls:~# grep julien /var/log/auth.log | grep -E 'Failed password|Accepted password'
-Dec 22 21:31:35 srv-tilleuls sshd[79]: Failed password for julien from 203.0.113.66 port 53486 ssh2
-Dec 22 21:31:35 srv-tilleuls sshd[80]: Failed password for julien from 203.0.113.66 port 53502 ssh2
-Dec 22 21:31:35 srv-tilleuls sshd[81]: Failed password for julien from 203.0.113.66 port 53506 ssh2
-Dec 22 21:31:35 srv-tilleuls sshd[82]: Failed password for julien from 203.0.113.66 port 53512 ssh2
-Dec 22 21:31:35 srv-tilleuls sshd[83]: Accepted password for julien from 203.0.113.66 port 53524 ssh2
+Dec 22 22:45:33 srv-tilleuls sshd[79]: Failed password for julien from 203.0.113.66 port 44086 ssh2
+Dec 22 22:45:33 srv-tilleuls sshd[80]: Failed password for julien from 203.0.113.66 port 44092 ssh2
+Dec 22 22:45:33 srv-tilleuls sshd[81]: Failed password for julien from 203.0.113.66 port 44094 ssh2
+Dec 22 22:45:33 srv-tilleuls sshd[82]: Failed password for julien from 203.0.113.66 port 44104 ssh2
+Dec 22 22:45:33 srv-tilleuls sshd[83]: Accepted password for julien from 203.0.113.66 port 44118 ssh2
 ```
 
 Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis l'adresse de l'attaquant. Si quelqu'un avait regardé ce journal, il aurait compris. Nous apprendrons à le surveiller automatiquement dans la partie 3.
@@ -255,11 +255,11 @@ Côté serveur, la commande `faillock` montre les échecs enregistrés pour Juli
 root@srv-tilleuls:~# faillock --user julien
 julien:
 When                Type  Source                                           Valid
-2026-12-22 21:31:35 RHOST 203.0.113.66                                         V
-2026-12-22 21:31:35 RHOST 203.0.113.66                                         V
-2026-12-22 21:31:35 RHOST 203.0.113.66                                         V
-2026-12-22 21:31:35 RHOST 203.0.113.66                                         V
-2026-12-22 21:31:35 RHOST 203.0.113.66                                         V
+2026-12-22 22:45:33 RHOST 203.0.113.66                                         V
+2026-12-22 22:45:33 RHOST 203.0.113.66                                         V
+2026-12-22 22:45:33 RHOST 203.0.113.66                                         V
+2026-12-22 22:45:33 RHOST 203.0.113.66                                         V
+2026-12-22 22:45:33 RHOST 203.0.113.66                                         V
 root@srv-tilleuls:~# faillock --user julien --reset
 root@srv-tilleuls:~# faillock --user julien
 julien:

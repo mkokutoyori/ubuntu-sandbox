@@ -74,12 +74,12 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
     },
     endSession: (sessionId) => {
       sources.action?.terminate(sessionId);
-      lockedSessions.get(executor)?.delete(sessionId);
+      lockedSessions.get(executor.machineExecutor)?.delete(sessionId);
     },
-    isLocked: (sessionId) => lockedSessions.get(executor)?.has(sessionId) ?? false,
+    isLocked: (sessionId) => lockedSessions.get(executor.machineExecutor)?.has(sessionId) ?? false,
     setLocked: (sessionIds, locked) => {
-      const held = lockedSessions.get(executor) ?? new Set<string>();
-      lockedSessions.set(executor, held);
+      const held = lockedSessions.get(executor.machineExecutor) ?? new Set<string>();
+      lockedSessions.set(executor.machineExecutor, held);
       for (const id of sessionIds) {
         if (locked) held.add(id);
         else held.delete(id);
