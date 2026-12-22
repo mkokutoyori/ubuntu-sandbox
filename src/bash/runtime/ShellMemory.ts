@@ -14,7 +14,7 @@ export type Sink =
   | { readonly kind: 'err' }
   | { readonly kind: 'closed' }
   | { readonly kind: 'original'; readonly console: OutputConsole; readonly stream: 1 | 2 }
-  | { readonly kind: 'file'; readonly path: string };
+  | { readonly kind: 'file'; readonly path: string; readonly cursor?: StdinSource };
 
 export class ShellMemory {
   readonly traps = new Map<string, string>();

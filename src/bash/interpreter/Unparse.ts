@@ -113,6 +113,7 @@ function descriptorTarget(target: string, redirector: number, duplicate: '<&' | 
 
 function redirection(node: Redirection): string {
   const target = word(node.target);
+  if (node.descriptorVariable !== undefined) return `{${node.descriptorVariable}}${/^[<>]&$/.test(node.op) ? `${node.op}${target}` : `${node.op} ${target}`}`;
   const prefix = (implicit: number): string => (node.fd === undefined || node.fd === implicit ? '' : `${node.fd}`);
   switch (node.op) {
     case '<': return `${prefix(0)}< ${target}`;
@@ -121,6 +122,7 @@ function redirection(node: Redirection): string {
     case '&>': case '&>>': return `${node.op} ${target}`;
     case '>&': return descriptorTarget(target, node.fd ?? 1, '>&');
     case '<&': return descriptorTarget(target, node.fd ?? 0, '<&');
+    case '<>': return `${node.fd ?? 0}<> ${target}`;
     default: return `${node.fd ?? ''}${node.op} ${target}`;
   }
 }

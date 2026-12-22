@@ -3,12 +3,24 @@ export interface StdinReader {
   readCharacters(count: number): string | null;
   readRest(): string;
   exhausted(): boolean;
+  readonly failure?: string;
 }
 
 export class StdinSource implements StdinReader {
   private position = 0;
 
-  constructor(private readonly data: string) {}
+  constructor(private data: string, readonly failure?: string) {}
+
+  truncate(): void {
+    this.data = '';
+    this.position = 0;
+  }
+
+  overwrite(text: string): string {
+    this.data = this.data.slice(0, this.position) + text + this.data.slice(this.position + text.length);
+    this.position += text.length;
+    return this.data;
+  }
 
   exhausted(): boolean {
     return this.position >= this.data.length;

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { VirtualFileSystem, INode, FileType } from './VirtualFileSystem';
 
 const STICKY_BIT = 0o1000;
@@ -154,6 +155,19 @@ export class VfsPath {
     if (this.actor.uid === 0) return mode !== 'x' || node.type === 'directory' || (node.permissions & 0o111) !== 0;
     if (!this.ancestorsAreSearchable()) return false;
     return this.permits(this.value, node, mode);
+  }
+
+  traversalRefusal(): string | null {
+    const names = this.dirname.split('/').filter((name) => name !== '');
+    let directory = '';
+    for (const name of ['', ...names]) {
+      directory = name === '' ? '/' : `${directory === '/' ? '' : directory}/${name}`;
+      const node = this.vfs.resolveInode(directory, true);
+      if (node === null) return strerror('ENOENT');
+      if (node.type !== 'directory') return strerror('ENOTDIR');
+      if (this.actor.uid !== 0 && !this.permits(directory, node, 'x')) return strerror('EACCES');
+    }
+    return null;
   }
 
   private ancestorsAreSearchable(): boolean {

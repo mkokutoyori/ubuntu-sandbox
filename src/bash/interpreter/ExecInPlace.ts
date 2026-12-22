@@ -1,4 +1,4 @@
-import type { AndOrList, CommandList, Pipeline, SimpleCommand } from '@/bash/parser/ASTNode';
+import type { AndOrList, CommandList, Pipeline, Redirection, SimpleCommand } from '@/bash/parser/ASTNode';
 import type { GetoptOutcome } from '@/bash/runtime/InternalGetopt';
 
 export interface InPlaceTail {
@@ -27,6 +27,13 @@ export function lastUnitTail(body: CommandList, unitsEndAtNewline: boolean): InP
   if (joinedToPrevious && (previous.background === true || last.rest.length > 0)) return null;
   const command = soleSimpleCommand(lastPipeline(last));
   return command === null ? null : { command, unconditional: false };
+}
+
+export function loneInputFile(body: CommandList): Redirection | null {
+  const command = soleCommandTail(body)?.command;
+  if (command === undefined || command.words.length > 0 || command.assignments.length > 0 || command.redirections.length !== 1) return null;
+  const [redirection] = command.redirections;
+  return redirection.op === '<' && (redirection.fd ?? 0) === 0 && redirection.descriptorVariable === undefined ? redirection : null;
 }
 
 export function soleCommandTail(body: CommandList): InPlaceTail | null {

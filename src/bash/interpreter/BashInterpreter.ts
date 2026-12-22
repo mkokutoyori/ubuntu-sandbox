@@ -37,7 +37,9 @@ import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Si
 import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
-import { commandString, functionDefinition, prettyPrint } from './Unparse';
+import { commandString, functionDefinition, prettyPrint, wordSource } from './Unparse';
+import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
+import { strerror } from '@/network/core/Errno';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
@@ -48,7 +50,7 @@ import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
 import {
-  EXEC_OPTIONS, fullPathname, lastUnitTail, soleCommandTail, subshellTail, TRAPS_KEEPING_EXEC_IN_PLACE, withoutOperands, type InPlaceTail,
+  EXEC_OPTIONS, fullPathname, lastUnitTail, loneInputFile, soleCommandTail, subshellTail, TRAPS_KEEPING_EXEC_IN_PLACE, withoutOperands, type InPlaceTail,
 } from './ExecInPlace';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
@@ -137,6 +139,11 @@ export interface ExternalRequest {
 type Effects<T> = Generator<ExternalRequest, T, ExternalCommandResult>;
 
 /** Normalize an external command result to the standard format. */
+function refill<K, V>(table: Map<K, V>, entries: ReadonlyMap<K, V>): void {
+  table.clear();
+  for (const [key, value] of entries) table.set(key, value);
+}
+
 function normalizeResult(result: ExternalCommandResult | string): ExternalCommandResult {
   if (typeof result === 'string') return { output: result, exitCode: 0 };
   return result;
@@ -146,14 +153,18 @@ function terminalText(output: string, lineOriented: boolean | undefined): string
   return lineOriented === false ? output : withTrailingNewline(output);
 }
 
+export type FileAccess = 'read' | 'write' | 'append' | 'update';
+
 /** IO context for file redirections. */
 export interface IOContext {
   writeFile(path: string, content: string, append: boolean): void;
   readFile(path: string): string | null;
   /** Resolve a path relative to cwd. */
   resolvePath(path: string, cwd?: string): string;
+  openRefusal?(path: string, access: FileAccess): string | null;
+  tellTerminalDescriptors?(descriptors: ReadonlySet<number>): void;
   /** Check if a path exists and its type. Returns null if not found. */
-  stat?(path: string): { type: 'file' | 'directory'; executable?: boolean } | null;
+  stat?(path: string): { type: 'file' | 'directory'; executable?: boolean; regular?: boolean } | null;
   /**
    * Expand a shell glob (`*`, `?`, `[…]`) against the live filesystem.
    * Returns the matched paths, or `null` to indicate the host could not
@@ -208,7 +219,10 @@ export interface ShellJobs {
 }
 
 interface RedirectPlan {
-  stdin?: string;
+  stdin?: StdinSource;
+  stdinPath?: string;
+  readonly inputs: Map<number, StdinSource | null>;
+  readonly kept: Set<number>;
   readonly sinks: Map<number, Sink>;
   failed: boolean;
   stdoutRedirected: boolean;
@@ -321,6 +335,7 @@ export class BashInterpreter {
   /** Set by a bare `exec >> file 2>> errfile` — see runProgram. */
   private execRedirect: ExecRedirect | null = null;
   private stdin: StdinSource | null = null;
+  private awayFromTerminal: ReadonlySet<number> = new Set();
   private readonly fdOutputs: Map<number, Sink>;
   private readonly fdInputs: Map<number, StdinSource>;
   private lastSubstitutionStatus: number | null = null;
@@ -636,23 +651,12 @@ export class BashInterpreter {
   }
 
   private *subcommandG(cmd: string): Effects<string> {
-    const fileOnly = cmd.trim().match(/^<\s*(\S+)$/);
-    if (fileOnly && this.io) {
-      const path = this.absolutePath(fileOnly[1]);
-      const content = this.io.readFile(path);
-      if (content !== null) {
-        this.lastSubstitutionStatus = 0;
-        return content;
-      }
-      this.emitError(`bash: ${fileOnly[1]}: No such file or directory`);
-      this.lastSubstitutionStatus = 1;
-      return '';
-    }
     const outer = this.log;
     const inner = new OutputLog();
     const savedEnv = this.env;
-    const savedUmask = this.captureUmask();
+    const endProcess = this.forkProcessState();
     const savedTail = this.inPlaceTail;
+    const savedAway = this.awayFromTerminal;
     let status = 0;
     try {
       const lexer = new BashLexer();
@@ -664,8 +668,18 @@ export class BashInterpreter {
       setShellOption(this.env, 'SHELLOPTS', 'verbose', false);
       this.inPlaceTail = this.dashDiagnostics ? null : lastUnitTail(ast.body, true);
       this.substitutionDepth++;
+      this.awayFromTerminal = new Set([...savedAway, 1]);
+      const readFile = this.dashDiagnostics ? null : loneInputFile(ast.body);
       try {
-        yield* this.visitCommandList(ast.body);
+        if (readFile === null) yield* this.visitCommandList(ast.body);
+        else {
+          const plan = yield* this.openRedirections([readFile]);
+          if (plan.failed) this.redirectionRefused();
+          else {
+            inner.write(1, plan.stdin?.readRest() ?? '', 'never');
+            this.env.lastExitCode = 0;
+          }
+        }
         status = this.env.lastExitCode;
       } catch (e) {
         if (!(e instanceof ExitSignal)) throw e;
@@ -687,7 +701,7 @@ export class BashInterpreter {
     } finally {
       this.env = savedEnv;
       this.log = outer;
-      this.restoreUmask(savedUmask);
+      endProcess();
       this.inPlaceTail = savedTail;
     }
     this.forward(inner, outer, false);
@@ -852,7 +866,7 @@ export class BashInterpreter {
       const nextStart = node.commands[index + 1]?.position?.line ?? Infinity;
       for (const warning of warnings) {
         if (warning.line >= (andOr.position?.line ?? 0) && warning.line < nextStart) {
-          this.log.write(2, `${this.syntaxLabel()}: line ${warning.reportedLine}: ${warning.text}\n`, 'never');
+          this.log.write(2, `${this.env.get('0') ?? 'bash'}: line ${warning.reportedLine}: ${warning.text}\n`, 'never');
         }
       }
       if ((andOr.position?.line ?? Infinity) <= abortedLine) continue;
@@ -965,6 +979,7 @@ export class BashInterpreter {
     const pid = String(Number(this.env.get('$')) + this.jobCounter);
     const jobEnv = this.env.createSubshell();
     const shellEnv = this.env;
+    const endProcess = this.forkProcessState();
     this.env = jobEnv;
     let status = 0;
     try {
@@ -974,6 +989,7 @@ export class BashInterpreter {
       status = this.isolatedStatus(e);
     } finally {
       this.env = shellEnv;
+      endProcess();
     }
     this.jobs.set(pid, status);
     this.env.recordBackgroundPid(pid);
@@ -1052,11 +1068,13 @@ export class BashInterpreter {
       }
       if (!isLast) this.errexitSuppress++;
       const savedNonLastStage = this.nonLastPipelineStage;
+      const savedAway = this.awayFromTerminal;
+      if (!isLast) this.awayFromTerminal = new Set([...savedAway, 1]);
       if (!isLast) this.nonLastPipelineStage = true;
       const shellEnv = this.env;
       const runsInSubshell = !(isLast && isShellOptionEnabled(shellEnv, 'lastpipe'));
       if (runsInSubshell) this.env = shellEnv.createSubshell();
-      const savedUmask = runsInSubshell ? this.captureUmask() : undefined;
+      const endProcess = runsInSubshell ? this.forkProcessState() : undefined;
       let stageStatus = 0;
       try {
         yield* this.visitCommand(cmd);
@@ -1068,10 +1086,11 @@ export class BashInterpreter {
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
         this.nonLastPipelineStage = savedNonLastStage;
+        this.awayFromTerminal = savedAway;
         if (!isLast) this.errexitSuppress--;
+        endProcess?.();
         this.log = outer;
         this.stdin = outerStdin;
-        this.restoreUmask(savedUmask);
       }
       this.env.lastExitCode = stageStatus;
       stageCodes.push(stageStatus);
@@ -1345,7 +1364,8 @@ export class BashInterpreter {
       }
     }
 
-    const args = yield* this.expandWordsG(node.words);
+    const typed = yield* this.expandWordsG(node.words);
+    const args = typed[1] === 'exec' && (typed[0] === 'command' || typed[0] === 'builtin') ? typed.slice(1) : typed;
     if (args.length === 0) {
       this.lastArgument = '';
       if (!assignmentsFirst) yield* this.applyCommandAssignments(node, null);
@@ -1357,21 +1377,21 @@ export class BashInterpreter {
     const prefixed = !assignmentsFirst && node.assignments.length > 0;
     const outerValues = this.capturePrefixAssignments(node);
     if (prefixed && (yield* this.applyCommandAssignments(node, null)) === 'failed') return;
-    yield* this.traceCommand(args, node, prefixed ? null : declaration);
+    yield* this.traceCommand(typed, node, prefixed ? null : declaration);
     const commandValues = this.capturePrefixAssignments(node);
     if (prefixed) outerValues();
 
     // `exec >> file 2>> errfile` (no command, only redirections) rewires
     // the shell's own stdout/stderr for the rest of the script.
     // `exec cmd …` (a real command follows) is unrelated, not handled here.
-    if (cmdName === 'exec' && node.redirections.length > 0 && withoutOperands(internalGetopt(args.slice(1), EXEC_OPTIONS))) {
+    if (cmdName === 'exec' && typed[0] !== 'builtin' && node.redirections.length > 0 && withoutOperands(internalGetopt(args.slice(1), EXEC_OPTIONS))) {
       yield* this.applyExecRedirections(node.redirections);
       return;
     }
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.env.lastExitCode = 1;
+      this.redirectionRefused();
       return;
     }
     if (prefixed) commandValues();
@@ -1380,7 +1400,7 @@ export class BashInterpreter {
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
       this.io?.labelBackgroundJob?.(backgroundedPid, commandString(node));
-      yield* this.bindBackgroundStdout(node.redirections, backgroundedPid);
+      this.bindBackgroundStreams(plan, backgroundedPid);
       this.announceBackground(backgroundedPid);
     }
 
@@ -1396,7 +1416,7 @@ export class BashInterpreter {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
       if (plan.failed) {
-        this.env.lastExitCode = 1;
+        this.redirectionRefused();
         return;
       }
     }
@@ -1418,7 +1438,7 @@ export class BashInterpreter {
     // Handle source/.: read file and execute in current environment
     if ((cmdName === 'source' || cmdName === '.') && args.length > 1) {
       if (this.env.isRestricted() && args[1].includes('/')) return this.refuseRestricted(restrictedOperand(cmdName, args[1]));
-      yield* this.executeSource(args[1], args.slice(2));
+      yield* this.executeSource(args[1], args.slice(2), cmdName);
       return undefined;
     }
 
@@ -1462,8 +1482,15 @@ export class BashInterpreter {
     } else if (this.env.isRestricted() && cmdName.includes('/')) {
       return this.refuseRestricted(restrictedCommandName(cmdName));
     } else {
-      const stdinText = this.io?.ignoresStdin?.(args) ? undefined : this.stdin?.readRest();
-      const fullArgs = stdinText ? [...args, stdinText] : args;
+      const own = commandName(cmdName) === 'cat' ? this.copiesOfItself(args, plan) : null;
+      if (own !== null && own.remaining === null) {
+        this.emitResult({ output: '', stderr: own.refusal }, 1);
+        this.env.lastExitCode = 1;
+        return undefined;
+      }
+      const words = own?.remaining ?? args;
+      const stdinText = this.io?.ignoresStdin?.(words) ? undefined : this.stdin?.readRest();
+      const fullArgs = stdinText ? [...words, stdinText] : words;
       const background = this.pendingBackground || undefined;
       this.pendingBackground = false;
       const envSnapshot = this.externalEnvironment(cmdName, this.childEnvironment(node.assignments.map(a => a.name)), {
@@ -1473,10 +1500,13 @@ export class BashInterpreter {
       // attached to the terminal) is what real isatty(STDOUT_FILENO) sees.
       const outputPiped = plan.stdoutRedirected || this.nonLastPipelineStage;
       if (background === true) this.io?.redirectNextBackgroundJob?.({ stdout: this.fileBehind(plan, 1), stderr: this.fileBehind(plan, 2) });
+      if (cmdName === 'test' || cmdName === '[') this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
       let result = normalizeResult(yield {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
+      result = this.withUnreadableInput(result, args);
+      if (own !== null) result = { ...result, stderr: `${result.stderr ?? ''}${own.refusal}`, interleaved: undefined, chunks: undefined, exitCode: 1 };
       this.lastLineOriented = result.lineOriented;
       if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
         result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, cmdName === 'bash' || cmdName === 'sh'), interleaved: undefined, output: '' };
@@ -1504,7 +1534,8 @@ export class BashInterpreter {
 
   private diagnosticPrefix(withLine = true): string {
     if (this.interactive) return 'bash: ';
-    return withLine ? `${this.env.get('0')}: line ${this.currentLine}: ` : `${this.env.get('0')}: `;
+    const line = this.dashDiagnostics ? this.currentLine : `line ${this.currentLine}`;
+    return withLine ? `${this.env.get('0')}: ${line}: ` : `${this.env.get('0')}: `;
   }
 
   private prefixDiagnostics(text: string, bare = false, builtin?: string, childShell = false): string {
@@ -1790,11 +1821,31 @@ export class BashInterpreter {
     }));
   }
 
+  private copiesOfItself(args: readonly string[], plan: RedirectPlan): { readonly remaining: string[] | null; readonly refusal: string } | null {
+    const target = this.fileBehind(plan, 1);
+    if (target === null || this.io?.stat?.(target)?.regular !== true || this.io.readFile(target) === '') return null;
+    const operands = args.slice(1).filter((word) => word === '-' || !word.startsWith('-'));
+    const inputs = operands.length === 0 ? ['-'] : operands;
+    const own = inputs.filter((word) => (word === '-' ? plan.stdinPath === target : this.absolutePath(word) === target));
+    if (own.length === 0) return null;
+    return {
+      remaining: own.length === inputs.length ? null : args.filter((word) => !own.includes(word)),
+      refusal: own.map((word) => `cat: ${word}: input file is output file\n`).join(''),
+    };
+  }
+
+  private withUnreadableInput(result: ExternalCommandResult, argv: readonly string[]): ExternalCommandResult {
+    const reason = this.stdin?.failure;
+    if (reason === undefined || this.io?.ignoresStdin?.(argv) === true) return result;
+    const failure = unreadableInput(argv, reason, result);
+    return failure === null ? result : { ...result, ...failure, chunks: undefined };
+  }
+
   private *runFile(target: readonly string[], environment: Record<string, string>): Effects<number> {
     const stdinText = this.io?.ignoresStdin?.(target) ? undefined : this.stdin?.readRest();
-    const result = normalizeResult(yield {
+    const result = this.withUnreadableInput(normalizeResult(yield {
       argv: stdinText ? [...target, stdinText] : [...target], env: environment, stdin: stdinText,
-    });
+    }), target);
     this.emitResult(result, result.exitCode);
     this.env.lastExitCode = result.exitCode;
     return result.exitCode;
@@ -1909,7 +1960,7 @@ export class BashInterpreter {
     const path = `${this.env.get('HOME') ?? ''}/.bash_logout`;
     if (this.loggedOut || this.io?.stat?.(path)?.type !== 'file') return;
     this.loggedOut = true;
-    yield* this.executeSource(path, []);
+    yield* this.executeSource(path, [], '.');
   }
 
   private failedExec(status: number): void {
@@ -1938,92 +1989,147 @@ export class BashInterpreter {
   }
 
   /** Apply output redirections to captured output. */
-  private *bindBackgroundStdout(redirections: Redirection[], pid: number): Effects<void> {
-    if (!this.io?.bindBackgroundStdout) return;
-    let stdoutPath: string | undefined;
-    for (const redir of redirections) {
-      const target = yield* this.expandWordG(redir.target);
-      const duplicatesDescriptor = redir.op === '>&' && (/^\d+$/.test(target) || target === '-');
-      if (redir.op === '&>' || redir.op === '&>>' || (redir.op === '>&' && !duplicatesDescriptor)) {
-        stdoutPath = this.absolutePath(target);
-        this.io.bindBackgroundStdout(pid, stdoutPath);
-        this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
-      } else if (redir.fd === 2) {
-        if (redir.op === '>' || redir.op === '>>') this.io.bindBackgroundStderr?.(pid, this.absolutePath(target), true);
-        else if (redir.op === '>&' && target === '1' && stdoutPath !== undefined) this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
-      } else if ((redir.op === '>' || redir.op === '>>') && (redir.fd === undefined || redir.fd === 1)) {
-        stdoutPath = this.absolutePath(target);
-        this.io.bindBackgroundStdout(pid, stdoutPath);
-      } else if (redir.op === '<' && (redir.fd === undefined || redir.fd === 0)) {
-        this.io.holdBackgroundStdin?.(pid, this.absolutePath(target));
-      }
-    }
+  private bindBackgroundStreams(plan: RedirectPlan, pid: number): void {
+    const [output, errors] = [plan.sinks.get(1), plan.sinks.get(2)];
+    if (output?.kind === 'file') this.io?.bindBackgroundStdout?.(pid, output.path);
+    if (errors?.kind === 'file') this.io?.bindBackgroundStderr?.(pid, errors.path, true);
+    if (plan.stdinPath !== undefined) this.io?.holdBackgroundStdin?.(pid, plan.stdinPath);
   }
 
   // ─── Redirections ─────────────────────────────────────────────
 
-  private *openRedirections(redirections: Redirection[]): Effects<RedirectPlan> {
-    const plan: RedirectPlan = { sinks: new Map(), failed: false, stdoutRedirected: false };
+  private *redirectionTarget(redirection: Redirection): Effects<string | null> {
+    const word = yield* this.materializeWord(redirection.target);
+    if (redirection.op === '<<' || redirection.op === '<<<' || this.dashDiagnostics) return yield* this.expandWordG(word);
+    const fields = yield* this.expandWordsG([word]);
+    return fields.length === 1 ? fields[0] : null;
+  }
+
+  private openingFailure(target: string, reason: string, creates: boolean): string {
+    if (!this.dashDiagnostics) return `bash: ${target}: ${reason}`;
+    const missing = reason === strerror('ENOENT') || reason === strerror('ENOTDIR');
+    return `bash: cannot ${creates ? 'create' : 'open'} ${target}: ${missing ? (creates ? 'Directory nonexistent' : 'No such file') : reason}`;
+  }
+
+  private redirectionRefused(): void {
+    this.env.lastExitCode = this.dashDiagnostics ? 2 : 1;
+  }
+
+  private freeDescriptor(plan: RedirectPlan): number {
+    let descriptor = 10;
+    while (this.fdInputs.has(descriptor) || this.fdOutputs.has(descriptor) || plan.sinks.has(descriptor) || plan.inputs.has(descriptor)) descriptor++;
+    return descriptor;
+  }
+
+  private *openRedirections(
+    redirections: Redirection[],
+    standard: (stream: 1 | 2) => Sink = (stream) => ({ kind: stream === 1 ? 'out' : 'err' }),
+  ): Effects<RedirectPlan> {
+    const plan: RedirectPlan = { sinks: new Map(), inputs: new Map(), kept: new Set(), failed: false, stdoutRedirected: false };
     if (redirections.length === 0) return plan;
-    const sinkOf = (fd: number): Sink | undefined =>
-      plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' } : fd === 2 ? { kind: 'err' } : undefined);
+    const sinkOf = (fd: number): Sink | undefined => {
+      const sink = plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 || fd === 2 ? standard(fd) : undefined);
+      return sink?.kind === 'closed' ? undefined : sink;
+    };
+    const inputOf = (fd: number): StdinSource | null | undefined =>
+      fd === 0 ? plan.stdin ?? this.stdin ?? new StdinSource('') : plan.inputs.has(fd) ? plan.inputs.get(fd) : this.fdInputs.get(fd);
+    const bindInput = (fd: number, source: StdinSource | null): void => {
+      if (fd === 0) plan.stdin = source ?? new StdinSource('', BAD_DESCRIPTOR);
+      else plan.inputs.set(fd, source);
+    };
+    const readers: Array<{ readonly path: string; readonly source: StdinSource }> = [];
+    const close = (fd: number): void => {
+      bindInput(fd, null);
+      if (fd !== 0) plan.sinks.set(fd, { kind: 'closed' });
+    };
     const fail = (message: string): RedirectPlan => {
       this.emitError(message);
       plan.failed = true;
       return plan;
     };
     for (const redir of redirections) {
-      const target = yield* this.expandWordG(yield* this.materializeWord(redir.target));
-      const op = redir.op;
-      if (op === '<<<' || op === '<<') {
-        const descriptor = redir.fd ?? 0;
-        if (descriptor === 0) plan.stdin = target + '\n';
-        else this.fdInputs.set(descriptor, new StdinSource(target + '\n'));
+      const written = wordSource(redir.target);
+      const target = yield* this.redirectionTarget(redir);
+      if (target === null) return fail(`bash: ${written}: ambiguous redirect`);
+      const reads = redir.op.startsWith('<');
+      const named = redir.descriptorVariable;
+      const duplicates = redir.op === '<&' || redir.op === '>&';
+      const descriptor = named === undefined ? redir.fd ?? (reads ? 0 : 1)
+        : duplicates && target === '-' ? Number(this.env.get(named) ?? NaN) : this.freeDescriptor(plan);
+      if (named !== undefined && Number.isInteger(descriptor)) {
+        plan.kept.add(descriptor);
+        if (!duplicates || target !== '-') this.env.set(named, String(descriptor));
+      }
+      if (redir.op === '<<<' || redir.op === '<<') {
+        bindInput(descriptor, new StdinSource(target + '\n'));
+        continue;
+      }
+      const copied = /^(\d+)(-?)$/.exec(target);
+      const both = redir.op === '&>' || redir.op === '&>>'
+        || (redir.op === '>&' && descriptor === 1 && named === undefined && copied === null && target !== '-' && target !== '');
+      if (duplicates && !both) {
+        if (target === '-') {
+          close(descriptor);
+          continue;
+        }
+        if (copied === null) return fail(`bash: ${written}: ${target === '' ? BAD_DESCRIPTOR : 'ambiguous redirect'}`);
+        const source = Number(copied[1]);
+        const sink = sinkOf(source);
+        const input = inputOf(source) ?? undefined;
+        if (sink === undefined && input === undefined) return fail(`bash: ${written}: ${BAD_DESCRIPTOR}`);
+        if (input !== undefined) bindInput(descriptor, input);
+        if (sink !== undefined && descriptor !== 0) plan.sinks.set(descriptor, sink);
+        if (copied[2] === '-' && source !== descriptor) close(source);
         continue;
       }
       if (this.io === null) continue;
-      if (op === '<') {
-        const descriptor = redir.fd ?? 0;
-        const content = this.io.readFile(this.absolutePath(target));
-        if (content === null) return fail(`bash: ${target}: No such file or directory`);
-        if (descriptor === 0) plan.stdin = content;
-        else this.fdInputs.set(descriptor, new StdinSource(content));
-        continue;
-      }
-      if (op === '<&') {
-        const descriptor = redir.fd ?? 0;
-        if (target === '-') {
-          if (descriptor !== 0) this.fdInputs.delete(descriptor);
-          continue;
+      const standardName = /^\/dev\/(?:fd\/(\d+)|std(in|out|err))$/.exec(target);
+      if (standardName !== null) {
+        const source = standardName[1] === undefined ? ['in', 'out', 'err'].indexOf(standardName[2]) : Number(standardName[1]);
+        const input = reads ? inputOf(source) : undefined;
+        const sink = reads ? undefined : sinkOf(source);
+        if (input) bindInput(descriptor, input);
+        if (sink !== undefined) {
+          plan.sinks.set(descriptor, sink);
+          if (both) plan.sinks.set(2, sink);
         }
-        const source = this.fdInputs.get(Number(target));
-        if (descriptor === 0 && source !== undefined) plan.stdin = source.readRest();
-        continue;
+        if (input || sink !== undefined) continue;
       }
-      if (op === '>&' && /^\d+$/.test(target) || (op === '>&' && target === '-')) {
-        const descriptor = redir.fd ?? 1;
-        if (target === '-') {
-          plan.sinks.set(descriptor, { kind: 'closed' });
-          continue;
-        }
-        const source = sinkOf(Number(target));
-        if (source === undefined) return fail(`bash: ${target}: Bad file descriptor`);
-        plan.sinks.set(descriptor, source);
+      const path = this.absolutePath(target);
+      if (redir.op === '<') {
+        const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, 'read') ?? null;
+        if (refusal !== null) return fail(this.openingFailure(target, refusal, false));
+        const directory = this.io.stat?.(path)?.type === 'directory';
+        const content = directory ? '' : this.io.readFile(path);
+        if (content === null) return fail(this.openingFailure(target, strerror('ENOENT'), false));
+        const opened = new StdinSource(content, directory ? strerror('EISDIR') : undefined);
+        readers.push({ path, source: opened });
+        bindInput(descriptor, opened);
+        if (descriptor === 0) plan.stdinPath = path;
         continue;
       }
       if (this.env.isRestricted()) return fail(restrictedRedirection(target));
-      const both = op === '&>' || op === '&>>' || op === '>&';
-      const append = op === '>>' || op === '&>>';
-      const descriptor = both ? 1 : (redir.fd ?? 1);
-      const path = this.absolutePath(target);
-      if (op === '>' && isShellOptionEnabled(this.env, 'noclobber') && this.io.stat?.(path)?.type === 'file') {
-        return fail(`bash: ${target}: cannot overwrite existing file`);
+      const append = redir.op === '>>' || redir.op === '&>>';
+      if (target !== '' && (redir.op === '>' || redir.op === '&>' || redir.op === '>&') && isShellOptionEnabled(this.env, 'noclobber')) {
+        const existing = this.io.stat?.(path) ?? null;
+        if (existing?.type === 'file' && existing.regular !== false) {
+          return fail(this.dashDiagnostics ? this.openingFailure(target, strerror('EEXIST'), true) : `bash: ${target}: cannot overwrite existing file`);
+        }
       }
+      const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, redir.op === '<>' ? 'update' : append ? 'append' : 'write') ?? null;
+      if (refusal !== null) return fail(this.openingFailure(target, refusal, true));
       try {
-        this.io.writeFile(path, '', append);
+        if (redir.op !== '<>' || this.io.readFile(path) === null) this.io.writeFile(path, '', append || redir.op === '<>');
       } catch (e) {
-        return fail(e instanceof Error ? this.redirectFailureText(e, undefined) : `bash: ${target}: cannot redirect`);
+        return fail(e instanceof Error ? this.redirectFailureText(e, undefined).replace(path, target) : `bash: ${target}: cannot redirect`);
       }
+      if (redir.op === '<>') {
+        const cursor = new StdinSource(this.io.readFile(path) ?? '');
+        bindInput(descriptor, cursor);
+        if (descriptor !== 0) plan.sinks.set(descriptor, { kind: 'file', path, cursor });
+        continue;
+      }
+      if (!append) for (const reader of readers) if (reader.path === path) reader.source.truncate();
       const sink: Sink = { kind: 'file', path };
       plan.sinks.set(descriptor, sink);
       if (both) plan.sinks.set(2, sink);
@@ -2032,20 +2138,73 @@ export class BashInterpreter {
     return plan;
   }
 
+  private bindDescriptors(plan: RedirectPlan): () => void {
+    const restores: Array<() => void> = [];
+    const bind = <V>(table: Map<number, V>, descriptor: number, value: V | null): void => {
+      const previous = table.get(descriptor);
+      if (value === null) table.delete(descriptor);
+      else table.set(descriptor, value);
+      if (plan.kept.has(descriptor)) return;
+      restores.push(() => {
+        if (previous === undefined) table.delete(descriptor);
+        else table.set(descriptor, previous);
+      });
+    };
+    for (const [descriptor, sink] of plan.sinks) {
+      if (descriptor > 2) bind(this.fdOutputs, descriptor, sink.kind === 'closed' ? null : this.lastingSink(sink));
+      else if (sink.kind === 'closed') bind(this.fdOutputs, descriptor, sink);
+    }
+    for (const [descriptor, source] of plan.inputs) bind(this.fdInputs, descriptor, source);
+    return () => restores.reverse().forEach((restore) => restore());
+  }
+
+  private lastingSink(sink: Sink): Sink {
+    return sink.kind === 'out' ? this.originalOutput(1) : sink.kind === 'err' ? this.originalOutput(2) : sink;
+  }
+
+  private awayUnder(plan: RedirectPlan): ReadonlySet<number> {
+    const away = new Set(this.awayFromTerminal);
+    for (const stream of [1, 2] as const) {
+      const sink = plan.sinks.get(stream);
+      if (sink === undefined) continue;
+      const source = sink.kind === 'out' ? 1 : sink.kind === 'err' ? 2 : sink.kind === 'original' ? sink.stream : null;
+      if (source === null || this.awayFromTerminal.has(source)) away.add(stream);
+      else away.delete(stream);
+    }
+    return away;
+  }
+
+  private terminalDescriptors(): ReadonlySet<number> {
+    return new Set([0, 1, 2].filter((descriptor) => (descriptor === 0 ? this.stdin === null
+      : !this.awayFromTerminal.has(descriptor) && this.shellTarget(descriptor === 1 ? 1 : 2).kind === 'original')));
+  }
+
   private *runWithPlan<T>(plan: RedirectPlan, command: string | undefined, body: () => Effects<T>): Effects<T> {
     const savedStdin = this.stdin;
-    if (plan.stdin !== undefined) this.stdin = new StdinSource(plan.stdin);
+    const savedAway = this.awayFromTerminal;
+    this.awayFromTerminal = this.awayUnder(plan);
+    if (plan.stdin !== undefined) this.stdin = plan.stdin;
     const outer = this.log;
-    const capture = plan.sinks.size > 0;
+    const outerRedirect = this.execRedirect;
+    const releaseDescriptors = this.bindDescriptors(plan);
+    const capture = plan.sinks.has(1) || plan.sinks.has(2) || this.fdOutputs.has(1);
     const inner = capture ? new OutputLog() : null;
     if (inner !== null) this.log = inner;
     try {
       return yield* body();
     } finally {
       this.stdin = savedStdin;
+      this.awayFromTerminal = savedAway;
+      releaseDescriptors();
       if (inner !== null) {
+        const lasting = this.execRedirect?.log === inner ? this.execRedirect.targets : null;
+        if (lasting !== null) this.settleExecRedirect();
         this.log = outer;
         this.deliver(plan, inner, command);
+        if (lasting !== null) {
+          this.execRedirect = outerRedirect;
+          for (const [stream, sink] of lasting) if (sink.kind === 'file' && !plan.sinks.has(stream)) this.redirectShell(stream, sink);
+        }
       }
     }
   }
@@ -2057,7 +2216,7 @@ export class BashInterpreter {
     }
     const plan = yield* this.openRedirections(redirections);
     if (plan.failed) {
-      this.env.lastExitCode = 1;
+      this.redirectionRefused();
       return;
     }
     yield* this.runWithPlan(plan, undefined, body);
@@ -2071,7 +2230,13 @@ export class BashInterpreter {
     return inherited?.kind === 'file' ? inherited.path : null;
   }
 
-  private deliver(plan: RedirectPlan, captured: OutputLog, command: string | undefined): void {
+  private writeToFile(sink: Extract<Sink, { kind: 'file' }>, text: string): void {
+    if (sink.cursor === undefined) this.io!.writeFile(sink.path, text, true);
+    else this.io!.writeFile(sink.path, sink.cursor.overwrite(text), false);
+  }
+
+  private deliver(plan: Pick<RedirectPlan, 'sinks'>, captured: OutputLog, command: string | undefined): void {
+    let failure: string | null = null;
     for (const chunk of captured.entries()) {
       const fd = chunk.fd === 2 || (chunk.ambiguous && plan.sinks.has(1) !== plan.sinks.has(2)) ? 2 : 1;
       const sink = plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' as const } : { kind: 'err' as const });
@@ -2081,15 +2246,27 @@ export class BashInterpreter {
         case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : withTrailingNewline(chunk.text), 'never'); break;
         case 'file':
           try {
-            this.io!.writeFile(sink.path, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text, true);
+            this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
           } catch (e) {
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
             this.env.lastExitCode = 1;
           }
           break;
-        default: break;
+        default:
+          if (fd === 1 && chunk.text !== '' && command !== undefined) {
+            const refused = closedOutput(command, isShellBuiltinName(command));
+            failure = refused.text;
+            this.env.lastExitCode = refused.exitCode;
+          }
       }
     }
+    if (failure === null) return;
+    const outer = this.log;
+    const complaint = new OutputLog();
+    this.log = complaint;
+    this.emitError(failure);
+    this.log = outer;
+    this.deliver({ sinks: new Map([...plan.sinks].filter(([descriptor]) => descriptor !== 1)) }, complaint, undefined);
   }
 
   /**
@@ -2106,70 +2283,43 @@ export class BashInterpreter {
         this.redirectShell(1, undefined, { pipe: redir.target.command, pipedStreams: new Set<1 | 2>([1]) });
         continue;
       }
-      const target = yield* this.expandWordG(redir.target);
-      const fd = redir.fd ?? (redir.op === '<' || redir.op === '<&' ? 0 : 1);
-      if (redir.op === '>&' && fd === 2 && target === '1' && this.execRedirect?.pipedStreams.has(1) === true) {
+      if (redir.op === '>&' && redir.fd === 2 && wordSource(redir.target) === '1' && this.execRedirect?.pipedStreams.has(1) === true) {
         this.redirectShell(2, undefined, { pipedStreams: new Set<1 | 2>([1, 2]) });
         continue;
       }
-      if (redir.op === '<' && fd >= 3) {
-        const content = this.io?.readFile(this.absolutePath(target));
-        if (content == null) {
-          this.emitError(`bash: ${target}: No such file or directory`);
-          this.env.lastExitCode = 1;
-          return;
-        }
-        this.fdInputs.set(fd, new StdinSource(content));
-        this.io?.holdShellDescriptor?.(fd, this.absolutePath(target), 'r');
-        continue;
-      }
-      if (target === '-') {
-        this.fdOutputs.delete(fd);
-        this.fdInputs.delete(fd);
-        if (fd >= 3) this.io?.releaseShellDescriptor?.(fd);
-        continue;
-      }
-      if (redir.op === '>&' && fd > 0 && /^\d+$/.test(target)) {
-        const source = Number(target);
-        const sink = source === 1 || source === 2 ? this.shellTarget(source) : this.fdOutputs.get(source);
-        if (sink === undefined) {
-          this.emitError(`bash: ${source}: Bad file descriptor`);
-          this.env.lastExitCode = 1;
-          return;
-        }
-        if (fd >= 3) this.fdOutputs.set(fd, sink);
-        else this.redirectShell(fd === 2 ? 2 : 1, sink);
-        continue;
-      }
-      if (redir.op !== '>' && redir.op !== '>>') continue;
-      if (this.env.isRestricted()) {
-        this.refuseRestricted(restrictedRedirection(target));
+      const plan = yield* this.openRedirections([redir], (stream) => this.shellTarget(stream));
+      if (plan.failed) {
+        this.redirectionRefused();
+        if (this.dashDiagnostics) throw new ExitSignal(2);
         return;
       }
-      const path = this.io ? this.absolutePath(target) : target;
-      const append = redir.op === '>>';
-      if (path === '/dev/tty') {
-        const terminal = this.originalOutput(fd === 2 ? 2 : 1);
-        if (fd >= 3) this.fdOutputs.set(fd, terminal);
-        else this.redirectShell(fd === 2 ? 2 : 1, terminal);
-        continue;
-      }
-      try {
-        this.io?.writeFile(path, '', append);
-      } catch (e) {
-        if (!(e instanceof Error)) throw e;
-        this.emitError(e.message.replace(path, target));
-        this.env.lastExitCode = 1;
-        return;
-      }
-      if (fd >= 3) {
-        this.fdOutputs.set(fd, { kind: 'file', path });
-        this.io?.holdShellDescriptor?.(fd, path, append ? 'a' : 'w');
-        continue;
-      }
-      this.redirectShell(fd === 2 ? 2 : 1, { kind: 'file', path });
+      this.keepDescriptors(plan);
     }
     this.env.lastExitCode = 0;
+  }
+
+  private keepDescriptors(plan: RedirectPlan): void {
+    if (plan.stdin !== undefined) this.stdin = plan.stdin;
+    for (const [descriptor, opened] of plan.sinks) {
+      const sink = opened.kind === 'file' && opened.path === '/dev/tty' ? this.originalOutput(descriptor === 2 ? 2 : 1) : opened;
+      if (descriptor <= 2) {
+        this.redirectShell(descriptor === 2 ? 2 : 1, sink);
+        if (sink.kind === 'closed') this.fdOutputs.set(descriptor, sink);
+        else this.fdOutputs.delete(descriptor);
+        continue;
+      }
+      if (sink.kind === 'closed') {
+        this.fdOutputs.delete(descriptor);
+        this.io?.releaseShellDescriptor?.(descriptor);
+        continue;
+      }
+      this.fdOutputs.set(descriptor, sink);
+      if (sink.kind === 'file') this.io?.holdShellDescriptor?.(descriptor, sink.path, 'w');
+    }
+    for (const [descriptor, source] of plan.inputs) {
+      if (source === null) this.fdInputs.delete(descriptor);
+      else this.fdInputs.set(descriptor, source);
+    }
   }
 
   private originalOutput(stream: 1 | 2): Sink {
@@ -2197,7 +2347,7 @@ export class BashInterpreter {
     if (redirect === null || !this.io) return;
     for (const chunk of redirect.log.takeFrom(redirect.from, new Set(redirect.targets.keys())).entries()) {
       const target = redirect.targets.get(chunk.fd);
-      if (target?.kind === 'file') this.io.writeFile(target.path, chunkText(chunk), true);
+      if (target?.kind === 'file') this.writeToFile(target, chunkText(chunk));
       else if (target?.kind === 'original') target.console.log.write(target.stream, chunk.text, chunk.newline, false, true);
     }
   }
@@ -2542,15 +2692,21 @@ export class BashInterpreter {
 
   // ─── Source ───────────────────────────────────────────────────
 
-  private *executeSource(filePath: string, extraArgs: string[]): Effects<void> {
+  private *executeSource(filePath: string, extraArgs: string[], word: string): Effects<void> {
     if (!this.io) {
       this.env.lastExitCode = 1;
       return;
     }
     const path = this.absolutePath(filePath);
-    const content = this.io.readFile(path);
+    if (this.io.stat?.(path)?.type === 'directory') {
+      this.emitError(`bash: ${word}: ${filePath}: is a directory`);
+      this.env.lastExitCode = 1;
+      return;
+    }
+    const refusal = this.io.openRefusal?.(path, 'read') ?? null;
+    const content = refusal === null ? this.io.readFile(path) : null;
     if (content === null) {
-      this.emitError(`bash: ${filePath}: No such file or directory`);
+      this.emitError(`bash: ${filePath}: ${refusal ?? strerror('ENOENT')}`);
       this.env.lastExitCode = 1;
       return;
     }
@@ -2574,12 +2730,19 @@ export class BashInterpreter {
 
   // ─── Brace Group & Subshell ───────────────────────────────────
 
-  private captureUmask(): number | undefined {
-    return this.io?.getUmask?.();
-  }
-
-  private restoreUmask(saved: number | undefined): void {
-    if (saved !== undefined) this.io?.setUmask?.(saved);
+  private forkProcessState(): () => void {
+    this.settleExecRedirect();
+    const umask = this.io?.getUmask?.();
+    const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
+    return () => {
+      this.settleExecRedirect();
+      if (umask !== undefined) this.io?.setUmask?.(umask);
+      refill(this.fdOutputs, outputs);
+      refill(this.fdInputs, inputs);
+      this.stdin = stdin;
+      this.execRedirect = redirect;
+      this.memory.outputs = lasting;
+    };
   }
 
   private announceBackground(pid: number): void {
@@ -2601,7 +2764,7 @@ export class BashInterpreter {
     this.execImage = null;
     let output = '';
     let parked = false;
-    const savedUmask = this.captureUmask();
+    const endProcess = this.forkProcessState();
     this.daemonDepth++;
     try {
       yield* this.withRedirections(group.redirections, () => this.inChildShell(group, () => this.visitCommandList(group.body)));
@@ -2610,7 +2773,7 @@ export class BashInterpreter {
       else if (error instanceof DaemonParkSignal) parked = true;
       else throw error;
     } finally {
-      this.restoreUmask(savedUmask);
+      endProcess();
       this.daemonDepth--;
       output = this.log.terminal();
       this.log = parentLog;
@@ -2633,7 +2796,7 @@ export class BashInterpreter {
     // Subshell forks an isolated snapshot — writes never leak back.
     const savedEnv = this.env;
     const childEnv = this.env.createSubshell();
-    const savedUmask = this.captureUmask();
+    const endProcess = this.forkProcessState();
     this.env = childEnv;
     let status = 0;
     try {
@@ -2647,7 +2810,7 @@ export class BashInterpreter {
       yield* this.fireExitTrap();
     } finally {
       this.env = savedEnv;
-      this.restoreUmask(savedUmask);
+      endProcess();
     }
     savedEnv.lastExitCode = status;
   }
@@ -2714,6 +2877,7 @@ export class BashInterpreter {
       case '-v': return this.variableIsSet(v);
       case '-o': return isShellOptionEnabled(this.env, v);
     }
+    this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
     const result = normalizeResult(yield { argv: ['test', op, v], env: this.childEnvironment([]) });
     return result.exitCode === 0;
   }

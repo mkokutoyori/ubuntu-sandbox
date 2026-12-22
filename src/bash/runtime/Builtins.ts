@@ -667,6 +667,7 @@ function builtinRead(args: string[], env: Environment, input?: StdinReader, read
   const source = fd === 0 ? input : readFd?.(fd);
   if (fd !== 0 && source === undefined) return fail(`bash: read: ${fd}: invalid file descriptor: Bad file descriptor`, 1);
   if (timeout === 0) return { output: '', exitCode: source === undefined ? 1 : 0 };
+  if (source?.failure !== undefined) return fail(`bash: read: read error: ${fd}: ${source.failure}`);
 
   const characters: ReadCharacter[] = [];
   let terminated = false;

@@ -153,6 +153,7 @@ import {
   type ArchiveCtx,
 } from './coreutils';
 import { cmdDiff } from './coreutils/DiffCommand';
+import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
 import { cmdUseradd, cmdUsermod, cmdUserdel, cmdPasswd, cmdGroupadd, cmdGroupmod, cmdGroupdel, cmdGpasswd, cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
@@ -559,6 +560,7 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
   let programGiven = false;
+  let firstOperand = '';
   for (let index = 0; index < args.length; index++) {
     const word = args[index];
     if (word === '--') {
@@ -574,9 +576,11 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
       continue;
     }
     if (command === 'od' && word.startsWith('+') && operands === 0 && args.includes('--traditional')) continue;
+    if (operands === 0) firstOperand = word;
     operands++;
   }
   if (READ_STDIN_WITHOUT_OPERAND.has(command)) return operands === 0;
+  if (command === 'awk' && !programGiven && operands > 0 && !awkReadsInput(firstOperand)) return false;
   const allowed = programGiven ? 0 : command === 'tr' ? 2 : 1;
   return READ_STDIN_WITH_ONE_OPERAND.has(command) && operands <= allowed;
 }
@@ -6442,6 +6446,8 @@ export class LinuxCommandExecutor {
 
   private openRefusal(absPath: string, append = false): string | null {
     if (this.vfs.protectedSymlinkRefuses(absPath, this.currentPathActor().uid)) return this.refuseOpen(absPath, 'Permission denied');
+    const unreachable = this.vfs.path(absPath, '/', this.currentPathActor()).traversalRefusal();
+    if (unreachable !== null) return this.refuseOpen(absPath, unreachable);
     const existing = this.vfs.resolveInode(absPath);
     if (existing && existing.type === 'directory') return 'Is a directory';
     if (this.mountTable.isReadOnly(absPath)) return 'Read-only file system';
@@ -6452,15 +6458,19 @@ export class LinuxCommandExecutor {
       return this.vfs.mayOpenForWrite(absPath, { append, truncate: !append }) === null ? null : this.refuseOpen(absPath, 'Operation not permitted');
     }
     if (this.vfs.isVirtualTree(absPath)) return this.refuseOpen(absPath, 'No such file or directory');
-    const parent = this.vfs.resolveInode(this.vfs.normalizePath(absPath + '/..', this.cwd));
-    if (!parent) return this.refuseOpen(absPath, 'No such file or directory');
-    if (parent.type !== 'directory') return this.refuseOpen(absPath, 'Not a directory');
+    const parent = this.vfs.resolveInode(this.vfs.normalizePath(absPath + '/..', this.cwd))!;
     if (this.vfs.mayCreate(absPath) !== null) return this.refuseOpen(absPath, 'Operation not permitted');
     return this.checkPermission(parent, 'w') ? null : this.refuseOpen(absPath, 'Permission denied');
   }
 
-  private refuseOpen(absPath: string, reason: string): string {
-    this.publishFsAccessOutcome(absPath, 'w', 'openat', false);
+  private openForReadingRefusal(absPath: string): string | null {
+    const path = this.vfs.path(absPath, '/', this.currentPathActor());
+    const refusal = path.traversalRefusal() ?? (!path.exists() ? strerror('ENOENT') : path.canRead() ? null : strerror('EACCES'));
+    return refusal === null ? null : this.refuseOpen(absPath, refusal, 'r');
+  }
+
+  private refuseOpen(absPath: string, reason: string, access: 'r' | 'w' = 'w'): string {
+    this.publishFsAccessOutcome(absPath, access, 'openat', false);
     return reason;
   }
 
@@ -6547,6 +6557,13 @@ export class LinuxCommandExecutor {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         return this.vfs.readFile(absPath);
       },
+      tellTerminalDescriptors: (descriptors) => { this.terminalDescriptors = descriptors; },
+      openRefusal: (path, access) => {
+        const absPath = this.vfs.normalizePath(path, this.cwd);
+        if (access === 'read') return this.openForReadingRefusal(absPath);
+        const unreadable = access === 'update' && this.vfs.exists(absPath) ? this.openForReadingRefusal(absPath) : null;
+        return unreadable ?? this.openRefusal(absPath, access !== 'write');
+      },
       resolvePath: (path: string, cwd?: string) => {
         return this.vfs.normalizePath(path, cwd ?? this.cwd);
       },
@@ -6596,7 +6613,7 @@ export class LinuxCommandExecutor {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         const inode = this.vfs.resolveInode(absPath);
         if (!inode) return null;
-        if (inode.type !== 'directory') return { type: 'file' as const, executable: this.mayExecute(absPath) };
+        if (inode.type !== 'directory') return { type: 'file' as const, executable: this.mayExecute(absPath), regular: inode.type === 'file' && inode.writer === undefined };
         return { type: 'directory' as const, searchable: this.vfs.path(absPath, '/', this.currentPathActor()).canExecute() };
       },
       globExpand: (pattern: string, cwd: string, options) => this.vfs.globExpand(pattern, cwd, options),
@@ -7921,15 +7938,18 @@ export class LinuxCommandExecutor {
       case 'lsof': return this.cmdLsof(args);
       case 'file': return asDispatch(runFile(this.fileHost(), args, stdin));
       case 'diff': {
+        const standardInput = { type: 'file' as const, mtimeMs: this.simulatedDate().getTime() };
         const compared = cmdDiff({
-        readFile: (p) => this.vfs.readFile(p),
-        normalizePath: (p, cwd) => this.vfs.normalizePath(p, cwd),
+        readFile: (p) => (p === '-' ? stdin ?? '' : this.vfs.readFile(p)),
+        normalizePath: (p, cwd) => (p === '-' ? p : this.vfs.normalizePath(p, cwd)),
         stat: (p) => {
+          if (p === '-') return standardInput;
           const node = this.vfs.resolveInode(p);
           if (!node) return null;
           return { type: node.type === 'directory' ? 'directory' : node.type === 'file' ? 'file' : 'other', mtimeMs: node.mtime };
         },
         lstat: (p) => {
+          if (p === '-') return standardInput;
           const node = this.vfs.lstat(p);
           if (!node) return null;
           return { type: node.type === 'directory' ? 'directory' : node.type === 'file' ? 'file' : node.type === 'symlink' ? 'symlink' : 'other', mtimeMs: node.mtime };
@@ -9849,6 +9869,8 @@ export class LinuxCommandExecutor {
     return { output: out.join('\n'), exitCode, ...(errors.length === 0 ? {} : { stderr: `${errors.join('\n')}\n` }) };
   }
 
+  private terminalDescriptors: ReadonlySet<number> = new Set([0, 1, 2]);
+
   private handleTest(cmd: string, args: string[]): { output: string; exitCode: number; stderr?: string } {
     const fs: TestFs = {
       exists: (p) => this.vfs.exists(p),
@@ -9860,7 +9882,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       cwd: this.cwd,
-      isatty: (fd) => fd === 0 || fd === 1 || fd === 2
+      isatty: (fd) => this.terminalDescriptors.has(fd)
         ? this._cmdEnv?.['SSH_NO_TTY'] !== '1' && this.env.get('SSH_NO_TTY') !== '1'
         : false,
     };

@@ -173,6 +173,12 @@ export class BashLexer {
       if (next === undefined || next === ' ' || next === '\t' || next === '\n') {
         return this.advance1(TokenType.LBRACE);
       }
+      const named = /^\{([A-Za-z_]\w*)\}(?=>|<(?!\())/.exec(this.input.slice(this.pos, this.pos + 256));
+      if (named !== null) {
+        const start = this.position();
+        for (let index = 0; index < named[0].length; index++) this.advance();
+        return { ...(this.peek() === '<' ? this.scanLess(start) : this.scanGreat()), descriptorVariable: named[1] };
+      }
       // Fall through to word scanner
       return this.scanWord();
     }
@@ -564,6 +570,10 @@ export class BashLexer {
       this.advance();
       return { type: TokenType.LESSAND, value: '<&', position: start };
     }
+    if (!this.isAtEnd() && this.peek() === '>') {
+      this.advance();
+      return { type: TokenType.REDIR_OP, value: '<>', position: start };
+    }
     return { type: TokenType.LESS, value: '<', position: start };
   }
 
@@ -591,6 +601,10 @@ export class BashLexer {
         this.advance();
         return { type: TokenType.REDIR_OP, value: `${fd}<&${this.descriptorTarget()}`, position: start };
       }
+      if (!this.isAtEnd() && this.peek() === '>') {
+        this.advance();
+        return { type: TokenType.REDIR_OP, value: `${fd}<>`, position: start };
+      }
       return { type: TokenType.REDIR_OP, value: `${fd}<`, position: start };
     }
     if (!this.isAtEnd() && this.peek() === '>') {
@@ -610,7 +624,7 @@ export class BashLexer {
 
   private descriptorTarget(): string {
     let target = '';
-    while (!this.isAtEnd() && (this.isDigit(this.peek()) || (target === '' && this.peek() === '-'))) {
+    while (!this.isAtEnd() && !target.endsWith('-') && (this.isDigit(this.peek()) || this.peek() === '-')) {
       target += this.peek();
       this.advance();
     }
@@ -797,7 +811,9 @@ export class BashLexer {
   private collectHeredocBodies(): void {
     const pending = this.pendingHeredocs;
     this.pendingHeredocs = [];
+    let exhausted: number | null = null;
     for (const h of pending) {
+      const openedOn = exhausted ?? h.line;
       const bodyLines: string[] = [];
       let closed = false;
       while (!this.isAtEnd()) {
@@ -813,7 +829,8 @@ export class BashLexer {
       }
       if (!closed) {
         const reportedLine = this.line - (this.input.endsWith('\n') ? 1 : 0);
-        this.warnings.push({ line: h.line, reportedLine, text: `warning: here-document at line ${h.line} delimited by end-of-file (wanted \`${h.delimiter}')` });
+        exhausted = reportedLine;
+        this.warnings.push({ line: h.line, reportedLine, text: `warning: here-document at line ${openedOn} delimited by end-of-file (wanted \`${h.delimiter}')` });
       }
       h.bodyToken.value = bodyLines.join('\n');
       h.bodyToken.hereDocument = {

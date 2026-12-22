@@ -856,19 +856,14 @@ export class BashParser {
       }
       case TokenType.LESSAND: op = '<&'; break;
       case TokenType.GREATAND: {
-        // GREATAND can be: >&, 2>&1, 1>&2, etc.
-        const gaMatch = tok.value.match(/^(\d+)>&(\d+|-)$/);
-        if (gaMatch) {
-          fd = parseInt(gaMatch[1]);
-          op = '>&';
-          const target = makeLiteralWord(gaMatch[2], pos);
-          return makeRedirection(op, target, fd, pos);
-        }
+        const [, descriptor, source] = /^(\d*)>&(\d+-?|-)?$/.exec(tok.value)!;
         op = '>&';
+        fd = descriptor === '' ? undefined : parseInt(descriptor);
+        if (source !== undefined) return makeRedirection(op, makeLiteralWord(source, pos), fd, pos);
         break;
       }
       case TokenType.REDIR_OP: {
-        const operator = /^(\d*)(&>>|&>|>\||<&|<)(\d+|-)?$/.exec(tok.value);
+        const operator = /^(\d*)(&>>|&>|>\||<&|<>|<)(\d+-?|-)?$/.exec(tok.value);
         if (operator === null) throw new ParserError(`Unsupported redirection '${tok.value}'`, pos);
         fd = operator[1] === '' ? undefined : parseInt(operator[1]);
         op = operator[2] as RedirectionOp;
@@ -894,7 +889,10 @@ export class BashParser {
     if (!this.isWordToken()) throw this.unexpected(this.peek());
     const hereDocument = op === '<<' ? this.peek().hereDocument : undefined;
     const target = this.parseWord();
-    const redirection = makeRedirection(op, target, fd, pos);
+    const redirection = {
+      ...makeRedirection(op, target, fd, pos),
+      ...(tok.descriptorVariable === undefined ? {} : { descriptorVariable: tok.descriptorVariable }),
+    };
     return hereDocument === undefined ? redirection : { ...redirection, hereDocument };
   }
 
