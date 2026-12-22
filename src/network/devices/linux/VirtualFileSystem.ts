@@ -2,7 +2,7 @@ import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
 import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles';
 import { LIBC_PATH } from './process/AddressSpace';
-import { EXT4_EXTENTS_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
+import { EXT4_EXTENTS_FL, EXT4_NOATIME_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
 import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
@@ -27,6 +27,8 @@ import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
 import { UBUNTU_SUDOERS, UBUNTU_SUDOERS_D_README } from './iam/UbuntuSudoersFiles';
+
+export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
@@ -251,7 +253,22 @@ export class VirtualFileSystem {
    * Bytes in use — the sum of every file's reported size, which is what
    * `du` and `ls -l` show, so the three agree by construction.
    */
-  usedBytes(): number { return this.bytesInUse; }
+  usedBytes(): number {
+    let mounted = 0;
+    for (const path of this.mountCapacities.keys()) mounted += this.bytesUnder(path);
+    return this.bytesInUse - mounted;
+  }
+
+  private readonly mountCapacities = new Map<string, Array<number | null>>();
+
+  private capacityMountOf(path: string): { readonly path: string; readonly capacity: number } | null {
+    let best: { path: string; capacity: number | null } | null = null;
+    for (const [mount, layers] of this.mountCapacities) {
+      if (path !== mount && !path.startsWith(`${mount}/`)) continue;
+      if (best === null || mount.length > best.path.length) best = { path: mount, capacity: layers[layers.length - 1] ?? null };
+    }
+    return best === null || best.capacity === null ? null : { path: best.path, capacity: best.capacity };
+  }
 
   private bytesInUse = 0;
 
@@ -283,8 +300,17 @@ export class VirtualFileSystem {
    * 1 GB file with another 1 GB of content frees as much as it takes —
    * refusing that on a full disk would be wrong.
    */
-  private fitsBytes(deltaBytes: number): boolean {
+  hasRoomFor(path: string, content: string, append: boolean): boolean {
+    const existing = this.resolveInode(path);
+    const before = existing?.type === 'file' && !existing.generator ? existing.size : 0;
+    const after = (append ? before : 0) + fileTextByteLength(content);
+    return this.fitsBytes(after - before, path);
+  }
+
+  private fitsBytes(deltaBytes: number, path: string): boolean {
     if (deltaBytes <= 0) return true;
+    const mount = this.capacityMountOf(this.normalizePath(path));
+    if (mount !== null) return this.bytesUnder(mount.path) + deltaBytes <= mount.capacity;
     return this.usedBytes() + deltaBytes <= this.capacityBytes;
   }
 
@@ -554,16 +580,18 @@ export class VirtualFileSystem {
     return child;
   }
 
-  private readonly coveredDirectories = new Map<number, Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount'>>();
+  private readonly coveredDirectories = new Map<number, Array<Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount'>>>();
 
-  mountFilesystem(path: string, root: { permissions: number; uid: number; gid: number }): boolean {
+  mountFilesystem(path: string, root: { permissions: number; uid: number; gid: number }, capacityBytes: number | null = null): boolean {
     const directory = this.resolveInode(path);
-    if (directory === null || directory.type !== 'directory' || this.coveredDirectories.has(directory.id)) return false;
+    if (directory === null || directory.type !== 'directory') return false;
+    const key = this.normalizePath(path);
+    this.mountCapacities.set(key, [...(this.mountCapacities.get(key) ?? []), capacityBytes]);
     const parentId = directory.children.get('..') ?? directory.id;
-    this.coveredDirectories.set(directory.id, {
+    this.coveredDirectories.set(directory.id, [...(this.coveredDirectories.get(directory.id) ?? []), {
       children: directory.children, permissions: directory.permissions, uid: directory.uid,
       gid: directory.gid, attributeFlags: directory.attributeFlags, linkCount: directory.linkCount,
-    });
+    }]);
     directory.children = new Map([['.', directory.id], ['..', parentId]]);
     directory.permissions = root.permissions;
     directory.uid = root.uid;
@@ -576,12 +604,22 @@ export class VirtualFileSystem {
   unmountFilesystem(path: string): boolean {
     const directory = this.resolveInode(path);
     if (directory === null) return false;
-    const covered = this.coveredDirectories.get(directory.id);
-    if (covered === undefined) return false;
+    const layers = this.coveredDirectories.get(directory.id);
+    const covered = layers?.[layers.length - 1];
+    if (layers === undefined || covered === undefined) return false;
+    const key = this.normalizePath(path);
+    const capacities = (this.mountCapacities.get(key) ?? []).slice(0, -1);
+    if (capacities.length === 0) this.mountCapacities.delete(key); else this.mountCapacities.set(key, capacities);
     this.discardTree(directory);
-    this.coveredDirectories.delete(directory.id);
+    if (layers.length === 1) this.coveredDirectories.delete(directory.id); else this.coveredDirectories.set(directory.id, layers.slice(0, -1));
     Object.assign(directory, covered);
     return true;
+  }
+
+  resizeFilesystem(path: string, capacityBytes: number): void {
+    const key = this.normalizePath(path);
+    const layers = this.mountCapacities.get(key);
+    if (layers !== undefined) this.mountCapacities.set(key, [...layers.slice(0, -1), capacityBytes]);
   }
 
   bytesUnder(path: string): number {
@@ -938,7 +976,7 @@ export class VirtualFileSystem {
         if (this.mayOpenForWrite(path, { append: false, truncate: true }) !== null) return null;
         if (!this.canWriteFile(existing, uid, gid, gids)) return null;
         const bytes = fileTextByteLength(content);
-        if (!this.fitsBytes(bytes - existing.size)) return null; // ENOSPC
+        if (!this.fitsBytes(bytes - existing.size, path)) return null; // ENOSPC
         existing.content = content;
         this.resize(existing, bytes);
         existing.mtime = this.nowMs();
@@ -952,7 +990,7 @@ export class VirtualFileSystem {
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
     const bytes = fileTextByteLength(content);
-    if (!this.fitsInode() || !this.fitsBytes(bytes)) return null;
+    if (!this.fitsInode() || !this.fitsBytes(bytes, path)) return null;
     const inode = this.allocChild(parentInode, 'file', permissions, uid, gid);
     inode.content = content;
     this.resize(inode, bytes);
@@ -1085,14 +1123,23 @@ export class VirtualFileSystem {
     }
 
     if (inode.type !== 'file') return null;
-    this.touchAccessTimeRelatime(inode);
+    this.touchAccessTime(inode, path);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
   }
 
-  private touchAccessTimeRelatime(inode: INode): void {
+  private atimePolicy: (path: string) => AtimePolicy = () => 'relatime';
+
+  setAtimePolicy(policy: (path: string) => AtimePolicy): void {
+    this.atimePolicy = policy;
+  }
+
+  private touchAccessTime(inode: INode, path: string): void {
+    if (((inode.attributeFlags ?? 0) & EXT4_NOATIME_FL) !== 0) return;
+    const policy = this.atimePolicy(this.normalizePath(path));
+    if (policy === 'noatime') return;
     const now = this.nowMs();
-    if (inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {
+    if (policy === 'strictatime' || inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {
       inode.atime = now;
     }
   }
@@ -1257,7 +1304,7 @@ export class VirtualFileSystem {
       if (this.deniedByProtectedCreate(path, inode, uid)) return false;
       const nextSize = declaredSizeBytes
         ?? (append ? inode.size + fileTextByteLength(content) : fileTextByteLength(content));
-      if (!this.fitsBytes(nextSize - inode.size)) return false; // ENOSPC
+      if (!this.fitsBytes(nextSize - inode.size, path)) return false; // ENOSPC
       const previous = inode.content;
       if (append) {
         inode.content = joinFileText(inode.content, content);
@@ -1290,7 +1337,7 @@ export class VirtualFileSystem {
       // is what the volume has to have room for — checking only
       // `content.length` here would let `truncate -s 1G` fit on a full
       // disk, since its placeholder content is empty.
-      if (!this.fitsBytes(declaredSizeBytes ?? fileTextByteLength(content))) return false; // ENOSPC
+      if (!this.fitsBytes(declaredSizeBytes ?? fileTextByteLength(content), path)) return false; // ENOSPC
       const perms = 0o666 & ~umask;
       const newInode = this.createFileAt(path, content, perms, uid, gid, gids);
       if (newInode !== null) {
@@ -1411,7 +1458,7 @@ export class VirtualFileSystem {
           return null;
         }
         const bytes = fileTextByteLength(text);
-        if (!this.fitsBytes(bytes)) return 'No space left on device';
+        if (!this.fitsBytes(bytes, canonical)) return 'No space left on device';
         if (this.isReadOnly(canonical)) return 'Read-only file system';
         const previous = held.content;
         held.content = joinFileText(held.content, text);

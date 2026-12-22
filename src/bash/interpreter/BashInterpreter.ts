@@ -44,6 +44,7 @@ import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Bu
 import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
+
 import { OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { Newline } from '@/bash/runtime/OutputLog';
 import { StdinSource } from '@/bash/runtime/StdinSource';
@@ -53,6 +54,8 @@ import { BashLexer } from '@/bash/lexer/BashLexer';
 import { BashParser } from '@/bash/parser/BashParser';
 import { LexerError } from '@/bash/lexer/LexerError';
 import { ParserError } from '@/bash/parser/ParserError';
+
+const STANDARD_OUTPUT_WRITERS: ReadonlySet<string> = new Set(['head', 'tail']);
 
 /** Result from executing an external command. */
 export interface ExternalCommandResult {
@@ -1793,6 +1796,7 @@ export class BashInterpreter {
   private redirectFailureText(error: Error, command: string | undefined): string {
     if (!(error instanceof RedirectWriteError)) return error.message;
     if (command === undefined) return `bash: write error: ${error.reason}`;
+    if (STANDARD_OUTPUT_WRITERS.has(command)) return `${command}: error writing 'standard output': ${error.reason}`;
     return `${isBuiltin(command) ? 'bash: ' : ''}${command}: write error: ${error.reason}`;
   }
 

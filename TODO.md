@@ -7407,19 +7407,6 @@ change: the database is a binary ESE file whose size and content no capture here
 simulator could carry the stored configuration as state behind the path, with the file present,
 `/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
 
-### [linux] attributs, montages et bits speciaux : ce qui reste apres le chapitre 23
-Le chapitre 23 du livre de securite Linux a fait porter `chattr`/`lsattr` (e2fsprogs
-1.46.5), `i` et `a` (fs/namei.c, fs/attr.c), les montages tmpfs, `noexec`, `remount` et le
-jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
-- les attributs `A`, `S`, `D`, `d`, `s`, `u`, `c`, `t`, `T`, `j`, `P`, `x` sont acceptes et
-  affiches, comme ext4 les stocke, mais aucun n'a d'effet (seuls `i` et `a` decident) ;
-  `chattr -v` repond ENOTTY comme ext4 avec metadata_csum sans ecrire l'avertissement
-  `EXT4-fs warning ... Setting inode version is not supported with metadata_csum enabled.`
-  dans le journal du noyau ;
-- un tmpfs ne compte pas sa propre capacite : son `size=` est affiche par `df` mais une
-  ecriture n'y est pas refusee au-dela ; deux montages empiles sur le meme point ne
-  sont pas modelises.
-
 ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
 
 Measured on a WindowsPC with PowerShell 7.6 while the module gate, the process execution policy and
