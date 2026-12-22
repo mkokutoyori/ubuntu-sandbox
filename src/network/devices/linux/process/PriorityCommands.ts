@@ -14,10 +14,13 @@
  */
 
 import type { ProcessCmdContext } from '../LinuxProcessCommands';
+import { quoteLocale } from '../coreutils/CoreutilsKit';
+import { strerror } from '@/network/core/Errno';
 
 export interface CmdResult {
   output: string;
   exitCode: number;
+  stderr?: string;
 }
 
 const USAGE = (name: string, usage: string): CmdResult => ({
@@ -92,6 +95,10 @@ export function cmdNice(args: string[], ctx: ProcessCmdContext): CmdResult {
         exitCode: NICE_USAGE_EXIT,
       }
       : { output: String(heritee), exitCode: 0 };
+  }
+  const refused = ctx.execvpErrno?.(cmd[0]) ?? null;
+  if (refused !== null) {
+    return { output: '', stderr: `nice: ${quoteLocale(cmd[0])}: ${strerror(refused)}`, exitCode: refused === 'ENOENT' ? 127 : 126 };
   }
   if (!ctx.runAsChild) return { output: '', exitCode: 0 };
   return ctx.runAsChild(clampNice(heritee + adj), cmd.join(' '));
