@@ -4,25 +4,7 @@ import type { FileType } from '@/network/devices/linux/VirtualFileSystem';
 import { Ftype3, NfsStatus } from './wire/NfsConstants';
 import type { NfsClient } from './NfsClient';
 import type { Fattr3, NfsFileHandle } from './wire/NfsTypes';
-import { binaryStringToBytes as fromLatin1, bytesToBinaryString as toLatin1 } from '@/crypto/encoding';
-
-const UTF8_STRICT = new TextDecoder('utf-8', { fatal: true });
-const UTF8 = new TextEncoder();
-
-function textToWire(text: string): Uint8Array {
-  for (let index = 0; index < text.length; index++) {
-    if (text.charCodeAt(index) > 0xff) return UTF8.encode(text);
-  }
-  return fromLatin1(text);
-}
-
-function wireToText(bytes: Uint8Array): string {
-  try {
-    return UTF8_STRICT.decode(bytes);
-  } catch {
-    return toLatin1(bytes);
-  }
-}
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 const FILE_TYPE_OF: Readonly<Partial<Record<Ftype3, FileType>>> = {
   [Ftype3.NF3REG]: 'file',
@@ -123,7 +105,7 @@ export class NfsMountedFileSystem implements RemoteMountPort {
     const attributes = this.client.getAttr(found.binding.server, found.handle);
     if (!attributes) return null;
     const data = this.client.read(found.binding.server, found.handle, Number(attributes.size));
-    return data instanceof Uint8Array ? wireToText(data) : null;
+    return data instanceof Uint8Array ? bytesToFileText(data) : null;
   }
 
   write(path: string, content: string, uid: number, gid: number, createMode: number, declaredSizeBytes?: number): boolean {
@@ -138,7 +120,7 @@ export class NfsMountedFileSystem implements RemoteMountPort {
       if (!(created instanceof Uint8Array)) return false;
       target = { binding, handle: created };
     }
-    const data = textToWire(content);
+    const data = fileTextToBytes(content);
     const client = this.client.actAs(uid, gid);
     if (client.write(binding.server, target.handle, data) !== NfsStatus.NFS3_OK) return false;
     if (declaredSizeBytes === undefined || declaredSizeBytes <= data.length) return true;

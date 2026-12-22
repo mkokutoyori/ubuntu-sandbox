@@ -3,7 +3,7 @@ import { imageOf, messageOf, type MessageCodecContext } from '../MessageCodec';
 import type { LoadedBacklog, QueuePosition, QueueStore } from '../QueueStore';
 import type { RsyslogMessage } from '../../Message';
 import { RS_RET } from '../Log';
-import { get16, get32, get64, put16, put32, put64 } from './Bytes';
+import { byteStringFiles, get16, get32, get64, put16, put32, put64 } from './Bytes';
 import { crc32c } from './Crc32c';
 import { decodeImage, encodeImage, MAX_PAYLOAD, RecordCodecError } from './RecordCodec';
 import {
@@ -144,6 +144,7 @@ export class SegmentedDiskStore implements QueueStore {
   private nextIndex = 0;
   private committedIndex = 0;
   private segmentEnds = new Map<number, number>();
+  private byteFiles: RsyslogFiles | null = null;
 
   constructor(
     private readonly config: SegmentedDiskConfig,
@@ -165,7 +166,8 @@ export class SegmentedDiskStore implements QueueStore {
   }
 
   private get files(): RsyslogFiles {
-    return this.environment.files;
+    this.byteFiles ??= byteStringFiles(this.environment.files);
+    return this.byteFiles;
   }
 
   private error(code: number, text: string): void {

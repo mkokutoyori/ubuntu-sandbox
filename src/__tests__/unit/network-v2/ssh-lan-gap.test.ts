@@ -13,7 +13,7 @@
  */
 
 import { UT, Utmpx } from '@/network/devices/linux/login/UtmpxRecord';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { Logger } from '@/network/core/Logger';
@@ -55,7 +55,7 @@ describe('SSH gap-analysis remediations (P5/P8/P9)', () => {
     const session = await openSshSession(lan.pc1, PC2_IP, 'user', 'admin');
     session.disconnect();
     const dev = lan.pc2 as unknown as { executor: { vfs: { readFile(path: string): string | null } } };
-    const bytes = binaryStringToBytes(dev.executor.vfs.readFile('/var/log/wtmp') ?? '');
+    const bytes = fileTextToBytes(dev.executor.vfs.readFile('/var/log/wtmp') ?? '');
     const records = Array.from({ length: bytes.length / 384 }, (_, i) => new Utmpx(bytes.subarray(i * 384, (i + 1) * 384)));
     const logins = records.filter((r) => r.type === UT.USER_PROCESS && r.text('user') === 'user');
     expect(logins.length).toBeGreaterThanOrEqual(1);
@@ -85,7 +85,7 @@ describe('SSH gap-analysis remediations (P5/P8/P9)', () => {
     const dev = lan.pc2 as unknown as {
       executor: { vfs: { readFile(path: string): string | null } };
     };
-    const bytes = binaryStringToBytes(dev.executor.vfs.readFile('/var/log/btmp') ?? '');
+    const bytes = fileTextToBytes(dev.executor.vfs.readFile('/var/log/btmp') ?? '');
     expect(bytes.length).toBeGreaterThanOrEqual(384);
     expect(new Utmpx(bytes.subarray(0, 384)).text('user')).toBe('user');
     expect(await lan.pc2.executeCommand('lastb')).toBe('lastb: cannot open /var/log/btmp: Permission denied');

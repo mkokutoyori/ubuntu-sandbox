@@ -21,6 +21,10 @@ import { BACKGROUND_SESSIONS } from './_sessionCounts';
 import { hostNowDate } from '../time/OracleHostClock';
 import { BACKGROUND_SERVICE, USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
+const BACKGROUND_CONSUMER_GROUP = '_ORACLE_BACKGROUND_GROUP_';
+const RDBMS_IPC_MESSAGE = 'rdbms ipc message';
+const BACKGROUND_IDLE_EVENTS: Readonly<Record<string, string>> = { PMON: 'pmon timer', SMON: 'smon timer' };
+
 registerView({
   name: 'V$SESSION',
   comment: 'Active sessions',
@@ -110,16 +114,17 @@ registerView({
       return pid !== undefined ? processAddr(pid) : fallbackPaddr(sid);
     };
 
+    const userNumber = (name: string): number | null => catalog.getUser(name)?.userId ?? null;
     const bgRow = (sid: number, name: string): (string | number | null)[] => [
       saddr(sid), sid, 1, 0, bgPaddr(name, sid),
-      0, 'SYS', 0, 2147483644, null, null, 'ACTIVE',
+      0, null, 0, 2147483644, null, null, 'ACTIVE',
       'DEDICATED', 0, 'SYS', 'oracle', String(sid),
       instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
       null, 0, null, null, null, null, null, 0, null, null, null,
       null, null, null, null, 0, 0, 0, 0, 0,
       now, 0, 'NO', 'NONE', 'NONE', 'NO',
-      'SYS_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',
-      0, 'pmon timer', 6, 'Idle', 0, 0, 'WAITING',
+      BACKGROUND_CONSUMER_GROUP, 'DISABLED', 'ENABLED', 'ENABLED',
+      0, BACKGROUND_IDLE_EVENTS[name] ?? RDBMS_IPC_MESSAGE, 6, 'Idle', 0, 0, 'WAITING',
       'NO HOLDER', null, 'DISABLED', BACKGROUND_SERVICE, 1,
     ];
 
@@ -129,21 +134,18 @@ registerView({
     if (activeSessions.length > 0) {
       const userRows = activeSessions.map(s => {
         const live = liveBySid.get(s.sid);
-        // Prefer live OracleSession values — that's what
-        // DBMS_APPLICATION_INFO / DBMS_SESSION mutate. Fall back to
-        // SessionLimitTracker fields when no live row exists.
-        const module = live?.module ?? s.module;
-        const action = live?.action ?? s.action;
-        const clientInfo = live?.clientInfo ?? s.clientInfo;
+        const module = live?.module ?? null;
+        const action = live?.action ?? null;
+        const clientInfo = live?.clientInfo ?? null;
         const clientIdentifier = live?.clientIdentifier ?? null;
         const blocker = instance.lockManager.blockingSessionFor(String(s.sid)) ?? s.blockingSession;
         const current = s.currentCursor;
         const previous = s.previousCursor;
         const transaction = [...runtime.transactions.values()].find(t => t.status === 'ACTIVE' && !t.readOnly && t.sessionId === String(s.sid));
         return [
-        saddr(s.sid), s.sid, s.serial, s.sid, paddr(s.sid),
-        s.sid, s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
-        'DEDICATED', s.sid, s.schema, s.osUser, String(s.sid),
+        saddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
+        userNumber(s.username), s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
+        'DEDICATED', userNumber(s.schema), s.schema, s.osUser, String(s.sid),
         s.machine, 0, s.terminal, s.program, s.type,
         null, current?.hashValue ?? 0, current?.sqlId ?? null, current?.childNumber ?? null,
         current?.execStart?.toISOString() ?? null, current?.execId ?? null,

@@ -53,7 +53,16 @@ const SESSIONTIMEZONE_BYTES = 75;
 const SHA1_DIGEST_BYTES = 20;
 const DIGEST_BYTES: Readonly<Record<string, number>> = { SHA1: SHA1_DIGEST_BYTES, MD5: 16, SHA256: 32, SHA384: 48, SHA512: 64 };
 const USERENV_TEXT_BYTES: Readonly<Record<string, number>> = { LANGUAGE: 52, LANG: 52, TERMINAL: 30, ISDBA: 6, CLIENT_INFO: 64 };
-const USERENV_NUMBER_PARAMETERS: ReadonlySet<string> = new Set(['SESSIONID', 'INSTANCE', 'ENTRYID']);
+const USERENV_NUMBER_PARAMETERS: ReadonlySet<string> = new Set(['SESSIONID', 'INSTANCE', 'ENTRYID', 'SID']);
+
+export function userenvFunctionAccepts(parameter: string): boolean {
+  const upper = parameter.toUpperCase();
+  return USERENV_NUMBER_PARAMETERS.has(upper) || upper in USERENV_TEXT_BYTES;
+}
+
+export function userenvFunctionReturnsNumber(parameter: string): boolean {
+  return USERENV_NUMBER_PARAMETERS.has(parameter.toUpperCase());
+}
 const UNSIZED_TEXT: ColumnDataType = { name: 'VARCHAR2', baseType: 'VARCHAR', nullable: true };
 
 const MULTIBYTE_CHARACTER_SETS: Readonly<Record<string, number>> = { AL32UTF8: 4, UTF8: 3, AL16UTF16: 2, ZHS16GBK: 2, JA16SJIS: 2, KO16MSWIN949: 2 };

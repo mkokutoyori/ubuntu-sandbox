@@ -3,6 +3,7 @@ import type {
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
 } from './IRmanOracleContext';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -48,6 +49,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
   getNormalCloseCheckpointScn(): number | undefined { return this._current.getNormalCloseCheckpointScn?.(); }
   getDatafileFreeBytes(): ReadonlyMap<number, number> | undefined { return this._current.getDatafileFreeBytes?.(); }
+  getDatafileSegmentBlocks(): ReadonlyMap<number, SegmentBlocksByKind> | undefined { return this._current.getDatafileSegmentBlocks?.(); }
   getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined { return this._current.getDatafileChangedBytes?.(incrementalStartScns); }
   switchChangeTrackingBitmap(): void { this._current.switchChangeTrackingBitmap?.(); }
   changeTrackingCovers(parentCheckpointScn: number): boolean { return this._current.changeTrackingCovers?.(parentCheckpointScn) ?? false; }
@@ -64,9 +66,10 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
+  recordBackupPieceExpired(handle: string, expired: boolean): void { this._current.recordBackupPieceExpired(handle, expired); }
   recordAudit(record: RmanAuditRecord): void { this._current.recordAudit(record); }
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
-  recordArchivedLogExpired(path: string): void { this._current.recordArchivedLogExpired?.(path); }
+  recordArchivedLogExpired(path: string, expired: boolean): void { this._current.recordArchivedLogExpired?.(path, expired); }
   recordArchivedLogUnavailable(path: string, unavailable: boolean): void { this._current.recordArchivedLogUnavailable?.(path, unavailable); }
   recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
     this._current.recordBlockCorruption(fileNo, blocks, type);

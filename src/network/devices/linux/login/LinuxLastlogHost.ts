@@ -3,7 +3,7 @@ import { hostClock } from '../audit/tools/AuditHostClock';
 import { parseAccountDatabase } from '../iam/fs/AccountDatabaseParser';
 import { LASTLOG_PATH } from '../LinuxLastlogRegistry';
 import type { LastlogFile, LastlogHost } from './LastlogTool';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 export function lastlogHost(executor: LinuxCommandExecutor): LastlogHost {
   const { vfs, userMgr } = executor;
@@ -27,9 +27,9 @@ export function lastlogHost(executor: LinuxCommandExecutor): LastlogHost {
         || (write && !vfs.checkAccess(inode, 'w', userMgr.currentUid, userMgr.currentGid, groups))) {
         return { kind: 'error', message: 'Permission denied' };
       }
-      return { kind: 'file', bytes: binaryStringToBytes(vfs.readFile(inRoot(LASTLOG_PATH)) ?? '') };
+      return { kind: 'file', bytes: fileTextToBytes(vfs.readFile(inRoot(LASTLOG_PATH)) ?? '') };
     },
-    writeLastlog: (bytes) => vfs.writeFile(inRoot(LASTLOG_PATH), bytesToBinaryString(bytes), 0, 0, 0o022),
+    writeLastlog: (bytes) => vfs.writeFile(inRoot(LASTLOG_PATH), bytesToFileText(bytes), 0, 0, 0o022),
     changeRoot: (directory) => {
       if (userMgr.currentUid !== 0) return `unable to chroot to directory ${directory}: Operation not permitted`;
       root = directory.replace(/\/+$/, '');

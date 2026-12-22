@@ -8281,6 +8281,11 @@ export class LinuxCommandExecutor {
    * the requested umask, and a copy of the exported environment. The
    * child's cwd / env mutations never leak back to the parent shell.
    */
+  private runPartsExecRefusal(absPath: string, content: string): { stdout: string; stderr: string; exitCode: number } | null {
+    if (!content.includes('\u0000')) return null;
+    return { stdout: '', stderr: `run-parts: failed to exec ${absPath}: Exec format error`, exitCode: 1 };
+  }
+
   private runPartsRunScript(
     absPath: string,
     scriptArgs: string[],
@@ -8289,7 +8294,8 @@ export class LinuxCommandExecutor {
   ): { stdout: string; stderr: string; exitCode: number } {
     const content = this.vfs.readFile(absPath);
     if (content === null) return { stdout: '', stderr: '', exitCode: 127 };
-    if (content.includes('\u0000')) return { stdout: '', stderr: '', exitCode: 126 }; // binary, not a script
+    const refused = this.runPartsExecRefusal(absPath, content);
+    if (refused !== null) return refused;
 
     const savedUmask = this.umask;
     if (umaskOverride !== null) this.umask = umaskOverride;
@@ -8334,7 +8340,8 @@ export class LinuxCommandExecutor {
   ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
     const content = this.vfs.readFile(absPath);
     if (content === null) return { stdout: '', stderr: '', exitCode: 127 };
-    if (content.includes('\u0000')) return { stdout: '', stderr: '', exitCode: 126 }; // binary, not a script
+    const refused = this.runPartsExecRefusal(absPath, content);
+    if (refused !== null) return refused;
 
     const savedUmask = this.umask;
     if (umaskOverride !== null) this.umask = umaskOverride;

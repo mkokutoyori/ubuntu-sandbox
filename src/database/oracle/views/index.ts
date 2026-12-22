@@ -78,7 +78,7 @@ import './dba_tab_modifications';
 import './dba_rsrc_consumer_groups';
 import './dba_rsrc_plans';
 import './dba_rsrc_plan_directives';
-import './dba_rsrc_mappings';
+import './dba_rsrc_mapping_priority';
 import './dba_rsrc_group_mappings';
 import './dba_hist_snapshot';
 import './dba_hist_database_instance';

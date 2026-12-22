@@ -20,7 +20,7 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting datafile copy
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
-output file name=/sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicu3.bkp tag=TAG20261221T171339 RECID=57 STAMP=1252602820
+output file name=/sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp tag=TAG20261221T171318 RECID=57 STAMP=1252602799
 channel ORA_DISK_1: datafile copy complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -48,8 +48,8 @@ List of Datafile Copies
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
 57      5    A 21-DEC-26       1000728    21-DEC-26       NO
-        Name: /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicu3.bkp
-        Tag: TAG20261221T171339
+        Name: /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
+        Tag: TAG20261221T171318
 ```
 
 Chaque copie a une clé (`Key`), le numéro du fichier copié (`File`), son statut (`S`, `A` pour *available*), sa date et le SCN de son point de reprise (`Ckp SCN`) : la copie est le fichier tel qu'il était à ce SCN. La colonne `Sparse` ne concerne que certaines bases particulières, que nous ne croiserons pas. Les deux dernières lignes donnent le nom de la copie et son tag.
@@ -73,7 +73,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1r5aicu5_1_1.bkp tag=TAG20261221T171341 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1r5aictg_1_1.bkp tag=TAG20261221T171320 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -86,9 +86,9 @@ Puis allons voir, sur `srv-sauv`, ce que pèsent les deux fichiers. La commande 
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -3
-total 11398616
--rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aicu5_1_1.bkp
--rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicu3.bkp
+total 11397360
+-rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
+-rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
 
 La copie pèse 52 428 800 octets, exactement 50 Mo, la taille du fichier `refuge01.dbf`. Le jeu de sauvegarde, lui, tient en 1 703 936 octets, à peine plus d'1,6 Mo. Trente fois moins ! Pourquoi une telle différence ?
@@ -133,7 +133,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1t5aicu7_1_1.bkp tag=TAG20261221T171343 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1t5aicti_1_1.bkp tag=TAG20261221T171322 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -156,32 +156,32 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-1       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170821
+1       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170801
 3       B  F  A DISK        21-DEC-26       1       1       NO         PORTES_OUVERTES
-5       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170918
+5       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170857
 9       B  F  A DISK        21-DEC-26       1       1       NO         REFUGE_COMPLET
 11      B  F  A DISK        21-DEC-26       1       1       NO         CANAL_MANUEL
 13      B  F  A DISK        21-DEC-26       1       1       NO         REFUGE_DONNEES
 15      B  F  A DISK        21-DEC-26       1       1       NO         REGLEE
-21      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171118
-34      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171131
-39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171202
-41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171204
-47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171210
-49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171239
-51      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171307
-59      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171341
-61      B  F  A DISK        21-DEC-26       1       1       YES        TAG20261221T171343
+21      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171057
+34      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171110
+39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171141
+41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171143
+47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171149
+49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171217
+51      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171246
+59      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171320
+61      B  F  A DISK        21-DEC-26       1       1       YES        TAG20261221T171322
 ```
 
 Le dernier jeu, tout en bas, est le seul marqué `YES`. Et sur `srv-sauv` :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
-total 11408360
--rw-r----- 1 oracle oinstall     323773 Dec 21 17:13 ORCL_20261221_1t5aicu7_1_1.bkp
--rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aicu5_1_1.bkp
--rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicu3.bkp
+total 11407104
+-rw-r----- 1 oracle oinstall     323773 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
+-rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
+-rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
 
 Trois sauvegardes du même tablespace, trois tailles : 50 Mo pour la copie, 1,6 Mo pour le jeu, et à peine plus de 300 Ko pour le jeu compressé, cinq fois moins que le jeu ordinaire. Le rapport dépend entièrement des données : du texte répétitif se compresse très bien, des photos déjà compressées pas du tout. Oracle prend d'ailleurs soin de ne promettre aucun chiffre.
@@ -238,7 +238,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1v5aicu9_1_1.bkp tag=TAG20261221T171345 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1v5aictk_1_1.bkp tag=TAG20261221T171324 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -283,9 +283,9 @@ channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
-channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag TAG20261221T171347
-piece handle=/sauvegardes/ORCL_20261221_215aicub_1_1.bkp comment=NONE
-piece handle=/sauvegardes/ORCL_20261221_215aicub_1_2.bkp comment=NONE
+channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag TAG20261221T171326
+piece handle=/sauvegardes/ORCL_20261221_215aictm_1_1.bkp comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_215aictm_1_2.bkp comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -321,9 +321,9 @@ channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
-channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag TAG20261221T171349
-piece handle=/sauvegardes/ORCL_20261221_235aicud_1_1.bkp comment=NONE
-piece handle=/home/oracle/double/ORCL_20261221_235aicud_1_2.bkp comment=NONE
+channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag TAG20261221T171328
+piece handle=/sauvegardes/ORCL_20261221_235aicto_1_1.bkp comment=NONE
+piece handle=/home/oracle/double/ORCL_20261221_235aicto_1_2.bkp comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -368,9 +368,9 @@ channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
-channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag TAG20261221T171351
-piece handle=/sauvegardes/ORCL_20261221_255aicuf_1_1.bkp comment=NONE
-piece handle=/sauvegardes/ORCL_20261221_255aicuf_1_2.bkp comment=NONE
+channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag TAG20261221T171330
+piece handle=/sauvegardes/ORCL_20261221_255aictq_1_1.bkp comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_255aictq_1_2.bkp comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -424,8 +424,8 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/archives01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26 with 2 copies and tag ARCHIVES_2025
-piece handle=/sauvegardes/ORCL_20261221_275aicuh_1_1.bkp comment=NONE
-piece handle=/home/oracle/double/ORCL_20261221_275aicuh_1_2.bkp comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_275aicts_1_1.bkp comment=NONE
+piece handle=/home/oracle/double/ORCL_20261221_275aicts_1_2.bkp comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -448,9 +448,9 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171210
-49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171239
-53      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171335
+47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171149
+49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171217
+53      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171314
 71      B  F  A DISK        21-DEC-26       1       2       YES        ARCHIVES_2025
 ```
 

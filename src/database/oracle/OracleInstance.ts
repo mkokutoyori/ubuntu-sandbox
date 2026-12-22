@@ -298,6 +298,7 @@ export class OracleInstance {
   constructor(config?: Partial<OracleDatabaseConfig>) {
     this.config = { ...defaultOracleConfig(), ...config };
     this._archiveLogMode = this.config.archiveLogMode;
+    this.resourceManager.bindPlanParameter(() => this.getParameter('resource_manager_plan') ?? '');
     this.initParameters();
     this.initRedoLogs();
     this.defineInstanceServices();
@@ -331,6 +332,9 @@ export class OracleInstance {
     clientInfo: string | null; clientIdentifier: string | null;
     containerId: number;
     service: string;
+    auditSessionId: number;
+    transport: 'beq' | 'tcp';
+    authenticationType: string;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {
@@ -1992,6 +1996,11 @@ export class OracleInstance {
       `Total System Global Area ${padToWidth(String(this.sga.totalSize()), 10, 'right')} bytes`,
       ...this.sga.areas().map((area) => `${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`),
     ];
+  }
+
+  parameterChangeRefusal(name: string, value: string): string | null {
+    if (name.toLowerCase() === 'resource_manager_plan') return this.resourceManager.planParameterRefusal(value);
+    return this.resizeMemory(name, value);
   }
 
   resizeMemory(name: string, value: string): string | null {

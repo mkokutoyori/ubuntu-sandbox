@@ -1,7 +1,7 @@
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import { UT, UTMPX_SIZE, Utmpx } from '../login/UtmpxRecord';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 export interface UtmpRecord {
   user: string;
@@ -213,18 +213,18 @@ export class UtmpSync {
   private readFile(path: string): Utmpx[] {
     const raw = this.vfs.readFile(path);
     if (!raw) return [];
-    const bytes = binaryStringToBytes(raw);
+    const bytes = fileTextToBytes(raw);
     const out: Utmpx[] = [];
     for (let at = 0; at + UTMPX_SIZE <= bytes.length; at += UTMPX_SIZE) out.push(new Utmpx(bytes.subarray(at, at + UTMPX_SIZE)));
     return out;
   }
 
   private writeFile(path: string, records: Utmpx[]): void {
-    this.vfs.writeFile(path, bytesToBinaryString(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, false);
+    this.vfs.writeFile(path, bytesToFileText(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, false);
   }
 
   private appendTo(path: string, records: Utmpx[]): void {
-    this.vfs.writeFile(path, bytesToBinaryString(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, true);
+    this.vfs.writeFile(path, bytesToFileText(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, true);
   }
 
   private ensure(path: string, mode: number): void {

@@ -266,12 +266,18 @@ export interface OracleBackupDeletedPayload extends OracleDeviceRef {
   handle: string;
 }
 
+export interface OracleBackupExpiredPayload extends OracleDeviceRef {
+  handle: string;
+  expired: boolean;
+}
+
 export interface OracleArchiveLogDeletedPayload extends OracleDeviceRef {
   path: string;
 }
 
 export interface OracleArchiveLogExpiredPayload extends OracleDeviceRef {
   path: string;
+  expired: boolean;
 }
 
 export interface OracleArchiveLogUnavailablePayload extends OracleDeviceRef {
@@ -681,7 +687,7 @@ export interface OracleConsumerGroupSwitchedPayload extends OracleDeviceRef {
   username: string;
   oldGroup: string;
   newGroup: string;
-  reason: 'INITIAL' | 'TIME_QUANTUM' | 'MANUAL';
+  reason: 'INITIAL' | 'MAPPING' | 'TIME_QUANTUM' | 'MANUAL';
   timestamp: Date;
 }
 
@@ -728,6 +734,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.statistics.noted';                  payload: OracleStatisticsNotedPayload }
   | { topic: 'oracle.backup.recorded';                   payload: OracleBackupRecordedPayload }
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }
+  | { topic: 'oracle.backup.expired';                    payload: OracleBackupExpiredPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }
   | { topic: 'oracle.archive-log.expired';               payload: OracleArchiveLogExpiredPayload }
   | { topic: 'oracle.archive-log.unavailable';           payload: OracleArchiveLogUnavailablePayload }

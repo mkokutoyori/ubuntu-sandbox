@@ -1,7 +1,7 @@
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import { hostClock } from '../audit/tools/AuditHostClock';
 import type { LastFile, LastHost } from './LastTool';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 
 export function lastHost(executor: LinuxCommandExecutor): LastHost {
   const { vfs, userMgr } = executor;
@@ -16,7 +16,7 @@ export function lastHost(executor: LinuxCommandExecutor): LastHost {
       }
       const ctime = Math.floor(inode.ctime / 1000);
       if (inode.type === 'directory') return { kind: 'directory', ctime };
-      return { kind: 'file', bytes: binaryStringToBytes(vfs.readFile(absolute) ?? ''), ctime };
+      return { kind: 'file', bytes: fileTextToBytes(vfs.readFile(absolute) ?? ''), ctime };
     },
     nowSec: () => Math.floor(executor.simulatedDate().getTime() / 1000),
     bootTimeSec: () => Math.floor((executor.lifecycle.bootedAt()?.getTime() ?? executor.simulatedDate().getTime()) / 1000),

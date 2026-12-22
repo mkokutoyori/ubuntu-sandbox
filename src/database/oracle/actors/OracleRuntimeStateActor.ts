@@ -408,6 +408,14 @@ export class OracleRuntimeStateActor {
         }
       })),
 
+      this.bus.subscribe('oracle.backup.expired', scoped<{
+        deviceId: string; handle: string; expired: boolean;
+      }>((p) => {
+        for (const record of this.state.backups) {
+          if (record.handle === p.handle && record.status !== 'DELETED') record.status = p.expired ? 'EXPIRED' : 'COMPLETED';
+        }
+      })),
+
       this.bus.subscribe('oracle.archive-log.deleted', scoped<{
         deviceId: string; path: string;
       }>((p) => {
@@ -417,10 +425,10 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.archive-log.expired', scoped<{
-        deviceId: string; path: string;
+        deviceId: string; path: string; expired: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.expired = true;
+          if (record.name === p.path) record.expired = p.expired;
         }
       })),
 

@@ -122,12 +122,12 @@ Vérifions enfin que `srv-ora` voit bien le serveur de sauvegarde :
 ```console
 oracle@srv-ora:~$ ping -c 2 srv-sauv
 PING srv-sauv (192.168.50.20) 56(84) bytes of data.
-64 bytes from srv-sauv (192.168.50.20): icmp_seq=1 ttl=64 time=0.006 ms
+64 bytes from srv-sauv (192.168.50.20): icmp_seq=1 ttl=64 time=0.004 ms
 64 bytes from srv-sauv (192.168.50.20): icmp_seq=2 ttl=64 time=0.004 ms
 
 --- srv-sauv ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.004/0.005/0.006/0.001 ms
+rtt min/avg/max/mdev = 0.004/0.004/0.004/0.000 ms
 ```
 
 La commande `ping` envoie de petits messages à `srv-sauv`, qui répond à chacun. Deux messages envoyés, deux réponses reçues : le réseau fonctionne.

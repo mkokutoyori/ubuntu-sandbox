@@ -537,9 +537,11 @@ export class ReactiveRmanSubShell implements ISubShell {
             this._push(`  File Name: ${f.path}`);
             this._push('  Block Type Blocks Failing Blocks Processed');
             this._push('  ---------- -------------- ----------------');
-            this._push(`  ${padToWidth('Data', 10)} ${padToWidth('0', 14)} ${padToWidth('0', 16)}`);
-            this._push(`  ${padToWidth('Index', 10)} ${padToWidth('0', 14)} ${padToWidth('0', 16)}`);
-            this._push(`  ${padToWidth('Other', 10)} ${padToWidth(String(f.markedCorrupt), 14)} ${padToWidth(String(Math.max(0, f.blocksExamined - f.emptyBlocks)), 16)}`);
+            const dataBlocks = f.dataBlocks ?? 0;
+            const indexBlocks = f.indexBlocks ?? 0;
+            this._push(`  ${padToWidth('Data', 10)} ${padToWidth('0', 14)} ${padToWidth(String(dataBlocks), 16)}`);
+            this._push(`  ${padToWidth('Index', 10)} ${padToWidth('0', 14)} ${padToWidth(String(indexBlocks), 16)}`);
+            this._push(`  ${padToWidth('Other', 10)} ${padToWidth(String(f.markedCorrupt), 14)} ${padToWidth(String(Math.max(0, f.blocksExamined - f.emptyBlocks - dataBlocks - indexBlocks)), 16)}`);
             this._push('');
           }
         }

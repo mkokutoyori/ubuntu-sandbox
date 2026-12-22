@@ -1,4 +1,4 @@
-import { latin1Bytes } from './engine/Latin1';
+import { utf8ToBytes } from '@/crypto/encoding';
 import { snappyCompress } from './Snappy';
 
 const TIMESERIES_FIELD = 0x0a;
@@ -68,11 +68,11 @@ function packSeries(series: WriteSeries): number[] {
 }
 
 export function buildSeries(metricName: string, value: number, timestampMs: number, labelPairs: readonly string[]): WriteSeries {
-  const labels: WriteLabel[] = [{ name: latin1Bytes(NAME_LABEL), value: latin1Bytes(metricName) }];
+  const labels: WriteLabel[] = [{ name: utf8ToBytes(NAME_LABEL), value: utf8ToBytes(metricName) }];
   for (const pair of labelPairs) {
     const separator = pair.indexOf('=');
     if (separator === -1) continue;
-    labels.push({ name: latin1Bytes(pair.slice(0, separator)), value: latin1Bytes(pair.slice(separator + 1)) });
+    labels.push({ name: utf8ToBytes(pair.slice(0, separator)), value: utf8ToBytes(pair.slice(separator + 1)) });
   }
   labels.sort((left, right) => compareBytes(left.name, right.name));
   return { labels, value, timestampMs };

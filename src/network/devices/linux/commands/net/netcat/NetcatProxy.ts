@@ -6,7 +6,7 @@ import {
   type ProxyDestination, type ProxyOutcome, type ProxyStream,
 } from '../../../../../proxy/ProxyHandshake';
 import { NetcatExit, strtonum, type NetcatOptions } from './NetcatArguments';
-import { wireText } from './NetcatSession';
+import { wireStringOfChunk } from './NetcatSession';
 
 const SOCKS_DEFAULT_PORT = '1080';
 const HTTP_PROXY_DEFAULT_PORT = '3128';
@@ -43,7 +43,7 @@ function destinationOf(ctx: LinuxCommandContext, opts: NetcatOptions, host: stri
 function streamOf(socket: TcpSocket): ProxyStream {
   return {
     write: (text) => { socket.write(text); },
-    onData: (handler) => socket.onData((chunk) => handler(wireText(chunk))),
+    onData: (handler) => socket.onData((chunk) => handler(wireStringOfChunk(chunk))),
     onEnd: (handler) => socket.onEnd(handler),
     onClose: (handler) => socket.onClose(() => handler()),
   };

@@ -59,9 +59,8 @@ describe('Resource Manager — seeded catalogue', () => {
 
   it('DBA_RSRC_PLAN_DIRECTIVES surfaces SWITCH_TIME / SWITCH_GROUP', () => {
     const sh = newSession('rm-3');
-    const out = run(sh, "SELECT GROUP_OR_SUBPLAN, SWITCH_TIME, SWITCH_GROUP FROM DBA_RSRC_PLAN_DIRECTIVES WHERE PLAN='DEFAULT_PLAN';");
-    expect(out).toMatch(/LOW_GROUP/);
-    expect(out).toMatch(/OTHER_GROUPS/);
+    const out = run(sh, "SELECT GROUP_OR_SUBPLAN, SWITCH_TIME, SWITCH_GROUP FROM DBA_RSRC_PLAN_DIRECTIVES WHERE PLAN='MIXED_WORKLOAD_PLAN' AND SWITCH_GROUP IS NOT NULL;");
+    expect(out).toMatch(/INTERACTIVE_GROUP\s+60\s+BATCH_GROUP/);
     sh.dispose();
   });
 
@@ -76,7 +75,9 @@ describe('Resource Manager — seeded catalogue', () => {
 describe('DBMS_RESOURCE_MANAGER', () => {
   it('CREATE_CONSUMER_GROUP adds a row to DBA_RSRC_CONSUMER_GROUPS', () => {
     const sh = newSession('rm-5');
+    typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA; END;");
     typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.CREATE_CONSUMER_GROUP('REPORTING_GRP', 'Reporting users'); END;");
+    typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA; END;");
     const out = run(sh, "SELECT CONSUMER_GROUP FROM DBA_RSRC_CONSUMER_GROUPS WHERE CONSUMER_GROUP='REPORTING_GRP';");
     expect(out).toMatch(/REPORTING_GRP/);
     sh.dispose();
@@ -84,8 +85,11 @@ describe('DBMS_RESOURCE_MANAGER', () => {
 
   it('CREATE_PLAN + CREATE_PLAN_DIRECTIVE wire a new plan correctly', () => {
     const sh = newSession('rm-6');
+    typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA; END;");
     typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.CREATE_PLAN('NIGHT_BATCH_PLAN', 'Night batch window'); END;");
     typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('NIGHT_BATCH_PLAN', 'BATCH_GROUP', 'Batch tier', 80); END;");
+    typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.CREATE_PLAN_DIRECTIVE('NIGHT_BATCH_PLAN', 'OTHER_GROUPS', 'Everyone else', 20); END;");
+    typeStatement(sh, "BEGIN DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA; END;");
     const plans = run(sh, "SELECT PLAN FROM DBA_RSRC_PLANS WHERE PLAN='NIGHT_BATCH_PLAN';");
     expect(plans).toMatch(/NIGHT_BATCH_PLAN/);
     const dirs = run(sh, "SELECT GROUP_OR_SUBPLAN, MGMT_P1 FROM DBA_RSRC_PLAN_DIRECTIVES WHERE PLAN='NIGHT_BATCH_PLAN';");
