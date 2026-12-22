@@ -35,6 +35,10 @@ function attributeByName(name: string): AttributeType | undefined {
   return ATTRIBUTE_TYPES.find((a) => a.short.toLowerCase() === lowered || a.oid === name);
 }
 
+export function isKnownAttributeType(type: string): boolean {
+  return ATTRIBUTE_TYPES.some((known) => known.short === type || known.oid === type);
+}
+
 export function canonicalAttributeType(type: string): string {
   return attributeByName(type)?.short ?? type;
 }

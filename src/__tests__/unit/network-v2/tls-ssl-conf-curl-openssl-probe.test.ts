@@ -305,7 +305,7 @@ describe('openssl : clés chiffrées et extensions X509v3', () => {
     await chain(srv, 'basicConstraints=CA:TRUE');
     await srv.executeCommand(`sh -c 'printf "zorglub=1\\n" > ${PKI}/bad.ext'`);
     const out = await srv.executeCommand(`openssl x509 -req -in ${PKI}/sub.csr -CA ${PKI}/root.crt -CAkey ${PKI}/root.key -CAcreateserial -extfile ${PKI}/bad.ext -out ${PKI}/x.crt -days 30`);
-    expect(out).toContain('Error adding extensions from section default');
+    expect(out).toContain('Error checking extension section default');
     expect(out).toContain('unknown extension name');
   });
 
