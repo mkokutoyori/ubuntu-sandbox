@@ -611,7 +611,7 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleAuditSyslogSyncs.delete(deviceId);
   const db = oracleInstances.get(deviceId);
   if (db) {
-    try { db.instance.shutdown('IMMEDIATE'); } catch { /* ignore */ }
+    try { db.instance.terminate(); } catch { /* ignore */ }
   }
   oracleInstances.delete(deviceId);
   announceOracleInstances();
@@ -659,7 +659,7 @@ export function resetAllOracleInstances(): void {
   for (const sync of oracleListenerTcpSyncs.values()) sync.stop();
   oracleListenerTcpSyncs.clear();
   for (const db of oracleInstances.values()) {
-    try { db.instance.shutdown('IMMEDIATE'); } catch { /* ignore */ }
+    try { db.instance.terminate(); } catch { /* ignore */ }
   }
   oracleInstances.clear();
   identitiesAwaitingTheirDatabase.clear();

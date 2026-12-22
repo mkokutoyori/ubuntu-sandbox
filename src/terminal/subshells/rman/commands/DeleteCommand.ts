@@ -35,6 +35,7 @@ const MS_PER_DAY = 86_400_000;
 export type DeleteMode = 'EXPIRED' | 'OBSOLETE' | 'BY_TAG' | 'BY_BSKEY' | 'ARCHIVELOG' | 'EXPIRED_ARCHIVELOG' | 'ALL' | 'COMPLETED' | 'COPY' | 'EXPIRED_COPY';
 
 export interface DeletionPreview {
+  readonly announcesChannels?: boolean;
   readonly listing: string[];
   readonly prompt?: string;
   readonly proceed: () => Result<string[] | void, RmanError>;

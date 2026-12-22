@@ -46,6 +46,7 @@ export interface InstanceAdminDeps {
   catalog: OracleCatalog;
   instance: OracleInstance;
   privileges: PrivilegeEnforcer;
+  connectionLost(): OracleError;
   killSession?(sid: number, serial: number, termination: SessionTermination): KillOutcome | null;
   evaluate?(expression: import('../../engine/parser/ASTNode').Expression): unknown;
 }
@@ -152,6 +153,12 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'CHECKPOINT') {
       // Real checkpoint: advances the SCN and stamps it into the
       // datafile headers (V$DATAFILE / V$DATAFILE_HEADER read it back).
+      const lost = this.instance.datafilesLostAtCheckpoint();
+      if (lost.length > 0) {
+        const failure = this.deps.connectionLost();
+        this.instance.terminateOnMediaFailure(lost[0]);
+        throw failure;
+      }
       this.instance.performCheckpoint();
       return emptyResult('System altered.');
     }
@@ -332,9 +339,9 @@ export class InstanceAdminExecutor {
       this.applyDatafileRename(renameMatch[1]);
       return emptyResult('Database altered.');
     }
-    const datafileState = /^\s*DATAFILE\s+(\d+|'[^']+')\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
+    const datafileState = /^\s*DATAFILE\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
     if (datafileState) {
-      this.applyDatafileState(datafileState[1], datafileState[2].toUpperCase() === 'ONLINE', datafileState[3] !== undefined);
+      for (const designator of datafileState[1].match(/'[^']+'|\d+/g) ?? []) this.applyDatafileState(designator, datafileState[2].toUpperCase() === 'ONLINE', datafileState[3] !== undefined);
       return emptyResult('Database altered.');
     }
     // DATAFILE '…' RESIZE 200M

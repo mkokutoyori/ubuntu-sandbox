@@ -90,6 +90,10 @@ export const RMAN_ERRORS = {
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
   RMAN_06599: 'RMAN-06599: Tablespace %s is not read-only',
+  RMAN_06943: 'RMAN-06943: no automatic repair OPTION %s was listed in ADVISE FAILURE',
+  RMAN_06953: 'RMAN-06953: no automatic repairs were listed by ADVISE FAILURE',
+  RMAN_06954: 'RMAN-06954: REPAIR command must be preceded by ADVISE command in same session',
+  RMAN_07211: 'RMAN-07211: failure option not specified',
   RMAN_06920: 'RMAN-06920: database %s is not open read-only',
   RMAN_06174: 'RMAN-06174: not connected to auxiliary database',
   RMAN_06004_BACKUPSET: 'RMAN-06004: backupset %s not found in catalog',
@@ -236,6 +240,9 @@ export const RMAN_CONNECTED_NOT_MOUNTED = 'connected to target database: %s (not
 export const RMAN_CONNECTED_NOT_STARTED = 'connected to target database (not started)';
 export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
+export const RMAN_REPAIR_PROMPT = 'Do you really want to execute the above repair (enter YES or NO)? ';
+export const RMAN_OPEN_PROMPT = 'Do you want to open the database (enter YES or NO)? ';
+export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the above failures (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
 export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {

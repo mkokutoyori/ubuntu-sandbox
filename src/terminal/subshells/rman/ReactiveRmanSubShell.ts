@@ -65,7 +65,7 @@ const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing comman
 const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export interface RmanLaunch {
   readonly user?: string;
@@ -340,6 +340,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     // Drain stale buffer
     this._outputBuffer.length = 0;
+    this._blankAfterChannel = false;
 
     const include = /^@@?\s*(\S+?);?$/.exec(trimmed);
     const includedText = include === null ? null : this._readScript(include[1]);
@@ -419,10 +420,11 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
     this._pendingDeletion = null;
     this._outputBuffer.length = 0;
-    this._channelsAnnounced = false;
+    this._channelsAnnounced = pending.announcesChannels === true;
     const result = declined ? pending.declined?.() : pending.proceed();
     this._channelsAnnounced = true;
-    const lines = result === undefined ? [] : result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    const answered = result === undefined ? [] : result.ok === false ? [...this._outputBuffer, ...this._formatRmanError(result.error)] : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    const lines = pending.announcesChannels === true ? this._channels.apply('REPAIR FAILURE', this._session.automaticChannelCount?.() ?? 1, answered) : answered;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._outputBuffer.length = 0;
     this._printed(lines);

@@ -11,7 +11,7 @@ import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { datafileFailure, invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
+import { datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
 import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
@@ -562,7 +562,7 @@ export class OracleExecutor extends BaseExecutor {
         instance.appendRedo(journalises, scn);
         this.noteCommittedRedo(changes.length, journalises, scn);
         if (instance.commitRedoSynchronously(journalises.map((change) => ({ ...change, scn })), scn) === 'ABORTED') {
-          throw new OracleError(3113, 'end-of-file on communication channel');
+          throw oracleFailure(ORACLE_ERRORS.ORA_03113);
         }
         for (const [ts, blocs] of nonJournalises) {
           instance.recordNonlogged(ts, blocs, 'UNKNOWN');
@@ -582,6 +582,10 @@ export class OracleExecutor extends BaseExecutor {
     this.instanceAdmin = new InstanceAdminExecutor({
       storage, catalog, instance, privileges: this.privileges,
       evaluate: (expression) => this.evaluateExpression(expression, [], []),
+      connectionLost: () => {
+        const lost = this.commandHost?.connectionLostError(this.boundSid);
+        return lost === undefined ? oracleFailure(ORACLE_ERRORS.ORA_03113) : new OracleError(lost.code, lost.message);
+      },
       killSession: (sid, serial, termination) =>
         this.commandHost?.killSession(sid, serial, termination, this.boundSid) ?? null,
     });
@@ -5529,10 +5533,21 @@ export class OracleExecutor extends BaseExecutor {
   private requireTablespaceOnline(schema: string, tableName: string): void {
     const unavailable = this.storage.firstUnavailableDatafile(schema, tableName);
     if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable);
+    this.requireDatafilePresent(schema, tableName, false);
+  }
+
+  private requireDatafilePresent(schema: string, tableName: string, changing: boolean): void {
+    const segment = `${schema}.${tableName}`.toUpperCase();
+    const cache = this.instance.bufferCache;
+    if (!changing && cache.holds(segment)) return;
+    const lost = this.storage.firstDatafileWhere(schema, tableName, path => this.instance.hostFileIsMissing(path));
+    if (lost !== null) throw lostDatafileFailure(lost);
+    cache.hold(segment);
   }
 
   private requireTablespaceWritable(schema: string, tableName: string): void {
     this.requireTablespaceOnline(schema, tableName);
+    this.requireDatafilePresent(schema, tableName, true);
     const readOnly = this.storage.firstReadOnlyDatafile(schema, tableName);
     if (readOnly !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00372, readOnly);
   }
