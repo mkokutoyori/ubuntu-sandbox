@@ -1,6 +1,7 @@
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 import type { Errno } from '@/network/core/Errno';
+import { rehashDirectoryOf } from '../../pki/SystemTrustStore';
 import { PathError } from '../../VfsPath';
 import { pemToCertChain } from '@/network/pki/pem';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -49,6 +50,7 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     trustAnchors: () => ctx.tlsTrustAnchors,
     certificateDirectory: (p) => (vfs.listDirectory(at(p).value) ?? [])
       .flatMap((entry) => pemToCertChain(readErrno(`${p}/${entry.name}`) === null ? vfs.readFile(`${at(p).value}/${entry.name}`) ?? '' : '')),
+    rehashFiles: rehashDirectoryOf(vfs, (p) => at(p).value, (p) => at(p).isWritableDir()),
     ensureDirectory: (p) => { if (!at(p).exists()) vfs.mkdirp(at(p).value, 0o755, actor.uid, actor.gid); },
     writeErrno: (p) => (at(p).isDirectory() ? 'EISDIR' : refusalOf(() => at(p).assertWritable())),
     writeFile: (p, contenu, ownerOnly = false) => refusalOf(() => at(p).assertWritable()) === null && vfs.writeFile(
@@ -71,7 +73,7 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
       const sonde = probeTlsPeer(ctx.net.getTcpStack(), ip, port, {
         servername, ...options, trustAnchors: [...ctx.tlsTrustAnchors, ...(options?.trustAnchors ?? [])],
       });
-      if (!sonde.ok) return { ok: false, reason: sonde.reason ?? 'handshake failed', alert: sonde.alert ?? null };
+      if (!sonde.ok) return { ok: false, reason: sonde.reason ?? 'handshake failed', alert: sonde.alert ?? null, bytesRead: sonde.bytesRead ?? 0, bytesWritten: sonde.bytesWritten ?? 0 };
       return {
         ok: true, certificate: sonde.certificate,
         cipherSuite: sonde.cipherSuite, protocolVersion: sonde.protocolVersion ?? null, verified: sonde.verified,
@@ -234,6 +236,6 @@ export const opensslCommand: LinuxCommand = {
     const r = runOpenSsl(linuxOpenSslHost(ctx, stdin), args, { interactive, ...(print ? { print } : {}) });
     if (r.channel) ctx.executor.offerInteractive({ kind: 'tls-client', channel: r.channel, version: r.channelVersion ?? '1.3' });
     if (r.streamServer) ctx.executor.offerInteractive({ kind: 'tls-server', controller: r.streamServer });
-    return { output: r.output, exitCode: r.exitCode, stderr: r.stderr };
+    return { output: r.output, exitCode: r.exitCode, stderr: r.stderr, ...(r.interleaved === undefined ? {} : { interleaved: r.interleaved }) };
   },
 };

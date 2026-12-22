@@ -204,7 +204,7 @@ export class TlsClientSession {
 
   constructor(private readonly config: TlsClientConfig) {
     this.policy = resolveLegacyPolicy(config);
-    this.versions = permittedVersions(config.versions ?? DEFAULT_CLIENT_VERSIONS, this.policy.securityLevel);
+    this.versions = permittedVersions(config.versions ?? DEFAULT_CLIENT_VERSIONS, this.policy.versionSecurityLevel);
     // Un vrai client n'annonce pas un groupe dont il n'a pas le code : le
     // serveur le choisirait, et il faudrait alors soit abandonner plus
     // tard, soit fabriquer un secret. Le filtre est là pour que la
@@ -369,6 +369,11 @@ export class TlsClientSession {
 
   /** Feeds the server's flight in; returns the client's next flight, or null on failure. */
   peerAlert: TlsAlert | null = null;
+
+  get lacksProtocol(): boolean {
+    return this.versions.length === 0;
+  }
+
 
   handle(incoming: readonly TlsRecord[]): readonly TlsRecord[] | null {
     const received = incoming.length > 0 ? alertFromRecord(incoming[0]) : null;
