@@ -10,6 +10,8 @@ Au chapitre 9, nous avons lu quelques journaux sur le pare-feu. C'était suffisa
 
 ### Trois familles de journaux
 
+Les deux chapitres précédents se déroulaient dans d'autres laboratoires. Revenons à l'agence de Brumevent : importez `05-routage-dynamique.json`, l'état dans lequel nous l'avions laissée.
+
 Un FortiGate produit trois grandes familles de journaux :
 
 | Famille | Catégorie | Contenu | Exemple |
@@ -58,6 +60,24 @@ La ligne est arrivée sur le poste : l'adresse du FortiGate (`192.168.10.1`) la 
 Un journal qui n'existe qu'à un seul endroit n'est pas une preuve. Envoyer les journaux à un serveur distinct, protégé par d'autres droits, est un des premiers contrôles d'un audit.
 :::
 
+### Entendre les refus
+
+Au chapitre 7, je vous avais prévenu : le **refus implicite** ne laisse aucune trace. C'est aussi pour cela qu'au TP du chapitre 10, la tentative du serveur web vers le LAN était introuvable dans les journaux. Or un serveur de la DMZ qui frappe à la porte du LAN, c'est exactement ce qu'on voudrait savoir. Activons la journalisation du refus implicite :
+
+{{step:ch20-refus-actif}}
+
+Rejouons la tentative depuis le serveur web, puis cherchons les lignes de la politique `0` émises par lui :
+
+{{step:ch20-refus-essai}}
+
+{{step:ch20-refus-vu}}
+
+Cette fois, tout y est : `srcip` (le serveur web), `dstip` (le poste d'administration), `action="deny"` et `policyid=0`.
+
+::: warning
+Sur une interface exposée à Internet, cette option peut produire un volume énorme : chaque robot qui passe laisse une ligne. On l'active en connaissance de cause, avec un collecteur dimensionné pour.
+:::
+
 ### Qui a changé quoi ?
 
 Le journal d'événements garde la trace de **chaque modification de configuration**. Modifions un paramètre, puis lisons ce qu'il a noté :
@@ -67,7 +87,7 @@ Le journal d'événements garde la trace de **chaque modification de configurati
 Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.
 
 ::: info
-Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**attribut**, mais pas son ancienne et sa nouvelle valeur. Pour reconstituer ce qui a changé, on compare des **sauvegardes** successives de la configuration, ce que nous verrons au chapitre suivant. Ce couple (journal d'événements + sauvegardes datées) permet de répondre à « qui a changé quoi, quand ».
+Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**attribut**, mais pas son ancienne et sa nouvelle valeur. Pour reconstituer ce qui a changé, on compare des **sauvegardes** successives de la configuration, ce que nous verrons au chapitre 22. Ce couple (journal d'événements + sauvegardes datées) permet de répondre à « qui a changé quoi, quand ».
 :::
 
 ::: summary

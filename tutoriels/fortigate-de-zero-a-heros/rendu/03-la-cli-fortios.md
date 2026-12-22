@@ -8,7 +8,7 @@ Un FortiGate se pilote de deux façons : par une **interface web** (la GUI, acce
 
 Et pour l'auditeur, c'est la seule vraie preuve : une configuration lue en texte est vérifiable ligne par ligne.
 
-### Une grammaire de quatre mots
+### Une grammaire de cinq mots
 
 Presque toute la configuration d'un FortiGate tient dans une grammaire minuscule. Cinq commandes, qu'on retrouve partout :
 

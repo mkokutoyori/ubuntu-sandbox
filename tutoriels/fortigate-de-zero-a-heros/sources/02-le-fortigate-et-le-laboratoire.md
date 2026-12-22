@@ -28,7 +28,7 @@ Pour le charger :
 2. dans la barre d'outils, cliquez sur le bouton **Importer** ;
 3. choisissez le fichier `00-depart.json`.
 
-Onze équipements apparaissent sur le canevas, reliés par des câbles.
+Treize équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
 Au fil du cours, je vous donnerai d'autres fichiers du dossier `labs` : `01-reseau-de-base.json` à la fin de la partie 1, et ainsi de suite. Chacun est un **point de contrôle** : l'état exact du laboratoire à la fin de la partie. Si vous vous perdez, vous pouvez repartir du dernier.
@@ -67,7 +67,7 @@ Le FortiGate possède quatre branchements utiles :
 Pourquoi des adresses en `203.0.113.x` et `198.51.100.x` ? Ce ne sont pas des adresses Internet normales !
 :::
 
-Bien vu : ce sont des adresses **réservées à la documentation** (par la norme RFC 5737). On est sûr de ne jamais les rencontrer sur le vrai Internet, donc de ne gêner personne. Quant au LAN et à la DMZ, ils utilisent des adresses **privées** (`192.168.x.x`), que vous connaissez sans doute déjà : elles ne sont pas routables sur Internet, et nous apprendrons au chapitre 7 à les *traduire*.
+Bien vu : ce sont des adresses **réservées à la documentation** (par la norme RFC 5737). On est sûr de ne jamais les rencontrer sur le vrai Internet, donc de ne gêner personne. Quant au LAN et à la DMZ, ils utilisent des adresses **privées** (`192.168.x.x`), que vous connaissez sans doute déjà : elles ne sont pas routables sur Internet, et nous apprendrons au chapitre 8 à les *traduire*.
 
 ### Ouvrir la console du FortiGate
 
@@ -99,7 +99,7 @@ Avant de continuer, vérifions quelque chose d'important. Depuis le poste `PC-AD
 `Destination Host Unreachable`, cent pour cent de pertes : normal, puisque le FortiGate n'a pas encore d'adresse sur `port1`. Voilà notre point de départ : un pare-feu sorti d'usine, qui ne sait encore rien du réseau qu'il doit protéger.
 
 ::: remember
-Un FortiGate neuf ne sert à rien tant qu'on ne lui a pas dit **qui sont ses voisins** (adresses des interfaces), **où est le reste du monde** (routes) et **ce qui a le droit de passer** (politiques). Ces trois étapes sont le fil conducteur des quatre premières parties.
+Un FortiGate neuf ne sert à rien tant qu'on ne lui a pas dit **qui sont ses voisins** (adresses des interfaces), **où est le reste du monde** (routes) et **ce qui a le droit de passer** (politiques). Ces trois étapes sont le fil conducteur des deux premières parties.
 :::
 
 ::: summary

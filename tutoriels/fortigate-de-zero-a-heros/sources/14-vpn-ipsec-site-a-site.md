@@ -1,7 +1,7 @@
 # Partie 4 : Relier les sites et les personnes {.part}
 
 ::: part-intro
-La Caisse de Brumevent ouvre une petite agence à Valmont. Il faut que les deux sites se parlent comme s'ils étaient dans le même bâtiment, sans que rien de ce qu'ils s'échangent ne soit lisible sur Internet. Dans cette partie, nous allons construire un **tunnel chiffré** entre deux FortiGate, puis apprendre à le dépanner.
+La Caisse de Brumevent ouvre une petite agence à Valmont. Il faut que les deux sites se parlent comme s'ils étaient dans le même bâtiment, sans que rien de ce qu'ils s'échangent ne soit lisible sur Internet. Dans cette partie, nous allons construire un **tunnel chiffré** entre deux FortiGate, apprendre à le dépanner, puis ouvrir l'accès à deux télétravailleurs, l'une sous Linux, l'autre sous Windows.
 :::
 
 ## Le VPN IPsec entre deux sites
@@ -12,7 +12,7 @@ Un **VPN** (*Virtual Private Network*) est cette mallette : un **tunnel chiffré
 
 ### Notre nouvelle agence
 
-Le laboratoire contient maintenant l'agence de Valmont : un second FortiGate, `FGT-02`, relié à l'opérateur, et un poste `PC-VALMONT` (`10.50.0.10`) dans le réseau `10.50.0.0/24`. Ce FortiGate est neuf : il faut d'abord lui donner le minimum, comme nous l'avons fait pour `FGT-01` :
+Vous l'aviez aperçue au chapitre 2 : le laboratoire contient aussi l'agence de Valmont, un second FortiGate, `FGT-02`, relié à l'opérateur, et un poste `PC-VALMONT` (`10.50.0.10`) dans le réseau `10.50.0.0/24`. Ce FortiGate est neuf : il faut d'abord lui donner le minimum, comme nous l'avons fait pour `FGT-01` :
 
 {{step:ch14-valmont-base}}
 
@@ -95,7 +95,7 @@ Depuis le poste d'administration de Brumevent, un ping vers le poste de Valmont 
 
 {{step:ch14-ping-tunnel}}
 
-Ça passe ! Remarquez le `ttl=62` : le paquet a traversé deux FortiGate. Le tunnel s'est monté tout seul, parce que nous avons activé `auto-negotiate`, au premier paquet qui en avait besoin. Vérifions l'état :
+Ça passe ! Remarquez le `ttl=62` : le paquet a traversé deux FortiGate. Le tunnel s'est monté tout seul : avec `auto-negotiate`, le FortiGate négocie la phase 2 de lui-même. Sans cette option, il attend le premier paquet à envoyer dans le tunnel. Vérifions l'état :
 
 {{step:ch14-resume-tunnel}}
 

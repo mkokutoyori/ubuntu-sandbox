@@ -172,10 +172,10 @@ Mode: HA A-P
 Group: 0
 Debug: 0
 Cluster Uptime: 0 days 0:0:20
-Cluster state change time: 2026-12-22 17:05:35
+Cluster state change time: 2026-12-22 19:18:36
 Primary selected using:
-    <2026/12/22 17:05:35> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
-    <2026/12/22 17:05:35> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
+    <2026/12/22 19:18:36> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
+    <2026/12/22 19:18:36> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -270,12 +270,16 @@ FGT-B # get system ha status
 HA Health Status: OK
 Model: FortiGate-VM64
 Mode: HA A-P
-Group: 0
-Debug: 0
-[... 31 lignes omises ...]
+[... 5 lignes omises ...]
+    <2026/12/22 19:19:17> FGVMEV0067247873 is selected as the master because it's the only member in the cluster.
+[... 23 lignes omises ...]
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=784/10/0/0, tx=588/8/0/0
+Primary : FGT-B, FGVMEV0067247873, HA cluster index = 0
+Secondary : FGT-A, FGVMEV0067247872, HA cluster index = 1
+number of vcluster: 1
 ```
 
-`FGT-B` est désormais primaire. Et surtout, pour l'utilisateur, **rien n'a changé** :
+`Primary : FGT-B` : les rôles sont échangés. Et surtout, pour l'utilisateur, **rien n'a changé** :
 
 ```console
 root@pc-ha:~# ping -c 2 192.168.20.10
@@ -287,6 +291,10 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
 rtt min/avg/max/mdev = 0.007/0.007/0.008/0.000 ms
 ```
+
+::: warning
+Sur un vrai boîtier, une bascule forcée par `execute ha failover set` reste en vigueur jusqu'à ce qu'on l'annule par `execute ha failover unset 1`. L'oublier après un test, c'est laisser le cluster dans un état inattendu. (Le simulateur ne connaît pas `unset` : la bascule y est un geste unique.)
+:::
 
 ### `override` : qui reprend la main au retour ?
 
@@ -302,6 +310,8 @@ Une bascule n'est jamais complètement invisible : certaines connexions sensible
 ### Ce que l'auditeur veut voir
 
 Un cluster HA est un **contrôle de continuité d'activité**. L'auditeur vérifie que le cluster est sain (`in-sync`, deux membres), que les liens de battement de cœur sont redondants, que les interfaces critiques sont **surveillées**, que la bascule a été **testée** et la date du dernier test documentée, et que les deux membres ont la même version de FortiOS.
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `07-ha.json`.
 
 ::: summary
 - Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.
