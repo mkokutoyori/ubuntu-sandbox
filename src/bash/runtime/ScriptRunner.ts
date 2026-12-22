@@ -51,11 +51,11 @@ export function runScript(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; shellName?: string } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): ScriptResult {
-  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true);
+  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true, identity?.shellName ?? 'bash');
   if ('refused' in preflight) return preflight.refused;
   const { content } = preflight;
 
@@ -149,11 +149,11 @@ export async function runScriptAsync(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; shellName?: string } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): Promise<ScriptResult> {
-  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true);
+  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true, identity?.shellName ?? 'bash');
   if ('refused' in preflight) return preflight.refused;
   const { content } = preflight;
 
@@ -236,17 +236,25 @@ const EX_BINARY_FILE = 126;
 
 type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
 
-function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean): Preflight {
+function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean, shellName: string): Preflight {
   const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
+  const refused = (exitCode: number, reason: string): Preflight => ({ refused: { output: `${reason}\n`, exitCode } });
   const inode = ctx.vfs.resolveInode(absPath);
-  if (!inode) return { refused: { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 } };
-  if (inode.type === 'directory') return { refused: { output: `bash: ${scriptPath}: Is a directory\n`, exitCode: 126 } };
+  if (!inode) {
+    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: No such file`) : refused(127, `${shellName}: ${scriptPath}: No such file or directory`);
+  }
+  if (inode.type === 'directory') {
+    if (dash) return { refused: { output: '', exitCode: 0 } };
+    return refused(126, `${invocation === 'interpreter' ? scriptPath : shellName}: ${scriptPath}: Is a directory`);
+  }
   const permitted = invocation === 'interpreter'
     ? checkReadPermission(inode, ctx.uid, ctx.gid, ctx.userMgr)
     : checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr);
-  if (!permitted) return { refused: { output: `bash: ${scriptPath}: Permission denied\n`, exitCode: 126 } };
+  if (!permitted) {
+    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: Permission denied`) : refused(126, `${shellName}: ${scriptPath}: Permission denied`);
+  }
   const content = ctx.vfs.readFile(absPath);
-  if (content === null) return { refused: { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 } };
+  if (content === null) return refused(127, `${shellName}: ${scriptPath}: No such file or directory`);
   const refusal = invocation === 'direct' ? shellExecveRefusal(ctx, scriptPath, content) : dash ? null : shellScriptRefusal(scriptPath, content);
   return refusal === null ? { content } : { refused: refusal };
 }
@@ -373,7 +381,6 @@ function stripShebang(content: string): string {
 
 /** Build initial environment variables from ShellContext. */
 function buildEnvVars(ctx: ShellContext): Record<string, string> {
-  if (ctx.envOverride) return { ...ctx.envOverride };
   return {
     HOME: ctx.uid === 0 ? '/root' : `/home/${ctx.userMgr.currentUser}`,
     PWD: ctx.cwd,

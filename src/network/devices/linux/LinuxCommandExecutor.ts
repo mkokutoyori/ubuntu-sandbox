@@ -66,7 +66,8 @@ import { LocalAgentPort, type AgentPort } from '../../protocols/ssh/agent/AgentS
 import { keygenAgentOf } from '../../protocols/ssh/keygen/KeygenAgentPort';
 import { parseCrontab, validateCrontabContent } from './cron/CrontabParser';
 import { cronAllowed, cronDenialMessage } from './cron/CronPermissions';
-import { CronEngine } from './cron/CronEngine';
+import { CronEngine, type CronRunContext, type CronSession } from './cron/CronEngine';
+import { environmentEntries } from './pam/PamEnvironmentList';
 import { createTemporaryFile } from './TemporaryFile';
 import { SystemCron } from './cron/SystemCron';
 import { deliverLocalMessage } from '@/network/smtp/localDelivery';
@@ -520,6 +521,10 @@ function ignoresStandardInput(argv: readonly string[]): boolean {
   const namespaced = command === 'ip' ? netnsExecRequest(argv.slice(1)) : null;
   if (namespaced !== null) return ignoresStandardInput(namespaced.command);
   if (NEVER_READ_STDIN.has(command)) return true;
+  if (command === 'env') {
+    const plan = planEnv(argv.slice(1), {});
+    return plan.kind !== 'run' || ignoresStandardInput(plan.command);
+  }
   const known = ALWAYS_READ_STDIN.has(command) || READ_STDIN_WITHOUT_OPERAND.has(command) || READ_STDIN_WITH_ONE_OPERAND.has(command);
   return known && !readsStandardInput(command, argv.slice(1));
 }
@@ -3897,7 +3902,7 @@ export class LinuxCommandExecutor {
   }
 
   terminalColumns(): number {
-    const columns = Number.parseInt(this.envOverride?.COLUMNS ?? this.env.get('COLUMNS') ?? '', 10);
+    const columns = Number.parseInt(this.env.get('COLUMNS') ?? '', 10);
     if (Number.isFinite(columns) && columns > 0) return columns;
     return this.windowSize.cols > 0 ? this.windowSize.cols : DEFAULT_WINDOW_SIZE.cols;
   }
@@ -4384,6 +4389,7 @@ export class LinuxCommandExecutor {
     this.cronEngine = new CronEngine({
       sources: [source],
       runner: (command, ctx) => this.runCronJob(command, ctx),
+      openSession: (user) => this.openCronSession(user),
       syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
       deliverMail: (recipient, body) => {
         const entry = this.userMgr.getUser(recipient);
@@ -4401,39 +4407,41 @@ export class LinuxCommandExecutor {
     return this.cronEngine;
   }
 
-  /**
-   * Run a command with an explicit, isolated environment (`env` replaces,
-   * doesn't merge with, the caller's own) — used by cron, whose jobs run
-   * under a minimal environment, not the interactive session's. Sets an
-   * ambient override that every env-building call site consults, since
-   * direct-executable dispatch (`/path/to/script`) builds its nested
-   * interpreter via a different code path than `bash -c` does.
-   */
-  private runWithEnv(command: string, env: Record<string, string>): { output: string; exitCode: number } {
-    const savedOverride = this.envOverride;
-    const savedEnv = new Map(this.env);
-    this.envOverride = env;
-    try {
-      const output = this.execute(command);
-      return { output, exitCode: this.lastExitCode };
-    } finally {
-      this.envOverride = savedOverride;
-      this.env = savedEnv;
+  private openCronSession(user: string): CronSession | null {
+    const pid = this.logMgr.allocatePid();
+    const session = new PamServiceSession(
+      this.pam, 'cron', { caller: { uid: 0, euid: 0, loginName: '' }, identity: { tag: 'CRON', pid } }, { user, tty: 'cron' },
+    );
+    const refusal = session.account();
+    if (refusal !== PamReturn.SUCCESS) {
+      this.logMgr.logDaemon('CRON', pamStrError(refusal), pid, undefined, 'err', 'cron');
+      session.end();
+      return null;
     }
+    session.openSession();
+    return {
+      environment: Object.fromEntries(environmentEntries(session.transaction.handle.environmentList())),
+      close: () => { session.closeSession(); session.end(); },
+    };
   }
 
-  private runCronJob(command: string, ctx: { user: string; env: Record<string, string> }): { output: string; exitCode: number } {
+  private runCronJob(command: string, ctx: CronRunContext): { output: string; exitCode: number } {
     const um = this.userMgr;
-    const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd() };
+    const prev = {
+      user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd(), exit: this.lastExitCode, commandEnv: this._cmdEnv,
+    };
     const entry = um.getUser(ctx.user);
     if (entry) {
       um.currentUser = ctx.user;
       um.currentUid = entry.uid;
       um.currentGid = entry.gid;
-      this.setCwd(entry.home ?? `/home/${ctx.user}`);
+      const home = this.vfs.normalizePath(ctx.env.HOME, '/');
+      this.setCwd(this.vfs.getType(home) === 'directory' ? home : '/');
     }
     try {
-      return this.runNonInteractive(() => this.runWithEnv(command, ctx.env));
+      const result: { output: string; exitCode: number; interleaved?: string } = this.runNonInteractive(
+        () => this.readingExecInput(ctx.input, () => this.dispatchFromInterpreter([ctx.env.SHELL, '-c', command], ctx.env)));
+      return { output: result.interleaved ?? result.output, exitCode: result.exitCode };
     } catch {
       return { output: '', exitCode: 1 };
     } finally {
@@ -4441,6 +4449,8 @@ export class LinuxCommandExecutor {
       um.currentUid = prev.uid;
       um.currentGid = prev.gid;
       this.setCwd(prev.cwd);
+      this.lastExitCode = prev.exit;
+      this._cmdEnv = prev.commandEnv;
     }
   }
 
@@ -4699,7 +4709,6 @@ export class LinuxCommandExecutor {
       gid: this.userMgr.currentGid,
       color: this.displayColor && !outputPiped,
       isPiped: outputPiped || this.childShellRunning,
-      envOverride: this.envOverride ?? undefined,
       openRefusal: (absPath: string, append?: boolean) => this.openRefusal(absPath, append),
       zone: this.localZone(),
       nowMs: this.wallNow,
@@ -4707,9 +4716,6 @@ export class LinuxCommandExecutor {
       hostname: () => kernelHostname(this.vfs),
     };
   }
-
-  /** Ambient environment override — see {@link runWithEnv}. */
-  private envOverride: Record<string, string> | null = null;
 
   displayColor = false;
 
@@ -5592,9 +5598,13 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private shellTypedAs: string | undefined;
+
   private planShellLaunch(cmd: string, args: string[], stdin: string | undefined): PlannedLaunch {
     const program: ShellProgram = cmd === 'bash' ? 'bash' : 'dash';
-    const outcome = parseShellInvocation(program, cmd, args);
+    const name = this.shellTypedAs ?? cmd;
+    this.shellTypedAs = undefined;
+    const outcome = parseShellInvocation(program, name, args);
     if (outcome.kind === 'exit') {
       return { kind: 'exit', result: { output: outcome.output, exitCode: outcome.exitCode, ...(outcome.stderr === '' ? {} : { stderr: outcome.stderr }) } };
     }
@@ -5606,9 +5616,9 @@ export class LinuxCommandExecutor {
       : operands.length > 0 && !invocation.readFromStdin ? 'script'
         : stdin !== undefined && stdin !== '' ? 'stdin' : 'none';
     if (mode === 'none') return { kind: 'exit', result: { output: invocation.listing, exitCode: 0 } };
-    const initial = this.shellStartup(program, cmd, program === 'bash' && invocation.login);
+    const initial = this.shellStartup(program, name, program === 'bash' && invocation.login);
     const startup = this.runShellStartupFiles(program, invocation, invocationVariables(program, initial.variables, invocation), dump);
-    const arg0 = mode === 'command' ? operands[0] ?? cmd : mode === 'script' ? operands[0] : cmd;
+    const arg0 = mode === 'command' ? operands[0] ?? name : mode === 'script' ? operands[0] : name;
     const debuggerStart = program === 'bash' && invocation.longOptions.has('debugger') && (mode !== 'stdin' || !invocation.interactive)
       ? this.startDebugger(program, arg0, startup.variables) : { variables: startup.variables, output: '', stderr: '' };
     const inputDump = dump === null ? '' : dumpTranslatableStrings(
@@ -5617,13 +5627,13 @@ export class LinuxCommandExecutor {
     );
     const variables = debuggerStart.variables;
     const prettyPrintRequested = program === 'bash' && invocation.longOptions.has('pretty-print') && mode !== 'command';
-    const prettyPrintWarning = prettyPrintRequested && invocation.interactive ? `${cmd}: warning: pretty-printing mode ignored in interactive shells\n` : '';
+    const prettyPrintWarning = prettyPrintRequested && invocation.interactive ? `${name}: warning: pretty-printing mode ignored in interactive shells\n` : '';
     const preamble = {
       output: initial.warning + invocation.listing + startup.output + debuggerStart.output + inputDump + prettyPrintWarning,
       stderr: initial.warning + startup.stderr + debuggerStart.stderr + prettyPrintWarning,
     };
     const identity = {
-      dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive,
+      shellName: name, dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive,
       login: program === 'bash' && invocation.login, prettyPrint: prettyPrintRequested && !invocation.interactive,
     };
     if (mode === 'command') {
@@ -5829,7 +5839,9 @@ export class LinuxCommandExecutor {
     const unexecutable = this.unexecutableShippedBinary(argv[0]);
     if (unexecutable !== null) return unexecutable;
     const setuidOwner = this.setuidOwnerOf(argv[0]);
+    const typedAs = argv[0];
     argv = this.shippedBinaryInvocation(argv);
+    this.shellTypedAs = argv[0] === typedAs ? undefined : typedAs;
     if (setuidOwner !== null && !background) {
       const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
       const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
@@ -6719,7 +6731,6 @@ export class LinuxCommandExecutor {
 
   /** Build initial environment variables for the bash interpreter. */
   private buildEnvVars(forShell = true): Record<string, string> {
-    if (this.envOverride) return { ...this.envOverride };
     const user = this.userMgr.currentUser;
     const home = this.userMgr.currentUid === 0 ? '/root' : `/home/${user}`;
     const hostname = kernelHostname(this.vfs);
@@ -8998,10 +9009,7 @@ export class LinuxCommandExecutor {
     this.env.set('HOME', identity.HOME);
     this.env.set('USER', identity.USER);
     this.env.set('LOGNAME', identity.LOGNAME);
-    for (const assignment of pamEnvironment) {
-      const equals = assignment.indexOf('=');
-      if (equals > 0) this.env.set(assignment.slice(0, equals), assignment.slice(equals + 1));
-    }
+    for (const [name, value] of environmentEntries(pamEnvironment)) this.env.set(name, value);
   }
 
   startLoginShell(shell: string): string {
@@ -10731,7 +10739,7 @@ interface ShellLaunchRun {
   readonly positional: string[];
   readonly variables: Record<string, string>;
   readonly preamble: { readonly output: string; readonly stderr: string };
-  readonly identity: { readonly dashDiagnostics: boolean; readonly restricted: boolean; readonly interactive: boolean; readonly login: boolean };
+  readonly identity: { readonly shellName: string; readonly dashDiagnostics: boolean; readonly restricted: boolean; readonly interactive: boolean; readonly login: boolean };
 }
 
 type ShellLaunch = PlannedLaunch & { readonly memory: ShellMemory };

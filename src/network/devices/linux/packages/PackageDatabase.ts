@@ -43,6 +43,8 @@ export interface PackageEntry {
 }
 
 const CATALOGUE: readonly PackageEntry[] = [
+  { name: 'acl', version: '2.3.1-1', arch: 'amd64',
+    summary: 'access control list - utilities', },
   { name: 'anacron', version: '2.3-31ubuntu2', arch: 'amd64',
     summary: 'cron-like program that does not go by time', units: ['anacron'] },
   { name: 'apache2', version: '2.4.52-1ubuntu4', arch: 'amd64',
@@ -234,6 +236,14 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'GNU mailutils utilities for handling mail', },
   { name: 'man-db', version: '2.10.2-1', arch: 'amd64',
     summary: 'tools for reading manual pages', },
+  { name: 'finger', version: '0.17-17', arch: 'amd64',
+    summary: 'user information lookup program', },
+  { name: 'libc-bin', version: '2.35-0ubuntu3', arch: 'amd64',
+    summary: 'GNU C Library: Binaries', },
+  { name: 'nfs-common', version: '1:2.6.1-1ubuntu1', arch: 'amd64',
+    summary: 'NFS support files common to client and server', },
+  { name: 'nfs-kernel-server', version: '1:2.6.1-1ubuntu1', arch: 'amd64',
+    summary: 'support for NFS kernel server', },
   { name: 'ncurses-bin', version: '6.3-2', arch: 'amd64',
     summary: 'terminal-related programs and man pages', },
   { name: 'sysvinit-utils', version: '3.01-1ubuntu1', arch: 'amd64',

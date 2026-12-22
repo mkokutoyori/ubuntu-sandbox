@@ -55,7 +55,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_175aicqd_1_1.bkp tag=TAG20261221T171141 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_175aicqe_1_1.bkp tag=TAG20261221T171142 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -84,7 +84,7 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_195aicqf_1_1.bkp tag=TAG20261221T171143 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_195aicqg_1_1.bkp tag=TAG20261221T171144 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -116,10 +116,10 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 11      B  F  A DISK        21-DEC-26       1       1       NO         CANAL_MANUEL
 13      B  F  A DISK        21-DEC-26       1       1       NO         REFUGE_DONNEES
 15      B  F  A DISK        21-DEC-26       1       1       NO         REGLEE
-21      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171057
-34      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171110
-39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171141
-41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171143
+21      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171058
+34      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171111
+39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171142
+41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171144
 ```
 
 Onze jeux contiennent le fichier de `REFUGE_DATA` : toutes les sauvegardes complètes faites depuis le chapitre 5, celle du fichier 5 seul, et celle que nous venons de faire, tout en bas. Les colonnes sont celles de `LIST BACKUP SUMMARY`, que nous avons lues au chapitre 5 ; la colonne `Tag` permet de reconnaître au passage les sauvegardes que nous avions étiquetées.
@@ -149,7 +149,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 including current control file in backup set
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1b5aicqh_1_1.bkp tag=TAG20261221T171145 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1b5aicqi_1_1.bkp tag=TAG20261221T171146 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -173,7 +173,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 including current SPFILE in backup set
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp tag=TAG20261221T171147 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1d5aicqk_1_1.bkp tag=TAG20261221T171148 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -281,7 +281,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/archives01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1f5aicql_1_1.bkp tag=TAG20261221T171149 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1f5aicqm_1_1.bkp tag=TAG20261221T171150 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
@@ -332,7 +332,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/archives01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1h5aicrh_1_1.bkp tag=TAG20261221T171217 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1h5aicri_1_1.bkp tag=TAG20261221T171218 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 

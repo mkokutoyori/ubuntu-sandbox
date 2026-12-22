@@ -447,7 +447,8 @@ function builtinCd(args: string[], env: Environment, io?: BuiltinIO): BuiltinRes
 
   // Print old directory when using cd -
   const printDir = args[0] === '-';
-  env.set('OLDPWD', cwd);
+  if (env.get('OLDPWD') === undefined) env.export('OLDPWD', cwd);
+  else env.set('OLDPWD', cwd);
   env.set('PWD', resolved);
   return { output: printDir ? resolved + '\n' : '', exitCode: 0 };
 }

@@ -23,6 +23,7 @@ import {
   dashAnswer, dashArguments, dashBuiltinKind, dashChunks, dashDiagnostic, dashExecOperands, dashFailure, dashOptions, dashWording, describeForDash,
   type DashAnswer, type DashShell,
 } from '@/bash/dash/DashBuiltins';
+import { inDashTableOrder } from '@/bash/dash/DashVariableTable';
 import { exportFunction, importFunctions, isFunctionExported } from '@/bash/runtime/ExportedFunctions';
 import type {
   Program, CommandList, AndOrList, Pipeline, Command,
@@ -367,6 +368,7 @@ export class BashInterpreter {
   private synchronousDepth = 0;
   private callFrames: Array<{ name: string; source: string; line: number; isFunction: boolean }> = [];
   private readonly functionSources = new Map<string, string>();
+  private readonly failurePrefixes = new WeakMap<Error, string>();
   private runningSource: string | null = null;
   private readonly fromStandardInput: boolean;
   private readonly dashDiagnostics: boolean;
@@ -431,7 +433,7 @@ export class BashInterpreter {
   private publishCallFrames(target: Environment): void {
     if (this.dashDiagnostics) return;
     const script = this.env.get('0') ?? 'bash';
-    const scriptMode = script !== 'bash';
+    const scriptMode = this.commandSource === 'file' && script !== 'bash';
     const frames = this.callFrames;
     if (!frames.some((frame) => frame.isFunction)) {
       target.unset('FUNCNAME');
@@ -594,10 +596,10 @@ export class BashInterpreter {
         this.env.lastExitCode = e.exitCode;
         exited = !(e instanceof InterruptSignal);
       } else if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
-        this.emitError(`bash: ${this.failureText(e)}`);
-        this.env.lastExitCode = this.dashDiagnostics ? 2 : 1;
+        this.emitFailure(e);
+        this.env.lastExitCode = this.dashDiagnostics ? 2 : this.fatalStatus(e);
       } else if (this.dashDiagnostics && isReadonlyFailure(e)) {
-        this.emitError(`bash: ${this.failureText(e)}`);
+        this.emitFailure(e);
         this.env.lastExitCode = 2;
       } else if (e instanceof DaemonParkSignal) {
         throw e; // parked, not exiting — no EXIT trap
@@ -834,6 +836,7 @@ export class BashInterpreter {
 
   private syntaxLabel(): string {
     const name = this.env.get('0');
+    if (this.commandSource === 'command' && !this.dashDiagnostics) return `${name}: -c`;
     if (name === 'bash') return this.fromStandardInput ? 'bash' : 'bash: -c';
     return name ?? 'bash';
   }
@@ -852,7 +855,8 @@ export class BashInterpreter {
     const dashed = this.dashDiagnostics ? failure.diagnostics[0]?.dash : undefined;
     if (dashed !== undefined) {
       const evaluated = label.endsWith(': eval');
-      this.log.write(2, `${evaluated ? `${this.env.get('0')}: ${this.currentLine}: eval: ${dashed.replace(/^\d+: /, '')}` : `${label}: ${dashed}`}\n`, 'never');
+      const command = this.dashCommandName;
+      this.log.write(2, `${command !== null ? `${this.env.get('0')}: ${evaluated ? this.currentLine : Number.parseInt(dashed, 10)}: ${command}: ${dashed.replace(/^\d+: /, '')}` : `${label}: ${dashed}`}\n`, 'never');
       this.env.lastExitCode = 2;
       if (evaluated && !this.interactive) throw new ExitSignal(2);
       return;
@@ -863,12 +867,16 @@ export class BashInterpreter {
     this.env.lastExitCode = 2;
   }
 
-  private isolatedStatus(e: unknown): number {
+  private isolatedStatus(e: unknown, simpleCommand = false): number {
     if (e instanceof ExitSignal) return e.exitCode;
-    const ends = this.dashDiagnostics && (e instanceof BashRuntimeError || e instanceof ArithmeticError || isReadonlyFailure(e));
-    if (!ends && !this.isLineAbort(e)) throw e;
-    this.emitError(`bash: ${this.failureText(e as Error)}`);
-    return this.dashDiagnostics ? 2 : 1;
+    if (!(e instanceof BashRuntimeError || e instanceof ArithmeticError || isReadonlyFailure(e))) throw e;
+    this.emitFailure(e);
+    if (this.dashDiagnostics) return 2;
+    return simpleCommand ? this.fatalStatus(e) : 1;
+  }
+
+  private fatalStatus(e: Error): number {
+    return e instanceof BashRuntimeError && e.fatal && this.commandSource === 'command' && !this.interactive ? 127 : 1;
   }
 
   private failureText(e: Error): string {
@@ -919,7 +927,7 @@ export class BashInterpreter {
         yield* this.visitCommandList({ ...node, commands: [andOr] });
       } catch (e) {
         if (!this.isLineAbort(e)) throw e;
-        this.emitError(`bash: ${this.failureText(e)}`);
+        this.emitFailure(e);
         this.env.lastExitCode = this.dashDiagnostics ? 2 : 1;
         abortedLine = this.currentLine;
       }
@@ -959,6 +967,8 @@ export class BashInterpreter {
       this.pendingBackground = true;
       try {
         yield* this.visitPipeline(node.first);
+      } catch (e) {
+        this.recordFinishedJob(this.isolatedStatus(e, true));
       } finally {
         this.pendingBackground = false;
       }
@@ -1020,8 +1030,6 @@ export class BashInterpreter {
   }
 
   private *runAsJob(node: AndOrList): Effects<void> {
-    this.jobCounter++;
-    const pid = String(Number(this.env.get('$')) + this.jobCounter);
     const jobEnv = this.env.createSubshell();
     const shellEnv = this.env;
     const endProcess = this.forkProcessState();
@@ -1031,14 +1039,20 @@ export class BashInterpreter {
       yield* this.visitAndOrList(node);
       status = this.env.lastExitCode;
     } catch (e) {
-      status = this.isolatedStatus(e);
+      status = this.isolatedStatus(e, isLoneSimpleCommand(node));
     } finally {
       this.env = shellEnv;
       endProcess();
     }
+    this.recordFinishedJob(status);
+    this.env.lastExitCode = 0;
+  }
+
+  private recordFinishedJob(status: number): void {
+    this.jobCounter++;
+    const pid = String(Number(this.env.get('$')) + this.jobCounter);
     this.jobs.set(pid, status);
     this.env.recordBackgroundPid(pid);
-    this.env.lastExitCode = 0;
   }
 
   private waitForJobs(operands: string[]): boolean {
@@ -1126,7 +1140,7 @@ export class BashInterpreter {
         yield* this.visitCommand(cmd);
         stageStatus = this.env.lastExitCode;
       } catch (e) {
-        stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e);
+        stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e, cmd.type === 'SimpleCommand');
       } finally {
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
@@ -1274,6 +1288,7 @@ export class BashInterpreter {
       const value = this.env.get(name);
       if (value !== undefined) env[name] = value;
     }
+    if (this.dashDiagnostics) return inDashTableOrder(env);
     return withParentShellOptions(env, this.env.get('SHELLOPTS'));
   }
 
@@ -1482,7 +1497,7 @@ export class BashInterpreter {
     // Handle eval: re-parse and execute the joined args
     if (cmdName === 'eval') {
       const code = args.slice(1).join(' ');
-      yield* this.executeEvalG(this.dashDiagnostics ? code : `${code}\n`, false, this.currentLine + (code.match(/\n/g)?.length ?? 0), `${this.env.get('0')}: eval`);
+      yield* this.underDashCommand('eval', () => this.executeEvalG(this.dashDiagnostics ? code : `${code}\n`, false, this.currentLine + (code.match(/\n/g)?.length ?? 0), `${this.env.get('0')}: eval`));
       return undefined;
     }
 
@@ -1556,9 +1571,9 @@ export class BashInterpreter {
       if (own !== null) result = { ...result, stderr: `${result.stderr ?? ''}${own.refusal}`, interleaved: undefined, chunks: undefined, exitCode: 1 };
       this.lastLineOriented = result.lineOriented;
       if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
-        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, cmdName === 'bash' || cmdName === 'sh'), interleaved: undefined, output: '' };
+        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, isShellProgram(cmdName)), interleaved: undefined, output: '' };
       }
-      this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: cmdName === 'bash' || cmdName === 'sh' });
+      this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: isShellProgram(cmdName) });
       this.env.lastExitCode = result.exitCode;
       if (result.backgroundPid !== undefined) {
         this.env.recordBackgroundPid(String(result.backgroundPid));
@@ -1579,16 +1594,56 @@ export class BashInterpreter {
     return undefined;
   }
 
+  private dashCommandName: string | null = null;
+
+  private *underDashCommand(name: string, run: () => Effects<void>): Effects<void> {
+    const outer = this.dashCommandName;
+    this.dashCommandName = this.dashDiagnostics ? name : null;
+    try {
+      yield* run();
+    } catch (e) {
+      this.locateFailure(e);
+      throw e;
+    } finally {
+      this.dashCommandName = outer;
+    }
+  }
+
+  private dashCommandPrefix(spoken: string): string {
+    if (!this.dashDiagnostics || this.dashCommandName === null) return '';
+    const [speaker] = spoken.replace(/^bash: /, '').split(':', 1);
+    return dashBuiltinKind(speaker) === undefined ? `${this.dashCommandName}: ` : '';
+  }
+
   private diagnosticPrefix(withLine = true): string {
     if (this.interactive) return 'bash: ';
     const line = this.dashDiagnostics ? this.currentLine : `line ${this.currentLine}`;
-    return withLine ? `${this.env.get('0')}: ${line}: ` : `${this.env.get('0')}: `;
+    const source = this.diagnosticSource();
+    return withLine ? `${source}: ${line}: ` : `${source}: `;
+  }
+
+  private locateFailure(e: unknown): void {
+    if (!(e instanceof Error) || this.failurePrefixes.has(e)) return;
+    const command = this.dashCommandName === null ? '' : `${this.dashCommandName}: `;
+    this.failurePrefixes.set(e, `${this.diagnosticPrefix()}${command}`);
+  }
+
+  private emitFailure(e: Error): void {
+    const prefix = this.failurePrefixes.get(e);
+    if (prefix === undefined) this.emitError(`bash: ${this.failureText(e)}`);
+    else this.log.write(2, `${prefix}${this.failureText(e)}\n`, 'never');
+  }
+
+  private diagnosticSource(): string {
+    const [frame] = this.dashDiagnostics ? [] : this.callFrames;
+    if (frame === undefined) return this.env.get('0') ?? 'bash';
+    return frame.source === '' ? 'environment' : frame.source;
   }
 
   private prefixDiagnostics(text: string, bare = false, builtin?: string, childShell = false): string {
     if (childShell) return withTrailingNewline(text);
-    const prefix = this.diagnosticPrefix();
     const spoken = this.dashDiagnostics ? dashDiagnostic(text, bare) : text;
+    const prefix = `${this.diagnosticPrefix()}${this.dashCommandPrefix(spoken)}`;
     return withTrailingNewline(spoken).split(/(?<=\n)/).map((raw) => {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
       const line = named ? `bash: ${raw}` : raw;
@@ -2580,7 +2635,7 @@ export class BashInterpreter {
     this.functions.set(node.name, node.body);
     if (this.interactive) this.memory.functionLines.set(node.name, node.position?.line ?? this.currentLine);
     if (isFunctionExported(this.env, node.name)) exportFunction(this.env, node.name, node.body);
-    this.functionSources.set(node.name, this.runningSource ?? (this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
+    this.functionSources.set(node.name, this.runningSource ?? (this.commandSource !== 'command' && this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
     this.env.lastExitCode = 0;
   }
 
@@ -2601,6 +2656,7 @@ export class BashInterpreter {
       if (e instanceof ReturnSignal) {
         this.env.lastExitCode = e.exitCode;
       } else {
+        this.locateFailure(e);
         throw e;
       }
     } finally {
@@ -2847,7 +2903,7 @@ export class BashInterpreter {
     this.callFrames.unshift({ name: 'source', source: filePath, line: this.currentLine, isFunction: false });
     this.publishCallFrames(this.env);
     try {
-      yield* this.executeEvalG(content, true, 1, filePath);
+      yield* this.underDashCommand(filePath, () => this.executeEvalG(content, true, 1, filePath));
     } finally {
       this.callFrames.shift();
       this.runningSource = outerSource;
@@ -2898,9 +2954,8 @@ export class BashInterpreter {
     try {
       yield* this.withRedirections(group.redirections, () => this.inChildShell(group, () => this.visitCommandList(group.body)));
     } catch (error) {
-      if (error instanceof ExitSignal) childEnv.lastExitCode = error.exitCode;
-      else if (error instanceof DaemonParkSignal) parked = true;
-      else throw error;
+      if (error instanceof DaemonParkSignal) parked = true;
+      else childEnv.lastExitCode = this.isolatedStatus(error);
     } finally {
       endProcess();
       this.daemonDepth--;
@@ -3148,6 +3203,14 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
   const w = cmd.words[0];
   if (w.type !== 'LiteralWord') return false;
   return expectTrue ? (w.value === 'true' || w.value === ':') : w.value === 'false';
+}
+
+function isShellProgram(name: string): boolean {
+  return ['bash', 'sh', 'dash'].includes(name.slice(name.lastIndexOf('/') + 1));
+}
+
+function isLoneSimpleCommand(node: AndOrList): boolean {
+  return node.rest.length === 0 && node.first.commands.length === 1 && node.first.commands[0].type === 'SimpleCommand';
 }
 
 function isReadonlyFailure(e: unknown): e is Error {

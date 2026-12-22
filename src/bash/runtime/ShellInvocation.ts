@@ -310,12 +310,12 @@ export function shellStartupVariables(program: ShellProgram, environment: Readon
     variables[name] = value;
     shellOnly.add(name);
   };
+  const pwd = variables.PWD;
+  if (pwd === undefined || !pwd.startsWith('/') || !facts.namesCwd(pwd)) variables.PWD = facts.cwd;
   if (program === 'dash') {
     setIfNot('PATH', DASH_DEFAULT_PATH);
     return { variables: seedWithShellOnly(variables, shellOnly), warning: '' };
   }
-  const pwd = variables.PWD;
-  if (pwd === undefined || !pwd.startsWith('/') || !facts.namesCwd(pwd)) variables.PWD = facts.cwd;
   setIfNot('PATH', BASH_DEFAULT_PATH);
   setIfNot('TERM', 'dumb');
   setIfNot('HOSTNAME', facts.hostname);

@@ -144,23 +144,25 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 // ─── Command binaries ────────────────────────────────────────────
 
 const IN_USR_BIN = `
-  [ apt apt-cache apt-get arch arping at atq atrm aulast aulastlog ausyscall b2sum base32 base64 basename basenc batch
-  bc cal cksum clear cmp column comm csplit dash dd df diff dig dircolors dirname dnsdomainname domainname dpkg dstat du
-  egrep expand expr factor fallocate false fgrep file findmnt fmt fold free getconf getent gunzip host hostid
-  hostnamectl htop iostat join kdestroy killall kinit klist lastlog less link logname lsb_release lsblk lscpu lshw
-  lspci lsusb mail mailx man md5sum members mpstat mtr named-checkconf named-checkzone nano ncat networkctl nice
-  nisdomainname nl nmap nmcli nohup nping nproc nslookup numfmt od paste pathchk pgrep pidof pidstat ping6 pkill pmap
-  pr printenv printf pstree ptx radclient radsniff radtest radwho readlink realpath renice reset resolvectl rscryutil
-  rsync sensors seq sha1sum sha224sum sha256sum sha384sum sha512sum shred shuf smbclient snmpbulkget snmpbulkwalk
-  snmpdelta snmpget snmpgetnext snmpinform snmpset snmpstatus snmptable snmptrap snmpwalk split sshpass stdbuf strings
-  sum sync systemd-analyze systemd-id128 tac tcpdump telnet timeout top tracepath traceroute traceroute6 tree true truncate
-  tsort unexpand unlink unzip uptime users vi vim vmstat watch xxd yes ypdomainname zcat zip
+  [ apt apt-cache apt-get arch arping at atq atrm aulast aulastlog ausyscall b2sum base32 base64 basename basenc
+  batch bc cal chrt cksum clear cmp column comm csplit dash dd df diff dig dircolors dirname dnsdomainname
+  domainname dpkg dstat du egrep expand expr factor fallocate false fgrep file findmnt finger fmt fold free getconf
+  getent getfacl gunzip host hostid hostnamectl htop ionice iostat join kdestroy killall kinit klist lastlog less
+  link locale loginctl logname lsb_release lsblk lscpu lshw lspci lsusb mail mailx man md5sum members mktemp mpstat
+  mtr named-checkconf named-checkzone nano ncat networkctl nice nisdomainname nl nmap nmcli nohup nping nproc
+  nslookup numfmt od paste pathchk pgrep pidof pidstat ping6 pkill pmap pr printenv printf pstree ptx radclient
+  radsniff radtest radwho readlink realpath renice reset resolvectl rev rgrep rscryutil rsync sensors seq setfacl
+  sha1sum sha224sum sha256sum sha384sum sha512sum shred shuf smbclient snmpbulkget snmpbulkwalk snmpdelta snmpget
+  snmpgetnext snmpinform snmpset snmpstatus snmptable snmptrap snmpwalk split sshpass stdbuf strings stty sum sync
+  systemd-analyze systemd-id128 tac taskset tcpdump telnet timeout top tput tracepath traceroute traceroute6 tree
+  true truncate tsort tty unexpand unlink unzip uptime users vi vim vmstat watch xxd yes ypdomainname zcat zip
 `;
 
 const IN_USR_SBIN = `
-  addgroup adduser anacron arp blkid deluser dhclient dmidecode dnsmasq ethtool faillock fdisk grpck hdparm hping3
-  hwinfo ifdown ip6tables ip6tables-restore ip6tables-save lvdisplay mkfs mkfs.btrfs mkfs.ext4 mkfs.xfs netplan nft
-  parted pvdisplay pwck radmin rndc route runlevel sendmail sysctl tc vgdisplay visudo
+  addgroup adduser anacron arp blkid deluser dhclient dmidecode dnsmasq ethtool exportfs faillock fdisk grpck
+  hdparm hping3 hwinfo ifdown ip6tables ip6tables-restore ip6tables-save lvdisplay mkfs mkfs.btrfs mkfs.ext4
+  mkfs.xfs netplan nft parted pvdisplay pwck radmin rndc route runlevel sendmail showmount sysctl tc vgdisplay
+  visudo
 `;
 
 function pathsIn(directory: string, names: string): Record<string, string> {

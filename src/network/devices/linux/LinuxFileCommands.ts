@@ -58,9 +58,6 @@ export interface ShellContext {
    *  later command or redirected to a file (`>`/`>>`). Mirrors real
    *  coreutils' `isatty(STDOUT_FILENO)` check. */
   isPiped?: boolean;
-  /** When set, a script run through this context (e.g. a cron job) uses
-   *  this exact environment instead of the interactive session's. */
-  envOverride?: Record<string, string>;
   openRefusal?: (absPath: string, append?: boolean) => string | null;
   zone?: string;
   nowMs?: () => number;
