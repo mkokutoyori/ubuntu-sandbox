@@ -1,6 +1,6 @@
 import type { CaptureFrame } from './CaptureFrame';
 import { CaptureFileBuffer, type CaptureFileHeader } from './CaptureFileFormat';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { formatLocalTime } from '../../system/SystemInfo';
 
 const PCAP_FILE_HEADER_BYTES = 24;
 const PCAP_RECORD_HEADER_BYTES = 16;
@@ -13,39 +13,6 @@ export interface RotationPolicy {
 }
 
 export type WriteOutcome = 'written' | 'limit-reached' | 'write-failed';
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function two(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function dayOfYear(date: Date): number {
-  const start = new Date(date.getFullYear(), 0, 1);
-  return Math.floor((date.getTime() - start.getTime()) / 86_400_000) + 1;
-}
-
-export function strftime(template: string, date: Date): string {
-  return template.replace(/%([YmdHMSsjabyeF%])/g, (_, code: string) => {
-    switch (code) {
-      case 'Y': return String(date.getFullYear());
-      case 'y': return two(date.getFullYear() % 100);
-      case 'm': return two(date.getMonth() + 1);
-      case 'd': return two(date.getDate());
-      case 'e': return padToWidth(String(date.getDate()), 2, 'right');
-      case 'H': return two(date.getHours());
-      case 'M': return two(date.getMinutes());
-      case 'S': return two(date.getSeconds());
-      case 's': return String(Math.floor(date.getTime() / 1000));
-      case 'j': return String(dayOfYear(date)).padStart(3, '0');
-      case 'a': return WEEKDAYS[date.getDay()];
-      case 'b': return MONTHS[date.getMonth()];
-      case 'F': return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-      default: return '%';
-    }
-  });
-}
 
 function suffixWidth(fileCount: number | null): number {
   if (fileCount === null) return 0;
@@ -129,7 +96,7 @@ export class CaptureFileWriter {
 
   private nameFor(count: number, width: number): string {
     const base = this.policy.rotateSeconds !== null && this.policy.rotateSeconds > 0
-      ? strftime(this.template, this.openedAt)
+      ? formatLocalTime(this.template, this.openedAt.getTime())
       : this.template;
     if (count === 0 && width === 0) return base;
     return `${base}${String(count).padStart(width, '0')}`;
