@@ -47,7 +47,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-57      5    A 21-DEC-26       1000728    21-DEC-26       NO
+57      5    A 21-DEC-26       1000754    21-DEC-26       NO
         Name: /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
         Tag: TAG20261221T171318
 ```
@@ -86,7 +86,7 @@ Puis allons voir, sur `srv-sauv`, ce que pèsent les deux fichiers. La commande 
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -3
-total 11397360
+total 11397844
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
 -rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
@@ -178,8 +178,8 @@ Le dernier jeu, tout en bas, est le seul marqué `YES`. Et sur `srv-sauv` :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
-total 11407104
--rw-r----- 1 oracle oinstall     323773 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
+total 11407588
+-rw-r----- 1 oracle oinstall     325995 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
 -rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
