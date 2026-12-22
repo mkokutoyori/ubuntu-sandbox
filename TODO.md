@@ -7415,8 +7415,6 @@ jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
   dans le journal du noyau ;
 - `nosuid` n'agit que sur l'euid que voit l'audit : un binaire copie puis rendu SUID
   (`cp /usr/bin/bash x; chmod u+s x`) ne donne pas d'euid 0 a qui le lance ;
-- les binaires SGID `expiry`, `wall`, `unix_chkpwd`, `pam_extrausers_chkpwd` (paquets
-  passwd, bsdutils, libpam-modules-bin de jammy) n'existent pas dans l'image ;
 - un tmpfs ne compte pas sa propre capacite : son `size=` est affiche par `df` mais une
   ecriture n'y est pas refusee au-dela ; deux montages empiles sur le meme point ne
   sont pas modelises.

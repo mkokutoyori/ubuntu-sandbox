@@ -61,14 +61,13 @@ function* remark(pamh: PamHandle<LinuxPamHost>, flags: number, style: 'error' | 
   if ((flags & PamFlag.SILENT) === 0) yield* pamh.notify(style, text);
 }
 
-function checkShadowExpiry(
-  pamh: PamHandle<LinuxPamHost>, shadow: PamShadowRecord, name: string,
+export function shadowExpiry(
+  shadow: PamShadowRecord, today: number, debug: (message: string) => void = () => {},
 ): { code: number; daysLeft: number } {
-  const today = daysSinceEpoch(pamh.host);
   if (shadow.expire !== -1 && today >= shadow.expire) return { code: PamReturn.ACCT_EXPIRED, daysLeft: -1 };
   if (shadow.lastChange === 0) return { code: PamReturn.NEW_AUTHTOK_REQD, daysLeft: 0 };
   if (today < shadow.lastChange) {
-    pamh.syslog('debug', `account ${name} has password changed in future`);
+    debug('has password changed in future');
     return { code: PamReturn.SUCCESS, daysLeft: -1 };
   }
   const age = today - shadow.lastChange;
@@ -82,6 +81,12 @@ function checkShadowExpiry(
   }
   if (shadow.min !== -1 && age < shadow.min) return { code: PamReturn.AUTHTOK_ERR, daysLeft };
   return { code: PamReturn.SUCCESS, daysLeft };
+}
+
+function checkShadowExpiry(
+  pamh: PamHandle<LinuxPamHost>, shadow: PamShadowRecord, name: string,
+): { code: number; daysLeft: number } {
+  return shadowExpiry(shadow, daysSinceEpoch(pamh.host), (message) => pamh.syslog('debug', `account ${name} ${message}`));
 }
 
 function verifyUser(pamh: PamHandle<LinuxPamHost>, name: string): { code: number; daysLeft: number } {
