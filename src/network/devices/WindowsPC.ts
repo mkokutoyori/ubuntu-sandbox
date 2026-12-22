@@ -163,7 +163,7 @@ import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { createAuditIdentity, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-import type { WindowsLogonDetails } from './windows/events';
+import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
 import { WindowsServicePortProjection, type WindowsEndpointDeclaration } from './windows/WindowsServicePortProjection';
@@ -1622,16 +1622,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       sessions: this.rdp.sessions,
       auth: {
         localName: (typed) => stripLocalQualifier(typed, this.hostname),
-        checkLocal: (u, p, logonType) => this.userMgr.checkCredentials(u, p, logonType, false, false),
+        checkLocal: (u, p, logonType, workstation) => this.userMgr.checkCredentials(
+          u, p, logonType, false, false, workstation === undefined ? undefined : { workstation }),
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
       desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
-      reportLogon: (user, logonType, clientAddress, failure) => {
+      reportLogon: (user, logonType, clientAddress, failure, workstation) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
           payload: {
             deviceId: this.id, account: user, success: failure === null, logonType,
-            details: { ipAddress: clientAddress, ipPort: '0' },
+            details: {
+              ipAddress: clientAddress, ipPort: '0',
+              ...(logonType === NETWORK_LOGON ? { ...NTLM_NETWORK_LOGON, ...(workstation === undefined ? {} : { workstation }) } : {}),
+            },
             ...(failure === null ? {} : { failure }),
           },
         });
@@ -1774,7 +1778,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * CredSSP/NLA security channel, then one credential PDU.
    */
   dialRdp(targetIp: string, username: string, password: string, verifier: CertificateVerifier): RdpDialResult {
-    return dialRdp(this.getTcpStack(), targetIp, username, password, { verifier });
+    return dialRdp(this.getTcpStack(), targetIp, username, password, { verifier }, this.hostname);
   }
 
   /**
@@ -2598,7 +2602,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!target) return null;
     return connectRdp(this.getTcpStack(), target.toString(), port, username, password, {
       verifier: new CertificateVerifier({ trustAnchors: [] }), allowUntrustedPeer: true,
-    });
+    }, undefined, this.hostname);
   }
 
   readTypedLine(prompt: string): Promise<string | null> {

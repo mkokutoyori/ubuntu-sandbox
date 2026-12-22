@@ -3,6 +3,7 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
 import { commandResultOf } from '../ToolOutputShape';
 import { namesLocalDisplay } from '../../LocalDisplay';
+import { kernelHostname } from '../../KernelHostname';
 import { emit, outputOf } from '../../kerberos/Krb5ToolOutput';
 import { runXfreerdp, type XfreerdpHost, type XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
@@ -12,10 +13,10 @@ import { RdpClientConnection } from '@/network/devices/windows/server/rdp/RdpCli
 const TRUST_STORE_DIRECTORY = 'freerdp';
 const TRUST_STORE_FILE = 'known_hosts2';
 
-export function xfreerdpHost(ctx: LinuxCommandContext): XfreerdpHost {
+export function xfreerdpHost(ctx: LinuxCommandContext, terminalEnvironment?: ReadonlyMap<string, string>): XfreerdpHost {
   const { executor } = ctx;
   const { vfs, userMgr } = executor;
-  const environment = new Map(executor.exportedEnvironment());
+  const environment = new Map(terminalEnvironment ?? executor.exportedEnvironment());
   const absolute = (path: string): string => vfs.normalizePath(path, executor.getCwd());
   const home = environment.get('HOME') ?? userMgr.getUser(userMgr.currentUser)?.home ?? '/';
   const directory = `${environment.get('XDG_CONFIG_HOME') ?? `${home}/.config`}/${TRUST_STORE_DIRECTORY}`;
@@ -23,6 +24,7 @@ export function xfreerdpHost(ctx: LinuxCommandContext): XfreerdpHost {
   return {
     processId: executor.currentPid(),
     loginName: userMgr.currentUser,
+    hostname: kernelHostname(vfs).split('.')[0],
     trustAnchors: ctx.tlsTrustAnchors,
     trustStore: {
       path,
@@ -63,8 +65,10 @@ async function run(ctx: LinuxCommandContext, args: string[], stdin?: string) {
   return commandResultOf(out);
 }
 
-export function runXfreerdpOn(ctx: LinuxCommandContext, args: readonly string[], terminal: FreeRdpTerminal): Promise<XfreerdpOutcome> {
-  return runXfreerdp(xfreerdpHost(ctx), args, terminal);
+export function runXfreerdpOn(
+  ctx: LinuxCommandContext, args: readonly string[], terminal: FreeRdpTerminal, terminalEnvironment?: ReadonlyMap<string, string>,
+): Promise<XfreerdpOutcome> {
+  return runXfreerdp(xfreerdpHost(ctx, terminalEnvironment), args, terminal);
 }
 
 export const xfreerdpCommand: LinuxCommand = {

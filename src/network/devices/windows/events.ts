@@ -113,6 +113,10 @@ export interface WindowsLogonDetails {
   readonly validatedElsewhere?: boolean;
 }
 
+export const NTLM_NETWORK_LOGON: WindowsLogonDetails = {
+  logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
+};
+
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
   | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';

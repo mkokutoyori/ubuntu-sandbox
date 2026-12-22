@@ -11,6 +11,7 @@ import { verifyApReq, type KerberosServiceIdentity } from '@/network/kerberos/Ap
 import { base64ToBytes } from '@/crypto/encoding';
 import { JsonMessageAssembler } from '../JsonMessageAssembler';
 import type { WinRmShellHost } from './WinRmShell';
+import { NTLM_NETWORK_LOGON } from '../../events';
 
 export interface WinRmIdentity {
   readonly sam: string;
@@ -55,7 +56,7 @@ export class WinRmServerHandler {
       workstation: workstation ?? clientName ?? clientIp, ipAddress: clientIp,
       ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
       ...(package_ === 'NTLM'
-        ? { logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128 }
+        ? NTLM_NETWORK_LOGON
         : { logonProcess: 'Kerberos', authenticationPackage: 'Kerberos' }),
     });
 

@@ -6566,8 +6566,8 @@ export abstract class LinuxMachine extends EndHost
   }
   getCurrentUser(): string { return this.executor.getCurrentUser(); }
   homeDirectoryOf(user: string): string { return this.executor.homeDirectoryOf(user); }
-  runXfreerdpInteractive(args: readonly string[], terminal: FreeRdpTerminal): Promise<XfreerdpOutcome> {
-    return runXfreerdpOn(this.buildCommandContext(), args, terminal);
+  runXfreerdpInteractive(args: readonly string[], terminal: FreeRdpTerminal, session?: LinuxShellSession): Promise<XfreerdpOutcome> {
+    return runXfreerdpOn(this.buildCommandContext(), args, terminal, session?.env);
   }
 
   runSshKeygenInteractive(args: readonly string[], terminal: SshKeygenTerminal): Promise<number> {
@@ -6725,6 +6725,7 @@ export abstract class LinuxMachine extends EndHost
     cwd?: string;
     parentPid?: number;
     env?: Map<string, string>;
+    onDesktop?: boolean;
   }): LinuxShellSession {
     const userName = init?.user ?? this.executor.getCurrentUser();
     const userEntry = this.executor.userMgr.getUser(userName);
@@ -6748,6 +6749,8 @@ export abstract class LinuxMachine extends EndHost
       // elle, `locale` et `$LANG` répondaient `C` dans le terminal alors
       // que `/etc/default/locale` et `localectl` disaient `en_US.UTF-8`.
       env.set('LANG', this.executor.identity.locale);
+      const display = init?.onDesktop === true ? this.executor['env'].get('DISPLAY') : undefined;
+      if (display !== undefined) env.set('DISPLAY', display);
     }
 
     const tty = this.tty.allocate();

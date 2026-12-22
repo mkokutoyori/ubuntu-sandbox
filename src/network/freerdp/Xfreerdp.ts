@@ -16,6 +16,7 @@ import { FREERDP_ERRORS, FreeRdpLog, hexadecimal, type FreeRdpError, type FreeRd
 export interface XfreerdpHost {
   readonly processId: number;
   readonly loginName: string;
+  readonly hostname: string;
   readonly trustStore: FreeRdpTrustStore;
   readonly trustAnchors: readonly X509Certificate[];
   display(): { readonly name: string; readonly opens: boolean };
@@ -241,7 +242,7 @@ class Xfreerdp {
       this.log.error('freerdp.core.transport', 'NLA begin failed');
       return false;
     }
-    const verdict = connection.authenticate({ username: this.accountName()!, password: this.settings.password! });
+    const verdict = connection.authenticate({ username: this.accountName()!, password: this.settings.password! }, this.host.hostname);
     if (verdict?.ok === true) return true;
     if (verdict?.failure === undefined) {
       this.fail('rdp_client_connect', FREERDP_ERRORS.transportFailed);

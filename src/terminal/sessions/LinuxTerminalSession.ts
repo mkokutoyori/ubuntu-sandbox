@@ -390,7 +390,7 @@ export class LinuxTerminalSession extends TerminalSession {
     // Allocate a dedicated -bash on the device when possible so multiple
     // terminals on the same machine have isolated cwd / env / su stack.
     if (device instanceof LinuxMachine) {
-      this.shell = this.adoptWindowSize(device.openShellSession());
+      this.shell = this.adoptWindowSize(device.openShellSession({ onDesktop: true }));
       this.currentPath = this.shell.cwd;
       this.currentUser = this.shell.user;
       // Make sure the terminal tears down its session when the manager
@@ -2645,7 +2645,7 @@ export class LinuxTerminalSession extends TerminalSession {
       write: (_descriptor, text) => show(text),
       readLine: (prompt) => broker.ask(prompt, { trim: false }),
       readSecret: (prompt) => broker.password(prompt, { trim: false }),
-    });
+    }, this.shell ?? undefined);
     if (this.shell) this.shell.lastExitCode = outcome.exitCode;
     const session = outcome.session;
     if (session === undefined) {

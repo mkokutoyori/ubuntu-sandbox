@@ -29,7 +29,7 @@ export interface RdpServerContext {
   readonly sessions: RdpSessionTable;
   readonly auth: RdpAuthContext;
   readonly desktopOf?: (sessionId: number, userName: string) => RdpDesktop | null;
-  reportLogon?: (user: string, logonType: number, clientAddress: string, failure: WindowsLogonFailureCause | null) => void;
+  reportLogon?: (user: string, logonType: number, clientAddress: string, failure: WindowsLogonFailureCause | null, workstation?: string) => void;
   reportNetworkLogoff?: (user: string) => void;
   reportDisconnect?: (user: string) => void;
   reportReconnect?: (user: string) => void;
@@ -136,9 +136,9 @@ class RdpServerConnection {
 
   private authenticate(request: CredSspRequest): void {
     if (request.kind !== 'credssp-request') return;
-    const failure = verifyCredentials(this.context.auth, request, NETWORK_LOGON);
+    const failure = verifyCredentials(this.context.auth, request, NETWORK_LOGON, request.workstation);
     const username = this.accountName(request.username);
-    this.context.reportLogon?.(username, NETWORK_LOGON, this.clientAddress, failure);
+    this.context.reportLogon?.(username, NETWORK_LOGON, this.clientAddress, failure, request.workstation);
     const verdict: CredSspResponse = { kind: 'credssp-response', ok: failure === null, ...(failure === null ? {} : { failure }) };
     this.send(verdict);
     if (failure !== null) {
