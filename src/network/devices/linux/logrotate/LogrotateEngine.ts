@@ -2,7 +2,8 @@ import { basenameOf, dirnameOf, FLAG, NO_GID, NO_MODE, NO_UID, strtol, type LogI
 import { strptimeFields, type BrokenDownTime } from './CalendarTime';
 import { MESS_DEBUG, MessageLog } from './LogrotateLog';
 import { poptParseArgvString } from './PoptArgv';
-import { isFailure, STRERROR, type Errno, type FileStat, type LogrotateSystem } from './LogrotateSystem';
+import { isFailure, type Errno, type FileStat, type LogrotateSystem } from './LogrotateSystem';
+import { strerror } from '@/network/core/Errno';
 
 const DAY_SECONDS = 86400;
 const SECONDS_IN_YEAR = 31556926;
@@ -117,8 +118,8 @@ export class LogrotateEngine {
     const stat = this.system.lstat(path);
     if (isFailure(stat)) return stat.errno;
     if (stat.type === 'symlink') return 'ELOOP';
-    if (stat.type !== 'file') return 'ENOTSUP';
-    if (stat.nlink !== 1 && (info.flags & FLAG.ALLOWHARDLINK) === 0) return 'ENOTSUP';
+    if (stat.type !== 'file') return 'EOPNOTSUPP';
+    if (stat.nlink !== 1 && (info.flags & FLAG.ALLOWHARDLINK) === 0) return 'EOPNOTSUPP';
     return null;
   }
 
@@ -133,12 +134,12 @@ export class LogrotateEngine {
       this.log.error(`destination ${fileName} already exists, renaming to ${backup}\n`);
       const failure = this.system.rename(fileName, backup);
       if (failure !== null) {
-        this.log.error(`error renaming already existing output file ${fileName} to ${backup}: ${STRERROR[failure]}\n`);
+        this.log.error(`error renaming already existing output file ${fileName} to ${backup}: ${strerror(failure)}\n`);
         return false;
       }
     }
     if (created !== null) {
-      this.log.error(`error creating output file ${fileName}: ${STRERROR[created]}\n`);
+      this.log.error(`error creating output file ${fileName}: ${strerror(created)}\n`);
       return false;
     }
     if (this.system.chmod(fileName, mode) !== null) return false;
@@ -147,14 +148,14 @@ export class LogrotateEngine {
       if (!isFailure(stat) && (stat.uid !== sb.uid || stat.gid !== sb.gid)) {
         const failure = this.system.chown(fileName, sb.uid, sb.gid);
         if (failure !== null) {
-          this.log.error(`error setting owner of ${fileName} to uid ${sb.uid} and gid ${sb.gid}: ${STRERROR[failure]}\n`);
+          this.log.error(`error setting owner of ${fileName} to uid ${sb.uid} and gid ${sb.gid}: ${strerror(failure)}\n`);
           return false;
         }
       }
     }
     const failure = this.system.chmod(fileName, sb.mode);
     if (failure !== null) {
-      this.log.error(`error setting mode of ${fileName}: ${STRERROR[failure]}\n`);
+      this.log.error(`error setting mode of ${fileName}: ${strerror(failure)}\n`);
       return false;
     }
     return true;
@@ -172,7 +173,7 @@ export class LogrotateEngine {
       if ((info.flags & FLAG.ALLOWHARDLINK) === 0) {
         const stat = this.system.stat(filename);
         if (isFailure(stat)) {
-          this.log.error(`cannot stat ${filename}: ${STRERROR[stat.errno]}\n`);
+          this.log.error(`cannot stat ${filename}: ${strerror(stat.errno)}\n`);
           return true;
         }
         if (stat.nlink !== 1) {
@@ -189,7 +190,7 @@ export class LogrotateEngine {
     const failure = this.system.unlink(filename);
     if (failure === null) return false;
     if (failure !== 'ENOENT') return true;
-    this.log.error(`error unlinking log file ${filename}: ${STRERROR[failure]}\n`);
+    this.log.error(`error unlinking log file ${filename}: ${strerror(failure)}\n`);
     return false;
   }
 
@@ -210,11 +211,11 @@ export class LogrotateEngine {
   }
 
   private strerror(errno: Errno): string {
-    return STRERROR[errno];
+    return strerror(errno);
   }
 
   private errnoText(): string {
-    return this.lastErrno === null ? 'Success' : STRERROR[this.lastErrno];
+    return this.lastErrno === null ? 'Success' : strerror(this.lastErrno);
   }
 
   private compressLogFile(name: string, info: LogInfo, sb: FileStat): boolean {
@@ -298,7 +299,7 @@ export class LogrotateEngine {
         const content = this.system.readText(currLog);
         const written = isFailure(content) ? content.errno : this.system.writeText(saveLog, content);
         if (written !== null) {
-          log.error(`error copying ${currLog} to ${saveLog}: ${typeof written === 'string' ? STRERROR[written as Errno] : ''}\n`);
+          log.error(`error copying ${currLog} to ${saveLog}: ${typeof written === 'string' ? strerror(written as Errno) : ''}\n`);
           this.system.unlink(saveLog);
           return true;
         }
@@ -309,7 +310,7 @@ export class LogrotateEngine {
       if (!this.debug) {
         const failure = this.system.truncate(currLog);
         if (failure !== null) {
-          log.error(`error truncating ${currLog}: ${STRERROR[failure]}\n`);
+          log.error(`error truncating ${currLog}: ${strerror(failure)}\n`);
           return true;
         }
       }
@@ -343,7 +344,7 @@ export class LogrotateEngine {
       const stat = this.system.stat(directory);
       if (isFailure(stat)) {
         if (stat.errno !== 'ENOENT' || (info.flags & FLAG.MISSINGOK) === 0) {
-          log.error(`stat of ${directory} failed: ${STRERROR[stat.errno]}\n`);
+          log.error(`stat of ${directory} failed: ${strerror(stat.errno)}\n`);
           return true;
         }
         return false;
@@ -360,7 +361,7 @@ export class LogrotateEngine {
         log.debug(`  log ${file} does not exist -- skipping\n`);
         return false;
       }
-      log.error(`stat of ${file} failed: ${STRERROR[sb.errno]}\n`);
+      log.error(`stat of ${file} failed: ${strerror(sb.errno)}\n`);
       return true;
     }
 
@@ -600,7 +601,7 @@ export class LogrotateEngine {
             const stat = this.system.stat(oldName);
             if (isFailure(stat)) {
               if (stat.errno === 'ENOENT') log.debug(`previous log ${oldName} does not exist\n`);
-              else log.error(`cannot stat ${oldName}: ${STRERROR[stat.errno]}\n`);
+              else log.error(`cannot stat ${oldName}: ${strerror(stat.errno)}\n`);
             } else {
               hasErrors = this.compressLogFile(oldName, info, stat);
             }
@@ -613,7 +614,7 @@ export class LogrotateEngine {
         const stat = this.system.stat(oldName);
         if (isFailure(stat)) {
           if (stat.errno === 'ENOENT') log.debug(`previous log ${oldName} does not exist\n`);
-          else log.error(`cannot stat ${oldName}: ${STRERROR[stat.errno]}\n`);
+          else log.error(`cannot stat ${oldName}: ${strerror(stat.errno)}\n`);
         } else {
           hasErrors = this.compressLogFile(oldName, info, stat);
         }
@@ -664,7 +665,7 @@ export class LogrotateEngine {
           if (isFailure(stat)) {
             if (stat.errno === 'ENOENT') log.debug(`old log ${oldName} does not exist\n`);
             else {
-              log.error(`cannot stat ${oldName}: ${STRERROR[stat.errno]}\n`);
+              log.error(`cannot stat ${oldName}: ${strerror(stat.errno)}\n`);
               hasErrors = true;
             }
             continue;
@@ -681,7 +682,7 @@ export class LogrotateEngine {
           if (failure !== null) {
             if (failure === 'ENOENT') log.debug(`old log ${oldName} does not exist\n`);
             else {
-              log.error(`error renaming ${oldName} to ${newName}: ${STRERROR[failure]}\n`);
+              log.error(`error renaming ${oldName} to ${newName}: ${strerror(failure)}\n`);
               hasErrors = true;
             }
           }
@@ -721,7 +722,7 @@ export class LogrotateEngine {
         if (!this.debug && !hasErrors) {
           const failure = this.system.rename(file, tmp);
           if (failure !== null) {
-            log.error(`failed to rename ${file} to ${tmp}: ${STRERROR[failure]}\n`);
+            log.error(`failed to rename ${file} to ${tmp}: ${strerror(failure)}\n`);
             hasErrors = true;
           }
         }
@@ -730,7 +731,7 @@ export class LogrotateEngine {
         if (!this.debug && !hasErrors) {
           const failure = this.system.rename(file, names.finalName as string);
           if (failure !== null) {
-            log.error(`failed to rename ${file} to ${names.finalName}: ${STRERROR[failure]}\n`);
+            log.error(`failed to rename ${file} to ${names.finalName}: ${strerror(failure)}\n`);
             hasErrors = true;
           }
         }
@@ -924,12 +925,12 @@ export class LogrotateEngine {
     const stat = this.system.stat(stateFile);
     if (isFailure(stat)) {
       if (!this.debug) {
-        log.error(`error opening state file ${stateFile}: ${STRERROR[stat.errno]}\n`);
+        log.error(`error opening state file ${stateFile}: ${strerror(stat.errno)}\n`);
         rc = true;
       } else if (stat.errno === 'ENOENT') {
         log.debug(`state file ${stateFile} does not exist\n`);
       } else {
-        log.error(`error opening state file ${stateFile}; assuming empty state: ${STRERROR[stat.errno]}\n`);
+        log.error(`error opening state file ${stateFile}; assuming empty state: ${strerror(stat.errno)}\n`);
       }
     } else {
       size = stat.size;
@@ -996,13 +997,13 @@ export class LogrotateEngine {
         log.debug(`Creating stub state file: ${stateFile}\n`);
         const failure = this.system.createExclusive(stateFile, 0o640, this.system.geteuid(), 0);
         if (failure !== null) {
-          log.error(`error creating stub state file ${stateFile}: ${STRERROR[failure]}\n`);
+          log.error(`error creating stub state file ${stateFile}: ${strerror(failure)}\n`);
           return true;
         }
         stat = this.system.stat(stateFile);
         if (isFailure(stat)) return true;
       } else {
-        log.error(`error opening state file ${stateFile}: ${STRERROR[stat.errno]}\n`);
+        log.error(`error opening state file ${stateFile}: ${strerror(stat.errno)}\n`);
         return true;
       }
     }
@@ -1023,12 +1024,12 @@ export class LogrotateEngine {
     const tmp = `${stateFile}.tmp`;
     const removal = this.system.unlink(tmp);
     if (removal !== null && removal !== 'ENOENT') {
-      log.error(`error removing old temporary state file ${tmp}: ${STRERROR[removal]}\n`);
+      log.error(`error removing old temporary state file ${tmp}: ${strerror(removal)}\n`);
       return true;
     }
     const current = this.system.stat(stateFile);
     if (isFailure(current)) {
-      log.error(`error opening state file ${stateFile}: ${STRERROR[current.errno]}\n`);
+      log.error(`error opening state file ${stateFile}: ${strerror(current.errno)}\n`);
       return true;
     }
     this.lastErrno = 'ENODATA';
@@ -1051,13 +1052,13 @@ export class LogrotateEngine {
     }
     const written = this.system.writeText(tmp, out);
     if (written !== null) {
-      log.error(`error creating temp state file ${tmp}: ${STRERROR[written]}\n`);
+      log.error(`error creating temp state file ${tmp}: ${strerror(written)}\n`);
       this.system.unlink(tmp);
       return true;
     }
     const renamed = this.system.rename(tmp, stateFile);
     if (renamed !== null) {
-      log.error(`error renaming temp state file ${tmp} to ${stateFile}: ${STRERROR[renamed]}\n`);
+      log.error(`error renaming temp state file ${tmp} to ${stateFile}: ${strerror(renamed)}\n`);
       this.system.unlink(tmp);
       return true;
     }

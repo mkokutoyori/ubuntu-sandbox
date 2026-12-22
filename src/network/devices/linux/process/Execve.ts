@@ -1,5 +1,5 @@
 import { bytesToBinaryString, fileTextOfWireString, fileTextToBytes } from '@/crypto/encoding';
-import { ERRNO_TABLE } from '../audit/tools/AuditErrnoTable';
+import type { Errno } from '@/network/core/Errno';
 
 export interface ShebangLine {
   readonly interpreter: string;
@@ -8,9 +8,9 @@ export interface ShebangLine {
 
 export type ExecveVerdict =
   | { readonly kind: 'script'; readonly line: ShebangLine }
-  | { readonly kind: 'refused'; readonly errno: number };
+  | { readonly kind: 'refused'; readonly errno: Errno };
 
-export type InterpreterOpener = (interpreter: string) => number;
+export type InterpreterOpener = (interpreter: string) => Errno | null;
 
 const BINPRM_BUF_SIZE = 256;
 
@@ -58,7 +58,7 @@ export function parseShebangLine(fileText: string): ShebangLine | null {
 
 export function execveVerdict(fileText: string, openInterpreter: InterpreterOpener): ExecveVerdict {
   const line = parseShebangLine(fileText);
-  if (line === null) return { kind: 'refused', errno: ERRNO_TABLE.ENOEXEC };
+  if (line === null) return { kind: 'refused', errno: 'ENOEXEC' };
   const errno = openInterpreter(line.interpreter);
-  return errno === 0 ? { kind: 'script', line } : { kind: 'refused', errno };
+  return errno === null ? { kind: 'script', line } : { kind: 'refused', errno };
 }

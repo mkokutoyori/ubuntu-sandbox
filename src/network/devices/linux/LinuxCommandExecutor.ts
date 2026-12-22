@@ -170,7 +170,6 @@ import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
-import { strerror } from './audit/tools/AuditErrnoMessages';
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';

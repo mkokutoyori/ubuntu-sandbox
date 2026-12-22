@@ -18,8 +18,7 @@ import { DaemonParkSignal } from '@/bash/errors/BashError';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { fileTextOfWireString } from '@/crypto/encoding';
 import { execveVerdict, leadingBytes, type ExecveVerdict } from '@/network/devices/linux/process/Execve';
-import { ERRNO_TABLE } from '@/network/devices/linux/audit/tools/AuditErrnoTable';
-import { strerror } from '@/network/devices/linux/audit/tools/AuditErrnoMessages';
+import { strerror, type Errno } from '@/network/core/Errno';
 
 export interface ScriptResult {
   output: string;
@@ -249,24 +248,24 @@ export function execveScript(ctx: ShellContext, content: string): ExecveVerdict 
   return execveVerdict(content, (interpreter) => openExecutable(ctx, interpreter));
 }
 
-function openExecutable(ctx: ShellContext, path: string): number {
+function openExecutable(ctx: ShellContext, path: string): Errno | null {
   const components = ctx.vfs.normalizePath(path, ctx.cwd).split('/').filter((component) => component !== '');
   for (let depth = 1; depth < components.length; depth++) {
     const ancestor = ctx.vfs.resolveInode(`/${components.slice(0, depth).join('/')}`);
-    if (!ancestor) return ERRNO_TABLE.ENOENT;
-    if (ancestor.type !== 'directory') return ERRNO_TABLE.ENOTDIR;
+    if (!ancestor) return 'ENOENT';
+    if (ancestor.type !== 'directory') return 'ENOTDIR';
   }
   const inode = ctx.vfs.resolveInode(`/${components.join('/')}`);
-  if (!inode) return ERRNO_TABLE.ENOENT;
-  if (inode.type !== 'file' || !checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr)) return ERRNO_TABLE.EACCES;
-  return 0;
+  if (!inode) return 'ENOENT';
+  if (inode.type !== 'file' || !checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr)) return 'EACCES';
+  return null;
 }
 
 function shellExecveRefusal(ctx: ShellContext, command: string, content: string): ScriptResult | null {
   const verdict = execveScript(ctx, content);
   if (verdict.kind === 'script') return null;
   const sample = leadingBytes(content, HASH_BANG_BUFSIZ);
-  if (verdict.errno !== ERRNO_TABLE.ENOEXEC) {
+  if (verdict.errno !== 'ENOEXEC') {
     return { output: `bash: ${command}: ${sampleInterpreter(sample)}: bad interpreter: ${strerror(verdict.errno)}\n`, exitCode: EX_NOEXEC };
   }
   if (!leadingLineIsBinary(sample)) return null;

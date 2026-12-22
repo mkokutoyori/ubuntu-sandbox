@@ -1,3 +1,5 @@
+import { strerror } from '@/network/core/Errno';
+
 export type AuditPriority = 'EMERG' | 'ALERT' | 'CRIT' | 'ERR' | 'WARNING' | 'NOTICE' | 'INFO';
 
 export interface AuditMessage {
@@ -99,14 +101,7 @@ const S_IRWXO = 0o007;
 const S_IRWXU = 0o700;
 const S_IRWXG = 0o070;
 
-export const ERRNO_TEXT: Readonly<Record<FsErrno, string>> = {
-  ENOENT: 'No such file or directory',
-  EACCES: 'Permission denied',
-  ELOOP: 'Too many levels of symbolic links',
-  ENOTDIR: 'Not a directory',
-};
-
-const ERANGE_TEXT = 'Numerical result out of range';
+const ERANGE_TEXT = strerror('ERANGE');
 
 export function clearConfig(): AuditdConfig {
   return {
@@ -252,13 +247,13 @@ function parseLogFile(nv: Required<NameValue>, line: number, state: Parsing): nu
   }
   const opened = state.fs.openDirectory(dir);
   if (opened !== null) {
-    message(state, 'ERR', `Could not open dir ${dir} (${ERRNO_TEXT[opened]})`);
+    message(state, 'ERR', `Could not open dir ${dir} (${strerror(opened)})`);
     return 1;
   }
   const stat = state.fs.stat(nv.value, true);
   if (stat.ok === false) {
     if (stat.errno !== 'ENOENT') {
-      message(state, 'ERR', `Unable to open ${nv.value} (${ERRNO_TEXT[stat.errno]})`);
+      message(state, 'ERR', `Unable to open ${nv.value} (${strerror(stat.errno)})`);
       return 1;
     }
   } else {
@@ -371,7 +366,7 @@ function checkExeName(value: string | null, line: number, state: Parsing): numbe
   }
   const stat = state.fs.stat(value, true);
   if (stat.ok === false) {
-    message(state, 'ERR', `Unable to stat ${value} (${ERRNO_TEXT[stat.errno]}) - line ${line}`);
+    message(state, 'ERR', `Unable to stat ${value} (${strerror(stat.errno)}) - line ${line}`);
     return -1;
   }
   if (stat.info.kind !== 'file') {
@@ -706,7 +701,7 @@ export function loadAuditdConfig(fs: AuditdConfigFs, options: AuditdConfigOption
     ? { ok: false, errno: 'ELOOP' } : found;
   if (stat.ok === false) {
     if (stat.errno !== 'ENOENT') {
-      message(state, 'ERR', `Error opening config file (${ERRNO_TEXT[stat.errno]})`);
+      message(state, 'ERR', `Error opening config file (${strerror(stat.errno)})`);
       return fail();
     }
     message(state, 'WARNING', `Config file ${file} doesn't exist, skipping`);
