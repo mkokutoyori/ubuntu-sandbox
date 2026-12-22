@@ -396,6 +396,7 @@ function* chauthtok(pamh: PamHandle<LinuxPamHost>, flags: number, args: readonly
       return retval;
     }
     if (control.remember !== null && oldToken !== null) pamh.host.accounts.rememberPassword(name, oldToken, control.remember);
+    if (!pamh.host.accounts.shadowReplaceable()) return PamReturn.AUTHTOK_ERR;
     pamh.host.accounts.setPassword(name, chosen);
     pamh.syslog('notice', `password changed for ${name}`);
     return PamReturn.SUCCESS;
