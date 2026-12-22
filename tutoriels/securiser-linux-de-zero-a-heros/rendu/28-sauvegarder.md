@@ -29,8 +29,8 @@ La sauvegarde partira la nuit, sans personne pour taper une phrase secrète. Il 
 ```console
 root@srv-tilleuls:~# ssh-keygen -q -t ed25519 -N "" -C "sauvegarde automatique" -f /root/.ssh/sauvegarde
 root@srv-tilleuls:~# ls -l /root/.ssh/sauvegarde*
--rw------- 1 root root 419 Dec 22 17:45 /root/.ssh/sauvegarde
--rw-r--r-- 1 root root 104 Dec 22 17:45 /root/.ssh/sauvegarde.pub
+-rw------- 1 root root 419 Dec 22 23:19 /root/.ssh/sauvegarde
+-rw-r--r-- 1 root root 104 Dec 22 23:19 /root/.ssh/sauvegarde.pub
 root@srv-tilleuls:~# scp /root/.ssh/sauvegarde.pub depot@192.168.20.20:
 sauvegarde.pub                          100%   104     104B/s   00:00
 ```
@@ -58,7 +58,7 @@ root@srv-sauvegarde:/home/depot# echo "restrict,from=\"192.168.20.10\",command=\
 root@srv-sauvegarde:/home/depot# chown -R depot: /home/depot/.ssh
 root@srv-sauvegarde:/home/depot# chmod 600 /home/depot/.ssh/authorized_keys
 root@srv-sauvegarde:/home/depot# cat /home/depot/.ssh/authorized_keys
-restrict,from="192.168.20.10",command="/usr/local/bin/recevoir-sauvegarde" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKf8ze4khQHcI3bTTe4S2oUKcd36y/anpAt3qdzEnc0E sauvegarde automatique
+restrict,from="192.168.20.10",command="/usr/local/bin/recevoir-sauvegarde" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICiQ0iAhQ40e4wDDBujgvGPP3nOXp/0hfgBFN0ZOTwDT sauvegarde automatique
 ```
 
 Prenons-le en deux temps.
@@ -75,7 +75,7 @@ Vérifions. D'abord l'usage honnête, puis celui d'un pirate qui a volé la clé
 
 ```console
 root@srv-tilleuls:~# echo "ceci est un essai" | ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 deposer
-recu : 2026-12-22_17-45-40.tQdEJ4.tar, 18 octets
+recu : 2026-12-22_23-19-53.lA6nhF.tar, 18 octets
 root@srv-tilleuls:~# ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 "rm -rf /srv/depots" < /dev/null
 rien recu
 ```
@@ -83,7 +83,7 @@ rien recu
 ```console
 root@srv-sauvegarde:/home/depot# ls -l /srv/depots
 total 4
--rw------- 1 depot depot 18 Dec 22 17:45 2026-12-22_17-45-40.tQdEJ4.tar
+-rw------- 1 depot depot 18 Dec 22 23:19 2026-12-22_23-19-53.lA6nhF.tar
 root@srv-sauvegarde:/home/depot# rm /srv/depots/*
 ```
 
@@ -116,7 +116,7 @@ tar cf - dossiers.tgz.enc session.key.enc dossiers.sig | ssh -i /root/.ssh/sauve
 FIN
 root@srv-tilleuls:~# chmod 700 /usr/local/sbin/sauvegarde
 root@srv-tilleuls:~# sauvegarde
-recu : 2026-12-22_17-45-40.YVMpCt.tar, 443587 octets
+recu : 2026-12-22_23-19-54.jXoIs1.tar, 441080 octets
 ```
 
 Vous reconnaissez presque tout. Les nouveautés sont dans les premières lignes, et elles méritent d'être recopiées dans tous vos scripts :
@@ -190,13 +190,13 @@ Reste à la rapporter. Par quel chemin ? Pas en ligne droite : le coffre n'a auc
 root@srv-sauvegarde:~/restauration# install -m 600 -o depot -g depot /root/restauration/dossiers.tgz /home/depot/
 root@srv-sauvegarde:~/restauration# rm -r /root/restauration
 root@srv-sauvegarde:~/restauration# ls -l /home/depot/dossiers.tgz
--rw------- 1 depot depot 119075 Dec 22 17:45 /home/depot/dossiers.tgz
+-rw------- 1 depot depot 118656 Dec 22 23:19 /home/depot/dossiers.tgz
 ```
 
 ```console
 user@pc-admin:~/ac$ scp depot@192.168.20.20:dossiers.tgz .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-dossiers.tgz                            100% 119075     116.3KB/s   00:00
+dossiers.tgz                            100% 118656     115.9KB/s   00:00
 ```
 
 ```console
@@ -204,7 +204,7 @@ user@pc-admin:~/ac$ scp dossiers.tgz camille@srv-tilleuls:
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-dossiers.tgz                            100% 119075     116.3KB/s   00:00
+dossiers.tgz                            100% 118656     115.9KB/s   00:00
 user@pc-admin:~/ac$ rm dossiers.tgz
 ```
 
@@ -216,9 +216,9 @@ root@srv-tilleuls:~# shred -u /home/camille/dossiers.tgz
 root@srv-tilleuls:~# cd /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# ls -l
 total 8
--rw-r--r-- 1 root   veto  42 Dec 22 17:41 acces.log
--rw-rw-r-- 1 julien veto   0 Dec 22 15:40 consultation-moka.txt
--rw-rw---- 1 root   veto 216 Dec 22 17:41 patients.csv
+-rw-r--r-- 1 root   veto  42 Dec 22 23:15 acces.log
+-rw-rw-r-- 1 julien veto   0 Dec 22 21:14 consultation-moka.txt
+-rw-rw---- 1 root   veto 216 Dec 22 23:15 patients.csv
 root@srv-tilleuls:/srv/dossiers# sha256sum -c /root/empreintes.txt
 patients.csv: OK
 root@srv-tilleuls:/srv/dossiers# cd
@@ -258,7 +258,7 @@ Comptons. L'original est sur `SRV-TILLEULS`, la deuxième copie sur `SRV-SAUVEGA
 
 ```console
 root@srv-tilleuls:~# sauvegarde
-recu : 2026-12-22_17-46-41.pSJjnb.tar, 444044 octets
+recu : 2026-12-22_23-20-55.ji5yMi.tar, 441980 octets
 root@srv-tilleuls:~# stat -c "%a %U %n" /usr/local/sbin/sauvegarde /root/.ssh/sauvegarde
 700 root /usr/local/sbin/sauvegarde
 600 root /root/.ssh/sauvegarde

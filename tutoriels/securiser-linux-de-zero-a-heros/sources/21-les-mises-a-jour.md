@@ -45,7 +45,7 @@ Le gestionnaire de paquets `apt` ne demande pas en permanence aux dépôts ce qu
 
 {{step:ch21-update}}
 
-Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 33 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
+Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 74 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
 
 {{step:ch21-liste}}
 
@@ -127,6 +127,12 @@ Plutôt que de modifier `50unattended-upgrades`, qui appartient au paquet, nous 
 
 `Initial blacklist: systemd`, et `systemd` a disparu de la liste. Mais regardez bien : `systemd-sysv` aussi ! Chaque élément de la liste noire est une **expression régulière** comparée au **début** du nom du paquet. `systemd` attrape donc tous les paquets dont le nom commence par `systemd`. Pour viser un seul paquet, il faudrait écrire `"systemd$"`, le `$` marquant la fin du nom.
 
+Cette liste ne concerne que `unattended-upgrade` : un `apt upgrade` lancé à la main mettrait `systemd` à jour comme le reste. Pour retenir un paquet **dans tous les cas**, il existe `apt-mark hold` (*hold* : retenir) :
+
+{{step:ch21-retenir}}
+
+Tant qu'un paquet est retenu, `apt upgrade` le laisse de côté et le signale sous le titre `The following packages have been kept back`. C'est utile quand une nouvelle version casse un logiciel dont la clinique dépend. Mais un paquet retenu ne reçoit plus non plus ses correctifs de sécurité : `apt-mark showhold` rappelle ce qui attend, et `unhold` le libère. Nous venons de le faire, car nous n'avons aucune raison de retenir `rsyslog`.
+
 ::: remember
 Ne modifiez pas les fichiers de configuration fournis par un paquet quand vous pouvez ajouter le vôtre à côté. Lors d'une mise à jour du paquet, votre fichier reste intact, et vous retrouvez d'un coup d'œil tout ce que **vous** avez changé.
 :::
@@ -143,7 +149,7 @@ Le journal de `unattended-upgrade` n'est pas le seul témoin. Toute installation
 
 {{step:ch21-historique}}
 
-Vingt-six paquets, installés un par un : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
+Cinquante-huit paquets, installés un par un : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
 
 ### Le reste, à la main
 
@@ -155,7 +161,7 @@ Les corrections de bogues de `jammy-updates`, qui ne sont pas autorisées à s'i
 
 {{step:ch21-a-la-main}}
 
-`7 upgraded` : sept paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
+`21 upgraded` : vingt et un paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
 
 ::: warning
 Vous verrez souvent conseiller `apt upgrade -y`, qui répond « oui » à l'avance. C'est pratique dans un script, mais à la main, prenez l'habitude de **lire** la liste avant d'accepter. Le jour où elle annoncera `1 to remove`, vous serez content de l'avoir lue.
@@ -178,5 +184,6 @@ Un logiciel installé **hors des dépôts** n'est pas surveillé par ce mécanis
 - Un numéro de version se lit `époque:version-révision` ; `dpkg --compare-versions` applique les règles de comparaison, où `~` passe avant tout.
 - `apt-get -s upgrade` simule une mise à jour ; `apt upgrade` l'applique après confirmation.
 - `unattended-upgrades` installe seul ce que permet `Allowed-Origins` (par défaut, la sécurité) ; `Package-Blacklist` en exclut des paquets, par expression régulière ; `--dry-run -v` montre ce qu'il ferait.
+- `apt-mark hold` retient un paquet, même pour un `apt upgrade` manuel ; `apt-mark showhold` liste les paquets retenus, `unhold` les libère.
 - Tout ce qu'`apt` installe est consigné dans `/var/log/apt/history.log`, et `unattended-upgrade` tient son propre journal dans `/var/log/unattended-upgrades/`.
 :::

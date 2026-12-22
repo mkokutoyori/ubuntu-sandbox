@@ -201,14 +201,14 @@ Profitons-en pour chercher une autre catégorie de fichiers sensibles : les prog
 ```console
 root@srv-tilleuls:~# find / -perm -4000 -type f 2>/dev/null
 /usr/bin/sudo
-/usr/bin/su
-/usr/bin/passwd
-/usr/bin/chsh
-/usr/bin/chfn
-/usr/bin/newgrp
-/usr/bin/gpasswd
 /usr/bin/mount
 /usr/bin/umount
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/newgrp
+/usr/bin/su
+/usr/bin/passwd
 ```
 
 Ce sont les programmes SUID standards d'Ubuntu : `sudo`, `su`, `passwd`, `mount`… Rien d'anormal ici. Notez quand même cette liste quelque part : si un jour un nouveau nom y apparaît, il faudra se demander très sérieusement qui l'a mis là. Nous apprendrons à lire ces droits au chapitre 7.
@@ -219,7 +219,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 15:40 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:14 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)
