@@ -39,7 +39,7 @@ Les paramètres importants :
 - `config ip-range` : la plage de 192.168.30.100 à 192.168.30.199 ;
 - `default-gateway` : la passerelle qui sera annoncée aux clients : le FortiGate lui-même ;
 - `lease-time 86400` : le bail dure 86 400 secondes, soit un jour ;
-- `dns-service default` : les clients recevront comme serveurs DNS ceux du FortiGate.
+- `dns-service default` : les clients recevront les serveurs DNS **que le FortiGate utilise lui-même** (ceux de `config system dns`). Avec `dns-service local`, ils recevraient l'adresse du FortiGate, qui répondrait alors à leurs questions.
 
 Voyons le résultat côté client. `dhclient` est le client DHCP de Linux ; l'option `-v` affiche les échanges :
 

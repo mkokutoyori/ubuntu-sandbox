@@ -10,7 +10,7 @@ Nous sommes sur `PC-PIRATE`, de l'autre côté du routeur. Au chapitre 1, `nmap`
 
 ```console
 user@pc-pirate:~$ nmap -sV -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 09:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000033s latency).
 PORT     STATE SERVICE       VERSION
@@ -37,13 +37,14 @@ PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewal
 PS C:\> Restart-Service TermService -Force
 PS C:\> netstat -an | Select-String "3389.*LISTENING"
   TCP    0.0.0.0:13389          0.0.0.0:0              LISTENING
+  TCP    [::]:13389             [::]:0                 LISTENING
 ```
 
 `Get-NetFirewallPortFilter` lit la partie « ports » d'une règle, et `Set-NetFirewallPortFilter` la modifie. Le serveur écoute désormais sur le port 13389, et plus rien ne répond sur 3389. Retournons chez le pirate, qui balaie un peu plus large :
 
 ```console
 user@pc-pirate:~$ nmap -sV -p 3389,13000-14000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 09:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000027s latency).
 Not shown: 1001 closed tcp ports (conn-refused)
@@ -65,6 +66,7 @@ PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewal
 PS C:\> Restart-Service TermService -Force
 PS C:\> netstat -an | Select-String "3389.*LISTENING"
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
+  TCP    [::]:3389              [::]:0                 LISTENING
 ```
 
 ::: warning
@@ -93,10 +95,10 @@ Que se passe-t-il pour un client qui refuse NLA ? Sous Linux, le client du Burea
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore /sec:tls
-[09:03:10:125] [53:54] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
+[17:30:29:287] [60:61] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
 ```
 
 `HYBRID_REQUIRED_BY_SERVER` : le serveur exige NLA (son nom technique est « sécurité hybride »), et raccroche. Aucun mot de passe n'a été échangé, aucune session n'a été créée.
@@ -107,12 +109,12 @@ Le pirate accepte donc NLA. Il connaît un nom de compte, `adm-tech`, et essaie 
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore +auth-only
-[09:03:10:125] [53:54] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[09:03:10:125] [53:54] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
-[09:03:10:125] [53:54] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[17:30:29:287] [60:61] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[17:30:29:287] [60:61] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
+[17:30:29:287] [60:61] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 Refusé : `STATUS_LOGON_FAILURE`. Le chapitre 6 a servi à quelque chose. Et comme toujours, le serveur a noté :
@@ -195,6 +197,7 @@ PS C:\> Get-NetFirewallRule -DisplayGroup "Remote Desktop" | Format-Table Name,E
 Name                          Enabled Action
 ----                          ------- ------
 RemoteDesktop-UserMode-In-TCP True    Allow
+RemoteDesktop-UserMode-In-UDP False   Allow
 PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter
 LocalAddress  : Any
 RemoteAddress : Any
@@ -213,7 +216,7 @@ Et vérifions, toujours, du point de vue de l'attaquant :
 
 ```console
 user@pc-pirate:~$ nmap -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 09:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000033s latency).
 PORT     STATE SERVICE
@@ -241,7 +244,7 @@ Dans le pare-feu Windows, une règle qui bloque l'emporte sur une règle qui aut
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 09:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 17:30 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -249,10 +252,10 @@ PORT     STATE    SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ignore +auth-only
-[09:03:11:529] [53:54] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[09:03:11:529] [53:54] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
-[09:03:11:529] [53:54] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
-[09:03:11:529] [53:54] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[17:30:30:741] [60:61] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[17:30:30:741] [60:61] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
+[17:30:30:741] [60:61] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
+[17:30:30:741] [60:61] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 `filtered` : ses paquets sont jetés sans un mot de réponse. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
@@ -311,8 +314,8 @@ Une demi-heure passe :
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 8:46 AM
- marie                                     2  Disc          32   12/22/2026 9:03 AM
+>administrator         console             1  Active      none   12/22/2026 5:14 PM
+ marie                                     2  Disc          32   12/22/2026 5:30 PM
 ```
 
 La session de Marie est `Disc` : le serveur l'a déconnectée. Son travail est encore là si elle revient. Elle ne revient pas ; une heure plus tard :
@@ -320,7 +323,7 @@ La session de Marie est `Disc` : le serveur l'a déconnectée. Son travail est e
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 8:46 AM
+>administrator         console             1  Active      none   12/22/2026 5:14 PM
 ```
 
 Plus de session, plus de jeton vivant. Quand Marie revient à son poste, son premier `hostname` part dans une fenêtre morte, qui se ferme ; le second répond depuis son propre poste :

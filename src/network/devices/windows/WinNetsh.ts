@@ -34,9 +34,10 @@ import { requireWindowsService } from './WinFeatureGate';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address } from '../../core/types';
 import { isValidIPv4 } from '../../core/ip';
 import {
-  ANY, NET_FIREWALL_PROFILES, firewallRuleKey, parseAddressSpec, parseFirewallProtocol,
-  parsePortSpec, seedBuiltInFirewallRules,
+  ANY, firewallRuleKey, parseAddressSpec, parseFirewallProtocol,
+  parsePortSpec, parseIcmpTypeSpec, parseProfileSpec,
 } from './netFirewallRule';
+import { seedBuiltInFirewallRules } from './builtInFirewallRules';
 import {
   type FirewallProfileName, type GpoBoolean, type NetFirewallProfileRow,
   FIREWALL_PROFILE_NAMES, readLogSizeKilobytes, resetFirewallProfiles,
@@ -3175,7 +3176,9 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
       if (ctx.firewallRules.has(key)) return `The rule "${name}" already exists.`;
       const direction = lireDirection(params['dir'] ?? 'in');
       const action = lireAction(params['action'] ?? 'allow');
-      const protocol = lireProtocole(params['protocol'] ?? 'Any');
+      const [protocolName, ...icmpParts] = (params['protocol'] ?? 'Any').split(':');
+      const protocol = lireProtocole(protocolName);
+      const icmpType = icmpParts.length === 0 ? ANY : parseIcmpTypeSpec(icmpParts.join(':').replace(',', ':').replace(/^any:any$/i, ANY));
       if (direction === null || action === null || protocol === null) {
         return NETSH_ADVFW_FIREWALL_ADD_RULE_HELP;
       }
@@ -3183,9 +3186,10 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
       const remotePort = parsePortSpec(params['remoteport'] ?? ANY);
       const localAddress = parseAddressSpec(params['localip'] ?? ANY);
       const remoteAddress = parseAddressSpec(params['remoteip'] ?? ANY);
-      const profile = matchEnumValue(NET_FIREWALL_PROFILES, params['profile'] ?? ANY);
+      const profile = parseProfileSpec(params['profile'] ?? ANY);
       if (localPort === null || remotePort === null || localAddress === null
-        || remoteAddress === null || profile === null) {
+        || remoteAddress === null || profile === null || icmpType === null
+        || (icmpParts.length > 0 && !protocol.startsWith('ICMP'))) {
         return NETSH_ADVFW_FIREWALL_ADD_RULE_HELP;
       }
       const added = {
@@ -3198,6 +3202,7 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
         direction,
         profile,
         protocol,
+        ...(icmpType === ANY ? {} : { icmpType }),
         localPort,
         remotePort,
         localAddress,

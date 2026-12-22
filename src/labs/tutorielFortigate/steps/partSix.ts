@@ -18,6 +18,9 @@ export const LOGS_STEPS: readonly TutorialStep[] = [
   ].join('\n'), [/set server "192\.168\.10\.10"/]),
   host('ch20-trafic', 'PC-ADMIN', 'curl -s -m 5 http://198.51.100.10/', [/Bienvenue/]),
   host('ch20-reception', 'PC-ADMIN', 'sudo grep -a "type=\\"traffic\\"" /var/log/syslog | tail -n 1', [/devname="FGT-01"/, /policyid=1/], { advanceMs: 15_000 }),
+  fortios('ch20-refus-actif', 'config log setting\nset fwpolicy-implicit-log enable\nend\nshow log setting', [/set fwpolicy-implicit-log enable/]),
+  host('ch20-refus-essai', 'SRV-WEB', 'curl -s --connect-timeout 3 http://192.168.10.10/; echo "code=$?"', [/code=28/]),
+  fortios('ch20-refus-vu', 'execute log filter reset\nexecute log filter category 0\nexecute log filter field policyid 0\nexecute log filter field srcip 192.168.20.10\nexecute log display', [/srcip=192\.168\.20\.10 .*dstip=192\.168\.10\.10 .*action="deny" policyid=0/], { head: 7, tail: 1 }),
   fortios('ch20-evenement', 'config system global\nset admintimeout 10\nend\nexecute log filter reset\nexecute log filter category 1\nexecute log display', [/cfgattr="admintimeout"/, /user="admin"/], { head: 3, tail: 2 }),
 ];
 

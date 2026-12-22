@@ -7527,12 +7527,13 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 (`acregmin=3`, `acdirmin=30`, `lookupcache=all`, nfs(5)) and revalidates at open() (close-to-open). The missing brick is that cache in
 `src/network/nfs/NfsMountedFileSystem.ts`, with the machine's clock for the ages. Next in line, not blocked.
 
-## [FortiGate / IPsec] Deux phases 1 en `authmethod signature` présentent le même certificat
+## [FortiGate / SD-WAN et HA] Trois affichages que la documentation Fortinet doit trancher
 
-- **Constat** : `programCertificateAuth` (`devices/firewall/vpn/IpsecProgramming.ts`) prend le `certificate` de la PREMIÈRE phase 1 en
-  signature et le donne au moteur IKE pour toute la machine. Une seconde phase 1 qui nomme un autre certificat l'affiche dans `show`
-  mais présente celui de la première.
-- **Mesure** : lu dans le code en fermant le défaut voisin (une phase 1 en certificat imposait un certificat aux tunnels à clé
-  partagée) ; le choix PSK / certificat est maintenant porté par tunnel, le choix du certificat ne l'est pas encore.
-- **Raison du report** : aucun lab du livre n'a deux certificats ; il faut porter `IkeCertAuthConfig` sur l'entrée de crypto map, ce
-  qui touche aussi l'initiateur IKEv1.
+- **Constat** : (1) deux routes statiques de même distance et de priorités différentes : `get router info routing-table` n'en montre
+  qu'une ; (2) une route `set sdwan-zone` s'affiche avec la distance 10 ; (3) `execute ha failover unset` et `status` n'existent pas, et
+  `set` n'est pas tenu dans la durée.
+- **Mesure** : lu dans les chapitres 18 et 19 du livre FortiGate, relecture du 22 décembre 2026.
+- **Bloqué par** : `docs.fortinet.com` et `community.fortinet.com` ne sont pas joignables d'ici, aucune capture du dépôt n'a deux
+  routes par défaut ni de grappe, et la référence CLI du dépôt ne couvre que `config`. Le rendu exact ne se devine pas (règle 8).
+- Même famille : `router static6` / `set sdwan-zone` est rangé et rendu sans installer de route ; les membres SD-WAN n'ont pas encore
+  de plan de données IPv6 à qui le confier.

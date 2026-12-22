@@ -1,76 +1,75 @@
-/**
- * PortProxyTable — the set of `netsh interface portproxy` rules on one
- * Windows host.
- *
- * The table is the single owner of the device's port-proxy state. Every
- * mutation is announced on the event bus (`windows.portproxy.added` /
- * `windows.portproxy.removed`) so reactive consumers can update their
- * derived views without the table reaching into them directly.
- */
-
 import type { IEventBus } from '@/events/EventBus';
-import { PortProxyRule, type PortProxyFamily } from './PortProxyRule';
+import type { PSRegistryProvider, RegistryAddress } from './PSRegistryProvider';
+import { PORT_PROXY_FAMILIES, PortProxyRule, type PortProxyFamily } from './PortProxyRule';
+
+const PORT_PROXY_KEY = ['SYSTEM', 'CurrentControlSet', 'Services', 'PortProxy'] as const;
+
+function familyKey(family: PortProxyFamily): RegistryAddress {
+  return { root: 'HKLM', segments: [...PORT_PROXY_KEY, family, 'tcp'], machine: null };
+}
+
+function familyPath(family: PortProxyFamily): string {
+  return `HKLM:\\${familyKey(family).segments.join('\\')}`;
+}
+
+function parseEndpoint(text: string): { address: string; port: number } | null {
+  const match = /^([^/]+)\/(\d+)$/.exec(text);
+  const port = match === null ? 0 : Number(match[2]);
+  return match === null || port < 1 || port > 65535 ? null : { address: match[1], port };
+}
 
 export class PortProxyTable {
-  /** Active rules, keyed by {@link PortProxyRule.key}. */
-  private readonly rules = new Map<string, PortProxyRule>();
   private bus: IEventBus | null = null;
   private deviceId = '';
 
-  /**
-   * Attach the device's event bus so subsequent mutations are published.
-   * Existing rules are (re-)announced so a freshly-attached projection
-   * can reconcile its view.
-   */
+  constructor(private readonly registry: () => PSRegistryProvider) {}
+
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
     this.deviceId = deviceId;
-    for (const rule of this.rules.values()) this.publish('added', rule);
+    for (const rule of this.list()) this.publish('added', rule);
   }
 
-  /**
-   * Install (or replace) a rule. Returns the rule it displaced, if any,
-   * so callers can report `netsh`'s "updated" vs "added" semantics.
-   */
   add(rule: PortProxyRule): PortProxyRule | null {
-    const previous = this.rules.get(rule.key) ?? null;
+    const previous = this.find(rule.key);
     if (previous) this.publish('removed', previous);
-    this.rules.set(rule.key, rule);
+    this.registry().createKey(familyKey(rule.family));
+    this.registry().setValue(familyKey(rule.family), `${rule.listenAddress}/${rule.listenPort}`, 'String', `${rule.connectAddress}/${rule.connectPort}`);
     this.publish('added', rule);
     return previous;
   }
 
-  /** Remove the rule matching the family + listen endpoint. */
   remove(family: PortProxyFamily, listenAddress: string, listenPort: number): boolean {
-    const key = `${family}|${listenAddress}|${listenPort}`;
-    const rule = this.rules.get(key);
+    const rule = this.find(`${family}|${listenAddress}|${listenPort}`);
     if (!rule) return false;
-    this.rules.delete(key);
+    this.registry().deleteValue(familyKey(family), `${listenAddress}/${listenPort}`);
     this.publish('removed', rule);
     return true;
   }
 
-  /** Drop every rule (`netsh interface portproxy reset`). */
   reset(): void {
-    for (const rule of this.rules.values()) this.publish('removed', rule);
-    this.rules.clear();
+    for (const rule of this.list()) this.remove(rule.family, rule.listenAddress, rule.listenPort);
   }
 
-  /** Every rule, in insertion order. */
   list(): PortProxyRule[] {
-    return [...this.rules.values()];
+    return PORT_PROXY_FAMILIES.flatMap((family) => this.byFamily(family));
   }
 
-  /** Rules of a single address family — backs `show v4tov4` etc. */
   byFamily(family: PortProxyFamily): PortProxyRule[] {
-    return this.list().filter(r => r.family === family);
+    return Object.entries(this.registry().getItemPropertyValues(familyPath(family)) ?? {}).flatMap(([name, data]) => {
+      const listen = parseEndpoint(name);
+      const connect = parseEndpoint(String(data));
+      return listen === null || connect === null ? [] : [new PortProxyRule(family, listen.address, listen.port, connect.address, connect.port)];
+    });
   }
 
   get size(): number {
-    return this.rules.size;
+    return this.list().length;
   }
 
-  // ─── internal ──────────────────────────────────────────────────────
+  private find(key: string): PortProxyRule | null {
+    return this.list().find((rule) => rule.key === key) ?? null;
+  }
 
   private publish(kind: 'added' | 'removed', rule: PortProxyRule): void {
     this.bus?.publish({

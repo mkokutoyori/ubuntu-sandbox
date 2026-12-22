@@ -1,4 +1,5 @@
 import type { CmdletContext } from './CmdletContext';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 
 export type ConfirmImpact = 'None' | 'Low' | 'Medium' | 'High';
@@ -21,6 +22,12 @@ export function confirmationDue(ctx: CmdletContext, impact: ConfirmImpact): bool
   const preference = rankOf(psValueToString(ctx.env.get('ConfirmPreference') ?? 'High'));
   if (preference === IMPACT_RANK.None) return false;
   return IMPACT_RANK[impact] >= preference;
+}
+
+export function shouldContinue(ctx: CmdletContext, caption: string, query: string): boolean {
+  const answer = ctx.providers.remoting?.askToContinue({ caption, query }) ?? null;
+  if (answer === null) throw new PSRuntimeError(NON_INTERACTIVE_HOST, 'System.Management.Automation.PSInvalidOperationException');
+  return answer;
 }
 
 export function mayProceed(ctx: CmdletContext, cmdlet: string, impact: ConfirmImpact): boolean {

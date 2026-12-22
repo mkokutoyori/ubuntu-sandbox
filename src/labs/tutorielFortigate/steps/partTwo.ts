@@ -26,7 +26,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   fortios('ch7-show-politique', 'show firewall policy', [ACCEPTED]),
   host('ch7-ping-internet', 'PC-ADMIN', 'ping -c 2 198.51.100.10', [/2 packets transmitted, 2 received, 0% packet loss/]),
   host('ch7-curl', 'PC-ADMIN', 'curl -s http://198.51.100.10/', [/Bienvenue sur Internet/]),
-  fortios('ch7-session', 'diagnose sys session list', [/act=snat 192\.168\.10\.10:\d+->198\.51\.100\.10:80\(203\.0\.113\.2:\d+\)/, /policy_id=1/]),
+  fortios('ch7-session', 'diagnose sys session list', [/act=snat 192\.168\.10\.10:\d+->198\.51\.100\.10:80\(203\.0\.113\.2:\d+\)/, /policy_id=1/], { capture: { PORT_SNAT: /act=snat 192\.168\.10\.10:(\d+)->198\.51\.100\.10:80/ } }),
   fortios('ch7-interdire-compta', [
     'config firewall policy', 'edit 2', 'set name "Compta-bloquee"', 'set srcintf "port1"', 'set dstintf "wan1"',
     'set srcaddr "PC-COMPTA"', 'set dstaddr "all"', 'set service "ALL"', 'set action deny', 'set schedule "always"', 'set logtraffic all', 'next',
@@ -51,7 +51,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     'diagnose debug flow show function-name disable', 'diagnose debug flow trace start 20', 'diagnose debug enable',
   ].join('\n'), [ACCEPTED]),
   host('ch9-flow-trafic-refuse', 'PC-ADMIN', 'curl -s --connect-timeout 3 http://192.168.20.10/', [ACCEPTED]),
-  fortios('ch9-flow-trace-refuse', 'diagnose debug enable', [/Denied by forward policy check \(policy 0\)/]),
+  fortios('ch9-flow-trace-refuse', 'diagnose debug enable', [/Denied by forward policy check \(policy 0\)/], { capture: { PORT_REFUSE: /192\.168\.10\.10:(\d+)->192\.168\.20\.10:80/ } }),
   fortios('ch9-politique-dmz', [
     'config firewall policy', 'edit 4', 'set name "LAN-vers-DMZ"', 'set srcintf "port1"', 'set dstintf "port2"',
     'set srcaddr "LAN-Postes"', 'set dstaddr "SRV-WEB-prive"', 'set service "HTTP" "HTTPS" "PING"', 'set action accept', 'set schedule "always"', 'set logtraffic all', 'next', 'end',

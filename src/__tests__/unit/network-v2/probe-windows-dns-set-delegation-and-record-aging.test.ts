@@ -86,12 +86,12 @@ describe('Set-DnsServerResourceRecordAging', () => {
 
   it('ages the apex alone when no node is given, and never the SOA', async () => {
     const { cmd } = await agingLab();
-    await cmd('Add-DnsServerResourceRecordA -ZoneName corp.test -Name @ -IPv4Address 10.0.9.9');
+    await cmd('Add-DnsServerResourceRecordA -ZoneName corp.test -Name "@" -IPv4Address 10.0.9.9');
     await cmd(`${AGING} -ZoneName corp.test -Force`);
-    expect(await stampOf(cmd, 'corp.test', '@')).not.toBe('');
+    expect(await stampOf(cmd, 'corp.test', '"@"')).not.toBe('');
     expect(await stampOf(cmd, 'corp.test', 'web')).toBe('');
     await cmd(`${AGING} -ZoneName corp.test -Force -Recurse`);
-    expect(await stampOf(cmd, 'corp.test', '@', 'SOA')).toBe('');
+    expect(await stampOf(cmd, 'corp.test', '"@"', 'SOA')).toBe('');
   });
 
   it('does nothing, and says nothing, when aging is not enabled for the zone', async () => {

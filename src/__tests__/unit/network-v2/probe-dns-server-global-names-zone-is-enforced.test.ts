@@ -86,7 +86,7 @@ async function lab(options: { globalNames?: boolean } = {}) {
   await run(server, 'Add-DnsServerResourceRecordA -ZoneName corp.test -Name desktop01 -IPv4Address 10.0.9.5');
   await run(server, 'Add-DnsServerResourceRecordCName -ZoneName corp.test -Name alias -HostNameAlias desktop01.corp.test');
   await run(server, 'Add-DnsServerPrimaryZone -Name intranet');
-  await run(server, 'Add-DnsServerResourceRecordA -ZoneName intranet -Name @ -IPv4Address 10.0.9.50');
+  await run(server, 'Add-DnsServerResourceRecordA -ZoneName intranet -Name "@" -IPv4Address 10.0.9.50');
   if (options.globalNames !== false) {
     await run(server, 'Add-DnsServerPrimaryZone -Name GlobalNames -DynamicUpdate NonsecureAndSecure');
     await run(server, 'Add-DnsServerResourceRecordCName -ZoneName GlobalNames -Name sarah -HostNameAlias desktop01.corp.test');
@@ -221,7 +221,7 @@ describe('answering a single-label name', () => {
     const { server, ask } = await lab();
     await run(server, 'Set-DnsServerGlobalNameZone -Enable $true');
     await run(server, 'Add-DnsServerPrimaryZone -Name local1');
-    await run(server, 'Add-DnsServerResourceRecordA -ZoneName local1 -Name @ -IPv4Address 10.0.9.60');
+    await run(server, 'Add-DnsServerResourceRecordA -ZoneName local1 -Name "@" -IPv4Address 10.0.9.60');
     expect(addressesOf(await ask('local1'))).toEqual(['10.0.9.60']);
   });
 });

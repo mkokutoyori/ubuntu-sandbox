@@ -90,9 +90,13 @@ Interrogeons l'état, cette fois depuis l'autre membre :
 
 {{step:ch19-statut-apres}}
 
-`FGT-B` est désormais primaire. Et surtout, pour l'utilisateur, **rien n'a changé** :
+`Primary : FGT-B` : les rôles sont échangés. Et surtout, pour l'utilisateur, **rien n'a changé** :
 
 {{step:ch19-ping-apres}}
+
+::: warning
+Sur un vrai boîtier, une bascule forcée par `execute ha failover set` reste en vigueur jusqu'à ce qu'on l'annule par `execute ha failover unset 1`. L'oublier après un test, c'est laisser le cluster dans un état inattendu. (Le simulateur ne connaît pas `unset` : la bascule y est un geste unique.)
+:::
 
 ### `override` : qui reprend la main au retour ?
 
@@ -108,6 +112,8 @@ Une bascule n'est jamais complètement invisible : certaines connexions sensible
 ### Ce que l'auditeur veut voir
 
 Un cluster HA est un **contrôle de continuité d'activité**. L'auditeur vérifie que le cluster est sain (`in-sync`, deux membres), que les liens de battement de cœur sont redondants, que les interfaces critiques sont **surveillées**, que la bascule a été **testée** et la date du dernier test documentée, et que les deux membres ont la même version de FortiOS.
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `07-ha.json`.
 
 ::: summary
 - Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.

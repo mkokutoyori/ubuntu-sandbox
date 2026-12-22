@@ -355,9 +355,9 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
     if (!group) { ctx.emitError('Get-LocalGroupMember requires -Group'); return null; }
     const members = users.getGroupMembers(group);
     return members.map(u => ({
-      ObjectClass:     'User',
+      ObjectClass:     u.objectClass,
       Name:            u.name,
-      PrincipalSource: 'Local',
+      PrincipalSource: u.principalSource,
       SID:             u.sid,
     })) as PSValue;
   }

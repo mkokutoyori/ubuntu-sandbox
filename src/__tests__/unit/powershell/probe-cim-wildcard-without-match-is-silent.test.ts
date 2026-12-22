@@ -41,7 +41,7 @@ describe('CIM queries that match nothing', () => {
   });
 
   it('WITNESS: a wildcard that matches returns the rules', async () => {
-    expect(await ps('(Get-NetFirewallRule -Name RemoteDesktop-*).Name')).toBe('RemoteDesktop-UserMode-In-TCP');
+    expect(await ps('(Get-NetFirewallRule -Name RemoteDesktop-*).Name')).toBe('RemoteDesktop-UserMode-In-TCP\nRemoteDesktop-UserMode-In-UDP');
   });
 
   it.each([

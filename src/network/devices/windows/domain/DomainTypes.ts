@@ -64,3 +64,15 @@ export function parseDomainQualifiedUser(raw: string, membership: Pick<DomainMem
   }
   return null;
 }
+
+export interface DomainPrincipal {
+  readonly account: string;
+  readonly kind: 'User' | 'Group';
+  readonly sid: string;
+}
+
+export interface DomainPrincipals {
+  readonly netbios: string;
+  readonly dnsName: string;
+  find(sam: string): DomainPrincipal | null;
+}

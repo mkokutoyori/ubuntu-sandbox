@@ -17,7 +17,7 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import type { ServiceInfo, IServiceProvider } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import { ServiceControlError } from '@/network/devices/windows/WindowsServiceManager';
@@ -89,7 +89,7 @@ function extractName(item: PSValue): string {
  * the canonical names rather than the TypeScript-friendly lowercase ones.
  */
 function toPSObject(s: ServiceInfo): Record<string, PSValue> {
-  return {
+  return declaredAs({
     Status:              s.state,
     Name:                s.name,
     DisplayName:         s.displayName,
@@ -101,7 +101,7 @@ function toPSObject(s: ServiceInfo): Record<string, PSValue> {
     DependentServices:   [...s.dependents] as PSValue,
     ServicesDependedOn:  [...s.dependencies] as PSValue,
     CanPauseAndContinue: s.canPauseAndContinue,
-  };
+  }, 'System.ServiceProcess.ServiceController');
 }
 
 // Helper: pipeline-friendly conversion. We RETURN an array (to feed downstream

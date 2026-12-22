@@ -312,6 +312,8 @@ Côté FortiGate, l'adresse de Paul est rendue à la plage et l'utilisateur disp
 
 {{step:ch16w-liberee}}
 
+À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`.
+
 ::: summary
 - Un **accès distant** (dial-up) se monte avec `type dynamic` : le FortiGate attend des clients dont il ne connaît pas l'adresse.
 - Le **mode config** attribue une adresse au client ; l'**XAuth** authentifie la personne (identifiant, mot de passe, appartenance à un groupe).

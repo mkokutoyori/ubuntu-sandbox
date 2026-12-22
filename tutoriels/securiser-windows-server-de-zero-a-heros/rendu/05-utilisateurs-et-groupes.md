@@ -64,9 +64,9 @@ Country/region code          000 (System Default)
 Account active               Yes
 Account expires              Never
 
-Password last set            12/20/2026 12:00:54 PM
-Password expires             1/31/2027 12:00:54 PM
-Password changeable          12/20/2026 12:00:54 PM
+Password last set            12/22/2026 3:15:34 PM
+Password expires             2/2/2027 3:15:34 PM
+Password changeable          12/22/2026 3:15:34 PM
 Password required            Yes
 User may change password     Yes
 
@@ -106,6 +106,7 @@ Users                           S-1-5-32-545
 Guests                          S-1-5-32-546
 Power Users                     S-1-5-32-547
 Remote Desktop Users            S-1-5-32-555
+Remote Management Users         S-1-5-32-580
 Network Configuration Operators S-1-5-32-556
 Event Log Readers               S-1-5-32-573
 ```
@@ -124,11 +125,11 @@ Revoyons qui a les pleins pouvoirs sur notre serveur :
 
 ```powershell
 PS C:\> Get-LocalGroupMember Administrators
-ObjectClass Name          PrincipalSource SID
------------ ----          --------------- ---
-User        Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
-User        marie         Local           S-1-5-21-3623811015-3361044348-30300820-1006
-User        stagiaire     Local           S-1-5-21-3623811015-3361044348-30300820-1008
+ObjectClass Name                     PrincipalSource SID
+----------- ----                     --------------- ---
+User        SRV-ARPEGE\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
+User        SRV-ARPEGE\marie         Local           S-1-5-21-3623811015-3361044348-30300820-1006
+User        SRV-ARPEGE\stagiaire     Local           S-1-5-21-3623811015-3361044348-30300820-1008
 ```
 
 C'est le défaut n°2 de notre état des lieux. Corrigeons-le.
@@ -168,9 +169,9 @@ Marie est comptable. Elle n'a besoin d'administrer ni le pare-feu, ni les compte
 ```powershell
 PS C:\> Remove-LocalGroupMember -Group Administrators -Member marie
 PS C:\> Get-LocalGroupMember Administrators
-ObjectClass Name          PrincipalSource SID
------------ ----          --------------- ---
-User        Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
+ObjectClass Name                     PrincipalSource SID
+----------- ----                     --------------- ---
+User        SRV-ARPEGE\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
 ```
 
 Il ne reste plus que le compte `Administrator`. Mais Marie doit continuer à travailler sur les fichiers de la compta ! Créons pour cela un groupe dédié, et rangeons-y le personnel concerné :
@@ -182,10 +183,10 @@ Name       Description
 Comptables Personnel de la comptabilite
 PS C:\> Add-LocalGroupMember -Group Comptables -Member marie,paul
 PS C:\> Get-LocalGroupMember Comptables
-ObjectClass Name  PrincipalSource SID
------------ ----  --------------- ---
-User        marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
-User        paul  Local           S-1-5-21-3623811015-3361044348-30300820-1007
+ObjectClass Name             PrincipalSource SID
+----------- ----             --------------- ---
+User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
+User        SRV-ARPEGE\paul  Local           S-1-5-21-3623811015-3361044348-30300820-1007
 ```
 
 Au chapitre 7, nous donnerons à ce groupe, et à lui seul, l'accès au dossier `C:\Compta`. C'est le principe du moindre privilège appliqué à la lettre : Marie et Paul auront accès aux fichiers de la compta, et à rien d'autre.
@@ -216,8 +217,8 @@ Vérifions le résultat final :
 PS C:\> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
-Administrator
-adm-tech
+SRV-ARPEGE\Administrator
+SRV-ARPEGE\adm-tech
 PS C:\> net user paul
 User name                    paul
 Full Name                    Paul Garnier
@@ -227,9 +228,9 @@ Country/region code          000 (System Default)
 Account active               Yes
 Account expires              Never
 
-Password last set            12/20/2026 12:00:54 PM
-Password expires             1/31/2027 12:00:54 PM
-Password changeable          12/20/2026 12:00:54 PM
+Password last set            12/22/2026 3:15:34 PM
+Password expires             2/2/2027 3:15:34 PM
+Password changeable          12/22/2026 3:15:34 PM
 Password required            Yes
 User may change password     Yes
 
