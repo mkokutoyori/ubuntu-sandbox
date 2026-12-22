@@ -1,6 +1,5 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import { cmdUsermod } from '../../LinuxUserCommands';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { accountTool } from './accountTool';
 
 const USERMOD_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-s', aliases: ['--shell'], dest: 's', takesArg: true, argName: 'shell', description: 'Set the login shell' },
@@ -17,6 +16,5 @@ export const usermodCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'usermod [options] LOGIN',
   options: USERMOD_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
-  run: (ctx, args) => cmdUsermod(ctx.executor.ctx(), args),
+  ...accountTool('usermod'),
 };

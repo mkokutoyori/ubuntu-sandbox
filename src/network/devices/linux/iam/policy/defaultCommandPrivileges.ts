@@ -14,10 +14,7 @@ import { CommandPrivilegePolicy, Deny, Satisfy } from './CommandPrivilegePolicy'
  * both describe the same real-world rule, kept in sync by hand rather than
  * by a shared reference.
  */
-const ACCOUNT_MANAGEMENT = [
-  'useradd', 'adduser', 'addgroup', 'usermod', 'userdel', 'deluser',
-  'groupadd', 'groupmod', 'groupdel', 'chpasswd', 'faillock',
-] as const;
+const ACCOUNT_MANAGEMENT = ['chpasswd', 'faillock'] as const;
 
 const AUDIT_TOOLS = ['ausearch', 'aureport', 'auditctl', 'augenrules', 'logrotate'] as const;
 
@@ -47,6 +44,7 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS, ...POWER_CONTROL,
       ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
+    .declare(['adduser', 'addgroup'], { deny: Deny.asRootOnlyAccountChange })
     .declare(['chown', 'chgrp'], {
       satisfiedBy: Satisfy.rootOrGroup(...ADMIN_GROUPS),
       deny: Deny.operationNotPermitted,

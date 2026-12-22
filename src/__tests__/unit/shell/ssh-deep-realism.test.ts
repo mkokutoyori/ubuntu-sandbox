@@ -174,7 +174,7 @@ describe('SSH realism deep dive — file transfer, env, identity, batch', () => 
         canSudo?: () => boolean;
       };
     }).executor;
-    exec.userMgr.gpasswd(['-d', 'carl', 'sudo']);
+    exec.runAccountTool('gpasswd', ['-d', 'carl', 'sudo']);
     const carl = exec.userMgr.getUser('carl');
     exec.userMgr.currentUser = 'carl';
     exec.userMgr.currentUid = carl?.uid ?? 1003;

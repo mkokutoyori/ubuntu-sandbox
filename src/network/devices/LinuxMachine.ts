@@ -6717,6 +6717,10 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.rmDryRun(expanded, answers);
   }
 
+  asksGroupPassword(group: string, asRoot: boolean): boolean {
+    return this.executor.asksGroupPassword(group, asRoot);
+  }
+
   typeAheadOnTerminal(lines: readonly string[]): void {
     this.executor.typeAheadOnTerminal(lines);
   }

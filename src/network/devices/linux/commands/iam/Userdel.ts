@@ -1,5 +1,5 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { accountTool } from './accountTool';
 
 const USERDEL_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-r', aliases: ['--remove'], dest: 'r', description: 'Remove the home directory and mail spool' },
@@ -11,7 +11,5 @@ export const userdelCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'userdel [options] LOGIN',
   options: USERDEL_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
-  run: (ctx, args) => ctx.executor.handleUserdel(args).output,
-  runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleUserdel(args)),
+  ...accountTool('userdel'),
 };

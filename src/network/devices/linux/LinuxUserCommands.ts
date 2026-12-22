@@ -4,71 +4,8 @@
  */
 
 import { ShellContext } from './LinuxFileCommands';
+import { PASSWD_UNLOCK_REFUSAL } from './LinuxUserManager';
 import { Streams, quoteLocale, type CoreutilsRun } from './coreutils/CoreutilsKit';
-import { parseUseraddArgs } from './iam/useraddOptions';
-
-export function cmdUseradd(ctx: ShellContext, args: string[]): string {
-  const req = parseUseraddArgs(args);
-  if (!req.username) return 'useradd: missing username';
-
-  return ctx.userMgr.useradd(req.username, {
-    m: req.createHome,
-    M: req.noCreateHome,
-    s: req.shell,
-    G: req.supplementaryGroups.length > 0 ? req.supplementaryGroups.join(',') : undefined,
-    d: req.home,
-    g: req.primaryGroup,
-    c: req.comment,
-    u: req.uid,
-    o: req.nonUnique,
-    r: req.systemAccount,
-    N: req.noUserGroup,
-    p: req.passwordHash,
-    e: parseExpireDays(req.expireDate),
-    f: req.inactiveDays,
-  });
-}
-
-/** Convert a `useradd -e` date string (YYYY-MM-DD) to days since the epoch. */
-function parseExpireDays(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) return undefined;
-  return Math.floor(ms / 86_400_000);
-}
-
-export function cmdUsermod(ctx: ShellContext, args: string[]): string {
-  let s: string | undefined, d: string | undefined, c: string | undefined, m = false;
-  let groupsList: string | undefined, appendGroups = false, L = false, U = false;
-  let username = '';
-
-  for (let i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case '-s': case '--shell':   s = args[++i]; break;
-      case '-d': case '--home':    d = args[++i]; break;
-      case '-c': case '--comment': c = args[++i]; break;
-      case '-m': case '--move-home': m = true; break;
-      // `-a` only ever modifies `-G`: append to the supplementary groups
-      // instead of replacing the whole list. `-aG` is the common combined
-      // short-flag form of `-a -G`.
-      case '-a': case '--append':  appendGroups = true; break;
-      case '-aG': groupsList = args[++i]; appendGroups = true; break;
-      case '-G': case '--groups':  groupsList = args[++i]; break;
-      case '-L': case '--lock':    L = true; break;
-      case '-U': case '--unlock':  U = true; break;
-      default:
-        if (!args[i].startsWith('-')) username = args[i];
-        break;
-    }
-  }
-
-  if (!username) return 'usermod: missing username';
-  return ctx.userMgr.usermod(username, {
-    s, d, c, m, L, U,
-    aG: appendGroups ? groupsList : undefined,
-    G: appendGroups ? undefined : groupsList,
-  });
-}
 
 /**
  * `passwd` — account-maintenance overloads (the password *change* itself is
@@ -117,76 +54,23 @@ export function cmdPasswd(ctx: ShellContext, args: string[]): string {
   const target = username || ctx.userMgr.currentUser;
   if (status) return ctx.userMgr.passwdStatus(target);
 
+  if (ctx.userMgr.getUser(target) === undefined) return `passwd: user '${target}' does not exist`;
   const messages: string[] = [];
-  if (lock) push(messages, ctx.userMgr.usermod(target, { L: true }), `passwd: password expiry information changed.`);
-  if (unlock) push(messages, ctx.userMgr.usermod(target, { U: true }), `passwd: password expiry information changed.`);
+  if (unlock && ctx.userMgr.getAccount(target)?.shadowSecret === '!') return PASSWD_UNLOCK_REFUSAL;
+  if (lock) push(messages, ctx.userMgr.setPasswordLock(target, true), `passwd: password expiry information changed.`);
+  if (unlock) push(messages, ctx.userMgr.setPasswordLock(target, false), `passwd: password expiry information changed.`);
   if (expire) push(messages, ctx.userMgr.expirePassword(target), `passwd: password expiry information changed.`);
   if (deletePw) push(messages, ctx.userMgr.deletePassword(target), `passwd: password expiry information changed.`);
   if (n !== undefined || x !== undefined || w !== undefined) {
     push(messages, ctx.userMgr.chage(target, { m: n, M: x, W: w }), `passwd: password expiry information changed.`);
   }
-  return messages.join('\n');
+  ctx.userMgr.logShadowTool('passwd', `password for '${target}' changed by '${ctx.userMgr.currentUser}'`);
+  return [...new Set(messages)].join('\n');
 }
 
 /** Collect a manager result: its error string, or the success line on ''. */
 function push(into: string[], result: string, successLine: string): void {
   into.push(result === '' ? successLine : result);
-}
-
-/**
- * Parse a `chage` date argument. Accepts a `YYYY-MM-DD` calendar date, a plain
- * day count (days since the epoch), or `-1` / `''` meaning "disabled" — all
- * resolved to the shadow-file day unit.
- */
-export function parseChageDate(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const trimmed = value.trim();
-  if (trimmed === '' || trimmed === '-1') return -1;
-  if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
-  const ms = Date.parse(trimmed);
-  if (Number.isNaN(ms)) return undefined;
-  return Math.floor(ms / 86_400_000);
-}
-
-export function cmdGroupadd(ctx: ShellContext, args: string[]): string {
-  let gid: number | undefined;
-  let name = '';
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '-g') { gid = parseInt(args[++i], 10); continue; }
-    if (!args[i].startsWith('-')) name = args[i];
-  }
-
-  if (!name) return 'groupadd: missing group name';
-  return ctx.userMgr.groupadd(name, { g: gid });
-}
-
-export function cmdGroupmod(ctx: ShellContext, args: string[]): string {
-  let g: number | undefined, n: string | undefined;
-  let name = '';
-
-  for (let i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case '-g': g = parseInt(args[++i], 10); break;
-      case '-n': n = args[++i]; break;
-      default:
-        if (!args[i].startsWith('-')) name = args[i];
-        break;
-    }
-  }
-
-  if (!name) return 'groupmod: missing group name';
-  return ctx.userMgr.groupmod(name, { g, n });
-}
-
-export function cmdGroupdel(ctx: ShellContext, args: string[]): string {
-  const name = args.find(a => !a.startsWith('-'));
-  if (!name) return 'groupdel: missing group name';
-  return ctx.userMgr.groupdel(name);
-}
-
-export function cmdGpasswd(ctx: ShellContext, args: string[]): string {
-  return ctx.userMgr.gpasswd(args);
 }
 
 export function cmdWhoami(ctx: ShellContext): string {

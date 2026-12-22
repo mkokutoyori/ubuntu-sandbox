@@ -105,7 +105,7 @@ import { useraddCommand } from './iam/Useradd';
 import { adduserCommand, addgroupCommand } from './iam/Adduser';
 import { usermodCommand } from './iam/Usermod';
 import { userdelCommand } from './iam/Userdel';
-import { deluserCommand } from './iam/Deluser';
+import { delgroupCommand, deluserCommand } from './iam/Deluser';
 import { groupaddCommand, groupmodCommand, groupdelCommand } from './iam/Group';
 import { faillockCommand } from './iam/Faillock';
 import { passwdCommand } from './iam/Passwd';
@@ -294,6 +294,7 @@ export {
   usermodCommand,
   userdelCommand,
   deluserCommand,
+  delgroupCommand,
   groupaddCommand,
   groupmodCommand,
   groupdelCommand,
@@ -502,6 +503,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   usermodCommand,
   userdelCommand,
   deluserCommand,
+  delgroupCommand,
   groupaddCommand,
   groupmodCommand,
   groupdelCommand,

@@ -561,7 +561,7 @@ export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   const archiveName = o.archive ?? '-';
   if (operation === 'c') {
     const names = operandsPatterns(o, ctx);
-    if (names.length === 0) return { output: `tar: Cowardly refusing to create an empty archive\n${TRY}`, exitCode: 2 };
+    if (names.length === 0 && o.filesFrom.length === 0) return { output: `tar: Cowardly refusing to create an empty archive\n${TRY}`, exitCode: 2 };
     const refused = archiveName === '-' ? null : archiveRefusal(ctx, o, 'write');
     if (refused !== null) return refused;
     const members: ArchiveMember[] = [];

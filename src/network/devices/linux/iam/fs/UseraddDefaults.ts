@@ -1,73 +1,59 @@
-/**
- * UseraddDefaults — model of `/etc/default/useradd`.
- *
- * The fallback values `useradd` applies when an option is omitted: the
- * default primary group, the parent of new home directories, the skeleton
- * directory, the login shell, password inactivity, account expiry, and
- * whether a mail spool is created.
- *
- * Like {@link LoginDefs} this is a read-back model — `LinuxUserManager`
- * consults `createMailSpool` to decide whether to materialise a mailbox.
- */
-
-import { UBUNTU_USERADD_DEFAULTS } from './UbuntuAccountFiles';
-
-export interface UseraddDefaultsInit {
-  group?: string;
-  home?: string;
-  inactiveDays?: number;
-  expireDate?: string;
-  shell?: string;
-  skel?: string;
-  createMailSpool?: boolean;
+export interface UseraddDefaults {
+  group: string;
+  home: string;
+  inactive: string;
+  expire: string;
+  shell: string;
+  skel: string;
+  createMailSpool: string;
 }
 
-export class UseraddDefaults {
-  /** `GROUP` — default primary group GID when not using user-private groups. */
-  group: string;
-  /** `HOME` — parent directory of new home directories. */
-  home: string;
-  /** `INACTIVE` — days after expiry before the account is disabled (-1 = off). */
-  inactiveDays: number;
-  /** `EXPIRE` — default account expiry date (empty = never). */
-  expireDate: string;
-  /** `SHELL` — default login shell. */
-  shell: string;
-  /** `SKEL` — skeleton directory copied into new home directories. */
-  skel: string;
-  /** `CREATE_MAIL_SPOOL` — create `/var/mail/<user>` on account creation. */
-  createMailSpool: boolean;
+type DefaultName = keyof UseraddDefaults;
 
-  constructor(init: UseraddDefaultsInit = {}) {
-    this.group = init.group ?? '100';
-    this.home = init.home ?? '/home';
-    this.inactiveDays = init.inactiveDays ?? -1;
-    this.expireDate = init.expireDate ?? '';
-    this.shell = init.shell ?? '/bin/sh';
-    this.skel = init.skel ?? '/etc/skel';
-    this.createMailSpool = init.createMailSpool ?? false;
-  }
+export const USERADD_DEFAULT_KEYS: ReadonlyArray<readonly [key: string, name: DefaultName]> = [
+  ['GROUP', 'group'], ['HOME', 'home'], ['INACTIVE', 'inactive'], ['EXPIRE', 'expire'], ['SHELL', 'shell'], ['SKEL', 'skel'],
+  ['CREATE_MAIL_SPOOL', 'createMailSpool'],
+];
 
-  static defaults(): UseraddDefaults {
-    return new UseraddDefaults();
-  }
+const COMPILED: UseraddDefaults = {
+  group: '100', home: '/home', inactive: '-1', expire: '', shell: '', skel: '/etc/skel', createMailSpool: 'no',
+};
 
-  render(): string {
-    const settings: ReadonlyArray<readonly [string, string, string]> = [
-      ['GROUP', this.group, '100'],
-      ['HOME', this.home, '/home'],
-      ['INACTIVE', String(this.inactiveDays), '-1'],
-      ['EXPIRE', this.expireDate, ''],
-      ['SHELL', this.shell, '/bin/sh'],
-      ['SKEL', this.skel, '/etc/skel'],
-      ['CREATE_MAIL_SPOOL', this.createMailSpool ? 'yes' : 'no', 'no'],
-    ];
-    let text = UBUNTU_USERADD_DEFAULTS;
-    for (const [key, value, shipped] of settings) {
-      if (value === shipped) continue;
-      const line = new RegExp(`^#? ?${key}=.*$`, 'm');
-      text = line.test(text) ? text.replace(line, `${key}=${value}`) : `${text}${key}=${value}\n`;
-    }
-    return text;
+const WHEN_EMPTY: Partial<UseraddDefaults> = { skel: COMPILED.skel, createMailSpool: COMPILED.createMailSpool };
+
+function settingOf(line: string): readonly [DefaultName, string] | null {
+  const found = USERADD_DEFAULT_KEYS.find(([key]) => line.startsWith(`${key}=`));
+  return found === undefined ? null : [found[1], line.slice(found[0].length + 1)];
+}
+
+export function readUseraddDefaults(
+  text: string | null, accept: (key: DefaultName, value: string) => string | null = (_, value) => value,
+): UseraddDefaults {
+  const defaults = { ...COMPILED };
+  for (const line of (text ?? '').split('\n')) {
+    const setting = settingOf(line);
+    if (setting === null) continue;
+    const [name, raw] = setting;
+    const value = accept(name, raw === '' ? WHEN_EMPTY[name] ?? raw : raw);
+    if (value !== null) defaults[name] = value;
   }
+  return defaults;
+}
+
+export function renderUseraddDefaults(defaults: UseraddDefaults): string {
+  return USERADD_DEFAULT_KEYS.map(([key, name]) => `${key}=${defaults[name]}\n`).join('');
+}
+
+export function withUseraddDefaults(text: string | null, defaults: UseraddDefaults): string {
+  const pending = new Map(USERADD_DEFAULT_KEYS.map(([key, name]) => [name, key]));
+  const lines = (text ?? '').split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  const kept = lines.map((line) => {
+    const name = settingOf(line)?.[0];
+    const key = name === undefined ? undefined : pending.get(name);
+    if (name === undefined || key === undefined) return line;
+    pending.delete(name);
+    return `${key}=${defaults[name]}`;
+  });
+  return [...kept, ...[...pending].map(([name, key]) => `${key}=${defaults[name]}`)].map((line) => `${line}\n`).join('');
 }

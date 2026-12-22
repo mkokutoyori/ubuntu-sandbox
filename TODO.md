@@ -7505,3 +7505,12 @@ what the 257th autobackup of the day does; the simulator writes a three-digit `1
   routes par défaut ni de grappe, et la référence CLI du dépôt ne couvre que `config`. Le rendu exact ne se devine pas (règle 8).
 - Même famille : `router static6` / `set sdwan-zone` est rangé et rendu sans installer de route ; les membres SD-WAN n'ont pas encore
   de plan de données IPv6 à qui le confier.
+
+### [linux] les outils de comptes n'entrent pas dans une autre racine (`-R CHROOT_DIR`, `-P PREFIX_DIR`)
+
+Mesure : `useradd -R /srv/racine tim` et `useradd -P /srv/racine tim` (shadow 4.8.1, `libmisc/root_flag.c` et `prefix_flag.c`) sont refuses,
+avec les controles d'argument de la source (option repetee, chemin relatif, repertoire absent) mais sans que la base de comptes de
+`/srv/racine/etc` soit lue. `unable to chroot to directory` y est donc une limite du simulateur, pas une reponse de la source.
+**Pourquoi ce n'est pas ferme** : aucun processus du simulateur n'a de racine propre (`chroot(2)` n'existe pas, `VirtualFileSystem` n'a qu'une
+racine et `LinuxUserManager` ne lit que `/etc`) ; il faut une racine par processus, dont `chroot`, `sshd ChrootDirectory` et `lastlog -R`
+seraient aussi les lecteurs. C'est un sous-systeme.

@@ -53,7 +53,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { bytesToBase64, bytesToHex } from '@/crypto/encoding';
 import { sshUnreachableReason, relayScriptedShell } from '@/terminal/ssh/wireSshLogin';
 import type { TcpWireOutcome } from '../../tcp/types';
-import { LinuxUserManager } from './LinuxUserManager';
+import { LinuxUserManager, PASSWD_UNLOCK_REFUSAL } from './LinuxUserManager';
 import { loadSudoPolicy, type SudoActor } from './iam/SudoPolicyEngine';
 import { sudoLbufLines } from './iam/SudoLbuf';
 
@@ -169,8 +169,7 @@ import { cmdDiff } from './coreutils/DiffCommand';
 import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
-import { cmdUseradd, cmdUsermod, cmdPasswd, cmdGroupadd, cmdGroupmod, cmdGroupdel, cmdGpasswd, cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
-import { parseUseraddArgs } from './iam/useraddOptions';
+import { cmdPasswd, cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
 import {
   CommandPrivilegePolicy,
   evaluatePrivilegeRequirement,
@@ -181,12 +180,17 @@ import { createDefaultCommandPrivileges } from './iam/policy/defaultCommandPrivi
 import { holdsCapability, type LinuxCapability } from './iam/capabilities/LinuxCapabilities';
 import type { PortBindingPolicy } from '../../core/ports/PortBindingPolicy';
 import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
-import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
+import { adduserDirectoryMode, adduserRanges, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { CRONTAB_GROUP, CRONTAB_HEADER_LINES, CRONTAB_RCSID, CRONTABS_DIRECTORY } from './cron/CronSpool';
 import { formatCtime } from './time/ctime';
-import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
+import { accountFilesOpenedBy } from './iam/ShadowToolFiles';
+import { ACCOUNT_TOOLS, type AccountToolName } from './iam/shadow/AccountTools';
+import { runShadowTool, type ShadowToolHost } from './iam/shadow/ShadowToolKit';
+import { runDeluser, type DeluserProgram } from './iam/shadow/DeluserTool';
+import { mayAdministerGroup } from './iam/shadow/GpasswdTool';
+import { copySkeleton } from './iam/shadow/AccountRemains';
 import { runWall, type WallHost } from './terminal/Wall';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
@@ -379,7 +383,8 @@ import { SshKnownHostEntry } from './network/SshKnownHostEntry';
 import { SshForwardingTable } from './network/SshForwardingTable';
 import type { SshClientHandle, SshClientPlacement } from './network/SshClientProcess';
 import type { TcpStack } from '../../tcp/TcpStack';
-import { fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { shellQuote } from './interaction/ShellWords';
 import { describePcapFile } from '@/network/capture/pcap/PcapFileMagic';
 import type { SshSessionTable } from './network/SshSessionTable';
 import { renderWho } from './network/whoFormatter';
@@ -409,7 +414,7 @@ import { runStty, type SttyErrno, type SttyHost } from './tty/Stty';
 import { runTput } from './tty/Tput';
 import { TtyDevice } from './tty/TtyDevice';
 import { DEFAULT_WINDOW_SIZE, type LinuxShellSession, type WindowSize } from './shell/LinuxShellSession';
-import { LinuxLastlogRegistry } from './LinuxLastlogRegistry';
+import { LASTLOG_PATH, LinuxLastlogRegistry } from './LinuxLastlogRegistry';
 import { NameServiceSwitch } from './nss/NameServiceSwitch';
 import type { INssSource } from './nss/INssSource';
 import { FilesNssSource } from './nss/FilesNssSource';
@@ -482,7 +487,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'let', 'history', 'jobs', 'bg', 'fg', 'wait', 'disown',
   // Users and groups
   'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'sleep', 'kill',
-  'useradd', 'adduser', 'userdel', 'deluser', 'usermod', 'passwd', 'chpasswd', 'chage',
+  'useradd', 'adduser', 'userdel', 'deluser', 'delgroup', 'usermod', 'passwd', 'chpasswd', 'chage',
   'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'visudo',
   'groupadd', 'addgroup', 'groupmod', 'groupdel', 'gpasswd', 'getent', 'sudo', 'su',
   'logout', 'logname', 'users', 'lid', 'members', 'newgrp',
@@ -6446,8 +6451,6 @@ export class LinuxCommandExecutor {
   accountFilesRefusal(cmd: string, args: readonly string[]): { output: string; stderr: string; exitCode: number } | null {
     const opens = accountFilesOpenedBy(cmd, args, {
       userExists: (name) => this.userMgr.getUser(name) !== undefined,
-      groupExists: (name) => this.userMgr.getGroup(name) !== undefined,
-      fileExists: (path) => this.vfs.exists(path),
       currentUser: () => this.userMgr.currentUser,
     });
     for (const [path, exitCode] of opens ?? []) {
@@ -8270,27 +8273,11 @@ export class LinuxCommandExecutor {
       case 'mknod': return asDispatch(runMknod(c, args));
 
       // User commands
-      case 'useradd': {
-        const req = parseUseraddArgs(args);
-        const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
-        const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
-        const homeExisted = homeRequested && this.vfs.exists(home);
-        const out = cmdUseradd(c, args);
-        if (out) return { output: out, exitCode: 1 };
-        if (homeExisted) {
-          return { output: `useradd: warning: the home directory ${home} already exists.\nuseradd: Not copying any file from skel directory into it.`, exitCode: 0 };
-        }
-        if (homeRequested) {
-          const user = this.userMgr.getUser(req.username);
-          if (user) this.createSkeletonFiles(user.home, user.uid, user.gid);
-        }
-        return { output: '', exitCode: 0 };
-      }
+      case 'useradd': case 'usermod': case 'userdel': case 'groupadd': case 'groupmod': case 'groupdel': case 'gpasswd':
+        return this.runAccountTool(cmd, args);
       case 'adduser': return this.handleAdduser(args);
       case 'addgroup': return this.handleAdduser(args, true);
-      case 'usermod': return shadowToolResult(cmdUsermod(c, args));
-      case 'userdel': return this.handleUserdel(args);
-      case 'deluser': return this.handleDeluser(args);
+      case 'deluser': case 'delgroup': return this.handleDeluser(args, cmd);
       case 'passwd': return this.handlePasswd(args, stdin);
       case 'chpasswd': return this.runChpasswd(stdin ?? '');
       case 'faillock': return this.runFaillock(args);
@@ -8321,10 +8308,6 @@ export class LinuxCommandExecutor {
       case 'auditd': return this.handleAuditd(args);
       case 'autrace': return this.handleAutrace(args);
       case 'augenrules': return this.handleAugenrules(args);
-      case 'groupadd': return shadowToolResult(cmdGroupadd(c, args));
-      case 'groupmod': return shadowToolResult(cmdGroupmod(c, args));
-      case 'groupdel': return shadowToolResult(cmdGroupdel(c, args));
-      case 'gpasswd': return this.handleGpasswd(args);
       case 'chfn': return this.handleChfn(args);
       case 'finger': return this.handleFinger(args);
       case 'id': return asDispatch(runId(c, args));
@@ -10140,39 +10123,52 @@ export class LinuxCommandExecutor {
     return { output: out.join('\n'), exitCode: errors > 0 ? 1 : 0 };
   }
 
-  handlePasswd(args: string[], input?: string): { output: string; exitCode: number } {
+  handlePasswd(args: string[], input?: string): { output: string; exitCode: number; stderr?: string } {
     const hasFlag = args.some((a) => a.startsWith('-'));
     if (!hasFlag) return this.changePasswordFromInput(args[0], input);
 
     // Flag overloads — status / lock / unlock / expire / delete / aging.
     const output = cmdPasswd(this.ctx(), args);
-    const exitCode = output.includes('does not exist') ? 1 : 0;
-    return { output, exitCode };
+    if (output === PASSWD_UNLOCK_REFUSAL) return { output: '', stderr: `${output}\n`, exitCode: 3 };
+    return /^passwd: (user .* does not exist|Permission denied\.)$/.test(output) ? { output: '', stderr: `${output}\n`, exitCode: 1 } : { output, exitCode: 0 };
   }
 
-  handleUserdel(args: string[]): { output: string; exitCode: number; stderr?: string } {
-    const letters = args.filter((word) => /^-[A-Za-z]+$/.test(word)).join('');
-    const removeHome = letters.includes('r') || args.includes('--remove');
-    const force = letters.includes('f') || args.includes('--force');
-    const username = args.filter((word) => !word.startsWith('-')).pop() ?? '';
-    if (!username) return { output: 'userdel: missing username', exitCode: 1 };
+  runAccountTool(name: AccountToolName, args: string[]): { output: string; exitCode: number; stderr: string; interleaved: string } {
+    const { stdout, stderr, exitCode, interleaved } = runShadowTool(ACCOUNT_TOOLS[name], this.shadowToolHost(), args);
+    return { output: stdout, stderr, exitCode, interleaved };
+  }
 
-    const victim = this.userMgr.getUser(username);
-    if (victim === undefined) return { output: `userdel: user '${username}' does not exist`, exitCode: 6 };
-    const busy = this.processMgr.list().filter((proc) => proc.uid === victim.uid).map((proc) => proc.pid).sort((a, b) => a - b)[0];
-    const inUse = busy === undefined ? [] : [`userdel: user ${username} is currently used by process ${busy}`];
-    if (inUse.length > 0 && !force) return { output: '', stderr: inUse[0], exitCode: 8 };
-    const home = this.userMgr.getUser(username)?.home;
-    const mailbox = `${IAM_PATHS.mailSpoolDir}/${username}`;
-    const warnings: string[] = [...inUse];
-    if (removeHome && home !== undefined) {
-      if (!this.vfs.exists(mailbox)) warnings.push(`userdel: ${username} mail spool (${mailbox}) not found`);
-      if (!this.vfs.exists(home)) warnings.push(`userdel: ${username} home directory (${home}) not found`);
-    }
+  asksGroupPassword(group: string, asRoot: boolean): boolean {
+    const caller = { name: this.userMgr.currentUser, uid: asRoot ? 0 : this.userMgr.currentUid };
+    return mayAdministerGroup(this.userMgr.getGroup(group), caller);
+  }
 
-    const result = this.userMgr.userdel(username, removeHome);
-    if (result) return { output: result, exitCode: 1 };
-    return { output: '', exitCode: 0, ...(warnings.length === 0 ? {} : { stderr: warnings.join('\n') }) };
+  dateClock(): { nowMs(): number; zone(): TimeZone | null } {
+    return {
+      nowMs: () => this.simulatedDate().getTime(),
+      zone: () => TimeZone.parse(this.localZone() ?? this.identity.timezone),
+    };
+  }
+
+  private shadowToolHost(): ShadowToolHost {
+    return {
+      accounts: this.userMgr,
+      vfs: this.vfs,
+      lastlog: {
+        read: () => {
+          const text = this.vfs.readFile(LASTLOG_PATH);
+          return text === null ? null : fileTextToBytes(text);
+        },
+        write: (bytes) => this.vfs.writeFile(LASTLOG_PATH, bytesToFileText(bytes), 0, 0, 0o022),
+      },
+      caller: { name: this.userMgr.currentUser, uid: this.userMgr.currentUid },
+      pid: this.logMgr.allocatePid(),
+      terminal: this.hasControllingTty() ? `/dev/${this.ttyDevice.name}` : null,
+      ...this.dateClock(),
+      processOf: (uid) => this.processMgr.list({ uid })[0]?.pid ?? null,
+      typedLines: () => this.takeTerminalTypeAhead(),
+      runProgram: (path, programArgs) => this.runChildProgram(path, programArgs).output,
+    };
   }
 
   /**
@@ -10209,30 +10205,38 @@ export class LinuxCommandExecutor {
     }
 
     const createHome = !req.noCreateHome;
-    const shell = req.shell ?? (req.system ? '/usr/sbin/nologin' : '/bin/bash');
+    const shell = req.shell ?? '/bin/bash';
+    const conf = this.vfs.readFile(IAM_PATHS.adduserConf);
+    const ranges = adduserRanges(conf);
+    const uid = req.uid ?? this.userMgr.firstFreeUid(ranges.firstUid, ranges.lastUid);
+    if (uid === null) {
+      const pair = req.ingroup === undefined ? 'UID/GID pair' : 'UID';
+      return {
+        output: `adduser: No ${pair} is available in the range ${ranges.firstUid}-${ranges.lastUid} (FIRST_UID - LAST_UID).\nadduser: The user \`${req.name}' was not created.`,
+        exitCode: 1,
+      };
+    }
+    if (req.ingroup === undefined) {
+      const gid = req.uid ?? this.userMgr.firstFreeGid(ranges.firstGid, ranges.lastGid) ?? -1;
+      const refused = this.userMgr.groupadd(req.name, { g: gid });
+      if (refused) return { output: `adduser: ${refused}`, exitCode: 1 };
+    }
     const result = this.userMgr.useradd(req.name, {
-      m: createHome,
-      M: req.noCreateHome,
-      s: shell,
-      d: req.home,
-      g: req.ingroup,
-      u: req.uid,
-      r: req.system,
+      M: true, s: shell, d: req.home, g: req.ingroup ?? req.name, u: uid, p: req.disabledPassword ? '*' : undefined,
     });
     if (result) return { output: `adduser: ${result}`, exitCode: 1 };
     if (req.gecos !== undefined) this.adduserChangeGecos(req.name, req.gecos);
 
     const user = this.userMgr.getUser(req.name)!;
     if (createHome) {
+      this.vfs.mkdirp(user.home, 0o755, user.uid, user.gid);
       this.createSkeletonFiles(user.home, user.uid, user.gid);
-      this.vfs.chmod(user.home, adduserDirectoryMode(this.vfs.readFile(IAM_PATHS.adduserConf), req.ingroup === undefined));
+      this.vfs.chmod(user.home, adduserDirectoryMode(conf, req.ingroup === undefined));
     }
 
     const groupName = this.userMgr.gidToName(user.gid);
     const lines: string[] = [];
-    lines.push(req.system
-      ? `Adding system user \`${req.name}' (${user.uid}) ...`
-      : `Adding user \`${req.name}' ...`);
+    lines.push(`Adding user \`${req.name}' ...`);
     if (!req.ingroup) {
       lines.push(`Adding new group \`${groupName}' (${user.gid}) ...`);
     }
@@ -10304,11 +10308,12 @@ export class LinuxCommandExecutor {
     if (verbose) lines.push(`Adding new user \`${req.name}' (UID ${uid}) with group \`${groupName}' ...`);
     const home = req.home ?? `/home/${req.name}`;
     const refused = this.userMgr.useradd(req.name, {
-      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, r: true, p: '*',
+      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, p: '*',
     });
     if (refused) return { output: [...lines, `adduser: ${refused}`].join('\n'), exitCode: 1 };
     if (req.gecos !== undefined) this.adduserChangeGecos(req.name, req.gecos);
     this.userMgr.chage(req.name, { M: 99999 });
+    this.userMgr.logShadowTool('chage', `changed password expiry for ${req.name}`);
     if (req.noCreateHome) {
       if (verbose) lines.push(`Not creating home directory \`${home}'.`);
     } else if (this.vfs.exists(home)) {
@@ -10329,7 +10334,11 @@ export class LinuxCommandExecutor {
     if (!this.userMgr.getGroup(req.group)) {
       return { output: `adduser: The group \`${req.group}' does not exist.`, exitCode: 1 };
     }
-    this.userMgr.usermod(req.name, { aG: req.group });
+    if (this.userMgr.getGroup(req.group)?.members.includes(req.name)) {
+      return { output: req.quiet ? '' : `The user \`${req.name}' is already a member of \`${req.group}'.`, exitCode: 0 };
+    }
+    const added = this.runAccountTool('gpasswd', ['-a', req.name, req.group]);
+    if (added.exitCode !== 0) return added;
     return {
       output: `Adding user \`${req.name}' to group \`${req.group}' ...\nDone.`,
       exitCode: 0,
@@ -10722,52 +10731,19 @@ export class LinuxCommandExecutor {
     return { output: r.output, exitCode: r.exitCode };
   }
 
-  handleDeluser(args: string[]): { output: string; exitCode: number } {
-    let removeHome = false;
-    let username = '';
-    let fromGroup = '';
-    for (let i = 0; i < args.length; i++) {
-      if (args[i] === '--remove-home') { removeHome = true; continue; }
-      if (!args[i].startsWith('-')) {
-        if (!username) username = args[i];
-        else fromGroup = args[i];
-      }
-    }
-    if (!username) return { output: 'deluser: missing username', exitCode: 1 };
-
-    // deluser user group — remove user from group
-    if (fromGroup) {
-      const grp = this.userMgr.getGroup(fromGroup);
-      if (!grp) return { output: `deluser: group '${fromGroup}' does not exist`, exitCode: 1 };
-      grp.members = grp.members.filter(m => m !== username);
-      this.userMgr.syncToFilesystem();
-      return { output: `Removing user \`${username}' from group \`${fromGroup}' ...\nDone.`, exitCode: 0 };
-    }
-
-    // deluser --remove-home user
-    const result = this.userMgr.userdel(username, removeHome);
-    if (result) return { output: result, exitCode: 1 };
-
-    const lines: string[] = [];
-    if (removeHome) {
-      lines.push('Looking for files to backup/remove ...');
-      lines.push('Removing files ...');
-    }
-    lines.push(`Removing user \`${username}' ...`);
-    lines.push('Done.');
-    return { output: lines.join('\n'), exitCode: 0 };
+  handleDeluser(args: string[], program: DeluserProgram = 'deluser'): { output: string; exitCode: number; stderr: string; interleaved: string } {
+    const { stdout, stderr, interleaved, exitCode } = runDeluser(program, {
+      accounts: this.userMgr,
+      vfs: this.vfs,
+      callerUid: this.userMgr.currentUid,
+      mounts: () => this.mountTable.list().map(({ target, fstype }) => ({ target, fstype })),
+      runProgram: (path, programArgs) => this.runChildProgram(path, programArgs),
+    }, args);
+    return { output: stdout, stderr, exitCode, interleaved };
   }
 
-  private handleGpasswd(args: string[]): { output: string; exitCode: number } {
-    // gpasswd -d user group
-    if (args[0] === '-d' && args.length >= 3) {
-      const group = this.userMgr.getGroup(args[2]);
-      if (!group) return { output: `gpasswd: group '${args[2]}' does not exist`, exitCode: 1 };
-      group.members = group.members.filter(m => m !== args[1]);
-      this.userMgr.syncToFilesystem();
-      return { output: `Removing user ${args[1]} from group ${args[2]}`, exitCode: 0 };
-    }
-    return { output: cmdGpasswd(this.ctx(), args), exitCode: 0 };
+  private runChildProgram(path: string, args: readonly string[]): { output: string; status: number } {
+    return this.executeChild([path, ...args].map(shellQuote).join(' '));
   }
 
   /** Check if the current user is allowed to use sudo at all (any rule,
@@ -10784,21 +10760,8 @@ export class LinuxCommandExecutor {
 
   // ─── Skeleton files ───────────────────────────────────────────────
 
-  /**
-   * Populate a freshly created home directory by copying `/etc/skel` — the
-   * same coherent path real `useradd -m` / `adduser` take. The skeleton
-   * directory itself is seeded by the IAM filesystem layer at boot.
-   */
   createSkeletonFiles(home: string, uid: number, gid: number): void {
-    const entries = this.vfs.listDirectory('/etc/skel');
-    if (!entries) return;
-    for (const entry of entries) {
-      if (entry.name === '.' || entry.name === '..') continue;
-      const content = this.vfs.readFile(`/etc/skel/${entry.name}`);
-      if (content !== null) {
-        this.vfs.createFileAt(`${home}/${entry.name}`, content, 0o644, uid, gid);
-      }
-    }
+    copySkeleton(this.vfs, '/etc/skel', home, { uid, gid });
   }
 
   // ─── Environment variable expansion ───────────────────────────────

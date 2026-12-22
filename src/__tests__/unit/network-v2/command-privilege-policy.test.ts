@@ -97,8 +97,8 @@ describe('the Linux executor consults the declarative privilege policy', () => {
   }
 
   it('denies useradd for the unprivileged default user', async () => {
-    const out = await buildPc().executeCommand('useradd -m bob');
-    expect(out).toContain('useradd: Permission denied');
+    const out = await buildPc().executeCommand('useradd -m zoe');
+    expect(out).toBe('useradd: Permission denied.\nuseradd: cannot lock /etc/passwd; try again later.');
   });
 
   it('lets sudo elevate through the same gate', async () => {

@@ -26,6 +26,7 @@ import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
+import { gpasswdInteractionSteps } from './GpasswdInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
 import { PamReturn, pamStrError } from '../pam/PamReturnCode';
@@ -52,6 +53,7 @@ export interface LinuxPlannerDevice {
   ufwConfirmation?(args: string[]): string | null;
   aptConfirmation?(args: string[]): string | null;
   rmQuestions?(args: string[], answers: readonly string[]): RmDryRun | null;
+  asksGroupPassword?(group: string, asRoot: boolean): boolean;
   typeAheadOnTerminal?(lines: readonly string[]): void;
 }
 
@@ -291,7 +293,7 @@ function sudoPlan(
       return { steps: [...asked, executeCommandStep(fullCommand)] };
     }
 
-    const withPassword = !req.disabledPassword;
+    const withPassword = !req.disabledPassword && !req.disabledLogin;
     const withGecos = req.gecos === undefined;
     return {
       steps: [
@@ -311,6 +313,9 @@ function sudoPlan(
     const confirmation = aptConfirmationSteps(fullCommand, tokenize(fullCommand), subCmd, device);
     if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
+
+  const groupDialogue = gpasswdInteractionSteps(fullCommand, subParts, device, true);
+  if (groupDialogue !== null) return { steps: [sudoStep, ...groupDialogue] };
 
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
   return { steps: [...asked, executeCommandStep(fullCommand)] };
@@ -350,7 +355,7 @@ function rootAdduserPlan(
   if (req.mode !== 'create-user' || !req.name || req.system) return null;
   if (device.userExists?.(req.name) ?? false) return null;
 
-  const withPassword = !req.disabledPassword;
+  const withPassword = !req.disabledPassword && !req.disabledLogin;
   const withGecos = req.gecos === undefined;
   if (!withPassword && !withGecos) return null;
 
@@ -437,6 +442,11 @@ export function buildLinuxInteractionPlan(
 
   if (parts[0] === 'rm') {
     const steps = rmInteractionSteps(trimmed, tokenize(trimmed), device);
+    return steps === null ? null : { steps };
+  }
+
+  if (parts[0] === 'gpasswd') {
+    const steps = gpasswdInteractionSteps(trimmed, tokenize(trimmed), device, isRoot);
     return steps === null ? null : { steps };
   }
 

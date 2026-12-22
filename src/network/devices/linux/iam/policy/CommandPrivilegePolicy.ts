@@ -47,6 +47,10 @@ export const Deny = {
     output: `${command}: Operation not permitted`,
     exitCode: 1,
   })) as PrivilegeDenialRenderer,
+  asRootOnlyAccountChange: ((command) => ({
+    output: `${command}: Only root may add a user or group to the system.`,
+    exitCode: 1,
+  })) as PrivilegeDenialRenderer,
   withMessage(message: string, exitCode = 1): PrivilegeDenialRenderer {
     return () => ({ output: message, exitCode });
   },
