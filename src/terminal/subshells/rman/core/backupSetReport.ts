@@ -3,6 +3,7 @@ import { formatOracleDate, formatSize, formatElapsed, rmanWall } from './pureUti
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { copyCountOf, copyNumbersOf, pieceCountOf, piecesOfCopy } from './backupSetCopies';
 import { NO_ARCHIVED_LOG } from './datafileCopyListing';
+import { isBackupOf } from './archivedLogRange';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 const RMAN_NESTED_TABLE: TableStyle = { gap: 1, rule: true, indent: '  ' };
@@ -243,15 +244,25 @@ export function restorePreviewLines(
   ctx?: { hostZoneName?(): string },
   dbName = '',
   summary = false,
+  archivedLogSets: ReadonlyArray<BackupSet> = [],
 ): string[] {
   const checkpoints = sets.flatMap(set => set.datafiles.length > 0
     ? set.datafiles.map(df => df.ckpScn.value)
     : set.pieces.map(piece => piece.checkpointScn.value));
   const startScn = checkpoints.length > 0 ? Math.min(...checkpoints) : 0;
   const fuzziness = Math.max(startScn, ...checkpoints, 0);
-  const lines = summary ? backupSummaryLines(sets, ctx ?? {}) : backupSetLines(sets, ctx);
-  if (logs.length > 0) lines.push(...archivedLogLines(logs, dbName, ctx).slice(0, -1));
-  const recoveryScn = untilScn ?? logs.reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
+  const neededRange = (firstScn: number, nextScn: number): boolean => nextScn > startScn && (untilScn === undefined || firstScn < untilScn);
+  const needed = logs.filter(log => log.expired !== true && log.unavailable !== true && neededRange(log.firstScn, log.nextScn));
+  const newestFirst = [...archivedLogSets].sort((a, b) => b.completionTime - a.completionTime || b.bsKey - a.bsKey);
+  const missing = newestFirst.flatMap(set => set.archivedLogs ?? [])
+    .filter(entry => neededRange(entry.lowScn, entry.nextScn) && !needed.some(log => isBackupOf(entry, log)));
+  const logSuppliers = [...new Set(missing.map(entry => newestFirst.find(set => (set.archivedLogs ?? []).some(held => isBackupOf(held, { ...entry, firstScn: entry.lowScn })))))]
+    .filter((set): set is BackupSet => set !== undefined)
+    .sort((a, b) => a.bsKey - b.bsKey);
+  const listed = [...sets, ...logSuppliers];
+  const lines = summary ? backupSummaryLines(listed, ctx ?? {}) : backupSetLines(listed, ctx);
+  if (needed.length > 0) lines.push(...archivedLogLines(needed, dbName, ctx).slice(0, -1));
+  const recoveryScn = untilScn ?? [...needed, ...missing].reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
   lines.push(
     `recovery will be done up to SCN ${recoveryScn}`,
     `Media recovery start SCN is ${startScn}`,

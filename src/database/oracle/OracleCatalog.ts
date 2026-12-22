@@ -1,4 +1,5 @@
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
@@ -1000,8 +1001,6 @@ export class OracleCatalog extends BaseCatalog {
     });
   }
 
-  private readonly rmanSessions = new Map<string, { recid: number; stamp: number }>();
-
   private static readonly USER_VIEW_PRINCIPAL_COLUMN: Readonly<Record<string, string>> = {
     USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
   };
@@ -1010,20 +1009,15 @@ export class OracleCatalog extends BaseCatalog {
   private static readonly RMAN_STATUS_ROW_SQL = 'begin sys.dbms_backup_restore.createRmanStatusRow( level        => :level, parent_id    => :pid, parent_stamp => :pts, status       => :status, command_id   => :command_id, operation    => :operation, row_id       => :row_id, row_stamp    => :row_stamp, flags        => :flags); end;';
 
   recordRmanAudit(
-    sessionKey: string, user: string,
+    session: { readonly recid: number; readonly stamp: number } | null, user: string,
     rman: { operation: string; objectType: string | null; deviceType: string },
     returncode: number,
   ): void {
-    let session = this.rmanSessions.get(sessionKey);
-    if (!session) {
-      session = { recid: this.rmanSessions.size + 1, stamp: this.instance.stampAt(hostNowDate().getTime()) };
-      this.rmanSessions.set(sessionKey, session);
-    }
     this.recordUnifiedAudit({
       sessionId: 0, username: user.toUpperCase(), actionName: OracleCatalog.RMAN_ACTION_NAME, returncode, osUsername: 'oracle', userhost: 'localhost',
       terminal: 'pts/0', timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: OracleCatalog.RMAN_STATUS_ROW_SQL,
       statementType: OracleCatalog.RMAN_ACTION_NAME, auditType: 'RMAN_AUDIT', policies: 'ORA$MANDATORY',
-      rmanSessionRecid: session.recid, rmanSessionStamp: session.stamp, rmanOperation: rman.operation,
+      rmanSessionRecid: session?.recid ?? null, rmanSessionStamp: session?.stamp ?? null, rmanOperation: rman.operation,
       rmanObjectType: rman.objectType, rmanDeviceType: rman.deviceType,
     });
   }
@@ -1117,6 +1111,8 @@ export class OracleCatalog extends BaseCatalog {
   dropDirectory(name: string): boolean {
     return this.directories.delete(name.toUpperCase());
   }
+
+  readonly applicationContexts = new ApplicationContextCatalog(hostNowDate());
 
   private mviewLogs: Map<string, MviewLogMeta> = new Map();
 
@@ -2238,6 +2234,17 @@ export class OracleCatalog extends BaseCatalog {
       });
     }
 
+    for (const context of this.applicationContexts.all()) {
+      out.push({
+        owner: 'SYS', name: context.namespace, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'CONTEXT', created: context.created, lastDdl: context.created,
+        timestamp: ts(context.created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: CONTEXT_OBJECT_NAMESPACE, oracleMaintained: context.oracleMaintained ? 'Y' : 'N',
+      });
+    }
+
     for (const type of this.instance.types.getObjectTypes()) {
       if (type.predefined || type.owner === 'SYS') continue;
       const { created, lastDdl } = this.objectTimesOf('TYPE', type.owner, type.typeName);
@@ -2326,6 +2333,9 @@ export class OracleCatalog extends BaseCatalog {
       instance: this.instance, storage: this.storage,
       runtime: this.instance.getRuntimeState(), catalog: this,
       currentUser,
+      sessionNls: this.queryingSessionNls,
+      sessionSid: this.queryingSessionSid,
+      sessionContainerId: this.queryingContainerId,
     });
     if (fromRegistry) return fromRegistry;
 

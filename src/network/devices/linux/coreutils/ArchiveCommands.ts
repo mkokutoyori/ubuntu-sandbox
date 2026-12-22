@@ -18,7 +18,7 @@
  * dependency, testable in isolation.
  */
 import { simulationNowMs } from '@/network/core/SystemClock';
-import { binaryStringToBytes, bytesToBinaryString, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { gzipCompress, gzipDecompressTolerant, isGzip } from '@/network/rsyslog/Zlib';
 
 import type { DirEntry, INode } from '../VirtualFileSystem';
@@ -105,7 +105,7 @@ export function gunzipText(raw: string): string | null {
 const GZIP_DEFAULT_LEVEL = 6;
 
 export function packGzip(body: GzipBody): string {
-  return bytesToBinaryString(gzipCompress(fileTextToBytes(body.payload), GZIP_DEFAULT_LEVEL, { name: body.name, mtimeMs: body.mtime }));
+  return bytesToFileText(gzipCompress(fileTextToBytes(body.payload), GZIP_DEFAULT_LEVEL, { name: body.name, mtimeMs: body.mtime }));
 }
 
 function gzipHeaderName(bytes: Uint8Array): string {
@@ -118,13 +118,10 @@ function gzipHeaderName(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes.subarray(at, end));
 }
 
-const GZIP_MAGIC_AS_BINARY_STRING = bytesToBinaryString(Uint8Array.of(0x1f, 0x8b));
-const GZIP_MAGIC_AS_FILE_TEXT = bytesToFileText(Uint8Array.of(0x1f, 0x8b));
+const GZIP_MAGIC = bytesToFileText(Uint8Array.of(0x1f, 0x8b));
 
 export function gzipBytesOf(raw: string): Uint8Array | null {
-  if (raw.startsWith(GZIP_MAGIC_AS_BINARY_STRING)) return binaryStringToBytes(raw);
-  if (raw.startsWith(GZIP_MAGIC_AS_FILE_TEXT)) return fileTextToBytes(raw);
-  return null;
+  return raw.startsWith(GZIP_MAGIC) ? fileTextToBytes(raw) : null;
 }
 
 function unpackRealGzip(raw: string): GzipBody | null {

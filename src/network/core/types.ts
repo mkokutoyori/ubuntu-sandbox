@@ -476,6 +476,12 @@ export class IPv6Address {
     return this.hextets.slice(0, 7).every(h => h === 0) && this.hextets[7] === 1;
   }
 
+  ipv4Mapped(): IPAddress | null {
+    const [h0, h1, h2, h3, h4, h5, h6, h7] = this.hextets;
+    if (h0 !== 0 || h1 !== 0 || h2 !== 0 || h3 !== 0 || h4 !== 0 || h5 !== 0xffff) return null;
+    return new IPAddress([h6 >> 8, h6 & 0xff, h7 >> 8, h7 & 0xff]);
+  }
+
   /** Check if this is a link-local address (fe80::/10) */
   isLinkLocal(): boolean {
     return (this.hextets[0] & 0xffc0) === 0xfe80;

@@ -323,7 +323,8 @@ export class PlsqlInterpreter {
     while (i < stmts.length) {
       try {
         yield* this.execStmtSteps(stmts[i], scope);
-      } catch (sig) {
+      } catch (caught) {
+        const sig = caught instanceof Error ? this.toPlsqlException(caught) : caught;
         if (sig instanceof PlsqlException && sig.line === undefined) sig.line = (stmts[i] as { line?: number }).line;
         if (sig instanceof GotoSignal) {
           const idx = stmts.findIndex(s => s.kind === 'labelMark' && s.label === sig.label);
@@ -938,8 +939,7 @@ export class PlsqlInterpreter {
       return;
     }
 
-    const evaluated = args.map(a => this.safeEval(a.value, scope));
-    if (this.host.callBuiltin(up, rawArgs, evaluated)) return;
+    if (this.host.callBuiltin(up, this.bindStaticSql(rawArgs, scope).sql, this.callingUnit())) return;
 
     throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00201, up.split('.').slice(0, 2).join('.')));
   }
@@ -1072,10 +1072,6 @@ export class PlsqlInterpreter {
     return this.callPackageSubprogram(handle, member, args, new Scope(null));
   }
 
-  private safeEval(e: Expr, scope: Scope): PlsqlValue {
-    try { return this.evalExpr(e, scope); } catch { return null; }
-  }
-
   private callLocalSubprogram(decl: SubprogramDecl, defScope: Scope, args: CallArg[], callerScope: Scope, definer: string | null = null): PlsqlValue {
     const callScope = defScope.child();
     const outBindings: { param: import('./PlsqlAst').ParamDecl; target: AssignTarget }[] = [];
@@ -1161,6 +1157,10 @@ export class PlsqlInterpreter {
   private inUnitContext<T>(context: { unit: string; lineOf: (relative: number) => number } | null, run: () => T): T {
     this.unitContexts.push(context);
     try { return run(); } finally { this.unitContexts.pop(); }
+  }
+
+  private callingUnit(): string | null {
+    return this.unitContexts[this.unitContexts.length - 1]?.unit ?? null;
   }
 
   private recordFrame(failure: unknown): void {
@@ -1710,11 +1710,11 @@ export class PlsqlInterpreter {
       coerceDate: (value) => coerceDateValue(value),
       clockText: () => this.host.oracleClock(),
       formatDate: formatDateValue,
-      userenv: () => undefined,
       metadataDdl: () => null,
       userId: () => null,
       schemaExists: name => this.host.schemaExists?.(name) ?? false,
       objectVisible: (qualifier, name) => this.host.objectVisible?.(qualifier, name) ?? false,
+      sysGuid: () => (this.host.runSql('SELECT SYS_GUID() FROM DUAL').rows[0]?.[0] ?? null) as CellValue,
     };
   }
 
@@ -1946,8 +1946,9 @@ export class PlsqlInterpreter {
         while (k < n && (sql[k] === ' ' || sql[k] === '\t')) k++;
         const isQualifier = sql[k] === '.';
         const isCall = sql[k] === '(';
+        const isArgumentName = sql.startsWith('=>', k);
         const slot = scope.findSlot(name);
-        if (slot && !isQualifier && !isCall && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
+        if (slot && !isQualifier && !isCall && !isArgumentName && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
           emit(this.toSqlLiteral(slot.value), { kind: this.hostBindSlots.has(slot) ? 'hostBind' : 'variable', key: name.toUpperCase() });
           i = j;
           continue;

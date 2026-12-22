@@ -23,8 +23,8 @@ import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext }
 class SetModule implements IPackageRoutine {
   readonly fullName = 'DBMS_APPLICATION_INFO.SET_MODULE';
   invoke(args: string[], ctx: PackageCallContext): string | null {
-    const moduleName = args[0] ?? null;
-    const actionName = args[1] ?? null;
+    const moduleName = args[0] || null;
+    const actionName = args[1] || null;
     ctx.session.setModule(moduleName, actionName);
     return null;
   }
@@ -33,7 +33,7 @@ class SetModule implements IPackageRoutine {
 class SetAction implements IPackageRoutine {
   readonly fullName = 'DBMS_APPLICATION_INFO.SET_ACTION';
   invoke(args: string[], ctx: PackageCallContext): string | null {
-    ctx.session.setAction(args[0] ?? null);
+    ctx.session.setAction(args[0] || null);
     return null;
   }
 }
@@ -41,7 +41,7 @@ class SetAction implements IPackageRoutine {
 class SetClientInfo implements IPackageRoutine {
   readonly fullName = 'DBMS_APPLICATION_INFO.SET_CLIENT_INFO';
   invoke(args: string[], ctx: PackageCallContext): string | null {
-    ctx.session.setClientInfo(args[0] ?? null);
+    ctx.session.setClientInfo(args[0] || null);
     return null;
   }
 }

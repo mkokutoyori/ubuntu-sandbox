@@ -27,6 +27,7 @@ import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPa
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
 import { UBUNTU_ADDUSER_CONF, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
 import { createMailbox } from '@/network/smtp/localDelivery';
+import { strerror, type Errno } from '@/network/core/Errno';
 
 /** Subordinate ID block size — `useradd` grants 65536 ids per regular user. */
 const SUBORDINATE_BLOCK_SIZE = 65536;
@@ -101,6 +102,18 @@ export class IamFilesystem {
    * file's previous content is first copied to its `-` backup, mirroring
    * what real `useradd` / `passwd` do.
    */
+  shadowReplaceRefusal(): Errno | null {
+    return this.vfs.mayCreate(IAM_PATHS.shadowUpdateTemporary) ?? this.vfs.mayDelete(IAM_PATHS.shadow);
+  }
+
+  accountFileRefusal(program: string, path: string, pid: number): string | null {
+    const lockFile = `${path}.${pid}`;
+    const frozen = this.vfs.mayCreate(lockFile);
+    if (frozen !== null) return `${program}: ${lockFile}: ${strerror(frozen)}\n${program}: cannot lock ${path}; try again later.`;
+    if (this.vfs.mayOpenForWrite(path, { append: false, truncate: false }) !== null) return `${program}: cannot open ${path}`;
+    return null;
+  }
+
   writeAccountDatabase(users: LinuxUserAccount[], groups: LinuxGroup[]): void {
     const rendered: Record<string, string> = {
       [IAM_PATHS.passwd]: joinLines(users.map((u) => u.toPasswdLine())),

@@ -231,7 +231,7 @@ export interface PlsqlHost {
    * the interpreter then falls back to its other resolution paths.
    */
   resolvePackage?(name: string): import('./PackageUnit').PackageRuntimeHandle | undefined;
-  callBuiltin(name: string, rawArgsText: string, evaluatedArgs: PlsqlValue[]): boolean;
+  callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
   beginAutonomousScope?(): void;

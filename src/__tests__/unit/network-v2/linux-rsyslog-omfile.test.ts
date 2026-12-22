@@ -11,6 +11,7 @@
  * sync="on" is accepted without a test: the inode store is already durable, so there is no crash for fsync to survive.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { fileTextToBytes } from '@/crypto/encoding';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -114,7 +115,7 @@ describe('compression', () => {
     await configure(host, 'local4.* action(type="omfile" file="/var/log/packed.log.zst" zipLevel="3")');
     await log(host, 'local4', 'zstd-one');
     const frame = (host as unknown as { executor: { vfs: { readFile(path: string): string | null } } }).executor.vfs.readFile('/var/log/packed.log.zst') ?? '';
-    expect([...frame.slice(0, 4)].map((character) => character.charCodeAt(0))).toEqual([0x28, 0xb5, 0x2f, 0xfd]);
+    expect([...fileTextToBytes(frame).subarray(0, 4)]).toEqual([0x28, 0xb5, 0x2f, 0xfd]);
   }, 60_000);
 });
 

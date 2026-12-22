@@ -1,6 +1,7 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import type { INode } from '../VirtualFileSystem';
+import { fileType } from './StatCommand';
 import { argumentFailure } from './BackupControl';
 import { Streams, docsResult, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
@@ -13,50 +14,65 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'recursive', letter: 'r', takesArgument: false },
   { name: 'dir', letter: 'd', takesArgument: false },
   { name: 'verbose', letter: 'v', takesArgument: false },
+  { name: '-presume-input-tty', letter: 'T', takesArgument: false },
   { name: 'help', letter: 'H', takesArgument: false },
   { name: 'version', letter: 'V', takesArgument: false },
 ];
 
-type Interaction = 'never' | 'once' | 'always';
+type Interaction = 'never' | 'sometimes' | 'always';
 
-const WHEN_CHOICES: ReadonlyArray<readonly [string, Interaction]> = [
+const WHEN_CHOICES: ReadonlyArray<readonly [string, Interaction | 'once']> = [
   ['never', 'never'], ['no', 'never'], ['none', 'never'], ['once', 'once'], ['always', 'always'], ['yes', 'always'],
 ];
 
-function describeKind(inode: INode): string {
-  if (inode.type === 'directory') return 'directory';
-  if (inode.type === 'symlink') return 'symbolic link';
-  if (inode.type === 'file') return inode.size === 0 ? 'regular empty file' : 'regular file';
-  return 'special file';
+export interface RmTerminal {
+  readonly stdinIsTerminal: boolean;
+  readonly typedAhead: readonly string[];
+  readonly dryRun?: boolean;
 }
 
-export function runRm(ctx: ShellContext, args: readonly string[], stdin: string | undefined): CoreutilsRun {
-  let force = false;
-  let interaction: Interaction = 'never';
+export interface RmQuestion {
+  readonly offset: number;
+  readonly text: string;
+}
+
+export type RmRun = CoreutilsRun & { readonly questions: readonly RmQuestion[] };
+
+const NO_TERMINAL: RmTerminal = { stdinIsTerminal: false, typedAhead: [] };
+
+export function runRm(ctx: ShellContext, args: readonly string[], stdin: string | undefined, terminal: RmTerminal = NO_TERMINAL): RmRun {
+  let interaction: Interaction = 'sometimes';
+  let ignoreMissing = false;
+  let promptOnce = false;
+  let presumeTerminal = false;
   let recursive = false;
   let directories = false;
   let verbose = false;
   let preserveRoot = true;
   const operands: string[] = [];
+  const refused = (run: CoreutilsRun): RmRun => ({ ...run, questions: [] });
   for (const item of shortOptions(args, 'dfiIrRv', LONG_OPTIONS)) {
     if (item.kind === 'operand') { operands.push(item.value); continue; }
-    if (item.kind !== 'option') return usageFailure('rm', getoptDiagnostic('rm', item));
+    if (item.kind !== 'option') return refused(usageFailure('rm', getoptDiagnostic('rm', item)));
     switch (item.letter) {
-      case 'H': return docsResult('rm', 'help');
-      case 'V': return docsResult('rm', 'version');
-      case 'f': force = true; interaction = 'never'; break;
+      case 'H': return refused(docsResult('rm', 'help'));
+      case 'V': return refused(docsResult('rm', 'version'));
+      case 'f': interaction = 'never'; ignoreMissing = true; promptOnce = false; break;
       case 'i':
-        if (item.argument === undefined) { interaction = 'always'; force = false; break; }
+        if (item.argument === undefined) { interaction = 'always'; ignoreMissing = false; promptOnce = false; break; }
         {
           const match = WHEN_CHOICES.find(([name]) => name === item.argument);
           if (match === undefined) {
-            return usageFailure('rm', argumentFailure('rm', 'invalid', item.argument, '--interactive', ['never, no, none', 'once', 'always, yes']));
+            return refused(usageFailure('rm', argumentFailure('rm', 'invalid', item.argument, '--interactive', ['never, no, none', 'once', 'always, yes'])));
           }
-          interaction = match[1];
-          force = false;
+          if (match[1] === 'never') { interaction = 'never'; promptOnce = false; break; }
+          ignoreMissing = false;
+          interaction = match[1] === 'once' ? 'sometimes' : 'always';
+          promptOnce = match[1] === 'once';
         }
         break;
-      case 'I': interaction = 'once'; force = false; break;
+      case 'I': interaction = 'sometimes'; ignoreMissing = false; promptOnce = true; break;
+      case 'T': presumeTerminal = true; break;
       case 'r': case 'R': recursive = true; break;
       case 'd': directories = true; break;
       case 'v': verbose = true; break;
@@ -65,76 +81,82 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
     }
   }
   const streams = new Streams();
+  const questions: RmQuestion[] = [];
+  const finished = (): RmRun => ({ ...streams.result(), questions });
   if (operands.length === 0) {
-    if (force) return streams.result();
-    return usageFailure('rm', 'rm: missing operand');
+    if (ignoreMissing) return finished();
+    return refused(usageFailure('rm', 'rm: missing operand'));
   }
-  const answers = (stdin ?? '').split('\n');
+  const stdinIsTerminal = presumeTerminal || (stdin === undefined && terminal.stdinIsTerminal);
+  const answers = stdin !== undefined ? stdin.split('\n') : [...terminal.typedAhead];
   const ask = (question: string): boolean => {
+    questions.push({ offset: streams.result().interleaved.length, text: question });
     streams.stderr(question);
     const answer = answers.shift();
     return answer !== undefined && /^[yY]/.test(answer);
   };
   const actor = actorOf(ctx);
-  if (interaction === 'once' && (operands.length > 3 || recursive)) {
+  const removed = new Set<string>();
+  const gone = (absPath: string): boolean => [...removed].some((path) => absPath === path || absPath.startsWith(`${path}/`));
+  const inodeAt = (absPath: string): INode | null => (gone(absPath) ? null : ctx.vfs.resolveInode(absPath, false));
+  const unlink = (absPath: string, directory: boolean): void => {
+    if (terminal.dryRun === true) { removed.add(absPath); return; }
+    if (directory) ctx.vfs.rmdir(absPath); else ctx.vfs.deleteFile(absPath);
+  };
+  const childrenOf = (absPath: string): string[] => (ctx.vfs.listDirectory(absPath) ?? [])
+    .map((entry) => entry.name)
+    .filter((name) => name !== '.' && name !== '..' && !gone(`${absPath.replace(/\/$/, '')}/${name}`));
+
+  if (promptOnce && (operands.length > 3 || recursive)) {
     const noun = operands.length === 1 ? 'argument' : 'arguments';
-    if (!ask(`rm: remove ${operands.length} ${noun}${recursive ? ' recursively' : ''}? `)) return streams.result();
+    if (!ask(`rm: remove ${operands.length} ${noun}${recursive ? ' recursively' : ''}? `)) return finished();
   }
 
   const fail = (shown: string, reason: string): void => {
     streams.diagnostic(`rm: cannot remove ${quoteShell(shown)}: ${reason}`);
     streams.exitCode = 1;
   };
-  const denied = (absPath: string): string | null => {
-    if (ctx.uid === 0) return null;
-    const path = ctx.vfs.path(absPath, '/', actor);
-    const inode = path.lstatNode();
-    const parent = path.parent();
-    const parentInode = parent.inode();
-    if (parentInode === null || inode === null) return null;
-    if (!parent.canWrite() || !parent.canExecute()) return 'Permission denied';
-    if ((parentInode.permissions & 0o1000) !== 0 && inode.uid !== ctx.uid && parentInode.uid !== ctx.uid) return 'Operation not permitted';
-    return null;
+  const denied = (absPath: string): string | null => ctx.vfs.path(absPath, '/', actor).removalRefusal();
+  const writeProtected = (absPath: string, inode: INode): boolean => {
+    if (ignoreMissing || inode.type === 'symlink' || actor.uid === 0) return false;
+    if (interaction !== 'always' && !stdinIsTerminal) return false;
+    return !ctx.vfs.path(absPath, '/', actor).canWrite();
   };
-
-  const removeEntry = (shown: string, absPath: string, inode: INode, topLevel: boolean): boolean => {
-    if (inode.type === 'directory') {
-      if (!recursive) {
-        if (!directories) { fail(shown, 'Is a directory'); return false; }
-        if (inode.children.size > 2) { fail(shown, 'Directory not empty'); return false; }
-        if (interaction === 'always' && !ask(`rm: remove directory ${quoteShell(shown)}? `)) return false;
-        const reason = denied(absPath);
-        if (reason !== null) { fail(shown, reason); return false; }
-        ctx.vfs.rmdir(absPath);
-        if (verbose) streams.stdout(`removed directory ${quoteShell(shown)}\n`);
-        return true;
-      }
-      if (interaction === 'always' && !ask(`rm: descend into directory ${quoteShell(shown)}? `)) return false;
-      let emptied = true;
-      const entries = ctx.vfs.listDirectory(absPath) ?? [];
-      for (const entry of entries) {
-        if (entry.name === '.' || entry.name === '..') continue;
-        const childShown = `${shown.replace(/\/+$/, '')}/${entry.name}`;
-        const childPath = `${absPath.replace(/\/$/, '')}/${entry.name}`;
-        const child = ctx.vfs.resolveInode(childPath, false);
-        if (child === null) continue;
-        if (!removeEntry(childShown, childPath, child, false)) emptied = false;
-      }
-      if (!emptied) return false;
-      if (interaction === 'always' && !ask(`rm: remove directory ${quoteShell(shown)}? `)) return false;
-      const reason = denied(absPath);
-      if (reason !== null) { fail(shown, reason); return false; }
-      ctx.vfs.rmdir(absPath);
-      if (verbose) streams.stdout(`removed directory ${quoteShell(shown)}\n`);
-      return true;
-    }
-    if (interaction === 'always' && !ask(`rm: remove ${describeKind(inode)} ${quoteShell(shown)}? `)) return false;
+  const confirmed = (shown: string, absPath: string, inode: INode, descending: boolean): boolean => {
+    if (interaction === 'never') return true;
+    const isProtected = writeProtected(absPath, inode);
+    if (!isProtected && interaction !== 'always') return true;
+    const wp = isProtected ? 'write-protected ' : '';
+    if (inode.type === 'directory' && descending) return ask(`rm: descend into ${wp}directory ${quoteShell(shown)}? `);
+    return ask(`rm: remove ${wp}${fileType(inode)} ${quoteShell(shown)}? `);
+  };
+  const excise = (shown: string, absPath: string, directory: boolean): boolean => {
     const reason = denied(absPath);
     if (reason !== null) { fail(shown, reason); return false; }
-    ctx.vfs.deleteFile(absPath);
-    if (verbose) streams.stdout(`removed ${quoteShell(shown)}\n`);
-    void topLevel;
+    unlink(absPath, directory);
+    if (verbose) streams.stdout(directory ? `removed directory ${quoteShell(shown)}\n` : `removed ${quoteShell(shown)}\n`);
     return true;
+  };
+
+  const removeEntry = (shown: string, absPath: string, inode: INode): boolean => {
+    if (inode.type !== 'directory') return confirmed(shown, absPath, inode, false) && excise(shown, absPath, false);
+    const children = childrenOf(absPath);
+    if (!recursive && !(directories && children.length === 0)) {
+      fail(shown, directories ? 'Directory not empty' : 'Is a directory');
+      return false;
+    }
+    if (!confirmed(shown, absPath, inode, children.length > 0)) return false;
+    if (children.length === 0) return excise(shown, absPath, true);
+    let emptied = true;
+    for (const name of children) {
+      const childShown = `${shown.replace(/\/+$/, '')}/${name}`;
+      const childPath = `${absPath.replace(/\/$/, '')}/${name}`;
+      const child = inodeAt(childPath);
+      if (child === null) continue;
+      if (!removeEntry(childShown, childPath, child)) emptied = false;
+    }
+    if (!emptied) return false;
+    return confirmed(shown, absPath, inode, false) && excise(shown, absPath, true);
   };
 
   for (const operand of operands) {
@@ -152,12 +174,12 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
       streams.exitCode = 1;
       continue;
     }
-    const inode = ctx.vfs.resolveInode(absPath, false);
+    const inode = inodeAt(absPath);
     if (inode === null) {
-      if (!force) fail(operand, 'No such file or directory');
+      if (!ignoreMissing) fail(operand, 'No such file or directory');
       continue;
     }
-    removeEntry(operand, absPath, inode, true);
+    removeEntry(operand, absPath, inode);
   }
-  return streams.result();
+  return finished();
 }

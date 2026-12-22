@@ -45,6 +45,8 @@ export interface ValidatedFile {
   readonly blocksExamined: number;
   readonly highScn:        number;
   readonly thread?:        number;
+  readonly dataBlocks?:    number;
+  readonly indexBlocks?:   number;
 }
 
 export interface BackupPieceInfo {
@@ -79,9 +81,9 @@ export type RmanEvent =
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string; tag?: string; fromCopy?: boolean }
   | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy' | 'control file copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
-  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; throttleMs?: number; completion?: 'validation' | 'backup set' | 'none'; listing?: 'datafiles' | 'copies' | 'archived logs' }
+  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; throttleMs?: number; completion?: 'validation' | 'backup set' | 'none'; listing?: 'datafiles' | 'copies' | 'archived logs'; bytesRead?: number }
   | { type: 'ARCHIVELOG_DELETED';   jobId: string; path: string }
-  | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number; uncataloged?: boolean }
+  | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number; uncataloged?: boolean; copyKind?: 'datafile copy' | 'control file copy' }
   | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; copyNo?: number; status: string; path: string }> }
   | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string; kind?: 'EXPIRED' | 'UNCATALOG' }
   // Restore / Recover

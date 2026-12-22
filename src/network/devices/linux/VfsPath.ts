@@ -1,5 +1,7 @@
 import type { VirtualFileSystem, INode, FileType } from './VirtualFileSystem';
 
+const STICKY_BIT = 0o1000;
+
 export interface PathActor {
   uid: number;
   gid: number;
@@ -106,6 +108,33 @@ export class VfsPath {
     return !!node && node.type === 'directory' && this.canWrite() && this.canExecute();
   }
 
+  removalRefusal(): string | null {
+    const entry = this.lstatNode();
+    const parent = this.parent();
+    const directory = parent.inode();
+    if (entry === null || directory === null) return null;
+    if (this.vfs.mayCreate(this.value) !== null) return 'Operation not permitted';
+    if (this.actor.uid !== 0 && (!parent.canWrite() || !parent.canExecute())) return 'Permission denied';
+    if (this.vfs.mayDelete(this.value) !== null) return 'Operation not permitted';
+    if (this.actor.uid === 0) return null;
+    const sticky = (directory.permissions & STICKY_BIT) !== 0;
+    if (sticky && entry.uid !== this.actor.uid && directory.uid !== this.actor.uid) return 'Operation not permitted';
+    return null;
+  }
+
+  renameRefusal(target: VfsPath): string | null {
+    if (this.lstatNode() === null) return 'No such file or directory';
+    const directory = target.parent();
+    const node = directory.inode();
+    if (node === null) return 'No such file or directory';
+    if (node.type !== 'directory') return 'Not a directory';
+    const leaving = this.removalRefusal();
+    if (leaving !== null) return leaving;
+    if (this.actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
+    if (target.lexists()) return target.removalRefusal();
+    return this.vfs.mayCreate(target.value) === null ? null : 'Operation not permitted';
+  }
+
   canRead(): boolean {
     return this.allows('r');
   }
@@ -121,7 +150,8 @@ export class VfsPath {
   private allows(mode: 'r' | 'w' | 'x'): boolean {
     const node = this.inode();
     if (!node) return false;
-    if (this.actor.uid === 0) return true;
+    if (this.vfs.protectedSymlinkRefuses(this.value, this.actor.uid)) return false;
+    if (this.actor.uid === 0) return mode !== 'x' || node.type === 'directory' || (node.permissions & 0o111) !== 0;
     if (!this.ancestorsAreSearchable()) return false;
     return this.permits(this.value, node, mode);
   }

@@ -1,6 +1,7 @@
 import type { LinuxCommandContext } from '../../LinuxCommandContext';
 import { listenForInterruption } from '../../CommandInterruption';
 import type { NetcatOptions } from './NetcatArguments';
+import { bytesToBinaryString } from '@/crypto/encoding';
 
 type Stream = 'stdout' | 'stderr';
 
@@ -30,9 +31,9 @@ export class NcOutput {
   }
 }
 
-export function wireText(chunk: unknown): string {
+export function wireStringOfChunk(chunk: unknown): string {
   if (typeof chunk === 'string') return chunk;
-  return chunk instanceof Uint8Array ? new TextDecoder().decode(chunk) : '';
+  return chunk instanceof Uint8Array ? bytesToBinaryString(chunk) : '';
 }
 
 export function linesOf(payload: string): string[] {

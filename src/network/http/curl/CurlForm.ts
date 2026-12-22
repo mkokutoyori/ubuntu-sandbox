@@ -10,6 +10,7 @@
 
 import { LITTERAL } from './CurlArgs';
 import { contentTypeForPath } from '../HttpTypes';
+import { wireStringOfFileText } from '@/crypto/encoding';
 
 export interface FormPart {
   readonly name: string;
@@ -126,7 +127,7 @@ export function buildMultipart(
     // RFC 7578 §4.1 renvoie à RFC 2046 : les lignes d'un corps
     // multipart se terminent par CRLF, pas par LF. Un analyseur strict
     // rejette l'autre.
-    body: `${lignes.join('\r\n')}\r\n`,
+    body: wireStringOfFileText(`${lignes.join('\r\n')}\r\n`),
     contentType: `multipart/form-data; boundary=${boundary}`,
   };
 }

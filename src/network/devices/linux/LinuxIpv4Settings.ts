@@ -35,6 +35,7 @@ export const LINUX_IPV4_KNOBS: readonly KernelByteKnob[] = [
   { name: 'tcp_slow_start_after_idle', initial: 1, minimum: 0, maximum: 255 },
   { name: 'tcp_fastopen', initial: 1, minimum: 0, maximum: 0x7fffffff },
   { name: 'tcp_syncookies', initial: 1, minimum: 0, maximum: 2 },
+  { name: 'tcp_tw_reuse', initial: 2, minimum: 0, maximum: 2 },
   { name: 'ip_default_ttl', initial: 64, minimum: 1, maximum: 255 },
   { name: 'tcp_syn_retries', initial: 6, minimum: 1, maximum: 127 },
   { name: 'tcp_synack_retries', initial: 5, minimum: 0, maximum: 255 },
@@ -53,6 +54,7 @@ export const LINUX_CORE_KNOBS: readonly KernelByteKnob[] = [
 export const LINUX_KERNEL_KNOBS: readonly KernelByteKnob[] = [
   { name: 'dmesg_restrict', initial: 1, minimum: 0, maximum: 1 },
   { name: 'kptr_restrict', initial: 1, minimum: 0, maximum: 2 },
+  { name: 'randomize_va_space', initial: 2, minimum: -2_147_483_648, maximum: 2_147_483_647 },
   { name: 'sysrq', initial: 176, minimum: 0, maximum: 2_147_483_647 },
   { name: 'yama/ptrace_scope', initial: 1, minimum: 0, maximum: 3 },
 ];
@@ -178,6 +180,7 @@ export class LinuxCoreSettings extends KernelKnobStore {
 
 export const LINUX_FS_KNOBS: readonly KernelByteKnob[] = [
   { name: 'protected_hardlinks', initial: 1, minimum: 0, maximum: 1 },
+  { name: 'protected_symlinks', initial: 1, minimum: 0, maximum: 1 },
   { name: 'protected_regular', initial: 2, minimum: 0, maximum: 2 },
   { name: 'protected_fifos', initial: 1, minimum: 0, maximum: 2 },
 ];
@@ -234,6 +237,10 @@ export class LinuxIpv4Settings extends KernelKnobStore {
       delivery: { kind: 'elapsed', ms: timeoutOf(this.get('tcp_retries1')), atExpiry: true },
       windowProbe: { form: 'old-sequence', unanswered: this.get('tcp_retries2') },
     };
+  }
+
+  get timeWaitReuse(): number {
+    return this.get('tcp_tw_reuse');
   }
 
   get restartsAfterIdle(): boolean {

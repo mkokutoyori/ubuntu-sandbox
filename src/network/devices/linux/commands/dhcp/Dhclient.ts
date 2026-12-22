@@ -17,6 +17,7 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { DHCLIENT_HELP_TEXT, dhclientFatalText, parseDhclientArguments } from './DhclientArguments';
+import { dhclientCommandLine, dhclientPidFor } from '../../dhcp/DhclientProcess';
 
 export const dhclientCommand: LinuxCommand = {
   name: 'dhclient',
@@ -96,6 +97,7 @@ export const dhclientCommand: LinuxCommand = {
     }
 
     const timeout = configuredTimeout(ctx, invocation.configFile);
+    for (const name of requested) startDhclientProcess(ctx, name);
     const outputs = requested.map(name => dhcp.requestLease(name, { verbose, ...(timeout === undefined ? {} : { timeout }) }));
     writeLeaseFiles(ctx);
     syncDhclientProcesses(ctx);
@@ -109,18 +111,18 @@ function configuredTimeout(ctx: LinuxCommandContext, configFile: string | undefi
   return match === null ? undefined : Number(match[1]);
 }
 
+function startDhclientProcess(ctx: LinuxCommandContext, iface: string): void {
+  if (dhclientPidFor(ctx.executor.processMgr, iface) !== undefined) return;
+  ctx.executor.processMgr.spawn({ command: dhclientCommandLine(iface), comm: 'dhclient', user: 'root', uid: 0, gid: 0, ppid: 1, tty: '?' });
+}
+
 function syncDhclientProcesses(ctx: LinuxCommandContext): void {
   const dhcp = ctx.net.getDhcpClient();
   const pm = ctx.executor.processMgr;
-  const entries = pm.list({ comm: 'dhclient' });
   for (const [name] of ctx.net.getPorts()) {
-    const command = `dhclient ${name}`;
-    const existing = entries.find((p) => p.command === command);
-    if (dhcp.isProcessRunning(name) && !existing) {
-      pm.spawn({ command, comm: 'dhclient', user: 'root', uid: 0, gid: 0, ppid: 1, tty: '?' });
-    } else if (!dhcp.isProcessRunning(name) && existing) {
-      pm.kill(existing.pid, 'SIGTERM', { silent: true });
-    }
+    const existing = dhclientPidFor(pm, name);
+    if (dhcp.isProcessRunning(name) && existing === undefined) startDhclientProcess(ctx, name);
+    else if (!dhcp.isProcessRunning(name) && existing !== undefined) pm.kill(existing, 'SIGTERM', { silent: true });
   }
 }
 

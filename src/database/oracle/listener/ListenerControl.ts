@@ -4,9 +4,8 @@
  * Single source of truth for:
  *  - the listener lifecycle (start/stop, real start date and uptime);
  *  - dynamic service registration (LREG): the advertised status is
- *    derived from the LIVE instance state — READY only when the database
- *    is open, BLOCKED while it is starting (nomount/mount), and no
- *    service at all when the instance is down;
+ *    derived from the LIVE instance state, and no service at all when
+ *    the instance is down;
  *  - per-handler connection counters (established / refused), advanced
  *    by @connect_identifier connections — local bequeath connections
  *    (`sqlplus / as sysdba`) never touch the listener, as in real Oracle;
@@ -15,7 +14,7 @@
  */
 import { DEFAULT_HOST_CLOCK, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
 
-import { ORACLE_CONFIG, TNS_ERRORS } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
 import type { InstanceState } from '../OracleInstance';
 import { renderDateFormat } from '../functions/dateFormatModel';
 
@@ -38,8 +37,6 @@ export interface ListenerConnectionLogEntry {
   readonly returnCode: number;
 }
 
-export const BOOT_LISTENER_PID = 2001;
-
 function formatListenerTimestampMs(d: Date): string {
   return `${formatListenerTimestamp(d)}:${String(d.getUTCMilliseconds()).padStart(3, '0')}`;
 }
@@ -61,17 +58,21 @@ function formatListenerTimestamp(d: Date): string {
   return renderDateFormat(d, 'DD-MON-YYYY HH24:MI:SS');
 }
 
+interface HandlerCounters {
+  established: number;
+  refused: number;
+}
+
 export class ListenerControl {
   private _running = false;
   private _startedAt: Date | null = null;
-  private _established = 0;
-  private _refused = 0;
+  private readonly instanceHandler: HandlerCounters = { established: 0, refused: 0 };
+  private readonly staticHandlers = new Map<string, HandlerCounters>();
   private _port: number = ORACLE_CONFIG.PORT;
   private _scanLog: ListenerScanLogEntry[] = [];
   private _connectionLog: ListenerConnectionLogEntry[] = [];
   private _noBanner = false;
   private _logSink: ((line: string) => void) | null = null;
-  private _pid = BOOT_LISTENER_PID;
   private _commandLog: ListenerCommandLogEntry[] = [];
   private _logStatus = true;
   private _traceLevel = 'off';
@@ -80,8 +81,7 @@ export class ListenerControl {
   constructor(private readonly env: {
     sid: () => string;
     instanceState: () => InstanceState;
-    pdbServices?: () => string[];
-    allocatePid?: () => number;
+    registeredServices?: () => string[];
     staticServices?: () => string[];
     hostClock?: () => OracleHostClock;
   }) {}
@@ -98,11 +98,34 @@ export class ListenerControl {
     return formatListenerTimestamp(hostWallDate(this.clock(), at.getTime()));
   }
 
+  private dynamicServices(): string[] {
+    if (this.serviceStatus() === null) return [];
+    return this.env.registeredServices?.() ?? [this.env.sid()];
+  }
+
+  private dynamicallyRegistered(service: string): boolean {
+    return this.dynamicServices().some(s => s.toUpperCase() === service.toUpperCase());
+  }
+
   private registeredServices(): string[] {
-    const sid = this.env.sid();
-    const pdbs = this.env.pdbServices?.() ?? [];
-    const known = [sid, ...pdbs, ...this.staticServices()];
-    return known.filter((s, i) => known.findIndex(a => a.toUpperCase() === s.toUpperCase()) === i);
+    const known = [...this.dynamicServices(), ...this.staticServices()];
+    return known
+      .filter((s, i) => known.findIndex(a => a.toUpperCase() === s.toUpperCase()) === i)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  private staticHandler(service: string): HandlerCounters {
+    const key = service.toUpperCase();
+    let counters = this.staticHandlers.get(key);
+    if (!counters) {
+      counters = { established: 0, refused: 0 };
+      this.staticHandlers.set(key, counters);
+    }
+    return counters;
+  }
+
+  private allHandlers(): HandlerCounters[] {
+    return [this.instanceHandler, ...this.staticHandlers.values()];
   }
 
   private staticServices(): string[] {
@@ -120,8 +143,8 @@ export class ListenerControl {
     if (Number.isFinite(p) && p > 0 && p < 65536) this._port = p;
   }
   get startedAt(): Date | null { return this._startedAt; }
-  get established(): number { return this._established; }
-  get refused(): number { return this._refused; }
+  get established(): number { return this.allHandlers().reduce((sum, h) => sum + h.established, 0); }
+  get refused(): number { return this.allHandlers().reduce((sum, h) => sum + h.refused, 0); }
 
   recordScanAttempt(sourceIp: string, event: ListenerScanEvent = 'syn-probe'): void {
     this._scanLog.push({
@@ -213,7 +236,6 @@ export class ListenerControl {
     if (this._running) return false;
     this._running = true;
     this._startedAt = this.now();
-    this._pid = this.env.allocatePid?.() ?? this._pid;
     return true;
   }
 
@@ -225,14 +247,12 @@ export class ListenerControl {
     return true;
   }
 
-  get pid(): number { return this._pid; }
-
   /** LREG dynamic-registration view, derived from the live instance.
    *  null means the instance is down: nothing is registered. */
   serviceStatus(): 'READY' | 'BLOCKED' | null {
     const state = this.env.instanceState();
-    if (state === 'OPEN') return 'READY';
-    if (state === 'NOMOUNT' || state === 'MOUNT') return 'BLOCKED';
+    if (state === 'OPEN' || state === 'MOUNT') return 'READY';
+    if (state === 'NOMOUNT') return 'BLOCKED';
     return null;
   }
 
@@ -243,36 +263,27 @@ export class ListenerControl {
    */
   attemptConnect(service: string, sourceIp = 'unknown'): ListenerConnectOutcome {
     if (!this._running) {
-      return { ok: false, error: 'ORA-12541: TNS:no listener' };
+      return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
     }
-    const known = this.registeredServices().some(s => s.toUpperCase() === service.toUpperCase());
-    if (!known) {
-      this._refused++;
-      this.recordConnection(sourceIp, service, 'refused', 12514);
-      return {
-        ok: false,
-        error: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
-      };
-    }
-    const status = this.serviceStatus();
+    const dynamic = this.dynamicallyRegistered(service);
     const staticallyKnown = this.staticallyRegistered(service);
-    if (status === null && !staticallyKnown) {
-      this._refused++;
+    if (!dynamic && !staticallyKnown) {
       this.recordConnection(sourceIp, service, 'refused', 12514);
-      return {
-        ok: false,
-        error: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
-      };
+      return { ok: false, error: ORACLE_ERRORS.ORA_12514 };
     }
-    if (status === 'BLOCKED' && !staticallyKnown) {
-      this._refused++;
-      this.recordConnection(sourceIp, service, 'refused', 12528);
-      return {
-        ok: false,
-        error: 'ORA-12528: TNS:listener: all appropriate instances are blocking new connections',
-      };
+    if (dynamic && this.serviceStatus() === 'READY') {
+      return this.establish(this.instanceHandler, sourceIp, service);
     }
-    this._established++;
+    if (staticallyKnown) {
+      return this.establish(this.staticHandler(service), sourceIp, service);
+    }
+    this.instanceHandler.refused++;
+    this.recordConnection(sourceIp, service, 'refused', 12528);
+    return { ok: false, error: ORACLE_ERRORS.ORA_12528 };
+  }
+
+  private establish(handler: HandlerCounters, sourceIp: string, service: string): ListenerConnectOutcome {
+    handler.established++;
     this.recordConnection(sourceIp, service, 'established', 0);
     return { ok: true };
   }
@@ -326,25 +337,24 @@ export class ListenerControl {
   }
 
   private servicesSummary(withHandlers = false): string[] {
+    const services = this.registeredServices();
+    if (services.length === 0) return ['The listener supports no services'];
     const sid = this.env.sid();
-    const dynamicStatus = this.serviceStatus();
-    if (dynamicStatus === null && this.staticServices().length === 0) {
-      return ['The listener supports no services'];
-    }
     const out = ['Services Summary...'];
-    for (const service of this.registeredServices()) {
-      const status = dynamicStatus === 'READY' || !this.staticallyRegistered(service)
-        ? dynamicStatus : 'UNKNOWN';
-      out.push(
-        `Service "${service}" has 1 instance(s).`,
-        `  Instance "${sid}", status ${status}, has 1 handler(s) for this service...`,
-      );
-      if (withHandlers) {
-        out.push(
-          '    Handler(s):',
-          `      "DEDICATED" established:${this._established} refused:${this._refused} state:ready`,
-          '         LOCAL SERVER',
-        );
+    for (const service of services) {
+      const instances: Array<{ status: string; handler: string }> = [];
+      if (this.staticallyRegistered(service)) {
+        const counters = this.staticHandler(service);
+        instances.push({ status: 'UNKNOWN', handler: `"DEDICATED" established:${counters.established} refused:${counters.refused}` });
+      }
+      if (this.dynamicallyRegistered(service)) {
+        const counters = this.instanceHandler;
+        instances.push({ status: this.serviceStatus() ?? 'UNKNOWN', handler: `"DEDICATED" established:${counters.established} refused:${counters.refused} state:ready` });
+      }
+      out.push(`Service "${service}" has ${instances.length} instance(s).`);
+      for (const instance of instances) {
+        out.push(`  Instance "${sid}", status ${instance.status}, has 1 handler(s) for this service...`);
+        if (withHandlers) out.push('    Handler(s):', `      ${instance.handler}`, '         LOCAL SERVER');
       }
     }
     return out;

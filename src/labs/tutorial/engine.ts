@@ -34,6 +34,7 @@ export interface TutorialStep {
   readonly capture?: Readonly<Record<string, RegExp>>;
   readonly head?: number;
   readonly tail?: number;
+  readonly shows?: readonly RegExp[];
   readonly advanceMs?: number;
   readonly keepBanner?: boolean;
 }
@@ -198,9 +199,12 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   for (const step of steps) {
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
-    const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
+    const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceBy?: (ms: number) => Promise<void>; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
     const settle = <T>(work: Promise<T>): Promise<T> => (scheduler.advanceUntilSettled === undefined ? work : scheduler.advanceUntilSettled(work));
-    if (step.advanceMs !== undefined && scheduler.advance !== undefined) scheduler.advance(step.advanceMs);
+    if (step.advanceMs !== undefined) {
+      if (scheduler.advanceBy !== undefined) await scheduler.advanceBy(step.advanceMs);
+      else scheduler.advance?.(step.advanceMs);
+    }
     const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
     const commands = commandsOf(step, variables);
@@ -263,7 +267,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           : step.kind === 'ios' && step.typed !== undefined
             ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
             : device.executeCommand(single));
-        const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
+        const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
         parts.push({ command: single, prompt, output });
       }
       consoleTap?.close();

@@ -1,5 +1,6 @@
 import { DEFAULT_LEGACY_OPTIONS, parseLegacyBody, type LegacyParserOptions } from '@/network/syslog/codec/Rfc3164';
 import { parseRfc5424Body } from '@/network/syslog/codec/Rfc5424';
+import { applyDefaultTimeZone, parseTimestamp3164, type Timestamp3164Options } from '@/network/syslog/codec/SyslogTime';
 import type { RsyslogMessage } from './Message';
 
 export interface ParserGlobals {
@@ -137,6 +138,77 @@ export class Rfc3164Parser implements MessageParserModule {
     if (result.tag !== null) message.tag = result.tag;
     if (result.headerless && this.settings.headerlessRuleset !== null) message.rulesetName = this.settings.headerlessRuleset;
     message.msg = result.message;
+    return 'ok';
+  }
+}
+
+export interface CiscoIosParserSettings {
+  readonly originPresent: boolean;
+  readonly xrPresent: boolean;
+}
+
+export const DEFAULT_CISCO_IOS_SETTINGS: CiscoIosParserSettings = { originPresent: false, xrPresent: false };
+
+const CISCO_HOSTNAME_MAX = 512;
+const CISCO_TAG_BUFFER = 512;
+
+export class CiscoIosParser implements MessageParserModule {
+  constructor(
+    readonly name: string,
+    private readonly settings: CiscoIosParserSettings,
+    private readonly timeZoneNames: () => Timestamp3164Options['timeZoneNames'],
+  ) {}
+
+  parse(message: RsyslogMessage): ParseOutcome {
+    const text = message.rawMsgAfterPri;
+    const remaining = (position: number): number => text.length - position;
+    let position = 0;
+    while (position < text.length && text[position] >= '0' && text[position] <= '9') position++;
+    if (remaining(position) < 2 || text[position] !== ':' || text[position + 1] !== ' ') return 'could-not-parse';
+    position += 2;
+
+    let origin = '';
+    if (this.settings.originPresent) {
+      const start = position;
+      while (remaining(position) > 1 && !(text[position] === ':' && text[position + 1] === ' ') && position - start < CISCO_HOSTNAME_MAX - 1) position++;
+      origin = text.slice(start, position);
+      if (remaining(position) < 2 || text[position + 1] !== ' ') return 'could-not-parse';
+      position += 2;
+    }
+
+    if (this.settings.xrPresent) {
+      while (remaining(position) > 1 && text[position] !== ':') position++;
+      if (remaining(position) < 2) return 'could-not-parse';
+      position += 1;
+    }
+
+    if (position < text.length && (text[position] === '*' || text[position] === '.')) position++;
+    const stamp = parseTimestamp3164(text.slice(position), message.receivedAt, { parseTimeZone: true, timeZoneNames: this.timeZoneNames() });
+    if (stamp === null) return 'could-not-parse';
+    const timestamp = message.defaultTimeZone ? applyDefaultTimeZone(stamp.time, message.defaultTimeZone) : stamp.time;
+    position += stamp.consumed;
+
+    if (this.settings.xrPresent) {
+      while (remaining(position) > 1 && text[position] !== '%') position++;
+      if (remaining(position) < 2) return 'could-not-parse';
+    }
+
+    if (remaining(position) < 1 || text[position] !== '%') return 'could-not-parse';
+    const tagStart = position;
+    while (remaining(position) > 0 && text[position] !== ':' && text[position] !== ' ' && position - tagStart < CISCO_TAG_BUFFER - 2) position++;
+    const tag = text.slice(tagStart, position);
+    if (this.settings.xrPresent) {
+      if (remaining(position) < 1) return 'could-not-parse';
+      position++;
+    }
+    if (remaining(position) < 2 || text[position] !== ':' || text[position + 1] !== ' ') return 'could-not-parse';
+    position++;
+
+    message.timestamp = timestamp;
+    message.tag = `${tag}:`;
+    if (this.settings.originPresent) message.hostname = origin;
+    message.msg = text.slice(position);
+    message.protocolVersion = 0;
     return 'ok';
   }
 }

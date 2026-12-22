@@ -7,27 +7,49 @@
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
-  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow,
+  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
 import { ORACLE_CONFIG } from './OracleConfig';
 import { TransactionCoordinator } from './transaction/TransactionCoordinator';
-import { storedValueLength } from './storage/BlockModel';
-import { estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
-import { parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
+import { rowsPerBlock, storedValueLength } from './storage/BlockModel';
+import { averageRowLengthOf, estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
+import { BlockChangeLedger } from './storage/BlockChangeLedger';
+import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
+import { createSequenceMeta } from './sequences/SequenceRules';
+
+const AUDIT_SESSION_SEQUENCE = 'AUDSES$';
+const AUDIT_SESSION_MAX_VALUE = 2000000000;
+const AUDIT_SESSION_CACHE = 10000;
 
 export interface TablespaceCapacityResult {
   ok: boolean;
   shortfallBytes: number;
 }
 
+export interface FrozenCheckpoint {
+  readonly scn: number;
+  readonly timeMs: number;
+}
+
+export interface ListedDatafile {
+  fileNo: number;
+  path: string;
+  sizeBytes: number;
+  tablespace: string;
+  readOnly: boolean;
+  offline: boolean;
+  frozenCheckpointScn?: number;
+  frozenCheckpointTimeMs?: number;
+}
+
 export interface TablespaceMeta {
   name: string;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
-  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean }[];
+  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean; frozenCheckpoint?: FrozenCheckpoint }[];
   blockSize: number;
   /** LOGGING / NOLOGGING — decides whether DML against the tablespace generates redo. */
   logging: boolean;
@@ -95,16 +117,84 @@ export interface TablespacePayload {
   readonly tables: readonly SerializedTable[];
 }
 
+function segmentKeyOf(schema: string, table: string): string {
+  return `${schema.toUpperCase()}.${table.toUpperCase()}`;
+}
+
+const SEEDED_DICTIONARY_SIZES: Readonly<Record<string, string>> = { SYSTEM: '800M', SYSAUX: '550M' };
+
 export class OracleStorage extends BaseStorage {
+  private readonly blockChanges = new BlockChangeLedger();
+  private readonly deletedPositions = new WeakMap<DeleteScan, number[]>();
+
   override insertRow(schema: string, tableName: string, row: StorageRow): void {
     super.insertRow(schema, tableName, row);
     this.noteRowLengths(schema, tableName, [row]);
+    const position = this.getRows(schema, tableName).length - 1;
+    this.noteChangedRows(schema, tableName, position, position);
   }
 
   override insertRows(schema: string, tableName: string, rows: StorageRow[]): number {
     const inserted = super.insertRows(schema, tableName, rows);
     this.noteRowLengths(schema, tableName, rows.slice(0, 20));
+    const end = this.getRows(schema, tableName).length;
+    if (inserted > 0) this.noteChangedRows(schema, tableName, end - inserted, end - 1);
     return inserted;
+  }
+
+  override advanceUpdateScan(
+    schema: string, tableName: string, scan: UpdateScan,
+    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow,
+    stop: () => boolean,
+  ): boolean {
+    return super.advanceUpdateScan(schema, tableName, scan, predicate, row => {
+      this.noteChangedRows(schema, tableName, scan.next - 1, scan.next - 1);
+      return updater(row);
+    }, stop);
+  }
+
+  override advanceDeleteScan(scan: DeleteScan, predicate: (row: StorageRow) => boolean, stop: () => boolean): boolean {
+    return super.advanceDeleteScan(scan, row => {
+      const removed = predicate(row);
+      if (removed) {
+        const positions = this.deletedPositions.get(scan) ?? [];
+        positions.push(scan.next - 1);
+        this.deletedPositions.set(scan, positions);
+      }
+      return removed;
+    }, stop);
+  }
+
+  override finishDeleteScan(schema: string, tableName: string, scan: DeleteScan): number {
+    for (const position of this.deletedPositions.get(scan) ?? []) this.noteChangedRows(schema, tableName, position, position);
+    this.deletedPositions.delete(scan);
+    return super.finishDeleteScan(schema, tableName, scan);
+  }
+
+  override dropTable(schema: string, name: string): void {
+    super.dropTable(schema, name);
+    this.blockChanges.forget(segmentKeyOf(schema, name));
+  }
+
+  useScnClock(clock: () => number): void {
+    this.blockChanges.useClock(clock);
+  }
+
+  changedBlocksSince(tablespace: string, incrementalStartScn: number): number {
+    const target = tablespace.toUpperCase();
+    let changed = 0;
+    for (const meta of this.getAllTables()) {
+      if ((meta.tablespace ?? 'USERS').toUpperCase() !== target) continue;
+      changed += this.blockChanges.changedSince(segmentKeyOf(meta.schema, meta.name), incrementalStartScn);
+    }
+    return changed;
+  }
+
+  private noteChangedRows(schema: string, tableName: string, firstPosition: number, lastPosition: number): void {
+    const meta = this.getTableMeta(schema, tableName);
+    if (!meta) return;
+    const perBlock = rowsPerBlock(averageRowLengthOf(meta));
+    this.blockChanges.note(segmentKeyOf(schema, tableName), Math.floor(firstPosition / perBlock), Math.floor(lastPosition / perBlock));
   }
 
   private noteRowLengths(schema: string, tableName: string, rows: readonly StorageRow[]): void {
@@ -124,6 +214,16 @@ export class OracleStorage extends BaseStorage {
     super();
     this.initDefaultTablespaces();
     this.initDual();
+    this.initAuditSessionSequence();
+  }
+
+  nextAuditSessionId(): number {
+    if (!this.sequenceExists('SYS', AUDIT_SESSION_SEQUENCE)) this.initAuditSessionSequence();
+    return this.nextVal('SYS', AUDIT_SESSION_SEQUENCE);
+  }
+
+  private initAuditSessionSequence(): void {
+    this.createSequence('SYS', createSequenceMeta(AUDIT_SESSION_SEQUENCE, { maxValue: AUDIT_SESSION_MAX_VALUE, cache: AUDIT_SESSION_CACHE, cycle: true }));
   }
 
   getTransactionCoordinator(): TransactionCoordinator {
@@ -133,8 +233,8 @@ export class OracleStorage extends BaseStorage {
   private initDefaultTablespaces(): void {
     const oradata = ORACLE_CONFIG.ORADATA;
     const seed: Array<Omit<TablespaceMeta, 'logging' | 'forceLogging' | 'extentManagement' | 'segmentSpaceManagement' | 'allocationType' | 'bigfile' | 'encrypted' | 'flashbackOn' | 'initialExtent' | 'nextExtent' | 'minExtentLength'>> = [
-      { name: 'SYSTEM', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/system01.dbf`, size: '800M', autoextend: true }], blockSize: 8192 },
-      { name: 'SYSAUX', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/sysaux01.dbf`, size: '550M', autoextend: true }], blockSize: 8192 },
+      { name: 'SYSTEM', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/system01.dbf`, size: SEEDED_DICTIONARY_SIZES.SYSTEM, autoextend: true }], blockSize: 8192 },
+      { name: 'SYSAUX', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/sysaux01.dbf`, size: SEEDED_DICTIONARY_SIZES.SYSAUX, autoextend: true }], blockSize: 8192 },
       { name: 'UNDOTBS1', type: 'UNDO', status: 'ONLINE', datafiles: [{ path: `${oradata}/undotbs01.dbf`, size: '200M', autoextend: true }], blockSize: 8192 },
       { name: 'USERS', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/users01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
       { name: 'TEMP', type: 'TEMPORARY', status: 'ONLINE', datafiles: [{ path: `${oradata}/temp01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
@@ -184,13 +284,16 @@ export class OracleStorage extends BaseStorage {
    * context and the instance's open-time existence checks, so they all
    * agree on file numbers and paths.
    */
-  listDatafiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; readOnly: boolean; offline: boolean }[] {
-    const out: { fileNo: number; path: string; sizeBytes: number; tablespace: string; readOnly: boolean; offline: boolean }[] = [];
+  listDatafiles(): ListedDatafile[] {
+    const out: ListedDatafile[] = [];
     let fileNo = 1;
     for (const ts of this.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY') continue;
       for (const df of ts.datafiles) {
-        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true });
+        out.push({
+          fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
+          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
+        });
       }
     }
     return out;
@@ -231,11 +334,18 @@ export class OracleStorage extends BaseStorage {
   }
 
   firstUnavailableDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
+    const file = this.datafilesOfTable(schema, table).find((candidate) => this.datafileIsOffline(candidate.fileNo));
+    return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
+  }
+
+  firstReadOnlyDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
+    const file = this.datafilesOfTable(schema, table).find((candidate) => candidate.readOnly);
+    return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
+  }
+
+  private datafilesOfTable(schema: string, table: string): ListedDatafile[] {
     const name = this.tablespaceOfTable(schema, table);
-    if (name === undefined) return null;
-    const files = this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
-    for (const file of files) if (this.datafileIsOffline(file.fileNo)) return { fileNo: file.fileNo, path: file.path };
-    return null;
+    return name === undefined ? [] : this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
   }
 
   defaultTablespaceFor(schema: string): string {
@@ -308,10 +418,14 @@ export class OracleStorage extends BaseStorage {
   }
 
   /** Update a tablespace status (ONLINE / OFFLINE / READ ONLY). */
-  setTablespaceStatus(name: string, status: TablespaceMeta['status']): TablespaceMeta | null {
+  setTablespaceStatus(name: string, status: TablespaceMeta['status'], frozenAt?: FrozenCheckpoint): TablespaceMeta | null {
     const ts = this.tablespaces.get(name.toUpperCase());
     if (!ts) return null;
     ts.status = status;
+    for (const df of ts.datafiles) {
+      if (status === 'ONLINE') delete df.frozenCheckpoint;
+      else if (frozenAt !== undefined) df.frozenCheckpoint = frozenAt;
+    }
     return ts;
   }
 
@@ -390,7 +504,12 @@ export class OracleStorage extends BaseStorage {
   }
 
   getTablespaceUsedBytes(name: string): number {
-    return estimateTablespaceUsedBytes(this, name);
+    return this.seededDictionaryBytes(name) + estimateTablespaceUsedBytes(this, name);
+  }
+
+  seededDictionaryBytes(tablespace: string): number {
+    const seeded = parseSize(SEEDED_DICTIONARY_SIZES[tablespace.toUpperCase()]);
+    return seeded === 0 ? 0 : seeded - fileHeaderBytes(seeded);
   }
 
   getTablespaceFreeBytes(name: string): number {

@@ -95,7 +95,7 @@ describe('Scénario 2 — le fichier de spool est la seule vérité', () => {
     // Une modification directe du spool — ce qu'un `vim` ferait — doit se
     // voir : sans quoi cron exécuterait une ligne que `-l` ne montre pas.
     await pc.executeCommand(
-      'sudo sh -c \'printf "0 3 * * * /bin/edite\\n" > /var/spool/cron/crontabs/user\'');
+      "sudo sed -i 's#^\\*/5 .*#0 3 * * * /bin/edite#' /var/spool/cron/crontabs/user");
     expect(await pc.executeCommand('crontab -l')).toBe('0 3 * * * /bin/edite');
   });
 

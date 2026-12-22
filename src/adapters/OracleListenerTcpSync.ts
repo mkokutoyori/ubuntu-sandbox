@@ -69,7 +69,7 @@ export class OracleListenerTcpSync {
     const host: BindingHost = { getTcpStack: () => dev.getTcpStack!() } as BindingHost;
     const binding = new OracleListenerNetworkBinding({
       host, listener: db.instance.listener,
-      listenerPid: this.daemonPid(dev, db.instance.config.sid) ?? db.instance.listener.pid,
+      listenerPid: this.daemonPid(dev, db.instance.config.sid),
     });
     binding.setCallHandler(
       new OracleNetServerHandler(() => this.ctx.resolveDatabase(deviceId)));

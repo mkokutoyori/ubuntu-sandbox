@@ -138,7 +138,7 @@ function blocksOf(inode: INode): number {
   return Math.ceil(inode.size / BLOCK_BYTES) * (BLOCK_BYTES / NBLOCKSIZE);
 }
 
-function fileType(inode: INode): string {
+export function fileType(inode: INode): string {
   switch (inode.type) {
     case 'file': return inode.size === 0 ? 'regular empty file' : 'regular file';
     case 'directory': return 'directory';

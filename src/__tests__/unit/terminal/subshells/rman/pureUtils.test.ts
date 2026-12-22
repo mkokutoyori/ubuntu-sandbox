@@ -24,7 +24,7 @@ describe('formatElapsed(ms) → HH:MM:SS', () => {
 });
 
 describe('formatSize(bytes)', () => {
-  it('returns "B" under 1KB', () => expect(formatSize(500)).toBe('500B'));
+  it('returns "K" under 1KB too, as V$RMAN_BACKUP_JOB_DETAILS shows 0 bytes as 0.00K', () => expect(formatSize(500)).toBe('0.49K'));
   it('returns "K" suffix between 1KB and 1MB', () => expect(formatSize(2048)).toBe('2.00K'));
   it('returns "M" suffix between 1MB and 1GB', () => expect(formatSize(5 * 1_048_576)).toBe('5.00M'));
   it('returns "G" suffix above 1GB', () => expect(formatSize(2 * 1_073_741_824)).toBe('2.00G'));

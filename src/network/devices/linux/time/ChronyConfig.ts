@@ -1,46 +1,23 @@
 import type { SelectionParameters } from '../../../ntp/ChronySelection';
-/**
- * PRD-NTP-Tutoriel.md §4 / lot N3 — `/etc/chrony/chrony.conf`, lu.
- *
- * Le paquet `chrony` etait declare installe par `dpkg`/`apt-get` et
- * **rien n'existait** : ni `/etc/chrony/chrony.conf`, ni `chronyc`, ni
- * le demon, ni son unite. Une machine annoncait un logiciel qu'elle
- * n'avait pas — la meme forme de defaut que ce depot a deja fermee pour
- * `openssl` (declare installe, binaire absent).
- *
- * Ce fichier est l'analyseur du fichier de configuration, et il est
- * LOAD-BEARING plutot que decoratif : c'est lui qui dit au demon quels
- * serveurs interroger, lesquels preferer, et a quel ecart il a le droit
- * de sauter l'horloge plutot que de la faire glisser. Sans lui,
- * `chronyc sources` n'aurait rien a montrer.
- *
- * ── Ce qui est lu, et ce qui est accepte sans agir ──────────────────
- *
- * Sont LUES et agissantes : `server`, `pool`, `peer` (avec `iburst`,
- * `prefer`, `key`), `makestep`, `allow`/`deny`, `driftfile`, `logdir`,
- * `log`, `local stratum`, `keyfile`, `rtcsync`, `maxdistance`.
- *
- * Est ACCEPTE sans agir, et la liste est explicite plutot que muette :
- * `refclock` (aucun materiel n'existe ici), `hwtimestamp`, `leapsectz`,
- * `initstepslew`. Une directive inconnue est SIGNALEE a la lecture,
- * comme le vrai chronyd, au lieu d'etre ignoree en silence.
- */
-
-import { parseChronySubnet, type ChronySubnet } from './ChronyAccess';
+import { globPaths, hasMagic, GlobAborted, type GlobFileSystem } from '../fs/Glob';
+import { scanfDouble, scanfInt, scanfUnsigned, scanfUnsignedLong, strtod, utf8 } from '@/network/core/CRuntime';
+import { inetPton4, inetPton6 } from '@/network/core/InetAton';
+import {
+  chronySelectOption, chronyWordCount, normalizeChronyLine, parseChronyAllowDeny, parseChronyLocal,
+  parseChronyRefid, parseChronySourceLine, splitChronyWord, type ChronyAccessTarget, type ChronySource,
+} from './ChronyCmdParse';
 
 export const CHRONY_VERSION = '4.5';
 export const CHRONYD_FEATURES = '+CMDMON +NTP +REFCLOCK +RTC +PRIVDROP +SCFILTER +SIGND +ASYNCDNS +NTS +SECHASH +IPV6 -DEBUG';
-
-const DOUBLE_PREFIX = /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/;
 
 export function scanDoubles(text: string, count: number): number[] | null {
   const values: number[] = [];
   let rest = text;
   for (let i = 0; i < count; i++) {
-    const match = DOUBLE_PREFIX.exec(rest);
-    if (match === null) return null;
-    values.push(Number(match[0]));
-    rest = rest.slice(match[0].length);
+    const scanned = strtod(rest);
+    if (scanned === null) return null;
+    values.push(scanned.value);
+    rest = rest.slice(scanned.consumed);
   }
   return values;
 }
@@ -49,124 +26,9 @@ export function scanDouble(text: string): number | null {
   return scanDoubles(text, 1)?.[0] ?? null;
 }
 
-export interface ChronySource {
-  /** `server`, `pool` ou `peer` — le mot-cle qui l'a declaree. */
-  readonly genre: 'server' | 'pool' | 'peer';
-  readonly hote: string;
-  readonly iburst: boolean;
-  readonly prefer: boolean;
-  readonly keyId?: number;
-  /** `maxsources` pour un `pool` ; sans objet ailleurs. */
-  readonly maxsources?: number;
-  readonly minpoll?: number;
-  readonly maxpoll?: number;
-  readonly offline: boolean;
-  readonly noselect: boolean;
-  readonly trust: boolean;
-  readonly require: boolean;
-  readonly maxdelay?: number;
-  readonly maxdelayratio?: number;
-  readonly maxdelaydevratio?: number;
-  readonly minstratum?: number;
-  readonly polltarget?: number;
-  readonly burst: boolean;
-  readonly version?: number;
-  readonly minsamples?: number;
-  readonly maxsamples?: number;
-  readonly mindelay?: number;
-  readonly offsetCorrection?: number;
-  readonly port?: number;
-  readonly presend?: number;
-  readonly autoOffline: boolean;
-  readonly copy: boolean;
-  readonly maxdelayquant?: number;
-  readonly filter?: number;
-  readonly asymmetry?: number;
-  readonly nts: boolean;
-  readonly ntsPort: number;
-  readonly certSet: number;
-  readonly unevaluated: readonly string[];
-}
-
-const VALUE_OPTIONS: Readonly<Record<string, 'integer' | 'number' | 'hex'>> = {
-  certset: 'integer', key: 'integer', asymmetry: 'number', extfield: 'hex', filter: 'integer',
-  maxdelay: 'number', maxdelayratio: 'number', maxdelaydevratio: 'number', maxdelayquant: 'number',
-  maxpoll: 'integer', maxsamples: 'integer', maxsources: 'integer', mindelay: 'number',
-  minpoll: 'integer', minsamples: 'integer', minstratum: 'integer', ntsport: 'integer',
-  offset: 'number', port: 'integer', polltarget: 'integer', presend: 'integer', version: 'integer',
-};
-
-const FLAG_OPTIONS = new Set([
-  'auto_offline', 'burst', 'copy', 'iburst', 'offline', 'nts', 'xleave',
-  'prefer', 'noselect', 'trust', 'require',
-]);
-
-const UNEVALUATED_OPTIONS = new Set(['extfield', 'xleave']);
-
-export function parseChronySource(genre: ChronySource['genre'], args: readonly string[]): ChronySource | null {
-  if (!args[0]) return null;
-  const flags = new Set<string>();
-  const values = new Map<string, number>();
-  const unevaluated: string[] = [];
-  for (let i = 1; i < args.length; i++) {
-    const option = args[i].toLowerCase();
-    const kind = VALUE_OPTIONS[option];
-    if (kind !== undefined) {
-      const text = args[i + 1];
-      const pattern = kind === 'integer' ? /^[+-]?\d+$/ : kind === 'hex' ? /^[0-9a-f]+$/i : /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
-      if (text === undefined || !pattern.test(text)) return null;
-      values.set(option, kind === 'hex' ? parseInt(text, 16) : Number(text));
-      i++;
-    } else if (FLAG_OPTIONS.has(option)) {
-      flags.add(option);
-    } else {
-      return null;
-    }
-    if (UNEVALUATED_OPTIONS.has(option)) unevaluated.push(option);
-  }
-  const key = values.get('key');
-  if (key === 0xffffffff) return null;
-  return {
-    genre,
-    hote: args[0],
-    iburst: flags.has('iburst'),
-    prefer: flags.has('prefer'),
-    keyId: key,
-    maxsources: values.get('maxsources'),
-    minpoll: values.get('minpoll'),
-    maxpoll: values.get('maxpoll'),
-    offline: flags.has('offline'),
-    noselect: flags.has('noselect'),
-    trust: flags.has('trust'),
-    require: flags.has('require'),
-    maxdelay: values.get('maxdelay'),
-    maxdelayratio: values.get('maxdelayratio'),
-    maxdelaydevratio: values.get('maxdelaydevratio'),
-    minstratum: values.get('minstratum'),
-    polltarget: values.get('polltarget'),
-    burst: flags.has('burst'),
-    version: values.get('version'),
-    minsamples: values.get('minsamples'),
-    maxsamples: values.get('maxsamples'),
-    mindelay: values.get('mindelay'),
-    offsetCorrection: values.get('offset'),
-    port: values.get('port'),
-    presend: values.get('presend'),
-    autoOffline: flags.has('auto_offline'),
-    copy: flags.has('copy'),
-    maxdelayquant: values.get('maxdelayquant'),
-    filter: values.get('filter'),
-    asymmetry: values.get('asymmetry'),
-    nts: flags.has('nts'),
-    ntsPort: values.get('ntsport') ?? 4460,
-    certSet: values.get('certset') ?? 0,
-    unevaluated,
-  };
-}
-
 export interface ChronyAccessDirective {
   readonly kind: 'allow' | 'deny' | 'cmdallow' | 'cmddeny';
-  readonly subnet: ChronySubnet;
+  readonly target: ChronyAccessTarget;
   readonly includingChildren: boolean;
 }
 
@@ -177,9 +39,7 @@ export interface ChronyRateLimit {
 }
 
 export interface ChronyMakestep {
-  /** L'ecart, en secondes, au-dela duquel chronyd saute au lieu de glisser. */
   readonly seuilSec: number;
-  /** Le nombre de mises a jour concernees ; -1 signifie « toujours ». */
   readonly limite: number;
 }
 
@@ -208,7 +68,6 @@ export interface ChronyConf {
   readonly keyfile: string;
   readonly rtcsync: boolean;
   readonly manual: boolean;
-  /** `local stratum N` : servir le temps meme sans source, comme `ntp master`. */
   readonly localStratum: number | null;
   readonly maxdistanceSec: number | null;
   readonly ntpPort: number;
@@ -225,256 +84,566 @@ export interface ChronyConf {
   readonly logChangeSec: number;
   readonly nts: ChronyNtsConf;
   readonly sourceDirs: readonly string[];
-  /** Les lignes que chronyd connait mais que ce simulateur n'applique pas. */
   readonly acceptesSansEffet: readonly string[];
-  /** Les lignes qu'aucun chronyd ne connait : elles sont signalees. */
-  readonly inconnues: readonly { ligne: number; texte: string }[];
+  readonly warnings: readonly string[];
+  readonly fatal: string | null;
 }
 
-/** Ce que chronyd connait et que ce simulateur n'applique pas. */
-const CONNUES_SANS_EFFET = new Set([
-  'refclock', 'hwtimestamp', 'leapsectz', 'initstepslew',
-  'lock_all',
-  'sched_priority', 'user', 'pidfile',
-  'noclientlog', 'clientloglimit', 'dumpdir', 'corrtimeratio',
-  'maxdrift', 'rtcfile', 'hwclockfile', 'leapsecmode',
-]);
+export interface ChronyConfFiles {
+  readFile(path: string): string | null;
+  readonly glob: GlobFileSystem;
+}
 
-const CONF_VIDE: ChronyConf = {
-  sources: [], makestep: null, access: [], ratelimit: null,
-  driftfile: '', logdir: '', logs: [], keyfile: '',
-  rtcsync: false, manual: false, localStratum: null, maxdistanceSec: null,
-  ntpPort: 123, commandPort: 323, bindCommandAddresses: [], commandRateLimit: null, smooth: null, localDistance: 1.0, localOrphan: false, selection: {}, maxUpdateSkewPpm: null, maxSlewRatePpm: null, maxChange: null, logChangeSec: 1.0,
-  nts: { serverCerts: [], serverKeys: [], port: 4460, processes: 1, maxConnections: 100, dumpDir: '', ntpServer: null, rotateSeconds: 604800, refreshSeconds: 2419200, trustedCerts: [], systemCerts: true },
-  sourceDirs: [], acceptesSansEffet: [], inconnues: [],
+export interface ChronyConfOptions {
+  readonly file?: string;
+  readonly files?: ChronyConfFiles;
+}
+
+const MAX_LINE_LENGTH = 2048;
+const MAX_INCLUDE_LEVEL = 10;
+const MAX_CONF_DIRS = 10;
+const NTP_MAX_STRATUM = 16;
+const NO_LONGER_SUPPORTED = new Set(['commandkey', 'generatecommandkey', 'linux_freq_scale', 'linux_hz']);
+const LOG_NAMES = new Set(['rawmeasurements', 'measurements', 'selection', 'statistics', 'tracking', 'rtc', 'refclocks', 'tempcomp']);
+
+const DEFAULT_NTS: ChronyNtsConf = {
+  serverCerts: [], serverKeys: [], port: 4460, processes: 1, maxConnections: 100, dumpDir: '', ntpServer: null,
+  rotateSeconds: 604800, refreshSeconds: 2419200, trustedCerts: [], systemCerts: true,
 };
 
-function entier(mot: string | undefined): number | null {
-  return mot !== undefined && /^-?\d+$/.test(mot) ? parseInt(mot, 10) : null;
+class ChronyConfFatal extends Error {}
+
+function fgetsLines(text: string): string[] {
+  const pieces = text.split('\n');
+  const lines = pieces.map((piece, index) => (index < pieces.length - 1 ? `${piece}\n` : piece));
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines;
 }
 
-/** Analyse le texte d'un `chrony.conf`. Un fichier vide est legal. */
-export function parseChronyConf(texte: string): ChronyConf {
-  const sources: ChronySource[] = [];
-  const access: ChronyAccessDirective[] = [];
-  let ratelimit: ChronyRateLimit | null = null;
-  const logs: string[] = [];
-  const acceptesSansEffet: string[] = [];
-  const inconnues: { ligne: number; texte: string }[] = [];
-  let makestep: ChronyMakestep | null = null;
-  let driftfile = '';
-  let logdir = '';
-  let keyfile = '';
-  let rtcsync = false;
-  let manual = false;
-  let localStratum: number | null = null;
-  let maxdistanceSec: number | null = null;
-  let localDistance = 1.0;
-  let ntpPort = 123;
-  let commandPort = 323;
-  const bindCommandAddresses: string[] = [];
-  let commandRateLimit: ChronyRateLimit | null = null;
-  let smooth: { maxFrequencyPpm: number; maxWanderPpm: number; leapOnly: boolean } | null = null;
-  let localOrphan = false;
-  const selection: Partial<SelectionParameters> = {};
-  let maxUpdateSkewPpm: number | null = null;
-  let maxSlewRatePpm: number | null = null;
-  let maxChange: { offset: number; delay: number; ignore: number } | null = null;
-  let logChangeSec = 1.0;
-  const sourceDirs: string[] = [];
-  const serverCerts: string[] = [];
-  const serverKeys: string[] = [];
-  const trustedCerts: { set: number; path: string }[] = [];
-  const ntsSettings = { ...CONF_VIDE.nts };
+function splitWords(line: string): string[] {
+  return line.split(/[ \t\n\v\f\r]+/).filter((word) => word !== '');
+}
 
-  const lignes = texte.split('\n');
-  for (let i = 0; i < lignes.length; i++) {
-    // Le `#` et le `!` ouvrent tous deux un commentaire chez chronyd.
-    const nue = lignes[i].replace(/[#!].*$/, '').trim();
-    if (!nue) continue;
-    const mots = nue.split(/\s+/);
-    const cle = mots[0].toLowerCase();
-    const args = mots.slice(1);
-    switch (cle) {
-      case 'server':
-      case 'pool':
-      case 'peer': {
-        const source = parseChronySource(cle as ChronySource['genre'], args);
-        if (source === null) inconnues.push({ ligne: i + 1, texte: nue });
-        else sources.push(source);
+function isIpAddress(text: string): boolean {
+  return inetPton4(text) !== null || inetPton6(text) !== null;
+}
+
+function basename(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+export function searchChronyDirs(line: string, suffix: string, fs: GlobFileSystem): string[] | null {
+  const dirs = splitWords(line);
+  if (dirs.length < 1 || dirs.length > MAX_CONF_DIRS) return null;
+  const found: string[] = [];
+  for (const dir of dirs) {
+    const matches = globPaths(fs, `${dir}/*${suffix}`);
+    found.push(...(hasMagic(dir) ? matches : matches.map((path) => `${dir}/${basename(path)}`)));
+  }
+  const names = [...new Set(found.map(basename))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const chosen: string[] = [];
+  for (const name of names) {
+    const locations = found.filter((path) => basename(path) === name);
+    for (const dir of dirs) {
+      const hit = locations.find((path) => path.startsWith(dir) && dir.length + 1 + name.length === path.length);
+      if (hit !== undefined) {
+        chosen.push(hit);
         break;
       }
-      case 'makestep': {
-        const seuil = parseFloat(args[0] ?? '');
-        const limite = entier(args[1]);
-        if (!isNaN(seuil) && limite !== null) makestep = { seuilSec: seuil, limite };
-        else inconnues.push({ ligne: i + 1, texte: nue });
-        break;
-      }
-      // `allow` sans argument autorise TOUT le monde, ce qui est une
-      // vraie forme de chronyd et un vrai risque : elle est distinguee.
-      case 'allow':
-      case 'deny':
-      case 'cmdallow':
-      case 'cmddeny': {
-        const includingChildren = args[0]?.toLowerCase() === 'all';
-        const target = includingChildren ? args[1] : args[0];
-        const subnet = parseChronySubnet(target ?? '');
-        if (subnet === null) inconnues.push({ ligne: i + 1, texte: nue });
-        else access.push({ kind: cle, subnet, includingChildren });
-        break;
-      }
-      case 'ratelimit': {
-        const read = (name: string, fallback: number): number => {
-          const at = args.findIndex((m) => m.toLowerCase() === name);
-          return at >= 0 ? entier(args[at + 1]) ?? fallback : fallback;
-        };
-        ratelimit = { interval: read('interval', 3), burst: read('burst', 8), leak: read('leak', 2) };
-        break;
-      }
-      case 'driftfile': driftfile = args[0] ?? ''; break;
-      case 'logdir': logdir = args[0] ?? ''; break;
-      case 'log': logs.push(...args.map((m) => m.toLowerCase())); break;
-      case 'keyfile': keyfile = args[0] ?? ''; break;
-      case 'rtcsync': rtcsync = true; break;
-      case 'manual': manual = true; break;
-      case 'local': {
-        let stratum = 10;
-        let distance = 1.0;
-        let orphan = false;
-        let valid = true;
-        for (let k = 0; k < args.length; k++) {
-          const word = args[k].toLowerCase();
-          if (word === 'orphan') orphan = true;
-          else if (word === 'stratum') {
-            const v = entier(args[++k]);
-            if (v === null || v <= 0 || v >= 16) valid = false; else stratum = v;
-          } else if (word === 'distance') {
-            const v = parseFloat(args[++k] ?? '');
-            if (isNaN(v)) valid = false; else distance = v;
-          } else valid = false;
-        }
-        if (!valid) { inconnues.push({ ligne: i + 1, texte: nue }); break; }
-        localStratum = stratum; localDistance = distance; localOrphan = orphan;
-        break;
-      }
-      case 'cmdport': {
-        const v = entier(args[0]);
-        if (v === null || args.length !== 1 || v < 0 || v > 65535) inconnues.push({ ligne: i + 1, texte: nue });
-        else commandPort = v;
-        break;
-      }
-      case 'bindcmdaddress': {
-        if (args.length !== 1) inconnues.push({ ligne: i + 1, texte: nue });
-        else if (/^\d{1,3}(\.\d{1,3}){3}$/.test(args[0])) bindCommandAddresses.push(args[0]);
-        else if (!args[0].startsWith('/') && !args[0].includes(':')) inconnues.push({ ligne: i + 1, texte: nue });
-        break;
-      }
-      case 'cmdratelimit': {
-        const read = (name: string, fallback: number): number => {
-          const at = args.findIndex((m) => m.toLowerCase() === name);
-          return at >= 0 ? entier(args[at + 1]) ?? fallback : fallback;
-        };
-        commandRateLimit = { interval: read('interval', -4), burst: read('burst', 8), leak: read('leak', 2) };
-        break;
-      }
-      case 'smoothtime': {
-        const maxFrequency = parseFloat(args[0] ?? '');
-        const maxWander = parseFloat(args[1] ?? '');
-        const leapOnly = args[2]?.toLowerCase() === 'leaponly';
-        if (isNaN(maxFrequency) || isNaN(maxWander) || args.length < 2 || args.length > 3 || (args.length === 3 && !leapOnly)) {
-          inconnues.push({ ligne: i + 1, texte: nue });
-        } else {
-          smooth = maxFrequency > 0 && maxWander > 0 ? { maxFrequencyPpm: maxFrequency, maxWanderPpm: maxWander, leapOnly } : null;
-        }
-        break;
-      }
-      case 'port': {
-        const v = entier(args[0]);
-        if (v === null || args.length !== 1 || v < 0 || v > 65535) inconnues.push({ ligne: i + 1, texte: nue });
-        else ntpPort = v;
-        break;
-      }
-      case 'maxdistance': case 'maxjitter': case 'reselectdist': case 'stratumweight':
-      case 'combinelimit': case 'maxclockerror': case 'maxupdateskew': case 'maxslewrate': {
-        const value = parseFloat(args[0] ?? '');
-        if (isNaN(value) || args.length !== 1) { inconnues.push({ ligne: i + 1, texte: nue }); break; }
-        if (cle === 'maxdistance') { maxdistanceSec = value; selection.maxDistance = value; }
-        else if (cle === 'maxjitter') selection.maxJitter = value;
-        else if (cle === 'reselectdist') selection.reselectDistance = value;
-        else if (cle === 'stratumweight') selection.stratumWeight = value;
-        else if (cle === 'combinelimit') selection.combineLimit = value;
-        else if (cle === 'maxclockerror') selection.maxClockError = value * 1e-6;
-        else if (cle === 'maxslewrate') maxSlewRatePpm = value;
-        else maxUpdateSkewPpm = value;
-        break;
-      }
-      case 'minsources': {
-        const v = entier(args[0]);
-        if (v === null || args.length !== 1) inconnues.push({ ligne: i + 1, texte: nue });
-        else selection.minSources = v;
-        break;
-      }
-      case 'maxchange': {
-        const offset = parseFloat(args[0] ?? '');
-        const delay = entier(args[1]);
-        const ignore = entier(args[2]);
-        if (isNaN(offset) || delay === null || ignore === null || args.length !== 3) inconnues.push({ ligne: i + 1, texte: nue });
-        else maxChange = { offset, delay, ignore };
-        break;
-      }
-      case 'logchange': {
-        const threshold = scanDouble(args[0] ?? '');
-        if (threshold === null || args.length !== 1) inconnues.push({ ligne: i + 1, texte: nue });
-        else logChangeSec = threshold;
-        break;
-      }
-      case 'ntsservercert': case 'ntsserverkey': case 'ntsdumpdir': case 'ntsntpserver': {
-        if (args.length !== 1) { inconnues.push({ ligne: i + 1, texte: nue }); break; }
-        if (cle === 'ntsservercert') serverCerts.push(args[0]);
-        else if (cle === 'ntsserverkey') serverKeys.push(args[0]);
-        else if (cle === 'ntsdumpdir') ntsSettings.dumpDir = args[0];
-        else ntsSettings.ntpServer = args[0];
-        break;
-      }
-      case 'ntsport': case 'ntsprocesses': case 'maxntsconnections': case 'ntsrotate': case 'ntsrefresh': {
-        const v = entier(args[0]);
-        const maximum = cle === 'ntsport' ? 65535 : 2147483647;
-        if (v === null || args.length !== 1 || v < 0 || v > maximum) { inconnues.push({ ligne: i + 1, texte: nue }); break; }
-        if (cle === 'ntsport') ntsSettings.port = v;
-        else if (cle === 'ntsprocesses') ntsSettings.processes = v;
-        else if (cle === 'maxntsconnections') ntsSettings.maxConnections = v;
-        else if (cle === 'ntsrotate') ntsSettings.rotateSeconds = v;
-        else ntsSettings.refreshSeconds = v;
-        break;
-      }
-      case 'ntstrustedcerts': {
-        const set = args.length === 2 ? entier(args[0]) : 0;
-        if (args.length < 1 || args.length > 2 || set === null || set < 0) { inconnues.push({ ligne: i + 1, texte: nue }); break; }
-        trustedCerts.push({ set, path: args[args.length - 1] });
-        break;
-      }
-      case 'sourcedir': {
-        if (args.length !== 1) inconnues.push({ ligne: i + 1, texte: nue });
-        else sourceDirs.push(args[0]);
-        break;
-      }
-      case 'nosystemcert': ntsSettings.systemCerts = false; break;
-      default:
-        if (CONNUES_SANS_EFFET.has(cle)) acceptesSansEffet.push(nue);
-        else inconnues.push({ ligne: i + 1, texte: nue });
     }
   }
-  return {
-    ...CONF_VIDE, sources, makestep, access, ratelimit,
-    driftfile, logdir, logs, keyfile, rtcsync, manual, localStratum, maxdistanceSec,
-    ntpPort, commandPort, bindCommandAddresses, commandRateLimit, smooth, localDistance, localOrphan, selection, maxUpdateSkewPpm, maxSlewRatePpm, maxChange, logChangeSec,
-    nts: { ...ntsSettings, serverCerts, serverKeys, trustedCerts }, sourceDirs,
-    acceptesSansEffet, inconnues,
+  return chosen;
+}
+
+export function readChronySourceFile(text: string): ChronySource[] {
+  const sources: ChronySource[] = [];
+  for (const line of fgetsLines(text)) {
+    if (!line.endsWith('\n')) break;
+    const normalized = normalizeChronyLine(line);
+    if (normalized === '') continue;
+    const [command, rest] = splitChronyWord(normalized);
+    const genre = command.toLowerCase();
+    if (genre !== 'server' && genre !== 'pool' && genre !== 'peer') continue;
+    const source = parseChronySourceLine(genre, rest);
+    if (source !== null) sources.push(source);
+  }
+  return sources;
+}
+
+class ChronyConfReader {
+  readonly sources: ChronySource[] = [];
+  readonly access: ChronyAccessDirective[] = [];
+  readonly logs: string[] = [];
+  readonly acceptesSansEffet: string[] = [];
+  readonly warnings: string[] = [];
+  readonly sourceDirs: string[] = [];
+  readonly selection: Partial<SelectionParameters> = {};
+  ratelimit: ChronyRateLimit | null = null;
+  commandRateLimit: ChronyRateLimit | null = null;
+  makestep: ChronyMakestep | null = null;
+  driftfile = '';
+  logdir = '';
+  keyfile = '';
+  rtcsync = false;
+  manual = false;
+  localStratum: number | null = null;
+  localDistance = 1.0;
+  localOrphan = false;
+  maxdistanceSec: number | null = null;
+  ntpPort = 123;
+  commandPort = 323;
+  bindCommandAddress: string | null = null;
+  smooth: ChronyConf['smooth'] = null;
+  maxUpdateSkewPpm: number | null = null;
+  maxSlewRatePpm: number | null = null;
+  maxChange: ChronyConf['maxChange'] = null;
+  logChangeSec = 1.0;
+  readonly serverCerts: string[] = [];
+  readonly serverKeys: string[] = [];
+  readonly trustedCerts: { set: number; path: string }[] = [];
+  readonly nts = { ...DEFAULT_NTS };
+
+  private file: string | null = null;
+  private lineNumber = 0;
+  private command = '';
+  private includeLevel = 0;
+
+  constructor(private readonly files: ChronyConfFiles | null) {}
+
+  readText(text: string, file: string | null): void {
+    this.includeLevel++;
+    if (this.includeLevel > MAX_INCLUDE_LEVEL) throw new ChronyConfFatal('Maximum include level reached');
+    fgetsLines(text).forEach((line, index) => this.parseLine(file, index + 1, line));
+    this.includeLevel--;
+  }
+
+  private readFile(path: string): void {
+    if (this.files === null) return;
+    if (this.files.glob.isDirectory(path)) {
+      this.readText('', path);
+      return;
+    }
+    const text = this.files.readFile(path);
+    if (text === null) throw new ChronyConfFatal(`Could not open ${path} : No such file or directory`);
+    this.readText(text, path);
+  }
+
+  private parseLine(file: string | null, lineNumber: number, line: string): void {
+    this.file = file;
+    this.lineNumber = lineNumber;
+    if (utf8(line).length >= MAX_LINE_LENGTH) this.otherParseError('String too long');
+    const normalized = normalizeChronyLine(line);
+    if (normalized === '') return;
+    const [command, rest] = splitChronyWord(normalized);
+    this.command = command;
+    const name = command.toLowerCase();
+    const handler = this.handlers[name];
+    if (handler !== undefined) handler(rest, normalized);
+    else if (NO_LONGER_SUPPORTED.has(name)) this.warnings.push(`${command} directive is no longer supported`);
+    else this.otherParseError('Invalid directive');
+  }
+
+  private where(): string {
+    return this.file === null ? '' : ` in file ${this.file}`;
+  }
+
+  private commandParseError(): never {
+    throw new ChronyConfFatal(`Could not parse ${this.command} directive at line ${this.lineNumber}${this.where()}`);
+  }
+
+  private otherParseError(message: string): never {
+    throw new ChronyConfFatal(`${message} at line ${this.lineNumber}${this.where()}`);
+  }
+
+  private checkNumberOfArgs(line: string, expected: number): void {
+    const missing = expected - chronyWordCount(line);
+    if (missing === 0) return;
+    throw new ChronyConfFatal(
+      `${missing > 0 ? 'Missing' : 'Too many'} arguments for ${this.command} directive at line ${this.lineNumber}${this.where()}`,
+    );
+  }
+
+  private parseInt(line: string): number {
+    this.checkNumberOfArgs(line, 1);
+    return scanfInt(line)?.value ?? this.commandParseError();
+  }
+
+  private parseDouble(line: string): number {
+    this.checkNumberOfArgs(line, 1);
+    return scanfDouble(line)?.value ?? this.commandParseError();
+  }
+
+  private parseNull(line: string): void {
+    this.checkNumberOfArgs(line, 0);
+  }
+
+  private parseString(line: string): string {
+    this.checkNumberOfArgs(line, 1);
+    return line;
+  }
+
+  private parseRateLimit(line: string, defaults: ChronyRateLimit): ChronyRateLimit {
+    let { interval, burst, leak } = defaults;
+    let rest = line;
+    while (rest !== '') {
+      const [option, afterOption] = splitChronyWord(rest);
+      const scanned = scanfInt(afterOption);
+      if (scanned === null) this.commandParseError();
+      rest = afterOption.slice(scanned.consumed);
+      const name = option.toLowerCase();
+      if (name === 'interval') interval = scanned.value;
+      else if (name === 'burst') burst = scanned.value;
+      else if (name === 'leak') leak = scanned.value;
+      else this.commandParseError();
+    }
+    return { interval, burst, leak };
+  }
+
+  private parseSource(genre: ChronySource['genre'], line: string): void {
+    const source = parseChronySourceLine(genre, line);
+    if (source === null) this.commandParseError();
+    this.sources.push(source);
+  }
+
+  private parseAllowDeny(kind: ChronyAccessDirective['kind'], line: string): void {
+    const parsed = parseChronyAllowDeny(line);
+    if (parsed === null) this.commandParseError();
+    this.access.push({ kind, target: parsed.target, includingChildren: parsed.all });
+  }
+
+  private parseLog(line: string): void {
+    let rest = line;
+    for (;;) {
+      const [name, afterName] = splitChronyWord(rest);
+      rest = afterName;
+      if (name === '') return;
+      if (!LOG_NAMES.has(name)) this.otherParseError('Invalid log parameter');
+      this.logs.push(name);
+    }
+  }
+
+  private parseRefclock(line: string): void {
+    const [, afterName] = splitChronyWord(line);
+    if (line === '' || afterName === '') this.commandParseError();
+    let [, rest] = splitChronyWord(afterName);
+    while (rest !== '') {
+      const [option, afterOption] = splitChronyWord(rest);
+      rest = afterOption;
+      const name = option.toLowerCase();
+      let consumed = 0;
+      if (name === 'refid' || name === 'lock') {
+        consumed = parseChronyRefid(rest).length;
+        if (consumed === 0) this.commandParseError();
+      } else if (['poll', 'dpoll', 'filter', 'rate', 'minsamples', 'maxlockage', 'maxsamples'].includes(name)) {
+        consumed = scanfInt(rest)?.consumed ?? this.commandParseError();
+      } else if (name === 'stratum') {
+        const scanned = scanfInt(rest);
+        if (scanned === null || scanned.value >= NTP_MAX_STRATUM || scanned.value < 0) this.commandParseError();
+        consumed = scanned.consumed;
+      } else if (['offset', 'delay', 'precision', 'maxdispersion', 'width'].includes(name)) {
+        consumed = scanfDouble(rest)?.consumed ?? this.commandParseError();
+      } else if (name !== 'local' && name !== 'pps' && name !== 'tai' && chronySelectOption(option) === null) {
+        this.otherParseError('Invalid refclock option');
+      }
+      rest = rest.slice(consumed);
+    }
+  }
+
+  private parseHwtimestamp(line: string): void {
+    if (line === '') this.commandParseError();
+    let [, rest] = splitChronyWord(line);
+    while (rest !== '') {
+      const [option, afterOption] = splitChronyWord(rest);
+      rest = afterOption;
+      const name = option.toLowerCase();
+      let consumed = 0;
+      if (['maxsamples', 'minpoll', 'maxpoll', 'minsamples'].includes(name)) {
+        consumed = scanfInt(rest)?.consumed ?? this.commandParseError();
+      } else if (['precision', 'rxcomp', 'txcomp'].includes(name)) {
+        consumed = scanfDouble(rest)?.consumed ?? this.commandParseError();
+      } else if (name === 'rxfilter') {
+        const filter = /^[ \t\n\v\f\r]*([^ \t\n\v\f\r]{1,4})/.exec(rest);
+        if (filter === null || !['none', 'ntp', 'ptp', 'all'].includes(filter[1].toLowerCase())) this.commandParseError();
+        consumed = filter[0].length;
+      } else if (name !== 'nocrossts') {
+        this.commandParseError();
+      }
+      rest = rest.slice(consumed);
+    }
+  }
+
+  private parseBroadcast(line: string): void {
+    const [interval, afterInterval] = splitChronyWord(line);
+    if (scanfInt(interval) === null) this.commandParseError();
+    const [address, afterAddress] = splitChronyWord(afterInterval);
+    if (!isIpAddress(address)) this.commandParseError();
+    const [port, afterPort] = splitChronyWord(afterAddress);
+    if (port !== '' && (scanfInt(port) === null || afterPort !== '')) this.commandParseError();
+  }
+
+  private parseSmoothtime(line: string): void {
+    if (chronyWordCount(line) !== 3) this.checkNumberOfArgs(line, 2);
+    const frequency = scanfDouble(line);
+    const wander = frequency === null ? null : scanfDouble(line.slice(frequency.consumed));
+    if (frequency === null || wander === null) this.commandParseError();
+    const [, afterFrequency] = splitChronyWord(line);
+    const [, option] = splitChronyWord(afterFrequency);
+    let leapOnly = false;
+    if (option !== '') {
+      if (option.toLowerCase() !== 'leaponly') this.commandParseError();
+      leapOnly = true;
+    }
+    this.smooth = frequency.value > 0 && wander.value > 0
+      ? { maxFrequencyPpm: frequency.value, maxWanderPpm: wander.value, leapOnly }
+      : null;
+  }
+
+  private parseTempcomp(line: string): void {
+    const pointForm = chronyWordCount(line) === 3;
+    if (!pointForm) this.checkNumberOfArgs(line, 6);
+    const [sensor, afterSensor] = splitChronyWord(line);
+    if (sensor === '') this.commandParseError();
+    let rest = afterSensor;
+    for (let i = 0; i < (pointForm ? 1 : 5); i++) {
+      const scanned = scanfDouble(rest);
+      if (scanned === null) this.commandParseError();
+      rest = rest.slice(scanned.consumed);
+    }
+  }
+
+  private parseNtsTrustedCerts(line: string): void {
+    if (chronyWordCount(line) === 2) {
+      const [setWord, path] = splitChronyWord(line);
+      const set = scanfUnsigned(setWord);
+      if (set === null) this.commandParseError();
+      this.trustedCerts.push({ set: set.value, path });
+    } else {
+      this.checkNumberOfArgs(line, 1);
+      this.trustedCerts.push({ set: 0, path: line });
+    }
+  }
+
+  private parseBindAddress(line: string): void {
+    this.checkNumberOfArgs(line, 1);
+    if (!isIpAddress(line)) this.commandParseError();
+  }
+
+  private parseBindCommandAddress(line: string, normalized: string): void {
+    this.checkNumberOfArgs(line, 1);
+    if (line.startsWith('/')) {
+      this.acceptesSansEffet.push(normalized);
+    } else if (inetPton4(line) !== null) {
+      this.bindCommandAddress = line;
+    } else if (inetPton6(line) !== null) {
+      this.acceptesSansEffet.push(normalized);
+    } else {
+      this.commandParseError();
+    }
+  }
+
+  private parseKeyword(line: string, keywords: readonly string[]): void {
+    if (!keywords.includes(line.toLowerCase())) this.commandParseError();
+  }
+
+  private parseInitstepslew(line: string): void {
+    if (scanfDouble(splitChronyWord(line)[0]) === null) this.commandParseError();
+  }
+
+  private parseConfdir(line: string): void {
+    const count = splitWords(line).length;
+    if (count < 1 || count > MAX_CONF_DIRS) this.commandParseError();
+    if (this.files === null) return;
+    for (const path of searchChronyDirs(line, '.conf', this.files.glob) ?? []) this.readFile(path);
+  }
+
+  private parseInclude(line: string): void {
+    this.checkNumberOfArgs(line, 1);
+    if (this.files === null) return;
+    let paths: string[];
+    try {
+      paths = globPaths(this.files.glob, line, { abortOnUnreadable: true });
+    } catch (error) {
+      if (error instanceof GlobAborted) throw new ChronyConfFatal(`Could not search for files matching ${line}`);
+      throw error;
+    }
+    if (paths.length === 0 && !hasMagic(line)) paths = [line];
+    for (const path of paths) this.readFile(path);
+  }
+
+  private unapplied(parse: (line: string) => unknown): (line: string, normalized: string) => void {
+    return (line, normalized) => {
+      parse(line);
+      this.acceptesSansEffet.push(normalized);
+    };
+  }
+
+  private readonly handlers: Readonly<Record<string, (line: string, normalized: string) => void>> = {
+    acquisitionport: this.unapplied((l) => this.parseInt(l)),
+    allow: (l) => this.parseAllowDeny('allow', l),
+    authselectmode: this.unapplied((l) => this.parseKeyword(l, ['require', 'prefer', 'mix', 'ignore'])),
+    bindacqaddress: this.unapplied((l) => this.parseBindAddress(l)),
+    bindacqdevice: this.unapplied((l) => this.parseString(l)),
+    bindaddress: this.unapplied((l) => this.parseBindAddress(l)),
+    bindcmdaddress: (l, n) => this.parseBindCommandAddress(l, n),
+    bindcmddevice: this.unapplied((l) => this.parseString(l)),
+    binddevice: this.unapplied((l) => this.parseString(l)),
+    broadcast: this.unapplied((l) => this.parseBroadcast(l)),
+    clientloglimit: this.unapplied((l) => {
+      this.checkNumberOfArgs(l, 1);
+      if (scanfUnsignedLong(l) === null) this.commandParseError();
+    }),
+    clockprecision: this.unapplied((l) => this.parseDouble(l)),
+    cmdallow: (l) => this.parseAllowDeny('cmdallow', l),
+    cmddeny: (l) => this.parseAllowDeny('cmddeny', l),
+    cmdport: (l) => { this.commandPort = this.parseInt(l) & 0xffff; },
+    cmdratelimit: (l) => { this.commandRateLimit = this.parseRateLimit(l, { interval: -4, burst: 8, leak: 2 }); },
+    combinelimit: (l) => { this.selection.combineLimit = this.parseDouble(l); },
+    confdir: (l) => this.parseConfdir(l),
+    corrtimeratio: this.unapplied((l) => this.parseDouble(l)),
+    deny: (l) => this.parseAllowDeny('deny', l),
+    driftfile: (l) => { this.driftfile = this.parseString(l); },
+    dscp: this.unapplied((l) => this.parseInt(l)),
+    dumpdir: this.unapplied((l) => this.parseString(l)),
+    dumponexit: () => undefined,
+    fallbackdrift: this.unapplied((l) => {
+      this.checkNumberOfArgs(l, 2);
+      const min = scanfInt(l);
+      if (min === null || scanfInt(l.slice(min.consumed)) === null) this.commandParseError();
+    }),
+    hwclockfile: this.unapplied((l) => this.parseString(l)),
+    hwtimestamp: this.unapplied((l) => this.parseHwtimestamp(l)),
+    hwtstimeout: this.unapplied((l) => this.parseDouble(l)),
+    include: (l) => this.parseInclude(l),
+    initstepslew: this.unapplied((l) => this.parseInitstepslew(l)),
+    keyfile: (l) => { this.keyfile = this.parseString(l); },
+    leapsecmode: this.unapplied((l) => this.parseKeyword(l, ['system', 'slew', 'step', 'ignore'])),
+    leapsectz: this.unapplied((l) => this.parseString(l)),
+    local: (l) => {
+      const local = parseChronyLocal(l);
+      if (local === null) this.commandParseError();
+      this.localStratum = local.stratum;
+      this.localDistance = local.distance;
+      this.localOrphan = local.orphan;
+    },
+    lock_all: this.unapplied((l) => this.parseNull(l)),
+    log: (l) => this.parseLog(l),
+    logbanner: this.unapplied((l) => this.parseInt(l)),
+    logchange: (l) => { this.logChangeSec = this.parseDouble(l); },
+    logdir: (l) => { this.logdir = this.parseString(l); },
+    mailonchange: this.unapplied((l) => {
+      this.checkNumberOfArgs(l, 2);
+      if (scanfDouble(splitChronyWord(l)[1]) === null) this.commandParseError();
+    }),
+    makestep: (l) => {
+      this.checkNumberOfArgs(l, 2);
+      const threshold = scanfDouble(l);
+      const limit = threshold === null ? null : scanfInt(l.slice(threshold.consumed));
+      if (threshold === null || limit === null) this.commandParseError();
+      this.makestep = { seuilSec: threshold.value, limite: limit.value };
+    },
+    manual: (l) => { this.parseNull(l); this.manual = true; },
+    maxchange: (l) => {
+      this.checkNumberOfArgs(l, 3);
+      const offset = scanfDouble(l);
+      const delay = offset === null ? null : scanfInt(l.slice(offset.consumed));
+      const ignore = offset === null || delay === null ? null : scanfInt(l.slice(offset.consumed + delay.consumed));
+      if (offset === null || delay === null || ignore === null) this.commandParseError();
+      this.maxChange = { offset: offset.value, delay: delay.value, ignore: ignore.value };
+    },
+    maxclockerror: (l) => { this.selection.maxClockError = this.parseDouble(l) * 1e-6; },
+    maxdistance: (l) => {
+      this.maxdistanceSec = this.parseDouble(l);
+      this.selection.maxDistance = this.maxdistanceSec;
+    },
+    maxdrift: this.unapplied((l) => this.parseDouble(l)),
+    maxjitter: (l) => { this.selection.maxJitter = this.parseDouble(l); },
+    maxntsconnections: (l) => { this.nts.maxConnections = this.parseInt(l); },
+    maxsamples: this.unapplied((l) => this.parseInt(l)),
+    maxslewrate: (l) => { this.maxSlewRatePpm = this.parseDouble(l); },
+    maxupdateskew: (l) => { this.maxUpdateSkewPpm = this.parseDouble(l); },
+    minsamples: this.unapplied((l) => this.parseInt(l)),
+    minsources: (l) => { this.selection.minSources = this.parseInt(l); },
+    nocerttimecheck: this.unapplied((l) => this.parseInt(l)),
+    noclientlog: this.unapplied((l) => this.parseNull(l)),
+    nosystemcert: (l) => { this.parseNull(l); this.nts.systemCerts = false; },
+    ntpsigndsocket: this.unapplied((l) => this.parseString(l)),
+    ntsratelimit: this.unapplied((l) => this.parseRateLimit(l, { interval: 6, burst: 8, leak: 2 })),
+    ntscachedir: (l) => { this.nts.dumpDir = this.parseString(l); },
+    ntsdumpdir: (l) => { this.nts.dumpDir = this.parseString(l); },
+    ntsntpserver: (l) => { this.nts.ntpServer = this.parseString(l); },
+    ntsport: (l) => { this.nts.port = this.parseInt(l) & 0xffff; },
+    ntsprocesses: (l) => { this.nts.processes = this.parseInt(l); },
+    ntsrefresh: (l) => { this.nts.refreshSeconds = this.parseInt(l); },
+    ntsrotate: (l) => { this.nts.rotateSeconds = this.parseInt(l); },
+    ntsservercert: (l) => { this.serverCerts.push(this.parseString(l)); },
+    ntsserverkey: (l) => { this.serverKeys.push(this.parseString(l)); },
+    ntstrustedcerts: (l) => this.parseNtsTrustedCerts(l),
+    peer: (l) => this.parseSource('peer', l),
+    pidfile: this.unapplied((l) => this.parseString(l)),
+    pool: (l) => this.parseSource('pool', l),
+    port: (l) => { this.ntpPort = this.parseInt(l) & 0xffff; },
+    ptpport: this.unapplied((l) => this.parseInt(l)),
+    ratelimit: (l) => { this.ratelimit = this.parseRateLimit(l, { interval: 3, burst: 8, leak: 2 }); },
+    refclock: this.unapplied((l) => this.parseRefclock(l)),
+    refresh: this.unapplied((l) => this.parseInt(l)),
+    reselectdist: (l) => { this.selection.reselectDistance = this.parseDouble(l); },
+    rtcautotrim: this.unapplied((l) => this.parseDouble(l)),
+    rtcdevice: this.unapplied((l) => this.parseString(l)),
+    rtcfile: this.unapplied((l) => this.parseString(l)),
+    rtconutc: this.unapplied((l) => this.parseNull(l)),
+    rtcsync: (l) => { this.parseNull(l); this.rtcsync = true; },
+    sched_priority: this.unapplied((l) => this.parseInt(l)),
+    server: (l) => this.parseSource('server', l),
+    smoothtime: (l) => this.parseSmoothtime(l),
+    sourcedir: (l) => { this.sourceDirs.push(l); },
+    stratumweight: (l) => { this.selection.stratumWeight = this.parseDouble(l); },
+    tempcomp: this.unapplied((l) => this.parseTempcomp(l)),
+    user: this.unapplied((l) => this.parseString(l)),
   };
 }
 
-/** Le `chrony.conf` que Debian installe avec le paquet. */
+export function parseChronyConf(text: string, options: ChronyConfOptions = {}): ChronyConf {
+  const reader = new ChronyConfReader(options.files ?? null);
+  let fatal: string | null = null;
+  try {
+    reader.readText(text, options.file ?? null);
+  } catch (error) {
+    if (!(error instanceof ChronyConfFatal)) throw error;
+    fatal = error.message;
+  }
+  return {
+    sources: reader.sources,
+    makestep: reader.makestep,
+    access: reader.access,
+    ratelimit: reader.ratelimit,
+    driftfile: reader.driftfile,
+    logdir: reader.logdir,
+    logs: reader.logs,
+    keyfile: reader.keyfile,
+    rtcsync: reader.rtcsync,
+    manual: reader.manual,
+    localStratum: reader.localStratum,
+    maxdistanceSec: reader.maxdistanceSec,
+    ntpPort: reader.ntpPort,
+    commandPort: reader.commandPort,
+    bindCommandAddresses: reader.bindCommandAddress === null ? [] : [reader.bindCommandAddress],
+    commandRateLimit: reader.commandRateLimit,
+    smooth: reader.smooth,
+    localDistance: reader.localDistance,
+    localOrphan: reader.localOrphan,
+    selection: reader.selection,
+    maxUpdateSkewPpm: reader.maxUpdateSkewPpm,
+    maxSlewRatePpm: reader.maxSlewRatePpm,
+    maxChange: reader.maxChange,
+    logChangeSec: reader.logChangeSec,
+    nts: { ...reader.nts, serverCerts: reader.serverCerts, serverKeys: reader.serverKeys, trustedCerts: reader.trustedCerts },
+    sourceDirs: reader.sourceDirs,
+    acceptesSansEffet: reader.acceptesSansEffet,
+    warnings: reader.warnings,
+    fatal,
+  };
+}
+
 export const CHRONY_CONF_DEBIAN = `# Welcome to the chrony configuration file. See chrony.conf(5) for more
 # information about usable directives.
 

@@ -1390,7 +1390,7 @@ describe('Linux Hardware Command Suite', () => {
       await pc.executeCommand('mkdir /mnt');
       await pc.executeCommand('mount -o ro /dev/sda1 /mnt');
       const mounts = await pc.executeCommand('mount');
-      expect(mounts).toContain('on /mnt type ext4 (ro)');
+      expect(mounts).toContain('on /mnt type ext4 (ro,relatime)');
     });
 
     it('213. should mount device read-write using mount -o rw', async () => {
@@ -1398,7 +1398,7 @@ describe('Linux Hardware Command Suite', () => {
       await pc.executeCommand('mkdir /mnt');
       await pc.executeCommand('mount -o rw /dev/sda1 /mnt');
       const mounts = await pc.executeCommand('mount');
-      expect(mounts).toContain('on /mnt type ext4 (rw)');
+      expect(mounts).toContain('on /mnt type ext4 (rw,relatime)');
     });
 
     it('214. should mount directory recursively using mount --bind', async () => {
@@ -1460,7 +1460,7 @@ describe('Linux Hardware Command Suite', () => {
       await pc.executeCommand('mkdir /mnt');
       await pc.executeCommand('mount -o loop /tmp/image.img /mnt');
       const mounts = await pc.executeCommand('mount');
-      expect(mounts).toContain('on /mnt type ext4 (loop)');
+      expect(mounts).toContain('/dev/loop0 on /mnt type ext4 (rw,relatime)');
     });
 
     it('222. should reject loopback mounting if file path does not exist', async () => {
@@ -1564,8 +1564,8 @@ describe('Linux Hardware Command Suite', () => {
 
     it('236. should support mount remount option (mount -o remount,ro /tmp)', async () => {
       const pc = setupHardwarePC();
-      const output = await pc.executeCommand('mount -o remount,ro /tmp');
-      expect(output.trim()).toBe('');
+      const output = await pc.executeCommand('mount -o remount,ro /tmp; echo $?');
+      expect(output.trim()).toBe('mount: /tmp: mount point not mounted or bad option.\n32');
     });
 
     it('237. should support mount -a to mount all filesystems defined in /etc/fstab', async () => {

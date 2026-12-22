@@ -1067,7 +1067,7 @@ describe('26. Advanced Pipeline Semantics', () => {
 describe('27. Simulated File System Cmdlets', () => {
   it('Get-ChildItem returns simulated items', () => {
     const interp = new PSInterpreter();
-    interp.execute('$items = Get-ChildItem -Path "fake\\path"');
+    interp.execute('$items = @(Get-ChildItem -Path "fake\\path")');
     const items = interp.getVariable('items') as any[];
     expect(items.length).toBeGreaterThan(0);
     expect(items[0].Name).toBeDefined();
@@ -1174,7 +1174,7 @@ describe('28. Output Redirection Operators', () => {
 
   it('2>&1 redirects error stream to success', () => {
     const interp = new PSInterpreter();
-    interp.execute('$out = & { Write-Error "test error" } 2>&1');
+    interp.execute('$out = @(& { Write-Error "test error" } 2>&1)');
     const out = interp.getVariable('out') as any[];
     expect(out.some(o => o.Exception)).toBe(true);
   });

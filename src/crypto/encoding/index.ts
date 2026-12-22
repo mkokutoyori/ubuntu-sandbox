@@ -74,6 +74,43 @@ export function fileTextToBytes(text: string): Uint8Array {
   return Uint8Array.from(out);
 }
 
+const MAX_UTF8_CONTINUATIONS = 3;
+
+function isByteEscape(unit: number): boolean {
+  return unit >= ESCAPE_BASE + 0x80 && unit <= ESCAPE_BASE + 0xff;
+}
+
+export function joinFileText(head: string, tail: string): string {
+  if (head === '' || tail === '' || !isByteEscape(tail.charCodeAt(0))) return head + tail;
+  let start = head.length;
+  while (start > 0 && head.length - start < MAX_UTF8_CONTINUATIONS && isByteEscape(head.charCodeAt(start - 1))) start--;
+  if (start === head.length) return head + tail;
+  let end = 0;
+  while (end < tail.length && end < MAX_UTF8_CONTINUATIONS && isByteEscape(tail.charCodeAt(end))) end++;
+  return head.slice(0, start) + bytesToFileText(fileTextToBytes(head.slice(start) + tail.slice(0, end))) + tail.slice(end);
+}
+
+export function fileTextByteLength(text: string): number {
+  let length = 0;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0x80 || (unit >= ESCAPE_BASE + 0x80 && unit <= ESCAPE_BASE + 0xff)) { length += 1; continue; }
+    if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
+      const low = text.charCodeAt(i + 1);
+      if (low >= 0xdc00 && low <= 0xdfff) { length += 4; i++; continue; }
+    }
+    length += unit < 0x800 ? 2 : 3;
+  }
+  return length;
+}
+
+export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+  const joined = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for (const part of parts) { joined.set(part, at); at += part.length; }
+  return joined;
+}
+
 const BINARY_STRING_CHUNK = 0x2000;
 
 export function bytesToBinaryString(bytes: Uint8Array): string {

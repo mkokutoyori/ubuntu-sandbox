@@ -1,6 +1,6 @@
 import type { CryptoFile, CryptoProvider } from '../crypto/CryptoProvider';
 import type { FileHandle, RsyslogFiles } from './Host';
-import { latin1Bytes, latin1Text } from './Latin1';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import { ObjectStreamError, ObjectWriter, readRecord, readRecords, type ObjectRecord, type PropertyValue } from './ObjectStream';
 import { deserializeMessage, serializeMessage, type MessageCodecContext } from './MessageCodec';
 import type { RsyslogMessage } from '../Message';
@@ -134,12 +134,13 @@ export class DiskQueueStore implements QueueStore {
         this.encrypted = file;
       }
     }
-    const payload = this.encrypted === null ? text : latin1Text(this.encrypted.encrypt(new TextEncoder().encode(text)));
+    const payload = this.encrypted === null ? text : bytesToFileText(this.encrypted.encrypt(new TextEncoder().encode(text)));
     const failure = this.handle.write(payload);
     if (failure !== null) return failure;
     this.handle.flush();
-    this.writeOffset += payload.length;
-    return payload.length;
+    const written = this.encrypted === null ? payload.length : fileTextByteLength(payload);
+    this.writeOffset += written;
+    return written;
   }
 
   private closeWriteFile(): void {
@@ -272,7 +273,7 @@ export class DiskQueueStore implements QueueStore {
     if (text === null) return null;
     const crypto = this.environment.crypto ?? null;
     if (crypto === null) return { content: text, padded: false, physicalOffset: (index) => index, charAt: (offset) => offset };
-    const bytes = latin1Bytes(text);
+    const bytes = fileTextToBytes(text);
     const file = crypto.openFile(path, 'r');
     if ('error' in file) throw new ObjectStreamError(file.error);
     const pieces: Uint8Array[] = [];

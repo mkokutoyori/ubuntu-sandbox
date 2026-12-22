@@ -551,6 +551,6 @@ describe('partie 8 : verifier l\'integrite des journaux', () => {
     s.powerOn();
     await s.executeCommand('echo archive > /tmp/syslog.1');
     expect(await s.executeCommand('chattr +9 /tmp/syslog.1')).toContain('Usage: chattr');
-    expect(await s.executeCommand('chattr +w /tmp/syslog.1')).toContain('Unrecognized argument');
+    expect(await s.executeCommand('chattr +w /tmp/syslog.1')).toContain('Usage: chattr');
   }, 30_000);
 });

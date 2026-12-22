@@ -39,7 +39,7 @@ function parseOwnerJob(jobName: string, ctx: PackageCallContext): { owner: strin
 
 class CreateJob implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.CREATE_JOB';
-  readonly parameters = ['job_name', 'job_type', 'job_action', 'start_date', 'repeat_interval', 'end_date', 'enabled', 'comments', 'program_name', 'schedule_name', 'job_class', 'auto_drop'];
+  readonly parameters = ['job_name', 'job_type', 'job_action', 'start_date', 'repeat_interval', 'end_date', 'enabled', 'comments', 'program_name', 'schedule_name', 'job_class', 'auto_drop', 'number_of_arguments', 'credential_name', 'destination_name', 'job_style', 'event_condition', 'queue_spec'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
@@ -61,7 +61,7 @@ class CreateJob implements IPackageRoutine {
 
 class DropJob implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.DROP_JOB';
-  readonly parameters = ['job_name', 'force'];
+  readonly parameters = ['job_name', 'force', 'defer', 'commit_semantics'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
@@ -120,7 +120,7 @@ class DropSchedule implements IPackageRoutine {
 
 class EnableJob implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.ENABLE';
-  readonly parameters = ['name'];
+  readonly parameters = ['name', 'commit_semantics'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
@@ -132,7 +132,7 @@ class EnableJob implements IPackageRoutine {
 
 class DisableJob implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.DISABLE';
-  readonly parameters = ['name', 'force'];
+  readonly parameters = ['name', 'force', 'commit_semantics'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
@@ -144,7 +144,7 @@ class DisableJob implements IPackageRoutine {
 
 class RunJob implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.RUN_JOB';
-  readonly parameters = ['job_name', 'use_current_session'];
+  readonly parameters = ['job_name', 'use_current_session', 'event_message'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
@@ -161,7 +161,7 @@ class RunJob implements IPackageRoutine {
 
 class SetAttribute implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.SET_ATTRIBUTE';
-  readonly parameters = ['name', 'attribute', 'value'];
+  readonly parameters = ['name', 'attribute', 'value', 'value2'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);

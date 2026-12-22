@@ -14,7 +14,9 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
+import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -102,6 +104,13 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
     if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
+    const processHost = dev as unknown as { spawnSystemProcess?(user: string, command: string): number; reapSystemProcess?(pid: number): void } | undefined;
+    if (typeof processHost?.spawnSystemProcess === 'function' && typeof processHost.reapSystemProcess === 'function') {
+      db.instance.setOsProcessPort({
+        spawn: command => processHost.spawnSystemProcess!(ORACLE_OS_USER, command),
+        reap: pid => processHost.reapSystemProcess!(pid),
+      });
+    }
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -547,6 +556,7 @@ export interface OracleIdentityState {
   readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
+  readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
 }
 
 export function captureOracleIdentity(deviceId: string): OracleIdentityState | null {
@@ -558,6 +568,7 @@ export function captureOracleIdentity(deviceId: string): OracleIdentityState | n
     incarnations: identity.incarnations.map((incarnation) => ({ ...incarnation, resetTime: incarnation.resetTime.toISOString() })),
     archiveLogMode: identity.archiveLogMode,
     forceLogging: identity.forceLogging,
+    changeTracking: identity.changeTracking,
   };
 }
 
@@ -568,6 +579,7 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
     incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
     archiveLogMode: state.archiveLogMode,
     forceLogging: state.forceLogging,
+    changeTracking: state.changeTracking,
   });
 }
 
@@ -739,59 +751,8 @@ ADR_BASE_LISTENER = ${oracleBase}
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
-    // init.ora — full parameter set matching BRD 4.1
-    [parameterFilePath('init', sid)]:
-`db_name                  = ${sid}
-db_domain                = localdomain
-db_block_size            = 8192
-db_cache_size            = 128M
-shared_pool_size         = 256M
-pga_aggregate_target     = 128M
-sga_target               = 512M
-sga_max_size             = 1G
-processes                = 300
-sessions                 = 472
-open_cursors             = 300
-undo_management          = AUTO
-undo_tablespace          = UNDOTBS1
-undo_retention           = 900
-log_archive_dest_1       = 'LOCATION=${oracleBase}/archivelog'
-db_recovery_file_dest    = '${ORACLE_CONFIG.FRA}'
-db_recovery_file_dest_size = 4G
-audit_file_dest          = '${oracleBase}/admin/${sid}/adump'
-audit_trail              = DB
-diagnostic_dest          = ${oracleBase}
-control_files            = ('${oradata}/control01.ctl',
-                            '${oradata}/control02.ctl')
-compatible               = 19.0.0
-remote_login_passwordfile = EXCLUSIVE
-`,
-    // spfile — binary-format server parameter file (simulated text representation)
-    [parameterFilePath('spfile', sid)]:
-`*.db_name='${sid}'
-*.db_domain='localdomain'
-*.db_block_size=8192
-*.db_cache_size=128M
-*.shared_pool_size=256M
-*.pga_aggregate_target=128M
-*.sga_target=512M
-*.sga_max_size=1G
-*.processes=300
-*.sessions=472
-*.open_cursors=300
-*.undo_management='AUTO'
-*.undo_tablespace='UNDOTBS1'
-*.undo_retention=900
-*.log_archive_dest_1='LOCATION=${oracleBase}/archivelog'
-*.db_recovery_file_dest='${ORACLE_CONFIG.FRA}'
-*.db_recovery_file_dest_size=4G
-*.audit_file_dest='${oracleBase}/admin/${sid}/adump'
-*.audit_trail='DB'
-*.diagnostic_dest='${oracleBase}'
-*.control_files='${oradata}/control01.ctl','${oradata}/control02.ctl'
-*.compatible='19.0.0'
-*.remote_login_passwordfile='EXCLUSIVE'
-`,
+    [parameterFilePath('init', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
+    [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     // orapwd — password file (stub binary)
     [`${oracleHome}/dbs/orapw${sid}`]:
 `# Oracle password file (binary format simulated)
@@ -969,10 +930,6 @@ Completed: ALTER DATABASE OPEN
 
   provisionOracleOsIdentity(device);
 
-  // Register Oracle background processes so they appear in `ps aux`
-  if (oracleInstances.has(deviceId)) {
-    syncOracleProcessesToDevice(device, oracleInstances.get(deviceId)!);
-  }
 }
 
 /**
@@ -986,8 +943,6 @@ Completed: ALTER DATABASE OPEN
  * suites written before this fidelity ask for the former admission of the
  * pre-seeded cast through `__setSuperuserIsOsdba(true)`.
  */
-export const ORACLE_OS_UID = 54321;
-export const ORACLE_OS_GID = 54321;
 
 function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice): void {
   const run = (device as unknown as {
@@ -996,9 +951,9 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   if (!run) return;
 
   // Idempotent: groupadd/useradd answer "already exists" on re-init.
-  run('groupadd -g 54321 oinstall');
+  run(`groupadd -g ${ORACLE_OS_GID} oinstall`);
   run('groupadd -g 54322 dba');
-  run('useradd -u 54321 -g oinstall -G dba -m -d /home/oracle -s /bin/bash oracle');
+  run(`useradd -u ${ORACLE_OS_UID} -g oinstall -G dba -m -d /home/oracle -s /bin/bash ${ORACLE_OS_USER}`);
   if (!superuserAdmittedAsOsdba()) return;
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);
@@ -1049,28 +1004,4 @@ export function syncDatafilesToDevice(device: import('@/network').HostCapableDev
     device.writeFileFromEditor?.(f,
       controlFileBody(i, mergeControlFileImage(parseControlFileImage(current), structure)));
   });
-}
-
-/**
- * Register Oracle background processes (PMON, SMON, etc.) in the device's process table
- * so they appear in `ps aux` output, like on a real Oracle server.
- */
-export function syncOracleProcessesToDevice(device: import('@/network').HostCapableDevice, db: OracleDatabase): void {
-  // Only register if the device supports it (LinuxServer)
-  const dev = device as { registerProcess?: (pid: number, user: string, cmd: string) => void; clearSystemProcesses?: () => void };
-  if (typeof dev.registerProcess !== 'function') return;
-
-  dev.clearSystemProcesses!();
-
-  if (db.instance.state === 'OPEN' || db.instance.state === 'MOUNT') {
-    const sid = ORACLE_CONFIG.SID;
-    const procs = db.instance.getBackgroundProcesses();
-    for (const proc of procs) {
-      dev.registerProcess(proc.pid, 'oracle', backgroundProcessCommand(proc.name, sid));
-    }
-    // Also register the listener if running
-    if (db.instance.listenerStatus === 'running') {
-      dev.registerProcess(db.instance.listener.pid, 'oracle', 'tnslsnr LISTENER -inherit');
-    }
-  }
 }

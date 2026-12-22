@@ -1,4 +1,5 @@
 import type { PSAttribute, PSExpression, PSParamDeclaration } from '@/powershell/parser/PSASTNode';
+import { argumentTransformationMessage, argumentValidationMessage, missingMandatoryMessage, NULL_OR_EMPTY_ARGUMENT } from './ParameterBindingMessages';
 import type { PSValue } from '../PSEnvironment';
 import { PSRuntimeError } from '../PSRuntimeError';
 import { compileRegex } from './PSRegex';
@@ -216,7 +217,7 @@ const ELEMENT_VALIDATORS = new Set(['validateset', 'validaterange', 'validatepat
 
 function validate(model: ParameterModel, value: PSValue, host: BinderHost): void {
   const fail = (message: string, errorId = 'ParameterArgumentValidationError'): never => {
-    throw bindingError(`Cannot validate argument on parameter '${model.name}'. ${message}`, VALIDATION, errorId);
+    throw bindingError(argumentValidationMessage(model.name, message), VALIDATION, errorId);
   };
   for (const attribute of model.declaration.attributes) {
     const kind = attribute.name.toLowerCase();
@@ -229,7 +230,7 @@ function validate(model: ParameterModel, value: PSValue, host: BinderHost): void
     } else if (kind === 'validatenotnullorempty') {
       const empty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
       const emptyKind = value === null || value === undefined ? 'NullNotAllowed' : value === '' ? 'EmptyStringNotAllowed' : 'EmptyArrayNotAllowed';
-      if (empty) fail('The argument is null or empty. Provide an argument that is not null or empty, and then try the command again.', `ParameterArgumentValidationError${emptyKind}`);
+      if (empty) fail(NULL_OR_EMPTY_ARGUMENT, `ParameterArgumentValidationError${emptyKind}`);
       if (Array.isArray(value) && value.some(v => v === null || v === undefined || v === ''))
         fail('The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.', 'ParameterArgumentValidationErrorNullNotAllowed');
     } else if (kind === 'validatecount') {
@@ -258,7 +259,7 @@ function coerce(model: ParameterModel, value: PSValue, host: BinderHost): PSValu
     return host.cast(value, model.typeName);
   } catch (error) {
     if (error instanceof PSRuntimeError) {
-      throw bindingError(`Cannot process argument transformation on parameter '${model.name}'. ${error.message}`, TRANSFORMATION, 'ParameterArgumentTransformationError');
+      throw bindingError(argumentTransformationMessage(model.name, error.message), TRANSFORMATION, 'ParameterArgumentTransformationError');
     }
     throw error;
   }
@@ -380,7 +381,7 @@ export function bindParameters(
   const missing = models.filter(m => m.mandatory && !values.has(m.name.toLowerCase())
     && options.pipelineParameter?.toLowerCase() !== m.name.toLowerCase());
   if (missing.length > 0) {
-    throw bindingError(`Cannot process command because of one or more missing mandatory parameters: ${missing.map(m => m.name).join(', ')}.`, BINDING, 'MissingMandatoryParameter');
+    throw bindingError(missingMandatoryMessage(missing.map(m => m.name)), BINDING, 'MissingMandatoryParameter');
   }
 
   return { values, bound, extra: queue, common, shouldProcess };

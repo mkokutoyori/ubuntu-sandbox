@@ -5,9 +5,6 @@
  * reference):
  *   SET_IDENTIFIER(client_id IN VARCHAR2)
  *   CLEAR_IDENTIFIER
- *   SET_CONTEXT(namespace, attribute, value [, username, client_id])
- *   CLEAR_CONTEXT(namespace [, attribute [, client_id]])
- *   CLEAR_ALL_CONTEXT(namespace)
  *   IS_ROLE_ENABLED(role) RETURN BOOLEAN
  *   IS_SESSION_ALIVE RETURN BOOLEAN
  *   UNIQUE_SESSION_ID RETURN VARCHAR2
@@ -19,6 +16,9 @@
  */
 
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
+import { nullableArgument } from './packageArguments';
+import { packageFailure, withinPackage } from './packageFailure';
+import { ORACLE_ERRORS } from '../OracleConfig';
 
 class SetIdentifier implements IPackageRoutine {
   readonly fullName = 'DBMS_SESSION.SET_IDENTIFIER';
@@ -36,13 +36,40 @@ class ClearIdentifier implements IPackageRoutine {
   }
 }
 
+const SET_CONTEXT_LINE = 141;
+const CLEAR_CONTEXT_LINE = 155;
+const CLEAR_ALL_CONTEXT_LINE = 237;
+
+function trustedNamespace(namespace: string | undefined, ctx: PackageCallContext, line: number): string {
+  const upper = (nullableArgument(namespace) ?? '').toUpperCase();
+  if (ctx.services.catalog?.applicationContexts.trusts(upper, ctx.callingUnit) !== true) {
+    throw packageFailure(ORACLE_ERRORS.ORA_01031, withinPackage('DBMS_SESSION', line));
+  }
+  return upper;
+}
+
+function clearContext(ctx: PackageCallContext, namespace: string, clientIdentifier: string | null, attribute: string | null): void {
+  if (ctx.services.catalog?.applicationContexts.isGloballyAccessed(namespace)) {
+    ctx.services.globalContexts?.clear(namespace, clientIdentifier, attribute);
+    return;
+  }
+  ctx.session.clearContext(namespace, attribute);
+}
+
 class SetContext implements IPackageRoutine {
   readonly fullName = 'DBMS_SESSION.SET_CONTEXT';
+  readonly parameters = ['NAMESPACE', 'ATTRIBUTE', 'VALUE', 'USERNAME', 'CLIENT_ID'] as const;
   invoke(args: string[], ctx: PackageCallContext): string | null {
-    const namespace = args[0];
-    const attribute = args[1];
-    const value = args[2] ?? null;
-    if (!namespace || !attribute) return null;
+    const namespace = trustedNamespace(args[0], ctx, SET_CONTEXT_LINE);
+    const attribute = (nullableArgument(args[1]) ?? '').toUpperCase();
+    const value = nullableArgument(args[2]);
+    if (ctx.services.catalog?.applicationContexts.isGloballyAccessed(namespace)) {
+      ctx.services.globalContexts?.set({
+        namespace, attribute, value,
+        username: nullableArgument(args[3])?.toUpperCase() ?? null, clientIdentifier: nullableArgument(args[4]),
+      });
+      return null;
+    }
     ctx.session.setContext(namespace, attribute, value);
     return null;
   }
@@ -50,20 +77,19 @@ class SetContext implements IPackageRoutine {
 
 class ClearContext implements IPackageRoutine {
   readonly fullName = 'DBMS_SESSION.CLEAR_CONTEXT';
+  readonly parameters = ['NAMESPACE', 'CLIENT_ID', 'ATTRIBUTE'] as const;
   invoke(args: string[], ctx: PackageCallContext): string | null {
-    const namespace = args[0];
-    const attribute = args[1];
-    if (!namespace) return null;
-    ctx.session.clearContext(namespace, attribute);
+    const namespace = trustedNamespace(args[0], ctx, CLEAR_CONTEXT_LINE);
+    clearContext(ctx, namespace, nullableArgument(args[1]), nullableArgument(args[2])?.toUpperCase() ?? null);
     return null;
   }
 }
 
 class ClearAllContext implements IPackageRoutine {
   readonly fullName = 'DBMS_SESSION.CLEAR_ALL_CONTEXT';
+  readonly parameters = ['NAMESPACE'] as const;
   invoke(args: string[], ctx: PackageCallContext): string | null {
-    if (!args[0]) return null;
-    ctx.session.clearContext(args[0]);
+    clearContext(ctx, trustedNamespace(args[0], ctx, CLEAR_ALL_CONTEXT_LINE), null, null);
     return null;
   }
 }

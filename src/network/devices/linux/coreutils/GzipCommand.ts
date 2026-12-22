@@ -1,4 +1,4 @@
-import { bytesToBinaryString, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { crc32, gzipCompress, gzipDecompressTolerant, isGzip, ZlibError } from '@/network/rsyslog/Zlib';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
@@ -135,7 +135,7 @@ function decode(raw: string, label: string): Decoded {
 }
 
 function compressBytes(payload: Uint8Array, name: string, mtimeMs: number, o: GzipOptions): string {
-  return bytesToBinaryString(gzipCompress(payload, o.level, o.storeName ? { name, mtimeMs } : { name: '', mtimeMs }));
+  return bytesToFileText(gzipCompress(payload, o.level, o.storeName ? { name, mtimeMs } : { name: '', mtimeMs }));
 }
 
 function percent(compressed: number, original: number): string {

@@ -116,6 +116,21 @@ l'interface.
 pas ete capture sur le FortiOS 7.6.2 de reference ; il faut un client
 dial-up branche sur ce boitier pour le relever avant de l'ecrire.
 
+### [fortios] `diagnose vpn tunnel down` et `diagnose vpn ike gateway clear` ne defont pas un client dial-up
+Avec un client strongSwan connecte au modele dial-up `VPN-T` (laboratoire
+`strongswanDialupLab`), `diagnose vpn tunnel down VPN-T` ne rend rien,
+remet les compteurs `IKE SA` de `diagnose vpn ike gateway list` a `0/0`
+mais laisse `IPsec SA: created 0/1`, et n'emet aucun DELETE : le poste
+reste `1 up` et son journal ne voit rien. `diagnose vpn ike gateway clear`
+ne rend rien et ne change rien (`IKE SA: created 1/1`, poste `1 up`).
+`diagnose vpn tunnel down VPN-T_0` repond `Unknown phase2: VPN-T_0`, faute
+d'instance (entree precedente). Seul `IpsecEngine.clearSAsForPeer` defait
+les SA des deux cotes, le DELETE passant sur le fil (sonde
+`probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`).
+**Report** : ce que FortiOS 7.6.2 envoie au pair sur ces deux commandes
+(DELETE ou non) n'est pas atteste ; il faut d'abord l'instance dial-up de
+l'entree precedente, puis une capture.
+
 ### [fortios] `session-ttl default never` : le rendu d'une session sans echeance n'est pas atteste
 `set default never` est accepte et EVALUE : la session recoit une echeance
 infinie et la minuterie de vieillissement ne l'arme pas. Ce que
@@ -156,48 +171,6 @@ sur (un assistant ELARGIT ce qui passe), mais une maquette qui compte sur
 eux echouera.
 
 ## Pile TCP/IP
-
-### [tcp] `tcp_tw_reuse` vaut 0 au lieu de 2 et ne decide pas le port d'un `connect()`
-
-Mesure en portant `__inet_hash_connect` (Linux v5.15.173) pour le port source
-d'un `connect()`. `cat /proc/sys/net/ipv4/tcp_tw_reuse` imprime `0` sur une
-machine Linux du simulateur ; le noyau 5.15 met 2 (`tcp_sk_init`,
-`net/ipv4/tcp_ipv4.c` : `net->ipv4.sysctl_tcp_tw_reuse = 2`). La valeur est
-rangee dans la `SocketTable` (`setTcpTwReuse`), qui ne s'en sert que pour
-laisser un `bind()` evincer une prise en TIME-WAIT ; le noyau la lit dans
-`tcp_twsk_unique`, appele par `__inet_check_established` quand un `connect()`
-retombe sur le quadruplet d'une prise en TIME-WAIT : avec 2, la reprise n'est
-permise que si l'une des deux adresses est une boucle locale (ou la prise liee
-a `lo`), que les horodatages TCP etaient actifs et qu'une seconde a passe.
-`TcpStack.connectBucketTaken` tient aujourd'hui tout quadruplet existant, en
-TIME-WAIT compris, pour occupe : c'est le comportement du noyau hors boucle
-locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
-pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
-valeur de la `SocketTable`, qui n'a pas a la connaitre.
-
-### [ssh] `ssh -R 0:hote:port` est refuse au lieu d'allouer le port sur le serveur
-
-Mesure en portant `inet_csk_find_open_port` (Linux v5.15.173) pour un `bind()`
-sur le port 0. `SshPortForward.parse('remote', '0:host:80')` rend `null`, et
-`ssh-lan-remoteforward.test.ts` l'epingle. OpenSSH 8.9p1 l'accepte : `ssh.1`
-dit qu'avec le port 0 l'ecoute est allouee dynamiquement par le serveur et
-annoncee au client, qui imprime `Allocated port %u for remote forward to
-%s:%d` (`ssh.c`, `ssh_confirm_remote_forward`). Le cote serveur est pret :
-`LinuxSshServerContext.openRemoteForward` ecoute avec `SO_REUSEADDR` comme
-`channel_setup_fwd_listener_tcpip`, et la pile choisit le port comme le noyau.
-Non ferme ici : il faut que la reponse `tcpip-forward` porte le port alloue
-(RFC 4254 §7.1) et que le client l'imprime, puis corriger le test qui epingle
-le refus.
-
-### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
-
-Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
-`__inet_hash_connect` : sans `-g`, une sonde SYN de `nmap -sS` part du port que
-`TcpStack.scanProbeDetail` demande a l'allocateur de `connect()` (32768 avant,
-un port tire pour la destination maintenant). nmap forge ses sondes brutes et
-choisit lui-meme ce port (`magic_port` de `NmapOps`), sans passer par le noyau.
-Non ferme ici : la source de nmap a la version que le simulateur annonce n'a pas
-ete lue, et le port exact (plage, increment par essai) doit en venir.
 
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 
@@ -248,6 +221,23 @@ protocoles. Ni la page ni le guide des messages systeme ne sont joignables
 depuis cet environnement (www.cisco.com ne se resout pas) et `official_docs`
 ne les contient pas : le texte n'est pas change tant qu'une capture ou la
 documentation ne le donne pas. Le livre ne montre pas ces lignes.
+
+### [ios] `logging host` n'annonce pas le debut de l'envoi vers le serveur
+
+Mesure en ecrivant le chapitre 10 du livre Syslog. Sur `R-MIRABELLE`,
+`logging host 192.168.50.10` puis `end` ne produit que
+`%SYS-5-CONFIG_I`. Un IOS 15 reel annonce aussi l'ouverture de la
+destination par un message `%SYS-6-LOGGINGHOST_STARTSTOP` (et sa
+fermeture a `no logging host`), qui part lui-meme vers le serveur et
+decale le compteur `Trap logging` et le compteur en tete des messages.
+Son texte exact (port, transport, « CLI initiated ») et le moment ou il
+est emis ne sont pas sources : le guide des messages systeme de Cisco
+n'est pas joignable d'ici et `official_docs` ne le contient pas. Le
+message n'est pas invente. Le chapitre 10 depend de son absence a deux
+endroits, a revoir des que le texte est source : « le compteur de la
+destination Trap a gagne un message » apres `logging host`, et les trois
+messages comptes pour le serveur sur le port 10514 (etape
+`ch10-compte-routeur`), contre deux lignes recues.
 
 ### [ios] une vty fermee par `access-class` : `nc` se connecte, `ssh` lit « Connection refused »
 
@@ -545,6 +535,42 @@ configuration a sa forme de fichier de controle : `RmanConfig.recordSlots()` et 
 enregistrements (CONF#, NAME, VALUE) que V$RMAN_CONFIGURATION affiche, chacun rejouable en `CONFIGURE <NAME> <VALUE>;` ; reste a
 les ecrire dans l'export et a les rejouer a l'import. Releve en
 re-implantant les correctifs du lab Oracle de reference, dont il ne faisait pas partie.
+**Le meme fait est ecrit deux fois** : chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
+dans les enregistrements de l'instance (`OracleRuntimeState.backups`, que lisent V$BACKUP_PIECE, V$BACKUP_SET, V$BACKUP_DATAFILE et la
+zone de recuperation). Les deux ne restent d'accord que par des signaux poses a la main : `oracle.backup.recorded`, `oracle.backup.deleted`
+et, depuis le chapitre 13 du livre RMAN, `oracle.backup.expired`, ce que CROSSCHECK decide. Un changement d'etat qui oublie son signal les
+fait diverger : c'est ainsi que V$BACKUP_PIECE disait `A` d'une piece que LIST marquait `X`. La fermeture naturelle est celle de cette
+entree : faire des enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture.
+
+### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
+**Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
+(`rman@<hote> (TNS V1-V3)` dans V$SESSION, ligne SESSION de V$RMAN_STATUS), ses canaux n'en ouvrent toujours aucune :
+`channel ORA_DISK_1: SID=100 device type=DISK` annonce un SID qu'aucune ligne de V$SESSION ne porte. Ce SID est invente a
+cinq endroits qui disent le meme fait chacun a sa facon (`channel/ReactiveChannelPool.ts` `_sidCounter = 100`,
+`core/automaticChannelSession.ts`, `core/maintenanceChannels.ts` `nextSid`, `core/unknownTarget.ts` `COPY_CHANNEL`,
+`commands/ChangeCommand.ts` `CHANNEL`). Trois choses en dependent et ne sont pas faites : V$SESSION_LONGOPS (la reference
+19c, « Tuning RMAN Performance », donne ses lignes `RMAN: full datafile backup`, `RMAN: aggregate input|output` avec le SID
+du canal), la forme `id=<chaine>, ch=<canal>` que SET COMMAND ID ecrit dans CLIENT_INFO des canaux, et l'attribution
+des lignes de V$RMAN_OUTPUT d'un bloc RUN a chacune de ses commandes : le terminal imprime la sortie du bloc d'un seul
+tenant apres le bloc, a travers sa couche de texte des canaux (`allocated channel` / `using channel`), si bien que toutes
+ses lignes vont a la derniere commande journalisee du bloc.
+**Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
+passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
+lignes `SID=100` des rendus du livre changent avec elle.
+
+### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
+**Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)
+pour la sauvegarde automatique du fichier de controle et du SPFILE ; le simulateur compte ses octets dans la ligne de la
+commande et la compte dans AUTOBACKUP_COUNT, sans ligne propre.
+**Pourquoi ce n'est pas ferme** : le libelle de sa colonne OPERATION n'apparait que dans des extraits de recherche ; aucune
+page de reference ni capture joignable depuis cet environnement ne le donne (regle 8).
+
+### [oracle] RMAN : RESTORE et RECOVER ne comptent ni INPUT_BYTES ni OUTPUT_BYTES dans V$RMAN_STATUS
+**Mesure** : une ligne RESTORE de V$RMAN_STATUS garde INPUT_BYTES et OUTPUT_BYTES a 0 ; seules les pieces que BACKUP ecrit
+sont rattachees a leur commande (V$BACKUP_PIECE.RMAN_STATUS_RECID).
+**Pourquoi ce n'est pas ferme** : les chemins de restauration de `RmanJobEngine` sont cinq (jeu de sauvegarde, copie,
+SECTION SIZE, journal archive, sauvegarde automatique) ; chacun doit dire les octets de pieces lus et de fichiers ecrits.
+A fermer avec la partie 3 du livre, qui enseigne la restauration.
 
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range
@@ -941,12 +967,15 @@ message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie 
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
 
-### [tests] le differentiel coreutils compare `date +%Y%m%d%q` a la date du jour
-Mesure le 19 decembre 2026 : `probe-linux-coreutils-differential.test.ts` echoue sur la ligne 160, `date +%Y%m%d%q`, avec ou sans
-modification du simulateur. La capture `ubuntu-24.04-coreutils-capture.json` a ete prise le 11 decembre 2026 (`202612114`) et la
-rejoue compare cette sortie a l'horloge simulee du jour : la ligne ne passe que le jour de la capture. **Pourquoi ce n'est pas ferme** :
-il faut que le rejeu fixe l'horloge simulee a la date de la capture (ou que la capture enregistre sa date), dans la sonde et son
-harnais, hors du livre en cours ; desserrer la comparaison effacerait la verification de `%q`.
+### [bash] `_` n'est pas exporte a une commande externe, et la derniere commande de `bash -c` est lancee avec un fork
+Mesure (sources de bash 5.2.15, Debian 5.2.15-2 : execute_cmd.c `execute_disk_command`, builtins/evalstring.c
+`should_suppress_fork` / `optimize_connection_fork`, `ONESHOT` defini dans config-top.h) : bash met `_=<chemin complet>` dans
+l'environnement de chaque commande externe qu'il lance (`put_command_name_into_env`) ; le simulateur ne le fait pas,
+`env -i bash -c env` n'affiche donc pas `_=/usr/bin/env`. La derniere commande simple d'une chaine `bash -c` (seule, ou apres `;`,
+`&&`, `||`, sans redirection ni piege) est executee sans fork, et `execute_disk_command` baisse alors SHLVL de un dans son
+environnement (`adjust_shell_level (-1)`) : `bash -c 'bash -c "echo \$SHLVL"'` repond 2 depuis une session a SHLVL=1, le
+simulateur 3 ; `env -i bash -c env` montre `SHLVL=0`, le simulateur 1. **Pourquoi ce n'est pas ferme** : trouve en terminant le
+changement de l'environnement des commandes, ferme dans son propre commit avec sa sonde.
 
 ### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
 Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
@@ -1021,14 +1050,35 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
 - **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
   d'`ifupdown` 0.8 ou ne rien ecrire.
-- **dhclient, dhcpd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1, strongSwan 5.9.5).
+- **charon** (strongSwan 5.9.5) : ses lignes d'etat passent par les journaliseurs `sys_logger.c` par defaut (sonde
+  `probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`). Restent non ecrits : les lignes de demarrage et d'arret du
+  demon (`Starting IKE charon daemon`, `loaded plugins:`, `received stroke: add connection`, `added configuration`, la sequence de
+  SIGINT) ; `creating acquire job for policy %R === %R with reqid {%u}` (kernel_handler.c) quand une politique `auto=route` declenche
+  l'initiation, faute d'un format `%R` porte (selecteur et protocole) ; les retransmissions et l'abandon d'un pair muet en DPD ou a
+  l'expiration d'une duree de vie (`retransmit %d of request with message ID %d`, `giving up after`), le moteur ne tenant pas les
+  identifiants de message ; un DELETE recu d'un pair IKEv1 n'ecrit que les lignes de l'IKE_SA (le moteur envoie un seul
+  `isakmp-delete`, pas un DELETE de mode rapide par CHILD_SA) ; l'initiateur IKEv2 d'un `ipsec down` n'ecrit pas `IKE_SA deleted`, le
+  DELETE du moteur restant sans reponse INFORMATIONAL. Le numero de fil `NN` est tire a tour de role sur les seize travailleurs de
+  `DEFAULT_THREADS`, la ou le vrai depend de l'ordonnanceur. dhclient, dhcpd et le DHCP de networkd sont portes (sonde
+  `probe-dhcp-journal-speaks-like-dhcpd-dhclient-and-networkd.test.ts`).
+- **dhclient** (isc-dhcp 4.4.1, `client/dhclient.c`) : le delai de renouvellement n'est pas tire au hasard. `dhcpack()` prend T1 de
+  l'option 58, a defaut `expiry / 2 + 1`, puis le place entre `(T1*3+3)/4` et `(T1*3+3)/4 + (T1+2)/4` ; le simulateur renouvelle a T1
+  exact et ecrit `bound to ... -- renewal in 300 seconds.` pour chaque bail de 600 s. Et toutes ses lignes sont attribuees au processus
+  `dhclient <iface>` qui reste apres l'echange, alors que le vrai ecrit la premiere sequence (DISCOVER .. `bound to`) sous le pid du
+  processus de premier plan, puis forke.
+- **dhcpd** (`server/dhcp.c`, `dhcprequest`) : un DHCPREQUEST auquel le moteur ne repond pas n'ecrit rien ; isc ecrit la ligne de la
+  requete suivie de sa raison (`: ignored (not authoritative).`, `: unknown lease X.`, et au niveau debug `: not our server id`). Le moteur
+  ne distingue pas ces raisons (`processRequestWithNak` rend `null`).
+- **DHCP de networkd** : `networkctl forcerenew` rend le bail du client et en redemande un, la ou networkd 249 envoie un FORCERENEW aux
+  clients de son serveur DHCP integre ; `ip addr` montre `valid_lft forever preferred_lft forever` pour une adresse `dynamic` obtenue
+  par DHCP (mesure : bail de 600 s), la ou le noyau decompte la duree du bail.
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
 - **DHCP de systemd-networkd** : `netplan apply` ou un demarrage de `systemd-networkd` lance `DHCPClient.requestLease`, synchrone, sur
   chaque interface en `dhcp4: true` ; sur un lien cable sans serveur, l'horloge simulee avance de tout le budget DISCOVER d'isc
   (`ISC_DISCOVER_INTERVALS_SECONDS`, 60 s par interface ; 240 s mesurees au demarrage d'un `linux-server`). Le vrai networkd ne bloque
   rien : son client DHCP est asynchrone. C'est aussi pourquoi l'import garde `systemd-networkd` en marche pendant son amorcage (les
   interfaces sont celles de l'export, qui enregistre l'etat vivant).
-**Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, isc-dhcp, strongSwan) ou un changement du chemin
+**Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, strongSwan) ou une brique du moteur DHCP, ou un changement du chemin
 d'import ; ils sont independants du defaut ferme (des lignes inventees).
 
 ### [systemd] ce que `systemctl status` de jammy montre encore et que le simulateur ne montre pas
@@ -1139,6 +1189,24 @@ de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en 
 **Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
 c'est un chantier d'outil reseau, hors du journal.
 
+### [chrony-log-files] `log tracking measurements statistics` n'ecrit aucun fichier
+Mesure en portant `conf.c` de chrony 4.5 : la directive `log` est lue et validee comme `parse_log` (un nom inconnu arrete chronyd
+avec `Invalid log parameter`), mais `ChronyConf.logs` n'a aucun lecteur, et rien n'ecrit `tracking.log`, `measurements.log` ni
+`statistics.log` dans `logdir` (aucune occurrence de ces noms dans `src/network`). Un vrai chronyd y ecrit une ligne par mise a jour,
+avec l'en-tete que `LOG_FileWrite` repete toutes les `logbanner` lignes (32 par defaut). **Pourquoi ce n'est pas ferme** : les
+colonnes viennent de `reference.c` (tracking), `ntp_core.c` (measurements) et `sourcestats.c` (statistics) ; il faut les porter de
+la source 4.5 et les brancher sur l'agent NTP, ce que le portage du lecteur de configuration ne couvrait pas.
+
+### [chrony-names-at-start] un nom d'hote dans `allow`/`deny`/`initstepslew` n'est pas resolu au demarrage
+Mesure en portant `CPS_ParseAllowDeny` (chrony 4.5 `cmdparse.c`) : un mot qui n'est ni une adresse ni une notation IPv4 courte est
+un nom que chronyd resout pendant la lecture du fichier (`DNS_Name2IPAddress`), un nom introuvable etant fatal (`Could not parse
+allow directive ...`). Le demarrage du demon du simulateur est synchrone (`registerConfigCheck`) et le resolveur de la machine est
+asynchrone (`resolveHostnameFor`) : le nom est donc garde dans `ChronyConf.access` (famille `name`) sans etre applique, si bien
+qu'un `allow ntp.lan` n'admet personne et qu'un `deny ntp.lan` ne refuse personne. Meme brique manquante que les sources par nom
+(`pool 2.debian.pool.ntp.org`, ecartees par `appliquer`). `chronyc allow <nom>` resout deja, par le resolveur de chronyc.
+**Pourquoi ce n'est pas ferme** : il faut un point d'entree asynchrone au demarrage de chronyd qui resolve les noms de la
+configuration par le resolveur de la machine avant `start()`.
+
 ### [chrony] ce que chronyd 4.5 ecrit encore a l'amorcage et que le simulateur n'ecrit pas
 Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `reference.c`, `local.c`, sonde
 `probe-chronyd-writes-chrony-4-5-lines.test.ts`). Restent, mesures sur un `linux-pc` :
@@ -1212,25 +1280,36 @@ pair est enregistre le premier) ; le simulateur repond `veth0` (6) puis `veth1` 
 (l'ordre de `pcap_findalldevs` suit l'indice) et par les alias `%N` ; `tcpreplay-oracle` ne compare donc que l'ensemble des noms `veth*`.
 **Pourquoi ce n'est pas ferme** : plusieurs suites epinglent les indices et les lignes de `ip link` d'une paire.
 
-### [vfs] la taille d'un fichier compte des unites UTF-16 du texte, pas des octets
-**Mesure** : `printf 'é' > /tmp/x` puis `ls -l` et `stat -c %s` disent 1, `wc -c` dit 2 (l'octet reel). Un
-fichier est range comme texte (UTF-8 quand c'est valide, une unite d'echappement par octet sinon) et l'inode
-retient `content.length`. Un fichier binaire plein d'octets non UTF-8 compte juste ; un fichier avec des
-paires UTF-8 valides compte en moins. **Pourquoi ce n'est pas ferme** : la taille est lue par de nombreux
-sites (`ls`, `stat`, `du`, SFTP, SCP) et doit venir d'un seul calcul sur les octets.
-**Essai mesure et retire** : compter l'inode en octets (`fileTextToBytes(...).length`), ranger le conteneur gzip
-de `ArchiveCommands` et `rsyslog/engine/Latin1.ts` en texte de fichier, fait passer
-`probe-gzip-ecrit-du-vrai-gzip` (35 octets) et rend rouges 11 fichiers qui sont verts sur la base :
-`lastlog-binary-store`, `utmpx-records`, `scenario-session-02-last-lastb`, `scenario-session-06-binary-logs`,
-`linux-rsyslog-crypto`, `linux-rsyslog-impstats-push`, `linux-rsyslog-omfile`, `rsyslog-crypto-omfile`,
-`rsyslog-crypto-queue`, plus `nginx-gzip` et `tftp` (deux tests qui posaient l'ancienne convention, corriges
-dans ce lot). Ces producteurs rangent des CHAINES BINAIRES (un caractere par octet) dans le VFS : conteneurs
-gzip de `gzip`/`tar -z`/logrotate, journaux et files d'attente rsyslog, `wtmp`/`utmp`/`lastlog`. Tant qu'ils
-ne sont pas migres vers `bytesToFileText`, la taille en octets les gonfle, et un `scp` d'un `.gz` fait par
-`gzip` arrive altere. Le lecteur gzip (`gzipBytesOf`) accepte les deux formes en attendant.
-Consequence mesuree (livre Syslog, chapitre 8) : `probe-gzip-ecrit-du-vrai-gzip` passe ou echoue selon l'HEURE. Le
-champ MTIME de l'en-tete est l'heure reelle ; chacun de ses octets au-dela de 0x7f est range en UTF-8 sur deux octets,
-si bien que `wc -c < /tmp/a.gz` rend 35 ou 36 selon la seconde ou le fichier est cree, sur la base comme apres.
+### [xxd] les options autres que `-l`, `-s` et `-r` sont acceptees et ignorees
+**Mesure** : `xxd -p -l 2 /tmp/t.tgz` repond `00000000: 1f8b  ..`, la mise en page par defaut, au lieu de `1f8b` ; `-p`, `-c`, `-g`,
+`-u`, `-i`, `-b`, `-e` et `-o` passent de meme sans effet ni refus (`Xxd.ts` saute tout argument qui commence par `-`).
+**Pourquoi ce n'est pas ferme** : chaque option change la mise en page, et le source de reference (`src/xxd/xxd.c` de vim, a la version
+que le simulateur annonce) n'a pas ete lu ; la sonde `probe-vfs-files-hold-bytes-stat-wc-xxd-agree` lit donc la mise en page par defaut.
+
+### [zip] `zip` ecrit une enveloppe maison que `file` presente comme une archive Zip
+**Mesure** : `zip /tmp/z.zip /tmp/a` ecrit `!<simzip>\n{"v":1,"members":[...]}` (129 octets, JSON en clair) et `file /tmp/z.zip` repond
+`Zip archive data, at least v2.0 to extract` : la reponse vient de l'enveloppe, pas d'un en-tete `PK\x03\x04`. Un `.zip` copie par `scp`
+vers une vraie machine n'est lisible par aucun `unzip`. `tar` a la meme limite, deja notee (lot 23, `!<simtar>`).
+**Pourquoi ce n'est pas ferme** : ecrire les en-tetes locaux et le repertoire central (APPNOTE de PKWARE) demande un port de `zip`/`unzip`
+d'Info-ZIP, et `zipinfo`, `unzip -l` et leurs sondes lisent aujourd'hui l'enveloppe.
+
+### [curl] `-v` sur une operation qui expire n'imprime que `* Trying`
+**Mesure** : vers `nc -l -p 8080` qui ne repond jamais, `curl -v -m 1 -d 'a=b' http://10.0.0.2:8080/` imprime `*   Trying 10.0.0.2:8080...`
+puis `curl: (28) Operation timed out after 1009 milliseconds with 0 bytes received` ; la requete est pourtant partie (le fichier de `nc` la
+contient en entier). Les lignes `* Connected to`, `> POST`, les en-tetes et `> ` ne sont pas imprimees : la trace accumulee n'est rendue que
+sur une reponse.
+**Pourquoi ce n'est pas ferme** : l'ordre exact des lignes de trace de curl 8.5.0 sur une expiration (et l'ordre `Content-Length` /
+`Content-Type` qu'il ecrit pour `-d`, que le simulateur inverse peut-etre) doit venir de `lib/http.c` et `lib/multi.c` a l'etiquette
+`curl-8_5_0`, non lus.
+
+### [windows-audit] `scenario-20-lateral-compromise` : les 4688/4689 de la ligne de base chassent le 4624 de `/c:5`
+**Mesure** : rouge sur la base (`git stash push -- src/network src/crypto`, 21/12/2026) comme apres le lot des octets du VFS. Le cas
+« WKS wevtutil qe Security remonte au moins un evenement 4624 apres logon » lit `wevtutil qe Security /c:5 /rd:true /f:text` et n'y
+trouve que des 4688 (Process Creation) et 4689 (Process Termination) du `pwsh.exe` qui vient de tourner : la ligne de base cliente de
+`WindowsAuditPolicy.ts` (`CLIENT_SERVER_BASELINE`) active ces deux sous-categories en succes.
+**Pourquoi ce n'est pas ferme** : il faut savoir si un Windows client livre Process Creation et Process Termination actives (alors le
+test a une fenetre trop etroite) ou a `No Auditing` (alors la ligne de base invente des evenements) ; la page de Microsoft sur la
+politique d'audit par defaut n'a pas ete lue.
 
 ### [transfert] ce que la conversion fichier -> octets ne couvre pas encore
 Les deux adaptateurs de `ISftpFileSystem` pour Linux (`LinuxSftpFSAdapter` cote serveur, `VfsSftpFileSystem`
@@ -1239,8 +1318,14 @@ leur conversion est maintenant commune (`wireStringOfFileText`). Restent : les a
 (`FortiShell`), que cette conversion n'a pas touches, le systeme de fichiers Windows derriere le meme
 contrat, `curl -d @fichier` (l'arobase n'est pas lue), et `wget` : `wget -O /tmp/f http://10.0.1.10/` repond
 `Connection refused` sur un nginx qui repond a `curl`, et sort avec le code 0.
+Cote Windows, `WindowsFileSystem.writeFile` compte la taille en unites UTF-16 (`entry.size = content.length`) et
+`WindowsSftpFSAdapter` remet le texte au fil sans conversion : un `é` ecrit sur un poste Windows part en un seul
+caractere tronque a l'octet. Le VFS Linux et l'adaptateur SFTP des routeurs (`RouterSftpFileSystem`) convertissent
+depuis le lot des octets du VFS (21/12/2026).
 **Pourquoi ce n'est pas ferme** : fusionner les deux adaptateurs change les messages que les suites SFTP/SCP
-affirment ; `wget` et FortiOS demandent leur propre sonde.
+affirment ; `wget` et FortiOS demandent leur propre sonde. Pour Windows, les octets d'un fichier dependent de
+celui qui l'ecrit (`echo >` de cmd ecrit la page de code OEM, `Out-File` de PowerShell 7 de l'UTF-8 sans BOM) :
+il faut decider ce que le magasin garde avant de convertir, sur la documentation de chaque commande.
 
 ### [dhcp] `dhclient` : options acceptees qu'aucun moteur ne lit
 Mesure sur le source d'isc-dhcp 4.4.1 (`client/dhclient.c`, boucle d'arguments ; la version annoncee par le paquet `isc-dhcp-server` du simulateur) : la ligne de commande est portee telle quelle
@@ -1391,22 +1476,30 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
 
-### [linux] reglages du noyau absents de /proc/sys
-Mesure en ecrivant le chapitre 22 du livre de securite Linux : un vrai noyau
-5.15 d'Ubuntu 22.04 expose `fs.protected_symlinks` (1), `fs.suid_dumpable`,
-`kernel.randomize_va_space` (2), `net.ipv4.conf.*.log_martians`,
-`net.ipv4.conf.*.accept_source_route`, `net.ipv4.icmp_echo_ignore_all` et
-`net.ipv4.icmp_ignore_bogus_error_responses` ; ici `sysctl` repond `cannot stat`
-pour chacun, et `/proc/kallsyms` n'existe pas. Ils ne sont pas ajoutes parce
-qu'un reglage expose doit etre evalue : `protected_symlinks` demande le controle
-de `may_follow_link` sur chaque lien que suit un processus, root compris (la
-lecture et l'ecriture passent par des chemins differents, et `VfsPath` laisse
-passer root avant tout controle), `log_martians` demande la journalisation des
-paquets « martiens » dans le chemin d'entree IP, `accept_source_route` les
-options de routage par la source, `randomize_va_space` un espace d'adresses.
-`/etc/ufw/sysctl.conf` regle `log_martians` et les deux cles ICMP : ufw les
-ignore aujourd'hui en silence (`sysctl -e`), comme le ferait un noyau qui ne les
-aurait pas.
+### [linux] reglages du noyau encore absents ou partiels
+Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
+existent desormais avec leur effet (`icmp_echo_ignore_all`,
+`icmp_ignore_bogus_error_responses`, `conf.*.log_martians`,
+`conf.*.accept_source_route`, `fs.protected_symlinks`, `kernel.randomize_va_space`
+avec `/proc/<pid>/maps`). Restent :
+- `fs.suid_dumpable` : il decide si un programme setuid laisse un vidage memoire ;
+  le simulateur ne sait ni terminer un processus par un signal de faute (`kill
+  -SEGV` ne produit ni « Segmentation fault » ni « (core dumped) ») ni ecrire un
+  vidage, et Ubuntu passe par apport (`/proc/sys/kernel/core_pattern` en tube).
+  La cle n'est pas exposee tant que cette brique manque ;
+- `/proc/kallsyms` n'existe pas, si bien que `kernel.kptr_restrict` (deja expose)
+  n'a aucun lecteur : il faudrait une table de symboles du noyau, dont aucune
+  source n'est disponible ici ;
+- un hote Linux qui fait suivre les paquets (`ip_forward=1`) et accepte le routage
+  par la source ne suit pas la route enregistree (`ip_options_rcv_srr`, puis
+  `ip_forward_options`) : il relaie vers la destination de l'en-tete ;
+- un lien refuse par `protected_symlinks` n'ecrit pas l'enregistrement d'audit
+  `ANOM_LINK` (`audit_log_path_denied`), meme quand auditd tourne ;
+- `kernel.randomize_va_space` refuse une valeur negative a l'ecriture, que le
+  noyau accepte (`proc_dointvec`) ;
+- la carte memoire de `/proc/<pid>/maps` et de `pmap` repartit la taille virtuelle
+  du processus selon une disposition type (programme, tas, bibliotheque C, pile) :
+  les bases et leur alea sont ceux du noyau x86_64, les tailles des regions non.
 
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et
@@ -1425,6 +1518,168 @@ consulte. A reprendre quand la source est joignable.
 le drapeau `ra` pose ; le `allow-recursion` par defaut de BIND vaut
 `localnets; localhost;`, et un refus de recursion ne devrait pas annoncer
 `ra`.
+
+### [oracle] services : ce que le registre unique ne porte pas encore
+Le registre `DatabaseServiceRegistry` (instance) est lu par `lsnrctl`,
+V$SERVICES, V$ACTIVE_SERVICES, DBA_SERVICES, CDB_SERVICES et la session ;
+`service_names` et `DBMS_SERVICE` l'alimentent. Mesure contre Oracle 19.3
+(non-CDB) et 23ai Free (CDB), decembre 2026. Restent ouverts :
+1. **Service XDB et dispatcher D000.** Le parametre `dispatchers` vaut
+   `(PROTOCOL=TCP) (SERVICE=ORCLXDB)` et V$DISPATCHER rend une ligne D000,
+   mais il n'y a ni processus `ora_d000`, ni point d'ecoute, ni service
+   ORCLXDB (V$ACTIVE_SERVICES, DBA_SERVICES, `lsnrctl`). Le 19c reel liste
+   `ORCLCDBXDB` avec un gestionnaire `"D000" established:0 refused:0
+   current:0 max:1022 state:ready`, `DISPATCHER <machine: hote, pid: N>` et
+   `(ADDRESS=(PROTOCOL=tcp)(HOST=hote)(PORT=port ephemere))`. Il faut un
+   processus dispatcher qui ecoute vraiment et la redirection TNS.
+2. **Delai de LREG.** Apres `lsnrctl start`, le 19c reel n'a aucun service
+   dynamique au bout de 8 s et les retrouve vers 60 s ; juste apres
+   `DBMS_SERVICE.STOP_SERVICE`, `lsnrctl status` le montrait encore. Le
+   simulateur enregistre et retire a l'instant.
+3. **Service GUID de PDB.** `lsnrctl status` de 23ai Free liste un service
+   nomme par le GUID de la PDB en hexadecimal minuscule. Non mesure en 19c
+   ici, et le service de session d'un client entre par ce nom non plus.
+4. **NAME_HASH et CREATION_DATE_HASH** ne sont pas la fonction d'Oracle
+   (ce n'est pas un mot du MD5 du nom) : valeur deterministe de remplacement.
+5. **DBMS_SERVICE : ce que les attributs ne font pas encore.** GOAL,
+   CLB_GOAL, DTP, AQ_HA_NOTIFICATIONS, FAILOVER_* et EDITION sont
+   enregistres, valides et rendus par les vues, mais rien ne les applique :
+   un client qui entre par un service `failover_type => 'SELECT'` n'a pas
+   de TAF (seul le FAILOVER_MODE de tnsnames.ora en donne), EDITION ne
+   devient pas l'edition de la session, AQ_HA_NOTIFICATIONS n'emet aucun
+   evenement FAN, et GOAL/CLB_GOAL n'ont rien a repartir sur une instance
+   unique. La surcharge `parameter_array` n'est pas portee : un appel qui la
+   nomme recoit PLS-00306. Un appel depuis la racine sur le service d'une
+   PDB n'a pas ete mesure : la recherche est limitee au conteneur de
+   l'appelant.
+**Pourquoi ce n'est pas ferme** : chaque point demande une brique (processus
+dispatcher, horloge LREG, TAF pilote par le service, editions, FAN) ou une
+mesure qui n'a pas pu etre faite sur le conteneur non jetable.
+
+### [oracle] SQL*Plus apres une session tuee : ORA-01012 sans sa forme localisee
+Mesure sur Oracle 19.3 (non-CDB, decembre 2026), en bequeath comme par le
+listener : apres `ALTER SYSTEM KILL SESSION` (doux) ou `NOREPLAY`, le
+premier appel de la victime recoit ORA-00028 ou ORA-00045, et le suivant
+est rendu comme une erreur d'instruction, avec le processus serveur qui
+repond encore :
+`select 2 from dual` / `*` / `ERROR at line 1:` / `ORA-01012: not logged on`
+/ `Process ID: 7800` / `Session ID: 398 Serial number: 49254`. Le simulateur
+ecrit `ERROR:` puis `ORA-01012: not logged on`, sans les deux lignes.
+**Pourquoi ce n'est pas ferme** : le client ne connait pas le pid du
+processus serveur ; il faut que le serveur garde la connexion de la session
+tuee et reponde lui-meme ORA-01012, par Oracle Net comme en bequeath.
+
+### [oracle] arguments nommes acceptes sans effet
+Le lieur `bindNamedArguments` refuse desormais un argument nomme inconnu
+(PLS-00306, mesure). Pour ne pas refuser un appel reel valide, les listes de
+parametres ont ete completees avec les noms de DBA_ARGUMENTS du 19c ; ces
+noms-la sont acceptes et ignores : DBMS_SCHEDULER `credential_name`,
+`destination_name`, `job_style`, `event_condition`, `queue_spec`,
+`number_of_arguments` (CREATE_JOB), `defer`, `commit_semantics` (DROP_JOB,
+ENABLE, DISABLE), `event_message` (RUN_JOB), `value2` (SET_ATTRIBUTE) ;
+DBMS_RLS.ADD_GROUPED_POLICY `namespace`, `attribute` ; DBMS_STATS.SET_TABLE_STATS
+`im_imcu_count`, `im_block_count`, `scanrate`. Aucun lab ne les emploie.
+**Pourquoi ce n'est pas ferme** : chacun demande sa brique (jobs distants,
+evenements, In-Memory) ; les refuser rendrait faux un appel que le vrai
+serveur accepte.
+
+### [oracle] connexion ordinaire a une instance arretee : le bloc ORA-27101 manque
+Mesure sur Oracle 19.3 (non-CDB, decembre 2026), `sqlplus -L system/oracle`
+contre une instance arretee, bon ou mauvais mot de passe :
+`ORA-01034: ORACLE not available`, `ORA-27101: shared memory realm does not
+exist`, `Linux-x86_64 Error: 2: No such file or directory`, `Additional
+information: 4376`, `Additional information: 1135834575`, `Process ID: 0`,
+`Session ID: 0 Serial number: 0`. Le simulateur ne rend que la ligne
+ORA-01034 (instance montee ou demarree : ORA-01033 et les deux lignes
+Process/Session sont rendus).
+**Pourquoi ce n'est pas ferme** : le second nombre est une cle de segment
+de memoire partagee derivee de l'instance par une fonction que rien ne
+documente ; l'ecrire inventerait une valeur qu'un apprenant comparerait a
+la sienne. Il faut une seconde mesure (autre ORACLE_SID, autre
+ORACLE_HOME) pour savoir de quoi elle depend.
+
+### [oracle] deux fiches par session
+`SessionLimitTracker` (`ActiveSessionInfo`) et `OracleSession` portent
+chacun le service, le module, l'action, le programme d'une meme session ;
+V$SESSION lit l'un ou l'autre selon la colonne. `bindSessionToService`
+ecrit les deux pour que V$SESSION et SYS_CONTEXT disent le meme service.
+**Pourquoi ce n'est pas ferme** : fusionner les deux fiches touche tous les
+lecteurs du traqueur (V$SESSION, profils, PMON, groupes de consommateurs).
+
+### [oracle] contextes INITIALIZED EXTERNALLY / GLOBALLY sans source
+`CREATE CONTEXT ... INITIALIZED EXTERNALLY|GLOBALLY` est enregistre et
+DBA_CONTEXT l'affiche, et le paquet de confiance y ecrit comme dans tout
+contexte ; mais aucune valeur n'y arrive a la connexion. Oracle les remplit
+depuis les attributs OCI_ATTR_APPCTX_* que le client envoie a la connexion
+(EXTERNALLY), ou depuis l'annuaire LDAP d'un utilisateur d'entreprise
+(GLOBALLY).
+**Pourquoi ce n'est pas ferme** : la session Oracle Net du simulateur ne
+transporte aucun attribut de contexte applicatif, et il n'y a pas
+d'annuaire OID/OUD ; il faut ajouter le premier au message de connexion
+(et une option cote client pour le poser) avant de le lire.
+
+### [oracle] ordre des lignes de V$CONTEXT
+Sur le 19c, `select * from v$context` rend les espaces de noms dans l'ordre
+ou ils ont recu leur premiere valeur, mais leurs attributs dans un ordre de
+hachage : MM_CTX recoit ZETA, ALPHA, MID et rend ZETA, MID, ALPHA ; AA_CTX
+recoit ZETA, ALPHA et rend ALPHA, ZETA. Le simulateur rend les attributs
+dans l'ordre d'insertion.
+**Pourquoi ce n'est pas ferme** : la fonction de hachage de la table de
+contexte de la session n'est pas documentee ; une seule mesure ne permet
+pas de la reconstituer.
+
+### [oracle] SGA : ce que le modele unique ne reproduit pas encore
+`memory/SystemGlobalArea.ts` porte une seule repartition, lue par SHOW SGA,
+la banniere de STARTUP, V$SGA, V$SGAINFO, les vues de composants, de
+redimensionnement et de conseil. Mesure sur un 19.3 (conteneur ora19x) :
+(1) la repartition ASMM est ajustee sur deux cibles seulement (512M : pool
+partage 192M, cache 300M ; 1536M : 400M, grand pool 16M, Shared IO 80M,
+cache 1024M) ; (2) le spfile ecrit bien `<SID>.__shared_pool_size`,
+`__db_cache_size`... apres chaque repartition, mais le demarrage ne les
+relit pas : la repartition d'un vrai redemarrage depend de l'historique, le
+simulateur repart toujours de la meme ; (3) au demarrage le
+vrai 19c donne 176M/316M a 512M puis l'ASMM fait grandir le pool partage a
+192M ; le simulateur montre l'etat stable d'emblee ; (4) `Fixed Size` est une
+constante (8898616), le vrai varie de quelques kilo-octets avec
+`sga_max_size` ; (5) V$SGASTAT n'a que sept allocations nommees du pool
+partage sur les 1413 lignes du vrai ; (6) la croissance d'un `sga_target`
+est rendue GROW DEFERRED, seul le retrecissement a ete mesure DEFERRED ;
+(7) `inmemory_size`, `memoptimize_pool_size`, `data_transfer_cache_size` et
+`memory_target` sont acceptes par ALTER SYSTEM sans rien allouer (AMM et
+In-Memory ne sont pas modelises, V$MEMORY_TARGET_ADVICE n'a de lignes que
+si `memory_target` est pose, forme non mesuree) ; (8) les colonnes ESTD_*
+des conseillers sont estimees (facteur de lecture tire des blocs en cache,
+cache de bibliotheque tire du nombre de curseurs a 42 Mo pour 2113 objets,
+ESTD_BUFFER_CACHE_SIZE et ESTD_SHARED_POOL_SIZE de V$SGA_TARGET_ADVICE lus
+sur les tailles courantes, la ou le vrai propose 1248/256 a 1536M) ; la
+forme de V$SHARED_POOL_ADVICE a un granule de 4M, et celle des conseillers
+du pool Java et du pool Streams, sont extrapolees de la mesure a 16M ; les
+tampons par granule de 4M des tailles de bloc autres que 8K sont mis a
+l'echelle des mesures a 16M.
+**Pourquoi ce n'est pas ferme** : (1) a (4) demandent d'autres redemarrages
+mesures (cibles 768M, 1G, 2G, 4G) et le modele des parametres `__` ; (7)
+demande AMM et la zone In-Memory, deux sous-systemes absents.
+
+### [oracle] spfile : ce que le magasin unique ne fait pas encore
+`ServerParameterFile.ts` porte le spfile : ALTER SYSTEM SET/RESET, CREATE
+PFILE/SPFILE, STARTUP, V$SPPARAMETER, SHOW SPPARAMETER et le fichier
+`dbs/spfile<SID>.ora` lisent et ecrivent le meme. Mesure sur un 19.3
+(conteneur ora19x, sorties sp-a, sp-b, sp-c du carnet de la session), il
+reste : (1) `alter system set open_cursors=400 deferred scope=spfile` est
+accepte par le vrai, le simulateur refuse DEFERRED (`ORA-00900`) ; (2) les
+clauses `SID='x'` et `CONTAINER=` ne sont pas analysees, toute ecriture va
+sous `*.` ; (3) une valeur identifiant non citee est mise en majuscules par
+le vrai (`audit_trail=db` s'ecrit `*.audit_trail='DB'`), le simulateur la
+garde telle que tapee ; (4) le spfile simule est du texte : `create pfile
+from spfile='<pfile texte>'` lit le fichier la ou le vrai repond `ORA-01565`
++ `ORA-27046` ; (5) un spfile absent au demarrage ne fait ni repli sur
+`init<SID>.ora` ni `ORA-01078` / `LRM-00109` : le magasin en memoire est
+garde.
+**Pourquoi ce n'est pas ferme** : (1) et (2) demandent la grammaire et la
+semantique propres (DEFERRED ne touche que les sessions futures, SID= une
+entree par instance) ; (4) et (5) demandent un format binaire du spfile et la
+sequence de recherche du demarrage (spfile<SID>, spfile, init<SID>), mesures
+a refaire sur ora19x avec des fichiers deplaces.
 
 ### [oracle] un outil client sur un poste provisionne une base locale
 `tnsping` et `sqlplus user/pw@hote:port/service`, tapes sur un LinuxPC
@@ -3023,7 +3278,8 @@ le fil, IP virtuelle, table 220), et `ipsec up` imprime les lignes d'etat
 que le bus relaie a stroke, portees de strongSwan 5.9.5. Il n'imprime pas
 les lignes DBG1 de paquets (`generating AGGRESSIVE request 0 [ SA KE No ID
 V V V V ]`, `sending packet: from ... (N bytes)`, `received packet`,
-`parsed ... response`) : le moteur IKE partage negocie en UN aller-retour
+`parsed ... response`), ni au terminal ni dans syslog (groupes ENC et NET
+de `sys_logger.c`) : le moteur IKE partage negocie en UN aller-retour
 d'objets (`offer`/`accept`, XAuth et mode-config compris), pas en
 messages RFC 2409 / RFC 7296, si bien que ces lignes contrediraient ce
 qu'une capture montre.
@@ -4693,11 +4949,24 @@ hachage et declenche la rotation puis le vacuum. Non ferme parce que ces comport
 `systemd-journald` sous une configuration non par defaut, ce qui exige d'ecrire sous `/etc/systemd` et de lancer un demon en root dans
 le conteneur - l'action que ce depot refuse deja pour auditd - et que la source de systemd 255.4 n'est pas disponible ici.
 
-### [journald] `journalctl -o verbose` : `_EXE` porte le nom du processus, pas le chemin de l'executable
-Mesure (lab 00 du livre Syslog, SRV-WEB, `journalctl -u ssh -o verbose`) : les entrees de sshd portent `_EXE=sshd:`, la forme
-que prend `_COMM`/la ligne de commande d'un sshd en session, alors que journald lit `_EXE` dans le lien `/proc/<pid>/exe` (le chemin
-de l'executable, `/usr/sbin/sshd`). Non ferme dans le chapitre 3 du livre, qui n'utilise pas `-o verbose` ; le champ vient de la table
-des processus, et la corriger demande de distinguer, pour chaque processus, l'executable du titre que le programme se donne.
+### [cisco-syslog-notifications] `snmp-server enable traps syslog` est stocke et rendu, aucune notification n'est envoyee
+Mesure (CiscoRouter) : `snmp-server enable traps syslog` est accepte en silence et rendu par `show running-config`, mais aucun
+`clogMessageGenerated` (CISCO-SYSLOG-MIB, github.com/cisco/cisco-mibs v2/CISCO-SYSLOG-MIB.my) ne part, et l'agent SNMP n'expose ni
+`clogHistoryTable` ni `clogNotificationsSent`. La derniere ligne de `show logging history` suit a la place `logging snmp-trap <niveau>`
+et dit `SNMP notifications enabled, severity <niveau> or higher`, formulation qu'aucune source ne donne : la reference Embedded
+Syslog Manager (official_docs/cisco/ios-management, `logging history`, Examples) ecrit `SNMP notifications enabled, 0 notifications
+sent` apres `snmp-server enable traps syslog`, le niveau des notifications etant celui de `logging history`. Non ferme ici parce que
+c'est une brique a part : emettre `clogMessageGenerated` par l'agent du routeur (varbinds clogHistFacility, clogHistSeverity,
+clogHistMsgName, clogHistMsgText, clogHistTimestamp), compter les envois, et decider le sort de `logging snmp-trap`, que la reference
+du depot ne documente pas.
+
+### [linux-daemon-binaries] un binaire de demon tape au clavier ne lance pas le demon
+Mesure (SRV de `LinuxServer`, root) : `type cron` repond `cron is /usr/sbin/cron` et `type init` `init is /usr/sbin/init`, mais `cron`
+et `init` tapes par leur nom repondent `bash: cron: command not found` (statut 127), tandis que `/usr/sbin/cron`, `/sbin/init` ou
+`/lib/systemd/systemd-logind` tapes par leur chemin s'executent comme le script `#!/bin/sh` vide qu'est leur souche et rendent 0 sans
+rien ecrire. Un vrai binaire ferait ce que fait le demon lance a la main (cron qui trouve son verrou pris, systemd hors PID 1 qui
+passe la main a `systemctl` en mode telinit). Non ferme parce que chaque demon a son comportement de premier plan, a porter depuis sa
+propre source, et que la souche partagee par `seedUnitBinaries` ne porte que l'existence du fichier.
 
 ### [mpls] la mise en forme de `traceroute -e` et des sauts MPLS Cisco n'est pas rendue
 Le plan de donnees MPLS (RFC 3032/3443) renvoie bien l'objet « MPLS Label Stack »
@@ -5162,6 +5431,10 @@ although IOS accepts them (BgpNeighborCfg carries no peer-group name, the
 engine no per-family reset). Hard reset by `*`, address, AS, external and
 internal is real (BGPEngine.resetPeers).
 
+## Linux: a command runs whatever `PATH` says, and `rman`/`sqlplus` start without `ORACLE_SID`
+
+Measured while writing chapter 14 of the RMAN book (Dec 2026): `PATH=/nowhere ls /` lists `/`; as root, whose `PATH` has no `$ORACLE_HOME/bin`, `type rman` rightly answers `bash: type: rman: not found` and `rman target /` starts anyway; `env -i /bin/sh -c "rman target /"` connects to the instance with neither `ORACLE_HOME` nor `ORACLE_SID`; a cron job with cron's own `PATH=/usr/bin:/bin` runs `rman` and writes a full backup log, where a real server mails `/bin/sh: 1: rman: not found` to its owner. `type`, `which`, `command -v` and `sudo` (secure_path) resolve through `CommandResolver` and `PATH`; the dispatch of a simple command does not consult it. Not closed: making the dispatch honour `PATH` changes how every test that types `sqlplus` or `rman` as root reaches them (559 test files mention `sqlplus`), and the error `rman`/`sqlplus` print with `ORACLE_SID` or `ORACLE_HOME` unset has no capture or reference page in reach. Chapter 14 of the RMAN book explains the cron environment with the `env` cron really writes, and does not show the failure.
+
 ## `sh -c` speaks bash, not dash
 
 Measured: `sudo sh -c 'echo 3 > /proc/sys/net/ipv4/zorglub'` answers `sh: line 1: /proc/sys/net/ipv4/zorglub: No such file or directory`; Ubuntu's `sh` is dash and says `sh: 1: cannot create /proc/sys/net/ipv4/zorglub: Directory nonexistent`. `probe-procfs-does-not-grow` now runs `bash -c`. A dash diagnostic table is not written.
@@ -5201,7 +5474,7 @@ Measured: `split --filter=CMD` is refused as an unrecognized option and `-n l/3`
 
 ## Linux sed: options accepted without effect
 
-Measured: `-z`/`--null-data` (lines are still split on newline), `-l N`/`--line-length` (the `l` command keeps its own width), `--posix`, `--debug`, `--sandbox` (e/r/w stay enabled) and `--follow-symlinks` are read by `SedOptions.ts` and change nothing, because the engine has no NUL-separated record mode, no wrap parameter, no GNU-extension switch and no program annotation. A real sed honours all six. Unknown options, `--help`, `--version`, `-i[SUFFIX]` (backup), unreadable inputs and `-f` of a missing file are handled.
+Measured: `--posix` and `--debug` are read by `SedOptions.ts` and change nothing, because the engine has no GNU-extension switch and no program annotation. A real sed honours both. `-z`, `-l N`, `--sandbox` and `--follow-symlinks` are evaluated (probe-linux-sed-evalue-ses-options, probe-linux-sed-in-place-renames-a-temporary-file).
 
 ## Linux grep: options accepted without effect
 
@@ -5261,7 +5534,7 @@ Evaluated and compared with GNU grep 3.11: the selection, output, context, binar
 
 ## sed: what is still approximate
 
-Evaluated and compared with GNU sed 4.9 (see probe-linux-sed-evalue-ses-options): syntax errors with their `-e expression #N, char C` position and exit status, `s///w`, `w`/`W`/`r`/`R` (truncation at start, `/dev/stdout`, `/dev/stderr`, files without trailing newline), `-z`, `-l N` and `l N` wrapping, `-s`, `-i`, `--sandbox`, `#n`, the append queue flushed by `n`/`N`, `0,/re/`, `addr,~N`, bracket expressions holding the delimiter, `\t \xHH \oNNN \dNNN \cX` in patterns and replacements, empty matches after a match. Still not evaluated: the `e` command and the `s///e` flag (a sed script cannot run a command: the executor is not reachable from `cmdSed`, so both are refused as unknown), `--debug` and `--posix` (accepted, no annotation, GNU extensions stay on), `L` (4.9 answers `INTERNAL ERROR: Bad cmd L`, 4.8 formats; the simulator says `unknown command`), `--follow-symlinks`. The `--version` banner is the 4.8 of Ubuntu 22.04, the dev container's real sed is 4.9. Matching uses JavaScript's leftmost-FIRST alternation, not POSIX leftmost-LONGEST: `s/\|o/x/` on `one` gives `xone` where sed gives `xne` (`CompiledEre.exec` has the longest rule, grep -o and awk use it; sed would need the `M` flag and group indices on it). With `-i`, `w /dev/stdout` goes to the edited file instead of the terminal. The relative order of "can't read FILE" and the output differs from a real pipe (stderr is unbuffered there).
+Evaluated and compared with GNU sed 4.9 (see probe-linux-sed-evalue-ses-options): syntax errors with their `-e expression #N, char C` position and exit status, `s///w`, `w`/`W`/`r`/`R` (truncation at start, `/dev/stdout`, `/dev/stderr`, files without trailing newline), `-z`, `-l N` and `l N` wrapping, `-s`, `-i`, `--sandbox`, `#n`, the append queue flushed by `n`/`N`, `0,/re/`, `addr,~N`, bracket expressions holding the delimiter, `\t \xHH \oNNN \dNNN \cX` in patterns and replacements, empty matches after a match. Still not evaluated: the `e` command and the `s///e` flag (a sed script cannot run a command: the executor is not reachable from `cmdSed`, so both are refused as unknown), `--debug` and `--posix` (accepted, no annotation, GNU extensions stay on), `L` (4.9 answers `INTERNAL ERROR: Bad cmd L`, 4.8 formats; the simulator says `unknown command`). The `--version` banner is the 4.8 of Ubuntu 22.04, the dev container's real sed is 4.9. Matching uses JavaScript's leftmost-FIRST alternation, not POSIX leftmost-LONGEST: `s/\|o/x/` on `one` gives `xone` where sed gives `xne` (`CompiledEre.exec` has the longest rule, grep -o and awk use it; sed would need the `M` flag and group indices on it). With `-i`, `w /dev/stdout` goes to the edited file instead of the terminal. On a full disk, `-i` names the failing `couldn't write N items` from the stdio writes of the output (a line's text, then its newline, 4096-byte blocks); the text of `a`, `i`, `c`, `=` and `l` is counted as one write where GNU writes it in its own pieces (`=` through an unchecked `fprintf`), so N can differ when the block boundary falls inside such a text. A directory operand is `read error on DIR: Is a directory` (rc 4); GNU 4.9 measured `sed -n '$p' file dir` prints the last line and exits 0, the lookahead for `$` not reporting the read error, which the simulator does not reproduce. The relative order of "can't read FILE" and the output differs from a real pipe (stderr is unbuffered there).
 
 ## find: what is still approximate
 
@@ -5336,6 +5609,15 @@ Ce qu'il manque, commande par commande : `UPGRADE CATALOG` et `TRANSPORT TABLESP
 (sorties longues, plusieurs etapes) ; Non sources non plus : le texte d'un fichier de commandes introuvable (`cmdfile=f: No such file or
 directory` ici), l'erreur d'un fichier de `SPOOL LOG` non inscriptible (le message du systeme de fichiers), `msglog=`,
 `debug`, `trace=` et `using`. A rouvrir quand `docs.oracle.com` est autorise : l'environnement cloud personnel `ubuntu-sandbox` (docs.oracle.com dans les hotes autorises, depot mkokutoyori/ubuntu-sandbox) a ete cree pour cela, mais une session deja demarree ne peut pas y migrer ; il faut ouvrir une NOUVELLE session dessus (le proxy refusait toujours l'hote, HTTP 403, sur la session qui l'a cree).
+
+### [rman] taille des sauvegardes : ce que le compte des blocs occupes ne couvre pas encore
+Un jeu de sauvegarde de fichiers de donnees sur disque ne pese plus que les octets occupes de chaque fichier (`DatafileSpace`, la source unique de `DBA_FREE_SPACE`), et un jeu compresse le contenu de ses morceaux avec zlib au niveau de son algorithme (sonde `probe-rman-backup-set-holds-only-occupied-blocks`). Restent, mesures en ecrivant le chapitre 10 du livre RMAN : (1) les copies image partagent le compteur des cles des jeux : la premiere copie de la base du livre s'affiche `Key 57` dans `LIST COPY` et `RECID=57` dans la sortie de `BACKUP AS COPY`, la ou le vrai numerote `V$DATAFILE_COPY` a part, a partir de 1 ; (2) `BACKUP SECTION SIZE 150M DATAFILE ...` (la clause avant la specification, exemple 2-31 de la reference 19c) est refuse en RMAN-01009, seule la forme `BACKUP DATAFILE ... SECTION SIZE` passe ; (3) les jeux de journaux archives ignorent la compression (`AS COMPRESSED BACKUPSET` et `BACKUP TYPE TO COMPRESSED BACKUPSET` n'y changent rien, pas de `starting compressed archived log backup set`), et `BACKUP COPY OF` (`_writeCopyBackupSet`) ecrit la taille entiere du fichier, sans compression ; (4) la compression des blocs inutilises et celle des blocs nuls donnent la meme reponse : le stockage ne garde pas la trace des blocs liberes par un segment supprime, si bien qu'un point de restauration garanti, qui doit revenir a la compression des blocs nuls, ne change rien.
+
+### [rman] sauvegardes incrementales : ce que le registre des blocs modifies ne couvre pas encore
+Une incrementale de niveau 1 ne contient plus que les blocs modifies depuis son parent (le dernier niveau 0 ou 1, le dernier niveau 0 si elle est cumulative), lus dans `BlockChangeLedger` ou chaque ligne inseree, modifiee ou supprimee date son bloc du SCN courant (sonde `probe-rman-incremental-holds-the-blocks-changed-since-its-parent`). Restent, mesures en ecrivant le chapitre 11 du livre RMAN : (1) une cible distante (`rman target sys/...@hote`, la session Oracle Net de `LinuxRmanContext`) ne sait pas demander les blocs modifies : son niveau 1 retombe sur les octets occupes, comme un niveau 0, et le suivi des blocs modifies de la base distante n'est ni bascule ni consulte (`switchChangeTrackingBitmap`, `changeTrackingCovers` ne servent que la cible locale) ; il faudrait une requete au dictionnaire qui porte le registre et les bitmaps ; (2) seuls les blocs des tables comptent : un index modifie par la meme ligne, l'annulation (UNDOTBS1) et le dictionnaire (SYSTEM, SYSAUX) que la vraie base touche en tache de fond ne changent rien, si bien qu'un niveau 1 de SYSTEM ne pese que son bloc d'en-tete ; (3) le registre n'est ni exporte avec la topologie ni remis a zero par un `RESTORE` : apres une importation, un niveau 1 ne voit aucun bloc modifie ; (4) `RESTORE` ne choisit jamais un jeu de niveau 1 et `RECOVER` n'applique aucune incrementale avant le journal (`starting incremental datafile backup set restore`), il rejoue tout le journal depuis le niveau 0 ; (5) trois modeles du nombre de lignes par bloc cohabitent : `RowId.ts` (100 lignes par bloc pour le ROWID), `BlockModel.ROWS_PER_BLOCK` (8, lu par `blocksOfRows`) et `rowsPerBlock(longueur moyenne)` (lu par le registre et l'estimation de l'espace occupe) ; un `ROWID` et le bloc que le registre date ne designent donc pas le meme bloc ; (6) un niveau 1 dont une partie des fichiers n'a pas de niveau 0 ecrit un jeu de niveau 0 pour ceux-la et un jeu de niveau 1 pour les autres (sonde `probe-rman-level-1-gives-a-level-0-only-to-the-files-without-a-parent`), le jeu de niveau 0 d'abord : cet ordre n'est pas source ; et la recherche du parent ne regarde que les jeux de niveau 0, pas une copie image de niveau 0 (`no parent backup or copy` dit pourtant qu'une copie compte) ; (7) `SECTION SIZE` sur une incrementale (`_doBackupSections`) ecrit un jeu `FULL` de niveau 0 quel que soit le niveau demande : le niveau est accepte et ignore.
+
+### [oracle] suivi des blocs modifies et `ALTER SYSTEM ARCHIVE LOG` : ce qui reste
+Le suivi des blocs modifies est reel (`ALTER DATABASE ENABLE|DISABLE BLOCK CHANGE TRACKING [USING FILE ... [REUSE]]`, fichier de 10 Mo ecrit par l'adaptateur, `V$BLOCK_CHANGE_TRACKING`, processus CTWR, huit bitmaps, `USED_CHANGE_TRACKING` et `BLOCKS_READ` dans `V$BACKUP_DATAFILE`, remise a zero par un `RESTORE`, fichier garde par l'export : sonde `probe-oracle-block-change-tracking-lets-a-level-1-read-only-changed-blocks`). Restent, mesures en ecrivant le chapitre 11 du livre RMAN : (1) la taille du fichier est calculee a l'activation et ne suit pas la base (un fichier de donnees ajoute ensuite ne l'agrandit pas, alors qu'Oracle l'agrandit par tranches de 10 Mo) ; (2) un niveau 0 dit toujours `USED_CHANGE_TRACKING NO` : la page 19c dit seulement qu'il lit tout le fichier, sans dire ce que la vue en montre ; (3) la pile sous `ORA-19751` (`ORA-19750` puis `ORA-27038` ou `ORA-27040` et la ligne Linux) est deduite des autres erreurs de creation de fichier, pas capturee ; (4) `ALTER SYSTEM ARCHIVE LOG CURRENT|NEXT|ALL` archive pour de bon (sonde `probe-oracle-alter-system-archive-log-current-archives-the-current-log`), mais `START` et `STOP` repondent encore `Statement processed.` sans rien faire, et les formes qui nomment le journal (`SEQUENCE n`, `GROUP n`, `LOGFILE '...'`, `CHANGE n`, `CURRENT NOSWITCH`, `TO 'lieu'`, `THREAD n`) sont refusees par l'analyseur en `ORA-00900: invalid SQL statement: Unexpected token: ...`, un texte qui n'est pas celui d'Oracle ; (5) apres un `RESTORE`, `RECOVER` exige au moins un journal archive (`RMAN-06054`) meme quand tout le journal a rejouer est encore dans le groupe en ligne courant, la ou Oracle lit le journal en ligne.
 
 ### [traceroute] `tracert -R` lu et ignore, et le code d'echec du routeur qui reste un nom
 
@@ -5965,7 +6247,7 @@ A real Oracle Database Free 23.26.4 lists 24 jobs of SYS (PURGE_LOG, FILE_WATCHE
 
 ## [tests-red-on-base-dec-2026]
 
-Measured red on the base (git stash) while running the Oracle constraint/index/sequence set, and again on 2f8494665 in a clean worktree: `probe-linux-find-arbre-d-expression.test.ts` case "an unknown user" (expects `find: 'zorglub' is not the name of a known user`, the command answers with the typographic quotes `‘zorglub’` that gnulib's `quote()` uses in a UTF-8 locale; which one is right depends on the locale the machine announces, not diagnosed further), `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Diagnosed since: the transcripts carry dates read from the host clock, and the masks of the comparison only cover the day the tutorial was rendered (the render says `12/15/2026 T`, the replay `D`), so the two groups turn red or green with the calendar. `probe-oracle-boucle-plsql.test.ts` (the 6000-INSERT loop is timed and exceeds its budget on a loaded machine) and `netcmds-oracle.test.ts` (26 cases) were red on the base too during the SQL*Plus campaign. None of them is touched by the Oracle or tutorial work; not closed.
+Measured red on the base (git stash) while running the Oracle constraint/index/sequence set, and again on 2f8494665 in a clean worktree: `probe-linux-find-arbre-d-expression.test.ts` case "an unknown user" (expects `find: 'zorglub' is not the name of a known user`, the command answers with the typographic quotes `‘zorglub’` that gnulib's `quote()` uses in a UTF-8 locale; which one is right depends on the locale the machine announces, not diagnosed further), `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Diagnosed since: the transcripts carry dates read from the host clock, and the masks of the comparison only cover the day the tutorial was rendered (the render says `12/15/2026 T`, the replay `D`), so the two groups turn red or green with the calendar. Measured again on 3c18f7b3c (git stash, Dec 21 2026), with the same 105 failure lines on the base and on the PowerShell batch built on it: group H fails because `named` runs as pid 40 where the rendered book shows pid 41 (`ss -ulnp`, `named[41]` in syslog), and group K because the background `tcpdump` job is announced `[J] 42` where the book shows `[J] 43`: the PID allocation of the Linux boot moved by one since the tutorial was rendered, and the masks do not cover PIDs; re-rendering the tutorial (or masking PIDs) closes both. `scenario-panne-09-controleur-domaine.test.ts` (two cases, `DC_DISPONIBLE=oui` not printed after the restart, `WARNING: TCP connect to (192.168.10.1…` instead) is red on the same base; it is the gap of the entry « [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge) ». `probe-oracle-boucle-plsql.test.ts` (the 6000-INSERT loop is timed and exceeds its budget on a loaded machine) and `netcmds-oracle.test.ts` (26 cases) were red on the base too during the SQL*Plus campaign. None of them is touched by the Oracle or tutorial work; not closed.
 
 ## [oracle-ddl-coherence-gaps]
 
@@ -6479,9 +6761,9 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 
 - `linux differential corpora` (probe-linux-coreutils-differential, ubuntu:24.04, LANG=en_US.UTF-8): 25 lines of `coreutils` and 110 of `shell` still differ from the real container. (1) Quoting style, closed for cp/mv/du/diff (ASCII `quoteaf`) and ls/mkdir/touch/find/sleep/whoami/uname/du -d (locale quotes), as measured on the container; still the simulator's old style for od, mktemp, timeout, nice, install, split, mknod, fmt (the measured wording is in the known list). The older probes were made quote-insensitive; their `target ...: Not a directory` and `No such file or directory` cp/mv wording is right for coreutils 9.4 (22.04 says `is not a directory`). (2) Not reproduced: mawk usage and `line 2: missing }` wording, `awk`-less syntax error wording of `bash -c` at end of file (`line 2` where the simulator says `line 1`) and of redirections/`for`/`case`/`select`/`function` without operand (`near unexpected token \`newline'`), `let a=` error token, `declare -A` listing of BASH_ALIASES/BASH_CMDS, job control builtins (`wait`, `jobs -z`, `fg`/`bg` without job control, `disown`), `hash -z`, `history` argument errors, `pushd` wording, `dirs -z`, `ulimit` usage, `exec` of a missing command, `command -z`, `hexdump`, `ldd`, `column`, `mount`/`umount`/`dmesg` option errors as a normal user, `who -z` status, `w`/`free`/`top`/`locale`/`hostname` usage texts, `nohup`/`timeout`/`nice` of a missing command, `chattr`/`setfacl`/`curl`/`wget` usage texts, `stat` error ordering, `tar tzf` on a non gzip file.
 - [oracle-window-on-dual] Measured on Oracle Free 23.26.4 (b182): analytic functions over a FROM DUAL select (`select row_number() over (order by 1) from dual`, `first_value(1) over ()`, `ratio_to_report(1) over ()`, `rank() ...`) are ORA-00904 here: the FROM-less path evaluates the call without a window. The checks that need a table (ORA-30485, ORA-30486) are measured and enforced on tables only.
-### [rman] BACKUP NOT BACKED UP n TIMES counts every datafile backup of the file, the real tool only those at the file's checkpoint
+### [rman] BACKUP ... NOT BACKED UP without a count or a time is accepted and ignored
 
-Measured on RMAN 23.26.4 (container ora): on a mounted database the skip line is `skipping datafile 7; already backed up N time(s)` and on an open database no online file is skipped (done, `probe-rman-not-backed-up-n-times-measured-on-rman-23`). What is not modelled: the count only holds backups whose checkpoint SCN equals the file's current one, so a backup taken while the database was open stops counting once it is mounted; the simulator counts every full or incremental datafile backup of the file. It needs the datafile checkpoint SCN of the control file at startup compared with each set's.
+`BACKUP DATABASE NOT BACKED UP;` backs every file up again (measured in the `rmanLab` lab after one full backup: all files listed as input). The 19c BACKUP reference says the clause keeps only the files RMAN "has never backed up for the same device type", without looking at checkpoints, and suggests it to back up the data files added since the last backup. Not closed because the line RMAN prints for a file it skips this way is not in the 19c pages reached (the BACKUP page shows only the `SINCE TIME` line, `skipping datafile 1; already backed up on 18-JAN-13`); a capture of `backup database not backed up` after one backup settles it, and the skip then reuses the engine's notBackedUp path with a count of 1 and no checkpoint condition.
 
 - [oracle-sequence-currval] Measured on Oracle Free 23.26.4 (b184): `select s.currval, s.nextval from dual` after a first NEXTVAL answers the NEW value for both columns (NEXTVAL is evaluated first whatever the order of the select list); the simulator answers the previous value for CURRVAL. Descending cycling sequences without MINVALUE (ORA-04016?) were not measured.
 - [rman] `MAXPIECESIZE` (channel, CONFIGURE or ALLOCATE) writes ONE set with N pieces for BACKUP DATAFILE, TABLESPACE and DATABASE (probes `probe-rman-maxpiecesize-one-set-measured-on-rman-23`, `probe-rman-allocate-options-and-database-pieces-measured-on-rman-23`); the archived log backups take the same path but were not measured against the real tool. How the real tool counts pieces (file 19 of 21 MB gave 4 pieces of 3 MB: used blocks, not file size) is not modelled: the simulator cuts the sum of the file sizes. `ALLOCATE CHANNEL` option `rate` is evaluated for BACKUP, VALIDATE and BACKUP VALIDATE (probe `probe-rman-channel-rate-measured-on-rman-23`: the throttle is the file size divided by the rate, where the real tool divides what a backup reads, but exactly what a validate reads; RESTORE and RESTORE ... VALIDATE print no throttle line on the real tool); `maxopenfiles`, `parms`, `send`, `input`, `connect` and `to` are accepted and ignored. `%s` and `%U` print the backup set KEY where the real tool prints SET_COUNT, a separate counter that the autobackups and copies also advance (key 21 against set count 23 in the measurement).
@@ -6861,7 +7143,7 @@ The topology export (`OracleDelta`) carries users, objects, data (Data Pump dump
 
 ## [rman-tutorial] gaps measured while preparing the RMAN tutorial, to close chapter by chapter
 
-Measured on the "Refuge" lab (`src/labs/rmanZeroToHero`), not closed yet, each to be fixed with its probe in the chapter that shows it: (2) image copies are listed as backup sets, `REPORT OBSOLETE` under `REDUNDANCY 1` keeps the wrong set, `RESTORE ... VALIDATE` reads a level-1 piece where a level-0 is needed. (3) datafiles show a few kilobytes in `ls -l`. (5) of several enabled local `LOCATION=` destinations only the first receives the archived log (`localArchiveDestination`), where ARCn writes one copy per destination and `V$ARCHIVED_LOG` lists one row per copy (`DEST_ID`). (7) `CATALOG ARCHIVELOG` takes the thread and sequence from the file name (`1_<seq>_…`), where RMAN reads them from the file header, so a log renamed by the operator is catalogued under the wrong sequence. (8) an archived log written by the simulator carries the datafile images of the switch, so its size grows with the database rather than with the redo generated (a real idle switch writes 4096 bytes). (9) with no Oracle instance behind it, `LinuxRmanContext` still answers a fixed list of sequences `[1, 2, 3]`. (10) the statement terminator, measured on RMAN 19.3.0.0.0 (container o19c, captures through a pty and through stdin) and built (probe `probe-rman-statement-terminator-19c`), leaves five gaps: (a) 19.3 does not echo piped commands (every stdin capture shows a bare `RMAN> ` before the output), where the simulator echoes them as 23.26.4 does; the batch probes measured on 23.26 and the tutorial engine both read that echo, so switching the default needs those probes re-measured on 19.3 first; (b) a syntax error inside a pending multi-line statement is raised at the `;`, its line and column mapped back to the physical line, where 19.3 raises it as soon as the bad token is read (`show default device type` then `exit` stops at line 2 and the following `;` gets its own `found ";"`); only a statement whose first word is unknown is cut short at once; (c) the `expecting one of` lists differ: 19.3's in-block list starts `"advise, allocate,` and carries `repair` and `report` before ending at `switch, "`, its top-level list ends at `quit, recover, register, release"`, where the simulator prints the 23.26 constants (`RMAN_SCRIPT_BODY_KEYWORDS`); (d) under `SET ECHO ON`, 19.3 echoes the text left after a `;` on its own line (` show`) before running it, the simulator echoes the next physical line only; (e) `spool log to f` with no `;` sends the following prompts to the file, so the terminal shows them run together on one line; not modelled. (11) `SHOW ALL` lacks `CONFIGURE RMAN OUTPUT TO KEEP FOR 7 DAYS; # default` (19.3 prints it between the COMPRESSION ALGORITHM and the ARCHIVELOG DELETION POLICY lines), and `SHOW RMAN OUTPUT` / `CONFIGURE RMAN OUTPUT TO KEEP FOR n DAYS` / `CONFIGURE RMAN OUTPUT CLEAR` are refused where 19.3 accepts them (`new RMAN configuration parameters:` … `successfully stored`, `old RMAN configuration parameters:` … `successfully reset to default value`). The setting governs how long `V$RMAN_OUTPUT` keeps the lines of past sessions, and `V$RMAN_OUTPUT` (`views/v_rman_output.ts`) is still invented (two made-up lines per backup, not the lines RMAN printed), so the configuration cannot be accepted before the view holds the real output lines (rule 6). (12) with two channels allocated in a block, 19.3 Enterprise Edition runs the backup on both (`channel c2: starting full datafile backup set` beside c1's) and releases both at the end (`released channel: c1`, `released channel: c2`), with no RMAN-06908 warning; the simulator follows the Free edition measured on 23.26.4 (the first channel runs everything, RMAN-06908/RMAN-06909, only c1 released in the output) although it announces a 19.3 banner. (13) the entries of `/etc/fstab` are not mounted when a lab is opened: `mount -a` is the only way, and chapter 6 of the book tells the reader to type it at each opening, where a real Ubuntu mounts an `auto` NFS entry at boot (systemd's fstab generator, `remote-fs.target`). Not closed in chapter 6: opening a lab has no boot step after which the NFS server of the same lab is known to be up. (14) a FORMAT that gives two pieces of one set the same name (a fixed name with MAXPIECESIZE or SECTION SIZE, or the copies of a duplexed piece) gets an invented `.p<i>` / `.c<copy>` suffix (`RmanJobEngine`, piece loop), where RMAN adds no suffix; what 19.3 answers (ORA-19504/ORA-27038 on the second piece, or a refusal before writing) has not been captured, and the 19c reference container is gone.
+Measured on the "Refuge" lab (`src/labs/rmanZeroToHero`), not closed yet, each to be fixed with its probe in the chapter that shows it: (2) `RESTORE ... VALIDATE` reads a level-1 piece where a level-0 is needed. (3) datafiles show a few kilobytes in `ls -l`. (5) of several enabled local `LOCATION=` destinations only the first receives the archived log (`localArchiveDestination`), where ARCn writes one copy per destination and `V$ARCHIVED_LOG` lists one row per copy (`DEST_ID`). (7) `CATALOG ARCHIVELOG` takes the thread and sequence from the file name (`1_<seq>_…`), where RMAN reads them from the file header, so a log renamed by the operator is catalogued under the wrong sequence. (8) an archived log written by the simulator carries the datafile images of the switch, so its size grows with the database rather than with the redo generated (a real idle switch writes 4096 bytes). (9) with no Oracle instance behind it, `LinuxRmanContext` still answers a fixed list of sequences `[1, 2, 3]`. (10) the statement terminator, measured on RMAN 19.3.0.0.0 (container o19c, captures through a pty and through stdin) and built (probe `probe-rman-statement-terminator-19c`), leaves five gaps: (a) 19.3 does not echo piped commands (every stdin capture shows a bare `RMAN> ` before the output), where the simulator echoes them as 23.26.4 does; the batch probes measured on 23.26 and the tutorial engine both read that echo, so switching the default needs those probes re-measured on 19.3 first; (b) a syntax error inside a pending multi-line statement is raised at the `;`, its line and column mapped back to the physical line, where 19.3 raises it as soon as the bad token is read (`show default device type` then `exit` stops at line 2 and the following `;` gets its own `found ";"`); only a statement whose first word is unknown is cut short at once; (c) the `expecting one of` lists differ: 19.3's in-block list starts `"advise, allocate,` and carries `repair` and `report` before ending at `switch, "`, its top-level list ends at `quit, recover, register, release"`, where the simulator prints the 23.26 constants (`RMAN_SCRIPT_BODY_KEYWORDS`); (d) under `SET ECHO ON`, 19.3 echoes the text left after a `;` on its own line (` show`) before running it, the simulator echoes the next physical line only; (e) `spool log to f` with no `;` sends the following prompts to the file, so the terminal shows them run together on one line; not modelled. (11) `SHOW ALL` lacks `CONFIGURE RMAN OUTPUT TO KEEP FOR 7 DAYS; # default` (19.3 prints it between the COMPRESSION ALGORITHM and the ARCHIVELOG DELETION POLICY lines), and `SHOW RMAN OUTPUT` / `CONFIGURE RMAN OUTPUT TO KEEP FOR n DAYS` / `CONFIGURE RMAN OUTPUT CLEAR` are refused where 19.3 accepts them (`new RMAN configuration parameters:` … `successfully stored`, `old RMAN configuration parameters:` … `successfully reset to default value`). The setting governs how long `V$RMAN_OUTPUT` keeps the lines of past sessions, and `V$RMAN_OUTPUT` (`views/v_rman_output.ts`) is still invented (two made-up lines per backup, not the lines RMAN printed), so the configuration cannot be accepted before the view holds the real output lines (rule 6). (12) with two channels allocated in a block, 19.3 Enterprise Edition runs the backup on both (`channel c2: starting full datafile backup set` beside c1's) and releases both at the end (`released channel: c1`, `released channel: c2`), with no RMAN-06908 warning; the simulator follows the Free edition measured on 23.26.4 (the first channel runs everything, RMAN-06908/RMAN-06909, only c1 released in the output) although it announces a 19.3 banner. (13) the entries of `/etc/fstab` are not mounted when a lab is opened: `mount -a` is the only way, and chapter 6 of the book tells the reader to type it at each opening, where a real Ubuntu mounts an `auto` NFS entry at boot (systemd's fstab generator, `remote-fs.target`). Not closed in chapter 6: opening a lab has no boot step after which the NFS server of the same lab is known to be up. (14) a FORMAT that gives two pieces of one set the same name (a fixed name with MAXPIECESIZE or SECTION SIZE, or the copies of a duplexed piece) gets an invented `.p<i>` / `.c<copy>` suffix (`RmanJobEngine`, piece loop), where RMAN adds no suffix; what 19.3 answers (ORA-19504/ORA-27038 on the second piece, or a refusal before writing) has not been captured, and the 19c reference container is gone. (15) retention choices the 19c pages leave open, made without a source (probe `probe-rman-retention-keeps-the-level-0-its-level-1-needs`): (a) a standalone SPFILE backup set is counted against the other SPFILE-only sets, so a control file autobackup that carries the SPFILE never makes it obsolete; (b) `REPORT OBSOLETE` prints a control file copy as a `Backup Set` with its `Backup Piece`, where Example 3-22 only shows the `Datafile Copy` row; (c) `REPORT NEED BACKUP REDUNDANCY n` counts a KEEP backup as one of the n (the obsolescence ignores it, as the BACKUP page says of NOT BACKED UP); (d) the SCN below which archived logs are obsolete is the oldest checkpoint of the retained backups, read-only files included, so the old backup of a read-only tablespace keeps every later log; each wants a capture on a 19c RMAN before it is changed. (16) restore choices left open while preparing chapter 13 (probe `probe-rman-restore-preview-names-the-backups-restore-uses`): (a) `RESTORE DATABASE` restores an intact read-only datafile, where the 19c RESTORE usage notes say RMAN examines a read-only file (it exists, is readable, has the correct checkpoint) and does not restore it when all three hold; `SKIP READONLY` is not parsed either; (b) the `Media recovery start SCN` of `RESTORE ... PREVIEW` is the lowest checkpoint of the backups chosen, a read-only file's frozen checkpoint included, without a 19c capture to confirm it; (c) `RESTORE ... PREVIEW` lists only the archived logs still on disk, where the page says it reports the backups and archived logs RMAN could use, so a log needed for recovery that survives only in a backup set is not shown. (17) piece damage, measured while preparing chapter 13 (probe `probe-rman-validate-catches-a-piece-damaged-in-place`): (a) the line that follows `ORA-19870: error while restoring backup piece <path>` for a piece that fails its check is still `ORA-19501: read error on file "<path>"`, a shortened text (the 19c error page reads `read error on file "string", block number string (block size=string)`), and whether a restore conversation reports a bad block with ORA-19501 or ORA-19599 (`block number string is corrupt in string string`, whose page names a backup or a copy) is not sourced: it wants a 19c capture of `VALIDATE BACKUPSET` on a piece damaged with `dd`; (b) a write that lands past the materialised content of a file whose size is only declared (the body of an RMAN piece beyond its image, about the first 470 KB of the Refuge level 0, or the tail a `dd if=/dev/zero` declared) is lost, because the VFS cannot tell a hole of zeros from bytes it does not model: a piece damaged beyond its image still validates, so chapter 13 damages a kilobyte inside the image; (c) the 19c RESTORE usage notes describe a restore failover ("If a backup piece ... is inaccessible or if a block is corrupted, then RMAN performs restore failover" to another copy, then to previous backups), and "Validating Database Files and Backups" says RESTORE ... VALIDATE is identical to a real restore: the simulator's RESTORE skips a damaged set without a word, and RESTORE ... VALIDATE stops on it with the ORA-19870 stack instead of falling back to the previous backup; what RMAN prints when it fails over is not sourced.
 
 - [tutorial-console-prompts] `src/labs/tutorial/consolePrompts.ts` rebuilds the FortiOS and IOS prompt of each tutorial line by replaying `config`/`edit`/`end`/`enable`/`interface`… itself, a second copy of what `CiscoIOSShell` and the FortiOS shell already know (their own prompt after each line). The SQL*Plus and RMAN steps of the same engine now carry the prompt the subshell reported (`TutorialPart.prompt`, read with `getPrompt()` before each line); the network-console steps go through `executeCommandInSession`, which returns no prompt, so the renderer guesses it. A submode the replay does not list (`IOS_SUBMODES`) gets a wrong prompt in the book while the simulator shows the right one. To close: let the session path report the prompt after each command and drop the replay. Found while merging the RMAN tutorial engine change with the FortiGate tutorial; not closed there because that book was being written concurrently.
 
@@ -7128,3 +7410,175 @@ path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored
 change: the database is a binary ESE file whose size and content no capture here gives; the
 simulator could carry the stored configuration as state behind the path, with the file present,
 `/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
+
+### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
+
+Measured on a WindowsPC with PowerShell 7.6 while the module gate, the process execution policy and
+the scheduled `pwsh -File` action were implemented (probes `probe-windows-ps7-module-path-and-binding-messages`,
+`probe-windows-execution-policy-command-line-and-enums`, `probe-windows-scheduled-pwsh-file-task`).
+The book does not rely on any of them.
+
+- **In-box module versions.** `Get-Command Get-Service` and `Get-Module -ListAvailable` print
+  `5.1.0` for the in-box modules of a 7.6 session (`Microsoft.PowerShell.Management` ships 7.0.0.0
+  with PowerShell 7). `Get-Module -ListAvailable` is a stub of three modules: it does not walk the
+  folders of `$env:PSModulePath` (`runtime/ModulePath.ts` knows them), so a gallery module installed
+  there (Posh-SYSLOG) is found by command discovery but not listed. To close: one module inventory
+  read by `Get-Command`, `Get-Module -ListAvailable` and the gate, each in-box module with the
+  version of its 7.6 manifest.
+- **PSWindowsUpdate is not gated.** `Get-WindowsUpdate` and `Set-WUSettings` answer on every
+  machine although they belong to a gallery module (README of mgajda83/PSWindowsUpdate); Posh-SYSLOG
+  is now gated by the module path, PSWindowsUpdate is not. Labs of other books call them without
+  installing the module; closing it needs those labs to install it first.
+- **`pwsh -Command` typed at cmd.exe is read by a second evaluator.** `PowerShellCmdShim.ts` decides
+  statement by statement whether the engine or its own small evaluator answers: a lone automatic
+  variable (`pwsh -Command "$PID"`, `"$HOME"`) prints nothing because the shim looks it up in its own
+  variables, `$Host.Name` prints nothing, and `pwsh -Command "1+1"` is handed to cmd.exe (`'1+1' is
+  not recognized…`); `Write-Output $PID` answers through the engine. The shim is a second PowerShell
+  beside `PSRuntime` (rule 2). To close: give the whole `-Command` text to the engine of the child
+  process and keep the shim only for what cmd.exe itself parses.
+- **`Group-Object -AsHashTable`.** `1,2,1 | Group-Object -AsHashTable` returns the groups as an
+  `Object[]` rendered as `Count Name Group`; PowerShell returns one hashtable keyed by value
+  (GroupObjectCommand.cs, `-AsHashTable`).
+- **The principal of a scheduled task is not an object.** `(Get-ScheduledTask -TaskName X).Principal`
+  is empty for a task registered with `-User SYSTEM`, and `Get-ScheduledTask X | Format-List *`
+  shows only `TaskPath`, `TaskName` and `State` (the CIM instance has `Actions`, `Triggers`,
+  `Principal`, `Settings`, `Author`, `Description`, `URI`…). Events 100/102 do name the principal.
+- **The identity of a task's script.** The spawned task process is always `NT AUTHORITY\SYSTEM` in
+  the process table, whatever `-User` says, and the script itself runs with the interactive
+  session's identity (`whoami` inside it answers the logged-on user). The token of the principal
+  should decide both.
+- **Unsourced fields of the Task Scheduler events.** What `{ActionName}` holds in 200/201 is not
+  stated by the manifest (the simulator writes the whole command line); whether `{Path}` of 129 is
+  the image as written in the action (`pwsh.exe`, what the simulator writes) or its resolved full
+  path is not attested either. A capture of a real Operational log closes both.
+- **The Process scope of the execution policy is a PowerShell variable.** SecuritySupport.cs keeps
+  it in the `PSExecutionPolicyPreference` ENVIRONMENT variable, so a child process inherits it and
+  `$env:PSExecutionPolicyPreference` reads it; the simulator keeps it in a session variable
+  (`PROCESS_POLICY_VARIABLE`, `executionPolicy.ts`).
+- **A scheduled action with an invalid `-ExecutionPolicy`.** At cmd.exe the command line is refused
+  with the CommandLineParameterParser.cs text and exit code 64; a scheduled action with the same
+  argument runs nothing and logs a normal completion, where the real process exits with 64 and 201
+  carries that return code.
+- **The refusal of `pwsh -File` under Restricted** is not checked against a capture (the text the
+  ConsoleHost prints for a script it may not load, and its exit code).
+- **Send-SyslogMessage (Posh-SYSLOG 4.1.5).** The Verbose stream follows the module's source line by
+  line, the Debug stream is missing (it needs the count of `GetAllNetworkInterfaces()`); `-Transport
+  TCPwithTLS` is refused with a text of the simulator's own; and the refusals that the .NET classes
+  would raise are written in texts of the simulator: `The syslog client is not available on this
+  device.`, `The network path to '…' is not reachable.`, `Unable to resolve the syslog server…`,
+  `'…' is not an IP address.`, and `No connection could be made because the target machine actively
+  refused it 10.0.0.50:514.` (the real one is a `MethodInvocationException` from `TcpClient.Connect`
+  naming the dual-mode endpoint `[::ffff:10.0.0.50]:514`, shown in ConciseView with the script
+  position). To close: the exception texts of System.Net.Sockets (`SR.resx` of dotnet/runtime) and a
+  MethodInvocationException rendering.
+- **`eventcreate` writes an event without data.** `(Get-WinEvent … eventcreate event).Properties.Count`
+  is 0; the real event carries its description as its one insertion string.
+- **Missing-parameter literals.** `ParameterBindingMessages.missingMandatoryMessage` is now the one
+  writer of the message of the binder, but 205 sites still spell `Cannot process command because of
+  one or more missing mandatory parameters:` by hand, and 13 of them (ActiveDirectoryCmdlets.ts,
+  ExchangeCmdlets.ts, GroupPolicyCmdlets.ts) join the names with `, ` and name every parameter,
+  given or not (rule 2, rule 12). To close: let those cmdlets declare their mandatory parameters and
+  let the binder refuse.
+- **`Get-Help` of a module command written in TypeScript.** `Get-Help Send-SyslogMessage` prints
+  `SYNTAX Send-SyslogMessage [<CommonParameters>]` and `Displays help for the Send-SyslogMessage
+  cmdlet.`, the fallback of `GetHelpCmdlet` (`MiscCmdlets.ts`) for any cmdlet without a rendered
+  page; both texts are the simulator's own. The real command is the function of
+  `public/Send-SyslogMessage.ps1`, and PowerShell builds its help from that function's comment block
+  (HelpCommentsParser.cs v7.6.0, `BuildXmlFromComments`): the synopsis, the description, the two
+  examples, the notes and links, one SYNTAX line per parameter set (`RFC5424`, `RFC3164`,
+  `BuildSyntaxForParameterSet`), positions given by positional binding, enum values in braces
+  (`Syslog_Severity`, `Syslog_Facility`, `Syslog_Protocol`, `SslProtocols`) and each parameter's
+  description taken from the `#` comment above its declaration (`DetermineParameterDescriptions`).
+  `FunctionHelp.ts` renders a single syntax line and knows neither parameter sets nor those
+  descriptions. To close: read the function from the module folder the gate found, parse it, and
+  give `helpObject` the parameter sets and descriptions; for a cmdlet without help, render the
+  partial help of HelpDisplayStrings.resx rather than an invented description. The book reads the
+  help from the module file instead.
+- **Switches that are not declared swallow the next word.** The binder treats a parameter as a switch
+  only when the cmdlet lists it in `switchParameters`; otherwise `-Force C:\x` gives `C:\x` to
+  `-Force` and the path is lost without an error. The item and content cmdlets of `PathCmdlets.ts`
+  now declare theirs (probe `probe-switch-before-a-path-keeps-the-path`); 86 other cmdlets still
+  list `Force`, `Recurse`, `PassThru`, `NoNewline` or `Append` among their parameters without
+  declaring them (DnsServerCmdlets.ts 16, ActiveDirectoryCmdlets.ts 12, DhcpServerCmdlets.ts 7,
+  NetworkCmdlets.ts 7, SmbCmdlets.ts 7, CollectionCmdlets.ts 5, DnsServerSettingsCmdlets.ts 5,
+  VariableCmdlets.ts 4, and one to three in fifteen more files, among them `Write-Host -NoNewline`,
+  `Stop-Process -Force`, `Stop-Service -Force`, `Export-Csv -Append`, `Tee-Object -Append`,
+  `Start-Transcript -Append`). The list of parameters and the list of switches are two writings of
+  one declaration (rule 2). To close: declare each parameter once with its type, and let the binder
+  read the switch from the type.
+- **The FileSystem view prints no colour, and its blank lines are not sourced.** `Get-ChildItem` now
+  prints the `children` view of FileSystem_format_ps1xml.cs (probe `probe-filesystem-children-view`),
+  but `NameString` colours directories and executables through `$PSStyle.FileInfo` on a real 7.6
+  console, which the simulator does not emit; and the two blank lines before `Directory:` and the one
+  after it are the simulator's (the group header comes from the formatter's group-by, whose line
+  layout is not in the format file). A captured 7.6 console closes the second.
+
+
+### [powershell] a cmdlet's record carries no .NET type, and two places name the type of a value
+
+Seen while closing the single-output defect (`probe-single-pipeline-output-is-the-object`): now that
+`$p = Get-Process -Id 4` holds the process rather than a one-element array, `$p.GetType().FullName`
+answers `System.Collections.Hashtable`, as do a service, an event, a file and a local account
+(`System.Diagnostics.Process`, `System.ServiceProcess.ServiceController`,
+`System.Diagnostics.Eventing.Reader.EventLogRecord`, `System.IO.FileInfo` on a real PowerShell 7.6).
+The records the cmdlets return are plain objects without `__type__`, so `PSRuntime.describeType`
+falls back to Hashtable, and `-is [hashtable]` (`PSRuntime` type test, case `'hashtable'`) is true for
+every record. The type name is also computed twice: `PSRuntime.describeType` and the chain of
+`GetMemberCmdlet` (`CollectionCmdlets.ts`, the `typeName` conditional), which disagree on TimeSpan,
+ScriptBlock, PSCredential, SecureString, generic lists and `[ordered]` (rule 2). To close: let
+`Get-Member` ask the runtime's `describeType`, give each cmdlet's record its type name where it is
+built, and let `-is [hashtable]` read `isHashtable` (`runtime/PSHashtable.ts`). Not closed in the
+single-output change: each record family is built in its own cmdlet file and its tests pin the
+current `Get-Member` banner.
+
+### [powershell] a hashtable renders as a property table instead of the Name/Value view
+
+`@{A=1;B=2}` at the prompt prints a table whose columns are `A` and `B`; PowerShell 7.6 prints the
+`DictionaryEntry` view, one row per key under `Name` and `Value`. The renderer could not tell a
+hashtable from a cmdlet's record until `isHashtable` (`runtime/PSHashtable.ts`) existed; it now can.
+Not closed in the single-output change because the rendering of every hashtable shown at the prompt
+changes with it (`$PSVersionTable`, `$PSBoundParameters`, splatting tables in the scenario suites).
+
+### [powershell] `Write-Output -NoEnumerate` refuses with a message PowerShell does not have
+
+`Write-Output -NoEnumerate @(5)` answers `-NoEnumerate cannot be honoured here — every stage of this
+pipeline enumerates a collection…`, a text that is in no PowerShell resource. PowerShell writes the
+array as one object (`WriteObject(value, enumerateCollection: false)`, WriteOutputCommand.cs), so
+`$x = Write-Output -NoEnumerate @(5)` holds an `Object[]` of one element. The simulator's pipeline
+carries a collection between stages as its items, with no mark for "one object that is an array".
+To close: a wrapper the stages pass through unchanged and `PipelineResult` unwraps once.
+
+### [powershell] `switch -regex` builds `$Matches` with its own regular-expression engine
+
+`PSRuntime` evaluates `switch -regex` with `new RegExp(...)` and writes a local `matches`, while
+`-match` goes through `compileRegex` (the .NET pattern translator) and writes `$global:Matches`. Two
+writers of one automatic variable, and the `switch` one does not translate .NET syntax (named
+groups `(?<n>…)` happen to coincide; `(?i)`, `\A`, `\Z` do not). To close: let `switch -regex`
+call `psMatch`. Not closed in the single-output change, which only marks both tables as hashtables.
+
+### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
+**Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with
+`RMAN-03009`, `ORA-19504`, `ORA-27040`, then `Linux-x86_64 Error: n: …` and `Additional information: 1` when the cause is one the oracle-side DAC
+checks of `LinuxMachine.createFileAsOracle` name: EACCES (13), ENOENT (2), ENOTDIR (20), EISDIR (21). The name already taken is EEXIST and gives ORA-27038.
+Three causes still print the two ORA lines without an OS line:
+- `VirtualFileSystem.writeFile` refuses a write for its own reasons (a read-only mount, a full disk, an immutable file, a protected symlink) and answers
+  only `false`. The errno it would set (EROFS 30, ENOSPC 28, EPERM 1, EACCES) is not reported. Each command that wants the message re-derives it today:
+  `TemporaryFile`, `TruncateCommand`, `touch`. The fix is a write that returns its errno, shared by those callers and by `createFileAsOracle`.
+- An OMF directory that `ensureDirectory` cannot create (`makeDirectoryAsOracle` returns a boolean). The real stack for that case is not measured.
+- `VFS_WRITE_ERROR` / `VFS_READ_ERROR` still map onto the invented `RMAN-19625` in `RmanError.ts`, on the exception paths (`String(e)`) and on a datafile
+  shipped over Oracle Net (`ORA-17628`). Those should become message stacks like the piece-create path.
+**`%F` beyond `ff`**: QQ counts the day's autobackups in hexadecimal from `00`. The 19c formatSpec page gives `FF` as the maximum, without saying
+what the 257th autobackup of the day does; the simulator writes a three-digit `100`. Not measured.
+
+### [rman] archived log deletion policy: two cases are still treated as NONE
+**Measured** while closing the `BACKED UP n TIMES TO DEVICE TYPE` case (probe `probe-rman-archivelog-deletion-policy`). That case is now evaluated by
+`DELETE ARCHIVELOG`, `DELETE COPY OF ARCHIVELOG`, `BACKUP … DELETE INPUT` and, as a default `NOT BACKED UP n TIMES`, by `BACKUP ARCHIVELOG`. Two still are not:
+- `TO APPLIED ON ALL STANDBY` on a database that has a standby. Without a `SERVICE` destination the 19c reference says the policy IS `NONE` ("If no
+  valid standby database exists, then RMAN uses TO NONE as the policy"), so that case is right. With a standby, the primary does not know what the
+  standby applied: `OracleInstance.recordTransportSuccess` keeps the shipped sequence only, and the RFS answer to `ShipRedo`
+  (`OracleNetServerHandler.receiveRedo`) carries nothing back. The missing brick: the RFS answer returns the standby's `appliedSequence` (the MRP applies
+  on receipt), the primary keeps it per destination, and a log not yet applied is kept with `RMAN-08120: warning: archived log not deleted, not yet
+  applied by standby`.
+- `DELETE OBSOLETE`. The CONFIGURE page names it among the deletion commands that obey the policy, while the DELETE page says it does not use the policy
+  to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
+  a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.

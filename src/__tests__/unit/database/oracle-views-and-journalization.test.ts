@@ -346,7 +346,7 @@ describe('DBA_AUDIT_SESSION', () => {
 
   test('active sessions have NULL LOGOFF_TIME', () => {
     const active = db.connectAsSysdba();
-    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS' AND SESSIONID = " + active.sid);
+    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS' AND SESSIONID = " + db.getSession(active.sid)?.auditSessionId);
     const logon = result.rows[0];
     expect(logon[0]).toBeNull();
   });

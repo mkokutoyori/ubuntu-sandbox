@@ -109,7 +109,7 @@ import type {
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
-import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { AdGroup, AdUser } from '@/network/devices/windows/server/ad/AdTypes';
@@ -137,6 +137,7 @@ import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
 import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
 import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
@@ -1614,21 +1615,24 @@ class WindowsProcessAdapter implements IProcessProvider {
 
   private mgr() { return this.pc.getProcessManager(); }
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
+  private info(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess): ProcessInfo {
+    return toProcessInfo(p, this.mgr().qualifiedOwner(p, this.pc.getUserManager().currentUser, this.pc.getHostname()));
+  }
 
   listProcesses(nameFilter?: string): ProcessInfo[] {
     const all = this.mgr().getAllProcesses();
     const filtered = nameFilter
       ? all.filter(p => p.name.toLowerCase().includes(nameFilter.toLowerCase()))
       : all;
-    return filtered.map(toProcessInfo);
+    return filtered.map(p => this.info(p));
   }
   getProcess(nameOrPid: string | number): ProcessInfo | null {
     if (typeof nameOrPid === 'number') {
       const p = this.mgr().getProcess(nameOrPid);
-      return p ? toProcessInfo(p) : null;
+      return p ? this.info(p) : null;
     }
     const byName = this.mgr().getProcessesByName(nameOrPid);
-    return byName.length > 0 ? toProcessInfo(byName[0]) : null;
+    return byName.length > 0 ? this.info(byName[0]) : null;
   }
   killProcess(nameOrPid: string | number): string {
     if (typeof nameOrPid === 'number') {
@@ -1647,20 +1651,20 @@ class WindowsProcessAdapter implements IProcessProvider {
       opts?.user ?? (this.pc as unknown as { getCurrentUser?: () => string }).getCurrentUser?.() ?? 'User',
       { session: 'Console', sessionId: 1 },
     );
-    return spawned ? toProcessInfo(spawned) : null;
+    return spawned ? this.info(spawned) : null;
   }
   checkCredential(userName: string, password: string): boolean {
     return this.pc.checkPassword(userName, password);
   }
 }
 
-function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess): ProcessInfo {
+function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess, owner: string): ProcessInfo {
   return {
     pid: p.pid,
     startedAtMs: p.startedAtMs,
     name: p.name,
     ppid: p.ppid,
-    owner: p.owner,
+    owner,
     handles: p.handles,
     npmK: p.npmK,
     pmK: p.pmK,
@@ -1752,7 +1756,7 @@ class WindowsUserAdapter implements IUserProvider {
   getGroupMembers(group: string): UserInfo[] {
     const g = this.mgr().getGroup(group);
     if (!g) return [];
-    this.pc.announceGroupEnumeration('group-members', g.name, 'C:\\Program Files\\PowerShell\\7\\pwsh.exe');
+    this.pc.announceGroupEnumeration('group-members', g.name, POWERSHELL_HOST_APPLICATION);
     const out: UserInfo[] = [];
     for (const memberName of g.members) {
       const u = this.mgr().getUser(memberName);
@@ -2519,7 +2523,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
   invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
-  sendSyslogMessage(opts: Parameters<WindowsPC['sendSyslogMessage']>[0]) { return this.pc.sendSyslogMessage(opts); }
+  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSyslogConnection(server, port, transport); }
+  ipGlobalProperties() { return this.pc.ipGlobalProperties(); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
     const ip = this.resolveTargetSync(target);
     if (!ip) return null;
@@ -2856,7 +2861,7 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     );
     return all.filter((t) => pattern.test(t.taskName));
   }
-  registerTask(task: ScheduledTaskInfo): string {
+  registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo {
     // L'identité qui enregistre est celle de la session, pas un paramètre :
     // le cmdlet ne la connaît pas, la machine si. Sans elle `schtasks
     // /query /v` rendait « Author: N/A » sur une tâche pourtant nommée.
@@ -2864,7 +2869,7 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     task.runAsUser ??= this.pc.getCurrentUser();
     this.store().set(task.taskName.toLowerCase(), task);
     this.pc.announceTaskRegistered(task);
-    return `\\${task.taskName}`;
+    return task;
   }
   unregisterTask(name: string): string {
     const task = this.store().get(name.toLowerCase());
@@ -2907,12 +2912,31 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
 
 // ── Disks / volumes (read-only seeded data) ───────────────────────────────
 
+const MODULE_PATH_VARIABLE = 'PSMODULEPATH';
+
 class WindowsEnvironmentAdapter implements IEnvironmentProvider {
+  private sessionModulePath: string | null = null;
+
   constructor(private readonly pc: WindowsPC) {}
 
-  private wellKnown(): Map<string, string> {
+  private inherited(): Map<string, string> {
     return (this.pc as unknown as { getEnvVars?: () => Map<string, string> }).getEnvVars?.()
         ?? new Map<string, string>();
+  }
+
+  private wellKnown(): Map<string, string> {
+    const variables = new Map(this.inherited());
+    variables.set(MODULE_PATH_VARIABLE, this.modulePath(variables));
+    return variables;
+  }
+
+  private modulePath(variables: Map<string, string>): string {
+    this.sessionModulePath ??= powerShellModulePath(variables.get(MODULE_PATH_VARIABLE) ?? '', {
+      documents: `${variables.get('USERPROFILE') ?? 'C:\\Users\\User'}\\Documents`,
+      programFiles: variables.get('PROGRAMFILES') ?? 'C:\\Program Files',
+      psHome: POWERSHELL_HOME,
+    });
+    return this.sessionModulePath;
   }
 
   list(): Array<{ Name: string; Value: string }> {
@@ -2924,6 +2948,10 @@ class WindowsEnvironmentAdapter implements IEnvironmentProvider {
   }
 
   set(name: string, value: string): void {
+    if (name.toUpperCase() === MODULE_PATH_VARIABLE) {
+      this.sessionModulePath = value;
+      return;
+    }
     (this.pc as unknown as { setEnvVar?: (n: string, v: string) => void }).setEnvVar?.(name, value);
   }
 

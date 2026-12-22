@@ -25,11 +25,11 @@ Les processus de l'instance sont visibles comme n'importe quel programme Linux. 
 
 ```console
 oracle@srv-ora:~$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt)" | grep -v grep
-oracle        43       1  0 00:15 ?        00:00:00 ora_pmon_ORCL
-oracle        44       1  0 00:15 ?        00:00:00 ora_smon_ORCL
-oracle        45       1  0 00:15 ?        00:00:00 ora_dbw0_ORCL
-oracle        46       1  0 00:15 ?        00:00:00 ora_lgwr_ORCL
-oracle        47       1  0 00:15 ?        00:00:00 ora_ckpt_ORCL
+oracle        54       1  0 17:08 ?        00:00:00 ora_pmon_ORCL
+oracle        55       1  0 17:08 ?        00:00:00 ora_smon_ORCL
+oracle        56       1  0 17:08 ?        00:00:00 ora_dbw0_ORCL
+oracle        57       1  0 17:08 ?        00:00:00 ora_lgwr_ORCL
+oracle        58       1  0 17:08 ?        00:00:00 ora_ckpt_ORCL
 ```
 
 Leur nom suit toujours la même règle : `ora_`, puis le nom du processus, puis le nom de l'instance (`ORCL`, notre fameux `ORACLE_SID`). Voici le rôle de chacun :
@@ -58,14 +58,14 @@ ORCL             OPEN         srv-ora
 
 SQL> SHOW SGA
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 ```
 
-La vue `V$INSTANCE` nous confirme que l'instance `ORCL` tourne sur `srv-ora` et qu'elle est ouverte (`OPEN`). La commande `SHOW SGA` détaille la mémoire : un peu plus de 400 Mo, dont l'essentiel sert de cache pour les blocs de données (*Database Buffers*).
+La vue `V$INSTANCE` nous confirme que l'instance `ORCL` tourne sur `srv-ora` et qu'elle est ouverte (`OPEN`). La commande `SHOW SGA` détaille la mémoire : un peu moins de 512 Mo, la taille que lui fixe le paramètre `sga_target`, dont plus de la moitié sert de cache pour les blocs de données (*Database Buffers*).
 
 ::: info
 La ligne `COLUMN host_name FORMAT a20` demande à SQL*Plus d'afficher la colonne `HOST_NAME` sur 20 caractères seulement. Sans elle, SQL*Plus réserverait 64 caractères à cette colonne (sa taille maximale), et le résultat déborderait de l'écran. Nous utiliserons souvent cette astuce.
@@ -237,11 +237,11 @@ ORACLE instance shut down.
 SQL> STARTUP NOMOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 SQL> SELECT status FROM v$instance;
 
 STATUS

@@ -22,6 +22,7 @@ import type { OSProcess } from '../os/OSProcess';
 import { LinuxProcess } from './process/LinuxProcess';
 import { UninterruptibleSleepTable } from './process/UninterruptibleSleep';
 import { footprintOf } from './process/ProcessFootprint';
+import { chooseAddressLayout, type AddressLayout } from './process/AddressSpace';
 import { descriptorCount, type DescriptorSources } from './process/FileDescriptorTable';
 
 /** Linux process states as reported by ps. */
@@ -77,7 +78,7 @@ type ProcessInfoOptional =
 export type ProcessInfo =
   & Pick<OSProcess, ProcessInfoRequired>
   & Partial<Pick<OSProcess, ProcessInfoOptional>>
-  & { state: ProcessState };
+  & { state: ProcessState; addressLayout?: AddressLayout };
 
 /** Options for spawning a new process. */
 export interface SpawnOptions {
@@ -92,6 +93,7 @@ export interface SpawnOptions {
   nice?: number;
   /** Override comm; default is basename of argv[0]. */
   comm?: string;
+  exe?: string;
   /** Service unit name (if spawned by systemd). */
   serviceName?: string;
   /** Initial virtual memory in KB. */
@@ -188,12 +190,19 @@ export class LinuxProcessManager {
     this.bootstrapInit();
   }
 
+  private addressLayoutChooser: () => AddressLayout = () => chooseAddressLayout(2);
+
+  setAddressLayoutChooser(chooser: () => AddressLayout): void {
+    this.addressLayoutChooser = chooser;
+  }
+
   /** Spawn a new process and return its info. */
   spawn(opts: SpawnOptions): ProcessInfo {
     const pid = this.allocPid();
     const tokens = tokenize(opts.command);
     const argv0 = tokens[0] || opts.command;
-    const comm = opts.comm ?? basename(argv0);
+    const exe = opts.exe ?? argv0;
+    const comm = opts.comm ?? basename(exe);
     const args = tokens.slice(1);
     const ppid = opts.ppid ?? INIT_PID;
     const parent = this.processes.get(ppid);
@@ -222,10 +231,11 @@ export class LinuxProcessManager {
       nice: opts.nice ?? parent?.nice ?? 0,
       priority: 20 + (opts.nice ?? 0),
       cwd: opts.cwd ?? '/',
-      exe: argv0,
+      exe,
       serviceName: opts.serviceName,
     });
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
+    proc.addressLayout = this.addressLayoutChooser();
     this.processes.set(pid, proc);
     this.publish({
       topic: 'linux.process.spawned',

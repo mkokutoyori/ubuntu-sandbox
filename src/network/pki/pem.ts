@@ -33,7 +33,7 @@ import {
   encodePrivateKeyPkcs8, decodePrivateKeyPkcs8, encodeRsaPrivateKeyPkcs1, decodeRsaPrivateKeyPkcs1,
   encodeEcPrivateKeySec1, decodeEcPrivateKeySec1, encodePublicKeySpki, decodePublicKeySpki,
 } from './der/KeyDer';
-import type { PkiPrivateKey, PkiPublicKey } from './PkiKeyPair';
+import type { PkiPrivateKey, PkiPublicKey, PkiSignatureAlgorithm } from './PkiKeyPair';
 import { CertificateRevocationList, type CrlFields } from './CertificateRevocationList';
 
 export type PemLabel =
@@ -43,6 +43,8 @@ export type PemLabel =
   | 'EC PRIVATE KEY'
   | 'ENCRYPTED PRIVATE KEY'
   | 'PUBLIC KEY'
+  | 'RSA PUBLIC KEY'
+  | 'EC PARAMETERS'
   | 'CERTIFICATE REQUEST'
   | 'NEW CERTIFICATE REQUEST'
   | 'X509 CRL'
@@ -56,9 +58,15 @@ const LINE_WIDTH = 64;
 export interface CertificateRequest {
   readonly subject: string;
   readonly publicKey: PkiPublicKey;
-  readonly signatureAlgorithm: 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256';
+  readonly signatureAlgorithm: PkiSignatureAlgorithm;
   readonly signature: string;
   readonly extensions?: X509CertificateFields['extensions'];
+  readonly attributes?: readonly RequestAttribute[];
+}
+
+export interface RequestAttribute {
+  readonly type: string;
+  readonly value: string;
 }
 
 function armour(label: PemLabel, payload: unknown): string {
@@ -177,7 +185,7 @@ export function pemToCertChain(pem: string): X509Certificate[] {
  * `genrsa -traditional` demande encore.
  */
 export function privateKeyToPem(key: PkiPrivateKey, traditional = false): string {
-  if (!traditional) return armourBytes('PRIVATE KEY', encodePrivateKeyPkcs8(key));
+  if (!traditional || key.algorithm === 'ed25519') return armourBytes('PRIVATE KEY', encodePrivateKeyPkcs8(key));
   return key.algorithm === 'ecdsa'
     ? armourBytes('EC PRIVATE KEY', encodeEcPrivateKeySec1(key.material))
     : armourBytes('RSA PRIVATE KEY', encodeRsaPrivateKeyPkcs1(key.material));

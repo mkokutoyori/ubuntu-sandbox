@@ -147,7 +147,7 @@ import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linu
 import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
-import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardFailure } from '@/network/protocols/ssh/ForwardOpening';
+import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
 
 
 // ─── Theme ────────────────────────────────────────────────────────
@@ -1389,6 +1389,7 @@ export class LinuxTerminalSession extends TerminalSession {
       return true;
     }
 
+    dev.logCrontab('BEGIN EDIT', user);
     if (!dev.hasCrontab(user)) this.addLine(`no crontab for ${user} - using an empty one`);
     const template = dev.crontabEditTemplate(user);
     const tmpPath = `/tmp/crontab.${Math.floor(Math.random() * 1e6)}/crontab`;
@@ -1423,6 +1424,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (answer === 'n') {
       this._pendingCrontabPrompt = null;
       this.addLine(`crontab: edits left in ${pending.tmpPath}`);
+      if (this.device instanceof LinuxMachine) this.device.logCrontab('END EDIT', pending.user);
       this.notify();
       return true;
     }
@@ -1438,6 +1440,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const dev = this.device;
     if (!saved || !(dev instanceof LinuxMachine) || !this.shell) {
       this.addLine('No modification made');
+      if (dev instanceof LinuxMachine) dev.logCrontab('END EDIT', pending!.user);
       this.notify();
       return;
     }
@@ -1454,7 +1457,8 @@ export class LinuxTerminalSession extends TerminalSession {
       this.notify();
       return;
     }
-    dev.installCrontabContent(content, pending!.user);
+    dev.installCrontabContent(content, pending!.user, pending!.tmpPath);
+    dev.logCrontab('END EDIT', pending!.user);
     this.notify();
   }
 
@@ -3140,9 +3144,9 @@ export class LinuxTerminalSession extends TerminalSession {
     }
     if (local.length > 0 && opened === 0) this.addLine(NO_LOCAL_FORWARDING);
     for (const forward of meta.remoteForwards ?? []) {
-      if (machine === null || !machine.openSshRemoteForward(forward, session)) {
-        this.addLine(remoteForwardFailure(forward.listenPort));
-      }
+      const bound = machine === null ? null : machine.openSshRemoteForward(forward, session);
+      const report = remoteForwardReport(forward.listenPort, bound, forward.destHost!, forward.destPort!);
+      if (report !== null) this.addLine(report);
     }
   }
 

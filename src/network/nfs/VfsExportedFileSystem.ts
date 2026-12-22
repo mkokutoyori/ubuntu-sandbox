@@ -6,9 +6,8 @@ import {
 import type {
   NfsCredentials, NfsExportedFileSystem, NfsFileStat, NfsSpaceTotals,
 } from './NfsExportedFileSystem';
-import { binaryStringToBytes as fromLatin1, bytesToBinaryString as toLatin1 } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
-const HOLE_BYTE = String.fromCharCode(0);
 
 const TYPE_OF: Readonly<Record<INode['type'], Ftype3>> = {
   file: Ftype3.NF3REG,
@@ -71,31 +70,29 @@ export class VfsExportedFileSystem implements NfsExportedFileSystem {
   readFile(path: string, offset: number, count: number): Uint8Array | null {
     const content = this.vfs.readFile(path);
     if (content === null) return null;
-    return fromLatin1(content.slice(offset, offset + count));
+    return fileTextToBytes(content).slice(offset, offset + count);
   }
 
   writeFile(path: string, offset: number, data: Uint8Array, who: NfsCredentials): NfsStatus {
     if (!this.vfs.exists(path)) return NfsStatus.NFS3ERR_NOENT;
-    const current = this.vfs.readFile(path) ?? '';
-    const padded = current.length >= offset
-      ? current
-      : current + HOLE_BYTE.repeat(offset - current.length);
-    const incoming = toLatin1(data);
-    const next = padded.slice(0, offset) + incoming + padded.slice(offset + incoming.length);
+    const current = fileTextToBytes(this.vfs.readFile(path) ?? '');
+    const next = new Uint8Array(Math.max(current.length, offset + data.length));
+    next.set(current);
+    next.set(data, offset);
     if (next.length - current.length > this.vfs.freeBytes()) return NfsStatus.NFS3ERR_NOSPC;
-    return this.vfs.writeFile(path, next, who.uid, who.gid, this.umask)
+    return this.vfs.writeFile(path, bytesToFileText(next), who.uid, who.gid, this.umask)
       ? NfsStatus.NFS3_OK
       : NfsStatus.NFS3ERR_ACCES;
   }
 
   truncateFile(path: string, size: number, who: NfsCredentials): NfsStatus {
-    const content = this.vfs.readFile(path);
-    if (content === null) return NfsStatus.NFS3ERR_NOENT;
+    const text = this.vfs.readFile(path);
+    if (text === null) return NfsStatus.NFS3ERR_NOENT;
+    const content = fileTextToBytes(text);
     const sparse = size > content.length && size > MATERIALIZED_FILE_LIMIT;
-    const next = content.length > size
-      ? content.slice(0, size)
-      : sparse ? content : content + HOLE_BYTE.repeat(size - content.length);
-    return this.vfs.writeFile(path, next, who.uid, who.gid, this.umask, false, sparse ? size : undefined)
+    const next = new Uint8Array(sparse ? content.length : size);
+    next.set(content.subarray(0, next.length));
+    return this.vfs.writeFile(path, bytesToFileText(next), who.uid, who.gid, this.umask, false, sparse ? size : undefined)
       ? NfsStatus.NFS3_OK
       : NfsStatus.NFS3ERR_ACCES;
   }
@@ -205,7 +202,7 @@ export class VfsExportedFileSystem implements NfsExportedFileSystem {
   }
 
   isReadOnly(path: string): boolean {
-    return this.vfs.isReadOnly(path) || (this.inode(path)?.immutable ?? false);
+    return this.vfs.isReadOnly(path) || this.vfs.mayOpenForWrite(path, { append: false, truncate: false }) !== null;
   }
 }
 

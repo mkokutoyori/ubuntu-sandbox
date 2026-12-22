@@ -469,8 +469,7 @@ export class PSParser {
   }
 
   private parseCommandPipelineOnRight(pos: SourcePosition): PSExpression {
-    const commands: PSCommand[] = [this.parseCommand()];
-    while (this.check(PSTokenType.PIPE)) { this.advance(); commands.push(this.parseCommand()); }
+    const commands = this.parsePipelineTail([this.parseCommand()]);
     const redirections = this.parseRedirections();
     return { type: 'PipelineExpression', pipeline: makePipeline(commands, pos), redirections, position: pos };
   }
@@ -520,18 +519,21 @@ export class PSParser {
   private parsePipeline(): PSPipeline {
     const pos = this.pos_();
     if (this.check(PSTokenType.PIPE)) throw new PSParserError('An empty pipe element is not allowed.', pos, 1, 'EmptyPipeElement');
-    const commands: PSCommand[] = [this.parseCommand()];
+    return makePipeline(this.parsePipelineTail([this.parseCommand()]), pos);
+  }
+
+  private parsePipelineTail(commands: PSCommand[]): PSCommand[] {
     while (this.check(PSTokenType.PIPE)) {
-      this.advance(); // consume |
-      this.skipTerminators();
+      this.advance();
+      this.skipNewlinesOnly();
       commands.push(this.parseLaterPipelineElement());
     }
-    return makePipeline(commands, pos);
+    return commands;
   }
 
   private parseLaterPipelineElement(): PSCommand {
     const position = this.pos_();
-    if (this.isAtEnd() || this.check(PSTokenType.PIPE)) throw new PSParserError('An empty pipe element is not allowed.', position, 1, 'EmptyPipeElement');
+    if (this.isAtEnd() || this.check(PSTokenType.PIPE) || this.check(PSTokenType.SEMICOLON)) throw new PSParserError('An empty pipe element is not allowed.', position, 1, 'EmptyPipeElement');
     const command = this.parseCommand();
     const kind = command.name.type as string;
     if (kind === 'LiteralExpression' || kind === 'SubExpression' || kind === 'ArrayExpression' || kind === 'HashtableExpression') {
@@ -988,8 +990,7 @@ export class PSParser {
         takeParameters();
       }
       const firstCmd = this.withSpan(makeCommand(first, params, args, pos, sequence), pos.offset);
-      const cmds = [firstCmd];
-      while (this.check(PSTokenType.PIPE)) { this.advance(); cmds.push(this.parseCommand()); }
+      const cmds = this.parsePipelineTail([firstCmd]);
       const redirections = this.parseRedirections();
       return { type: 'PipelineExpression', pipeline: makePipeline(cmds, pos), redirections, position: pos };
     }
@@ -1037,12 +1038,7 @@ export class PSParser {
 
   /** Given a head expression already parsed, continues consuming | commands. */
   private continuePipeline(head: PSExpression, pos: SourcePosition): PSPipelineExpression {
-    const firstCmd = makeCommand(head, [], [], head.position);
-    const commands: PSCommand[] = [firstCmd];
-    while (this.check(PSTokenType.PIPE)) {
-      this.advance();
-      commands.push(this.parseLaterPipelineElement());
-    }
+    const commands = this.parsePipelineTail([makeCommand(head, [], [], head.position)]);
     const pipeline = makePipeline(commands, pos);
     return { type: 'PipelineExpression', pipeline, position: pos };
   }
@@ -2112,7 +2108,7 @@ export class PSParser {
       this.skipTerminators();
       const elements: PSStatement[] = [];
       const prevInsideArray = this.insideArrayLiteral;
-      this.insideArrayLiteral = true;
+      this.insideArrayLiteral = false;
       try {
         while (!this.check(PSTokenType.RPAREN) && !this.isAtEnd()) {
           elements.push(this.parseStatement());

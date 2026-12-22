@@ -16,6 +16,7 @@ import { omusrmsg } from './Omusrmsg';
 const PARSER_MODULES: readonly ParserModuleDefinition[] = [
   { kind: 'parser', name: 'pmrfc3164', cnfName: 'rsyslog.rfc3164', builtin: true },
   { kind: 'parser', name: 'pmrfc5424', cnfName: 'rsyslog.rfc5424', builtin: true },
+  { kind: 'parser', name: 'pmciscoios', cnfName: 'rsyslog.ciscoios', builtin: false },
 ];
 
 export class BuiltinModuleCatalog implements ModuleCatalog {

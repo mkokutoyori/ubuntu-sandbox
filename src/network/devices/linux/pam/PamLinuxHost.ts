@@ -42,6 +42,7 @@ export interface PamAccountsPort {
   findGroupByGid(gid: number): PamGroupRecord | null;
   passwordMatches(name: string, password: string): boolean;
   setPassword(name: string, password: string): void;
+  shadowReplaceable(): boolean;
   rememberedPasswordUsed(name: string, password: string, depth: number): boolean;
   rememberPassword(name: string, oldPassword: string, depth: number): void;
   groupNames(name: string): readonly string[];

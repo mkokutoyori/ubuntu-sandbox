@@ -1,12 +1,3 @@
-/**
- * ProcessCmdlets — Get-Process / Stop-Process / Start-Process.
- *
- * Routed through `ctx.providers.processes` and shaped to match the column
- * layout that real `Get-Process` produces (Handles / NPM(K) / PM(K) / WS(K) /
- * CPU(s) / Id / SI / ProcessName), so downstream Format-Table and
- * Group-Object stages keep working.
- */
-
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -25,25 +16,15 @@ function requireProcesses(ctx: CmdletContext): IProcessProvider {
 }
 
 function toPSObject(p: ProcessInfo): Record<string, PSValue> {
-  // Strip `.exe` like real Get-Process — matches the legacy executor output.
   const baseName = p.name.replace(/\.exe$/i, '');
-  // Real PowerShell renders the CPU(s) column with two-decimal precision via
-  // Format.ps1xml. We round here so floating-point artefacts (`0.8999…`) do
-  // not bleed into Format-Table output.
   const cpuRounded = Math.round(p.cpuSec * 100) / 100;
   return {
     Handles:        p.handles,
-    'NPM(K)':       p.npmK,
-    'PM(K)':        Math.floor(p.pmK / 1024),
-    'WS(K)':        Math.floor(p.wsK),
-    'CPU(s)':       cpuRounded,
     CPU:            cpuRounded,
-    // Real Get-Process exposes WS / PM / NPM / VM as byte aliases —
-    // needed so `Select-Object WS` / `Sort-Object WS` aren't blank.
     WS:             Math.floor(p.wsK) * 1024,
-    PM:             p.pmK,
+    PM:             p.pmK * 1024,
     NPM:            p.npmK * 1024,
-    VM:             p.pmK * 4,
+    VM:             p.pmK * 4 * 1024,
     WorkingSet:     Math.floor(p.wsK) * 1024,
     Id:             p.pid,
     SI:             p.sessionId,

@@ -2,7 +2,7 @@ import type { Direction } from '@/crypto/cipher/blockModes';
 import { createModeTransform } from '@/crypto/cipher/blockModes';
 import { ENC_SUITES, encAlgorithmNamed } from '@/network/crypto/openssl/OpenSslEnc';
 import type { FileHandle, OpenFileOptions, RsyslogFiles } from '../engine/Host';
-import { latin1Bytes } from '../engine/Latin1';
+import { binaryStringToBytes, fileTextToBytes } from '@/crypto/encoding';
 import { removeProviderPadding } from './Padding';
 import { RS_RET } from '../engine/Log';
 import {
@@ -55,7 +55,7 @@ export function readKeyFile(files: RsyslogFiles, path: string): { readonly bytes
   opened.file.close();
   if (size > MAX_KEY_LENGTH) return { error: 'Message too long' };
   if (size === 0) return { error: 'Invalid argument' };
-  return { bytes: latin1Bytes(text) };
+  return { bytes: binaryStringToBytes(text) };
 }
 
 export function parseKeyProgramOutput(result: KeyProgramOutput | null): { readonly bytes: Uint8Array } | { readonly code: number } {
@@ -65,8 +65,8 @@ export function parseKeyProgramOutput(result: KeyProgramOutput | null): { readon
   if (lines[0] !== KEY_PROGRAM_HEADER) return { code: 2 };
   if (!/^[+-]?\d+$/.test(lines[1]) || Number(lines[1]) <= 0 || Number(lines[1]) > MAX_KEY_LENGTH) return { code: 3 };
   const length = Number(lines[1]);
-  const body = result.output.slice(lines[0].length + lines[1].length + 2);
-  return body.length < length ? { code: 1 } : { bytes: latin1Bytes(body.slice(0, length)) };
+  const body = fileTextToBytes(result.output.slice(lines[0].length + lines[1].length + 2));
+  return body.length < length ? { code: 1 } : { bytes: body.slice(0, length) };
 }
 
 function gcryptSuite(algorithm: GcryptAlgorithm, mode: GcryptMode): CipherSuite {

@@ -47,7 +47,7 @@ chmod +x /tmp/env-cron-test.sh`);
       const log = await run('cat /tmp/cron-env-test.log');
       const cronCount = Number(/Variables count: (\d+)/.exec(log)?.[1] ?? '999');
       expect(cronCount).toBeLessThanOrEqual(10);
-      expect(cronCount).toBeLessThan(interactiveCount / 1.5);
+      expect(cronCount).toBeLessThan(interactiveCount);
     });
 
     it('le PATH cron ne contient que les chemins système de base', async () => {

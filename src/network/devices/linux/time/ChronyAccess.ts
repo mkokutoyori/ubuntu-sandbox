@@ -1,4 +1,5 @@
-import { IPAddress } from '../../../core/types';
+import type { IPAddress } from '../../../core/types';
+import type { ChronyAccessTarget } from './ChronyCmdParse';
 
 export interface ChronySubnet {
   readonly network: number;
@@ -14,34 +15,16 @@ function prefixMask(prefix: number): number {
   return prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
 }
 
-export function parseChronySubnet(text: string): ChronySubnet | null {
-  if (text === '' || text === 'all') return { network: 0, prefix: 0 };
-  const [addressPart, lengthPart, extra] = text.split('/');
-  if (extra !== undefined || addressPart === '') return null;
-  const octets = addressPart.split('.');
-  if (octets.length > 4 || octets.some((octet) => !/^\d{1,3}$/.test(octet) || Number(octet) > 255)) return null;
-  const padded = [...octets, ...Array(4 - octets.length).fill('0')].join('.');
-  const address = IPAddress.tryParse(padded);
-  if (address === null) return null;
-  let prefix = octets.length * 8;
-  if (lengthPart !== undefined) {
-    if (/^\d+$/.test(lengthPart)) prefix = Number(lengthPart);
-    else {
-      const mask = IPAddress.tryParse(lengthPart);
-      if (mask === null) return null;
-      const bits = mask.toUint32().toString(2).padStart(32, '0');
-      if (!/^1*0*$/.test(bits)) return null;
-      prefix = bits.indexOf('0') === -1 ? 32 : bits.indexOf('0');
-    }
-    if (prefix > 32) return null;
-  }
-  return { network: (address.toUint32() & prefixMask(prefix)) >>> 0, prefix };
+export function chronyBadSubnet(target: ChronyAccessTarget): string | null {
+  if (target.family === 'inet4' && target.bits > 32) return `Bad subnet in ${target.address}/${target.bits}`;
+  if (target.family === 'inet6' && target.bits > 128) return `Bad subnet in ${target.address}/${target.bits}`;
+  return null;
 }
 
-export function formatChronySubnet(subnet: ChronySubnet): string {
-  return `${new IPAddress([
-    subnet.network >>> 24, (subnet.network >>> 16) & 255, (subnet.network >>> 8) & 255, subnet.network & 255,
-  ])}/${subnet.prefix}`;
+export function chronyIpv4Subnet(target: ChronyAccessTarget): ChronySubnet | null {
+  if (target.family === 'unspec') return { network: 0, prefix: 0 };
+  if (target.family !== 'inet4' || target.bits > 32) return null;
+  return { network: (target.address.toUint32() & prefixMask(target.bits)) >>> 0, prefix: target.bits };
 }
 
 export class ChronyAccessTable {

@@ -3265,8 +3265,8 @@ ss -ulnp | grep named
 Cette ligne combine deux commandes avec le symbole `|` (le « tube », *pipe*) : la sortie de la première est donnée à la seconde. `ss` liste les connexions réseau ; `-ulnp` signifie *UDP*, *listening* (en écoute), *numérique* (pas de noms), *processus* (qui écoute). `grep named` ne garde que les lignes qui contiennent `named`.
 
 ```
-UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:(("named",pid=41,fd=3))          
-UNCONN 0      0               [::]:53            [::]:*    users:(("named",pid=41,fd=4))          
+UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:(("named",pid=40,fd=3))          
+UNCONN 0      0               [::]:53            [::]:*    users:(("named",pid=40,fd=4))          
 ```
 
 `UNCONN` : en écoute (UDP n'a pas de connexion). `0.0.0.0:53` : sur **toutes** les adresses IPv4 de la machine, au port `53`, celui du DNS. `[::]:53` : la même chose pour l'IPv6 (les crochets entourent une adresse IPv6, qui contient elle-même des deux-points). `users:(("named",…))` : c'est le programme `named` qui écoute sur les deux.
@@ -3534,9 +3534,9 @@ sudo grep named /var/log/syslog | tail -4
 
 ```
 Nov  4 20:16:01 NS1-BANK systemd[1]: named.service: Deactivated successfully.
-Nov  4 20:27:02 NS1-BANK named[41]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text
-Nov  4 20:27:02 NS1-BANK named[41]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text
-Nov  4 20:27:02 NS1-BANK named[41]: zone banquehorizon.com/IN: not loaded due to errors.
+Nov  4 20:27:02 NS1-BANK named[40]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text
+Nov  4 20:27:02 NS1-BANK named[40]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text
+Nov  4 20:27:02 NS1-BANK named[40]: zone banquehorizon.com/IN: not loaded due to errors.
 ```
 
 Voilà l'échec : `not loaded due to errors`. Il est dans le **journal**, pas dans la réponse de `rndc`. (Les dates à gauche sont celles de ta machine : elles seront différentes.)
@@ -6423,14 +6423,15 @@ Lis cette commande en quatre temps :
 4. `sleep 1; sudo pkill tcpdump; sleep 1` arrête la capture.
 
 ```
-[1] 43
+[1] 42
 ;; Truncated, retrying in TCP mode.
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52
 ;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2
+[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
 ```
 
-Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 44` est le numéro de la tâche en arrière-plan. Maintenant, relis la capture :
+Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 42` est le numéro de la tâche en arrière-plan, et la dernière ligne, `Done`, annonce sa fin. Maintenant, relis la capture :
 
 ```
 # sur PC-CONSEILLER
@@ -6483,12 +6484,12 @@ sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail
 ```
 
 ```
-[1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
-[2] 45
+[1] 44
 203.0.113.26
+[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53
 ```
 
-(La première ligne, `Done`, est la fin de la capture précédente.) Relis :
+(La dernière ligne, `Done`, est bash qui annonce la fin de la capture, juste avant de te rendre l'invite.) Relis :
 
 ```
 # sur PC-CONSEILLER

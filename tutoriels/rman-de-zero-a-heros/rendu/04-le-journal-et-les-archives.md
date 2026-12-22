@@ -120,11 +120,11 @@ ORACLE instance shut down.
 SQL> STARTUP MOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 Database mounted.
 SQL> ALTER DATABASE ARCHIVELOG;
 
@@ -212,7 +212,7 @@ Dans ce modèle, `%t` est remplacé par le numéro du *thread* (toujours 1 pour 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 384
--rw-r----- 1 oracle oinstall 392168 Dec 20 07:13 1_2_1252283503.dbf
+-rw-r----- 1 oracle oinstall 392236 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 ::: question

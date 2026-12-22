@@ -5,7 +5,7 @@
  * unreadable input file was read as empty. Options are read through the shared
  * getopt reader (SedOptions.ts); an unknown option prints GNU's diagnostic then
  * the usage; -i[SUFFIX] and --in-place[=SUFFIX] write the backup (a '*' in the
- * suffix stands for the base name); a missing input is reported with exit 2.
+ * suffix stands for the whole operand); a missing input is reported with exit 2.
  * Usage and version texts are those of sed 4.8 from memory, not a fetched page;
  * -z, -l, --posix, --debug, --sandbox and --follow-symlinks are accepted and have
  * no effect yet (TODO.md).
@@ -53,8 +53,8 @@ describe('options', () => {
   it('-i.bak keeps the original', async () => {
     expect(await run('sed -i.bak s/alpha/ALPHA/ /tmp/e/f', 'cat /tmp/e/f /tmp/e/f.bak')).toBe('ALPHA\nbeta\nalpha\nbeta');
   });
-  it('--in-place=bak_* puts the backup under a derived name', async () => {
-    expect(await run('sed --in-place=bak_* s/beta/B/ /tmp/e/f', 'cat /tmp/e/bak_f')).toBe('alpha\nbeta');
+  it('--in-place=bak_* puts the backup under a name derived from the operand', async () => {
+    expect(await run('cd /tmp/e; sed --in-place=bak_* s/beta/B/ f', 'cat /tmp/e/bak_f')).toBe('alpha\nbeta');
   });
   it('a missing input is reported and the others still run', async () => {
     expect(await run('sed -n 1p /tmp/e/nope /tmp/e/f')).toBe("sed: can't read /tmp/e/nope: No such file or directory\nalpha");

@@ -1,4 +1,6 @@
-import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError, osAdditionalInformation, osErrorLines } from '@/database/oracle/OracleConfig';
+import type { Errno } from '@/network/core/Errno';
+export { OS_ERROR_NO_SUCH_FILE } from '@/database/oracle/OracleConfig';
 import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
@@ -147,6 +149,8 @@ export const RMAN_ERRORS = {
   RMAN_06212: 'RMAN-06212:   Object Type   Filename/Handle',
   RMAN_06213: 'RMAN-06213: --------------- ---------------------------------------------------',
   RMAN_06214: 'RMAN-06214: Archivelog      %s',
+  RMAN_08138: 'RMAN-08138: warning: archived log not deleted - must create more backups',
+  RMAN_08515: 'RMAN-08515: archived log file name=%s thread=%s sequence=%s',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06033: 'RMAN-06033: channel %s not allocated',
   RMAN_06813: 'RMAN-06813: could not translate pluggable database %s',
@@ -210,6 +214,7 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00571,
 ];
 
+export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
 export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
@@ -252,8 +257,10 @@ export function rmanDatabaseNotMounted(): RmanError {
   return rmanStack(ORACLE_ERRORS.ORA_01507);
 }
 
-export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
-
 export function rmanCreatedFileExists(path: string): RmanError {
-  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, 'Additional information: 1');
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1));
+}
+
+export function rmanFileCreateFailed(path: string, errno?: Errno): RmanError {
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040, ...(errno === undefined ? [] : osErrorLines(errno, 1)));
 }

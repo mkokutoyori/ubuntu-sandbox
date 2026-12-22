@@ -88,7 +88,8 @@ export function runChmod(ctx: ShellContext, args: readonly string[]): CoreutilsR
   }
 
   const apply = (shown: string, absPath: string, inode: INode): void => {
-    if (ctx.uid !== 0 && inode.uid !== ctx.uid) {
+    const flagged = ctx.vfs.maySetattr(absPath, 'attributes');
+    if ((ctx.uid !== 0 && inode.uid !== ctx.uid) || flagged !== null) {
       if (!options.quiet) streams.diagnostic(`chmod: changing permissions of ${quoteShell(shown)}: Operation not permitted`);
       streams.exitCode = 1;
       return;

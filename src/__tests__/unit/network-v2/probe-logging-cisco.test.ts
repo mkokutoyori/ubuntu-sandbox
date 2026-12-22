@@ -318,10 +318,10 @@ describe('show logging history est sa propre table', () => {
     expect(hist).toContain('saving level errors or higher');
   });
 
-  it('le singulier de la taille par défaut est celui d\'IOS', async () => {
+  it('la taille par défaut s\'écrit au pluriel, comme dans la référence Embedded Syslog Manager', async () => {
     const r = await configured([]);
     expect(await r.executeCommand('show logging history'))
-      .toContain('Syslog History Table:1 maximum table entry,');
+      .toContain('Syslog History Table:1 maximum table entries,');
   });
 
   it('un message sous le niveau est compté ignoré, pas gardé', () => {

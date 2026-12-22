@@ -302,6 +302,8 @@ export class WindowsFileSystem {
       'C:\\Windows\\System32\\oobe',
       'C:\\Windows\\System32\\Tasks',
       'C:\\Program Files\\Common Files',
+      'C:\\Program Files\\PowerShell\\7',
+      'C:\\Program Files\\PowerShell\\Modules',
       'C:\\Program Files\\Internet Explorer',
       'C:\\Program Files\\Windows Defender',
       'C:\\Program Files\\Windows NT',

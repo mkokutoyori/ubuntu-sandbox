@@ -33,6 +33,8 @@ import { roundNumber, truncateNumber } from './numericFunctions';
 import { binaryFloatingAsNumber, binaryFloatingDump, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, roundBinaryFloating, toBinaryFloating } from './binaryFloating';
 import type { ColumnDataType } from '../../engine/catalog/DataType';
 import { createDefaultSqlFunctionRegistry } from './index';
+import { CHAR_DUMP_TYPE, RAW_DUMP_TYPE, VARCHAR2_DUMP_TYPE, dumpText } from './extendedFunctions';
+import { userenvFunctionAccepts, userenvFunctionReturnsNumber } from '../executor/ExpressionTypes';
 import type { SqlFunctionContext } from './types';
 import {
   addMonths, attachTimeZone, roundDate, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
@@ -64,6 +66,8 @@ export interface ScalarFunctionHost {
   packageExecutable?(packageName: string): boolean;
   activeTransactionId?(): number | null;
   userId?(username: string): number | null;
+  applicationContextValue?(namespace: string, attribute: string): string | null;
+  sysGuid(): CellValue;
 }
 
 const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
@@ -94,12 +98,16 @@ const BUILTIN_PACKAGES = new Set([
 
 const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
   ABS: [0], CEIL: [0], FLOOR: [0], SIGN: [0], SQRT: [0], EXP: [0], LN: [0], SIN: [0], COS: [0], TAN: [0], MOD: [0, 1], REMAINDER: [0, 1], POWER: [0, 1], LOG: [0, 1],
-  ROUND: [0, 1], TRUNC: [0, 1], SUBSTR: [1, 2], LPAD: [1], RPAD: [1], INSTR: [2, 3], CHR: [0], ADD_MONTHS: [1],
+  ROUND: [0, 1], TRUNC: [0, 1], SUBSTR: [1, 2], LPAD: [1], RPAD: [1], INSTR: [2, 3], CHR: [0], ADD_MONTHS: [1], SYS_CONTEXT: [2],
 };
+
+const SYS_CONTEXT_DEFAULT_LENGTH = 256;
+const USERENV_ENTRY_ID = 0;
+const SYS_CONTEXT_MAX_LENGTH = 4000;
 
 export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
 
-const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA' };
+const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA', PROXY_USERID: 'PROXY_USER' };
 
 const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
 
@@ -213,6 +221,10 @@ export class ScalarFunctionEvaluator {
       if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name));
     }
     if (name === 'VSIZE' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') return 7;
+    if (name === 'DUMP' && (typeof args[0] === 'string' || args[0] instanceof RawValue)) {
+      const baseType = this.host.expressionType(expr.args[0], columns).baseType;
+      return dumpText(String(args[0]), args[1], args[0] instanceof RawValue ? RAW_DUMP_TYPE : baseType === 'CHAR' ? CHAR_DUMP_TYPE : baseType === 'RAW' ? RAW_DUMP_TYPE : VARCHAR2_DUMP_TYPE);
+    }
 
     switch (name) {
       // Numeric functions
@@ -383,37 +395,21 @@ export class ScalarFunctionEvaluator {
 
       // System functions
       case 'USER': return this.host.getContext().currentUser;
-      case 'SYS_GUID': return 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'.replace(/X/g, () => Math.floor(Math.random() * 16).toString(16).toUpperCase());
       case 'SYS_CONTEXT': {
-        const namespace = args[0] != null ? String(args[0]).toUpperCase() : '';
-        const param = args[1] != null ? String(args[1]).toUpperCase() : '';
-        // USERENV — delegate to the live OracleSession.
-        if (namespace === 'USERENV') {
-          const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
-          if (session?.userenv) {
-            const owner = USERENV_ACCOUNT_IDS[param];
-            if (owner !== undefined) return this.host.userId?.(String(session.userenv(owner))) ?? null;
-            const value = session.userenv(param);
-            return value === undefined ? null : value as string | number | null;
-          }
-          // Fallback when no session has been attached (engine-direct).
-          if (param === 'SESSION_USER' || param === 'CURRENT_USER') return this.host.getContext().currentUser;
-          if (param === 'CURRENT_SCHEMA') return this.host.getContext().currentSchema;
-          return null;
-        }
-        // SYS_SESSION_ROLES / application contexts → unknown, NULL.
-        return null;
+        if (args[0] == null || args[1] == null || (args.length > 2 && args[2] == null)) return null;
+        const value = this.sysContextValue(String(args[0]).toUpperCase(), String(args[1]).toUpperCase());
+        if (value == null) return null;
+        const requested = args.length > 2 ? Math.trunc(Number(args[2])) : SYS_CONTEXT_DEFAULT_LENGTH;
+        const length = requested >= 1 && requested <= SYS_CONTEXT_MAX_LENGTH ? requested : SYS_CONTEXT_DEFAULT_LENGTH;
+        return this.registry.resolve('SUBSTRB')!([String(value), 1, length], this.functionContext());
       }
       case 'USERENV': {
-        // The legacy USERENV(<keyword>) function is functionally
-        // equivalent to SYS_CONTEXT('USERENV', <keyword>).
         const param = args[0] != null ? String(args[0]).toUpperCase() : '';
-        const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
-        if (session?.userenv) {
-          const value = session.userenv(param);
-          return value === undefined ? null : value as string | number | null;
-        }
-        return null;
+        if (!userenvFunctionAccepts(param)) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_02003); });
+        if (param === 'ENTRYID') return USERENV_ENTRY_ID;
+        const value = this.sysContextValue('USERENV', param);
+        if (value == null) return null;
+        return userenvFunctionReturnsNumber(param) ? Number(value) : String(value);
       }
 
       // DBMS_RANDOM package
@@ -564,6 +560,23 @@ export class ScalarFunctionEvaluator {
 
   private readonly registry = createDefaultSqlFunctionRegistry();
 
+  private sysContextValue(namespace: string, param: string): CellValue {
+    if (namespace !== 'USERENV') return this.host.applicationContextValue?.(namespace, param) ?? null;
+    const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
+    if (session?.userenv) {
+      const owner = USERENV_ACCOUNT_IDS[param];
+      if (owner !== undefined) {
+        const account = session.userenv(owner);
+        return account == null ? null : this.host.userId?.(String(account)) ?? null;
+      }
+      const value = session.userenv(param);
+      return value === undefined ? null : value as CellValue;
+    }
+    if (param === 'SESSION_USER' || param === 'CURRENT_USER') return this.host.getContext().currentUser;
+    if (param === 'CURRENT_SCHEMA') return this.host.getContext().currentSchema;
+    return null;
+  }
+
   private functionContext(): SqlFunctionContext {
     const context = this.host.getContext();
     return {
@@ -573,11 +586,11 @@ export class ScalarFunctionEvaluator {
       coerceDate: value => this.wallDate(value as CellValue),
       clockText: () => this.host.clockText(),
       formatDate,
-      userenv: () => undefined,
       userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
+      sysGuid: () => this.host.sysGuid(),
     };
   }
 

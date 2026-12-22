@@ -6,7 +6,8 @@ import { LabWorkbench } from '../LabWorkbench';
 import { configureCiscoSwitchManagement, configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
 import { asShippedByUbuntu } from '../ubuntuImage';
 import { publishWebSite } from '../ecommerceLumiere/services';
-import { BRULERIE, DOMAIN, WEBMASTER } from './plan';
+import { WindowsPC } from '@/network/devices/WindowsPC';
+import { BRULERIE, DOMAIN, POSH_SYSLOG, WEBMASTER } from './plan';
 
 export interface BrulerieLab {
   readonly bench: LabWorkbench;
@@ -14,6 +15,20 @@ export interface BrulerieLab {
 }
 
 const PLATFORMS: readonly DeviceType[] = ['router-cisco', 'switch-cisco', 'linux-server', 'linux-pc', 'windows-pc', 'windows-server'];
+
+const POSH_SYSLOG_ASSETS = './assets/Posh-SYSLOG/4.1.5/';
+const POSH_SYSLOG_FILES = import.meta.glob('./assets/Posh-SYSLOG/4.1.5/**/*', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+function stagePoshSyslogPackage(server: Equipment): void {
+  if (!(server instanceof WindowsPC)) throw new Error(`${server.getName()} is not a Windows machine`);
+  const filesystem = server.getFileSystem();
+  for (const [asset, content] of Object.entries(POSH_SYSLOG_FILES)) {
+    const path = `${POSH_SYSLOG.package}\\${asset.slice(POSH_SYSLOG_ASSETS.length).replace(/\//g, '\\')}`;
+    filesystem.mkdirp(path.slice(0, path.lastIndexOf('\\')));
+    const written = filesystem.createFile(path, content);
+    if (!written.ok) throw new Error(`${path}: ${written.error}`);
+  }
+}
 
 export async function buildBrulerie(): Promise<BrulerieLab> {
   for (const platform of PLATFORMS) await loadDevicePlatform(platform);
@@ -62,6 +77,7 @@ export async function buildBrulerie(): Promise<BrulerieLab> {
   for (const server of [logs, web]) await asShippedByUbuntu(bench, server, true);
   await asShippedByUbuntu(bench, admin, false);
   await publishWebSite(bench, web, 'Brulerie Mirabelle - la boutique en ligne');
+  stagePoshSyslogPackage(files);
   await bench.shell(web,
     `sudo useradd -m -s /bin/bash -c '${WEBMASTER.fullName}' ${WEBMASTER.login}`,
     `echo '${WEBMASTER.login}:${WEBMASTER.password}' | sudo chpasswd`);

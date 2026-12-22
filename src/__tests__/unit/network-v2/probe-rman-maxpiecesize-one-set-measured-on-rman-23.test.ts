@@ -4,6 +4,8 @@
  * `starting piece k` / `finished piece k` / `piece handle` for each piece and one `backup set complete`; with two datafiles each is its own such set, the larger first (4 pieces, then 3).
  * The simulator made every piece a set of its own (N sets, N `backup set complete` lines). Applied here to BACKUP DATAFILE and TABLESPACE; BACKUP DATABASE keeps the old path (TODO.md).
  * Discriminated with git stash on src/terminal: 3 of the 4 cases fall; the witness (a file under the limit is one plain piece) passes either way.
+ * The cases size MAXPIECESIZE against the 3080192 bytes USERS occupies, because a backup set holds only the occupied blocks (probe-rman-backup-set-holds-only-occupied-blocks);
+ * they first cut the whole 100 MB file, which pinned that defect.
  * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -29,7 +31,7 @@ const rows = (out: string): string[] => out.split('\n').filter(line => /^\d+\s+B
 
 describe('MAXPIECESIZE', () => {
   it('cuts a datafile into pieces of one set announced once', () => {
-    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 30M;');
+    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 800K;');
     const out = run('BACKUP DATAFILE 4 TAG P1;');
     expect(out.match(/starting full datafile backup set/g)?.length).toBe(1);
     expect(out.match(/backup set complete/g)?.length).toBe(1);
@@ -38,7 +40,7 @@ describe('MAXPIECESIZE', () => {
   });
 
   it('the catalogue holds one set with four pieces', () => {
-    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 30M;');
+    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 800K;');
     run('BACKUP DATAFILE 4 TAG P1;');
     const summary = rows(run('LIST BACKUP SUMMARY TAG P1;'));
     expect(summary.length).toBe(1);
@@ -46,7 +48,7 @@ describe('MAXPIECESIZE', () => {
   });
 
   it('a tablespace goes through the same path', () => {
-    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 50M;');
+    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 2M;');
     const out = run('BACKUP TABLESPACE USERS TAG P2;');
     expect(out.match(/backup set complete/g)?.length).toBe(1);
     expect(out.match(/piece handle=/g)?.length).toBe(2);

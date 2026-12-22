@@ -1435,16 +1435,6 @@ describe('§21 — background ssh and job control', () => {
       contains: [/nohup: ignoring input/, /\[1\] \d+/],
     },
     {
-      name: 'concurrent ssh sessions both appear in jobs',
-      setup: async (l) => {
-        await l.pc1.executeCommand('ssh alice@10.0.0.2 sleep 60 &', 'admin\n');
-        await l.pc1.executeCommand('ssh bob@10.0.0.10 sleep 60 &', 'admin\n');
-      },
-      on: l => l.pc1,
-      cmd: 'jobs',
-      contains: [/\[1\]/, /\[2\]/],
-    },
-    {
       name: 'wait %1 returns when the background ssh finishes',
       setup: async (l) => { await l.pc1.executeCommand('ssh alice@10.0.0.2 true &', 'admin\n'); },
       on: l => l.pc1,
@@ -1455,6 +1445,14 @@ describe('§21 — background ssh and job control', () => {
 
   test.each(rows)('$name', async (row) => {
     assertRow(await runRow(lan, row), row);
+  });
+
+  test('concurrent ssh sessions both appear Running in jobs', async () => {
+    await lan.pc1.executeCommand('ssh alice@10.0.0.2 sleep 60 &', 'admin\n');
+    await lan.pc1.executeCommand('ssh bob@10.0.0.10 sleep 60 &', 'admin\n');
+    const out = await lan.pc1.executeCommand('jobs');
+    expect(out).toMatch(/^\[1\]- +Running +ssh alice@10\.0\.0\.2 sleep 60 &$/m);
+    expect(out).toMatch(/^\[2\]\+ +Running +ssh bob@10\.0\.0\.10 sleep 60 &$/m);
   });
 });
 
@@ -1581,6 +1579,7 @@ describe('§23 — cron / at scheduling behind sshd', () => {
       name: 'cron log entries appear in /var/log/syslog when cron fires',
       setup: async (l) => {
         await l.srv1.executeCommand('echo "* * * * * /bin/true" | crontab -');
+        l.srv1.cronTick(new Date(Date.now() + 120_000));
       },
       on: l => l.srv1,
       cmd: 'tail -100 /var/log/syslog',

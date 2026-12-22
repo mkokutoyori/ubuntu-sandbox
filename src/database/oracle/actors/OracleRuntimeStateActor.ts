@@ -15,14 +15,19 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import {
   type OracleRuntimeState,
   type RuntimeStateBudget,
+  type RuntimeRmanStatusRecord,
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
+import type { BackupDatafileRecord, OracleRmanOutputPayload, OracleRmanStatusPayload, RmanStatusKey, RmanStatusRow, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
   if (arr.length > max) arr.splice(0, arr.length - max);
+}
+
+function sameRmanStatus(a: RmanStatusKey, b: RmanStatusKey): boolean {
+  return a.recid === b.recid && a.stamp === b.stamp;
 }
 
 /** LRU eviction on a Map keyed by `lastLoadTime`-style timestamp. */
@@ -379,8 +384,9 @@ export class OracleRuntimeStateActor {
         deviceId: string; setId: number; pieceId: number; copyNo?: number; type: string;
         handle: string; bytes: number; startedAt: number; completedAt: number;
         status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean;
-        datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+        datafiles?: ReadonlyArray<BackupDatafileRecord>;
         archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
+        inputBytes?: number; rmanStatus?: RmanStatusKey;
       }>((p) => {
         this.state.backups.push({
           setId: p.setId,
@@ -397,7 +403,23 @@ export class OracleRuntimeStateActor {
           controlfileIncluded: p.controlfileIncluded ?? p.type === 'CONTROLFILE',
           datafiles: p.datafiles ?? [],
           archivedLogs: p.archivedLogs ?? [],
+          inputBytes: p.inputBytes ?? 0,
+          rmanStatus: p.rmanStatus ?? null,
         });
+      })),
+
+      this.bus.subscribe('oracle.rman.status', scoped<OracleRmanStatusPayload>((p) => {
+        this.upsertRmanStatus(p.row);
+        if (p.row.session !== null) {
+          const session = this.state.rmanStatus.find(row => sameRmanStatus(row, p.row.session!));
+          if (session !== undefined) this.upsertRmanStatus(session);
+        }
+        capArray(this.state.rmanStatus, this.budget.rmanStatus);
+      })),
+
+      this.bus.subscribe('oracle.rman.output', scoped<OracleRmanOutputPayload>((p) => {
+        this.state.rmanOutput.push(p.line);
+        capArray(this.state.rmanOutput, this.budget.rmanOutput);
       })),
 
       this.bus.subscribe('oracle.backup.deleted', scoped<{
@@ -405,6 +427,14 @@ export class OracleRuntimeStateActor {
       }>((p) => {
         for (const record of this.state.backups) {
           if (record.handle === p.handle) record.status = 'DELETED';
+        }
+      })),
+
+      this.bus.subscribe('oracle.backup.expired', scoped<{
+        deviceId: string; handle: string; expired: boolean;
+      }>((p) => {
+        for (const record of this.state.backups) {
+          if (record.handle === p.handle && record.status !== 'DELETED') record.status = p.expired ? 'EXPIRED' : 'COMPLETED';
         }
       })),
 
@@ -417,10 +447,10 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.archive-log.expired', scoped<{
-        deviceId: string; path: string;
+        deviceId: string; path: string; expired: boolean;
       }>((p) => {
         for (const record of this.state.archivedLogs) {
-          if (record.name === p.path) record.expired = true;
+          if (record.name === p.path) record.expired = p.expired;
         }
       })),
 
@@ -429,19 +459,6 @@ export class OracleRuntimeStateActor {
       }>((p) => {
         for (const record of this.state.archivedLogs) {
           if (record.name === p.path) record.unavailable = p.unavailable;
-        }
-      })),
-
-      this.bus.subscribe('oracle.service.event', scoped<{
-        deviceId: string; name: string; kind: 'started' | 'stopped';
-      }>((p) => {
-        const rec = this.state.services.get(p.name);
-        if (p.kind === 'started') {
-          this.state.services.set(p.name, {
-            name: p.name, startedAt: hostNowMs(), active: true,
-          });
-        } else if (rec) {
-          rec.active = false;
         }
       })),
 
@@ -495,6 +512,31 @@ export class OracleRuntimeStateActor {
 
   /** Called once per processed event. Triggers a sweep when the
    *  amortised interval is reached. */
+  private upsertRmanStatus(row: RmanStatusRow): void {
+    const index = this.state.rmanStatus.findIndex(existing => sameRmanStatus(existing, row));
+    const record: RuntimeRmanStatusRecord = { ...row, ...this.rmanStatusTotals(row, index >= 0 ? this.state.rmanStatus[index] : undefined) };
+    if (index >= 0) this.state.rmanStatus[index] = record;
+    else this.state.rmanStatus.push(record);
+  }
+
+  private rmanStatusTotals(row: RmanStatusRow, previous: RuntimeRmanStatusRecord | undefined): Pick<RuntimeRmanStatusRecord, 'inputBytes' | 'outputBytes' | 'outputDeviceType'> {
+    if (row.rowType === 'SESSION') {
+      const commands = this.state.rmanStatus.filter(command => command.session !== null && sameRmanStatus(command.session, row));
+      return {
+        inputBytes: commands.reduce((total, command) => total + command.inputBytes, 0),
+        outputBytes: commands.reduce((total, command) => total + command.outputBytes, 0),
+        outputDeviceType: commands.find(command => command.outputDeviceType !== null)?.outputDeviceType ?? null,
+      };
+    }
+    const pieces = this.state.backups.filter(piece => piece.rmanStatus !== null && sameRmanStatus(piece.rmanStatus, row));
+    if (pieces.length === 0) return { inputBytes: Math.max(row.readBytes, previous?.inputBytes ?? 0), outputBytes: previous?.outputBytes ?? 0, outputDeviceType: previous?.outputDeviceType ?? null };
+    return {
+      inputBytes: row.readBytes + pieces.reduce((total, piece) => total + piece.inputBytes, 0),
+      outputBytes: pieces.reduce((total, piece) => total + piece.bytes, 0),
+      outputDeviceType: 'DISK',
+    };
+  }
+
   private tickDrain(): void {
     this.eventsSinceLastDrain++;
     if (this.eventsSinceLastDrain >= OracleRuntimeStateActor.DRAIN_INTERVAL) {
@@ -554,9 +596,9 @@ export class OracleRuntimeStateActor {
     this.state.transactions.clear();
     this.state.locks.length = 0;
     this.state.latches.length = 0;
-    this.state.services.clear();
     this.state.longops.length = 0;
     this.state.sessionMetrics.length = 0;
+    this.state.rmanOutput.length = 0;
     const c = this.state.counters;
     c.dml = c.ddl = c.errors = 0;
     c.redoSwitches = c.archiveLogs = 0;

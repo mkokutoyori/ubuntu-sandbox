@@ -111,7 +111,7 @@ describe('Linux auditctl Advanced Integration Suite', () => {
     it('7. should not generate audit events on a read-only filesystem watch', async () => {
       const pc = await setupAdvancedAuditPC();
       await pc.executeCommand('mkdir /tmp/ro_dir');
-      await pc.executeCommand('mount -o ro,remount /tmp/ro_dir'); // read-only
+      await pc.executeCommand('mount --bind /tmp/ro_dir /tmp/ro_dir; mount -o remount,ro,bind /tmp/ro_dir');
       await pc.executeCommand('auditctl -w /tmp/ro_dir -p w -k ro_watch');
       
       const output = await pc.executeCommand('touch /tmp/ro_dir/file.txt');
@@ -768,7 +768,7 @@ describe('Linux auditctl Advanced Integration Suite', () => {
 
     it('83. should protect active ruleset from modification if read-only rules file is mounted', async () => {
       const pc = await setupAdvancedAuditPC();
-      await pc.executeCommand('mount -o ro,remount /etc/audit/rules.d');
+      await pc.executeCommand('mount --bind /etc/audit/rules.d /etc/audit/rules.d; mount -o remount,ro,bind /etc/audit/rules.d');
       const output = await pc.executeCommand('echo "-w /etc/shadow -p wa" >> /etc/audit/rules.d/audit.rules');
       expect(output.toLowerCase()).toContain('read-only file system');
     });

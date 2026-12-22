@@ -55,7 +55,7 @@ describe('New-Item creates the item inside the container named by -Path', () => 
     const out = await shell.run('New-Item -Path C:\\Users\\User -Name f1.txt -ItemType File');
     expect(await shell.run('Test-Path C:\\Users\\User\\f1.txt')).toBe('True');
     expect(out).toMatch(/^\s+Directory: C:\\Users\\User\s*$/m);
-    expect(out).toMatch(/^-a----\s.*\s0 f1\.txt\s*$/m);
+    expect(out).toMatch(/^-a---\s.*\s0 f1\.txt\s*$/m);
   });
 
   it('takes . as the current location', async () => {

@@ -15,6 +15,7 @@ export const IAM_PATHS = {
   gshadow: '/etc/gshadow',
   subuid: '/etc/subuid',
   subgid: '/etc/subgid',
+  shadowUpdateTemporary: '/etc/nshadow',
 
   // ── Backups (the `-` files written before each modification) ──────────
   passwdBackup: '/etc/passwd-',

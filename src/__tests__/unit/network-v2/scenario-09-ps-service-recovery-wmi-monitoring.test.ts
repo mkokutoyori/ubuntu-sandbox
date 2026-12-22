@@ -46,7 +46,7 @@ async function setupServiceWithRecovery(pc: WindowsPC): Promise<{ execute: (l: s
   pc.getFileSystem().createFile('C:\\Scripts\\notify-failure.ps1', NOTIFY_SCRIPT);
 
   await pc.executeCommand(
-    'sc failure MonSuperService reset= 60 actions= restart/10000/run/20000/reboot/30000 command= "powershell.exe -File C:\\Scripts\\notify-failure.ps1"',
+    'sc failure MonSuperService reset= 60 actions= restart/10000/run/20000/reboot/30000 command= "powershell.exe -ExecutionPolicy Bypass -File C:\\Scripts\\notify-failure.ps1"',
   );
   return ps;
 }

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import type { INode } from '../VirtualFileSystem';
@@ -278,7 +279,16 @@ class Copier {
     if (!keepContent) {
       const content = request.attributesOnly ? '' : ctx.vfs.readFile(source) ?? inode.content;
       const created = ctx.vfs.createFileAt(target, content, inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
-      if (created === null) { this.fail(`cannot create regular file ${quoteShell(targetName)}: No such file or directory`); return; }
+      if (created === null && !ctx.vfs.hasRoomFor(target, content, false)) {
+        ctx.vfs.createFileAt(target, '', inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+        this.fail(`error writing ${quoteShell(targetName)}: ${strerror('ENOSPC')}`);
+        return;
+      }
+      if (created === null) {
+        const refused = ctx.vfs.mayOpenForWrite(target, { append: false, truncate: true });
+        this.fail(`cannot create regular file ${quoteShell(targetName)}: ${refused === null ? 'No such file or directory' : strerror(refused)}`);
+        return;
+      }
     }
     this.preserveMetadata(target, inode);
     this.announce(sourceName, targetName, backup, target);

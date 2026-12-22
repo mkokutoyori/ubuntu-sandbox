@@ -877,11 +877,14 @@ export interface AlterSystemStatement extends ASTNode {
   action: string;
   parameter?: string;
   value?: string;
+  comment?: string;
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */
   sessionId?: string;
-  /** For KILL SESSION: IMMEDIATE flag */
   immediate?: boolean;
+  postTransaction?: boolean;
+  noReplay?: boolean;
+  force?: boolean;
 }
 
 export interface AlterDatabaseStatement extends ASTNode {
@@ -1449,6 +1452,20 @@ export interface DropDirectoryStatement extends ASTNode {
   name: string;
 }
 
+export interface CreateContextStatement extends ASTNode {
+  type: 'CreateContextStatement';
+  orReplace: boolean;
+  namespace: string;
+  schema: string | undefined;
+  packageName: string;
+  contextType: 'ACCESSED LOCALLY' | 'ACCESSED GLOBALLY' | 'INITIALIZED EXTERNALLY' | 'INITIALIZED GLOBALLY';
+}
+
+export interface DropContextStatement extends ASTNode {
+  type: 'DropContextStatement';
+  namespace: string;
+}
+
 export interface CreateMaterializedViewStatement extends ASTNode {
   type: 'CreateMaterializedViewStatement';
   schema?: string;
@@ -1539,6 +1556,7 @@ export type Statement =
   | CommentStatement
   // Directory objects
   | CreateDirectoryStatement | DropDirectoryStatement
+  | CreateContextStatement | DropContextStatement
   // Database links / materialized views (stubs)
   | CreateDbLinkStatement | DropDbLinkStatement
   | CreateMaterializedViewStatement | DropMaterializedViewStatement | AlterMaterializedViewStatement

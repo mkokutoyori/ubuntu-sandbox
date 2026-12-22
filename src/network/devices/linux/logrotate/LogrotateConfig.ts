@@ -1,7 +1,8 @@
 import { fnmatch } from '../fs/Glob';
 import { poptParseArgvString } from './PoptArgv';
 import { MESS_DEBUG, MESS_ERROR, MESS_NORMAL, MessageLog } from './LogrotateLog';
-import { isFailure, STRERROR, type LogrotateSystem } from './LogrotateSystem';
+import { isFailure, type LogrotateSystem } from './LogrotateSystem';
+import { strerror } from '@/network/core/Errno';
 
 export const FLAG = {
   COMPRESS: 1 << 0,
@@ -242,14 +243,14 @@ export class ConfigReader {
   private readConfigPath(path: string, defConfig: LogInfo): boolean {
     const stat = this.system.stat(path);
     if (isFailure(stat)) {
-      this.log.error(`cannot stat ${path}: ${STRERROR[stat.errno]}\n`);
+      this.log.error(`cannot stat ${path}: ${strerror(stat.errno)}\n`);
       return true;
     }
     let result = false;
     if (stat.type === 'directory') {
       const entries = this.system.listDirectory(path);
       if (isFailure(entries)) {
-        this.log.error(`cannot open directory ${path}: ${STRERROR[entries.errno]}\n`);
+        this.log.error(`cannot open directory ${path}: ${strerror(entries.errno)}\n`);
         return true;
       }
       const names = entries.filter((name) => this.checkFile(name)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -257,7 +258,7 @@ export class ConfigReader {
       const here = this.system.cwd();
       const failure = this.system.chdir(path);
       if (failure !== null) {
-        this.log.error(`error in chdir("${path}"): ${STRERROR[failure]}\n`);
+        this.log.error(`error in chdir("${path}"): ${strerror(failure)}\n`);
         return true;
       }
       for (const name of names) {
@@ -356,7 +357,7 @@ export class ConfigReader {
     const log = this.log;
     const stat = this.system.stat(configFile);
     if (isFailure(stat)) {
-      log.error(`failed to open config file ${configFile}: ${STRERROR[stat.errno]}\n`);
+      log.error(`failed to open config file ${configFile}: ${strerror(stat.errno)}\n`);
       return true;
     }
     if (stat.type !== 'file') {
@@ -364,7 +365,7 @@ export class ConfigReader {
       return false;
     }
     if (!this.system.userExists(this.system.getuid())) {
-      log.error(`Cannot find logrotate UID (${this.system.getuid()}) in passwd file: ${STRERROR.ENOENT}\n`);
+      log.error(`Cannot find logrotate UID (${this.system.getuid()}) in passwd file: ${strerror('ENOENT')}\n`);
       return true;
     }
     if (this.system.getuid() === 0) {
@@ -382,7 +383,7 @@ export class ConfigReader {
     }
     const text = this.system.readText(configFile);
     if (isFailure(text)) {
-      log.error(`failed to open config file ${configFile}: ${STRERROR[text.errno]}\n`);
+      log.error(`failed to open config file ${configFile}: ${strerror(text.errno)}\n`);
       return true;
     }
     const length = stat.size > 0 ? text.length : 0;
@@ -733,7 +734,7 @@ export class ConfigReader {
                   let home = this.system.homeDirectory();
                   if (home === null) {
                     log.debug(`${configFile}:${lineNum} cannot get HOME directory from environment to replace ~/ in include directive\n`);
-                    log.error(`${configFile}:${lineNum} cannot get passwd entry for running user ${this.system.getuid()}: ${STRERROR.ENOENT}\n`);
+                    log.error(`${configFile}:${lineNum} cannot get passwd entry for running user ${this.system.getuid()}: ${strerror('ENOENT')}\n`);
                     outcome = raise();
                     break;
                   }
@@ -1008,10 +1009,10 @@ export class ConfigReader {
       const logDir = this.system.stat(directory);
       if (isFailure(logDir)) {
         if ((newlog.flags & FLAG.MISSINGOK) === 0) {
-          log.error(`${configFile}:${lineNum} error verifying log file path ${directory}: ${STRERROR[logDir.errno]}\n`);
+          log.error(`${configFile}:${lineNum} error verifying log file path ${directory}: ${strerror(logDir.errno)}\n`);
           return false;
         }
-        log.debug(`${configFile}:${lineNum} verifying log file path failed ${directory}: ${STRERROR[logDir.errno]}, log is probably missing, but missingok is set, so this is not an error.\n`);
+        log.debug(`${configFile}:${lineNum} verifying log file path failed ${directory}: ${strerror(logDir.errno)}, log is probably missing, but missingok is set, so this is not an error.\n`);
         continue;
       }
       const target = oldDir[0] !== '/' ? `${directory}/${oldDir}` : oldDir;
@@ -1021,11 +1022,11 @@ export class ConfigReader {
           if (!this.makePath(target, newlog.olddirMode, newlog.olddirUid, newlog.olddirGid)) return false;
           oldDirStat = this.system.stat(target);
           if (isFailure(oldDirStat)) {
-            log.error(`${configFile}:${lineNum} error verifying created olddir path ${target}: ${STRERROR[oldDirStat.errno]}\n`);
+            log.error(`${configFile}:${lineNum} error verifying created olddir path ${target}: ${strerror(oldDirStat.errno)}\n`);
             return false;
           }
         } else {
-          log.error(`${configFile}:${lineNum} error verifying olddir path ${target}: ${STRERROR[oldDirStat.errno]}\n`);
+          log.error(`${configFile}:${lineNum} error verifying olddir path ${target}: ${strerror(oldDirStat.errno)}\n`);
           return false;
         }
       }
@@ -1047,7 +1048,7 @@ export class ConfigReader {
       log.error(`path ${path} already exists, but it is not a directory\n`);
       return false;
     }
-    log.error(`error creating ${path}: ${STRERROR[failure]}\n`);
+    log.error(`error creating ${path}: ${strerror(failure)}\n`);
     return false;
   }
 

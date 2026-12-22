@@ -105,7 +105,7 @@ describe('listings of single files and wildcards keep the table', () => {
     const shell = await powershell();
     const output = await shell.run('Get-Item C:\\Windows\\notepad.exe');
     expect(header(output)).toBe('Directory: C:\\Windows');
-    expect(output).toContain('-a----');
+    expect(output).toMatch(/^-a---\s/m);
     expect(output).toContain('201216');
   });
 });
@@ -115,7 +115,7 @@ describe('New-Item reports the item it made', () => {
     const shell = await powershell();
     const output = await shell.run('New-Item -ItemType Directory made');
     expect(header(output)).toBe('Directory: C:\\Users\\User');
-    expect(output).toContain('d-----');
+    expect(output).toMatch(/^d----\s/m);
     expect(output).toContain('made');
     expect(await shell.run('Test-Path C:\\Users\\User\\made')).toBe('True');
   });
@@ -124,7 +124,7 @@ describe('New-Item reports the item it made', () => {
     const shell = await powershell();
     const output = await shell.run('New-Item C:\\Users\\User\\Documents\\fresh.txt -ItemType File');
     expect(header(output)).toBe('Directory: C:\\Users\\User\\Documents');
-    expect(output).toContain('-a----');
+    expect(output).toMatch(/^-a---\s/m);
     expect(output).toContain('fresh.txt');
   });
 });

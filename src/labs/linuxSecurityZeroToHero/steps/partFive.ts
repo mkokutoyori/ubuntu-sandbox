@@ -112,14 +112,32 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch22-temporaire', 'SRV-TILLEULS', 'sysctl -w net.ipv4.conf.all.send_redirects=0\ncat /proc/sys/net/ipv4/conf/all/send_redirects', [
     /^net\.ipv4\.conf\.all\.send_redirects = 0\n0$/m,
   ]),
-  linux('ch22-persistant', 'SRV-TILLEULS', 'cat > /etc/sysctl.d/60-clinique.conf <<\'EOF\'\n# Clinique des Tilleuls : ce serveur n\'est pas un routeur\nnet.ipv4.conf.all.send_redirects = 0\nnet.ipv4.conf.default.send_redirects = 0\nEOF\nsysctl --system | grep -A 2 "60-clinique"', [
-    /^\* Applying \/etc\/sysctl\.d\/60-clinique\.conf \.\.\.\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.default\.send_redirects = 0$/m,
+  linux('ch22-persistant', 'SRV-TILLEULS', 'cat > /etc/sysctl.d/60-clinique.conf <<\'EOF\'\n# Clinique des Tilleuls : ce serveur n\'est pas un routeur\nnet.ipv4.conf.all.send_redirects = 0\nnet.ipv4.conf.default.send_redirects = 0\n# et il note les paquets aux adresses impossibles\nnet.ipv4.conf.all.log_martians = 1\nnet.ipv4.conf.default.log_martians = 1\nEOF\nsysctl --system | grep -A 4 "60-clinique"', [
+    /^\* Applying \/etc\/sysctl\.d\/60-clinique\.conf \.\.\.\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.default\.send_redirects = 0\nnet\.ipv4\.conf\.all\.log_martians = 1\nnet\.ipv4\.conf\.default\.log_martians = 1$/m,
+  ]),
+  linux('ch22-usurpe', 'SRV-SAUVEGARDE', 'hping3 -1 -c 1 -a 127.0.0.1 192.168.20.10', [
+    /^1 packets transmitted, 0 packets received, 100% packet loss$/m,
+  ]),
+  linux('ch22-martien', 'SRV-TILLEULS', 'dmesg | grep -A 1 martian', [
+    /^\[ *\d+\.\d+\] IPv4: martian source 192\.168\.20\.10 from 127\.0\.0\.1, on dev eth0\n\[ *\d+\.\d+\] ll header: 00000000: (?:[0-9a-f]{2} ){12}08 00$/m,
+  ]),
+  linux('ch22-piege-ufw', 'SRV-TILLEULS', 'ufw reload\nsysctl net.ipv4.conf.all.log_martians\ngrep log_martians /etc/ufw/sysctl.conf', [
+    /^Firewall reloaded\nnet\.ipv4\.conf\.all\.log_martians = 0\nnet\/ipv4\/conf\/all\/log_martians=0\nnet\/ipv4\/conf\/default\/log_martians=0$/m,
+  ]),
+  linux('ch22-ufw-martiens', 'SRV-TILLEULS', 'sed -i "s/log_martians=0/log_martians=1/" /etc/ufw/sysctl.conf\nufw reload\nsysctl net.ipv4.conf.all.log_martians', [
+    /^Firewall reloaded\nnet\.ipv4\.conf\.all\.log_martians = 1$/m,
   ]),
   linux('ch22-lien-dur', 'SRV-TILLEULS', 'su camille -c "ln /etc/shadow /tmp/ombre"\nsysctl fs.protected_hardlinks', [
     /^ln: failed to create hard link '\/tmp\/ombre' => '\/etc\/shadow': Operation not permitted$/m, /^fs\.protected_hardlinks = 1$/m,
   ]),
+  linux('ch22-lien-symbolique', 'SRV-TILLEULS', 'su camille -c "ln -s /etc/shadow /tmp/journal"\nls -l /tmp/journal\necho test > /tmp/journal\nsysctl fs.protected_symlinks', [
+    /^lrwxrwxrwx 1 camille camille 11 .+journal\S* -> \/etc\/shadow$/m, /^bash: \/tmp\/journal: Permission denied\nfs\.protected_symlinks = 1$/m,
+  ]),
   linux('ch22-piege', 'SRV-TILLEULS', 'su camille -c "echo bonjour > /tmp/rapport"\nls -l /tmp/rapport\necho secret > /tmp/rapport\ncat /tmp/rapport\nsysctl fs.protected_regular', [
     /^-rw-rw---- 1 camille camille \d+ .* \/tmp\/rapport$/m, /^bash: \/tmp\/rapport: Permission denied\nbonjour$/m, /^fs\.protected_regular = 2$/m,
+  ]),
+  linux('ch22-aleatoire', 'SRV-TILLEULS', 'sysctl kernel.randomize_va_space\nbash -c "grep stack /proc/self/maps"\nbash -c "grep stack /proc/self/maps"\nsysctl -w kernel.randomize_va_space=0\nbash -c "grep stack /proc/self/maps"\nbash -c "grep stack /proc/self/maps"\nsysctl -w kernel.randomize_va_space=2', [
+    /^kernel\.randomize_va_space = 2\n7ff[0-9a-f]{9}-7ff[0-9a-f]{9} rw-p 00000000 00:00 0 +\[stack\]\n7ff[0-9a-f]{9}-7ff[0-9a-f]{9} rw-p 00000000 00:00 0 +\[stack\]\nkernel\.randomize_va_space = 0\n(7ff[0-9a-f]{9}-7ffffffff000 rw-p 00000000 00:00 0 +\[stack\])\n\1\nkernel\.randomize_va_space = 2$/m,
   ]),
   linux('ch22-llmnr', 'SRV-TILLEULS', 'ss -ulnp | grep 5355\nresolvectl status | head -n 3', [
     /^UNCONN +0 +0 +0\.0\.0\.0:5355 +0\.0\.0\.0:\* +users:\(\("systemd-resolve"/m, /^Global\n +LLMNR setting: yes$/m,
@@ -127,8 +145,24 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch22-llmnr-coupe', 'SRV-TILLEULS', 'sed -i "s/^#LLMNR=yes/LLMNR=no/" /etc/systemd/resolved.conf\ngrep "^LLMNR" /etc/systemd/resolved.conf\nsystemctl restart systemd-resolved\nss -ulnp | grep -c 5355\nresolvectl status | head -n 3', [
     /^LLMNR=no\n0\nGlobal\n +LLMNR setting: no$/m,
   ]),
-  linux('ch22-bilan', 'SRV-TILLEULS', 'sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.dmesg_restrict fs.protected_hardlinks fs.protected_regular\nss -ulnp', [
-    /^net\.ipv4\.ip_forward = 0\nnet\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.rp_filter = 2\nnet\.ipv4\.tcp_syncookies = 1\nkernel\.dmesg_restrict = 1\nfs\.protected_hardlinks = 1\nfs\.protected_regular = 2$/m,
+  linux('ch22-bilan', 'SRV-TILLEULS', 'sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.dmesg_restrict kernel.randomize_va_space fs.protected_hardlinks fs.protected_symlinks fs.protected_regular net.ipv4.conf.all.log_martians\nss -ulnp', [
+    /^net\.ipv4\.ip_forward = 0\nnet\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.rp_filter = 2\nnet\.ipv4\.tcp_syncookies = 1\nkernel\.dmesg_restrict = 1\nkernel\.randomize_va_space = 2\nfs\.protected_hardlinks = 1\nfs\.protected_symlinks = 1\nfs\.protected_regular = 2\nnet\.ipv4\.conf\.all\.log_martians = 1$/m,
     /127\.0\.0\.53%lo:53 /,
   ], { forbids: [/:5355 /] }),
+  linux('ch23-montages', 'SRV-TILLEULS', "findmnt -t ext4,tmpfs\ndf -h -x tmpfs", [/^├─\/boot +\/dev\/sda2 +ext4 +rw,relatime$/m, /^\/dev\/sda1 +48G /m], { forbids: [/^.*\/tmp /m] }),
+  linux('ch23-fstab', 'SRV-TILLEULS', "grep -v '^#' /etc/fstab", [/^UUID=\S+ \/ ext4 relatime,errors=remount-ro 0 1$/m]),
+  linux('ch23-tmp-avant', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho Le programme tourne en tant que $(whoami)\\n' > /tmp/outil.sh\nchmod +x /tmp/outil.sh\nls -l /tmp/outil.sh\n/tmp/outil.sh", [/^Le programme tourne en tant que root$/m]),
+  linux('ch23-tmp-fstab', 'SRV-TILLEULS', "echo 'tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0' >> /etc/fstab\nmount /tmp\nfindmnt /tmp\nls -A /tmp", [/^\/tmp +tmpfs +tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m], { forbids: [/^outil\.sh$/m] }),
+  linux('ch23-tmp-apres', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho Le programme tourne en tant que $(whoami)\\n' > /tmp/outil.sh\nchmod +x /tmp/outil.sh\n/tmp/outil.sh\necho \"code de retour : $?\"\nsh /tmp/outil.sh", [/^bash: \/tmp\/outil\.sh: Permission denied\ncode de retour : 126\nLe programme tourne en tant que root$/m]),
+  linux('ch23-remount', 'SRV-TILLEULS', "df -h /tmp\nmount -o remount,noexec /var/tmp; echo \"code de retour : $?\"", [/^tmpfs +512M +4\.0K +512M +1% \/tmp$/m, /^mount: \/var\/tmp: mount point not mounted or bad option\.\ncode de retour : 32$/m]),
+  linux('ch23-suid', 'SRV-TILLEULS', "find / -xdev -perm -4000 -type f 2>/dev/null\nls -l /usr/bin/passwd", [/^\/usr\/bin\/sudo\n\/usr\/bin\/su\n\/usr\/bin\/passwd\n\/usr\/bin\/chsh\n\/usr\/bin\/chfn\n\/usr\/bin\/newgrp\n\/usr\/bin\/gpasswd\n\/usr\/bin\/mount\n\/usr\/bin\/umount$/m, /^-rwsr-xr-x 1 root root +\d+ .+passwd/m]),
+  linux('ch23-sgid', 'SRV-TILLEULS', "find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \\;", [/^-rwxr-sr-x 1 root shadow +\d+ .+chage/m, /^-rwxr-sr-x 1 root crontab +\d+ .+\/usr\/bin\/crontab$/m]),
+  linux('ch23-capacites', 'SRV-TILLEULS', "getcap -r / 2>/dev/null", [/^\/usr\/bin\/mtr-packet cap_net_raw=ep$/m, /^\/usr\/bin\/ping cap_net_raw=ep$/m]),
+  linux('ch23-porte', 'SRV-TILLEULS', "cp /usr/bin/bash /var/tmp/.cache-x\nchmod 4755 /var/tmp/.cache-x\nfind / -xdev -perm -4000 -type f -newer /usr/bin/passwd 2>/dev/null\nrm /var/tmp/.cache-x", [/^\/var\/tmp\/\.cache-x$/m]),
+  linux('ch23-ecrivable', 'SRV-TILLEULS', "printf '#!/bin/sh\\ntar czf /srv/sauvegarde.tgz /srv/dossiers\\n' > /usr/local/bin/sauvegarde.sh\nchmod 777 /usr/local/bin/sauvegarde.sh\nfind / -xdev -type f -perm -0002 2>/dev/null\nchmod 755 /usr/local/bin/sauvegarde.sh\nfind / -xdev \\( -nouser -o -nogroup \\) 2>/dev/null | head", [/^\/usr\/local\/bin\/sauvegarde\.sh$/m]),
+  linux('ch23-immuable', 'SRV-TILLEULS', "chattr +i /etc/passwd\nlsattr /etc/passwd\nuseradd intrus\necho 'intrus:x:0:0::/root:/bin/bash' >> /etc/passwd\nrm -f /etc/passwd\nchattr -i /etc/passwd\nlsattr /etc/passwd", [/^----i---------e------- \/etc\/passwd\nuseradd: cannot open \/etc\/passwd\nbash: \/etc\/passwd: Operation not permitted\nrm: cannot remove '\/etc\/passwd': Operation not permitted\n--------------e------- \/etc\/passwd$/m]),
+  linux('ch23-ajout', 'SRV-TILLEULS', "touch /srv/dossiers/acces.log\nchattr +a /srv/dossiers/acces.log\necho \"$(date +%F) camille a ouvert le dossier 42\" >> /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log\nrm -f /srv/dossiers/acces.log\ncat /srv/dossiers/acces.log\nlsattr /srv/dossiers/acces.log", [/^bash: \/srv\/dossiers\/acces\.log: Operation not permitted\nrm: cannot remove '\/srv\/dossiers\/acces\.log': Operation not permitted\n\d{4}-\d\d-\d\d camille a ouvert le dossier 42\n-----a--------e------- \/srv\/dossiers\/acces\.log$/m]),
+  linux('ch23-bilan', 'SRV-TILLEULS', "findmnt -n -o OPTIONS /tmp\nfind / -xdev -type f -perm -0002 2>/dev/null | wc -l\nlsattr /srv/dossiers/acces.log\ngrep tmpfs /etc/fstab", [
+    /^rw,nosuid,nodev,noexec,relatime,size=524288k,inode64\n0\n-----a--------e------- \/srv\/dossiers\/acces\.log\ntmpfs \/tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0$/m,
+  ]),
 ];

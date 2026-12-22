@@ -1,4 +1,5 @@
 import type { Errno } from '@/network/core/Errno';
+import { binaryStringToBytes, bytesToBinaryString, bytesToFileText, fileTextByteLength, wireStringOfFileText } from '@/crypto/encoding';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { PORT_ANY } from '@/network/core/ports/PortNumber';
 import type { TcpStack, TcpSocket, IpFamily } from '@/network/tcp/TcpStack';
@@ -10,7 +11,6 @@ import type {
   LocalStreamBinding, LocalStreamOptions, OpenFileOptions, OpenFileResult, ProcessDetails, ResourceUsage, RsyslogProcess, Resolution, RsyslogHost, SrvRecord, StreamConnection, StreamOptions, TerminalSink,
 } from '@/network/rsyslog/engine/Host';
 import { acceptTlsServer, openTlsClient } from '@/network/rsyslog/host/TlsStreams';
-import { latin1Text } from '@/network/rsyslog/engine/Latin1';
 import type { VirtualFileSystem, AppendCreation, AppendDescriptor, AppendFailure, INode } from '../VirtualFileSystem';
 import type { SyslogForwardSocket } from './SyslogForwardSocket';
 import type { LocalDatagramSockets, UnixStreamEnd } from './LocalDatagramSockets';
@@ -92,12 +92,6 @@ export interface LinuxRsyslogPlatform {
   openKernelLog(onData: (chunk: string) => void): () => void;
 }
 
-function bytesOfLatin1(text: string): Uint8Array {
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index) & 0xff;
-  return bytes;
-}
-
 function payloadBytes(payload: unknown): Uint8Array | null {
   if (payload instanceof Uint8Array) return payload;
   if (typeof payload === 'string') return new TextEncoder().encode(payload);
@@ -129,7 +123,7 @@ class SocketConnection implements StreamConnection {
     if (readsStream) {
       socket.onData((chunk) => {
         this.woken();
-        const bytes = bytesOfLatin1(String(chunk));
+        const bytes = binaryStringToBytes(String(chunk));
         if (this.data === null) this.buffered.push(bytes);
         else this.data(bytes);
       });
@@ -158,7 +152,7 @@ class SocketConnection implements StreamConnection {
 
   write(bytes: Uint8Array): Errno | null {
     if (this.finished || this.socket.closed) return 'EPIPE';
-    return this.socket.write(latin1Text(bytes)) === 'ok' ? null : 'EPIPE';
+    return this.socket.write(bytesToBinaryString(bytes)) === 'ok' ? null : 'EPIPE';
   }
 
   close(): void {
@@ -193,7 +187,7 @@ class UnixConnection implements StreamConnection {
     end.setHandlers({
       onData: (text) => {
         this.woken();
-        const bytes = bytesOfLatin1(text);
+        const bytes = binaryStringToBytes(text);
         if (this.data === null) this.buffered.push(bytes);
         else this.data(bytes);
       },
@@ -206,7 +200,7 @@ class UnixConnection implements StreamConnection {
   }
 
   write(bytes: Uint8Array): Errno | null {
-    return this.end.write(latin1Text(bytes)) ? null : 'EPIPE';
+    return this.end.write(bytesToBinaryString(bytes)) ? null : 'EPIPE';
   }
 
   close(): void {
@@ -353,7 +347,17 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (inode === null) return { error: 'No such file or directory', missing: true };
       const actor = this.credentials;
       if (!this.platform.vfs.checkAccess(inode, 'r', actor.uid, actor.gid, actor.groups)) return { error: 'Permission denied', missing: false };
-      const content = (): string => (inode.type === 'directory' ? '' : this.contentOf(inode));
+      let source: string | null = null;
+      let bytes = '';
+      const content = (): string => {
+        if (inode.type === 'directory') return '';
+        const current = this.contentOf(inode);
+        if (current !== source) {
+          source = current;
+          bytes = wireStringOfFileText(current);
+        }
+        return bytes;
+      };
       return {
         file: {
           inode: inode.id,
@@ -372,7 +376,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     read: (path: string): string | null => {
       const text = this.platform.vfs.readFile(path);
       const inode = text === null ? null : this.platform.vfs.resolveInode(path);
-      if (text !== null && inode !== null) this.accountRead(inode, 0, text.length, text.length);
+      if (text !== null && inode !== null) { const size = fileTextByteLength(text); this.accountRead(inode, 0, size, size); }
       return text;
     },
     exists: (path: string): boolean => this.platform.vfs.exists(path),
@@ -384,13 +388,6 @@ export class LinuxRsyslogHost implements RsyslogHost {
     statSize: (path: string): number | null => {
       const inode = this.platform.vfs.resolveInode(path);
       return inode === null || inode.type !== 'file' ? null : inode.size;
-    },
-    readFrom: (path: string, offset: number): { text: string; size: number; inode: string } | null => {
-      const inode = this.platform.vfs.resolveInode(path);
-      if (inode === null || inode.type !== 'file') return null;
-      const content = this.platform.vfs.readFile(path) ?? '';
-      this.accountRead(inode, offset, content.length - offset, content.length);
-      return { text: content.slice(offset), size: content.length, inode: String(inode.id) };
     },
     write: (path: string, text: string, mode: number): boolean => {
       const before = this.platform.vfs.resolveInode(path);
@@ -448,7 +445,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (parsed.ok === false) return { curlCode: parsed.exitCode };
       const url = parseCurlUrl(request.url);
       if (url.ok === false) return { curlCode: url.code };
-      const options = { ...parsed.options, data: [latin1Text(request.body)] };
+      const options = { ...parsed.options, data: [bytesToFileText(request.body)] };
       const host = linuxCurlHost({
         net: this.platform.http.net,
         trustAnchors: this.platform.http.trustAnchors,

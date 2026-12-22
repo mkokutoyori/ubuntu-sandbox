@@ -29,7 +29,7 @@ const LONG_OPTIONS: Readonly<Record<string, { short: string; argument: 'none' | 
 };
 
 export interface XargsHost {
-  run(argv: string[]): { output: string; exitCode: number };
+  run(argv: string[]): { output: string; exitCode: number; execErrno?: 'ENOENT' | 'EACCES' };
   readFile(path: string): string | null;
 }
 
@@ -288,7 +288,8 @@ export function runXargs(args: string[], stdin: string | undefined, host: XargsH
     const exec = (argv: string[]): void => {
       if (opts.printCommand) stderr.push(argv.map(shellQuote).join(' '));
       const result = host.run(argv);
-      if (result.exitCode === EXIT_NOT_FOUND && /command not found/.test(result.output)) {
+      if (result.execErrno === 'EACCES') throw new XargsExit([`xargs: ${argv[0]}: Permission denied`], EXIT_CANNOT_RUN);
+      if (result.execErrno === 'ENOENT' || (result.exitCode === EXIT_NOT_FOUND && /command not found/.test(result.output))) {
         throw new XargsExit([`xargs: ${argv[0]}: No such file or directory`], EXIT_NOT_FOUND);
       }
       if (result.output !== '') stdout.push(result.output);

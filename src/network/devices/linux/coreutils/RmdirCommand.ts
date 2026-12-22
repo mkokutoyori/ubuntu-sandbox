@@ -41,12 +41,7 @@ export function runRmdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     else if (inode === null) reason = 'No such file or directory';
     else if (inode.type !== 'directory') reason = 'Not a directory';
     else if (inode.children.size > 2) reason = 'Directory not empty';
-    else if (ctx.uid !== 0) {
-      const parent = path.parent();
-      const parentInode = parent.inode();
-      if (parentInode !== null && (!parent.canWrite() || !parent.canExecute())) reason = 'Permission denied';
-      else if (parentInode !== null && (parentInode.permissions & 0o1000) !== 0 && inode.uid !== ctx.uid && parentInode.uid !== ctx.uid) reason = 'Operation not permitted';
-    }
+    else reason = path.removalRefusal();
     if (reason === null) {
       ctx.vfs.rmdir(path.value);
       return true;

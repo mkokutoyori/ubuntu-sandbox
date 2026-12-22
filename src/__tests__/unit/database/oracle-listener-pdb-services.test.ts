@@ -47,9 +47,10 @@ describe('the dictionary services agree with the listener', () => {
   const names = (sql: string) =>
     db.executeSql(sys(), sql).rows.map(r => String(r[0])).join('\n');
 
-  it('the seeded open PDB appears in V$ACTIVE_SERVICES and DBA_SERVICES', () => {
+  it('the seeded open PDB appears in V$ACTIVE_SERVICES and CDB_SERVICES, not in the root DBA_SERVICES', () => {
     expect(names("SELECT name FROM v$active_services")).toContain('ORCLPDB1');
-    expect(names('SELECT name FROM dba_services')).toContain('ORCLPDB1');
+    expect(names('SELECT name FROM cdb_services')).toContain('ORCLPDB1');
+    expect(names('SELECT name FROM dba_services')).not.toContain('ORCLPDB1');
   });
 
   it('opening a PDB adds its service to V$ACTIVE_SERVICES', () => {

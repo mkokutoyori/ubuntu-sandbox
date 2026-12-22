@@ -117,7 +117,8 @@ describe('la génération de clés', () => {
 
   it('refuse une taille impraticable plutôt que d\'en fabriquer une inutilisable', () => {
     expect(() => generateRsaKeyPair(256)).toThrow();
-    expect(() => generateRsaKeyPair(520)).toThrow();
+    expect(() => generateRsaKeyPair(511)).toThrow();
+    expect(bitLength(generateRsaKeyPair(520).publicKey.n)).toBe(520);
   });
 
   it('utilise l\'exposant public usuel', () => {

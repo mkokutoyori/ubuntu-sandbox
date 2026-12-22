@@ -217,5 +217,4 @@ export class OutHostCmdlet implements ICmdlet {
 
 // ─── Out-File / Out-Printer (stubs) ───────────────────────────────────────
 
-export const OutFileCmdlet    = new NoOpWriteCmdlet('out-file');
 export const OutPrinterCmdlet = new NoOpWriteCmdlet('out-printer');

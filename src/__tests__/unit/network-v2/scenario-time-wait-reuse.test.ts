@@ -10,8 +10,6 @@ interface Table {
   startTimeWait(id: number, ms?: number): boolean;
   close(id: number): boolean;
   getAll(): Array<{ id: number; localPort: number; state: string; protocol: string }>;
-  setTcpTwReuse(v: boolean): void;
-  getTcpTwReuse(): boolean;
   setTimeWaitDuration(ms: number): void;
 }
 
@@ -70,23 +68,21 @@ describe('Scénario 4 — TIME_WAIT et SO_REUSEADDR / tcp_tw_reuse', () => {
     expect(again.state).toBe('LISTEN');
   });
 
-  it('sysctl -w net.ipv4.tcp_tw_reuse=1 active la réutilisation globale des ports TIME_WAIT', async () => {
+  it('sysctl -w net.ipv4.tcp_tw_reuse=1 ne laisse pas un bind() sans SO_REUSEADDR prendre un port en TIME_WAIT', async () => {
     const s = makeServer();
     const t = tbl(s);
     const out = await s.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=1');
     expect(out).toMatch(/net\.ipv4\.tcp_tw_reuse = 1/);
-    expect(t.getTcpTwReuse()).toBe(true);
     const e = t.bind('tcp', '0.0.0.0', 8080, 1, 'myapp');
     t.startTimeWait(e.id);
-    const again = t.bind('tcp', '0.0.0.0', 8080, 2, 'myapp2');
-    expect(again.state).toBe('LISTEN');
+    expect(() => t.bind('tcp', '0.0.0.0', 8080, 2, 'myapp2')).toThrow(/EADDRINUSE/);
   });
 
   it('sysctl net.ipv4.tcp_tw_reuse (lecture seule) reflète l\'état courant', async () => {
     const s = makeServer();
-    tbl(s).setTcpTwReuse(true);
-    const read = await s.executeCommand('sysctl net.ipv4.tcp_tw_reuse');
-    expect(read).toMatch(/net\.ipv4\.tcp_tw_reuse = 1/);
+    expect(await s.executeCommand('sysctl net.ipv4.tcp_tw_reuse')).toMatch(/net\.ipv4\.tcp_tw_reuse = 2/);
+    await s.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=1');
+    expect(await s.executeCommand('sysctl net.ipv4.tcp_tw_reuse')).toMatch(/net\.ipv4\.tcp_tw_reuse = 1/);
   });
 
   it('après expiration du timer TIME_WAIT (2*MSL = 60s), le port se libère et un rebind ordinaire réussit', async () => {

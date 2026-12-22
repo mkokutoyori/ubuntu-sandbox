@@ -22,7 +22,7 @@ import { Scn } from '../values/Scn';
 import { RmanTag } from '../values/RmanTag';
 import { classifyCatalogable, type CatalogableKind } from '../core/pieceValidation';
 import { NO_ARCHIVED_LOG } from '../core/datafileCopyListing';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
 import { RMAN_CATALOG_CONFIRMATION_PROMPT, RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 
 const UNCATALOGED = new WeakMap<IRmanCatalogRepository, Map<string, BackupSet>>();
@@ -107,14 +107,14 @@ export class CatalogCommand implements IRmanCommand<string[]> {
   }
 
   private _missingFile(path: string, cmdCtx: RmanCommandContext): RmanError {
-    const osError = ['Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'];
+    const osError = missingFileOsLines(7);
     const at = formatFailureTime(rmanWall(cmdCtx.ctx));
     if (this._kind === 'DATAFILECOPY' || this._kind === 'CONTROLFILECOPY' || this._kind === 'ARCHIVELOG') {
       return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, at), oracleError(ORACLE_ERRORS.ORA_19625, path), ORACLE_ERRORS.ORA_27037, ...osError);
     }
     if (this._kind === 'BACKUPPIECE') {
       return rmanStackAfter(
-        [oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece ${path}`), oracleError(ORACLE_ERRORS.ORA_19505, path), ORACLE_ERRORS.ORA_27037, ...osError],
+        [oracleError(ORACLE_ERRORS.ORA_19870, path), oracleError(ORACLE_ERRORS.ORA_19505, path), ORACLE_ERRORS.ORA_27037, ...osError],
         rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'catalog', at),
         RMAN_ERRORS.RMAN_06209, RMAN_ERRORS.RMAN_06211, RMAN_ERRORS.RMAN_06212, RMAN_ERRORS.RMAN_06213, rmanMessage(RMAN_ERRORS.RMAN_06214_PIECE, path));
     }

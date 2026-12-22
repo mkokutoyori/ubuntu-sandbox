@@ -1,4 +1,5 @@
 import { md5 } from '@/crypto/hash/md5';
+import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 import { b64Ntop } from '../../base64';
 import {
   SASL_CU_AUTHID, SASL_CU_AUTHZID, SaslFeat, SaslRc, SaslSec,
@@ -23,8 +24,6 @@ const DIGEST_INTEGRITY = 2;
 const DIGEST_PRIVACY = 4;
 
 const encoder = new TextEncoder();
-const latin1 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('latin1');
-const latin1Bytes = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, 'latin1'));
 
 interface ReauthEntry {
   authid: string;
@@ -62,11 +61,11 @@ function calcResponse(
   const entityHash = '0'.repeat(32);
   let a2 = `${method ?? ''}:${digestUri}`;
   if (qop.toLowerCase() !== 'auth') a2 += `:${entityHash}`;
-  const ha2 = digestHex(md5(latin1Bytes(a2)));
+  const ha2 = digestHex(md5(binaryStringToBytes(a2)));
   let response = `${ha1Hex}:${nonce}:`;
   if (qop !== '') response += `${nonceCount.toString(16).padStart(8, '0')}:${cnonce}:${qop}:`;
   response += ha2;
-  return digestHex(md5(latin1Bytes(response)));
+  return digestHex(md5(binaryStringToBytes(response)));
 }
 
 function digestSession(cache: DigestReauthCache): ClientMechanismSession {
@@ -233,7 +232,7 @@ function digestSession(cache: DigestReauthCache): ClientMechanismSession {
       params.oparams.encode = null;
       params.oparams.decode = null;
     }
-    return { rc: SaslRc.OK, out: latin1Bytes(out) };
+    return { rc: SaslRc.OK, out: binaryStringToBytes(out) };
   }
 
   function parseServerChallenge(
@@ -336,7 +335,7 @@ function digestSession(cache: DigestReauthCache): ClientMechanismSession {
   }
 
   function splitList(value: string): string[] {
-    const buffer = new CBuffer(latin1Bytes(value));
+    const buffer = new CBuffer(binaryStringToBytes(value));
     const items: string[] = [];
     let current = 0;
     while (buffer.at(current) !== 0) {
@@ -460,7 +459,7 @@ function digestSession(cache: DigestReauthCache): ClientMechanismSession {
             state = 2;
             return { rc: SaslRc.CONTINUE };
           }
-          if (latin1(serverIn.subarray(0, 8)).toLowerCase() === 'rspauth=') {
+          if (bytesToBinaryString(serverIn.subarray(0, 8)).toLowerCase() === 'rspauth=') {
             state = 3;
             return step3(params, serverIn);
           }

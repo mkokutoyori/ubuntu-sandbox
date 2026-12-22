@@ -12,27 +12,23 @@
  * sub-shell le rende correctement.
  */
 
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
 import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
 import { controlFileBody, parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
 import { RMAN_ERRORS, rmanFailure, rmanInstanceDown, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import type { RmanError } from '../core/RmanError';
 import { setValidationLines } from '../core/pieceValidation';
+import { autobackupPathPattern } from '../core/formatSpec';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { currentIncarnationScn } from '../core/archivedLogRange';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 
-const MISSING_DIRECTORY_OS_LINES = ['Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 1'];
+const MISSING_DIRECTORY_OS_LINES = missingFileOsLines(1);
 
 function searchedDbid(cmdCtx: RmanCommandContext): number {
   return cmdCtx.setDbid?.value ?? cmdCtx.ctx.dbId.value;
-}
-
-function autobackupPieceNamePattern(format: string, dbid: number): RegExp {
-  const escaped = format.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%F/g, `c-${dbid}-\\d{8}-[0-9A-F]{2}`);
-  return new RegExp(`^${escaped}$`);
 }
 
 function findAutobackupByFormat(cmdCtx: RmanCommandContext): string {
@@ -41,7 +37,7 @@ function findAutobackupByFormat(cmdCtx: RmanCommandContext): string {
     .filter((format): format is string => format !== undefined && format.includes('%F') && format.includes('/'));
   for (const format of formats) {
     const directory = format.slice(0, format.lastIndexOf('/'));
-    const pattern = autobackupPieceNamePattern(format, searchedDbid(cmdCtx));
+    const pattern = autobackupPathPattern(format, searchedDbid(cmdCtx));
     const found = (ctx.vfs.listFilesRecursively?.(directory) ?? []).filter(path => pattern.test(path)).sort();
     if (found.length > 0) return found[found.length - 1];
   }
@@ -179,7 +175,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
           : [oracleError(ORACLE_ERRORS.ORA_19504, to), ORACLE_ERRORS.ORA_27040, ...MISSING_DIRECTORY_OS_LINES];
         return err(rmanStackAfter([...started, ...steps],
           rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))),
-          oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece ${piece}`),
+          oracleError(ORACLE_ERRORS.ORA_19870, piece),
           ...createFailure));
       }
     } else {

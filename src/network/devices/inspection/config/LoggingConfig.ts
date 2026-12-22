@@ -11,6 +11,7 @@ import {
   getManagementService, getNtpAgent,
 } from '@/network/equipment/RouterServiceCapabilities';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { timeTicksOfMs } from '@/network/snmp/types';
 
 /**
  * LoggingConfig — config-driven syslog/logging state (Lot C).
@@ -147,6 +148,7 @@ export const BUFFERED_SIZE_MIN = 4096;
 export const BUFFERED_SIZE_MAX = 2147483647;
 export const HISTORY_SIZE_MIN = 1;
 export const HISTORY_SIZE_MAX = 500;
+const HISTORY_INDEX_MAX = 2147483647;
 export const RATE_LIMIT_MIN = 1;
 export const RATE_LIMIT_MAX = 10000;
 
@@ -239,11 +241,12 @@ export interface LoggingFileStore {
 }
 
 interface HistoryEntry {
+  index: number;
   severity: Severity;
   tag: string;
   mnemonic: string;
   text: string;
-  ts: number;
+  uptimeTicks: number;
 }
 
 export type SyslogLineListener = (line: string) => void;
@@ -474,6 +477,7 @@ export class LoggingConfig {
   private readonly historyEntries: HistoryEntry[] = [];
   private historyIgnored = 0;
   private historyFlushed = 0;
+  private historyNextIndex = 1;
   /**
    * Ce que `show logging` lit en premier : une destination qui reçoit,
    * et une qui ne reçoit rien, ne se distinguent que par ce compteur.
@@ -915,13 +919,15 @@ export class LoggingConfig {
    * que le SNMP relève.
    */
   private recordHistory(
-    severity: Severity, tag: string, mnemonic: string, text: string, ts: number,
+    severity: Severity, tag: string, mnemonic: string, text: string, uptimeMs: number,
   ): void {
     if (this.SEVERITY_ORDER[severity] > this.SEVERITY_ORDER[this.historySeverity]) {
       this.historyIgnored++;
       return;
     }
-    this.historyEntries.push({ severity, tag, mnemonic, text, ts });
+    const index = this.historyNextIndex;
+    this.historyNextIndex = index >= HISTORY_INDEX_MAX ? 1 : index + 1;
+    this.historyEntries.push({ index, severity, tag, mnemonic, text, uptimeTicks: timeTicksOfMs(uptimeMs) });
     while (this.historyEntries.length > this.historySize) {
       this.historyEntries.shift();
       this.historyFlushed++;
@@ -942,8 +948,9 @@ export class LoggingConfig {
     // The device's own clock, not the host's: a router whose operator ran
     // `clock set` must date its messages with the date it was given.
     const ts = this.clock?.epochMs() ?? simulationNowMs();
+    const uptimeMs = this.uptimeNow();
     const rendu = this.formatEntry(
-      severity, tag, text, ts, mnemonic, this.uptimeNow(), this.nextSequence());
+      severity, tag, text, ts, mnemonic, uptimeMs, this.nextSequence());
     const mnem = mnemonic.toUpperCase();
     const passeMd = (d: LoggingDestination): boolean =>
       this.destinationAllows(d, severity, tag, mnem, text, ts);
@@ -963,7 +970,7 @@ export class LoggingConfig {
     const discardedFor: string[] = [];
     let syslogCounter: number | undefined;
     if (passe || !tousBornes) {
-      this.recordHistory(severity, tag, mnem, text, ts);
+      this.recordHistory(severity, tag, mnem, text, uptimeMs);
       if (this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.trapSeverity]) {
         this.logged.trap++;
         if (this.messageCounters.has('syslog')) syslogCounter = this.logged.trap;
@@ -2072,21 +2079,20 @@ export class LoggingConfig {
    * `show logging` faisait croire à une seule vue là où IOS en a deux.
    */
   renderHistory(): string {
-    const n = this.historySize;
     const lines = [
-      `Syslog History Table:${n} maximum table ${n === 1 ? 'entry' : 'entries'},`,
-      `  saving level ${this.historySeverity} or higher`,
-      `  ${this.historyIgnored} messages ignored, 0 dropped, 0 recursive dropped`,
-      `  ${this.historyFlushed} table entries flushed`,
+      `Syslog History Table:${this.historySize} maximum table entries,`,
+      `saving level ${this.historySeverity} or higher`,
+      ` ${this.historyIgnored} messages ignored, 0 dropped, 0 recursion drops`,
+      ` ${this.historyFlushed} table entries flushed`,
       this.snmpTrapSeverity
-        ? `  SNMP notifications enabled, severity ${this.snmpTrapSeverity} or higher`
-        : '  SNMP notifications not enabled',
+        ? ` SNMP notifications enabled, severity ${this.snmpTrapSeverity} or higher`
+        : ' SNMP notifications not enabled',
     ];
-    this.historyEntries.forEach((e, i) => {
-      lines.push(` entry number ${i + 1} : ${e.tag.toUpperCase()}-${this.SEVERITY_ORDER[e.severity]}-${e.mnemonic}`);
-      lines.push(`  ${e.text}`);
-      lines.push(` timestamp: ${Math.floor(e.ts / 1000)}`);
-    });
+    for (const e of this.historyEntries) {
+      lines.push(`   entry number ${e.index} : ${e.tag.toUpperCase()}-${this.SEVERITY_ORDER[e.severity]}-${e.mnemonic}`);
+      lines.push(`    ${e.text}`);
+      lines.push(`    timestamp: ${e.uptimeTicks}`);
+    }
     return lines.join('\n');
   }
 
@@ -2256,6 +2262,7 @@ export class LoggingConfig {
     this.historyEntries.length = 0;
     this.historyIgnored = 0;
     this.historyFlushed = 0;
+    this.historyNextIndex = 1;
     this.rateLimit = null;
     this.rateLimitScope = 'console';
     this.rateLimitExcept = null;

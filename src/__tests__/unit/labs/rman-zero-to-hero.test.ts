@@ -22,7 +22,7 @@ import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler'
 import { runTutorial } from '@/labs/tutorial/engine';
 import { renderTutorial } from '@/labs/tutorial/render';
 import { buildRefuge } from '@/labs/rmanZeroToHero/build';
-import { PROJECT_NAME } from '@/labs/rmanZeroToHero/plan';
+import { BOOK_CLOCK_ORIGIN_MS, PROJECT_NAME } from '@/labs/rmanZeroToHero/plan';
 import { BOOK_STEPS } from '@/labs/rmanZeroToHero/steps';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/rman-de-zero-a-heros');
@@ -32,7 +32,9 @@ const RENDER_DIR = join(BOOK_DIR, 'rendu');
 const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 
 beforeEach(() => {
-  __setDefaultScheduler(new VirtualTimeScheduler());
+  const scheduler = new VirtualTimeScheduler();
+  scheduler.setEpochOrigin(BOOK_CLOCK_ORIGIN_MS);
+  __setDefaultScheduler(scheduler);
   restoreProductionDefaults();
   resetAllOracleInstances();
   resetCounters();

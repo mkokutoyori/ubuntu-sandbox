@@ -17,3 +17,11 @@ export function groupDatafilesPerSet(files: ReadonlyArray<DatafileInfo>, filesPe
   const order = groups.map((group, index) => index).sort((a, b) => loads[b] - loads[a] || a - b);
   return order.map(index => groups[index]);
 }
+
+export function datafileSetOpening(compressed: boolean, incrementalLevel: 0 | 1 | undefined): readonly [string, string] {
+  const kind = incrementalLevel === undefined ? 'full' : `incremental level ${incrementalLevel}`;
+  return [
+    `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} ${kind} datafile backup set`,
+    'channel ORA_DISK_1: specifying datafile(s) in backup set',
+  ];
+}

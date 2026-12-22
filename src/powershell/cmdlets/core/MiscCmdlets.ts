@@ -11,6 +11,8 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { VolumeInfo } from '@/powershell/providers/PSProviders';
 import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { asHashtable } from '@/powershell/runtime/PSHashtable';
+import { builtinEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import {
   type ProcessPolicyPort, EXECUTION_POLICIES, EXECUTION_POLICY_SCOPES,
   PROCESS_POLICY_VARIABLE, effectiveExecutionPolicy, matchExecutionPolicy,
@@ -26,6 +28,7 @@ import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { helpObject, matchesFilter, resolveHelp } from '@/powershell/help/FunctionHelp';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { functionRow } from './CommandRows';
+import { moduleOfCommand } from '@/network/devices/windows/PowerShellModuleExports';
 import { networkDrives } from './ProviderPaths';
 
 // ─── New-Object ───────────────────────────────────────────────────────────
@@ -50,7 +53,7 @@ export class NewObjectCmdlet implements ICmdlet {
       return ctx.runtime.executeForValue(`[${tname}]::new(${Array.isArray(initial) ? '@(' + initial.map(psValueToString).join(',') + ')' : ''})`);
     }
     if (tname.includes('hashtable') || tname.includes('dictionary'))
-      return {} as Record<string, PSValue>;
+      return asHashtable({} as Record<string, PSValue>);
     if (tname.includes('arraylist') || tname.includes('list`1') || tname.includes('list<')) {
       // Real JS array with __list__ sentinel for getMember dispatch + Count getter for direct JS access
       const arr: PSValue[] = [];
@@ -382,11 +385,11 @@ export class GetCommandCmdlet implements ICmdlet {
     const rows: Row[] = [];
     for (const c of all) {
       const display = c.displayName ?? titleCaseCmdletName(c.name);
-      const source  = c.module ?? 'Microsoft.PowerShell.Core';
+      const source  = c.module ?? moduleOfCommand(c.name) ?? 'Microsoft.PowerShell.Core';
       rows.push({
-        CommandType: 'Cmdlet',
+        CommandType: c.commandType ?? 'Cmdlet',
         Name: display,
-        Version: '5.1.0',
+        Version: c.version ?? '5.1.0',
         Source: source,
       });
       for (const a of c.aliases) {
@@ -432,11 +435,18 @@ export class GetCommandCmdlet implements ICmdlet {
       ? filtered.filter(r => r.CommandType.toLowerCase() === typeFilter)
       : filtered;
 
-    byType.sort((a, b) => a.Name.toLowerCase().localeCompare(b.Name.toLowerCase()));
+    const moduleRaw = ctx.named['module'];
+    const moduleFilters = moduleRaw === undefined || moduleRaw === null
+      ? []
+      : (Array.isArray(moduleRaw) ? moduleRaw : [moduleRaw]).map(psValueToString).filter(m => m !== '');
+    const byModule = moduleFilters.length === 0
+      ? byType
+      : byType.filter(r => r.Source !== '' && moduleFilters.some(m => wildcardMatches(m, r.Source.toLowerCase())));
+    byModule.sort((a, b) => a.Name.toLowerCase().localeCompare(b.Name.toLowerCase()));
 
     // De-duplicate by (CommandType, Name).
     const seen = new Set<string>();
-    const unique = byType.filter(r => {
+    const unique = byModule.filter(r => {
       const key = `${r.CommandType}::${r.Name.toLowerCase()}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -907,20 +917,20 @@ export class GetExecutionPolicyCmdlet implements ICmdlet {
     const port = processPolicyPort(ctx);
     if (ctx.named['list'] !== undefined) {
       return EXECUTION_POLICY_SCOPES.map(scope => ({
-        Scope: scope,
-        ExecutionPolicy: storedPolicy(ctx.providers, scope, port),
+        Scope: builtinEnumValue('ExecutionPolicyScope', scope),
+        ExecutionPolicy: builtinEnumValue('ExecutionPolicy', storedPolicy(ctx.providers, scope, port)),
       } as Record<string, PSValue>)) as PSValue;
     }
     const rawScope = ctx.named['scope'] ?? ctx.positional[0];
     if (rawScope === undefined) {
-      return effectiveExecutionPolicy(ctx.providers, port).policy;
+      return builtinEnumValue('ExecutionPolicy', effectiveExecutionPolicy(ctx.providers, port).policy);
     }
     const scope = matchExecutionPolicyScope(psValueToString(rawScope));
     if (scope === null) {
       ctx.emitError(`Get-ExecutionPolicy : Cannot validate argument on parameter 'Scope'. The argument does not belong to the set "${EXECUTION_POLICY_SCOPES.join(',')}".`);
       return null;
     }
-    return storedPolicy(ctx.providers, scope, port);
+    return builtinEnumValue('ExecutionPolicy', storedPolicy(ctx.providers, scope, port));
   }
 }
 

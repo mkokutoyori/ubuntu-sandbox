@@ -9,6 +9,40 @@ export interface MountEntryInit {
   serverHost?: string;
 }
 
+const USERSPACE_ONLY_OPTIONS: ReadonlySet<string> = new Set([
+  'defaults', 'auto', 'noauto', 'nofail', 'user', 'nouser', 'users', 'owner', 'noowner', 'group', '_netdev', 'loop',
+]);
+
+const TMPFS_OPTION_ORDER = ['size', 'nr_inodes', 'mode', 'uid', 'gid', 'huge', 'inode64'];
+
+const SIZE_SUFFIX_KIB: Readonly<Record<string, number>> = { k: 1, m: 1024, g: 1024 * 1024, t: 1024 * 1024 * 1024 };
+
+function tmpfsSizeOption(value: string): string {
+  const match = /^(\d+)([kKmMgGtT]?)$/.exec(value);
+  if (match === null) return `size=${value}`;
+  const kib = match[2] === '' ? Math.ceil(Number(match[1]) / 4096) * 4 : Number(match[1]) * SIZE_SUFFIX_KIB[match[2].toLowerCase()];
+  return `size=${Math.ceil(kib / 4) * 4}k`;
+}
+
+export function kernelMountOptions(fstype: string, options: Iterable<string>): string[] {
+  const kept: string[] = [];
+  for (const raw of options) {
+    const option = raw.trim();
+    if (!option || USERSPACE_ONLY_OPTIONS.has(option) || option.startsWith('x-')) continue;
+    if (fstype === 'tmpfs' && option.startsWith('size=')) { kept.push(tmpfsSizeOption(option.slice(5))); continue; }
+    if (fstype === 'tmpfs' && /^mode=0*1777$/.test(option)) continue;
+    if (fstype === 'tmpfs' && /^mode=[0-7]+$/.test(option)) { kept.push(`mode=${parseInt(option.slice(5), 8).toString(8).padStart(3, '0')}`); continue; }
+    if (NEGATED_OPTIONS.has(option)) continue;
+    kept.push(option);
+  }
+  if (fstype === 'tmpfs' && !kept.includes('inode64') && !kept.includes('inode32')) kept.push('inode64');
+  return kept;
+}
+
+const NEGATED_OPTIONS: ReadonlyMap<string, string> = new Map([
+  ['exec', 'noexec'], ['suid', 'nosuid'], ['dev', 'nodev'], ['atime', 'noatime'],
+]);
+
 const OPTION_ORDER = [
   'rw', 'ro', 'nosuid', 'nodev', 'noexec', 'relatime', 'noatime',
   'errors=remount-ro', 'bind',
@@ -48,7 +82,7 @@ export class MountEntry {
     this.source = init.source;
     this.target = normalizeTarget(init.target);
     this.fstype = init.fstype;
-    this.options = new Set(init.options ?? ['rw', 'relatime']);
+    this.options = new Set(kernelMountOptions(init.fstype, init.options ?? ['rw', 'relatime']));
     if (!this.options.has('ro') && !this.options.has('rw')) this.options.add('rw');
     this.bindOrigin = init.bindOrigin;
     this.serverHost = init.serverHost ?? parseNetworkServer(init.source, init.fstype);
@@ -70,10 +104,18 @@ export class MountEntry {
 
   mergeOptions(opts: Iterable<string>): void {
     for (const raw of opts) {
-      const opt = raw.trim();
-      if (!opt || opt === 'remount' || opt === 'bind') continue;
+      const opt = this.fstype === 'tmpfs' && raw.trim().startsWith('size=') ? tmpfsSizeOption(raw.trim().slice(5)) : raw.trim();
+      if (!opt || opt === 'remount' || opt === 'bind' || USERSPACE_ONLY_OPTIONS.has(opt) || opt.startsWith('x-')) continue;
       if (opt === 'ro') { this.setReadOnly(true); continue; }
       if (opt === 'rw') { this.setReadOnly(false); continue; }
+      const negation = NEGATED_OPTIONS.get(opt);
+      if (negation !== undefined) { this.options.delete(negation); continue; }
+      const negated = [...NEGATED_OPTIONS].find(([, flag]) => flag === opt)?.[0];
+      if (negated !== undefined) this.options.delete(negated);
+      if (opt.includes('=')) {
+        const key = opt.slice(0, opt.indexOf('=') + 1);
+        for (const present of [...this.options]) if (present.startsWith(key)) this.options.delete(present);
+      }
       this.options.add(opt);
     }
   }
@@ -81,7 +123,12 @@ export class MountEntry {
   optionString(): string {
     const present = [...this.options];
     const ordered = OPTION_ORDER.filter((o) => this.options.has(o));
-    const rest = present.filter((o) => !OPTION_ORDER.includes(o)).sort();
+    const rank = (option: string): number => {
+      const position = TMPFS_OPTION_ORDER.indexOf(option.split('=')[0]);
+      return position < 0 ? TMPFS_OPTION_ORDER.length : position;
+    };
+    const rest = present.filter((o) => !OPTION_ORDER.includes(o))
+      .sort((a, b) => (this.fstype === 'tmpfs' ? rank(a) - rank(b) : 0) || a.localeCompare(b));
     return [...ordered, ...rest].join(',');
   }
 }
@@ -135,7 +182,7 @@ export class MountTable {
 
   find(target: string): MountEntry | undefined {
     const t = normalizeTarget(target);
-    return this.entries.find((e) => e.target === t);
+    return [...this.entries].reverse().find((e) => e.target === t);
   }
 
   resolve(path: string): MountEntry | undefined {
@@ -143,7 +190,7 @@ export class MountTable {
     let best: MountEntry | undefined;
     for (const e of this.entries) {
       if (e.target === p || p === e.target || isUnder(p, e.target)) {
-        if (!best || e.target.length > best.target.length) best = e;
+        if (!best || e.target.length >= best.target.length) best = e;
       }
     }
     return best;
@@ -162,6 +209,12 @@ export class MountTable {
 
   isReadOnly(path: string): boolean {
     return this.resolve(path)?.readOnly ?? false;
+  }
+
+  stack(entry: MountEntry): MountEntry {
+    this.entries.push(entry);
+    this.sort();
+    return entry;
   }
 
   mount(entry: MountEntry): MountEntry {
@@ -192,27 +245,16 @@ export class MountTable {
     return this.mount(entry);
   }
 
-  remount(target: string, options: Iterable<string>): MountEntry {
-    const opts = [...options];
+  remount(target: string, options: Iterable<string>): MountEntry | null {
     const existing = this.find(target);
-    if (existing) {
-      existing.mergeOptions(opts);
-      return existing;
-    }
-    const parent = this.resolve(target);
-    const entry = new MountEntry({
-      source: parent?.source ?? normalizeTarget(target),
-      target,
-      fstype: parent?.fstype ?? 'ext4',
-      options: parent ? [...parent.options] : ['rw', 'relatime'],
-    });
-    entry.mergeOptions(opts);
-    return this.mount(entry);
+    if (!existing) return null;
+    existing.mergeOptions(options);
+    return existing;
   }
 
   umount(target: string): boolean {
     const t = normalizeTarget(target);
-    const idx = this.entries.findIndex((e) => e.target === t);
+    const idx = this.entries.map((e) => e.target).lastIndexOf(t);
     if (idx < 0) return false;
     this.entries.splice(idx, 1);
     return true;

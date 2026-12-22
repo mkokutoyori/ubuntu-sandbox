@@ -1,4 +1,5 @@
 import { IPAddress, IPv6Address } from '../../../core/types';
+import { inetPton4, inetPton6 } from '../../../core/InetAton';
 import {
   DEFAULT_IPV4_SCOPES, GLIBC_LABELS, GLIBC_PRECEDENCES,
   type DestinationPolicy, type Ipv4Scope, type PrefixValue,
@@ -103,10 +104,6 @@ function strtoul(text: string): bigint | null {
   return magnitude;
 }
 
-function inetPton6(text: string): IPv6Address | null {
-  return text.includes('%') ? null : IPv6Address.tryParse(text);
-}
-
 function prefixAndValue(first: string, second: string, maxBits: number): { prefix: IPv6Address; bits: number; value: number } | null {
   const slash = first.indexOf('/');
   const head = slash < 0 ? first : first.slice(0, slash);
@@ -119,29 +116,19 @@ function prefixAndValue(first: string, second: string, maxBits: number): { prefi
   return { prefix, bits: Number(bits), value: Number(value) };
 }
 
-function isIpv4Mapped(address: IPv6Address): boolean {
-  const hextets = address.getHextets();
-  return hextets.slice(0, 5).every((hextet) => hextet === 0) && hextets[5] === 0xffff;
-}
-
-function parseIpv4Dotted(text: string): IPAddress | null {
-  return /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(text) ? IPAddress.tryParse(text) : null;
-}
-
 function scopeEntry(first: string, second: string): Ipv4Scope | null {
   const slash = first.indexOf('/');
   const head = slash < 0 ? first : first.slice(0, slash);
   const mapped = inetPton6(head);
   if (mapped !== null) {
-    if (!isIpv4Mapped(mapped)) return null;
+    const address = mapped.ipv4Mapped();
+    if (address === null) return null;
     const bits = slash < 0 ? 128n : strtoul(first.slice(slash + 1));
     const value = strtoul(second);
     if (bits === null || bits < 96n || bits > 128n || value === null || value > INT_MAX) return null;
-    const hextets = mapped.getHextets();
-    const address = new IPAddress(`${hextets[6] >> 8}.${hextets[6] & 0xff}.${hextets[7] >> 8}.${hextets[7] & 0xff}`);
     return { address, length: Number(bits) - 96, scope: Number(value) };
   }
-  const dotted = parseIpv4Dotted(head);
+  const dotted = inetPton4(head);
   if (dotted === null) return null;
   const bits = slash < 0 ? 32n : strtoul(first.slice(slash + 1));
   const value = strtoul(second);

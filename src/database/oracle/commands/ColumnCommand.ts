@@ -8,6 +8,11 @@ const unquote = (text: string): string => text.replace(/^'(.*)'$/s, '$1').replac
 
 const ALPHANUMERIC_FORMAT = /^A(\d+)$/i;
 
+export function alphanumericFormatWidth(format: string): number | null {
+  const alpha = ALPHANUMERIC_FORMAT.exec(format);
+  return alpha === null ? null : parseInt(alpha[1], 10);
+}
+
 const JULIAN_DATE_FORMAT = /^DATE$/i;
 
 function isColumnFormat(format: string): boolean {
@@ -91,8 +96,7 @@ export function parseColumnOptions(current: ColumnFormat, optionText: string, he
         if (format === null) return { kind: 'refused', error: ORACLE_ERRORS.SP2_0311 };
         if (!isColumnFormat(format)) return { kind: 'refused', error: oracleError(ORACLE_ERRORS.SP2_0246, format) };
         explicit.format = format;
-        const alpha = ALPHANUMERIC_FORMAT.exec(format);
-        explicit.width = alpha !== null ? parseInt(alpha[1], 10) : /^[$]?[09,.]+$/.test(format) ? format.length + 1 : undefined;
+        explicit.width = alphanumericFormatWidth(format) ?? (/^[$]?[09,.]+$/.test(format) ? format.length + 1 : undefined);
         break;
       }
       case 'HEADING': {

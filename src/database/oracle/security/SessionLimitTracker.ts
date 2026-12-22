@@ -9,10 +9,10 @@
 import type { OsSecurityContext } from './types';
 import { hostNowDate } from '../time/OracleHostClock';
 import type { IdleCursor } from '../cursor/cursorLifecycle';
+import { SESSION_KILLED, type TerminationError } from './SessionTermination';
 
 export type SessionStatus = 'ACTIVE' | 'INACTIVE' | 'KILLED' | 'SNIPED' | 'CACHED';
 
-export const SESSION_KILLED = { code: 28, message: 'your session has been killed' };
 export const SESSION_IDLE_SNIPED = {
   code: 2396, message: 'exceeded maximum idle time, please connect again',
 };
@@ -43,7 +43,8 @@ export interface ActiveSessionInfo {
   logonTime: Date;
   status: SessionStatus;
   lastCallAt: Date;
-  terminationError: { code: number; message: string } | null;
+  terminationError: TerminationError | null;
+  terminationAfterTransaction: TerminationError | null;
   type: 'USER' | 'BACKGROUND';
   lastCallEt: number; // seconds since last call
   currentCursor: SessionCursor | null;
@@ -55,10 +56,9 @@ export interface ActiveSessionInfo {
   secondsInWait: number;
   state: 'WAITING' | 'WAITED SHORT TIME' | 'WAITED KNOWN TIME' | 'WAITED UNKNOWN TIME';
   service: string;
-  module: string | null;
-  action: string | null;
-  clientInfo: string | null;
   resourceConsumerGroup: string;
+  resourceMappingAttribute: string | null;
+  mappedConsumerGroup: string | null;
 }
 
 export class SessionLimitTracker {
@@ -97,6 +97,7 @@ export class SessionLimitTracker {
       lastCallEt: 0,
       lastCallAt: hostNowDate(),
       terminationError: null,
+      terminationAfterTransaction: null,
       currentCursor: null,
       previousCursor: null,
       suspendedCursors: [],
@@ -106,10 +107,9 @@ export class SessionLimitTracker {
       secondsInWait: 0,
       state: 'WAITING',
       service: 'orcl',
-      module: null,
-      action: null,
-      clientInfo: null,
       resourceConsumerGroup: 'DEFAULT_CONSUMER_GROUP',
+      resourceMappingAttribute: null,
+      mappedConsumerGroup: null,
     };
     this.sessions.set(sessionId, info);
     return info;
@@ -194,6 +194,20 @@ export class SessionLimitTracker {
       info.status = status;
       info.terminationError = error;
       return info;
+    }
+    return null;
+  }
+
+  terminateAfterTransaction(sid: number, serial: number, error: TerminationError): ActiveSessionInfo | null {
+    const info = this.getSessionBySerial(sid, serial);
+    if (!info) return null;
+    info.terminationAfterTransaction = error;
+    return info;
+  }
+
+  terminationAwaitingTransaction(sid: number): ActiveSessionInfo | null {
+    for (const info of this.sessions.values()) {
+      if (info.sid === sid && info.terminationAfterTransaction !== null) return info;
     }
     return null;
   }

@@ -2,7 +2,9 @@ import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
 } from './IRmanOracleContext';
+import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -46,6 +48,13 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
   getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
+  getNormalCloseCheckpointScn(): number | undefined { return this._current.getNormalCloseCheckpointScn?.(); }
+  getDatafileFreeBytes(): ReadonlyMap<number, number> | undefined { return this._current.getDatafileFreeBytes?.(); }
+  getDatafileSegmentBlocks(): ReadonlyMap<number, SegmentBlocksByKind> | undefined { return this._current.getDatafileSegmentBlocks?.(); }
+  getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined { return this._current.getDatafileChangedBytes?.(incrementalStartScns); }
+  switchChangeTrackingBitmap(): void { this._current.switchChangeTrackingBitmap?.(); }
+  changeTrackingCovers(parentCheckpointScn: number): boolean { return this._current.changeTrackingCovers?.(parentCheckpointScn) ?? false; }
+  restartChangeTracking(): void { this._current.restartChangeTracking?.(); }
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
@@ -58,9 +67,17 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
+  recordBackupPieceExpired(handle: string, expired: boolean): void { this._current.recordBackupPieceExpired(handle, expired); }
+  attachRmanSession(): number | null { return this._current.attachRmanSession(); }
+  detachRmanSession(): void { this._current.detachRmanSession(); }
+  createRmanStatusRow(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null { return this._current.createRmanStatusRow(row); }
+  updateRmanStatusRow(row: RmanStatusRow): void { this._current.updateRmanStatusRow(row); }
+  setRmanStatusRow(key: RmanStatusKey | null): void { this._current.setRmanStatusRow(key); }
+  recordRmanOutput(line: Omit<RmanOutputLine, 'recid' | 'stamp'>): void { this._current.recordRmanOutput(line); }
+  setRmanClientInfo(info: string | null): void { this._current.setRmanClientInfo(info); }
   recordAudit(record: RmanAuditRecord): void { this._current.recordAudit(record); }
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
-  recordArchivedLogExpired(path: string): void { this._current.recordArchivedLogExpired?.(path); }
+  recordArchivedLogExpired(path: string, expired: boolean): void { this._current.recordArchivedLogExpired?.(path, expired); }
   recordArchivedLogUnavailable(path: string, unavailable: boolean): void { this._current.recordArchivedLogUnavailable?.(path, unavailable); }
   recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
     this._current.recordBlockCorruption(fileNo, blocks, type);

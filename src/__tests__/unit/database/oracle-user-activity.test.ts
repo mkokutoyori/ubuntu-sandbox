@@ -1,7 +1,7 @@
 /**
  * SQL-driven tests for user-activity tracking:
  *   - V$SESSION enriched column shape
- *   - V$SESSION_CONTEXT (USERENV namespace per session)
+ *   - SYS_CONTEXT('USERENV') per session
  *   - DBA_CONTEXT (application contexts catalogue)
  *   - DBA_AUDIT_EXISTS (failed-action audit)
  *   - DBA_AUDIT_SESSION (LOGON / LOGOFF pairing)
@@ -56,16 +56,16 @@ describe('V$SESSION enrichment', () => {
   });
 });
 
-describe('V$SESSION_CONTEXT (USERENV)', () => {
-  it('reports SESSION_USER, OS_USER, HOST and SERVICE_NAME for the live session', () => {
+describe("SYS_CONTEXT('USERENV')", () => {
+  it('reports SESSION_USER, OS_USER and HOST for the live session', () => {
     const sh = newSession('vsc-1');
-    const out = run(sh, "SELECT NAMESPACE, ATTRIBUTE, VALUE FROM V$SESSION_CONTEXT WHERE ATTRIBUTE IN ('SESSION_USER','OS_USER','HOST','SERVICE_NAME');");
-    expect(out).toMatch(/USERENV\s+SESSION_USER\s+SYS/);
+    const out = run(sh, "SELECT 'SESSION_USER ' || SYS_CONTEXT('USERENV','SESSION_USER') || chr(10) || 'OS_USER ' || SYS_CONTEXT('USERENV','OS_USER') || chr(10) || 'HOST ' || SYS_CONTEXT('USERENV','HOST') v FROM DUAL;");
+    expect(out).toMatch(/SESSION_USER SYS/);
     // The OS user of the shell that launched sqlplus (root on these
     // devices). It used to read 'oracle' because the view answered for a
     // leaked demo-installer session instead of the live one.
-    expect(out).toMatch(/USERENV\s+OS_USER\s+root/);
-    expect(out).toMatch(/USERENV\s+HOST\s+vsc-1/);
+    expect(out).toMatch(/OS_USER root/);
+    expect(out).toMatch(/HOST vsc-1/);
     sh.dispose();
   });
 });
@@ -74,7 +74,7 @@ describe('DBA_CONTEXT', () => {
   it('lists the namespaces the reference ships, and not USERENV, which is built in and has no row', () => {
     const sh = newSession('dc-1');
     const out = run(sh, 'SELECT NAMESPACE, SCHEMA FROM DBA_CONTEXT;');
-    expect(out).toMatch(/AUTOSTATSCTX\s+SYS/);
+    expect(out).toMatch(/DBFS_CONTEXT\s+SYS/);
     expect(out).not.toMatch(/USERENV/);
     sh.dispose();
   });

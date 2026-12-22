@@ -16,6 +16,8 @@
     "rendu/06-un-message-syslog-a-la-loupe.md",
     "rendu/07-tp-l-enquete-du-lundi-matin.md",
     "rendu/08-un-serveur-pour-les-recevoir-tous.md",
-    "rendu/09-faire-suivre-les-journaux-de-linux.md"
+    "rendu/09-faire-suivre-les-journaux-de-linux.md",
+    "rendu/10-faire-suivre-les-journaux-de-cisco.md",
+    "rendu/11-faire-suivre-les-journaux-de-windows.md"
   ]
 }

@@ -61,7 +61,7 @@ describe('clés chiffrées ↔ openssl réel', () => {
       real('rsa', '-in', plain, '-traditional', `-${cipher}`, '-passout', 'pass:s3cret', '-out', encrypted);
       srv.writeTextFile(`/tmp/${cipher}.pem`, readFileSync(encrypted, 'utf8'));
       expect((await srv.executeCommand(`openssl rsa -in /tmp/${cipher}.pem -passin pass:s3cret -noout -modulus`)).trim()).toBe(expected);
-      expect(await srv.executeCommand(`openssl rsa -in /tmp/${cipher}.pem -passin pass:fausse -noout 2>&1`)).toContain('unable to load');
+      expect(await srv.executeCommand(`openssl rsa -in /tmp/${cipher}.pem -passin pass:fausse -noout 2>&1`)).toContain('Could not read private key from');
     }
   }, 30000);
 
@@ -87,7 +87,7 @@ describe('clés chiffrées ↔ openssl réel', () => {
     await srv.executeCommand('openssl genrsa -traditional -out /tmp/k.pem 1024');
     await srv.executeCommand('openssl pkcs8 -topk8 -v2 aes-192-cbc -passout pass:phrase4 -in /tmp/k.pem -out /tmp/v2.pem');
     expect(real('asn1parse', '-in', exported(srv, '/tmp/v2.pem', 'v2.pem')).stdout).toContain('aes-192-cbc');
-    expect(await srv.executeCommand('openssl pkcs8 -topk8 -v2 inconnu -passout pass:x -in /tmp/k.pem 2>&1')).toContain('Unknown cipher inconnu');
+    expect(await srv.executeCommand('openssl pkcs8 -topk8 -v2 inconnu -passout pass:x -in /tmp/k.pem 2>&1')).toContain('pkcs8: Unknown cipher: inconnu');
   }, 30000);
 
   it('le simulateur lit un PKCS#8 chiffré en 3DES par openssl', async () => {

@@ -39,9 +39,9 @@ const JOB_FAILURE_EXPLANATIONS = {
   resources: 'of unavailable resources or another system error',
 } as const;
 
-export function jobFailedMessage(name: string, result: keyof typeof JOB_FAILURE_EXPLANATIONS): string {
+export function jobFailedMessage(name: string, result?: keyof typeof JOB_FAILURE_EXPLANATIONS): string {
   const unit = fullUnitName(name);
-  return `Job for ${unit} failed because ${JOB_FAILURE_EXPLANATIONS[result]}.\n`
+  return `Job for ${unit} failed${result === undefined ? '' : ` because ${JOB_FAILURE_EXPLANATIONS[result]}`}.\n`
     + `See "systemctl status ${unit}" and "journalctl -xeu ${unit}" for details.`;
 }
 

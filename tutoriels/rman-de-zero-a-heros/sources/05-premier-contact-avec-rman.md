@@ -191,7 +191,7 @@ Et le fichier de contrôle ?
 Il est bien dans le jeu numéro 2, avec le SCN auquel il a été copié. Ce jeu contient aussi le SPFILE ; `LIST BACKUP OF SPFILE` vous le confirmerait.
 
 ::: info
-Sur un vrai serveur, vous remarqueriez que le jeu de sauvegarde est souvent **plus petit** que la somme des fichiers de données : RMAN saute les blocs qui n'ont jamais servi. Dans notre lab, les fichiers de données sont décrits par leur taille nominale, et le jeu de sauvegarde a donc la même taille qu'eux.
+Comparez la taille du jeu numéro 1, `1.32G`, à celle des fichiers de données : 800 + 550 + 200 + 100 + 50 = 1 700 Mo. Le jeu est **plus petit** que la somme des fichiers, parce que RMAN ne recopie pas les blocs qui ne contiennent rien. Nous pèserons cet écart au chapitre 10.
 :::
 
 ### Les sauvegardes sur le disque

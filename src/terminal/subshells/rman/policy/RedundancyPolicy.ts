@@ -30,23 +30,45 @@ export class RedundancyPolicy implements IRetentionPolicy {
   describe(): string { return `REDUNDANCY ${this.value}`; }
 
   findObsolete(sets: ReadonlyArray<BackupSet>, nowMs: number = simulationNowMs()): BackupSet[] {
-    const sorted = sets.filter(set => !isKept(set, nowMs)).sort((a, b) => b.completionTime - a.completionTime);
-    const copiesParFichier = new Map<number, number>();
-    const copiesParType = new Map<string, number>();
-    const obsoletes: BackupSet[] = [];
-
-    for (const jeu of sorted) {
-      const fichiers = jeu.datafiles.map(df => df.fileNo);
-      const deja = fichiers.length > 0
-        ? fichiers.every(f => (copiesParFichier.get(f) ?? 0) >= this.value)
-        : (copiesParType.get(jeu.type) ?? 0) >= this.value;
-      if (deja) obsoletes.push(jeu);
-
-      for (const f of fichiers) copiesParFichier.set(f, (copiesParFichier.get(f) ?? 0) + 1);
-      if (fichiers.length === 0) {
-        copiesParType.set(jeu.type, (copiesParType.get(jeu.type) ?? 0) + 1);
-      }
-    }
-    return obsoletes;
+    const live = sets.filter(set => !isKept(set, nowMs));
+    return withUnneededLevelOnes(live, obsoleteBaseBackups(live, this.value));
   }
+}
+
+const isLevelOne = (set: BackupSet): boolean => set.type === 'INCREMENTAL_1';
+
+export function obsoleteBaseBackups(live: ReadonlyArray<BackupSet>, copiesToKeep: number): BackupSet[] {
+  const newestFirst = live.filter(set => !isLevelOne(set)).sort((a, b) => b.completionTime - a.completionTime);
+  const copiesPerFile = new Map<number, number>();
+  const copiesPerType = new Map<string, number>();
+  const obsolete: BackupSet[] = [];
+  for (const set of newestFirst) {
+    const files = set.datafiles.map(entry => entry.fileNo);
+    const alreadyKept = files.length > 0
+      ? files.every(fileNo => (copiesPerFile.get(fileNo) ?? 0) >= copiesToKeep)
+      : (copiesPerType.get(set.type) ?? 0) >= copiesToKeep;
+    if (alreadyKept) obsolete.push(set);
+    for (const fileNo of files) copiesPerFile.set(fileNo, (copiesPerFile.get(fileNo) ?? 0) + 1);
+    if (files.length === 0) copiesPerType.set(set.type, (copiesPerType.get(set.type) ?? 0) + 1);
+  }
+  return obsolete;
+}
+
+export function withUnneededLevelOnes(live: ReadonlyArray<BackupSet>, obsoleteBases: ReadonlyArray<BackupSet>): BackupSet[] {
+  const levelOnes = live.filter(isLevelOne);
+  if (levelOnes.length === 0) return [...obsoleteBases];
+  const doomed = new Set(obsoleteBases.map(set => set.bsKey));
+  const oldestRetainedBase = new Map<number, number>();
+  for (const set of live) {
+    if (isLevelOne(set) || doomed.has(set.bsKey)) continue;
+    for (const entry of set.datafiles) {
+      const known = oldestRetainedBase.get(entry.fileNo);
+      if (known === undefined || entry.ckpScn.value < known) oldestRetainedBase.set(entry.fileNo, entry.ckpScn.value);
+    }
+  }
+  const precedesEveryRetainedBase = (set: BackupSet): boolean => set.datafiles.length > 0 && set.datafiles.every(entry => {
+    const base = oldestRetainedBase.get(entry.fileNo);
+    return base !== undefined && entry.ckpScn.value <= base;
+  });
+  return [...obsoleteBases, ...levelOnes.filter(precedesEveryRetainedBase)];
 }

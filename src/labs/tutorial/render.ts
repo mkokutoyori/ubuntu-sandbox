@@ -16,9 +16,13 @@ function isBannerLine(line: string, previous: string | undefined): boolean {
   return BANNER.some((pattern) => pattern.test(trimmed)) || (trimmed === ORACLE_HOME_VERSION_LINE && RMAN_BANNER_OPENING.test(previous?.trim() ?? ''));
 }
 
+function withoutBanner(text: string, keepBanner = false): string[] {
+  const lines = text.split('\n');
+  return keepBanner ? lines : lines.filter((line, index) => !isBannerLine(line, lines[index - 1]));
+}
+
 function squeeze(text: string, keepBanner = false): string[] {
-  const lines = text.replace(ANSI, '').split('\n');
-  const kept = keepBanner ? lines : lines.filter((line, index) => !isBannerLine(line, lines[index - 1]));
+  const kept = withoutBanner(text.replace(ANSI, ''), keepBanner);
   const squeezed: string[] = [];
   for (const line of kept) {
     if (line.trim() === '' && (squeezed.length === 0 || squeezed[squeezed.length - 1].trim() === '')) continue;
@@ -28,14 +32,28 @@ function squeeze(text: string, keepBanner = false): string[] {
   return squeezed;
 }
 
-function cut(lines: string[], head?: number, tail?: number): string[] {
+function omission(count: number): string {
+  return count === 1 ? '[... 1 ligne omise ...]' : `[... ${count} lignes omises ...]`;
+}
+
+function cut(lines: string[], head?: number, tail?: number, shows: readonly RegExp[] = []): string[] {
   if (head === undefined || tail === undefined || lines.length <= head + tail) return lines;
-  return [...lines.slice(0, head), `[... ${lines.length - head - tail} lignes omises ...]`, ...lines.slice(lines.length - tail)];
+  const kept: string[] = [];
+  let omitted = 0;
+  lines.forEach((line, index) => {
+    const visible = index < head || index >= lines.length - tail || shows.some((pattern) => pattern.test(line));
+    if (!visible) { omitted += 1; return; }
+    if (omitted > 0) kept.push(omission(omitted));
+    omitted = 0;
+    kept.push(line);
+  });
+  if (omitted > 0) kept.push(omission(omitted));
+  return kept;
 }
 
 function shellLines(record: TutorialRecord, part: TutorialPart, variables: Readonly<Record<string, string>>): string[] {
   const input = substituteVariables(part.command, variables).split('\n').map((line, index) => (index === 0 ? `${part.prompt ?? ''}${line}` : line));
-  return [...input, ...cut(squeeze(part.output, record.step.keepBanner), record.step.head, record.step.tail)];
+  return [...input, ...cut(squeeze(part.output, record.step.keepBanner), record.step.head, record.step.tail, record.step.shows)];
 }
 
 function networkConsoleLines(record: TutorialRecord): string[] {
@@ -45,12 +63,12 @@ function networkConsoleLines(record: TutorialRecord): string[] {
 export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}): string {
   const opening = options.fenceLanguages === true ? `\`\`\`${FENCE_LANGUAGE[record.step.kind]}` : '```';
   if (record.step.kind === 'fortios' || record.step.kind === 'ios') {
-    return [opening, ...cut(networkConsoleLines(record), record.step.head, record.step.tail), '```'].join('\n');
+    return [opening, ...cut(networkConsoleLines(record), record.step.head, record.step.tail, record.step.shows), '```'].join('\n');
   }
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
     return [opening, ...record.parts.flatMap((part) => shellLines(record, part, variables)), '```'].join('\n');
   }
-  const transcript = record.parts.flatMap((part) => [`${part.prompt ?? ''}${substituteVariables(part.command, variables)}`, ...cut(part.output === '' ? [] : part.output.split('\n'), record.step.head, record.step.tail)]);
+  const transcript = record.parts.flatMap((part) => [`${part.prompt ?? ''}${substituteVariables(part.command, variables)}`, ...cut(part.output === '' ? [] : withoutBanner(part.output, record.step.keepBanner), record.step.head, record.step.tail, record.step.shows)]);
   return [opening, ...squeeze(transcript.join('\n'), record.step.keepBanner), '```'].join('\n');
 }
 

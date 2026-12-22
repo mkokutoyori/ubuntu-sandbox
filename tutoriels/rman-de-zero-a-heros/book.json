@@ -13,6 +13,13 @@
     "rendu/03-oracle-sous-le-capot.md",
     "rendu/04-le-journal-et-les-archives.md",
     "rendu/05-premier-contact-avec-rman.md",
-    "rendu/06-ranger-les-sauvegardes-ailleurs.md"
+    "rendu/06-ranger-les-sauvegardes-ailleurs.md",
+    "rendu/07-regler-rman-une-fois-pour-toutes.md",
+    "rendu/08-les-journaux-archives.md",
+    "rendu/09-sauvegarder-a-la-carte.md",
+    "rendu/10-copies-compression-et-doubles.md",
+    "rendu/11-les-sauvegardes-incrementales.md",
+    "rendu/12-faire-le-menage.md",
+    "rendu/13-verifier-ses-sauvegardes.md"
   ]
 }
