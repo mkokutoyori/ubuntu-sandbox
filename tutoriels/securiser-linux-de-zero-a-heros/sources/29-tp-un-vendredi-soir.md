@@ -139,6 +139,14 @@ Et, plus largement, tout ce qui a changé depuis le chapitre 28 :
 
 La tâche `maj-systeme` irait chercher des ordres sur la machine du pirate toutes les dix minutes, et les exécuterait en `root`. Sans elle, vous nettoyez le vendredi, et il revient le samedi.
 
+Reste une question désagréable : peut-on encore croire ce que répondent `ls`, `find` et les autres ? L'intrus a été `root`, il a pu les remplacer. Nous avons appris au chapitre 23 à poser la question à `dpkg -V`. Rangeons sa réponse dans le dossier de l'enquête, puis séparons les fichiers de configuration (ceux marqués `c`) du reste :
+
+{{step:ch29-programmes}}
+
+La première commande `grep` compte les fichiers de configuration modifiés : ce sont les nôtres, réglés au fil des chapitres (relisez tout de même la liste). La seconde cherche tout le reste, et ne trouve rien : c'est ce que signifie le code de retour 1. Aucun programme installé par un paquet n'a été touché. Quant à `.maj`, aucun paquet ne le connaît, ce qui confirme que c'est un intrus.
+
+Gardez en tête la limite du chapitre 23 : ces empreintes sont rangées sur la machine compromise. C'est un indice rassurant, pas une preuve.
+
 ### 6. Nettoyer
 
 {{step:ch29-nettoyer}}
