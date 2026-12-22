@@ -1244,6 +1244,11 @@ export class LinuxCommandExecutor {
     this.localDatagramSockets = new LocalDatagramSockets(this.vfs);
     this.vfs.setClock(this.wallNow);
     this.mountTable = MountTable.fromHardware(this.hardware.storage);
+    this.vfs.setAtimePolicy((path) => {
+      const options = this.mountTable.resolve(path)?.options;
+      if (options?.has('noatime')) return 'noatime';
+      return options?.has('strictatime') ? 'strictatime' : 'relatime';
+    });
     const rootPartition = this.hardware.storage
       .flatMap((d) => d.partitions).find((p) => p.mountPoint === '/');
     if (rootPartition) this.vfs.setCapacityBytes(rootPartition.sizeBytes);

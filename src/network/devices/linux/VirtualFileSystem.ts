@@ -2,7 +2,7 @@ import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
 import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles';
 import { LIBC_PATH } from './process/AddressSpace';
-import { EXT4_EXTENTS_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
+import { EXT4_EXTENTS_FL, EXT4_NOATIME_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
 import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
@@ -27,6 +27,8 @@ import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
 import { UBUNTU_SUDOERS, UBUNTU_SUDOERS_D_README } from './iam/UbuntuSudoersFiles';
+
+export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
@@ -1121,14 +1123,23 @@ export class VirtualFileSystem {
     }
 
     if (inode.type !== 'file') return null;
-    this.touchAccessTimeRelatime(inode);
+    this.touchAccessTime(inode, path);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
   }
 
-  private touchAccessTimeRelatime(inode: INode): void {
+  private atimePolicy: (path: string) => AtimePolicy = () => 'relatime';
+
+  setAtimePolicy(policy: (path: string) => AtimePolicy): void {
+    this.atimePolicy = policy;
+  }
+
+  private touchAccessTime(inode: INode, path: string): void {
+    if (((inode.attributeFlags ?? 0) & EXT4_NOATIME_FL) !== 0) return;
+    const policy = this.atimePolicy(this.normalizePath(path));
+    if (policy === 'noatime') return;
     const now = this.nowMs();
-    if (inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {
+    if (policy === 'strictatime' || inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {
       inode.atime = now;
     }
   }
