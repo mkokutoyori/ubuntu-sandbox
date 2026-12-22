@@ -1687,6 +1687,8 @@ export interface INetworkProvider {
   setRoute(route: NetRouteIdentity, update: NetRouteUpdate): string;
   /** Modify properties of an existing IP — usually prefixLength. */
   setIPAddress(ip: string, ifAlias: string, opts: NetIPAddressUpdate): string;
+  getTcpipNetbios(interfaceGuid: string): number;
+  setTcpipNetbios(interfaceGuid: string, option: number): number;
   getDnsServers(ifAlias: string): string[];
   setDnsServers(ifAlias: string, servers: string[]): void;
   resetDnsServers(ifAlias: string): void;

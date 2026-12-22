@@ -76,7 +76,8 @@ const BAREWORD_LEADERS: ReadonlySet<PSTokenType> = new Set([
 const BAREWORD_GLUE: ReadonlySet<PSTokenType> = new Set([
   PSTokenType.MODULO, PSTokenType.MULTIPLY, PSTokenType.DIVIDE,
   PSTokenType.DOT, PSTokenType.RANGE, PSTokenType.WORD, PSTokenType.NUMBER,
-  PSTokenType.MINUS, PSTokenType.PLUS,
+  PSTokenType.MINUS, PSTokenType.PLUS, PSTokenType.INCREMENT, PSTokenType.DECREMENT,
+  PSTokenType.LBRACKET, PSTokenType.RBRACKET,
 ]);
 
 const VARIABLE_TEXT_GLUE: ReadonlySet<PSTokenType> = new Set([
@@ -787,17 +788,7 @@ export class PSParser {
       if (glued) return this.parseBareword(false);
     }
     if (tok.type === PSTokenType.VARIABLE && this.variableGluedToText(tok)) return this.parseBareword(false, false, true);
-    if (tok.type === PSTokenType.WORD) {
-      const nt = this.peekAt(1)?.type;
-      const postfixFollows =
-        nt === PSTokenType.DOT ||
-        nt === PSTokenType.LBRACKET ||
-        nt === PSTokenType.LPAREN ||
-        nt === PSTokenType.INCREMENT ||
-        nt === PSTokenType.DECREMENT;
-      const arraySuffix = nt === PSTokenType.LBRACKET && this.peekAt(2)?.type === PSTokenType.RBRACKET;
-      if (!postfixFollows || arraySuffix) return this.parseBareword(false);
-    }
+    if (tok.type === PSTokenType.WORD) return this.parseBareword(false);
     return this.parsePostfixExpression();
   }
 
@@ -878,7 +869,7 @@ export class PSParser {
       const pos = this.pos_();
       const op = this.advance().value as PSRedirectionOp;
       let target: PSExpression | null = null;
-      if (!op.includes('&') && this.canStartExpression()) target = this.parsePrimaryExpression();
+      if (!op.includes('&') && this.canStartExpression()) target = this.parseCommandArgumentAtom();
       result.push(makeRedirection(op, target, pos));
     }
     return result;
@@ -1201,7 +1192,7 @@ export class PSParser {
         this.advance();
         defaultBody = this.parseScriptBlock();
       } else {
-        const pattern = this.parseExpression();
+        const pattern = this.check(PSTokenType.WORD) ? this.parseBareword(false) : this.parseExpression();
         const body = this.parseScriptBlock();
         clauses.push({ pattern, body });
       }

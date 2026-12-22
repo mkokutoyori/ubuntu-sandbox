@@ -28,7 +28,7 @@ export interface WinRmListenerSettings {
 export const WINRM_HTTP_PORT = 5985;
 export const WINRM_HTTPS_PORT = 5986;
 const DEFAULT_LISTENER_PORTS: Readonly<Record<WinRmTransport, number>> = { HTTP: WINRM_HTTP_PORT, HTTPS: WINRM_HTTPS_PORT };
-export const WINRM_FIREWALL_RULE = 'WINRM-HTTP-In-TCP';
+export const WINRM_FIREWALL_RULES: readonly string[] = ['WINRM-HTTP-In-TCP', 'WINRM-HTTP-In-TCP-PUBLIC'];
 
 const WSMAN_SEGMENTS = ['SOFTWARE', 'Microsoft', 'Windows', 'CurrentVersion', 'WSMAN'];
 

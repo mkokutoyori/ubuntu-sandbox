@@ -69,6 +69,7 @@ export interface ICmdlet {
    */
   readonly parameters?: readonly string[];
   readonly closedParameterSet?: true;
+  readonly parameterAliases?: Readonly<Record<string, string>>;
   /**
    * What a given parameter's VALUE is drawn from, so `-InterfaceAlias <Tab>`
    * offers this machine's adapters instead of falling through to file names.

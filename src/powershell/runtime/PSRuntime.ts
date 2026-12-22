@@ -4127,6 +4127,15 @@ export class PSRuntime {
     return slots;
   }
 
+  private resolveParameterAliases(aliases: Readonly<Record<string, string>>, named: Record<string, PSValue>): void {
+    for (const [alias, parameter] of Object.entries(aliases)) {
+      const typed = alias.toLowerCase();
+      if (named[typed] === undefined) continue;
+      named[parameter.toLowerCase()] ??= named[typed];
+      delete named[typed];
+    }
+  }
+
   private resolveParameterPrefixes(declaredNames: readonly string[] | undefined, named: Record<string, PSValue>, closed = false): void {
     if (declaredNames === undefined) return;
     const declared = declaredNames.map(name => name.toLowerCase());
@@ -4225,6 +4234,7 @@ export class PSRuntime {
     if (cmdlet) {
       try {
         this.rejectAbsentParameters(cmdlet, cmdletNamed);
+        this.resolveParameterAliases(cmdlet.parameterAliases ?? {}, cmdletNamed);
         this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true);
       } catch (bindingFailure) {
         if (bindingFailure instanceof PSRuntimeError && bindingFailure.commandName === undefined

@@ -76,7 +76,9 @@ import type { ARecordData, AaaaRecordData, PtrRecordData, ResourceRecord } from 
 import { ptrQName, resourceRecordToLegacyRecord, rrTypeFromName } from '../dns/compat/DnsWireCompat';
 import type { UserAccountHost } from '../equipment/HostCapabilities';
 import { Port } from '../hardware/Port';
-import { IPAddress, IPv6Address, SubnetMask, DeviceType, type IPv4Packet, type ICMPType, IP_PROTO_TCP, IP_PROTO_UDP, IP_PROTO_ICMP, createIPv4Packet } from '../core/types';
+import { IPAddress, IPv6Address, SubnetMask, DeviceType, type IPv4Packet, type IPv6Packet, type ICMPPacket, type ICMPv6Packet, IP_PROTO_TCP, IP_PROTO_UDP, IP_PROTO_ICMP, IP_PROTO_ICMPV6, createIPv4Packet, icmpTypeNumber, icmpv6TypeNumber } from '../core/types';
+import { isICMPv6ErrorMessage } from '../core/IcmpErrors';
+import { ipv6PacketBytes } from '../layers/internet/Ipv6Ingress';
 import { runSshd, type SshdDaemonRequest } from '../protocols/ssh/server/SshdCommand';
 import { WINDOWS_SSHD_PROFILE } from '../protocols/ssh/server/SshdDump';
 import { WindowsSshServerContext, windowsPathOf, SSHD_EXECUTABLE, withSshdProcess } from '../protocols/ssh/server/WindowsSshServerContext';
@@ -181,7 +183,7 @@ import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
 import { WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
 import { cmdSecedit } from './windows/security/WinSecedit';
-import { WindowsWinRmConfig, WINRM_FIREWALL_RULE, WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmTransport } from './windows/WindowsWinRmConfig';
+import { WindowsWinRmConfig, WINRM_FIREWALL_RULES, WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmTransport } from './windows/WindowsWinRmConfig';
 import { cmdWinrm } from './windows/WinRmCommand';
 import { WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
@@ -356,10 +358,16 @@ import { CrossVendorRemoteShell } from '@/shell/CrossVendorRemoteShell';
 import type { NetIPAddressEntry } from './windows/netIpAddress';
 import type { NetRouteEntry } from './windows/netRoute';
 import {
-  type FirewallPacketFacts, type NetFirewallRuleEntry,
-  firewallRuleMatches, seedBuiltInFirewallRules, addressSetIsEmpty, type FirewallAddressSets,
+  type FirewallAddress, type FirewallPacketFacts, type NetFirewallDirection, type NetFirewallRuleEntry,
+  firewallRuleMatches, profileSpecMatches, addressSetIsEmpty, type FirewallAddressSets,
   firewallRuleKey,
 } from './windows/netFirewallRule';
+import {
+  FIREWALL_OPERATIONAL_LOG, FIREWALL_PROVIDER, firewallProfileRecord, firewallRuleRecord, NETSH_IMAGE, WMI_PROVIDER_HOST,
+  type FirewallLogRecord, type FirewallModifier, type FirewallRuleChange,
+} from './windows/firewallOperationalLog';
+import { FILE_AND_PRINTER_SHARING_GROUP, firewallRulesDisabledIn, seedBuiltInFirewallRules } from './windows/builtInFirewallRules';
+import { appendFirewallLog, isFirewallLogged, type FirewallLogAction } from './windows/firewallLog';
 import {
   type FirewallProfileName, type NetFirewallProfileRow,
   defaultActionFor, defaultFirewallProfiles, firewallIsOn, profileForNetworkCategory,
@@ -413,6 +421,34 @@ function w32ReferenceId(ref: string): string {
   const hex = ref.split('.')
     .map((o) => parseInt(o, 10).toString(16).toUpperCase().padStart(2, '0')).join('');
   return `0x${hex} (source IP:  ${ref})`;
+}
+
+const NETBIOS_SESSION_PORT = 139;
+const NETBIOS_DISABLED = 2;
+const NETBIOS_IP_NOT_ENABLED = 84;
+const NETBIOS_ACCESS_DENIED = 91;
+
+function netbiosInterfaceKey(interfaceGuid: string): string {
+  return `HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters\\Interfaces\\Tcpip_${interfaceGuid}`;
+}
+
+const UDP_FLOW_IDLE_MS = 60_000;
+const ECHO_REQUEST_OF: Readonly<Record<number, number>> = {
+  [IP_PROTO_ICMP]: icmpTypeNumber('echo-request'), [IP_PROTO_ICMPV6]: icmpv6TypeNumber('echo-request'),
+};
+
+interface FilteredPacket {
+  readonly protocolNumber: number;
+  readonly source: FirewallAddress;
+  readonly destination: FirewallAddress;
+  readonly sourcePort: number;
+  readonly destinationPort: number;
+  readonly bytes: number;
+  readonly segment: TcpSegment | null;
+  readonly icmpType?: number;
+  readonly icmpCode?: number;
+  readonly echoReply?: boolean;
+  readonly icmpError?: boolean;
 }
 
 function seededFirewallRules(): Map<string, NetFirewallRuleEntry> {
@@ -627,7 +663,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private servicePortProjection: WindowsServicePortProjection | null = null;
   private tcpSocketProjection: TcpSocketStateProjection | null = null;
   /** `netsh interface portproxy` rules — port-forwarding entries. */
-  readonly portProxyTable: PortProxyTable = new PortProxyTable();
+  readonly portProxyTable: PortProxyTable = new PortProxyTable(() => this.registry);
   readonly prefixPolicies: PrefixPolicyStore = new PrefixPolicyStore();
   /** Reactive consumer: port-proxy events → socket-table listeners. */
   private readonly portProxyEndpoint = new PortProxyEndpoint(() => this.portProxyTable.list(), this.getTcpStack());
@@ -1386,9 +1422,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
-      ports: [139],
+      ports: [NETBIOS_SESSION_PORT],
       owner: { image: 'System' },
-      active: () => this.svcMgr.isStarted('LanmanServer'),
+      active: () => this.svcMgr.isStarted('LanmanServer') && this.netbiosAddresses().length > 0,
+      addresses: () => this.netbiosAddresses(),
       accept: () => (socket) => this.serveSmb(socket),
     });
     this.servicePortProjection.declare({
@@ -1437,6 +1474,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       owner: { service: 'TermService' },
       active: () => this.rdp.listening(this.svcMgr.isStarted('TermService')),
       accept: () => (socket) => this.serveRdp(socket),
+      families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
       ports: [WSUS_PORT],
@@ -1474,6 +1512,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const offAdded = bus.subscribe('windows.portproxy.added', (e) => this.onPortProxyChange(e.payload.deviceId));
     const offRemoved = bus.subscribe('windows.portproxy.removed', (e) => this.onPortProxyChange(e.payload.deviceId));
     this._portProxyChangesOff = () => { offAdded(); offRemoved(); };
+    this._netbiosAddressesOff?.();
+    this._netbiosAddressesOff = bus.subscribe('port.config.ip-changed', (e) => {
+      if (e.payload.deviceId === this.id) this.reconcileListeners();
+    });
     this.servicePortProjection.reconcile();
     this.tcpSocketProjection?.dispose();
     this.tcpSocketProjection = new TcpSocketStateProjection(bus, this.socketTable, this.id);
@@ -1534,10 +1576,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         }),
         ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
       ]),
-      localSubnets: () => unique(ports.map((port) => {
+      localSubnets: () => unique(ports.flatMap((port) => {
         const address = port.getIPAddress();
         const mask = port.getSubnetMask();
-        return address === null || mask === null ? null : `${address.networkAddress(mask)}/${mask.toCIDR()}`;
+        return [
+          address === null || mask === null ? null : `${address.networkAddress(mask)}/${mask.toCIDR()}`,
+          ...port.getIPv6Addresses().map((entry) => `${entry.address.getNetworkPrefix(entry.prefixLength)}/${entry.prefixLength}`),
+        ];
       })),
     };
   }
@@ -1563,13 +1608,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         logSuccessful: flag(row.logAllowed),
       })),
       rules: [...this.firewallRules.values()]
-        .filter((rule) => rule.enabled && (rule.profile === 'Any' || rule.profile === 'Public'))
+        .filter((rule) => rule.enabled && profileSpecMatches(rule.profile, 'Public'))
         .map((rule) => ({ ruleId: rule.name, ruleName: rule.displayName })),
       unappliedRules: this.emptyAddressSetRules(),
     };
   }
 
-  announceFirewallRuleChange(change: 'added' | 'modified' | 'deleted', rule: NetFirewallRuleEntry): void {
+  private journalFirewall(record: FirewallLogRecord): void {
+    this.eventLog.writeEventLog(FIREWALL_OPERATIONAL_LOG, FIREWALL_PROVIDER, record.eventId, 'Information', record.message, record.data);
+  }
+
+  private firewallModifier(application: string): FirewallModifier {
+    return { userSid: this.auditIdentity.sidOf(this.userMgr.currentUser), application };
+  }
+
+  announceFirewallRuleChange(change: FirewallRuleChange, rule: NetFirewallRuleEntry, application: string = WMI_PROVIDER_HOST): void {
+    this.journalFirewall(firewallRuleRecord(change, rule, this.firewallModifier(application)));
     if (change !== 'deleted' && rule.enabled) {
       for (const unapplied of this.emptyAddressSetRules().filter((candidate) => candidate.ruleId === rule.name)) {
         this.getBus().publish({
@@ -1587,7 +1641,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
   }
 
-  announceFirewallProfileChange(profile: NetFirewallProfileRow, patch: Partial<NetFirewallProfileRow>): void {
+  announceFirewallProfileChange(profile: NetFirewallProfileRow, patch: Partial<NetFirewallProfileRow>, application: string = WMI_PROVIDER_HOST): void {
+    if (patch.enabled !== undefined && patch.enabled !== profile.enabled) {
+      this.journalFirewall(firewallProfileRecord(profile.name, 'Enable Windows Defender Firewall', String(patch.enabled) === 'True' ? 'Yes' : 'No', this.firewallModifier(application)));
+    }
     const settings: ReadonlyArray<readonly [keyof NetFirewallProfileRow, string]> = [
       ['defaultInboundAction', 'Default Inbound Action'],
       ['defaultOutboundAction', 'Default Outbound Action'],
@@ -1595,11 +1652,34 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     for (const [field, label] of settings) {
       const value = patch[field];
       if (value === undefined || value === profile[field] || value === 'NotConfigured') continue;
+      this.journalFirewall(firewallProfileRecord(profile.name, label, String(value), this.firewallModifier(application)));
       this.getBus().publish({
         topic: 'windows.firewall.setting-changed',
         payload: { deviceId: this.id, profile: profile.name, setting: label, value: String(value) },
       });
     }
+  }
+
+  private _netbiosAddressesOff: (() => void) | null = null;
+
+  private netbiosAddresses(): string[] {
+    return this.getPorts()
+      .filter((port) => !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED)
+      .map((port) => port.getIPAddress()?.toString() ?? '')
+      .filter((address) => address !== '');
+  }
+
+  netbiosOptionOf(interfaceGuid: string): number {
+    return Number(this.registry.getItemPropertyValues(netbiosInterfaceKey(interfaceGuid))?.NetbiosOptions ?? 0);
+  }
+
+  setNetbiosOption(interfaceGuid: string, option: number): number {
+    if (!this.userMgr.isCurrentUserAdmin()) return NETBIOS_ACCESS_DENIED;
+    const port = this.getPorts().find((candidate) => this.interfaceGuidOf(candidate.getName()) === interfaceGuid);
+    if (port === undefined || port.getIPAddress() === null) return NETBIOS_IP_NOT_ENABLED;
+    this.registry.applyGpoRegistryValue(netbiosInterfaceKey(interfaceGuid), 'NetbiosOptions', option, 'DWord');
+    this.reconcileListeners();
+    return 0;
   }
 
   private onPortProxyChange(deviceId: string): void {
@@ -2260,10 +2340,25 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.grantRemoteAdministrationToLocalAccounts();
   }
 
+  protected shipRemoteManagement(): void {
+    this.svcMgr.shipRunning('WinRM');
+    this.winrm.enable();
+    this.allowRemoteManagementThroughFirewall();
+  }
+
   protected allowRemoteManagementThroughFirewall(): void {
-    const key = firewallRuleKey(WINRM_FIREWALL_RULE);
-    const rule = this.firewallRules.get(key);
-    if (rule !== undefined && !rule.enabled) this.firewallRules.set(key, { ...rule, enabled: true });
+    for (const name of WINRM_FIREWALL_RULES) {
+      const key = firewallRuleKey(name);
+      const rule = this.firewallRules.get(key);
+      if (rule !== undefined && !rule.enabled) this.firewallRules.set(key, { ...rule, enabled: true });
+    }
+  }
+
+  allowFileSharingThroughFirewall(): void {
+    for (const rule of firewallRulesDisabledIn(this.firewallRules, FILE_AND_PRINTER_SHARING_GROUP)) {
+      rule.enabled = true;
+      this.announceFirewallRuleChange('modified', rule);
+    }
   }
 
   private activeDomainSession(): DomainSession | null {
@@ -5739,8 +5834,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       firewallRules: this.firewallRules,
       firewallProfiles: this.firewallProfiles,
       firewallReset: () => this.getBus().publish({ topic: 'windows.firewall.reset', payload: { deviceId: this.id } }),
-      firewallRuleChanged: (change, rule) => this.announceFirewallRuleChange(change, rule),
-      firewallProfileChanged: (profile, patch) => this.announceFirewallProfileChange(profile, patch),
+      firewallRuleChanged: (change, rule) => this.announceFirewallRuleChange(change, rule, NETSH_IMAGE),
+      firewallProfileChanged: (profile, patch) => this.announceFirewallProfileChange(profile, patch, NETSH_IMAGE),
       currentFirewallProfile: () =>
         this.activeFirewallProfileName(this.getPorts()[0]?.getName() ?? ''),
       eventLog: this.eventLog,
@@ -6552,7 +6647,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private cmdNbtstat(args: string[]): string {
-    return WinSys.cmdNbtstat(this.buildSystemContext(), args);
+    return WinSys.cmdNbtstat(this.buildSystemContext(), args, this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
+      const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
+      return { name: this.adapterAlias(port.getName()), address, enabled: this.netbiosAddresses().includes(address) };
+    }), this.domainMembership?.netbiosName ?? 'WORKGROUP');
   }
 
   private cmdWmic(args: string[]): string {
@@ -8473,78 +8571,163 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     portName: string,
     ipPkt: IPv4Packet,
     direction: 'in' | 'out' | 'forward',
-    _outPortName?: string,
   ): 'accept' | 'drop' | 'reject' {
     if (direction === 'forward') return 'accept';
+    const ports = this.extractPorts(ipPkt);
+    const icmp = ipPkt.protocol === IP_PROTO_ICMP ? ipPkt.payload as ICMPPacket | null : null;
+    return this.filterPacket(portName, direction, {
+      protocolNumber: ipPkt.protocol, source: ipPkt.sourceIP, destination: ipPkt.destinationIP,
+      sourcePort: ports.srcPort, destinationPort: ports.dstPort, bytes: ipPkt.totalLength,
+      segment: ipPkt.protocol === IP_PROTO_TCP ? ipPkt.payload as TcpSegment | null : null,
+      ...(icmp?.type === 'icmp' ? {
+        icmpType: icmpTypeNumber(icmp.icmpType), icmpCode: icmp.code,
+        echoReply: icmp.icmpType === 'echo-reply', icmpError: icmp.icmpType !== 'echo-request' && icmp.icmpType !== 'echo-reply',
+      } : {}),
+    });
+  }
+
+  protected override firewallFilter6(
+    portName: string,
+    ipv6Pkt: IPv6Packet,
+    direction: 'in' | 'out' | 'forward',
+  ): 'accept' | 'drop' | 'reject' {
+    if (direction === 'forward') return 'accept';
+    const transport = ipv6Pkt.payload as { sourcePort?: number; destinationPort?: number } | null;
+    const icmp = ipv6Pkt.nextHeader === IP_PROTO_ICMPV6 ? ipv6Pkt.payload as ICMPv6Packet | null : null;
+    return this.filterPacket(portName, direction, {
+      protocolNumber: ipv6Pkt.nextHeader, source: ipv6Pkt.sourceIP, destination: ipv6Pkt.destinationIP,
+      sourcePort: transport?.sourcePort ?? 0, destinationPort: transport?.destinationPort ?? 0, bytes: ipv6PacketBytes(ipv6Pkt),
+      segment: ipv6Pkt.nextHeader === IP_PROTO_TCP ? ipv6Pkt.payload as TcpSegment | null : null,
+      ...(icmp?.type === 'icmpv6' && icmp.icmpType !== undefined ? {
+        icmpType: icmpv6TypeNumber(icmp.icmpType), icmpCode: icmp.code,
+        echoReply: icmp.icmpType === 'echo-reply', icmpError: isICMPv6ErrorMessage(ipv6Pkt),
+      } : {}),
+    });
+  }
+
+  private filterPacket(portName: string, direction: 'in' | 'out', packet: FilteredPacket): 'accept' | 'drop' {
     const profile = this.activeFirewallProfile(portName);
     if (!firewallIsOn(profile)) return 'accept';
-    const facts = this.firewallFactsFor(portName, ipPkt, direction);
+    const facts = this.firewallFactsFor(portName, packet, direction);
+    const flow = this.flowDirection(packet, facts);
+    const refusal = this.firewallRefusal(profile, packet, { ...facts, direction: flow });
+    if (refusal !== null) {
+      this.publishFirewallDrop(packet, facts, refusal.ruleName, refusal.protocol);
+      this.logFirewallPacket(profile, 'DROP', packet, facts);
+      return 'drop';
+    }
+    if (this.opensFlow(packet, facts, flow)) this.logFirewallPacket(profile, 'ALLOW', packet, facts);
+    return 'accept';
+  }
+
+  private firewallRefusal(
+    profile: NetFirewallProfileRow, packet: FilteredPacket, facts: FirewallPacketFacts,
+  ): { ruleName: string; protocol: string } | null {
     if (rulesApplyTo(profile, facts.direction)) {
       const sets = this.firewallAddressSets();
       const matching = [...this.firewallRules.values()].filter(r => firewallRuleMatches(r, facts, sets));
-      for (const rule of matching) {
-        if (rule.action !== 'Block') continue;
-        this.publishFirewallDrop(ipPkt, facts, rule.name, rule.protocol);
-        return 'drop';
-      }
-      if (matching.some(r => r.action === 'Allow')) return 'accept';
+      const blocking = matching.find(r => r.action === 'Block');
+      if (blocking !== undefined) return { ruleName: blocking.name, protocol: blocking.protocol };
+      if (matching.some(r => r.action === 'Allow')) return null;
     }
-    if (defaultActionFor(profile, facts.direction) === 'Allow') return 'accept';
-    if (this.belongsToOwnFlow(ipPkt, facts)) return 'accept';
-    this.publishFirewallDrop(ipPkt, facts, '', String(ipPkt.protocol));
-    return 'drop';
+    if (defaultActionFor(profile, facts.direction) === 'Allow') return null;
+    return this.isSolicited(packet, facts) ? null : { ruleName: '', protocol: String(packet.protocolNumber) };
   }
 
   private publishFirewallDrop(
-    ipPkt: IPv4Packet, facts: FirewallPacketFacts, ruleName: string, protocol: string,
+    packet: FilteredPacket, facts: FirewallPacketFacts, ruleName: string, protocol: string,
   ): void {
     this.getBus().publish({
       topic: 'windows.firewall.drop',
       payload: {
         deviceId: this.id, hostname: this.getHostname(),
         ruleName,
-        sourceIp: ipPkt.sourceIP.toString(),
-        destinationIp: ipPkt.destinationIP.toString(),
-        sourcePort: facts.direction === 'Inbound' ? facts.remotePort : facts.localPort,
-        destinationPort: facts.direction === 'Inbound' ? facts.localPort : facts.remotePort,
+        sourceIp: packet.source.toString(),
+        destinationIp: packet.destination.toString(),
+        sourcePort: packet.sourcePort,
+        destinationPort: packet.destinationPort,
         protocol, direction: facts.direction,
       },
     });
   }
 
-  private belongsToOwnFlow(ipPkt: IPv4Packet, facts: FirewallPacketFacts): boolean {
-    if (facts.direction !== 'Inbound') return false;
-    if (ipPkt.protocol === IP_PROTO_TCP) {
-      const segment = ipPkt.payload as TcpSegment | null;
-      if (segment && segment.flags.syn && !segment.flags.ack) return false;
-      const peer = facts.remoteAddress.toString();
-      return this.getTcpStack().listSockets().some(s => s.localPort === facts.localPort
-        && s.remotePort === facts.remotePort && s.remoteIp === peer);
+  private logFirewallPacket(
+    profile: NetFirewallProfileRow, action: FirewallLogAction, packet: FilteredPacket, facts: FirewallPacketFacts,
+  ): void {
+    if (!isFirewallLogged(profile, action)) return;
+    appendFirewallLog({
+      read: (path) => this.fs.readFile(path).content ?? null,
+      write: (path, content) => {
+        this.fs.mkdirp(path.slice(0, path.lastIndexOf('\\')));
+        this.fs.createFile(path, content);
+      },
+    }, profile, {
+      at: this.simulatedDate(), action, direction: facts.direction, protocolNumber: packet.protocolNumber,
+      source: packet.source.toString(), destination: packet.destination.toString(),
+      sourcePort: packet.sourcePort, destinationPort: packet.destinationPort, bytes: packet.bytes,
+      ...(packet.segment === null ? {} : { segment: packet.segment }),
+      icmpType: packet.icmpType, icmpCode: packet.icmpCode,
+    });
+  }
+
+  private readonly udpFlows = new Map<string, { direction: NetFirewallDirection; seenAt: number }>();
+
+  private static udpFlowKey(facts: FirewallPacketFacts): string {
+    return `${facts.localPort}|${facts.remoteAddress.toString()}|${facts.remotePort}`;
+  }
+
+  private flowDirection(packet: FilteredPacket, facts: FirewallPacketFacts): NetFirewallDirection {
+    const opposite = facts.direction === 'Inbound' ? 'Outbound' : 'Inbound';
+    if (packet.echoReply === true) return opposite;
+    if (packet.protocolNumber === IP_PROTO_UDP) {
+      const known = this.udpFlows.get(WindowsPC.udpFlowKey(facts));
+      return known !== undefined && this.simulatedNow() - known.seenAt < UDP_FLOW_IDLE_MS ? known.direction : facts.direction;
     }
-    if (ipPkt.protocol === IP_PROTO_UDP) {
+    if (packet.segment === null || (packet.segment.flags.syn && !packet.segment.flags.ack)) return facts.direction;
+    const peer = facts.remoteAddress.toString();
+    const socket = this.getTcpStack().listSockets().find(s => s.localPort === facts.localPort
+      && s.remotePort === facts.remotePort && s.remoteIp === peer);
+    if (socket !== undefined) return socket.passive ? 'Inbound' : 'Outbound';
+    return 'Inbound';
+  }
+
+  private opensFlow(packet: FilteredPacket, facts: FirewallPacketFacts, flow: NetFirewallDirection): boolean {
+    if (packet.protocolNumber === IP_PROTO_UDP) return this.trackUdpFlow(facts, flow);
+    if (packet.protocolNumber === IP_PROTO_TCP) return packet.segment !== null && packet.segment.flags.syn && !packet.segment.flags.ack;
+    return packet.echoReply !== true && packet.icmpError !== true;
+  }
+
+  private trackUdpFlow(facts: FirewallPacketFacts, direction: NetFirewallDirection): boolean {
+    const now = this.simulatedNow();
+    for (const [key, flow] of this.udpFlows) if (now - flow.seenAt >= UDP_FLOW_IDLE_MS) this.udpFlows.delete(key);
+    const key = WindowsPC.udpFlowKey(facts);
+    const known = this.udpFlows.has(key);
+    this.udpFlows.set(key, { direction, seenAt: now });
+    return !known;
+  }
+
+  private isSolicited(packet: FilteredPacket, facts: FirewallPacketFacts): boolean {
+    if (facts.direction !== 'Inbound') return false;
+    if (packet.protocolNumber === IP_PROTO_UDP) {
       const range = this.getTcpStack().getEphemeralRange();
       return facts.localPort >= range.min && facts.localPort <= range.max;
     }
-    return ipPkt.protocol === IP_PROTO_ICMP && !this.isEchoRequest(ipPkt);
-  }
-
-  private isEchoRequest(ipPkt: IPv4Packet): boolean {
-    const icmp = ipPkt.payload as { icmpType?: ICMPType } | null;
-    return icmp?.icmpType === 'echo-request';
+    return packet.icmpError === true;
   }
 
   private firewallFactsFor(
-    portName: string, ipPkt: IPv4Packet, direction: 'in' | 'out',
+    portName: string, packet: FilteredPacket, direction: 'in' | 'out',
   ): FirewallPacketFacts {
-    const ports = this.extractPorts(ipPkt);
     const inbound = direction === 'in';
     return {
       direction: inbound ? 'Inbound' : 'Outbound',
-      protocolNumber: ipPkt.protocol,
-      localAddress: inbound ? ipPkt.destinationIP : ipPkt.sourceIP,
-      remoteAddress: inbound ? ipPkt.sourceIP : ipPkt.destinationIP,
-      localPort: inbound ? ports.dstPort : ports.srcPort,
-      remotePort: inbound ? ports.srcPort : ports.dstPort,
+      protocolNumber: packet.protocolNumber,
+      localAddress: inbound ? packet.destination : packet.source,
+      remoteAddress: inbound ? packet.source : packet.destination,
+      localPort: inbound ? packet.destinationPort : packet.sourcePort,
+      remotePort: inbound ? packet.sourcePort : packet.destinationPort,
+      icmpType: packet.echoReply === true ? ECHO_REQUEST_OF[packet.protocolNumber] : packet.icmpType,
+      icmpCode: packet.icmpCode,
       profile: this.activeFirewallProfileName(portName),
     };
   }

@@ -109,7 +109,8 @@ describe('the bench is sound (witness)', () => {
   it('the IPv4 listeners are where they were, NetBIOS included', async () => {
     const { windows } = await lab();
     const rows = await rowsOf(windows, '-ano');
-    for (const port of [22, 135, 139, 445]) expect(listening(rows, `0.0.0.0:${port}`)).toBeDefined();
+    for (const port of [22, 135, 445]) expect(listening(rows, `0.0.0.0:${port}`)).toBeDefined();
+    expect(rows.some((row) => /^\d+\.\d+\.\d+\.\d+:139$/.test(row.local) && row.state === 'LISTENING')).toBe(true);
   });
 
   it('the Linux neighbour reaches 22, 135 and 445 over IPv6', async () => {

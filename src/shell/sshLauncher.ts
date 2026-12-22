@@ -25,7 +25,8 @@ import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
 import type { IShell, PendingInputDirective, ShellLineResult } from './IShell';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
-import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
+import { parseSshArgs, parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
+import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
 import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { OPENSSH_UBUNTU_22_04, OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
@@ -62,12 +63,14 @@ interface LoginRun {
   readonly endpoint: () => SshEndpoint | null;
   readonly release: (outcome: LoginOutcome) => void;
   parked: LoginEvent | null;
+  execution: Promise<FinaliseAuthOutcome> | null;
   nextEvent(): Promise<LoginEvent>;
 }
 
 type LoginEvent =
   | { readonly kind: 'prompt'; readonly text: string; readonly secret: boolean }
-  | { readonly kind: 'settled'; readonly outcome: LoginOutcome };
+  | { readonly kind: 'settled'; readonly outcome: LoginOutcome }
+  | { readonly kind: 'executed'; readonly outcome: FinaliseAuthOutcome };
 
 /** Resolved SSH target a shell can finalise once it has the password. */
 export interface PendingSshAuth {
@@ -159,8 +162,8 @@ export async function tryInterpretSshLaunch(
     run.parked = first;
     return { kind: 'pending', result: { output: drain(run) }, pendingAuth };
   }
-  if (first.kind === 'settled') {
-    const refusal = await outcomeOf(pendingAuth, run, first.outcome);
+  if (first.kind !== 'prompt') {
+    const refusal = first.kind === 'settled' ? await outcomeOf(pendingAuth, run, first.outcome) : first.outcome;
     return {
       kind: 'error',
       result: { output: refusal.kind === 'refused' && refusal.message !== '' ? refusal.message.split('\n') : [] },
@@ -237,7 +240,7 @@ function startLoginRun(auth: PendingSshAuth): LoginRun {
     ? dialler.dialSsh(auth.typedArguments, io).then((result) => { dialled = result; return result.outcome; })
     : auth.execCommand !== undefined ? openWireSshConnection(request) : openWireSshShell(request);
   const run: LoginRun = {
-    io, lines, settled,
+    io, lines, settled, execution: null,
     endpoint: () => dialled?.endpoint ?? null,
     release: (outcome) => {
       if (dialled !== null) dialled.release();
@@ -252,7 +255,9 @@ function startLoginRun(auth: PendingSshAuth): LoginRun {
         return Promise.resolve(event);
       }
       return Promise.race([
-        settled.then((outcome): LoginEvent => ({ kind: 'settled', outcome })),
+        run.execution === null
+          ? settled.then((outcome): LoginEvent => ({ kind: 'settled', outcome }))
+          : run.execution.then((outcome): LoginEvent => ({ kind: 'executed', outcome })),
         new Promise<LoginEvent>((resolve) => { waiter = resolve; }),
       ]);
     },
@@ -283,17 +288,23 @@ export async function finalisePendingAuth(
   if (event.kind === 'prompt') {
     run.io.submitInput(password);
     event = await run.nextEvent();
-    if (event.kind === 'prompt') {
-      run.parked = event;
-      return { kind: 'prompt', lines: drain(run), pendingInput: promptDirective(event) };
-    }
   }
-  return outcomeOf(auth, run, event.outcome);
+  if (event.kind === 'settled') {
+    const { outcome } = event;
+    if (outcome.kind !== 'connected' || 'channel' in outcome) return outcomeOf(auth, run, outcome);
+    run.execution = runExecOverTheWire(auth, run, outcome);
+    event = await run.nextEvent();
+  }
+  if (event.kind === 'executed') return event.outcome;
+  if (event.kind === 'settled') return outcomeOf(auth, run, event.outcome);
+  run.parked = event;
+  return { kind: 'prompt', lines: drain(run), pendingInput: promptDirective(event) };
 }
 
 async function outcomeOf(
   auth: PendingSshAuth, run: LoginRun, outcome: LoginOutcome,
 ): Promise<FinaliseAuthOutcome> {
+  if (outcome.kind === 'connected' && !('channel' in outcome)) return runExecOverTheWire(auth, run, outcome);
   const said = drain(run);
   if (outcome.kind !== 'connected') {
     if (outcome.kind === 'cancelled') return { kind: 'refused', message: '' };
@@ -305,7 +316,6 @@ async function outcomeOf(
     }
     return { kind: 'refused', message: [...said, outcome.message].filter((line) => line !== '').join('\n') };
   }
-  if (!('channel' in outcome)) return runExecOverTheWire(auth, run, outcome, said);
 
   const channel = outcome.channel;
   await channel.untilQuiet?.();
@@ -345,18 +355,23 @@ async function runExecOverTheWire(
   auth: PendingSshAuth,
   run: LoginRun,
   outcome: Extract<LoginOutcome, { kind: 'connected' }>,
-  said: string[],
 ): Promise<FinaliseAuthOutcome> {
-  const channel = outcome.session.openExecChannel(auth.execCommand ?? '');
+  const requestTty = parseSshArgs(auth.typedArguments)?.requestTty;
+  const onTerminal = requestTty === 'yes' || requestTty === 'force';
+  const channel = outcome.session.openExecChannel(auth.execCommand ?? '', onTerminal ? remoteTerminalOptions({
+    show: (line) => run.io.writeLine(line),
+    ask: (prompt, secret) => run.io.readInput(prompt, secret).catch(() => null),
+  }) : undefined);
   if (!channel.ok) {
     run.release(outcome);
     return { kind: 'refused', message: 'ssh: failed to open exec channel' };
   }
   try {
     const result = await channel.value.execute();
-    const text = [result.stdout, result.stderr].filter((part) => part.length > 0).join('');
+    const unshown = result.unshownStdout === undefined ? result.stdout : result.unshownStdout.replace(/^\n/, '');
+    const text = [unshown, result.stderr].filter((part) => part.length > 0).join('');
     const lines = text.length === 0 ? [] : text.replace(/\n+$/, '').split('\n');
-    return { kind: 'exec', banner: said, lines, exitCode: result.exitCode };
+    return { kind: 'exec', banner: drain(run), lines, exitCode: result.exitCode };
   } finally {
     run.release(outcome);
   }

@@ -19,7 +19,8 @@ import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
 import { NativeCommandNeedsAsync, PendingHostStep, PipelineStopped, translateNativeAnswer, nativeNotRecognized } from '@/powershell/nativeAsync';
 import { PWSH_BANNER } from '@/network/devices/windows/PSConstants';
 import { PSInterpreter, PSRuntimeError } from '@/powershell/interpreter/PSInterpreter';
-import { PSParserError } from '@/powershell/parser/PSParserError';
+import { PSParserError, renderParseFailure } from '@/powershell/parser/PSParserError';
+import { PSLexerError } from '@/powershell/lexer/PSLexerError';
 import { powershellInputIsIncomplete } from '@/powershell/lexer/PSInputCompleteness';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -380,6 +381,7 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
 
   private formatInterpreterError(e: unknown, source: string): string {
     if (e instanceof PSParserError) return e.renderConcise(source);
+    if (e instanceof PSLexerError) return renderParseFailure(e.reason, e.position, 1, source);
     if (e instanceof PSRuntimeError) return this.interp.describeFailure(e);
     if (e instanceof Error) return e.message;
     return String(e);

@@ -513,7 +513,10 @@ class WindowsSmbAdapter implements ISmbProvider {
     // 5142 — « un objet de partage réseau a été ajouté ». C'est
     // l'événement de la *création* ; 5140 est celui de l'*accès*, et les
     // confondre revient à croire qu'un partage créé a déjà été utilisé.
-    if (res.ok) this.pc.auditShareAdded?.(name, path);
+    if (res.ok) {
+      this.pc.auditShareAdded?.(name, path);
+      this.pc.allowFileSharingThroughFirewall?.();
+    }
     return res;
   }
   removeShare(name: string) {
@@ -2494,6 +2497,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
 
   // ─ DNS ──────────────────────────────────────────────────────────────────
 
+  getTcpipNetbios(interfaceGuid: string): number { return this.pc.netbiosOptionOf(interfaceGuid); }
+  setTcpipNetbios(interfaceGuid: string, option: number): number { return this.pc.setNetbiosOption(interfaceGuid, option); }
   getDnsServers(ifAlias: string): string[] {
     const m = this.pc as unknown as { getDnsServers?: (n: string) => string[] };
     return m.getDnsServers ? m.getDnsServers(toPortName(ifAlias) ?? ifAlias) : [];

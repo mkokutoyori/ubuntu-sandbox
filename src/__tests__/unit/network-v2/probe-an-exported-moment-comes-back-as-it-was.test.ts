@@ -6,7 +6,8 @@
  *
  * Measured against the commit before (e986026e2, in a worktree): 4 of the 7 cases fall. Pass either way: an ordinary export
  * carries neither the instant nor the logs (witness), and the forwarding, which only broke once the instant was restored
- * (regression of the feature itself).
+ * (regression of the feature itself). The file with a very long hole came later and falls before its own fix (a regular
+ * expression overflowed the stack).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -99,4 +100,13 @@ describe('the audit rules of the kernel', () => {
     expect(before).toBe('inactive\nenabled 2\n-w /etc/shadow -p wa -k comptes\n-w /srv -p rwa -k srv');
     expect(await (await reopened()).source.executeCommand(status)).toBe(before);
   });
+});
+
+describe('a file with a very long hole', () => {
+  it('is exported without exhausting the stack, and comes back at its size', async () => {
+    await source.executeCommand('truncate -s 64M /srv/hole.img');
+    const back = await reopened();
+    expect(back.text.length).toBeLessThan(20_000_000);
+    expect((await back.source.executeCommand('stat -c %s /srv/hole.img')).trim()).toBe(String(64 * 1024 * 1024));
+  }, 60_000);
 });
