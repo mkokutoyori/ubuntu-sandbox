@@ -7522,3 +7522,9 @@ avec les controles d'argument de la source (option repetee, chemin relatif, repe
 **Pourquoi ce n'est pas ferme** : aucun processus du simulateur n'a de racine propre (`chroot(2)` n'existe pas, `VirtualFileSystem` n'a qu'une
 racine et `LinuxUserManager` ne lit que `/etc`) ; il faut une racine par processus, dont `chroot`, `sshd ChrootDirectory` et `lastlog -R`
 seraient aussi les lecteurs. C'est un sous-systeme.
+
+### [oracle] `orapki` manque dans `$ORACLE_HOME/bin`
+
+`orapki` s'execute, mais `ls /u01/app/oracle/product/19c/dbhome_1/bin` ne le montre pas : les programmes de ce repertoire portent des modes releves (`ORACLE_HOME_PROGRAMS`), et aucun
+listing lu ne donne celui d'`orapki` (un script, pas un binaire edite par les makefiles, donc le 0751 des autres ne se deduit pas). Bloque par l'autorite : a poser des qu'un `ls -l`
+d'une vraie installation est disponible.

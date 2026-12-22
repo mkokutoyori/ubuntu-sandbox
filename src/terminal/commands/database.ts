@@ -688,6 +688,7 @@ const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   sqlldr: 0o751,
   orapwd: 0o751,
   adrci: 0o751,
+  dgmgrl: 0o751,
   dbca: 0o750,
 };
 
