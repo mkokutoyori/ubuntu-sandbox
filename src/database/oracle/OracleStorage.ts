@@ -35,6 +35,21 @@ export interface FrozenCheckpoint {
   readonly timeMs: number;
 }
 
+export interface DatafileEntry {
+  path: string;
+  size: string;
+  autoextend: boolean;
+  maxSize?: string;
+  nextSize?: string;
+  offline?: boolean;
+  needsRecovery?: boolean;
+  restoredCheckpoint?: FrozenCheckpoint;
+  frozenCheckpoint?: FrozenCheckpoint;
+  creation?: FrozenCheckpoint;
+  stopScn?: number;
+  copyTag?: string;
+}
+
 export interface ListedDatafile {
   fileNo: number;
   path: string;
@@ -45,13 +60,15 @@ export interface ListedDatafile {
   needsRecovery?: boolean;
   frozenCheckpointScn?: number;
   frozenCheckpointTimeMs?: number;
+  creation?: FrozenCheckpoint;
+  copyTag?: string;
 }
 
 export interface TablespaceMeta {
   name: string;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
-  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean; restoredCheckpoint?: FrozenCheckpoint; frozenCheckpoint?: FrozenCheckpoint }[];
+  datafiles: DatafileEntry[];
   blockSize: number;
   /** LOGGING / NOLOGGING — decides whether DML against the tablespace generates redo. */
   logging: boolean;
@@ -305,6 +322,8 @@ export class OracleStorage extends BaseStorage {
           fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
           ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
           ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
+          ...(df.creation === undefined ? {} : { creation: df.creation }),
+          ...(df.copyTag === undefined ? {} : { copyTag: df.copyTag }),
         });
       }
     }
