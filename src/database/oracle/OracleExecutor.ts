@@ -8316,6 +8316,12 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  withDefinerRights<T>(owner: string, run: () => T): T {
+    const session = this.context.session as OracleSession | undefined;
+    const rights = (): T => this.withRightsOf(owner, run);
+    return session === undefined ? rights() : session.actingAs(owner, rights);
+  }
+
   withRightsOf<T>(owner: string, run: () => T): T {
     const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
     this.context.currentSchema = owner;
@@ -8480,8 +8486,13 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private sessionPseudoColumn(name: 'USER' | 'UID'): CellValue {
-    if (name === 'USER') return this.context.currentUser;
-    return (this.catalog as OracleCatalog).getUser(this.context.currentUser.toUpperCase())?.userId ?? null;
+    const user = this.sessionUser();
+    if (name === 'USER') return user;
+    return (this.catalog as OracleCatalog).getUser(user.toUpperCase())?.userId ?? null;
+  }
+
+  sessionUser(): string {
+    return (this.context.session as OracleSession | undefined)?.sessionUser ?? this.context.currentUser;
   }
 
   private openCallBudget(): CallResourceBudget | null {

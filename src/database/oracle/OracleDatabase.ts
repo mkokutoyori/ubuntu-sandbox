@@ -98,7 +98,7 @@ import { compileStoredUnit, absoluteLineOf, staticSqlErrors, type RelationCheck 
 import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
-import { PlsqlLexParseError } from './plsql/PlsqlLexer';
+import { PlsqlLexParseError, withStandardLiterals } from './plsql/PlsqlLexer';
 import { storedErrorText } from './plsql/ExpectedSymbols';
 
 const TRIGGER_PLACEHOLDER_GROWTH = 3;
@@ -1426,6 +1426,10 @@ export class OracleDatabase implements SqlCommandHost {
 
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null {
     const oraExecutor = executor as OracleExecutor;
+    return oraExecutor.withDefinerRights(firing.trigger.schema, () => this.runTriggerAsOwner(oraExecutor, firing));
+  }
+
+  private runTriggerAsOwner(oraExecutor: OracleExecutor, firing: TriggerFiring): StorageRow | null {
     const { trigger, event, columns, oldRow, newRow } = firing;
     const label = `${trigger.schema}.${trigger.name}`;
     if (this.triggerDepth >= MAX_TRIGGER_DEPTH) {
@@ -1890,9 +1894,10 @@ export class OracleDatabase implements SqlCommandHost {
         return renderDateFormat(date, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
       },
       currentSchema: () => ctx.currentSchema ?? 'SYS',
+      sessionUser: () => executor.sessionUser(),
       oracleClock: () => executor.oracleClock(),
       lookupUnit: (name: string) => this.lookupUnitForPlsql(executor, name),
-      withRightsOf: <T>(owner: string, run: () => T): T => executor.withRightsOf(owner, run),
+      withRightsOf: <T>(owner: string, run: () => T): T => executor.withDefinerRights(owner, run),
       resolvePackage: (name: string) => this.resolvePackageHandle(executor, name),
       callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
@@ -3255,7 +3260,7 @@ export class OracleDatabase implements SqlCommandHost {
     const m = call.match(/^([A-Z_][A-Z0-9_]*\.[A-Z_][A-Z0-9_]*)\s*(?:\(([\s\S]*)\))?/i);
     if (!m) return;
     const fullName = m[1].toUpperCase();
-    const argString = m[2] ?? '';
+    const argString = withStandardLiterals(m[2] ?? '');
     const routine = builtinPackageRegistry.resolve(fullName);
     if (!routine) return;                  // unknown routine → swallow
 

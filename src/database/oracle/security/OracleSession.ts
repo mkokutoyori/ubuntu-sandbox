@@ -438,6 +438,18 @@ export class OracleSession {
     this.currentSchema = schema.toUpperCase();
   }
 
+  actingAs<T>(owner: string, run: () => T): T {
+    const invoker = { user: this.currentUser, schema: this.currentSchema };
+    this.currentUser = owner.toUpperCase();
+    this.currentSchema = owner.toUpperCase();
+    try {
+      return run();
+    } finally {
+      this.currentUser = invoker.user;
+      this.currentSchema = invoker.schema;
+    }
+  }
+
   get service(): string { return this.boundService; }
 
   bindService(name: string): void {
