@@ -834,7 +834,15 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private certAuthOf(entry: CryptoMapEntry | null | undefined): import('./IkeCertAuthConfig').IkeCertAuthConfig | null {
-    return entry?.ikeAuthentication === 'pre-share' ? null : this.ikeCertAuth;
+    return entry?.ikeAuthentication === undefined ? this.ikeCertAuth : entry.ikeCertAuth ?? null;
+  }
+
+  private entryServing(compatible: readonly CryptoMapEntry[], offer: IkeOfferMessage, srcIp: string): CryptoMapEntry | null {
+    const authenticating = compatible.filter(entry => this.authenticatesAs(entry, offer));
+    const certificate = offer.certPayload?.cert as X509Certificate | undefined;
+    const accepting = certificate === undefined || authenticating.length < 2 ? undefined
+      : authenticating.find(entry => (this.certAuthOf(entry)?.peerAcceptable?.(srcIp, certificate) ?? null) === null);
+    return accepting ?? authenticating[0] ?? compatible[0] ?? null;
   }
 
   private authenticatesAs(entry: CryptoMapEntry, offer: IkeOfferMessage): boolean {
@@ -4054,7 +4062,7 @@ export class IPSecEngine implements IProtocolEngine {
       this.dbgIsakmp(`ISAKMP:(1001): Old State = IKE_R_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE`);
     }
 
-    const peerEntry = compatible.find(entry => this.authenticatesAs(entry, offer)) ?? compatible[0] ?? null;
+    const peerEntry = this.entryServing(compatible, offer, srcIp);
     const certAuth = this.certAuthOf(peerEntry);
     const usingEap = offer.authMode === 'eap';
     const usingCert = !usingEap && offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!certAuth);

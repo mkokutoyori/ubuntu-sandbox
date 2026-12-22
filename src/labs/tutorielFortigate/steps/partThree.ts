@@ -66,7 +66,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   fortios('tp3-entree', [
     'config webfilter urlfilter', 'edit 1', 'config entries', 'edit 3', 'set url "*.jeux-en-ligne.test"', 'set type wildcard', 'set action block', 'next', 'end', 'next', 'end',
     'show webfilter urlfilter',
-  ].join('\n'), [/set url "\*\.jeux-en-ligne\.test"/], { head: 1, tail: 12 }),
+  ].join('\n'), [/set url "\*\.jeux-en-ligne\.test"/], { head: 1, tail: 12, shows: [/new entry/] }),
   host('tp3-test-bloque', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: www.jeux-en-ligne.test" http://198.51.100.10/; echo "[code=$?]"', [/^\[code=28\]$/m], { forbids: [/Bienvenue/] }),
   host('tp3-test-temoin', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: www.autre-site.test" http://198.51.100.10/', [/Bienvenue sur Internet/]),
   fortios('tp3-journal', 'execute log filter category 3\nexecute log filter field action "blocked"\nexecute log display', [/jeux-en-ligne\.test/, /profile="WEB-Agence"/], { head: 4, tail: 1 }),

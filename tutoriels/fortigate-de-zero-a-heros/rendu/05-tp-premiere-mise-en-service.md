@@ -103,7 +103,7 @@ Le travail d'un administrateur ne s'arrête pas à « ça marche ». Il consiste
 - Que se passerait-il si vous aviez écrit la route de Valmont avec `set device "port1"` ? Essayez, et lisez la table de routage : que remarquez-vous ?
 - Ajoutez `https` à `allowaccess` de `port3`, puis demandez-vous : qui, dans la salle de réunion, pourrait tenter de se connecter à l'administration du pare-feu ? Annulez ensuite le réglage.
 
-À ce stade, le laboratoire est dans l'état du point de contrôle `01-reseau-de-base.json`. Vous pouvez le comparer au vôtre : même interfaces, même route par défaut. La partie 2 va maintenant donner à ce réseau ce qui lui manque : le droit de communiquer.
+À ce stade, le laboratoire est dans l'état du point de contrôle `01-reseau-de-base.json`. Vous pouvez le comparer au vôtre : mêmes interfaces, même route par défaut. La partie 2 va maintenant donner à ce réseau ce qui lui manque : le droit de communiquer.
 
 ::: summary
 - Un TP se fait **avant** de lire la correction.

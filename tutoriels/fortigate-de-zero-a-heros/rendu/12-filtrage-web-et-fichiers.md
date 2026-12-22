@@ -68,7 +68,7 @@ config webfilter urlfilter
 end
 ```
 
-Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi `allow` (autoriser même si une autre règle bloque) ou `monitor` (laisser passer en journalisant).
+Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi choisir `allow` (laisser passer, les autres contrôles du profil s'appliquant encore), `monitor` (laisser passer en journalisant) ou `exempt` (laisser passer sans plus rien inspecter : à réserver à des sites de toute confiance).
 
 Ensuite, un **profil web** qui utilise cette liste. Notez qu'on la désigne par son **numéro** (`urlfilter-table 1`) et non par son nom :
 
@@ -156,13 +156,13 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-22 time=17:02:34 eventtime=1797955354955371000 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=35142 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
+1: date=2026-12-22 time=19:14:34 eventtime=1797963274764362800 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=47770 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
 
 ::: info
-Une subtilité importante : en réalité, un changement de politique ne s'applique pas aux conversations déjà en cours (les sessions déjà dans la table). Si vous activez un profil et que « rien ne se passe », videz les sessions concernées avec `diagnose sys session clear`. C'est un grand classique du dépannage.
+Une subtilité importante : un profil inspecte une conversation depuis son début. Il ne peut pas rattraper une conversation déjà entamée au moment où vous l'activez. Si « rien ne se passe » après un changement, videz les sessions concernées avec `diagnose sys session clear`, après avoir posé un filtre : sans filtre, la commande coupe **toutes** les connexions. C'est un grand classique du dépannage.
 :::
 
 ### Filtrer des fichiers par leur vrai type
@@ -176,9 +176,9 @@ root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www
 root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
 root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 22 16:02 index.html
--rw-r--r-- 1 root root 10 Dec 22 16:02 photo.jpg
--rw-r--r-- 1 root root 16 Dec 22 16:02 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 22 18:14 index.html
+-rw-r--r-- 1 root root 10 Dec 22 18:14 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 22 18:14 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :
@@ -256,5 +256,5 @@ Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur 
 - Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
 - Les blocages se retrouvent dans les journaux **UTM** (`execute log filter category 3`).
 - Les profils à signatures (antivirus, IPS, applications) dépendent des bases FortiGuard : leur fraîcheur est un point d'audit.
-- Un changement de politique n'affecte pas les sessions déjà établies.
+- Un profil n'inspecte pas une conversation entamée avant son activation : on vide les sessions concernées.
 :::

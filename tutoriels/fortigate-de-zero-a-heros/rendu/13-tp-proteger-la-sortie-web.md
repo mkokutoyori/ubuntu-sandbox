@@ -17,7 +17,19 @@ Ajoutons l'entrée à la liste existante (la liste porte le numéro 1, ses entr�
 
 ```fortios
 FGT-01 # config webfilter urlfilter
-[... 22 lignes omises ...]
+FGT-01 (urlfilter) # edit 1
+FGT-01 (1) # config entries
+FGT-01 (entries) # edit 3
+new entry '3' added
+FGT-01 (3) # set url "*.jeux-en-ligne.test"
+FGT-01 (3) # set type wildcard
+FGT-01 (3) # set action block
+FGT-01 (3) # next
+FGT-01 (entries) # end
+FGT-01 (1) # next
+FGT-01 (urlfilter) # end
+FGT-01 # show webfilter urlfilter
+[... 10 lignes omises ...]
                 set url "*.example.org"
                 set type wildcard
                 set action block
@@ -53,7 +65,7 @@ FGT-01 # execute log filter field action "blocked"
 FGT-01 # execute log display
 2 logs found.
 [... 4 lignes omises ...]
-2: date=2026-12-22 time=17:02:44 eventtime=1797955364955539000 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=39630 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="www.jeux-en-ligne.test" url="www.jeux-en-ligne.test/" filetype="" app="" msg="*.jeux-en-ligne.test"
+2: date=2026-12-22 time=19:14:44 eventtime=1797963284764527000 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=60142 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="www.jeux-en-ligne.test" url="www.jeux-en-ligne.test/" filetype="" app="" msg="*.jeux-en-ligne.test"
 ```
 
 Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée, nominative, qui dit **qui** a essayé d'aller **où**, et **quelle règle** l'a arrêté.

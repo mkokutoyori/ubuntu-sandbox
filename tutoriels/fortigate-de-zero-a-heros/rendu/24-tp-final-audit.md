@@ -10,7 +10,7 @@ Appliquez la grille du chapitre précédent au laboratoire (point de contrôle `
 - votre **réponse** : conforme, non conforme ou non vérifiable ;
 - le **risque** si c'est non conforme, et votre **recommandation**.
 
-Concentrez-vous sur les contrôles 5 à 8, qui sont ceux où ce laboratoire cache le plus de constats. Rédigez ensuite une **synthèse** de cinq lignes pour le directeur : l'état général, les trois points les plus graves, les trois recommandations prioritaires.
+Concentrez-vous sur les contrôles 5 à 9, qui sont ceux où ce laboratoire cache le plus de constats. Rédigez ensuite une **synthèse** de cinq lignes pour le directeur : l'état général, les trois points les plus graves, les trois recommandations prioritaires.
 
 Faites-le **avant** de lire la correction : c'est la meilleure façon de mesurer ce que vous avez appris.
 
@@ -26,13 +26,17 @@ Voici les constats que l'on peut raisonnablement attendre, à partir de ce que l
 
 **Contrôle 8 — Journalisation.** Les journaux de trafic sont activés sur les politiques et envoyés à un collecteur : **conforme**, avec une réserve : le collecteur du laboratoire est le poste de l'administrateur, qui n'est pas un serveur dédié. Un attaquant qui compromet ce poste contrôle aussi les journaux. *Recommandation* : un serveur de journaux dédié, avec des droits séparés.
 
+**Contrôle 9 — VPN.** Les algorithmes sont solides partout (`aes256-sha256`, groupe 14). Mais l'accès de Marie utilise IKEv1 en **mode agressif** avec une clé partagée par tout le groupe : **à corriger**. Celui de Paul (IKEv2, certificat, EAP) montre la voie. *Recommandation* : migrer Marie sur le second tunnel, puis supprimer le premier. Deuxième constat, plus grave : la clé privée de l'autorité de certification (`/root/pki/brumevent-ca.key`) est restée sur le poste d'administration, connecté au réseau. *Recommandation* : la déplacer hors ligne.
+
+**Un ajout oublié.** Au chapitre 16, nous avons ajouté `SSH` à la politique 4 pour publier un certificat. Elle l'autorise à **tout** le LAN, et elle est restée en place. C'est ainsi que naissent les pare-feu poreux : une ouverture « temporaire » que personne ne referme. *Recommandation* : retirer `SSH` de la politique 4, ou le réserver à `PC-ADMIN` dans une politique à part.
+
 **Contrôles 1 et 2 — Signatures et comptes.** Les bases de signatures sont à leur version d'origine : **non conforme**. Le compte `admin` d'usine n'a ni profil restreint ni hôte de confiance : **non conforme**. L'auditeur lui-même est correctement configuré (lecture seule, hôte restreint).
 
 ### Rédiger la synthèse
 
 Un exemple de synthèse :
 
-> *Le pare-feu de la Caisse de Brumevent est correctement segmenté (LAN, DMZ, Internet, deux VPN) et son administration est limitée au réseau interne, avec une politique de mots de passe appliquée et testée. Trois écarts sont jugés prioritaires : (1) la politique de sortie du LAN autorise tous les services ; (2) les bases de signatures ne sont pas à jour, ce qui prive les profils de sécurité de leur efficacité ; (3) le serveur web exposé de la DMZ sort sur Internet sans inspection de contenu. Les recommandations sont de restreindre les services, d'automatiser les mises à jour de signatures et d'attacher un profil d'inspection à la politique de la DMZ.*
+> *Le pare-feu de la Caisse de Brumevent est correctement segmenté (LAN, DMZ, Internet, un tunnel vers Valmont et deux accès distants) et son administration est limitée au réseau interne, avec une politique de mots de passe appliquée et testée. Trois écarts sont jugés prioritaires : (1) la politique de sortie du LAN autorise tous les services ; (2) les bases de signatures ne sont pas à jour, ce qui prive les profils de sécurité de leur efficacité ; (3) le serveur web exposé de la DMZ sort sur Internet sans inspection de contenu. Les recommandations sont de restreindre les services, d'automatiser les mises à jour de signatures et d'attacher un profil d'inspection à la politique de la DMZ.*
 
 ### Et maintenant ?
 

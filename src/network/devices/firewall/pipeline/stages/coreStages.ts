@@ -670,7 +670,10 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
         : found.session.ingressZone;
 
       if (found.session.state === 'discard') {
-        return deny(context, 'session-lookup', 'policy-deny');
+        const ruling = sessionPolicy(services, context, found.session) ?? vdom(services, context).evaluator.implicitRule();
+        context.matchedPolicy = ruling;
+        return deny(context, 'session-lookup', ruling.implicit === true ? 'implicit-deny' : 'policy-deny',
+          ruling.implicit === true ? undefined : ruling.id);
       }
 
       const flags = tcpFlagsOf(packet);

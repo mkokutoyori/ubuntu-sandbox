@@ -2,6 +2,8 @@ import type { FrozenCheckpoint, OracleStorage, TablespaceMeta } from '../OracleS
 import type { OracleInstance } from '../OracleInstance';
 import { datafileCheckpoint, type DatafileCheckpoint } from './_datafileCheckpoint';
 
+export const SEEDED_CREATION_SCN = 100;
+
 export interface DatafileHeader {
   readonly fileNo: number;
   readonly path: string;
@@ -12,6 +14,8 @@ export interface DatafileHeader {
   readonly needsRecovery: boolean;
   readonly checkpoint: DatafileCheckpoint;
   readonly size: string;
+  readonly fuzzy: boolean;
+  readonly creation?: FrozenCheckpoint;
 }
 
 export function datafileHeaders(storage: OracleStorage, instance: OracleInstance): DatafileHeader[] {
@@ -30,6 +34,8 @@ export function datafileHeaders(storage: OracleStorage, instance: OracleInstance
       needsRecovery: entry.needsRecovery === true,
       checkpoint: datafileCheckpoint({ frozenCheckpoint: onDisk }, instance),
       size: entry.size,
+      fuzzy: tablespace.status === 'ONLINE' && !file.offline && entry.needsRecovery !== true && (instance.state === 'OPEN' || instance.needsCrashRecovery),
+      creation: entry.creation,
     }];
   });
 }

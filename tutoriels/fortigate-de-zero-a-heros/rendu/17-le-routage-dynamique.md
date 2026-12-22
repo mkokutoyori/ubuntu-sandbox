@@ -6,7 +6,7 @@ Jusqu'ici, nous avons écrit chaque route à la main. Ça marche tant que le ré
 
 ## Le routage dynamique : OSPF
 
-Notre pare-feu possède une route par défaut, écrite à la main : « tout ce que je ne connais pas, envoie-le à l'opérateur ». Et l'opérateur, lui, a dû écrire à la main la route retour vers nos réseaux. Si demain nous ajoutons un réseau (la salle de réunion, par exemple), il faut prévenir l'opérateur. Si l'opérateur change de passerelle, il faut modifier notre route. C'est la vie d'un administrateur… jusqu'à ce que les routeurs se parlent entre eux.
+Notre pare-feu possède une route par défaut, écrite à la main : « tout ce que je ne connais pas, envoie-le à l'opérateur ». Si l'opérateur change de passerelle, il faut modifier cette route. Et si un autre routeur doit joindre l'un de nos réseaux, quelqu'un doit y écrire une route à la main, puis recommencer à chaque réseau ajouté. C'est la vie d'un administrateur… jusqu'à ce que les routeurs se parlent entre eux.
 
 ### Statique ou dynamique ?
 
@@ -49,7 +49,7 @@ R-ISP(config-router)#router-id 10.255.255.254
 R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
 R-ISP(config-router)#default-information originate always
 R-ISP(config-router)#end
-*Dec 22 16:03:03.056: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 18:15:02.865: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate
@@ -222,6 +222,8 @@ Quand deux protocoles connaissent la même destination, c'est la **distance admi
 ### Pourquoi c'est un sujet d'audit
 
 Le routage dynamique est un point d'entrée discret pour un attaquant : qui parle OSPF sur votre réseau peut détourner votre trafic. Un auditeur vérifie donc trois choses : les interfaces **passives** partout où aucun voisin n'est attendu, l'**authentification** entre voisins quand le protocole la permet, et la liste exacte des **réseaux annoncés** (rien de plus que nécessaire).
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `05-routage-dynamique.json`. Gardez-le : nous le retrouverons au chapitre 20.
 
 ::: summary
 - Le **routage dynamique** laisse les routeurs échanger leurs routes ; on s'en sert dès que le réseau grandit ou offre plusieurs chemins.

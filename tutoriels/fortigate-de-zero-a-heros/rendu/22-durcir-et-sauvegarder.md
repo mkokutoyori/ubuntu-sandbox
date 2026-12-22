@@ -128,12 +128,18 @@ Un attaquant qui essaie des mots de passe en boucle (attaque par force brute) do
 
 ```fortios
 FGT-01 # config system global
-[... 61 lignes omises ...]
+FGT-01 (global) # set admin-lockout-threshold 3
+FGT-01 (global) # set admin-lockout-duration 300
+FGT-01 (global) # set admin-sport 8443
+FGT-01 (global) # set admin-ssh-port 2222
+FGT-01 (global) # end
+FGT-01 # show full-configuration system global
+[... 55 lignes omises ...]
 ```
 
 ### 5. Une bannière légale
 
-Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement important** : on ne peut pas poursuivre quelqu'un pour intrusion si l'accès ne portait aucun avertissement indiquant qu'il était réservé.
+Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement utile** : un intrus ne pourra pas prétendre qu'il ignorait que l'accès était réservé, et vos administrateurs savent que leurs actions sont journalisées. Faites valider le texte par votre service juridique.
 
 ```fortios
 FGT-01 # config system global
@@ -165,14 +171,14 @@ Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisibl
 ```console
 root@pc-admin:~# ls -l /srv/tftp
 total 104
--rw-r--r-- 1 root root  1269 Dec 22 16:09 brumevent-ca.crt
--rw-r--r-- 1 tftp tftp 92372 Dec 22 16:10 brumevent-durci.conf
--rw-r--r-- 1 root root  1229 Dec 22 16:09 FGT-VPN.crt
--rw-r--r-- 1 tftp tftp  1050 Dec 22 16:09 FGT-VPN.csr
+-rw-r--r-- 1 root root  1269 Dec 22 18:22 brumevent-ca.crt
+-rw-r--r-- 1 tftp tftp 92457 Dec 22 18:23 brumevent-durci.conf
+-rw-r--r-- 1 root root  1229 Dec 22 18:22 FGT-VPN.crt
+-rw-r--r-- 1 tftp tftp  1050 Dec 22 18:22 FGT-VPN.csr
 root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-mQtEXTxq/JiOsmSQh1QSREpP8KB/e8WbLUDjO5n2qllVI2BZDtRKKj0/ArdCUiJx
-6u4xhNStGGtDIDvvXrdghpD
+JHJVg4axZCAo79ByG4xWeF82eLOR7xDwZlxj/bCqrgcpJ092+UKigYbxvlcgkpWr
+lpmZzGObgt3/MhMBaGzXJRb
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).
