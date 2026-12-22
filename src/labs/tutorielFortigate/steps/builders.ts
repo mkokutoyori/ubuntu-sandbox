@@ -10,5 +10,8 @@ export const fortios = (id: string, input: string, expects: readonly RegExp[], e
 export const ios = (id: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}, device = ISP): TutorialStep =>
   ({ id, device, kind: 'ios', input, expects, ...extra });
 
+export const powershell = (id: string, device: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
+  ({ id, device, kind: 'powershell', input, expects, ...extra });
+
 export const host = (id: string, device: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   ({ id, device, user: 'root', kind: 'shell', input, expects, ...extra });

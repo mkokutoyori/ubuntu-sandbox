@@ -65,7 +65,7 @@ const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing comman
 const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export interface RmanLaunch {
   readonly user?: string;
@@ -340,6 +340,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     // Drain stale buffer
     this._outputBuffer.length = 0;
+    this._blankAfterChannel = false;
 
     const include = /^@@?\s*(\S+?);?$/.exec(trimmed);
     const includedText = include === null ? null : this._readScript(include[1]);
@@ -419,10 +420,11 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
     this._pendingDeletion = null;
     this._outputBuffer.length = 0;
-    this._channelsAnnounced = false;
+    this._channelsAnnounced = pending.announcesChannels === true;
     const result = declined ? pending.declined?.() : pending.proceed();
     this._channelsAnnounced = true;
-    const lines = result === undefined ? [] : result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    const answered = result === undefined ? [] : result.ok === false ? [...this._outputBuffer, ...this._formatRmanError(result.error)] : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    const lines = pending.announcesChannels === true ? this._channels.apply('REPAIR FAILURE', this._session.automaticChannelCount?.() ?? 1, answered) : answered;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._outputBuffer.length = 0;
     this._printed(lines);
@@ -547,16 +549,6 @@ export class ReactiveRmanSubShell implements ISubShell {
         // "starting media recovery" — on ne le re-imprime pas.
         break;
       case 'ARCHIVELOG_APPLIED':
-        if (e.restoredFrom !== undefined) {
-          this._push('channel ORA_DISK_1: starting archived log restore to default destination');
-          this._push('channel ORA_DISK_1: restoring archived log');
-          this._push(`archived log thread=${e.thread} sequence=${e.sequence}`);
-          this._push(`channel ORA_DISK_1: reading from backup piece ${e.restoredFrom}`);
-          this._push('channel ORA_DISK_1: restored backup piece 1');
-          this._push('channel ORA_DISK_1: restore complete, elapsed time: 00:00:01');
-          this._push(`archived log file name=${e.path} thread=${e.thread} sequence=${e.sequence}`);
-          break;
-        }
         this._push(
           `archived log for thread ${e.thread} with sequence ${e.sequence} ` +
           `is already on disk as file ${e.path}`,
@@ -646,7 +638,6 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'JOB_COMPLETED':
         if (e.withoutBanner === true) break;
-        if (e.operation === 'RECOVER_DATABASE') this._push('');
         if (!SILENT_OPERATIONS.has(e.operation)) this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push('');
         break;

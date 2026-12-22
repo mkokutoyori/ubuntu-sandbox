@@ -27,16 +27,13 @@ export class NestedSshLogin {
     if (attempt.kind !== 'pending') return attempt.result;
     if (attempt.result.pendingInput === undefined) {
       const settled = await this.settle(attempt.pendingAuth, '');
-      if (settled.kind === 'done') return { ...settled.result, output: [...attempt.result.output, ...settled.result.output] };
-      return this.challenge(attempt.pendingAuth, { ...settled.result, output: [...attempt.result.output, ...settled.result.output] }, broker);
+      return settled.kind === 'done' ? settled.result : { output: [] };
     }
-    return this.challenge(attempt.pendingAuth, attempt.result, broker);
-  }
-
-  private async challenge(auth: PendingSshAuth, asked: NestedSshLaunch, broker: InputBroker | undefined): Promise<NestedSshLaunch> {
-    if (broker?.capabilities().interactive === true) return this.askUntilSettled(auth, asked, broker);
-    this.pending = auth;
-    return asked;
+    if (broker?.capabilities().interactive === true) {
+      return this.askUntilSettled(attempt.pendingAuth, attempt.result, broker);
+    }
+    this.pending = attempt.pendingAuth;
+    return attempt.result;
   }
 
   async answer(value: string): Promise<NestedSshLaunch> {
@@ -55,7 +52,7 @@ export class NestedSshLogin {
   }
 
   private async askUntilSettled(
-    auth: PendingSshAuth, opening: NestedSshLaunch, broker: InputBroker,
+    auth: PendingSshAuth, opening: ShellLineResult, broker: InputBroker,
   ): Promise<NestedSshLaunch> {
     let asked: { readonly output: readonly string[]; readonly pendingInput?: PendingInputDirective } = opening;
     for (;;) {

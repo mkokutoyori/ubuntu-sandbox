@@ -62,7 +62,7 @@ describe('rm of a datafile follows the real Oracle failure ladder', () => {
     sh(srv, `rm ${USERS_DBF}`);
 
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     sql.processLine('STARTUP'); // re-mounts → datafile sync runs again
     sql.dispose();
     expect(sh(srv, `ls ${USERS_DBF}`)).toMatch(/No such file/);
@@ -74,7 +74,7 @@ describe('rm of a datafile follows the real Oracle failure ladder', () => {
     sh(srv, `rm ${USERS_DBF}`);
 
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     const out = sql.processLine('STARTUP').output.join('\n');
     expect(out).toMatch(/ORA-01157: cannot identify\/lock data file 4/);
     expect(out).toMatch(/ORA-01110: data file 4: '\/u01\/app\/oracle\/oradata\/ORCL\/users01\.dbf'/);
@@ -96,7 +96,7 @@ describe('rm of a datafile follows the real Oracle failure ladder', () => {
     // Lose the datafile, restart: stuck at MOUNT.
     sh(srv, `rm ${USERS_DBF}`);
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     sql.processLine('STARTUP');
     expect(db.instance.state).toBe('MOUNT');
 
@@ -104,6 +104,7 @@ describe('rm of a datafile follows the real Oracle failure ladder', () => {
     const rman2 = ReactiveRmanSubShell.create(srv, ['target', '/']);
     const restoreOut = rman2.subShell.processLine('restore datafile 4;').output.join('\n');
     expect(restoreOut).not.toMatch(/RMAN-06023/);
+    expect(rman2.subShell.processLine('recover datafile 4;').output.join('\n')).toContain('media recovery complete');
     rman2.subShell.dispose();
     expect(sh(srv, `ls ${USERS_DBF}`)).toContain('users01.dbf');
 

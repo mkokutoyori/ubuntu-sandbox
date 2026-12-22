@@ -22,9 +22,14 @@ import { OsAuditTrail, type OsAuditProcess } from './security/audit/OsAuditTrail
 import type { AuditKernelIdentity, AuditProcessIdentity } from './security/audit/OsAuditFile';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
-import type { RedoRecord } from './storage/RedoStream';
+import type { RedoRecord, SegmentRedo } from './storage/RedoStream';
+import type { SegmentPlacements } from './storage/SegmentRedo';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
+import { datafileFailure, lostDatafileLines } from './OracleFailure';
+import { blocksOfRows } from './storage/BlockModel';
+import { renderRedoStream } from './storage/RedoStream';
+import { FailureRegistry } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
@@ -93,9 +98,26 @@ export interface DatabaseIdentity {
   readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
 }
 
+export interface OnlineRedoLog {
+  readonly sequence: number;
+  readonly firstScn: number;
+  readonly nextScn: number;
+  readonly members: ReadonlyArray<string>;
+  readonly records: ReadonlyArray<RedoRecord>;
+}
+
+export interface OpenableDatafile {
+  readonly fileNo: number;
+  readonly path: string;
+  readonly offline?: boolean;
+  readonly needsRecovery?: boolean;
+  readonly readOnly?: boolean;
+}
+
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 const CHANGE_TRACKING_WRITER = 'CTWR';
+const REDO_BLOCK_BYTES = 512;
 
 function changeTrackingCreationFailure(path: string, errno: Errno): string {
   const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
@@ -284,6 +306,13 @@ export class OracleInstance {
   readonly systemTriggers = new SystemTriggerRegistry();
   private _instanceEventListener: ((event: 'STARTUP' | 'SHUTDOWN') => void) | null = null;
 
+  private _crashed = false;
+  private _abortListener: (() => void) | null = null;
+
+  get needsCrashRecovery(): boolean { return this._crashed; }
+
+  onAbort(listener: () => void): void { this._abortListener = listener; }
+
   onInstanceEvent(listener: (event: 'STARTUP' | 'SHUTDOWN') => void): void { this._instanceEventListener = listener; }
   /** Wait-event engine — feeds V$SESSION_EVENT / V$SYSTEM_EVENT / V$EVENT_HISTOGRAM. */
   private _waitEngine: WaitEventEngine | null = null;
@@ -457,8 +486,8 @@ export class OracleInstance {
    * on the host filesystem — like DBWR identifying/locking the files
    * when the database opens.
    */
-  private _datafileLister: (() => { fileNo: number; path: string }[]) | null = null;
-  setDatafileLister(fn: () => { fileNo: number; path: string }[]): void {
+  private _datafileLister: (() => OpenableDatafile[]) | null = null;
+  setDatafileLister(fn: () => OpenableDatafile[]): void {
     this._datafileLister = fn;
   }
 
@@ -591,6 +620,47 @@ export class OracleInstance {
     return missing;
   }
 
+  readonly failures = new FailureRegistry();
+  private _datafilesRefusedAtOpen: ReadonlySet<number> = new Set();
+
+  get datafilesRefusedAtOpen(): ReadonlySet<number> { return this._datafilesRefusedAtOpen; }
+
+  private datafileObstacleToOpen(): OracleError | null {
+    const required = (this._datafileLister?.() ?? []).filter((file) => file.offline !== true);
+    const missingPaths = new Set(this.missingDatafiles().map((file) => file.path));
+    const missing = required.find((file) => missingPaths.has(file.path));
+    if (missing !== undefined) {
+      this.logAlert(`Errors in file dbw0 trace: ${oracleError(ORACLE_ERRORS.ORA_01157, missing.fileNo).split(' - ')[0]}`);
+      return datafileFailure(ORACLE_ERRORS.ORA_01157, missing);
+    }
+    const staleFiles = required.filter((file) => file.needsRecovery === true);
+    this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
+    const stale = staleFiles[0];
+    return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
+  }
+
+  hostFileIsMissing(path: string): boolean { return this._hostFileProbe?.(path) === false; }
+
+  datafilesLostAtCheckpoint(): OpenableDatafile[] {
+    if (this._state !== 'OPEN') return [];
+    return (this._datafileLister?.() ?? []).filter((file) => file.offline !== true && file.readOnly !== true && this.hostFileIsMissing(file.path));
+  }
+
+  terminateOnMediaFailure(file: OpenableDatafile): void {
+    const writer = this._backgroundProcesses.find((process) => process.name === 'CKPT');
+    this.logAlertEvent([
+      `Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${this.config.sid}_ckpt_${writer?.pid ?? 0}.trc:`, ORACLE_ERRORS.ORA_63999, ...lostDatafileLines(file),
+    ].join('\n'));
+    this.logAlertEvent('USER (ospid: ): terminating the instance due to ORA error ');
+    this.shutdown('ABORT');
+    this.logAlertEvent(`Instance terminated by USER, pid = ${writer?.pid ?? 0}`);
+  }
+
+  terminate(): void {
+    this.shutdown('IMMEDIATE');
+    if (this._state !== 'SHUTDOWN') this.shutdown('ABORT');
+  }
+
   datafileIsMissing(path: string): boolean {
     return this.missingDatafiles().some((file) => file.path === path);
   }
@@ -663,10 +733,26 @@ export class OracleInstance {
   private _redoBuffer: RedoRecord[] = [];
 
   appendRedo(changes: readonly UndoRecord[], scn: number): void {
+    const atMs = this._hostClock.nowMs();
     for (const change of changes) {
       for (const row of change.kind === 'update' ? [change.before, change.after] : [change.row]) flattenRowStrings(row);
-      this._redoBuffer.push({ ...change, scn });
+      this._redoBuffer.push({ ...change, scn, atMs });
     }
+  }
+
+  private _loggedSegments: SegmentPlacements | null = null;
+
+  exchangeLoggedSegments(now: SegmentPlacements): SegmentPlacements {
+    const before = this._loggedSegments ?? now;
+    this._loggedSegments = now;
+    return before;
+  }
+
+  appendSegmentRedo(changes: readonly SegmentRedo[]): void {
+    if (changes.length === 0) return;
+    const scn = this.advanceScn();
+    const atMs = this._hostClock.nowMs();
+    for (const change of changes) this._redoBuffer.push({ ...change, scn, atMs });
   }
 
   /**
@@ -1015,10 +1101,25 @@ export class OracleInstance {
     });
   }
 
-  drainRedo(): RedoRecord[] {
-    const drained = this._redoBuffer;
-    this._redoBuffer = [];
-    return drained;
+  private _archivedThroughScn = 0;
+
+  private redoToArchive(closed: RedoLogSwitchClosedLog): RedoRecord[] {
+    const since = this._archivedThroughScn;
+    this._archivedThroughScn = closed.nextScn;
+    return this._redoBuffer.filter(record => record.scn > since && record.scn <= closed.nextScn);
+  }
+
+  private forgetOverwrittenRedo(): void {
+    const oldestOnline = Math.min(...this._redoLogGroups.flatMap(group => (group.firstScn === undefined ? [] : [group.firstScn])));
+    this._redoBuffer = this._redoBuffer.filter(record => record.scn > oldestOnline);
+  }
+
+  getOnlineRedo(): OnlineRedoLog[] {
+    return this._redoLogGroups.flatMap((group): OnlineRedoLog[] => {
+      const { firstScn, nextScn = Number.POSITIVE_INFINITY } = group;
+      if (firstScn === undefined || group.sequence === 0) return [];
+      return [{ sequence: group.sequence, firstScn, nextScn, members: [...group.members], records: this._redoBuffer.filter(record => record.scn > firstScn && record.scn <= nextScn) }];
+    });
   }
   getCheckpointTime(): Date { return this._checkpointTime; }
 
@@ -1223,12 +1324,9 @@ export class OracleInstance {
       // deleted from the host filesystem surfaces here (not while the
       // database was running), exactly like the real ORA-01157 ladder;
       // the instance stays MOUNTed for RESTORE/RECOVER.
-      const missing = this.missingDatafiles();
-      if (missing.length > 0) {
-        const m = missing[0];
-        this.logAlert(`Errors in file dbw0 trace: ORA-01157: cannot identify/lock data file ${m.fileNo}`);
-        output.push(`ORA-01157: cannot identify/lock data file ${m.fileNo} - see DBWR trace file`);
-        output.push(`ORA-01110: data file ${m.fileNo}: '${m.path}'`);
+      const obstacle = this.datafileObstacleToOpen();
+      if (obstacle !== null) {
+        output.push(...obstacle.message.split('\n'));
         return output;
       }
       this.markOpen();
@@ -1243,7 +1341,9 @@ export class OracleInstance {
   private markOpen(readOnly = false): void {
     this._openReadOnly = readOnly;
     this._normalCloseCheckpointScn = undefined;
+    if (this._crashed) this.logCrashRecovery();
     this.transitionTo('OPEN');
+    this._crashed = false;
     if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
       const current = this._redoLogGroups.find(g => g.group === this._currentRedoGroup) ?? this._redoLogGroups[0];
       this._currentRedoGroup = current.group;
@@ -1254,6 +1354,68 @@ export class OracleInstance {
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
+  }
+
+  private logCrashRecovery(): void {
+    const scn = `0x${this._checkpointScn.toString(16).padStart(16, '0')}`;
+    const pending = this._redoBuffer.filter((record) => record.scn > this._checkpointScn);
+    const current = this._redoLogGroups.find((group) => group.status === 'CURRENT') ?? this._redoLogGroups[0];
+    const groups = this.redoGroupsAfter(this._checkpointScn);
+    const first = groups[0] ?? current;
+    const bytes = pending.length === 0 ? 0 : renderRedoStream(pending).length;
+    const segments = new Map<string, number>();
+    for (const record of pending) if ('table' in record) {
+      const name = `${record.schema}.${record.table}`;
+      segments.set(name, (segments.get(name) ?? 0) + 1);
+    }
+    const blocks = [...segments.values()].reduce((total, rows) => total + blocksOfRows(rows), 0);
+    const kilobytes = Math.ceil(bytes / 1024);
+    const startBlock = this.redoBlockOf(first, this._checkpointScn);
+    const endBlock = this.redoBlockOf(current, Number.POSITIVE_INFINITY);
+    for (const entry of [
+      `Beginning crash recovery of 1 threads\n Thread 1: Recovery starting at checkpoint rba (logseq ${first.sequence} block ${startBlock}), scn 0`,
+      'Started redo scan',
+      `Completed redo scan\n read ${kilobytes} KB redo, ${blocks} data blocks need recovery`,
+      `Started redo application at\n Thread 1: logseq ${first.sequence}, block ${startBlock}, offset 0`,
+      ...groups.map((group) => this.onlineLogRecoveryEntry(group)),
+      `Completed redo application of ${(bytes / 1_048_576).toFixed(2)}MB`,
+      `Completed crash recovery at\n Thread 1: RBA ${current.sequence}.${endBlock}.16, nab ${endBlock}, scn ${scn}\n ${blocks} data blocks read, ${blocks} data blocks written, ${kilobytes} redo k-bytes read`,
+    ]) this.logAlert(entry);
+  }
+
+  private redoGroupsAfter(scn: number): RedoLogGroup[] {
+    return this._redoLogGroups
+      .filter((group) => group.sequence > 0 && group.firstScn !== undefined && (group.nextScn ?? Number.POSITIVE_INFINITY) > scn)
+      .sort((a, b) => a.sequence - b.sequence);
+  }
+
+  private redoBlockOf(group: RedoLogGroup, scn: number): number {
+    const written = this._redoBuffer.filter((record) => record.scn > (group.firstScn ?? 0) && record.scn <= Math.min(scn, group.nextScn ?? Number.POSITIVE_INFINITY));
+    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_BYTES));
+  }
+
+  private onlineLogRecoveryEntry(group: RedoLogGroup): string {
+    return [
+      `Recovery of Online Redo Log: Thread 1 Group ${group.group} Seq ${group.sequence} Reading mem 0`,
+      ...group.members.map((member, index) => `  Mem# ${index}: ${member}`),
+    ].join('\n');
+  }
+
+  private _mediaRecovery: { readonly startedAt: Date } | null = null;
+
+  get lastMediaRecovery(): { readonly startedAt: Date } | null { return this._mediaRecovery; }
+
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this.atHostTime(() => {
+      this._mediaRecovery = { startedAt: hostNowDate() };
+      const statement = `alter database recover\n if needed ${target}`;
+      for (const entry of [
+        'alter database recover datafile list clear', 'Completed: alter database recover datafile list clear', statement, 'Media Recovery Start',
+        ...archivedPaths.map((path) => `Media Recovery Log ${path}`),
+        ...this._redoLogGroups.filter((group) => onlineSequences.includes(group.sequence)).map((group) => this.onlineLogRecoveryEntry(group)),
+        ...(complete ? [`Media Recovery Complete (${this.config.sid})`, `Completed: ${statement}`] : []),
+      ]) this.logAlert(entry);
+    });
   }
 
   private defineInstanceServices(): void {
@@ -1375,14 +1537,8 @@ export class OracleInstance {
       if (this._state !== 'MOUNT') {
         throw new OracleError(1507, 'database not mounted');
       }
-      const missing = this.missingDatafiles();
-      if (missing.length > 0) {
-        const m = missing[0];
-        this.logAlert(`Errors in file dbw0 trace: ORA-01157: cannot identify/lock data file ${m.fileNo}`);
-        throw new OracleError(1157,
-          `cannot identify/lock data file ${m.fileNo} - see DBWR trace file\n` +
-          `ORA-01110: data file ${m.fileNo}: '${m.path}'`);
-      }
+      const obstacle = this.datafileObstacleToOpen();
+      if (obstacle !== null) throw obstacle;
       if (resetlogs === 'RESETLOGS' && !this._resetlogsRequired) {
         throw new OracleError(1139, 'RESETLOGS option only valid after an incomplete database recovery');
       }
@@ -1458,13 +1614,14 @@ export class OracleInstance {
     const resetAt = this._hostClock.nowMs();
     const closed = this.closeCurrentLog(resetScn, resetAt);
     if (this._archiveLogMode) this.archiveClosedLog(closed);
-    else this.drainRedo();
     previous.status = 'PARENT';
     this._incarnations.push({ key: previous.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT' });
     this._resetlogsRequired = false;
     this.logAlert(`RESETLOGS after incomplete recovery UNTIL CHANGE ${resetScn - 1}`);
     this.logAlert(`Resetting resetlogs activation ID ${this.getActivationId()}`);
     this.clearOnlineLogs(resetScn, resetAt);
+    this._redoBuffer = [];
+    this._archivedThroughScn = resetScn;
   }
 
   private clearOnlineLogs(resetScn: number, resetAt: number): void {
@@ -1488,10 +1645,16 @@ export class OracleInstance {
       }
 
       const effectiveMode = mode ?? 'NORMAL';
+      const lost = effectiveMode === 'ABORT' ? undefined : this.datafilesLostAtCheckpoint()[0];
+      if (lost !== undefined) return lostDatafileLines(lost);
       if (this._state === 'OPEN' && effectiveMode !== 'ABORT') this._instanceEventListener?.('SHUTDOWN');
       this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
 
-      if (effectiveMode === 'ABORT' && this._state === 'OPEN') this._normalCloseCheckpointScn = undefined;
+      if (effectiveMode === 'ABORT' && this._state === 'OPEN') {
+        this._normalCloseCheckpointScn = undefined;
+        this._crashed = true;
+        this._abortListener?.();
+      }
       if (effectiveMode !== 'ABORT') {
         if (this._state === 'OPEN') {
           this.performCheckpoint();
@@ -1731,6 +1894,7 @@ export class OracleInstance {
         },
       });
       if (this._archiveLogMode) this.archiveClosedLog(closed);
+      this.forgetOverwrittenRedo();
       return `System altered.`;
     });
   }
@@ -1758,7 +1922,7 @@ export class OracleInstance {
       topic: 'oracle.archive-log.created',
       payload: {
         ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence),
-        scn: closed.nextScn, redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
+        scn: closed.nextScn, redo: this.redoToArchive(closed), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
         firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: closed.nextTime,
       },
     });

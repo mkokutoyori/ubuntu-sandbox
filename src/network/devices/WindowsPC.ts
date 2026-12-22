@@ -94,7 +94,7 @@ import type { ListenerIdentity } from '../tcp/ListenerSocketSink';
 import { CrossVendorSshHost } from '../protocols/ssh/server/CrossVendorSshHost';
 import { WindowsUserManagerAuthority } from './windows/network/WindowsUserManagerAuthority';
 import type { WinWireTarget } from './windows/network/WindowsSshClient';
-import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
+import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import {
   openWireSshConnection, silentConnectIo, relayScriptedShell, wireReachOutcomeRetransmitting, resolveSshTarget,
   type DialledSsh,
@@ -4115,14 +4115,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         channel.value.close();
         this.commandExitStatus = result?.exitCode ?? 0;
         const body = `${result?.clientNotices ?? ''}${result?.stdout ?? ''}`;
-        return dialogue + (body && !body.endsWith('\n') ? `${body}\n` : body);
+        const closing = onTerminal && !parsed.quiet ? `${connectionClosedLine(typedHost)}\n` : '';
+        return dialogue + (body && !body.endsWith('\n') ? `${body}\n` : body) + closing;
       }
       const channel = session.openShellChannel({ forwardAgent: forwardedAgent !== undefined });
       if (!isOk(channel)) return '';
       const settled = await relayScriptedShell(
         channel.value, stdin, skippedLines + scripted.consumed, !parsed.quiet);
       channel.value.close();
-      return [dialogue.replace(/\n$/, ''), settled.output, ...(parsed.quiet ? [] : [`Connection to ${typedHost} closed.`])]
+      return [dialogue.replace(/\n$/, ''), settled.output, ...(parsed.quiet ? [] : [connectionClosedLine(typedHost)])]
         .filter((part) => part.length > 0).join('\n');
     } finally {
       release();

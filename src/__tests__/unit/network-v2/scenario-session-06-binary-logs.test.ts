@@ -55,7 +55,7 @@ describe('Scénario 6 — /var/log/wtmp, btmp, lastlog : fichiers binaires', () 
   it('une connexion SSH close ajoute deux enregistrements de 384 octets a wtmp : USER_PROCESS puis DEAD_PROCESS', async () => {
     const { pc1, srv } = await buildLan();
     const before = Number((await srv.executeCommand("stat -c '%s' /var/log/wtmp")).trim());
-    await pc1.executeCommand('ssh alice@10.0.0.10 whoami', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami', 'admin\n');
     const after = Number((await srv.executeCommand("stat -c '%s' /var/log/wtmp")).trim());
     expect(after - before).toBe(2 * 384);
   });
@@ -63,7 +63,7 @@ describe('Scénario 6 — /var/log/wtmp, btmp, lastlog : fichiers binaires', () 
   it('trois connexions SSH closes ajoutent exactement 3*2*384 octets à wtmp', async () => {
     const { pc1, srv } = await buildLan();
     const before = Number((await srv.executeCommand("stat -c '%s' /var/log/wtmp")).trim());
-    for (let i = 0; i < 3; i++) await pc1.executeCommand('ssh alice@10.0.0.10 whoami', 'admin\n');
+    for (let i = 0; i < 3; i++) await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami', 'admin\n');
     const after = Number((await srv.executeCommand("stat -c '%s' /var/log/wtmp")).trim());
     expect(after - before).toBe(3 * 2 * 384);
   });
@@ -114,7 +114,7 @@ describe('Scénario 6 — /var/log/wtmp, btmp, lastlog : fichiers binaires', () 
     const { pc1, srv } = await buildLan();
     const lines = async (): Promise<number> => Number((await srv.executeCommand("last | grep -v 'begins\\|^$' | wc -l")).trim());
     const before = await lines();
-    await pc1.executeCommand('ssh alice@10.0.0.10 whoami', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami', 'admin\n');
     expect(await lines()).toBe(before + 1);
   });
 });

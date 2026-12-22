@@ -12,6 +12,7 @@
  *   any ──dispose()/EXIT──▶ DISCONNECTED
  */
 
+import { FailureSessionState } from '../commands/FailureCommands';
 import { ORACLE_HOME_VERSION_LINE, ORACLE_TOOLS_COPYRIGHT_LINE, RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import type { DeletionPreview } from '../commands/DeleteCommand';
 import { classifyRmanCommand, isRmanParseRefusal, matchedNothing } from '../audit/RmanAuditClassifier';
@@ -124,6 +125,7 @@ export class RmanSession implements IRmanSession {
   /** Lines accumulated inside an active RUN { ... } block. */
   private _block: BlockBody | null = null;
   private _suspendedDeletion: DeletionPreview | null = null;
+  private readonly _failures = new FailureSessionState();
   private _blockDepth = 0;
   private _owedAutobackup: { job?: RmanJob } | undefined = undefined;
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; body: BlockBody } | null = null;
@@ -515,6 +517,8 @@ export class RmanSession implements IRmanSession {
       setUntil:     this._setUntil,
       scripts:      this._catalog.scripts,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
+      failures:     this._failures,
+      ask:          (question: DeletionPreview) => { this._suspendedDeletion = question; },
       owedAutobackup: this._owedAutobackup,
     };
   }

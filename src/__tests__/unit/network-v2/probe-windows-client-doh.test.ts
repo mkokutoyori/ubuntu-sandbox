@@ -188,7 +188,7 @@ describe('Cert: lecteur de magasins de certificats', () => {
     expect(thumbprint).toMatch(THUMBPRINT);
     const listing = await ps('Get-ChildItem Cert:\\LocalMachine\\My');
     expect(listing).toContain(thumbprint);
-    expect(listing).toMatch(/CN=web\.banquehoriz/);
+    expect(listing).toContain('CN=web.banquehorizo…');
   }, LONG);
 
   it('un magasin inconnu est refuse comme un chemin inexistant, et les magasins se listent', async () => {

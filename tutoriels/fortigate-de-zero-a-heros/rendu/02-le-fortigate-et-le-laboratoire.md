@@ -41,7 +41,7 @@ Voici ce que contient notre laboratoire :
 <figure><img src="figures/campus.svg" alt="Le laboratoire de la Caisse locale de Brumevent"/><figcaption>Le laboratoire de la Caisse locale de Brumevent</figcaption></figure>
 
 | Équipement | Rôle | Adresse |
-|------------|------|---------|
+|------|--------------|--------|
 | `FGT-01` | notre **FortiGate**, au centre de tout | à configurer |
 | `R-ISP` | le routeur de l'opérateur (Cisco), qui nous relie à Internet | `203.0.113.1` côté FortiGate, `198.51.100.1` côté Internet |
 | `INTERNET` | un serveur qui représente « le reste du monde » | `198.51.100.10` |
@@ -53,7 +53,8 @@ Voici ce que contient notre laboratoire :
 | `FGT-02` | le FortiGate de la petite agence de **Valmont**, relié à l'opérateur ; il est neuf, nous le configurerons en partie 4 | à venir |
 | `PC-VALMONT` | un poste de l'agence de Valmont | `10.50.0.10` |
 | `PORTABLE` | le PC portable d'une télétravailleuse, sous Linux, chez son fournisseur d'accès. Il se connectera à l'agence avec strongSwan, le client VPN IPsec libre | `203.0.113.10` |
-| `SW-OPERATEUR` | le commutateur de l'opérateur. Un routeur Cisco ISR 2911 n'a que trois ports : l'agence de Valmont et le télétravailleur partagent donc le port `Gi0/2` de `R-ISP`, qui porte une adresse pour chacun (`203.0.113.5` et `203.0.113.9`) | |
+| `PORTABLE-WIN` | le PC portable d'un chargé de clientèle, sous Windows, chez le même fournisseur. Il se connectera avec le client VPN intégré de Windows | `203.0.113.14` |
+| `SW-OPERATEUR` | le commutateur de l'opérateur. Un routeur Cisco ISR 2911 n'a que trois ports : l'agence de Valmont et les deux télétravailleurs partagent donc le port `Gi0/2` de `R-ISP`, qui porte une adresse pour chacun (`203.0.113.5`, `203.0.113.9` et `203.0.113.13`) | |
 
 Le FortiGate possède quatre branchements utiles :
 
@@ -94,7 +95,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Wed Dec 16 14:28:52 2026
+System time: Tue Dec 22 17:02:17 2026
 Last reboot reason: power cycle
 ```
 
@@ -128,7 +129,7 @@ Une machine virtuelle sobre : un processeur, 2 Go de mémoire, et deux disques (
 Avant de continuer, vérifions quelque chose d'important. Depuis le poste `PC-ADMIN`, essayons de joindre la future passerelle, c'est-à-dire l'adresse que nous donnerons à `port1` :
 
 ```console
-[root@pc-admin ~]# ping -c 2 192.168.10.1
+root@pc-admin:~# ping -c 2 192.168.10.1
 PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
 From 192.168.10.10 icmp_seq=1 Destination Host Unreachable
 From 192.168.10.10 icmp_seq=2 Destination Host Unreachable

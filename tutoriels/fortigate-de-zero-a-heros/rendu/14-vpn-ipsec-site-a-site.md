@@ -55,7 +55,7 @@ round-trip min/avg/max = 0.0/0.0/0.0 ms
 Et les deux réseaux privés, eux, ne se voient pas. Essayons depuis le poste d'administration :
 
 ```console
-[root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
+root@pc-admin:~# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 From 203.0.113.1 icmp_seq=1 Destination Net Unreachable
 From 203.0.113.1 icmp_seq=2 Destination Net Unreachable
@@ -314,7 +314,7 @@ FGT-02 (policy) # end
 Depuis le poste d'administration de Brumevent, un ping vers le poste de Valmont :
 
 ```console
-[root@pc-admin ~]# ping -c 3 -W 1 10.50.0.10
+root@pc-admin:~# ping -c 3 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
 64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
@@ -361,7 +361,7 @@ filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
 0.000004 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 1.000010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-1.000019 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+1.000020 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter
 0 packets dropped by kernel

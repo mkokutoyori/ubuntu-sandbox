@@ -4,7 +4,10 @@ import type {
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -50,7 +53,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
   isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
-  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery); }
+  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery, restoredCheckpoint); }
+  getOnlineRedo(): ReadonlyArray<OnlineRedoLog> { return this._current.getOnlineRedo(); }
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
@@ -90,7 +94,12 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
     this._current.recordBlockCorruption(fileNo, blocks, type);
   }
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number }> {
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this._current.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
+  }
+  getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._current.getDatafilesRefusedAtOpen(); }
+  getFailureRegistry(): FailureRegistry | undefined { return this._current.getFailureRegistry(); }
+  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number; block: number }> {
     return this._current.getBlockCorruptions();
   }
   clearBlockCorruption(fileNo: number): void { this._current.clearBlockCorruption(fileNo); }

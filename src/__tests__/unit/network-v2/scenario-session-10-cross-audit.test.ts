@@ -38,7 +38,7 @@ async function buildActiveLan() {
 
   await srv.executeCommand('su - alice -c "sleep 300 &"');
   await srv.executeCommand('su - bob -c "sleep 300 &"');
-  await pc1.executeCommand('ssh alice@10.0.0.10 whoami');
+  await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami');
   return { pc1, srv };
 }
 

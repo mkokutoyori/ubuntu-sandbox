@@ -50,7 +50,7 @@ async function setClock(machine: LinuxPC | LinuxServer, wall: string): Promise<v
 describe('une session SSH est datee sur l horloge de la machine', () => {
   it('TEMOIN — a l heure, le compte ouvre une session', async () => {
     const { pc } = await lab();
-    expect((await pc.executeCommand(`${SSH} whoami`)).trim()).toBe('alice');
+    expect((await pc.executeCommand(`${SSH} whoami`)).trim()).toBe('alice\nConnection to 10.0.0.2 closed.');
   }, 120_000);
 
   it('who date la session de la date posee par date -s', async () => {
@@ -90,7 +90,7 @@ describe('une session SSH est datee sur l horloge de la machine', () => {
     const { pc, srv } = await lab();
     await setClock(srv, '2027-03-15 09:30:00');
     await srv.executeCommand('chage -E 2027-04-01 alice');
-    expect((await pc.executeCommand(`${SSH} whoami`)).trim()).toBe('alice');
+    expect((await pc.executeCommand(`${SSH} whoami`)).trim()).toBe('alice\nConnection to 10.0.0.2 closed.');
     await setClock(srv, '2027-05-20 14:00:00');
     expect(await pc.executeCommand(`${SSH} whoami`)).toContain('Permission denied');
   }, 120_000);

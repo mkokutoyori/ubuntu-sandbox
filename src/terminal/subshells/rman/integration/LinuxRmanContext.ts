@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
@@ -27,6 +28,8 @@ import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
 import type { Errno } from '@/network/core/Errno';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
@@ -235,9 +238,15 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
   }
 
-  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void {
+  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void {
     const state = this._oracle?.storage.datafileState(fileNo);
-    if (state) state.entry.needsRecovery = needsRecovery;
+    if (!state) return;
+    state.entry.needsRecovery = needsRecovery;
+    state.entry.restoredCheckpoint = needsRecovery ? restoredCheckpoint : undefined;
+  }
+
+  getOnlineRedo(): ReadonlyArray<OnlineRedoLog> {
+    return this._oracle?.instance.getOnlineRedo() ?? [];
   }
 
   markIncompleteRecovery(): void {
@@ -457,9 +466,17 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number }> {
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this._oracle?.instance.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
+  }
+
+  getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._oracle?.instance.datafilesRefusedAtOpen ?? new Set(); }
+
+  getFailureRegistry(): FailureRegistry | undefined { return this._oracle?.instance.failures; }
+
+  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number; block: number }> {
     const enregistres = this._oracle?.instance.getRuntimeState().blockCorruptions ?? [];
-    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks }));
+    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks, block: c.block }));
   }
 
   clearBlockCorruption(fileNo: number): void {

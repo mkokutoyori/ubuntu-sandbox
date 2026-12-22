@@ -5,7 +5,8 @@
  * prints `no copy of datafile N found to recover` per file and nothing about `recovering copy`; `recover database noredo` on an open database prints only the Starting/channel/Finished lines;
  * `recover corruption list` and `blockrecover corruption list` with no corruption print `starting media recovery` / `media recovery complete, elapsed time:` and no block-restore line.
  * The simulator completed the first family (`recovering tablespace USERS`, `media recovery complete`), printed `recovering copy of database`, refused NOREDO and printed block-restore lines.
- * Not measured and left as before: NOREDO on a mounted database (still refused), a tablespace of several files (the first online file is named), `recover database until time` (RMAN-06555, TODO.md).
+ * Corrected on 19.3 EE, the version of the banner: the statement is ` if needed datafile N` (` if needed start` for the whole database) and no Help line follows; NOREDO on a mounted database applies the level 1 backups and no redo.
+ * Not measured and left as before: a tablespace of several files (the first online file is named), `recover database until time` (RMAN-06555, TODO.md).
  * Discriminated with git stash on src/terminal and src/database: 5 of the 6 cases fall; the witness (an offline file recovers) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -31,7 +32,7 @@ describe('RECOVER of an online file under an open database', () => {
   it('TABLESPACE and DATAFILE are the ORA-01124 stack', () => {
     for (const line of ['RECOVER TABLESPACE USERS;', 'RECOVER DATAFILE 1;']) {
       const out = run(line);
-      expect(out).toMatch(/starting media recovery\nmedia recovery failed\n[\s\S]*RMAN-03002: failure of recover command at [^\n]*\nORA-00283: recovery session canceled due to errors\nRMAN-11003: failure during parse\/execution of SQL statement: alter database recover\n if needed start partial\nORA-00283: recovery session canceled due to errors\nORA-01124: cannot recover data file \d+ - file is in use or recovery\nORA-01110: data file \d+: '\/\S+'\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-00283\/\s*$/);
+      expect(out).toMatch(/starting media recovery\nmedia recovery failed\n[\s\S]*RMAN-03002: failure of recover command at [^\n]*\nORA-00283: recovery session canceled due to errors\nRMAN-11003: failure during parse\/execution of SQL statement: alter database recover\n if needed datafile \d+\nORA-00283: recovery session canceled due to errors\nORA-01124: cannot recover data file \d+ - file is in use or recovery\nORA-01110: data file \d+: '\/\S+'\s*$/);
       expect(out).not.toContain('media recovery complete');
     }
   });

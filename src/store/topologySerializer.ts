@@ -45,6 +45,7 @@ import type { PortDuplex } from '@/network/core/types';
 import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
@@ -354,6 +355,7 @@ interface TopologyDeviceExport {
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
   windowsFirewallRules?: TopologyFirewallExport;
+  windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
@@ -560,9 +562,18 @@ function packedContent(content: string): Pick<TopologyFileExport, 'content' | 'e
   return { content: packed.join(''), encoding: 'nul-runs' };
 }
 
-function unpackedContent(file: TopologyFileExport): string {
-  if (file.encoding === 'deflate') return inflatedContent(file.content);
-  return file.encoding === 'nul-runs' ? file.content.replace(/\0(\d+);/g, (_, length: string) => '\0'.repeat(Number(length))) : file.content;
+function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {
+  if (file.encoding === 'deflate') {
+    const inflated = inflatedContent(file.content);
+    return { text: inflated, bytes: fileTextByteLength(inflated) };
+  }
+  let bytes = fileTextByteLength(file.content);
+  if (file.encoding !== 'nul-runs') return { text: file.content, bytes };
+  const text = file.content.replace(/\0(\d+);/g, (token, length: string) => {
+    bytes += Number(length) - token.length;
+    return '\0'.repeat(Number(length));
+  });
+  return { text, bytes };
 }
 
 function underLogRoot(path: string): boolean {
@@ -709,7 +720,7 @@ function restoreWindowsFiles(
   for (const f of files) {
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
-    fs.createFile(f.path, unpackedContent(f));
+    fs.createFile(f.path, unpackedContent(f).text);
   }
 }
 
@@ -1425,6 +1436,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (services.length > 0) entry.windowsServices = services;
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
+    const vpnConnections = device.vpnPhonebook.snapshot();
+    if (vpnConnections.length > 0) entry.windowsVpnConnections = vpnConnections;
   }
   if (device instanceof Switch) {
     const vlans = captureVlans(device);
@@ -1543,7 +1556,8 @@ function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFil
       ? { uid: f.uid, gid: f.gid }
       : nearestExistingOwner(vfs, f.path);
     try {
-      if (!vfs.writeFile(f.path, unpackedContent(f), owner.uid, owner.gid, 0o022, false, f.size)) continue;
+      const content = unpackedContent(f);
+      if (!vfs.writeFile(f.path, content.text, owner.uid, owner.gid, 0o022, false, f.size ?? content.bytes)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
       if (f.mtime !== undefined) vfs.setTimes(f.path, { mtime: f.mtime });
@@ -1873,6 +1887,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }
+      if (devData.windowsVpnConnections) device.vpnPhonebook.restore(devData.windowsVpnConnections);
       if (devData.registry) {
         restoreRegistry(device, devData.registry);
         device.reapplyTimeConfiguration();

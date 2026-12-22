@@ -35,6 +35,8 @@ const NOW = Date.now();
 type ServerOptions = Partial<TlsServerConfig>;
 type ClientOptions = Partial<Omit<TlsClientConfig, 'verifier'>>;
 
+const LEVEL_ZERO = { cipherList: 'ALL:@SECLEVEL=0' };
+
 function lab(
   client: ClientOptions, server: ServerOptions,
   options: { ecdsa?: boolean; names?: string[]; clientCertificate?: boolean; keyBits?: number } = {},
@@ -117,7 +119,7 @@ describe('négociation de version', () => {
 
   it('RFC 8996 : 1.0 et 1.1 sont refusés par défaut', () => {
     for (const version of ['1.0', '1.1'] as const) {
-      const { client, server } = lab({ versions: [version] }, {});
+      const { client, server } = lab({ versions: [version], ...LEVEL_ZERO }, {});
       drive(client, server);
       expect(server.result).toBe('reject');
       expect(server.lastAlert?.description).toBe('protocol_version');
@@ -126,7 +128,7 @@ describe('négociation de version', () => {
 
   it('1.1 et 1.0 se négocient quand le serveur les autorise (CBC-SHA, PRF MD5⊕SHA1)', () => {
     for (const version of ['1.1', '1.0'] as const) {
-      const { client, server } = lab({ versions: [version] }, { protocols: ['1.2', '1.1', '1.0'] });
+      const { client, server } = lab({ versions: [version], ...LEVEL_ZERO }, { protocols: ['1.2', '1.1', '1.0'], ...LEVEL_ZERO });
       drive(client, server);
       expect(client.result).toBe('success');
       expect(server.negotiatedVersion).toBe(version);
@@ -279,7 +281,7 @@ describe('suites et échanges de clés', () => {
 
   it('une suite GCM n\'est pas utilisable en 1.1', () => {
     const { client, server } = lab(
-      { versions: ['1.1'], ...only('TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256') }, { protocols: ['1.1'] },
+      { versions: ['1.1'], ...LEVEL_ZERO, cipherList: 'ECDHE-RSA-AES128-GCM-SHA256:@SECLEVEL=0' }, { protocols: ['1.1'], ...LEVEL_ZERO },
     );
     drive(client, server);
     expect(server.lastAlert?.description).toBe('handshake_failure');

@@ -196,6 +196,7 @@ export class OracleFilesystemSync {
           this.syncDatafiles(deviceId);
         }
         if (newState === 'OPEN') {
+          this.recoverAfterCrash(deviceId);
           this.loadSegmentImages(deviceId);
         }
         this.syncSgaMemory(deviceId, newState === 'OPEN');
@@ -713,7 +714,7 @@ export class OracleFilesystemSync {
       const df = ts.datafiles[0];
       if (!df) continue;
       out[df.path] = renderDatafileImage(
-        datafileContent(ts, df), storage.serializeTablespace(ts.name));
+        datafileContent(ts, df), storage.serializeTablespace(ts.name, db.instance.getCurrentScn()));
     }
     return out;
   }
@@ -722,17 +723,25 @@ export class OracleFilesystemSync {
     const dev = this.dev(deviceId);
     if (!dev) return;
     const instance = this.ctx.resolveDatabase(deviceId)?.instance;
-    const numbers = new Map(((this.ctx.resolveDatabase(deviceId)?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined)?.listDatafiles() ?? []).map((file) => [file.path, file.fileNo]));
+    const files = new Map(((this.ctx.resolveDatabase(deviceId)?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined)?.listDatafiles() ?? []).map((file) => [file.path, file]));
     let failed = false;
-    const system = ((this.ctx.resolveDatabase(deviceId)?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined)?.listDatafiles() ?? []).find((file) => file.tablespace === 'SYSTEM');
     for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
-      if (!this.fileExists(dev, path)) continue;
-      if (path === system?.path && !(this.readAsOracle(dev, path) ?? '').startsWith('[ORACLE ')) continue;
+      if (!this.fileExists(dev, path) || files.get(path)?.needsRecovery === true) continue;
+      if (files.get(path)?.tablespace === 'SYSTEM' && !(this.readAsOracle(dev, path) ?? '').startsWith('[ORACLE ')) continue;
       if (writeAsOracle(dev, path, body)) continue;
       failed = true;
-      instance?.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01114, String(numbers.get(path) ?? 0), '1'));
+      instance?.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01114, String(files.get(path)?.fileNo ?? 0), '1'));
     }
     instance?.setDatafileWriteError(failed);
+  }
+
+  private recoverAfterCrash(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    if (!dev || this.ctx.resolveDatabase(deviceId)?.instance.needsCrashRecovery !== true) return;
+    const lastCheckpoint = this.ctx.resolveDatabase(deviceId)?.instance.getCheckpointScn() ?? 0;
+    for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
+      if ((parseDatafileImage(this.readAsOracle(dev, path))?.checkpointScn ?? -1) >= lastCheckpoint) writeAsOracle(dev, path, body);
+    }
   }
 
   private loadSegmentImages(deviceId: string): void {
@@ -743,7 +752,7 @@ export class OracleFilesystemSync {
     for (const ts of storage.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY' || ts.encrypted) continue;
       const df = ts.datafiles[0];
-      if (!df) continue;
+      if (!df || df.needsRecovery === true) continue;
       const payload = parseDatafileImage(this.readAsOracle(dev, df.path));
       if (payload) storage.loadTablespace(payload);
     }

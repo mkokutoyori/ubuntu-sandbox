@@ -522,6 +522,10 @@ export class OracleDatabase implements SqlCommandHost {
     for (const entry of entries) this.instance.logAlertEvent(entry);
   }
 
+  private rollBackOpenTransactions(): void {
+    for (const { executor } of this.connections.values()) executor?.rollbackOnDeadConnection();
+  }
+
   private terminateSession(victim: ActiveSessionInfo, termination: SessionTermination, requester: TerminationRequester): void {
     const process = this.instance.getServerProcess(victim.sid);
     const pid = process?.pid ?? 0;
@@ -570,6 +574,11 @@ export class OracleDatabase implements SqlCommandHost {
   closeSession(sid: number): void {
     this.sessions.delete(sid);
     this.instance.releaseServerProcess(sid);
+  }
+
+  connectionLostError(sid: number): TerminationError {
+    const session = this.securityEngine.sessions.getAllSessions().find(candidate => candidate.sid === sid);
+    return lostContactError({ sid, serial: session?.serial ?? 0, pid: this.instance.getServerProcess(sid)?.pid ?? 0, overNetwork: true });
   }
 
   endSessionByOsKill(sid: number): void {
@@ -668,6 +677,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.instance.setDatafileLister(() => this.storage.listDatafiles());
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
       this.storage.useScnClock(() => this.instance.getCurrentScn());
+      this.instance.onAbort(() => this.rollBackOpenTransactions());
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));

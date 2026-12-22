@@ -147,7 +147,7 @@ FGT-SD (policy) # end
 Vérifions que le trafic sort bien :
 
 ```console
-[root@pc-sd ~]# ping -c 2 100.64.0.10
+root@pc-sd:~# ping -c 2 100.64.0.10
 PING 100.64.0.10 (100.64.0.10) 56(84) bytes of data.
 64 bytes from 100.64.0.10: icmp_seq=1 ttl=62 time=0.011 ms
 64 bytes from 100.64.0.10: icmp_seq=2 ttl=62 time=0.007 ms

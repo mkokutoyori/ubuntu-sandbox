@@ -24,12 +24,12 @@ import type {
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { OracleStorage } from '../OracleStorage';
+import type { FrozenCheckpoint, OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, parameterFilePath } from '../OracleConfig';
-import { oracleFailure } from '../OracleFailure';
+import { datafileFailure, oracleFailure } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
 import { changeTrackingFileBytes } from '../storage/ChangeTrackingFile';
@@ -46,6 +46,7 @@ export interface InstanceAdminDeps {
   catalog: OracleCatalog;
   instance: OracleInstance;
   privileges: PrivilegeEnforcer;
+  connectionLost(): OracleError;
   killSession?(sid: number, serial: number, termination: SessionTermination): KillOutcome | null;
   evaluate?(expression: import('../../engine/parser/ASTNode').Expression): unknown;
 }
@@ -152,6 +153,12 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'CHECKPOINT') {
       // Real checkpoint: advances the SCN and stamps it into the
       // datafile headers (V$DATAFILE / V$DATAFILE_HEADER read it back).
+      const lost = this.instance.datafilesLostAtCheckpoint();
+      if (lost.length > 0) {
+        const failure = this.deps.connectionLost();
+        this.instance.terminateOnMediaFailure(lost[0]);
+        throw failure;
+      }
       this.instance.performCheckpoint();
       return emptyResult('System altered.');
     }
@@ -332,9 +339,9 @@ export class InstanceAdminExecutor {
       this.applyDatafileRename(renameMatch[1]);
       return emptyResult('Database altered.');
     }
-    const datafileState = /^\s*DATAFILE\s+(\d+|'[^']+')\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
+    const datafileState = /^\s*DATAFILE\s+((?:\d+|'[^']+')(?:\s*,\s*(?:\d+|'[^']+'))*)\s+(ONLINE|OFFLINE)(\s+FOR\s+DROP)?\s*$/i.exec(stmt.action);
     if (datafileState) {
-      this.applyDatafileState(datafileState[1], datafileState[2].toUpperCase() === 'ONLINE', datafileState[3] !== undefined);
+      for (const designator of datafileState[1].match(/'[^']+'|\d+/g) ?? []) this.applyDatafileState(designator, datafileState[2].toUpperCase() === 'ONLINE', datafileState[3] !== undefined);
       return emptyResult('Database altered.');
     }
     // DATAFILE '…' RESIZE 200M
@@ -359,11 +366,11 @@ export class InstanceAdminExecutor {
 
   private requireDatafileUsable(fileNo: number, path: string): void {
     if (this.instance.datafileIsMissing(path)) {
-      throw new OracleError(1157, `cannot identify/lock data file ${fileNo} - see DBWR trace file\nORA-01110: data file ${fileNo}: '${path}'`);
+      throw datafileFailure(ORACLE_ERRORS.ORA_01157, { fileNo, path });
     }
     const state = this.storage.datafileState(fileNo);
     if (state?.entry.needsRecovery === true) {
-      throw new OracleError(1113, `file ${fileNo} needs media recovery\nORA-01110: data file ${fileNo}: '${path}'`);
+      throw datafileFailure(ORACLE_ERRORS.ORA_01113, { fileNo, path });
     }
   }
 
@@ -380,7 +387,14 @@ export class InstanceAdminExecutor {
     if (!this.instance.archiveLogMode && !forDrop) {
       throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
     }
+    if (!this.storage.datafileIsOffline(state.fileNo)) this.leaveWithoutCheckpoint(state.entry);
     state.entry.offline = true;
+  }
+
+  private leaveWithoutCheckpoint(entry: { needsRecovery?: boolean; restoredCheckpoint?: FrozenCheckpoint }): void {
+    if (entry.needsRecovery === true) return;
+    entry.needsRecovery = true;
+    entry.restoredCheckpoint = { scn: this.instance.getCheckpointScn(), timeMs: this.instance.getCheckpointTime().getTime() };
   }
 
   private applyDatafileResize(path: string, size: string): void {
@@ -568,6 +582,7 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
+        if (action.mode === 'IMMEDIATE' && old === 'ONLINE') for (const entry of ts.datafiles) this.leaveWithoutCheckpoint(entry);
         if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE', action.mode === 'IMMEDIATE' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'OFFLINE');
         return;
       }
