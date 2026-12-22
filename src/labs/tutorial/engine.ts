@@ -219,7 +219,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       }
       subShell.dispose();
     } else if (step.kind === 'rman') {
-      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)]);
+      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)], { user });
       const transcript = [...banner];
       const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { fromFile: false, asInclude: false, closing: false, readScript: () => null });
       for (let progress = session.next(); progress.done !== true; progress = session.next()) await settle(Promise.resolve());

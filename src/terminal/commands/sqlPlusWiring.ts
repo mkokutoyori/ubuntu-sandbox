@@ -20,7 +20,7 @@ interface SyncShellHostAs {
 export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession, launchingUser?: string): void {
   session.setRecoveryRunner({
     recover(rmanStatement: string): string[] {
-      const { subShell } = ReactiveRmanSubShell.create(device, ['target', '/']);
+      const { subShell } = ReactiveRmanSubShell.create(device, ['target', '/'], { user: launchingUser });
       const untilCancel = /\s+UNTIL\s+CANCEL\s*$/i.test(rmanStatement);
       const result = subShell.processLine(`${rmanStatement.replace(/\s+UNTIL\s+CANCEL\s*$/i, '').replace(/;?\s*$/, '')};`);
       subShell.dispose();
