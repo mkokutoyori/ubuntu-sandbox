@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { AtResult, AtTyping } from './linux/at/AtCommand';
 import type { TypedLine } from '@/bash/history/TypedCommand';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
@@ -4297,6 +4298,10 @@ export abstract class LinuxMachine extends EndHost
     return command !== undefined && this.commandIsInstalled(command);
   }
 
+  hasProgramFile(path: string): boolean {
+    return this.executor.vfs.exists(path);
+  }
+
   private commandIsInstalled(cmd: LinuxCommand): boolean {
     if (cmd.binaryPath === undefined || STANDARD_BIN_PATHS[cmd.name] !== undefined) return true;
     return this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath));
@@ -7009,6 +7014,15 @@ export abstract class LinuxMachine extends EndHost
     } finally {
       this.executor.restoreFromSnapshot(baseline);
     }
+  }
+
+  typeAtJobInSession(name: 'at' | 'batch', args: readonly string[], session: LinuxShellSession): Promise<AtResult | AtTyping> {
+    return this.sessionQueue.run(() => this.sessionSwap.within(session, async () => {
+      const said = this.executor.typeAtJob(name, args);
+      return 'finish' in said
+        ? { ...said, finish: (typed: string) => this.sessionSwap.withinSync(session, () => said.finish(typed), { capture: false }) }
+        : said;
+    }));
   }
 
   runCommandFrameInSession(commandLine: string, session: LinuxShellSession): string {

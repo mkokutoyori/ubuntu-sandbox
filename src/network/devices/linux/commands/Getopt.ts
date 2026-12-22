@@ -70,9 +70,10 @@ function* longOption(
 }
 
 export function* shortOptions(
-  args: readonly string[], optstring: string, longOptions: readonly LongOption[] = [],
+  args: readonly string[], accepted: string | (() => string), longOptions: readonly LongOption[] = [],
 ): Generator<ShortOption> {
-  const stopAtFirstOperand = optstring.startsWith('+');
+  const optionString = typeof accepted === 'string' ? () => accepted : accepted;
+  const stopAtFirstOperand = optionString().startsWith('+');
   let optionsEnded = false;
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
@@ -91,6 +92,7 @@ export function* shortOptions(
     }
     for (let j = 1; j < token.length; j++) {
       const letter = token[j];
+      const optstring = optionString();
       const at = optstring.indexOf(letter);
       if (at < 0 || letter === ':' || (stopAtFirstOperand && at === 0)) {
         yield { kind: 'invalid', letter };

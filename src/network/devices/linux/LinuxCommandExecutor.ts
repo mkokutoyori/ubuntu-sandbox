@@ -273,8 +273,10 @@ import type { ServiceSocketServer } from './ports/ServiceSocketServer';
 import type { NginxControl } from './http/nginx/LinuxNginxService';
 import type { ApacheControl } from './http/apache/LinuxApacheService';
 import { LinuxServiceJournalProjection } from './LinuxServiceJournalProjection';
-import { LinuxAtQueue, cmdAt, cmdAtq, cmdAtrm } from './jobs/LinuxAtQueue';
-import { atAllowed, atDenialMessage } from './jobs/AtPermissions';
+import { runAt, runBatch, typeAtJob, type AtHost, type AtResult, type AtTyping } from './at/AtCommand';
+import { AtDaemon, signalAtDaemon } from './at/AtDaemon';
+import { atPermission } from './at/AtPermissions';
+import { AtSpool } from './at/AtSpool';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
 import { LinuxServiceManager } from './LinuxServiceManager';
@@ -1105,8 +1107,6 @@ export class LinuxCommandExecutor {
   private openedForReading: Set<string> | null = null;
   /** Reactive bridge writing systemd unit lifecycle lines to the journal. */
   private serviceJournal: LinuxServiceJournalProjection | null = null;
-  /** `at` deferred-job spool, drained by the `atd` daemon. */
-  private readonly atQueue: LinuxAtQueue = new LinuxAtQueue();
   readonly processMgr: LinuxProcessManager;
   readonly serviceMgr: LinuxServiceManager;
   private ipNetworkCtx: IpNetworkContext | null = null;
@@ -1361,8 +1361,6 @@ export class LinuxCommandExecutor {
   private bootMonotonicMs = this.clockPort.monotonic();
   private readonly wallNow = (): number => this.clockPort.wall();
   private cronEngine?: CronEngine;
-  private cronStarted = false;
-  private cronCursorMs = 0;
   /** Per-shell command aliases — `alias` / `unalias`, shared with the interpreter. */
   get aliases(): AliasTable { return this.shellMemory.aliases; }
 
@@ -4543,7 +4541,9 @@ export class LinuxCommandExecutor {
   }
 
   setSystemTime(epochMs: number): void {
+    const jump = Math.abs(epochMs - this.clockPort.wall());
     this.clockPort.set(epochMs);
+    if (jump >= CLOCK_JUMP_CRON_ADOPTS_MS) this.cronEngine?.alignTo(this.simulatedDate());
     this.notifyClockAdvanced();
   }
 
@@ -4578,7 +4578,41 @@ export class LinuxCommandExecutor {
 
   private spendSeconds(seconds: number): void {
     if (this.waitScopes.length > 0) this.waitScopes[this.waitScopes.length - 1] += seconds;
-    else this.stepClock(seconds * 1000);
+    else this.passTime(seconds * 1000);
+  }
+
+  private timeKeepersAreAtWork = false;
+
+  private passTime(ms: number): void {
+    const watched = !this.timeKeepersAreAtWork && (this.serviceMgr.isActive('cron') || this.serviceMgr.isActive('atd'));
+    let left = ms;
+    if (watched) {
+      const unwatched = left - MOST_MINUTES_WATCHED * MINUTE_MS;
+      if (unwatched > 0) {
+        this.stepClock(unwatched);
+        left -= unwatched;
+      }
+      for (let toTheMinute = this.untilNextMinute(); toTheMinute <= left; toTheMinute = this.untilNextMinute()) {
+        this.stepClock(toTheMinute);
+        left -= toTheMinute;
+        this.wakeTimeKeepers();
+      }
+    }
+    this.stepClock(left);
+  }
+
+  private untilNextMinute(): number {
+    return MINUTE_MS - (this.clockPort.wall() % MINUTE_MS);
+  }
+
+  private wakeTimeKeepers(): void {
+    this.timeKeepersAreAtWork = true;
+    try {
+      this.fireDueAtJobs();
+      this.cronTick(this.simulatedDate());
+    } finally {
+      this.timeKeepersAreAtWork = false;
+    }
   }
 
   /** L'heure de la machine simulée, pas celle du navigateur. */
@@ -4591,12 +4625,9 @@ export class LinuxCommandExecutor {
   }
 
   advanceTime(ms: number): void {
-    const before = this.logicalNow();
-    this.stepClock(ms);
+    this.passTime(ms);
     this.processMgr.accrueCpu(ms);
     this.reapDueBackgroundJobs();
-    this.fireDueAtJobs();
-    this.tickCron(before);
   }
 
   cronDaemon(): CronEngine {
@@ -4609,17 +4640,9 @@ export class LinuxCommandExecutor {
     this.cronEngine = new CronEngine({
       sources: [source],
       runner: (command, ctx) => this.runCronJob(command, ctx),
-      openSession: (user) => this.openCronSession(user),
+      openSession: (user) => this.openDaemonSession({ service: 'cron', tag: 'CRON', user, tty: 'cron' }),
       syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
-      deliverMail: (recipient, body) => {
-        const entry = this.userMgr.getUser(recipient);
-        const hostname = kernelHostname(this.vfs);
-        deliverLocalMessage(
-          this.vfs, recipient,
-          { envelopeFrom: `cron@${hostname}`, receivedAt: this.clockPort.wall(), rawMessage: body },
-          { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
-        );
-      },
+      deliverMail: (recipient, body) => this.mailFromDaemon(recipient, body, 'cron'),
       homeFor: (user) => this.userMgr.getUser(user)?.home ?? `/home/${user}`,
       hostname: kernelHostname(this.vfs),
       now: () => this.simulatedDate(),
@@ -4627,14 +4650,15 @@ export class LinuxCommandExecutor {
     return this.cronEngine;
   }
 
-  private openCronSession(user: string): CronSession | null {
+  private openDaemonSession(daemon: { service: string; tag: string; user: string; tty?: string }): CronSession | null {
     const pid = this.logMgr.allocatePid();
     const session = new PamServiceSession(
-      this.pam, 'cron', { caller: { uid: 0, euid: 0, loginName: '' }, identity: { tag: 'CRON', pid } }, { user, tty: 'cron' },
+      this.pam, daemon.service, { caller: { uid: 0, euid: 0, loginName: '' }, identity: { tag: daemon.tag, pid } },
+      { user: daemon.user, ...(daemon.tty === undefined ? {} : { tty: daemon.tty }) },
     );
     const refusal = session.account();
     if (refusal !== PamReturn.SUCCESS) {
-      this.logMgr.logDaemon('CRON', pamStrError(refusal), pid, undefined, 'err', 'cron');
+      this.logMgr.logDaemon(daemon.tag, pamStrError(refusal), pid, undefined, 'err', 'cron');
       session.end();
       return null;
     }
@@ -4643,6 +4667,15 @@ export class LinuxCommandExecutor {
       environment: Object.fromEntries(environmentEntries(session.transaction.handle.environmentList())),
       close: () => { session.closeSession(); session.end(); },
     };
+  }
+
+  private mailFromDaemon(recipient: string, message: string, sender: string): void {
+    const entry = this.userMgr.getUser(recipient);
+    deliverLocalMessage(
+      this.vfs, recipient,
+      { envelopeFrom: `${sender}@${kernelHostname(this.vfs)}`, receivedAt: this.clockPort.wall(), rawMessage: message },
+      { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
+    );
   }
 
   private runUnattendedShell(argv: string[], env: Record<string, string>, input: string | undefined, untilEveryWriterEnds: boolean): { output: string; exitCode: number } {
@@ -4660,22 +4693,27 @@ export class LinuxCommandExecutor {
   }
 
   private runCronJob(command: string, ctx: CronRunContext): { output: string; exitCode: number } {
-    const um = this.userMgr;
-    const prev = {
-      user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd(), exit: this.lastExitCode, commandEnv: this._cmdEnv,
-    };
-    const entry = um.getUser(ctx.user);
-    if (entry) {
-      um.currentUser = ctx.user;
-      um.currentUid = entry.uid;
-      um.currentGid = entry.gid;
-      const home = this.vfs.normalizePath(ctx.env.HOME, '/');
-      this.setCwd(this.vfs.getType(home) === 'directory' ? home : '/');
-    }
+    const run = (): { output: string; exitCode: number } => this.runUnattendedShell([ctx.env.SHELL, '-c', command], ctx.env, ctx.input, true);
+    const entry = this.userMgr.getUser(ctx.user);
     try {
-      return this.runUnattendedShell([ctx.env.SHELL, '-c', command], ctx.env, ctx.input, true);
+      return entry ? this.asAccount({ name: ctx.user, uid: entry.uid, gid: entry.gid }, ctx.env.HOME, run) : run();
     } catch {
       return { output: '', exitCode: 1 };
+    }
+  }
+
+  private asAccount<T>(account: { name: string; uid: number; gid: number }, directory: string, run: () => T): T {
+    const um = this.userMgr;
+    const prev = {
+      user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd(), exit: this.lastExitCode, commandEnv: this._cmdEnv, umask: this.umask,
+    };
+    um.currentUser = account.name;
+    um.currentUid = account.uid;
+    um.currentGid = account.gid;
+    const home = this.vfs.normalizePath(directory, '/');
+    this.setCwd(this.vfs.getType(home) === 'directory' ? home : '/');
+    try {
+      return run();
     } finally {
       um.currentUser = prev.user;
       um.currentUid = prev.uid;
@@ -4683,6 +4721,7 @@ export class LinuxCommandExecutor {
       this.setCwd(prev.cwd);
       this.lastExitCode = prev.exit;
       this._cmdEnv = prev.commandEnv;
+      this.umask = prev.umask;
     }
   }
 
@@ -4695,67 +4734,95 @@ export class LinuxCommandExecutor {
     else engine.tick(at);
   }
 
-  private tickCron(fromMs: number): void {
-    if (!this.serviceMgr.isActive('cron')) return;
-    if (!this.cronStarted) {
-      this.cronStarted = true;
-      this.cronCursorMs = fromMs;
-    }
-    let guard = 0;
-    while (this.cronCursorMs + 60_000 <= this.logicalNow() && guard++ < 20_000) {
-      this.cronCursorMs += 60_000;
-      this.cronTick(new Date(this.clockPort.wall() - (this.logicalNow() - this.cronCursorMs)));
+  private readonly atSpool = new AtSpool({
+    readFile: (path) => this.vfs.readFile(path),
+    createFileAt: (path, content, permissions, uid, gid) => this.vfs.createFileAt(path, content, permissions, uid, gid),
+    listDirectory: (path) => this.vfs.listDirectory(path),
+    lstat: (path) => this.vfs.lstat(path),
+    deleteFile: (path) => this.vfs.deleteFile(path),
+    rename: (from, to) => this.vfs.rename(from, to),
+  });
+
+  private readonly atDaemon = new AtDaemon({
+    spool: this.atSpool,
+    loadAverage: () => loadSnapshot(this.processMgr).one,
+    account: (uid) => this.accountOf(uid),
+    openSession: (account) => this.openDaemonSession({ service: 'atd', tag: 'atd', user: account.name }),
+    runScript: (script, account, gid, niceness) => this.runAtScript(script, account, gid, niceness),
+    mail: (recipient, message, sender) => this.mailFromDaemon(recipient, message, sender.name),
+    log: (message) => this.logMgr.logDaemon('atd', message, this.serviceMgr.status('atd')?.mainPid, undefined, 'err', 'cron'),
+  });
+
+  private atdHasBeenSignalled = false;
+  private atdThatScanned: number | undefined = undefined;
+
+  private accountOf(uid: number): { name: string; uid: number; gid: number } | null {
+    const entry = this.userMgr.getUserByUid(uid);
+    return entry === undefined || entry === null ? null : { name: entry.username, uid: entry.uid, gid: entry.gid };
+  }
+
+  fireDueAtJobs(at: Date = this.simulatedDate()): void {
+    if (this.serviceMgr.status('atd')?.state === 'active') this.atDaemon.scan(at.getTime());
+  }
+
+  private answerAtSignal(): void {
+    const daemon = this.serviceMgr.status('atd')?.mainPid;
+    if (daemon === undefined || (!this.atdHasBeenSignalled && daemon === this.atdThatScanned)) return;
+    this.atdHasBeenSignalled = false;
+    this.atdThatScanned = daemon;
+    this.fireDueAtJobs();
+  }
+
+  private runAtScript(script: string, account: { name: string; uid: number }, gid: number, niceness: number): string {
+    const daemon = this.serviceMgr.status('atd')?.mainPid ?? this.currentBashPid();
+    const inherited = this.processMgr.get(daemon)?.nice ?? 0;
+    if (niceness > 0) this.processMgr.renice(daemon, inherited + niceness);
+    try {
+      return this.asAccount({ ...account, gid }, '/', () =>
+        this.withProcessIdentity(daemon, () => this.runUnattendedShell(['sh'], {}, script, false).output));
+    } finally {
+      if (niceness > 0) this.processMgr.renice(daemon, inherited);
     }
   }
 
-  /**
-   * Le tour d'`atd` — la seule vidange du spool, appelée à la fois par
-   * `advanceTime()` et par le tour de minute autonome de la machine.
-   *
-   * La tâche part sous **son propriétaire**, pas sous l'utilisateur qui
-   * se trouve devant le clavier : `at` retient qui l'a posée précisément
-   * pour ça. Et sa sortie part au courrier, comme celle de cron — c'est
-   * la seule façon de la lire, puisque personne n'est là pour la voir.
-   *
-   * Le démon arrêté ne perd rien : les tâches restent au spool et
-   * partiront à sa reprise, ce que fait le vrai `atd`.
-   */
-  fireDueAtJobs(at: Date = this.simulatedDate()): void {
-    if (this.serviceMgr.status('atd')?.state !== 'active') return;
-    const host = kernelHostname(this.vfs);
-    for (const job of this.atQueue.dueJobs(at)) {
-      const prev = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
-      const entry = this.userMgr.getUser(job.user);
-      let output = '';
-      try {
-        if (entry) {
-          this.userMgr.currentUser = entry.username;
-          this.userMgr.currentUid = entry.uid;
-          this.userMgr.currentGid = entry.gid;
-        }
-        output = this.runUnattendedShell(['sh', '-c', job.command], this.commandEnvironment(), undefined, false).output;
-      } catch { void 0; } finally {
-        this.userMgr.currentUser = prev.user;
-        this.userMgr.currentUid = prev.uid;
-        this.userMgr.currentGid = prev.gid;
-      }
-      this.logMgr.logDaemon('atd', `pam_unix(atd:session): session opened for user ${job.user}`);
-      if (output.trim() !== '') {
-        const message = [
-          `From: root (Atd) <root@${host}>`,
-          `To: ${job.user}@${host}`,
-          `Subject: Output from your job        ${job.id}`,
-          'Content-Type: text/plain; charset=UTF-8',
-          '',
-          output.endsWith('\n') ? output : output + '\n',
-        ].join('\n');
-        deliverLocalMessage(
-          this.vfs, job.user,
-          { envelopeFrom: `root@${host}`, receivedAt: at.getTime(), rawMessage: message },
-          { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
-        );
-      }
-    }
+  private runAtCommand(name: 'at' | 'atq' | 'atrm' | 'batch', args: string[], stdin: string | undefined): AtResult {
+    const host = this.atHost(stdin);
+    return name === 'batch' ? runBatch(args, host) : runAt(name, args, host);
+  }
+
+  typeAtJob(name: 'at' | 'batch', args: readonly string[]): AtResult | AtTyping {
+    const said = typeAtJob(name, args, { ...this.atHost(undefined), typedAtTheTerminal: true });
+    return 'finish' in said ? { ...said, finish: (typed) => this.answeringAtSignal(() => said.finish(typed)) } : said;
+  }
+
+  private answeringAtSignal<T>(run: () => T): T {
+    const result = run();
+    this.answerAtSignal();
+    return result;
+  }
+
+  private atHost(stdin: string | undefined): AtHost {
+    const um = this.userMgr;
+    return {
+      spool: this.atSpool,
+      caller: {
+        uid: um.currentUid, gid: um.currentGid, loginName: this.loginName(), umask: this.umask,
+        directory: this.cwd, environment: this.commandEnvironment(),
+      },
+      now: this.simulatedDate().getTime(),
+      zone: this.identity.getTimeZone(),
+      userName: (uid) => this.accountOf(uid)?.name ?? null,
+      hasUser: (user) => um.getUser(user) !== undefined,
+      mayUse: () => atPermission({ uid: um.currentUid, name: um.currentUser }, this.vfs),
+      input: () => stdin ?? '',
+      typedAtTheTerminal: stdin === undefined && this.promptFollows(),
+      openInput: (path) => {
+        const absolute = this.vfs.normalizePath(path, this.cwd);
+        const refusal = this.openForReadingRefusal(absolute);
+        return refusal === null ? { text: this.vfs.readFile(absolute) ?? '' } : { refusal };
+      },
+      signalDaemon: () => signalAtDaemon(this.vfs, this.processMgr, () => { this.atdHasBeenSignalled = true; }),
+    };
   }
 
   private reapDueBackgroundJobs(): void {
@@ -4795,6 +4862,7 @@ export class LinuxCommandExecutor {
   }
 
   private withJobNotices(foreground: string): string {
+    this.answerAtSignal();
     const lineEnd = this.logicalNow();
     this.showLateOutput();
     const written = this.jobTable.output.takeUntil(lineEnd).map(({ text }) => text).join('').replace(/\n$/, '');
@@ -5788,7 +5856,7 @@ export class LinuxCommandExecutor {
     const ppid = adopted?.ppid ?? this.currentBashPid();
     const proc = adopted ?? this.processMgr.spawn({
       command,
-      comm: 'bash',
+      comm: scriptProcessName(command),
       user: this.userMgr.currentUser,
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
@@ -5869,7 +5937,7 @@ export class LinuxCommandExecutor {
     const ppid = adopted?.ppid ?? this.currentBashPid();
     const proc = adopted ?? this.processMgr.spawn({
       command,
-      comm: 'bash',
+      comm: scriptProcessName(command),
       user: this.userMgr.currentUser,
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
@@ -7975,20 +8043,10 @@ export class LinuxCommandExecutor {
       case 'passwd': return this.handlePasswd(args, stdin);
       case 'chpasswd': return this.runChpasswd(stdin ?? '');
       case 'faillock': return this.runFaillock(args);
-      // `batch` est le même binaire qu'`at` — seule la file change (`b`),
-      // et l'heure n'est pas demandée. Les deux partagent donc le cas.
       case 'at':
-      case 'batch': {
-        const refus = this.atDenied('at');
-        if (refus) return refus;
-        const atdActive = this.serviceMgr.status('atd')?.state === 'active';
-        return cmdAt(
-          this.atQueue, args, stdin ?? '', this.userMgr.currentUser,
-          atdActive, this.simulatedDate(), cmd === 'batch' ? 'b' : 'a', this.identity.timezone,
-        );
-      }
-      case 'atq': return this.atDenied('atq') ?? cmdAtq(this.atQueue, this.identity.timezone);
-      case 'atrm': return this.atDenied('atrm') ?? cmdAtrm(this.atQueue, args);
+      case 'atq':
+      case 'atrm':
+      case 'batch': return this.runAtCommand(cmd, args, stdin);
       case 'ausearch': {
         const result = runAusearch(auditToolHost(this), args, stdin ?? null);
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
@@ -8672,11 +8730,6 @@ export class LinuxCommandExecutor {
    * Le refus d'`at`, ou rien. Les trois noms — `at`, `atq`, `atrm` —
    * consultent les mêmes fichiers et nomment chacun leur propre appel.
    */
-  private atDenied(commande: string): { output: string; exitCode: number } | null {
-    if (atAllowed(this.userMgr.currentUser, this.vfs)) return null;
-    return { output: atDenialMessage(commande), exitCode: 1 };
-  }
-
   handleCrontab(args: string[], stdin?: string): { output: string; exitCode: number } {
     let targetUser = this.userMgr.currentUser;
     let explicitUser = false;
@@ -11091,6 +11144,11 @@ function quoteShellWord(word: string): string {
 }
 
 const CLOCK_TICK_MS = 0.001;
+const MINUTE_MS = 60_000;
+const CLOCK_JUMP_CRON_ADOPTS_MS = 180 * MINUTE_MS;
+const MOST_MINUTES_WATCHED = 20_000;
+
+const scriptProcessName = (command: string): string => basenameOf(command.split(' ', 1)[0].replace(/^-/, ''));
 
 const JOB_CONTROL_SIGNALS: ReadonlySet<Signal> = new Set(['SIGSTOP', 'SIGTSTP', 'SIGTTIN', 'SIGTTOU', 'SIGCONT']);
 

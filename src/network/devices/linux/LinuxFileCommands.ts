@@ -42,7 +42,7 @@ const C = {
   BOLD_MAGENTA: '\x1b[1;35m', // sockets
   BOLD_YELBG: '\x1b[30;43m',  // sticky + other-writable dirs
   BOLD_BLUEBG: '\x1b[34;42m', // other-writable dirs (no sticky)
-  BOLD_GREENBG: '\x1b[37;42m',// sticky dirs (not other-writable)
+  BOLD_BLUEBG_STICKY: '\x1b[37;44m',// sticky dirs (not other-writable)
   CHARDEV: '\x1b[1;33m',      // character devices (bold yellow)
 };
 
@@ -759,7 +759,7 @@ function colorName(name: string, inode: INode, useColor = true): string {
       const ow = (inode.permissions & 0o002);
       if (sticky && ow) return `${C.BOLD_YELBG}${name}${C.RESET}`;
       if (ow) return `${C.BOLD_BLUEBG}${name}${C.RESET}`;
-      if (sticky) return `${C.BOLD_GREENBG}${name}${C.RESET}`;
+      if (sticky) return `${C.BOLD_BLUEBG_STICKY}${name}${C.RESET}`;
       return `${C.BOLD_BLUE}${name}${C.RESET}`;
     }
     case 'symlink': return `${C.BOLD_CYAN}${name}${C.RESET}`;

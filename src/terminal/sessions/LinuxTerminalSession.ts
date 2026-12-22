@@ -83,6 +83,8 @@ import {
 } from '@/shell/input';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+import { AtSubShell } from '@/terminal/subshells/AtSubShell';
+import { AT_PROMPT } from '@/network/devices/linux/at/AtCommand';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
 import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
@@ -940,6 +942,10 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'xfreerdp' && this.device instanceof LinuxMachine && this.device.commandInstalled('xfreerdp') && !/[$`|;&<>()*?]/.test(noSudo)) {
         await this.enterXfreerdp(this.device, words.slice(1));
+        return;
+      }
+      if ((parts[0] === 'at' || parts[0] === 'batch') && this.device instanceof LinuxMachine && this.shell && this.device.hasProgramFile(`/usr/bin/${parts[0]}`) && !/[$`|;&<>()*?]/.test(noSudo)) {
+        await this.enterAt(this.device, this.shell, parts[0], words.slice(1));
         return;
       }
       if (parts[0] === 'ssh-copy-id') {
@@ -2086,6 +2092,21 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private async enterAt(machine: LinuxMachine, shell: LinuxShellSession, name: 'at' | 'batch', args: string[]): Promise<void> {
+    const said = await machine.typeAtJobInSession(name, args, shell);
+    if ('finish' in said) {
+      const introduction = said.said.slice(0, -AT_PROMPT.length).replace(/\n$/, '');
+      for (const line of introduction.split('\n')) this.addLine(line);
+      this.activeSubShell = new AtSubShell(said);
+      this._inputBuf = '';
+    } else {
+      shell.lastExitCode = said.exitCode;
+      const shown = `${said.stderr}${said.output}`.replace(/\n$/, '');
+      if (shown !== '') for (const line of shown.split('\n')) this.addLine(line);
+    }
+    this.notify();
+  }
+
   private async enterNslookup(): Promise<void> {
     const dev = this.device as unknown as {
       net?: import('@/network/devices/linux/LinuxNetKernel').LinuxNetKernel;
@@ -2767,7 +2788,7 @@ export class LinuxTerminalSession extends TerminalSession {
       void Promise.resolve(intercepted).then((result) => {
         if (result.clearInput) this._inputBuf = '';
         for (const outputLine of result.output) this.addLine(outputLine);
-        if (result.exit) this.exitSubShell();
+        if (result.exit) this.exitSubShell(result.exitCode);
         else this.notify();
       });
       return true;

@@ -25,7 +25,8 @@ import { OS_RELEASE } from './system/SystemInfo';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
 import { VfsPath, type PathActor } from './VfsPath';
 import { fnmatch, globPaths } from './fs/Glob';
-import { AT_DENY_USINE } from './jobs/AtPermissions';
+import { PACKAGED_AT_DENY } from './at/AtPermissions';
+import { AT_JOB_DIRECTORY, AT_OUTPUT_DIRECTORY, AT_SEQUENCE_FILE } from './at/AtSpool';
 import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
@@ -509,7 +510,12 @@ export class VirtualFileSystem {
     // Le paquet `at` livre un `/etc/at.deny` nommant les comptes de
     // service — contrairement à cron, dont aucun fichier de permission
     // n'existe d'usine. La différence est réelle et se voit à l'`ls`.
-    this.createFileAt('/etc/at.deny', AT_DENY_USINE, 0o640, 0, 1);
+    this.createFileAt('/etc/at.deny', PACKAGED_AT_DENY, 0o640, 0, 1);
+    for (const directory of [AT_JOB_DIRECTORY, AT_OUTPUT_DIRECTORY]) {
+      this.mkdirp(directory, 0o1770, 1, 1);
+      this.chmod(directory, 0o1770);
+    }
+    this.createFileAt(AT_SEQUENCE_FILE, '0\n', 0o600, 1, 1);
     this.chmod('/var/spool/cron/crontabs', 0o1730);
     this.createFileAt('/etc/hosts',
       '127.0.0.1\tlocalhost\n' +

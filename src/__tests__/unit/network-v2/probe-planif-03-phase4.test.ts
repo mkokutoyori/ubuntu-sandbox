@@ -239,12 +239,13 @@ describe('Scénario 4 — at, atq, atrm, batch (L9)', () => {
 
   it('une heure illisible est refusée, et rien n\'est mis au spool', async () => {
     const pc = await labAt();
-    expect(await pc.executeCommand('echo /bin/true | at nimportequoi')).toBe('Garbled time');
+    expect(await pc.executeCommand('echo /bin/true | at nimportequoi')).toBe('syntax error. Last token seen: n\nGarbled time');
     expect(await pc.executeCommand('atq')).toBe('');
   });
 
   it('`batch` va dans la file b', async () => {
     const pc = await labAt();
+    await pc.executeCommand('sudo systemctl stop atd');
     await pc.executeCommand('echo /bin/true | batch');
     expect(await pc.executeCommand('atq')).toMatch(/\sb\s/);
   });
@@ -266,14 +267,10 @@ describe('Scénario 4 — at, atq, atrm, batch (L9)', () => {
 });
 
 describe('Scénario 5 — une tâche at part vraiment', () => {
-  it('le tour de minute exécute la tâche échue et la retire du spool', async () => {
+  it('atd, prévenu par le signal de at, exécute aussitôt la tâche échue et la retire du spool', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
     await pc.executeCommand('systemctl start atd');
     await pc.executeCommand('echo "echo parti >> /home/user/t.txt" | at now');
-    expect(await pc.executeCommand('atq')).not.toBe('');
-
-    (pc as unknown as { cronTick(at?: Date): void }).cronTick(new Date(Date.now() + 60_000));
-
     expect(await pc.executeCommand('cat /home/user/t.txt')).toContain('parti');
     // À usage unique : une tâche exécutée ne revient pas.
     expect(await pc.executeCommand('atq')).toBe('');
