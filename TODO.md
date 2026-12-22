@@ -7523,3 +7523,10 @@ what the 257th autobackup of the day does; the simulator writes a three-digit `1
 - `DELETE OBSOLETE`. The CONFIGURE page names it among the deletion commands that obey the policy, while the DELETE page says it does not use the policy
   to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
   a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.
+
+## NFS client: no attribute cache, so one shell line repeats LOOKUP and GETATTR
+
+Measured on `echo hello > /mnt/share/report.txt` (tcpdump on the wire): 27 LOOKUP/GETATTR pairs before the CREATE and the WRITE, because every
+path question of the VFS (type, owner, mode, existence) goes to the server. A Linux client answers them from its attribute and name caches
+(`acregmin=3`, `acdirmin=30`, `lookupcache=all`, nfs(5)) and revalidates at open() (close-to-open). The missing brick is that cache in
+`src/network/nfs/NfsMountedFileSystem.ts`, with the machine's clock for the ages. Next in line, not blocked.
