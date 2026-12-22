@@ -6702,6 +6702,21 @@ export abstract class LinuxMachine extends EndHost
     return aptConfirmationPrompt(this.executor, args);
   }
 
+  rmQuestions(args: string[], answers: readonly string[]): { interleaved: string; questions: ReadonlyArray<{ offset: number; text: string }> } {
+    const vfs = this.executor.vfs;
+    const cwd = this.executor.getCwd();
+    const expanded = args.flatMap((word) => {
+      if (!/[*?[]/.test(word)) return [word];
+      const matches = vfs.globExpand(word, cwd);
+      return matches.length === 0 ? [word] : matches;
+    });
+    return this.executor.rmDryRun(expanded, answers);
+  }
+
+  typeAheadOnTerminal(lines: readonly string[]): void {
+    this.executor.typeAheadOnTerminal(lines);
+  }
+
   writeTextFile(path: string, content: string): boolean {
     const vfs = this.executor.vfs;
     return vfs.writeFile(vfs.normalizePath(path, this.executor.getCwd()), content, 0, 0, 0o022);

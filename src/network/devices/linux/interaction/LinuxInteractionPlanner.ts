@@ -25,6 +25,7 @@ import { parseSudoCommandLine, type SudoInvocation } from '../iam/SudoCommandLin
 import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
+import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
 import { PamReturn, pamStrError } from '../pam/PamReturnCode';
@@ -49,6 +50,8 @@ export interface LinuxPlannerDevice {
   readTextFile?(path: string): string | null;
   ufwConfirmation?(args: string[]): string | null;
   aptConfirmation?(args: string[]): string | null;
+  rmQuestions?(args: string[], answers: readonly string[]): RmDryRun | null;
+  typeAheadOnTerminal?(lines: readonly string[]): void;
 }
 
 export interface PasswordInvoker {
@@ -428,6 +431,11 @@ export function buildLinuxInteractionPlan(
   if ((parts[0] === 'apt' || parts[0] === 'apt-get') && isRoot) {
     const confirmation = aptConfirmationSteps(trimmed, tokenize(trimmed), parts[0], device);
     return confirmation === null ? null : { steps: confirmation };
+  }
+
+  if (parts[0] === 'rm') {
+    const steps = rmInteractionSteps(trimmed, tokenize(trimmed), device);
+    return steps === null ? null : { steps };
   }
 
   // `useradd` is intentionally absent — non-interactive on real systems.

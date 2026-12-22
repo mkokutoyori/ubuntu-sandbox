@@ -7381,8 +7381,6 @@ jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
 - seul `useradd` interroge `pw_lock`/`pw_open` sur un fichier de comptes immuable ;
   `usermod`, `userdel`, `groupadd`, `passwd`, `chpasswd`, `chage`, `gpasswd` ecrivent
   encore la base sans ce controle (chacun a son ordre et ses codes dans shadow 4.8.1) ;
-- `rm` ne demande jamais « remove write-protected regular file » (coreutils le demande
-  quand `faccessat(W_OK)` echoue et que l'entree est un terminal) ; le livre utilise `-f` ;
 - les attributs `A`, `S`, `D`, `d`, `s`, `u`, `c`, `t`, `T`, `j`, `P`, `x` sont acceptes et
   affiches, comme ext4 les stocke, mais aucun n'a d'effet (seuls `i` et `a` decident) ;
   `chattr -v` repond ENOTTY comme ext4 avec metadata_csum sans ecrire l'avertissement

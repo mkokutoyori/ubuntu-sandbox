@@ -84,7 +84,7 @@ import { runCut } from './coreutils/CutCommand';
 import { runTr } from './coreutils/TrCommand';
 import { runUniq } from './coreutils/UniqCommand';
 import { runChmod } from './coreutils/ChmodCommand';
-import { runRm } from './coreutils/RmCommand';
+import { runRm, type RmRun } from './coreutils/RmCommand';
 import { runBasename, runDirname } from './coreutils/PathNameCommands';
 import { runSeq } from './coreutils/SeqCommand';
 import { runCat } from './coreutils/CatCommand';
@@ -803,6 +803,22 @@ export class LinuxCommandExecutor {
 
   setExecInput(input: string | undefined): void {
     this.execInput = input;
+  }
+
+  private terminalTypeAhead: string[] = [];
+
+  typeAheadOnTerminal(lines: readonly string[]): void {
+    this.terminalTypeAhead = [...lines];
+  }
+
+  private takeTerminalTypeAhead(): string[] {
+    const lines = this.terminalTypeAhead;
+    this.terminalTypeAhead = [];
+    return lines;
+  }
+
+  rmDryRun(args: string[], answers: readonly string[]): RmRun {
+    return runRm(this.ctx(), args, undefined, { stdinIsTerminal: this.hasControllingTty(), typedAhead: answers, dryRun: true });
   }
 
   private scriptInput(stdin: string | undefined): string | undefined {
@@ -6818,7 +6834,8 @@ export class LinuxCommandExecutor {
           if (exists) this.publishFsAccess(abs, 'w', 'unlink');
           this.publishSyscallOutcome('unlink', abs, exists, exists ? 0 : -2);
         }
-        return asDispatch(runRm(c, args, stdin));
+        const typedAhead = stdin === undefined ? this.takeTerminalTypeAhead() : [];
+        return asDispatch(runRm(c, args, stdin, { stdinIsTerminal: this.hasControllingTty(), typedAhead }));
       }
       case 'mkdir': {
         for (const p of mkdirOperands(args)) {
