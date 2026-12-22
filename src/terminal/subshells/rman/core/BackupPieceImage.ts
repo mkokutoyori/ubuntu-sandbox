@@ -74,6 +74,10 @@ export function readBackupPieceImage(text: string | null): ParsedBackupPiece | n
   }
 }
 
+export function imageCopyBody(text: string): string {
+  return Object.values(parseBackupPieceImage(text)?.datafiles ?? {})[0] ?? text;
+}
+
 export function parseBackupPieceImage(text: string | null): BackupPieceImage | null {
   const read = readBackupPieceImage(text);
   return read && read.checksumOk ? read.image : null;

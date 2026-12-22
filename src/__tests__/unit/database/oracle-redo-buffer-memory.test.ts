@@ -26,8 +26,7 @@ describe('redo buffer keeps flat row strings', () => {
       { seq: 1, schema: 'S', table: 'T', kind: 'update', before, after },
       { seq: 2, schema: 'S', table: 'T', kind: 'insert', row: after },
     ], 42);
-    const drained = instance.drainRedo();
+    const drained = instance['_redoBuffer'];
     expect(drained.map(r => [r.seq, r.scn])).toEqual([[1, 42], [2, 42]]);
-    expect(instance.drainRedo()).toEqual([]);
   });
 });

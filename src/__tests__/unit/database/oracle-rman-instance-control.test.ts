@@ -98,10 +98,11 @@ describe('le cycle complet se joue sans quitter RMAN', () => {
     lab.sql(lab.prod, 'COMMIT;');
 
     expect(rman('BACKUP DATABASE;')).toContain('Finished backup');
+    const scn = /\b(\d{5,})\b/.exec(lab.sql(lab.prod, 'SELECT current_scn FROM v$database;'))?.[1];
     expect(lab.sql(lab.prod, 'DROP TABLE clients;')).toContain('Table dropped.');
 
     const out = rman(
-      'SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nALTER DATABASE OPEN;');
+      `SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE UNTIL SCN ${scn};\\nALTER DATABASE OPEN RESETLOGS;`);
     expect(out).toContain('Oracle instance shut down');
     expect(out).toContain('database mounted');
     expect(out).toContain('Finished restore');

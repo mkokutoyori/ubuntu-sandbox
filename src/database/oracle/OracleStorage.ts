@@ -13,7 +13,7 @@ import {
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
 import { ORACLE_CONFIG } from './OracleConfig';
-import { TransactionCoordinator } from './transaction/TransactionCoordinator';
+import { TransactionCoordinator, type UndoRecordsProvider } from './transaction/TransactionCoordinator';
 import { rowsPerBlock, storedValueLength } from './storage/BlockModel';
 import { averageRowLengthOf, estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
 import { BlockChangeLedger } from './storage/BlockChangeLedger';
@@ -42,6 +42,7 @@ export interface ListedDatafile {
   tablespace: string;
   readOnly: boolean;
   offline: boolean;
+  needsRecovery?: boolean;
   frozenCheckpointScn?: number;
   frozenCheckpointTimeMs?: number;
 }
@@ -50,7 +51,7 @@ export interface TablespaceMeta {
   name: string;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
-  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean; frozenCheckpoint?: FrozenCheckpoint }[];
+  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean; restoredCheckpoint?: FrozenCheckpoint; frozenCheckpoint?: FrozenCheckpoint }[];
   blockSize: number;
   /** LOGGING / NOLOGGING — decides whether DML against the tablespace generates redo. */
   logging: boolean;
@@ -115,8 +116,17 @@ export interface SerializedTable {
 
 export interface TablespacePayload {
   readonly tablespace: string;
+  readonly checkpointScn?: number;
   readonly tables: readonly SerializedTable[];
 }
+
+export interface SegmentPlacement {
+  readonly schema: string;
+  readonly table: string;
+  readonly tablespace: string;
+}
+
+const NO_WRITER: UndoRecordsProvider = { undoRecordsFor: () => [] };
 
 function segmentKeyOf(schema: string, table: string): string {
   return `${schema.toUpperCase()}.${table.toUpperCase()}`;
@@ -293,6 +303,7 @@ export class OracleStorage extends BaseStorage {
       for (const df of ts.datafiles) {
         out.push({
           fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
+          ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
           ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
         });
       }
@@ -376,7 +387,25 @@ export class OracleStorage extends BaseStorage {
     };
   }
 
-  serializeTablespace(name: string): TablespacePayload {
+  private committedRowsOf(schema: string, table: string, rows: StorageRow[]): StorageRow[] {
+    return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
+  }
+
+  serializeTable(schema: string, table: string): SerializedTable | null {
+    const held = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase());
+    if (held === undefined) return null;
+    return { schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]) };
+  }
+
+  segmentTablespaces(): Map<string, SegmentPlacement> {
+    const placed = new Map<string, SegmentPlacement>();
+    for (const [schema, bySchema] of this.tables) {
+      for (const [table, held] of bySchema) placed.set(segmentKeyOf(schema, table), { schema, table, tablespace: this.tablespaceOf(held.meta) });
+    }
+    return placed;
+  }
+
+  serializeTablespace(name: string, checkpointScn?: number): TablespacePayload {
     const wanted = name.toUpperCase();
     const tables: SerializedTable[] = [];
     for (const [schema, bySchema] of this.tables) {
@@ -385,15 +414,21 @@ export class OracleStorage extends BaseStorage {
         tables.push({
           schema, table,
           meta: held.meta,
-          rows: held.rows.map((row) => [...row]),
+          rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]),
         });
       }
     }
-    return { tablespace: wanted, tables };
+    return { tablespace: wanted, ...(checkpointScn === undefined ? {} : { checkpointScn }), tables };
   }
 
   loadTablespace(payload: TablespacePayload): number {
     let restored = 0;
+    if (payload.checkpointScn !== undefined) {
+      const kept = new Set(payload.tables.map((held) => segmentKeyOf(held.schema, held.table)));
+      for (const [key, placement] of this.segmentTablespaces()) {
+        if (placement.tablespace === payload.tablespace.toUpperCase() && !kept.has(key)) this.dropTable(placement.schema, placement.table);
+      }
+    }
     for (const held of payload.tables) {
       const schema = held.schema.toUpperCase();
       const table = held.table.toUpperCase();

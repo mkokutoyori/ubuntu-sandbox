@@ -44,8 +44,8 @@ describe('datafile offline and online restore', () => {
 
   it('ALTER DATABASE DATAFILE n OFFLINE is reflected by V$DATAFILE', () => {
     expect(sql('ALTER DATABASE DATAFILE 5 OFFLINE;')).toContain('Database altered.');
-    expect(sql('SELECT status FROM v$datafile WHERE file# = 5;')).toContain('OFFLINE');
-    expect(sql('SELECT online_status FROM dba_data_files WHERE file_id = 5;')).toContain('OFFLINE');
+    expect(sql('SELECT status FROM v$datafile WHERE file# = 5;')).toContain('RECOVER');
+    expect(sql('SELECT online_status FROM dba_data_files WHERE file_id = 5;')).toContain('RECOVER');
   });
 
   it('a table of an offline file is ORA-00376 for queries and DML, with the file in ORA-01110', () => {
