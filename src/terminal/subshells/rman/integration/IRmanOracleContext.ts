@@ -12,6 +12,8 @@ import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
 import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
+
 export interface DatafileInfo {
   readonly fileNo:     number;
   readonly path:       string;
@@ -175,7 +177,10 @@ export interface IRmanOracleContext {
   recordArchivedLogExpired?(path: string, expired: boolean): void;
   recordArchivedLogUnavailable?(path: string, unavailable: boolean): void;
   recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;
-  getBlockCorruptions?(): ReadonlyArray<{ fileNo: number; blocks: number }>;
+  getBlockCorruptions?(): ReadonlyArray<{ fileNo: number; blocks: number; block?: number }>;
+  recordMediaRecovery?(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void;
+  getDatafilesRefusedAtOpen?(): ReadonlySet<number>;
+  getFailureRegistry?(): FailureRegistry | undefined;
   clearBlockCorruption?(fileNo: number): void;
   /** Fichiers touches par une ecriture NOLOGGING depuis leur derniere sauvegarde. */
   getUnrecoverableFiles?(): ReadonlyArray<{ fileNo: number; path: string }>;

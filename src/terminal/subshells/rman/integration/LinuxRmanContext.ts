@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
@@ -465,9 +466,17 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number }> {
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this._oracle?.instance.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
+  }
+
+  getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._oracle?.instance.datafilesRefusedAtOpen ?? new Set(); }
+
+  getFailureRegistry(): FailureRegistry | undefined { return this._oracle?.instance.failures; }
+
+  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number; block: number }> {
     const enregistres = this._oracle?.instance.getRuntimeState().blockCorruptions ?? [];
-    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks }));
+    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks, block: c.block }));
   }
 
   clearBlockCorruption(fileNo: number): void {

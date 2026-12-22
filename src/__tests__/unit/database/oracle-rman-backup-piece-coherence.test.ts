@@ -48,7 +48,7 @@ describe('a healthy backup still restores (no false positives)', () => {
 
     sh(srv, `rm ${USERS_DBF}`);
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     sql.processLine('STARTUP');
 
     const rman2 = ReactiveRmanSubShell.create(srv, ['target', '/']);
@@ -77,7 +77,7 @@ describe('rm of the backup pieces makes RESTORE fail like real RMAN', () => {
     for (const p of pieces) sh(srv, `rm ${p}`);
 
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     sql.processLine('STARTUP');
     expect(db.instance.state).toBe('MOUNT');
 

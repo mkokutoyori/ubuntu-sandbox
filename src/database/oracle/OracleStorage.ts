@@ -350,6 +350,11 @@ export class OracleStorage extends BaseStorage {
     return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
   }
 
+  firstDatafileWhere(schema: string, table: string, lost: (path: string) => boolean): { fileNo: number; path: string } | null {
+    const file = this.datafilesOfTable(schema, table).find((candidate) => lost(candidate.path));
+    return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
+  }
+
   firstReadOnlyDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
     const file = this.datafilesOfTable(schema, table).find((candidate) => candidate.readOnly);
     return file === undefined ? null : { fileNo: file.fileNo, path: file.path };

@@ -576,6 +576,11 @@ export class OracleDatabase implements SqlCommandHost {
     this.instance.releaseServerProcess(sid);
   }
 
+  connectionLostError(sid: number): TerminationError {
+    const session = this.securityEngine.sessions.getAllSessions().find(candidate => candidate.sid === sid);
+    return lostContactError({ sid, serial: session?.serial ?? 0, pid: this.instance.getServerProcess(sid)?.pid ?? 0, overNetwork: true });
+  }
+
   endSessionByOsKill(sid: number): void {
     const victim = this.securityEngine.sessions.getAllSessions().find(session => session.sid === sid);
     const executor = this.connections.get(sid)?.executor;

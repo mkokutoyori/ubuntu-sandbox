@@ -2244,7 +2244,14 @@ export class RmanJobEngine implements IRmanJobEngine {
       const body = rollForward(text, df.path, startOf.get(df.fileNo) ?? startScn, redo, limit);
       if (body !== this._readText(df.path)) this._ctx.vfs.writeFile(df.path, new TextEncoder().encode(body));
     };
+    const journal = (complete: boolean): void => this._ctx.recordMediaRecovery?.(
+      targets.length === this._ctx.getDatafiles().length ? 'start' : `datafile ${targets.map(df => df.fileNo).join(' , ')}`,
+      logs.filter(log => !isOnline(log)).map(log => log.path),
+      online.filter(group => group.nextScn > startScn && group.firstScn < bound).map(group => group.sequence),
+      complete,
+    );
     if (gap !== null) {
+      journal(false);
       for (const df of targets) {
         rollFile(df);
         const checkpoint = { scn: Math.max(gap.startingScn, startOf.get(df.fileNo) ?? startScn), timeMs: rmanNowMs(this._ctx) };
@@ -2268,7 +2275,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._ctx.spendHostTime?.(elapsedMs);
     const reached = Scn.of(bound === Number.POSITIVE_INFINITY ? reachable : bound);
     this._bus.emit({ type: 'RECOVER_COMPLETED', jobId: job.id, toScn: reached.ok ? reached.value : Scn.ZERO, elapsedMs });
-    if (logs.length === 0) this._say(job, 'no_logs_needed', '');
+    if (onDisk.length === 0 && inBackup.size === 0) this._say(job, 'no_logs_needed', '');
+    journal(true);
     this._pendingRecoveryGap = false;
     return ok(undefined);
   }
