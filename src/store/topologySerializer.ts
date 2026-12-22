@@ -45,6 +45,7 @@ import type { PortDuplex } from '@/network/core/types';
 import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
@@ -348,6 +349,7 @@ interface TopologyDeviceExport {
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
   windowsFirewallRules?: TopologyFirewallExport;
+  windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
@@ -1384,6 +1386,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (services.length > 0) entry.windowsServices = services;
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
+    const vpnConnections = device.vpnPhonebook.snapshot();
+    if (vpnConnections.length > 0) entry.windowsVpnConnections = vpnConnections;
   }
   if (device instanceof Switch) {
     const vlans = captureVlans(device);
@@ -1832,6 +1836,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }
+      if (devData.windowsVpnConnections) device.vpnPhonebook.restore(devData.windowsVpnConnections);
       if (devData.registry) {
         restoreRegistry(device, devData.registry);
         device.reapplyTimeConfiguration();
