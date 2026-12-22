@@ -69,7 +69,7 @@ describe('`--version` — une option que curl connaît', () => {
 
   it('n\'annonce que les protocoles réellement servis', async () => {
     const out = await cli.executeCommand('curl --version');
-    expect(out).toContain('Protocols: ftp http https');
+    expect(out).toContain('Protocols: file ftp http https');
     // Recopier la liste du vrai curl annoncerait une vingtaine de
     // schémas que la commande refuse — le décor que ce PRD retire.
     for (const absent of ['gopher', 'imap', 'ldap', 'smtp', 'telnet']) {

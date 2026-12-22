@@ -19,7 +19,7 @@ La réponse ne vient pas d'une impression, mais d'une **grille** : une liste de 
 | 9 | VPN : algorithmes et secrets | un chiffrement faible ou un secret trivial ruine le tunnel | `show vpn ipsec phase1-interface`, `get vpn ipsec tunnel summary` |
 | 10 | Haute disponibilité et sauvegarde | continuité et capacité de restaurer | `get system ha status`, sauvegardes |
 
-Chaque ligne demande une réponse **factuelle** (« conforme », « non conforme », « non vérifiable ») appuyée par une preuve. Passons les principales en revue sur notre pare-feu de Brumevent. Les contrôles 3, 4, 8 et 10 reposent sur des commandes que vous avez déjà tapées aux chapitres 19, 20 et 22 : à vous de les rejouer.
+Chaque ligne demande une réponse **factuelle** (« conforme », « non conforme », « non vérifiable ») appuyée par une preuve. Passons les principales en revue sur notre pare-feu de Brumevent. Les contrôles 3, 4, 8 et 10 reposent sur des commandes que vous avez déjà tapées aux chapitres 19, 26 et 28 : à vous de les rejouer.
 
 ### 1. Version et signatures
 

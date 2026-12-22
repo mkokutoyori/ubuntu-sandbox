@@ -14,7 +14,7 @@ import { createRequest } from '@/network/http/semantics/types';
 import {
   parseNginxConfig, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
   type NginxFileSource, type NginxServerBlock, type NginxLocation,
-  type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer,
+  type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer, type NginxListen,
 } from './NginxConfig';
 import {
   NGINX_VERSION, NGINX_ACCESS_LOG, NGINX_ERROR_LOG,
@@ -191,6 +191,21 @@ interface PortTls {
   readonly fingerprint: string;
 }
 
+function servingAddress<Server>(
+  servers: readonly Server[], listenOf: (server: Server) => readonly NginxListen[], port: number, localAddress: string | undefined,
+): readonly Server[] {
+  const onPort = servers.filter((server) => listenOf(server).some((spec) => spec.port === port));
+  const bound = onPort.filter((server) => listenOf(server).some((spec) => spec.port === port && spec.address === localAddress));
+  if (localAddress !== undefined && bound.length > 0) return bound;
+  const wildcard = onPort.filter((server) => listenOf(server).some((spec) => spec.port === port && spec.address === null));
+  return wildcard.length > 0 ? wildcard : onPort;
+}
+
+function isDefaultOn(listen: readonly NginxListen[], port: number, localAddress: string | undefined): boolean {
+  const here = listen.filter((spec) => spec.port === port && spec.defaultServer);
+  return here.some((spec) => spec.address === null || spec.address === localAddress);
+}
+
 export class LinuxNginxService implements ServiceSocketServer, NginxControl {
   private servers: NginxServerBlock[] = [];
   private readonly generated = new WeakSet<HttpMessage>();
@@ -317,7 +332,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
         this.host.tcpStack(), spec.port, (req, peer) => this.respond(spec.port, req, peer),
       )
       : new HttpsServerSession(
-        this.host.tcpStack(), spec.port, this.engineConfig(tls),
+        this.host.tcpStack(), spec.port, this.engineConfigPerAddress(tls, spec.port),
         (req, peer) => this.respond(spec.port, req, peer),
       );
     try {
@@ -366,6 +381,21 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     return {
       servers: loaded, defaultTls: defaultEntry.tls,
       fingerprint: loaded.map((e) => `${e.block.serverNames.join(',')}#${e.tls.fingerprint}`).join('||'),
+    };
+  }
+
+  private engineConfigPerAddress(whole: PortTls, port: number): (localAddress?: string) => HttpsServerConfig {
+    const configs = new Map<string, HttpsServerConfig>();
+    return (localAddress) => {
+      const servers = servingAddress(whole.servers, (entry) => entry.block.listen, port, localAddress);
+      const key = servers.map((entry) => whole.servers.indexOf(entry)).join(',');
+      let config = configs.get(key);
+      if (config === undefined) {
+        const first = servers.find((entry) => isDefaultOn(entry.block.listen, port, localAddress)) ?? servers[0];
+        config = this.engineConfig({ ...whole, servers, defaultTls: first.tls });
+        configs.set(key, config);
+      }
+      return config;
     };
   }
 
@@ -504,8 +534,8 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
 
   // ─── Traitement d'une requête ────────────────────────────────────────
 
-  private selectServer(port: number, hostHeader: string): NginxServerBlock | null {
-    const onPort = this.servers.filter((s) => s.listen.some((l) => l.port === port));
+  private selectServer(port: number, hostHeader: string, localAddress?: string): NginxServerBlock | null {
+    const onPort = servingAddress(this.servers, (server) => server.listen, port, localAddress);
     // Écoute forcée sur un port qu'aucun bloc ne déclare : le site
     // configuré est quand même servi, sinon l'override ouvrirait un port
     // qui ne répond rien.
@@ -514,14 +544,14 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       onPort.flatMap((s) => s.serverNames.map((pattern) => ({ pattern, owner: s }))), hostHeader,
     );
     if (byName) return byName;
-    return onPort.find((s) => s.listen.some((l) => l.port === port && l.defaultServer)) ?? onPort[0];
+    return onPort.find((s) => isDefaultOn(s.listen, port, localAddress)) ?? onPort[0];
   }
 
   private respond(port: number, req: HttpMessage, peer?: Http1Peer): HttpMessage {
     this.connectionNumber(peer);
     const [path, args] = splitTarget(req.target ?? '/');
     const hostHeader = req.headers.get('Host') ?? '';
-    const server = this.selectServer(port, hostHeader);
+    const server = this.selectServer(port, hostHeader, peer?.localIp);
     const gated = server ? this.clientCertificateGate(server, hostHeader, req, peer) : null;
     let outcome: Handled = gated !== null
       ? { response: gated, location: null }

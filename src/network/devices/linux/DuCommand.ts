@@ -227,7 +227,9 @@ export function runDu(ctx: ShellContext, args: string[], stdin: string | undefin
     let subtotal = usage(node);
     let newest = stampOf(node);
     let subdirectories = 0;
-    for (const { name } of ctx.vfs.listDirectory(path) ?? []) {
+    const entries = ctx.vfs.listDirectory(path);
+    if (entries === null) fail(`du: cannot read directory ${quoteShell(display)}: Permission denied`);
+    for (const { name } of entries ?? []) {
       if (name === '.' || name === '..') continue;
       const childPath = path === '/' ? `/${name}` : `${path}/${name}`;
       const childDisplay = display.endsWith('/') ? `${display}${name}` : `${display}/${name}`;
@@ -256,7 +258,7 @@ export function runDu(ctx: ShellContext, args: string[], stdin: string | undefin
     if (excluded(target.split('/').pop() ?? target, target)) continue;
     const absPath = ctx.vfs.normalizePath(target, ctx.cwd);
     if (!ctx.vfs.lstat(absPath)) {
-      fail(`du: cannot access ${quoteShell(target)}: No such file or directory`);
+      fail(`du: cannot access ${quoteShell(target)}: ${ctx.vfs.absenceOf(absPath)}`);
       continue;
     }
     const result = visit(absPath, target, 0, ctx.deviceOf?.(absPath), true);

@@ -187,7 +187,7 @@ function collect(ctx: ArchiveCtx, baseDir: string, operand: string,
       members.push({
         path: stored, type: 'file',
         mode: n.permissions & 0o7777, uid: n.uid, gid: n.gid, mtime: n.mtime,
-        content: unreadable.has(stored) ? '' : ctx.fs.readFile(nodePath) ?? n.content,
+        content: unreadable.has(stored) ? '' : ctx.fs.readFile(nodePath) ?? '',
       });
     }
   };

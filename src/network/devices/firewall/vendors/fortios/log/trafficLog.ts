@@ -1,7 +1,8 @@
 import type { AdminAccessKind } from '../../../mgmt/FirewallCliServer';
 import type { FirewallLogDraft } from '../../../logging/FirewallLogStore';
 import type { FirewallSession, SessionCloseReason } from '../../../session/SessionTable';
-import type { SecurityRule } from '../../../model/SecurityRule';
+import { policyNumberOf, type SecurityRule } from '../../../model/SecurityRule';
+import { PREDEFINED_SERVICES } from '../schema/predefined';
 
 export const TRAFFIC_LOGID_CLOSE = '0000000013';
 export const TRAFFIC_LOGID_START = '0000000020';
@@ -9,10 +10,6 @@ export const TRAFFIC_LOGID_DENY = '0000000015';
 export const TRAFFIC_LOGID_LOCAL = '0001000014';
 
 export const UNKNOWN_INTERFACE = 'unknown0';
-
-const PROTOCOL_SERVICE: Readonly<Record<number, string>> = Object.freeze({
-  1: 'PING', 6: 'tcp/', 17: 'udp/',
-});
 
 export interface LoggedIdentity {
   readonly user: string;
@@ -131,7 +128,7 @@ function common(facts: TrafficLogFacts): Record<string, string | number> {
     dstport: flow.destPort,
     dstintf: session.egressInterface,
     proto: flow.protocol,
-    policyid: facts.rule?.id ?? session.policyId ?? '0',
+    policyid: policyNumberOf(facts.rule?.id ?? session.policyId),
     policyname: facts.rule?.name ?? '',
     service: serviceLabel(flow.protocol, flow.destPort),
     ...identityFields(facts.identity),
@@ -162,11 +159,19 @@ function closeAction(reason: SessionCloseReason): string {
   return 'close';
 }
 
+const TRANSPORT_NAMES: Readonly<Record<number, 'tcp' | 'udp'>> = Object.freeze({ 6: 'tcp', 17: 'udp' });
+
+const NAMED_PORTS: ReadonlyMap<string, string> = new Map(PREDEFINED_SERVICES.flatMap(service => service.entries.flatMap(entry =>
+  (entry.protocol === 'tcp' || entry.protocol === 'udp') && (entry.sourcePorts?.length ?? 0) === 0
+    ? (entry.destinationPorts ?? []).filter(range => range.to - range.from <= 1)
+      .flatMap(range => [range.from, range.to].map(port => [`${entry.protocol}/${port}`, service.name] as const))
+    : [])));
+
 export function serviceLabel(protocol: number, port: number): string {
-  const prefix = PROTOCOL_SERVICE[protocol];
-  if (prefix === undefined) return `ip/${protocol}`;
-  if (protocol === 1) return prefix;
-  return `${prefix}${port}`;
+  if (protocol === 1) return 'PING';
+  const transport = TRANSPORT_NAMES[protocol];
+  if (transport === undefined) return `ip/${protocol}`;
+  return NAMED_PORTS.get(`${transport}/${port}`) ?? `${transport}/${port}`;
 }
 
 export interface ConfigChangeFacts {

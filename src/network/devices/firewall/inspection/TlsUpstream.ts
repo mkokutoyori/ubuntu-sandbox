@@ -18,15 +18,16 @@ export function isClientCertificateStop(outcome: TlsUpstream | ClientCertificate
 }
 
 export function openTlsUpstream(
-  tcp: TcpStack, trustAnchors: readonly X509Certificate[], ip: string, port: number,
+  tcp: TcpStack, trustAnchors: readonly X509Certificate[], ip: string, port: number, source?: string, serverName?: string,
 ): TlsUpstream | ClientCertificateStop | null {
-  const socket = tcp.connect(ip, port);
+  const socket = tcp.connect(ip, port, { localIp: source });
   if (!socket || socket.state !== 'established') return null;
 
   const session = new TlsClientSession({
     verifier: new CertificateVerifier({ trustAnchors, clock: () => tcp.nowMs() }),
     allowUntrustedPeer: true,
     alpn: ['http/1.1'],
+    ...(serverName === undefined ? {} : { serverName, verifyHostname: false }),
   });
   runTlsHandshakeOverSocket(socket, session);
 

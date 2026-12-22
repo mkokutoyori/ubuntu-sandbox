@@ -51,14 +51,15 @@ Le simulateur reproduit le comportement de FortiOS 7.6 aussi fidèlement que pos
 
 ### Comment lire ce cours
 
-Le cours est découpé en six parties, qu'il vaut mieux lire dans l'ordre :
+Le cours est découpé en sept parties, qu'il vaut mieux lire dans l'ordre :
 
 1. **Les fondations.** À quoi sert un pare-feu, ce qu'est un FortiGate, comment on lui parle, et comment on lui donne une première connectivité.
 2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses, services réseau et outils d'observation.
 3. **Au-delà du filtrage.** L'inspection du contenu : web, virus, applications, intrusions.
 4. **Relier les sites et les personnes.** Les VPN IPsec, entre deux agences et depuis chez soi.
 5. **Continuité et routage avancé.** Routage dynamique, plusieurs liens Internet, haute disponibilité.
-6. **Exploiter, durcir, auditer.** Journaux, dépannage, sauvegardes, durcissement, et la grille d'audit d'un pare-feu.
+6. **Au plus près des usages.** VLAN et zones, authentification des personnes, publication de services, inspection du trafic chiffré, attaques et applications.
+7. **Exploiter, durcir, auditer.** Journaux, dépannage, sauvegardes, durcissement, et la grille d'audit d'un pare-feu.
 
 Chaque chapitre se termine par un petit résumé, et la plupart des parties comportent un **TP** : un exercice plus long, que je vous encourage vivement à faire *avant* de lire la correction. C'est en se trompant qu'on apprend, et dans le laboratoire, se tromper ne coûte rien.
 
@@ -82,6 +83,10 @@ Un message d'erreur que vous risquez de rencontrer, et ce qu'il veut dire.
 
 ::: remember
 Une chose à retenir absolument. Si vous ne deviez garder qu'une phrase du chapitre, ce serait celle-là.
+:::
+
+::: audit
+L'œil de l'auditeur : ce qu'il vient contrôler, et la preuve qu'il demande. Même si vous n'êtes pas auditeur, un jour, il en viendra un.
 :::
 
 Les commandes sont présentées dans des cadres comme celui-ci, avec l'**invite** (le début de ligne que le terminal affiche avant ce que vous tapez) :

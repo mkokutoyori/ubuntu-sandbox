@@ -1,0 +1,3372 @@
+{
+"files": {
+"a": "ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\nligne 23\nligne 24\nligne 25\nligne 26\nligne 27\nligne 28\nligne 29\nligne 30\n",
+"b": "x\n\n\n\ny\n",
+"c": "long abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n",
+"d": "un\n\fdeux\ntrois\n",
+"vide": "",
+"tab": "col1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\ncol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n",
+"accents": "déjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\n",
+"crlf": "un\r\ndeux\r\n"
+},
+"cases": [
+{
+"args": [
+"a"
+],
+"keys": [
+" ",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\rligne 15\u001b[K\n\u001b[7m--More--(48%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"d",
+"d",
+" ",
+" ",
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\n\u001b[7m--More--(31%)\u001b[27m",
+"\rligne 11\u001b[K\nligne 12\nligne 13\n\u001b[7m--More--(41%)\u001b[27m",
+"\rligne 14\u001b[K\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\n\u001b[7m--More--(65%)\u001b[27m",
+"\rligne 21\u001b[K\nligne 22\nligne 23\nligne 24\nligne 25\nligne 26\nligne 27\n\u001b[7m--More--(89%)\u001b[27m",
+"\rligne 28\u001b[K\nligne 29\nligne 30\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"5",
+"\n",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\n\u001b[7m--More--(37%)\u001b[27m",
+"\rligne 13\u001b[K\nligne 14\nligne 15\nligne 16\nligne 17\n\u001b[7m--More--(55%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"3",
+" ",
+"\n",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"\rligne 8\u001b[K\nligne 9\nligne 10\n\u001b[7m--More--(31%)\u001b[27m",
+"\rligne 11\u001b[K\n\u001b[7m--More--(34%)\u001b[27m",
+"\rligne 12\u001b[K\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\n\u001b[7m--More--(58%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a",
+"b"
+],
+"keys": [
+" ",
+" ",
+" ",
+" ",
+" ",
+" ",
+" ",
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\rligne 5\u001b[K\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\n\u001b[7m--More--(34%)\u001b[27m",
+"\rligne 12\u001b[K\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\n\u001b[7m--More--(58%)\u001b[27m",
+"\rligne 19\u001b[K\nligne 20\nligne 21\nligne 22\nligne 23\nligne 24\nligne 25\n\u001b[7m--More--(82%)\u001b[27m",
+"\rligne 26\u001b[K\nligne 27\nligne 28\nligne 29\nligne 30\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"\r\u001b[K::::::::::::::\nb\n::::::::::::::\nx\u001b[K\n\n\n\n\u001b[7m--More--(71%)\u001b[27m",
+"\ry\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"a",
+"b"
+],
+"keys": [
+":",
+"n",
+" ",
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file b\n\n\r\u001b[7m--More--(Next file: b)\u001b[27m",
+"\r\u001b[K::::::::::::::\nb\n::::::::::::::\nx\u001b[K\n\n\n\n\u001b[7m--More--(71%)\u001b[27m",
+"\ry\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"a",
+"b"
+],
+"keys": [
+" ",
+":",
+"n",
+":",
+"p",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\rligne 5\u001b[K\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\n\u001b[7m--More--(34%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file b\n\n\r\u001b[7m--More--(Next file: b)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping back to file a\n\n\r\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a",
+"b",
+"c"
+],
+"keys": [
+":",
+"n",
+":",
+"n",
+":",
+"n"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file b\n\n\r\u001b[7m--More--(Next file: b)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file c\n\n\r\u001b[7m--More--(Next file: c)\u001b[27m",
+"",
+"\r\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"/",
+"2",
+"5",
+"\n",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K/",
+"2",
+"5",
+"\r\n...skipping\n\rligne 23\nligne 24\nligne 25\nligne 26\nligne 27\nligne 28\n\u001b[7m--More--(93%)\u001b[27m",
+"\rligne 29\u001b[K\nligne 30\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"/",
+"z",
+"z",
+"\n",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\n",
+"\rligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"/",
+"9",
+"\n",
+"n",
+"n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K/",
+"9",
+"\r\rligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\n\u001b[7m--More--(41%)\u001b[27m",
+"\r\u001b[K/\r\n...skipping\n\rligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\n\u001b[7m--More--(72%)\u001b[27m",
+"\r\u001b[K/\r\n...skipping\n\rligne 27\nligne 28\nligne 29\nligne 30\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"n",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\rligne 8\u001b[K\n",
+""
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"=",
+" ",
+"=",
+":",
+"f",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K7",
+"\rligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\r\u001b[K14",
+"",
+"\r\u001b[K\"a\" line 14",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"h",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"f",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 7 lines\n\rligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\n\u001b[7m--More--(68%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"s",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 1 line\n\rligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\n\u001b[7m--More--(48%)\u001b[27m",
+"\rligne 16\u001b[K\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\n\u001b[7m--More--(72%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"4",
+"s",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...skipping 4 lines\n\rligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\n\u001b[7m--More--(58%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+" ",
+" ",
+"b",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\rligne 15\u001b[K\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\n\u001b[7m--More--(68%)\u001b[27m",
+"\r\u001b[K...back 1 page\n\rligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\n\u001b[7m--More--(41%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"b",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K...back 1 page\n\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"f",
+"f",
+"f",
+"f",
+"f"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 7 lines\n\rligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\n\u001b[7m--More--(68%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 7 lines\n\rligne 29\nligne 30\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"x",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"a"
+],
+"keys": [
+" ",
+"x",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"",
+"\rligne 15\u001b[K\n\u001b[7m--More--(48%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"a"
+],
+"keys": [
+" ",
+"\n",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[2J\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[H\u001b[2J\rligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\rligne 15\u001b[K\n\u001b[7m--More--(48%)\u001b[27m",
+"\r\u001b[H\u001b[2J\rligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\n\u001b[7m--More--(72%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"a"
+],
+"keys": [
+" ",
+"\n",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[Kligne 1\n\u001b[Kligne 2\n\u001b[Kligne 3\n\u001b[Kligne 4\n\u001b[Kligne 5\n\u001b[Kligne 6\n\u001b[Kligne 7\n\u001b[K\u001b[7m\u001b[K--More--(21%)\u001b[27m\u001b[J",
+"\r\u001b[H\u001b[Kligne 8\u001b[K\n\u001b[Kligne 9\n\u001b[Kligne 10\n\u001b[Kligne 11\n\u001b[Kligne 12\n\u001b[Kligne 13\n\u001b[Kligne 14\n\u001b[K\u001b[7m\u001b[K--More--(44%)\u001b[27m\u001b[J",
+"\r\u001b[Kligne 15\u001b[K\n\u001b[K\u001b[7m\u001b[K--More--(48%)\u001b[27m\u001b[J",
+"\r\u001b[H\u001b[Kligne 16\u001b[K\n\u001b[Kligne 17\n\u001b[Kligne 18\n\u001b[Kligne 19\n\u001b[Kligne 20\n\u001b[Kligne 21\n\u001b[Kligne 22\n\u001b[K\u001b[7m\u001b[K--More--(72%)\u001b[27m\u001b[J",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"b"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"x\n\ny\n"
+],
+"ended": true
+},
+{
+"args": [
+"b"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"x\n\n\n\ny\n"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"-3",
+"b"
+],
+"keys": [
+" ",
+" ",
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"x\n\ny\n"
+],
+"ended": true
+},
+{
+"args": [
+"c"
+],
+"keys": [
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"long abcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n"
+],
+"ended": true
+},
+{
+"args": [
+"-f",
+"c"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"long abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n"
+],
+"ended": true
+},
+{
+"args": [
+"c",
+"a"
+],
+"keys": [
+" ",
+" ",
+"q"
+],
+"rows": 6,
+"cols": 30,
+"screens": [
+"::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcde\nfghijabcdefghijabcdefghijabcde\n\u001b[7m--More--(62%)\u001b[27m",
+"\rfghijabcdefghijabcdefghijabcde\nfghij\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\n\u001b[7m--More--(6%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"d"
+],
+"keys": [
+" ",
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"un\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\rtrois\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"-l",
+"d"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"un\n\fdeux\ntrois\n"
+],
+"ended": true
+},
+{
+"args": [
+"vide"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+""
+],
+"ended": true
+},
+{
+"args": [
+"vide",
+"a"
+],
+"keys": [
+" ",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"::::::::::::::\nvide\n::::::::::::::\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\rligne 5\u001b[K\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\n\u001b[7m--More--(34%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"dir"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\n*** dir: directory ***\n\n"
+],
+"ended": true
+},
+{
+"args": [
+"dir",
+"a"
+],
+"keys": [
+" ",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\rligne 5\u001b[K\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\n\u001b[7m--More--(34%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"absent"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"absent",
+"a"
+],
+"keys": [
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"+10",
+"a"
+],
+"keys": [
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\n\u001b[7m--More--(51%)\u001b[27m",
+"\rligne 17\u001b[K\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\nligne 23\n\u001b[7m--More--(75%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"+/25",
+"a"
+],
+"keys": [
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\n...skipping\nligne 23\nligne 24\nligne 25\nligne 26\nligne 27\nligne 28\nligne 29\n\u001b[7m--More--(96%)\u001b[27m",
+"\rligne 30\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"+/2",
+"a"
+],
+"keys": [
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"3",
+"a"
+],
+"keys": [
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\n\u001b[7m--More--(9%)\u001b[27m",
+"\rligne 4\u001b[K\nligne 5\nligne 6\n\u001b[7m--More--(18%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-5",
+"a"
+],
+"keys": [
+"2",
+"z",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\n\u001b[7m--More--(15%)\u001b[27m",
+"",
+"\rligne 6\u001b[K\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\n\u001b[7m--More--(27%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"2",
+"z",
+" ",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"\rligne 8\u001b[K\nligne 9\n\u001b[7m--More--(27%)\u001b[27m",
+"\rligne 10\u001b[K\nligne 11\n\u001b[7m--More--(34%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+".",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\u0007",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"\n",
+".",
+".",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\n\u001b[7m--More--(24%)\u001b[27m",
+"\rligne 9\u001b[K\n\u001b[7m--More--(27%)\u001b[27m",
+"\rligne 10\u001b[K\n\u001b[7m--More--(31%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"'",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+" ",
+"/",
+"3",
+"0",
+"\n",
+"'",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\r\u001b[K/",
+"3",
+"0",
+"\r\n...skipping\n\rligne 28\nligne 29\nligne 30\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"\f",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\u001b[H\u001b[2J\r\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+" ",
+"\f",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\u001b[H\u001b[2J\r\rligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"\u0004",
+"\u0006",
+"\u0002",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\n\u001b[7m--More--(31%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 7 lines\n\rligne 18\nligne 19\nligne 20\nligne 21\nligne 22\nligne 23\nligne 24\n\u001b[7m--More--(79%)\u001b[27m",
+"\r\u001b[K...back 1 page\n\rligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\n\u001b[7m--More--(51%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"\u001b[B",
+"\u001b[A",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\r\u001b[K...back 1 page\n\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"tab"
+],
+"keys": [
+" "
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"col1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\n\u001b[7m--More--(57%)\u001b[27m",
+"\r\u001b[Kcol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n"
+],
+"ended": true
+},
+{
+"args": [
+"accents"
+],
+"keys": [
+" ",
+" "
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"déjà vu, été, forêt,\n hôpital, noël, fran\nçais\ndéjà vu, été, forêt,\n hôpital, noël, fran\n\u001b[7m--More--(62%)\u001b[27m",
+"\rçais\u001b[K\ndéjà vu, été, forêt,\n hôpital, noël, fran\nçais\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"/",
+"a",
+"",
+"2",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K/",
+"a",
+"\b \b",
+"2",
+"\r\n...skipping\n\rligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\n\u001b[7m--More--(48%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"--help"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\nUsage:\n more [options] <file>...\n\nA file perusal filter for CRT viewing.\n\nOptions:\n -d, --silent          display help instead of ringing bell\n -f, --logical         count logical rather than screen lines\n -l, --no-pause        suppress pause after form feed\n -c, --print-over      do not scroll, display text and clean line ends\n -p, --clean-print     do not scroll, clean screen and display text\n -s, --squeeze         squeeze multiple blank lines into one\n -u, --plain           suppress underlining and bold\n -n, --lines <number>  the number of lines per screenful\n -<number>             same as --lines\n +<number>             display file beginning from line number\n +/<pattern>           display file beginning from pattern match\n\n -h, --help            display this help\n -V, --version         display version\n\nFor more details see more(1).\n"
+],
+"ended": true
+},
+{
+"args": [
+"-V"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more from util-linux 2.37.2\n"
+],
+"ended": true
+},
+{
+"args": [
+"-Z",
+"a"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more: invalid option -- 'Z'\nTry 'more --help' for more information.\n"
+],
+"ended": true
+},
+{
+"args": [
+"--zz"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more: unrecognized option '--zz'\nTry 'more --help' for more information.\n"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"x",
+"a"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more: argument error: 'x'\n"
+],
+"ended": true
+},
+{
+"args": [
+"crlf"
+],
+"keys": [],
+"rows": 8,
+"cols": 40,
+"screens": [
+"un\ndeux\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"/",
+"[",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K/",
+"[",
+"\r\r\u001b[K\u001b[7mInvalid regular expression\u001b[27m\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\n",
+""
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"0",
+"z",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"dir"
+],
+"keys": [
+"f",
+"2",
+"/",
+"z",
+"z",
+"\n",
+"\n",
+"d",
+"h",
+"s",
+"'",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"\n*** dir: directory ***\n\n"
+],
+"ended": true
+},
+{
+"args": [
+"vide",
+"a",
+"dir"
+],
+"keys": [
+"3",
+"3",
+"d",
+":",
+"f",
+"q"
+],
+"rows": 24,
+"cols": 20,
+"screens": [
+"::::::::::::::\nvide\n::::::::::::::\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"",
+"",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\n\u001b[7m--More--(65%)\u001b[27m",
+"",
+"\r\u001b[K\"a\" line 20",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"d"
+],
+"keys": [
+"/",
+"z",
+"z",
+"\n",
+"/",
+"z",
+"z",
+"\n",
+"\f",
+"\n",
+"\f",
+"\f",
+"q"
+],
+"rows": 6,
+"cols": 80,
+"screens": [
+"\u001b[H\u001b[2J\run\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rtrois\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"dir",
+"c"
+],
+"keys": [
+":",
+"p",
+"3",
+"f",
+"h",
+"s",
+"q"
+],
+"rows": 6,
+"cols": 80,
+"screens": [
+"\n*** dir: directory ***\n\n\u001b[K\u001b[7m\u001b[K--More--(Next file: c)\u001b[27m\u001b[J",
+"",
+"\r\u001b[K\n\n...Skipping \n\u001b[K...Skipping back to file dir\n\u001b[K\n\r\n*** dir: directory ***\n\n\u001b[K\u001b[7m\u001b[K--More--(Next file: c)\u001b[27m\u001b[J",
+"",
+"\r\u001b[K\n\n\u001b[K...skipping 15 lines\u001b[K\n\r"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"tab",
+"absent"
+],
+"keys": [
+"/",
+"z",
+"z",
+"\n",
+"=",
+"'",
+"s",
+"h",
+"d",
+"\f",
+"\n",
+"/",
+"2",
+"\n",
+"=",
+"z",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Ktab\n\u001b[K::::::::::::::\n\u001b[Kcol1\tcol2\tcol3\n\u001b[Kcol2\tcol2\tcol3\n\u001b[Kcol3\tcol2\tcol3\n\u001b[Kcol4\tcol2\tcol3\n\u001b[Kcol5\tcol2\tcol3\n\u001b[Kcol6\tcol2\tcol3\n\u001b[Kcol7\tcol2\tcol3\n\u001b[Kcol8\tcol2\tcol3\n\u001b[Kcol9\tcol2\tcol3\n\u001b[Kcol10\tcol2\tcol3\n\u001b[Kcol11\tcol2\tcol3\n\u001b[Kcol12\tcol2\tcol3\n\u001b[Jmore: cannot open absent: No such file or directory\n\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"absent",
+"accents"
+],
+"keys": [
+":",
+"p",
+":",
+"f",
+"b",
+":",
+"f",
+"d",
+"\f",
+":",
+"p",
+"x",
+"q"
+],
+"rows": 24,
+"cols": 20,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[7m--More--(Next file: accents)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping back to file absent\n\n\rmore: cannot open absent: No such file or directory\n\u001b[7m--More--(Next file: accents)\u001b[27m",
+"",
+"\r\u001b[K\"accents\" line 0",
+"\r\u001b[K...back 1 page\n\r\u001b[H\u001b[2J\r::::::::::::::\naccents\n::::::::::::::\ndéjà vu, été, forêt,\n hôpital, noël, fran\nçais\ndéjà vu, été, forêt,\n hôpital, noël, fran\nçais\ndéjà vu, été, forêt,\n hôpital, noël, fran\nçais\n"
+],
+"ended": true
+},
+{
+"args": [
+"vide",
+"a"
+],
+"keys": [
+"x",
+"3",
+"b",
+"n",
+"q"
+],
+"rows": 24,
+"cols": 20,
+"screens": [
+"::::::::::::::\nvide\n::::::::::::::\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"",
+"",
+"\r\u001b[K...back 3 pages\n\r::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\n\u001b[7m--More--(65%)\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"b",
+"a",
+"tab"
+],
+"keys": [
+"\f",
+"n",
+"n",
+"'",
+"/",
+"2",
+"\n",
+"z",
+"\f",
+".",
+"d",
+"d",
+":",
+"n",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[2J\r::::::::::::::\nb\n::::::::::::::\nx\n\n\n\ny\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\u001b[H\u001b[2J\r\r\u001b[H\u001b[2J\r::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\n\u001b[7m--More--(65%)\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\r\u001b[H\u001b[2J\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\nligne 23\n\u001b[7m--More--(75%)\u001b[27m",
+"\r\u001b[K/",
+"2",
+"\r\u001b[H\u001b[2J\r\rligne 24\nligne 25\nligne 26\nligne 27\nligne 28\nligne 29\nligne 30\n\u001b[7m--More--(Next file: tab)\u001b[27m",
+"\r\u001b[H\u001b[2J\r::::::::::::::\ntab\n::::::::::::::\ncol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\ncol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"d"
+],
+"keys": [
+"\f",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+".",
+":",
+"p",
+"2",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"'",
+" ",
+".",
+"'",
+"b",
+"/",
+"2",
+"\n",
+"s",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"\u001b[H\u001b[2J\run\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\u001b[H\u001b[2J\r\r\u001b[H\u001b[2J\run\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rtrois\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"tab",
+"vide"
+],
+"keys": [
+":",
+"f",
+"2",
+"2",
+"z",
+"d",
+"b",
+".",
+"2",
+"h",
+":",
+"n",
+"f",
+"3",
+"h",
+":",
+"n",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"::::::::::::::\ntab\n::::::::::::::\ncol1\tcol2\tcol3\ncol2\tcol2\tcol3\n\u001b[7m--More--(15%)\u001b[27m",
+"",
+"\r\u001b[K\"tab\" line 1",
+"",
+"",
+"\r\u001b[Kcol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\ncol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n\u001b[7m--More--(Next file: vide)\u001b[27m",
+"\r\u001b[K::::::::::::::\nvide\n::::::::::::::\n"
+],
+"ended": true
+},
+{
+"args": [
+"absent"
+],
+"keys": [
+"b",
+"f",
+":",
+"f",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 20,
+"screens": [
+"more: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"c",
+"a"
+],
+"keys": [
+":",
+"p",
+" ",
+"f",
+"3",
+"h",
+"'",
+"/",
+"2",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 80,
+"screens": [
+"\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Kc\n\u001b[K::::::::::::::\n\u001b[Klong abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde\n\u001b[Kfghijabcdefghij\n\u001b[J\u001b[K\u001b[7m\u001b[K--More--(Next file: a)\u001b[27m\u001b[J",
+"",
+"\r\u001b[K\n\n...Skipping \n\u001b[K...Skipping back to file c\n\u001b[K\n\r\u001b[K\u001b[7m\u001b[K--More--(Next file: c)\u001b[27m\u001b[J",
+"\r\u001b[H\u001b[K\u001b[K\u001b[K::::::::::::::\n\u001b[Kc\n\u001b[K::::::::::::::\n\u001b[Klong abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde\n\u001b[Kfghijabcdefghij\n\u001b[J\u001b[K\u001b[7m\u001b[K--More--(Next file: a)\u001b[27m\u001b[J",
+"\r\u001b[K\n\n\u001b[K...skipping 7 lines\u001b[K\n\r\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Ka\n\u001b[K::::::::::::::\n\u001b[Kligne 8\n\u001b[Kligne 9\n\u001b[Kligne 10\n\u001b[Kligne 11\n\u001b[K\u001b[7m\u001b[K--More--(34%)\u001b[27m\u001b[J",
+"",
+"\u001b[H\u001b[2J\rMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[K\u001b[7m\u001b[K--More--(34%)\u001b[27m\u001b[J",
+"\u001b[K\n\n***Back***\n\n\r\u001b[H\u001b[Kligne 1\n\u001b[Kligne 2\n\u001b[Kligne 3\n\u001b[Kligne 4\n\u001b[Kligne 5\n\u001b[Kligne 6\n\u001b[Kligne 7\n\u001b[K\u001b[7m\u001b[K--More--(21%)\u001b[27m\u001b[J",
+"\u001b[K\n/",
+"2",
+"\r\n\u001b[K...skipping\n\u001b[H\u001b[K\r\u001b[Kligne 10\n\u001b[Kligne 11\n\u001b[Kligne 12\n\u001b[Kligne 13\n\u001b[Kligne 14\n\u001b[Kligne 15\n\u001b[K\u001b[7m\u001b[K--More--(48%)\u001b[27m\u001b[J",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"c",
+"b"
+],
+"keys": [
+"2",
+"2",
+"2",
+"2",
+"s",
+"z",
+"/",
+"z",
+"z",
+"\n",
+"2",
+"\n",
+"=",
+"d",
+"q"
+],
+"rows": 8,
+"cols": 80,
+"screens": [
+"::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"",
+"",
+"",
+"",
+"\r\r\u001b[K\n...skipping 2222 lines\n\r"
+],
+"ended": true
+},
+{
+"args": [
+"b",
+"tab",
+"accents"
+],
+"keys": [
+"s",
+" ",
+"\f",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"::::::::::::::\nb\n::::::::::::::\nx\n\n\u001b[7m--More--(42%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 1 line\n\r\ny\n\u001b[7m--More--(Next file: tab)\u001b[27m",
+"\r\u001b[K::::::::::::::\ntab\n::::::::::::::\n\u001b[Kcol1\tcol2\tcol3\ncol2\tcol2\tcol3\n\u001b[7m--More--(15%)\u001b[27m",
+"\u001b[H\u001b[2J\r\rcol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\n\u001b[7m--More--(40%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"absent",
+"b"
+],
+"keys": [
+"/",
+"2",
+"\n",
+"2",
+"f",
+"/",
+"z",
+"z",
+"\n",
+":",
+"n",
+"'",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[K\u001b[K\u001b[7m\u001b[K--More--(Next file: b)\u001b[27m\u001b[J",
+"\u001b[K\n/",
+"2",
+"\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[H\u001b[K\u001b[K\u001b[K::::::::::::::\n\u001b[Kb\n\u001b[K::::::::::::::\n\u001b[Kx\u001b[K\n\u001b[K\n",
+"",
+"\r\n\u001b[K...skipping 10 lines\u001b[K\n\r"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"d"
+],
+"keys": [
+"z",
+"z",
+":",
+"p",
+"d",
+"f",
+"s",
+"n",
+":",
+"n",
+"z",
+"b",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[Kun\n\u001b[K^Ldeux\n\u001b[J\u001b[K\u001b[7m\u001b[K--More--(60%)\u001b[27m\u001b[J",
+"\r\u001b[H\u001b[Ktrois\u001b[K\n\u001b[J"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"4",
+"accents"
+],
+"keys": [
+"h",
+" ",
+"x",
+":",
+"p",
+"/",
+"z",
+"z",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"déjà vu, été, forêt, hôpital, noël, fran\nçais\ndéjà vu, été, forêt, hôpital, noël, fran\nçais\n\u001b[7m--More--(66%)\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(66%)\u001b[27m",
+"\rdéjà vu, été, forêt, hôpital, noël, fran\nçais\n"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"d",
+"dir",
+"vide"
+],
+"keys": [
+"'",
+":",
+"f",
+"h",
+"h",
+"x",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"::::::::::::::\nd\n::::::::::::::\nun\n^Ldeux\n\u001b[7m--More--(60%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\run\n^Ldeux\n\u001b[7m--More--(60%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"",
+"\r\u001b[K\"d\" line 2",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(60%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(60%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"4",
+"tab",
+"dir",
+"a"
+],
+"keys": [
+":",
+"f",
+"=",
+"x",
+"z",
+"'",
+" ",
+" ",
+":",
+"n",
+"z",
+":",
+"n",
+"=",
+"/",
+"2",
+"\n",
+"'",
+".",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"::::::::::::::\ntab\n::::::::::::::\ncol1\tcol2\tcol3\ncol2\tcol2\tcol3\n\u001b[7m--More--(15%)\u001b[27m",
+"",
+"\r\u001b[K\"tab\" line 1",
+"\r\u001b[K1",
+"",
+"\rcol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\n\u001b[7m--More--(48%)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\rcol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\n\u001b[7m--More--(32%)\u001b[27m",
+"\r\u001b[Kcol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\ncol8\tcol2\tcol3\n\u001b[7m--More--(65%)\u001b[27m",
+"\r\u001b[Kcol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n\u001b[7m--More--(99%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file dir\n\n\r\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\nligne 2\n\u001b[7m--More--(6%)\u001b[27m",
+"",
+"\r\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"absent"
+],
+"keys": [
+"z",
+"=",
+"n",
+"=",
+"z",
+"/",
+"2",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"b",
+"c",
+"dir"
+],
+"keys": [
+"d",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"s",
+"2",
+"=",
+"z",
+"b",
+"3",
+"/",
+"z",
+"z",
+"\n",
+"n",
+"d",
+"2",
+".",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"\u001b[H\u001b[2J\r::::::::::::::\nb\n::::::::::::::\nx\n\n\u001b[7m--More--(42%)\u001b[27m",
+"\r\r\u001b[K\n\n\u001b[7m--More--(71%)\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\ry\u001b[K\n",
+"\r\n...skipping 1 line\n\r\u001b[H\u001b[2J\r::::::::::::::\nc\n::::::::::::::\n\n*** dir: directory ***\n\n"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"4",
+"absent",
+"tab",
+"b"
+],
+"keys": [
+"\f",
+".",
+"/",
+"z",
+"z",
+"\n",
+"f",
+"/",
+"2",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 80,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[7m--More--(Next file: tab)\u001b[27m",
+"\u001b[H\u001b[2J\r\r::::::::::::::\ntab\n::::::::::::::\ncol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\n\u001b[7m--More--(32%)\u001b[27m",
+"\u001b[H\u001b[2J\r\rcol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\n\u001b[7m--More--(32%)\u001b[27m",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[Kcol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\n",
+"\r\n...skipping 4 lines\n\rcol12\tcol2\tcol3\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"\r\u001b[K/",
+"2",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[K::::::::::::::\nb\n::::::::::::::\nx\u001b[K\n\n\n",
+""
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"vide"
+],
+"keys": [
+" ",
+" ",
+"/",
+"z",
+"z",
+"\n",
+"s",
+"x",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+""
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"tab"
+],
+"keys": [
+":",
+"n",
+"=",
+":",
+"p",
+"q"
+],
+"rows": 8,
+"cols": 80,
+"screens": [
+"\u001b[H\u001b[Kcol1\tcol2\tcol3\n\u001b[Kcol2\tcol2\tcol3\n\u001b[Kcol3\tcol2\tcol3\n\u001b[Kcol4\tcol2\tcol3\n\u001b[Kcol5\tcol2\tcol3\n\u001b[Kcol6\tcol2\tcol3\n\u001b[Kcol7\tcol2\tcol3\n\u001b[K\u001b[7m\u001b[K--More--(57%)\u001b[27m\u001b[J",
+"",
+"\r\u001b[K\n\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"c",
+"a",
+"vide"
+],
+"keys": [
+"f",
+"\n",
+"'",
+".",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"\f",
+"x",
+"3",
+"x",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcde\nfghijabcdefghijabcde\nfghijabcdefghijabcde\nfghijabcdefghijabcde\n\u001b[7m--More--(83%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 7 lines\n\r\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K::::::::::::::\na\n::::::::::::::\nligne 1\u001b[K\n\u001b[7m--More--(3%)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\rligne 8\u001b[K\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\n\u001b[7m--More--(41%)\u001b[27m",
+"\u001b[H\u001b[2J\r\rligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"",
+"",
+"",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"absent",
+"b",
+"accents"
+],
+"keys": [
+" ",
+"f",
+"b",
+"f",
+"z",
+"/",
+"2",
+"\n",
+"s",
+"h",
+"\n",
+"n",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"x",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[K\u001b[K\u001b[7m\u001b[K--More--(Next file: b)\u001b[27m\u001b[J",
+"\r\u001b[H\u001b[K\u001b[K\u001b[K::::::::::::::\n\u001b[Kb\n\u001b[K::::::::::::::\n\u001b[Kx\u001b[K\n\u001b[K\n\u001b[K\u001b[7m\u001b[K--More--(42%)\u001b[27m\u001b[J",
+"\r\u001b[K\n\n\u001b[K...skipping 5 lines\u001b[K\n\r\u001b[K\u001b[7m\u001b[K--More--(Next file: accents)\u001b[27m\u001b[J",
+"\u001b[K\n...back 1 page\n\r\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Kaccents\n\u001b[K::::::::::::::\n\u001b[Kdéjà vu, été, forêt,\n\u001b[K hôpital, noël, fran\n\u001b[K\u001b[7m\u001b[K--More--(29%)\u001b[27m\u001b[J",
+"\r\u001b[K\n\n\u001b[K...skipping 5 lines\u001b[K\n\r"
+],
+"ended": true
+},
+{
+"args": [
+"absent"
+],
+"keys": [
+":",
+"n",
+"\n",
+"s",
+"x",
+".",
+"h",
+"q"
+],
+"rows": 8,
+"cols": 80,
+"screens": [
+"more: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"d",
+"absent",
+"b"
+],
+"keys": [
+"/",
+"2",
+"\n",
+"x",
+"=",
+":",
+"n",
+".",
+"x",
+"h",
+"z",
+"x",
+":",
+"f",
+"x",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"::::::::::::::\nd\n::::::::::::::\nun\n^Ldeux\n\u001b[7m--More--(60%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K/",
+"2",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rtrois\u001b[K\nmore: cannot open absent: No such file or directory\n",
+"",
+"0",
+"",
+"\r\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"c"
+],
+"keys": [
+".",
+"n",
+"d",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+":",
+"f",
+"3",
+"d",
+"=",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 80,
+"screens": [
+"long abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"dir",
+"vide"
+],
+"keys": [
+"'",
+"f",
+":",
+"n",
+"f",
+".",
+":",
+"f",
+"s",
+"2",
+"z",
+"b",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+":",
+"f",
+"b",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: vide)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\r::::::::::::::\nvide\n::::::::::::::\n"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"absent",
+"a"
+],
+"keys": [
+"'",
+"n",
+"d",
+"'",
+" ",
+"n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"more: cannot open absent: No such file or directory\n\u001b[K\u001b[K\u001b[7m\u001b[K--More--(Next file: a)\u001b[27m\u001b[J",
+"\u001b[K\n\n***Back***\n\n\r\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Ka\n\u001b[K::::::::::::::\n\u001b[Kligne 1\n\u001b[Kligne 2\n\u001b[Kligne 3\n\u001b[Kligne 4\n\u001b[K\u001b[7m\u001b[K--More--(12%)\u001b[27m\u001b[J",
+"\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[Kligne 5\u001b[K\n\u001b[Kligne 6\n\u001b[Kligne 7\n",
+"\n***Back***\n\n\r\u001b[H\u001b[Kligne 1\n\u001b[Kligne 2\n\u001b[Kligne 3\n\u001b[Kligne 4\n\u001b[Kligne 5\n\u001b[Kligne 6\n\u001b[Kligne 7\n\u001b[K\u001b[7m\u001b[K--More--(21%)\u001b[27m\u001b[J",
+"\r\u001b[H\u001b[Kligne 8\u001b[K\n\u001b[Kligne 9\n\u001b[Kligne 10\n\u001b[Kligne 11\n\u001b[Kligne 12\n\u001b[Kligne 13\n\u001b[Kligne 14\n\u001b[K\u001b[7m\u001b[K--More--(44%)\u001b[27m\u001b[J",
+"\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"4",
+"accents"
+],
+"keys": [
+"/",
+"2",
+"\n",
+":",
+"p",
+"x",
+"d",
+"s",
+":",
+"f",
+"s",
+"d",
+":",
+"n",
+":",
+"n",
+"\n",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"déjà vu, été, forêt, hôpital, noël, fran\nçais\ndéjà vu, été, forêt, hôpital, noël, fran\nçais\n\u001b[7m--More--(66%)\u001b[27m",
+"\r\u001b[K/",
+"2",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rdéjà vu, été, forêt, hôpital, noël, fran\nçais\n"
+],
+"ended": true
+},
+{
+"args": [
+"a",
+"b"
+],
+"keys": [
+":",
+"n",
+"2",
+"f",
+"h",
+"x",
+"\f",
+"z",
+"n",
+"d",
+":",
+"n",
+"\n",
+"b",
+"3",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file b\n\n\r\u001b[7m--More--(Next file: b)\u001b[27m",
+"",
+"\r\r\u001b[K\n...skipping 14 lines\n\r"
+],
+"ended": true
+},
+{
+"args": [
+"d",
+"b",
+"absent"
+],
+"keys": [
+":",
+"f",
+"d",
+":",
+"n",
+"s",
+".",
+" ",
+"n",
+"h",
+"3",
+":",
+"n",
+"/",
+"2",
+"\n",
+"f",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"::::::::::::::\nd\n::::::::::::::\nun\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"",
+"\r\u001b[K\"d\" line 2",
+"\rtrois\u001b[K\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping to file absent\n\n\rmore: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"4",
+"accents"
+],
+"keys": [
+"=",
+":",
+"p",
+"/",
+"z",
+"z",
+"\n",
+":",
+"p",
+"x",
+"q"
+],
+"rows": 8,
+"cols": 80,
+"screens": [
+"déjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\n"
+],
+"ended": true
+},
+{
+"args": [
+"b",
+"vide"
+],
+"keys": [
+"b",
+":",
+"n",
+"'",
+" ",
+":",
+"n",
+"\n",
+" ",
+" ",
+"x",
+"h",
+"=",
+"x",
+"z",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"::::::::::::::\nb\n::::::::::::::\nx\n\n\n\ny\n\u001b[7m--More--(Next file: vide)\u001b[27m",
+"\r\u001b[K...back 1 page\n\r::::::::::::::\nvide\n::::::::::::::\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"2",
+"x",
+":",
+"p",
+"=",
+":",
+"f",
+"n",
+"=",
+"/",
+"z",
+"z",
+"\n",
+"f",
+"2",
+"'",
+"q"
+],
+"rows": 6,
+"cols": 80,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\n\u001b[7m--More--(15%)\u001b[27m",
+"",
+"",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping back to file a\n\n\r\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K0",
+"",
+"\r\u001b[K\"a\" line 0",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K0",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rligne 1\u001b[K\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 5 lines\n\rligne 10\nligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"",
+"\r\u001b[K\n***Back***\n\n\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\n\u001b[7m--More--(15%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"c"
+],
+"keys": [
+":",
+"n",
+"3",
+"b",
+"\n",
+"d",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"2",
+"x",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+":",
+"p",
+"/",
+"2",
+"\n",
+":",
+"f",
+":",
+"p",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[2J\rlong abcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"d",
+"a"
+],
+"keys": [
+":",
+"n",
+"'",
+"n",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Kd\n\u001b[K::::::::::::::\n\u001b[Kun\n\u001b[K^Ldeux\n\u001b[J\u001b[K\u001b[7m\u001b[K--More--(60%)\u001b[27m\u001b[J",
+"",
+"\r\u001b[K\n\n...Skipping \n\u001b[K...Skipping to file a\n\u001b[K\n\r\u001b[K\u001b[7m\u001b[K--More--(Next file: a)\u001b[27m\u001b[J",
+"\u001b[K\n\n***Back***\n\n\r\u001b[H\u001b[K\u001b[K::::::::::::::\n\u001b[Ka\n\u001b[K::::::::::::::\n\u001b[Kligne 1\n\u001b[Kligne 2\n\u001b[Kligne 3\n\u001b[Kligne 4\n\u001b[K\u001b[7m\u001b[K--More--(12%)\u001b[27m\u001b[J",
+"\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"d"
+],
+"keys": [
+"b",
+" ",
+"n",
+"2",
+"d",
+"z",
+":",
+"n",
+"x",
+"q"
+],
+"rows": 24,
+"cols": 20,
+"screens": [
+"un\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\r\u001b[K...back 1 page\n\run\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\rtrois\u001b[K\n"
+],
+"ended": true
+},
+{
+"args": [
+"-c",
+"vide"
+],
+"keys": [
+":",
+"n",
+"d",
+"f",
+"2",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[J"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"vide",
+"tab",
+"absent"
+],
+"keys": [
+"/",
+"z",
+"z",
+"\n",
+":",
+"f",
+"d",
+"\f",
+"x",
+"f",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"::::::::::::::\nvide\n::::::::::::::\n\u001b[7m--More--(Next file: tab)\u001b[27m",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[K::::::::::::::\ntab\n::::::::::::::\n\u001b[Kcol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\n",
+"",
+"\"tab\" line 3",
+"\r\u001b[Kcol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\n\u001b[7m--More--(56%)\u001b[27m",
+"\u001b[H\u001b[2J\r\rcol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\ncol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\n\u001b[7m--More--(90%)\u001b[27m",
+"",
+"\r\r\u001b[K\n...skipping 7 lines\n\rmore: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"dir",
+"c",
+"accents"
+],
+"keys": [
+"/",
+"2",
+"\n",
+"/",
+"z",
+"z",
+"\n",
+"f",
+"\n",
+"x",
+"/",
+"z",
+"z",
+"\n",
+"3",
+"q"
+],
+"rows": 24,
+"cols": 80,
+"screens": [
+"\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: c)\u001b[27m",
+"\r\u001b[K/",
+"2",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[K::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n",
+"/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[K::::::::::::::\naccents\n::::::::::::::\ndéjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\n"
+],
+"ended": true
+},
+{
+"args": [
+"-s",
+"d",
+"b",
+"a"
+],
+"keys": [
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"\f",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"::::::::::::::\nd\n::::::::::::::\nun\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rtrois\u001b[K\n",
+"\u001b[H\u001b[2J\r\r::::::::::::::\nb\n::::::::::::::\nx\n\n\u001b[7m--More--(42%)\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\ry\u001b[K\n",
+""
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"absent"
+],
+"keys": [
+"'",
+"s",
+"2",
+".",
+"h",
+"\n",
+"/",
+"z",
+"z",
+"\n",
+" ",
+"/",
+"z",
+"z",
+"\n",
+"h",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+":",
+"f",
+"z",
+"q"
+],
+"rows": 6,
+"cols": 80,
+"screens": [
+"more: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"absent",
+"dir",
+"vide"
+],
+"keys": [
+"h",
+"d",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"x",
+"d",
+"z",
+":",
+"n",
+"d",
+":",
+"n",
+":",
+"f",
+"=",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"more: cannot open absent: No such file or directory\n\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: vide)\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(Next file: vide)\u001b[27m",
+"\r\u001b[K::::::::::::::\nvide\n::::::::::::::\n"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"accents",
+"c"
+],
+"keys": [
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+":",
+"p",
+"\n",
+"/",
+"2",
+"\n",
+"/",
+"z",
+"z",
+"\n",
+"/",
+"z",
+"z",
+"\n",
+"=",
+"d",
+"/",
+"2",
+"\n",
+"f",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"::::::::::::::\naccents\n::::::::::::::\ndéjà vu, été, forêt, hôpital, noël, fran\nçais\n\u001b[7m--More--(33%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rdéjà vu, été, forêt, hôpital, noël, fran\nçais\ndéjà vu, été, forêt, hôpital, noël, fran\nçais\n",
+"",
+"\r\n...Skipping \n...Skipping back to file accents\n\n\r\u001b[7m--More--(Next file: accents)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K::::::::::::::\naccents\n::::::::::::::\ndéjà vu, été, forêt, hôpital, noël, fran\n\u001b[7m--More--(29%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K/",
+"2",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rçais\u001b[K\ndéjà vu, été, forêt, hôpital, noël, fran\nçais\ndéjà vu, été, forêt, hôpital, noël, fran\n",
+"/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rçais\u001b[K\n",
+"/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[K::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghijabcdefghijabcdefghijabcde\n",
+"0",
+"\rfghijabcdefghij\n"
+],
+"ended": true
+},
+{
+"args": [
+"d",
+"absent",
+"c"
+],
+"keys": [
+"z",
+":",
+"n",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"q"
+],
+"rows": 24,
+"cols": 80,
+"screens": [
+"::::::::::::::\nd\n::::::::::::::\nun\n^Ldeux\n\u001b[7m--More--(60%)\u001b[27m",
+"\rtrois\u001b[K\nmore: cannot open absent: No such file or directory\n\u001b[7m--More--(Next file: c)\u001b[27m",
+"",
+"\r\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"a",
+"accents"
+],
+"keys": [
+".",
+".",
+".",
+"s",
+"h",
+"=",
+":",
+"p",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\nligne 3\nligne 4\n\u001b[7m--More--(12%)\u001b[27m",
+"\u0007",
+"\u0007",
+"\u0007",
+"\r\r\u001b[K\n...skipping 1 line\n\rligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\n\u001b[7m--More--(37%)\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(37%)\u001b[27m",
+"\r\u001b[K12",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping back to file a\n\n\r\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"dir"
+],
+"keys": [
+".",
+":",
+"n",
+"2",
+"=",
+"=",
+"d",
+"\f",
+"d",
+"f",
+"x",
+":",
+"n",
+"q"
+],
+"rows": 8,
+"cols": 20,
+"screens": [
+"\n*** dir: directory ***\n\n"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"vide",
+"tab"
+],
+"keys": [
+"'",
+":",
+"f",
+"z",
+"z",
+"2",
+" ",
+"b",
+" ",
+"z",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+".",
+"2",
+":",
+"p",
+"f",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"\u001b[H\u001b[2J\r::::::::::::::\nvide\n::::::::::::::\n\u001b[7m--More--(Next file: tab)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\r\u001b[H\u001b[2J\r::::::::::::::\ntab\n::::::::::::::\ncol1\tcol2\tcol3\ncol2\tcol2\tcol3\n\u001b[7m--More--(16%)\u001b[27m",
+"",
+"\r\u001b[K\"tab\" line 2",
+"\r\u001b[H\u001b[2J\rcol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\n\u001b[7m--More--(57%)\u001b[27m",
+"\r\u001b[H\u001b[2J\rcol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n"
+],
+"ended": true
+},
+{
+"args": [
+"a"
+],
+"keys": [
+"n",
+"n",
+"2",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\nligne 23\n\u001b[7m--More--(75%)\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"a",
+"accents"
+],
+"keys": [
+"'",
+"d",
+"2",
+"2",
+"\f",
+"d",
+"'",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"\u001b[H\u001b[2J\r::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\n\u001b[7m--More--(6%)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\r\u001b[H\u001b[2J\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\n\u001b[7m--More--(15%)\u001b[27m",
+"\rligne 6\u001b[K\nligne 7\n\u001b[7m--More--(21%)\u001b[27m",
+"",
+"",
+"\u001b[H\u001b[2J\r\r\u001b[H\u001b[2J\rligne 6\nligne 7\nligne 8\nligne 9\nligne 10\n\u001b[7m--More--(31%)\u001b[27m",
+"\rligne 11\u001b[K\nligne 12\n\u001b[7m--More--(37%)\u001b[27m",
+"\r\u001b[K\n***Back***\n\n\r\u001b[H\u001b[2J\rligne 1\nligne 2\nligne 3\nligne 4\nligne 5\n\u001b[7m--More--(15%)\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"dir",
+"d",
+"tab"
+],
+"keys": [
+":",
+"p",
+"/",
+"z",
+"z",
+"\n",
+"f",
+":",
+"f",
+":",
+"n",
+"3",
+"x",
+"n",
+"=",
+"'",
+"3",
+" ",
+"/",
+"z",
+"z",
+"\n",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: d)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping back to file dir\n\n\r\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: d)\u001b[27m",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[H\u001b[2J\r::::::::::::::\nd\n::::::::::::::\nun\n^Ldeux\n",
+"\r\n...skipping 5 lines\n\r\u001b[7m--More--(Next file: tab)\u001b[27m",
+"",
+"\r\u001b[K\"tab\" line 0",
+"",
+"\r\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"accents",
+"dir"
+],
+"keys": [
+"3",
+".",
+"/",
+"2",
+"\n",
+"f",
+"/",
+"z",
+"z",
+"\n",
+":",
+"p",
+"z",
+"\n",
+"h",
+"f",
+"b",
+"z",
+"3",
+"n",
+"q"
+],
+"rows": 8,
+"cols": 80,
+"screens": [
+"::::::::::::::\naccents\n::::::::::::::\ndéjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\ndéjà vu, été, forêt, hôpital, noël, français\n\n*** dir: directory ***\n\n"
+],
+"ended": true
+},
+{
+"args": [
+"c",
+"b",
+"absent"
+],
+"keys": [
+":",
+"p",
+"z",
+"h",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"2",
+"s",
+"q"
+],
+"rows": 24,
+"cols": 40,
+"screens": [
+"::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"",
+"\r\r\u001b[K\n...Skipping \n...Skipping back to file c\n\n\r\u001b[7m--More--(Next file: c)\u001b[27m",
+"\r\u001b[K::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(Next file: b)\u001b[27m",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\r\u001b[K::::::::::::::\nb\n::::::::::::::\nx\u001b[K\n\n\n\ny\nmore: cannot open absent: No such file or directory\n"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"b",
+"tab",
+"dir"
+],
+"keys": [
+":",
+"f",
+".",
+"n",
+".",
+"3",
+"f",
+"h",
+"=",
+":",
+"f",
+"d",
+"b",
+"q"
+],
+"rows": 8,
+"cols": 40,
+"screens": [
+"::::::::::::::\nb\n::::::::::::::\nx\n\n\n\n\u001b[7m--More--(71%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"",
+"\r\u001b[K\"b\" line 4",
+"\r\u001b[K\"b\" line 4",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"\r\u001b[K\u001b[7mNo previous regular expression\u001b[27m",
+"",
+"\r\r\u001b[K\n...skipping 21 lines\n\r\u001b[7m--More--(Next file: tab)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[KMost commands optionally preceded by integer argument k.  Defaults in brackets.\nStar (*) indicates argument becomes new default.\n-------------------------------------------------------------------------------\n<space>                 Display next k lines of text [current screen size]\nz                       Display next k lines of text [current screen size]*\n<return>                Display next k lines of text [1]*\nd or ctrl-D             Scroll k lines [current scroll size, initially 11]*\nq or Q or <interrupt>   Exit from more\ns                       Skip forward k lines of text [1]\nf                       Skip forward k screenfuls of text [1]\nb or ctrl-B             Skip backwards k screenfuls of text [1]\n'                       Go to place where previous search started\n=                       Display current line number\n/<regular expression>   Search for kth occurrence of regular expression [1]\nn                       Search for kth occurrence of last r.e [1]\n!<cmd> or :!<cmd>       Execute <cmd> in a subshell\nv                       Start up '/usr/bin/vi' at current line\nctrl-L                  Redraw screen\n:n                      Go to kth next file [1]\n:p                      Go to kth previous file [1]\n:f                      Display current file name and line number\n.                       Repeat previous command\n-------------------------------------------------------------------------------\n\u001b[7m--More--(Next file: tab)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K0",
+"",
+"\r\u001b[K\"tab\" line 0",
+"\r::::::::::::::\ntab\n::::::::::::::\n\u001b[Kcol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\n\u001b[7m--More--(24%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K...back 1 page\n\rcol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\n\u001b[7m--More--(57%)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-d",
+"tab",
+"c",
+"dir"
+],
+"keys": [
+"=",
+" ",
+"3",
+"2",
+"3",
+"x",
+"=",
+"2",
+":",
+"n",
+"n",
+"\n",
+"z",
+"q"
+],
+"rows": 24,
+"cols": 80,
+"screens": [
+"::::::::::::::\ntab\n::::::::::::::\ncol1\tcol2\tcol3\ncol2\tcol2\tcol3\ncol3\tcol2\tcol3\ncol4\tcol2\tcol3\ncol5\tcol2\tcol3\ncol6\tcol2\tcol3\ncol7\tcol2\tcol3\ncol8\tcol2\tcol3\ncol9\tcol2\tcol3\ncol10\tcol2\tcol3\ncol11\tcol2\tcol3\ncol12\tcol2\tcol3\n\u001b[7m--More--(Next file: c)[Press space to continue, 'q' to quit.]\u001b[27m",
+"\r\u001b[K0",
+"\r::::::::::::::\nc\n::::::::::::::\nlong abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde\nfghijabcdefghij\n\n*** dir: directory ***\n\n"
+],
+"ended": true
+},
+{
+"args": [
+"-p",
+"absent",
+"dir",
+"a"
+],
+"keys": [
+"=",
+"d",
+":",
+"n",
+":",
+"f",
+"2",
+"2",
+"/",
+"z",
+"z",
+"\n",
+".",
+"3",
+":",
+"p",
+" ",
+"f",
+"\n",
+"q"
+],
+"rows": 6,
+"cols": 40,
+"screens": [
+"more: cannot open absent: No such file or directory\n\n*** dir: directory ***\n\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"\r\u001b[K0",
+"\r\u001b[H\u001b[2J\r::::::::::::::\na\n::::::::::::::\nligne 1\nligne 2\n\u001b[7m--More--(6%)\u001b[27m",
+"",
+"\r\r\u001b[K"
+],
+"ended": true
+},
+{
+"args": [
+"-n",
+"4",
+"b",
+"a"
+],
+"keys": [
+".",
+".",
+":",
+"f",
+"s",
+":",
+"f",
+"f",
+"f",
+"x",
+"/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\n",
+"s",
+"/",
+"z",
+"z",
+"\n",
+"q"
+],
+"rows": 6,
+"cols": 20,
+"screens": [
+"::::::::::::::\nb\n::::::::::::::\nx\n\n\u001b[7m--More--(42%)\u001b[27m",
+"\u0007",
+"\u0007",
+"",
+"\r\u001b[K\"b\" line 2",
+"\r\r\u001b[K\n...skipping 1 line\n\r\ny\n\u001b[7m--More--(Next file: a)\u001b[27m",
+"",
+"\r\u001b[K\"a\" line 0",
+"\r\r\u001b[K\n...skipping 4 lines\n\r::::::::::::::\na\n::::::::::::::\nligne 5\nligne 6\n\u001b[7m--More--(18%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 4 lines\n\rligne 11\nligne 12\nligne 13\nligne 14\n\u001b[7m--More--(44%)\u001b[27m",
+"",
+"\r\u001b[K/",
+"l",
+"i",
+"g",
+"n",
+"e",
+" ",
+"1",
+"\r\rligne 15\nligne 16\nligne 17\n\u001b[7m--More--(55%)\u001b[27m",
+"\r\r\u001b[K\n...skipping 1 line\n\rligne 19\nligne 20\nligne 21\nligne 22\n\u001b[7m--More--(72%)\u001b[27m",
+"\r\u001b[K/",
+"z",
+"z",
+"\r\r\u001b[K\u001b[7mPattern not found\u001b[27m\rligne 23\u001b[K\nligne 24\nligne 25\n",
+""
+],
+"ended": true
+}
+]
+}

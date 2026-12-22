@@ -2275,7 +2275,7 @@ describe('§34 — sudo over ssh', () => {
       contains: [/^root\s*$/m],
     },
     {
-      name: 'non-sudoer ssh + sudo is rejected with "is not in the sudoers file"',
+      name: 'non-sudoer ssh + sudo -n is refused before sudoers is discussed',
       setup: (l) => {
         const um = (l.pc2 as unknown as { executor: { userMgr: {
           useradd: (u: string, o?: object) => void;
@@ -2286,7 +2286,7 @@ describe('§34 — sudo over ssh', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh mallory@10.0.0.2 sudo -n whoami',
-      contains: [/is not in the sudoers file/],
+      contains: [/^sudo: a password is required$/m],
     },
     {
       name: 'sudo over ssh is logged in /var/log/auth.log',
@@ -2305,7 +2305,7 @@ describe('§34 — sudo over ssh', () => {
     {
       name: 'sudo -l over ssh lists rules',
       on: l => l.pc1,
-      cmd: 'ssh alice@10.0.0.2 sudo -l',
+      cmd: 'ssh alice@10.0.0.2 "echo admin | sudo -S -l"',
       contains: [/User alice may run|\(ALL\)/],
     },
   ];

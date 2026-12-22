@@ -95,7 +95,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Tue Dec 22 19:14:17 2026
+System time: Tue Dec 22 21:28:54 2026
 Last reboot reason: power cycle
 ```
 

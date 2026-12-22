@@ -53,6 +53,7 @@ export interface UtmVerdict {
   readonly application?: string;
   readonly rewrittenRequest?: string;
   readonly logged?: boolean;
+  readonly severity?: string;
 }
 
 export const CLEAN: UtmVerdict = Object.freeze({
@@ -372,6 +373,7 @@ export function scanIps(
         kind: 'ips-blocked' as const,
         blocked: action !== 'pass',
         detail: signature.tag,
+        severity: signature.severity,
         profile: sensor.name,
       });
     }

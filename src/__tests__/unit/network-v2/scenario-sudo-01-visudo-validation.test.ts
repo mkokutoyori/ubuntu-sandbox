@@ -75,9 +75,9 @@ describe('Scénario 1 — visudo : validation syntaxique et intégrité', () => 
 
   it('identifie la ligne fautive exacte (numéro de ligne) dans le message d\'erreur', async () => {
     await attemptInvalidSave('root ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) ALL\nadmin1 ALL ALL\n');
-    const errLine = session.lines.find((l) => l.text.includes('syntax error near line'));
+    const errLine = session.lines.find((l) => l.text.includes(': syntax error'));
     expect(errLine).toBeDefined();
-    expect(errLine!.text).toContain('near line 3');
+    expect(errLine!.text).toMatch(/:3:\d+: syntax error/);
   });
 
   it('le fichier reste inchangé (contenu, pas seulement checksum) après une sauvegarde invalide', async () => {
@@ -101,7 +101,7 @@ describe('Scénario 1 — visudo : validation syntaxique et intégrité', () => 
     await srv.executeCommand("echo 'admin1 ALL ALL' > /etc/sudoers.d/broken");
     const before = await md5('/etc/sudoers.d/broken');
     const out = await srv.executeCommand('visudo -c -f /etc/sudoers.d/broken; echo "EXIT:$?"');
-    expect(out).toMatch(/syntax error near line 1/);
+    expect(out).toMatch(/:1:\d+: syntax error/);
     expect(out).not.toContain('EXIT:0');
     const after = await md5('/etc/sudoers.d/broken');
     expect(after).toBe(before);

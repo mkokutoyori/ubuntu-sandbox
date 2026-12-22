@@ -31,6 +31,7 @@ const LONG_OPTIONS: Readonly<Record<string, { short: string; argument: 'none' | 
 export interface XargsHost {
   run(argv: string[]): { output: string; exitCode: number; execErrno?: 'ENOENT' | 'EACCES' };
   readFile(path: string): string | null;
+  readRefusal?(path: string): string | null;
 }
 
 export interface XargsResult {
@@ -279,7 +280,7 @@ export function runXargs(args: string[], stdin: string | undefined, host: XargsH
     if (opts.inputFile !== null && opts.inputFile !== '-') {
       const content = host.readFile(opts.inputFile);
       if (content === null) {
-        throw new XargsExit([`xargs: Cannot open input file '${opts.inputFile}': No such file or directory`], 1);
+        throw new XargsExit([`xargs: Cannot open input file '${opts.inputFile}': ${host.readRefusal?.(opts.inputFile) ?? 'No such file or directory'}`], 1);
       }
       input = content;
     }

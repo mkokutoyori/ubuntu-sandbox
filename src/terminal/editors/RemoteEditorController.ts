@@ -151,7 +151,7 @@ export class RemoteNanoController extends BaseRemoteEditorController<NanoEditorV
 
 export class RemoteLessController extends BaseRemoteEditorController<LessEditorView> {
   get screen(): EditorScreen { return this.current.screen; }
-  get exitNotice(): string { return ''; }
+  get exitNotice(): string { return this.current.exitNotice ?? ''; }
 
   scrollView(up: boolean, count: number): void {
     void this.transport.scrollEditor(up, count).then((view) => this.absorb(view));

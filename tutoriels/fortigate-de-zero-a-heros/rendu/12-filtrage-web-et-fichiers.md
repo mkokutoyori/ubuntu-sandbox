@@ -156,7 +156,7 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-22 time=19:14:34 eventtime=1797963274764362800 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=47770 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
+1: date=2026-12-22 time=21:29:11 eventtime=1797971351703466200 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=41012 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
@@ -176,9 +176,9 @@ root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www
 root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
 root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 22 18:14 index.html
--rw-r--r-- 1 root root 10 Dec 22 18:14 photo.jpg
--rw-r--r-- 1 root root 16 Dec 22 18:14 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 22 20:29 index.html
+-rw-r--r-- 1 root root 10 Dec 22 20:29 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 22 20:29 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :

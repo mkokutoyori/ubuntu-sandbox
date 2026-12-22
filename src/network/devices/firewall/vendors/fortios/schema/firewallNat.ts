@@ -615,14 +615,13 @@ export const FIREWALL_VIPGRP: FortiTableSpec = {
     { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
     text('comments', 'Comment.'),
-    {
-      ...reference('interface', 'Interface.', INTERFACE_TARGETS),
-      unimplemented: 'a VIP already carries its own external interface, and nothing here compares it with the group interface, so accepting it would store a setting with no effect.',
-    },
+    reference('interface', 'Interface.', INTERFACE_TARGETS),
     refList('member', 'Member VIP objects of the group.', ['firewall vip']),
   ],
   onCommit(object, context) {
     context.objects.removeAddressGroup(object.key);
+    const iface = object.effective('interface')[0] ?? '';
+    context.objects.bindGroupToInterface(object.key, iface === '' || iface === 'any' ? undefined : iface);
     const members = object.effective('member');
     if (members.length === 0) return;
     context.objects.addAddressGroup(object.key, members, object.effective('comments')[0] || undefined);

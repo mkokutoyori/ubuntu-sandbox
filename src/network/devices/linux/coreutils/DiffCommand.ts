@@ -9,6 +9,7 @@ export interface DiffEntryStat {
 }
 
 export interface DiffFs {
+  readRefusal?(path: string): string | null;
   readFile(path: string): string | null;
   normalizePath(path: string, cwd: string): string;
   stat(path: string): DiffEntryStat | null;
@@ -510,8 +511,11 @@ class Differ {
     }
     const statA = this.fs.stat(absA);
     const statB = this.fs.stat(absB);
-    const missing = (path: string, stat: DiffEntryStat | null): boolean => stat === null && !this.options.newFile && (this.trouble(`diff: ${path}: No such file or directory`), true);
+    const missing = (path: string, stat: DiffEntryStat | null): boolean => stat === null && !this.options.newFile && (this.trouble(`diff: ${path}: ${this.fs.readRefusal?.(this.fs.normalizePath(path, this.cwd)) ?? 'No such file or directory'}`), true);
     if (missing(pathA, statA) || missing(pathB, statB)) return;
+    const refusedA = statA !== null && this.refused(pathA);
+    const refusedB = statB !== null && this.refused(pathB);
+    if (refusedA || refusedB) return;
     if (statA?.type === 'directory' && statB?.type === 'directory') { this.compareDirectories(pathA, pathB); return; }
     if (statA?.type === 'directory' && statB !== null) {
       this.compare(`${pathA.replace(/\/+$/, '')}/${pathB.split('/').pop()}`, pathB, announce);
@@ -524,6 +528,12 @@ class Differ {
     const contentA = statA === null ? null : this.fs.readFile(absA);
     const contentB = statB === null ? null : this.fs.readFile(absB);
     this.compareFiles(pathA, pathB, contentA, contentB, announce);
+  }
+
+  private refused(path: string): boolean {
+    const reason = this.fs.readRefusal?.(this.fs.normalizePath(path, this.cwd)) ?? null;
+    if (reason !== null) this.trouble(`diff: ${path}: ${reason}`);
+    return reason !== null;
   }
 
   private compareDirectories(dirA: string, dirB: string): void {

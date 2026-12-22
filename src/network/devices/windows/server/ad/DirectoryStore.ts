@@ -2145,6 +2145,8 @@ export class DirectoryStore {
   /** Resolves an AD "-Identity"-style argument (a full DN, a UPN, or a bare sAMAccountName) down to a plain sam, for cmdlets and LDAP simple-bind names alike. */
   resolveIdentity(identity: string): string {
     if (identity.includes('=')) {
+      const named = this.samOfDn(identity);
+      if (named !== null) return named;
       try {
         const v = leafValue(parseDN(identity));
         if (v !== null) return v;
@@ -2164,6 +2166,7 @@ export class DirectoryStore {
           if (domain !== this.netbiosName.toLowerCase() && domain !== this.dnsName.toLowerCase()) return false;
           name = qualified[2];
         }
+        if (name.includes('=') && this.samOfDn(name) === null) return false;
         const sam = this.resolveIdentity(name);
         return this.checkPassword(sam, password) || this.checkComputerSecret(sam.replace(/\$$/, ''), password);
       },

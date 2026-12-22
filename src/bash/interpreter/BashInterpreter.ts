@@ -44,6 +44,7 @@ import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashR
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
 import { andOrString, commandString, functionDefinition, prettyPrint, wordSource } from './Unparse';
+import { standardOutputFailure } from './StandardOutputFailure';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
@@ -75,7 +76,6 @@ import { BashParser } from '@/bash/parser/BashParser';
 import { LexerError } from '@/bash/lexer/LexerError';
 import { ParserError } from '@/bash/parser/ParserError';
 
-const STANDARD_OUTPUT_WRITERS: ReadonlySet<string> = new Set(['head', 'tail']);
 
 /** Result from executing an external command. */
 export interface ExternalCommandResult {
@@ -375,11 +375,6 @@ export class BashInterpreter {
   private currentLine = 1;
   private functionBase = 0;
   private statusFromGuard = false;
-  /**
-   * True while running any stage of a pipeline *except the last* — see
-   * `runPipelineStages`: its stdout feeds a pipe, not the terminal.
-   */
-  private nonLastPipelineStage = false;
   private functions: Map<string, Command>;
   /** Command aliases — shared with the owning shell when one is passed. */
   readonly aliases: AliasTable;
@@ -1244,10 +1239,8 @@ export class BashInterpreter {
         this.pendingBackground = true;
       }
       if (!isLast) this.errexitSuppress++;
-      const savedNonLastStage = this.nonLastPipelineStage;
       const savedAway = this.awayFromTerminal;
       if (!isLast) this.awayFromTerminal = new Set([...savedAway, 1]);
-      if (!isLast) this.nonLastPipelineStage = true;
       const shellEnv = this.env;
       const runsInSubshell = !(isLast && isShellOptionEnabled(shellEnv, 'lastpipe'));
       if (runsInSubshell) this.env = shellEnv.createSubshell();
@@ -1262,7 +1255,6 @@ export class BashInterpreter {
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
-        this.nonLastPipelineStage = savedNonLastStage;
         this.awayFromTerminal = savedAway;
         if (!isLast) this.errexitSuppress--;
         endProcess?.();
@@ -1678,7 +1670,7 @@ export class BashInterpreter {
       });
       // Stdout specifically (not a `2>`-only redirect, which leaves fd 1
       // attached to the terminal) is what real isatty(STDOUT_FILENO) sees.
-      const outputPiped = plan.stdoutRedirected || this.nonLastPipelineStage;
+      const outputPiped = plan.stdoutRedirected || this.awayFromTerminal.has(1);
       if (background === true) this.io?.redirectNextBackgroundJob?.({ stdout: this.fileBehind(plan, 1), stderr: this.fileBehind(plan, 2) });
       if (cmdName === 'test' || cmdName === '[') this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
       let result = normalizeResult(yield {
@@ -2475,7 +2467,7 @@ export class BashInterpreter {
             this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
           } catch (e) {
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
-            this.env.lastExitCode = 1;
+            this.env.lastExitCode = e instanceof RedirectWriteError && command !== undefined ? standardOutputFailure(command, e.reason).status : 1;
           }
           break;
         default:
@@ -2586,8 +2578,8 @@ export class BashInterpreter {
   private redirectFailureText(error: Error, command: string | undefined): string {
     if (!(error instanceof RedirectWriteError)) return error.message;
     if (command === undefined) return `bash: write error: ${error.reason}`;
-    if (STANDARD_OUTPUT_WRITERS.has(command)) return `${command}: error writing 'standard output': ${error.reason}`;
-    return `${isBuiltin(command) ? 'bash: ' : ''}${command}: write error: ${error.reason}`;
+    if (this.dashDiagnostics && dashBuiltinKind(command) !== undefined) return `bash: ${command}: ${command}: I/O error`;
+    return `${isBuiltin(command) ? 'bash: ' : ''}${standardOutputFailure(command, error.reason).text}`;
   }
 
   // ─── If ───────────────────────────────────────────────────────

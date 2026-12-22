@@ -1,6 +1,6 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import { cmdGroupadd, cmdGroupmod, cmdGroupdel } from '../../LinuxUserCommands';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { Deny } from '../../iam/policy/CommandPrivilegePolicy';
 
 const GROUPADD_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-g', aliases: ['--gid'], dest: 'g', takesArg: true, argName: 'gid', description: 'Set the numeric GID of the new group' },
@@ -22,7 +22,7 @@ export const groupaddCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'groupadd [options] GROUP',
   options: GROUPADD_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
+  privilege: { deny: Deny.accountsLocked('/etc/group') },
   run: (ctx, args) => cmdGroupadd(ctx.executor.ctx(), args),
 };
 
@@ -31,7 +31,7 @@ export const groupmodCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'groupmod [options] GROUP',
   options: GROUPMOD_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
+  privilege: { deny: Deny.accountsLocked('/etc/group') },
   run: (ctx, args) => cmdGroupmod(ctx.executor.ctx(), args),
 };
 
@@ -40,6 +40,6 @@ export const groupdelCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'groupdel [options] GROUP',
   options: GROUPDEL_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
+  privilege: { deny: Deny.accountsLocked('/etc/group') },
   run: (ctx, args) => cmdGroupdel(ctx.executor.ctx(), args),
 };

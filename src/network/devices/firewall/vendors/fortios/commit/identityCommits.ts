@@ -18,7 +18,7 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
   applyLocalUser(user) {
     fw.getUserDirectory().setUser({
       name: user.name,
-      type: user.type === 'radius' || user.type === 'tacacs+' ? user.type : 'password',
+      type: user.type === 'radius' || user.type === 'tacacs+' || user.type === 'ldap' ? user.type : 'password',
       server: user.server,
       enabled: user.enabled,
       emailTo: user.emailTo,
@@ -74,11 +74,25 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
       kind: 'ldap',
       address: server.address,
       secret: server.password ?? '',
-      port: server.port,
-      baseDn: server.baseDn,
-      cnid: server.cnid,
-      bindType: server.bindType,
-      username: server.username,
+      secondaryAddress: server.secondaryAddress,
+      tertiaryAddress: server.tertiaryAddress,
+      ldap: {
+        port: server.port,
+        baseDn: server.baseDn,
+        cnid: server.cnid,
+        bindType: server.bindType === 'regular' || server.bindType === 'anonymous' ? server.bindType : 'simple',
+        username: server.username ?? '',
+        password: server.password ?? '',
+        security: server.security === 'ldaps' || server.security === 'starttls' ? server.security : 'disable',
+        identityCheck: server.identityCheck,
+        caCertificate: server.caCertificate,
+        memberAttribute: server.memberAttribute,
+        groupMemberCheck: server.groupMemberCheck === 'group-object' || server.groupMemberCheck === 'posix-group-object'
+          ? server.groupMemberCheck : 'user-attr',
+        groupSearchBase: server.groupSearchBase,
+        groupObjectFilter: server.groupObjectFilter,
+        recursive: server.recursive,
+      },
     });
   },
   removeRemoteAuthServer(name) {

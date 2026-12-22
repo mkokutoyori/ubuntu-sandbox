@@ -330,6 +330,8 @@ export const USER_TACACS: FortiTableSpec = {
   },
 };
 
+const DEFAULT_GROUP_OBJECT_FILTER = '(&(objectcategory=group)(member=*))';
+
 export const USER_LDAP: FortiTableSpec = {
   path: ['user', 'ldap'],
   kind: 'table',
@@ -362,12 +364,16 @@ export const USER_LDAP: FortiTableSpec = {
     enable('two-factor', 'Enable/disable two-factor authentication.'),
     choice('group-member-check', 'Group member checking methods.', [{ keyword: 'user-attr', description: 'user-attr.' }, { keyword: 'group-object', description: 'group-object.' }, { keyword: 'posix-group-object', description: 'posix-group-object.' }], 'user-attr'),
     word('group-search-base', 'Search base used for group searching.'),
+    { ...text('group-object-filter', 'Filter used for group searching.', DEFAULT_GROUP_OBJECT_FILTER), quoted: true },
     word('group-filter', 'Filter used for group matching.'),
+    { ...choice('search-type', 'Search type.', [{ keyword: 'recursive', description: 'Recursively retrieve the user-group chain information of a user in a particular Microsoft AD domain.' }], ''), omittedWhenEmpty: true },
     {
       ...choice('secure', 'Port to be used for authentication.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'starttls', description: 'starttls.' }, { keyword: 'ldaps', description: 'ldaps.' }], 'disable'),
       adjustsOnSet: (values: readonly string[]) => (values[0] === 'ldaps'
         ? { notice: `port is set to default ${LDAPS_PORT}.`, attribute: 'port', values: [String(LDAPS_PORT)] } : null),
     },
+    { ...reference('ca-cert', 'CA certificate name.', ['vpn certificate ca']), quoted: true, datasourceReference: true, omittedWhenEmpty: true },
+    enable('server-identity-check', 'Enable/disable LDAP server identity check (verify server domain name/IP address against the server certificate).', true),
     enable('password-expiry-warning', 'Enable/disable password expiry warnings.'),
     enable('password-renewal', 'Enable/disable online password renewal.'),
     word('member-attr', 'Name of attribute from which to get group membership.', 'memberOf'),
@@ -389,6 +395,16 @@ export const USER_LDAP: FortiTableSpec = {
       bindType: object.effective('type')[0] ?? 'simple',
       username: object.effective('username')[0] || undefined,
       password: object.effective('password')[0] || undefined,
+      secondaryAddress: object.effective('secondary-server')[0] || undefined,
+      tertiaryAddress: object.effective('tertiary-server')[0] || undefined,
+      security: object.effective('secure')[0] ?? 'disable',
+      caCertificate: object.effective('ca-cert')[0] || undefined,
+      identityCheck: object.effective('server-identity-check')[0] !== 'disable',
+      memberAttribute: object.effective('member-attr')[0] || 'memberOf',
+      groupMemberCheck: object.effective('group-member-check')[0] ?? 'user-attr',
+      groupSearchBase: object.effective('group-search-base')[0] ?? '',
+      groupObjectFilter: object.effective('group-object-filter')[0] ?? DEFAULT_GROUP_OBJECT_FILTER,
+      recursive: object.effective('search-type')[0] === 'recursive',
     });
   },
   onDelete(key, context) {

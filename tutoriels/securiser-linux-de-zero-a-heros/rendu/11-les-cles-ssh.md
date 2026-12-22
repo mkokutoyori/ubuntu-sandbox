@@ -43,18 +43,18 @@ Created directory '/home/user/.ssh'.
 Your identification has been saved in /home/user/.ssh/id_ed25519
 Your public key has been saved in /home/user/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:PZzdhs24Txs/cVEJWbWg4UpmvxuKFpLuHCtC1ES2CZQ camille@pc-admin
+SHA256:EARcCU9p1lA8geTLdUPqAJyifZAXmIbCVxozQwNKpec camille@pc-admin
 The key's randomart image is:
 +--[ED25519 256]--+
-|.ooo       . o+.+|
-| Eo.o     . o...o|
-|  oo     + o   ..|
-| . .    +ooo * . |
-|.     . S.=.+ = .|
-| .   o .   ..o ..|
-|.   ... .  o. o o|
-| . ...o.. . oo = |
-|  . o+.. . .  o o|
+|.++#*XBOo..      |
+|=.O.%=*.+o       |
+|o=.* o= o.o      |
+|. + .. * . .     |
+|   E  o S        |
+|                 |
+|                 |
+|                 |
+|                 |
 +----[SHA256]-----+
 ```
 
@@ -71,10 +71,10 @@ Regardons ce que nous avons obtenu :
 ```console
 user@pc-admin:~$ ls -l ~/.ssh
 total 8
--rw------- 1 user user 464 Dec 22 15:40 id_ed25519
--rw-r--r-- 1 user user  98 Dec 22 15:40 id_ed25519.pub
+-rw------- 1 user user 464 Dec 22 21:31 id_ed25519
+-rw-r--r-- 1 user user  98 Dec 22 21:31 id_ed25519.pub
 user@pc-admin:~$ cat ~/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEcidkCgek5IC1pZWSU/3caaarUfIUTff0b8HIKwTFuX camille@pc-admin
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAzo5pLNKi9Ex1u+JLM4RxAdbGrjXT/KLkG3lhrZEeBk camille@pc-admin
 ```
 
 Remarquez les droits : la clé privée est en `rw-------` (`600`), lisible par vous seul ; la clé publique, elle, est lisible par tous, puisqu'elle n'a rien de secret. Son contenu tient sur une ligne : le type de clé, la clé elle-même encodée en caractères lisibles, et le commentaire.
@@ -103,12 +103,12 @@ and check to make sure that only the key(s) you wanted were added.
 
 ```console
 camille@srv-tilleuls:~$ ls -ld ~/.ssh
-drwx------ 2 camille camille 4096 Dec 22 15:40 /home/camille/.ssh
+drwx------ 2 camille camille 4096 Dec 22 21:31 /home/camille/.ssh
 camille@srv-tilleuls:~$ ls -l ~/.ssh
 total 4
--rw------- 1 camille camille 98 Dec 22 15:40 authorized_keys
+-rw------- 1 camille camille 98 Dec 22 21:31 authorized_keys
 camille@srv-tilleuls:~$ cat ~/.ssh/authorized_keys
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEcidkCgek5IC1pZWSU/3caaarUfIUTff0b8HIKwTFuX camille@pc-admin
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAzo5pLNKi9Ex1u+JLM4RxAdbGrjXT/KLkG3lhrZEeBk camille@pc-admin
 ```
 
 Le dossier `~/.ssh` est en `drwx------` et le fichier `authorized_keys` en `rw-------`. Ces droits ne sont pas un détail : si d'autres utilisateurs pouvaient écrire dans ce fichier, ils pourraient y ajouter **leur** clé et se connecter sous l'identité de Camille. Le serveur SSH le sait, et il refuse d'utiliser un `authorized_keys` trop ouvert. On reconnaît, dans le fichier, la ligne de notre clé publique, commentaire compris.
@@ -140,7 +140,7 @@ user@pc-admin:~$ ssh-add ~/.ssh/id_ed25519
 Enter passphrase for /home/user/.ssh/id_ed25519:
 Identity added: /home/user/.ssh/id_ed25519 (camille@pc-admin)
 user@pc-admin:~$ ssh-add -l
-256 SHA256:PZzdhs24Txs/cVEJWbWg4UpmvxuKFpLuHCtC1ES2CZQ camille@pc-admin (ED25519)
+256 SHA256:EARcCU9p1lA8geTLdUPqAJyifZAXmIbCVxozQwNKpec camille@pc-admin (ED25519)
 user@pc-admin:~$ ssh camille@srv-tilleuls hostname
 srv-tilleuls
 ```

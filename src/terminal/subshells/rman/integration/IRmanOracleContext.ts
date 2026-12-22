@@ -24,6 +24,7 @@ export interface DatafileInfo {
   readonly needsRecovery?: boolean;
   readonly frozenCheckpointScn?: number;
   readonly frozenCheckpointTimeMs?: number;
+  readonly restoredCheckpointScn?: number;
   readonly creation?: FrozenCheckpoint;
   readonly copyTag?: string;
 }

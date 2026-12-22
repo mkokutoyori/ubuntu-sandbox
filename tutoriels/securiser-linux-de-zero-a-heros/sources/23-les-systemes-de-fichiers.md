@@ -90,6 +90,39 @@ Troisième carte : un fichier important que n'importe qui peut modifier. L'erreu
 
 `find` le désigne aussitôt, et un `chmod 755` remet les choses en ordre : seul `root` peut désormais le modifier. La seconde recherche, avec `-nouser` et `-nogroup`, liste les fichiers dont le propriétaire ou le groupe n'existe plus, souvent les restes d'un compte supprimé : un futur compte qui recevrait le même numéro en hériterait. Ici, la liste est vide, grâce au grand ménage du chapitre 9.
 
+### Les programmes sont-ils toujours d'origine ?
+
+Un attaquant devenu `root` a une autre idée : au lieu d'ajouter un fichier, il en **remplace** un. Un faux `ls` qui oublie d'afficher ses fichiers, un faux `sudo` qui note les mots de passe... Le nom est bon, l'emplacement est bon, `find` n'y verra rien. Comment savoir ?
+
+Le gestionnaire de paquets connaît la réponse, car il a installé presque tous les fichiers du système et il en garde la liste. La commande `dpkg -S` (*search*, chercher) dit à quel paquet appartient un fichier :
+
+{{step:ch23-proprietaire}}
+
+`/usr/bin/passwd` vient du paquet qui porte le même nom. Notre script de sauvegarde, lui, n'appartient à aucun paquet : normal, c'est nous qui l'avons écrit. Mais la même réponse pour un programme trouvé dans `/usr/bin` ou `/usr/sbin` doit vous faire lever un sourcil : qui l'a mis là ?
+
+::: info
+Un piège, tout de même. Sur Ubuntu, `/bin` n'est plus qu'un raccourci vers `/usr/bin` (et `/sbin` vers `/usr/sbin`), mais certains paquets annoncent encore l'ancien nom. `dpkg -S /usr/bin/ls` ne trouve rien, alors que `dpkg -S /bin/ls` répond `coreutils`. Avant d'accuser qui que ce soit, essayez donc les deux écritures.
+:::
+
+`dpkg` garde aussi l'**empreinte** de chaque fichier au moment de son installation : un petit nombre calculé à partir du contenu, et qui change du tout au tout si l'on modifie une seule lettre (nous verrons comment au chapitre 24). La commande `dpkg -V` (*verify*, vérifier) recalcule toutes les empreintes et signale les différences. Jouons l'attaquant en ajoutant une ligne à la fin du programme `id` :
+
+{{step:ch23-verifier}}
+
+Chaque ligne désigne un fichier qui a changé. Le `5` signifie que son empreinte (de type MD5, d'où le `5`) n'est plus la bonne, et les `?` correspondent à des vérifications que `dpkg` ne sait pas faire. La colonne suivante sépare deux mondes :
+
+- avec un `c`, il s'agit d'un fichier de **configuration**. Il est normal qu'il change : c'est nous qui l'avons réglé au fil des chapitres. Vérifiez seulement que vous reconnaissez chacun d'eux ;
+- sans `c`, c'est un **programme** ou une donnée du paquet, que personne n'est censé modifier. `/usr/bin/id` saute aux yeux.
+
+Inutile de chercher à réparer le programme à la main. `apt install --reinstall` va rechercher le paquet dans le dépôt et remet ses fichiers d'origine, sans toucher à votre configuration :
+
+{{step:ch23-remettre}}
+
+`id` fait partie du paquet `coreutils` (`dpkg -S /usr/bin/id` vous l'aurait dit), et `dpkg -V coreutils` n'a plus rien à redire. En situation réelle, remettre le programme ne suffirait pas : il resterait à comprendre **comment** l'intrus a pu l'écrire.
+
+::: warning
+`dpkg -V` compare avec des empreintes rangées sur le serveur lui-même, dans `/var/lib/dpkg/info`. Un attaquant soigneux, devenu `root`, peut les réécrire. L'outil démasque les intrus pressés et les accidents ; il ne prouve pas l'innocence d'une machine. Pour cela, il faut garder les empreintes **ailleurs**, ou réinstaller à partir d'une sauvegarde sûre, comme nous le ferons au chapitre 29.
+:::
+
 ### Les attributs : quand même root ne peut plus rien
 
 Les droits classiques ont une limite : ils ne s'appliquent pas à `root`. Or un attaquant qui est devenu `root` essaiera de modifier les fichiers sensibles, par exemple d'ajouter un compte dans `/etc/passwd`. Les systèmes de fichiers `ext4` proposent pour cela des **attributs**, des réglages supplémentaires que l'on pose avec `chattr` et que l'on lit avec `lsattr`. Le plus connu est l'attribut `i`, pour **immuable** : le fichier ne peut plus être modifié, renommé ni supprimé, **par personne**, `root` compris. Essayons sur `/etc/passwd` :
@@ -124,5 +157,6 @@ Les attributs sont une fonction des systèmes de fichiers `ext2`, `ext3` et `ext
 - Un programme **SUID** s'exécute avec l'identité de son propriétaire, un programme **SGID** avec celle de son groupe ; on les recense avec `find / -xdev -perm -4000` et `-perm -2000`, et tout nouveau venu doit être expliqué.
 - Une **capacité** de fichier ne donne qu'un des pouvoirs de `root` (`cap_net_raw` pour `ping`) ; `getcap -r /` les recense.
 - `find / -xdev -type f -perm -0002` trouve les fichiers modifiables par tous, `-nouser -o -nogroup` ceux dont le propriétaire a disparu.
+- `dpkg -S` donne le paquet auquel appartient un fichier ; `dpkg -V` signale les fichiers modifiés depuis leur installation, `c` marquant ceux de configuration.
 - `chattr +i` rend un fichier immuable, même pour `root` ; `chattr +a` n'autorise que l'ajout, idéal pour un journal ; `lsattr` affiche les attributs.
 :::

@@ -51,6 +51,13 @@ type RadiusAuthMethod = 'pap' | 'chap';
 /** Outcome of a single request/response round, distinct from the public accept/reject boolean: only 'timeout' triggers failover to the next server — an explicit reject is authoritative. */
 type RadiusRoundResult = 'accept' | 'reject' | 'timeout';
 
+export interface RadiusRoundOutcome {
+  readonly result: RadiusRoundResult;
+  readonly attributes: readonly RadiusAttribute[];
+}
+
+type RoundListener = (result: RadiusRoundResult, attributes?: readonly RadiusAttribute[]) => void;
+
 export interface RadiusExchange {
   request: RadiusPacket;
   sourcePort: number;
@@ -75,7 +82,7 @@ interface PendingRequest {
   state: string | null;
   /** How many more Access-Challenge round-trips this request will still follow before giving up. */
   challengesLeft: number;
-  resolve: (result: RadiusRoundResult) => void;
+  resolve: RoundListener;
   timer: TimerHandle | null;
   attemptsLeft: number;
   transmissions: number;
@@ -316,6 +323,12 @@ export class RadiusClientAgent {
     username: string, password: string, serverIp?: string,
   ): Promise<RadiusRoundResult> {
     return this.run(username, password, 'chap', serverIp);
+  }
+
+  authenticateWithAttributes(
+    username: string, password: string, method: RadiusAuthMethod, serverIp?: string,
+  ): Promise<RadiusRoundOutcome> {
+    return this.runForAttributes(username, password, method, serverIp);
   }
 
   /**
@@ -587,14 +600,20 @@ export class RadiusClientAgent {
     pending.resolve({ kind: 'reject' });
   }
 
-  private run(
+  private async run(
     username: string, password: string, authMethod: RadiusAuthMethod, serverIp?: string,
   ): Promise<RadiusRoundResult> {
-    if (!this.config.enabled) return Promise.resolve('timeout');
-    const order = this.candidateServers(serverIp);
-    if (order.length === 0) return Promise.resolve('timeout');
-    return new Promise<RadiusRoundResult>((resolve) => {
-      this.tryServers(order, 0, username, password, authMethod, resolve);
+    return (await this.runForAttributes(username, password, authMethod, serverIp)).result;
+  }
+
+  private runForAttributes(
+    username: string, password: string, authMethod: RadiusAuthMethod, serverIp?: string,
+  ): Promise<RadiusRoundOutcome> {
+    const order = this.config.enabled ? this.candidateServers(serverIp) : [];
+    if (order.length === 0) return Promise.resolve({ result: 'timeout', attributes: [] });
+    return new Promise<RadiusRoundOutcome>((resolve) => {
+      this.tryServers(order, 0, username, password, authMethod,
+        (result, attributes = []) => resolve({ result, attributes }));
     });
   }
 
@@ -612,14 +631,14 @@ export class RadiusClientAgent {
   /** Attempt `order[idx]`; on an explicit accept/reject resolve immediately (authoritative — no failover), on timeout mark it dead and move to the next server. */
   private tryServers(
     order: RadiusServerConfig[], idx: number, username: string, password: string,
-    authMethod: RadiusAuthMethod, resolve: (result: RadiusRoundResult) => void,
+    authMethod: RadiusAuthMethod, resolve: RoundListener,
   ): void {
     if (idx >= order.length) { resolve('timeout'); return; }
     const server = order[idx];
-    this.beginRequest(server, username, password, authMethod, null, DEFAULT_MAX_CHALLENGE_ROUNDS, (result) => {
+    this.beginRequest(server, username, password, authMethod, null, DEFAULT_MAX_CHALLENGE_ROUNDS, (result, attributes) => {
       if (result === 'accept') {
         this.markAlive(server.ip);
-        resolve('accept');
+        resolve('accept', attributes);
         return;
       }
       if (result === 'reject') {
@@ -677,7 +696,7 @@ export class RadiusClientAgent {
 
   private beginRequest(
     server: RadiusServerConfig, username: string, password: string, authMethod: RadiusAuthMethod,
-    state: string | null, challengesLeft: number, resolve: (result: RadiusRoundResult) => void,
+    state: string | null, challengesLeft: number, resolve: RoundListener,
   ): void {
     const identifier = this.nextIdentifier;
     this.nextIdentifier = (this.nextIdentifier + 1) & 0xff;
@@ -759,7 +778,7 @@ export class RadiusClientAgent {
     const accepted = payload.code === 'access-accept' && !unacceptable;
     const reasonAttr = getAttr(payload, 'reply-message');
     const reason = reasonAttr ? String(reasonAttr.value) : null;
-    pending.resolve(accepted ? 'accept' : 'reject');
+    pending.resolve(accepted ? 'accept' : 'reject', payload.attributes);
     this.getBus().publish({
       topic: 'radius.auth.completed',
       payload: {

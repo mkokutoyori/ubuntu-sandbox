@@ -509,6 +509,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (this._blankAfterChannel) this._push('');
         break;
       case 'PROGRESS_UPDATED':
+        if (e.stepName === 'not_processed' && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
         for (const line of e.message.split('\n')) this._push(line);
         break;
       case 'BACKUP_PIECE_STARTED':

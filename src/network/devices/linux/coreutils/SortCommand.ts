@@ -1,5 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { Streams, docsResult, fromBytes, parseSizeWithSuffix, quotef, quoteLocale, quoteShell, readFailureText, toBytes, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, fromBytes, parseSizeWithSuffix, quotef, quoteLocale, quoteShell, readFailureText, toBytes, writeOutput, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'ignore-leading-blanks', letter: 'b', takesArgument: false },
@@ -503,8 +503,9 @@ export function runSort(args: readonly string[], io: CoreutilsIO): CoreutilsRun 
   }
   const text = merged.map((line) => fromBytes(line) + terminator).join('');
   if (output !== null) {
-    if (io.write?.(output, text) !== true) {
-      streams.diagnostic(`sort: open failed: ${quotef(output)}: No such file or directory`);
+    const failure = writeOutput(io, output, text);
+    if (failure !== null) {
+      streams.diagnostic(`sort: ${failure.stage === 'open' ? 'open' : 'fflush'} failed: ${quotef(output)}: ${failure.reason}${failure.stage === 'open' ? '' : '\nsort: write error'}`);
       streams.exitCode = 2;
     }
   } else streams.stdout(text);

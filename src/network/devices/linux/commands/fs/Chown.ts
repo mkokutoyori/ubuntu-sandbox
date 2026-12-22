@@ -1,7 +1,6 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { runChown } from '../../coreutils/ChownCommands';
-import { Satisfy, Deny } from '../../iam/policy/CommandPrivilegePolicy';
 
 const CHOWN_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-R', aliases: ['--recursive'], dest: 'recursive', description: 'Operate on files and directories recursively' },
@@ -25,7 +24,6 @@ export const chownCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'chown [OWNER][:GROUP] FILE...',
   options: CHOWN_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.rootOrGroup('sudo', 'wheel'), deny: Deny.operationNotPermitted },
   run: (ctx, args) => run(ctx, args).output,
   runWithStatus: (ctx, args) => Promise.resolve(run(ctx, args)),
 };

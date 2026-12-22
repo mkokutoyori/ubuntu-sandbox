@@ -66,7 +66,7 @@ import type {
 } from '../../inspection/UtmProfiles';
 import { FortiDiagnostics } from './diag/FortiDiagnostics';
 import {
-  deniedLog, listPolicyRoutes, runDiagnose, runExecuteLog, runFnsysctl, runSessionFilter,
+  deniedLog, diagnoseAuthserver, listPolicyRoutes, runDiagnose, runExecuteLog, runFnsysctl, runSessionFilter, type DiagnosticAnswer,
   parseSnifferPlan, SNIFFER_SCOPE, type SnifferPlan,
 } from './diag/FortiDiagCommands';
 import { renderVpnTunnelList, renderVpnTunnelSummary } from './diag/vpnTunnelRenderer';
@@ -89,7 +89,10 @@ import { renderIpsecTunnelStats } from './view/ipsecStats';
 import type { SslVpnSessionMode } from '../../vpn/SslVpnSessionTable';
 import { PkiKeyPair } from '../../../../pki/PkiKeyPair';
 import { buildCertificateRequest } from '../../../../pki/CertificateSigningRequest';
-import { csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
+import { certToPem, csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
+import { decodePkcs12 } from '../../../../pki/der/Pkcs12Der';
+import { privateKeyPairsWith } from '../../../../pki/keyPairing';
+import { binaryStringToBytes } from '@/crypto/encoding';
 import { renderHaChecksum, renderHaStatus, ROLE_LABEL } from './diag/haRenderer';
 import { collectorFormat, formatLogRecord, type FortiLogFormat } from './log/fortiLogFormat';
 import {
@@ -383,7 +386,7 @@ export class FortiShell {
         this.fw.getLogStore().append(
           anomalyLog(finding, iface, packet, this.fw.now()));
       },
-      onSniffed: (context, verdict) => {
+      onInspected: (context, verdict) => {
         const draft = utmLog(context, verdict, this.fw.now());
         if (draft) this.fw.getLogStore().append(draft);
       },
@@ -1337,7 +1340,14 @@ export class FortiShell {
       this.pendingAsync = this.fw.catchUpSdwanProbing().then(() => runDiagnose(rest, this.diagDeps()));
       return '';
     }
+    if (rest[0] === 'test' && rest[1] === 'authserver') return this.answerNowOrLater(diagnoseAuthserver(rest.slice(2), this.diagDeps()));
     return runDiagnose(rest, this.diagDeps());
+  }
+
+  private answerNowOrLater(answer: DiagnosticAnswer): string {
+    if (typeof answer === 'string') return answer;
+    this.pendingAsync = answer.awaiting;
+    return '';
   }
 
   private tftpTarget(
@@ -1680,7 +1690,7 @@ export class FortiShell {
   }
 
   private executeCertificateImport(rest: readonly string[], kind: 'local' | 'ca'): string {
-    const [destination, file, server, format] = rest;
+    const [destination, file, server, format, ...passphrase] = rest;
     if (destination !== 'tftp') {
       return destination === undefined
         ? FortiMessages.incompleteSubcommand('`tftp`')
@@ -1691,10 +1701,8 @@ export class FortiShell {
     if (file === undefined || server === undefined) {
       return FortiMessages.incomplete('a file name and a TFTP server address');
     }
-    if (kind === 'local' && format !== undefined && format !== 'cer') {
-      return FortiMessages.unimplementedAction(
-        `vpn certificate local import tftp ${file} ${server} ${format}`,
-        'this build has no PKCS#12 reader; export the certificate as PEM.');
+    if (kind === 'local' && format !== undefined && format !== 'cer' && format !== 'p12') {
+      return FortiMessages.valueError(format, 'the file type is `cer` or `p12`.');
     }
 
     const client = this.tftpClientFor(server);
@@ -1706,6 +1714,7 @@ export class FortiShell {
           `the TFTP server at ${server} did not give "${file}" `
           + `(${result.error ?? 'Timed out'}).`);
       }
+      if (format === 'p12') return this.adoptPkcs12(file, result.content, unquote(passphrase[0] ?? ''));
       return kind === 'local'
         ? this.adoptSignedCertificate(result.content)
         : this.adoptAuthority(result.content);
@@ -1739,6 +1748,24 @@ export class FortiShell {
     return '';
   }
 
+  private adoptPkcs12(file: string, content: string, password: string): string {
+    const opened = decodePkcs12(binaryStringToBytes(content), password);
+    if ('error' in opened) {
+      return FortiMessages.commandFail(opened.error === 'bad-password'
+        ? 'the password does not open this PKCS #12 file.' : 'the file is not a PKCS #12 file.');
+    }
+    const { key, certificates } = opened.contents;
+    const certificate = certificates.find(candidate => key !== undefined && privateKeyPairsWith(candidate.publicKey, key));
+    if (key === undefined || certificate === undefined) return FortiMessages.commandFail('the file holds no certificate with its private key.');
+
+    const name = file.replace(/^.*\//, '').replace(/\.[^.]*$/, '');
+    const certificatePem = certToPem(certificate);
+    const privateKeyPem = privateKeyToPem(key);
+    this.fw.getCertificateStore().setLocal({ name, certificate, privateKey: key, certificatePem, privateKeyPem, source: 'user' });
+    this.declareLocalCertificate(name, certificatePem, privateKeyPem, 'user');
+    return '';
+  }
+
   private adoptAuthority(pem: string): string {
     const certificate = pemToCert(pem);
     if (!certificate) return FortiMessages.commandFail('the file is not a certificate.');
@@ -1765,14 +1792,20 @@ export class FortiShell {
         ? FortiMessages.incompleteSubcommand('a certificate operation')
         : FortiMessages.parseError(offending);
     }
-    const [destination, name, file, server] = rest.slice(2);
+    const [destination, name, ...target] = rest.slice(2);
+    const fileType = rest[0] === 'local' ? target.shift() : 'cer';
+    if (fileType === 'p12') {
+      return FortiMessages.commandFail('the documentation does not say where the password of the PKCS #12 file comes from, so none is written; export the certificate with `cer`.');
+    }
+    if (fileType !== undefined && fileType !== 'cer' && fileType !== 'csr') return FortiMessages.valueError(fileType, 'the file type is `cer`, `p12` or `csr`.');
+    const [file, server] = target;
     if (!destination || !name || !file) {
       return FortiMessages.incomplete('a destination, a certificate name and a file name');
     }
     const store = this.fw.getCertificateStore();
     const material = rest[0] === 'ca'
       ? store.authority(name)?.certificatePem
-      : store.local(name)?.certificatePem ?? store.request(name)?.csrPem;
+      : fileType === 'csr' ? store.request(name)?.csrPem : store.local(name)?.certificatePem;
     if (material === undefined) {
       return FortiMessages.commandFail(`certificate "${name}" does not exist.`);
     }

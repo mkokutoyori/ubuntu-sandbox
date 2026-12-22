@@ -48,7 +48,7 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_r4q6xedz_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_siv58cg4_.bkp
 Backup Set           2      21-DEC-26
 [... 170 lignes omises ...]
   Backup Piece       92     21-DEC-26          /sauvegardes/c-1603570525-20261221-23
@@ -144,9 +144,9 @@ Encore faut-il que le temps passe. Dans le laboratoire, nous allons tricher : av
 
 ```console
 root@srv-ora:~# date
-Mon Dec 21 17:14:21 UTC 2026
+Mon Dec 21 17:14:23 UTC 2026
 root@srv-ora:~# date -s '+15 days'
-Tue Jan  5 17:14:21 UTC 2027
+Tue Jan  5 17:14:23 UTC 2027
 ```
 
 ::: warning
@@ -178,7 +178,7 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_r4q6xedz_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_siv58cg4_.bkp
 Backup Set           2      21-DEC-26
 [... 170 lignes omises ...]
   Backup Piece       92     21-DEC-26          /sauvegardes/c-1603570525-20261221-23
@@ -221,7 +221,7 @@ Deleting the following obsolete backups and copies:
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_r4q6xedz_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_siv58cg4_.bkp
 Backup Set           2      21-DEC-26
 [... 172 lignes omises ...]
   Backup Piece       94     21-DEC-26          /sauvegardes/c-1603570525-20261221-24
@@ -255,7 +255,7 @@ deleted datafile copy
 datafile copy file name=/sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp RECID=57 STAMP=1252602799
 [... 66 lignes omises ...]
 deleted backup piece
-backup piece handle=/sauvegardes/c-1603570525-20261221-24 RECID=94 STAMP=1252602859
+backup piece handle=/sauvegardes/c-1603570525-20261221-24 RECID=94 STAMP=1252602861
 Deleted 90 objects
 ```
 
@@ -287,7 +287,7 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 71      B  F  A DISK        21-DEC-26       1       2       YES        ARCHIVES_2025
 89      B  0  A DISK        21-DEC-26       1       1       NO         DIMANCHE
 91      B  1  A DISK        21-DEC-26       1       1       NO         MERCREDI
-92      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171420
+92      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171422
 ```
 
 Exactement les cinq jeux qui manquaient à la liste.
@@ -324,7 +324,7 @@ input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/archives01.dbf
 channel ORA_DISK_1: starting piece 1 at 05-JAN-27
 channel ORA_DISK_1: finished piece 1 at 05-JAN-27
-piece handle=/sauvegardes/ORCL_20270105_2t5bpujd_1_1.bkp tag=BILAN_2026 comment=NONE
+piece handle=/sauvegardes/ORCL_20270105_2t5bpujf_1_1.bkp tag=BILAN_2026 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 current log archived
 using channel ORA_DISK_1
@@ -332,10 +332,10 @@ backup will be obsolete on date 05-JAN-28
 archived logs required to recover from this backup will be backed up
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=16 RECID=15 STAMP=1253898888
+input archived log thread=1 sequence=16 RECID=15 STAMP=1253898890
 channel ORA_DISK_1: starting piece 1 at 05-JAN-27
 channel ORA_DISK_1: finished piece 1 at 05-JAN-27
-piece handle=/sauvegardes/ORCL_20270105_2u5bpuk8_1_1.bkp tag=BILAN_2026 comment=NONE
+piece handle=/sauvegardes/ORCL_20270105_2u5bpuka_1_1.bkp tag=BILAN_2026 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 using channel ORA_DISK_1
 backup will be obsolete on date 05-JAN-28
@@ -345,7 +345,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 including current SPFILE in backup set
 channel ORA_DISK_1: starting piece 1 at 05-JAN-27
 channel ORA_DISK_1: finished piece 1 at 05-JAN-27
-piece handle=/sauvegardes/ORCL_20270105_2v5bpuk9_1_1.bkp tag=BILAN_2026 comment=NONE
+piece handle=/sauvegardes/ORCL_20270105_2v5bpukb_1_1.bkp tag=BILAN_2026 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 using channel ORA_DISK_1
 backup will be obsolete on date 05-JAN-28
@@ -355,7 +355,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 including current control file in backup set
 channel ORA_DISK_1: starting piece 1 at 05-JAN-27
 channel ORA_DISK_1: finished piece 1 at 05-JAN-27
-piece handle=/sauvegardes/ORCL_20270105_305bpuka_1_1.bkp tag=BILAN_2026 comment=NONE
+piece handle=/sauvegardes/ORCL_20270105_305bpukc_1_1.bkp tag=BILAN_2026 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 05-JAN-27
 
@@ -425,7 +425,7 @@ channel ORA_DISK_1: SID=100 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup command at 01/05/2027 17:14:52
+RMAN-03002: failure of backup command at 01/05/2027 17:14:54
 RMAN-06522: KEEP FOREVER option is not supported without the recovery catalog
 ```
 
@@ -466,7 +466,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_1: starting piece 1 at 05-JAN-27
 channel ORA_DISK_1: finished piece 1 at 05-JAN-27
-piece handle=/sauvegardes/ORCL_20270105_325bpukc_1_1.bkp tag=DIMANCHE comment=NONE
+piece handle=/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp tag=DIMANCHE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 05-JAN-27
 
@@ -497,7 +497,7 @@ Huit jours plus tard :
 
 ```console
 root@srv-ora:~# date -s '+8 days'
-Wed Jan 13 17:15:20 UTC 2027
+Wed Jan 13 17:15:22 UTC 2027
 ```
 
 ```rman
@@ -513,9 +513,9 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           89     21-DEC-26
-  Backup Piece       93     21-DEC-26          /sauvegardes/ORCL_20261221_2p5aicuf_1_1.bkp
+  Backup Piece       93     21-DEC-26          /sauvegardes/ORCL_20261221_2p5aicuh_1_1.bkp
 Backup Set           91     21-DEC-26
-  Backup Piece       95     21-DEC-26          /sauvegardes/ORCL_20261221_2r5aicvb_1_1.bkp
+  Backup Piece       95     21-DEC-26          /sauvegardes/ORCL_20261221_2r5aicvd_1_1.bkp
 Backup Set           92     21-DEC-26
   Backup Piece       96     21-DEC-26          /sauvegardes/c-1603570525-20261221-25
 Backup Set           97     05-JAN-27
@@ -541,21 +541,21 @@ Deleting the following obsolete backups and copies:
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           89     21-DEC-26
-  Backup Piece       93     21-DEC-26          /sauvegardes/ORCL_20261221_2p5aicuf_1_1.bkp
+  Backup Piece       93     21-DEC-26          /sauvegardes/ORCL_20261221_2p5aicuh_1_1.bkp
 Backup Set           91     21-DEC-26
-  Backup Piece       95     21-DEC-26          /sauvegardes/ORCL_20261221_2r5aicvb_1_1.bkp
+  Backup Piece       95     21-DEC-26          /sauvegardes/ORCL_20261221_2r5aicvd_1_1.bkp
 Backup Set           92     21-DEC-26
   Backup Piece       96     21-DEC-26          /sauvegardes/c-1603570525-20261221-25
 Backup Set           97     05-JAN-27
   Backup Piece       101    05-JAN-27          /sauvegardes/c-1603570525-20270105-00
 deleted backup piece
-backup piece handle=/sauvegardes/ORCL_20261221_2p5aicuf_1_1.bkp RECID=93 STAMP=1252602858
+backup piece handle=/sauvegardes/ORCL_20261221_2p5aicuh_1_1.bkp RECID=93 STAMP=1252602860
 deleted backup piece
-backup piece handle=/sauvegardes/ORCL_20261221_2r5aicvb_1_1.bkp RECID=95 STAMP=1252602860
+backup piece handle=/sauvegardes/ORCL_20261221_2r5aicvd_1_1.bkp RECID=95 STAMP=1252602862
 deleted backup piece
-backup piece handle=/sauvegardes/c-1603570525-20261221-25 RECID=96 STAMP=1252602861
+backup piece handle=/sauvegardes/c-1603570525-20261221-25 RECID=96 STAMP=1252602863
 deleted backup piece
-backup piece handle=/sauvegardes/c-1603570525-20270105-00 RECID=101 STAMP=1253898892
+backup piece handle=/sauvegardes/c-1603570525-20270105-00 RECID=101 STAMP=1253898894
 Deleted 4 objects
 ```
 
@@ -578,7 +578,7 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 95      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
 96      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
 98      B  0  A DISK        05-JAN-27       1       1       NO         DIMANCHE
-99      B  F  A DISK        05-JAN-27       1       1       NO         TAG20270105T171519
+99      B  F  A DISK        05-JAN-27       1       1       NO         TAG20270105T171521
 ```
 
 Il reste le SPFILE du chapitre 9, la sauvegarde 71 du fichier 6, les quatre jeux du bilan, le nouveau dimanche et la dernière sauvegarde automatique : de quoi revenir à n'importe quel instant de la semaine écoulée, et aux comptes du bilan pendant un an.

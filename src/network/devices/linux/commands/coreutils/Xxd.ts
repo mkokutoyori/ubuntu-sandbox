@@ -86,7 +86,7 @@ export const xxdCommand: LinuxCommand = {
       } else if (arg !== undefined) {
         const absPath = ctx.executor.vfs.normalizePath(arg, ctx.executor.getCwd());
         const content = ctx.executor.vfs.readFile(absPath);
-        if (content === null) return `xxd: ${arg}: No such file or directory`;
+        if (content === null) return `xxd: ${arg}: ${ctx.executor.vfs.readRefusal(absPath) ?? 'No such file or directory'}`;
         dumpText = content;
       } else {
         return 'xxd: usage: xxd -r [-l length] [-s offset] FILE';
@@ -101,7 +101,7 @@ export const xxdCommand: LinuxCommand = {
       if (!arg) return 'xxd: usage: xxd [-l length] [-s offset] FILE';
       const absPath = ctx.executor.vfs.normalizePath(arg, ctx.executor.getCwd());
       const content = ctx.executor.vfs.readFile(absPath);
-      if (content === null) return `xxd: ${arg}: No such file or directory`;
+      if (content === null) return `xxd: ${arg}: ${ctx.executor.vfs.readRefusal(absPath) ?? 'No such file or directory'}`;
       bytes = fileTextToBytes(content);
     }
     if (offset > 0) bytes = bytes.subarray(Math.min(offset, bytes.length));

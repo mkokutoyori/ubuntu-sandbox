@@ -1769,6 +1769,10 @@ export class TcpStack {
     return false;
   }
 
+  holdsConnection(localIp: string, localPort: number, remoteIp: string, remotePort: number): boolean {
+    return this.sockets.has(makeSocketKey(localIp, localPort, remoteIp, remotePort));
+  }
+
   handleIp(inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): boolean {
     if (!this.enabled) return false;
     if (ipPkt.protocol !== IP_PROTO_TCP) return false;
