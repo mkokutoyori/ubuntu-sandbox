@@ -9,6 +9,7 @@
  * command executor (LinuxCommandExecutor) which has VFS access for -f, -d, etc.
  */
 
+import { unexportFunction } from './ExportedFunctions';
 import type { Command } from '@/bash/parser/ASTNode';
 import { Environment } from './Environment';
 import { isShellOptionEnabled } from './ShellOptions';
@@ -456,6 +457,15 @@ function builtinUnset(args: string[], env: Environment, functions: Map<string, C
   let functionMode = false;
   let explicitVariable = false;
   let parsing = true;
+  const removeFunction = (name: string): void => {
+    if (env.isFunctionReadonly(name)) {
+      errors += `bash: unset: ${name}: cannot unset: readonly function\n`;
+      exitCode = 1;
+      return;
+    }
+    functions.delete(name);
+    unexportFunction(env, name);
+  };
   for (const arg of args) {
     if (parsing && arg === '--') { parsing = false; continue; }
     if (parsing && /^-[fvn]+$/.test(arg)) {
@@ -464,7 +474,7 @@ function builtinUnset(args: string[], env: Environment, functions: Map<string, C
       continue;
     }
     if (functionMode) {
-      functions.delete(arg);
+      removeFunction(arg);
       continue;
     }
     const element = /^([A-Za-z_][A-Za-z_0-9]*)\[(.*)\]$/.exec(arg);
@@ -477,13 +487,14 @@ function builtinUnset(args: string[], env: Environment, functions: Map<string, C
         continue;
       }
       if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(arg)) {
-        if (explicitVariable) {
+        if (!explicitVariable) removeFunction(arg);
+        else {
           errors += `bash: unset: \`${arg}': not a valid identifier\n`;
           exitCode = 1;
         }
         continue;
       }
-      if (env.describe(arg) === undefined && functions.has(arg)) functions.delete(arg);
+      if (env.describe(arg) === undefined && functions.has(arg)) removeFunction(arg);
       else env.unset(arg);
     } catch (e) {
       errors += `${e instanceof Error ? e.message : String(e)}\n`;

@@ -56,7 +56,19 @@ export interface EnvironmentOptions {
   ppid?: number;
   dynamicVariables?: Readonly<Record<string, () => string>>;
   traps?: Map<string, string>;
+  carried?: CarriedVariables;
+  disabledBuiltins?: Set<string>;
+  readonlyFunctions?: Set<string>;
 }
+
+export interface CarriedVariables {
+  readonly variables: ReadonlyMap<string, Variable>;
+  readonly positional: readonly string[];
+}
+
+const SHELL_MAINTAINED_ARRAYS: ReadonlySet<string> = new Set(['BASH_SOURCE', 'FUNCNAME', 'BASH_LINENO', 'PIPESTATUS']);
+
+const belongsToOneLine = (name: string): boolean => SHELL_LOCAL_VARIABLES.has(name) || SHELL_MAINTAINED_ARRAYS.has(name);
 
 export interface VariableAttributes {
   integer: boolean;
@@ -97,6 +109,11 @@ function freshVariable(kind: VariableKind = 'scalar'): Variable {
   return { kind, value: undefined, indexed: new Map(), associative: new Map(), attributes: freshAttributes(), nameref: undefined };
 }
 
+function isPlainScalar(variable: Variable): boolean {
+  const { exported: _exported, ...others } = variable.attributes;
+  return variable.kind === 'scalar' && variable.value !== undefined && variable.nameref === undefined && !Object.values(others).some(Boolean);
+}
+
 function cloneVariable(source: Variable): Variable {
   return {
     kind: source.kind,
@@ -113,7 +130,8 @@ const READONLY_MESSAGE = (name: string): string => `bash: ${name}: readonly vari
 export class Environment implements ArithmeticScope {
   private readonly variables = new Map<string, Variable>();
   private readonly traps: Map<string, string>;
-  private readonly disabledBuiltins = new Set<string>();
+  private readonly disabledBuiltins: Set<string>;
+  private readonly readonlyFunctions: Set<string>;
   private parent: Environment | null = null;
   private _lastExitCode = 0;
   private readonly pid: number;
@@ -129,6 +147,8 @@ export class Environment implements ArithmeticScope {
     this.pid = options.pid ?? Math.floor(Math.random() * 30000) + 1000;
     this.ppid = options.ppid;
     this.traps = options.traps ?? new Map();
+    this.disabledBuiltins = options.disabledBuiltins ?? new Set();
+    this.readonlyFunctions = options.readonlyFunctions ?? new Set();
     if (options.initialExitCode !== undefined) this._lastExitCode = options.initialExitCode;
     this.dynamic = options.dynamicVariables ?? {};
     for (const [name, value] of Object.entries(DEFAULT_SHELL_VARIABLES)) this.store(name, value, false);
@@ -142,6 +162,23 @@ export class Environment implements ArithmeticScope {
     }
     if (options.scriptName !== undefined) this.scriptName = options.scriptName;
     this.positional = options.positionalArgs ?? [];
+    if (options.carried !== undefined) this.takeOver(options.carried);
+  }
+
+  private takeOver(carried: CarriedVariables): void {
+    this.positional = [...carried.positional];
+    for (const [name, variable] of carried.variables) {
+      const current = this.variables.get(name);
+      const taken = cloneVariable(variable);
+      if (taken.kind === 'scalar' && current !== undefined) taken.value = current.value;
+      taken.attributes.exported = current?.attributes.exported ?? taken.attributes.exported;
+      this.variables.set(name, taken);
+    }
+  }
+
+  carry(): CarriedVariables {
+    const kept = [...this.variables].filter(([name, variable]) => !belongsToOneLine(name) && !isPlainScalar(variable));
+    return { variables: new Map(kept.map(([name, variable]) => [name, cloneVariable(variable)])), positional: [...(this.positional ?? [])] };
   }
 
   private store(name: string, value: string, exported: boolean): void {
@@ -318,6 +355,10 @@ export class Environment implements ArithmeticScope {
   }
 
   visibleNames(): string[] {
+    return this.storedNames().filter((name) => !name.endsWith('%%'));
+  }
+
+  private storedNames(): string[] {
     const names = new Set<string>();
     let cursor: Environment | null = this;
     while (cursor) {
@@ -340,6 +381,8 @@ export class Environment implements ArithmeticScope {
     if (disabled) this.disabledBuiltins.add(name); else this.disabledBuiltins.delete(name);
   }
   isBuiltinDisabled(name: string): boolean { return this.parent !== null ? this.parent.isBuiltinDisabled(name) : this.disabledBuiltins.has(name); }
+  setFunctionReadonly(name: string): void { this.root().readonlyFunctions.add(name); }
+  isFunctionReadonly(name: string): boolean { return this.root().readonlyFunctions.has(name); }
   listDisabledBuiltins(): string[] { return this.parent !== null ? this.parent.listDisabledBuiltins() : [...this.disabledBuiltins]; }
   restrict(invoked: boolean): void {
     if (this.parent !== null) { this.parent.restrict(invoked); return; }
@@ -523,7 +566,7 @@ export class Environment implements ArithmeticScope {
 
   getExported(): Record<string, string> {
     const result: Record<string, string> = {};
-    for (const name of this.visibleNames()) {
+    for (const name of this.storedNames()) {
       const found = this.find(name);
       if (found === undefined || !found.variable.attributes.exported) continue;
       const value = this.get(name);
@@ -556,11 +599,13 @@ export class Environment implements ArithmeticScope {
   createSubshell(): Environment {
     const sub = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic });
     sub.variables.clear();
-    for (const name of this.visibleNames()) {
+    for (const name of this.storedNames()) {
       const found = this.find(name);
       if (found !== undefined) sub.variables.set(name, cloneVariable(found.variable));
     }
     sub.positional = [...this.positionalList()];
+    for (const name of this.listDisabledBuiltins()) sub.disabledBuiltins.add(name);
+    for (const name of this.root().readonlyFunctions) sub.readonlyFunctions.add(name);
     sub.scriptName = this.scriptName;
     sub.restriction = this.rootRestriction();
     sub.loginShell = this.isLoginShell();
@@ -596,7 +641,7 @@ export class Environment implements ArithmeticScope {
 
   getAll(): Map<string, string> {
     const result = new Map<string, string>();
-    for (const name of this.visibleNames()) {
+    for (const name of this.storedNames()) {
       const value = this.get(name);
       if (value !== undefined) result.set(name, value);
     }

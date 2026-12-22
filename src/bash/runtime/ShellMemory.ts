@@ -1,6 +1,33 @@
+import type { Command } from '@/bash/parser/ASTNode';
+import { AliasTable } from './AliasTable';
+import type { CarriedVariables } from './Environment';
+import { OutputLog } from './OutputLog';
+import type { StdinSource } from './StdinSource';
+
+export interface OutputConsole {
+  log: OutputLog;
+}
+
+export type Sink =
+  | { readonly kind: 'out' }
+  | { readonly kind: 'err' }
+  | { readonly kind: 'closed' }
+  | { readonly kind: 'original'; readonly console: OutputConsole; readonly stream: 1 | 2 }
+  | { readonly kind: 'file'; readonly path: string };
+
 export class ShellMemory {
   readonly traps = new Map<string, string>();
+  readonly aliases = new AliasTable();
+  readonly functions = new Map<string, Command>();
+  readonly readonlyFunctions = new Set<string>();
+  readonly disabledBuiltins = new Set<string>();
+  readonly console: OutputConsole = { log: new OutputLog() };
+  readonly descriptorOutputs = new Map<number, Sink>();
+  readonly descriptorInputs = new Map<number, StdinSource>();
+  outputs: ReadonlyMap<1 | 2, Sink> = new Map();
+  variables: CarriedVariables | undefined = undefined;
+  startedAt: number | null = null;
   lastBuiltin: string | null = null;
 
-  constructor(readonly login: boolean) {}
+  constructor(readonly login: boolean, readonly shellOnlyVariables: Set<string> = new Set()) {}
 }

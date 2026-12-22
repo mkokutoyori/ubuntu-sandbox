@@ -189,7 +189,7 @@ import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
 import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
-import { AliasTable } from '@/bash/runtime/AliasTable';
+import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { type IpNetworkContext, netnsExecRequest } from './LinuxIpCommand';
 import { cmdDf, runDu, cmdFree, tmpfsCapacityKb } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
@@ -1195,8 +1195,11 @@ export class LinuxCommandExecutor {
   private cronStarted = false;
   private cronCursorMs = 0;
   /** Per-shell command aliases — `alias` / `unalias`, shared with the interpreter. */
-  readonly aliases = new AliasTable();
-  readonly functions: Map<string, import('@/bash/parser/ASTNode').Command> = new Map();
+  get aliases(): AliasTable { return this.shellMemory.aliases; }
+
+  get functions(): Map<string, import('@/bash/parser/ASTNode').Command> { return this.shellMemory.functions; }
+
+  get shellOutputRedirected(): boolean { return this.shellMemory.outputs.size > 0; }
 
   /** Optional Oracle bootstrap hook — called by sqlplus on first run. */
   streamConnector: ((destination: string, port: number) => { write(bytes: Uint8Array): void; close(): void } | null) | null = null;
@@ -4847,7 +4850,7 @@ export class LinuxCommandExecutor {
    */
   private cwdSetByDispatch: string | null = null;
 
-  private readonly shellOnlyVariables = new Set<string>();
+  private get shellOnlyVariables(): Set<string> { return this.shellMemory.shellOnlyVariables; }
 
   private applyInterpreterResult(
     result: { output: string; exitCode?: number; env?: Record<string, string>; exported?: string[] },
@@ -5347,12 +5350,17 @@ export class LinuxCommandExecutor {
     return this.processMgr.get(pid) ?? null;
   }
 
+  private childShellMemory(login: boolean): ShellMemory {
+    return new ShellMemory(login, new Set(this.shellOnlyVariables));
+  }
+
   private runScriptProcess(
     command: string,
     run: (
       identity: { pid: number; ppid: number },
       bridge: (argv: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number },
     ) => ScriptResult,
+    memory = this.childShellMemory(false),
   ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
     const adopted = this.adoptedJobScript();
     const ppid = adopted?.ppid ?? this.currentBashPid();
@@ -5376,6 +5384,8 @@ export class LinuxCommandExecutor {
       return result;
     };
     const outerJobs = this.jobTable;
+    const outerMemory = this.shellMemory;
+    this.shellMemory = memory;
     if (adopted === null) {
       this.bashPids.push(proc.pid);
       this.jobTable = new LinuxJobTable();
@@ -5396,6 +5406,7 @@ export class LinuxCommandExecutor {
       if (adopted === null && this.processMgr.get(proc.pid)) this.processMgr.exit(proc.pid, result.exitCode);
       return LinuxCommandExecutor.separateStreams(result);
     } finally {
+      this.shellMemory = outerMemory;
       if (adopted === null) {
         this.bashPids.pop();
         this.jobTable = outerJobs;
@@ -5428,6 +5439,7 @@ export class LinuxCommandExecutor {
       bridge: (argv: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) =>
         { output: string; exitCode: number; stderr?: string } | Promise<{ output: string; exitCode: number; stderr?: string }>,
     ) => Promise<ScriptResult>,
+    memory = this.childShellMemory(false),
   ): Promise<{ output: string; exitCode: number; stderr?: string; interleaved?: string }> {
     const adopted = this.adoptedJobScript();
     const ppid = adopted?.ppid ?? this.currentBashPid();
@@ -5451,6 +5463,8 @@ export class LinuxCommandExecutor {
       return result;
     };
     const outerJobs = this.jobTable;
+    const outerMemory = this.shellMemory;
+    this.shellMemory = memory;
     if (adopted === null) {
       this.bashPids.push(proc.pid);
       this.jobTable = new LinuxJobTable();
@@ -5466,6 +5480,7 @@ export class LinuxCommandExecutor {
       if (adopted === null && this.processMgr.get(proc.pid)) this.processMgr.exit(proc.pid, result.exitCode);
       return LinuxCommandExecutor.separateStreams(result);
     } finally {
+      this.shellMemory = outerMemory;
       if (adopted === null) {
         this.bashPids.pop();
         this.jobTable = outerJobs;
@@ -5474,6 +5489,17 @@ export class LinuxCommandExecutor {
   }
 
   private shellLaunch(cmd: string, args: string[], stdin: string | undefined): ShellLaunch {
+    const callerMemory = this.shellMemory;
+    const memory = this.childShellMemory(false);
+    this.shellMemory = memory;
+    try {
+      return { ...this.planShellLaunch(cmd, args, stdin), memory };
+    } finally {
+      this.shellMemory = callerMemory;
+    }
+  }
+
+  private planShellLaunch(cmd: string, args: string[], stdin: string | undefined): PlannedLaunch {
     const program: ShellProgram = cmd === 'bash' ? 'bash' : 'dash';
     const outcome = parseShellInvocation(program, cmd, args);
     if (outcome.kind === 'exit') {
@@ -5566,11 +5592,11 @@ export class LinuxCommandExecutor {
           launch.text, launch.arg0, launch.positional, bridge,
           launch.variables, this.buildIOContext(),
           { ...identity, ...launch.identity, daemonMode: this.daemonMode, commandString: true }, this.aliases, this.functions,
-        )));
+        )), launch.memory);
     }
     if (launch.kind === 'script') {
       return this.runScriptProcessAsync(`${cmd} ${[launch.text, ...launch.positional].join(' ')}`, async (identity, bridge) =>
-        LinuxCommandExecutor.withPreamble(launch.preamble, await runScriptAsync(this.ctx(), launch.text, launch.positional, bridge, this.aliases, this.functions, 'interpreter', { ...identity, ...launch.identity }, this.buildIOContext(), launch.variables)));
+        LinuxCommandExecutor.withPreamble(launch.preamble, await runScriptAsync(this.ctx(), launch.text, launch.positional, bridge, this.aliases, this.functions, 'interpreter', { ...identity, ...launch.identity }, this.buildIOContext(), launch.variables)), launch.memory);
     }
     return { output: '', exitCode: 0 };
   }
@@ -7572,17 +7598,17 @@ export class LinuxCommandExecutor {
               launch.text, launch.arg0, launch.positional, bridge,
               launch.variables, this.buildIOContext(),
               { ...identity, ...launch.identity, daemonMode: this.daemonMode, stdin: this.scriptInput(stdin), commandString: true }, this.aliases, this.functions,
-            )));
+            )), launch.memory);
         }
         if (launch.kind === 'script') {
           return this.runScriptProcess(`${cmd} ${[launch.text, ...launch.positional].join(' ')}`, (identity, bridge) =>
-            LinuxCommandExecutor.withPreamble(launch.preamble, runScript(c, launch.text, launch.positional, bridge, this.aliases, this.functions, 'interpreter', { ...identity, ...launch.identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), launch.variables)));
+            LinuxCommandExecutor.withPreamble(launch.preamble, runScript(c, launch.text, launch.positional, bridge, this.aliases, this.functions, 'interpreter', { ...identity, ...launch.identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), launch.variables)), launch.memory);
         }
         return this.runScriptProcess(cmd, (identity, bridge) =>
           LinuxCommandExecutor.withPreamble(launch.preamble, runScriptContent(
             launch.text, launch.arg0, launch.positional, bridge, launch.variables, this.buildIOContext(),
             { ...identity, ...launch.identity, daemonMode: this.daemonMode, fromStandardInput: true }, this.aliases, this.functions,
-          )));
+          )), launch.memory);
       }
 
       case 'ufw': return runUfw(this, args, stdin);
@@ -8026,9 +8052,8 @@ export class LinuxCommandExecutor {
         const script = cmd.includes('/') ? cmd : this.pathScript(cmd);
         if (script !== null) {
           const absPath = this.vfs.normalizePath(script, this.cwd);
-          const shellName = this.childShellRunning ? 'bash: line 1: ' : '';
-          if (!this.vfs.exists(absPath)) return { output: `${shellName}${script}: No such file or directory`, exitCode: 127 };
-          if (this.vfs.getType(absPath) === 'directory') return { output: `${shellName}${script}: Is a directory`, exitCode: 126 };
+          if (!this.vfs.exists(absPath)) return { output: `${script}: No such file or directory`, exitCode: 127 };
+          if (this.vfs.getType(absPath) === 'directory') return { output: `${script}: Is a directory`, exitCode: 126 };
           const commandLine = ['/bin/bash', absPath, ...args].join(' ');
           const startup = this.directScriptStartup(absPath, script);
           return this.runScriptProcess(commandLine, (identity, bridge) =>
@@ -8045,7 +8070,7 @@ export class LinuxCommandExecutor {
         const registryResult = this._registryCommandHook?.(cmd, args, stdin, c.isPiped);
         if (registryResult) return registryResult;
 
-        return { output: `${this.childShellRunning ? 'bash: line 1: ' : ''}${cmd}: command not found`, exitCode: 127 };
+        return { output: `${cmd}: command not found`, exitCode: 127 };
       }
     }
   }
@@ -8883,16 +8908,12 @@ export class LinuxCommandExecutor {
     const callerTerminal = this.environmentOfCommand().TERM;
     const exportedByCaller = this.exportedByCaller();
     const previousEnvironment = [...this.env];
-    const previousShellOnly = new Set(this.shellOnlyVariables);
+    const ownVariables = [...this.shellOnlyVariables];
     const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: entry.shell };
     this.pushSuFrame({
       ...previous,
       release: () => {
         this.env.clear();
-        if (entry.loginShell) {
-          this.shellOnlyVariables.clear();
-          for (const name of previousShellOnly) this.shellOnlyVariables.add(name);
-        }
         for (const [name, value] of previousEnvironment) this.env.set(name, value);
         entry.close();
       },
@@ -8902,13 +8923,14 @@ export class LinuxCommandExecutor {
     this.userMgr.currentGid = user.gid;
     this.umask = entry.umask;
     if (!entry.loginShell) {
+      for (const name of ownVariables) this.env.delete(name);
       for (const [name, value] of exportedByCaller) this.env.set(name, value);
       for (const name of identityVariables) this.env.set(name, targetEnvironment[name]);
-      return '';
+      return entry.interactive ? this.runEntryStartupFiles(entry.shell, ['-i']) : '';
     }
     this.enterLoginEnvironment(user.uid, targetEnvironment, entry.pamEnvironment, callerTerminal);
     this.cwd = user.home;
-    return this.runLoginStartupFiles(entry.shell, entry.interactive);
+    return this.runEntryStartupFiles(entry.shell, entry.interactive ? ['-l', '-i'] : ['-l', '-c', ':']);
   }
 
   private exportedByCaller(): Array<[string, string]> {
@@ -8936,9 +8958,9 @@ export class LinuxCommandExecutor {
     }
   }
 
-  private runLoginStartupFiles(shell: string, interactive: boolean): string {
+  private runEntryStartupFiles(shell: string, options: string[]): string {
     const program: ShellProgram = shell.slice(shell.lastIndexOf('/') + 1) === 'bash' ? 'bash' : 'dash';
-    const outcome = parseShellInvocation(program, program, interactive ? ['-l', '-i'] : ['-l', '-c', ':']);
+    const outcome = parseShellInvocation(program, program, options);
     if (outcome.kind === 'exit') return '';
     const inherited = this.buildEnvVars(false);
     const loginDirectory = this.cwd;
@@ -10555,7 +10577,9 @@ interface ShellLaunchRun {
   readonly identity: { readonly dashDiagnostics: boolean; readonly restricted: boolean; readonly interactive: boolean; readonly login: boolean };
 }
 
-type ShellLaunch = ShellLaunchRun | { readonly kind: 'exit'; readonly result: { output: string; exitCode: number; stderr?: string } };
+type ShellLaunch = PlannedLaunch & { readonly memory: ShellMemory };
+
+type PlannedLaunch = ShellLaunchRun | { readonly kind: 'exit'; readonly result: { output: string; exitCode: number; stderr?: string } };
 
 const INTERACTIVE_SHELLOPTS = 'braceexpand:emacs:hashall:histexpand:history:interactive-comments:monitor';
 

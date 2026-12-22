@@ -18,6 +18,7 @@
  * is replayed. Each unique occurrence executes exactly once.
  */
 
+import { exportFunction, importFunctions, isFunctionExported } from '@/bash/runtime/ExportedFunctions';
 import type {
   Program, CommandList, AndOrList, Pipeline, Command,
   SimpleCommand, IfClause, ForClause, WhileClause, UntilClause,
@@ -50,7 +51,7 @@ import {
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
 import { requestedStatus } from '@/bash/runtime/ExitStatus';
-import { ShellMemory } from '@/bash/runtime/ShellMemory';
+import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
 import { shellLevel } from '@/bash/runtime/ShellInvocation';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
 import { chunkText, OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -201,13 +202,6 @@ export interface ShellJobs {
   readonly listing: string;
 }
 
-type Sink =
-  | { readonly kind: 'out' }
-  | { readonly kind: 'err' }
-  | { readonly kind: 'closed' }
-  | { readonly kind: 'original'; readonly log: OutputLog; readonly stream: 1 | 2 }
-  | { readonly kind: 'file'; readonly path: string };
-
 interface RedirectPlan {
   stdin?: string;
   readonly sinks: Map<number, Sink>;
@@ -317,8 +311,8 @@ export class BashInterpreter {
   /** Set by a bare `exec >> file 2>> errfile` — see runProgram. */
   private execRedirect: ExecRedirect | null = null;
   private stdin: StdinSource | null = null;
-  private readonly fdOutputs = new Map<number, Sink>();
-  private readonly fdInputs = new Map<number, StdinSource>();
+  private readonly fdOutputs: Map<number, Sink>;
+  private readonly fdInputs: Map<number, StdinSource>;
   private lastSubstitutionStatus: number | null = null;
   private currentLine = 1;
   private statusFromGuard = false;
@@ -364,9 +358,12 @@ export class BashInterpreter {
     this.interrupt = options.interrupt;
     this.readsTerminal = options.memory !== undefined;
     this.memory = options.memory ?? new ShellMemory(options.login === true);
+    this.fdOutputs = this.memory.descriptorOutputs;
+    this.fdInputs = this.memory.descriptorInputs;
+    if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
     const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
-    const startedAt = now();
+    const startedAt = this.memory.startedAt ??= now();
     this.env = new Environment({
       dynamicVariables: {
         RANDOM: () => String(Math.floor(Math.random() * 32768)),
@@ -383,6 +380,9 @@ export class BashInterpreter {
       ppid: options.ppid,
       initialExitCode: options.initialExitCode,
       traps: this.memory.traps,
+      carried: this.memory.variables,
+      disabledBuiltins: this.memory.disabledBuiltins,
+      readonlyFunctions: this.memory.readonlyFunctions,
     });
     initializeShellOptions(this.env, this.interactive);
     if (options.restricted === true) this.env.restrict(true);
@@ -531,6 +531,8 @@ export class BashInterpreter {
 
   private *runProgram(program: Program): Effects<ProgramOutcome> {
     this.log = new OutputLog();
+    this.memory.console.log = this.log;
+    if (this.memory.outputs.size > 0) this.execRedirect = { log: this.log, from: 0, targets: this.memory.outputs, pipedStreams: new Set() };
     let exited = false;
     if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
@@ -1470,8 +1472,8 @@ export class BashInterpreter {
     const prefix = this.diagnosticPrefix();
     return withTrailingNewline(text).split(/(?<=\n)/).map((raw) => {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
-      const line = named ? `bash: ${raw}` : raw.replace(/^bash: line \d+: /, 'bash: ');
-      if (line.startsWith('bash: ')) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
+      const line = named ? `bash: ${raw}` : raw;
+      if (line.startsWith('bash: ') && !/^bash: line \d+: /.test(line)) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
       return bare && /: (command not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + line : line;
     }).join('');
   }
@@ -1932,7 +1934,7 @@ export class BashInterpreter {
       const sink = plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' as const } : { kind: 'err' as const });
       switch (sink.kind) {
         case 'out': this.log.write(1, fd === 2 && chunk.ambiguous ? withTrailingNewline(chunk.text) : chunk.text, fd === 2 && chunk.ambiguous ? 'never' : chunk.newline, chunk.ambiguous && chunk.fd === 1); break;
-        case 'original': sink.log.write(sink.stream, chunk.text, chunk.newline, false, true); break;
+        case 'original': sink.console.log.write(sink.stream, chunk.text, chunk.newline, false, true); break;
         case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : withTrailingNewline(chunk.text), 'never'); break;
         case 'file':
           try {
@@ -2003,6 +2005,12 @@ export class BashInterpreter {
       }
       const path = this.io ? this.absolutePath(target) : target;
       const append = redir.op === '>>';
+      if (path === '/dev/tty') {
+        const terminal = this.originalOutput(fd === 2 ? 2 : 1);
+        if (fd >= 3) this.fdOutputs.set(fd, terminal);
+        else this.redirectShell(fd === 2 ? 2 : 1, terminal);
+        continue;
+      }
       try {
         this.io?.writeFile(path, '', append);
       } catch (e) {
@@ -2021,8 +2029,14 @@ export class BashInterpreter {
     this.env.lastExitCode = 0;
   }
 
+  private originalOutput(stream: 1 | 2): Sink {
+    const log = this.execRedirect?.log ?? this.log;
+    const console: OutputConsole = log === this.memory.console.log ? this.memory.console : { log };
+    return { kind: 'original', console, stream };
+  }
+
   private shellTarget(stream: 1 | 2): Sink {
-    return this.execRedirect?.targets.get(stream) ?? { kind: 'original', log: this.execRedirect?.log ?? this.log, stream };
+    return this.execRedirect?.targets.get(stream) ?? this.originalOutput(stream);
   }
 
   private redirectShell(stream: 1 | 2, target: Sink | undefined, pipe?: Partial<Pick<ExecRedirect, 'pipe' | 'pipedStreams'>>): void {
@@ -2032,6 +2046,7 @@ export class BashInterpreter {
     if (target === undefined || (target.kind === 'original' && target.stream === stream)) targets.delete(stream);
     else targets.set(stream, target);
     this.execRedirect = { ...current, targets, ...pipe };
+    if (current.log === this.memory.console.log) this.memory.outputs = targets;
   }
 
   private settleExecRedirect(): void {
@@ -2040,7 +2055,7 @@ export class BashInterpreter {
     for (const chunk of redirect.log.takeFrom(redirect.from, new Set(redirect.targets.keys())).entries()) {
       const target = redirect.targets.get(chunk.fd);
       if (target?.kind === 'file') this.io.writeFile(target.path, chunkText(chunk), true);
-      else if (target?.kind === 'original') target.log.write(target.stream, chunk.text, chunk.newline, false, true);
+      else if (target?.kind === 'original') target.console.log.write(target.stream, chunk.text, chunk.newline, false, true);
     }
   }
 
@@ -2215,7 +2230,13 @@ export class BashInterpreter {
   // ─── Function Definition ──────────────────────────────────────
 
   private visitFunctionDef(node: FunctionDef): void {
+    if (this.env.isFunctionReadonly(node.name)) {
+      this.emitError(`bash: ${node.name}: readonly function\n`);
+      this.env.lastExitCode = 1;
+      return;
+    }
     this.functions.set(node.name, node.body);
+    if (isFunctionExported(this.env, node.name)) exportFunction(this.env, node.name, node.body);
     this.functionSources.set(node.name, this.runningSource ?? (this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
     this.env.lastExitCode = 0;
   }

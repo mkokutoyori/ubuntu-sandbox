@@ -4997,6 +4997,8 @@ export abstract class LinuxMachine extends EndHost
     // but only for a bare invocation. `who | wc -l` etc. must still go
     // through the bash interpreter's real pipe/redirect machinery, or
     // the pipe/flag tokens after `who` get fed to who's own arg parser.
+    if (this.executor.shellOutputRedirected) return this.executor.executeAsync(trimmed);
+
     if (!LinuxMachine.hasCompositeSyntax(trimmed) && !this.hasShellConstructs(trimmed)) {
       const sessionView = this.renderSessionView(trimmed);
       if (sessionView !== null) return sessionView;

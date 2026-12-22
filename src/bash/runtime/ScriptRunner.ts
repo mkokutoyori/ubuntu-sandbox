@@ -112,6 +112,7 @@ export function runScriptContent(
     });
 
     const result = interp.execute(ast);
+    if (identity?.memory !== undefined) identity.memory.variables = interp.env.carry();
     // Export final environment for state synchronization
     const finalEnv: Record<string, string> = {};
     for (const [k, v] of interp.env.getAll()) {
@@ -209,6 +210,7 @@ export async function runScriptContentAsync(
     });
 
     const result = await interp.executeAsync(ast);
+    if (identity?.memory !== undefined) identity.memory.variables = interp.env.carry();
     const finalEnv: Record<string, string> = {};
     for (const [k, v] of interp.env.getAll()) {
       finalEnv[k] = v;
