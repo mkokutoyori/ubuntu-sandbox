@@ -61,7 +61,7 @@ describe('long-lived nc connections', () => {
 
   it('WITNESS: a foreground client with -N returns once the server closes', async () => {
     const out = await root('nc -l 127.0.0.1 9302 > got.txt & S=$!; sleep 0.3; echo hi | nc -N 127.0.0.1 9302; echo rc=$?; kill -0 $S 2>/dev/null && echo server-alive || echo server-gone; cat got.txt');
-    expect(out).toBe('rc=0\nserver-gone\nhi');
+    expect(out).toMatch(/^rc=0\nserver-gone\nhi\n\[1\]\+  Done +nc -l 127\.0\.0\.1 9302 > got\.txt$/);
   });
 
   it('kill -0 reports a missing process', async () => {

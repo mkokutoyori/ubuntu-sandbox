@@ -142,8 +142,8 @@ describe('bg / fg / disown / wait', () => {
     expect(exec.execute(`ps -p ${pid} -o comm`)).toContain('sleep');
   });
 
-  it('wait with no args returns immediately (no exit code text in this sim)', () => {
-    expect(exec.execute('wait')).toBe('');
+  it('wait with no args waits for every job and bash then notices each of them', () => {
+    expect(exec.execute('wait')).toMatch(/^\[1\]-  Done +sleep 60\n\[2\]\+  Done +sleep 90\n?$/);
   });
 
   it('fg %99 reports no such job', () => {

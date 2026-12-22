@@ -83,12 +83,12 @@ describe('pgrep getopt diagnostics', () => {
 describe('pkill output options', () => {
   it('-e names what it kills', async () => {
     const run = await lab();
-    expect(await run('pkill -e -x sleep; echo rc=$?')).toMatch(/^sleep killed \(pid \d+\)\nrc=0$/);
+    expect(await run('pkill -e -x sleep; echo rc=$?')).toMatch(/^sleep killed \(pid \d+\)\nrc=0\n\[1\]\+  Terminated +sleep 300$/);
   });
 
   it('-c counts what it killed', async () => {
     const run = await lab();
-    expect(await run('pkill -c -x sleep; echo rc=$?')).toBe('1\nrc=0');
+    expect(await run('pkill -c -x sleep; echo rc=$?')).toMatch(/^1\nrc=0\n\[1\]\+  Terminated +sleep 300$/);
   });
 
   it('-e without pattern names nothing', async () => {

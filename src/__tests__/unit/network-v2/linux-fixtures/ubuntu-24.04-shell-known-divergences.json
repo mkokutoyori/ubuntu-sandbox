@@ -23,14 +23,6 @@
   "command": "wait abc",
   "reason": "not reproduced yet, see TODO.md"
  },
- "89": {
-  "command": "wait 99999",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "90": {
-  "command": "jobs -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "91": {
   "command": "fg",
   "reason": "not reproduced yet, see TODO.md"
