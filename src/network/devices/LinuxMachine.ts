@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { bashPromptParts, formatBashPrompt } from './linux/shell/BashPrompt';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
@@ -1422,7 +1423,7 @@ export abstract class LinuxMachine extends EndHost
       um.currentUid = 0;
       um.currentGid = 0;
       try {
-        const run = () => this.executor.executeAsync(command);
+        const run = () => this.executor.runNonInteractive(() => this.executor.executeAsync(command));
         return await (pid !== undefined ? this.executor.withProcessIdentityAsync(pid, run) : run());
       } catch {
         return '';
@@ -3169,8 +3170,16 @@ export abstract class LinuxMachine extends EndHost
       authenticate: (user, password, fromIp) => this.executor.authenticateService('login', user, password, {
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
-      runLine: (user, line) => this.executor.runAsUser(user, () => this.executeCommand(line)),
-      planFor: (user, line) => this.interactionPlanAsUser(line, user),
+      openShell: (user) => {
+        const session = this.openShellSession({ user, parentPid: this.telnetdPid() });
+        return {
+          run: (line) => this.executeCommandInSession(line, session),
+          planFor: (line) => this.interactionPlanInSession(line, session),
+          prompt: () => this.shellPromptOf(session),
+          ended: () => session.exitStatus !== null,
+          close: () => this.closeShellSession(session),
+        };
+      },
       openSession: (user, fromIp, peerPort) => {
         void peerPort;
         const entry = this.executor.userMgr.getUser(user) as { uid?: number } | undefined;
@@ -3738,7 +3747,7 @@ export abstract class LinuxMachine extends EndHost
       this.executor.setCwd(userEntry.home ?? `/home/${user}`);
     }
     try {
-      const output = this.executor.execute(command);
+      const output = this.executor.runNonInteractive(() => this.executor.execute(command));
       const normalised = output && !output.endsWith('\n') ? `${output}\n` : output;
       return { output: normalised, exitCode: this.executor.lastExitCode ?? 0 };
     } finally {
@@ -6561,7 +6570,6 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.runSshKeygenInteractive(args, terminal);
   }
   getCurrentUid(): number { return this.executor.getCurrentUid(); }
-  handleExit(): { output: string; inSu: boolean } { return this.executor.handleExit(); }
   resetSession(): void { this.executor.resetSession(); }
   checkPassword(username: string, password: string): boolean {
     return this.executor.checkPassword(username, password);
@@ -6613,15 +6621,19 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.vfs.readFile(this.executor.vfs.normalizePath(path, this.executor.getCwd()));
   }
 
+  shellPromptOf(session: LinuxShellSession): string {
+    return formatBashPrompt(bashPromptParts({
+      user: session.user,
+      root: session.uid === 0,
+      hostname: this.getSshHostname(),
+      cwd: session.cwd,
+      home: this.homeDirectoryOf(session.user),
+    }));
+  }
+
   interactionPlanInSession(commandLine: string, session: LinuxShellSession): CommandInteractionPlan | null {
     return this.scopedInteractionPlan(commandLine, { currentUser: session.user, currentUid: session.uid },
       (work) => this.sessionSwap.withinSync(session, work, { capture: false }));
-  }
-
-  interactionPlanAsUser(commandLine: string, user: string): CommandInteractionPlan | null {
-    const uid = (this.executor.userMgr.getUser(user) as { uid?: number } | undefined)?.uid ?? 1000;
-    return this.scopedInteractionPlan(commandLine, { currentUser: user, currentUid: uid },
-      (work) => this.executor.runAsUserSync(user, work));
   }
 
   private scopedInteractionPlan(
@@ -6712,6 +6724,7 @@ export abstract class LinuxMachine extends EndHost
     cwd?: string;
     parentPid?: number;
     env?: Map<string, string>;
+    readsTerminal?: boolean;
   }): LinuxShellSession {
     const userName = init?.user ?? this.executor.getCurrentUser();
     const userEntry = this.executor.userMgr.getUser(userName);
@@ -6760,6 +6773,7 @@ export abstract class LinuxMachine extends EndHost
       ttyDevice: this.tty.device(tty),
       shellPid: proc.pid,
       shellPpid: ppid,
+      readsTerminal: init?.readsTerminal,
     });
     this.shellSessions.set(session.id, session);
     return session;
@@ -6779,7 +6793,7 @@ export abstract class LinuxMachine extends EndHost
     const s = this.shellSessions.get(id);
     if (!s) return;
     try {
-      if (opts?.graceful) this.executor.processMgr.exit(s.shellPid, 0);
+      if (opts?.graceful || s.exitStatus !== null) this.executor.processMgr.exit(s.shellPid, s.exitStatus ?? 0);
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
     } catch { /* ignore */ }
     this.tty.release(s.tty);
@@ -7263,17 +7277,6 @@ export abstract class LinuxMachine extends EndHost
       () => this.getCompletions(partial),
       { capture: false },
     );
-  }
-
-  /**
-   * Pop one frame off the session's su stack (the per-terminal one, not
-   * the device-wide shared executor stack). Mirrors `handleExit` but
-   * scoped to a session so `exit` from a `sudo su` only affects the
-   * terminal that ran it. Fix for terminal_gap.md §10.1.
-   */
-  handleExitInSession(session: LinuxShellSession): { output: string; inSu: boolean } {
-    if (session.disposed || !this.isPoweredOn) return { output: '', inSu: false };
-    return this.sessionSwap.withinSync(session, () => this.executor.handleExit());
   }
 
   /**

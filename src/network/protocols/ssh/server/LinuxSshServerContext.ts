@@ -15,7 +15,6 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { readSshdConfig } from './SshdConfigText';
 import { UBUNTU_2204_SSHD_CONFIG } from './UbuntuSshdConfigFile';
 import { hostnameOf, type HostnameSource } from '@/network/devices/linux/KernelHostname';
-import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import type { LinuxUserManager } from '@/network/devices/linux/LinuxUserManager';
 import type { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
@@ -609,6 +608,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       const session = device.openShellSession({
         user: userCtx.username, cwd: startCwd,
         parentPid: (opts?.clientIp ? this.connectionPid(opts.clientIp, opts.clientPort) : undefined) ?? device.sshdPid(),
+        readsTerminal: opts?.exec === undefined,
       });
       const serverIp = firstConfiguredIp(device as unknown as Equipment) ?? '0.0.0.0';
       if (opts?.exec) {
@@ -653,7 +653,6 @@ export class LinuxSshServerContext implements ISshServerContext {
         const banner = launch.childShell ? subShells.push(launch.childShell) : [];
         return stepResult([...launch.output, ...banner], 0, launch.pendingInput, 'login');
       };
-      const EXIT_WORDS = new Set(['exit', 'logout']);
       return {
         streamSession: session,
         loginShellKind: 'bash',
@@ -676,10 +675,6 @@ export class LinuxSshServerContext implements ISshServerContext {
           }
           nestedSsh.abandon();
           challengeOwner = null;
-          if (EXIT_WORDS.has(line.trim().toLowerCase())) {
-            const left = device.handleExitInSession(session);
-            return { stdout: 'logout\n', stderr: '', exitCode: 0, sessionEnded: !left.inSu };
-          }
           const launched = interactive ? subShells.launch(line) : null;
           if (launched) return { stdout: joinLines(launched), stderr: '', exitCode: 0 };
           if (interactive) {
@@ -701,7 +696,7 @@ export class LinuxSshServerContext implements ISshServerContext {
           // Guessing it from the output text used to report success for
           // anything the pattern missed — `false`, a failing grep, a
           // missing file.
-          return { stdout, stderr: '', exitCode: session.lastExitCode };
+          return { stdout, stderr: '', exitCode: session.lastExitCode, ...(session.exitStatus === null ? {} : { sessionEnded: true }) };
         },
         // Completion runs inside this channel's own session, so paths
         // resolve against its cwd rather than the device-wide one.
@@ -732,13 +727,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         getPrompt: () => {
           const nested = subShells.getPrompt();
           if (nested !== null) return nested;
-          return formatBashPrompt(bashPromptParts({
-            user: session.user,
-            root: session.uid === 0,
-            hostname: device.getSshHostname(),
-            cwd: session.cwd,
-            home: device.homeDirectoryOf(session.user),
-          }));
+          return device.shellPromptOf(session);
         },
         // A persistent shell channel ends by hanging up (real terminal
         // close); a one-shot exec ran its single command to completion,

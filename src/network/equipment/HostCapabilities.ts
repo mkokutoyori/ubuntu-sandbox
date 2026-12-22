@@ -23,7 +23,6 @@ export interface ShellIdentityHost {
   getCurrentUser(): string;
   getCurrentUid(): number;
   canSudo(): boolean;
-  handleExit(): { output: string; inSu: boolean };
 }
 
 /** Editable filesystem surface for terminal editors and the Oracle FS sync. */
@@ -55,8 +54,7 @@ export function isUserAccountHost(dev: unknown): dev is UserAccountHost {
 export function isShellIdentityHost(dev: unknown): dev is ShellIdentityHost {
   return hasFn(dev, 'getCurrentUser')
     && hasFn(dev, 'getCurrentUid')
-    && hasFn(dev, 'canSudo')
-    && hasFn(dev, 'handleExit');
+    && hasFn(dev, 'canSudo');
 }
 
 export function isFileEditorHost(dev: unknown): dev is FileEditorHost {

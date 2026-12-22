@@ -77,6 +77,8 @@ export interface ISubShell extends IShellBase {
    */
   handleKey(e: KeyEvent): boolean;
 
+  endOfFileLine?(): string | null;
+
   /**
    * Offered every key before the host's own line editing, together with what is typed on the line so far. A sub-shell that works
    * like a terminal (a telnet client reading the escape character, a signal key) answers with the screen result; `null` leaves the

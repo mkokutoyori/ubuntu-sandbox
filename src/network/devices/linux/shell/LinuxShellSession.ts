@@ -25,6 +25,7 @@ import { LinuxJobTable } from '../jobs/LinuxJobTable';
 import { DEFAULT_WINDOW_SIZE, TtyDevice, type WindowSize } from '../tty/TtyDevice';
 
 import type { SuFrame } from '@/shell/ShellContext';
+import { ShellMemory } from '@/bash/runtime/ShellMemory';
 
 export type { SuFrame };
 export { DEFAULT_WINDOW_SIZE, type WindowSize };
@@ -84,6 +85,7 @@ export interface LinuxShellSessionInit {
   shellPid: number;
   /** Parent PID — typically sshd's PID when SSH, init (1) for console logins. */
   shellPpid: number;
+  readsTerminal?: boolean;
 }
 
 /**
@@ -121,6 +123,9 @@ export class LinuxShellSession {
   realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
   commandHistory: string[] = [];
   lastExitCode: number = 0;
+  memory: ShellMemory = new ShellMemory(true);
+  exitStatus: number | null = null;
+  readonly readsTerminal: boolean;
   /** PID of the most recent background job — backs `$!`. */
   lastBgPid: number = 0;
   /** Per-session job control table (real bash has one per shell). */
@@ -147,6 +152,7 @@ export class LinuxShellSession {
     this.uid = init.uid;
     this.gid = init.gid;
     this.umask = init.umask ?? 0o022;
+    this.readsTerminal = init.readsTerminal ?? true;
     // Defensive copy so the caller cannot mutate the session externally.
     this.env = new Map(init.env);
     this.jobTable = new LinuxJobTable();

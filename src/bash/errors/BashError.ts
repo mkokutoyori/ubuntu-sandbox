@@ -39,6 +39,13 @@ export class ExitSignal extends BashError {
   }
 }
 
+export class InterruptSignal extends ExitSignal {
+  constructor(exitCode: number) {
+    super(exitCode);
+    this.name = 'InterruptSignal';
+  }
+}
+
 /** Signal for `return` builtin — caught by function call handler. */
 export class ReturnSignal extends BashError {
   constructor(public readonly exitCode: number) {

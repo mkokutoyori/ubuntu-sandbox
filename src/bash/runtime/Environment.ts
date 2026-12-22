@@ -55,6 +55,7 @@ export interface EnvironmentOptions {
   pid?: number;
   ppid?: number;
   dynamicVariables?: Readonly<Record<string, () => string>>;
+  traps?: Map<string, string>;
 }
 
 export interface VariableAttributes {
@@ -111,7 +112,7 @@ const READONLY_MESSAGE = (name: string): string => `bash: ${name}: readonly vari
 
 export class Environment implements ArithmeticScope {
   private readonly variables = new Map<string, Variable>();
-  private readonly traps = new Map<string, string>();
+  private readonly traps: Map<string, string>;
   private readonly disabledBuiltins = new Set<string>();
   private parent: Environment | null = null;
   private _lastExitCode = 0;
@@ -127,6 +128,7 @@ export class Environment implements ArithmeticScope {
   constructor(options: EnvironmentOptions = {}) {
     this.pid = options.pid ?? Math.floor(Math.random() * 30000) + 1000;
     this.ppid = options.ppid;
+    this.traps = options.traps ?? new Map();
     if (options.initialExitCode !== undefined) this._lastExitCode = options.initialExitCode;
     this.dynamic = options.dynamicVariables ?? {};
     for (const [name, value] of Object.entries(DEFAULT_SHELL_VARIABLES)) this.store(name, value, false);

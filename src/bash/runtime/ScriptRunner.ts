@@ -15,6 +15,7 @@ import type { INode } from '@/network/devices/linux/VirtualFileSystem';
 import { parseScript } from '@/bash/parser/ParseScript';
 import { BashInterpreter, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
 import { DaemonParkSignal } from '@/bash/errors/BashError';
+import type { ShellMemory } from '@/bash/runtime/ShellMemory';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { fileTextOfWireString } from '@/crypto/encoding';
 import { execveVerdict, leadingBytes, type ExecveVerdict } from '@/network/devices/linux/process/Execve';
@@ -31,6 +32,7 @@ export interface ScriptResult {
    * merged terminal view; this lets callers route stderr independently.
    */
   stderr?: string;
+  exited?: boolean;
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the
    *  live interpreter, kept alive so `kill -SIGNAL` can fire its traps. */
@@ -74,7 +76,7 @@ export function runScriptContent(
   executeCommand: (args: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number; backgroundPid?: number },
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): ScriptResult {
@@ -105,6 +107,7 @@ export function runScriptContent(
       login: identity?.login,
       prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
+      memory: identity?.memory,
       stdin: identity?.stdin,
     });
 
@@ -173,7 +176,7 @@ export async function runScriptContentAsync(
     | Promise<{ output: string; exitCode: number; stderr?: string; backgroundPid?: number }>,
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; interrupt?: InterruptToken },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; interrupt?: InterruptToken },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): Promise<ScriptResult> {
@@ -201,6 +204,7 @@ export async function runScriptContentAsync(
       login: identity?.login,
       prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
+      memory: identity?.memory,
       interrupt: identity?.interrupt,
     });
 

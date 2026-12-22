@@ -37,7 +37,7 @@ import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
 import { commandString, functionDefinition, prettyPrint } from './Unparse';
 import {
-  ArithmeticError, ExitSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
+  ArithmeticError, ExitSignal, InterruptSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
 } from '@/bash/errors/BashError';
 import { yieldToEventLoop, yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Builtins';
@@ -49,6 +49,8 @@ import {
 } from './ExecInPlace';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
+import { requestedStatus } from '@/bash/runtime/ExitStatus';
+import { ShellMemory } from '@/bash/runtime/ShellMemory';
 import { shellLevel } from '@/bash/runtime/ShellInvocation';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
 import { OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -176,6 +178,13 @@ export interface IOContext {
   labelBackgroundJob?(pid: number, command: string): void;
   ignoresStdin?(argv: readonly string[]): boolean;
   executablePath?(name: string, searchPath: string): string | null;
+  shellJobs?(): ShellJobs;
+}
+
+export interface ShellJobs {
+  readonly stopped: boolean;
+  readonly running: boolean;
+  readonly listing: string;
 }
 
 type Sink =
@@ -228,12 +237,21 @@ export interface InterpreterOptions {
   login?: boolean;
   commandString?: boolean;
   prettyPrint?: boolean;
+  memory?: ShellMemory;
 }
 
 export interface InterruptToken {
   requested: boolean;
 }
 
+export interface ProgramOutcome {
+  readonly output: string;
+  readonly exitCode: number;
+  readonly stderr: string;
+  readonly exited: boolean;
+}
+
+const EXITING_AT_ONCE: ReadonlySet<string> = new Set(['exit', 'logout', 'jobs']);
 const LOOP_CHECKPOINT_INTERVAL = 256;
 const SYNCHRONOUS_LOOP_CAP = 10000;
 const SYNCHRONOUS_ARITHMETIC_LOOP_CAP = 100_000;
@@ -301,6 +319,10 @@ export class BashInterpreter {
   private readonly asyncJob: boolean;
   private readonly interactive: boolean;
   private readonly interrupt: InterruptToken | undefined;
+  private readonly readsTerminal: boolean;
+  private readonly memory: ShellMemory;
+  private exitTrapStatus: number | null = null;
+  private loggedOut = false;
   private synchronousDepth = 0;
   private callFrames: Array<{ name: string; source: string; line: number; isFunction: boolean }> = [];
   private readonly functionSources = new Map<string, string>();
@@ -325,6 +347,8 @@ export class BashInterpreter {
     this.prettyPrint = options.prettyPrint ?? false;
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
+    this.readsTerminal = options.memory !== undefined;
+    this.memory = options.memory ?? new ShellMemory(options.login === true);
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
     const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
     const startedAt = now();
@@ -343,10 +367,11 @@ export class BashInterpreter {
       pid: options.pid,
       ppid: options.ppid,
       initialExitCode: options.initialExitCode,
+      traps: this.memory.traps,
     });
     initializeShellOptions(this.env, this.interactive);
     if (options.restricted === true) this.env.restrict(true);
-    if (options.login === true) this.env.markLoginShell();
+    if (this.memory.login) this.env.markLoginShell();
     this.publishCallFrames(this.env);
   }
 
@@ -370,7 +395,7 @@ export class BashInterpreter {
   // ─── Public API ───────────────────────────────────────────────
 
   /** Execute a Program AST synchronously. External commands must be sync. */
-  execute(program: Program): { output: string; exitCode: number; stderr: string } {
+  execute(program: Program): ProgramOutcome {
     return this.driveSync(this.runProgram(program));
   }
 
@@ -378,7 +403,7 @@ export class BashInterpreter {
    * Execute a Program AST, awaiting Promise-returning external commands.
    * Semantically identical to {@link execute} for synchronous externals.
    */
-  executeAsync(program: Program): Promise<{ output: string; exitCode: number; stderr: string }> {
+  executeAsync(program: Program): Promise<ProgramOutcome> {
     return this.driveAsync(this.runProgram(program));
   }
 
@@ -476,7 +501,7 @@ export class BashInterpreter {
           step.value.argv, step.value.env, step.value.background, step.value.outputPiped,
           step.value.stdin));
         await yieldWhenSliceIsSpent();
-        if (this.interrupt?.requested === true && feed.exitCode === INTERRUPTED_EXIT_CODE) throw new ExitSignal(INTERRUPTED_EXIT_CODE);
+        if (this.interrupt?.requested === true && feed.exitCode === INTERRUPTED_EXIT_CODE) throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
       } catch (e) {
         if (e instanceof ExitSignal || e instanceof DaemonParkSignal) {
           step = gen.throw(e);
@@ -489,8 +514,9 @@ export class BashInterpreter {
     return step.value;
   }
 
-  private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string }> {
+  private *runProgram(program: Program): Effects<ProgramOutcome> {
     this.log = new OutputLog();
+    let exited = false;
     if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
       const fromString = this.commandSource === 'command';
@@ -507,17 +533,18 @@ export class BashInterpreter {
     } catch (e) {
       if (e instanceof ExitSignal) {
         this.env.lastExitCode = e.exitCode;
+        exited = !(e instanceof InterruptSignal);
       } else if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
         this.emitError(`bash: ${e.message}`);
         this.env.lastExitCode = 1;
       } else if (e instanceof DaemonParkSignal) {
         throw e; // parked, not exiting — no EXIT trap
       } else {
-        yield* this.fireExitTrap();
+        if (!this.readsTerminal) yield* this.fireExitTrap();
         throw e;
       }
     }
-    yield* this.fireExitTrap();
+    if (exited || !this.readsTerminal) yield* this.fireExitTrap();
     const stderr = this.log.stream(2);
     if (this.execRedirect && this.io) {
       const { before, after } = this.log.split(this.execRedirect.from);
@@ -538,9 +565,9 @@ export class BashInterpreter {
         excluded.add(2);
       }
       const remaining = excluded.has(2) ? before.stream(2) : stderr;
-      return { output: before.terminal() + after.terminal(excluded) + piped, exitCode: this.env.lastExitCode, stderr: remaining };
+      return { output: before.terminal() + after.terminal(excluded) + piped, exitCode: this.env.lastExitCode, stderr: remaining, exited };
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr, exited };
   }
 
   // ─── Expansion bridge (replay with memoization) ───────────────
@@ -678,9 +705,12 @@ export class BashInterpreter {
     if (!handler) return;
     this.env.clearTrap('EXIT');                              // prevent re-entry
     const savedExit = this.env.lastExitCode;
+    this.exitTrapStatus = savedExit;
     try { yield* this.executeEvalG(handler, false, this.currentLine); }
     catch (e) {
       if (e instanceof ExitSignal) { this.env.lastExitCode = e.exitCode; return; }
+    } finally {
+      this.exitTrapStatus = null;
     }
     this.env.lastExitCode = savedExit;
   }
@@ -736,14 +766,14 @@ export class BashInterpreter {
     return name ?? 'bash';
   }
 
-  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string } {
+  private prettyPrintProgram(program: Program): ProgramOutcome {
     this.log.write(1, prettyPrint(program), 'never');
     this.env.lastExitCode = 0;
     if (program.syntaxFailure !== undefined) {
       this.reportSyntaxFailure(program.syntaxFailure, this.syntaxLabel());
       this.env.lastExitCode = 1;
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2) };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited: false };
   }
 
   private reportSyntaxFailure(failure: SyntaxFailure, label: string): void {
@@ -831,19 +861,6 @@ export class BashInterpreter {
   private readonly aliasDefinedOnLine = new Map<string, number>();
   private loopDepth = 0;
   private sourceDepth = 0;
-
-  private exitArgumentsValid(operands: string[]): boolean {
-    if (!/^[+-]?\d+$/.test(operands[0])) {
-      this.emitError(`bash: exit: ${operands[0]}: numeric argument required`);
-      throw new ExitSignal(2);
-    }
-    if (operands.length > 1) {
-      this.emitError('bash: exit: too many arguments');
-      this.env.lastExitCode = 1;
-      return false;
-    }
-    return true;
-  }
 
   private lastLineOriented: boolean | undefined = undefined;
   private pendingBackground = false;
@@ -1344,6 +1361,8 @@ export class BashInterpreter {
 
   private *dispatchCommand(args: string[], node: SimpleCommand, plan: RedirectPlan): Effects<number | undefined> {
     const cmdName = args[0];
+    const previousBuiltin = this.memory.lastBuiltin;
+    this.memory.lastBuiltin = isShellBuiltinName(cmdName) ? cmdName : null;
 
     // Handle eval: re-parse and execute the joined args
     if (cmdName === 'eval') {
@@ -1378,11 +1397,8 @@ export class BashInterpreter {
     } else if ((cmdName === 'break' || cmdName === 'continue') && this.loopDepth === 0) {
       this.emitError(`bash: ${cmdName}: only meaningful in a \`for', \`while', or \`until' loop`);
       this.env.lastExitCode = 0;
-    } else if (cmdName === 'return' && this.callFrames.length === 0 && this.sourceDepth === 0) {
-      this.emitError("bash: return: can only `return' from a function or sourced script");
-      this.env.lastExitCode = 2;
-    } else if (cmdName === 'exit' && args.length > 1 && !this.exitArgumentsValid(args.slice(1))) {
-      return undefined;
+    } else if (this.leavesShell(cmdName)) {
+      yield* this.leaveWith(cmdName, args.slice(1), previousBuiltin);
     } else if (this.builtinActive(cmdName)) {
       const aliasesBefore = cmdName === 'alias' ? new Map(this.aliases.list().map((alias) => [alias.name, alias.value])) : null;
       const result = executeBuiltin(
@@ -1601,6 +1617,10 @@ export class BashInterpreter {
       return;
     }
 
+    if (this.leavesShell(name)) {
+      yield* this.leaveWith(name, target.slice(1), null);
+      return;
+    }
     // Execute, skipping function and alias resolution.
     if (this.builtinActive(name)) {
       const r = executeBuiltin(
@@ -1679,9 +1699,71 @@ export class BashInterpreter {
     return { lines: [`bash: ${path}: ${reason}`, `bash: exec: ${path}: cannot execute: ${reason}`], status: 126 };
   }
 
+  private inSubshell(): boolean {
+    return this.parenSubshellDepth > 0 || this.substitutionDepth > 0 || this.daemonDepth > 0 || this.pipelineStage || this.asyncJob;
+  }
+
+  private leavesShell(name: string): boolean {
+    return (name === 'exit' || name === 'logout' || name === 'return') && this.builtinActive(name);
+  }
+
+  private *leaveWith(name: string, words: readonly string[], previousBuiltin: string | null): Effects<void> {
+    if (words[0] === '--help') {
+      const answer = helpOptionAnswer(name);
+      this.emitResult(answer, answer.exitCode, { builtin: name });
+      this.env.lastExitCode = answer.exitCode;
+      return;
+    }
+    if (name === 'return') {
+      if (this.callFrames.length === 0 && this.sourceDepth === 0) {
+        this.emitError("bash: return: can only `return' from a function or sourced script");
+        this.env.lastExitCode = 2;
+        return;
+      }
+      throw new ReturnSignal(this.statusAskedFor(name, words));
+    }
+    const terminal = this.readsTerminal && !this.inSubshell();
+    const login = this.env.isLoginShell() && !this.inSubshell();
+    if (name === 'exit' && terminal) this.log.write(2, login ? 'logout\n' : 'exit\n');
+    if (name === 'logout' && !login) {
+      this.emitError("bash: logout: not login shell: use `exit'");
+      this.env.lastExitCode = 1;
+      return;
+    }
+    if (terminal && !EXITING_AT_ONCE.has(previousBuiltin ?? '') && this.jobsHoldShell()) return;
+    const status = this.statusAskedFor(name, words);
+    if (login) yield* this.runLogoutFile();
+    throw new ExitSignal(status);
+  }
+
+  private statusAskedFor(name: string, words: readonly string[]): number {
+    const inherited = name !== 'return' && this.exitTrapStatus !== null ? this.exitTrapStatus : this.env.lastExitCode;
+    const { status, complaint } = requestedStatus(name, words, inherited);
+    if (complaint !== null) this.emitError(complaint);
+    return status;
+  }
+
+  private jobsHoldShell(): boolean {
+    const jobs = this.io?.shellJobs?.();
+    if (jobs === undefined) return false;
+    const checksRunning = isShellOptionEnabled(this.env, 'checkjobs');
+    if (!jobs.stopped && !(checksRunning && jobs.running)) return false;
+    this.log.write(2, jobs.stopped ? 'There are stopped jobs.\n' : 'There are running jobs.\n');
+    if (checksRunning) this.log.write(1, withTrailingNewline(jobs.listing));
+    this.memory.lastBuiltin = 'exit';
+    this.env.lastExitCode = 1;
+    return true;
+  }
+
+  private *runLogoutFile(): Effects<void> {
+    const path = `${this.env.get('HOME') ?? ''}/.bash_logout`;
+    if (this.loggedOut || this.io?.stat?.(path)?.type !== 'file') return;
+    this.loggedOut = true;
+    yield* this.executeSource(path, []);
+  }
+
   private failedExec(status: number): void {
-    const subshell = this.parenSubshellDepth > 0 || this.substitutionDepth > 0 || this.daemonDepth > 0 || this.pipelineStage || this.asyncJob;
-    if (subshell || (!this.interactive && !isShellOptionEnabled(this.env, 'execfail'))) throw new ExitSignal(status);
+    if (this.inSubshell() || (!this.interactive && !isShellOptionEnabled(this.env, 'execfail'))) throw new ExitSignal(status);
     this.env.lastExitCode = status;
   }
 
@@ -1967,7 +2049,7 @@ export class BashInterpreter {
   private *loopCheckpoint(iterations: number): Effects<void> {
     if (iterations % LOOP_CHECKPOINT_INTERVAL !== 0) return;
     yield { argv: [], checkpoint: true };
-    if (this.interrupt?.requested === true) throw new ExitSignal(INTERRUPTED_EXIT_CODE);
+    if (this.interrupt?.requested === true) throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
   }
 
   private *runLoopBody(body: CommandList): Effects<'continue' | 'break'> {
@@ -2136,6 +2218,10 @@ export class BashInterpreter {
       this.env.lastExitCode = 1;
       return;
     }
+    if (this.leavesShell(name)) {
+      yield* this.leaveWith(name, rest.slice(1), null);
+      return;
+    }
     const result = executeBuiltin(
       name, rest.slice(1), this.env, this.functions, this.io ?? undefined,
       this.stdin ?? undefined, this.aliases, (fd) => this.fdInputs.get(fd),
@@ -2192,6 +2278,11 @@ export class BashInterpreter {
       if (handler !== '') yield* this.executeEvalG(handler, false, this.currentLine);
       return true;
     }
+    if (this.readsTerminal && !this.inSubshell()) {
+      if (name === 'INT') throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
+      if (name === 'TERM' || name === 'QUIT') return true;
+    }
+    if (name === 'KILL') this.env.clearTrap('EXIT');
     if (terminatesByDefault(name)) throw new ExitSignal(128 + signalNumber(name));
     return true;
   }

@@ -13,7 +13,7 @@ import type { Command } from '@/bash/parser/ASTNode';
 import { Environment } from './Environment';
 import { isShellOptionEnabled } from './ShellOptions';
 import {
-  ExitSignal, ReturnSignal, BreakSignal, ContinueSignal,
+  BreakSignal, ContinueSignal,
 } from '@/bash/errors/BashError';
 import { evaluateArithmetic } from './Expansion';
 import type { AliasTable } from './AliasTable';
@@ -49,7 +49,7 @@ function fail(message: string, exitCode = 1): BuiltinResult {
 const BUILTIN_NAMES = new Set([
   'echo', 'printf', 'cd', 'pwd', 'export', 'unset', 'set',
   'local', 'read', 'true', 'false', ':',
-  'exit', 'return', 'break', 'continue',
+  'exit', 'logout', 'return', 'break', 'continue',
   'shift', 'source', '.', 'declare', 'typeset', 'readonly', 'let', 'shopt', 'builtin', 'hash', 'dirs', 'pushd', 'popd', 'compgen', 'times', 'caller',
   'eval', 'alias', 'unalias', 'getopts', 'trap', 'mapfile', 'readarray', 'enable', 'help',
 ]);
@@ -87,8 +87,6 @@ export function executeBuiltin(
     // already happened. Common in `case ... : ;;` no-op branches and
     // `while : ; do` infinite loops.
     case ':': return { output: '', exitCode: 0 };
-    case 'exit': return builtinExit(args, env);
-    case 'return': return builtinReturn(args, env);
     case 'break': return builtinBreak(args);
     case 'continue': return builtinContinue(args);
     case 'shift': return builtinShift(args, env);
@@ -506,25 +504,6 @@ function builtinCaller(args: string[], env: Environment): BuiltinResult {
   const where = `${lines[frame] ?? 0}`;
   const output = args[0] === undefined ? `${where} ${sources[frame + 1] ?? ''}` : `${where} ${functions[frame + 1]} ${sources[frame + 1] ?? ''}`;
   return { output: `${output}\n`, exitCode: 0 };
-}
-
-function builtinExit(args: string[], env: Environment): BuiltinResult {
-  if (args.length === 0) throw new ExitSignal(env.lastExitCode);
-  const parsed = parseInt(args[0]);
-  if (isNaN(parsed)) {
-    // Non-numeric: exit with code 2 (bash behavior)
-    throw new ExitSignal(2);
-  }
-  throw new ExitSignal(((parsed % 256) + 256) % 256);
-}
-
-function builtinReturn(args: string[], env: Environment): BuiltinResult {
-  if (args.length === 0) throw new ReturnSignal(env.lastExitCode);
-  const parsed = parseInt(args[0]);
-  if (isNaN(parsed)) {
-    throw new ReturnSignal(2);
-  }
-  throw new ReturnSignal(((parsed % 256) + 256) % 256);
 }
 
 function builtinBreak(args: string[]): BuiltinResult {

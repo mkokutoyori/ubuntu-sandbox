@@ -672,7 +672,8 @@ export class LinuxTerminalSession extends TerminalSession {
       // end the shell: bash warns and runs the command with the body it
       // has. Nothing here may close the session or the SSH connection.
       if (this._pendingHeredocDelimiter !== null) { void this.endHeredocAtEof(); return true; }
-      this._onRequestClose?.();
+      this.addEchoLine(this.getPrompt(), '');
+      void this.executeCommand('exit', { echo: false });
       return true;
     }
 
@@ -894,36 +895,6 @@ export class LinuxTerminalSession extends TerminalSession {
     // line typed (e/x/Q) before anything else is interpreted as a command.
     if (this.tryVisudoPromptResponse(typed)) return;
     if (this.tryCrontabPromptResponse(typed)) return;
-
-    // Handle exit/logout
-    if (trimmed === 'exit' || trimmed === 'logout') {
-      // BRD SSH-04-R4/R5: when nested in an SSH session, exit/logout
-      // unwinds in this order:
-      //   1. The active device's su stack (if any) — `exit` from
-      //      `root@remote` returns to `user@remote`, NOT to the local
-      //      terminal.
-      //   2. Once the device is at its root su level, the SSH stack
-      //      frame is popped, returning to the previous device.
-      //   3. If neither is active, the terminal closes.
-      //
-      // The su stack lives on the per-terminal LinuxShellSession (since
-      // §2). Calling the legacy device.handleExit() would consult the
-      // device-wide shared executor stack — which is always empty — and
-      // close the terminal prematurely. Route through the session-aware
-      // method when a shell session is allocated (terminal_gap.md §10.1).
-      const dev = this.device;
-      const exitResult = (this.shell && dev instanceof LinuxMachine)
-        ? dev.handleExitInSession(this.shell)
-        : dev.handleExit?.() ?? { output: '', inSu: false };
-      if (exitResult.inSu) {
-        if (exitResult.output) this.addLine(exitResult.output);
-        this.syncDeviceState();
-        return;
-      }
-      // Signal close — the view/manager will handle it
-      this._onRequestClose?.();
-      return;
-    }
 
     this.pushHistory(typed);
 
@@ -2799,70 +2770,7 @@ export class LinuxTerminalSession extends TerminalSession {
     }
 
     if (e.key === 'Enter') {
-      const line = this._inputBuf;
-      this._inputBuf = '';
-      this.subShellHistoryIndex = -1;
-      this.subShellSavedInput = '';
-      this.addEchoLine(this.activeSubShell.getPrompt(), line);
-
-      // Push non-empty lines to sub-shell history
-      if (line.trim()) {
-        this.subShellHistory = [...this.subShellHistory.slice(-199), line];
-      }
-
-      // An editor typed in a remote session opens on the remote, where
-      // the file is. Only once the remote declines does the line run as
-      // an ordinary command (docs/PRD-SSH-Unification.md §4bis B3).
-      const runLine = (): void => {
-        const screenBase = this.lines.length;
-        const onProgress = (text: string) => {
-          if (text === SCREEN_REPAINT_MARK) this.lines = this.lines.slice(0, screenBase);
-          else this.addShellOutputLine(text);
-          this.notify();
-        };
-        const maybePromise = this.holdSubShellForeground(processSubShellLine(this.activeSubShell, line, onProgress));
-
-        const applyResult = (result: import('@/terminal/subshells/ISubShell').SubShellResult & { childShell?: import('@/shell').IShell }) => {
-          if (result.clearScreen) this.clear();
-
-          if (result.styledOutput && result.styledOutput.length > 0) {
-            for (const styled of result.styledOutput) this.addStyledLine(styled.segments, styled.lineType);
-          } else {
-            for (const outputLine of result.output) this.addLine(outputLine);
-          }
-
-          if (result.exit) {
-            this.exitSubShell(result.exitCode);
-            return;
-          }
-          // Sub-shell launched a deeper child (sqlplus → spooled, nested
-          // ssh, …). Push it through the same IShell stacking mechanic so
-          // the OuterRemoteShell / OuterCmd / OuterPS sees no difference.
-          if (result.childShell) {
-            this.pushIShellAsSubShell(result.childShell);
-            return;
-          }
-          // Sub-shell asked the host for a password / text value. Mirror
-          // the Windows contract: set inputMode, then route Enter back
-          // through shell.handleInput via feedSubShellInput.
-          if (result.pendingInput) {
-            this.subShellPendingInput = result.pendingInput;
-            this.inputMode = result.pendingInput.kind === 'password'
-              ? { type: 'password', promptText: result.pendingInput.promptText }
-              : { type: 'interactive-text', promptText: result.pendingInput.promptText };
-          }
-          this.notify();
-        };
-
-        if (maybePromise instanceof Promise) {
-          maybePromise.then(applyResult);
-        } else {
-          applyResult(maybePromise);
-        }
-      };
-      if (this.tryOpenRemoteEditor(line, runLine)) return true;
-      runLine();
-      return true;
+      return this.submitSubShellLine(this._inputBuf);
     }
 
     // Arrow Up → sub-shell history previous
@@ -2921,6 +2829,8 @@ export class LinuxTerminalSession extends TerminalSession {
       // returns true iff the action is `eof`. We pop only then.
       const isEof = !!(this.activeSubShell as { handleKey?: (e: KeyEvent) => boolean })
         .handleKey?.(e);
+      const eofLine = isEof ? this.activeSubShell.endOfFileLine?.() ?? null : null;
+      if (eofLine !== null) return this.submitSubShellLine(eofLine, '');
       if (isEof) this.exitSubShell();
       return true;
     }
@@ -3033,6 +2943,73 @@ export class LinuxTerminalSession extends TerminalSession {
     this.exitSubShell();
     this.addLine(this.getPrompt());
     this.notify();
+  }
+
+  private submitSubShellLine(line: string, typed = line): boolean {
+    if (!this.activeSubShell) return true;
+    this._inputBuf = '';
+    this.subShellHistoryIndex = -1;
+    this.subShellSavedInput = '';
+    this.addEchoLine(this.activeSubShell.getPrompt(), typed);
+
+    // Push non-empty lines to sub-shell history
+    if (line.trim()) {
+      this.subShellHistory = [...this.subShellHistory.slice(-199), line];
+    }
+
+    // An editor typed in a remote session opens on the remote, where
+    // the file is. Only once the remote declines does the line run as
+    // an ordinary command (docs/PRD-SSH-Unification.md §4bis B3).
+    const runLine = (): void => {
+      const screenBase = this.lines.length;
+      const onProgress = (text: string) => {
+        if (text === SCREEN_REPAINT_MARK) this.lines = this.lines.slice(0, screenBase);
+        else this.addShellOutputLine(text);
+        this.notify();
+      };
+      const maybePromise = this.holdSubShellForeground(processSubShellLine(this.activeSubShell, line, onProgress));
+
+      const applyResult = (result: import('@/terminal/subshells/ISubShell').SubShellResult & { childShell?: import('@/shell').IShell }) => {
+        if (result.clearScreen) this.clear();
+
+        if (result.styledOutput && result.styledOutput.length > 0) {
+          for (const styled of result.styledOutput) this.addStyledLine(styled.segments, styled.lineType);
+        } else {
+          for (const outputLine of result.output) this.addLine(outputLine);
+        }
+
+        if (result.exit) {
+          this.exitSubShell(result.exitCode);
+          return;
+        }
+        // Sub-shell launched a deeper child (sqlplus → spooled, nested
+        // ssh, …). Push it through the same IShell stacking mechanic so
+        // the OuterRemoteShell / OuterCmd / OuterPS sees no difference.
+        if (result.childShell) {
+          this.pushIShellAsSubShell(result.childShell);
+          return;
+        }
+        // Sub-shell asked the host for a password / text value. Mirror
+        // the Windows contract: set inputMode, then route Enter back
+        // through shell.handleInput via feedSubShellInput.
+        if (result.pendingInput) {
+          this.subShellPendingInput = result.pendingInput;
+          this.inputMode = result.pendingInput.kind === 'password'
+            ? { type: 'password', promptText: result.pendingInput.promptText }
+            : { type: 'interactive-text', promptText: result.pendingInput.promptText };
+        }
+        this.notify();
+      };
+
+      if (maybePromise instanceof Promise) {
+        maybePromise.then(applyResult);
+      } else {
+        applyResult(maybePromise);
+      }
+    };
+    if (this.tryOpenRemoteEditor(line, runLine)) return true;
+    runLine();
+    return true;
   }
 
   private exitSubShell(exitCode?: number): void {

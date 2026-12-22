@@ -102,9 +102,7 @@ export class LinuxBashShell extends AbstractShell {
     return [];
   }
 
-  override getDeactivationBanner(): readonly string[] {
-    return ['logout'];
-  }
+  protected override exitWords: ReadonlySet<string> = new Set();
 
   /** Real bash recognises `clear` and `reset`, NOT `cls`. */
   protected override clearWords: ReadonlySet<string> = new Set(['clear', 'reset']);
@@ -191,7 +189,8 @@ export class LinuxBashShell extends AbstractShell {
     // Plain text (for transcripts, recording) strips the ANSI escapes
     // so the recorded session reads cleanly without control bytes.
     const plain = output.map(stripAnsi);
-    return { output: plain, styledOutput };
+    const exitStatus = this.session?.exitStatus ?? null;
+    return { output: plain, styledOutput, ...(exitStatus === null ? {} : { exit: true, exitCode: exitStatus }) };
   }
 
   getPrompt(): string {

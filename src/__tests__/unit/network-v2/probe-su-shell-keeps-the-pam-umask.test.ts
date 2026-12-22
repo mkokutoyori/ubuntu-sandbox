@@ -17,11 +17,11 @@ beforeEach(() => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); EquipmentRegistry.resetInstance(); Logger.reset();
 });
 
-const rootShell = async (): Promise<{ machine: LinuxServer; run: (command: string) => Promise<string>; exit: () => void }> => {
+const rootShell = async (): Promise<{ machine: LinuxServer; run: (command: string) => Promise<string>; exit: () => Promise<string> }> => {
   const machine = new LinuxServer('linux-server', 'SRV');
   const session = machine.openShellSession({ user: 'root' });
   await machine.executeCommandInSession('useradd -m -s /bin/bash jul', session);
-  return { machine, run: (command) => machine.executeCommandInSession(command, session), exit: () => { machine.handleExitInSession(session); } };
+  return { machine, run: (command) => machine.executeCommandInSession(command, session), exit: () => machine.executeCommandInSession('exit', session) };
 };
 
 describe('the shell su opens keeps the PAM umask', () => {
@@ -42,7 +42,7 @@ describe('the shell su opens keeps the PAM umask', () => {
     const { run, exit } = await rootShell();
     await run('su - jul');
     await run('umask 0077');
-    exit();
+    await exit();
     expect(await run('umask')).toBe('0022');
     expect(await run('whoami')).toBe('root');
   });

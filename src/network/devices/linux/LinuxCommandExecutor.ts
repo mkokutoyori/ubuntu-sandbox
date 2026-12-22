@@ -74,6 +74,7 @@ import type { PamDialogue } from './pam/PamDialogue';
 import { runFaillock } from './pam/FaillockTool';
 import { SUDO_LOGIN_SERVICE, SudoPamSessions } from './pam/SudoPamSessions';
 import type { SuFrame } from '@/shell/ShellContext';
+import { ShellMemory } from '@/bash/runtime/ShellMemory';
 import { PamReturn, pamStrError } from './pam/PamReturnCode';
 import { KeyringTable } from './kernel/KeyringTable';
 import { LinuxNetworkConfigManager } from './LinuxNetworkConfigManager';
@@ -177,7 +178,7 @@ import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
-import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
+import type { InterruptToken, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -859,11 +860,10 @@ export class LinuxCommandExecutor {
 
   private enterSetuidShell(owner: { readonly user: string; readonly uid: number }): void {
     const real = this.userMgr.realIdentity;
-    this.suStack.push({
+    this.pushSuFrame({
       user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask,
-      farewell: 'exit',
       release: () => { this.userMgr.realIdentity = real; },
-    });
+    }, false);
     this.userMgr.realIdentity = real ?? { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
     this.userMgr.currentUser = owner.user;
     this.userMgr.currentUid = owner.uid;
@@ -1109,6 +1109,9 @@ export class LinuxCommandExecutor {
   private _cmdEnv?: Record<string, string>;
   // Stack for su sessions: stores previous user context
   private suStack: SuFrame[] = [];
+  private shellMemory = new ShellMemory(true);
+  private shellReadsTerminal = true;
+  private shellExitStatus: number | null = null;
   // Command history (like bash HISTFILE)
   private commandHistory: string[] = [];
   /**
@@ -2168,7 +2171,7 @@ export class LinuxCommandExecutor {
       serviceMgr: this.serviceMgr,
       configFs: vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0),
       logEnv: {
-        execute: (path) => { void this.executeAsync(path); },
+        execute: (path) => { void this.runNonInteractive(() => this.executeAsync(path)); },
         sendMail: (subject, body, account) => this.deliverLocalMail(account, subject, body),
         changeRunlevel: (level) => {
           this.changeAuditRunlevel(level);
@@ -4351,7 +4354,7 @@ export class LinuxCommandExecutor {
           this.userMgr.currentUid = entry.uid;
           this.userMgr.currentGid = entry.gid;
         }
-        output = this.execute(job.command) ?? '';
+        output = this.runNonInteractive(() => this.execute(job.command)) ?? '';
       } catch { void 0; } finally {
         this.userMgr.currentUser = prev.user;
         this.userMgr.currentUid = prev.uid;
@@ -4468,6 +4471,7 @@ export class LinuxCommandExecutor {
     const args = argv.slice(1);
     const ctx = this.jobsCmdContext();
     if (cmd === 'jobs' || cmd === 'fg' || cmd === 'wait') this.reapDeadSshJobs();
+    if (cmd === 'jobs') this.shellMemory.lastBuiltin = 'jobs';
     switch (cmd) {
       case 'jobs':   return cmdJobs(args, ctx).output;
       case 'fg': {
@@ -4669,6 +4673,9 @@ export class LinuxCommandExecutor {
       umask: this.umask,
       env: new Map(this.env),
       suStack: [...this.suStack],
+      shellMemory: this.shellMemory,
+      shellReadsTerminal: this.shellReadsTerminal,
+      shellExitStatus: this.shellExitStatus,
       realIdentity: this.userMgr.realIdentity,
       commandHistory: this.commandHistory,
       shellPid: this.shellPid,
@@ -4688,6 +4695,9 @@ export class LinuxCommandExecutor {
     this.umask = s.umask;
     this.env = new Map(s.env);
     this.suStack = [...s.suStack];
+    this.shellMemory = s.memory;
+    this.shellReadsTerminal = s.readsTerminal;
+    this.shellExitStatus = s.exitStatus;
     this.userMgr.realIdentity = s.realIdentity;
     this.commandHistory = s.commandHistory;
     this.shellPid = s.shellPid;
@@ -4706,6 +4716,8 @@ export class LinuxCommandExecutor {
     s.umask = this.umask;
     s.env = new Map(this.env);
     s.suStack = [...this.suStack];
+    s.memory = this.shellMemory;
+    s.exitStatus = this.shellExitStatus;
     s.realIdentity = this.userMgr.realIdentity;
     s.lastExitCode = this.lastExitCode;
     // commandHistory + jobTable are passed by reference, so any in-place
@@ -4721,6 +4733,9 @@ export class LinuxCommandExecutor {
     this.umask = b.umask;
     this.env = b.env;
     this.suStack = b.suStack;
+    this.shellMemory = b.shellMemory;
+    this.shellReadsTerminal = b.shellReadsTerminal;
+    this.shellExitStatus = b.shellExitStatus;
     this.userMgr.realIdentity = b.realIdentity;
     this.commandHistory = b.commandHistory;
     this.shellPid = b.shellPid;
@@ -4795,6 +4810,8 @@ export class LinuxCommandExecutor {
 
     const savedDaemonMode = this.daemonMode;
     if (daemonMode) this.daemonMode = true;
+    const memory = daemonMode ? undefined : this.memoryOfTerminalShell();
+    const framesBefore = this.suStack.length;
 
     // Route through the bash interpreter for full bash syntax support
     const io = this.buildIOContext();
@@ -4809,7 +4826,7 @@ export class LinuxCommandExecutor {
         (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
         initialVars,
         io,
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, interactive: !this.childShellRunning },
+        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, interactive: !this.childShellRunning, memory },
         this.aliases,
         this.functions,
       );
@@ -4818,6 +4835,7 @@ export class LinuxCommandExecutor {
     }
 
     const text = this.applyInterpreterResult(result, initialPwd, initialVars);
+    if (memory !== undefined) this.leaveTerminalShell(result, framesBefore);
     return { text, parked: !!result.parked, interp: result.interp };
   }
 
@@ -4945,6 +4963,8 @@ export class LinuxCommandExecutor {
     const builtin = this.runJobBuiltinIfMatching(trimmed);
     if (builtin !== null) return builtin;
 
+    const memory = this.memoryOfTerminalShell();
+    const framesBefore = this.suStack.length;
     const bgHandled = await this.handleBackgroundIfTrailingAsync(trimmed);
     if (bgHandled !== null) return bgHandled;
 
@@ -4961,11 +4981,13 @@ export class LinuxCommandExecutor {
       (argv, env, background, outputPiped, stdin) => this.dispatchMaybeNetwork(argv, env, background, stdin, outputPiped),
       initialVars,
       io,
-      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, interactive: !this.childShellRunning, interrupt },
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, interactive: !this.childShellRunning, memory, interrupt },
       this.aliases,
       this.functions,
     ).finally(() => { this.interpreterInterrupt = outerInterrupt; });
-    return this.applyInterpreterResult(result, initialPwd, initialVars);
+    const text = this.applyInterpreterResult(result, initialPwd, initialVars);
+    if (memory !== undefined) this.leaveTerminalShell(result, framesBefore);
+    return text;
   }
 
   /**
@@ -6432,6 +6454,7 @@ export class LinuxCommandExecutor {
         if (job !== undefined) job.command = `${command} &`;
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
+      shellJobs: () => this.shellJobs(),
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
@@ -8859,7 +8882,7 @@ export class LinuxCommandExecutor {
     const previousEnvironment = [...this.env];
     const previousShellOnly = new Set(this.shellOnlyVariables);
     const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: entry.shell };
-    this.suStack.push({
+    this.pushSuFrame({
       ...previous,
       release: () => {
         this.env.clear();
@@ -8870,7 +8893,7 @@ export class LinuxCommandExecutor {
         for (const [name, value] of previousEnvironment) this.env.set(name, value);
         entry.close();
       },
-    });
+    }, entry.loginShell);
     this.userMgr.currentUser = user.username;
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
@@ -8927,6 +8950,18 @@ export class LinuxCommandExecutor {
       this.env.set(name, value);
     }
     return startup.output;
+  }
+
+  private pushSuFrame(frame: SuFrame, login: boolean): void {
+    const callerMemory = this.shellMemory;
+    this.shellMemory = new ShellMemory(login);
+    this.suStack.push({
+      ...frame,
+      release: () => {
+        this.shellMemory = callerMemory;
+        frame.release?.();
+      },
+    });
   }
 
   private popSuFrame(): SuFrame | null {
@@ -9012,10 +9047,25 @@ export class LinuxCommandExecutor {
     }));
   }
 
-  /** Handle exit/logout — pops su stack if in su session */
-  handleExit(): { output: string; inSu: boolean } {
-    const frame = this.popSuFrame();
-    return frame === null ? { output: '', inSu: false } : { output: frame.farewell ?? 'logout', inSu: true };
+  private memoryOfTerminalShell(): ShellMemory | undefined {
+    const terminalLine = this.shellReadsTerminal && !this.childShellRunning && this.nonInteractiveDepth === 0
+      && this.executeDepth === 1 && this.currentBashPid() === this.shellPid;
+    return terminalLine ? this.shellMemory : undefined;
+  }
+
+  private leaveTerminalShell(result: ScriptResult, framesBefore: number): void {
+    if (result.exited !== true || this.suStack.length > framesBefore) return;
+    if (this.popSuFrame() === null) {
+      this.shellExitStatus = result.exitCode;
+      this.shellMemory = new ShellMemory(true);
+    }
+    this.lastExitCode = result.exitCode;
+  }
+
+  private shellJobs(): ShellJobs {
+    const jobs = this.jobTable.list();
+    const stopped = jobs.some((job) => job.isStopped() || this.processMgr.get(job.pid)?.state === 'T');
+    return { stopped, running: jobs.some((job) => job.state === 'Running'), listing: cmdJobs([], this.jobsCmdContext()).output };
   }
 
   /** Reset terminal session — clear su stack and restore original user/cwd */

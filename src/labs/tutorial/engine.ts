@@ -5,7 +5,7 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
-import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
@@ -253,12 +253,6 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         const machine = devices.get(step.device);
         const shellSession = sessions.get(key);
-        if (machine instanceof LinuxMachine && shellSession !== undefined && /^(exit|logout)$/.test(single.trim())) {
-          const left = machine.handleExitInSession(shellSession as LinuxShellSession);
-          if (!left.inSu) sessions.delete(key);
-          parts.push({ command: single, prompt, output: left.output });
-          continue;
-        }
         const played = machine instanceof LinuxMachine && shellSession !== undefined && step.typed !== undefined
           ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, step.typed))
           : null;
@@ -268,6 +262,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
             ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
             : device.executeCommand(single));
         const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
+        if (shellSession instanceof LinuxShellSession && shellSession.exitStatus !== null) sessions.delete(key);
         parts.push({ command: single, prompt, output });
       }
       consoleTap?.close();

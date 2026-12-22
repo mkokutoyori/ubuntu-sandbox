@@ -90,6 +90,7 @@ export class SshInteractiveSubShell implements ISubShell {
 
   /** The remote logged us out with its own exit word. */
   private serverEndedSession = false;
+  private serverExitCode: number | undefined;
 
   /** Every line goes through here so the remote's prompt is never missed. */
   private async run(line: string) {
@@ -99,7 +100,10 @@ export class SshInteractiveSubShell implements ISubShell {
     this.serverNestedCompletion = result.nestedCompletion ?? null;
     this.serverClearedScreen = result.clearScreen === true;
     this.serverPendingInput = result.pendingInput ?? null;
-    if (result.sessionEnded) this.serverEndedSession = true;
+    if (result.sessionEnded) {
+      this.serverEndedSession = true;
+      this.serverExitCode = result.exitCode;
+    }
     return result;
   }
 
@@ -278,6 +282,10 @@ export class SshInteractiveSubShell implements ISubShell {
    * a POSIX shell does, cmd.exe does not
    * (docs/PRD-SSH-Unification.md §4bis B4).
    */
+  endOfFileLine(): string | null {
+    return this.ownsPosixInput ? 'exit' : null;
+  }
+
   handleKey(e: KeyEvent): boolean {
     if (!(e.key === 'd' && e.ctrlKey)) return false;
     return this.channel.isPosixShell?.() ?? true;
@@ -392,6 +400,7 @@ export class SshInteractiveSubShell implements ISubShell {
       return {
         output: [...output, `Connection to ${this.remoteHost} closed.`],
         exit: true,
+        exitCode: this.serverExitCode,
         prompt: '',
       };
     }

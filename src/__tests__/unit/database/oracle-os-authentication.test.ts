@@ -119,7 +119,7 @@ describe('terminal — bequeath authentication follows the real shell user', () 
     refused.subShell.dispose();
 
     // Back to root, enrol eve in dba, retry as eve: bequeath now works.
-    srv.handleExit();
+    await srv.executeCommand('exit');
     expect(srv.getCurrentUser()).toBe('root');
     srv.executeShellCommandSync('usermod -aG dba eve');
     await srv.executeCommand('su - eve');

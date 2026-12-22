@@ -176,9 +176,8 @@ describe('Group 2: su command execution', () => {
     const suUser = await server.executeCommand('whoami');
     expect(suUser).toBe('dave');
 
-    // handleExit should pop the su stack
-    const exitResult = server.handleExit();
-    expect(exitResult.inSu).toBe(true);
+    // exit should pop the su stack
+    await server.executeCommand('exit');
 
     const restored = await server.executeCommand('whoami');
     expect(restored).toBe('root');
@@ -197,10 +196,10 @@ describe('Group 2: su command execution', () => {
     await server.executeCommand('echo pw2 | su user2');
     expect(await server.executeCommand('whoami')).toBe('user2');
 
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('user1');
 
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('root');
   });
 
@@ -229,8 +228,7 @@ describe('Group 2: su command execution', () => {
     expect(await server.executeCommand('whoami')).toBe('root');
 
     // Exiting should go back to alice (not root)
-    const exitResult = server.handleExit();
-    expect(exitResult.inSu).toBe(true);
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('alice');
   });
 

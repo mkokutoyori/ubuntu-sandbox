@@ -345,6 +345,7 @@ export async function relayScriptedShell(
   let ended = false;
   let nested = false;
   let ranAnyLine = false;
+  let status = 0;
   const typedLines = stdin.split('\n');
   if (typedLines[typedLines.length - 1] === '') typedLines.pop();
   for (const raw of typedLines) {
@@ -356,6 +357,7 @@ export async function relayScriptedShell(
       ? await shell.provideInput(line)
       : await shell.runLine(line);
     ranAnyLine = true;
+    status = result.exitCode;
     if (!awaitingChallenge) lines.push(`${prompt}${line}`);
     const merged = `${result.stdout}${result.stderr}`.replace(/\n+$/, '');
     if (merged.length > 0) lines.push(merged);
@@ -365,7 +367,7 @@ export async function relayScriptedShell(
     nested = result.nested === true;
   }
   if (!ranAnyLine && prompt.length > 0 && shell.supportsInlineHelp()) lines.push(prompt);
-  return { output: lines.join('\n'), exitCode: 0 };
+  return { output: lines.join('\n'), exitCode: status };
 }
 
 /**
