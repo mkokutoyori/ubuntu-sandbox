@@ -15,7 +15,8 @@ import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
 import { omfChangeTrackingPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
-import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
+import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { SysGuidSequence } from './identity/SysGuidSequence';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
 import type { RedoRecord } from './storage/RedoStream';
@@ -1541,10 +1542,23 @@ export class OracleInstance {
     return proc;
   }
 
+  private readonly _sysGuidSequences = new Map<number, SysGuidSequence>();
+
+  nextSysGuid(sessionSid: number | undefined): string {
+    const processId = (sessionSid === undefined ? undefined : this._serverProcesses.get(sessionSid)?.pid) ?? 0;
+    let sequence = this._sysGuidSequences.get(processId);
+    if (sequence === undefined) {
+      sequence = new SysGuidSequence(processId, () => this.hostAddress(), () => this.atHostTime(() => hostNowMs()) * 1000);
+      this._sysGuidSequences.set(processId, sequence);
+    }
+    return sequence.next();
+  }
+
   releaseServerProcess(sessionSid: number): void {
     const proc = this._serverProcesses.get(sessionSid);
     if (!proc) return;
     this._serverProcesses.delete(sessionSid);
+    this._sysGuidSequences.delete(proc.pid);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-stopped',
       payload: { ...this.ref(), pid: proc.pid, sessionSid },

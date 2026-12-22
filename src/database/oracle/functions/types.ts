@@ -11,6 +11,7 @@ export interface SqlFunctionContext {
   userId(): number | null;
   schemaExists(name: string): boolean;
   objectVisible(qualifier: string | null, name: string): boolean;
+  sysGuid(): CellValue;
 }
 
 export type SqlFunctionImpl = (args: CellValue[], ctx: SqlFunctionContext) => CellValue;

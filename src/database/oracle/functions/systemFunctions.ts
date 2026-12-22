@@ -5,6 +5,5 @@ export const systemFunctions: SqlFunctionBundle = {
 
   UID: (_args, ctx) => ctx.userId(),
 
-  SYS_GUID: () => 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
-    .replace(/X/g, () => Math.floor(Math.random() * 16).toString(16).toUpperCase()),
+  SYS_GUID: (_args, ctx) => ctx.sysGuid(),
 };
