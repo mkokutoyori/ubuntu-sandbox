@@ -37,8 +37,6 @@ export interface ListenerConnectionLogEntry {
   readonly returnCode: number;
 }
 
-export const BOOT_LISTENER_PID = 2001;
-
 function formatListenerTimestampMs(d: Date): string {
   return `${formatListenerTimestamp(d)}:${String(d.getUTCMilliseconds()).padStart(3, '0')}`;
 }
@@ -75,7 +73,6 @@ export class ListenerControl {
   private _connectionLog: ListenerConnectionLogEntry[] = [];
   private _noBanner = false;
   private _logSink: ((line: string) => void) | null = null;
-  private _pid = BOOT_LISTENER_PID;
   private _commandLog: ListenerCommandLogEntry[] = [];
   private _logStatus = true;
   private _traceLevel = 'off';
@@ -85,7 +82,6 @@ export class ListenerControl {
     sid: () => string;
     instanceState: () => InstanceState;
     registeredServices?: () => string[];
-    allocatePid?: () => number;
     staticServices?: () => string[];
     hostClock?: () => OracleHostClock;
   }) {}
@@ -240,7 +236,6 @@ export class ListenerControl {
     if (this._running) return false;
     this._running = true;
     this._startedAt = this.now();
-    this._pid = this.env.allocatePid?.() ?? this._pid;
     return true;
   }
 
@@ -251,8 +246,6 @@ export class ListenerControl {
     this._startedAt = null;
     return true;
   }
-
-  get pid(): number { return this._pid; }
 
   /** LREG dynamic-registration view, derived from the live instance.
    *  null means the instance is down: nothing is registered. */

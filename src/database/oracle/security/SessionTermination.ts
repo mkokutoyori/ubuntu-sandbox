@@ -75,14 +75,16 @@ function withoutCode(message: string): TerminationError {
 
 export const SESSION_KILLED: TerminationError = withoutCode(ORACLE_ERRORS.ORA_00028);
 
+export function lostContactError(victim: TerminationVictim): TerminationError {
+  const lost = withoutCode(victim.overNetwork ? ORACLE_ERRORS.ORA_03113 : ORACLE_ERRORS.ORA_03135);
+  return {
+    code: lost.code,
+    message: [lost.message, `Process ID: ${victim.pid}`, `Session ID: ${victim.sid} Serial number: ${victim.serial}`].join('\n'),
+  };
+}
+
 export function terminationError(termination: SessionTermination, victim: TerminationVictim): TerminationError {
-  if (termination.hard !== null) {
-    const lost = withoutCode(victim.overNetwork ? ORACLE_ERRORS.ORA_03113 : ORACLE_ERRORS.ORA_03135);
-    return {
-      code: lost.code,
-      message: [lost.message, `Process ID: ${victim.pid}`, `Session ID: ${victim.sid} Serial number: ${victim.serial}`].join('\n'),
-    };
-  }
+  if (termination.hard !== null) return lostContactError(victim);
   return termination.noReplay ? withoutCode(ORACLE_ERRORS.ORA_00045) : SESSION_KILLED;
 }
 

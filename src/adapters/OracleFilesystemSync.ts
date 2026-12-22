@@ -29,7 +29,7 @@ import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
@@ -58,10 +58,6 @@ interface FsEquipment {
   deleteFileFromEditor?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
-  registerProcess?: (pid: number, user: string, cmd: string) => void;
-  unregisterProcess?: (pid: number) => void;
-  clearSystemProcesses?: () => void;
-  externalPidForOsPid?: (osPid: number) => number | undefined;
 }
 
 const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
@@ -215,51 +211,17 @@ export class OracleFilesystemSync {
         this.reencryptTablespaceDatafiles(e.payload.deviceId, e.payload.name);
       }),
 
-      this.bus.subscribe('oracle.instance.background-process-started', (e) => {
-        const { deviceId, sid, name, pid } = e.payload;
-        const dev = this.dev(deviceId);
-        if (!dev?.registerProcess) return;
-        dev.registerProcess(pid, 'oracle', backgroundProcessCommand(name, sid));
-      }),
-
-      this.bus.subscribe('oracle.instance.background-process-stopped', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev?.unregisterProcess) return;
-        dev.unregisterProcess(e.payload.pid);
-      }),
-
-      // Dedicated server processes: one oracleSID (LOCAL=…) per user
-      // session, so `ps` agrees with V$PROCESS/V$SESSION while the
-      // session lives.
-      this.bus.subscribe('oracle.instance.server-process-started', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev?.registerProcess) return;
-        dev.registerProcess(e.payload.pid, 'oracle', e.payload.command);
-      }),
-
-      this.bus.subscribe('oracle.instance.server-process-stopped', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev?.unregisterProcess) return;
-        dev.unregisterProcess(e.payload.pid);
-      }),
-
       this.bus.subscribe('linux.process.signalled', (e) => {
         const { deviceId, pid, signal, delivered } = e.payload;
         if (!delivered || !TERMINATING_SIGNALS.has(signal)) return;
-        const dev = this.dev(deviceId);
-        const externalPid = dev?.externalPidForOsPid?.(pid);
-        if (externalPid === undefined) return;
         const db = this.ctx.resolveDatabase(deviceId);
         if (!db) return;
-        // A dedicated server process death ends just that one session.
-        const sp = db.instance.getServerProcessByPid(externalPid);
+        const sp = db.instance.getServerProcessByPid(pid);
         if (sp) {
           db.endSessionByOsKill(sp.sessionSid);
           return;
         }
-        // A background process death is either fatal (instance crash) or
-        // transparently restarted by PMON — the instance decides.
-        db.instance.handleBackgroundProcessDeath(externalPid);
+        db.instance.handleBackgroundProcessDeath(pid);
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-created', (e) => {
