@@ -440,7 +440,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'tee', 'basename', 'dirname', 'readlink', 'realpath', 'file', 'xargs', 'truncate',
   'dd', 'fallocate', 'sync', 'install',
   'expr', 'seq', 'od', '[',
-  'less', 'more', 'diff', 'cmp', 'patch',
+  'less', 'diff', 'cmp', 
   // Text streams
   'tac', 'nl', 'paste', 'comm', 'join', 'factor', 'tsort', 'strings', 'ptx', 'stdbuf', 'shuf', 'csplit', 'numfmt', 'shred', 'dircolors', 'shred', 'link', 'unlink', 'pathchk', 'hostid', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'sum', 'fold', 'expand', 'unexpand', 'fmt', 'pr',
   'column', 'split', 'base64', 'base32', 'basenc', 'cksum', 'xxd', 'bc', 'yes', 'tree', 'cal',
@@ -454,14 +454,14 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'useradd', 'adduser', 'userdel', 'deluser', 'usermod', 'passwd', 'chpasswd', 'chage',
   'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'visudo',
   'groupadd', 'addgroup', 'groupmod', 'groupdel', 'gpasswd', 'getent', 'sudo', 'su',
-  'login', 'logout', 'logname', 'users', 'lid', 'members', 'newgrp',
+  'logout', 'logname', 'users', 'lid', 'members', 'newgrp',
   // Lookup
-  'which', 'whereis', 'command', 'locate', 'updatedb', 'apropos', 'man', 'info',
+  'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 
   // System / processes / time
   'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-id128', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
-  'pkill', 'pgrep', 'pstree', 'pidof', 'killall', 'pgid',
+  'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
   'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'shutdown',
   'renice', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
   'getconf', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
@@ -476,10 +476,10 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'iptables', 'iptables-save', 'iptables-restore', 'ipset',
   'ip6tables', 'ip6tables-save', 'ip6tables-restore', 'nft', 'ufw', 'firewall-cmd',
   // Editors
-  'nano', 'rnano', 'vi', 'vim', 'emacs', 'ed',
+  'nano', 'vi', 'vim', 
   // Archives / packages
-  'tar', 'gzip', 'gunzip', 'zcat', 'zip', 'unzip', 'bzip2', 'bunzip2', 'xz', 'unxz',
-  'apt', 'apt-get', 'apt-cache', 'dpkg', 'snap',
+  'tar', 'gzip', 'gunzip', 'zcat', 'zip', 'unzip', 
+  'apt', 'apt-get', 'apt-cache', 'dpkg', 
   'mail', 'mailx', 'sendmail',
   // Cryptographie
   'openssl',
@@ -5735,7 +5735,7 @@ export class LinuxCommandExecutor {
       .resolveAll(program, { forcePath: true })
       .filter((resolution) => resolution.kind === 'file');
     if (candidates.length === 0) return 'ENOENT';
-    return candidates.some((candidate) => candidate.details.location?.synthetic === true || this.execveErrno(candidate.path ?? '') === null) ? null : 'EACCES';
+    return candidates.some((candidate) => this.execveErrno(candidate.path ?? '') === null) ? null : 'EACCES';
   }
 
   private execveErrno(path: string): 'ENOENT' | 'EACCES' | null {
@@ -7307,7 +7307,8 @@ export class LinuxCommandExecutor {
       case 'which': return this.handleWhich(args);
       case 'whereis': return this.handleWhereis(args);
       case 'type': return this.handleType(args);
-      case 'command': return cmdCommand(c, args, this.knownCommandSet());
+      case 'man': return this.runMan(args);
+      case 'command': return cmdCommand(c, args);
       case 'updatedb': return { output: cmdUpdatedb(c), exitCode: 0 };
 
       // Permission commands
@@ -7791,15 +7792,6 @@ export class LinuxCommandExecutor {
         return r;
       }
       case 'pstree': return runPstree(args, this.processCmdContext());
-      case 'pgid': {
-        const name = args.find(a => !a.startsWith('-'));
-        if (!name) return { output: 'usage: pgid <name>', exitCode: 1 };
-        const svcPid = this.serviceMgr.status(name)?.mainPid;
-        if (svcPid) return { output: String(svcPid), exitCode: 0 };
-        const procs = this.processMgr.list({ comm: name });
-        if (procs.length > 0) return { output: String(procs[0].pgid ?? procs[0].pid), exitCode: 0 };
-        return { output: '', exitCode: 1 };
-      }
       case 'pidof': {
         const r = cmdPidof(args, this.processCmdContext());
         return r;
@@ -9732,7 +9724,6 @@ export class LinuxCommandExecutor {
     const pathDirs = searchPath.split(':').filter(Boolean);
     const vfs = this.vfs;
     const cwd = this.cwd;
-    const known = this.knownCommandSet();
     const toLocation = (path: string): FileLocation => {
       const inode = vfs.resolveInode(path);
       const slash = path.lastIndexOf('/');
@@ -9741,7 +9732,6 @@ export class LinuxCommandExecutor {
         directory: slash > 0 ? path.slice(0, slash) : '/',
         basename: path.slice(slash + 1),
         executable: inode ? (inode.permissions & 0o111) !== 0 : true,
-        synthetic: !inode,
       };
     };
     return {
@@ -9766,11 +9756,6 @@ export class LinuxCommandExecutor {
         for (const dir of pathDirs) {
           const p = `${dir}/${n}`;
           if (vfs.exists(p) && vfs.getType(p) !== 'directory') out.push(toLocation(p));
-        }
-        // Simulator-provided command with no seeded binary: report its
-        // conventional location so which/type stay useful.
-        if (out.length === 0 && known.has(n)) {
-          out.push({ path: `/usr/bin/${n}`, directory: '/usr/bin', basename: n, executable: true, synthetic: true });
         }
         return out;
       },
@@ -9807,9 +9792,7 @@ export class LinuxCommandExecutor {
   }
 
   private handleWhereis(args: string[]): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
-    const known = this.knownCommandSet();
     return asDispatch(runWhereis({
-      providesBinary: (name) => known.has(name),
       environment: (name) => this.env.get(name),
       list: (directory) => {
         const entries = this.vfs.listDirectory(this.vfs.normalizePath(directory, '/'));
@@ -10220,6 +10203,23 @@ export class LinuxCommandExecutor {
   }
 
   registeredCommandNames: () => readonly string[] = () => [];
+  manualPage: (name: string) => string | null = () => null;
+
+  private runMan(args: string[]): { output: string; stderr: string; exitCode: number } {
+    const section = /^\d\w*$/.test(args[0] ?? '') ? args[0] : null;
+    const names = section === null ? args : args.slice(1);
+    if (names.length === 0) {
+      const asked = section === null ? 'What manual page do you want?\n'
+        : `No manual entry for ${section}\n(Alternatively, what manual page do you want from section ${section}?)\n`;
+      const complaint = `${asked}For example, try 'man man'.\n`;
+      return { output: '', stderr: complaint, exitCode: 1 };
+    }
+    const pages = names.map((name) => ({ name, text: this.manualPage(name) }));
+    const missing = pages.filter((page) => page.text === null)
+      .map((page) => `No manual entry for ${page.name}${section === null ? '' : ` in section ${section}`}\n`).join('');
+    const found = pages.filter((page) => page.text !== null).map((page) => page.text).join('\n');
+    return { output: found, stderr: missing, exitCode: missing === '' ? 0 : 16 };
+  }
 
   private knownCommandSet(): ReadonlySet<string> {
     const registered = this.registeredCommandNames();

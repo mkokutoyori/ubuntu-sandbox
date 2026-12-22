@@ -1002,6 +1002,10 @@ export abstract class LinuxMachine extends EndHost
       return { output: result, exitCode: this.inferRegistryExitCode(cmd, result) };
     };
     this.executor._registryPrivilegeHook = (cmd) => this.commands.get(cmd)?.privilege;
+    this.executor.manualPage = (name) => {
+      const command = this.commands.get(name);
+      return command?.help ? renderManPage(command) : null;
+    };
     this.executor.registeredCommandNames = () => this.commands.list()
       .filter(c => this.commandIsInstalled(c)).map(c => c.name);
 
@@ -4896,7 +4900,7 @@ export abstract class LinuxMachine extends EndHost
     if (LinuxMachine.SSHPASS_TRANSFER_RE.test(input)) return true;
     if (LinuxMachine.TRANSFER_RE.test(input)) return true;
     const words = LinuxCommandRegistry.commandWordsIn(input);
-    if (words.some(w => w === 'ps' || w === 'man' || w === 'sshd')) return true;
+    if (words.some(w => w === 'ps' || w === 'sshd')) return true;
     if (words.some(w => this.executor.pathScript(w) !== null)) return true;
     // `bash script.sh` / `./script.sh` / `run-parts DIR` at the top of the
     // line: a network command (`ssh`, `curl`, …) may be hiding inside the
@@ -5183,16 +5187,6 @@ export abstract class LinuxMachine extends EndHost
     const noSudo = isSudo ? input.slice(5).trim() : input;
     const firstCmd = noSudo.split(/[\s|;&]/)[0];
     if (firstCmd) this.executor.setCommandHead(firstCmd);
-
-    // 0. man command — render a manual page from registry metadata
-    if (firstCmd === 'man') {
-      const tokens = noSudo.split(/\s+/);
-      if (tokens.length < 2) return 'What manual page do you want?';
-      const target = tokens[1];
-      const manCmd = this.commands.get(target);
-      if (!manCmd || !manCmd.help) return `No manual entry for ${target}`;
-      return renderManPage(manCmd);
-    }
 
     // 1. Commands registered in the LinuxCommandRegistry
     const cmd = this.commands.get(firstCmd);

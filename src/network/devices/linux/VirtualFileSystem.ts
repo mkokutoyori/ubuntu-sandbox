@@ -549,7 +549,7 @@ export class VirtualFileSystem {
     // Create binaries (stubs) — placed in /usr/bin since /bin -> usr/bin
     const binaries = ['ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
       'chown', 'chgrp', 'ln', 'find', 'grep', 'head', 'tail', 'wc', 'sort', 'cut',
-      'uniq', 'tr', 'awk', 'stat', 'test', 'mkfifo', 'mknod', 'echo', 'pwd', 'cd', 'bash', 'sh',
+      'uniq', 'tr', 'awk', 'stat', 'test', 'mkfifo', 'mknod', 'echo', 'pwd', 'bash', 'sh',
       'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'tee', 'sleep',
       'kill', 'locate', 'updatedb', 'install'];
     for (const bin of binaries) {
