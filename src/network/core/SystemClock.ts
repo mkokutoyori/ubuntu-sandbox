@@ -61,7 +61,13 @@ function readingOf(scheduler: IScheduler): number {
   return scheduler instanceof RealTimeScheduler ? Date.now() : scheduler.now();
 }
 
+let resumedOffsetMs = 0;
+
 function epochOf(scheduler: IScheduler): number {
+  return resumedOffsetMs + rawEpochOf(scheduler);
+}
+
+function rawEpochOf(scheduler: IScheduler): number {
   return scheduler instanceof VirtualTimeScheduler ? virtualOriginOf(scheduler) + scheduler.now() : Date.now();
 }
 
@@ -69,7 +75,7 @@ export function schedulerWallClock(
   scheduler: () => IScheduler = getDefaultScheduler,
 ): () => number {
   let followed = unwrapped(scheduler());
-  let epochAtOrigin = epochOf(followed);
+  let epochAtOrigin = rawEpochOf(followed);
   let origin = readingOf(followed);
   let lastReading = origin;
   return () => {
@@ -86,7 +92,7 @@ export function schedulerWallClock(
       origin = reading;
     }
     lastReading = reading;
-    return epochAtOrigin + (reading - origin) + PathClock.horizon();
+    return resumedOffsetMs + epochAtOrigin + (reading - origin) + PathClock.horizon();
   };
 }
 
@@ -104,11 +110,11 @@ function virtualOriginOf(scheduler: IScheduler): number {
 }
 
 export function simulationNowMs(): number {
-  const scheduler = unwrapped(getDefaultScheduler());
-  const base = scheduler instanceof RealTimeScheduler
-    ? Date.now()
-    : virtualOriginOf(scheduler) + scheduler.now();
-  return Math.floor(base + PathClock.horizon());
+  return Math.floor(epochOf(unwrapped(getDefaultScheduler())) + PathClock.horizon());
+}
+
+export function resumeSimulationClockAt(epochMs: number | null): void {
+  resumedOffsetMs = epochMs === null ? 0 : epochMs - rawEpochOf(unwrapped(getDefaultScheduler()));
 }
 
 const MS_PER_UTC_DAY = 86_400_000;

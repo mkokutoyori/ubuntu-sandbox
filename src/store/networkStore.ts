@@ -15,6 +15,7 @@ import { generateId, resetCounters, type DeviceType, type ConnectionType } from 
 import { createDevice, resetDeviceCounters } from '@/network/devices/deviceFactoryCore';
 import { isDevicePlatformLoaded } from '@/network/devices/deviceBuilders';
 import { loadDevicePlatform } from '@/network/devices/platformLoaders';
+import { resumeSimulationClockAt } from '@/network/core/SystemClock';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
@@ -682,10 +683,11 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
 
   clearAll: () => {
     tearDownCanvas(get(), 'clear');
+    resumeSimulationClockAt(null);
 
     resetDeviceCounters();
     resetCounters();
-    Logger.reset();
+    Logger.clear();
 
     set({
       deviceInstances: new Map(),
@@ -703,7 +705,7 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
 
   replaceTopology: (deviceInstances, connections) => {
     tearDownCanvas(get(), 'replace');
-    Logger.reset();
+    Logger.clear();
 
     set({
       deviceInstances,

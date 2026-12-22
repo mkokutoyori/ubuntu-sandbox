@@ -12,7 +12,7 @@ export class ClockTimers {
   private timers: PendingTimer[] = [];
   private nextId = 1;
   private override: number | null = null;
-  private armed: { handle: TimerHandle; at: number } | null = null;
+  private armed: { handle: TimerHandle; firesAt: number } | null = null;
   private pumping = false;
 
   constructor(private readonly wall: () => number, private readonly scheduler: () => IScheduler) {}
@@ -87,13 +87,14 @@ export class ClockTimers {
       this.disarm();
       return;
     }
-    if (this.armed !== null && this.armed.at <= earliest) return;
-    this.disarm();
     const delay = Math.max(0, earliest - this.wall());
+    const firesAt = this.scheduler().now() + delay;
+    if (this.armed !== null && this.armed.firesAt <= firesAt) return;
+    this.disarm();
     const handle = this.scheduler().setTimeout(() => {
       this.armed = null;
       this.pump();
     }, delay);
-    this.armed = { handle, at: earliest };
+    this.armed = { handle, firesAt };
   }
 }
