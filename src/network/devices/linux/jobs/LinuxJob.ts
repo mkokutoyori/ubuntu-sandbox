@@ -74,6 +74,7 @@ export class LinuxJob {
   disowned = false;
   /** Notified flag (bash `jobs -n` semantics — print only changed jobs). */
   notified = false;
+  retired = false;
 
   // ─── stats (filled in by the orchestrator if desired) ──────────────
   cpuTimeMs = 0;

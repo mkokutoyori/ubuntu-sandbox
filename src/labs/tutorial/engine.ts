@@ -10,10 +10,13 @@ import { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSessi
 import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
+import { splitCmdArgs } from '@/network/devices/windows/cmdline';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import type { IShell } from '@/shell/IShell';
+import { NestedSshLogin } from '@/shell/NestedSshLogin';
+import { WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
 import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
@@ -127,7 +130,41 @@ function promptedParts(launch: string, launchPrompt: string | undefined, transcr
 
 interface PowerShellRunner {
   readonly prompt: () => string;
-  readonly run: (line: string) => Promise<string>;
+  readonly run: (line: string, typed?: string) => Promise<string>;
+}
+
+async function playSshKeygen(device: Equipment, line: string, typed: string | undefined): Promise<{ output: string[]; exit: boolean; childShell?: IShell } | null> {
+  if (!(device instanceof WindowsPC) || typed === undefined || !/^ssh-keygen(\.exe)?(\s|$)/i.test(line)) return null;
+  const answers = typed.split('\n');
+  const output: string[] = [];
+  await device.runSshKeygenInteractive(splitCmdArgs(line).slice(1), {
+    print: (text) => { output.push(text); },
+    ask: async (question, hidden) => {
+      const answer = answers.shift() ?? '';
+      output.push(hidden ? question : `${question}${answer}`);
+      return answer;
+    },
+  });
+  return { output, exit: false };
+}
+
+async function playSshLogin(
+  device: Equipment, line: string, typed: string | undefined,
+): Promise<{ output: string[]; exit: boolean; childShell?: IShell } | null> {
+  if (!(device instanceof WindowsPC)) return null;
+  if (!WINDOWS_SSH_COMMAND_WORD.test(line) || /[|;&<>]/.test(line.replace(/"[^"]*"|'[^']*'/g, ''))) return null;
+  const login = new NestedSshLogin();
+  const answers = (typed ?? '').split('\n');
+  const output: string[] = [];
+  let progress = await login.launch(line, { defaultUser: device.getUserManager().currentUser, sourceDevice: device });
+  while (progress !== null) {
+    output.push(...progress.output);
+    if (progress.pendingInput === undefined) return { output, exit: false, childShell: progress.childShell };
+    const answer = answers.shift() ?? '';
+    output.push(progress.pendingInput.kind === 'password' ? progress.pendingInput.promptText : `${progress.pendingInput.promptText}${answer}`);
+    progress = await login.answer(answer);
+  }
+  return null;
 }
 
 function powershellOf(runners: Map<string, PowerShellRunner>, name: string, device: Equipment): PowerShellRunner {
@@ -138,9 +175,10 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
     const children: IShell[] = [];
     runner = {
       prompt: () => children[children.length - 1]?.getPrompt() ?? shell.getPrompt(),
-      run: async (line) => {
+      run: async (line, typed) => {
         const child = children[children.length - 1];
-        const result = child === undefined ? await shell.processLine(line) : await child.processLine(line);
+        const remote = child === undefined ? await playSshKeygen(device, line, typed) ?? await playSshLogin(device, line, typed) : null;
+        const result = remote ?? (child === undefined ? await shell.processLine(line) : await child.processLine(line));
         if (child !== undefined && result.exit === true) {
           children.pop();
           child.dispose();
@@ -237,7 +275,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = runner.prompt();
         keyboard.setTypedInput?.(step.typed);
         try {
-          parts.push({ command: single, prompt, output: await settle(runner.run(single)) });
+          parts.push({ command: single, prompt, output: await settle(runner.run(single, step.typed)) });
         } finally {
           keyboard.setTypedInput?.(undefined);
         }

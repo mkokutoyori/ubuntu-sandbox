@@ -81,7 +81,7 @@ export function netTcpSelectionIsEmpty(selection: NetTcpConnectionSelection): bo
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingNetTcpConnection(selection: NetTcpConnectionSelection): string {
+export function noMatchingNetTcpConnection(selection: NetTcpConnectionSelection): string | null {
   return cimNotFound('MSFT_NetTCPConnection', [
     ['LocalAddress', selection.localAddress],
     ['LocalPort', selection.localPort],

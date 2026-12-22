@@ -38,6 +38,7 @@
  * refuse un autre, et un administrateur de pare-feu de meme. Ils
  * passent des deux cotes, et c'est leur objet.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -97,7 +98,7 @@ async function laboratoire() {
   const pareFeu = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
   const shell = pareFeu.getShell();
   const serveur = new LinuxServer('linux-server', 'SRV', -150, 0);
-  const poste = new WindowsPC('windows-pc', 'WIN', -150, 100);
+  const poste = acceptNewHostKeys(new WindowsPC('windows-pc', 'WIN', -150, 100));
   const commutateur = new GenericSwitch('switch-generic', 'SW', 8, 0, 120);
   serveur.powerOn(); poste.powerOn(); commutateur.powerOn();
 

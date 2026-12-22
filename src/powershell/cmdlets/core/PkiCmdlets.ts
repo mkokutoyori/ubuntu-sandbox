@@ -10,7 +10,9 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { IPkiProvider, IssuedCertInfo } from '@/powershell/providers/PSProviders';
+import type { IPkiProvider } from '@/powershell/providers/PSProviders';
+import { certificateProviderPath } from '@/network/devices/windows/PSCertificatePaths';
+import { certificateObject } from './CertificateObject';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 
@@ -19,13 +21,6 @@ function requirePki(ctx: CmdletContext, cmdletName: string): IPkiProvider {
     throw new PSRuntimeError(commandNotFoundMessage(cmdletName));
   }
   return ctx.providers.pki;
-}
-
-function certToPSObject(c: IssuedCertInfo & { thumbprint: string }): Record<string, PSValue> {
-  return {
-    Thumbprint: c.thumbprint, Subject: c.subject, Issuer: c.issuer,
-    NotBefore: new Date(c.notBefore).toISOString(), NotAfter: new Date(c.notAfter).toISOString(),
-  };
 }
 
 const EKU_OIDS: Readonly<Record<string, string>> = {
@@ -63,7 +58,7 @@ export class NewSelfSignedCertificateCmdlet implements ICmdlet {
     }
     const usage = extendedKeyUsageOf(ctx);
     if (usage === 'refused') return null;
-    return certToPSObject(pki.newSelfSignedCertificate(dnsName, usage ?? undefined));
+    return certificateObject(pki.newSelfSignedCertificate(dnsName, usage ?? undefined), certificateProviderPath('LocalMachine', 'My'));
   }
 }
 
@@ -98,6 +93,6 @@ export class ImportCertificateCmdlet implements ICmdlet {
       ctx.emitError(`Import-Certificate : The file '${filePath}' does not contain a certificate.`);
       return null;
     }
-    return certToPSObject(imported);
+    return certificateObject(imported, certificateProviderPath('LocalMachine', 'Root'));
   }
 }

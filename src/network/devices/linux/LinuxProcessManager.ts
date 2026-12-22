@@ -204,7 +204,7 @@ export class LinuxProcessManager {
 
   /** Spawn a new process and return its info. */
   spawn(opts: SpawnOptions): ProcessInfo {
-    const pid = this.allocPid();
+    const pid = this.reservePid();
     const tokens = tokenize(opts.command);
     const argv0 = tokens[0] || opts.command;
     const exe = opts.exe ?? argv0;
@@ -798,7 +798,7 @@ export class LinuxProcessManager {
     this.processes.set(KTHREADD_PID, kthreadd);
 
     for (const kt of KERNEL_THREADS) {
-      const pid = this.allocPid();
+      const pid = this.reservePid();
       const proc = new LinuxProcess({
         pid,
         ppid: KTHREADD_PID,
@@ -836,7 +836,7 @@ export class LinuxProcessManager {
   }
 
   /** Allocate the next free PID, wrapping at PID_MAX. */
-  private allocPid(): number {
+  reservePid(): number {
     const start = this.nextPid;
     let candidate = start;
     do {

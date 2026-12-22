@@ -48,7 +48,7 @@ export function prefixPolicySelectionIsEmpty(selection: NetPrefixPolicySelection
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingNetPrefixPolicy(selection: NetPrefixPolicySelection): string {
+export function noMatchingNetPrefixPolicy(selection: NetPrefixPolicySelection): string | null {
   return cimNotFound(NET_PREFIX_POLICY_CIM_CLASS, [
     ['Prefix', selection.prefix],
     ['Precedence', selection.precedence],

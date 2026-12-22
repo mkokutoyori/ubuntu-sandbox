@@ -5,7 +5,8 @@
  * « Using principal » sur la sortie d'erreur AVANT l'invite du mot de passe
  * sur la sortie standard) ; seules les etapes qui ne sont pas les dernieres
  * alimentent le tube et laissent leur sortie d'erreur rejoindre le terminal
- * apres le pipeline.
+ * avant ce qu'ecrit la derniere (elle ne lit le tube qu'une fois celles-ci
+ * lancees).
  *
  * Mesure avant correction (interpreteur du depot sans la correction) : 3 des
  * 6 cas tombent. `echo pw | kinit -V user` rendait la sortie standard puis la
@@ -66,8 +67,8 @@ describe('The last stage of a pipeline writes to the terminal in program order',
 
   it('a stage that feeds a pipe keeps its error stream out of the pipe', () => {
     const output = terminal('chatty | cat');
-    expect(output.startsWith('prompt: ')).toBe(true);
-    expect(output.endsWith('Using principal\n')).toBe(true);
+    expect(output.startsWith('Using principal\n')).toBe(true);
+    expect(output.endsWith('prompt: \n')).toBe(true);
   });
 
   it('the error stream is shown once', () => {

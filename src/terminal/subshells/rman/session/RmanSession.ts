@@ -21,6 +21,7 @@ import { RmanEventBus } from '../reactive/RmanEventBus';
 import { createAggregations, type ReactiveAggregations, type SessionMetrics } from '../reactive/aggregations';
 import { ReactiveChannelPool } from '../channel/ReactiveChannelPool';
 import { channelsInForce } from '../core/channelAllocation';
+import { BlockBody, closingBraceAt, withoutBlockOpening } from '../core/blockBody';
 import { RmanBusBridge } from '../RmanBusBridge';
 import { InMemoryRmanCatalog } from '../catalog/InMemoryRmanCatalog';
 import { RemoteRecoveryCatalog } from '../catalog/RemoteRecoveryCatalog';
@@ -45,7 +46,7 @@ import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
 import { notConnectedToTargetError } from '../core/notConnected';
-import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, emptyBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, scriptStatementError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -121,12 +122,11 @@ export class RmanSession implements IRmanSession {
   private readonly _dispatcher: RmanCommandDispatcher;
   private readonly _config:     RmanConfig;
   /** Lines accumulated inside an active RUN { ... } block. */
-  private readonly _block:      string[] = [];
-  private _inBlock = false;
+  private _block: BlockBody | null = null;
   private _suspendedDeletion: DeletionPreview | null = null;
   private _blockDepth = 0;
   private _owedAutobackup: { job?: RmanJob } | undefined = undefined;
-  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[]; lineNo: number } | null = null;
+  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; body: BlockBody } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
   private readonly _maintenanceChannels = new MaintenanceChannels();
@@ -206,7 +206,7 @@ export class RmanSession implements IRmanSession {
 
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
-  continuing(): boolean { return this._inBlock || this._scriptCapture !== null; }
+  continuing(): boolean { return this._block !== null || this._scriptCapture !== null; }
 
   completionSources(): RmanCompletionSources {
     const snapshot = (): CatalogSnapshot | null => {
@@ -244,7 +244,7 @@ export class RmanSession implements IRmanSession {
 
   parseError(line: string): RmanError | null {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
-    if (cleaned === '' || this._inBlock || this._scriptCapture !== null) return null;
+    if (cleaned === '' || this._block !== null || this._scriptCapture !== null) return null;
     const cleanedUpper = cleaned.toUpperCase();
     if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
     const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
@@ -263,15 +263,13 @@ export class RmanSession implements IRmanSession {
     this._journal.statement();
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
-    if (this._scriptCapture !== null) {
-      this._scriptCapture.lineNo++;
-      return trimmed ? this._captureScriptLine(trimmed, uncommented) : ok([]);
-    }
+    if (this._scriptCapture !== null) return this._captureScriptLine(uncommented);
+    if (this._block !== null && !trimmed) return this._blockLine(uncommented, trimmed);
     if (!trimmed) return ok([]);
     const scriptOpening = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{$/i.exec(trimmed);
     if (scriptOpening !== null) {
       this._scriptCapture = {
-        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '', lines: [], lineNo: 1,
+        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '', body: BlockBody.openedAtFirstLine(scriptStatementError),
       };
       return ok([]);
     }
@@ -284,52 +282,8 @@ export class RmanSession implements IRmanSession {
       return ok([...head.value, ...RMAN_ERROR_STACK_HEADER, ...punctuationStack()]);
     }
 
-    const upper = trimmed.toUpperCase();
-
-    // Inline RUN { stmt1; stmt2; } — Oracle's canonical single-line form.
-    const inline = trimmed.match(/^RUN\s*\{(.*)\}\s*;?\s*$/i);
-    if (inline) {
-      if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
-        return err(notConnectedToTargetError(trimmed, this.wallNow()));
-      }
-      const bodyError = inline[1].trim() === '' ? emptyBlockError(trimmed.indexOf('}') + 1) : runBodySyntaxError(inline[1], 1, trimmed.indexOf('{') + 2);
-      if (bodyError !== null) return err(bodyError);
-      const body = inline[1].split(';').map(s => s.trim()).filter(Boolean);
-      return this._runBlock(body);
-    }
-
-    // Block control — recognised in any state, before the connection check.
-    if (upper === 'RUN' || upper === 'RUN {' || trimmed === '{') {
-      this._inBlock = true;
-      this._block.length = 0;
-      this._blockRaw.length = 0;
-      return ok([]);
-    }
-    if (trimmed === '}') {
-      if (!this._inBlock) {
-        return err(topLevelSyntaxError('}'));
-      }
-      const lines = [...this._block];
-      this._block.length = 0;
-      this._blockRaw.length = 0;
-      this._inBlock = false;
-      return this._runBlock(lines);
-    }
-
-    if (this._inBlock) {
-      // Drop trailing ; just like a single-line command would.
-      const cmd = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
-      const bodyError = runBodySyntaxError(uncommented, this._blockRaw.length + 2, 1);
-      if (bodyError !== null) {
-        this._block.length = 0;
-        this._blockRaw.length = 0;
-        this._inBlock = false;
-        return err(bodyError);
-      }
-      this._blockRaw.push(uncommented);
-      if (cmd) this._block.push(cmd);
-      return ok([]);
-    }
+    if (this._block !== null || /^(?:RUN(?![\w$#])\s*(?:\{|$)|\{)/i.test(trimmed)) return this._blockLine(uncommented, trimmed);
+    if (trimmed === '}') return err(topLevelSyntaxError('}'));
 
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
@@ -408,7 +362,7 @@ export class RmanSession implements IRmanSession {
 
   deletionPreview(line: string): Result<DeletionPreview | null, RmanError> {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
-    if (this._inBlock || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
+    if (this._block !== null || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
     if (this.parseError(line) !== null) return ok(null);
     const preview = this._dispatcher.preview(cleaned, this._cmdCtx());
     if (preview.ok === false || preview.value === null) return preview;
@@ -450,20 +404,36 @@ export class RmanSession implements IRmanSession {
     return line;
   }
 
-  private _captureScriptLine(trimmed: string, raw: string): Result<string[], RmanError> {
+  private _blockLine(line: string, trimmed: string): Result<string[], RmanError> {
+    const opening = this._block === null;
+    const block = this._block ?? new BlockBody(runBodySyntaxError);
+    const body = opening || (block.statements.length === 0 && trimmed.startsWith('{')) ? withoutBlockOpening(line) : line;
+    const brace = closingBraceAt(body);
+    this._block = brace < 0 ? block : null;
+    if (brace < 0) {
+      const refused = block.add(body);
+      if (refused === null) return ok([]);
+      this._block = null;
+      return err(refused);
+    }
+    if (opening && this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') return err(notConnectedToTargetError(trimmed, this.wallNow()));
+    const unclosed = block.close(body, brace);
+    return unclosed === null ? this._runBlock([...block.statements]) : err(unclosed);
+  }
+
+  private _captureScriptLine(raw: string): Result<string[], RmanError> {
     const capture = this._scriptCapture!;
-    if (trimmed === '}' || trimmed === '};') {
+    const brace = closingBraceAt(raw);
+    if (brace >= 0) {
       this._scriptCapture = null;
-      return this.processLine(`${capture.verb} SCRIPT ${capture.name}${capture.comment ? ` COMMENT ${capture.comment}` : ''} {\n${capture.lines.map(statement => `${statement};`).join('\n')}\n}`);
+      const unclosed = capture.body.close(raw, brace);
+      if (unclosed !== null) return err(unclosed);
+      return this.processLine(`${capture.verb} SCRIPT ${capture.name}${capture.comment ? ` COMMENT ${capture.comment}` : ''} {\n${capture.body.statements.map(statement => `${statement};`).join('\n')}\n}`);
     }
-    const refused = firstRefusedStatement(raw);
-    if (refused !== null) {
-      this._scriptCapture = null;
-      return err(scriptBodySyntaxError(refused.found, capture.lineNo, refused.index + 1));
-    }
-    const statement = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
-    if (statement) capture.lines.push(statement);
-    return ok([]);
+    const refused = capture.body.add(raw);
+    if (refused === null) return ok([]);
+    this._scriptCapture = null;
+    return err(refused);
   }
 
   private _implicitResync(dispatchSucceeded: boolean): void {
@@ -549,7 +519,6 @@ export class RmanSession implements IRmanSession {
     };
   }
 
-  private readonly _blockRaw: string[] = [];
   private readonly _auditedOperations = new Set<string>();
   private _targetUser = 'SYS';
 

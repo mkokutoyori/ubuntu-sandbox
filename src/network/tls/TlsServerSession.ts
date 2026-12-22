@@ -276,7 +276,7 @@ export class TlsServerSession {
     this.alpnProtocols = config.alpnProtocols ?? [];
     this.credentials = { cert: config.serverCert, privateKey: config.serverPrivateKey, chain: config.serverChain ?? [] };
     this.policy = resolveLegacyPolicy(config);
-    this.protocols = permittedVersions(config.protocols ?? DEFAULT_SERVER_PROTOCOLS, this.policy.securityLevel);
+    this.protocols = permittedVersions(config.protocols ?? DEFAULT_SERVER_PROTOCOLS, this.policy.versionSecurityLevel);
   }
 
   restrictToQuic(): void {
@@ -429,7 +429,7 @@ export class TlsServerSession {
         : certificateMatchesHostname(credential.cert, serverName);
       if (matches) {
         this.credentials = { cert: credential.cert, privateKey: credential.privateKey, chain: credential.chain ?? [] };
-        if (credential.protocols) this.protocols = permittedVersions(credential.protocols, this.policy.securityLevel);
+        if (credential.protocols) this.protocols = permittedVersions(credential.protocols, this.policy.versionSecurityLevel);
         return credential.rejectHandshake !== true;
       }
     }

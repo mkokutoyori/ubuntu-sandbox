@@ -16,7 +16,7 @@ const SYSTEM_ERROR_FLAG = 0x80000000;
 const BSS_FILE = '../crypto/bio/bss_file.c';
 const FILE_STORE = '../providers/implementations/storemgmt/file_store.c';
 
-function systemError(errno: Errno, routine: string, file: string, line: number, data: string): QueuedError {
+export function systemFailure(errno: Errno, routine: string, file: string, line: number, data: string): QueuedError {
   return { code: SYSTEM_ERROR_FLAG + errnoNumber(errno), library: 'system library', routine, reason: strerror(errno), file, line, data };
 }
 
@@ -88,7 +88,7 @@ export function controlNotSupported(name: string, value: string): QueuedError {
 
 export function openFailed(path: string, mode: string, errno: Errno): readonly QueuedError[] {
   return [
-    systemError(errno, 'BIO_new_file', BSS_FILE, 67, `calling fopen(${path}, ${mode})`),
+    systemFailure(errno, 'BIO_new_file', BSS_FILE, 67, `calling fopen(${path}, ${mode})`),
     errno === 'ENOENT'
       ? { code: 0x10000080, library: 'BIO routines', routine: 'BIO_new_file', reason: 'no such file', file: BSS_FILE, line: 75 }
       : { code: 0x10080002, library: 'BIO routines', routine: 'BIO_new_file', reason: 'system lib', file: BSS_FILE, line: 77 },
@@ -97,13 +97,13 @@ export function openFailed(path: string, mode: string, errno: Errno): readonly Q
 
 export function readFilenameFailed(path: string, errno: Errno): readonly QueuedError[] {
   return [
-    systemError(errno, 'file_ctrl', BSS_FILE, 297, `calling fopen(${path}, r)`),
+    systemFailure(errno, 'file_ctrl', BSS_FILE, 297, `calling fopen(${path}, r)`),
     { code: 0x10080002, library: 'BIO routines', routine: 'file_ctrl', reason: 'system lib', file: BSS_FILE, line: 300 },
   ];
 }
 
 export const DIRECTORY_READ: readonly QueuedError[] = [
-  systemError('EISDIR', 'file_read', BSS_FILE, 148, 'calling fread()'),
+  systemFailure('EISDIR', 'file_read', BSS_FILE, 148, 'calling fread()'),
   { code: 0x10080002, library: 'BIO routines', routine: 'file_read', reason: 'system lib', file: BSS_FILE, line: 150 },
 ];
 
@@ -111,7 +111,7 @@ export function storeOpenFailed(path: string, errno: Errno): readonly QueuedErro
   return [
     UNREGISTERED_SCHEME,
     ...(errno === 'ENOENT'
-      ? [systemError(errno, 'file_open', FILE_STORE, 269, `calling stat(${path})`)]
+      ? [systemFailure(errno, 'file_open', FILE_STORE, 269, `calling stat(${path})`)]
       : openFailed(path, 'rb', errno)),
   ];
 }

@@ -17,6 +17,7 @@
  * Passes either way: the WITNESS (a wrong password does produce a 4625 named
  * after sshd.exe, so the bench is sound).
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -35,7 +36,7 @@ beforeEach(() => {
 
 async function lab() {
   const client = new LinuxPC('linux-pc', 'PC1', 0, 0);
-  const server = new WindowsPC('windows-pc', 'WSRV');
+  const server = acceptNewHostKeys(new WindowsPC('windows-pc', 'WSRV'));
   const sw = new GenericSwitch('switch-generic', 'SW');
   const mask = new SubnetMask('255.255.255.0');
   [client, server].forEach((device, index) => {

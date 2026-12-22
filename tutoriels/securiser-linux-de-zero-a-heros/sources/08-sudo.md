@@ -26,7 +26,7 @@ Voyons-le à l'œuvre. Connectons-nous en Camille, puis essayons de lire le fich
 
 {{step:ch08-camille-sudo}}
 
-Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Sur un vrai terminal, `sudo` vous le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
+Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Il le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
 
 ::: info
 `sudo` retient votre mot de passe pendant quinze minutes : si vous tapez plusieurs commandes `sudo` à la suite, il ne vous le redemandera pas à chaque fois. Pratique, mais ne laissez pas votre terminal ouvert pendant votre pause café !

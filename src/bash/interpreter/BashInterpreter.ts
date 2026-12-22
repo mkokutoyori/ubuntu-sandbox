@@ -89,6 +89,7 @@ export interface ExternalCommandResult {
    */
   stderr?: string;
   interleaved?: string;
+  prompts?: string;
   chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>;
   backgroundPid?: number;
   lineOriented?: boolean;
@@ -199,6 +200,8 @@ export interface IOContext {
   awaitBackground?(pid: number): number | undefined;
   backgroundOutput?: BackgroundOutputPort;
   backgroundAnnouncement?(pid: number): string | null;
+  endedJobNotices?(): string;
+  forkJobs?(): () => void;
   labelBackgroundJob?(pid: number, command: string): void;
   ignoresStdin?(argv: readonly string[]): boolean;
   executablePath?(name: string, searchPath: string): string | null;
@@ -1037,7 +1040,19 @@ export class BashInterpreter {
   private execImage: string[] | null = null;
   private daemonDepth = 0;
 
+  private announcesJobs = true;
+
   private *visitAndOrList(node: AndOrList): Effects<void> {
+    const outer = this.announcesJobs;
+    this.announcesJobs = !this.env.isSubshell();
+    try {
+      yield* this.runAndOrList(node);
+    } finally {
+      this.announcesJobs = outer;
+    }
+  }
+
+  private *runAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
         && node.first.commands.length === 1 && !node.first.negated
         && node.first.commands[0].type === 'SimpleCommand' && !this.runsInsideTheShell(node.first.commands[0])) {
@@ -1140,6 +1155,7 @@ export class BashInterpreter {
   }
 
   private waitForJobs(operands: string[]): boolean {
+    this.waitedForeground = true;
     for (const pid of operands.length === 0 ? [...this.jobs.keys()] : operands.filter((operand) => this.jobs.has(operand))) {
       const killedWith = this.io?.awaitBackground?.(Number(pid));
       if (killedWith !== undefined) this.jobs.set(pid, killedWith);
@@ -1175,6 +1191,8 @@ export class BashInterpreter {
   private *visitPipeline(node: Pipeline): Effects<void> {
     this.lastPipelineNegated = node.negated === true;
     if (node.negated) this.errexitSuppress++;
+    const waitedBefore = this.waitedForeground;
+    const inBackground = this.backgroundLastStage || this.pendingBackground;
     const outerStage = this.pipelineStage;
     if (node.commands.length > 1) this.pipelineStage = true;
     try {
@@ -1183,6 +1201,17 @@ export class BashInterpreter {
       if (node.negated) this.errexitSuppress--;
       this.pipelineStage = outerStage;
     }
+    if (inBackground) this.waitedForeground = waitedBefore;
+    this.showEndedJobs();
+  }
+
+  private waitedForeground = false;
+
+  private showEndedJobs(): void {
+    if (!this.waitedForeground || !this.interactive || this.env.isSubshell()) return;
+    this.waitedForeground = false;
+    const notices = this.io?.endedJobNotices?.() ?? '';
+    if (notices !== '') this.log.write(1, notices, 'never');
   }
 
   private *runPipelineStages(node: Pipeline): Effects<void> {
@@ -1200,7 +1229,6 @@ export class BashInterpreter {
     let pipeInput = '';
     const outer = this.log;
     const outerStdin = this.stdin;
-    const deferredErrors = new OutputLog();
     for (let i = 0; i < node.commands.length; i++) {
       const cmd = node.commands[i];
       const stage = new OutputLog();
@@ -1223,7 +1251,7 @@ export class BashInterpreter {
       const shellEnv = this.env;
       const runsInSubshell = !(isLast && isShellOptionEnabled(shellEnv, 'lastpipe'));
       if (runsInSubshell) this.env = shellEnv.createSubshell();
-      const endProcess = runsInSubshell ? this.forkProcessState() : undefined;
+      const endProcess = runsInSubshell ? this.forkProcessState(this.pendingBackground) : undefined;
       let stageStatus = 0;
       try {
         yield* this.visitCommand(cmd);
@@ -1245,10 +1273,9 @@ export class BashInterpreter {
       }
       this.env.lastExitCode = stageStatus;
       stageCodes.push(stageStatus);
-      this.forward(stage, isLast ? outer : deferredErrors, isLast);
+      this.forward(stage, outer, isLast);
       pipeInput = stage.stream(1);
     }
-    this.forward(deferredErrors, outer, false);
     this.env.setArray('PIPESTATUS', stageCodes.map(String));
     if (this.isPipefail()) {
       const nonZero = stageCodes.filter(c => c !== 0);
@@ -1258,6 +1285,7 @@ export class BashInterpreter {
   }
 
   private *visitCommand(node: Command): Effects<void> {
+    if ((node.type === 'DoubleBracket' || node.type === 'ArithmeticCommand') && node.position !== undefined) this.currentLine = node.position.line;
     switch (node.type) {
       case 'SimpleCommand': yield* this.visitSimpleCommand(node); break;
       case 'IfClause': yield* this.withRedirections(node.redirections, () => this.visitIf(node)); break;
@@ -1661,6 +1689,7 @@ export class BashInterpreter {
       if (this.dashDiagnostics && background !== true && dashBuiltinKind(cmdName) !== undefined) result = { ...result, ...dashChunks(dashWording(cmdName, args.slice(1), result)), interleaved: undefined };
       if (own !== null) result = { ...result, stderr: `${result.stderr ?? ''}${own.refusal}`, interleaved: undefined, chunks: undefined, exitCode: 1 };
       this.lastLineOriented = result.lineOriented;
+      if (background !== true && !isShellBuiltinName(cmdName)) this.waitedForeground = true;
       if (cmdName === 'wait') this.showChildrenAwaited();
       if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
         result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, isShellProgram(cmdName)), interleaved: undefined, chunks: undefined, output: '' };
@@ -1751,11 +1780,12 @@ export class BashInterpreter {
   }
 
   private emitResult(
-    result: { output: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>; lineOriented?: boolean },
+    result: { output: string; prompts?: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>; lineOriented?: boolean },
     exitCode: number,
     source: { builtin?: string; childShell?: boolean } = {},
   ): void {
     const newline: Newline = result.lineOriented === true ? 'always' : result.lineOriented === false ? 'never' : 'terminal';
+    if (result.prompts !== undefined) this.log.write(2, result.prompts, 'never');
     if (result.stderr === undefined && (result.chunks === undefined || result.chunks.length === 0)) {
       this.log.write(1, result.output, newline, exitCode !== 0);
       return;
@@ -3015,12 +3045,14 @@ export class BashInterpreter {
 
   // ─── Brace Group & Subshell ───────────────────────────────────
 
-  private forkProcessState(): () => void {
+  private forkProcessState(startsJobOfTheShell = false): () => void {
     this.settleExecRedirect();
     const umask = this.io?.getUmask?.();
+    const leaveJobs = startsJobOfTheShell ? undefined : this.io?.forkJobs?.();
     const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
     return () => {
       this.settleExecRedirect();
+      leaveJobs?.();
       if (umask !== undefined) this.io?.setUmask?.(umask);
       refill(this.fdOutputs, outputs);
       refill(this.fdInputs, inputs);
@@ -3031,7 +3063,7 @@ export class BashInterpreter {
   }
 
   private announceBackground(pid: number): void {
-    if (!this.interactive) return;
+    if (!this.interactive || !this.announcesJobs) return;
     const text = this.io?.backgroundAnnouncement?.(pid);
     if (text) this.log.write(1, `${text}\n`, 'never');
   }

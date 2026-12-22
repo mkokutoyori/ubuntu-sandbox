@@ -36,6 +36,7 @@
  * 4723 passe par l'API du gestionnaire de comptes), `net user` étant un
  * NetUserSetInfo, donc toujours un 4724.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -64,7 +65,7 @@ function wire(devices: Array<{ getPorts(): Array<{ configureIP(ip: IPAddress, ma
 
 async function lab() {
   const client = new LinuxPC('linux-pc', 'PC1', 0, 0);
-  const server = new WindowsPC('windows-pc', 'WSRV');
+  const server = acceptNewHostKeys(new WindowsPC('windows-pc', 'WSRV'));
   wire([client, server]);
   client.powerOn();
   server.powerOn();

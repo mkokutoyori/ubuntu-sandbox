@@ -19,6 +19,7 @@ import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { Equipment } from '@/network';
 import { sshUnreachableReason } from '@/terminal/ssh/wireSshLogin';
+import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import { IPAddress } from '@/network/core/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
@@ -2323,15 +2324,12 @@ export class LinuxTerminalSession extends TerminalSession {
     if (meta.forwardAgent && localAgent !== undefined) session.forwardAgent(localAgent);
 
     if (meta.command) {
-      // OpenSSH parity: announce PTY allocation BEFORE running the command
-      // when the user explicitly asked for one (`-t` / `-tt`).
-      if (meta.requestTty === 'yes' || meta.requestTty === 'force') {
-        this.addLine(
-          'Pseudo-terminal will be allocated because a request was made.',
-        );
-      }
-      // BRD SSH-05: non-interactive — run the command, print output, close.
-      const channelResult = session.openExecChannel(meta.command, { forwardAgent: meta.forwardAgent === true });
+      const onTerminal = meta.requestTty === 'yes' || meta.requestTty === 'force';
+      const channelResult = session.openExecChannel(meta.command, {
+        forwardAgent: meta.forwardAgent === true, ...(onTerminal ? remoteTerminalOptions({
+          size: this.windowSize, show: (line) => this.addLine(line), ask: (prompt, secret) => io.readInput(prompt, secret),
+        }) : {}),
+      });
       if (!isOk(channelResult)) {
         this.addLine('ssh: failed to open exec channel', 'error');
         session.disconnect();
@@ -2340,8 +2338,9 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       const exec = await channelResult.value.execute();
-      if (exec.stdout) {
-        for (const line of exec.stdout.replace(/\n$/, '').split('\n')) {
+      const unshown = (exec.unshownStdout ?? exec.stdout).replace(exec.unshownStdout === undefined ? '' : /^\n/, '');
+      if (unshown) {
+        for (const line of unshown.replace(/\n$/, '').split('\n')) {
           this.addLine(line);
         }
       }

@@ -101,7 +101,7 @@ export class Http1ServerSession {
         const shouldClose =
           parsed.message.headers.get('Connection')?.toLowerCase() === 'close' ||
           response.headers.get('Connection')?.toLowerCase() === 'close';
-        this.writeResponse(socket, unsubscribe, response, shouldClose);
+        this.writeResponse(socket, unsubscribe, response, shouldClose, method === 'HEAD');
       };
       if (produced instanceof Promise) void produced.then(settle);
       else settle(produced);
@@ -110,10 +110,10 @@ export class Http1ServerSession {
 
   private writeResponse(
     socket: TcpSocket, unsubscribe: () => void,
-    response: HttpMessage, shouldClose: boolean,
+    response: HttpMessage, shouldClose: boolean, withoutBody = false,
   ): void {
     const chunked = response.headers.get('Transfer-Encoding')?.toLowerCase() === 'chunked';
-    socket.write(encodeResponse(response, { chunked }));
+    socket.write(encodeResponse(response, { chunked, withoutBody }));
     if (shouldClose) {
       unsubscribe();
       socket.close();

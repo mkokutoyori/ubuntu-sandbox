@@ -395,12 +395,17 @@ export interface OracleListenerEventPayload extends OracleDeviceRef {
   port?: number;
 }
 
-export interface OracleSessionLongopsPayload extends OracleSessionRef {
+export interface OracleSessionLongopsPayload extends OracleDeviceRef {
+  session: { sid: number; serial: number; username: string };
   opname: string;
   target: string;
+  targetDesc?: string;
   sofar: number;
   totalwork: number;
   units: string;
+  context?: number;
+  startedAt?: number;
+  updatedAt?: number;
 }
 
 /** `sid` is the numeric V$SESSION.SID, not OracleDeviceRef's string instance SID. */

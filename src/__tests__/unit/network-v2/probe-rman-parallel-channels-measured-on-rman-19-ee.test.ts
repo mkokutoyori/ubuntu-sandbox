@@ -7,8 +7,9 @@
  * - SECTION SIZE: one set per file, one piece per section, `backing up blocks a through b` without `for section`, the incremental level kept, MULTI_SECTION YES, SECTION_SIZE in blocks,
  *   LIST BACKUP lists the pieces under `Backup Set Copy #1`; with a channel MAXPIECESIZE it is refused with RMAN-06808;
  * - ORA-19504 on one channel prints RMAN-03009 for it, disables it and gives its set to another; on the last channel it ends the job, with every user channel released first;
+ * - V$SESSION_LONGOPS keeps one finished `RMAN: aggregate input` row per backup job, its TOTALWORK the blocks of every datafile backed up;
  * - CONFIGURE CHANNEL k ... FORMAT concerns channel k alone; an Enterprise Edition never prints RMAN-06908.
- * Discriminated with git stash on src/terminal and src/database: 10 of the 11 cases fall. Pass either way: the WITNESS, one channel makes one set of every datafile.
+ * Discriminated with git stash on src/terminal and src/database: 11 of the 12 cases fall. Pass either way: the WITNESS, one channel makes one set of every datafile.
  * Not reproduced: a full recovery area with other work pending (`continuing other job steps`) is implemented from the same capture but not exercised here.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -110,6 +111,15 @@ describe('RMAN works on several channels like 19.3 Enterprise Edition', () => {
     expect(out).toMatch(/released channel: a1\nreleased channel: a2\nRMAN-00571/);
     expect(out.slice(out.indexOf('RMAN-00571'))).toMatch(/RMAN-03009: failure of backup command on a2 channel/);
     expect(out).not.toContain('Finished backup at');
+  });
+
+  it('V$SESSION_LONGOPS keeps the aggregate row of a finished backup', () => {
+    run('CONFIGURE DEVICE TYPE DISK PARALLELISM 2;');
+    run('BACKUP DATABASE;');
+    const [blocks] = rows('SELECT SUM(blocks), 1 FROM v$datafile;')[0];
+    expect(rows("SELECT opname, context, message FROM v$session_longops WHERE opname LIKE 'RMAN%';")).toEqual([
+      ['RMAN: aggregate input', '3', `RMAN: aggregate input: backup 37: ${blocks} out of ${blocks} Blocks done`]]);
+    expect(Number(rows('SELECT elapsed_seconds, time_remaining FROM v$session_longops;')[0][0])).toBeGreaterThan(5);
   });
 
   it('a numbered channel format concerns that channel alone', () => {

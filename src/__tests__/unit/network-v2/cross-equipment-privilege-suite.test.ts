@@ -190,6 +190,7 @@ async function buildPrivLan(): Promise<PrivLan> {
   await configureCiscoSwitch(ciscoS1);
   await configureHuawei(hwR1);
   for (const d of [linux1, lxsrv1, win1]) allowLegacyIosSsh(d, 'root');
+  allowLegacyIosSsh(win1);
 
   return { linux1, lxsrv1, win1, ciscoR1, ciscoS1, hwR1, sw, all };
 }
@@ -225,7 +226,7 @@ async function sshExec(
   l: PrivLan, from: Client, target: string, user: string, password: string, command: string,
 ): Promise<string> {
   const attempt = await tryInterpretSshLaunch(
-    `ssh ${user}@${target} ${command}`, launchOptions(l, from),
+    `ssh -o StrictHostKeyChecking=accept-new ${user}@${target} ${command}`, launchOptions(l, from),
   );
   const kind = (attempt as { kind?: string } | null)?.kind;
   if (kind !== 'pending') return `<launch:${String(kind)}>`;

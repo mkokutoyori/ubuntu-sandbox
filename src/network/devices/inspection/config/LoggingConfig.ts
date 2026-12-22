@@ -1387,14 +1387,14 @@ export class LoggingConfig {
     const once = new DuplicateEventFilter();
     const logHandler = (e: { payload: unknown }): void => {
       if (!once.firstSight(e)) return;
-      const p = e.payload as unknown as { source: string; level: string; event: string; message: string };
+      const p = e.payload as unknown as { source: string; level: string; event: string; message: string; data?: { mnemonic?: string } };
       if (p.source !== deviceId) return;
       // IOS n'ecrit un `%SEC-*-IPACCESSLOGP` que si l'ACE porte `log` ou
       // `log-input` ; un refus non marque ne journalise rien. L'ancien
       // mappage se declenchait sur TOUT refus, ce qui rendait le mot-cle
       // `log` sans effet observable : marque ou non, la ligne sortait.
       if (p.event === 'router:acl-log') {
-        this.append('informational', 'sec', p.message, true, 'IPACCESSLOGP');
+        this.append('informational', 'sec', p.message, true, p.data?.mnemonic ?? 'IPACCESSLOGP');
         return;
       }
       if (p.event === 'router:ipv6-acl-log') {

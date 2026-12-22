@@ -1,7 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
-import { parseCurlArgs, remoteNameFor, CURL_USER_AGENT, type CurlOptions } from './CurlArgs';
-import { parseCurlUrl, performCurlRequest, isRedirect, resolveLocation, type CurlOutcome, type CurlSuccess } from './CurlTransfer';
+import { helpHint, parseCurlArgs, remoteNameFor, CURL_USER_AGENT, type CurlOptions } from './CurlArgs';
+import { parseCurlUrl, performCurlRequest, isRedirect, resolveLocation, type CurlOutcome, type CurlResponseHead, type CurlSuccess } from './CurlTransfer';
 import { applyWriteOut, type WriteOutFacts, type WriteOutResult } from './CurlWriteOut';
 import type { CurlHost } from './CurlHost';
 import { fileTextOfWireString } from '@/crypto/encoding';
@@ -53,12 +53,21 @@ function transientLabel(outcome: CurlOutcome): string {
     : `HTTP error ${outcome.statusCode}`;
 }
 
-function headerBlock(outcome: CurlSuccess): string {
+function headerBlock(outcome: CurlResponseHead): string {
   const status = outcome.httpVersion === '2'
     ? `HTTP/2 ${outcome.statusCode} `
     : `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
   return [status, ...outcome.headers.map((h) => `${h.name}: ${h.value}`), ''].join('\n');
 }
+
+const PEER_FAILED_VERIFICATION = 60;
+const READ_ERROR = 26;
+const CERTIFICATE_HELP = [
+  'More details here: https://curl.se/docs/sslcerts.html', '',
+  'curl failed to verify the legitimacy of the server and therefore could not',
+  'establish a secure connection to it. To learn more about this situation and',
+  'how to fix it, please visit the web page mentioned above.',
+].join('\n');
 
 function contentTypeOf(outcome: CurlSuccess): string {
   return outcome.headers.find((h) => h.name.toLowerCase() === 'content-type')?.value ?? '';
@@ -189,9 +198,9 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
   // `-D` écrit les en-têtes REÇUS dans un fichier, quelle que soit la
   // destination du corps : c'est ce qui la distingue de `-i`, laquelle
   // les mêle au corps.
-  if (opts.dumpHeader && outcome.ok === true) {
-    host.writeFile(opts.dumpHeader, `${headerBlock(outcome)}\n`);
-  }
+  const heads = [...outcome.stats?.previousHeads ?? [], ...(outcome.ok === true ? [outcome] : [])].map((head) => `${headerBlock(head)}\n`).join('');
+  if (opts.dumpHeader === '-') stdoutParts.push(heads);
+  else if (opts.dumpHeader && heads !== '') host.writeFile(opts.dumpHeader, heads);
 
   let exitCode = 0;
   let errorMsg = '';
@@ -199,7 +208,12 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
   if (outcome.ok === false) {
     exitCode = outcome.code;
     errorMsg = bareMessage(outcome.message);
+    if (opts.head || opts.include) stdoutParts.push(heads);
+    if (outcome.code === READ_ERROR && opts.uploadFile !== null && host.readFile(opts.uploadFile) === null) {
+      stderrLines.push(`curl: Can't open '${opts.uploadFile}'`, helpHint(host.manualBuiltIn === true));
+    }
     pushError(outcome.message);
+    if (outcome.code === PEER_FAILED_VERIFICATION) pushError(CERTIFICATE_HELP);
   } else if (opts.fail && outcome.statusCode >= 400) {
     exitCode = 22;
     errorMsg = `The requested URL returned error: ${outcome.statusCode}`;
@@ -218,7 +232,7 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     }
 
     if (exitCode === 0) {
-      const payload = (opts.head || opts.include ? headerBlock(outcome) + '\n' : '') +
+      const payload = (opts.head || opts.include ? heads : '') +
         (opts.head ? '' : outcome.body);
       if (target && target !== '-') {
         if (host.writeFile(target, fileTextOfWireString(payload))) {
@@ -265,7 +279,7 @@ function versionBanner(): string {
 }
 
 export async function runCurl(host: CurlHost, args: readonly string[]): Promise<CurlRun> {
-  const parsed = parseCurlArgs(args);
+  const parsed = parseCurlArgs(args, { readFile: (path) => host.readFile(path), manualBuiltIn: host.manualBuiltIn === true });
   if (parsed.ok === false) return { output: '', exitCode: parsed.exitCode, stderr: parsed.message };
 
   const opts = parsed.options;

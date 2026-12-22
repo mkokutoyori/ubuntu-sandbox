@@ -61,7 +61,7 @@ describe('pgrep -F', () => {
   it('pkill -F kills the process of the file', async () => {
     const { run } = await lab();
     await withPidfile(run);
-    expect(await run('pkill -F /tmp/pf.pid; echo rc=$?')).toBe('rc=0\n[1]+  Terminated              sleep 300');
+    expect(await run('pkill -F /tmp/pf.pid; echo rc=$?')).toBe('[1]+  Terminated              sleep 300\nrc=0');
     expect(await run('pgrep -x sleep; echo rc=$?')).toBe('rc=1');
   });
 

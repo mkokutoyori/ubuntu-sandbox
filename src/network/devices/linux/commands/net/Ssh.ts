@@ -13,6 +13,7 @@ export const sshCommand: LinuxCommand = {
   name: 'ssh',
   needsNetworkContext: true,
   opensWireSession: true,
+  readsStdin: true,
   manSection: 1,
   usage: OPENSSH_UBUNTU_22_04.sshUsage,
   help: 'OpenSSH remote login client.',
@@ -54,7 +55,7 @@ export async function runSsh(
   ctx: LinuxCommandContext, args: string[], stdin?: string, offeredPassword?: string, passwordDriver?: SshPasswordDriver,
 ): Promise<{ output: string; exitCode: number }> {
   const jump = proxyJumpRequest(args);
-  if (!jump) return ctx.executor.runSshExecAsync(args, offeredPassword, passwordDriver);
+  if (!jump) return ctx.executor.runSshExecAsync(args, offeredPassword, passwordDriver, stdin);
   const typedLines = (ctx.executor._scenarioStdin ?? '').split('\n');
   const nextPassword = offeredPassword !== undefined
     ? () => offeredPassword

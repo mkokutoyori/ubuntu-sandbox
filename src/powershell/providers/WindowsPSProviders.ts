@@ -15,6 +15,7 @@
 
 
 import { pemToCert } from '@/network/pki/pem';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
@@ -22,6 +23,7 @@ import { findWmiClass } from '@/network/devices/windows/WmiClasses';
 import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
+import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { ServiceControlError, type ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
 import type { WindowsServer } from '@/network/devices/WindowsServer';
@@ -89,7 +91,7 @@ import type {
   DistributionGroupInfo, GalEntryInfo, ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, QueueInfo, MailboxDatabaseCopyInfo, TransportServiceInfo, TransportServiceChange, MessageTrackingFilterInfo, MessageTrackingEntryInfo,
   ServiceHealthCheckInfo, MailflowTestResultInfo,
   IAdcsProvider, AdcsOpResult, CaTemplateInfo, CertificateRequestResultInfo,
-  IPkiProvider, IssuedCertInfo,
+  IPkiProvider, StoredCertificateInfo,
   IDfsProvider, DfsOpResult, DfsTargetInfo, DfsFolderInfo, DfsrSyncResultInfo,
   DfsReferralPriorityClassInfo, DfsrGroupInfoView, DfsrMembershipInfoView,
   IRdpProvider, RdpOpResult, RdpSessionInfo,
@@ -2938,6 +2940,10 @@ class WindowsEnvironmentAdapter implements IEnvironmentProvider {
 
   constructor(private readonly pc: WindowsPC) {}
 
+  osVersion(): string {
+    return this.pc.getIdentity().kernel.version;
+  }
+
   private inherited(): Map<string, string> {
     return (this.pc as unknown as { getEnvVars?: () => Map<string, string> }).getEnvVars?.()
         ?? new Map<string, string>();
@@ -3721,38 +3727,39 @@ class WindowsAdcsAdapter implements IAdcsProvider {
 const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
 const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 
+function storedCertificateInfo(c: X509Certificate): StoredCertificateInfo {
+  return {
+    thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
+    notBefore: c.notBefore, notAfter: c.notAfter, enhancedKeyUsage: c.extensions?.extKeyUsage ?? [],
+  };
+}
+
 class WindowsPkiAdapter implements IPkiProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  newSelfSignedCertificate(dnsName: string, extKeyUsage: readonly string[] = ['serverAuth']): IssuedCertInfo & { thumbprint: string } {
+  newSelfSignedCertificate(dnsName: string, extKeyUsage: readonly string[] = ['serverAuth']): StoredCertificateInfo {
     const now = this.pc.simulatedDate().getTime();
     const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
-    return { thumbprint, serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer, notBefore: cert.notBefore, notAfter: cert.notAfter };
+    return { ...storedCertificateInfo(cert), thumbprint };
   }
 
-  listCertificates(): (IssuedCertInfo & { thumbprint: string })[] {
-    return this.pc.getCertStore().list().map(c => ({
-      thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
-      notBefore: c.notBefore, notAfter: c.notAfter,
-    }));
+  listCertificates(): StoredCertificateInfo[] {
+    return this.pc.getCertStore().list().map(storedCertificateInfo);
   }
 
   certificateStores(location: string): readonly string[] | null {
     return PKI_LOCATIONS.some((known) => known.toLowerCase() === location.toLowerCase()) ? PKI_STORES : null;
   }
 
-  certificatesIn(location: string, store: string): readonly (IssuedCertInfo & { thumbprint: string })[] | null {
+  certificatesIn(location: string, store: string): readonly StoredCertificateInfo[] | null {
     const stores = this.certificateStores(location);
     const name = stores?.find((known) => known.toLowerCase() === store.toLowerCase());
     if (name === undefined) return null;
     if (location.toLowerCase() !== 'localmachine') return [];
     const certificates = name === 'My' ? this.pc.getCertStore().list()
       : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : [];
-    return certificates.map((c) => ({
-      thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
-      notBefore: c.notBefore, notAfter: c.notAfter,
-    }));
+    return certificates.map(storedCertificateInfo);
   }
 
   removeCertificate(location: string, store: string, thumbprint: string): boolean {
@@ -3764,17 +3771,14 @@ class WindowsPkiAdapter implements IPkiProvider {
     return found !== undefined && this.pc.removeTrustedCertificateAuthority(found);
   }
 
-  trustRootCertificate(pem: string): (IssuedCertInfo & { thumbprint: string }) | null {
+  trustRootCertificate(pem: string): StoredCertificateInfo | null {
     const cert = pemToCert(pem);
     if (cert === null) return null;
     const known = this.pc.getTrustedCertificateAuthorities().some(
       (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,
     );
     if (!known) this.pc.addTrustedCertificateAuthority(cert);
-    return {
-      thumbprint: certificateThumbprint(cert), serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer,
-      notBefore: cert.notBefore, notAfter: cert.notAfter,
-    };
+    return storedCertificateInfo(cert);
   }
 }
 
@@ -3935,15 +3939,30 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
   private isServerEdition(): boolean { return this.pc.getWindowsEdition() === 'server'; }
 
   list(): CapabilityInfo[] {
-    return RSAT_CAPABILITIES.map(capability => ({
+    const host = this.pc.openSshHost();
+    return [
+      ...OPENSSH_CAPABILITIES.map(capability => ({ capability, installed: openSshInstalled(host, capability) })),
+      ...RSAT_CAPABILITIES.map(capability => ({ capability, installed: this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name) })),
+    ].map(({ capability, installed }) => ({
       name: capability.name, displayName: capability.displayName, description: capability.description,
-      state: this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name) ? 'Installed' : 'NotPresent',
+      state: installed ? 'Installed' : 'NotPresent',
     }));
   }
 
+  private elevationRefusal(): { ok: false; message: string } | null {
+    return this.pc.getUserManager().isCurrentUserAdmin() ? null : { ok: false, message: WIN32_MESSAGES.get(740)! };
+  }
+
   add(name: string): { ok: boolean; message: string } {
+    const refusal = this.elevationRefusal();
+    if (refusal !== null) return refusal;
+    const openSsh = openSshCapabilityNamed(name);
+    if (openSsh !== undefined) {
+      installOpenSsh(this.pc.openSshHost(), openSsh);
+      return { ok: true, message: '' };
+    }
     const capability = RSAT_CAPABILITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
-    if (!capability) return { ok: false, message: `The capability "${name}" is not available: only the RSAT tools built in this simulator can be added.` };
+    if (!capability) return { ok: false, message: `The capability "${name}" is not available: only OpenSSH and the RSAT tools built in this simulator can be added.` };
     if (this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name)) return { ok: true, message: '' };
     this.pc.rsatCapabilities.add(capability.name);
     capability.register(this.pc.cmdletOverlay);
@@ -3951,6 +3970,13 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
   }
 
   remove(name: string): { ok: boolean; message: string } {
+    const refusal = this.elevationRefusal();
+    if (refusal !== null) return refusal;
+    const openSsh = openSshCapabilityNamed(name);
+    if (openSsh !== undefined) {
+      removeOpenSsh(this.pc.openSshHost(), openSsh);
+      return { ok: true, message: '' };
+    }
     const capability = RSAT_CAPABILITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
     if (!capability) return { ok: false, message: `The capability "${name}" is not available.` };
     if (this.isServerEdition()) return { ok: false, message: 'The tools of a Windows Server are part of the edition and cannot be removed here; uninstall the role management feature instead.' };

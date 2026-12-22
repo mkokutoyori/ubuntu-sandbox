@@ -13,7 +13,7 @@
  * rather than partially enforced).
  */
 
-import type { VirtualFileSystem } from '../VirtualFileSystem';
+import type { INode, VirtualFileSystem } from '../VirtualFileSystem';
 import { canonicalBinPath } from '../service/CriticalFiles';
 import {
   parseSudoersText, type AliasTable, type SudoersRule, type SudoersParseError,
@@ -209,6 +209,13 @@ function isSkippableSudoersDName(name: string): boolean {
 
 const MAX_SUDOERS_INCLUDE_DEPTH = 128;
 
+function insecureSudoersFile(inode: INode): string | null {
+  if (inode.uid !== 0) return `is owned by uid ${inode.uid}, should be 0`;
+  if ((inode.permissions & 0o002) !== 0) return 'is world writable';
+  if ((inode.permissions & 0o020) !== 0 && inode.gid !== 0) return `is owned by gid ${inode.gid}, should be 0`;
+  return null;
+}
+
 export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
   const mainContent = vfs.readFile('/etc/sudoers');
   if (mainContent === null) {
@@ -241,9 +248,9 @@ export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
       }
       const inode = vfs.resolveInode(path);
       if (!inode) continue;
-      const mode = inode.permissions & 0o7777;
-      if (inode.uid !== 0 || (mode & 0o0037) !== 0) {
-        skippedFiles.push({ path, reason: `insecure permissions/owner (mode ${mode.toString(8)}, uid ${inode.uid}) — must be root-owned 0440 or stricter` });
+      const refused = insecureSudoersFile(inode);
+      if (refused !== null) {
+        skippedFiles.push({ path, reason: refused });
         continue;
       }
       accepted.push(path);
@@ -260,6 +267,7 @@ export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
     }
     if (parsed.defaults.logfile) defaults.logfile = parsed.defaults.logfile;
     if (parsed.defaults.securePath !== undefined) defaults.securePath = parsed.defaults.securePath;
+    if (parsed.defaults.timestampTimeoutMinutes !== undefined) defaults.timestampTimeoutMinutes = parsed.defaults.timestampTimeoutMinutes;
     for (const f of parsed.defaults.flags) defaults.flags.add(f);
     defaults.entries.push(...parsed.defaults.entries);
     let cursor = 0;

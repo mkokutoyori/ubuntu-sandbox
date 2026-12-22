@@ -1629,6 +1629,11 @@ export class PSRuntime {
     return { Identity: identity, IsInRole: isMember } as unknown as Record<string, PSValue>;
   }
 
+  private osVersionObject(): PSValue {
+    const version = this.providers.environment?.osVersion?.() ?? '10.0.22631.0';
+    return { Platform: 'Win32NT', ServicePack: '', Version: version, VersionString: `Microsoft Windows NT ${version}` } as Record<string, PSValue>;
+  }
+
   private buildEnvironmentType(): Record<string, PSValue> {
     const lookup = (name: string): string => this.lookupEnvironment(name);
     const provider = this.providers.environment;
@@ -1639,7 +1644,7 @@ export class PSRuntime {
       username:               lookup('USERNAME') as PSValue,
       machinename:            lookup('COMPUTERNAME') as PSValue,
       userdomainname:         lookup('USERDOMAIN') as PSValue,
-      osversion:              { Platform: 'Win32NT', Version: '10.0.22631' } as Record<string, PSValue>,
+      osversion:              this.osVersionObject(),
       newline:                '\r\n' as PSValue,
       currentdirectory:       'C:\\' as PSValue,
       processorcount:         (Number(lookup('NUMBER_OF_PROCESSORS')) || 1) as PSValue,
@@ -3437,7 +3442,7 @@ export class PSRuntime {
 
   private pipelineText(pipeInput: PSValue): string | null {
     if (pipeInput === null || pipeInput === undefined) return null;
-    return (Array.isArray(pipeInput) ? pipeInput : [pipeInput]).map(item => psValueToString(item)).join('\n');
+    return (Array.isArray(pipeInput) ? pipeInput : [pipeInput]).map(item => `${psValueToString(item)}\r\n`).join('');
   }
 
   takeNativeResult(): NativeResult | null {

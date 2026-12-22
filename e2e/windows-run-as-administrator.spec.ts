@@ -16,8 +16,8 @@ test('the shield of a Windows PC opens an administrator terminal once the creden
   await page.keyboard.press('Enter');
   const password = page.locator('input[type=password]');
   await expect(password).toBeFocused();
-  await page.keyboard.type('admin', { delay: 50 });
-  await expect(password).toHaveValue('admin');
+  await page.keyboard.type('Arpege2020', { delay: 50 });
+  await expect(password).toHaveValue('Arpege2020');
   await page.keyboard.press('Enter');
   await expect(page.getByText('C:\\Windows\\System32>').last()).toBeVisible();
   await page.keyboard.type('whoami /groups | findstr Mandatory');

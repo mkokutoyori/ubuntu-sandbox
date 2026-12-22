@@ -49,7 +49,7 @@ import {
   SshTransport, transportLink, type SshServerHostKey, type SshTransportConfig,
 } from '../transport/SshTransport';
 import type { SshHostKey } from '../SshHostKey';
-import type { HostCertificateBinding, ISshServerContext, SshTransportPolicy } from './ISshServerContext';
+import type { HostCertificateBinding, ILinuxShell, ISshServerContext, SshTransportPolicy } from './ISshServerContext';
 import type { AuthorizedKeyOptions } from '../SshPureUtils';
 import { SshShellSession } from './SshShellSession';
 import {
@@ -64,6 +64,46 @@ interface SessionChannelInfo {
   readonly environment: Map<string, string>;
   agent: AgentPort | null;
   readonly stdin: Uint8Array[];
+  inputEnded: boolean;
+  readonly keyboard: ChannelLines;
+}
+
+class ChannelLines {
+  private text = '';
+  private ended = false;
+  private waiter: ((line: string | null) => void) | null = null;
+
+  push(text: string): void {
+    this.text += text;
+    this.serve();
+  }
+
+  end(): void {
+    this.ended = true;
+    this.serve();
+  }
+
+  next(): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.waiter = resolve;
+      this.serve();
+    });
+  }
+
+  private serve(): void {
+    if (this.waiter === null) return;
+    const newline = this.text.indexOf('\n');
+    if (newline < 0 && !this.ended) return;
+    const waiter = this.waiter;
+    this.waiter = null;
+    if (newline < 0) {
+      waiter(null);
+      return;
+    }
+    const line = this.text.slice(0, newline);
+    this.text = this.text.slice(newline + 1);
+    waiter(line);
+  }
 }
 
 function decodeStdin(chunks: readonly Uint8Array[]): string {
@@ -445,10 +485,47 @@ export class SshServerHandler {
           return;
         }
         const channel = incoming.accept();
-        const info: SessionChannelInfo = { started: false, shellSession: null, pty: null, environment: new Map(), agent: null, stdin: [] };
+        const info: SessionChannelInfo = { started: false, shellSession: null, pty: null, environment: new Map(), agent: null, stdin: [], inputEnded: false, keyboard: new ChannelLines() };
         sessionChannels.set(channel.localId, info);
-        channel.onData((bytes) => { if (!info.started) info.stdin.push(bytes); });
-        channel.onClose(() => { sessionChannels.delete(channel.localId); });
+        channel.onData((bytes) => {
+          if (!info.started) info.stdin.push(bytes);
+          else info.keyboard.push(decodeStdin([bytes]));
+        });
+        channel.onEof(() => {
+          info.inputEnded = true;
+          info.keyboard.end();
+        });
+        channel.onClose(() => {
+          info.keyboard.end();
+          sessionChannels.delete(channel.localId);
+        });
+        const runCommand = (command: string, environment: ReadonlyMap<string, string>, stdin: string | undefined): void => {
+          if (info.pty !== null) this.ctx.attachTerminal?.(user.username, clientIp);
+          const shell = this.ctx.getShell(user, user.homeDirectory, {
+            clientIp,
+            clientPort: this.ctx.clientPort?.(clientIp),
+            exec: { environment, pty: info.pty, keyOptions },
+            ...(info.agent === null ? {} : { agent: info.agent }),
+          });
+          const sessionStart = simulationNowMs();
+          this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
+          void shell.execute(command, undefined, stdin).then((started) => this.converse(channel, info, shell, stdin, started)).then((result) => {
+            const held = shell.takeSessionHold?.() ?? 0;
+            if (held > 0) this.ctx.holdSession?.(user, clientIp, held);
+            channel.write(endedLine(result.stdout));
+            channel.writeExtended(SSH_EXTENDED_DATA_STDERR, endedLine(result.stderr));
+            void channel.request('exit-status', encodeExitStatus(result.exitCode));
+            channel.eof();
+            channel.close();
+            shell.dispose?.();
+            this.eventBus.emit({
+              kind: 'channel_closed',
+              user: user.username,
+              channelType: 'exec',
+              durationMs: simulationNowMs() - sessionStart,
+            });
+          });
+        };
         channel.onRequest((request) => {
           switch (request.name) {
             case 'env': {
@@ -509,32 +586,9 @@ export class SshServerHandler {
                 this.serveScp(channel, user, scpCommand);
                 return;
               }
-              const command = forced === null ? asked : this.ctx.originalCommandLine?.(forced, asked) ?? withOriginalCommand(forced, asked);
-              const shell = this.ctx.getShell(user, user.homeDirectory, {
-                clientIp,
-                clientPort: this.ctx.clientPort?.(clientIp),
-                exec: { environment: info.environment, pty: info.pty, keyOptions },
-                ...(info.agent === null ? {} : { agent: info.agent }),
-              });
-              const sessionStart = simulationNowMs();
-              this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
-              const stdin = info.stdin.length === 0 ? undefined : decodeStdin(info.stdin);
-              void shell.execute(command, undefined, stdin).then((result) => {
-                const held = shell.takeSessionHold?.() ?? 0;
-                if (held > 0) this.ctx.holdSession?.(user, clientIp, held);
-                channel.write(endedLine(result.stdout));
-                channel.writeExtended(SSH_EXTENDED_DATA_STDERR, endedLine(result.stderr));
-                void channel.request('exit-status', encodeExitStatus(result.exitCode));
-                channel.eof();
-                channel.close();
-                shell.dispose?.();
-                this.eventBus.emit({
-                  kind: 'channel_closed',
-                  user: user.username,
-                  channelType: 'exec',
-                  durationMs: simulationNowMs() - sessionStart,
-                });
-              });
+              const command = forced === null ? asked : this.ctx.originalCommandLine?.(forced, asked) ?? forced;
+              const environment = forced === null || asked === '' ? info.environment : new Map([...info.environment, ['SSH_ORIGINAL_COMMAND', asked]]);
+              runCommand(command, environment, info.stdin.length === 0 ? undefined : decodeStdin(info.stdin));
               return;
             }
             case 'subsystem': {
@@ -573,18 +627,18 @@ export class SshServerHandler {
                 channel.close();
                 return;
               }
+              const piped = info.stdin.length === 0 ? undefined : decodeStdin(info.stdin);
               if (forcedShell !== null) {
-                const runner = this.ctx.getShell(user, user.homeDirectory);
-                const forcedLine = forcedShell;
-                void runner.execute(forcedLine).then((result) => {
-                  runner.dispose?.();
-                  channel.write(result.stdout);
-                  void channel.request('exit-status', encodeExitStatus(result.exitCode));
-                  channel.eof();
-                  channel.close();
-                });
+                runCommand(forcedShell, info.environment, piped);
                 return;
               }
+              if (info.inputEnded && info.pty === null && this.ctx.shellReadsScripts === true) {
+                const motd = this.ctx.getMotd({ user: user.username, ip: clientIp, port: this.ctx.clientPort?.(clientIp) });
+                if (motd.trim() !== '') channel.write(endedLine(motd));
+                runCommand(piped ?? '', info.environment, '');
+                return;
+              }
+              if (info.pty !== null) this.ctx.attachTerminal?.(user.username, clientIp);
               const shell = this.ctx.getShell(user, user.homeDirectory, {
                 interactive: true,
                 clientIp,
@@ -697,6 +751,23 @@ export class SshServerHandler {
 
   }
 
+  private async converse(
+    channel: ConnectionChannel, info: SessionChannelInfo, shell: ILinuxShell, stdin: string | undefined,
+    started: Awaited<ReturnType<ILinuxShell['execute']>>,
+  ): Promise<Awaited<ReturnType<ILinuxShell['execute']>>> {
+    if (started.pendingInput === undefined || shell.provideInput === undefined) return started;
+    if (stdin !== undefined) info.keyboard.push(stdin);
+    let result = started;
+    while (result.pendingInput !== undefined) {
+      channel.write(`${endedLine(result.stdout)}${result.pendingInput.promptText.replace(/\s*$/, ' ')}`);
+      const answer = await info.keyboard.next();
+      channel.write('\n');
+      if (answer === null) return { stdout: shell.refuseInput?.() ?? '', stderr: '', exitCode: 1 };
+      result = await shell.provideInput(answer);
+    }
+    return result;
+  }
+
   private passesGetpwnamallow(user: string, clientIp: string): boolean {
     return this.ctx.buildUserContext(user) !== null
       && (this.ctx.userPolicyRefusal?.(user, clientIp) ?? null) === null
@@ -781,7 +852,7 @@ export class SshServerHandler {
         ip: clientIp,
         method,
       });
-      this.ctx.recordAuthFailure?.(user, clientIp, 'root login disabled');
+      this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : 'root login disabled');
       return { ok: false };
     }
 
@@ -796,7 +867,7 @@ export class SshServerHandler {
         method,
         validUser: false,
       });
-      this.ctx.recordAuthFailure?.(user, clientIp, policyRefusal);
+      this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : policyRefusal);
       return { ok: false };
     }
 
@@ -805,7 +876,7 @@ export class SshServerHandler {
         kind: 'auth_policy_refused', user, ip: clientIp, reason: 'account locked',
         port: this.ctx.clientPort?.(clientIp),
       });
-      this.ctx.recordAuthFailure?.(user, clientIp, 'account locked');
+      this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : 'account locked');
       return { ok: false };
     }
 
@@ -966,11 +1037,6 @@ function keyEvidence(publicKey: string): ReturnType<typeof certificateKeyEvidenc
   const fingerprint = keygenBlobDigest(publicKey, 'sha256');
   if (algorithm === null || fingerprint === null) return {};
   return { keyType: keygenKeyFacts(`${algorithm} ${publicKey}`).label, keyFingerprint: fingerprint };
-}
-
-function withOriginalCommand(forced: string, asked: string): string {
-  if (!asked) return forced;
-  return `export SSH_ORIGINAL_COMMAND='${asked.replace(/'/g, "'\\''")}'; ${forced}`;
 }
 
 function userauthPayload(request: UserauthRequest): Record<string, unknown> {

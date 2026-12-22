@@ -22,6 +22,7 @@
  * deux sorties normales ne le posaient pas.
  */
 
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -66,7 +67,7 @@ function laboratoire(distant: 'windows' | 'linux') {
 
   const serveur = new LinuxServer('linux-server', 'Server1', 0, 0);
   const poste = distant === 'windows'
-    ? new WindowsPC('windows-pc', 'WIN', 200, 0)
+    ? acceptNewHostKeys(new WindowsPC('windows-pc', 'WIN', 200, 0))
     : new LinuxPC('linux-pc', 'PC2', 200, 0);
   serveur.powerOn();
   poste.powerOn();
@@ -94,7 +95,7 @@ describe('une session SSH ne dit adieu qu une fois', () => {
     expect(adieux(host)).toBe(1);
   });
 
-  it('l adieu suit la forme d OpenSSH : `logout` puis la fermeture',
+  it('cmd se ferme sans un mot : seul un bash de connexion ecrit `logout`',
     async () => {
       const { serveur } = laboratoire('windows');
       const host = new LinuxTerminalSession('h', serveur);
@@ -106,7 +107,7 @@ describe('une session SSH ne dit adieu qu une fois', () => {
       const lignes = transcription(host);
       const fermeture = lignes.findIndex(l => l.includes('Connection to'));
       expect(fermeture).toBeGreaterThan(0);
-      expect(lignes[fermeture - 1]).toBe('logout');
+      expect(lignes[fermeture - 1]).toContain('exit');
     });
 
   it('aucune invite ne s invite dans le defilement apres la fermeture',

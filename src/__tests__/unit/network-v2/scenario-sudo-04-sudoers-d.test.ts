@@ -6,8 +6,10 @@
  * sont inclus par ordre alphabétique, avec permissions 440 obligatoires
  * (celles créées par `visudo -f` le sont automatiquement). Un fichier
  * syntaxiquement invalide n'importe où dans la chaîne bloque *tout* sudo
- * (fail-closed) ; un fichier aux permissions trop larges (644) est
- * seulement ignoré (fail-safe, pas fatal) ; les extensions `.bak` sont
+ * (fail-closed) ; un fichier inscriptible par tous est ignore (fail-safe,
+ * pas fatal), un fichier en 644 est lu : sudo 1.9.9 (lib/util/secure_path.c)
+ * ne regarde que le proprietaire et le droit d'ecriture, et `visudo -c`
+ * (check_file) seul reclame le mode 0440 ; les extensions `.bak` sont
  * ignorées silencieusement, comme le vrai `#includedir`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -140,7 +142,7 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
     });
   });
 
-  describe('permissions 644 : fichier ignoré, pas fatal au reste de la chaîne', () => {
+  describe('permissions trop larges : ce que sudo refuse, ce que visudo signale', () => {
     beforeEach(async () => {
       await run('useradd -m -s /bin/bash opuser');
       await run('useradd -m -s /bin/bash laxuser');
@@ -149,7 +151,12 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
       await run('chmod 644 /etc/sudoers.d/02-lax');
     });
 
-    it('le fichier 644 est ignoré : laxuser n\'obtient pas l\'accès qu\'il y décrit', async () => {
+    it('le fichier 644 est lu', async () => {
+      expect(await run('sudo -l -U laxuser')).toContain('(root) ALL');
+    });
+
+    it('le fichier inscriptible par tous est ignoré : laxuser n\'obtient pas l\'accès qu\'il y décrit', async () => {
+      await run('chmod 666 /etc/sudoers.d/02-lax');
       const out = await run('su - laxuser -c "sudo whoami"');
       expect(out).toMatch(/is not in the sudoers file/);
     });
@@ -161,12 +168,12 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
 
     it('visudo -c (sans -f) signale explicitement le fichier aux permissions trop larges', async () => {
       const out = await run('visudo -c');
-      expect(out).toMatch(/02-lax.*insecure permissions/);
+      expect(out).toContain('/etc/sudoers.d/02-lax: bad permissions, should be mode 0440');
     });
 
-    it('visudo -c (sans -f) reste exit 0 — un fichier ignoré n\'est pas une erreur de syntaxe', async () => {
+    it('visudo -c (sans -f) rend alors 1', async () => {
       const out = await run('visudo -c; echo "EXIT:$?"');
-      expect(out).toContain('EXIT:0');
+      expect(out).toContain('EXIT:1');
     });
   });
 

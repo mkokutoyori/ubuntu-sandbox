@@ -1,4 +1,5 @@
 import { describe, expect, beforeEach, test } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { GenericSwitch } from '@/network/devices/GenericSwitch';
@@ -23,7 +24,7 @@ async function flush(times = 6): Promise<void> {
 
 async function buildPair(): Promise<{ winA: WindowsPC; linuxA: LinuxPC }> {
   EquipmentRegistry.getInstance().clear();
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   new Cable('c1').connect(winA.getPorts()[0], sw.getPorts()[0]);

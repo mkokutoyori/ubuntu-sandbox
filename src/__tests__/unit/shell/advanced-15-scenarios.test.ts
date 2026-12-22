@@ -8,6 +8,7 @@
  * Failure tail printing helps diagnosis when something regresses.
  */
 
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { allowLegacyIosSsh } from '../network-v2/iosLegacySsh';
 import { describe, expect, test } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -126,9 +127,9 @@ async function buildLan() {
   allowLegacyIosSsh(linuxA, 'alice', 'root', 'user');
   const linuxSrv = new LinuxServer('linux-server', 'linuxSrv', 0, 0);
   allowLegacyIosSsh(linuxSrv, 'alice', 'root', 'user');
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
   allowLegacyIosSsh(winA, 'alice', 'root', 'user');
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   allowLegacyIosSsh(winB, 'alice', 'root', 'user');
   const cisco = new CiscoRouter('cisco', 0, 0);
   const huawei = new HuaweiRouter('huawei', 0, 0);
@@ -900,18 +901,18 @@ describe('SSH realism — banners, exec mode, error messages, env', () => {
 
   test('§F24 — bare host without user defaults to the calling shell user', async () => {
     const { winA, linuxSrv } = await buildLan();
-    // Mirror the calling Windows session's default user 'User' on
+    // Mirror the calling Windows session's default user, lowercased as win32 pw_name is, on
     // linuxSrv so the SSH connection actually authenticates.
     const um = (linuxSrv as unknown as { executor: { userMgr: { useradd: (u: string, opts: Record<string, unknown>) => void; setPassword: (u: string, p: string) => void } } }).executor.userMgr;
-    um.useradd('User', { m: true, s: '/bin/bash' });
-    um.setPassword('User', 'User');
+    um.useradd('user', { m: true, s: '/bin/bash' });
+    um.setPassword('user', 'User');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await typeRoot(t, 'ssh -o StrictHostKeyChecking=accept-new 10.0.0.3');
     if (t.currentInputMode.type === 'password') {
       t.setPasswordBuf('User'); t.handleKey(key('Enter')); await flush();
     }
-    expect(t.getPrompt()).toMatch(/User@linuxSrv/);
+    expect(t.getPrompt()).toMatch(/user@linuxSrv/);
   });
 
   test('§F25 — ssh user@invalid.host emits the OpenSSH "Could not resolve" error', async () => {

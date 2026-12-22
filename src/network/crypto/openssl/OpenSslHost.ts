@@ -4,6 +4,7 @@ import type { CertificateRevocationList } from '@/network/pki/CertificateRevocat
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
+import type { RehashDirectory } from './OpenSslRehash';
 import type { TcpWireOutcome } from '@/network/tcp/types';
 import type { TlsHandshakeDetails } from '@/network/tls/tlsPeerProbe';
 /**
@@ -61,7 +62,7 @@ export type TlsPeerProbe =
       readonly verified: boolean; readonly staple?: OcspResponseMessage | null;
       readonly received?: Uint8Array; readonly chain?: readonly X509Certificate[];
       readonly details?: TlsHandshakeDetails; readonly channel?: TlsPeerChannelPort }
-  | { readonly ok: false; readonly reason: string; readonly alert?: string | null };
+  | { readonly ok: false; readonly reason: string; readonly alert?: string | null; readonly bytesRead?: number; readonly bytesWritten?: number };
 
 export interface TlsServeSettings {
   readonly chain: readonly X509Certificate[];
@@ -91,6 +92,7 @@ export interface OpenSslHost {
   writeFile(path: string, content: string, ownerOnly?: boolean): boolean;
   trustAnchors?(): readonly X509Certificate[];
   certificateDirectory?(path: string): readonly X509Certificate[];
+  readonly rehashFiles?: RehashDirectory;
   ensureDirectory(path: string): void;
   readErrno(path: string): Errno | null;
   writeErrno(path: string): Errno | null;
@@ -161,6 +163,7 @@ export interface OpenSslResult {
   output: string;
   stderr: string;
   exitCode: number;
+  interleaved?: string;
   raw?: boolean;
   channel?: TlsPeerChannelPort;
   channelVersion?: string;

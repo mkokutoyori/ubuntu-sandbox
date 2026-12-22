@@ -496,6 +496,11 @@ export function buildIpCtx(
   };
 }
 
+export function ipCommandContext(ctx: LinuxCommandContext): ReturnType<typeof buildIpCtx> {
+  return buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
+    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+}
+
 export const ipCommand: LinuxCommand = {
   name: 'ip',
   needsNetworkContext: true,

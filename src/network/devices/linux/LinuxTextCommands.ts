@@ -627,7 +627,7 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { out
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-F') { fieldSep = decodeAwkArg(args[++i] ?? ' '); continue; }
-    if (a.startsWith('-F')) { fieldSep = decodeAwkArg(a.slice(2).replace(/^["']|["']$/g, '')); continue; }
+    if (a.startsWith('-F')) { fieldSep = decodeAwkArg(a.slice(2)); continue; }
     if (a === '-v' && args[i + 1]) {
       const eq = args[++i];
       const idx = eq.indexOf('=');

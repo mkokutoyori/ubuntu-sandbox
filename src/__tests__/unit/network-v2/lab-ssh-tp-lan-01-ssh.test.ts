@@ -146,9 +146,9 @@ describe('ssh: the exit status of the remote command is the exit status of ssh',
 
 describe('ssh: each profile gets exactly the rights of its account', () => {
   it('Linux target: the sudoer elevates, the plain user does not', async () => {
-    const alice = await lan.withPassword('PC11', remote('PC11', 'alice', 'PC6', 'sudo -n true; echo rc=$?'), 'alice');
+    const alice = await lan.withPassword('PC11', remote('PC11', 'alice', 'PC6', 'echo alice | sudo -S true; echo rc=$?'), 'alice');
     expect(alice).toContain('rc=0');
-    const bob = await lan.withPassword('PC11', remote('PC11', 'bob', 'PC6', 'sudo -n true; echo rc=$?'), 'bob');
+    const bob = await lan.withPassword('PC11', remote('PC11', 'bob', 'PC6', 'echo bob | sudo -S true; echo rc=$?'), 'bob');
     expect(bob).not.toContain('rc=0');
     expect(bob).toMatch(/not in the sudoers file|a password is required/);
   });

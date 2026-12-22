@@ -135,6 +135,6 @@ export function selectFirewallProfiles(
   return applyCimCriteria(rows, [[selection.name, r => r.name]]);
 }
 
-export function noMatchingFirewallProfile(selection: NetFirewallProfileSelection): string {
+export function noMatchingFirewallProfile(selection: NetFirewallProfileSelection): string | null {
   return cimNotFound('MSFT_NetFirewallProfile', [['Name', selection.name]]);
 }

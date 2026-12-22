@@ -23,6 +23,7 @@ export function linuxCurlHost(parts: LinuxCurlHostParts): CurlHost {
       const ip = IPAddress.tryParse(address);
       return ip !== null && net.isLocalAddress(ip);
     },
+    manualBuiltIn: true,
     trustAnchors: parts.trustAnchors,
     readFile: (path) => parts.readFile(path),
     writeFile: (target, content) => parts.writeFile(target, content),

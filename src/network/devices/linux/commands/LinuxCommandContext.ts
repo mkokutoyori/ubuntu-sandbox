@@ -131,11 +131,7 @@ export interface LinuxCommandContext {
 
   readonly tlsTrustAnchors: readonly X509Certificate[];
 
-  /**
-   * `update-ca-certificates` — la seule porte par laquelle un certificat
-   * pose par l'operateur entre dans le magasin systeme.
-   */
-  readonly addTlsTrustAnchor?: (cert: X509Certificate) => void;
+  readonly updateTrustStore: (options: { readonly verbose: boolean; readonly fresh: boolean }) => { readonly stdout: string[]; readonly stderr: string[] };
 
   /**
    * The sshd daemon's *live, cached* effective configuration — reflects

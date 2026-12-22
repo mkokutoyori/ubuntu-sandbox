@@ -61,9 +61,9 @@ describe('défauts du source nginx 1.24', () => {
     expect(await sh(srv, 'curl -sS -k https://127.0.0.1/')).toContain('Welcome to nginx!');
   });
 
-  it('ssl_protocols vaut TLSv1 TLSv1.1 TLSv1.2 TLSv1.3 par défaut : un client TLS 1.1 passe', async () => {
-    const srv = machine(); await lab(srv); await up(srv);
-    expect(await sh(srv, 'curl -sS -k --tlsv1.1 --tls-max 1.1 https://127.0.0.1/')).toContain('Welcome to nginx!');
+  it('ssl_protocols vaut TLSv1 TLSv1.1 TLSv1.2 TLSv1.3 par défaut : un client TLS 1.1 passe dès que @SECLEVEL=0 l\'autorise', async () => {
+    const srv = machine(); await lab(srv); await up(srv, '  ssl_ciphers DEFAULT@SECLEVEL=0;\n');
+    expect(await sh(srv, 'curl -sS -k --ciphers DEFAULT@SECLEVEL=0 --tlsv1.1 --tls-max 1.1 https://127.0.0.1/')).toContain('Welcome to nginx!');
   });
 
   it('ssl_protocols TLSv1.3 refuse un client TLS 1.2', async () => {

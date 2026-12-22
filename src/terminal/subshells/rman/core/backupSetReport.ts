@@ -196,7 +196,7 @@ const duplexedPieceColumns = (): ReadonlyArray<TableColumn<{ key: number; number
 function duplexedSetLines(set: BackupSet, wall: WallOf): string[] {
   const table = set.type === 'ARCHIVELOG'
     ? renderTable([set], [duplexedSetColumns()[0], duplexedSetColumns()[3]], RMAN_TABLE)
-    : renderTable([set], duplexedSetColumns(), RMAN_TABLE);
+    : copyCountOf(set) === 1 ? renderTable([set], setColumns(wall), RMAN_SET_TABLE) : renderTable([set], duplexedSetColumns(), RMAN_TABLE);
   const lines: string[] = [...table];
   if (set.archivedLogs !== undefined && set.archivedLogs.length > 0) {
     lines.push('', `  List of Archived Logs in backup set ${set.bsKey}`, ...renderTable(set.archivedLogs, archivedLogBackupColumns(wall), RMAN_NESTED_TABLE));

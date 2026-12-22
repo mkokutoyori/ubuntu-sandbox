@@ -473,16 +473,14 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.session.longops', scoped<{
-        deviceId: string; sessionId: string; opname: string; target: string;
-        sofar: number; totalwork: number; units: string;
+        deviceId: string; session: { sid: number; serial: number; username: string }; opname: string; target: string;
+        targetDesc?: string; sofar: number; totalwork: number; units: string; context?: number; startedAt?: number; updatedAt?: number;
       }>((p) => {
-        const sess = this.state.sessions.get(p.sessionId);
-        if (!sess) return;
         this.state.longops.push({
-          sessionId: p.sessionId, sid: sess.sid,
-          opname: p.opname, target: p.target,
+          ...p.session,
+          opname: p.opname, target: p.target, targetDesc: p.targetDesc ?? '',
           sofar: p.sofar, totalwork: p.totalwork, units: p.units,
-          ts: hostNowMs(),
+          context: p.context ?? 0, startedAt: p.startedAt ?? hostNowMs(), ts: p.updatedAt ?? hostNowMs(),
         });
       })),
 

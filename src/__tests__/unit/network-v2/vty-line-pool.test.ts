@@ -65,7 +65,7 @@ async function buildHuaweiLan(): Promise<{ pc: LinuxPC; huawei: HuaweiRouter }> 
 }
 
 async function openInteractiveSession(pc: LinuxPC, ip: string): Promise<IShell> {
-  const attempt = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${ip}`, launchOpts(pc));
+  const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${ip}`, launchOpts(pc));
   expect(attempt?.kind).toBe('pending');
   const finalised = await finalisePendingAuth(
     (attempt as { pendingAuth: Parameters<typeof finalisePendingAuth>[0] }).pendingAuth,
@@ -99,7 +99,7 @@ describe('the VTY line pool is finite (default vty 0 4)', () => {
     for (let i = 0; i < 5; i++) await openInteractiveSession(pc, CISCO_IP);
     expect(registryOf(cisco).list()).toHaveLength(5);
 
-    const sixth = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc));
+    const sixth = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc));
 
     expect(sixth?.kind).toBe('error');
     // The router's real SshServerHandler accepts the TCP connection
@@ -116,12 +116,12 @@ describe('the VTY line pool is finite (default vty 0 4)', () => {
     const { pc, cisco } = await buildCiscoLan();
     const shells: IShell[] = [];
     for (let i = 0; i < 5; i++) shells.push(await openInteractiveSession(pc, CISCO_IP));
-    expect((await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc)))?.kind).toBe('error');
+    expect((await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc)))?.kind).toBe('error');
 
     shells[0].dispose();
 
     expect(registryOf(cisco).list()).toHaveLength(4);
-    const again = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc));
+    const again = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc));
     expect(again?.kind).toBe('pending');
   });
 
@@ -159,7 +159,7 @@ describe('the VTY line pool is finite (default vty 0 4)', () => {
     await openInteractiveSession(pc, CISCO_IP);
     await openInteractiveSession(pc, CISCO_IP);
 
-    const third = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc));
+    const third = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${CISCO_IP}`, launchOpts(pc));
 
     expect(third?.kind).toBe('error');
     // See the "refuses the sixth" test above for why both wordings are
@@ -184,7 +184,7 @@ describe('the VTY line pool is finite (default vty 0 4)', () => {
     const { pc, huawei } = await buildHuaweiLan();
     for (let i = 0; i < 5; i++) await openInteractiveSession(pc, HUAWEI_IP);
 
-    const sixth = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@${HUAWEI_IP}`, launchOpts(pc));
+    const sixth = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@${HUAWEI_IP}`, launchOpts(pc));
 
     expect(sixth?.kind).toBe('error');
     // See the "refuses the sixth" test above for why both wordings are

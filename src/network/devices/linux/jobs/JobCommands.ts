@@ -86,7 +86,7 @@ export function cmdJobs(args: string[], ctx: JobCmdContext): JobResult {
       entries.push(j);
     }
   } else {
-    entries = ctx.jobs.list().filter((job) => (wanted === null || wanted(job)) && !(onlyChanged && job.notified));
+    entries = ctx.jobs.list().filter((job) => !job.retired && (wanted === null || wanted(job)) && !(onlyChanged && job.notified));
   }
 
   if (entries.length === 0) return { output: '', exitCode: 0 };

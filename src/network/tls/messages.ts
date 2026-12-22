@@ -38,6 +38,7 @@ export interface LegacyClientExtensions {
   readonly extendedMasterSecret: boolean;
   readonly renegotiationInfo: string | null;
   readonly sessionTicket: string | null;
+  readonly pointFormats?: boolean;
 }
 
 export interface ClientHello {

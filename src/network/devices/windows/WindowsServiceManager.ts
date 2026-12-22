@@ -181,6 +181,7 @@ export class WindowsServiceManager {
   private deviceId = '';
   private processHost: ServiceProcessHost | null = null;
 
+  private readonly withdrawn = new Map<string, WindowsService>();
   private failureConfigs: Map<string, FailureActionsConfig> = new Map();
   private failureState: Map<string, { count: number; lastFailureAtMs: number }> = new Map();
   private pendingRecoveries: Array<{
@@ -809,6 +810,27 @@ export class WindowsServiceManager {
       },
     });
     return '';
+  }
+
+  withdrawService(name: string): void {
+    const key = name.toLowerCase();
+    const svc = this.services.get(key);
+    if (!svc) return;
+    this.stopServiceCascade(name, true);
+    this.services.delete(key);
+    this.withdrawn.set(key, svc);
+    this.registrySink?.removeServiceKey(svc.name);
+  }
+
+  reinstateService(name: string): void {
+    const key = name.toLowerCase();
+    const svc = this.withdrawn.get(key);
+    if (!svc) return;
+    this.withdrawn.delete(key);
+    svc.state = 'Stopped';
+    svc.startType = 'Manual';
+    this.services.set(key, svc);
+    this.syncRegistry(name);
   }
 
   deleteService(name: string, isAdmin: boolean): string {

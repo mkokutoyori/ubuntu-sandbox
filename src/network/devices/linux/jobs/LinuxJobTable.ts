@@ -32,6 +32,7 @@ export class LinuxJobTable {
 
   /** Register a freshly spawned background job. Returns the LinuxJob. */
   add(pid: number, command: string, state: JobState = 'Running', extra: Partial<LinuxJobInit> = {}): LinuxJob {
+    for (const told of this.list()) if (told.isFinished() && told.notified) this.retire(told.id);
     const id = this.nextId++;
     const job = new LinuxJob({ id, pid, command, state, ...extra });
     this.jobs.set(id, job);
@@ -70,8 +71,17 @@ export class LinuxJobTable {
     } else if (this.previousId === id) {
       this.previousId = this.peekPrevious();
     }
-    if (this.jobs.size === 0) this.nextId = 1;
+    this.nextId = Math.max(0, ...this.jobs.keys()) + 1;
     return true;
+  }
+
+  retire(id: number): void {
+    const job = this.jobs.get(id);
+    if (job === undefined || job.retired) return;
+    this.remove(id);
+    job.id = -job.pid;
+    job.retired = true;
+    this.jobs.set(job.id, job);
   }
 
   /** Make `id` the current job (used by fg/bg). */
@@ -118,7 +128,7 @@ export class LinuxJobTable {
   private peekPrevious(): number | null {
     // Pick the highest id that isn't the current one.
     const ids = Array.from(this.jobs.keys())
-      .filter(i => i !== this.currentId)
+      .filter(i => i > 0 && i !== this.currentId)
       .sort((a, b) => b - a);
     return ids[0] ?? null;
   }

@@ -44,6 +44,7 @@ export interface SudoersRule {
 export interface DefaultsConfig {
   logfile?: string;
   securePath?: string;
+  timestampTimeoutMinutes?: number;
   flags: Set<string>;
   entries: string[];
 }
@@ -235,6 +236,8 @@ export function parseSudoersText(content: string, sourceFile: string): { parsed:
         if (setting === null) continue;
         defaults.entries.push(formatDefaultsSetting(setting));
         if (setting.name === 'secure_path' && setting.value !== null) defaults.securePath = setting.value;
+        const minutes = Number(setting.value);
+        if (setting.name === 'timestamp_timeout' && setting.value !== null && setting.value !== '' && Number.isFinite(minutes)) defaults.timestampTimeoutMinutes = minutes;
       }
     } else if (result.kind === 'rule' && result.rule) {
       rules.push(result.rule);

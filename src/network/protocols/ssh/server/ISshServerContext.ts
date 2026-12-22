@@ -62,6 +62,7 @@ export interface ILinuxShell {
     /** The line logged the session out, using the remote's own exit word. */
     sessionEnded?: boolean;
   }>;
+  refuseInput?(): string;
   /** Feed back the value the client collected for a pending challenge. */
   provideInput?(value: string): Promise<{
     stdout: string;
@@ -203,6 +204,7 @@ export interface ISshServerContext {
   getMotd(session?: { readonly user: string; readonly ip: string; readonly port?: number }): string;
   getLastLogin(user: string): string | null;
   recordLogin(user: string, fromIp: string): void;
+  attachTerminal?(user: string, fromIp: string): void;
   /**
    * Optional logout hook fired by SshServerHandler when an authenticated
    * session ends (channel close, client disconnect, or transport drop).
@@ -257,6 +259,7 @@ export interface ISshServerContext {
   accountNames?(): SftpAccountNames;
   rootMayLogIn?(method: 'password' | 'publickey', keyForcesCommand?: boolean): boolean;
   admittedKey?(user: string, publicKey: string, source: KeySource): AuthorizedKey | null;
+  readonly shellReadsScripts?: boolean;
   originalCommandLine?(forced: string, asked: string): string;
   forcedCommand?(user: SshUserContext, clientIp: string, keyOptions: AuthorizedKeyOptions | null): string | null;
   loginShellRefusal?(user: SshUserContext): { readonly output: string; readonly exitCode: number } | null;

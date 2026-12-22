@@ -8,7 +8,6 @@
  * `auditd` record type a real host would write to `/var/log/audit/audit.log`:
  *
  *   account add/delete    → ADD_USER / DEL_USER
- *   password change       → USER_CHAUTHTOK
  *   account lock/unlock   → USER_MGMT
  *   repeated auth failure → ANOM_LOGIN_FAILURES
  *   group add             → ADD_GROUP
@@ -25,7 +24,6 @@ import type {
   UserCreatedPayload,
   UserModifiedPayload,
   UserDeletedPayload,
-  UserPasswordChangedPayload,
   UserLockStateChangedPayload,
   GroupCreatedPayload,
   GroupDeletedPayload,
@@ -44,7 +42,6 @@ export class AuditTrailProjection {
     this.subscriptions.push(
       bus.subscribe('linux.iam.user.created', (e) => this.onUserCreated(e.payload)),
       bus.subscribe('linux.iam.user.deleted', (e) => this.onUserDeleted(e.payload)),
-      bus.subscribe('linux.iam.user.password-changed', (e) => this.onPasswordChanged(e.payload)),
       bus.subscribe('linux.iam.user.lock-state-changed', (e) => this.onLockStateChanged(e.payload)),
       bus.subscribe('linux.iam.user.modified', (e) => this.onUserModified(e.payload)),
       bus.subscribe('linux.iam.group.created', (e) => this.onGroupCreated(e.payload)),
@@ -84,11 +81,6 @@ export class AuditTrailProjection {
     }
     if (p.memberOf.length > 0) this.account('DEL_USER', { op: 'deleting user from shadow group', name: null, id: p.uid, exe: '/usr/sbin/userdel' });
     if (p.homeRemoved) this.account('DEL_USER', { op: 'deleting home directory', name: null, id: p.uid, exe: '/usr/sbin/userdel' });
-  }
-
-  private onPasswordChanged(p: UserPasswordChangedPayload): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.account('USER_CHAUTHTOK', { op: 'PAM:chauthtok grantors=pam_unix', name: p.username, id: null, exe: '/usr/bin/passwd' }, '/dev/pts/0');
   }
 
   private onLockStateChanged(p: UserLockStateChangedPayload): void {

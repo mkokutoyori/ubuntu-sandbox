@@ -340,7 +340,7 @@ export class SshInteractiveSubShell implements ISubShell {
       this.closing = true;
       this.session.disconnect();
       return {
-        output: ['logout', `Connection to ${this.remoteHost} closed.`],
+        output: [`Connection to ${this.remoteHost} closed.`],
         exit: true,
         prompt: '',
       };

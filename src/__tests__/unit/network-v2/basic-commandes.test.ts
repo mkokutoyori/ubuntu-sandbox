@@ -112,20 +112,19 @@ describe('Linux Subnet and Route Configurations', () => {
     it('5. should reject configuration on non-existent interface', async () => {
       const { pc1 } = setupLinuxTopology();
       const output = await pc1.executeCommand('ifconfig eth99 10.0.0.1');
-      expect(output.toLowerCase()).toContain('error');
-      expect(output.toLowerCase()).toContain('device not found');
+      expect(output).toBe('SIOCSIFADDR: No such device\neth99: ERROR while getting interface flags: No such device\n');
     });
 
     it('6. should reject invalid IP address format', async () => {
       const { pc1 } = setupLinuxTopology();
       const output = await pc1.executeCommand('ifconfig eth0 256.100.100.1');
-      expect(output.toLowerCase()).toMatch(/invalid|error/);
+      expect(output).toContain('256.100.100.1: Unknown host');
     });
 
     it('7. should reject invalid subnet mask format', async () => {
       const { pc1 } = setupLinuxTopology();
       const output = await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.256.0');
-      expect(output.toLowerCase()).toMatch(/invalid|error/);
+      expect(output).toBe('255.255.256.0: Unknown host\n');
     });
 
     it('8. should show usage guide on incomplete ifconfig arguments', async () => {
@@ -144,7 +143,7 @@ describe('Linux Subnet and Route Configurations', () => {
     it('10. should reject invalid broadcast address format', async () => {
       const { pc1 } = setupLinuxTopology();
       const output = await pc1.executeCommand('ifconfig eth0 192.168.1.1 broadcast 300.300.300.300');
-      expect(output.toLowerCase()).toMatch(/invalid|error/);
+      expect(output).toBe('300.300.300.300: Unknown host\n');
     });
 
     it('11. should handle command case sensitivity properly (fail on uppercase)', async () => {
@@ -170,10 +169,11 @@ describe('Linux Subnet and Route Configurations', () => {
       expect(status).not.toContain('10.0.0.1');
     });
 
-    it('14. should block loopback configuration on physical interface eth0', async () => {
+    it('14. should accept a loopback address on eth0, as the kernel does', async () => {
       const { pc1 } = setupLinuxTopology();
       const output = await pc1.executeCommand('ifconfig eth0 127.0.0.1');
-      expect(output.toLowerCase()).toMatch(/invalid|error|cannot assign/);
+      expect(output).toBe('');
+      expect(await pc1.executeCommand('ip addr show eth0')).toContain('inet 127.0.0.1/8');
     });
 
     it('15. should handle spaces or quotes around options cleanly', async () => {

@@ -63,9 +63,9 @@ export class PamServiceSession {
     return this.loginMessages.splice(0);
   }
 
-  openSession(): void {
+  openSession(credentialFlags: number = PamFlag.ESTABLISH_CRED): void {
     const conversation = this.conversation(() => null);
-    runPamSync(this.transaction.setcred(PamFlag.ESTABLISH_CRED), conversation);
+    runPamSync(this.transaction.setcred(credentialFlags), conversation);
     this.takeLoginMessages();
     const code = runPamSync(this.transaction.openSession(0), conversation);
     this.sessionOpen = code === PamReturn.SUCCESS;

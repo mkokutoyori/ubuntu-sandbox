@@ -1,4 +1,4 @@
-import { DEFAULT_SECURITY_LEVEL, cipherPermitted, versionPermitted } from './securityPolicy';
+import { DEFAULT_SECURITY_LEVEL, DEFAULT_VERSION_SECURITY_LEVEL, cipherPermitted, versionPermitted } from './securityPolicy';
 import { TLS13_SUITES } from '../suite13';
 import { createCipherList, ALL_CIPHERS, type OpensslCipher } from './cipherString';
 
@@ -147,24 +147,26 @@ export interface TlsPolicyConfig {
 export interface ResolvedLegacyPolicy {
   readonly suites: readonly LegacySuiteDefinition[];
   readonly securityLevel: number;
+  readonly versionSecurityLevel: number;
   readonly error: string | null;
 }
 
 export function resolveLegacyPolicy(config: TlsPolicyConfig): ResolvedLegacyPolicy {
   const baseLevel = config.securityLevel ?? DEFAULT_SECURITY_LEVEL;
+  const versionLevel = config.securityLevel ?? DEFAULT_VERSION_SECURITY_LEVEL;
   if (config.legacyCipherSuites) {
     const suites = config.legacyCipherSuites
       .map((name) => BY_NAME.get(name))
       .filter((definition): definition is LegacySuiteDefinition => definition !== undefined && isImplementedLegacySuite(definition))
       .filter((definition) => cipherPermitted(baseLevel, definition));
-    return { suites, securityLevel: baseLevel, error: null };
+    return { suites, securityLevel: baseLevel, versionSecurityLevel: versionLevel, error: null };
   }
   const resolved = resolveCipherList(config.cipherList ?? 'DEFAULT');
-  if (resolved.ok === false) return { suites: [], securityLevel: baseLevel, error: resolved.error };
+  if (resolved.ok === false) return { suites: [], securityLevel: baseLevel, versionSecurityLevel: versionLevel, error: resolved.error };
   const level = resolved.securityLevel ?? baseLevel;
   return {
     suites: resolved.suites.filter((definition) => cipherPermitted(level, definition)),
-    securityLevel: level, error: null,
+    securityLevel: level, versionSecurityLevel: resolved.securityLevel ?? versionLevel, error: null,
   };
 }
 

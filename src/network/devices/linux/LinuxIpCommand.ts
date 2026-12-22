@@ -736,7 +736,7 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
   const c = opts.color;
   const lines: string[] = [];
   lines.push(`${idx}: ${c.ifname(`${info.name}: `)}<${uniqueFlags.join(',')}> mtu ${info.mtu} qdisc ${qdisc}${info.master ? ` master ${info.master}` : ''} state ${c.operstate(state, `${state} `)}group ${group}${qlen}`);
-  lines.push(`    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`);
+  if (family === 'any') lines.push(`    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`);
   if (opts.stats) lines.push(...statsLines(info));
 
   if (family !== 'inet6' && info.ip && info.cidr !== null) {
