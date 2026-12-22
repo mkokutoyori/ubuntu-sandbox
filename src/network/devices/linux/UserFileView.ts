@@ -12,8 +12,9 @@ function guarded(vfs: VirtualFileSystem, actor: () => PathActor): FileAccess {
   const reachable = (path: string): boolean => at(path).isReachable();
   const readable = (path: string): boolean => {
     const entry = at(path);
-    return entry.isReachable() && (!vfs.exists(path) || entry.canRead());
+    return (entry.isReachable() && !vfs.exists(path)) || entry.canRead();
   };
+  const listable = (path: string): boolean => at(path).openRefusal() === null;
   const removable = (path: string): boolean => at(path).removalRefusal() === null;
   return {
     resolveInode: (path, followSymlinks = true, maxDepth) => (reachable(path) ? vfs.resolveInode(path, followSymlinks, maxDepth) : null),
@@ -25,9 +26,9 @@ function guarded(vfs: VirtualFileSystem, actor: () => PathActor): FileAccess {
     readFileBytes: (path, count) => (readable(path) ? vfs.readFileBytes(path, count) : ''),
     readBytesAt: (path, offset, count) => (readable(path) ? vfs.readBytesAt(path, offset, count) : null),
     listDirectory: (path) => (readable(path) ? vfs.listDirectory(path) : null),
-    walkFind: (start, options, visit) => vfs.walkFind(start, { ...options, mayList: readable }, visit),
-    globExpand: (pattern, cwd, options) => vfs.globExpand(pattern, cwd, options, { mayList: readable, mayReach: reachable }),
-    find: (start, options) => vfs.find(start, { ...options, mayList: readable }),
+    walkFind: (start, options, visit) => vfs.walkFind(start, { ...options, mayList: listable }, visit),
+    globExpand: (pattern, cwd, options) => vfs.globExpand(pattern, cwd, options, { mayList: listable, mayReach: reachable }),
+    find: (start, options) => vfs.find(start, { ...options, mayList: listable }),
     readRefusal: (path) => at(path).openRefusal(),
     removalRefusal: (path) => at(path).removalRefusal(),
     absenceOf: (path) => at(path).absence(),

@@ -140,8 +140,7 @@ export class VfsPath {
     if (!this.isReachable()) return 'Permission denied';
     const node = this.inode();
     if (node === null) return this.vfs.symlinkLoops(this.value) ? 'Too many levels of symbolic links' : 'No such file or directory';
-    if (!this.canRead()) return 'Permission denied';
-    return null;
+    return this.allows('r') ? null : 'Permission denied';
   }
 
   isReachable(): boolean {
@@ -153,7 +152,7 @@ export class VfsPath {
   }
 
   canRead(): boolean {
-    const granted = this.allows('r');
+    const granted = this.isReachable() && this.allows('r');
     if (!granted) this.vfs.announceRead(this.value, false);
     return granted;
   }

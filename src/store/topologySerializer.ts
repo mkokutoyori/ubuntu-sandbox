@@ -528,8 +528,18 @@ function sameOwnership(baseline: INode | null, inode: INode): boolean {
 }
 
 function packedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
-  if (!content.includes('\0')) return { content };
-  return { content: content.replace(/\0+/g, (run) => `\0${run.length};`), encoding: 'nul-runs' };
+  let start = content.indexOf('\0');
+  if (start < 0) return { content };
+  let packed = '';
+  let from = 0;
+  while (start >= 0) {
+    let end = start + 1;
+    while (content.charCodeAt(end) === 0) end++;
+    packed += `${content.slice(from, start)}\0${end - start};`;
+    from = end;
+    start = content.indexOf('\0', end);
+  }
+  return { content: packed + content.slice(from), encoding: 'nul-runs' };
 }
 
 function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {

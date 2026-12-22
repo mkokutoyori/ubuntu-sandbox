@@ -9,7 +9,9 @@ export function coreutilsIO(ctx: ShellContext, stdin: string | undefined): Coreu
       const inode = ctx.vfs.resolveInode(path, true);
       if (inode === null) {
         if (ctx.vfs.symlinkLoops(path)) return { kind: 'loop' };
-        return { kind: ctx.vfs.absenceOf(path) === 'Permission denied' ? 'denied' : 'missing' };
+        if (ctx.vfs.absenceOf(path) !== 'Permission denied') return { kind: 'missing' };
+        ctx.vfs.announceRead(path, false);
+        return { kind: 'denied' };
       }
       if (ctx.vfs.protectedSymlinkRefuses(path, ctx.uid)) return { kind: 'denied' };
       if (ctx.uid !== 0 && !ctx.vfs.path(path, '/', actorOf(ctx)).canRead()) return { kind: 'denied' };
