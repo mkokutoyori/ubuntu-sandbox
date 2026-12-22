@@ -24,6 +24,8 @@ beforeEach(() => {
 const JOB_FAILED = 'Job for ssh.service failed because the control process exited with error code.\n'
   + 'See "systemctl status ssh.service" and "journalctl -xeu ssh.service" for details.';
 
+const RELOAD_FAILED = JOB_FAILED.replace(' because the control process exited with error code', '');
+
 const withBadDropIn = async () => {
   const { b } = linuxPair();
   await b.executeCommand("echo 'PermitRootLogn no' | sudo tee /etc/ssh/sshd_config.d/10-local.conf");
@@ -33,7 +35,7 @@ const withBadDropIn = async () => {
 describe('ssh.service tests the configuration its Include brings in', () => {
   it('a reload is refused and the running daemon stays active', async () => {
     const b = await withBadDropIn();
-    expect(await b.executeCommand('sudo systemctl reload ssh; echo "status $?"')).toBe(`${JOB_FAILED}\nstatus 1`);
+    expect(await b.executeCommand('sudo systemctl reload ssh; echo "status $?"')).toBe(`${RELOAD_FAILED}\nstatus 1`);
     expect((await b.executeCommand('systemctl is-active ssh')).trim()).toBe('active');
   });
 

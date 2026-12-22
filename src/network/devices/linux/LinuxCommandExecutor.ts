@@ -487,6 +487,7 @@ const DEFAULT_TERMINAL = 'pts/0';
 const SUDO_NEEDS_TERMINAL = 'sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper';
 const SUDO_NEEDS_PASSWORD = 'sudo: a password is required';
 const SUDO_PASSWORD_TRIES = 3;
+const SILENCE = { output: '', stderr: '' };
 
 export interface SudoAdmission {
   readonly refusal: { readonly output: string; readonly stderr: string; readonly exitCode: number } | null;
@@ -1983,16 +1984,18 @@ export class LinuxCommandExecutor {
 
   private endBackgroundSubshell(
     pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean },
-  ): void {
+  ): boolean {
     const seconds = this.waitScopes.pop() ?? 0;
     this.bashPids.pop();
     this.processMgr.replaceImage(pid, this.vfs.normalizePath(outcome.cwd, this.cwd), outcome.image);
     const job = this.jobTable.findByPid(pid);
-    if (job === undefined) return;
-    job.capturedOutput = outcome.output;
+    if (job === undefined) return true;
     job.exitCode = outcome.exitCode;
     job.durationMs = outcome.parked ? PERSISTENT_LISTENER_DURATION_MS : Math.round(seconds * 1000);
     job.completesAt = this.logicalNow() + job.durationMs;
+    const shownAtOnce = job.durationMs === 0;
+    job.capturedOutput = shownAtOnce ? undefined : outcome.output;
+    return shownAtOnce;
   }
 
   private holdDescriptorsOfBackgroundJob(pid: number, commandLine: string): void {
@@ -4078,6 +4081,8 @@ export class LinuxCommandExecutor {
     const lines: string[] = [];
     if (nohup) lines.push(`nohup: ignoring input and appending output to 'nohup.out'`);
     lines.push(`[${spawned.jobId}] ${spawned.pid}`);
+    const shown = `${spawned.said.output}${spawned.said.stderr}`.replace(/\n$/, '');
+    if (shown !== '') lines.push(shown);
     return { announcement: lines.join('\n'), settled: spawned.settled, waitsForTraffic: waitsForTraffic(cmdLine) };
   }
 
@@ -4127,7 +4132,7 @@ export class LinuxCommandExecutor {
     cmdLine: string, nohup: boolean, pipedInput?: string,
     inheritedEnvironment: Readonly<Record<string, string>> = this.buildEnvVars(false),
     awaitedByTheLine = false,
-  ): { pid: number; jobId: number; settled: Promise<unknown> } | null {
+  ): { pid: number; jobId: number; settled: Promise<unknown>; said: { output: string; stderr: string } } | null {
     const typed = simpleTokenize(cmdLine);
     const { assigned, rest: argv } = leadingAssignments(typed);
     if (argv.length === 0) return null;
@@ -4167,7 +4172,7 @@ export class LinuxCommandExecutor {
       const job = this.jobTable.add(proc.pid, `${cmdLine} &`);
       this.processMgr.enterUninterruptibleSleep(proc.pid, deadMount.target);
       this.env.set('!', String(proc.pid));
-      return { pid: proc.pid, jobId: job.id, settled: Promise.resolve() };
+      return { pid: proc.pid, jobId: job.id, settled: Promise.resolve(), said: SILENCE };
     }
     const job = this.jobTable.add(proc.pid, `${cmdLine} &`);
     // `$!` — PID of the most-recently backgrounded process. Bash exposes
@@ -4180,6 +4185,7 @@ export class LinuxCommandExecutor {
     // happen so `jobs`, `who`, `w` and the logs stay coherent. The
     // command's own stdout is detached from the terminal.
     let captured = '';
+    let said = SILENCE;
     let exitCode = 0;
     let parked = false;
     this.waitScopes.push(0);
@@ -4187,8 +4193,9 @@ export class LinuxCommandExecutor {
     this.jobScriptPid = SHELL_INTERPRETERS.has(basenameOf(argv[0])) ? proc.pid : null;
     try {
       this.withProcessIdentity(proc.pid, () => {
-        const r = this.executeCoreWithResult(cmdLine, true);
+        const r = this.readingExecInput(pipedInput ?? this.execInput, () => this.executeCoreWithResult(cmdLine, true));
         captured = r.text;
+        said = r.streams ?? SILENCE;
         exitCode = this.lastExitCode;
         if (r.parked) {
           parked = true;
@@ -4236,6 +4243,7 @@ export class LinuxCommandExecutor {
       this.materializeProcFd(proc.pid);
       if (pending) {
         captured = '';
+        said = SILENCE;
         exitCode = 0;
         const finished = pending
           .then((r) => {
@@ -4279,10 +4287,16 @@ export class LinuxCommandExecutor {
       job.completesAt = this.logicalNow() + job.durationMs;
     }
     if (settled === noNetworkWork) {
-      job.capturedOutput = captured;
+      if (nohup) {
+        this.appendToNohupOutput(cmdLine, `${said.output}${said.stderr}`);
+        captured = '';
+      }
+      const shownAtOnce = !parked && !nohup && job.durationMs === 0;
+      if (!shownAtOnce) said = SILENCE;
+      job.capturedOutput = shownAtOnce ? undefined : captured;
       job.exitCode = exitCode;
     }
-    return { pid: proc.pid, jobId: job.id, settled };
+    return { pid: proc.pid, jobId: job.id, settled, said };
   }
 
   /** Current simulated-clock time in milliseconds. */
@@ -4530,9 +4544,20 @@ export class LinuxCommandExecutor {
   private withJobNotices(output: string): string {
     const lineEnd = this.logicalNow();
     this.completeJobsEndedBy((job, completesAt) => completesAt <= lineEnd && this.outlivedByItsLine(job));
-    const notices = this.drainFinishedJobNotices();
-    if (notices.length === 0) return output;
-    return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');
+    const said = this.drainFinishedJobOutputs();
+    const shown = [...(output === '' ? [] : [output]), ...said, ...this.drainFinishedJobNotices()];
+    return shown.join('\n');
+  }
+
+  private drainFinishedJobOutputs(): string[] {
+    const out: string[] = [];
+    for (const job of this.jobTable.list()) {
+      if (!job.isFinished() || job.capturedOutput === undefined) continue;
+      const text = job.capturedOutput.replace(/\n$/, '');
+      job.capturedOutput = undefined;
+      if (text !== '') out.push(text);
+    }
+    return out;
   }
 
   private drainFinishedJobNotices(): string[] {
@@ -4905,7 +4930,7 @@ export class LinuxCommandExecutor {
   private executeCoreWithResult(
     input: string,
     daemonMode: boolean,
-  ): { text: string; parked: boolean; interp?: BashInterpreter } {
+  ): { text: string; parked: boolean; interp?: BashInterpreter; streams?: { output: string; stderr: string } } {
     const trimmed = input.trim();
     if (!trimmed) { this.lastExitCode = 0; return { text: '', parked: false }; }
     this.currentCommandHead = extractCommandHead(trimmed);
@@ -4950,7 +4975,7 @@ export class LinuxCommandExecutor {
     }
 
     const text = this.applyInterpreterResult(result, initialPwd, initialVars);
-    return { text, parked: !!result.parked, interp: result.interp };
+    return { text, parked: !!result.parked, interp: result.interp, streams: { output: result.stdout ?? '', stderr: result.stderr ?? '' } };
   }
 
   /**
@@ -5861,7 +5886,7 @@ export class LinuxCommandExecutor {
       const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
       const spawned = this.spawnBackgroundJob((fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' '), false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
       if (!spawned) return { output: '', exitCode: 0 };
-      return { output: '', exitCode: 0, backgroundPid: spawned.pid };
+      return { ...spawned.said, exitCode: 0, backgroundPid: spawned.pid };
     }
 
     const cmd = argv[0];
@@ -6029,7 +6054,7 @@ export class LinuxCommandExecutor {
     const actor = this.sudoActor(user);
     const engine = loadSudoPolicy(this.vfs).engine;
     if (!engine || !engine.hasAnyAccess(actor, hostname, hostIps)) {
-      return { output: `User ${user} is not allowed to run sudo on ${hostname}.`, exitCode: 0 };
+      return { output: `User ${user} is not allowed to run sudo on ${hostname}.\n`, exitCode: 0 };
     }
     const defaultsBlock = engine.defaults.entries.length === 0 ? [] : [
       `Matching Defaults entries for ${user} on ${hostname}:`,
@@ -6041,7 +6066,7 @@ export class LinuxCommandExecutor {
         ...defaultsBlock,
         `User ${user} may run the following commands on ${hostname}:`,
         ...engine.renderMatchingRules(actor, hostname, hostIps).map((line) => `    ${line}`),
-      ].join('\n'),
+      ].join('\n') + '\n',
       exitCode: 0,
     };
   }
@@ -6055,7 +6080,7 @@ export class LinuxCommandExecutor {
     const runAs = invocation.settings.runasUser ?? 'root';
     const auth = this.authorizeSudo(name, args, runAs, listed);
     if (auth.reason === 'unknown-target-user') return { output: `sudo: unknown user ${runAs}`, exitCode: 1 };
-    return auth.allowed ? { output: this.sudoLoggedCommand(name, args), exitCode: 0 } : { output: '', exitCode: 1 };
+    return auth.allowed ? { output: `${this.sudoLoggedCommand(name, args)}\n`, exitCode: 0 } : { output: '', exitCode: 1 };
   }
 
   private validateSudo(runAs: string): { output: string; exitCode: number } {
@@ -10380,6 +10405,12 @@ export class LinuxCommandExecutor {
       const stderr = [result.stderr, ...notices].filter((line) => line).join('\n');
       return stderr ? { ...result, exitCode, stderr } : { ...result, exitCode };
     });
+  }
+
+  private appendToNohupOutput(cmdLine: string, text: string): void {
+    if (splitRedirections(simpleTokenize(cmdLine)).stdoutPath !== undefined) return;
+    const target = this.nohupOutputFile();
+    if (target !== null) this.vfs.writeFile(target.path, text, this.ctx().uid, this.ctx().gid, NOHUP_OUT_UMASK, true, undefined, false);
   }
 
   private nohupOutputFile(): { path: string; shown: string } | null {

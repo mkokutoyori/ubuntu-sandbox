@@ -227,7 +227,7 @@ describe('toute session ouverte se referme', () => {
     vi.useFakeTimers();
     try {
       const { srv, cli } = await labo();
-      await cli.executeCommand('ssh alice@10.0.0.1 sleep 60', 'secret\n');
+      await cli.executeCommand('ssh -tt alice@10.0.0.1 sleep 60', 'secret\n');
       expect(String(await srv.executeCommand('who'))).toContain('alice');
 
       vi.advanceTimersByTime(61_000);

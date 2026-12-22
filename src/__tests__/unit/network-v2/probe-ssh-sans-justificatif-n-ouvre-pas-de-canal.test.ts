@@ -145,9 +145,9 @@ describe('la comptabilite de session suit le meme verdict', () => {
 
     await pc.executeCommand(`sshpass -p ${SECRET} ssh ${OPT} alice@10.0.0.2 sleep 60`);
 
-    const who = String(await srv.executeCommand('who'));
-    expect(who).toMatch(/alice\s+pts\/\d+/);
-    expect(who).toContain('10.0.0.1');
+    expect(await srv.executeCommand('loginctl list-sessions')).toMatch(/\d+ alice\b/);
+    expect(await srv.executeCommand('ps -eo args')).toMatch(/^sshd: alice@notty$/m);
+    expect(await srv.executeCommand('who')).not.toContain('alice');
   });
 
   it('un appel refuse n inscrit rien', async () => {
