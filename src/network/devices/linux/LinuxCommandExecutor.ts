@@ -280,6 +280,7 @@ import { NetkitTelnetClient } from '@/network/protocols/telnet/client/NetkitTeln
 import { DeviceNetkitHost } from '@/network/protocols/telnet/client/DeviceNetkitHost';
 import { TranscriptTerminal } from '@/network/protocols/telnet/client/TranscriptTerminal';
 import { deviceWireDeps } from '@/terminal/subshells/NetkitTelnetSubShell';
+import { LOCAL_X_DISPLAY } from './LocalDisplay';
 import { parseDialAddress } from '@/network/tcp/dial';
 import {
   runSshKeygenCommand, runSshKeygenInteractive as runSshKeygenInteractiveOn, vfsKeygenHost, type SshKeygenOutcome,
@@ -1436,6 +1437,7 @@ export class LinuxCommandExecutor {
       this.userMgr.currentUid = uid;
       this.userMgr.currentGid = gid;
       this.cwd = '/home/user';
+      this.env.set('DISPLAY', LOCAL_X_DISPLAY);
     }
 
     // Provision the standard cast (alice/alice, bob/bob, …) so cross-

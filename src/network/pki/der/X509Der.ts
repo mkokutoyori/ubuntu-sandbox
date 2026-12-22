@@ -111,19 +111,19 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
   throw new DerError(`unsupported public key algorithm ${oid}`);
 }
 
+export function colonSeparatedHex(bytes: Uint8Array): string {
+  return (bytesToHex(bytes).toUpperCase().match(/../g) ?? []).join(':');
+}
+
 export function subjectKeyIdentifierOf(key: PkiPublicKey): string {
   const spki = children(parseDer(encodeSubjectPublicKeyInfo(key)));
-  return keyIdentifierText(sha1(bitStringBytes(spki[1]).bytes));
+  return colonSeparatedHex(sha1(bitStringBytes(spki[1]).bytes));
 }
 
 export function keyIdentifierBytes(text: string): Uint8Array {
   const hex = text.replace(/:/g, '');
   if (!/^([0-9a-fA-F]{2})+$/.test(hex)) throw new DerError(`key identifier is not hexadecimal: ${text}`);
   return hexToBytes(hex);
-}
-
-function keyIdentifierText(bytes: Uint8Array): string {
-  return (bytesToHex(bytes).toUpperCase().match(/../g) ?? []).join(':');
 }
 
 function ipBytes(text: string): Uint8Array | null {
@@ -280,14 +280,14 @@ export function decodeExtensionSequence(sequence: DerNode): Extensions {
         mark('subjectAltName');
         break;
       case OID.subjectKeyIdentifier:
-        result.subjectKeyIdentifier = keyIdentifierText(value.content);
+        result.subjectKeyIdentifier = colonSeparatedHex(value.content);
         mark('subjectKeyIdentifier');
         break;
       case OID.authorityKeyIdentifier: {
         const akid: { keyid?: string; issuer?: string; serial?: string } = {};
         for (const field of children(value)) {
           const number = field.tag & 0x1f;
-          if (number === 0) akid.keyid = keyIdentifierText(field.content);
+          if (number === 0) akid.keyid = colonSeparatedHex(field.content);
           else if (number === 1) akid.issuer = decodeName(children(children(field)[0])[0]);
           else if (number === 2) akid.serial = bytesToHex(field.content);
         }

@@ -22,6 +22,9 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
+import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
+import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
@@ -4213,6 +4216,11 @@ export abstract class LinuxMachine extends EndHost
     return null;
   }
 
+  commandInstalled(name: string): boolean {
+    const command = this.commands.get(name);
+    return command !== undefined && this.commandIsInstalled(command);
+  }
+
   private commandIsInstalled(cmd: LinuxCommand): boolean {
     if (cmd.binaryPath === undefined || STANDARD_BIN_PATHS[cmd.name] !== undefined) return true;
     return this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath));
@@ -6556,6 +6564,10 @@ export abstract class LinuxMachine extends EndHost
   }
   getCurrentUser(): string { return this.executor.getCurrentUser(); }
   homeDirectoryOf(user: string): string { return this.executor.homeDirectoryOf(user); }
+  runXfreerdpInteractive(args: readonly string[], terminal: FreeRdpTerminal): Promise<XfreerdpOutcome> {
+    return runXfreerdpOn(this.buildCommandContext(), args, terminal);
+  }
+
   runSshKeygenInteractive(args: readonly string[], terminal: SshKeygenTerminal): Promise<number> {
     return this.executor.runSshKeygenInteractive(args, terminal);
   }
