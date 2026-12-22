@@ -159,6 +159,10 @@ export interface SecurityRuleInit {
 
 export const IMPLICIT_RULE_ID = '__implicit__';
 
+export function policyNumberOf(ruleId: string | undefined): string {
+  return ruleId === undefined || ruleId === IMPLICIT_RULE_ID ? '0' : ruleId;
+}
+
 export const DENY_ACTIONS: readonly RuleAction[] = Object.freeze([
   'deny', 'drop', 'reset-client', 'reset-server', 'reset-both',
 ]);

@@ -1,4 +1,4 @@
-import type { TcpStack } from '../../../tcp/TcpStack';
+import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import { Http1ServerSession } from '../../../http/http1/Http1ServerSession';
 import { HttpsServerSession } from '../../../http/https/HttpsServerSession';
 import { createResponse, type HttpMessage } from '../../../http/semantics/types';
@@ -96,16 +96,27 @@ export class AdminHttpServer {
     this.https = null;
   }
 
+  adopt(socket: TcpSocket): void {
+    const session = socket.localPort === this.deps.ports().https
+      ? this.secureSession(socket.localPort) : this.plainSession(socket.localPort);
+    if (session === null) { socket.close(); return; }
+    session.adopt(socket);
+  }
+
+  private plainSession(port: number): Http1ServerSession {
+    return new Http1ServerSession(
+      this.deps.tcp(), port,
+      (request, peer) => this.serve(request, {
+        ip: peer?.ip ?? '0.0.0.0', port: peer?.port ?? 0, secure: false,
+      }));
+  }
+
   private rebindPlain(current: PlainListener, port: number | null): PlainListener {
     if (current?.port === port) return current;
     current?.session.stop();
     if (port === null) return null;
 
-    const session = new Http1ServerSession(
-      this.deps.tcp(), port,
-      (request, peer) => this.serve(request, {
-        ip: peer?.ip ?? '0.0.0.0', port: peer?.port ?? 0, secure: false,
-      }));
+    const session = this.plainSession(port);
     try {
       session.start({ processName: 'httpsd', pid: 0 });
     } catch {
@@ -124,16 +135,10 @@ export class AdminHttpServer {
     return this.yielded.has(port) ? null : port;
   }
 
-  private rebindHttps(port: number | null): void {
+  private secureSession(port: number): HttpsServerSession | null {
     const declared = this.deps.serverCertificate();
-    const name = declared === undefined ? '' : declared.name;
-    if (this.https?.port === port && this.certificateName === name) return;
-    this.https?.session.stop();
-    this.https = null;
-    this.certificateName = name;
-    if (port === null || declared === undefined) return;
-
-    const session = new HttpsServerSession(
+    if (declared === undefined) return null;
+    return new HttpsServerSession(
       this.deps.tcp(), port,
       () => {
         const material = declared.material();
@@ -142,6 +147,19 @@ export class AdminHttpServer {
       (request, peer) => this.serve(request, {
         ip: peer?.ip ?? '0.0.0.0', port: peer?.port ?? 0, secure: true,
       }));
+  }
+
+  private rebindHttps(port: number | null): void {
+    const declared = this.deps.serverCertificate();
+    const name = declared === undefined ? '' : declared.name;
+    if (this.https?.port === port && this.certificateName === name) return;
+    this.https?.session.stop();
+    this.https = null;
+    this.certificateName = name;
+    if (port === null) return;
+
+    const session = this.secureSession(port);
+    if (session === null) return;
     try {
       session.start({ processName: 'httpsd', pid: 0 });
     } catch {

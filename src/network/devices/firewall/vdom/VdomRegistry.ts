@@ -264,6 +264,7 @@ export class VdomRegistry {
       policyKeyedBy: deps.policyKeyedBy,
       policyNamesZones: deps.policyNamesZones,
       implicitPolicy: deps.implicitPolicy,
+      intraZoneAllowed: (zone) => zones.getZone(zone)?.intraZoneAction === 'allow',
       applicationShift: deps.applicationShift,
       securityLevelOf: (zone) => deps.securityLevelOf(name, zone),
       interfaceHasBoundPolicy: deps.interfaceHasBoundPolicy,

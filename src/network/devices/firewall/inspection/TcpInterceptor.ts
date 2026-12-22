@@ -5,6 +5,27 @@ export interface TcpInterceptorHooks {
   readonly tcp: () => TcpStack;
   readonly claimPort?: (port: number) => void;
   readonly releasePort?: (port: number) => void;
+  readonly onUnclaimed?: (socket: TcpSocket) => void;
+}
+
+export interface UpstreamLeg {
+  readonly source: string;
+  readonly address: string;
+  readonly port: number;
+}
+
+export function upstreamLegOf(translated: IPv4Packet): UpstreamLeg {
+  return {
+    source: translated.sourceIP.toString(),
+    address: translated.destinationIP.toString(),
+    port: segmentOf(translated)?.destinationPort ?? 0,
+  };
+}
+
+export function answersProxiedConnection(tcp: TcpStack, packet: IPv4Packet): boolean {
+  const segment = segmentOf(packet);
+  if (segment?.sourcePort === undefined || segment.destinationPort === undefined) return false;
+  return tcp.holdsConnection(packet.destinationIP.toString(), segment.destinationPort, packet.sourceIP.toString(), segment.sourcePort);
 }
 
 interface TcpSegmentView {
@@ -30,7 +51,12 @@ function destinationPort(packet: IPv4Packet): number | null {
   return segmentOf(packet)?.destinationPort ?? null;
 }
 
-export abstract class TcpInterceptor<Config extends { readonly ports: readonly number[] }> {
+interface InterceptedFlow {
+  readonly ports: readonly number[];
+  readonly onReleased?: () => void;
+}
+
+export abstract class TcpInterceptor<Config extends InterceptedFlow> {
   private readonly listeners = new Map<number, TcpListener>();
   private readonly captured = new Set<string>();
   private readonly pending = new Map<string, Config>();
@@ -60,8 +86,7 @@ export abstract class TcpInterceptor<Config extends { readonly ports: readonly n
     const key = flowKey(packet);
     if (key === null) return false;
     this.captured.add(key);
-    this.pending.set(
-      `${packet.destinationIP.toString()}:${port}|${packet.sourceIP.toString()}`, config);
+    this.pending.set(key, config);
     return this.hooks.tcp().handleIp(iface, packet.sourceIP, packet);
   }
 
@@ -88,12 +113,17 @@ export abstract class TcpInterceptor<Config extends { readonly ports: readonly n
   }
 
   private admit(socket: TcpSocket): void {
-    const config = this.pending.get(`${socket.localIp}:${socket.localPort}|${socket.remoteIp}`);
-    if (!config) { socket.close(); return; }
+    const key = `${socket.remoteIp}:${socket.remotePort}>${socket.localIp}:${socket.localPort}`;
+    const config = this.pending.get(key);
+    this.pending.delete(key);
+    if (!config) {
+      if (this.hooks.onUnclaimed) this.hooks.onUnclaimed(socket); else socket.close();
+      return;
+    }
 
     socket.onClose(() => {
-      this.captured.delete(
-        `${socket.remoteIp}:${socket.remotePort}>${socket.localIp}:${socket.localPort}`);
+      this.captured.delete(key);
+      config.onReleased?.();
     });
     this.accept(socket, config);
   }

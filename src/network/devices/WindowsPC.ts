@@ -2988,7 +2988,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (outcome.ok === false) {
       const reason = outcome.code === 60 || outcome.code === 35
         ? 'The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot'
-        : 'Unable to connect to the remote server';
+        : outcome.code === 52 || outcome.code === 56
+          ? 'An error occurred while sending the request.'
+          : 'Unable to connect to the remote server';
       return { ok: false, error: `Invoke-WebRequest : ${reason}` };
     }
     if (outcome.statusCode >= 400) {

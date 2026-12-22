@@ -90,9 +90,5 @@
   "269": {
     "command": "diagnose test authserver radius r1 pap u1 abc",
     "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085395890177 session_timeout=0 secs idle_timeout=0 secs!\"; simulator: \"Command fail. Return code -61\""
-  },
-  "271": {
-    "command": "diagnose test authserver ldap l1 u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"Command fail. Return code -61\""
   }
 }

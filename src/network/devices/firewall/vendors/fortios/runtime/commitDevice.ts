@@ -68,9 +68,8 @@ export function buildCommitDevice(
       },
       applyZone(name, members, intrazone) {
         const zones = fw.getZoneTable();
-        if (!zones.getZone(name)) {
-          zones.createZone(name, { intraZoneAction: intrazone === 'allow' ? 'allow' : 'deny' });
-        }
+        if (!zones.getZone(name)) zones.createZone(name);
+        zones.setIntraZoneAction(name, intrazone === 'allow' ? 'allow' : 'deny');
         zones.setInterfaces(name, members);
       },
       removeZone(name) {
