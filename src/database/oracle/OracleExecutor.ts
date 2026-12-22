@@ -14,6 +14,7 @@ import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
+import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
@@ -371,6 +372,7 @@ export class OracleExecutor extends BaseExecutor {
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
     applicationContextValue: (namespace, attribute) => this.applicationContextValue(namespace, attribute),
+    sysGuid: () => rawCell(this.instance.nextSysGuid((this.context.session as { sid?: number } | undefined)?.sid)),
   });
 
   private applicationContextValue(namespace: string, attribute: string): string | null {
