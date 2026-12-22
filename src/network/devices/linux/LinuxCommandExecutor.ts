@@ -4497,6 +4497,10 @@ export class LinuxCommandExecutor {
           this.backgroundRunning.set(proc.pid, () => { ownTimeline?.close(); resolve(); });
         });
         settled = Promise.race([finished, running]);
+        if (!waitsForTraffic(cmdLine) || endsByItself(cmdLine)) {
+          this.unsettledJobs.set(proc.pid, settled);
+          void settled.then(() => this.unsettledJobs.delete(proc.pid));
+        }
       }
     }
     // The sync simulator executes the work eagerly. We still want
@@ -5521,6 +5525,8 @@ export class LinuxCommandExecutor {
     stdin?: string,
     outputPiped?: boolean,
   ): { output: string; exitCode: number; stderr?: string } | Promise<{ output: string; exitCode: number; stderr?: string }> {
+    const awaited = background ? [] : this.jobsAwaitedBy(argv);
+    if (awaited.length > 0) return Promise.all(awaited).then(() => this.dispatchFromInterpreter(argv, env));
     if (!background && this.networkRunner && argv.length > 0) {
       const typed = stdin !== undefined && stdin !== '' && argv.length > 1 && argv[argv.length - 1] === stdin ? argv.slice(0, -1) : argv;
       const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
@@ -6973,6 +6979,15 @@ export class LinuxCommandExecutor {
   }
 
   private readonly backgroundRunning = new Map<number, () => void>();
+  private readonly unsettledJobs = new Map<number, Promise<unknown>>();
+
+  private jobsAwaitedBy(argv: readonly string[]): Promise<unknown>[] {
+    if (argv[0] !== 'wait' || this.unsettledJobs.size === 0) return [];
+    const specs = argv.slice(1).filter((word) => !word.startsWith('-'));
+    const pids = specs.length === 0 ? [...this.unsettledJobs.keys()]
+      : specs.map((spec) => (spec.startsWith('%') ? this.jobTable.resolve(spec)?.pid ?? -1 : Number(spec)));
+    return pids.flatMap((pid) => this.unsettledJobs.get(pid) ?? []);
+  }
 
   announceBackgroundRunning(pid: number): void {
     this.backgroundRunning.get(pid)?.();
@@ -11127,6 +11142,11 @@ function backgroundArgv(cmdLine: string): string[] {
 function waitsForTraffic(cmdLine: string): boolean {
   const argv = backgroundArgv(cmdLine);
   return argv.length > 0 && basenameOf(argv[0]) === 'tcpdump';
+}
+
+function endsByItself(cmdLine: string): boolean {
+  const words = simpleTokenize(cmdLine).map(basenameOf);
+  return words.includes('timeout') || /\s-c\s*\d+/.test(cmdLine);
 }
 
 function isBackgroundListener(cmdLine: string): boolean {
