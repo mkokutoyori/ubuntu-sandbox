@@ -1579,6 +1579,7 @@ describe('§23 — cron / at scheduling behind sshd', () => {
       name: 'cron log entries appear in /var/log/syslog when cron fires',
       setup: async (l) => {
         await l.srv1.executeCommand('echo "* * * * * /bin/true" | crontab -');
+        l.srv1.cronTick(new Date(Date.now() + 120_000));
       },
       on: l => l.srv1,
       cmd: 'tail -100 /var/log/syslog',

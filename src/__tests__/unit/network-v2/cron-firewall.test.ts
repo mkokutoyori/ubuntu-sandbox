@@ -29,12 +29,12 @@ beforeEach(() => {
 // ═══════════════════════════════════════════════════════════════════════
 
 describe('CF-03 — cron logs a reload / firing to syslog', () => {
-  it('installing a crontab while cron runs logs a RELOAD, and ticking logs the CMD', async () => {
+  it('installing a crontab logs crontab\'s REPLACE, and ticking logs the CMD', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     await pc.executeCommand('echo "* * * * * /bin/true" | crontab -');
     let out = await pc.executeCommand('tail -100 /var/log/syslog');
-    expect(out).toMatch(/cron\[\d+\]/i);
-    expect(out).toMatch(/RELOAD \(crontabs\/\w+\)/);
+    expect(out).toMatch(/crontab\[\d+\]: \(\w+\) REPLACE \(\w+\)/);
+    expect(out).not.toMatch(/RELOAD/);
 
     pc.cronTick(new Date(2030, 0, 1, 12, 0));
     out = await pc.executeCommand('tail -100 /var/log/syslog');

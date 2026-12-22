@@ -1389,6 +1389,7 @@ export class LinuxTerminalSession extends TerminalSession {
       return true;
     }
 
+    dev.logCrontab('BEGIN EDIT', user);
     if (!dev.hasCrontab(user)) this.addLine(`no crontab for ${user} - using an empty one`);
     const template = dev.crontabEditTemplate(user);
     const tmpPath = `/tmp/crontab.${Math.floor(Math.random() * 1e6)}/crontab`;
@@ -1423,6 +1424,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (answer === 'n') {
       this._pendingCrontabPrompt = null;
       this.addLine(`crontab: edits left in ${pending.tmpPath}`);
+      if (this.device instanceof LinuxMachine) this.device.logCrontab('END EDIT', pending.user);
       this.notify();
       return true;
     }
@@ -1438,6 +1440,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const dev = this.device;
     if (!saved || !(dev instanceof LinuxMachine) || !this.shell) {
       this.addLine('No modification made');
+      if (dev instanceof LinuxMachine) dev.logCrontab('END EDIT', pending!.user);
       this.notify();
       return;
     }
@@ -1454,7 +1457,8 @@ export class LinuxTerminalSession extends TerminalSession {
       this.notify();
       return;
     }
-    dev.installCrontabContent(content, pending!.user);
+    dev.installCrontabContent(content, pending!.user, pending!.tmpPath);
+    dev.logCrontab('END EDIT', pending!.user);
     this.notify();
   }
 

@@ -159,7 +159,8 @@ import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
 import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
-import { CRONTAB_GROUP, CRONTABS_DIRECTORY } from './cron/CronSpool';
+import { CRONTAB_GROUP, CRONTAB_HEADER_LINES, CRONTAB_RCSID, CRONTABS_DIRECTORY } from './cron/CronSpool';
+import { formatCtime } from './time/ctime';
 import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
 import { runWall, type WallHost } from './terminal/Wall';
 import { formatCtime } from './time/ctime';
@@ -4213,16 +4214,17 @@ export class LinuxCommandExecutor {
     this.tickCron(before);
   }
 
-  private ensureCronEngine(): CronEngine {
+  cronDaemon(): CronEngine {
     if (this.cronEngine) return this.cronEngine;
     const source = new SystemCron({
       readFile: (p) => this.vfs.readFile(p),
       listDirectory: (p) => this.vfs.listDirectory(p) ?? null,
+      modifiedAt: (p) => this.vfs.lstat(p)?.mtime ?? null,
     }, () => this.identity.getTimeZone());
     this.cronEngine = new CronEngine({
       sources: [source],
-      runner: (command, ctx) => this.runWithEnv(command, ctx.env),
-      syslog: (tag, message) => this.logMgr.logDaemon(tag, message),
+      runner: (command, ctx) => this.runCronJob(command, ctx),
+      syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
       deliverMail: (recipient, body) => {
         const entry = this.userMgr.getUser(recipient);
         const hostname = kernelHostname(this.vfs);
@@ -4249,7 +4251,7 @@ export class LinuxCommandExecutor {
    */
   private runWithEnv(command: string, env: Record<string, string>): { output: string; exitCode: number } {
     const savedOverride = this.envOverride;
-    const savedEnv = new Map(this.env); // undo any export leaking back — real subprocesses don't
+    const savedEnv = new Map(this.env);
     this.envOverride = env;
     try {
       const output = this.execute(command);
@@ -4260,18 +4262,47 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private runCronJob(command: string, ctx: { user: string; env: Record<string, string> }): { output: string; exitCode: number } {
+    const um = this.userMgr;
+    const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd() };
+    const entry = um.getUser(ctx.user);
+    if (entry) {
+      um.currentUser = ctx.user;
+      um.currentUid = entry.uid;
+      um.currentGid = entry.gid;
+      this.setCwd(entry.home ?? `/home/${ctx.user}`);
+    }
+    try {
+      return this.runNonInteractive(() => this.runWithEnv(command, ctx.env));
+    } catch {
+      return { output: '', exitCode: 1 };
+    } finally {
+      um.currentUser = prev.user;
+      um.currentUid = prev.uid;
+      um.currentGid = prev.gid;
+      this.setCwd(prev.cwd);
+    }
+  }
+
+  cronTick(at: Date, tour: 'run' | 'align' = 'run'): void {
+    const engine = this.cronDaemon();
+    const active = this.serviceMgr.isActive('cron');
+    if (active && !engine.isRunning) engine.start();
+    else if (!active && engine.isRunning) engine.stop();
+    if (tour === 'align') engine.alignTo(at);
+    else engine.tick(at);
+  }
+
   private tickCron(fromMs: number): void {
-    if (this.serviceMgr.status('cron')?.state !== 'active') return;
-    const engine = this.ensureCronEngine();
+    if (!this.serviceMgr.isActive('cron')) return;
     if (!this.cronStarted) {
       this.cronStarted = true;
       this.cronCursorMs = fromMs;
-      engine.start();
     }
     let guard = 0;
     while (this.cronCursorMs + 60_000 <= this.logicalNow() && guard++ < 20_000) {
       this.cronCursorMs += 60_000;
-      engine.tick(new Date(this.clockPort.wall() - (this.logicalNow() - this.cronCursorMs)));
+      this.cronTick(new Date(this.clockPort.wall() - (this.logicalNow() - this.cronCursorMs)));
     }
   }
 
@@ -8015,15 +8046,19 @@ export class LinuxCommandExecutor {
       return { output: `crontab: user '${targetUser}' unknown`, exitCode: 1 };
     }
     if (!cronAllowed(targetUser, this.vfs)) {
+      this.logCrontab('AUTH', 'crontab command not allowed');
       return { output: cronDenialMessage(this.userMgr.currentUser), exitCode: 1 };
     }
 
     if (op === 'list') {
-      const content = this.crontabOf(targetUser);
+      this.logCrontab('LIST', targetUser);
+      const noHeader = this._cmdEnv?.['CRONTAB_NOHEADER'] ?? this.env.get('CRONTAB_NOHEADER') ?? '';
+      const content = this.crontabOf(targetUser, noHeader.toUpperCase().startsWith('N'));
       if (content === null) return { output: `no crontab for ${targetUser}`, exitCode: 1 };
-      return { output: content, exitCode: 0 };
+      return { output: content.replace(/\n$/, ''), exitCode: 0 };
     }
     if (op === 'remove') {
+      if (this.vfs.readFile(`${CRONTABS_DIRECTORY}/${targetUser}`) === null) return { output: `no crontab for ${targetUser}`, exitCode: 1 };
       this.removeCrontab(targetUser);
       return { output: '', exitCode: 0 };
     }
@@ -8049,7 +8084,7 @@ export class LinuxCommandExecutor {
       // pas la moitié d'un fichier, et laisse en place celui d'avant.
       const refus = validateCrontabContent(content, fileArg === '-' ? '-' : fileArg!);
       if (refus.length > 0) return { output: refus.join('\n'), exitCode: 1 };
-      const failure = this.installCrontab(content, targetUser);
+      const failure = this.installCrontab(content, targetUser, fileArg!);
       return failure === null ? { output: '', exitCode: 0 } : { output: failure, exitCode: 1 };
     }
     return { output: 'usage: crontab [-u user] file\n       crontab [-u user] [-i] {-e | -l | -r}', exitCode: 1 };
@@ -8061,20 +8096,29 @@ export class LinuxCommandExecutor {
    * quoi exécuter, donc `crontab -l` doit le lire aussi — sans quoi un
    * `vim` sur le spool ferait tourner une tâche que `-l` ne montre pas.
    */
-  crontabOf(user: string): string | null {
+  crontabOf(user: string, keepHeader = false): string | null {
     const raw = this.vfs.readFile(`${CRONTABS_DIRECTORY}/${user}`);
     if (raw === null) return null;
-    const body = raw.split('\n').filter((l) => l.trim().length > 0);
-    return body.length > 0 ? body.join('\n') : null;
+    if (keepHeader) return raw;
+    const lines = raw.split('\n');
+    let skipped = 0;
+    while (skipped < CRONTAB_HEADER_LINES && skipped < lines.length - 1 && lines[skipped].startsWith('#')) skipped++;
+    return lines.slice(skipped).join('\n');
   }
 
-  installCrontab(content: string, user: string): string | null {
+  logCrontab(event: string, detail: string): void {
+    this.logMgr.logDaemon('crontab', `(${this.userMgr.currentUser}) ${event} (${detail})`, undefined, undefined, 'info', 'cron');
+  }
+
+  installCrontab(content: string, user: string, source: string): string | null {
     const spoolGroup = this.userMgr.getGroup(CRONTAB_GROUP)?.gid ?? 0;
     this.vfs.mkdirp(CRONTABS_DIRECTORY, 0o1730, 0, spoolGroup);
     const staged = createTemporaryFile(this.vfs, `${CRONTABS_DIRECTORY}/tmp.XXXXXX`, '', '/', { uid: 0, gid: spoolGroup });
     if (staged.error !== null) return `${CRONTABS_DIRECTORY}/: mkstemp: ${staged.error}`;
     const tab = `${CRONTABS_DIRECTORY}/${user}`;
-    if (!this.vfs.writeFile(staged.path, content.endsWith('\n') ? content : content + '\n', 0, spoolGroup, 0o077)) {
+    const installedOn = formatCtime(this.simulatedDate(), this.identity.timezone);
+    const header = `# DO NOT EDIT THIS FILE - edit the master and reinstall.\n# (${source} installed on ${installedOn})\n# (Cron version -- ${CRONTAB_RCSID})\n`;
+    if (!this.vfs.writeFile(staged.path, header + (content.endsWith('\n') ? content : content + '\n'), 0, spoolGroup, 0o077)) {
       this.vfs.deleteFile(staged.path);
       return `crontab: ${staged.path}: No space left on device`;
     }
@@ -8084,17 +8128,13 @@ export class LinuxCommandExecutor {
       this.vfs.deleteFile(staged.path);
       return `crontab: ${tab}: rename: Operation not permitted`;
     }
-    if (this.serviceMgr.isActive('cron')) {
-      this.logMgr.logDaemon('cron', `(${user}) RELOAD (crontabs/${user})`);
-    }
+    this.logCrontab('REPLACE', user);
     return null;
   }
 
   removeCrontab(user: string): void {
+    this.logCrontab('DELETE', user);
     this.vfs.deleteFile(`${CRONTABS_DIRECTORY}/${user}`);
-    if (this.serviceMgr.isActive('cron')) {
-      this.logMgr.logDaemon('cron', `(${user}) DELETE (crontabs/${user})`);
-    }
   }
 
   handleMail(args: string[], stdin?: string): { output: string; exitCode: number } {

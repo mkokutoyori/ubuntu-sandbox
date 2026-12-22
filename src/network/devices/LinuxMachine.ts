@@ -22,7 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
-import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY } from './linux/cron/CronSpool';
+import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { aptConfirmationPrompt } from './linux/packages/AptUpgrade';
@@ -181,9 +181,6 @@ import {
   pidstatBanner,
   type PidstatArgs,
 } from './linux/system/Pidstat';
-import { CronEngine } from './linux/cron/CronEngine';
-import { SystemCron } from './linux/cron/SystemCron';
-import { formatCtime } from './linux/time/ctime';
 import type { HardwareProfile } from './host/hardware';
 import { LinuxShellSession, TtyAllocator } from './linux/shell/LinuxShellSession';
 import type { SshClientHandle } from './linux/network/SshClientProcess';
@@ -339,7 +336,6 @@ import { Charon, type CharonHost } from './linux/ipsec/Charon';
 import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 import { sudoRunCommand } from './linux/iam/SudoCommandLine';
-import { createMailbox, mailboxPathFor } from '@/network/smtp/localDelivery';
 import { LinuxPortSelection } from '@/network/layers/transport/EphemeralPorts';
 
 /**
@@ -1125,7 +1121,7 @@ export abstract class LinuxMachine extends EndHost
     // passer par `stop()`. Le cycle de vie du service le dit ici.
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'cron') return;
-      const engine = this.getCronEngine();
+      const engine = this.executor.cronDaemon();
       if (event === 'stop') { engine.stop(); return; }
       // `start` seul, pas `restart` : `restart()` démarre puis annonce le
       // redémarrage, si bien qu'écouter les deux faisait partir les
@@ -1967,30 +1963,6 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private cronTimer: symbol | null = null;
-  private _cronEngine: CronEngine | null = null;
-
-  private getCronEngine(): CronEngine {
-    if (!this._cronEngine) {
-      this._cronEngine = new CronEngine({
-        // Une seule source pour les crontabs utilisateur : le fichier.
-        // `LinuxCronManager` en tenait un double en mémoire tout en
-        // écrivant /var/spool/cron/crontabs, et les deux étaient énumérés
-        // — une tâche installée par `crontab -` s'exécutait donc deux fois
-        // par minute. Le fichier fait foi, comme sur un vrai système : il
-        // est ce que `SystemCron` lit, et ce qu'un `vim` sur le spool
-        // modifierait.
-        sources: [new SystemCron(this.executor.vfs, () => this.executor.identity.getTimeZone())],
-        runner: (command, ctx) => this.runCronJob(command, ctx),
-        syslog: (tag, message) => this.executor.logMgr.logDaemon(tag, message),
-        deliverMail: (recipient, body) => this.deliverCronMail(recipient, body),
-        homeFor: (user) => this.executor.userMgr.getUser(user)?.home ?? (user === 'root' ? '/root' : `/home/${user}`),
-        hostname: this.getHostname(),
-        now: () => this.executor.simulatedDate(),
-      });
-    }
-    return this._cronEngine;
-  }
-
   private startCronTicker(): void {
     if (this.cronTimer !== null) return;
     this.cronTimer = this.hostTimers.setInterval(() => this.cronTick(), 60_000);
@@ -1998,45 +1970,13 @@ export abstract class LinuxMachine extends EndHost
   }
 
   cronTick(at: Date = this.executor.simulatedDate(), tour: 'run' | 'align' = 'run'): void {
-    const engine = this.getCronEngine();
-    const active = this.isServiceActive('cron');
-    if (active && !engine.isRunning) engine.start();
-    else if (!active && engine.isRunning) engine.stop();
-    if (tour === 'align') engine.alignTo(at);
-    else engine.tick(at);
+    this.executor.cronTick(at, tour);
     this.executor.serviceMgr.timerTick(at);
     // `atd` a son propre tour, mais il tombe à la même minute que cron.
     // Il ne vivait jusqu'ici que dans `advanceTime()`, si bien qu'une
     // tâche `at` ne partait que si quelqu'un avançait l'horloge à la
     // main — jamais sur le tour autonome de la machine.
     this.executor.fireDueAtJobs(at);
-  }
-
-  private runCronJob(command: string, ctx: { user: string; env: Record<string, string> }): { output: string; exitCode: number } {
-    const um = this.executor.userMgr;
-    const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.executor.getCwd() };
-    const entry = um.getUser(ctx.user);
-    if (entry) {
-      um.currentUser = ctx.user;
-      um.currentUid = entry.uid;
-      um.currentGid = entry.gid;
-      this.executor.setCwd(entry.home ?? `/home/${ctx.user}`);
-    }
-    try {
-      // cron n'a pas de terminal : sa commande ne va pas dans l'historique
-      // de l'opérateur, elle va dans syslog.
-      const output = this.executor.runNonInteractive(
-        () => this.executor.executeWithEnv(command, ctx.env),
-      );
-      return { output: output ?? '', exitCode: 0 };
-    } catch {
-      return { output: '', exitCode: 1 };
-    } finally {
-      um.currentUser = prev.user;
-      um.currentUid = prev.uid;
-      um.currentGid = prev.gid;
-      this.executor.setCwd(prev.cwd);
-    }
   }
 
   private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
@@ -2066,15 +2006,6 @@ export abstract class LinuxMachine extends EndHost
     this.executor.processMgr.exit(child.pid, exitCode);
     this.executor.processMgr.reap(child.pid);
     return { pid: child.pid, exitCode, output };
-  }
-
-  private deliverCronMail(recipient: string, body: string): void {
-    const entry = this.executor.userMgr.getUser(recipient);
-    const host = this.getHostname();
-    const envelope = `From cron@${host}  ${formatCtime(this.executor.simulatedDate(), this.executor.identity.timezone)}\n`;
-    const owner = { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 };
-    if (!createMailbox(this.executor.vfs, mailboxPathFor(recipient), owner)) return;
-    this.executor.vfs.writeFile(mailboxPathFor(recipient), envelope + body + '\n', owner.uid, owner.gid, 0o022, true);
   }
 
   /**
@@ -7147,13 +7078,15 @@ export abstract class LinuxMachine extends EndHost
   }
 
   crontabEditTemplate(user: string): string {
-    const existing = this.executor.crontabOf(user);
-    if (existing !== null) return `${existing}\n`;
-    return '# Edit this file to introduce tasks to be run by cron.\n#\n# m h  dom mon dow   command\n';
+    return this.executor.crontabOf(user) ?? NEW_CRONTAB_HELP;
   }
 
-  installCrontabContent(content: string, user: string): void {
-    this.executor.installCrontab(content, user);
+  installCrontabContent(content: string, user: string, source: string): void {
+    this.executor.installCrontab(content, user, source);
+  }
+
+  logCrontab(event: string, user: string): void {
+    this.executor.logCrontab(event, user);
   }
 
   followAuditdForeground(line: (text: string) => void, stopped: () => void): () => void {
