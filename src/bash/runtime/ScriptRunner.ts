@@ -74,7 +74,7 @@ export function runScriptContent(
   executeCommand: (args: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number; backgroundPid?: number },
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): ScriptResult {
@@ -97,6 +97,7 @@ export function runScriptContent(
       aliases,
       functions,
       daemonMode: identity?.daemonMode,
+      asyncJob: identity?.asyncJob,
       interactive: identity?.interactive,
       fromStandardInput: identity?.fromStandardInput,
       dashDiagnostics: identity?.dashDiagnostics,

@@ -1,0 +1,40 @@
+import type { AndOrList, CommandList, Pipeline, SimpleCommand } from '@/bash/parser/ASTNode';
+
+export interface InPlaceTail {
+  readonly command: SimpleCommand;
+  readonly unconditional: boolean;
+}
+
+export const TRAPS_KEEPING_EXEC_IN_PLACE: ReadonlySet<string> = new Set(['DEBUG', 'RETURN']);
+
+function soleSimpleCommand(pipeline: Pipeline): SimpleCommand | null {
+  const [command, ...others] = pipeline.commands;
+  if (others.length > 0 || pipeline.negated === true || command?.type !== 'SimpleCommand') return null;
+  return command;
+}
+
+function lastPipeline(list: AndOrList): Pipeline {
+  return list.rest.length === 0 ? list.first : list.rest[list.rest.length - 1].pipeline;
+}
+
+export function lastUnitTail(body: CommandList, unitsEndAtNewline: boolean): InPlaceTail | null {
+  const lists = body.commands;
+  const last = lists[lists.length - 1];
+  if (last === undefined || last.background === true) return null;
+  const previous = lists[lists.length - 2];
+  const joinedToPrevious = previous !== undefined && !(unitsEndAtNewline && previous.newlineAfter === true);
+  if (joinedToPrevious && (previous.background === true || last.rest.length > 0)) return null;
+  const command = soleSimpleCommand(lastPipeline(last));
+  return command === null ? null : { command, unconditional: false };
+}
+
+export function soleCommandTail(body: CommandList): InPlaceTail | null {
+  const only = body.commands.length === 1 ? body.commands[0] : undefined;
+  if (only === undefined || only.rest.length > 0 || only.background === true) return null;
+  const command = soleSimpleCommand(only.first);
+  return command === null ? null : { command, unconditional: true };
+}
+
+export function subshellTail(body: CommandList): InPlaceTail | null {
+  return soleCommandTail(body) ?? lastUnitTail(body, false);
+}

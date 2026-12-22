@@ -4809,7 +4809,7 @@ export class LinuxCommandExecutor {
         (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
         initialVars,
         io,
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, interactive: !this.childShellRunning },
+        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, interactive: !this.childShellRunning },
         this.aliases,
         this.functions,
       );
@@ -6432,6 +6432,7 @@ export class LinuxCommandExecutor {
         if (job !== undefined) job.command = `${command} &`;
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
+      executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
       holdShellDescriptor: (fd: number, path: string, mode: 'r' | 'w' | 'a') => {

@@ -964,16 +964,6 @@ message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie 
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
 
-### [bash] `_` n'est pas exporte a une commande externe, et la derniere commande de `bash -c` est lancee avec un fork
-Mesure (sources de bash 5.2.15, Debian 5.2.15-2 : execute_cmd.c `execute_disk_command`, builtins/evalstring.c
-`should_suppress_fork` / `optimize_connection_fork`, `ONESHOT` defini dans config-top.h) : bash met `_=<chemin complet>` dans
-l'environnement de chaque commande externe qu'il lance (`put_command_name_into_env`) ; le simulateur ne le fait pas,
-`env -i bash -c env` n'affiche donc pas `_=/usr/bin/env`. La derniere commande simple d'une chaine `bash -c` (seule, ou apres `;`,
-`&&`, `||`, sans redirection ni piege) est executee sans fork, et `execute_disk_command` baisse alors SHLVL de un dans son
-environnement (`adjust_shell_level (-1)`) : `bash -c 'bash -c "echo \$SHLVL"'` repond 2 depuis une session a SHLVL=1, le
-simulateur 3 ; `env -i bash -c env` montre `SHLVL=0`, le simulateur 1. **Pourquoi ce n'est pas ferme** : trouve en terminant le
-changement de l'environnement des commandes, ferme dans son propre commit avec sa sonde.
-
 ### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
 Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
 `bash: /etc/hosts: Permission denied`. Sur Ubuntu, `su -`, la connexion SSH et la console lancent bash avec `argv[0]` = `-bash` :
