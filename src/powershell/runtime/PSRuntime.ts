@@ -3125,7 +3125,7 @@ export class PSRuntime {
       }
       if (this.statusWrites !== statusWritesBefore && this.global.get('?') === false) failedStage = true;
       const valueIsConsumed = consumedByNext && !isLast && result !== null && result !== undefined;
-      if (valueIsConsumed) this.outputLines.splice(printedByThisStage);
+      if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
       const variable = this.pipelineVariableOf(commands[i], env);
       if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
       pipeInput = result;
@@ -4577,6 +4577,10 @@ export class PSRuntime {
           fullyQualifiedErrorId: `${failure.errorId},Microsoft.PowerShell.Commands.${command.replace(/-/g, '')}Command`,
         }), errorSource, errorAction);
       },
+
+      applyOperator: (operator: string, left: PSValue, right: PSValue) => self.applyOperator(operator, left, right, env),
+
+      memberOf: (target: PSValue, member: string) => self.getMember(target, member.toLowerCase()),
 
       invokeBlock: (
         block: PSScriptBlock,

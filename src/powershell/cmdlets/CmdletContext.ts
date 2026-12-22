@@ -150,6 +150,10 @@ export interface CmdletContext {
   /** Ask whether the operation may run: false, after saying what would have happened, under -WhatIf or `$WhatIfPreference`. */
   shouldProcess(target: string, action: string): boolean;
 
+  applyOperator(operator: string, left: PSValue, right: PSValue): PSValue;
+
+  memberOf(target: PSValue, member: string): PSValue;
+
   /**
    * Evaluate a script block with a given $_ binding and optional named vars.
    * Creates a child scope so local variables don't leak.
