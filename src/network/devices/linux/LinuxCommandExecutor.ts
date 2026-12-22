@@ -789,6 +789,8 @@ export interface ForegroundResult {
 
 const UNIX_FILE_DEVICE_MAJOR = 254;
 const CLOCK_TICKS_PER_SECOND = 100;
+const COMMAND_LIST_OPERATORS: ReadonlySet<string> = new Set(['|', '|&', '||', '&&', ';', '&']);
+const SSH_CONNECTION_LOST = 255;
 const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash']);
 const PAGE_SIZE_BYTES = 4096;
 
@@ -1150,7 +1152,7 @@ export class LinuxCommandExecutor {
 
   private recordHistory(line: string): void {
     if (this.nonInteractiveDepth > 0 || this.executeDepth > 1 || this.lineAlreadyRead) return;
-    this.countTypedLine(line);
+    if (line.trim() !== '') this.shellMemory.commandNumber++;
     this.shellMemory.history.remember(historyEntryOf(line, false), this.historyHost());
   }
 
@@ -1445,6 +1447,7 @@ export class LinuxCommandExecutor {
       job.capturedOutput = (job.capturedOutput ?? '') + result.output;
       if (result.exited) {
         job.parkedInterp = undefined;
+        job.exitCode = result.exitCode;
         return 'terminated';
       }
       return 'handled';
@@ -4011,7 +4014,34 @@ export class LinuxCommandExecutor {
 
   /** Context for job builtins (jobs/bg/fg/wait/disown/pstree). */
   private jobsCmdContext() {
-    return { pm: this.processMgr, jobs: this.jobTable };
+    this.followJobProcesses();
+    return { pm: this.processMgr, jobs: this.jobTable, followStates: () => this.followJobProcesses() };
+  }
+
+  private followJobProcesses(): void {
+    for (const job of this.jobTable.list()) {
+      const state = this.processMgr.get(job.pid)?.state;
+      const held = state === 'T';
+      const killedBy = state === undefined || state === 'Z' ? this.processMgr.lastKillSignal(job.pid) : undefined;
+      if (killedBy !== undefined && !job.isFinished()) {
+        job.complete({ signal: killedBy });
+        job.exitCode = 128 + SIGNAL_NUMBERS[killedBy];
+        job.completesAt = this.logicalNow();
+        job.notified = false;
+        continue;
+      }
+      if (state === undefined && !job.isFinished() && job.completesAt === undefined && job.exitCode !== undefined) {
+        job.complete({ exitCode: job.exitCode });
+        job.completesAt = this.logicalNow();
+        continue;
+      }
+      if (held && job.isRunning()) {
+        job.suspend(this.processMgr.lastKillSignal(job.pid), this.logicalNow());
+        this.jobTable.promote(job.id);
+      } else if (!held && job.isStopped()) {
+        job.resume(this.logicalNow());
+      }
+    }
   }
 
   /**
@@ -4158,28 +4188,33 @@ export class LinuxCommandExecutor {
     let captured = '';
     let exitCode = 0;
     let parked = false;
-    this.waitScopes.push(0);
-    const parentUmask = this.umask;
-    this.jobScriptPid = SHELL_INTERPRETERS.has(basenameOf(argv[0])) ? proc.pid : null;
-    try {
-      this.withProcessIdentity(proc.pid, () => {
-        const r = this.runNonInteractive(() => this.executeCoreWithResult(cmdLine, true, pipedInput));
-        captured = r.text;
-        exitCode = this.lastExitCode;
-        if (r.parked) {
-          parked = true;
-          job.parkedInterp = r.interp;
-          this.processMgr.setState(proc.pid, 'S');
-        }
-      });
-    } catch { /* background failures are silent */ } finally { this.waitScopes.pop(); this.umask = parentUmask; this.jobScriptPid = null; }
+    const program = privileged.length === 0 ? '' : basenameOf(privileged[0]);
+    const runsOnTheNetwork = this.networkRunner !== null && this.isNetworkCommandName(program) && !typed.some((word) => COMMAND_LIST_OPERATORS.has(word));
+    const runHere = (): void => {
+      const parentUmask = this.umask;
+      this.waitScopes.push(0);
+      this.jobScriptPid = SHELL_INTERPRETERS.has(basenameOf(argv[0])) ? proc.pid : null;
+      try {
+        this.withProcessIdentity(proc.pid, () => {
+          const r = this.runNonInteractive(() => this.executeCoreWithResult(cmdLine, true, pipedInput));
+          captured = r.text;
+          exitCode = this.lastExitCode;
+          if (r.parked) {
+            parked = true;
+            job.parkedInterp = r.interp;
+            this.processMgr.setState(proc.pid, 'S');
+          }
+        });
+      } catch { /* background failures are silent */ } finally { this.waitScopes.pop(); this.umask = parentUmask; this.jobScriptPid = null; }
+    };
+    if (!runsOnTheNetwork) runHere();
     // The job's own command (e.g. `nc -l` binding a socket) runs *after*
     // syncProcPids() already materialized its fresh /proc/<pid>/fd/ — so
     // anything it opens during that run is invisible until refreshed here.
     this.materializeProcFd(proc.pid);
     const noNetworkWork: Promise<unknown> = Promise.resolve();
     let settled: Promise<unknown> = noNetworkWork;
-    if (exitCode === 127 && this.networkRunner) {
+    if ((runsOnTheNetwork || exitCode === 127) && this.networkRunner) {
       const typedTokens = leadingAssignments(simpleTokenize(cmdLine)).rest;
       const { argv: netArgv, stdoutPath, stdinPath, stderrPath, stderrAppend } = splitRedirections(
         typedTokens[0] === 'sudo' ? sudoRunCommand(typedTokens.slice(1)) : typedTokens);
@@ -4210,6 +4245,7 @@ export class LinuxCommandExecutor {
       }
       this.runningBackgroundJobPid = null;
       this.materializeProcFd(proc.pid);
+      if (pending === null && runsOnTheNetwork) runHere();
       if (pending) {
         captured = '';
         exitCode = 0;
@@ -4475,6 +4511,7 @@ export class LinuxCommandExecutor {
   }
 
   private reapDueBackgroundJobs(): void {
+    this.followJobProcesses();
     for (const job of this.jobTable.list()) {
       if (!job.notified || !job.isFinished()) continue;
       this.processMgr.reap(job.pid);
@@ -4507,6 +4544,7 @@ export class LinuxCommandExecutor {
     const lineEnd = this.logicalNow();
     this.completeJobsEndedBy((job, completesAt) => completesAt <= lineEnd && this.outlivedByItsLine(job));
     const notices = this.drainFinishedJobNotices();
+    this.followJobProcesses();
     if (notices.length === 0) return output;
     return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');
   }
@@ -4515,6 +4553,7 @@ export class LinuxCommandExecutor {
     const out: string[] = [];
     const now = this.logicalNow();
     for (const job of this.jobTable.list()) {
+      if (job.isStopped() && !job.notified) out.push('', formatJob(this.jobTable, job, false));
       if (!job.isFinished() || job.notified) continue;
       if (job.completesAt === undefined || job.completesAt > now) continue;
       out.push(formatJob(this.jobTable, job, false));
@@ -4554,49 +4593,21 @@ export class LinuxCommandExecutor {
     return '';
   }
 
-  /**
-   * Intercept job-control builtins and pstree so they bypass the bash
-   * interpreter (which doesn't know about them). Returns null when the
-   * input is not one of these commands.
-   */
-  private runJobBuiltinIfMatching(input: string): string | null {
-    const argv = simpleTokenize(input);
-    if (argv.length === 0) return null;
-    const cmd = argv[0];
-    const args = argv.slice(1);
-    const ctx = this.jobsCmdContext();
+  private runJobBuiltin(cmd: string, args: string[]): { output: string; stderr?: string; exitCode: number } | null {
     if (cmd === 'jobs' || cmd === 'fg' || cmd === 'wait') this.reapDeadSshJobs();
-    if (cmd === 'jobs') this.shellMemory.lastBuiltin = 'jobs';
-    switch (cmd) {
-      case 'jobs':   return cmdJobs(args, ctx).output;
-      case 'fg': {
-        // Bringing a remote-killed ssh job to the foreground surfaces the
-        // disconnect notice OpenSSH prints when its transport drops.
-        const j = ctx.jobs.resolve(args[0] ?? '%+');
-        if (j && j.state === 'Killed') {
-          const host = LinuxCommandExecutor.sshTargetHost(j.command);
-          if (host) {
-            ctx.jobs.remove(j.id);
-            return `Connection closed by ${host}`;
-          }
-        }
-        const r = cmdFg(args, ctx);
-        this.lastExitCode = r.exitCode;
-        return r.output;
-      }
-      case 'bg':     return cmdBg(args, ctx).output;
-      case 'wait':   return this.handleWait(args);
-      case 'disown': return cmdDisown(args, ctx).output;
-      case 'kill': {
-        // Only intercept when a %jobspec is present; otherwise let the bash
-        // interpreter expand the arguments (command substitution, globs) and
-        // dispatch kill(2) against real PIDs.
-        if (!args.some((a) => a.startsWith('%'))) return null;
-        this.publishSyscall('kill');
-        return this.runKillWithJobspecs(args);
-      }
-      default: return null;
+    if (cmd === 'jobs') return cmdJobs(args, this.jobsCmdContext());
+    if (cmd === 'bg') return cmdBg(args, this.jobsCmdContext());
+    if (cmd === 'disown') return cmdDisown(args, this.jobsCmdContext());
+    if (cmd === 'wait') return { output: this.handleWait(args), exitCode: this.lastExitCode };
+    if (cmd !== 'fg') return null;
+    const ctx = this.jobsCmdContext();
+    const job = ctx.jobs.resolve(args[0] ?? '%+');
+    const host = job?.exitCode === SSH_CONNECTION_LOST ? LinuxCommandExecutor.sshTargetHost(job.command) : null;
+    if (job && host) {
+      ctx.jobs.remove(job.id);
+      return { output: `Connection closed by ${host}`, exitCode: 0 };
     }
+    return cmdFg(args, ctx);
   }
 
   /**
@@ -4632,28 +4643,9 @@ export class LinuxCommandExecutor {
       const host = LinuxCommandExecutor.sshTargetHost(job.command);
       if (!host || !/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) continue;
       if (this.wireProbe(host, 22) !== 'open') {
-        job.complete({ signal: 'SIGHUP' });
+        job.complete({ exitCode: SSH_CONNECTION_LOST });
       }
     }
-  }
-
-  /** kill with %jobspec support — drops resolved jobs from the table. */
-  private runKillWithJobspecs(args: string[]): string {
-    const resolved: string[] = [];
-    const droppedJobIds: number[] = [];
-    for (const a of args) {
-      if (a.startsWith('%')) {
-        const j = this.jobTable.resolve(a);
-        if (!j) return `bash: kill: ${a}: no such job`;
-        resolved.push(String(j.pid));
-        droppedJobIds.push(j.id);
-      } else {
-        resolved.push(a);
-      }
-    }
-    const r = cmdKill(resolved, this.processCmdContext());
-    if (r.exitCode === 0) droppedJobIds.forEach(id => this.jobTable.remove(id));
-    return r.output + (r.stderr ?? '').replace(/\n$/, '');
   }
 
   /**
@@ -4894,10 +4886,6 @@ export class LinuxCommandExecutor {
     // Track command in history (store the raw input, like bash)
     this.recordHistory(trimmed);
 
-    // Intercept builtins that the bash interpreter doesn't know about.
-    const builtin = this.runJobBuiltinIfMatching(trimmed);
-    if (builtin !== null) return { text: builtin, parked: false };
-
     if (!daemonMode) {
       // Handle top-level background `cmd &` (and `nohup cmd &`).
       const bgHandled = this.handleBackgroundIfTrailing(trimmed);
@@ -5055,9 +5043,6 @@ export class LinuxCommandExecutor {
 
     this.syncProcPids();
     this.recordHistory(trimmed);
-
-    const builtin = this.runJobBuiltinIfMatching(trimmed);
-    if (builtin !== null) return builtin;
 
     const memory = this.memoryOfTerminalShell();
     const framesBefore = this.suStack.length;
@@ -5862,10 +5847,8 @@ export class LinuxCommandExecutor {
     const missing = checkCommandDependencies(this.vfs, cmd);
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
 
-    if (cmd === 'wait')   return { output: this.handleWait(args), exitCode: 0 };
-    if (cmd === 'jobs')   return { output: cmdJobs(args, this.jobsCmdContext()).output, exitCode: 0 };
-    if (cmd === 'bg')     return { output: cmdBg(args, this.jobsCmdContext()).output, exitCode: 0 };
-    if (cmd === 'disown') return { output: cmdDisown(args, this.jobsCmdContext()).output, exitCode: 0 };
+    const jobBuiltin = this.runJobBuiltin(cmd, args);
+    if (jobBuiltin !== null) return jobBuiltin;
 
     // Handle sudo prefix
     let cmdArgs = [...argv];
@@ -6582,6 +6565,8 @@ export class LinuxCommandExecutor {
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
       shellJobs: () => this.shellJobs(),
+      tracksJobs: (operands) => (operands.length === 0 ? this.jobTable.list().some((job) => job.isRunning())
+        : operands.every((operand) => (operand.startsWith('%') ? this.jobTable.resolve(operand) !== null : this.isBackgroundJob(Number(operand))))),
       promptFacts: () => this.promptFacts(),
       historyHost: (variable) => this.historyHost(variable),
       redirectNextBackgroundJob: (outputs: BackgroundOutputs) => { this.nextBackgroundOutputs = outputs; },
@@ -9188,11 +9173,13 @@ export class LinuxCommandExecutor {
     const program = loginShellProgram(this.userMgr.getUser(this.userMgr.currentUser)?.shell ?? '/bin/bash');
     const text = program === 'bash' ? `builtin printf %s "\${${variable}@P}"` : `printf %s "${prompt.replace(/"/g, '\\"')}"`;
     this.drawingPrompt = true;
+    const lastBuiltin = this.shellMemory.lastBuiltin;
     try {
       const variables = this.buildEnvVars();
       variables.SHELLOPTS = (variables.SHELLOPTS ?? '').split(':').filter((option) => option !== 'xtrace' && option !== 'verbose').join(':');
       return this.runInsideShell(program, text, variables).output;
     } finally {
+      this.shellMemory.lastBuiltin = lastBuiltin;
       this.drawingPrompt = false;
     }
   }
@@ -9228,9 +9215,12 @@ export class LinuxCommandExecutor {
   }
 
   private shellJobs(): ShellJobs {
+    this.followJobProcesses();
     const jobs = this.jobTable.list();
-    const stopped = jobs.some((job) => job.isStopped() || this.processMgr.get(job.pid)?.state === 'T');
-    return { stopped, running: jobs.some((job) => job.state === 'Running'), listing: cmdJobs([], this.jobsCmdContext()).output };
+    return {
+      stopped: jobs.some((job) => job.isStopped()), running: jobs.some((job) => job.isRunning()),
+      listing: () => cmdJobs([], this.jobsCmdContext()).output,
+    };
   }
 
   /** Reset terminal session — clear su stack and restore original user/cwd */

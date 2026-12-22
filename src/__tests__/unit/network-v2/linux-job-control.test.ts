@@ -81,10 +81,11 @@ describe('kill %jobspec', () => {
   let exec: LinuxCommandExecutor;
   beforeEach(() => { exec = new LinuxCommandExecutor(true); });
 
-  it('kill %N removes the job from the table', () => {
+  it('kill %N ends the job, which jobs reports once', () => {
     exec.execute('sleep 60 &');
     exec.execute('sleep 90 &');
     exec.execute('kill %1');
+    expect(exec.execute('jobs')).toMatch(/^\[1\]- {2}Terminated {14}sleep 60$/m);
     const out = exec.execute('jobs');
     expect(out).not.toMatch(/\[1\]/);
     expect(out).toMatch(/\[2\]/);
@@ -124,7 +125,12 @@ describe('bg / fg / disown / wait', () => {
     expect(exec.execute('echo $?').trim()).toBe('1');
   });
 
-  it('bg %1 reports the job as backgrounded', () => {
+  it('bg refuses a running job', () => {
+    expect(exec.execute('bg %1')).toBe('bash: bg: job 1 already in background');
+  });
+
+  it('bg %1 reports the stopped job as backgrounded', () => {
+    exec.execute('kill -STOP %1');
     expect(exec.execute('bg %1')).toMatch(/\[1\][-+ ]+sleep 60 &/);
   });
 

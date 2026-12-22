@@ -77,7 +77,7 @@ describe('Scénario 3 — re-parentage des orphelins vers PID 1', () => {
     await run(`kill -9 ${parentPid}`);
 
     const out = await run('ps -eo pid,ppid,comm');
-    const lines = out.split('\n').slice(1).filter((l) => l.trim());
+    const lines = out.split('\n').slice(1).filter((l) => l.trim() && !l.startsWith('['));
     const pids = new Set(lines.map((l) => l.trim().split(/\s+/)[0]));
     const orphansSuspects = lines.filter((l) => {
       const cols = l.trim().split(/\s+/);

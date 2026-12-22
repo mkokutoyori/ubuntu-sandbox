@@ -283,10 +283,6 @@
   "command": "openssl genrsa 99999999999",
   "reason": "not reproduced yet, see TODO.md"
  },
- "120": {
-  "command": "openssl req -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "121": {
   "command": "openssl req -new -key /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"

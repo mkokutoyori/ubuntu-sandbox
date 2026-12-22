@@ -72,7 +72,7 @@ export function helpOptionAnswer(name: string): HelpResult {
   return { output: topic === undefined ? '' : topic.long, exitCode: 2 };
 }
 
-function optionStringOf(name: string): string {
+export function optionStringOf(name: string): string {
   let optstring = '';
   for (const group of builtinUsage(name).matchAll(/(?:^|[\s[])-([A-Za-z]+)( [a-z])?/g)) {
     optstring += group[1];

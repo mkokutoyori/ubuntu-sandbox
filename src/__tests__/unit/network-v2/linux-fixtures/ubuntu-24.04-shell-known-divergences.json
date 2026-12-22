@@ -51,18 +51,6 @@
   "command": "hash -z",
   "reason": "not reproduced yet, see TODO.md"
  },
- "106": {
-  "command": "history -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "107": {
-  "command": "history abc",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "108": {
-  "command": "history 1 2",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "109": {
   "command": "pushd /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"

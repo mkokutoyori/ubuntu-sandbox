@@ -3,6 +3,7 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
 interface Vfs {
+  deleteFile(path: string): unknown;
   writeFile(p: string, c: string, uid: number, gid: number, umask: number, append?: boolean): boolean;
   readFile(p: string): string | null;
   exists(p: string): boolean;

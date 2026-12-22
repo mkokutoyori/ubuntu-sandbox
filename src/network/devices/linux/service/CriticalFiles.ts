@@ -145,7 +145,7 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 
 const IN_USR_BIN = `
   [ apt apt-cache apt-get arch arping at atq atrm aulast aulastlog ausyscall b2sum base32 base64 basename basenc batch
-  bc cal cksum clear cmp column comm csplit dd df diff dig dircolors dirname dnsdomainname domainname dpkg dstat du
+  bc cal cksum clear cmp column comm csplit dash dd df diff dig dircolors dirname dnsdomainname domainname dpkg dstat du
   egrep expand expr factor fallocate false fgrep file findmnt fmt fold free getconf getent gunzip host hostid
   hostnamectl htop iostat join kdestroy killall kinit klist lastlog less link logname lsb_release lsblk lscpu lshw
   lspci lsusb mail mailx man md5sum members mpstat mtr named-checkconf named-checkzone nano ncat networkctl nice
@@ -153,7 +153,7 @@ const IN_USR_BIN = `
   pr printenv printf pstree ptx radclient radsniff radtest radwho readlink realpath renice reset resolvectl rscryutil
   rsync sensors seq sha1sum sha224sum sha256sum sha384sum sha512sum shred shuf smbclient snmpbulkget snmpbulkwalk
   snmpdelta snmpget snmpgetnext snmpinform snmpset snmpstatus snmptable snmptrap snmpwalk split sshpass stdbuf strings
-  sum sync systemd-analyze systemd-id128 tac tcpdump telnet timeout top tracepath traceroute traceroute6 tree truncate
+  sum sync systemd-analyze systemd-id128 tac tcpdump telnet timeout top tracepath traceroute traceroute6 tree true truncate
   tsort unexpand unlink unzip uptime users vi vim vmstat watch xxd yes ypdomainname zcat zip
 `;
 

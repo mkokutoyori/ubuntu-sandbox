@@ -87,6 +87,7 @@ export class LinuxJob {
 
   durationMs?: number;
   completesAt?: number;
+  private stoppedAt?: number;
 
   /** Set when this job parked in an unconditional loop (see
    *  DaemonParkSignal) — kept alive so `kill -SIGNAL` can fire its traps. */
@@ -126,21 +127,26 @@ export class LinuxJob {
   toForeground(): void { this.mode = 'foreground'; }
   toBackground(): void { this.mode = 'background'; }
 
-  suspend(signal: string = 'SIGSTOP'): void {
+  suspend(signal: string = 'SIGSTOP', at?: number): void {
     this.state = 'Stopped';
     this.signal = signal;
+    this.stoppedAt = at;
+    this.notified = false;
   }
 
-  resume(): void {
+  resume(at?: number): void {
     if (this.state === 'Stopped') {
       this.state = 'Continued';
       this.signal = undefined;
+      if (at !== undefined && this.stoppedAt !== undefined && this.completesAt !== undefined) this.completesAt += at - this.stoppedAt;
+      this.stoppedAt = undefined;
     }
   }
 
   /** Mark this job as completed by signal or exit. */
   complete(opts: { exitCode?: number; signal?: string }): void {
     this.endTime = simulationDate();
+    this.notified = false;
     if (opts.signal) {
       this.state = 'Killed';
       this.signal = opts.signal;

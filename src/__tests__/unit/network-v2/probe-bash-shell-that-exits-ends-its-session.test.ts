@@ -133,7 +133,7 @@ describe('a terminal shell that exits closes the terminal', () => {
   it('stopped jobs hold it once', async () => {
     await desk.type('sleep 100 &');
     await desk.type('kill -STOP $!');
-    expect(await desk.type('exit')).toEqual(['logout', 'There are stopped jobs.']);
+    expect(await desk.type('exit')).toEqual(['logout', 'There are stopped jobs.', '', '[1]+  Stopped                 sleep 100']);
     expect(desk.closed).toBe(0);
     await desk.type('exit');
     expect(desk.closed).toBe(1);

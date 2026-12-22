@@ -33,8 +33,12 @@ export class LinuxJobTable {
     const id = this.nextId++;
     const job = new LinuxJob({ id, pid, command, state, ...extra });
     this.jobs.set(id, job);
-    this.previousId = this.currentId;
-    this.currentId = id;
+    if (this.currentId !== null && this.jobs.get(this.currentId)?.isStopped()) {
+      this.previousId = id;
+    } else {
+      this.previousId = this.currentId;
+      this.currentId = id;
+    }
     return job;
   }
 
@@ -73,6 +77,18 @@ export class LinuxJobTable {
     if (!this.jobs.has(id) || this.currentId === id) return;
     this.previousId = this.currentId;
     this.currentId = id;
+  }
+
+  resetCurrent(): void {
+    const newest = (accepts: (job: LinuxJob) => boolean, except: number | null = null): number | null =>
+      this.list().reverse().find((job) => job.id !== except && accepts(job))?.id ?? null;
+    const stopped = (job: LinuxJob): boolean => job.isStopped();
+    const running = (job: LinuxJob): boolean => job.isRunning();
+    const chosen = [this.currentId, this.previousId].find((id) => id !== null && this.jobs.get(id)?.isStopped())
+      ?? newest(stopped) ?? newest(running);
+    if (chosen === null) return;
+    this.currentId = chosen;
+    this.previousId = newest(stopped, chosen) ?? newest(running, chosen);
   }
 
   isCurrent(id: number): boolean { return this.currentId === id; }

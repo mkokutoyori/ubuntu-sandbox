@@ -199,6 +199,7 @@ export interface IOContext {
   historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
 }
 
+  tracksJobs?(operands: readonly string[]): boolean;
 interface ExecRedirect {
   readonly log: OutputLog;
   readonly from: number;
@@ -215,7 +216,7 @@ export interface BackgroundOutputs {
 export interface ShellJobs {
   readonly stopped: boolean;
   readonly running: boolean;
-  readonly listing: string;
+  listing(): string;
 }
 
 interface RedirectPlan {
@@ -1000,9 +1001,9 @@ export class BashInterpreter {
     if (operands.length === 0) {
       this.jobs.clear();
       this.env.lastExitCode = 0;
-      if (this.externalChildren.size === 0) return true;
+      const elsewhere = this.externalChildren.size > 0 || this.io?.tracksJobs?.(operands) === true;
       this.externalChildren.clear();
-      return false;
+      return !elsewhere;
     }
     if (operands.every((operand) => this.externalChildren.has(operand))) return false;
     let status = 0;
@@ -1012,11 +1013,11 @@ export class BashInterpreter {
         status = known;
         this.jobs.delete(operand);
       } else if (/^\d+$/.test(operand)) {
-        this.emitError(`bash: wait: pid ${operand} is not a child of this shell`);
+        if (!this.dashDiagnostics) this.emitError(`bash: wait: pid ${operand} is not a child of this shell`);
         status = 127;
       } else {
-        this.emitError(`bash: wait: \`${operand}': not a pid or valid job spec`);
-        status = 127;
+        this.emitError(this.dashDiagnostics ? `bash: wait: No such job: ${operand}` : `bash: wait: \`${operand}': not a pid or valid job spec`);
+        status = this.dashDiagnostics ? 2 : 127;
       }
     }
     this.env.lastExitCode = status;
@@ -1048,6 +1049,7 @@ export class BashInterpreter {
     }
 
     const stageCodes: number[] = [];
+    if (!operands.some((operand) => this.jobs.has(operand)) && this.io?.tracksJobs?.(operands) === true) return false;
     let pipeInput = '';
     const outer = this.log;
     const outerStdin = this.stdin;
@@ -1939,7 +1941,7 @@ export class BashInterpreter {
 
   private statusAskedFor(name: string, words: readonly string[]): number {
     const inherited = name !== 'return' && this.exitTrapStatus !== null ? this.exitTrapStatus : this.env.lastExitCode;
-    const { status, complaint } = requestedStatus(name, words, inherited);
+    const { status, complaint } = requestedStatus(name, this.dashDiagnostics ? words.slice(0, 1) : words, inherited);
     if (complaint !== null) this.emitError(complaint);
     return status;
   }
@@ -1950,7 +1952,7 @@ export class BashInterpreter {
     const checksRunning = isShellOptionEnabled(this.env, 'checkjobs');
     if (!jobs.stopped && !(checksRunning && jobs.running)) return false;
     this.log.write(2, jobs.stopped ? 'There are stopped jobs.\n' : 'There are running jobs.\n');
-    if (checksRunning) this.log.write(1, withTrailingNewline(jobs.listing));
+    if (checksRunning) this.log.write(1, withTrailingNewline(jobs.listing()));
     this.memory.lastBuiltin = 'exit';
     this.env.lastExitCode = 1;
     return true;

@@ -8,17 +8,20 @@
 
 import type { LinuxProcessManager, ProcessInfo } from '../LinuxProcessManager';
 import type { LinuxJobTable, JobEntry } from './LinuxJobTable';
+import { internalGetopt } from '@/bash/runtime/InternalGetopt';
+import { builtinOptionFailure, optionStringOf } from '@/bash/runtime/HelpBuiltin';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface JobCmdContext {
   pm: LinuxProcessManager;
   jobs: LinuxJobTable;
+  followStates(): void;
 }
 
-export interface JobResult { output: string; exitCode: number; }
+export interface JobResult { output: string; stderr?: string; exitCode: number; }
 
 const NO_SUCH_JOB = (cmd: string, spec: string): JobResult => ({
-  output: `bash: ${cmd}: ${spec}: no such job`,
+  output: '', stderr: `bash: ${cmd}: ${spec}: no such job\n`,
   exitCode: 1,
 });
 
@@ -31,15 +34,26 @@ function marker(table: LinuxJobTable, j: JobEntry): string {
 
 const LONGEST_SIGNAL_DESC = 24;
 
-function printableStatus(j: JobEntry): string {
+const STOP_REASONS: Readonly<Record<string, string>> = {
+  SIGSTOP: 'Stopped (signal)', SIGTTIN: 'Stopped (tty input)', SIGTTOU: 'Stopped (tty output)',
+};
+
+const KILL_REASONS: Readonly<Record<string, string>> = {
+  SIGHUP: 'Hangup', SIGINT: 'Interrupt', SIGQUIT: 'Quit', SIGKILL: 'Killed', SIGTERM: 'Terminated', SIGUSR1: 'User defined signal 1',
+};
+
+function printableStatus(j: JobEntry, long: boolean): string {
+  if (j.state === 'Continued') return 'Running';
+  if (j.state === 'Killed') return KILL_REASONS[j.signal ?? ''] ?? 'Killed';
+  if (long && j.state === 'Stopped') return STOP_REASONS[j.signal ?? ''] ?? 'Stopped';
   return j.state === 'Exit' ? `Exit ${j.exitCode ?? 1}` : j.state;
 }
 
 export function formatJob(table: LinuxJobTable, j: JobEntry, long: boolean): string {
-  const state = padToWidth(printableStatus(j), LONGEST_SIGNAL_DESC);
+  const state = padToWidth(printableStatus(j, long), LONGEST_SIGNAL_DESC);
   const head = long ? `${marker(table, j)} ${padToWidth(String(j.pid), 5, 'right')} ` : `${marker(table, j)}  `;
   const command = j.isRunning() ? j.command : j.command.replace(/\s*&\s*$/, '');
-  if (j.isFinished()) j.notified = true;
+  j.notified = true;
   return `[${j.id}]${head}${state}${command}`;
 }
 
@@ -48,15 +62,20 @@ export function formatJob(table: LinuxJobTable, j: JobEntry, long: boolean): str
 export function cmdJobs(args: string[], ctx: JobCmdContext): JobResult {
   let long = false;
   let pidsOnly = false;
-  const specs: string[] = [];
-  for (const a of args) {
-    if (a === '-l') long = true;
-    else if (a === '-p') pidsOnly = true;
-    else if (a === '-r' || a === '-s' || a === '-n') { /* filters: no-op in sim */ }
-    else if (a.startsWith('%')) specs.push(a);
-    else if (a.startsWith('-')) return { output: `bash: jobs: ${a}: invalid option`, exitCode: 2 };
-    else specs.push(a);
+  let onlyChanged = false;
+  let wanted: ((job: JobEntry) => boolean) | null = null;
+  const refusal = builtinOptionFailure('jobs', args);
+  if (refusal !== null) return refusal;
+  const parsed = internalGetopt(args, optionStringOf('jobs'));
+  if (parsed.kind !== 'options') return { output: '', exitCode: 2 };
+  for (const { letter } of parsed.options) {
+    if (letter === 'l') long = true;
+    else if (letter === 'p') pidsOnly = true;
+    else if (letter === 'n') onlyChanged = true;
+    else if (letter === 'r') wanted = (job) => job.isRunning();
+    else if (letter === 's') wanted = (job) => job.isStopped();
   }
+  const specs = parsed.operands;
 
   let entries: JobEntry[];
   if (specs.length > 0) {
@@ -67,7 +86,7 @@ export function cmdJobs(args: string[], ctx: JobCmdContext): JobResult {
       entries.push(j);
     }
   } else {
-    entries = ctx.jobs.list();
+    entries = ctx.jobs.list().filter((job) => (wanted === null || wanted(job)) && !(onlyChanged && job.notified));
   }
 
   if (entries.length === 0) return { output: '', exitCode: 0 };
@@ -86,7 +105,7 @@ export function cmdFg(args: string[], ctx: JobCmdContext): JobResult {
   const spec = args[0] ?? '%+';
   const j = ctx.jobs.resolve(spec);
   if (!j) {
-    if (args.length === 0) return { output: 'bash: fg: current: no such job', exitCode: 1 };
+    if (args.length === 0) return NO_SUCH_JOB('fg', 'current');
     return NO_SUCH_JOB('fg', spec);
   }
   const lines: string[] = [];
@@ -109,13 +128,16 @@ export function cmdBg(args: string[], ctx: JobCmdContext): JobResult {
   const spec = args[0] ?? '%+';
   const j = ctx.jobs.resolve(spec);
   if (!j) {
-    if (args.length === 0) return { output: 'bash: bg: current: no such job', exitCode: 1 };
+    if (args.length === 0) return NO_SUCH_JOB('bg', 'current');
     return NO_SUCH_JOB('bg', spec);
   }
-  j.state = 'Running';
-  ctx.jobs.promote(j.id);
+  if (!j.isStopped()) return { output: '', stderr: `bash: bg: job ${j.id} already in background\n`, exitCode: 0 };
   const cmd = j.command.endsWith('&') ? j.command : `${j.command} &`;
-  return { output: `[${j.id}]${marker(ctx.jobs, j)} ${cmd}`, exitCode: 0 };
+  const output = `[${j.id}]${marker(ctx.jobs, j)} ${cmd}`;
+  ctx.pm.kill(j.pid, 'SIGCONT');
+  ctx.followStates();
+  ctx.jobs.resetCurrent();
+  return { output, exitCode: 0 };
 }
 
 // ─── disown ───────────────────────────────────────────────────────────
