@@ -45,7 +45,7 @@ Le gestionnaire de paquets `apt` ne demande pas en permanence aux dépôts ce qu
 
 {{step:ch21-update}}
 
-Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 74 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
+Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : {{var:EN_RETARD}} paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
 
 {{step:ch21-liste}}
 
@@ -149,7 +149,7 @@ Le journal de `unattended-upgrade` n'est pas le seul témoin. Toute installation
 
 {{step:ch21-historique}}
 
-Cinquante-huit paquets, installés un par un : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
+{{var:AUTOMATIQUES}} mises à jour, faites une par une : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
 
 ### Le reste, à la main
 
@@ -161,7 +161,7 @@ Les corrections de bogues de `jammy-updates`, qui ne sont pas autorisées à s'i
 
 {{step:ch21-a-la-main}}
 
-`21 upgraded` : vingt et un paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
+`{{var:A_LA_MAIN}} upgraded` : {{var:A_LA_MAIN}} paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
 
 ::: warning
 Vous verrez souvent conseiller `apt upgrade -y`, qui répond « oui » à l'avance. C'est pratique dans un script, mais à la main, prenez l'habitude de **lire** la liste avant d'accepter. Le jour où elle annoncera `1 to remove`, vous serez content de l'avoir lue.

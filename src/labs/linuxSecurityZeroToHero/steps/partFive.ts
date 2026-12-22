@@ -46,8 +46,8 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   ]),
   linux('ch21-update', 'SRV-TILLEULS', 'apt update', [
     /^Hit:1 http:\/\/archive\.ubuntu\.com\/ubuntu jammy InRelease$/m, /^Hit:4 http:\/\/security\.ubuntu\.com\/ubuntu jammy-security InRelease$/m,
-    /^74 packages can be upgraded\. Run 'apt list --upgradable' to see them\.$/m,
-  ]),
+    /^\d+ packages can be upgraded\. Run 'apt list --upgradable' to see them\.$/m,
+  ], { capture: { EN_RETARD: /^(\d+) packages can be upgraded/m } }),
   linux('ch21-liste', 'SRV-TILLEULS', 'apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"', [
     /^chrony\/jammy-updates 4\.2-2ubuntu2\.1 amd64 \[upgradable from: 4\.2-2ubuntu2\]$/m,
     /^openssh-server\/jammy-updates,jammy-security 1:8\.9p1-3ubuntu0\.18 amd64 \[upgradable from: 1:8\.9p1-3ubuntu0\.6\]$/m,
@@ -86,16 +86,16 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^OpenSSH_8\.9p1 Ubuntu-3ubuntu0\.18, OpenSSL 3\.0\.2 15 Mar 2022$/m,
   ]),
   linux('ch21-historique', 'SRV-TILLEULS', 'grep -c "^Commandline: /usr/bin/unattended-upgrade$" /var/log/apt/history.log\ngrep "^Upgrade: openssh-server" /var/log/apt/history.log', [
-    /^58$/m, /^Upgrade: openssh-server:amd64 \(1:8\.9p1-3ubuntu0\.6, 1:8\.9p1-3ubuntu0\.18\)$/m,
-  ]),
+    /^\d+$/m, /^Upgrade: openssh-server:amd64 \(1:8\.9p1-3ubuntu0\.6, 1:8\.9p1-3ubuntu0\.18\)$/m,
+  ], { capture: { AUTOMATIQUES: /^(\d+)$/m } }),
   linux('ch21-reste', 'SRV-TILLEULS', 'apt list --upgradable 2>/dev/null', [
     /^systemd\/jammy-updates,jammy-security 249\.11-0ubuntu3\.23 amd64 \[upgradable from: 249\.11-0ubuntu3\]$/m,
     /^tcpdump\/jammy-updates 4\.99\.1-3ubuntu0\.2 amd64 \[upgradable from: 4\.99\.1-3build2\]$/m,
   ], { forbids: [/openssh/] }),
   linux('ch21-a-la-main', 'SRV-TILLEULS', 'apt upgrade', [
-    /^ {2}base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown iptables$/m, /^21 upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
+    /^ {2}base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown iptables$/m, /^\d+ upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
     /^Do you want to continue\? \[Y\/n\] Y$/m, /^Unpacking systemd \(249\.11-0ubuntu3\.23\) over \(249\.11-0ubuntu3\) \.\.\.$/m, /^Setting up tcpdump \(4\.99\.1-3ubuntu0\.2\) \.\.\.$/m,
-  ], { typed: 'Y' }),
+  ], { typed: 'Y', capture: { A_LA_MAIN: /^(\d+) upgraded/m } }),
   linux('ch21-bilan', 'SRV-TILLEULS', 'apt list --upgradable\nsystemctl --version | head -n 1\nsystemctl is-active chrony nginx ssh', [
     /^Listing\.\.\. Done\nsystemd 249 \(249\.11-0ubuntu3\.23\)\nactive\nactive\nactive$/m,
   ]),

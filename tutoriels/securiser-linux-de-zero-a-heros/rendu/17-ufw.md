@@ -49,7 +49,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following packages will be REMOVED:
   iptables-persistent* netfilter-persistent*
-0 upgraded, 0 newly installed, 2 to remove and 77 not upgraded.
+0 upgraded, 0 newly installed, 2 to remove and 79 not upgraded.
 Removing iptables-persistent (1.0.16) ...
 Purging configuration files for iptables-persistent (1.0.16) ...
 Removing netfilter-persistent (1.0.16) ...
@@ -226,7 +226,7 @@ La tentative de `PC-PIRATE` sur le port 22 a été refusée, et UFW l'a noté. S
 
 ```console
 root@srv-tilleuls:/srv/dossiers# tail -n 1 /var/log/ufw.log
-Dec 22 23:15:05 srv-tilleuls kernel: [ 7256.093386] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63522 DF PROTO=TCP SPT=48086 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 22 23:31:51 srv-tilleuls kernel: [ 7256.493420] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63522 DF PROTO=TCP SPT=54522 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
 root@srv-tilleuls:/srv/dossiers# cat /etc/rsyslog.d/20-ufw.conf
 # Log kernel generated UFW log messages to file
 :msg,contains,"[UFW " /var/log/ufw.log

@@ -69,10 +69,10 @@ Hit:4 http://security.ubuntu.com/ubuntu jammy-security InRelease
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
-74 packages can be upgraded. Run 'apt list --upgradable' to see them.
+76 packages can be upgraded. Run 'apt list --upgradable' to see them.
 ```
 
-Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 74 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
+Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 76 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"
@@ -169,8 +169,8 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 ```console
 root@srv-tilleuls:/srv/dossiers# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
 NEXT                          LEFT      LAST                          PASSED    UNIT                    ACTIVATES
-Wed 2026-12-23 06:00:00 UTC   7h        n/a                           n/a       apt-daily-upgrade.timer apt-daily-upgrade.service
-Wed 2026-12-23 06:00:00 UTC   7h        n/a                           n/a       apt-daily.timer         apt-daily.service
+Wed 2026-12-23 06:00:00 UTC   6h        n/a                           n/a       apt-daily-upgrade.timer apt-daily-upgrade.service
+Wed 2026-12-23 06:00:00 UTC   6h        n/a                           n/a       apt-daily.timer         apt-daily.service
 
 2 timers listed.
 ```
@@ -251,9 +251,9 @@ root@srv-tilleuls:/srv/dossiers# unattended-upgrade
 root@srv-tilleuls:/srv/dossiers# echo $?
 0
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-22 23:15:18,312 INFO All upgrades installed
-2026-12-22 23:15:18,312 INFO Package systemd is blacklisted.
-2026-12-22 23:15:18,312 INFO Package systemd-sysv is blacklisted.
+2026-12-22 23:32:03,378 INFO All upgrades installed
+2026-12-22 23:32:03,378 INFO Package systemd is blacklisted.
+2026-12-22 23:32:03,378 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:/srv/dossiers# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```
@@ -269,7 +269,7 @@ root@srv-tilleuls:/srv/dossiers# grep "^Upgrade: openssh-server" /var/log/apt/hi
 Upgrade: openssh-server:amd64 (1:8.9p1-3ubuntu0.6, 1:8.9p1-3ubuntu0.18)
 ```
 
-Cinquante-huit paquets, installés un par un : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
+58 mises à jour, faites une par une : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
 
 ### Le reste, à la main
 
@@ -293,6 +293,8 @@ lvm2/jammy-updates 2.03.11-2.1ubuntu5 amd64 [upgradable from: 2.03.11-2.1ubuntu4
 nano/jammy-updates 6.2-1ubuntu0.3 amd64 [upgradable from: 6.2-1ubuntu0.2]
 ncat/jammy-updates 7.91+dfsg1+really7.80+dfsg1-2ubuntu0.1 amd64 [upgradable from: 7.91+dfsg1+really7.80+dfsg1-2build1]
 netplan.io/jammy-updates 0.107.1-3ubuntu0.22.04.5 amd64 [upgradable from: 0.106.1-7ubuntu0.22.04.4]
+nfs-common/jammy-updates 1:2.6.1-1ubuntu1.2 amd64 [upgradable from: 1:2.6.1-1ubuntu1]
+nfs-kernel-server/jammy-updates 1:2.6.1-1ubuntu1.2 amd64 [upgradable from: 1:2.6.1-1ubuntu1]
 nftables/jammy-updates 1.0.2-1ubuntu3.1 amd64 [upgradable from: 1.0.2-1ubuntu2]
 systemd/jammy-updates,jammy-security 249.11-0ubuntu3.23 amd64 [upgradable from: 249.11-0ubuntu3]
 systemd-sysv/jammy-updates,jammy-security 249.11-0ubuntu3.23 amd64 [upgradable from: 249.11-0ubuntu3]
@@ -311,9 +313,9 @@ Reading state information... Done
 Calculating upgrade... Done
 The following packages will be upgraded:
   base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown iptables
-  isc-dhcp-client ldap-utils lshw lvm2 nano ncat netplan.io nftables systemd
-  systemd-sysv tcpdump unzip xfsprogs
-21 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+  isc-dhcp-client ldap-utils lshw lvm2 nano ncat netplan.io nfs-common
+  nfs-kernel-server nftables systemd systemd-sysv tcpdump unzip xfsprogs
+23 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
 Do you want to continue? [Y/n] Y
 Preparing to unpack .../base-files_12ubuntu4.7_amd64.deb ...
 Unpacking base-files (12ubuntu4.7) over (12ubuntu4) ...
@@ -345,6 +347,10 @@ Preparing to unpack .../ncat_7.91+dfsg1+really7.80+dfsg1-2ubuntu0.1_amd64.deb ..
 Unpacking ncat (7.91+dfsg1+really7.80+dfsg1-2ubuntu0.1) over (7.91+dfsg1+really7.80+dfsg1-2build1) ...
 Preparing to unpack .../netplan.io_0.107.1-3ubuntu0.22.04.5_amd64.deb ...
 Unpacking netplan.io (0.107.1-3ubuntu0.22.04.5) over (0.106.1-7ubuntu0.22.04.4) ...
+Preparing to unpack .../nfs-common_1%3a2.6.1-1ubuntu1.2_amd64.deb ...
+Unpacking nfs-common (1:2.6.1-1ubuntu1.2) over (1:2.6.1-1ubuntu1) ...
+Preparing to unpack .../nfs-kernel-server_1%3a2.6.1-1ubuntu1.2_amd64.deb ...
+Unpacking nfs-kernel-server (1:2.6.1-1ubuntu1.2) over (1:2.6.1-1ubuntu1) ...
 Preparing to unpack .../nftables_1.0.2-1ubuntu3.1_amd64.deb ...
 Unpacking nftables (1.0.2-1ubuntu3.1) over (1.0.2-1ubuntu2) ...
 Preparing to unpack .../systemd_249.11-0ubuntu3.23_amd64.deb ...
@@ -372,6 +378,8 @@ Setting up lvm2 (2.03.11-2.1ubuntu5) ...
 Setting up nano (6.2-1ubuntu0.3) ...
 Setting up ncat (7.91+dfsg1+really7.80+dfsg1-2ubuntu0.1) ...
 Setting up netplan.io (0.107.1-3ubuntu0.22.04.5) ...
+Setting up nfs-common (1:2.6.1-1ubuntu1.2) ...
+Setting up nfs-kernel-server (1:2.6.1-1ubuntu1.2) ...
 Setting up nftables (1.0.2-1ubuntu3.1) ...
 Setting up systemd (249.11-0ubuntu3.23) ...
 Setting up systemd-sysv (249.11-0ubuntu3.23) ...
@@ -380,7 +388,7 @@ Setting up unzip (6.0-26ubuntu3.2) ...
 Setting up xfsprogs (5.13.0-1ubuntu2.2) ...
 ```
 
-`21 upgraded` : vingt et un paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
+`23 upgraded` : 23 paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
 
 ::: warning
 Vous verrez souvent conseiller `apt upgrade -y`, qui répond « oui » à l'avance. C'est pratique dans un script, mais à la main, prenez l'habitude de **lire** la liste avant d'accepter. Le jour où elle annoncera `1 to remove`, vous serez content de l'avoir lue.
