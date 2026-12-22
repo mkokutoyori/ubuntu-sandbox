@@ -26,6 +26,7 @@ export class ShellMemory {
   readonly descriptorInputs = new Map<number, StdinSource>();
   outputs: ReadonlyMap<1 | 2, Sink> = new Map();
   variables: CarriedVariables | undefined = undefined;
+  commandNumber = 0;
   startedAt: number | null = null;
   lastBuiltin: string | null = null;
 

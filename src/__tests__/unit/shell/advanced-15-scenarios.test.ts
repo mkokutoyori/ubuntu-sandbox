@@ -1282,10 +1282,7 @@ describe('Linux→SSH→Windows: prompt format, clear, powershell, completion', 
     // The prompt the renderer will use must look like cmd, not Linux bash.
     const p = t.getPrompt();
     expect(p).toMatch(/^C:\\Users\\carl>/);
-    // The structured parts the Linux PromptRenderer reads must report
-    // that the active shell is foreign so it can defer to getPrompt().
-    const parts = t.getPromptParts();
-    expect(parts.foreign).toBe(true);
+    expect(t.promptSegmentsOf(p)).toBeNull();
   });
 
   test('§R2 — Linux→SSH→Win: typing "clear" is NOT recognised by cmd', async () => {

@@ -22,7 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
-import { bashPromptParts, formatBashPrompt } from './linux/shell/BashPrompt';
+import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
@@ -376,6 +376,11 @@ const LOG_DAEMON_INFO = 30;
 // ─── Class ─────────────────────────────────────────────────────────────
 
 const sideOf = (translation: NatTranslation): 'src' | 'dst' => translation.side === 'source' ? 'src' : 'dst';
+
+function withPromptOutput(output: string, prompted: string): string {
+  const separator = output === '' || output.endsWith('\n') ? '' : '\n';
+  return `${output}${separator}${prompted.replace(/\n$/, '')}`;
+}
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -6625,13 +6630,12 @@ export abstract class LinuxMachine extends EndHost
   }
 
   shellPromptOf(session: LinuxShellSession): string {
-    return formatBashPrompt(bashPromptParts({
-      user: session.user,
-      root: session.uid === 0,
-      hostname: this.getSshHostname(),
-      cwd: session.cwd,
-      home: this.homeDirectoryOf(session.user),
-    }));
+    session.prompt ??= styledPrompt(this.sessionSwap.withinSync(session, () => this.executor.promptString('PS1'), { capture: false }));
+    return session.prompt;
+  }
+
+  continuationPromptOf(session: LinuxShellSession): string {
+    return plainPrompt(this.sessionSwap.withinSync(session, () => this.executor.promptString('PS2'), { capture: false }));
   }
 
   interactionPlanInSession(commandLine: string, session: LinuxShellSession): CommandInteractionPlan | null {
@@ -6707,7 +6711,10 @@ export abstract class LinuxMachine extends EndHost
       this._sessionSwap = new SessionSwapWindow({
         snapshot: () => this.executor.snapshotState(),
         swapIn: (s) => this.executor.swapInSession(s),
-        captureInto: (s) => this.executor.captureStateInto(s),
+        captureInto: (s) => {
+          this.executor.captureStateInto(s);
+          s.prompt = null;
+        },
         restore: (b) => this.executor.restoreFromSnapshot(b),
       });
     }
@@ -6786,7 +6793,7 @@ export abstract class LinuxMachine extends EndHost
     const shell = userEntry?.shell ?? '/bin/bash';
     session.greeting = this.sessionSwap.withinSync(session, () => (init?.remoteCommand === true
       ? this.executor.runRemoteCommandStartupFiles(shell)
-      : this.executor.startLoginShell(shell)));
+      : this.executor.startLoginShell(shell) + this.executor.runPromptCommands()));
     return session;
   }
 
@@ -6839,7 +6846,9 @@ export abstract class LinuxMachine extends EndHost
           this.executor.displayColor = opts?.color ?? true;
           this.executor.setExecInput(opts?.stdin);
           try {
-            return await this.executeCommand(command, opts?.typed);
+            const output = await this.executeCommand(command, opts?.typed);
+            const prompted = session.interactive && session.exitStatus === null ? this.executor.runPromptCommands() : '';
+            return prompted === '' ? output : withPromptOutput(output, prompted);
           } finally {
             this.executor.displayColor = false;
             this.executor.setExecInput(undefined);

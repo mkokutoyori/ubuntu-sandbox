@@ -4,6 +4,7 @@ import { hasMagic } from '@/network/devices/linux/fs/Glob';
 import type { Environment } from './Environment';
 import { evaluateArithmeticExpression } from './Arithmetic';
 import { expandParameter, BashRuntimeError } from './ParameterExpansion';
+import { decodePromptEscapes } from './PromptString';
 import type { ParameterHost, ParameterResult } from './ParameterExpansion';
 import { isShellOptionEnabled } from './ShellOptions';
 import { closingBacktick, closingBrace, closingParenthesis } from '@/bash/lexer/Spans';
@@ -70,7 +71,30 @@ function hostFor(ctx: Context): ParameterHost {
     operand: (text) => expandOperand(text, ctx, false),
     pattern: (text) => expandOperand(text, ctx, true),
     option: (name) => isShellOptionEnabled(ctx.env, name),
+    prompt: (text) => expandPromptString(text, ctx),
   };
+}
+
+function expandPromptString(source: string, ctx: Context): string {
+  const expands = isShellOptionEnabled(ctx.env, 'promptvars') || isShellOptionEnabled(ctx.env, 'posix');
+  const prompt = ctx.env.promptSource();
+  const decoded = prompt === undefined ? source : decodePromptEscapes(source, ctx.env, prompt.facts(), prompt.clock, expands);
+  if (!expands) return decoded;
+  let out = '';
+  try {
+    walkDoubleQuoted(decoded, ctx, {
+      text: (value) => { out += value; },
+      parameter: (result) => { out += listAsText(result, ctx.env); },
+    });
+  } catch (e) {
+    if (e instanceof BashRuntimeError) return decoded;
+    throw e;
+  }
+  return out;
+}
+
+export function expandPrompt(source: string, env: Environment, execCmd?: CommandSubstitutionFn, homeFor?: HomeForFn): string {
+  return expandPromptString(source, { env, execCmd, homeFor });
 }
 
 function commandOutput(command: string, ctx: Context): string {

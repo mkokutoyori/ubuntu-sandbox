@@ -1,3 +1,4 @@
+import type { PromptClock, PromptFacts } from './PromptString';
 import { evaluateArithmeticExpression } from './Arithmetic';
 import type { ArithmeticScope } from './Arithmetic';
 import { RESTRICTED_VARIABLES } from './RestrictedShell';
@@ -60,6 +61,12 @@ export interface EnvironmentOptions {
   carried?: CarriedVariables;
   disabledBuiltins?: Set<string>;
   readonlyFunctions?: Set<string>;
+  prompt?: PromptSource;
+}
+
+export interface PromptSource {
+  facts(): PromptFacts;
+  readonly clock: PromptClock;
 }
 
 export interface CarriedVariables {
@@ -144,6 +151,12 @@ export class Environment implements ArithmeticScope {
   private scriptName = 'bash';
   private backgroundPid = '';
 
+  private readonly prompt: PromptSource | undefined;
+
+  promptSource(): PromptSource | undefined {
+    return this.parent === null ? this.prompt : this.parent.promptSource();
+  }
+
   constructor(options: EnvironmentOptions = {}) {
     this.pid = options.pid ?? Math.floor(Math.random() * 30000) + 1000;
     this.ppid = options.ppid;
@@ -152,6 +165,7 @@ export class Environment implements ArithmeticScope {
     this.readonlyFunctions = options.readonlyFunctions ?? new Set();
     if (options.initialExitCode !== undefined) this._lastExitCode = options.initialExitCode;
     this.dynamic = options.dynamicVariables ?? {};
+    this.prompt = options.prompt;
     for (const [name, value] of Object.entries(DEFAULT_SHELL_VARIABLES)) this.store(name, value, false);
     BASH_VERSION_INFORMATION.forEach((value, index) => this.arrayEntry('BASH_VERSINFO').indexed.set(index, value));
     if (options.variables) {
@@ -589,7 +603,7 @@ export class Environment implements ArithmeticScope {
   // ─── Scope management ─────────────────────────────────────────
 
   createChild(): Environment {
-    const child = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic });
+    const child = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic, prompt: this.promptSource() });
     child.variables.clear();
     child.parent = this;
     child.positional = undefined;
@@ -598,7 +612,7 @@ export class Environment implements ArithmeticScope {
   }
 
   createSubshell(): Environment {
-    const sub = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic });
+    const sub = new Environment({ pid: this.pid, ppid: this.ppid, initialExitCode: this.lastExitCode, dynamicVariables: this.dynamic, prompt: this.promptSource() });
     sub.variables.clear();
     for (const name of this.storedNames()) {
       const found = this.find(name);

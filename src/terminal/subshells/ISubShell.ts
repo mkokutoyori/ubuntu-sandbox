@@ -7,7 +7,6 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  * The owning session routes keyboard events and line input to it.
  */
 
-import type { BashPromptParts } from '@/network/devices/linux/shell/BashPrompt';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { RichOutputLine } from '@/terminal/core/types';
 import type { IShellBase } from '@/shell/IShellBase';
@@ -65,7 +64,7 @@ export interface ISubShell extends IShellBase {
   /** Lines printed when a child shell pops back to this sub-shell, if it has any. */
   consumeResumeOutput?(): readonly string[];
 
-  getPromptParts?(): BashPromptParts | null;
+  getStyledPrompt?(): string;
 
   supportsInlineHelp?(): boolean;
 

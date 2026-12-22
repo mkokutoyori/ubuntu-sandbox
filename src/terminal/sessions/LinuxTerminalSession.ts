@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * LinuxTerminalSession — Ubuntu terminal emulation model.
@@ -68,7 +69,7 @@ import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShell
 import { AnsiOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
 import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import {
-  bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt, type BashPromptParts,
+  bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt,
 } from '@/network/devices/linux/shell/BashPrompt';
 import type { SubShellTabHost } from '@/terminal/completion';
 import { toInteractiveSteps } from '@/terminal/flows/planAdapter';
@@ -157,7 +158,7 @@ const LINUX_THEME: TerminalTheme = {
   backgroundColor: '#300a24',
   textColor: '#ffffff',
   errorColor: '#ef2929',
-  promptColor: '#8ae234',
+  promptColor: '#ffffff',
   fontFamily: "'Ubuntu Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'Monaco', monospace",
   infoBarBg: '#2c0a1f',
   infoBarText: '#c0a0b0',
@@ -193,8 +194,6 @@ export class LinuxTerminalSession extends TerminalSession {
   private _pendingHeredocDelimiter: string | null = null;
   /** Line number the current here-document body started on, for the EOF warning. */
   private _heredocStartLine = 0;
-  /** PS2 continuation prompt — real bash default. */
-  private readonly ps2Prompt = '> ';
 
   /**
    * Top of the active shell stack — for IShellBase introspection. When
@@ -438,84 +437,28 @@ export class LinuxTerminalSession extends TerminalSession {
   getTheme(): TerminalTheme { return LINUX_THEME; }
 
   getPrompt(): string {
-    if (this.activeSubShell) return this.activeSubShell.getPrompt();
-    // PS2 continuation prompt while accumulating an incomplete command
-    // (open quote, trailing `\`, dangling connector, open block, heredoc).
-    if (this._continuationBuffer !== null) return this.ps2Prompt;
-    return formatBashPrompt(this.localBashParts());
+    return this.activeSubShell ? this.activeSubShell.getPrompt() : plainPrompt(this.getStyledPrompt());
   }
 
-  private localBashParts(): BashPromptParts {
+  override getStyledPrompt(): string {
+    if (this.activeSubShell) return this.activeSubShell.getStyledPrompt?.() ?? this.activeSubShell.getPrompt();
+    if (this.shell && this.device instanceof LinuxMachine) {
+      return this._continuationBuffer === null ? this.device.shellPromptOf(this.shell) : this.device.continuationPromptOf(this.shell);
+    }
+    if (this._continuationBuffer !== null) return '> ';
     const user = this.currentUser;
-    return bashPromptParts({
+    return formatBashPrompt(bashPromptParts({
       user,
-      root: this.shell ? this.shell.uid === 0 : user === 'root',
+      root: user === 'root',
       hostname: this.device.getHostname() || 'localhost',
       cwd: this.currentPath,
       home: homeDirectoryOn(this.device, user),
-    });
-  }
-
-  /**
-   * Structured prompt parts for the colored prompt renderer. When the
-   * session is currently driven by a foreign sub-shell (SSH'd into a
-   * Windows / Cisco / Huawei host, or sitting in sqlplus / rman / sftp),
-   * the bash-style `user@host:path$` segmentation does not apply —
-   * `foreign: true` tells the renderer to ignore the parts and call
-   * `getPrompt()` (which delegates to the active sub-shell) instead.
-   */
-  getPromptParts(): {
-    user: string; hostname: string; path: string; promptChar: string;
-    foreign?: boolean;
-  } {
-    // PS2 has no user@host:path shape to decompose. Marking it foreign is
-    // what makes the renderer print `getPrompt()` verbatim — without this
-    // the canvas terminal kept showing PS1 through a whole here-document,
-    // even though the session was collecting a body.
-    if (this._continuationBuffer !== null && !this.activeSubShell) {
-      return {
-        user: this.currentUser,
-        hostname: this.device.getHostname() || 'localhost',
-        path: this.currentPath,
-        promptChar: '$',
-        foreign: true,
-      };
-    }
-    if (this.activeSubShell) {
-      const remoteBash = this.activeSubShell.getPromptParts?.();
-      if (remoteBash) return remoteBash;
-      const kind = (this.activeSubShell as { kind?: string; inner?: { kind?: string } }).kind
-        ?? (this.activeSubShell as { inner?: { kind?: string } }).inner?.kind
-        ?? '';
-      // bash-emitting sub-shells (the SSH'd bash) keep the linux
-      // user@host:path$ format because they ARE linux.
-      const innerTop = this.subShellInnerTopKind();
-      const effectiveKind = kind === 'ssh-remote' && innerTop ? innerTop : kind;
-      const linuxLike = effectiveKind === '' || effectiveKind.includes('bash');
-      if (!linuxLike) {
-        return {
-          user: this.currentUser,
-          hostname: this.device.getHostname() || 'localhost',
-          path: this.currentPath,
-          promptChar: '$',
-          foreign: true,
-        };
-      }
-    }
-    return this.localBashParts();
-  }
-
-  /** Peek inside an SSH-remote adapter to learn the inner top-of-stack kind. */
-  private subShellInnerTopKind(): string | null {
-    const inner = (this.activeSubShell as { inner?: { topKind?: string; primaryKind?: string } }).inner;
-    return inner?.topKind ?? inner?.primaryKind ?? null;
+    }));
   }
 
   getInfoBarContent() {
     // The InfoBar identifies the local terminal modal — it must NOT change
-    // when the user `ssh`-pushes onto a remote. The colored bash prompt
-    // rendered for every command line still shows the remote host (see
-    // `getPromptParts`), which is the right place to surface that.
+    // when the user `ssh`-pushes onto a remote.
     const local = this.getLocalDevice();
     const hostname = local.getHostname() || 'localhost';
     const path = collapseHome(this.currentPath, homeDirectoryOn(local, this.currentUser));

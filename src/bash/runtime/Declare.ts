@@ -63,7 +63,7 @@ export function parseDeclarationFlags(args: readonly string[], command: Declarat
   return flags;
 }
 
-function quoteValue(value: string): string {
+export function quoteDeclaredValue(value: string): string {
   if (/[\x00-\x08\x0a-\x1f\x7f]/.test(value)) {
     const escaped = value.replace(/[\\']/g, (c) => `\\${c}`).replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r')
       .replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/g, (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`);
@@ -72,11 +72,11 @@ function quoteValue(value: string): string {
   return `"${value.replace(/[\\"$`]/g, (c) => `\\${c}`)}"`;
 }
 
-function keyText(key: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(key) ? key : quoteValue(key);
+export function keyText(key: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(key) ? key : quoteDeclaredValue(key);
 }
 
-function letters(description: VariableDescription): string {
+export function attributeLetters(description: VariableDescription): string {
   const present = new Set<string>();
   if (description.kind === 'indexed') present.add('a');
   if (description.kind === 'associative') present.add('A');
@@ -86,24 +86,24 @@ function letters(description: VariableDescription): string {
 }
 
 export function declarationLine(description: VariableDescription): string {
-  const flags = letters(description);
+  const flags = attributeLetters(description);
   const head = `declare -${flags === '' ? '-' : flags} ${description.name}`;
-  if (description.nameref !== undefined) return `${head}=${quoteValue(description.nameref)}`;
+  if (description.nameref !== undefined) return `${head}=${quoteDeclaredValue(description.nameref)}`;
   if (description.kind === 'indexed') {
     if (description.indexed.length === 0) return head;
-    return `${head}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteValue(value)}`).join(' ')})`;
+    return `${head}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteDeclaredValue(value)}`).join(' ')})`;
   }
   if (description.kind === 'associative') {
     if (description.associative.length === 0) return head;
-    return `${head}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteValue(value)} `).join('')})`;
+    return `${head}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteDeclaredValue(value)} `).join('')})`;
   }
-  return description.value === undefined ? head : `${head}=${quoteValue(description.value)}`;
+  return description.value === undefined ? head : `${head}=${quoteDeclaredValue(description.value)}`;
 }
 
 function setStyle(description: VariableDescription): string {
-  const plain = (value: string): string => (/^[A-Za-z0-9_@%+=:,./-]*$/.test(value) ? value : /[\x00-\x1f\x7f]/.test(value) ? quoteValue(value) : `'${value.replace(/'/g, `'\\''`)}'`);
-  if (description.kind === 'indexed') return `${description.name}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteValue(value)}`).join(' ')})`;
-  if (description.kind === 'associative') return `${description.name}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteValue(value)} `).join('')})`;
+  const plain = (value: string): string => (/^[A-Za-z0-9_@%+=:,./-]*$/.test(value) ? value : /[\x00-\x1f\x7f]/.test(value) ? quoteDeclaredValue(value) : `'${value.replace(/'/g, `'\\''`)}'`);
+  if (description.kind === 'indexed') return `${description.name}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteDeclaredValue(value)}`).join(' ')})`;
+  if (description.kind === 'associative') return `${description.name}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteDeclaredValue(value)} `).join('')})`;
   return `${description.name}=${plain(description.value ?? '')}`;
 }
 

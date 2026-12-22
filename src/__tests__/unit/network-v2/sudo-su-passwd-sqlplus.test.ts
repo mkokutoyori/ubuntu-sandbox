@@ -443,19 +443,15 @@ describe('Group 5: LinuxTerminalSession interactive sudo/su/passwd flows', () =>
     const pc = new LinuxPC('linux-pc', 'PC1');
     const session = new LinuxTerminalSession('test-session', pc);
 
-    const parts = session.getPromptParts();
-    expect(parts.user).toBe('user');
-    expect(parts.promptChar).toBe('$');
-    expect(parts.path).toBe('~');
+    expect(session.getPrompt()).toBe('user@PC1:~$ ');
+    expect(session.promptSegmentsOf(session.getPrompt())?.[0].text).toBe('user@PC1');
   });
 
   it('should show # prompt for root user', () => {
     const server = new LinuxServer('linux-server', 'SRV1');
     const session = new LinuxTerminalSession('test-session', server);
 
-    const parts = session.getPromptParts();
-    expect(parts.user).toBe('root');
-    expect(parts.promptChar).toBe('#');
+    expect(session.getPrompt()).toBe('root@SRV1:~# ');
   });
 
   it('should handle info bar content', () => {

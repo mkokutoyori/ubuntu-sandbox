@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { defaultShellOptionNames } from '@/bash/runtime/ShellOptions';
 import { UBUNTU_SYSTEM_BASHRC } from './iam/fs/UbuntuAccountFiles';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
@@ -795,6 +796,10 @@ function printsResultOnFailure(cmd: string, args: readonly string[], exitCode: n
   return cmd === 'systemctl' && args.some((arg) => SYSTEMCTL_STATE_QUERIES.has(arg));
 }
 
+function loginShellProgram(shell: string): ShellProgram {
+  return shell.slice(shell.lastIndexOf('/') + 1) === 'bash' ? 'bash' : 'dash';
+}
+
 export class LinuxCommandExecutor {
   interactiveTerminal = false;
   interactiveOutput: ((line: string) => void) | null = null;
@@ -1137,8 +1142,9 @@ export class LinuxCommandExecutor {
   }
 
   private recordHistory(line: string): void {
-    if (this.nonInteractiveDepth > 0) return;
+    if (this.nonInteractiveDepth > 0 || this.executeDepth > 1) return;
     this.commandHistory.push(line);
+    this.shellMemory.commandNumber++;
   }
   /** Reactive service supervisor (auto-restart per Restart= policy). */
   private supervisor: LinuxServiceSupervisor | null = null;
@@ -4071,7 +4077,7 @@ export class LinuxCommandExecutor {
     this.jobScriptPid = SHELL_INTERPRETERS.has(basenameOf(argv[0])) ? proc.pid : null;
     try {
       this.withProcessIdentity(proc.pid, () => {
-        const r = this.executeCoreWithResult(cmdLine, true, pipedInput);
+        const r = this.runNonInteractive(() => this.executeCoreWithResult(cmdLine, true, pipedInput));
         captured = r.text;
         exitCode = this.lastExitCode;
         if (r.parked) {
@@ -5551,13 +5557,7 @@ export class LinuxCommandExecutor {
 
   private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean } = { interactive: false, login: false }): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } | null {
     if (!this.vfs.exists(path)) return null;
-    const result = runScriptContent(
-      `. ${quoteShellWord(path)}`, program, [],
-      (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
-      variables, this.buildIOContext(),
-      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0, dashDiagnostics: program === 'dash', memory: this.shellMemory, ...shell },
-      this.aliases, this.functions,
-    );
+    const result = this.runInsideShell(program, `. ${quoteShellWord(path)}`, variables, shell);
     return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '', exported: result.exported ?? null };
   }
 
@@ -6483,6 +6483,7 @@ export class LinuxCommandExecutor {
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
       shellJobs: () => this.shellJobs(),
+      promptFacts: () => this.promptFacts(),
       redirectNextBackgroundJob: (outputs: BackgroundOutputs) => { this.nextBackgroundOutputs = outputs; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
@@ -8978,7 +8979,7 @@ export class LinuxCommandExecutor {
   }
 
   private runEntryStartupFiles(shell: string, options: string[]): string {
-    const program: ShellProgram = shell.slice(shell.lastIndexOf('/') + 1) === 'bash' ? 'bash' : 'dash';
+    const program = loginShellProgram(shell);
     const outcome = parseShellInvocation(program, program, options);
     if (outcome.kind === 'exit') return '';
     const login = program === 'bash' && outcome.invocation.login;
@@ -9122,6 +9123,61 @@ export class LinuxCommandExecutor {
     const stdout = outputs.stdout === null ? '' : ` >> ${quoteShellWord(outputs.stdout)}`;
     if (outputs.stderr === null) return stdout;
     return outputs.stderr === outputs.stdout ? `${stdout} 2>&1` : `${stdout} 2>> ${quoteShellWord(outputs.stderr)}`;
+  }
+
+  private drawingPrompt = false;
+
+  private promptFacts(): PromptFacts {
+    const ahead = this.drawingPrompt ? 1 : 0;
+    return {
+      user: this.userMgr.currentUser,
+      root: this.userMgr.currentUid === 0,
+      hostname: kernelHostname(this.vfs),
+      terminal: this.ttyDevice.name,
+      jobs: this.jobTable.list().filter((job) => job.state !== 'Done').length,
+      commandNumber: this.shellMemory.commandNumber + ahead,
+      historyNumber: Math.max(1, this.commandHistory.length + ahead),
+    };
+  }
+
+  promptString(variable: 'PS1' | 'PS2'): string {
+    const prompt = this.env.get(variable) ?? (variable === 'PS2' ? '> ' : '');
+    if (prompt === '' || !/[\\$`]/.test(prompt)) return prompt;
+    const program = loginShellProgram(this.userMgr.getUser(this.userMgr.currentUser)?.shell ?? '/bin/bash');
+    const text = program === 'bash' ? `builtin printf %s "\${${variable}@P}"` : `printf %s "${prompt.replace(/"/g, '\\"')}"`;
+    this.drawingPrompt = true;
+    try {
+      const variables = this.buildEnvVars();
+      variables.SHELLOPTS = (variables.SHELLOPTS ?? '').split(':').filter((option) => option !== 'xtrace' && option !== 'verbose').join(':');
+      return this.runInsideShell(program, text, variables).output;
+    } finally {
+      this.drawingPrompt = false;
+    }
+  }
+
+  runPromptCommands(): string {
+    const array = this.shellMemory.variables?.variables.get('PROMPT_COMMAND');
+    const commands = array?.kind === 'indexed' ? [...array.indexed].sort((a, b) => a[0] - b[0]).map(([, text]) => text)
+      : array?.kind === 'associative' ? [] : [this.env.get('PROMPT_COMMAND') ?? ''];
+    const status = this.lastExitCode;
+    let output = '';
+    for (const command of commands.filter((text) => text !== '')) {
+      const variables = this.buildEnvVars();
+      const text = this.applyInterpreterResult(this.runInsideShell('bash', command, variables), this.cwd, variables);
+      this.lastExitCode = status;
+      output += text === '' || text.endsWith('\n') ? text : `${text}\n`;
+    }
+    return output;
+  }
+
+  private runInsideShell(program: ShellProgram, text: string, variables: Record<string, string>, shell: { readonly interactive: boolean; readonly login: boolean } = { interactive: true, login: false }): ScriptResult {
+    return runScriptContent(
+      text, program, [],
+      (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
+      variables, this.buildIOContext(),
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, dashDiagnostics: program === 'dash', memory: this.shellMemory, ...shell },
+      this.aliases, this.functions,
+    );
   }
 
   private shellJobs(): ShellJobs {

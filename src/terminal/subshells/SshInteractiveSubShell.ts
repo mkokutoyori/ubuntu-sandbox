@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SshInteractiveSubShell — real-wire interactive shell sub-shell for
@@ -35,7 +36,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  */
 
 import {
-  bashPromptParts, formatBashPrompt, parseBashPrompt, type BashPromptParts,
+  bashPromptParts, formatBashPrompt,
 } from '@/network/devices/linux/shell/BashPrompt';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
@@ -166,6 +167,10 @@ export class SshInteractiveSubShell implements ISubShell {
   private hungUpDuringCommand = false;
 
   getPrompt(): string {
+    return plainPrompt(this.getStyledPrompt());
+  }
+
+  getStyledPrompt(): string {
     // The remote's own prompt when it published one: it knows the real
     // home (which may not be /home/<user>, or may not exist at all) and,
     // for a router, the current CLI mode. The local guess below is only
@@ -186,11 +191,6 @@ export class SshInteractiveSubShell implements ISubShell {
 
   private get ownsPosixInput(): boolean {
     return !this.serverNested && this.channel.isPosixShell();
-  }
-
-  getPromptParts(): BashPromptParts | null {
-    if (!this.ownsPosixInput) return null;
-    return parseBashPrompt(this.getPrompt());
   }
 
   /**

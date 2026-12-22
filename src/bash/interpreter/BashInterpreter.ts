@@ -28,12 +28,13 @@ import type {
 } from '@/bash/parser/ASTNode';
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
 import { parseScript } from '@/bash/parser/ParseScript';
-import { Environment, withParentShellOptions } from '@/bash/runtime/Environment';
+import { Environment, withParentShellOptions, type PromptSource } from '@/bash/runtime/Environment';
+import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { initializeShellOptions, isShellOptionEnabled, optionFlags, setShellOption, type CommandSource } from '@/bash/runtime/ShellOptions';
 import { InputLines } from '@/bash/interpreter/InputLines';
 import { restrictedBuiltin, restrictedCommandName, restrictedOperand, restrictedRedirection } from '@/bash/runtime/RestrictedShell';
 import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
-import { expandWord, expandWords, expandPattern, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
+import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
 import { commandString, functionDefinition, prettyPrint } from './Unparse';
@@ -181,6 +182,7 @@ export interface IOContext {
   executablePath?(name: string, searchPath: string): string | null;
   shellJobs?(): ShellJobs;
   redirectNextBackgroundJob?(outputs: BackgroundOutputs): void;
+  promptFacts?(): PromptFacts;
 }
 
 interface ExecRedirect {
@@ -282,21 +284,26 @@ class NeedSubcommand {
  * per-replay occurrence counters so `$(cmd)` appearing twice in one word
  * gets two independent evaluations, in order.
  */
+interface Substituted {
+  readonly output: string;
+  readonly status: number;
+}
+
 class SubstitutionMemo {
-  private readonly results = new Map<string, string[]>();
+  private readonly results = new Map<string, Substituted[]>();
   private counters = new Map<string, number>();
 
   beginReplay(): void {
     this.counters = new Map();
   }
 
-  lookup(command: string): string | undefined {
+  lookup(command: string): Substituted | undefined {
     const occurrence = this.counters.get(command) ?? 0;
     this.counters.set(command, occurrence + 1);
     return this.results.get(command)?.[occurrence];
   }
 
-  store(command: string, value: string): void {
+  store(command: string, value: Substituted): void {
     const list = this.results.get(command);
     if (list) list.push(value);
     else this.results.set(command, [value]);
@@ -365,6 +372,7 @@ export class BashInterpreter {
     const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
     const startedAt = this.memory.startedAt ??= now();
     this.env = new Environment({
+      prompt: this.promptSource(),
       dynamicVariables: {
         RANDOM: () => String(Math.floor(Math.random() * 32768)),
         SECONDS: () => String(Math.floor((now() - startedAt) / 1000)),
@@ -582,15 +590,19 @@ export class BashInterpreter {
     const cmdExec = (cmd: string): string => {
       const hit = memo.lookup(cmd);
       if (hit === undefined) throw new NeedSubcommand(cmd);
-      return hit;
+      this.env.lastExitCode = hit.status;
+      return hit.output;
     };
+    const statusBefore = this.env.lastExitCode;
     for (;;) {
       memo.beginReplay();
+      this.env.lastExitCode = statusBefore;
       try {
         return run(cmdExec);
       } catch (e) {
         if (!(e instanceof NeedSubcommand)) throw e;
-        memo.store(e.command, yield* this.subcommandG(e.command));
+        const output = yield* this.subcommandG(e.command);
+        memo.store(e.command, { output, status: this.lastSubstitutionStatus ?? 0 });
       }
     }
   }
@@ -1337,7 +1349,8 @@ export class BashInterpreter {
     const cmdName = args[0];
     this.lastArgument = args[args.length - 1];
     if (isShellOptionEnabled(this.env, 'xtrace')) {
-      this.log.write(2, `${this.env.get('PS4') ?? '+ '}${args.map(traceWord).join(' ')}\n`);
+      const prefix = yield* this.tracePrefix();
+      this.log.write(2, `${prefix}${args.map(traceWord).join(' ')}\n`);
     }
 
     // `exec >> file 2>> errfile` (no command, only redirections) rewires
@@ -1534,6 +1547,30 @@ export class BashInterpreter {
     this.log.write(1, result.output, newline);
     this.log.write(2, this.prefixDiagnostics(result.stderr, false, source.builtin, source.childShell), 'never');
   }
+
+  private *tracePrefix(): Effects<string> {
+    const prompt = this.env.get('PS4') ?? '+ ';
+    setShellOption(this.env, 'SHELLOPTS', 'xtrace', false);
+    let prefix: string;
+    try {
+      prefix = this.dashDiagnostics
+        ? yield* this.withSubstitutions((run) => expandText(prompt, this.env, run, this.homeFor()))
+        : yield* this.withSubstitutions((run) => expandPrompt(prompt, this.env, run, this.homeFor()));
+    } finally {
+      setShellOption(this.env, 'SHELLOPTS', 'xtrace', true);
+    }
+    const [first = ''] = prefix;
+    return first.repeat(this.dashDiagnostics ? 0 : this.substitutionDepth + this.evaluationDepth) + prefix;
+  }
+
+  private promptSource(): PromptSource | undefined {
+    const io = this.io;
+    if (io?.promptFacts === undefined || io.wallClock === undefined) return undefined;
+    const clock = io.wallClock();
+    return { facts: () => io.promptFacts!(), clock };
+  }
+
+  private evaluationDepth = 0;
 
   private aliasesInFlight: ReadonlySet<string> = new Set();
 
@@ -2399,6 +2436,7 @@ export class BashInterpreter {
   // ─── Eval ─────────────────────────────────────────────────────
 
   private *executeEvalG(code: string, sourced = false, firstLine = 1, label?: string): Effects<void> {
+    this.evaluationDepth++;
     try {
       const ast = parseScript(code, firstLine, this.interactive || isShellOptionEnabled(this.env, 'extglob') ? 'always' : 'declared');
       let input = InputLines.of(ast);
@@ -2420,6 +2458,8 @@ export class BashInterpreter {
         throw e;
       }
       this.env.lastExitCode = 1;
+    } finally {
+      this.evaluationDepth--;
     }
   }
 

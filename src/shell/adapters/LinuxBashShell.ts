@@ -11,6 +11,8 @@
  * without ripping it out; the Shell layer is a thin facade.
  */
 
+import { plainPrompt } from '@/bash/runtime/PromptString';
+import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 import { ShellFactory } from '../ShellFactory';
@@ -195,15 +197,18 @@ export class LinuxBashShell extends AbstractShell {
   }
 
   getPrompt(): string {
-    const dev = this.device as unknown as { getHostname(): string };
-    const host = dev.getHostname() || 'localhost';
-    const user = this.session?.user ?? this.user;
-    const uid = this.session?.uid ?? this.context.credentials.euid;
-    const home = this.session?.env.get('HOME') ?? (uid === 0 ? '/root' : `/home/${user}`);
-    const cwd = this.session?.cwd ?? this.context.cwd;
-    const cwdShort = cwd === home ? '~' : cwd;
-    const ch = uid === 0 ? '#' : '$';
-    return `${user}@${host}:${cwdShort}${ch} `;
+    return plainPrompt(this.getStyledPrompt());
+  }
+
+  getStyledPrompt(): string {
+    if (this.session !== null && this.device instanceof LinuxMachine) return this.device.shellPromptOf(this.session);
+    return formatBashPrompt(bashPromptParts({
+      user: this.user,
+      root: this.context.credentials.euid === 0,
+      hostname: this.device.getHostname() || 'localhost',
+      cwd: this.context.cwd,
+      home: this.context.credentials.euid === 0 ? '/root' : `/home/${this.user}`,
+    }));
   }
 
   protected override onDispose(): void {

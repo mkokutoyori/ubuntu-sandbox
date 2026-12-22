@@ -1,4 +1,5 @@
 import { globToRegexSource } from '@/network/devices/linux/fs/Glob';
+import { attributeLetters, declarationLine, keyText, quoteDeclaredValue } from './Declare';
 import type { Environment } from './Environment';
 
 export class BashRuntimeError extends Error {
@@ -13,6 +14,7 @@ export interface ParameterHost {
   operand(text: string): string;
   pattern(text: string): string;
   option(name: string): boolean;
+  prompt(text: string): string;
 }
 
 export type ParameterResult =
@@ -201,6 +203,7 @@ function apply(reference: Reference, operation: string, host: ParameterHost): Pa
   }
   if (!fetched.set && host.option('nounset') && !fetched.list) throw new BashRuntimeError(`${display(reference)}: unbound variable`, true);
   if (colon) return substring(reference, fetched, operation.slice(1), host);
+  if (operation[0] === '@') return transformation(reference, fetched, operation.slice(1), host);
   return transform(fetched, operation, host);
 }
 
@@ -283,7 +286,6 @@ function transform(fetched: Fetched, operation: string, host: ParameterHost): Pa
   if (first === '#' || first === '%') return strip(fetched, operation, host);
   if (first === '/') return replace(fetched, operation.slice(1), host);
   if (first === '^' || first === ',') return changeCase(fetched, operation, host);
-  if (first === '@') return transformation(fetched, operation.slice(1), host);
   throw new BashRuntimeError(`\${${operation}}: bad substitution`);
 }
 
@@ -401,20 +403,48 @@ function unescape(value: string): string {
   });
 }
 
-function transformation(fetched: Fetched, code: string, host: ParameterHost): ParameterResult {
+function pairs(reference: Reference, host: ParameterHost): ReadonlyArray<readonly [string, string]> {
+  const description = host.env.describe(reference.name);
+  if (description === undefined) return [];
+  return description.kind === 'associative' ? description.associative : description.indexed.map(([index, value]) => [String(index), value] as const);
+}
+
+function assignmentText(reference: Reference, fetched: Fetched, host: ParameterHost): string {
+  if (isPositionalList(reference)) return fetched.items.length === 0 ? '' : `set -- ${fetched.items.map(shellQuote).join(' ')}`;
+  const description = host.env.describe(reference.name);
+  if (description === undefined) return '';
+  if (fetched.list && description.kind !== 'scalar') {
+    const line = declarationLine(description);
+    return line.includes('=') ? line : `${line}=()`;
+  }
+  const flags = attributeLetters(description);
+  if (!fetched.set) return flags === '' ? '' : `declare -${flags} ${reference.name}`;
+  return `${flags === '' ? '' : `declare -${flags} `}${reference.name}=${shellQuote(fetched.text)}`;
+}
+
+function transformation(reference: Reference, fetched: Fetched, code: string, host: ParameterHost): ParameterResult {
+  const array = fetched.list && !isPositionalList(reference) && host.env.describe(reference.name)?.kind !== 'scalar';
+  const whenSet = (map: (value: string) => string): ParameterResult => (fetched.set ? eachItem(fetched, map) : text(''));
   switch (code) {
-    case 'Q': return eachItem(fetched, shellQuote);
-    case 'E': return eachItem(fetched, unescape);
-    case 'U': return eachItem(fetched, (value) => value.toUpperCase());
-    case 'L': return eachItem(fetched, (value) => value.toLowerCase());
-    case 'u': return eachItem(fetched, (value) => value.charAt(0).toUpperCase() + value.slice(1));
+    case 'Q': return whenSet(shellQuote);
+    case 'E': return whenSet(unescape);
+    case 'U': return whenSet((value) => value.toUpperCase());
+    case 'L': return whenSet((value) => value.toLowerCase());
+    case 'u': return whenSet((value) => value.charAt(0).toUpperCase() + value.slice(1));
+    case 'P': return whenSet((value) => host.prompt(value));
     case 'K':
+      if (!array) return whenSet(shellQuote);
+      return text(pairs(reference, host).map(([key, value]) => `${keyText(key)} ${quoteDeclaredValue(value)}`).join(' ')
+        + (host.env.isAssoc(reference.name) && fetched.set ? ' ' : ''));
     case 'k':
-      return eachItem(fetched, shellQuote);
-    case 'P':
-    case 'a':
-    case 'A':
-      return eachItem(fetched, (value) => value);
+      if (!array) return whenSet(shellQuote);
+      return list(pairs(reference, host).flat(), fetched.star);
+    case 'a': {
+      const description = isPositionalList(reference) ? undefined : host.env.describe(reference.name);
+      const flags = description === undefined ? '' : attributeLetters(description);
+      return fetched.list ? eachItem(fetched, () => flags) : text(flags);
+    }
+    case 'A': return text(assignmentText(reference, fetched, host));
     default:
       if (!fetched.set) return text('');
       throw new BashRuntimeError(`\${@${code}}: bad substitution`);

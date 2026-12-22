@@ -70,7 +70,7 @@ export class SubShellStack {
 
   /** The top shell's prompt, or null while the login shell is in charge. */
   getPrompt(): string | null {
-    return this.active ? this.top.getPrompt() : null;
+    return this.active ? this.top.getStyledPrompt?.() ?? this.top.getPrompt() : null;
   }
 
   completionStyle(): 'readline' | 'cycling' | null {

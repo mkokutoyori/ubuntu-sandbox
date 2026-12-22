@@ -613,14 +613,14 @@ export class LinuxSshServerContext implements ISshServerContext {
         environment.set('SSH_CONNECTION', `${opts.clientIp} ${clientPort} ${serverIp} 22`);
         environment.set('SSH_CLIENT', `${opts.clientIp} ${clientPort} 22`);
       }
+      const agentSocket = opts?.agent === undefined ? null : device.bindForwardedAgent(userCtx.username, opts.agent);
+      if (agentSocket !== null) environment.set('SSH_AUTH_SOCK', agentSocket.path);
       const session = device.openShellSession({
         user: userCtx.username, cwd: startCwd, environment, remoteCommand: opts?.exec !== undefined,
         parentPid: (opts?.clientIp ? this.connectionPid(opts.clientIp, opts.clientPort) : undefined) ?? device.sshdPid(),
         readsTerminal: opts?.exec === undefined,
       });
       if (opts?.exec) device.takeSessionHold();
-      const agentSocket = opts?.agent === undefined ? null : device.bindForwardedAgent(userCtx.username, opts.agent);
-      if (agentSocket !== null) session.env.set('SSH_AUTH_SOCK', agentSocket.path);
       // `sqlplus` / `rman` typed over SSH must push their REPL on this
       // side of the wire — the client only exchanges lines and a prompt,
       // so a client-side sub-shell stack would never see them.

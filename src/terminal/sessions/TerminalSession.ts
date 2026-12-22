@@ -31,6 +31,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { Equipment, type HostCapableDevice } from '@/network';
 import { SessionInputHost as SessionInputHostCtor } from './SessionInputHost';
 import { TerminalAsyncRuntime } from '@/terminal/async';
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import { parseAnsiToSegments } from '@/terminal/core/OutputFormatter';
 import type { AsyncJobContext, AsyncJobHandle, AsyncJobSpec } from '@/terminal/async';
 import { QueuedTerminalIO } from '@/network/protocols/ssh/session/QueuedTerminalIO';
@@ -109,6 +110,7 @@ export interface OutputLine {
    * scrollback (the `@` would appear to belong to a foreign vendor).
    */
   promptText?: string;
+  promptSegments?: TextSegment[];
 }
 
 /**
@@ -970,7 +972,8 @@ export abstract class TerminalSession {
    * for the transcript.
    */
   addEchoLine(promptText: string, command: string, type: string = 'prompt'): void {
-    this.pushLine({ id: nextLineId(), text: command, type, promptText }, 'input');
+    const promptSegments = this.promptSegmentsOf(promptText);
+    this.pushLine({ id: nextLineId(), text: command, type, promptText, ...(promptSegments === null ? {} : { promptSegments }) }, 'input');
   }
 
   /**
@@ -1782,9 +1785,17 @@ export abstract class TerminalSession {
       this.notify();
       return;
     }
-    this.addLine(`${this.getPrompt()}${this.input}${this.interruptEcho()}`, this.interruptLineType);
+    const typed = `${this.input}${this.interruptEcho()}`;
+    const segments = this.promptSegmentsOf(this.getPrompt());
+    if (segments === null) this.addLine(`${this.getPrompt()}${typed}`, this.interruptLineType);
+    else this.pushLine({ id: nextLineId(), text: `${this.getPrompt()}${typed}`, type: this.interruptLineType, segments: [...segments, { text: typed }] }, 'output');
     this.input = '';
     this.notify();
+  }
+
+  promptSegmentsOf(promptText: string): TextSegment[] | null {
+    const styled = this.getStyledPrompt();
+    return styled !== promptText && plainPrompt(styled) === promptText ? parseAnsiToSegments(styled) : null;
   }
 
   protected readonly interruptLineType: string = 'normal';
@@ -2083,22 +2094,8 @@ export abstract class TerminalSession {
     return { active: false, chain: [], current: null };
   }
 
-  /**
-   * La decomposition `user@hote:chemin$` de l'invite, quand elle a un
-   * sens.
-   *
-   * `foreign: true` est la reponse « mon invite n'a pas cette forme,
-   * rends `getPrompt()` tel quel » — et c'est la reponse JUSTE pour tout
-   * ce qui n'est pas un interprete bash : un FortiGate ecrit
-   * `FGT1 (policy) # `, un ASA `ciscoasa(config)# `. Le rendu appelait
-   * cette methode sous le meme cast que la banniere SSH, avec la meme
-   * consequence : l'appel levait et le terminal ne s'ouvrait pas.
-   */
-  getPromptParts(): {
-    user: string; hostname: string; path: string; promptChar: string;
-    foreign?: boolean;
-  } {
-    return { user: '', hostname: '', path: '', promptChar: '', foreign: true };
+  getStyledPrompt(): string {
+    return this.getPrompt();
   }
 
   /**

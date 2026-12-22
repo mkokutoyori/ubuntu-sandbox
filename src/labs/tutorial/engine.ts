@@ -6,6 +6,7 @@ import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubS
 import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
@@ -167,8 +168,7 @@ function bashPromptOf(machine: LinuxMachine, user: string, cwd: string): string 
 
 function promptBefore(device: Equipment, step: TutorialStep, session: unknown): string | undefined {
   if (step.kind === 'shell' && device instanceof LinuxMachine && session !== undefined) {
-    const { user, cwd } = session as LinuxShellSession;
-    return bashPromptOf(device, user, cwd);
+    return plainPrompt(device.shellPromptOf(session as LinuxShellSession));
   }
   if (step.kind === 'shell' && device instanceof WindowsPC && session !== undefined) return device.commandPrompt(session as WindowsShellSession);
   return (device as unknown as SessionCapableDevice).getPrompt?.();

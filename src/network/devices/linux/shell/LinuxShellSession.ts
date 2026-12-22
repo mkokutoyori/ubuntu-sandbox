@@ -126,6 +126,8 @@ export class LinuxShellSession {
   lastExitCode: number = 0;
   memory: ShellMemory;
   greeting = '';
+  prompt: string | null = null;
+  readonly interactive: boolean;
   exitStatus: number | null = null;
   readonly readsTerminal: boolean;
   /** PID of the most recent background job — backs `$!`. */
@@ -143,6 +145,7 @@ export class LinuxShellSession {
 
   constructor(init: LinuxShellSessionInit) {
     this.memory = new ShellMemory(init.loginShell !== false);
+    this.interactive = init.loginShell !== false && init.readsTerminal !== false;
     this.id = `lshell-${nextSessionSeq++}`;
     this.tty = init.tty;
     this.ttyDevice = init.ttyDevice ?? new TtyDevice(init.tty);

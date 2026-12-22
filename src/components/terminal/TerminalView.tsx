@@ -26,6 +26,7 @@ import type {
   RemoteNanoController,
   RemoteVimController,
 } from '@/terminal/editors/RemoteEditorController';
+import type { TextSegment } from '@/terminal/core/types';
 import type { TerminalSession, OutputLine, InputMode, TerminalTheme } from '@/terminal/sessions/TerminalSession';
 import type { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { WindowsTerminalSession } from '@/terminal/sessions/WindowsTerminalSession';
@@ -35,7 +36,6 @@ import {
 } from '@/terminal/core/lineEditing';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { LinuxEditorFsContext } from '@/terminal/sessions/LinuxEditorFsContext';
-import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 
 // ─── Hook: subscribe to a session's state changes ─────────────────
 
@@ -589,7 +589,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
         {!isDisconnected && !isPasswordMode && !isInteractiveText && !isBooting && !isPager && !isReverseSearch
           && !hasAttachedStream && (
           <div className="flex items-center" style={{ minHeight: sessionType === 'windows' ? '1.25em' : '1.35em' }}>
-            <PromptRenderer session={session} sessionType={sessionType} theme={theme} />
+            <PromptRenderer session={session} theme={theme} />
             <div className="relative flex-1">
               {session.getGhostSuggestion() && (
                 <div
@@ -793,57 +793,39 @@ const ReverseSearchBar: React.FC<{
 };
 
 /** Render a prompt appropriate to the session type */
-const PromptRenderer: React.FC<{ session: TerminalSession; sessionType: string; theme: TerminalTheme }> = ({ session, sessionType, theme }) => {
-  if (sessionType === 'linux') {
-    const p = session.getPromptParts();
-    // Foreign sub-shell (SSH'd into Windows / Cisco / Huawei, sqlplus,
-    // sftp, …): the bash-style `user@host:path$` decomposition does not
-    // apply. Render the sub-shell's raw prompt verbatim so cmd shows
-    // `C:\Users\carl>`, PS shows `PS C:\Users\carl>`, IOS shows `R1#`, etc.
-    if (p.foreign) {
-      return (
-        <span className="whitespace-pre select-none" style={{ color: theme.promptColor, fontFamily: 'inherit' }}>
-          {session.getPrompt()}
-        </span>
-      );
-    }
-    return (
-      <span className="whitespace-pre select-none" style={{ fontFamily: 'inherit' }}>
-        <span style={{ color: p.user === 'root' ? '#ef2929' : '#8ae234', fontWeight: 'bold' }}>{p.user}@{p.hostname}</span>
-        <span style={{ color: '#ffffff' }}>:</span>
-        <span style={{ color: '#729fcf', fontWeight: 'bold' }}>{p.path}</span>
-        <span style={{ color: '#ffffff' }}>{p.promptChar} </span>
-      </span>
-    );
-  }
-
-  // Cisco, Huawei, Windows — simple text prompt
+const PromptRenderer: React.FC<{ session: TerminalSession; theme: TerminalTheme }> = ({ session, theme }) => {
+  const prompt = session.getPrompt();
+  const segments = session.promptSegmentsOf(prompt);
   return (
     <span className="whitespace-pre select-none" style={{ color: theme.promptColor, fontFamily: 'inherit' }}>
-      {session.getPrompt()}
+      {segments === null ? prompt : <StyledSegments segments={segments} color={theme.textColor} />}
     </span>
   );
 };
 
+const StyledSegments: React.FC<{ segments: readonly TextSegment[]; color: string }> = ({ segments, color }) => (
+  <>
+    {segments.map((segment, index) => (
+      <span key={index} style={{
+        color: segment.style?.color ?? color,
+        backgroundColor: segment.style?.backgroundColor ?? undefined,
+        fontWeight: segment.style?.bold ? 'bold' : undefined,
+        fontStyle: segment.style?.italic ? 'italic' : undefined,
+        textDecoration: segment.style?.underline ? 'underline' : undefined,
+        opacity: segment.style?.dim ? 0.6 : undefined,
+      }}>{segment.text}</span>
+    ))}
+  </>
+);
+
 /** Render a single output line — exported for unit tests. */
 export const LineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme; sessionType: string }> = React.memo(({ line, theme, sessionType }) => {
   if (line.promptText !== undefined) {
-    const linuxPrompt = sessionType === 'linux' ? parseBashPrompt(line.promptText) : null;
-    if (linuxPrompt) {
-      const { user, hostname, path, promptChar: char } = linuxPrompt;
-      return (
-        <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit' }}>
-          <span style={{ color: user === 'root' ? '#ef2929' : '#8ae234', fontWeight: 'bold' }}>{user}@{hostname}</span>
-          <span style={{ color: '#ffffff' }}>:</span>
-          <span style={{ color: '#729fcf', fontWeight: 'bold' }}>{path}</span>
-          <span style={{ color: '#ffffff' }}>{char} </span>
-          <span style={{ color: theme.textColor }}>{line.text}</span>
-        </pre>
-      );
-    }
     return (
       <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit' }}>
-        <span style={{ color: theme.promptColor }}>{line.promptText}</span>
+        {line.promptSegments === undefined
+          ? <span style={{ color: theme.promptColor }}>{line.promptText}</span>
+          : <StyledSegments segments={line.promptSegments} color={theme.textColor} />}
         <span style={{ color: theme.textColor }}>{line.text}</span>
       </pre>
     );
@@ -855,16 +837,7 @@ export const LineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme; se
   if (line.segments && line.segments.length > 0) {
     return (
       <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit' }}>
-        {line.segments.map((seg, i) => (
-          <span key={i} style={{
-            color: seg.style?.color ?? theme.textColor,
-            backgroundColor: seg.style?.backgroundColor ?? undefined,
-            fontWeight: seg.style?.bold ? 'bold' : undefined,
-            fontStyle: seg.style?.italic ? 'italic' : undefined,
-            textDecoration: seg.style?.underline ? 'underline' : undefined,
-            opacity: seg.style?.dim ? 0.6 : undefined,
-          }}>{seg.text}</span>
-        ))}
+        <StyledSegments segments={line.segments} color={theme.textColor} />
       </pre>
     );
   }
@@ -947,20 +920,6 @@ const LinuxLineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme }> = 
   const hasAnsi = /\x1b\[/.test(text);
 
   if (!hasAnsi) {
-    // Detect prompt pattern for colored rendering in history
-    const promptMatch = text.match(/^(\S+)@(\S+):(.+?)([$#]) (.*)$/);
-    if (promptMatch) {
-      const [, user, hostname, path, char, cmd] = promptMatch;
-      return (
-        <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit' }}>
-          <span style={{ color: user === 'root' ? '#ef2929' : '#8ae234', fontWeight: 'bold' }}>{user}@{hostname}</span>
-          <span style={{ color: '#ffffff' }}>:</span>
-          <span style={{ color: '#729fcf', fontWeight: 'bold' }}>{path}</span>
-          <span style={{ color: '#ffffff' }}>{char} {cmd}</span>
-        </pre>
-      );
-    }
-
     return (
       <pre className="whitespace-pre-wrap" style={{
         margin: 0, fontFamily: 'inherit',
