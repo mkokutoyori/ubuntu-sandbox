@@ -21,6 +21,7 @@ export interface OracleNetCallContext {
 
 export interface OracleNetCallHandler {
   handleCall(request: Uint8Array, context: OracleNetCallContext): Uint8Array | null;
+  connectionClosed?(context: OracleNetCallContext): void;
 }
 
 export interface OracleNetSocket extends OracleNetPeer {
@@ -62,6 +63,7 @@ class OracleNetConnection {
     this.socket.onData((data) => this.receive(toBytes(data)));
     this.socket.onClose(() => {
       if (!this.sawConnect) this.listener.recordScanAttempt(this.socket.remoteIp, 'syn-probe');
+      if (this.context !== null) this.handler?.connectionClosed?.(this.context);
     });
   }
 

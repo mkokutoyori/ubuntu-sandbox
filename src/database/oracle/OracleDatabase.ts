@@ -191,6 +191,8 @@ const ENUMERATED_SESSION_PARAMETERS: ReadonlySet<string> = new Set(['OPTIMIZER_M
 const MVIEW_REFRESH_UNKNOWN_TRACE = [['DBMS_SNAPSHOT_KKXRCA', 3020], ['DBMS_IREFRESH', 186], ['DBMS_ISNAPSHOT', 189], ['DBMS_SNAPSHOT_KKXRCA', 2852], ['DBMS_SNAPSHOT_KKXRCA', 3263], ['DBMS_SNAPSHOT_KKXRCA', 3295], ['DBMS_SNAPSHOT', 16]]
   .map(([unit, line]) => `ORA-06512: at "SYS.${unit}", line ${line}`).join('\n');
 
+export type SessionEnding = 'LOGOFF' | 'LOGOFF BY CLEANUP';
+
 export class OracleDatabase implements SqlCommandHost {
   readonly instance: OracleInstance;
   readonly storage: OracleStorage;
@@ -1108,23 +1110,27 @@ export class OracleDatabase implements SqlCommandHost {
   /**
    * Disconnect a session.
    */
-  disconnect(sid: number): void {
+  disconnect(sid: number, ending: SessionEnding = 'LOGOFF'): void {
     this.atHostTime(() => {
       const conn = this.connections.get(sid);
       if (conn) {
-        conn.executor?.commitOnLogoff();
+        if (ending === 'LOGOFF') conn.executor?.commitOnLogoff();
+        else {
+          conn.executor?.rollbackOnDeadConnection();
+          this.instance.lockManager.releaseSession(String(sid));
+        }
         const privileged = conn.role !== undefined && conn.role !== 'NORMAL';
         const evaluator = this.auditEvaluator(conn.username);
         this.catalog.recordLogoff(conn.username, this.sessions.get(sid)?.auditSessionId ?? 0, conn.osCtx?.osUser, conn.osCtx?.hostname, conn.osCtx?.terminal,
           privileged ? conn.role : 'CREATE SESSION', {
             conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory: false,
-          }, privileged ? {} : { process: this.instance.auditProcessOf(sid), logoff: this.logoffStatistics(sid) });
+          }, privileged ? {} : { process: this.instance.auditProcessOf(sid), logoff: this.logoffStatistics(sid) }, ending);
         const role = conn.role ?? 'NORMAL';
         this.publishConnectionTrace({
           username: conn.username, sessionId: sid, serial: conn.serial,
           osCtx: conn.osCtx ?? DEFAULT_OS_CONTEXT, transport: conn.transport ?? 'beq',
           authMethod: conn.authMethod ?? 'PASSWORD', role,
-          outcome: 'LOGOFF', returncode: 0,
+          outcome: 'LOGOFF', returncode: 0, cleanedUp: ending === 'LOGOFF BY CLEANUP',
         });
       }
       this.connections.delete(sid);
@@ -1148,7 +1154,7 @@ export class OracleDatabase implements SqlCommandHost {
   private publishConnectionTrace(args: {
     username: string; sessionId: number; serial: number; osCtx: OsSecurityContext; transport: ConnectTransport;
     authMethod: AuthenticationMethod; role: 'NORMAL' | AdministrativeRole;
-    outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF'; returncode: number;
+    outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF'; returncode: number; cleanedUp?: boolean;
   }): void {
     const now = hostNowDate();
     const payload: OracleConnectionTracedPayload = {
@@ -1167,6 +1173,7 @@ export class OracleDatabase implements SqlCommandHost {
       authenticationType: connectAuthenticationType(args.authMethod),
       returncode: args.returncode,
       outcome: args.outcome,
+      ...(args.cleanedUp === true ? { cleanedUp: true } : {}),
       role: args.role,
       timestamp: now,
       offHours: isOffHours(hostWallDate(this.instance.hostClock())),

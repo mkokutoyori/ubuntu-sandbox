@@ -974,12 +974,13 @@ export class OracleCatalog extends BaseCatalog {
     privilege = 'CREATE SESSION',
     unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
     context: AuditRecordContext = {},
+    ending: 'LOGOFF' | 'LOGOFF BY CLEANUP' = 'LOGOFF',
   ): void {
     const user = username.toUpperCase();
     if (this.sessionAudited(username, 0)) {
       this.recordAudit({
-        sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
-        privUsed: privilege, statementType: 'LOGOFF',
+        sessionId, username: user, actionName: ending, returncode: 0, osUsername, userhost, terminal,
+        privUsed: privilege, statementType: ending,
       }, context);
     }
     const hits = this.unifiedPolicies.matching({

@@ -549,6 +549,7 @@ export interface OracleConnectionTracedPayload extends OracleDeviceRef {
   /** 0 on success; an ORA error code (1017, 28000, 1045, 2391, …) on failure. */
   returncode: number;
   outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF';
+  cleanedUp?: boolean;
   role: 'NORMAL' | AdministrativeRole;
   timestamp: Date;
   /** True when the connection occurs outside normal business hours

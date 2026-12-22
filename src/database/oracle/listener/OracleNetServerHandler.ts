@@ -1,4 +1,4 @@
-import type { OracleDatabase } from '../OracleDatabase';
+import type { OracleDatabase, SessionEnding } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracle-net/OracleNetService';
 import {
@@ -18,6 +18,10 @@ interface ServerSession {
   readonly sid: number;
   readonly executor: OracleExecutor;
   readonly previousLogon?: string | null;
+}
+
+function sessionKeyOf(context: OracleNetCallContext): string {
+  return `${context.peer.remoteIp}:${context.peer.remotePort}`;
 }
 
 function errorText(error: unknown): string {
@@ -47,7 +51,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         error: 'ORA-01034: ORACLE not available',
       });
     }
-    const key = `${context.peer.remoteIp}:${context.peer.remotePort}`;
+    const key = sessionKeyOf(context);
 
     if (decoded.call === OracleNetCallId.Identify) {
       return encodeResponse({
@@ -273,10 +277,15 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     return encodeResponse({ status: OracleNetCallStatus.Ok, result: null });
   }
 
-  private closeSession(database: OracleDatabase, key: string): void {
+  connectionClosed(context: OracleNetCallContext): void {
+    const database = this.resolveDatabase();
+    if (database !== null) this.closeSession(database, sessionKeyOf(context), 'LOGOFF BY CLEANUP');
+  }
+
+  private closeSession(database: OracleDatabase, key: string, ending: SessionEnding = 'LOGOFF'): void {
     const session = this.sessions.get(key);
     if (!session) return;
     this.sessions.delete(key);
-    try { database.disconnect(session.sid); } catch { /* already gone */ }
+    try { database.disconnect(session.sid, ending); } catch { /* already gone */ }
   }
 }

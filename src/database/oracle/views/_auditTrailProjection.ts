@@ -149,8 +149,18 @@ export function projectAuditEntries(
   return entries.map(entry => names.map(name => SPECS[name].value(entry, context)));
 }
 
+const SESSION_ENDINGS: ReadonlySet<string> = new Set(['LOGOFF', 'LOGOFF BY CLEANUP']);
+
+export function endsSession(entry: AuditEntry): boolean {
+  return SESSION_ENDINGS.has(entry.actionName);
+}
+
+export function isSessionRecord(entry: AuditEntry): boolean {
+  return entry.actionName === 'LOGON' || endsSession(entry);
+}
+
 export function projectionContext(trail: readonly AuditEntry[], dbId: number, instanceNumber: number): ProjectionContext {
   const logoffs = new Map<number, AuditEntry>();
-  for (const entry of trail) if (entry.actionName === 'LOGOFF') logoffs.set(entry.sessionId, entry);
+  for (const entry of trail) if (endsSession(entry)) logoffs.set(entry.sessionId, entry);
   return { dbId, instanceNumber, logoffOf: sessionId => logoffs.get(sessionId) };
 }

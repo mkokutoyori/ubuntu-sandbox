@@ -50,10 +50,10 @@ export class SystemTriggerExecutor {
 
     this.subs.push(
       this.bus.subscribe('oracle.security.connection-traced', scoped<{
-        deviceId: string; username: string; outcome: string; sessionId: number;
+        deviceId: string; username: string; outcome: string; sessionId: number; cleanedUp?: boolean;
       }>((p) => {
         if (p.outcome === 'SUCCESS') this.fire('LOGON', p.username, p.sessionId);
-        else if (p.outcome === 'LOGOFF') this.fire('LOGOFF', p.username, p.sessionId);
+        else if (p.outcome === 'LOGOFF' && p.cleanedUp !== true) this.fire('LOGOFF', p.username, p.sessionId);
       })),
 
       this.bus.subscribe('oracle.instance.state-changed', scoped<{
