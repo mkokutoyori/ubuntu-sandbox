@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { stripLocalQualifier } from './windows/LocalAccountName';
 import type { SqlPlusRun } from '@/terminal/commands/database';
 import { windowsEchoData } from '../icmp/EchoPayload';
 import { synProbeSegment, type TcpSegment } from '../tcp/types';
@@ -289,7 +290,11 @@ import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicatio
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
 import { PWSH_BANNER } from './windows/PSConstants';
-import { CONSOLE_SESSION_ID, RdpServerHandler, connectRdp, dialRdp, type RdpConnection, type RdpDesktop, type RdpDesktopScreen, type RdpDialResult } from './windows/server/rdp/RdpSession';
+import { CONSOLE_SESSION_ID } from './windows/server/rdp/RdpSession';
+import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './windows/server/rdp/RdpServer';
+import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
+import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
+import { generateRsaKeyPair, type RsaKeyPair } from '@/crypto/rsa';
 import { WindowsWsusClientConfig } from './windows/WindowsWsusClientConfig';
 import { WSUS_PORT, WsusServerHandler, queryWsusApprovedUpdates, type WsusUpdate } from './windows/server/wsus/WsusRole';
 import { LPD_PORT, LpdServerHandler } from './windows/server/print/LpdTransport';
@@ -1607,38 +1612,41 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private serveRdp(socket: TcpSocket): void {
+    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => (user: string): void => {
+      this.getBus().publish({ topic, payload: { deviceId: this.id, account: user, logonType: REMOTE_INTERACTIVE_LOGON } });
+    };
     new RdpServerHandler({
+      security: this.rdp.security,
       tlsConfig: { serverCert: this.getRdpTlsCertificate()!, serverPrivateKey: this.rdpTlsIdentity!.privateKey },
+      standardSecurityKeys: () => (this.rdpStandardSecurityKeys ??= generateRsaKeyPair()),
       sessions: this.rdp.sessions,
       auth: {
-        checkLocal: (u, p) => this.userMgr.checkCredentials(u, p, 10, false, false),
+        localName: (typed) => stripLocalQualifier(typed, this.hostname),
+        checkLocal: (u, p, logonType) => this.userMgr.checkCredentials(u, p, logonType, false, false),
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
       desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
-      reportLogon: (user, success, clientAddress, failure) => {
+      reportLogon: (user, logonType, clientAddress, failure) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
           payload: {
-            deviceId: this.id, account: user, success, logonType: 10,
+            deviceId: this.id, account: user, success: failure === null, logonType,
             details: { ipAddress: clientAddress, ipPort: '0' },
-            ...(failure === undefined ? {} : { failure }),
+            ...(failure === null ? {} : { failure }),
           },
         });
       },
-      reportReconnect: (user) => {
+      reportNetworkLogoff: (user) => {
         this.getBus().publish({
-          topic: 'windows.session.reconnected',
-          payload: { deviceId: this.id, account: user, logonType: 10 },
+          topic: 'windows.account.logoff', payload: { deviceId: this.id, account: user, logonType: NETWORK_LOGON },
         });
       },
-      reportDisconnect: (user) => {
-        this.getBus().publish({
-          topic: 'windows.session.disconnected',
-          payload: { deviceId: this.id, account: user, logonType: 10 },
-        });
-      },
+      reportReconnect: session('windows.session.reconnected'),
+      reportDisconnect: session('windows.session.disconnected'),
     }).register(socket);
   }
+
+  private rdpStandardSecurityKeys: RsaKeyPair | null = null;
 
   private readonly rdpDesktops = new Map<number, { readonly desktop: RdpDesktop; close(): void }>();
 
@@ -1682,7 +1690,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (session === null || !this.rdp.sessions.logoff(sessionId)) return false;
     this.getBus().publish({
       topic: 'windows.account.logoff',
-      payload: { deviceId: this.id, account: session.userName, logonType: 10 },
+      payload: { deviceId: this.id, account: session.userName ?? '', logonType: REMOTE_INTERACTIVE_LOGON },
     });
     if (this.logonSession?.sessionId !== sessionId) this.closeRdpDesktop(sessionId);
     return true;

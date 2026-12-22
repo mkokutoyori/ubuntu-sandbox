@@ -25,7 +25,7 @@ interface SessionRow {
   readonly sessionId: number;
   readonly sessionName: string | null;
   readonly userName: string | null;
-  readonly state: 'Active' | 'Disc' | 'Listen';
+  readonly state: 'Active' | 'Conn' | 'Disc' | 'Listen';
   readonly type: string;
   readonly logonTimeMs: number | null;
   readonly lastInputMs: number | null;
@@ -33,6 +33,7 @@ interface SessionRow {
 
 const QWINSTA_HEADER = ' SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE';
 const QUSER_HEADER = ' USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME';
+const STATE_NAMES = { Active: 'Active', Connected: 'Conn', Disconnected: 'Disc' } as const;
 const MINUTE_MS = 60_000;
 
 function sessionRows(ctx: RdpCommandContext): SessionRow[] {
@@ -40,8 +41,8 @@ function sessionRows(ctx: RdpCommandContext): SessionRow[] {
     sessionId: session.sessionId,
     sessionName: session.sessionName,
     userName: session.userName,
-    state: session.state === 'Active' ? 'Active' : 'Disc',
-    type: session.state === 'Active' ? 'rdpwd' : '',
+    state: STATE_NAMES[session.state],
+    type: session.state === 'Disconnected' ? '' : 'rdpwd',
     logonTimeMs: session.logonTimeMs,
     lastInputMs: session.lastInputMs,
   }));
@@ -105,7 +106,7 @@ function targetOf(ctx: RdpCommandContext, args: readonly string[]): SessionRow |
   const rows = sessionRows(ctx).filter((row) => row.state !== 'Listen');
   if (named === undefined) return rows.find((row) => row.sessionId === ctx.currentSessionId) ?? null;
   if (/^\d+$/.test(named)) return rows.find((row) => row.sessionId === Number(named)) ?? null;
-  return rows.find((row) => row.state === 'Active' && (row.sessionName ?? '').toLowerCase() === named.toLowerCase());
+  return rows.find((row) => (row.sessionName ?? '').toLowerCase() === named.toLowerCase());
 }
 
 function mayTouch(ctx: RdpCommandContext, row: SessionRow): boolean {
@@ -134,6 +135,6 @@ export function cmdTsdiscon(ctx: RdpCommandContext, args: readonly string[]): Rd
   const target = targetOf(ctx, args);
   if (!target) return { output: '', exitCode: 1 };
   if (!mayTouch(ctx, target)) return { output: 'Error [5]: Access is denied.', exitCode: 1 };
-  if (target.state === 'Active') ctx.disconnect(target.sessionId);
+  if (target.state === 'Active' || target.state === 'Conn') ctx.disconnect(target.sessionId);
   return { output: '', exitCode: 0 };
 }
