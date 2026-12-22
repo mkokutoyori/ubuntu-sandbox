@@ -8,7 +8,8 @@ import type { Http1Peer } from '@/network/http/http1/Http1ServerSession';
 import { loadVhostTls, isApacheTlsProblem, vhostIdentifier, type ApacheVhostTls, type ApacheTlsProblem } from './ApacheTls';
 import { DEFAULT_ECDH_GROUPS } from '../nginx/NginxTls';
 import { sslCompatible } from './ApacheTls';
-import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
+import { httpDate } from '../nginx/NginxConditional';
+import { createResponse, OrderedMultimap, type HttpMessage } from '@/network/http/semantics/types';
 import { contentTypeForPath } from '@/network/http/HttpTypes';
 import type { PortSpec } from '../../../../core/ports/PortNumber';
 import type { ServiceSocketServer } from '../../ports/ServiceSocketServer';
@@ -21,7 +22,7 @@ import {
 import {
   APACHE_VERSION, APACHE_PORTS_PATH, APACHE_SITES_ENABLED, APACHE_ENVVARS_PATH,
   APACHE_ACCESS_LOG, APACHE_ERROR_LOG, APACHE_MODS_ENABLED, APACHE_CONF_PATH, APACHE_CONF_ENABLED,
-  apacheNotFoundPage, apacheForbiddenPage, apacheBadRequestPage, apacheMisdirectedPage,
+  apacheNotFoundPage, apacheForbiddenPage, apacheMovedPage, apacheBadRequestPage, apacheMisdirectedPage,
 } from './ApacheFiles';
 import { APACHE_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
 import { binaryStringToBytes as bytes, wireStringOfFileText } from '@/crypto/encoding';
@@ -88,6 +89,9 @@ interface PortTls {
 }
 
 const APACHE_LAYOUT = { mainConf: APACHE_CONF_PATH, modsEnabled: APACHE_MODS_ENABLED, confEnabled: APACHE_CONF_ENABLED };
+
+const LEADING_HEADERS: readonly string[] = ['Date', 'Server', 'Last-Modified', 'ETag', 'Accept-Ranges'];
+const TRAILING_HEADERS: readonly string[] = ['Content-Length', 'Connection', 'Content-Type'];
 
 export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
   private config: ApacheConfig = { listenPorts: [], vhosts: [] };
@@ -402,6 +406,12 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     if (gated) return this.log(req, gated, vhost);
 
     let path = joinPath(vhost.documentRoot, decodeURIComponent(target));
+    if (this.host.fs.isDirectory(path) && !target.endsWith('/')) {
+      const location = `${peer?.tls ? 'https' : 'http'}://${hostHeader}${target}/${(req.target ?? '').slice(target.length)}`;
+      const moved = this.response(301, 'Moved Permanently', apacheMovedPage(location));
+      moved.headers.set('Location', location);
+      return this.log(req, moved, vhost);
+    }
     if (this.host.fs.isDirectory(path)) {
       const index = vhost.directoryIndex
         .map((f) => joinPath(path, f))
@@ -428,10 +438,17 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     }
 
     const body = this.host.fs.read(path) ?? '';
-    return this.log(req, this.response(200, 'OK', wireStringOfFileText(body), contentTypeForPath(path)), vhost);
+    const response = this.response(200, 'OK', wireStringOfFileText(body), contentTypeForPath(path));
+    const stat = this.host.fs.stat(path);
+    if (stat !== null) {
+      response.headers.set('Last-Modified', httpDate(Math.floor(stat.mtimeMs / 1000)));
+      response.headers.set('ETag', `"${(response.body?.length ?? 0).toString(16)}-${Math.floor(stat.mtimeMs * 1000).toString(16)}"`);
+      response.headers.set('Accept-Ranges', 'bytes');
+    }
+    return this.log(req, response, vhost);
   }
 
-  private response(code: number, reason: string, body: string, type = 'text/html'): HttpMessage {
+  private response(code: number, reason: string, body: string, type = 'text/html; charset=iso-8859-1'): HttpMessage {
     const res = createResponse(code, reason);
     res.headers.set('Server', `Apache/${APACHE_VERSION} (Ubuntu)`);
     res.headers.set('Content-Type', type);
@@ -440,9 +457,20 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
   }
 
   /** The `combined` format, the one `CustomLog … combined` names. */
+  private finishHeaders(req: HttpMessage, res: HttpMessage): void {
+    res.headers.set('Date', httpDate(Math.floor(this.host.now().getTime() / 1000)));
+    res.headers.set('Content-Length', String(res.body?.length ?? 0));
+    if (req.headers.get('Connection')?.toLowerCase() === 'close') res.headers.set('Connection', 'close');
+    const ordered = new OrderedMultimap<string>();
+    const placed = [...LEADING_HEADERS, ...res.headers.keys().filter((name) => !LEADING_HEADERS.includes(name) && !TRAILING_HEADERS.includes(name)), ...TRAILING_HEADERS];
+    for (const name of placed) for (const value of res.headers.getAll(name)) ordered.append(name, value);
+    res.headers = ordered;
+  }
+
   private log(
     req: HttpMessage, res: HttpMessage, vhost: { accessLog: string | null } | null,
   ): HttpMessage {
+    this.finishHeaders(req, res);
     const file = vhost?.accessLog ?? APACHE_ACCESS_LOG;
     if (file !== 'off') {
       this.host.appendLog(

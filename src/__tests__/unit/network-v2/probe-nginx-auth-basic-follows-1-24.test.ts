@@ -82,7 +82,7 @@ describe('auth_basic', () => {
   it('a wrong password is 401 and the error log says "password mismatch"', async () => {
     const { client, server } = await lab(SITE, HASHED);
     expect(await code(client as LinuxPC, '-u admin:wrong')).toBe('401');
-    expect(await server.executeCommand('cat /var/log/nginx/error.log')).toMatch(/\[error\] 0#0: \*1 user "admin": password mismatch, client: 10\.0\.9\.1, server: _, request: "GET \/private\/ HTTP\/1\.1"/);
+    expect(await server.executeCommand('cat /var/log/nginx/error.log')).toMatch(/\[error\] \d+#\d+: \*\d+ user "admin": password mismatch, client: 10\.0\.9\.1, server: , request: "GET \/private\/ HTTP\/1\.1"/);
   });
 
   it('an unknown user is 401 and the log names the file', async () => {

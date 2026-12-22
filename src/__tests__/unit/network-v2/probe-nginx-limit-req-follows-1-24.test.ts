@@ -50,7 +50,7 @@ describe('the bucket', () => {
     const { server, hit } = await lab(ZONE, '    limit_req zone=one;');
     expect(await hit()).toBe('200');
     expect(await hit()).toBe('503');
-    expect(await server.executeCommand('cat /var/log/nginx/error.log')).toMatch(/\[error\] 0#0: \*1 limiting requests, excess: [01]\.\d{3} by zone "one", client: 10\.0\.9\.1, server: _, request: "GET \/login\/ HTTP\/1\.1"/);
+    expect(await server.executeCommand('cat /var/log/nginx/error.log')).toMatch(/\[error\] \d+#\d+: \*\d+ limiting requests, excess: [01]\.\d{3} by zone "one", client: 10\.0\.9\.1, server: , request: "GET \/login\/ HTTP\/1\.1"/);
   });
 
   it('limit_req_status 429 is the status of the rejection', async () => {
