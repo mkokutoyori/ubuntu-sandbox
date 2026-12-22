@@ -183,7 +183,9 @@ export const POWERSHELL_PROCESS_ID = 1234;
 export const POWERSHELL_HOME = 'C:\\Program Files\\PowerShell\\7';
 export const POWERSHELL_HOST_APPLICATION = `${POWERSHELL_HOME}\\pwsh.exe`;
 
-export function psVersionTable(): Record<string, PSValue> {
+const CLIENT_RELEASE = '10.0.22631';
+
+export function psVersionTable(release = CLIENT_RELEASE): Record<string, PSValue> {
   const version = {
     Major: 7, Minor: 6, Patch: 0, PreReleaseLabel: null, BuildLabel: null,
     toString() { return '7.6.0'; },
@@ -197,7 +199,7 @@ export function psVersionTable(): Record<string, PSValue> {
     PSRemotingProtocolVersion: '2.3',
     WSManStackVersion: '3.0',
     Platform: 'Win32NT',
-    OS: 'Microsoft Windows 10.0.19045',
+    OS: `Microsoft Windows ${release}`,
   } as Record<string, PSValue>);
 }
 

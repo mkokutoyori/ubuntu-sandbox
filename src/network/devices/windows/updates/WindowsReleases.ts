@@ -1,3 +1,5 @@
+import { uuidFromSeed } from '../../host/hardware/HardwareIdentity';
+
 export interface CumulativeUpdate {
   readonly kbId: string;
   readonly build: string;
@@ -30,3 +32,22 @@ export const CUMULATIVE_UPDATES: readonly CumulativeUpdate[] = [
 export function cumulativeUpdate(build: string, revision: number): CumulativeUpdate | null {
   return CUMULATIVE_UPDATES.find((update) => update.build === build && update.revision === revision) ?? null;
 }
+
+const PRODUCT_TITLES: Readonly<Record<string, string>> = {
+  '20348': 'Microsoft server operating system version 21H2',
+  '22631': 'Windows 11 Version 23H2',
+};
+
+const SECURITY_UPDATES_CATEGORY = '0fa1201d-4330-4fa8-8ae9-b877473b6441';
+
+export function updateByKb(kbId: string): CumulativeUpdate | null {
+  return CUMULATIVE_UPDATES.find((update) => update.kbId === kbId.toUpperCase()) ?? null;
+}
+
+export function updateTitle(update: CumulativeUpdate): string {
+  return `${update.releasedOn.slice(0, 7)} Cumulative Update for ${PRODUCT_TITLES[update.build]} for x64-based Systems (${update.kbId})`;
+}
+
+export function updateIdOf(update: CumulativeUpdate): string { return uuidFromSeed(`windows-update:${update.kbId}`); }
+
+export function categoryIdOf(_update: CumulativeUpdate): string { return SECURITY_UPDATES_CATEGORY; }
