@@ -36,7 +36,8 @@ export function runRmdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     const inode = path.lstatNode();
     let reason: string | null = null;
     const base = shown.replace(/\/+$/, '').slice(shown.replace(/\/+$/, '').lastIndexOf('/') + 1);
-    if (path.value === '/') reason = 'Device or resource busy';
+    if (base === '..' && inode !== null) reason = 'Directory not empty';
+    else if (path.value === '/') reason = 'Device or resource busy';
     else if (base === '.') reason = 'Invalid argument';
     else if (inode === null) reason = path.absence();
     else if (inode.type !== 'directory') reason = 'Not a directory';
