@@ -8,6 +8,7 @@ export interface CronRunResult {
 export interface CronSource {
   dueJobs(at: Date): CronJob[];
   rebootJobs(): CronJob[];
+  reloadedTables?(): string[];
 }
 
 export interface CronEngineDeps {
@@ -32,6 +33,7 @@ export class CronEngine {
     if (this.running) return;
     this.running = true;
     this.lastMinute = Number.NaN;
+    for (const source of this.deps.sources) source.reloadedTables?.();
     this.fireReboot();
   }
 
@@ -48,6 +50,9 @@ export class CronEngine {
     const key = Math.floor(now.getTime() / 60_000);
     if (key === this.lastMinute) return;
     this.lastMinute = key;
+    for (const source of this.deps.sources) {
+      for (const user of source.reloadedTables?.() ?? []) this.deps.syslog('cron', `(${user}) RELOAD (crontabs/${user})`);
+    }
     for (const source of this.deps.sources) {
       for (const job of source.dueJobs(now)) this.runJob(job);
     }
