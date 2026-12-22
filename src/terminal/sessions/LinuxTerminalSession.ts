@@ -175,6 +175,8 @@ const VISUDO_CHOICES = [
   '  (Q)uit and save changes to sudoers file (DANGER!)', '',
 ];
 
+const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
+
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
   currentUser: string;
@@ -1238,7 +1240,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const dev = this.device;
     const shell = this.shell;
     if (!(dev instanceof LinuxMachine) || shell === null) return false;
-    if (matchFullScreenProgram(commandLine) !== 'less') return false;
+    if (!PAGERS.has(matchFullScreenProgram(commandLine) ?? '')) return false;
     const opened = await openFullScreenProgram(commandLine, {
       fs: new LinuxEditorFsContext(dev, shell),
       owner: shell.user,

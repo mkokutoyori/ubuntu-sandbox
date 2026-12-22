@@ -79,7 +79,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   su: 'util-linux', runuser: 'util-linux', logger: 'bsdutils', dmesg: 'util-linux',
   swapon: 'util-linux', swapoff: 'util-linux', getopt: 'util-linux',
   lsblk: 'util-linux', mount: 'util-linux', umount: 'util-linux',
-  hexdump: 'util-linux', rev: 'util-linux', script: 'bsdutils',
+  hexdump: 'util-linux', more: 'util-linux', rev: 'util-linux', script: 'bsdutils',
   lscpu: 'util-linux', dmidecode: 'util-linux', getconf: 'libc-bin',
   ldd: 'libc-bin', iconv: 'libc-bin', getent: 'libc-bin',
   vim: 'vim', vi: 'vim-tiny', vimdiff: 'vim',

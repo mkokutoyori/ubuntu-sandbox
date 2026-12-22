@@ -16,6 +16,12 @@ export function commandCurlHost(ctx: LinuxCommandContext, signal: AbortSignal, s
       const vfs = ctx.executor.vfs;
       return vfs.readFile(vfs.normalizePath(path, ctx.executor.getCwd()));
     },
+    fileStatus(path: string) {
+      const vfs = ctx.executor.vfs;
+      const inode = vfs.resolveInode(vfs.normalizePath(path, ctx.executor.getCwd()));
+      return inode === null ? null : { kind: inode.type === 'directory' ? 'directory' : 'file', mtimeMs: inode.mtime };
+    },
+    writeRefusal: (target: string) => ctx.executor.writeRefusal(ctx.executor.vfs.normalizePath(target, ctx.executor.getCwd())),
     writeFile(target: string, content: string): boolean {
       const vfs = ctx.executor.vfs;
       return vfs.writeFile(
@@ -23,7 +29,8 @@ export function commandCurlHost(ctx: LinuxCommandContext, signal: AbortSignal, s
         content,
         ctx.executor.userMgr.currentUid,
         ctx.executor.userMgr.currentGid,
-        0o022,
+        ctx.executor.getUmask(),
+        false, undefined, false,
       );
     },
   });

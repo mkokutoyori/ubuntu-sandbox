@@ -10369,9 +10369,12 @@ export class LinuxCommandExecutor {
   }
 
   readRefusal(absolutePath: string, uid: number, gid: number): string | null {
-    const inode = this.vfs.resolveInode(absolutePath);
-    if (inode === null || inode.type === 'directory') return null;
-    return uid !== 0 && !this.vfs.checkAccess(inode, 'r', uid, gid) ? 'Permission denied' : null;
+    if (uid === 0) return null;
+    const user = this.userMgr.uidToName(uid);
+    const groups = this.userMgr.getUserGroups(user);
+    const actor = { uid, gid, gids: groups.map((group) => group.gid), user, groupNames: groups.map((group) => group.name) };
+    const refusal = this.vfs.path(absolutePath, '/', actor).openRefusal();
+    return refusal === 'Permission denied' ? refusal : null;
   }
 
   private editorHost(): OperatingDirectoryHost & RcHost {

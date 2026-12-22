@@ -15,7 +15,10 @@ import { viVariantFor } from './editorLaunch';
 import { findPackage } from '../packages/PackageDatabase';
 import { registerFullScreenProgram } from './FullScreenPrograms';
 import { editorLaunchFailure, launchedFilePath, parseEditorLaunch, withRcfiles } from './editorLaunch';
-import { parseLessLaunch } from './lessLaunch';
+import { pagerWords, parseLessLaunch } from './lessLaunch';
+import { MoreEngine, type MoreSource } from './MoreEngine';
+import { parseMoreCommandLine } from './MoreCommandLine';
+import { createMoreSession } from './MoreSession';
 import { createLessSession } from './LessSession';
 import { LessEngine, type LessSource } from './LessEngine';
 import {
@@ -171,7 +174,8 @@ export function installDefaultEditors(): void {
         sources.push({ title: '', content: '' });
       } else {
         for (const file of less.files) {
-          const content = host.fs.readFile(host.fs.resolvePath(file));
+          const path = host.fs.resolvePath(file);
+          const content = (host.fs.readError?.(path) ?? null) === null ? host.fs.readFile(path) : null;
           if (content === null) return null;
           sources.push({ title: file, content });
         }
@@ -186,6 +190,32 @@ export function installDefaultEditors(): void {
         rows,
         cols,
       });
+    },
+  });
+
+  registerFullScreenProgram({
+    name: 'more',
+    parse: (commandLine) => {
+      const launch = pagerWords(commandLine, 'more');
+      const parsed = launch === null ? null : parseMoreCommandLine(launch.words);
+      if (launch === null || parsed?.kind !== 'request') return null;
+      return parsed.options.files.length === 0 && !launch.piped ? null : { options: parsed.options, piped: launch.piped, prefix: launch.prefix };
+    },
+    open: async (host, more) => {
+      const piped = more.piped ? await host.runCommand(more.prefix) : null;
+      const open = (name: string): MoreSource => {
+        const path = host.fs.resolvePath(name);
+        const refusal = host.fs.readError?.(path) ?? null;
+        if (refusal !== null) return { kind: 'refused', reason: refusal };
+        if (host.fs.kindOf?.(path) === 'directory') return { kind: 'directory' };
+        const text = host.fs.readFile(path);
+        return text === null ? { kind: 'refused', reason: 'No such file or directory' } : { kind: 'text', text };
+      };
+      const engine = new MoreEngine({
+        options: more.options, open, toTerminal: true, ...host.windowSize,
+        standardInput: piped === null || piped === '' || piped.endsWith('\n') ? piped : `${piped}\n`,
+      });
+      return engine.exited ? null : createMoreSession(engine);
     },
   });
 }
