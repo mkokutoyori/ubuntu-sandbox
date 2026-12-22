@@ -26,12 +26,12 @@ import type { RedoRecord, SegmentRedo } from './storage/RedoStream';
 import type { SegmentPlacements } from './storage/SegmentRedo';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
-import { datafileFailure, lostDatafileLines } from './OracleFailure';
+import { datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
 import { blocksOfRows } from './storage/BlockModel';
 import { renderRedoStream } from './storage/RedoStream';
 import { FailureRegistry } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
@@ -112,6 +112,7 @@ export interface OpenableDatafile {
   readonly offline?: boolean;
   readonly needsRecovery?: boolean;
   readonly readOnly?: boolean;
+  readonly tablespace?: string;
 }
 
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
@@ -626,7 +627,10 @@ export class OracleInstance {
   get datafilesRefusedAtOpen(): ReadonlySet<number> { return this._datafilesRefusedAtOpen; }
 
   private datafileObstacleToOpen(): OracleError | null {
-    const required = (this._datafileLister?.() ?? []).filter((file) => file.offline !== true);
+    const datafiles = this._datafileLister?.() ?? [];
+    const systemOffline = datafiles.find((file) => file.tablespace === 'SYSTEM' && file.offline === true);
+    if (systemOffline !== undefined) return datafileFailure(ORACLE_ERRORS.ORA_01147, systemOffline);
+    const required = datafiles.filter((file) => file.offline !== true);
     const missingPaths = new Set(this.missingDatafiles().map((file) => file.path));
     const missing = required.find((file) => missingPaths.has(file.path));
     if (missing !== undefined) {
@@ -654,6 +658,22 @@ export class OracleInstance {
     this.logAlertEvent('USER (ospid: ): terminating the instance due to ORA error ');
     this.shutdown('ABORT');
     this.logAlertEvent(`Instance terminated by USER, pid = ${writer?.pid ?? 0}`);
+  }
+
+  creationPoint(): FrozenCheckpoint {
+    return { scn: this._currentScn, timeMs: this._hostClock.nowMs() };
+  }
+
+  reportRecreatedTempfile(number: number, path: string): void {
+    const fileNo = Number(this.getParameter('db_files') ?? 200) + number;
+    const lost = [oracleError(ORACLE_ERRORS.ORA_01157, fileNo), oracleError(ORACLE_ERRORS.ORA_01110, fileNo, path)];
+    const writer = this._backgroundProcesses.find((process) => process.name === 'DBW0');
+    this.logAlertEvent([
+      `Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${this.config.sid}_dbw0_${writer?.pid ?? 0}.trc:`, ...lost, ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7),
+    ].join('\n'));
+    this.logAlertEvent([oracleError(ORACLE_ERRORS.ORA_01186, fileNo), ...lost].join('\n'));
+    this.logAlertEvent(`File ${fileNo} not verified due to error ORA-01157`);
+    this.logAlertEvent(`Re-creating tempfile ${path}`);
   }
 
   terminate(): void {
@@ -1532,7 +1552,7 @@ export class OracleInstance {
   openDatabase(readOnly = false, resetlogs?: 'RESETLOGS' | 'NORESETLOGS'): void {
     this.atHostTime(() => {
       if (this._state === 'OPEN') {
-        throw new OracleError(1531, 'a database already open by the instance');
+        throw oracleFailure(ORACLE_ERRORS.ORA_01531);
       }
       if (this._state !== 'MOUNT') {
         throw new OracleError(1507, 'database not mounted');

@@ -47,7 +47,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-57      5    A 21-DEC-26       1000728    21-DEC-26       NO
+57      5    A 21-DEC-26       1000754    21-DEC-26       NO
         Name: /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
         Tag: TAG20261221T171318
 ```
@@ -86,7 +86,7 @@ Puis allons voir, sur `srv-sauv`, ce que pèsent les deux fichiers. La commande 
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -3
-total 11397360
+total 11397844
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
 -rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
@@ -163,12 +163,12 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 11      B  F  A DISK        21-DEC-26       1       1       NO         CANAL_MANUEL
 13      B  F  A DISK        21-DEC-26       1       1       NO         REFUGE_DONNEES
 15      B  F  A DISK        21-DEC-26       1       1       NO         REGLEE
-21      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171058
-34      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171111
-39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171142
-41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171144
-47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171150
-49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171218
+21      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171057
+34      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171110
+39      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171141
+41      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171143
+47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171149
+49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171217
 51      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171246
 59      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171320
 61      B  F  A DISK        21-DEC-26       1       1       YES        TAG20261221T171322
@@ -178,8 +178,8 @@ Le dernier jeu, tout en bas, est le seul marqué `YES`. Et sur `srv-sauv` :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
-total 11407104
--rw-r----- 1 oracle oinstall     323773 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
+total 11407588
+-rw-r----- 1 oracle oinstall     325995 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
 -rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```
@@ -448,8 +448,8 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171150
-49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171218
+47      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171149
+49      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171217
 53      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171314
 71      B  F  A DISK        21-DEC-26       1       2       YES        ARCHIVES_2025
 ```

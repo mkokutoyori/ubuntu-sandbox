@@ -1,7 +1,9 @@
 /**
  * `SWITCH DATABASE | TABLESPACE t | DATAFILE n TO COPY` de RMAN etait refuse (« unknown command »). Il fait pointer la base
  * sur la derniere copie image du fichier (`BACKUP AS COPY`) : le fichier de donnees est renomme dans la base (comme
- * `ALTER DATABASE RENAME FILE`), l'enregistrement de la copie disparait du catalogue (la copie EST maintenant le fichier),
+ * `ALTER DATABASE RENAME FILE`), l'enregistrement de la copie disparait du catalogue (la copie EST maintenant le fichier) et
+ * l'ancien fichier, s'il est encore sur le disque, y entre comme copie (mesure sur 19.3 EE, capture p14 ; la premiere version
+ * du test affirmait une liste vide, ce que seul un ancien fichier disparu donne),
  * et RMAN ecrit `datafile N switched to datafile copy "<chemin>"` par fichier. Sans copie : « datafile N does not have
  * recoverable copy ». Sur une base ouverte, SWITCH exige que le fichier soit hors ligne (RMAN-06572, mesure sur RMAN 23.26.4) : les
  * cas qui basculent mettent d'abord le fichier OFFLINE, ce que les premieres versions de ce test n'avaient pas fait (le test fixait le defaut).
@@ -54,9 +56,12 @@ describe('SWITCH ... TO COPY', () => {
     expect(datafileName(4)).not.toBe(before);
   });
 
-  it('the copy leaves the catalog: it is the datafile now', () => {
-    switchAfterCopy(4);
-    expect(rman('LIST COPY;')).toContain('specification does not match any datafile copy');
+  it('the copy leaves the catalog and the former datafile, still on disk, takes its place', () => {
+    const former = datafileName(4).split('-').pop() ?? '';
+    const copy = /switched to datafile copy "([^"]+)"/.exec(switchAfterCopy(4))?.[1] ?? '';
+    const listed = rman('LIST COPY OF DATAFILE 4;');
+    expect(listed).toContain(`Name: ${former}`);
+    expect(listed).not.toContain(copy);
   });
 
   it('a datafile without a copy is refused', () => {

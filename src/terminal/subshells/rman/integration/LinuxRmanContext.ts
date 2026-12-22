@@ -59,6 +59,7 @@ interface FsCapableEquipment {
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
+  editorPathKind?(path: string): string;
   deleteFileFromEditor?(path: string): boolean;
   deleteFile?(path: string): boolean;
   makeDirectoryAsOracle?(path: string): boolean;
@@ -236,6 +237,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   isDatafileOffline(fileNo: number): boolean {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
+  }
+
+  setDatafileCopyTag(fileNo: number, tag: string): void {
+    const state = this._oracle?.storage.datafileState(fileNo);
+    if (state) state.entry.copyTag = tag;
   }
 
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void {
@@ -842,14 +848,16 @@ export class LinuxRmanContext implements IRmanOracleContext {
       readFile: (path): Result<Uint8Array, RmanError> => {
         try {
           const text = read(path);
-          return text === null ? err({ code: 'VFS_READ_ERROR', message: `${path}: No such file or directory`, path }) : ok(new TextEncoder().encode(text));
+          return text === null
+            ? err({ code: 'VFS_READ_ERROR', message: ORACLE_ERRORS.ORA_27037, path })
+            : ok(new TextEncoder().encode(text));
         } catch (e) {
           return err({ code: 'VFS_READ_ERROR', message: String(e), path });
         }
       },
       fileExists: (path) => {
         try {
-          return read(path) !== null;
+          return dev.editorPathKind ? dev.editorPathKind(path) === 'file' : read(path) !== null;
         } catch { return false; }
       },
       deleteFile: (path): Result<void, RmanError> => {
