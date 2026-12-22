@@ -1,3 +1,5 @@
+import { bytesToBinaryString } from '@/crypto/encoding';
+
 const HT = 9;
 const CR = 13;
 const LF = 10;
@@ -34,7 +36,7 @@ export class CBuffer {
   }
 
   text(from: number): string {
-    return Buffer.from(this.bytes.subarray(from, from + this.strlen(from))).toString('latin1');
+    return bytesToBinaryString(this.bytes.subarray(from, from + this.strlen(from)));
   }
 }
 

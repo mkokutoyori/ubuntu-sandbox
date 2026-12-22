@@ -14,6 +14,7 @@
  * 7 cas tombent. Temoin : « a ticket granting ticket prints no ticket server »
  * passe avant et apres (la ligne n'existe que pour un nom different).
  */
+import { bytesToFileText } from '@/crypto/encoding';
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
@@ -40,7 +41,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
 function machineHolding(cache: Uint8Array): LinuxPC {
   const pc = new LinuxPC('linux-pc', 'PC1');
   const vfs = (pc as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
-  vfs.writeFile('/tmp/warm.cc', Buffer.from(cache).toString('latin1'), 1000, 1000, 0o077);
+  vfs.writeFile('/tmp/warm.cc', bytesToFileText(cache), 1000, 1000, 0o077);
   return pc;
 }
 

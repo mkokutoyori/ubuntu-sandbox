@@ -17,7 +17,7 @@ describe('gzip ecrit du vrai gzip', () => {
     await s.executeCommand('sh -c \'echo hello > /tmp/a\'');
     await s.executeCommand('gzip -k /tmp/a');
     expect(await s.executeCommand('head -c 2 /tmp/a.gz | wc -c')).toBe('2');
-    expect(await s.executeCommand('wc -c < /tmp/a.gz')).toBe('35');
+    expect(await s.executeCommand('wc -c < /tmp/a.gz')).toBe('28');
     expect(await s.executeCommand('file /tmp/a.gz')).toContain('gzip compressed data, was "a"');
     expect(await s.executeCommand('gzip -l /tmp/a.gz')).toContain('a');
   });

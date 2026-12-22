@@ -54,7 +54,7 @@ Vérifions que `oracle` peut vraiment écrire dans le partage. Passez sous l'ide
 oracle@srv-ora:~$ touch /sauvegardes/essai
 oracle@srv-ora:~$ ls -l /sauvegardes
 total 0
--rw-r--r-- 1 oracle oinstall 0 Dec 21 17:09 essai
+-rw-r--r-- 1 oracle oinstall 0 Dec 21 17:08 essai
 oracle@srv-ora:~$ rm /sauvegardes/essai
 ```
 
@@ -93,12 +93,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/055aiclu_1_1 tag=TAG20261221T170918 comment=NONE
+piece handle=/sauvegardes/055aicl9_1_1 tag=TAG20261221T170857 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602585_xg1toenr_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_1hzcfu1y_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -123,7 +123,7 @@ Allons voir de l'autre côté du réseau. Connectez-vous en `root` sur `srv-sauv
 ```console
 root@srv-sauv:~# ls -l /srv/sauvegardes
 total 1388096
--rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:09 055aiclu_1_1
+-rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:08 055aicl9_1_1
 ```
 
 Le morceau est bien là, sur le disque de `srv-sauv`, avec la taille que RMAN a écrite et les mêmes droits `-rw-r-----` que dans la FRA. Si `srv-ora` disparaissait maintenant, cette sauvegarde lui survivrait.
@@ -165,12 +165,12 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/users.bkp tag=TAG20261221T170946 comment=NONE
+piece handle=/sauvegardes/users.bkp tag=TAG20261221T170925 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602587_y7rybh97_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_mjk2ru9l_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -193,7 +193,7 @@ channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03009: failure of backup command on ORA_DISK_1 channel at 12/21/2026 17:09:48
+RMAN-03009: failure of backup command on ORA_DISK_1 channel at 12/21/2026 17:09:27
 ORA-19504: failed to create file "/sauvegardes/users.bkp"
 ORA-27038: created file already exists
 Additional information: 1
@@ -232,12 +232,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_095aicms_1_1.bkp tag=REFUGE_COMPLET comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_095aicm7_1_1.bkp tag=REFUGE_COMPLET comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602615_op1gm7qt_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_kbdcltgr_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -274,12 +274,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel disque1: starting piece 1 at 21-DEC-26
 channel disque1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0b5aicno_1_1.bkp tag=CANAL_MANUEL comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0b5aicn3_1_1.bkp tag=CANAL_MANUEL comment=NONE
 channel disque1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602643_hq1x6ssd_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_b0s0dt0q_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 released channel: disque1
 ```
@@ -314,18 +314,18 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-1       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170821
-2       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170849
+1       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170801
+2       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170828
 3       B  F  A DISK        21-DEC-26       1       1       NO         PORTES_OUVERTES
-4       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170917
-5       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170918
-6       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170945
-7       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170946
-8       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170947
+4       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170856
+5       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170857
+6       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170924
+7       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170925
+8       B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170926
 9       B  F  A DISK        21-DEC-26       1       1       NO         REFUGE_COMPLET
-10      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171015
+10      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T170954
 11      B  F  A DISK        21-DEC-26       1       1       NO         CANAL_MANUEL
-12      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171043
+12      B  F  A DISK        21-DEC-26       1       1       NO         TAG20261221T171022
 ```
 
 On retrouve nos tags `REFUGE_COMPLET` et `CANAL_MANUEL`, au milieu des tags fabriqués par RMAN. Et la tentative ratée du nom fixe ? Elle n'a laissé **aucune** trace : RMAN ne note dans son référentiel que les sauvegardes qui ont réussi.
@@ -346,15 +346,15 @@ List of Backup Sets
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 2       Full    9.20M      DISK        00:00:01     21-DEC-26
-        BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170849
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602529_3s9ghzus_.bkp
+        BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170828
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_m3eaou3y_.bkp
   Control File Included: Ckp SCN: 1000677      Ckp time: 21-DEC-26
 [... 29 lignes omises ...]
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 12      Full    9.20M      DISK        00:00:01     21-DEC-26
-        BP Key: 12   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171043
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602643_hq1x6ssd_.bkp
+        BP Key: 12   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171022
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_b0s0dt0q_.bkp
   Control File Included: Ckp SCN: 1000683      Ckp time: 21-DEC-26
 ```
 
@@ -365,9 +365,9 @@ Pour finir, jetons un œil au répertoire partagé depuis `srv-ora` :
 ```console
 oracle@srv-ora:~$ ls -l /sauvegardes
 total 4167296
--rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:09 055aiclu_1_1
--rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:09 ORCL_20261221_095aicms_1_1.bkp
--rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:10 ORCL_20261221_0b5aicno_1_1.bkp
+-rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:08 055aicl9_1_1
+-rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:09 ORCL_20261221_095aicm7_1_1.bkp
+-rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:09 ORCL_20261221_0b5aicn3_1_1.bkp
 -rw-r----- 1 oracle oinstall    3080192 Dec 21 17:09 users.bkp
 ```
 
@@ -407,7 +407,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602645_9wvbrj1l_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_98n50p5i_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 

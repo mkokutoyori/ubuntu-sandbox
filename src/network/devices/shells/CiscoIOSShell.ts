@@ -83,7 +83,7 @@ import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
 import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemImport } from '../router/pki/TrustpointPem';
 import { parseTftpUrl, tftpGet, tftpPut, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
 import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
-import { bytesToBinaryString, binaryStringToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import type { TftpEndpoint } from '@/network/tftp/types';
 import type { PromptMap } from './PromptBuilder';
 import { CISCO_IOS_PROMPTS } from './PromptBuilder';
@@ -1721,7 +1721,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         if (!trustpoint) return `% Trustpoint ${name} not configured`;
         const exported = exportTrustpointPkcs12(trustpoint, phrase);
         if ('error' in exported) return exported.error;
-        this._pendingAsync = this.writeUrl(destination, bytesToBinaryString(exported.bytes));
+        this._pendingAsync = this.writeUrl(destination, bytesToFileText(exported.bytes));
         return '';
       },
       importPkcs12: (name, source, phrase) => {
@@ -1731,7 +1731,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         if (problem) return problem;
         this._pendingAsync = this.readUrl(source).then((read) => {
           if ('error' in read) return read.error;
-          const imported = parseTrustpointPkcs12(binaryStringToBytes(read.text), phrase);
+          const imported = parseTrustpointPkcs12(fileTextToBytes(read.text), phrase);
           return this.installImported(router(), name, imported, false, '% PKCS12 import succeeded.');
         });
         return '';
@@ -1905,7 +1905,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return tftpPut(endpoint, target, text);
     }
     if (/^[a-z]+:\/\//i.test(url) && !/^(flash|nvram|bootflash):/i.test(url)) return this.copieReseauIndisponible(url);
-    if (this.fs().freeBytes() < text.length) return `%Error writing ${url} (No space left on device)`;
+    if (this.fs().freeBytes() < fileTextByteLength(text)) return `%Error writing ${url} (No space left on device)`;
     this.fs().write(url, text);
     return `% PEM files export succeeded.`;
   }

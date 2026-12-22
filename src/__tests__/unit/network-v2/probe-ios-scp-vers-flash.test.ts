@@ -14,6 +14,12 @@
  * Sans correctif : 8 cas sur 14 tombent (4 par plateforme) (envoi, `dir flash:`/`more flash:`, relecture, fichier copie
  * depuis la console) ; les 6 temoins qui passent dans les deux etats : le serveur SCP eteint refuse,
  * running-config se tire une fois le serveur allume, un fichier absent est refuse.
+ * Troisieme mesure (21/12/2026, `git stash push -- src/network src/crypto`) : l'adaptateur SFTP des equipements
+ * remettait au fil le texte du flash sans le convertir en octets. Un running-config portant `banner motd
+ * #Bienvenue café#` arrivait avec `e9` tronque a l'octet (scp annoncait 1277 octets pour 1278) et un fichier
+ * envoye en UTF-8 (`63 61 66 c3 a9 0a`) s'affichait `cafÃ©` dans `more flash:`. 4 des 6 nouveaux cas tombent
+ * (2 par plateforme) ; le temoin de chaque plateforme passe dans les deux etats, l'aller-retour etant
+ * symetrique : `dir flash:` compte 6 et la relecture rend les 6 memes octets.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { buildMatrixLab, ADMIN, SECRET, type MatrixLab, type Node } from './_helpers/sshMatrixLab';
@@ -70,5 +76,25 @@ describe.each(['router-cisco', 'switch-cisco'])('scp vers et depuis flash: sur %
     await cli(kindUnderTest).executeCommand('copy running-config flash:backup.cfg');
     await scp(`${target()}:flash:backup.cfg /tmp/backup.cfg`);
     expect(await cli('linux-pc').executeCommand('cat /tmp/backup.cfg')).toContain('hostname');
+  });
+
+  it('un running-config qui porte un caractere non ASCII arrive en UTF-8', async () => {
+    for (const line of ['configure terminal', 'banner motd #Bienvenue café#', 'end']) await cli(kindUnderTest).executeCommand(line);
+    await scp(`${target()}:running-config /tmp/rc-utf8.txt`);
+    expect(await cli('linux-pc').executeCommand('grep Bienvenue /tmp/rc-utf8.txt | xxd')).toContain('6361 66c3 a90a');
+  });
+
+  it('un fichier envoye en UTF-8 se lit en texte sur l\'equipement', async () => {
+    await cli('linux-pc').executeCommand("printf 'caf\\303\\251\\n' > /tmp/u.txt");
+    await scp(`/tmp/u.txt ${target()}:flash:u.txt`);
+    const shown = await cli(kindUnderTest).executeCommand('more flash:u.txt');
+    expect(shown).toContain('café');
+    expect(shown).not.toContain('Ã');
+  });
+
+  it('temoin : dir flash: compte les 6 octets et la relecture rend les memes 6 octets', async () => {
+    expect((await cli(kindUnderTest).executeCommand('dir flash:')).split('\n').find((l) => l.endsWith(' u.txt'))).toMatch(/\s6\s/);
+    await scp(`${target()}:flash:u.txt /tmp/u-retour.txt`);
+    expect(await cli('linux-pc').executeCommand('xxd /tmp/u-retour.txt')).toContain('6361 66c3 a90a');
   });
 });

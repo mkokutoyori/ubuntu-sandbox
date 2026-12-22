@@ -4,7 +4,7 @@ import type { LinuxCommandContext } from '../commands/LinuxCommandContext';
 import { readResolverIP } from '../commands/dns/resolverIP';
 import { forwardHostOfAsync, reverseNameOfAsync } from '../network/ReverseName';
 import type { Krb5Host, SrvRecord } from './Krb5Host';
-import { binaryStringToBytes as bytesOfLatin1, bytesToBinaryString as latin1Of } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 
 
@@ -19,9 +19,9 @@ export function linuxKrb5Host(ctx: LinuxCommandContext): Krb5Host {
     readText: (path) => vfs.readFile(path),
     readBytes(path) {
       const text = vfs.readFile(path);
-      return text === null ? null : bytesOfLatin1(text);
+      return text === null ? null : fileTextToBytes(text);
     },
-    writeBytes: (path, bytes) => vfs.writeFile(path, latin1Of(bytes), users.currentUid, users.currentGid, CREDENTIAL_CACHE_UMASK),
+    writeBytes: (path, bytes) => vfs.writeFile(path, bytesToFileText(bytes), users.currentUid, users.currentGid, CREDENTIAL_CACHE_UMASK),
     removeFile: (path) => vfs.deleteFile(path),
     fileExists: (path) => vfs.exists(path),
     listDirectory: (path) => vfs.listDirectory(path)?.map((entry) => entry.name) ?? null,

@@ -14,6 +14,14 @@
  *
  * Measured with src stashed to HEAD: every case falls (no pkcs12 form existed). Witness: the container
  * decodes back to the very certificate and key of the trustpoint, which the tunnel case then relies on.
+ *
+ * Second measure (21/12/2026, `git stash push -- src/network src/crypto`): IOS handed the TFTP client a
+ * Latin-1 string where it takes file text, so every byte above 0x7f crossed the wire as two UTF-8 bytes;
+ * the server's own decoding undid it, and the cases read the stored file back as Latin-1, which hid it. Read
+ * as the bytes the server received, the export no longer decodes, and a container stored as its bytes on the
+ * server is not imported. 4 cases fall on the base: the two exports to TFTP, the openssl witness that opens
+ * the TFTP copy, and the import over TFTP. The flash round trip and the refusals pass either way: the flash
+ * export and import convert symmetrically.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -34,7 +42,8 @@ import { installVirtualClock } from '@/__tests__/support/ntpTime';
 import type { VirtualTimeScheduler } from '@/events/Scheduler';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
 import { decodePkcs12 } from '@/network/pki/der/Pkcs12Der';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { exportTrustpointPkcs12 } from '@/network/devices/router/pki/TrustpointPem';
 import { buildLab, configureBase, buildCa, enrollTrustpoint, configureX509Profile, seedPcs } from './_helpers/pkiIpsecLab';
 import { run } from './_helpers/ezvpnClientLab';
 
@@ -95,7 +104,7 @@ describe('crypto pki export/import … pkcs12', () => {
     expect(await last(l.r2, `crypto pki export TP pkcs12 tftp://10.7.1.2/r2.p12 password ${PHRASE}`)).toContain('bytes copied');
     expect(l.cable.getStats().framesTransmitted).toBeGreaterThan(before);
     const trustpoint = getSecurityConfig(l.r2).pkiTrustpoints.get('TP')!;
-    const decoded = decodePkcs12(binaryStringToBytes(l.vfs.readFile('/srv/tftp/r2.p12')!), PHRASE);
+    const decoded = decodePkcs12(fileTextToBytes(l.vfs.readFile('/srv/tftp/r2.p12')!), PHRASE);
     expect('contents' in decoded).toBe(true);
     if ('contents' in decoded) {
       expect(decoded.contents.certificates.map((c) => c.serialNumber)).toEqual([trustpoint.localCert!.serialNumber, trustpoint.caCert!.serialNumber]);
@@ -106,7 +115,7 @@ describe('crypto pki export/import … pkcs12', () => {
   it('a wrong password phrase cannot open the container', async () => {
     const l = await lab();
     await last(l.r2, `crypto pki export TP pkcs12 tftp://10.7.1.2/r2.p12 password ${PHRASE}`);
-    expect(decodePkcs12(binaryStringToBytes(l.vfs.readFile('/srv/tftp/r2.p12')!), 'wrongphrase1')).toEqual({ error: 'bad-password' });
+    expect(decodePkcs12(fileTextToBytes(l.vfs.readFile('/srv/tftp/r2.p12')!), 'wrongphrase1')).toEqual({ error: 'bad-password' });
   });
 
   it('a phrase under eight characters and a non-exportable key are refused', async () => {
@@ -135,6 +144,16 @@ describe('crypto pki export/import … pkcs12', () => {
     expect(getSecurityConfig(l.r2).pkiTrustpoints.get('TP')!.localKey).toBeUndefined();
   });
 
+  it('import over tftp reads the container as the bytes the server holds', async () => {
+    const l = await lab();
+    const exported = exportTrustpointPkcs12(getSecurityConfig(l.r2).pkiTrustpoints.get('TP')!, PHRASE);
+    if (!('bytes' in exported)) throw new Error(exported.error);
+    l.vfs.writeFile('/srv/tftp/in.p12', bytesToFileText(exported.bytes), 1000, 1000, 0o022);
+    await run(l.r2, ['no crypto pki trustpoint TP', 'crypto pki trustpoint TP', 'exit']);
+    expect(await last(l.r2, `crypto pki import TP pkcs12 tftp://10.7.1.2/in.p12 password ${PHRASE}`)).toContain('PKCS12 import succeeded');
+    expect(getSecurityConfig(l.r2).pkiTrustpoints.get('TP')!.localKey).toBeDefined();
+  });
+
   it('a file that is not PKCS12 is refused', async () => {
     const l = await lab();
     l.vfs.writeFile('/srv/tftp/junk.p12', 'not a container', 1000, 1000, 0o022);
@@ -148,7 +167,7 @@ describe('crypto pki export/import … pkcs12', () => {
     await last(l.r2, `crypto pki export TP pkcs12 tftp://10.7.1.2/r2.p12 password ${PHRASE}`);
     const dir = mkdtempSync(join(tmpdir(), 'p12-'));
     const file = join(dir, 'r2.p12');
-    writeFileSync(file, Buffer.from(binaryStringToBytes(l.vfs.readFile('/srv/tftp/r2.p12')!)));
+    writeFileSync(file, Buffer.from(fileTextToBytes(l.vfs.readFile('/srv/tftp/r2.p12')!)));
     const info = execSync(`openssl pkcs12 -info -in ${file} -passin pass:${PHRASE} -nodes 2>&1`).toString();
     expect(info).toContain('MAC: sha256');
     expect(info.match(/BEGIN CERTIFICATE/g)).toHaveLength(2);

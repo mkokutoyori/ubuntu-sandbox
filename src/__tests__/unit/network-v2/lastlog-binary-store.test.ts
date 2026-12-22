@@ -14,7 +14,7 @@ import { IPAddress, SubnetMask, MACAddress, resetCounters } from '@/network/core
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 
 beforeEach(() => {
   resetCounters();
@@ -43,7 +43,7 @@ async function buildLan() {
 
 function recordOf(server: LinuxServer, uid: number): { seconds: number; line: string; host: string } {
   const vfs = (server as unknown as { executor: { vfs: { readFile(p: string): string | null } } }).executor.vfs;
-  const bytes = binaryStringToBytes(vfs.readFile('/var/log/lastlog') ?? '');
+  const bytes = fileTextToBytes(vfs.readFile('/var/log/lastlog') ?? '');
   const record = bytes.subarray(uid * 292, uid * 292 + 292);
   const text = (from: number, to: number): string => new TextDecoder().decode(record.subarray(from, to)).replace(/\0.*$/s, '');
   return { seconds: new DataView(record.buffer, record.byteOffset, 292).getInt32(0, true), line: text(4, 36), host: text(36, 292) };

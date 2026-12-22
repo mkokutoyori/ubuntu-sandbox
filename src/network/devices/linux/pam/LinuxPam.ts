@@ -12,7 +12,7 @@ import type {
   LinuxPamHost, PamCaller, PamFailedLogins, PamLastlogRecord, PamLoginEntry, PamRlimit, PamRlimitResource,
 } from './PamLinuxHost';
 import { UT, UTMPX_SIZE, Utmpx } from '../login/UtmpxRecord';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import { BTMP_PATH } from '../network/UtmpSync';
 import { PamTransaction } from './PamTransaction';
 import type { FaillockToolHost } from './FaillockTool';
@@ -63,7 +63,7 @@ export class LinuxPam {
   }
 
   private failedLoginsSince(user: string, sinceSeconds: number): PamFailedLogins | null {
-    const bytes = binaryStringToBytes(this.deps.vfs.readFile(BTMP_PATH) ?? '');
+    const bytes = fileTextToBytes(this.deps.vfs.readFile(BTMP_PATH) ?? '');
     let count = 0;
     let last: PamLastlogRecord | null = null;
     for (let offset = 0; offset + UTMPX_SIZE <= bytes.length; offset += UTMPX_SIZE) {

@@ -74,7 +74,6 @@ export interface RsyslogFiles {
   list(directory: string): string[];
   glob(pattern: string): string[];
   statSize(path: string): number | null;
-  readFrom(path: string, offset: number): { text: string; size: number; inode: string } | null;
   write(path: string, text: string, mode: number): boolean;
   mkdir(path: string, mode: number): boolean;
   rmdir(path: string): boolean;
