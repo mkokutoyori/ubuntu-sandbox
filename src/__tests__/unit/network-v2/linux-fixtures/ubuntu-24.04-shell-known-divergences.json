@@ -83,14 +83,6 @@
   "command": "ulimit -n -1",
   "reason": "not reproduced yet, see TODO.md"
  },
- "122": {
-  "command": "exec nosuchcmd",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "123": {
-  "command": "exec /tmp/w/a.txt",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "127": {
   "command": "command -z",
   "reason": "not reproduced yet, see TODO.md"
@@ -191,10 +183,6 @@
   "command": "timeout abc sleep 1",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
- "277": {
-  "command": "timeout 1 nosuchcommand",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "278": {
   "command": "timeout -s NOSIG 1 sleep 1",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
@@ -202,10 +190,6 @@
  "279": {
   "command": "nice -n abc ls",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "280": {
-  "command": "nice nosuchcommand",
-  "reason": "not reproduced yet, see TODO.md"
  },
  "283": {
   "command": "env =x",

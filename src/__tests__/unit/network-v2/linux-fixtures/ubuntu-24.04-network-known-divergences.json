@@ -127,10 +127,6 @@
   "command": "ip netns del nosuch",
   "reason": "not reproduced yet, see TODO.md"
  },
- "53": {
-  "command": "ip netns exec nosuch ip addr",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "55": {
   "command": "ip tunnel bogus",
   "reason": "not reproduced yet, see TODO.md"

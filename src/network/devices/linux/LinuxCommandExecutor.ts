@@ -178,7 +178,7 @@ import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
-import type { InterruptToken, ShellJobs } from '@/bash/interpreter/BashInterpreter';
+import type { BackgroundOutputs, InterruptToken, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -4017,7 +4017,7 @@ export class LinuxCommandExecutor {
     // the wrapped command, not "nice" — see niceWrappedCommand().
     const privileged = argv[0] === 'sudo' ? sudoRunCommand(argv.slice(1)) : argv;
     const niceInner = niceWrappedCommand(privileged);
-    const spawnCommand = (niceInner?.argv ?? privileged).join(' ');
+    const spawnCommand = splitRedirections([...(niceInner?.argv ?? privileged)]).argv.join(' ');
     const spawnComm = basenameOf((niceInner?.argv ?? privileged)[0] ?? 'sudo');
     const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
     const runAs = argv[0] === 'sudo' ? this.userMgr.getUser(sudoLead?.settings.runasUser ?? 'root') : undefined;
@@ -4068,7 +4068,7 @@ export class LinuxCommandExecutor {
     this.jobScriptPid = SHELL_INTERPRETERS.has(basenameOf(argv[0])) ? proc.pid : null;
     try {
       this.withProcessIdentity(proc.pid, () => {
-        const r = this.executeCoreWithResult(cmdLine, true);
+        const r = this.executeCoreWithResult(cmdLine, true, pipedInput);
         captured = r.text;
         exitCode = this.lastExitCode;
         if (r.parked) {
@@ -4788,6 +4788,7 @@ export class LinuxCommandExecutor {
   private executeCoreWithResult(
     input: string,
     daemonMode: boolean,
+    stdin?: string,
   ): { text: string; parked: boolean; interp?: BashInterpreter } {
     const trimmed = input.trim();
     if (!trimmed) { this.lastExitCode = 0; return { text: '', parked: false }; }
@@ -4826,7 +4827,7 @@ export class LinuxCommandExecutor {
         (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
         initialVars,
         io,
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, interactive: !this.childShellRunning, memory },
+        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: this.lastExitCode, daemonMode, asyncJob: daemonMode, stdin, interactive: !this.childShellRunning, memory },
         this.aliases,
         this.functions,
       );
@@ -5732,7 +5733,8 @@ export class LinuxCommandExecutor {
     }
     if (background) {
       const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
-      const spawned = this.spawnBackgroundJob((fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' '), false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
+      const redirections = this.takeBackgroundRedirections();
+      const spawned = this.spawnBackgroundJob(`${(fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' ')}${redirections}`, false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
       if (!spawned) return { output: '', exitCode: 0 };
       return { output: '', exitCode: 0, backgroundPid: spawned.pid };
     }
@@ -6455,6 +6457,7 @@ export class LinuxCommandExecutor {
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
       shellJobs: () => this.shellJobs(),
+      redirectNextBackgroundJob: (outputs: BackgroundOutputs) => { this.nextBackgroundOutputs = outputs; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
@@ -9060,6 +9063,17 @@ export class LinuxCommandExecutor {
       this.shellMemory = new ShellMemory(true);
     }
     this.lastExitCode = result.exitCode;
+  }
+
+  private nextBackgroundOutputs: BackgroundOutputs | null = null;
+
+  private takeBackgroundRedirections(): string {
+    const outputs = this.nextBackgroundOutputs;
+    this.nextBackgroundOutputs = null;
+    if (outputs === null) return '';
+    const stdout = outputs.stdout === null ? '' : ` >> ${quoteShellWord(outputs.stdout)}`;
+    if (outputs.stderr === null) return stdout;
+    return outputs.stderr === outputs.stdout ? `${stdout} 2>&1` : `${stdout} 2>> ${quoteShellWord(outputs.stderr)}`;
   }
 
   private shellJobs(): ShellJobs {
