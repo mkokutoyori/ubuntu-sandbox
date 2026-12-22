@@ -176,7 +176,7 @@ describe('SSH operator journeys — multi-step end-to-end scenarios', () => {
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
     await sudoSub(t, 'sudo useradd -m zoe', 'alice');
     await sudoSub(t, 'sudo gpasswd -a zoe sudo', 'alice');
-    await sudoSub(t, 'sudo passwd zoe', 'alice');
+    await typeSub(t, 'sudo passwd zoe');
     for (const prompt of ['New password: ', 'Retype new password: ']) {
       expect((t.currentInputMode as { promptText?: string }).promptText).toBe(prompt);
       t.setPasswordBuf('Zo3-pass-word'); t.handleKey(key('Enter')); await flush();
