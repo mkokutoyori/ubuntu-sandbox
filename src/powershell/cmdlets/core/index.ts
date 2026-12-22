@@ -216,6 +216,7 @@ import {
 } from './DnsZoneTransferPolicyCmdlets';
 import { remotable } from '../remoteDispatch';
 import { InvokeCimMethodCmdlet } from './CimMethodCmdlet';
+import { GetHotFixCmdlet } from './HotFixCmdlets';
 import { GetWindowsCapabilityCmdlet, AddWindowsCapabilityCmdlet, RemoveWindowsCapabilityCmdlet } from './CapabilityCmdlets';
 import {
   AddDnsServerPrimaryZoneCmdlet, GetDnsServerZoneCmdlet, SetDnsServerPrimaryZoneCmdlet,
@@ -603,6 +604,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(remotable('Invoke-CimMethod', new InvokeCimMethodCmdlet()));
   registry.register(new GetCounterCmdlet());
 
+  registry.register(new GetHotFixCmdlet());
   registry.register(new GetWindowsCapabilityCmdlet());
   registry.register(new AddWindowsCapabilityCmdlet());
   registry.register(new RemoveWindowsCapabilityCmdlet());
