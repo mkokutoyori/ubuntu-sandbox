@@ -1,4 +1,5 @@
 import { plainPrompt } from '@/bash/runtime/PromptString';
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SshInteractiveSubShell — real-wire interactive shell sub-shell for
@@ -156,7 +157,7 @@ export class SshInteractiveSubShell implements ISubShell {
           return;
         }
         this.closing = true;
-        this.onRemoteHangup?.(`Connection to ${this.remoteHost} closed.`);
+        this.onRemoteHangup?.(connectionClosedLine(this.remoteHost));
       });
     }
   }
@@ -340,7 +341,7 @@ export class SshInteractiveSubShell implements ISubShell {
       this.closing = true;
       this.session.disconnect();
       return {
-        output: [`Connection to ${this.remoteHost} closed.`],
+        output: [connectionClosedLine(this.remoteHost)],
         exit: true,
         prompt: '',
       };
@@ -398,7 +399,7 @@ export class SshInteractiveSubShell implements ISubShell {
       this.closing = true;
       this.session.disconnect();
       return {
-        output: [...output, `Connection to ${this.remoteHost} closed.`],
+        output: [...output, connectionClosedLine(this.remoteHost)],
         exit: true,
         exitCode: this.serverExitCode,
         prompt: '',

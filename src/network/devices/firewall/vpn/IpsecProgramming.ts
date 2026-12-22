@@ -134,6 +134,7 @@ export function programIpsecEngine(
     entry.localIdentity = tunnel.localId;
     entry.ppk = tunnel.ppk;
     entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
+    entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
     entry.requirePeerIdentity = tunnel.peerType === 'one';
     entry.trafficSelectors = selectorsOf(selectors[0]);
     if (selectors[0]?.pfs) entry.pfsGroup = `group${selectors[0].dhGroups[0] ?? 14}`;

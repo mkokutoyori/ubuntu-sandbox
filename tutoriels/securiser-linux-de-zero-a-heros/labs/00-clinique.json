@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-22T11:48:46.066Z",
+  "exportedAt": "2026-12-22T15:38:09.552Z",
   "devices": [
     {
-      "id": "1797940123407-1",
+      "id": "1797953886341-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 11:48:43 UTC Tue Dec 22 2026 by console\n! NVRAM config last updated at 11:48:43 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 11:48:43 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 15:38:06 UTC Tue Dec 22 2026 by console\n! NVRAM config last updated at 15:38:06 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 15:38:06 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
     },
     {
-      "id": "1797940123407-2",
+      "id": "1797953886341-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797940123407-3",
+      "id": "1797953886341-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797940123407-4",
+      "id": "1797953886341-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -512,7 +512,7 @@
       ]
     },
     {
-      "id": "1797940123407-5",
+      "id": "1797953886341-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -546,7 +546,7 @@
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
-          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= root@PC2\n"
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= system@PC2\n"
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
@@ -554,7 +554,7 @@
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ root@PC2\n"
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ system@PC2\n"
         }
       ],
       "windowsDnsServers": [
@@ -576,7 +576,7 @@
       }
     },
     {
-      "id": "1797940123407-6",
+      "id": "1797953886341-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -677,7 +677,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$qdZ5Gg4iVZo5Lowj$eLXNc6gw5mPxwJ36qjTcGdl3cyeU18Kl8VrgwLGzjaA2P1WIYpbRSbjg/ZKWf2M6IkFEdPtlnA1Q.T/Lb2alW.:20809:0:99999:7:::\ndaemon:*:20809:0:99999:7:::\nbin:*:20809:0:99999:7:::\nsys:*:20809:0:99999:7:::\nsync:*:20809:0:99999:7:::\ngames:*:20809:0:99999:7:::\nman:*:20809:0:99999:7:::\nlp:*:20809:0:99999:7:::\nmail:*:20809:0:99999:7:::\nnews:*:20809:0:99999:7:::\nuucp:*:20809:0:99999:7:::\nproxy:*:20809:0:99999:7:::\nwww-data:*:20809:0:99999:7:::\nbackup:*:20809:0:99999:7:::\nlist:*:20809:0:99999:7:::\nirc:*:20809:0:99999:7:::\ngnats:*:20809:0:99999:7:::\nnobody:*:20809:0:99999:7:::\nsyslog:*:20809:0:99999:7:::\nftp:*:20809:0:99999:7:::\ncamille:$6$QHcU6YmOlPqBgo4z$Uqc3e5YEBMwk7cH2MTVx2Sxtll6/evZupO.v8T/zjAN83vhVWwPruYJlRfBWcwbPacoGTn8ffp9c71HOKuYNy1:20809:0:99999:7:::\njulien:$6$qGLKAGvYSyqC2Cbe$jcli3GksrYsESh0y3z9.VSD7ZXUtJHBUupBneA99J8i7EVRyDNnKZN2m1qhYWGvsk0Mit6G1WTvho/t.u9Ipm.:20809:0:99999:7:::\nstagiaire:$6$j6ggP1UQbXzRwTd.$.vmVZdyUpvyCbjnk4vs30U1HbWMy2OSHHo4F.dMuwB8XMbZlDV0naGc5uImlPg1fnry.m9JApx1i4xzmNq9x70:20809:0:99999:7:::\n",
+          "content": "root:$6$KRpfW58.ZhUuuXDo$e/Pov2.o1qz7d1.wnJEKnv5a88EXskXzByqwO23gzoNUbf/c9m2qNeS0sChlm9WSe20UwQ.3V0rXJkdbtpBJj1:20809:0:99999:7:::\ndaemon:*:20809:0:99999:7:::\nbin:*:20809:0:99999:7:::\nsys:*:20809:0:99999:7:::\nsync:*:20809:0:99999:7:::\ngames:*:20809:0:99999:7:::\nman:*:20809:0:99999:7:::\nlp:*:20809:0:99999:7:::\nmail:*:20809:0:99999:7:::\nnews:*:20809:0:99999:7:::\nuucp:*:20809:0:99999:7:::\nproxy:*:20809:0:99999:7:::\nwww-data:*:20809:0:99999:7:::\nbackup:*:20809:0:99999:7:::\nlist:*:20809:0:99999:7:::\nirc:*:20809:0:99999:7:::\ngnats:*:20809:0:99999:7:::\nnobody:*:20809:0:99999:7:::\nsyslog:*:20809:0:99999:7:::\nftp:*:20809:0:99999:7:::\ncamille:$6$ryLzNvIcDUjuzdaI$x9oPR3obg83KBG3/Yk4uiFE1hqqVhUc5GrmvQN72mU.Ew0AZz7B1JPh2/AFqimOoUCPOqmuHlwNBT0du8k2q0/:20809:0:99999:7:::\njulien:$6$/AsZhQUIoRi8cFYc$z7zZBc1IA76OhzDKcpt5nBIX5A8cCXKEhHwG13yAlmmITtEbShLTUsGXTsIaXbLNTJRO5TOdMj0PPU9YNRt4g/:20809:0:99999:7:::\nstagiaire:$6$aNzZEr.h77P7ztYP$Lzz7JNMZa/Q0kcgE1aMvB13V1bK3uVbo/72hkj4yRtNICsw.GxKNOq66jK0WsroJIuCot6HiwYH0AefKpnjqc1:20809:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -726,7 +726,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20809:0:99999:7:::\ndaemon:*:20809:0:99999:7:::\nbin:*:20809:0:99999:7:::\nsys:*:20809:0:99999:7:::\nsync:*:20809:0:99999:7:::\ngames:*:20809:0:99999:7:::\nman:*:20809:0:99999:7:::\nlp:*:20809:0:99999:7:::\nmail:*:20809:0:99999:7:::\nnews:*:20809:0:99999:7:::\nuucp:*:20809:0:99999:7:::\nproxy:*:20809:0:99999:7:::\nwww-data:*:20809:0:99999:7:::\nbackup:*:20809:0:99999:7:::\nlist:*:20809:0:99999:7:::\nirc:*:20809:0:99999:7:::\ngnats:*:20809:0:99999:7:::\nnobody:*:20809:0:99999:7:::\nsyslog:*:20809:0:99999:7:::\nftp:*:20809:0:99999:7:::\ncamille:$6$QHcU6YmOlPqBgo4z$Uqc3e5YEBMwk7cH2MTVx2Sxtll6/evZupO.v8T/zjAN83vhVWwPruYJlRfBWcwbPacoGTn8ffp9c71HOKuYNy1:20809:0:99999:7:::\njulien:$6$qGLKAGvYSyqC2Cbe$jcli3GksrYsESh0y3z9.VSD7ZXUtJHBUupBneA99J8i7EVRyDNnKZN2m1qhYWGvsk0Mit6G1WTvho/t.u9Ipm.:20809:0:99999:7:::\nstagiaire:$6$j6ggP1UQbXzRwTd.$.vmVZdyUpvyCbjnk4vs30U1HbWMy2OSHHo4F.dMuwB8XMbZlDV0naGc5uImlPg1fnry.m9JApx1i4xzmNq9x70:20809:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20809:0:99999:7:::\ndaemon:*:20809:0:99999:7:::\nbin:*:20809:0:99999:7:::\nsys:*:20809:0:99999:7:::\nsync:*:20809:0:99999:7:::\ngames:*:20809:0:99999:7:::\nman:*:20809:0:99999:7:::\nlp:*:20809:0:99999:7:::\nmail:*:20809:0:99999:7:::\nnews:*:20809:0:99999:7:::\nuucp:*:20809:0:99999:7:::\nproxy:*:20809:0:99999:7:::\nwww-data:*:20809:0:99999:7:::\nbackup:*:20809:0:99999:7:::\nlist:*:20809:0:99999:7:::\nirc:*:20809:0:99999:7:::\ngnats:*:20809:0:99999:7:::\nnobody:*:20809:0:99999:7:::\nsyslog:*:20809:0:99999:7:::\nftp:*:20809:0:99999:7:::\ncamille:$6$ryLzNvIcDUjuzdaI$x9oPR3obg83KBG3/Yk4uiFE1hqqVhUc5GrmvQN72mU.Ew0AZz7B1JPh2/AFqimOoUCPOqmuHlwNBT0du8k2q0/:20809:0:99999:7:::\njulien:$6$/AsZhQUIoRi8cFYc$z7zZBc1IA76OhzDKcpt5nBIX5A8cCXKEhHwG13yAlmmITtEbShLTUsGXTsIaXbLNTJRO5TOdMj0PPU9YNRt4g/:20809:0:99999:7:::\nstagiaire:$6$aNzZEr.h77P7ztYP$Lzz7JNMZa/Q0kcgE1aMvB13V1bK3uVbo/72hkj4yRtNICsw.GxKNOq66jK0WsroJIuCot6HiwYH0AefKpnjqc1:20809:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -962,7 +962,7 @@
       ]
     },
     {
-      "id": "1797940123407-7",
+      "id": "1797953886341-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -1174,7 +1174,7 @@
       ]
     },
     {
-      "id": "1797940123407-8",
+      "id": "1797953886341-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -1367,51 +1367,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797940123407-1",
+      "sourceDeviceId": "1797953886341-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797940123407-2",
+      "targetDeviceId": "1797953886341-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797940123407-1",
+      "sourceDeviceId": "1797953886341-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797940123407-3",
+      "targetDeviceId": "1797953886341-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797940123407-1",
+      "sourceDeviceId": "1797953886341-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1797940123407-8",
+      "targetDeviceId": "1797953886341-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797940123407-4",
+      "sourceDeviceId": "1797953886341-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797940123407-2",
+      "targetDeviceId": "1797953886341-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797940123407-5",
+      "sourceDeviceId": "1797953886341-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797940123407-2",
+      "targetDeviceId": "1797953886341-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797940123407-6",
+      "sourceDeviceId": "1797953886341-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797940123407-3",
+      "targetDeviceId": "1797953886341-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797940123407-7",
+      "sourceDeviceId": "1797953886341-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797940123407-3",
+      "targetDeviceId": "1797953886341-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

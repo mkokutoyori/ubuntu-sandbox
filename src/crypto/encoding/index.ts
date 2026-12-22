@@ -28,13 +28,23 @@ export function bytesToUtf8(bytes: Uint8Array): string {
 
 const ESCAPE_BASE = 0xdc00;
 
+const CODE_UNIT_CHUNK = 0x2000;
+
+function stringOfCodeUnits(units: Uint16Array): string {
+  const parts: string[] = [];
+  for (let offset = 0; offset < units.length; offset += CODE_UNIT_CHUNK) {
+    parts.push(String.fromCharCode.apply(null, units.subarray(offset, offset + CODE_UNIT_CHUNK) as unknown as number[]));
+  }
+  return parts.join('');
+}
+
 export function bytesToFileText(bytes: Uint8Array): string {
-  const out: string[] = [];
+  const units = new Uint16Array(bytes.length);
+  let written = 0;
   let i = 0;
-  const escape = (byte: number): void => { out.push(String.fromCharCode(ESCAPE_BASE + byte)); };
   while (i < bytes.length) {
     const lead = bytes[i];
-    if (lead < 0x80) { out.push(String.fromCharCode(lead)); i++; continue; }
+    if (lead < 0x80) { units[written++] = lead; i++; continue; }
     let length = 0;
     let minimum = 0;
     let codePoint = 0;
@@ -48,30 +58,45 @@ export function bytesToFileText(bytes: Uint8Array): string {
       else codePoint = (codePoint << 6) | (next & 0x3f);
     }
     if (valid && (codePoint < minimum || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff))) valid = false;
-    if (!valid) { escape(lead); i++; continue; }
-    out.push(String.fromCodePoint(codePoint));
+    if (!valid) { units[written++] = ESCAPE_BASE + lead; i++; continue; }
+    if (codePoint >= 0x10000) {
+      units[written++] = 0xd800 + ((codePoint - 0x10000) >> 10);
+      units[written++] = 0xdc00 + ((codePoint - 0x10000) & 0x3ff);
+    } else {
+      units[written++] = codePoint;
+    }
     i += length;
   }
-  return out.join('');
+  return stringOfCodeUnits(units.subarray(0, written));
 }
 
 export function fileTextToBytes(text: string): Uint8Array {
-  const out: number[] = [];
+  const out = new Uint8Array(fileTextByteLength(text));
+  let at = 0;
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
-    if (unit < 0x80) { out.push(unit); continue; }
-    if (unit >= ESCAPE_BASE + 0x80 && unit <= ESCAPE_BASE + 0xff) { out.push(unit - ESCAPE_BASE); continue; }
+    if (unit < 0x80) { out[at++] = unit; continue; }
+    if (isByteEscape(unit)) { out[at++] = unit - ESCAPE_BASE; continue; }
     let codePoint = unit;
     if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
       const low = text.charCodeAt(i + 1);
       if (low >= 0xdc00 && low <= 0xdfff) { codePoint = 0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00); i++; }
     }
     if (codePoint >= 0xd800 && codePoint <= 0xdfff) codePoint = 0xfffd;
-    if (codePoint < 0x800) out.push(0xc0 | (codePoint >> 6), 0x80 | (codePoint & 0x3f));
-    else if (codePoint < 0x10000) out.push(0xe0 | (codePoint >> 12), 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f));
-    else out.push(0xf0 | (codePoint >> 18), 0x80 | ((codePoint >> 12) & 0x3f), 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f));
+    if (codePoint < 0x800) {
+      out[at++] = 0xc0 | (codePoint >> 6);
+    } else {
+      if (codePoint < 0x10000) {
+        out[at++] = 0xe0 | (codePoint >> 12);
+      } else {
+        out[at++] = 0xf0 | (codePoint >> 18);
+        out[at++] = 0x80 | ((codePoint >> 12) & 0x3f);
+      }
+      out[at++] = 0x80 | ((codePoint >> 6) & 0x3f);
+    }
+    out[at++] = 0x80 | (codePoint & 0x3f);
   }
-  return Uint8Array.from(out);
+  return out;
 }
 
 const MAX_UTF8_CONTINUATIONS = 3;

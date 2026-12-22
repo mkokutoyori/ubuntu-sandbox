@@ -4,6 +4,10 @@ const TERMINAL_TYPE = 'xterm-256color';
 const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
 
+export function connectionClosedLine(host: string): string {
+  return `Connection to ${host} closed.`;
+}
+
 export interface RemoteTerminalUser {
   readonly size?: { readonly cols: number; readonly rows: number };
   show(line: string): void;

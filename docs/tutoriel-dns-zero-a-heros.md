@@ -6579,9 +6579,11 @@ Les options de `curl` : `-s` (*silent*) supprime les messages de progression, et
 ```
 HTTP/1.1 301 Moved Permanently
 Server: nginx/1.24.0
+Date: Wed, 04 Nov 2026 10:22:31 GMT
 Content-Type: text/html
-Location: https://www.banquehorizon.com/
 Content-Length: 169
+Connection: keep-alive
+Location: https://www.banquehorizon.com/
 ```
 
 La première ligne : `HTTP/1.1 301 Moved Permanently`. Le code `301` veut dire « cette page a **déménagé** ». La ligne `Location: https://www.banquehorizon.com/` dit où : c'est la **version sécurisée** (HTTPS) du même site. Le serveur n'a pas servi la page, il a **redirigé** vers HTTPS.
@@ -6598,14 +6600,16 @@ Une option de plus : `-k` dit à `curl` d'**ignorer la vérification du certific
 ```
 HTTP/1.1 200 OK
 Server: nginx/1.24.0
+Date: Wed, 04 Nov 2026 10:22:31 GMT
 Content-Type: text/html
+Content-Length: 1508
+Last-Modified: Wed, 04 Nov 2026 10:22:24 GMT
+Connection: keep-alive
+ETag: "6aeb0760-5e4"
 Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-Frame-Options: DENY
 Cache-Control: no-store
-Last-Modified: Wed, 04 Nov 2026 10:22:24 GMT
-ETag: "6aeb0760-5e4"
 Accept-Ranges: bytes
-Content-Length: 1508
 ```
 
 `200 OK` : la page est servie. Remarque deux choses. D'abord, le nom `ebanking` mène à la **même machine** que `www`, mais la réponse n'est pas la même (pas de redirection, une autre page de 1 508 octets). Ensuite, le serveur ajoute des en-têtes de **sécurité** (`Strict-Transport-Security`, `X-Frame-Options`, `Cache-Control: no-store`) propres à ce site.

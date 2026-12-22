@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { fortios, host } from './builders';
+import { fortios, host, powershell } from './builders';
 
 const ACCEPTED = /^(?![\s\S]*(?:error|Unknown action|Command fail|Parsing error|parse error))[\s\S]*$/i;
 const FGT2 = 'FGT-02';
@@ -75,6 +75,8 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
 ];
 
 const PORTABLE = 'PORTABLE';
+const WINDOWS = 'PORTABLE-WIN';
+const ADMIN = 'PC-ADMIN';
 const REMOTE_KEY = 'CleTeletravail2026!';
 
 export const TELEWORK_STEPS: readonly TutorialStep[] = [
@@ -127,4 +129,72 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
   host('ch16-ping-lan', PORTABLE, 'ping -c 3 192.168.10.10', [/3 received, 0% packet loss/]),
   host('ch16-routes-split', PORTABLE, 'ip route\nip rule\nip route show table 220', [/default via 203\.0\.113\.9/, /220:\s+from all lookup 220/, /192\.168\.10\.0\/24 via 203\.0\.113\.9 dev eth0 proto static src 192\.168\.200\.10/]),
   host('ch16-deconnexion', PORTABLE, 'ipsec down siege\nip -4 addr show eth0', [/IKE_SA \[\d+\] closed successfully/], { forbids: [/inet 192\.168\.200\.10/] }),
+
+  powershell('ch16w-poste', WINDOWS, 'ipconfig\nping -n 2 203.0.113.2', [/IPv4 Address[ .]*: 203\.0\.113\.14/, /Received = 2/]),
+  host('ch16w-tftp', ADMIN, [
+    'apt install -y tftpd-hpa',
+    'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa',
+    'systemctl restart tftpd-hpa',
+    'cat /etc/default/tftpd-hpa',
+    'systemctl is-active tftpd-hpa',
+  ].join('\n'), [/Setting up tftpd-hpa/, /TFTP_DIRECTORY="\/srv\/tftp"/, /TFTP_OPTIONS="--secure --create"/, /^active$/m]),
+  host('ch16w-autorite', ADMIN, [
+    'mkdir -p /root/pki',
+    'cd /root/pki',
+    'openssl genrsa -out brumevent-ca.key 2048',
+    'openssl req -x509 -new -key brumevent-ca.key -sha256 -days 3650 -subj "/C=FR/O=Caisse locale de Brumevent/CN=Brumevent Root CA" -out brumevent-ca.crt',
+    'openssl x509 -in brumevent-ca.crt -noout -subject -issuer -dates',
+  ].join('\n'), [/^subject=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA$/m, /^issuer=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA$/m]),
+  fortios('ch16w-demande', [
+    'execute vpn certificate local generate rsa FGT-VPN 2048 203.0.113.2 FR Brumevent Brumevent "Caisse locale de Brumevent" Informatique',
+    'execute vpn certificate local export tftp FGT-VPN FGT-VPN.csr 192.168.10.10',
+  ].join('\n'), [ACCEPTED]),
+  host('ch16w-signature', ADMIN, [
+    'openssl req -in /srv/tftp/FGT-VPN.csr -noout -subject',
+    'openssl x509 -req -in /srv/tftp/FGT-VPN.csr -CA brumevent-ca.crt -CAkey brumevent-ca.key -CAcreateserial -days 825 -sha256 -out /srv/tftp/FGT-VPN.crt',
+    'cp brumevent-ca.crt /srv/tftp/',
+    'openssl verify -CAfile brumevent-ca.crt /srv/tftp/FGT-VPN.crt',
+  ].join('\n'), [/CN = 203\.0\.113\.2/, /^\/srv\/tftp\/FGT-VPN\.crt: OK$/m]),
+  fortios('ch16w-import', [
+    'execute vpn certificate local import tftp FGT-VPN.crt 192.168.10.10',
+    'execute vpn certificate ca import tftp brumevent-ca.crt 192.168.10.10',
+    'show vpn certificate ca | grep edit',
+  ].join('\n'), [ACCEPTED, /edit "CA_Cert_1"/]),
+  fortios('ch16w-utilisateur', [
+    'config user local', 'edit "paul.martin"', 'set type password', 'set passwd "Clientele2026!"', 'set status enable', 'next', 'end',
+    'config user group', 'edit "GRP-Teletravailleurs"', 'append member "paul.martin"', 'next', 'end',
+    'show user group "GRP-Teletravailleurs"',
+  ].join('\n'), [/set member "marie\.durand" "paul\.martin"/]),
+  fortios('ch16w-phase1', [
+    'config firewall address', 'edit "NET-VPN-Nomades"', 'set subnet 192.168.201.0 255.255.255.0', 'next', 'end',
+    'config vpn ipsec phase1-interface', 'edit "VPN-Nomades"', 'set type dynamic', 'set interface "wan1"', 'set ike-version 2',
+    'set authmethod signature', 'set certificate "FGT-VPN"', 'set peertype any', 'set net-device disable', 'set mode-cfg enable',
+    'set proposal aes256-sha256', 'set dhgrp 14', 'set eap enable', 'set eap-identity send-request', 'set authusrgrp "GRP-Teletravailleurs"',
+    'set ipv4-start-ip 192.168.201.10', 'set ipv4-end-ip 192.168.201.50', 'set ipv4-netmask 255.255.255.0', 'set ipv4-dns-server1 192.168.10.1', 'set dpd on-idle', 'next', 'end',
+    'config vpn ipsec phase2-interface', 'edit "VPN-Nomades-P2"', 'set phase1name "VPN-Nomades"', 'set proposal aes256-sha256', 'set pfs enable', 'set dhgrp 14', 'next', 'end',
+    'config firewall policy', 'edit 31', 'set name "Nomades-vers-LAN"', 'set srcintf "VPN-Nomades"', 'set dstintf "port1"', 'set srcaddr "NET-VPN-Nomades"', 'set dstaddr "LAN-Postes"',
+    'set groups "GRP-Teletravailleurs"', 'set action accept', 'set schedule "always"', 'set service "ALL"', 'set logtraffic all', 'next', 'end',
+    'show vpn ipsec phase1-interface VPN-Nomades',
+  ].join('\n'), [/set ike-version 2/, /set authmethod signature/, /set eap enable/, /set certificate "FGT-VPN"/]),
+  powershell('ch16w-profil', WINDOWS, [
+    'Add-VpnConnection -Name "Siege" -ServerAddress "203.0.113.2" -TunnelType Ikev2 -AuthenticationMethod Eap -SplitTunneling',
+    'Add-VpnConnectionRoute -ConnectionName "Siege" -DestinationPrefix 192.168.10.0/24',
+    'Set-VpnConnectionIPsecConfiguration -ConnectionName "Siege" -EncryptionMethod AES256 -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force',
+    'Get-VpnConnection -Name "Siege"',
+  ].join('\n'), [/^TunnelType\s+: Ikev2$/m, /^SplitTunneling\s+: True$/m, /^ConnectionStatus\s+: Disconnected$/m]),
+  powershell('ch16w-echec', WINDOWS, 'rasdial Siege paul.martin Clientele2026!', [/Remote Access error 13801 - IKE authentication credentials are unacceptable\./]),
+  fortios('ch16w-ssh-dmz', 'config firewall policy\nedit 4\nappend service "SSH"\nnext\nend\nshow firewall policy 4', [/set service "HTTP" "HTTPS" "PING" "SSH"/]),
+  host('ch16w-compte-web', 'SRV-WEB', "useradd -m -s /bin/bash webmaster\necho 'webmaster:Publication2026!' | chpasswd\nchown -R webmaster /var/www/site\nsystemctl is-active ssh", [/^active$/m]),
+  host('ch16w-publication', ADMIN, 'scp /root/pki/brumevent-ca.crt webmaster@192.168.20.10:/var/www/site/', [/brumevent-ca\.crt\s+100%/], { typed: 'Publication2026!' }),
+  host('ch16w-publiee', ADMIN, 'curl -s http://192.168.20.10/brumevent-ca.crt | head -n 2', [/-----BEGIN CERTIFICATE-----/]),
+  powershell('ch16w-confiance', WINDOWS, [
+    'Invoke-WebRequest -Uri http://203.0.113.2/brumevent-ca.crt -OutFile C:\\Users\\Administrator\\brumevent-ca.crt',
+    'Import-Certificate -FilePath C:\\Users\\Administrator\\brumevent-ca.crt -CertStoreLocation Cert:\\LocalMachine\\Root',
+  ].join('\n'), [/Certificate::LocalMachine\\Root/, /CN=Brumevent Root C/]),
+  powershell('ch16w-connexion', WINDOWS, 'rasdial Siege paul.martin Clientele2026!', [/Successfully connected to Siege\./]),
+  powershell('ch16w-adresse', WINDOWS, 'ipconfig', [/PPP adapter Siege:[\s\S]*192\.168\.201\.10/], { head: 7, tail: 7 }),
+  fortios('ch16w-passerelle', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.10/]),
+  powershell('ch16w-ping', WINDOWS, 'ping -n 3 192.168.10.10\nroute print -4', [/Received = 3/, /192\.168\.10\.0\s+255\.255\.255\.0\s+On-link\s+192\.168\.201\.10/]),
+  powershell('ch16w-deconnexion', WINDOWS, 'rasdial Siege /disconnect', [/Command completed successfully\./]),
+  fortios('ch16w-liberee', 'diagnose vpn ike gateway list name VPN-Nomades', [/IKE SA: created 0\/0/], { forbids: [/paul\.martin/] }),
 ];

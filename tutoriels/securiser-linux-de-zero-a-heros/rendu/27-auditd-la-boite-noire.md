@@ -60,10 +60,10 @@ Allons voir la boîte noire. `ausearch` cherche par étiquette, et `-i` traduit 
 ```console
 root@srv-tilleuls:~# ausearch -k dossiers -i | tail -n 5
 ----
-type=PROCTITLE msg=audit(12/22/2026 13:54:19.277:75) : proctitle=head -n 2 /srv/dossiers/patients.csv
-type=PATH msg=audit(12/22/2026 13:54:19.277:75) : item=0 name=/srv/dossiers/patients.csv inode=3945 dev=fd:00 mode=file,660 ouid=root ogid=veto rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
-type=CWD msg=audit(12/22/2026 13:54:19.277:75) : cwd=/home/camille
-type=SYSCALL msg=audit(12/22/2026 13:54:19.277:75) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x5522c36a1800 a2=O_RDONLY a3=0x1b6 items=1 ppid=249 pid=251 auid=camille uid=camille gid=camille euid=camille suid=camille fsuid=camille egid=camille sgid=camille fsgid=camille tty=(none) ses=16 comm=head exe=/usr/bin/head subj=unconfined key=dossiers
+type=PROCTITLE msg=audit(12/22/2026 17:43:50.221:75) : proctitle=head -n 2 /srv/dossiers/patients.csv
+type=PATH msg=audit(12/22/2026 17:43:50.221:75) : item=0 name=/srv/dossiers/patients.csv inode=3935 dev=fd:00 mode=file,660 ouid=root ogid=veto rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(12/22/2026 17:43:50.221:75) : cwd=/home/camille
+type=SYSCALL msg=audit(12/22/2026 17:43:50.221:75) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x5522c36a1800 a2=O_RDONLY a3=0x1b6 items=1 ppid=248 pid=250 auid=camille uid=camille gid=camille euid=camille suid=camille fsuid=camille egid=camille sgid=camille fsgid=camille tty=(none) ses=16 comm=head exe=/usr/bin/head subj=unconfined key=dossiers
 ```
 
 C'est effrayant, mais c'est une seule scène, racontée par quatre témoins. On la lit de haut en bas :
@@ -109,6 +109,7 @@ Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 [sudo] password for camille:
 1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage
+Connection to srv-tilleuls closed.
 ```
 
 ```console
@@ -177,6 +178,7 @@ Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 [sudo] password for camille:
+Connection to srv-tilleuls closed.
 ```
 
 Aucun message, rien de cassé. `lea`, un compte ordinaire, vient de recevoir tous les pouvoirs. C'est ainsi que l'on installe une **porte dérobée** (*backdoor*) : discrètement, avec les outils du système. Le lendemain matin, vous ouvrez la boîte noire :
@@ -235,8 +237,8 @@ Login Report
 ============================================
 # date time auid host term exe success event
 ============================================
-1. 12/22/2026 13:54:44 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 89
-2. 12/22/2026 13:55:04 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 118
+1. 12/22/2026 17:44:15 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 89
+2. 12/22/2026 17:44:35 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 118
 ```
 
 Combien d'événements par étiquette, par programme, et la liste des connexions. Lancé avec notre rapport du matin, il donne l'allure générale en dix lignes. Un programme inconnu dans la liste, une étiquette qui passe de six à six cents : c'est là qu'il faut creuser avec `ausearch`.

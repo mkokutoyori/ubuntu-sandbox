@@ -41,14 +41,15 @@ Chaque routeur s'identifie par un **router-id**, qui ressemble à une adresse IP
 Commençons par `R-ISP`. Il active OSPF sur le lien qui le relie à nous (`203.0.113.0/30`), et annonce une route par défaut (`default-information originate always`) : « moi, je sais joindre tout le reste ».
 
 ```ios
-R-ISP> enable
-R-ISP# configure terminal
+R-ISP>enable
+R-ISP#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
-R-ISP(config)# router ospf 1
-R-ISP(config-router)# router-id 10.255.255.254
-R-ISP(config-router)# network 203.0.113.0 0.0.0.3 area 0
-R-ISP(config-router)# default-information originate always
-R-ISP(config-router)# end
+R-ISP(config)#router ospf 1
+R-ISP(config-router)#router-id 10.255.255.254
+R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
+R-ISP(config-router)#default-information originate always
+R-ISP(config-router)#end
+*Dec 22 16:03:03.056: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate
@@ -140,7 +141,7 @@ Neighbor ID     Pri State           Dead Time   Address         Interface
 `Full` : l'adjacence est complète. Le voisin se présente par son router-id (`10.255.255.254`), joint par `203.0.113.1` sur `wan1`. Même constat côté opérateur :
 
 ```ios
-R-ISP# show ip ospf neighbor
+R-ISP#show ip ospf neighbor
 Neighbor ID     Pri   State           Dead Time   Address         Interface
 10.255.255.1      1   FULL/BDR        00:00:40    203.0.113.2     GigabitEthernet0/0
 ```
@@ -148,7 +149,7 @@ Neighbor ID     Pri   State           Dead Time   Address         Interface
 Et `R-ISP` a **appris nos réseaux sans que personne ne lui ait écrit de route** :
 
 ```ios
-R-ISP# show ip route ospf
+R-ISP#show ip route ospf
 Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
        D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
        N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
@@ -204,7 +205,7 @@ O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35
 Et la connectivité est intacte :
 
 ```console
-[root@pc-admin ~]# ping -c 2 198.51.100.10
+root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.009 ms
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms

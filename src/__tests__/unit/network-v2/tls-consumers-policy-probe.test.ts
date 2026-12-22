@@ -105,6 +105,8 @@ describe('openssl ciphers et la grammaire des listes', () => {
   });
 });
 
+const OLD_CLIENT = 'curl -sS -k --tlsv1.1 --tls-max 1.1 --ciphers DEFAULT@SECLEVEL=0 https://127.0.0.1/';
+
 describe('nginx — ssl_protocols', () => {
   it('témoin : sans directive, nginx -t passe et curl négocie 1.3', async () => {
     const srv = await lab('');
@@ -119,22 +121,24 @@ describe('nginx — ssl_protocols', () => {
     expect(out).toContain('Welcome to nginx!');
   });
 
-  it('nginx 1.24 (ngx_http_ssl_module.c) : par défaut ssl_protocols vaut TLSv1 TLSv1.1 TLSv1.2 TLSv1.3, un client TLS 1.1 passe', async () => {
-    const srv = await lab('');
-    const out = await srv.executeCommand('curl -sS -k --tlsv1.1 --tls-max 1.1 https://127.0.0.1/ 2>&1');
+  it('nginx 1.24 (ngx_http_ssl_module.c) : par défaut ssl_protocols vaut TLSv1 TLSv1.1 TLSv1.2 TLSv1.3, mais Ubuntu exige le niveau de securite 0 des deux cotes pour TLS 1.1', async () => {
+    const strict = await lab('');
+    expect(await strict.executeCommand(`${OLD_CLIENT} 2>&1`)).toContain('tlsv1 alert protocol version');
+    const srv = await lab('  ssl_ciphers ALL:@SECLEVEL=0;\\n');
+    const out = await srv.executeCommand(`${OLD_CLIENT} 2>&1`);
     expect(out).toContain('Welcome to nginx!');
   });
 
   it('RFC 8996 : avec ssl_protocols TLSv1.2 TLSv1.3 un client TLS 1.1 est refusé avec protocol_version', async () => {
     const srv = await lab('  ssl_protocols TLSv1.2 TLSv1.3;\\n');
-    const out = await srv.executeCommand('curl -sS -k --tlsv1.1 --tls-max 1.1 https://127.0.0.1/ 2>&1');
+    const out = await srv.executeCommand(`${OLD_CLIENT} 2>&1`);
     expect(out).toContain('tlsv1 alert protocol version');
     expect(out).not.toContain('Welcome to nginx!');
   });
 
   it('ssl_protocols TLSv1 TLSv1.1 : un auditeur voit la faiblesse (1.1 accepté)', async () => {
-    const srv = await lab('  ssl_protocols TLSv1 TLSv1.1 TLSv1.2;\\n');
-    const out = await srv.executeCommand('curl -sS -k -v --tlsv1.1 --tls-max 1.1 https://127.0.0.1/ 2>&1');
+    const srv = await lab('  ssl_protocols TLSv1 TLSv1.1 TLSv1.2;\\n  ssl_ciphers ALL:@SECLEVEL=0;\\n');
+    const out = await srv.executeCommand(`${OLD_CLIENT} -v 2>&1`);
     expect(out).toContain('TLSv1.1');
     expect(out).toContain('Welcome to nginx!');
   });
@@ -189,7 +193,7 @@ describe('curl et s_client', () => {
 
   it('s_client -tls1_1 contre un serveur limité à TLSv1.2 TLSv1.3 : alerte protocol_version', async () => {
     const srv = await lab('  ssl_protocols TLSv1.2 TLSv1.3;\\n');
-    const out = await srv.executeCommand('openssl s_client -connect 127.0.0.1:443 -tls1_1');
+    const out = await srv.executeCommand('openssl s_client -connect 127.0.0.1:443 -tls1_1 -cipher DEFAULT@SECLEVEL=0');
     expect(out).toContain('tlsv1 alert protocol version');
     expect(out).toContain('Cipher is (NONE)');
   });

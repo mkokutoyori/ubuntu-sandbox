@@ -17,6 +17,7 @@
  * shape, not in meaning.
  */
 
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { Equipment } from '@/network';
 import type {
   IShell, ShellConnection, ShellLineResult, ShellKeyEvent, ShellSpecialAction,
@@ -94,7 +95,7 @@ export class WireRemoteShell implements IShell {
   }
 
   getDeactivationBanner(): readonly string[] {
-    return ['logout', `Connection to ${this.remoteHost} closed.`];
+    return ['logout', connectionClosedLine(this.remoteHost)];
   }
 
   async processLine(line: string, onProgress?: (text: string) => void): Promise<ShellLineResult> {

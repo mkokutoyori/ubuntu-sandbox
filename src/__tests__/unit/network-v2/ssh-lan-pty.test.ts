@@ -159,7 +159,7 @@ describe('SSH LAN — PTY shell channel (`ssh -t`)', () => {
   });
 
   // T9
-  it('T9 — `ssh -t host cmd` prints the "Pseudo-terminal will be allocated" notice', async () => {
+  it('T9 — `ssh -t host cmd` says nothing about the terminal it obtains, as OpenSSH', async () => {
     const term = new LinuxTerminalSession('term-1', lan.pc1);
     const t = term as unknown as {
       executeCommand(s: string): Promise<void>;
@@ -177,8 +177,7 @@ describe('SSH LAN — PTY shell channel (`ssh -t`)', () => {
     }
     await finished;
     const text = term.lines.map((l) => l.text).join('\n');
-    expect(text).toMatch(
-      /Pseudo-terminal will be allocated because a request was made\./,
-    );
+    expect(text).toMatch(/^user$/m);
+    expect(text).not.toContain('Pseudo-terminal');
   });
 });

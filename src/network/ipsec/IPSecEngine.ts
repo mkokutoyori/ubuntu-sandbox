@@ -833,6 +833,16 @@ export class IPSecEngine implements IProtocolEngine {
     this.ikeCertAuth = config;
   }
 
+  private certAuthOf(entry: CryptoMapEntry | null | undefined): import('./IkeCertAuthConfig').IkeCertAuthConfig | null {
+    return entry?.ikeAuthentication === 'pre-share' ? null : this.ikeCertAuth;
+  }
+
+  private authenticatesAs(entry: CryptoMapEntry, offer: IkeOfferMessage): boolean {
+    if (offer.authMode === 'eap') return entry.eapServer !== undefined;
+    if (entry.eapServer !== undefined) return false;
+    return entry.ikeAuthentication === undefined || (entry.ikeAuthentication === 'signature') === (offer.authMode === 'x509');
+  }
+
   clearIkeCertAuth(): void {
     this.ikeCertAuth = null;
   }
@@ -2198,8 +2208,8 @@ export class IPSecEngine implements IProtocolEngine {
     if (!oldChildSAs || oldChildSAs.length === 0) return;
     const oldSA = oldChildSAs[0];
 
-    const entry = this.findEntryForPeer(peerIP, null);
-    const myPSK = this.ikeCertAuth
+    const entry = this.negotiatedEntries.get(peerIP) ?? this.findEntryForPeer(peerIP, null);
+    const myPSK = this.certAuthOf(entry)
       ? 'cert-auth-key'
       : this.findISAKMPPSK(entry, peerIP, ...this.hostnamesFor(peerIP));
     const spiIn = randomSPI();
@@ -3825,14 +3835,15 @@ export class IPSecEngine implements IProtocolEngine {
       configRequest: this.configRequests.get(peerIP)
         ?? (this.mapClientPolicies.get(this.ifaceCryptoMap.get(egressIface) ?? '')?.initiate ? { wantAddress: true } : undefined),
     };
+    const certAuth = this.certAuthOf(entry);
     const eapClient = version === 2 ? entry.eapClient : undefined;
     if (eapClient !== undefined) {
       offer.authMode = 'eap';
-    } else if (this.ikeCertAuth) {
+    } else if (certAuth) {
       offer.authMode = 'x509';
       offer.certPayload = {
-        cert: this.ikeCertAuth.localCert,
-        authSignature: PkiKeyPair.sign(this.ikeCertAuth.localKey, `${apparentSrcIP}|${peerIP}|${spiInitIn}`),
+        cert: certAuth.localCert,
+        authSignature: PkiKeyPair.sign(certAuth.localKey, `${apparentSrcIP}|${peerIP}|${spiInitIn}`),
       };
     }
     let rsaNonce: string | undefined;
@@ -4043,25 +4054,27 @@ export class IPSecEngine implements IProtocolEngine {
       this.dbgIsakmp(`ISAKMP:(1001): Old State = IKE_R_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE`);
     }
 
+    const peerEntry = compatible.find(entry => this.authenticatesAs(entry, offer)) ?? compatible[0] ?? null;
+    const certAuth = this.certAuthOf(peerEntry);
     const usingEap = offer.authMode === 'eap';
-    const usingCert = !usingEap && offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!this.ikeCertAuth);
+    const usingCert = !usingEap && offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!certAuth);
     if (usingCert) {
       
       
-      if (!this.ikeCertAuth || !offer.certPayload) {
+      if (!certAuth || !offer.certPayload) {
         this.rejectIke(srcIp, 'Certificate unknown');
         this.createFailedIKESA(srcIp, '', 'Certificate unknown');
         return;
       }
       const peerCert = offer.certPayload.cert as X509Certificate;
-      const peerVerdict = this.ikeCertAuth.verifier.verify(peerCert);
+      const peerVerdict = certAuth.verifier.verify(peerCert);
       if (!peerVerdict.ok) {
         const reason = verificationToIkeReason(peerVerdict);
         this.rejectIke(srcIp, reason);
         this.createFailedIKESA(srcIp, '', reason);
         return;
       }
-      const unwanted = this.ikeCertAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+      const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) {
         this.rejectIke(srcIp, unwanted);
         this.createFailedIKESA(srcIp, '', unwanted);
@@ -4073,7 +4086,7 @@ export class IPSecEngine implements IProtocolEngine {
         this.createFailedIKESA(srcIp, '', 'Certificate signature invalid');
         return;
       }
-      const localVerdict = this.ikeCertAuth.verifier.verify(this.ikeCertAuth.localCert);
+      const localVerdict = certAuth.verifier.verify(certAuth.localCert);
       if (!localVerdict.ok) {
         const reason = verificationToIkeReason(localVerdict);
         this.rejectIke(srcIp, reason);
@@ -4081,7 +4094,6 @@ export class IPSecEngine implements IProtocolEngine {
         return;
       }
     }
-    const peerEntry = compatible[0] ?? null;
     if (peerEntry && !this.peerIdentityAccepted(peerEntry, offer.identity, srcIp)) {
       this.rejectIke(srcIp, 'Peer ID mismatch');
       if (!isV2) this.createFailedIKESA(srcIp, '', 'Peer ID mismatch');
@@ -4118,7 +4130,7 @@ export class IPSecEngine implements IProtocolEngine {
       rsaReplyNonce = bytesToHex(rsaEncryptPkcs1(peerKey, hexToBytes(responderNonce)));
       rsaSeed = this.rsaNonceSeed(bytesToHex(clear), responderNonce);
     }
-    const serverSignsForEap = usingEap && this.ikeCertAuth !== null;
+    const serverSignsForEap = usingEap && certAuth !== null;
     const myPSK = rsaSeed !== undefined
       ? rsaSeed
       : usingCert || serverSignsForEap
@@ -4146,10 +4158,10 @@ export class IPSecEngine implements IProtocolEngine {
       const server = eapServer(offer.identity);
       this.eapExchanges.set(srcIp, { server, offer, dstIp });
       const first: IkeEapMessage = { type: 'ike', step: 'eap', eap: bytesToHex(server.start()) };
-      if (this.ikeCertAuth) {
+      if (certAuth) {
         first.certPayload = {
-          cert: this.ikeCertAuth.localCert,
-          authSignature: PkiKeyPair.sign(this.ikeCertAuth.localKey, `${offer.initiatorSpi}|${srcIp}`),
+          cert: certAuth.localCert,
+          authSignature: PkiKeyPair.sign(certAuth.localKey, `${offer.initiatorSpi}|${srcIp}`),
         };
       }
       this.router._sendIkeUdp(srcIp, first);
@@ -4278,11 +4290,11 @@ export class IPSecEngine implements IProtocolEngine {
         narrowedSelectors: trafficSelectors ? mirrorSelectors(trafficSelectors) : undefined,
         configReply: typeof configVerdict === 'string' ? undefined : configVerdict,
       };
-      if (this.ikeCertAuth && rsaSeed === undefined) {
+      if (certAuth && rsaSeed === undefined) {
       
         accept.certPayload = {
-          cert: this.ikeCertAuth.localCert,
-          authSignature: PkiKeyPair.sign(this.ikeCertAuth.localKey, `${responderSpi}|${srcIp}`),
+          cert: certAuth.localCert,
+          authSignature: PkiKeyPair.sign(certAuth.localKey, `${responderSpi}|${srcIp}`),
         };
       }
       this.router._sendIkeUdp(srcIp, accept);
@@ -4299,6 +4311,7 @@ export class IPSecEngine implements IProtocolEngine {
     const pending = this.pendingIke.get(srcIp);
     if (!pending) return;
     const isV2 = pending.offer.version === 2;
+    const certAuth = this.certAuthOf(pending.entry);
     let rsaSeed: string | undefined;
     if (pending.rsaNonce !== undefined) {
       const own = this.rsaProvider()?.privateKey();
@@ -4333,24 +4346,24 @@ export class IPSecEngine implements IProtocolEngine {
       }
     } else if (rsaSeed !== undefined) {
       /* authenticated by the nonce exchange */
-    } else if (this.ikeCertAuth) {
+    } else if (certAuth) {
       
       if (!accept.certPayload) {
         this.createFailedIKESA(srcIp, pending.egressIface, 'Certificate unknown');
         return;
       }
       const peerCert = accept.certPayload.cert as X509Certificate;
-      const peerVerdict = this.ikeCertAuth.verifier.verify(peerCert);
+      const peerVerdict = certAuth.verifier.verify(peerCert);
       if (!peerVerdict.ok) {
         this.createFailedIKESA(srcIp, pending.egressIface, verificationToIkeReason(peerVerdict));
         return;
       }
-      const unwanted = this.ikeCertAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+      const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) {
         this.createFailedIKESA(srcIp, pending.egressIface, unwanted);
         return;
       }
-      const localVerdict = this.ikeCertAuth.verifier.verify(this.ikeCertAuth.localCert);
+      const localVerdict = certAuth.verifier.verify(certAuth.localCert);
       if (!localVerdict.ok) {
         this.createFailedIKESA(srcIp, pending.egressIface, verificationToIkeReason(localVerdict));
         return;

@@ -41,7 +41,7 @@ import type { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import { isOk } from '@/network/protocols/ssh/Result';
 import { sshPathOfWindowsPath } from '@/network/protocols/ssh/localFs/WindowsSshLocalFs';
 import { silentConnectIo, type DialledSsh } from '@/terminal/ssh/wireSshLogin';
-import { remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
+import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
 import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD, type ParsedSshLine } from '@/terminal/sessions/sshArgs';
 import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
@@ -921,6 +921,7 @@ export class WindowsTerminalSession extends TerminalSession {
 
     if (parsed.command !== null) {
       await this.runSshExec(outcome.session, parsed.command, release, parsed.requestTty === 'yes' || parsed.requestTty === 'force');
+      if (parsed.requestTty !== undefined && parsed.requestTty !== 'no' && !parsed.quiet) this.addLine(connectionClosedLine(endpoint.host));
       return true;
     }
     if (!('channel' in outcome)) return true;
