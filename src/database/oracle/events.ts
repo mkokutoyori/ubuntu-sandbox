@@ -448,6 +448,7 @@ export interface OracleDatafileRenamedPayload extends OracleDeviceRef {
   tablespace: string;
   oldPath: string;
   newPath: string;
+  onDisk: 'CONTROL_FILE_ONLY' | 'MOVE' | 'COPY';
 }
 
 export interface OracleDatafileResizedPayload extends OracleDeviceRef {

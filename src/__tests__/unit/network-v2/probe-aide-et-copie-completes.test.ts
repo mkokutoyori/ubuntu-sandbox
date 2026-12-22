@@ -150,11 +150,10 @@ describe('Copy-Item honore ce qu il declare', () => {
     expect((await ps('Test-Path C:\\x.txt')).trim()).toBe('False');
   });
 
-  it('-ToSession est REFUSE en nommant la brique absente', async () => {
+  it('-ToSession sans service WinRM echoue a l ouverture de la session', async () => {
     const { ps } = lab();
     const out = await ps('Copy-Item C:\\a.txt -ToSession (New-PSSession)');
-    expect(out).toContain('not supported');
-    expect(out).toContain('remoting');
+    expect(out).toContain('New-PSSession: [localhost] Connecting to remote server localhost failed');
   });
 });
 

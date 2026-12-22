@@ -2,7 +2,7 @@ import type { PkiPeerStore } from './PkiPeers';
 import { PeapMsChapV2InnerAuthServer } from '../../../radius/eaptls/PeapMsChapV2InnerAuth';
 import type { OcspPolicyStore } from './OcspPolicy';
 import type { OcspWireDeps } from '../../../http/ocsp/OcspHttpClient';
-import type { X509Certificate } from '../../../pki/X509Certificate';
+import type { IkeCertAuthConfig } from '../../../ipsec/IkeCertAuthConfig';
 import type { IPSecEngine } from '../../../ipsec/IPSecEngine';
 import type { CryptoMapEntry, SATrafficSelector } from '../../../ipsec/IPSecTypes';
 import type {
@@ -101,11 +101,10 @@ export interface IpsecIdentitySources {
 
 export function programIpsecEngine(
   engine: IPSecEngine, tunnels: IpsecTunnelTable,
-  certificates?: CertificateStore, now?: () => number,
-  identities?: IpsecIdentitySources,
+  certificates: CertificateStore, now: (() => number) | undefined,
+  identities: IpsecIdentitySources,
 ): void {
   let priority = 10;
-  if (certificates) programCertificateAuth(engine, tunnels, certificates, now, identities?.pkiPeers, identities?.ocsp);
   programLiveness(engine, tunnels);
 
   for (const tunnel of tunnels.all()) {
@@ -134,6 +133,8 @@ export function programIpsecEngine(
     entry.localIdentity = tunnel.localId;
     entry.ppk = tunnel.ppk;
     entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
+    entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
+    entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp);
     entry.requirePeerIdentity = tunnel.peerType === 'one';
     entry.trafficSelectors = selectorsOf(selectors[0]);
     if (selectors[0]?.pfs) entry.pfsGroup = `group${selectors[0].dhGroups[0] ?? 14}`;
@@ -192,10 +193,10 @@ function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
 }
 
 function eapServerFor(
-  tunnel: Phase1Tunnel, identities: IpsecIdentitySources | undefined,
+  tunnel: Phase1Tunnel, identities: IpsecIdentitySources,
 ): ((peerIdentity: string) => PeapMsChapV2InnerAuthServer) | undefined {
   const group = tunnel.authUserGroup;
-  if (tunnel.ikeVersion !== 2 || tunnel.eap !== true || group === undefined || identities === undefined) return undefined;
+  if (tunnel.ikeVersion !== 2 || tunnel.eap !== true || group === undefined) return undefined;
   const lookup = (username: string) => {
     if (!identities.groupMembers(group).includes(username)) return undefined;
     const password = identities.mschapSecretOf?.(username);
@@ -206,13 +207,13 @@ function eapServerFor(
 }
 
 function acceptedIdentities(
-  tunnel: Phase1Tunnel, identities: IpsecIdentitySources | undefined,
+  tunnel: Phase1Tunnel, identities: IpsecIdentitySources,
 ): readonly string[] | undefined {
   if (tunnel.peerType === 'one') return tunnel.peerId ? [tunnel.peerId] : [];
   if (tunnel.peerType === 'dialup') {
     const group = tunnel.dialupGroup;
     if (!group) return [];
-    return identities?.groupMembers(group) ?? [];
+    return identities.groupMembers(group);
   }
   return undefined;
 }
@@ -243,18 +244,16 @@ function programLiveness(engine: IPSecEngine, tunnels: IpsecTunnelTable): void {
   engine.setNatTraversalPolicy(traversal?.natTraversal ?? 'enable');
 }
 
-function programCertificateAuth(
-  engine: IPSecEngine, tunnels: IpsecTunnelTable,
-  certificates: CertificateStore, now?: () => number, peers?: PkiPeerStore,
+function certificateAuthFor(
+  tunnel: Phase1Tunnel, certificates: CertificateStore, now?: () => number, peers?: PkiPeerStore,
   ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps },
-): void {
-  const signing = tunnels.all().find(tunnel => tunnel.authMethod === 'signature');
-  const local = signing ? certificates.local(signing.certificate) : undefined;
+): IkeCertAuthConfig | undefined {
+  const local = tunnel.authMethod === 'signature' ? certificates.local(tunnel.certificate) : undefined;
+  if (local === undefined) return undefined;
   const trustAnchors = certificates.trustAnchors();
+  const restricted = tunnel.peerType === 'peer' || tunnel.peerType === 'peergrp';
 
-  if (!local) { engine.clearIkeCertAuth(); return; }
-
-  engine.setIkeCertAuth({
+  return {
     localCert: local.certificate,
     localKey: local.privateKey,
     trustAnchors,
@@ -263,27 +262,23 @@ function programCertificateAuth(
     verifier: new CertificateVerifier({
       trustAnchors, revocationCheck: 'none', clock: now,
     }),
-    peerAcceptable: (peerIp, cert) => {
-      const ocspRefusal = (override: string, peerCert: X509Certificate): string | null => {
+    peerAcceptable: (_peerIp, cert) => {
+      const ocspRefusal = (override: string): string | null => {
         if (!ocsp) return null;
         const issuer = certificates.authorityNames()
           .map(name => certificates.authority(name)?.certificate)
-          .find(candidate => candidate !== undefined && candidate.subject === peerCert.issuer);
-        const verdict = ocsp.policy.verdictFor(peerCert, issuer, trustAnchors, override, ocsp.deps);
+          .find(candidate => candidate !== undefined && candidate.subject === cert.issuer);
+        const verdict = ocsp.policy.verdictFor(cert, issuer, trustAnchors, override, ocsp.deps);
         return 'reason' in verdict ? verdict.reason : null;
       };
-      const restricting = tunnels.all().filter(tunnel => tunnel.authMethod === 'signature'
-        && (tunnel.peerType === 'peer' || tunnel.peerType === 'peergrp')
-        && (tunnel.remoteGateway === peerIp || tunnel.type === 'dynamic'));
-      if (restricting.length === 0) return ocspRefusal('', cert);
-      const issuerOf = (ca: string): string | undefined => certificates.authority(ca)?.certificate.subject;
-      const matched = restricting.map(tunnel => peers?.acceptingPeer(
+      if (!restricted) return ocspRefusal('');
+      const matched = peers?.acceptingPeer(
         tunnel.peerType === 'peer' ? tunnel.peerName : undefined,
-        tunnel.peerType === 'peergrp' ? tunnel.peerGroupName : undefined, cert, issuerOf))
-        .find(peer => peer !== undefined);
-      return matched ? ocspRefusal(matched.ocspOverrideServer ?? '', cert) : 'Peer certificate not accepted';
+        tunnel.peerType === 'peergrp' ? tunnel.peerGroupName : undefined, cert,
+        ca => certificates.authority(ca)?.certificate.subject);
+      return matched ? ocspRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
     },
-  });
+  };
 }
 
 export function bringUpTunnel(
@@ -291,8 +286,6 @@ export function bringUpTunnel(
 ): boolean {
   const declared = tunnels.getPhase1(name);
   if (!declared) return false;
-
-  programIpsecEngine(engine, tunnels);
 
   const entry = cryptoEntryFor(engine, name);
   if (entry && declared.boundInterface.length > 0) {

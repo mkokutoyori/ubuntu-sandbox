@@ -132,24 +132,6 @@ const DASH_GRAMMAR: Grammar = {
   missingCommand: (shellName) => `${shellName}: 0: -c requires an argument\n`,
 };
 
-export function dashSetRefusal(args: readonly string[]): string | null {
-  for (let index = 0; index < args.length; index++) {
-    const word = args[index];
-    if (word === '--' || word === '-' || !/^[-+]./.test(word)) return null;
-    for (const letter of word.slice(1)) {
-      if (letter !== 'o') {
-        if (!DASH_FLAG_LETTERS.has(letter)) return `Illegal option ${word[0]}${letter}`;
-        continue;
-      }
-      const name = args[index + 1];
-      if (name === undefined) continue;
-      if (!DASH_OPTION_NAMES.has(name)) return `Illegal option ${word[0]}o ${name}`;
-      index++;
-    }
-  }
-  return null;
-}
-
 function parseLongOptions(shellName: string, args: readonly string[]): { at: number; long: Set<string>; rcFile: string | null } | InvocationOutcome {
   const long = new Set<string>();
   let rcFile: string | null = null;
@@ -312,9 +294,9 @@ const DASH_DEFAULT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sb
 const SHELL_LEVEL_LIMIT = 1000;
 const LEGAL_NUMBER = /^[ \t\n\v\f\r]*[-+]?\d+[ \t]*$/;
 
-function shellLevel(imported: string | undefined): { level: number; warning: string | null } {
+export function shellLevel(imported: string | undefined, change: 1 | -1 = 1): { level: number; warning: string | null } {
   const old = imported !== undefined && LEGAL_NUMBER.test(imported) ? Number.parseInt(imported.trim(), 10) : 0;
-  const level = old + 1;
+  const level = old + change;
   if (level < 0) return { level: 0, warning: null };
   if (level >= SHELL_LEVEL_LIMIT) return { level: 1, warning: `shell level (${level}) too high, resetting to 1` };
   return { level, warning: null };
@@ -328,12 +310,12 @@ export function shellStartupVariables(program: ShellProgram, environment: Readon
     variables[name] = value;
     shellOnly.add(name);
   };
+  const pwd = variables.PWD;
+  if (pwd === undefined || !pwd.startsWith('/') || !facts.namesCwd(pwd)) variables.PWD = facts.cwd;
   if (program === 'dash') {
     setIfNot('PATH', DASH_DEFAULT_PATH);
     return { variables: seedWithShellOnly(variables, shellOnly), warning: '' };
   }
-  const pwd = variables.PWD;
-  if (pwd === undefined || !pwd.startsWith('/') || !facts.namesCwd(pwd)) variables.PWD = facts.cwd;
   setIfNot('PATH', BASH_DEFAULT_PATH);
   setIfNot('TERM', 'dumb');
   setIfNot('HOSTNAME', facts.hostname);

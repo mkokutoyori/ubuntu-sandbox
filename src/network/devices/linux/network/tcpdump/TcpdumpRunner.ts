@@ -32,12 +32,13 @@ export interface TcpdumpDeps {
   runsSupervised?(): boolean;
   interruptEchoed?(): boolean;
   runsDetached?(): boolean;
+  onListening?(): void;
   readFile(path: string): string | null;
   writeFile(path: string, content: string, asUser?: string): boolean;
   writeRefusal(path: string, asUser?: string): string | null;
   userExists?(name: string): boolean;
   names?: CaptureNames;
-  stream?: { line(text: string): void };
+  stream?: { line(text: string, fd: 1 | 2): void };
 }
 
 const CAPTURE_WINDOW_MS = 200;
@@ -59,7 +60,7 @@ export interface TcpdumpResult {
 class Transcript {
   readonly entries: TranscriptEntry[] = [];
 
-  constructor(private readonly stream?: { line(text: string): void }) {}
+  constructor(private readonly stream?: { line(text: string, fd: 1 | 2): void }) {}
 
   out(text: string): void {
     this.push(1, text);
@@ -71,7 +72,7 @@ class Transcript {
 
   blankLine(): void {
     if (this.stream) {
-      this.stream.line('');
+      this.stream.line('', 1);
       return;
     }
     this.entries.push({ fd: 1, text: '', blank: true });
@@ -79,7 +80,7 @@ class Transcript {
 
   private push(fd: 1 | 2, text: string): void {
     if (this.stream) {
-      for (const line of text.split('\n')) this.stream.line(line);
+      for (const line of text.split('\n')) this.stream.line(line, fd);
       return;
     }
     this.entries.push({ fd, text });
@@ -314,7 +315,8 @@ async function runCapture(
         return;
       }
       collected.push(frame);
-      if (printsPackets) {
+      if (printsPackets && namer === null) transcript.out(formatFrame(frame, effective, state));
+      else if (printsPackets) {
         rendering = rendering.then(async () => {
           await namer?.prepare(frame);
           transcript.out(formatFrame(frame, effective, state));
@@ -326,6 +328,7 @@ async function runCapture(
       interrupted = !settled;
       finish();
     });
+    deps.onListening?.();
     if (settled) {
       unsubscribeCapture();
     } else if (streaming || supervised) {

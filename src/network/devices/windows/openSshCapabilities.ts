@@ -1,5 +1,6 @@
 import type { NetFirewallRuleEntry } from './netFirewallRule';
-import { OPENSSH_SERVER_FIREWALL_RULE, firewallRuleKey } from './netFirewallRule';
+import { firewallRuleKey } from './netFirewallRule';
+import { OPENSSH_SERVER_FIREWALL_RULE } from './builtInFirewallRules';
 import { WINDOWS_PROGRAMS } from './WinPrograms';
 import type { WindowsFileSystem } from './WindowsFileSystem';
 import type { WindowsServiceManager } from './WindowsServiceManager';

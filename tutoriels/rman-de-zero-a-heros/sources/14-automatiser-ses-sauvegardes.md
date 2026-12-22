@@ -100,7 +100,7 @@ Une minute plus tard, le fichier est là. Comparez avec votre propre session :
 
 {{step:ch14-cron-env-lu}}
 
-Cinq variables, pas une de plus. Un `PATH` réduit à `/usr/bin:/bin`, un shell `/bin/sh`, et surtout **aucune variable Oracle** : ni `ORACLE_SID`, ni `ORACLE_HOME`. Votre session, elle, les a reçues à la connexion, ainsi qu'un `PATH` qui contient `$ORACLE_HOME/bin`, le répertoire où vivent `rman` et `sqlplus`.
+Six variables, pas une de plus. Un `PATH` réduit à `/usr/bin:/bin`, un shell `/bin/sh`, et surtout **aucune variable Oracle** : ni `ORACLE_SID`, ni `ORACLE_HOME`. Votre session, elle, les a reçues à la connexion, ainsi qu'un `PATH` qui contient `$ORACLE_HOME/bin`, le répertoire où vivent `rman` et `sqlplus`.
 
 ::: question
 Et si j'écris quand même `rman target / cmdfile=…` directement dans la crontab ?

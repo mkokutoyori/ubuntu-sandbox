@@ -1,5 +1,10 @@
 export class BufferCache {
   private readonly cachedBlocks = new Map<string, number>();
+  private readonly heldSegments = new Set<string>();
+
+  hold(segment: string): void { this.heldSegments.add(segment); }
+
+  holds(segment: string): boolean { return this.heldSegments.has(segment); }
 
   read(segment: string, blocks: number): number {
     const cached = this.cachedBlocks.get(segment) ?? 0;
@@ -16,5 +21,6 @@ export class BufferCache {
 
   flush(): void {
     this.cachedBlocks.clear();
+    this.heldSegments.clear();
   }
 }

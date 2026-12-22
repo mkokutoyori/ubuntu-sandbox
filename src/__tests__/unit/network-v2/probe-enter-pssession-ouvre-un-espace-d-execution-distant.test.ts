@@ -44,6 +44,7 @@ import { WindowsTerminalSession } from '@/terminal/sessions/WindowsTerminalSessi
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import { ShellFactory } from '@/shell/ShellFactory';
 import { installDefaultShells } from '@/shell/registerDefaults';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 const key = (name: string): KeyEvent => ({ key: name, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false });
 
@@ -112,7 +113,8 @@ async function lab(opts: { quickconfig?: boolean } = {}): Promise<Lab> {
   server.getPorts()[0].configureIP(new IPAddress('192.168.20.10'), mask);
   client.getPorts()[0].configureIP(new IPAddress('192.168.20.20'), mask);
   client.addHostsEntry('192.168.20.10', 'SRV1');
-  if (opts.quickconfig !== false) await server.executeCmdCommand('winrm quickconfig');
+  trustEveryRemoteHost(client);
+  if (opts.quickconfig === false) await server.executeCmdCommand('sc stop WinRM');
   const shell = await Console.open(client);
   await shell.run('powershell');
   return { server, client, console: shell, cable };
@@ -371,7 +373,7 @@ describe('a session that cannot be opened leaves the local prompt alone', () => 
   it('refuses an account that is not an administrator of the remote computer', async () => {
     const { console: shell } = await lab();
     const local = shell.prompt;
-    const out = await shell.run('Enter-PSSession SRV1 -Credential bob');
+    const out = await shell.run('Enter-PSSession SRV1 -Credential bob:bob');
     expect(out).toContain('Connecting to remote server SRV1 failed with the following error message');
     expect(out).toContain('Access is denied.');
     expect(shell.prompt).toBe(local);
@@ -386,7 +388,7 @@ describe('a session that cannot be opened leaves the local prompt alone', () => 
     expect(shell.prompt).toBe(local);
   });
 
-  it('refuses a computer whose WinRM service was never configured', async () => {
+  it('refuses a computer whose WinRM service is stopped', async () => {
     const { console: shell } = await lab({ quickconfig: false });
     const local = shell.prompt;
     const out = await shell.run(`Enter-PSSession SRV1 ${ADMIN}`);

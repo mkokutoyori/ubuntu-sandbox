@@ -103,14 +103,14 @@ config system sdwan
 end
 ```
 
-Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré). Ensuite, la route par défaut ne désigne plus une interface, mais la **zone** :
+Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré). Ensuite, la route par défaut ne désigne plus une interface (`device`), mais la **zone** (`sdwan-zone`). Elle n'a pas de passerelle : chaque membre apporte la sienne.
 
 ```fortios
 FGT-SD # config router static
 FGT-SD (static) # edit 1
 new entry '1' added
 FGT-SD (1) # set dst 0.0.0.0 0.0.0.0
-FGT-SD (1) # set device "SDWAN-INTERNET"
+FGT-SD (1) # set sdwan-zone "SDWAN-INTERNET"
 FGT-SD (1) # next
 FGT-SD (static) # end
 FGT-SD # get router info routing-table all
@@ -124,7 +124,7 @@ C       198.18.2.0/30 is directly connected, port4
 S*      0.0.0.0/0 [10/0] via 198.18.1.1, port1, [1/0]
 ```
 
-Un seul chemin apparaît dans la table (`port1`, le membre prioritaire) : FortiOS n'installe que le meilleur. L'autre lien reste en réserve. Et la politique de sortie vise, elle aussi, la zone :
+Le chemin retenu passe par `port1`, le membre prioritaire. L'autre lien reste en réserve. Et la politique de sortie vise, elle aussi, la zone :
 
 ```fortios
 FGT-SD # config firewall policy
@@ -147,7 +147,7 @@ FGT-SD (policy) # end
 Vérifions que le trafic sort bien :
 
 ```console
-[root@pc-sd ~]# ping -c 2 100.64.0.10
+root@pc-sd:~# ping -c 2 100.64.0.10
 PING 100.64.0.10 (100.64.0.10) 56(84) bytes of data.
 64 bytes from 100.64.0.10: icmp_seq=1 ttl=62 time=0.011 ms
 64 bytes from 100.64.0.10: icmp_seq=2 ttl=62 time=0.007 ms
@@ -202,10 +202,112 @@ Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sl
 Dans un vrai boîtier, la sonde fonctionne en continu et la vue affiche l'état courant. Dans le simulateur, qui n'a pas de tâche de fond, les sondes dues depuis la configuration sont rejouées au moment où vous lisez la vue (jusqu'à douze tours). Le résultat est le même : il faut simplement avoir laissé s'écouler un peu de temps depuis la configuration.
 :::
 
+### Une règle : choisir selon le contrat
+
+Nous savons mesurer ; il reste à **décider**. Une règle SD-WAN (`config service`) dit, pour un trafic donné, comment choisir le membre. Avec `mode sla`, c'est le premier membre de la liste **qui tient son contrat** :
+
+```fortios
+FGT-SD # config system sdwan
+FGT-SD (sdwan) # config service
+FGT-SD (service) # edit 1
+new entry '1' added
+FGT-SD (1) # set name "Internet-au-meilleur"
+FGT-SD (1) # set mode sla
+FGT-SD (1) # set src "NET-LAN"
+FGT-SD (1) # set dst "all"
+FGT-SD (1) # config sla
+FGT-SD (sla) # edit "Qualite"
+new entry 'Qualite' added
+FGT-SD (Qualite) # set id 1
+FGT-SD (Qualite) # next
+FGT-SD (sla) # end
+FGT-SD (1) # set priority-members 1 2
+FGT-SD (1) # next
+FGT-SD (service) # end
+FGT-SD (sdwan) # end
+```
+
+Tant que le lien A respecte ses seuils, il sert ; dès qu'il les dépasse, le lien B prend la suite.
+
+### Le jour où l'opérateur A tombe
+
+Vérifions. Le cas intéressant n'est pas le câble arraché : c'est la panne **chez l'opérateur**, plus loin, quand notre interface `port1` reste allumée. Coupons donc, sur `R-OPA`, l'interface qui mène à la dorsale :
+
+```ios
+R-OPA>enable
+R-OPA#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-OPA(config)#interface GigabitEthernet0/1
+R-OPA(config-if)#shutdown
+*Dec 22 18:17:34.866: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 22 18:17:34.866: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+R-OPA(config-if)#end
+*Dec 22 18:17:34.866: %SYS-5-CONFIG_I: Configured from console by console
+```
+
+Laissons passer quelques secondes, puis regardons ce que le FortiGate en a compris :
+
+```fortios
+FGT-SD # diagnose sys sdwan health-check
+Health Check(Qualite):
+Seq(1 port1): state(dead), packet-loss(100.000%) sla_map=0x0
+Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
+FGT-SD # get router info routing-table static
+Routing table for VRF=0
+
+S*      0.0.0.0/0 [10/0] via 198.18.2.1, port4, [1/0]
+```
+
+`state(dead)` pour le membre 1 : les sondes n'ont plus de réponse. Le FortiGate a **retiré** ce lien de la table de routage, et la route par défaut sort maintenant par `port4`. Pour l'utilisateur, il ne s'est rien passé :
+
+```console
+root@pc-sd:~# ping -c 2 100.64.0.10
+PING 100.64.0.10 (100.64.0.10) 56(84) bytes of data.
+64 bytes from 100.64.0.10: icmp_seq=1 ttl=62 time=0.007 ms
+64 bytes from 100.64.0.10: icmp_seq=2 ttl=62 time=0.007 ms
+
+--- 100.64.0.10 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+rtt min/avg/max/mdev = 0.007/0.007/0.007/0.000 ms
+```
+
+::: remember
+Une route statique ordinaire n'aurait rien vu : `port1` était toujours « up », et le trafic serait parti dans le vide. C'est la **sonde** qui fait la différence entre un lien allumé et un lien qui fonctionne.
+:::
+
+L'opérateur répare :
+
+```ios
+R-OPA#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-OPA(config)#interface GigabitEthernet0/1
+R-OPA(config-if)#no shutdown
+*Dec 22 18:18:05.866: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 22 18:18:05.866: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+R-OPA(config-if)#end
+*Dec 22 18:18:05.866: %SYS-5-CONFIG_I: Configured from console by console
+```
+
+Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :
+
+```fortios
+FGT-SD # diagnose sys sdwan health-check
+Health Check(Qualite):
+Seq(1 port1): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
+Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
+FGT-SD # get router info routing-table static
+Routing table for VRF=0
+
+S*      0.0.0.0/0 [10/0] via 198.18.1.1, port1, [1/0]
+```
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `06-sdwan.json`.
+
 ::: summary
 - Le **SD-WAN** réunit plusieurs liens en une **zone** et choisit le meilleur chemin selon la qualité mesurée.
 - Une interface ne rejoint un SD-WAN que si plus rien ne la référence ; on remplace partout l'interface par la zone.
 - Les **membres** portent la passerelle et une priorité ; la route par défaut et les politiques désignent la **zone**.
 - Une **sonde de santé** mesure en continu latence, gigue et perte ; un **SLA** fixe les seuils d'un lien acceptable.
+- Une **règle** (`config service`) choisit le membre ; quand une sonde déclare un lien mort, sa route est retirée et le trafic passe par l'autre.
 - `diagnose sys sdwan health-check` montre `state(alive|dead)`, les mesures et `sla_map`.
 :::

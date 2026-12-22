@@ -76,8 +76,8 @@ describe('whereis', () => {
     expect(out).toContain('man: /usr/share/man/man1');
     expect(out).toContain('src: /usr/src/pkg');
   });
-  it('B4 surfaces a synthesised location for a known simulator command', () => {
-    expect(run('whereis -b cd')).toBe('cd: /usr/bin/cd');
+  it('B4 finds no file for a builtin that has none', () => {
+    expect(run('whereis -b cd')).toBe('cd:');
   });
   it('B5 processes several names in a single invocation', () => {
     const out = run('whereis ls iptables').split('\n');

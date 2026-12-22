@@ -12,7 +12,7 @@ Face à un VPN qui ne marche pas, on remonte toujours la même chaîne, du plus 
 4. **Le trafic arrive-t-il dans le tunnel ?** (route, politique)
 5. **La politique de l'autre côté laisse-t-elle passer ?**
 
-Une panne se trouve toujours à un seul de ces niveaux. Trouver lequel, c'est déjà la moitié du travail.
+Une panne se trouve presque toujours à un seul de ces niveaux. Trouver lequel, c'est déjà la moitié du travail.
 
 ### Panne n° 1 : le secret ne correspond plus
 
@@ -74,8 +74,6 @@ Un VPN « up » ne veut pas dire un VPN « qui marche ». Trois couches distinct
 
 - Que se passerait-il si la route `10.50.0.0/24` via le tunnel était supprimée sur `FGT-01` ? Quel message recevrait `PC-ADMIN` ?
 - Les deux FortiGate sont chacun joignables en ping depuis l'autre. Quel réglage de `allowaccess` faudrait-il retirer pour qu'un attaquant d'Internet ne puisse pas sonder `wan1` ?
-
-À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`.
 
 ::: summary
 - On dépanne un VPN **par couches** : joignabilité, phase 1, phase 2, route, politiques.

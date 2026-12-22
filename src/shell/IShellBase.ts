@@ -26,6 +26,7 @@ export interface IShellBase {
 
   /** Prompt string for the next input line. */
   getPrompt(): string;
+  getStyledPrompt?(): string;
 
   /**
    * Tab-completion candidates for `line`. Optional because some legacy

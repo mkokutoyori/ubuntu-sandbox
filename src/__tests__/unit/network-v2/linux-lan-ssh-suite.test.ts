@@ -1426,7 +1426,7 @@ describe('§21 — background ssh and job control', () => {
       },
       on: l => l.pc1,
       cmd: 'jobs',
-      excludes: [/\[1\]/],
+      contains: [/^\[1\]\+ {2}Terminated +ssh alice@10\.0\.0\.2 sleep 60$/],
     },
     {
       name: 'nohup ssh disowns from the parent shell',

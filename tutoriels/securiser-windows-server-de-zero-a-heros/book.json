@@ -20,6 +20,10 @@
     "rendu/10-tp-le-grand-menage.md",
     "rendu/11-le-bureau-a-distance.md",
     "rendu/12-verrouiller-le-bureau-a-distance.md",
-    "rendu/13-ssh-sous-windows.md"
+    "rendu/13-ssh-sous-windows.md",
+    "rendu/14-powershell-a-distance.md",
+    "rendu/15-les-ports-ouverts.md",
+    "rendu/16-fermer-par-defaut.md",
+    "rendu/17-tp-la-porte-derobee.md"
   ]
 }

@@ -9,11 +9,12 @@
  * command executor (LinuxCommandExecutor) which has VFS access for -f, -d, etc.
  */
 
+import { unexportFunction } from './ExportedFunctions';
 import type { Command } from '@/bash/parser/ASTNode';
 import { Environment } from './Environment';
 import { isShellOptionEnabled } from './ShellOptions';
 import {
-  ExitSignal, ReturnSignal, BreakSignal, ContinueSignal,
+  BreakSignal, ContinueSignal,
 } from '@/bash/errors/BashError';
 import { evaluateArithmetic } from './Expansion';
 import type { AliasTable } from './AliasTable';
@@ -24,15 +25,17 @@ import { runDeclaration } from './Declare';
 import { runSet, runShopt } from './OptionBuiltins';
 import { signalListing, signalName } from './Signals';
 import { BASH_BUILTIN_NAMES, builtinEnable } from './EnableBuiltin';
-import { builtinHelp, firstInvalidOption, invalidOptionFailure } from './HelpBuiltin';
+import { builtinHelp, builtinOptionFailure } from './HelpBuiltin';
 import type { OptionResult } from './OptionBuiltins';
 import type { DeclarationCommand } from './Declare';
+import { runHistory, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
 import { restrictedBuiltin } from './RestrictedShell';
 
 /** Minimal IO interface for builtins that need filesystem access. */
 export interface BuiltinIO {
   resolvePath(path: string, cwd?: string): string;
   wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number): string };
+  historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
   stat?(path: string): { type: 'file' | 'directory'; searchable?: boolean } | null;
 }
 
@@ -49,9 +52,9 @@ function fail(message: string, exitCode = 1): BuiltinResult {
 const BUILTIN_NAMES = new Set([
   'echo', 'printf', 'cd', 'pwd', 'export', 'unset', 'set',
   'local', 'read', 'true', 'false', ':',
-  'exit', 'return', 'break', 'continue',
+  'exit', 'logout', 'return', 'break', 'continue',
   'shift', 'source', '.', 'declare', 'typeset', 'readonly', 'let', 'shopt', 'builtin', 'hash', 'dirs', 'pushd', 'popd', 'compgen', 'times', 'caller',
-  'eval', 'alias', 'unalias', 'getopts', 'trap', 'mapfile', 'readarray', 'enable', 'help',
+  'eval', 'alias', 'unalias', 'getopts', 'trap', 'mapfile', 'readarray', 'enable', 'help', 'history', 'fc',
 ]);
 
 const OPTION_CHECKED_BUILTINS: ReadonlySet<string> = new Set(['trap', 'unset', 'mapfile', 'readarray', 'export']);
@@ -71,8 +74,8 @@ export function executeBuiltin(
   readFd?: (fd: number) => StdinReader | undefined,
 ): BuiltinResult {
   if (OPTION_CHECKED_BUILTINS.has(name)) {
-    const invalid = firstInvalidOption(name, args);
-    if (invalid !== null) return invalidOptionFailure(name, invalid);
+    const failure = builtinOptionFailure(name, args);
+    if (failure !== null) return failure;
   }
   switch (name) {
     case 'echo': return builtinEcho(args);
@@ -87,8 +90,6 @@ export function executeBuiltin(
     // already happened. Common in `case ... : ;;` no-op branches and
     // `while : ; do` infinite loops.
     case ':': return { output: '', exitCode: 0 };
-    case 'exit': return builtinExit(args, env);
-    case 'return': return builtinReturn(args, env);
     case 'break': return builtinBreak(args);
     case 'continue': return builtinContinue(args);
     case 'shift': return builtinShift(args, env);
@@ -112,6 +113,10 @@ export function executeBuiltin(
     case 'trap': return builtinTrap(args, env);
     case 'enable': return builtinEnable(args, env);
     case 'help': return builtinHelp(args);
+    case 'history': {
+      const host = io?.historyHost?.((variable) => env.get(variable));
+      return host === undefined ? { output: '', exitCode: 0 } : runHistory(args, host);
+    }
     case 'mapfile':
     case 'readarray': return builtinMapfile(args, env, stdin, readFd);
     case 'eval': return { output: '', exitCode: 0 }; // handled at higher level
@@ -442,7 +447,8 @@ function builtinCd(args: string[], env: Environment, io?: BuiltinIO): BuiltinRes
 
   // Print old directory when using cd -
   const printDir = args[0] === '-';
-  env.set('OLDPWD', cwd);
+  if (env.get('OLDPWD') === undefined) env.export('OLDPWD', cwd);
+  else env.set('OLDPWD', cwd);
   env.set('PWD', resolved);
   return { output: printDir ? resolved + '\n' : '', exitCode: 0 };
 }
@@ -458,6 +464,15 @@ function builtinUnset(args: string[], env: Environment, functions: Map<string, C
   let functionMode = false;
   let explicitVariable = false;
   let parsing = true;
+  const removeFunction = (name: string): void => {
+    if (env.isFunctionReadonly(name)) {
+      errors += `bash: unset: ${name}: cannot unset: readonly function\n`;
+      exitCode = 1;
+      return;
+    }
+    functions.delete(name);
+    unexportFunction(env, name);
+  };
   for (const arg of args) {
     if (parsing && arg === '--') { parsing = false; continue; }
     if (parsing && /^-[fvn]+$/.test(arg)) {
@@ -466,7 +481,7 @@ function builtinUnset(args: string[], env: Environment, functions: Map<string, C
       continue;
     }
     if (functionMode) {
-      functions.delete(arg);
+      removeFunction(arg);
       continue;
     }
     const element = /^([A-Za-z_][A-Za-z_0-9]*)\[(.*)\]$/.exec(arg);
@@ -479,13 +494,14 @@ function builtinUnset(args: string[], env: Environment, functions: Map<string, C
         continue;
       }
       if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(arg)) {
-        if (explicitVariable) {
+        if (!explicitVariable) removeFunction(arg);
+        else {
           errors += `bash: unset: \`${arg}': not a valid identifier\n`;
           exitCode = 1;
         }
         continue;
       }
-      if (env.describe(arg) === undefined && functions.has(arg)) functions.delete(arg);
+      if (env.describe(arg) === undefined && functions.has(arg)) removeFunction(arg);
       else env.unset(arg);
     } catch (e) {
       errors += `${e instanceof Error ? e.message : String(e)}\n`;
@@ -506,25 +522,6 @@ function builtinCaller(args: string[], env: Environment): BuiltinResult {
   const where = `${lines[frame] ?? 0}`;
   const output = args[0] === undefined ? `${where} ${sources[frame + 1] ?? ''}` : `${where} ${functions[frame + 1]} ${sources[frame + 1] ?? ''}`;
   return { output: `${output}\n`, exitCode: 0 };
-}
-
-function builtinExit(args: string[], env: Environment): BuiltinResult {
-  if (args.length === 0) throw new ExitSignal(env.lastExitCode);
-  const parsed = parseInt(args[0]);
-  if (isNaN(parsed)) {
-    // Non-numeric: exit with code 2 (bash behavior)
-    throw new ExitSignal(2);
-  }
-  throw new ExitSignal(((parsed % 256) + 256) % 256);
-}
-
-function builtinReturn(args: string[], env: Environment): BuiltinResult {
-  if (args.length === 0) throw new ReturnSignal(env.lastExitCode);
-  const parsed = parseInt(args[0]);
-  if (isNaN(parsed)) {
-    throw new ReturnSignal(2);
-  }
-  throw new ReturnSignal(((parsed % 256) + 256) % 256);
 }
 
 function builtinBreak(args: string[]): BuiltinResult {
@@ -671,6 +668,7 @@ function builtinRead(args: string[], env: Environment, input?: StdinReader, read
   const source = fd === 0 ? input : readFd?.(fd);
   if (fd !== 0 && source === undefined) return fail(`bash: read: ${fd}: invalid file descriptor: Bad file descriptor`, 1);
   if (timeout === 0) return { output: '', exitCode: source === undefined ? 1 : 0 };
+  if (source?.failure !== undefined) return fail(`bash: read: read error: ${fd}: ${source.failure}`);
 
   const characters: ReadCharacter[] = [];
   let terminated = false;
@@ -879,7 +877,7 @@ function builtinTrap(args: string[], env: Environment): BuiltinResult {
   }
   const operands = args[0] === '--' ? args.slice(1) : args;
   if (operands.length === 0) return { output: listing(), exitCode: 0 };
-  const clearing = operands[0] === '-' || (/^\d+$/.test(operands[0]) && operands.length === 1);
+  const clearing = operands[0] === '-' || (operands.length === 1 && signalName(operands[0]) !== null);
   const action = clearing ? '' : operands[0];
   const specs = clearing ? (operands[0] === '-' ? operands.slice(1) : operands) : operands.slice(1);
   if (specs.length === 0) return fail('trap: usage: trap [-lp] [[arg] signal_spec ...]', 2);

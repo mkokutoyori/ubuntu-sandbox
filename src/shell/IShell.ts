@@ -1,3 +1,4 @@
+import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * IShell — the contract every interactive shell must satisfy.
@@ -145,6 +146,7 @@ export interface IShell extends IShellBase {
   getCompletionsAsync?(line: string): Promise<readonly string[]>;
 
   completionStart?(line: string, cursor?: number): number | null;
+  scriptHost?(): ScriptHost | null;
 
   completionEnd?(line: string, cursor?: number): number;
 

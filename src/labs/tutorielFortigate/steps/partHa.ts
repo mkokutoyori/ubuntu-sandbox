@@ -28,6 +28,6 @@ export const HA_STEPS: readonly TutorialStep[] = [
   fortios('ch19-somme', 'diagnose sys ha checksum cluster', [ACCEPTED], {}, 'FGT-A'),
   host('ch19-ping-cluster', 'PC-HA', 'ping -c 2 192.168.20.10', [/received, 0% packet loss/]),
   fortios('ch19-bascule', 'execute ha failover set 1', [ACCEPTED], { advanceMs: HEARTBEAT_MS }, 'FGT-A'),
-  fortios('ch19-statut-apres', 'get system ha status', [/Primary : FGT-B/], { advanceMs: HEARTBEAT_MS, head: 6, tail: 0 }, 'FGT-B'),
+  fortios('ch19-statut-apres', 'get system ha status', [/Primary : FGT-B/], { advanceMs: HEARTBEAT_MS, head: 4, tail: 4, shows: [/is selected as/] }, 'FGT-B'),
   host('ch19-ping-apres', 'PC-HA', 'ping -c 2 192.168.20.10', [/received, 0% packet loss/]),
 ];

@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { SshHostKey } from '@/network/protocols/ssh/SshHostKey';
 /**
  * wireSshLogin — opening an SSH session over the real wire, for any
@@ -372,12 +373,13 @@ export async function relayScriptedShell(
   const unsolicited = shell.takeUnclaimedOutput?.() ?? '';
   if (unsolicited !== '') lines.push(unsolicited.replace(/\n+$/, ''));
   if (!shell.isOpen) return { output: lines.join('\n'), exitCode: shell.remoteExitStatus?.() ?? 0 };
-  let prompt = shell.initialPrompt() ?? '';
+  let prompt = plainPrompt(shell.initialPrompt() ?? '');
   let awaitingChallenge = false;
   let remaining = skipLines;
   let ended = false;
   let nested = false;
   let ranAnyLine = false;
+  let status = 0;
   const typedLines = stdin.split('\n');
   if (typedLines[typedLines.length - 1] === '') typedLines.pop();
   for (const raw of typedLines) {
@@ -389,16 +391,17 @@ export async function relayScriptedShell(
       ? await shell.provideInput(line)
       : await shell.runLine(line);
     ranAnyLine = true;
+    status = result.exitCode;
     if (!awaitingChallenge) lines.push(`${prompt}${line}`);
     const merged = `${result.stdout}${result.stderr}`.replace(/\n+$/, '');
     if (merged.length > 0) lines.push(merged);
-    prompt = result.prompt ?? prompt;
+    prompt = result.prompt === undefined ? prompt : plainPrompt(result.prompt);
     awaitingChallenge = result.pendingInput !== undefined;
     ended = result.sessionEnded === true;
     nested = result.nested === true;
   }
   if (!ranAnyLine && prompt.length > 0 && shell.supportsInlineHelp()) lines.push(prompt);
-  return { output: lines.join('\n'), exitCode: 0 };
+  return { output: lines.join('\n'), exitCode: status };
 }
 
 /**

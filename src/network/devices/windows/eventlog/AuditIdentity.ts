@@ -59,6 +59,7 @@ const BUILTIN_GROUP_SIDS: Record<string, string> = {
   'remote desktop users': 'S-1-5-32-555',
   'network configuration operators': 'S-1-5-32-556',
   'event log readers': 'S-1-5-32-573',
+  'remote management users': 'S-1-5-32-580',
 };
 
 function leafOf(account: string): string {

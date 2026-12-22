@@ -38,7 +38,7 @@ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
     /^Logon Type:\s+10$/m, /Account Name:\s+marie$/m, /Failure Reason:\s+The user has not been granted the requested logon type at this machine\.$/m,
     /^\s+Status:\s+0xC000015B$/m, new RegExp(`Source Network Address:\\s+${dotted(o.accounting)}$`, 'm'),
   ]),
-  server('ch11-marie-rdu', 'Add-LocalGroupMember -Group "Remote Desktop Users" -Member marie\nGet-LocalGroupMember "Remote Desktop Users"', [/^User\s+marie\s+Local\s+S-1-5-21-[\d-]+-1006\s*$/m]),
+  server('ch11-marie-rdu', 'Add-LocalGroupMember -Group "Remote Desktop Users" -Member marie\nGet-LocalGroupMember "Remote Desktop Users"', [/^User\s+SRV-ARPEGE\\marie\s+Local\s+S-1-5-21-[\d-]+-1006\s*$/m]),
   powershell('ch11-marie-entre', 'PC-COMPTA', MSTSC, [/^User name: marie$/m, /^PowerShell 7\.6\.0$/m], { typed: MARIE_CREDENTIALS }),
   powershell('ch11-marie-jeton', 'PC-COMPTA', 'whoami /groups /fo csv | ConvertFrom-Csv | Format-Table "Group Name",SID', [
     /^BUILTIN\\Remote Desktop Users\s+S-1-5-32-555\s*$/m, /^SRV-ARPEGE\\Comptables\s+S-1-5-21-[\d-]+-1009\s*$/m, /^NT AUTHORITY\\REMOTE INTERACTIVE LOGON\s+S-1-5-14\s*$/m,
@@ -68,11 +68,11 @@ const pirate = (id: string, input: string, expects: readonly RegExp[]): Tutorial
 const attempt = (password: string, options: string): string => `xfreerdp /v:${s.windows} /u:adm-tech /p:${password} /cert:ignore ${options}`;
 
 export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
-  pirate('ch12-reconnaissance', `nmap -sV -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services$/m, /^Service Info: OS: Windows;/m]),
+  pirate('ch12-reconnaissance', `nmap -sV -p 3389 ${s.windows}\nnmap -Pn -sV -p 3389 ${s.windows}`, [/^Note: Host seems down\./m, /^3389\/tcp open {2}ms-wbt-server Microsoft Terminal Services$/m, /^Service Info: OS: Windows;/m]),
   server('ch12-changer-port', `Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 13389\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 13389\nRestart-Service TermService -Force\nnetstat -an | Select-String "3389.*LISTENING"`, [
     /TCP\s+0\.0\.0\.0:13389\s+0\.0\.0\.0:0\s+LISTENING/,
   ], { forbids: [/0\.0\.0\.0:3389\s/] }),
-  pirate('ch12-port-trouve', `nmap -sV -p 3389,13000-14000 ${s.windows}`, [/^13389\/tcp open\s+ms-wbt-server Microsoft Terminal Services$/m, /^Not shown: 1001 closed tcp ports/m]),
+  pirate('ch12-port-trouve', `nmap -Pn -sV -p 3389,13000-14000 ${s.windows}`, [/^13389\/tcp open\s+ms-wbt-server Microsoft Terminal Services$/m, /^Not shown: 1001 filtered tcp ports/m]),
   server('ch12-port-remis', `Set-ItemProperty "${RDP_TCP}" -Name PortNumber -Value 3389\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 3389\nRestart-Service TermService -Force\nnetstat -an | Select-String "3389.*LISTENING"`, [
     /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
   ], { forbids: [/13389\s+0/] }),
@@ -94,7 +94,7 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
     /^RemoteDesktop-UserMode-In-TCP True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
   ]),
   server('ch12-restreindre', `Get-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [/^RemoteAddress : 192\.168\.10\.0\/24$/m]),
-  pirate('ch12-toujours-ouvert', `nmap -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),
+  pirate('ch12-toujours-ouvert', `nmap -Pn -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),
   server('ch12-bloquer', 'New-NetFirewallRule -Name RDP-Hors-Cabinet -DisplayName "Bureau a distance hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action', [
     /^Name\s+: RDP-Hors-Cabinet$/m, /^Action\s+: Block$/m,
   ]),
@@ -162,7 +162,7 @@ export const PART_THREE_CHAPTER_THIRTEEN: readonly TutorialStep[] = [
   ]),
   server('ch13-verifier', 'C:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nRestart-Service sshd\nGet-Service sshd', [/^Running\s+sshd\s+OpenSSH SSH Server/m], { forbids: [/line \d+/] }),
   technicianShell('ch13-toujours-dedans', `${SSH_TECHNICIAN} hostname`, [/^SRV-ARPEGE$/m]),
-  pirate('ch13-pirate', `nmap -sV -p 22 ${s.windows}\nssh -o StrictHostKeyChecking=no adm-tech@${s.windows}\nssh -o StrictHostKeyChecking=no marie@${s.windows}`, [
+  pirate('ch13-pirate', `nmap -Pn -sV -p 22 ${s.windows}\nssh -o StrictHostKeyChecking=no adm-tech@${s.windows}\nssh -o StrictHostKeyChecking=no marie@${s.windows}`, [
     /^22\/tcp open\s+ssh\s+OpenSSH for_Windows_8\.6/m, /^adm-tech@192\.168\.20\.10: Permission denied \(publickey\)\.$/m, /^marie@192\.168\.20\.10: Permission denied \(publickey\)\.$/m,
   ]),
   server('ch13-journal', 'Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message', [
@@ -172,4 +172,61 @@ export const PART_THREE_CHAPTER_THIRTEEN: readonly TutorialStep[] = [
   pirate('ch13-pirate-dehors', `nmap -Pn -p 22 ${s.windows}`, [/^22\/tcp filtered ssh$/m]),
   server('ch13-shell', 'New-ItemProperty -Path HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShell -Value C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -PropertyType String -Force | Out-Null\nGet-ItemProperty HKLM:\\SOFTWARE\\OpenSSH | Format-List DefaultShell', [/^DefaultShell : .*powershell\.exe$/m]),
   technicianShell('ch13-powershell-distant', `${SSH_TECHNICIAN} "Get-Service sshd | Format-List Name,Status"\n${SSH_TECHNICIAN}\nhostname\nexit`, [/^Status : Running$/m, /^PowerShell 7\.6\.0$/m, /^SRV-ARPEGE$/m]),
+];
+
+const PROTECTED_ACCOUNTS = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System';
+const WINRM_LOG = 'Microsoft-Windows-WinRM/Operational';
+const ENTER_SERVER = `Enter-PSSession -ComputerName ${s.windows} -Credential adm-tech`;
+const OPEN_SERVER_SESSION = `$serveur = New-PSSession -ComputerName ${s.windows} -Credential adm-tech`;
+const ELEVATED_OFFICE = `Administrator\n${ADMINISTRATOR_PASSWORD}`;
+const EVERYONE_BUT_ADMIN = '0.0.0.0-192.168.10.9,192.168.10.11-255.255.255.255';
+const FAILURE = /not recognized|failed with|Access is denied|Cannot /;
+const technician: Pick<TutorialStep, 'typed'> = { typed: HARDENED_PASSWORDS.technician };
+
+export const PART_THREE_CHAPTER_FOURTEEN: readonly TutorialStep[] = [
+  server('ch14-service', 'Get-Service WinRM | Format-List Name,DisplayName,Status,StartType\nnetstat -an | Select-String ":5985 "', [
+    /^DisplayName : Windows Remote Management \(WS-Management\)$/m, /^Status {6}: Running$/m, /^StartType {3}: Automatic$/m, /TCP\s+0\.0\.0\.0:5985\s+0\.0\.0\.0:0\s+LISTENING/,
+  ]),
+  powershell('ch14-test', 'PC-ADMIN', `Test-WSMan ${s.windows} | Format-List ProductVendor,ProductVersion`, [/^ProductVendor {2}: Microsoft Corporation$/m, /^ProductVersion : OS: 0\.0\.0 SP: 0\.0 Stack: 3\.0$/m]),
+  powershell('ch14-premier-refus', 'PC-ADMIN', ENTER_SERVER, [/^Password for user adm-tech:/m, /The WinRM client cannot process the request\./, /TrustedHosts/], technician),
+  powershell('ch14-trustedhosts', 'PC-ADMIN', `Start-Process pwsh -Verb RunAs\nStart-Service WinRM\nSet-Item WSMan:\\localhost\\Client\\TrustedHosts -Value "${s.windows},${o.accounting}" -Force\nGet-Item WSMan:\\localhost\\Client\\TrustedHosts\nexit`, [
+    new RegExp(`TrustedHosts\\s+${dotted(s.windows)},${dotted(o.accounting)}`),
+  ], { typed: ELEVATED_OFFICE, forbids: [FAILURE] }),
+  powershell('ch14-second-refus', 'PC-ADMIN', ENTER_SERVER, [/failed with the following error message : Access is denied\./], technician),
+  server('ch14-journal-refus', `Get-WinEvent -LogName ${WINRM_LOG} -MaxEvents 2 | Format-Table Id,Message`, [
+    /^192 The authorization of the user failed with error 5\s*\n169 User SRV-ARPEGE\\adm-tech authenticated successfully using NTLM authentication/m,
+  ]),
+  server('ch14-token-filter', `New-ItemProperty -Path ${PROTECTED_ACCOUNTS} -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Format-List LocalAccountTokenFilterPolicy`, [/^LocalAccountTokenFilterPolicy : 1$/m]),
+  powershell('ch14-entrer', 'PC-ADMIN', `${ENTER_SERVER}\nhostname\nwhoami /groups | findstr /i "Label"\nexit\nhostname`, [
+    /^SRV-ARPEGE$/m, /^Mandatory Label\\High Mandatory Level/m, /^PC-ADMIN$/m,
+  ], { ...technician, forbids: [FAILURE] }),
+  powershell('ch14-activer-compta', 'PC-COMPTA', 'Start-Process pwsh -Verb RunAs\nEnable-PSRemoting -Force\n(Get-Service WinRM).Status\nexit', [/^WARNING: PowerShell remoting has been enabled only for PowerShell Core/m, /^Running$/m], { typed: ELEVATED_OFFICE, forbids: [FAILURE] }),
+  powershell('ch14-session-serveur', 'PC-ADMIN', OPEN_SERVER_SESSION, [/^Password for user adm-tech:/m], { ...technician, forbids: [FAILURE] }),
+  powershell('ch14-session-compta', 'PC-ADMIN', `$compta = New-PSSession -ComputerName ${o.accounting} -Credential Administrator\nGet-PSSession`, [
+    new RegExp(`WSMan\\s+${dotted(s.windows)}\\s+RemoteMachine\\s+Opened`), new RegExp(`WSMan\\s+${dotted(o.accounting)}\\s+RemoteMachine\\s+Opened`),
+  ], { typed: ADMINISTRATOR_PASSWORD, forbids: [FAILURE] }),
+  powershell('ch14-invoke', 'PC-ADMIN', 'Invoke-Command -Session $serveur,$compta { hostname }', [/^SRV-ARPEGE$/m, /^PC-COMPTA$/m]),
+  powershell('ch14-administrateurs', 'PC-ADMIN', 'Invoke-Command -Session $serveur,$compta { Get-LocalGroupMember Administrators } | Format-Table PSComputerName,Name', [
+    new RegExp(`^${dotted(s.windows)}\\s+SRV-ARPEGE\\\\adm-tech\\s*$`, 'm'), new RegExp(`^${dotted(o.accounting)}\\s+PC-COMPTA\\\\Administrator\\s*$`, 'm'),
+  ], { forbids: [/marie/] }),
+  powershell('ch14-using', 'PC-ADMIN', '$nom = "Spooler"\nInvoke-Command -Session $serveur { $etat = Get-Service $using:nom }\nInvoke-Command -Session $serveur { $etat.Name; $etat.Status }', [/^Spooler$/m, /^(Running|Stopped)$/m], { forbids: [FAILURE] }),
+  powershell('ch14-copier', 'PC-ADMIN', 'Copy-Item -FromSession $serveur C:\\Compta\\clients.csv C:\\Users\\User\\clients.csv\nGet-Content C:\\Users\\User\\clients.csv\nRemove-Item C:\\Users\\User\\clients.csv\nRemove-PSSession $serveur,$compta\n(Get-PSSession | Measure-Object).Count', [
+    /^id;client;solde$/m, /^0$/m,
+  ], { forbids: [FAILURE] }),
+  server('ch14-certificat', '$cert = New-SelfSignedCertificate -DnsName SRV-ARPEGE -CertStoreLocation Cert:\\LocalMachine\\My\n$cert\nExport-Certificate -Cert $cert -FilePath C:\\Users\\adm-tech\\winrm.cer', [
+    /^[0-9A-F]{40}\s+CN=SRV-ARPEGE\s+Server Authentication$/m, /\d+ winrm\.cer$/m,
+  ]),
+  server('ch14-https', `New-Item -Path WSMan:\\localhost\\Listener -Transport HTTPS -Address * -CertificateThumbPrint $cert.Thumbprint -Force\nNew-NetFirewallRule -Name WinRM-Sauf-Admin -DisplayName "WinRM sauf PC-ADMIN" -Direction Inbound -Protocol TCP -LocalPort 5985,5986 -RemoteAddress ${EVERYONE_BUT_ADMIN} -Action Block | Format-List Name,Enabled,Action\nnetstat -an | Select-String ":598"`, [
+    /Transport=HTTPS, Address=\*/, /^Name\s+: WinRM-Sauf-Admin$/m, /^Action\s+: Block$/m, /0\.0\.0\.0:5986\s+0\.0\.0\.0:0\s+LISTENING/,
+  ]),
+  powershell('ch14-rapporter-certificat', 'PC-ADMIN', `${OPEN_SERVER_SESSION}\nCopy-Item -FromSession $serveur C:\\Users\\adm-tech\\winrm.cer C:\\Users\\User\\winrm.cer\nRemove-PSSession $serveur\n(Get-Item C:\\Users\\User\\winrm.cer).Name`, [/^winrm\.cer$/m], { ...technician, forbids: [FAILURE] }),
+  powershell('ch14-confiance', 'PC-ADMIN', `Start-Process pwsh -Verb RunAs\nImport-Certificate -FilePath C:\\Users\\User\\winrm.cer -CertStoreLocation Cert:\\LocalMachine\\Root\nAdd-Content C:\\Windows\\System32\\drivers\\etc\\hosts "${s.windows} SRV-ARPEGE"\nSet-Item WSMan:\\localhost\\Client\\TrustedHosts -Value "" -Force\nexit`, [
+    /^[0-9A-F]{40}\s+CN=SRV-ARPEGE/m,
+  ], { typed: ELEVATED_OFFICE, forbids: [FAILURE] }),
+  powershell('ch14-entrer-https', 'PC-ADMIN', 'Enter-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential adm-tech\nhostname\nexit', [
+    /^SRV-ARPEGE$/m,
+  ], { ...technician, forbids: [FAILURE] }),
+  server('ch14-fermer-http', 'winrm delete winrm/config/Listener?Address=*+Transport=HTTP\nwinrm enumerate winrm/config/listener', [/^ {4}Transport = HTTPS$/m, /^ {4}Port = 5986$/m], { forbids: [/Transport = HTTP$/m] }),
+  attackerAs('ch14-pirate', 'user', `nmap -Pn -p 5985,5986 ${s.windows}`, [/^5985\/tcp filtered wsman$/m, /^5986\/tcp filtered wsmans$/m]),
+  server('ch14-journal', `Get-WinEvent -LogName ${WINRM_LOG} | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap`, [/ 91 Creating WSMan shell/, /169 User SRV-ARPEGE\\adm-tech authenticated/]),
 ];

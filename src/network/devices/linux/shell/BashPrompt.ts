@@ -1,3 +1,7 @@
+import { collapseHome, plainPrompt } from '@/bash/runtime/PromptString';
+
+export { collapseHome };
+
 export interface BashPromptParts {
   readonly user: string;
   readonly hostname: string;
@@ -15,11 +19,6 @@ export interface BashPromptState {
 
 const BASH_PROMPT = /^([^@\s]+)@([^:\s]+):(.+?)([$#]) ?$/;
 
-export function collapseHome(cwd: string, home: string): string {
-  if (cwd === home) return '~';
-  return cwd.startsWith(`${home}/`) ? `~${cwd.slice(home.length)}` : cwd;
-}
-
 export function bashPromptParts(state: BashPromptState): BashPromptParts {
   return {
     user: state.user,
@@ -34,7 +33,7 @@ export function formatBashPrompt(parts: BashPromptParts): string {
 }
 
 export function parseBashPrompt(text: string): BashPromptParts | null {
-  const match = BASH_PROMPT.exec(text);
+  const match = BASH_PROMPT.exec(plainPrompt(text));
   if (match === null) return null;
   return { user: match[1], hostname: match[2], path: match[3], promptChar: match[4] as '$' | '#' };
 }

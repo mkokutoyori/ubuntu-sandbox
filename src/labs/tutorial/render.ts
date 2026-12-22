@@ -36,12 +36,12 @@ function omission(count: number): string {
   return count === 1 ? '[... 1 ligne omise ...]' : `[... ${count} lignes omises ...]`;
 }
 
-function cut(lines: string[], head?: number, tail?: number, shows: readonly RegExp[] = []): string[] {
+function cut(lines: string[], head?: number, tail?: number, shows: readonly RegExp[] = [], typed: ReadonlySet<number> = new Set()): string[] {
   if (head === undefined || tail === undefined || lines.length <= head + tail) return lines;
   const kept: string[] = [];
   let omitted = 0;
   lines.forEach((line, index) => {
-    const visible = index < head || index >= lines.length - tail || shows.some((pattern) => pattern.test(line));
+    const visible = typed.has(index) || index < head || index >= lines.length - tail || shows.some((pattern) => pattern.test(line));
     if (!visible) { omitted += 1; return; }
     if (omitted > 0) kept.push(omission(omitted));
     omitted = 0;
@@ -56,14 +56,20 @@ function shellLines(record: TutorialRecord, part: TutorialPart, variables: Reado
   return [...input, ...cut(squeeze(part.output, record.step.keepBanner), record.step.head, record.step.tail, record.step.shows)];
 }
 
-function networkConsoleLines(record: TutorialRecord): string[] {
-  return record.parts.flatMap((part) => [`${part.prompt ?? ''}${part.command}`, ...squeeze(part.output, record.step.keepBanner)]);
+function networkConsole(record: TutorialRecord): string[] {
+  const lines: string[] = [];
+  const typed = new Set<number>();
+  for (const part of record.parts) {
+    typed.add(lines.length);
+    lines.push(`${part.prompt ?? ''}${part.command}`, ...squeeze(part.output, record.step.keepBanner));
+  }
+  return cut(lines, record.step.head, record.step.tail, record.step.shows, typed);
 }
 
 export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}): string {
   const opening = options.fenceLanguages === true ? `\`\`\`${FENCE_LANGUAGE[record.step.kind]}` : '```';
   if (record.step.kind === 'fortios' || record.step.kind === 'ios') {
-    return [opening, ...cut(networkConsoleLines(record), record.step.head, record.step.tail, record.step.shows), '```'].join('\n');
+    return [opening, ...networkConsole(record), '```'].join('\n');
   }
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
     return [opening, ...record.parts.flatMap((part) => shellLines(record, part, variables)), '```'].join('\n');

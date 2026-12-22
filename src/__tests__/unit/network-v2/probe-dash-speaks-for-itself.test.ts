@@ -1,7 +1,8 @@
 /*
  * A script run by dash (`sh file`, `sh -c`, or `#!/bin/sh` run by its path) reported its errors in bash's words,
  * accepted the bash-only builtins, `[[`, arrays and `set -o pipefail`, and every line number of a script that starts
- * with a `#!` line was one too small, in bash as in dash. DashDialect.ts carries dash's words.
+ * with a `#!` line was one too small, in bash as in dash. DashBuiltins.ts carries dash's words. The Debian build of dash
+ * leaves LINENO empty (`dash -c 'echo "L$LINENO"'` prints `L`).
  *
  * Every row was produced by the real dash 0.5.12 of the dev container, `dash -c LINE x.sh`; jammy's 0.5.11 prints
  * the same texts. A builtin error that ends a dash script (`cd` excepted) is not modelled beyond the status shown.
@@ -67,7 +68,7 @@ describe('dash speaks for itself', () => {
 describe('a script run by its path', () => {
   it('with #!/bin/sh speaks like dash, with the line of the file', async () => {
     await script('/tmp/d.sh', '#!/bin/sh\nnope\n[[ a = a ]]\necho $LINENO');
-    expect((await server.executeCommand('/tmp/d.sh')).trimEnd()).toBe('/tmp/d.sh: 2: nope: not found\n/tmp/d.sh: 3: [[: not found\n4');
+    expect((await server.executeCommand('/tmp/d.sh')).trimEnd()).toBe('/tmp/d.sh: 2: nope: not found\n/tmp/d.sh: 3: [[: not found');
   });
   it('with #!/bin/bash speaks like bash, with the line of the file', async () => {
     await script('/tmp/b.sh', '#!/bin/bash\nnope\n[[ a = a ]] && echo $LINENO');

@@ -15,6 +15,8 @@ import type { IChannelPool } from '../channel/IChannelPool';
 import type { ChannelHandle } from '../channel/types';
 import type { StoredScripts } from '../catalog/StoredScripts';
 import type { RmanJob } from '../job/types';
+import type { DeletionPreview } from './DeleteCommand';
+import type { FailureSessionState } from './FailureCommands';
 
 export interface RmanCommandContext {
   readonly bus:     RmanEventBus;
@@ -41,6 +43,8 @@ export interface RmanCommandContext {
   readonly setCommandId?: (id: string) => void;
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
+  readonly failures?: FailureSessionState;
+  readonly ask?: (question: DeletionPreview) => void;
   readonly owedAutobackup?: { job?: RmanJob };
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;
   readonly auxiliary?: IRmanOracleContext | null;

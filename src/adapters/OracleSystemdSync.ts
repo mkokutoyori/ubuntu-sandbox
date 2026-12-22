@@ -138,7 +138,7 @@ export class OracleSystemdSync {
         db.instance.startup();
       } else if (kind === 'stopped' && db.instance.state !== 'SHUTDOWN') {
         // dbshut performs an immediate shutdown — same here.
-        db.instance.shutdown('IMMEDIATE');
+        db.instance.terminate();
       }
     }
   }

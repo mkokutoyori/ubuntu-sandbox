@@ -68,7 +68,7 @@ config webfilter urlfilter
 end
 ```
 
-Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi `allow` (autoriser même si une autre règle bloque) ou `monitor` (laisser passer en journalisant).
+Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi choisir `allow` (laisser passer, les autres contrôles du profil s'appliquant encore), `monitor` (laisser passer en journalisant) ou `exempt` (laisser passer sans plus rien inspecter : à réserver à des sites de toute confiance).
 
 Ensuite, un **profil web** qui utilise cette liste. Notez qu'on la désigne par son **numéro** (`urlfilter-table 1`) et non par son nom :
 
@@ -135,14 +135,14 @@ Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `w
 Testons. D'abord un site qui n'est pas sur la liste :
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/
+root@pc-admin:~# curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/
 <html><body><h1>Bienvenue sur Internet</h1></body></html>
 ```
 
 La page s'affiche. Maintenant le site interdit (on simule le nom de site avec l'en-tête `Host`, car notre « Internet » est un seul serveur) :
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"
+root@pc-admin:~# curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"
 curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 [code=28]
 ```
@@ -156,13 +156,13 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-16 time=14:29:09 eventtime=1797427749443302400 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
+1: date=2026-12-22 time=19:14:34 eventtime=1797963274764362800 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=47770 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
 
 ::: info
-Une subtilité importante : en réalité, un changement de politique ne s'applique pas aux conversations déjà en cours (les sessions déjà dans la table). Si vous activez un profil et que « rien ne se passe », videz les sessions concernées avec `diagnose sys session clear`. C'est un grand classique du dépannage.
+Une subtilité importante : un profil inspecte une conversation depuis son début. Il ne peut pas rattraper une conversation déjà entamée au moment où vous l'activez. Si « rien ne se passe » après un changement, videz les sessions concernées avec `diagnose sys session clear`, après avoir posé un filtre : sans filtre, la commande coupe **toutes** les connexions. C'est un grand classique du dépannage.
 :::
 
 ### Filtrer des fichiers par leur vrai type
@@ -172,13 +172,13 @@ Un fichier se reconnaît à son **extension** (`.jpg`, `.exe`), mais l'extension
 Plaçons deux fichiers sur notre serveur « Internet » : un faux (`photo.jpg`, qui est en réalité un exécutable) et un vrai (`vraie.jpg`, qui commence bien par la signature d'une image JPEG) :
 
 ```console
-[root@internet ~]# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www/site/photo.jpg >/dev/null
-[root@internet ~]# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
-[root@internet ~]# ls -l /var/www/site
+root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www/site/photo.jpg >/dev/null
+root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
+root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 16 13:29 index.html
--rw-r--r-- 1 root root 10 Dec 16 13:29 photo.jpg
--rw-r--r-- 1 root root 16 Dec 16 13:29 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 22 18:14 index.html
+-rw-r--r-- 1 root root 10 Dec 22 18:14 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 22 18:14 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :
@@ -210,7 +210,7 @@ FGT-01 (policy) # end
 La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour les téléchargements (`http-get`) et les envois (`http-post`), quelle que soit la direction. Essayons de télécharger la fausse photo :
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 http://198.51.100.10/photo.jpg; echo "[code=$?]"
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/photo.jpg; echo "[code=$?]"
 curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 [code=28]
 ```
@@ -218,7 +218,7 @@ curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 Rien n'est livré : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
 
 ```console
-[root@pc-admin ~]# curl -sS -m 5 http://198.51.100.10/vraie.jpg
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/vraie.jpg
 ÿØÿà vraie image
 ```
 
@@ -256,5 +256,5 @@ Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur 
 - Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
 - Les blocages se retrouvent dans les journaux **UTM** (`execute log filter category 3`).
 - Les profils à signatures (antivirus, IPS, applications) dépendent des bases FortiGuard : leur fraîcheur est un point d'audit.
-- Un changement de politique n'affecte pas les sessions déjà établies.
+- Un profil n'inspecte pas une conversation entamée avant son activation : on vide les sessions concernées.
 :::

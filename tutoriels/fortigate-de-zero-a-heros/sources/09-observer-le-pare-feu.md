@@ -30,7 +30,7 @@ Sur un vrai FortiGate, la trace s'affiche en direct dans la console, au moment o
 
 Lisez ces lignes comme un journal de bord :
 
-- `received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
+- `received a packet(proto=6, 192.168.10.10:{{var:PORT_REFUSE}}->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
 - `find a route: … via port2` : le routage trouve l'interface de sortie ;
 - `Denied by forward policy check (policy 0)` : **verdict**. La politique 0, c'est le refus implicite : aucune politique ne correspondait.
 
@@ -64,7 +64,7 @@ Laisser un `debug flow` actif sur un boîtier en production le ralentit, et noie
 
 Le `debug flow` montre la *pensée* du FortiGate. Le **sniffer** montre la *réalité* : les paquets qui traversent les interfaces, comme un `tcpdump`. Il répond à la question : « le paquet est-il seulement arrivé ? est-il reparti ? ».
 
-Générons un ping, puis capturons-le :
+Générons un ping, puis relisons-le. (Sur un vrai boîtier, on lance le sniffer **d'abord**, puis le trafic, et les paquets défilent en direct ; le simulateur, lui, garde les derniers paquets en mémoire et vous les montre après coup.)
 
 {{step:ch9-trafic-sniffer}}
 

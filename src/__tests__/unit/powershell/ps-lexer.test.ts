@@ -342,9 +342,8 @@ describe('Group 4: Subexpressions & @ Expressions', () => {
     expect(t.value).toBe('params');
   });
 
-  it('bare @ alone emits AT token', () => {
-    const t = first('@');
-    expect(t.type).toBe(PSTokenType.AT);
+  it('bare @ alone is an unrecognized token', () => {
+    expect(() => first('@')).toThrow(/Unrecognized token in source text\./);
   });
 });
 

@@ -1342,6 +1342,7 @@ describe('Cisco L2 Switch Command Suite', () => {
       await sw.executeCommand('enable');
       await sw.executeCommand('configure terminal');
       expect(await sw.executeCommand('router bgp 65000')).toBe('');
+      expect(await sw.executeCommand('router ospf 1')).toContain('%');
       await sw.executeCommand('end');
       expect(await sw.executeCommand('show running-config')).toMatch(/^router bgp 65000$/m);
     });

@@ -1,5 +1,6 @@
 import { quoteLocale } from './coreutils/CoreutilsKit';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { strerror } from '@/network/core/Errno';
 import type { ShellContext } from './LinuxFileCommands';
 import { lsBlocksKiB, lsSize } from './LinuxFileCommands';
 import { parseTouchDate, formatLsTime } from './time/FileTimes';
@@ -20,6 +21,7 @@ export interface FindHostResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly exitCode: number;
+  readonly execErrno?: 'ENOENT' | 'EACCES';
 }
 
 export interface FindHost {
@@ -560,8 +562,8 @@ class FindParser {
   }
 
   private consume(command: string, result: FindHostResult): boolean {
-    if (result.exitCode === 127 && /not found/.test(result.stderr + result.stdout)) {
-      this.emit(`find: ${quoteLocale(command)}: No such file or directory`, '\n', 'stderr');
+    if (result.execErrno !== undefined) {
+      this.emit(`find: ${quoteLocale(command)}: ${strerror(result.execErrno)}`, '\n', 'stderr');
       return false;
     }
     if (result.stdout !== '') this.emit(result.stdout, '');

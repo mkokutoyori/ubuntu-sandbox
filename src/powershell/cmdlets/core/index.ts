@@ -58,7 +58,7 @@ import {
   NewObjectCmdlet, GetRandomCmdlet, InvokeExpressionCmdlet,
   ConvertToSecureStringCmdlet, ReadHostCmdlet, GetHostCmdlet, GetHelpCmdlet, GetCommandCmdlet,
   GetModuleCmdlet, ImportModuleCmdlet, ClearHostCmdlet,
-  InvokeCommandCmdlet, StartJobCmdlet, GetJobCmdlet, ReceiveJobCmdlet, WaitJobCmdlet,
+  StartJobCmdlet, GetJobCmdlet, ReceiveJobCmdlet, WaitJobCmdlet,
   NewPSDriveCmdlet, GetPSDriveCmdlet, RemovePSDriveCmdlet,
   GetPSProviderCmdlet,
   GetHistoryCmdlet, GetExecutionPolicyCmdlet, SetExecutionPolicyCmdlet,
@@ -138,8 +138,10 @@ import {
   GetCimInstanceCmdlet, GetCounterCmdlet,
   GetComputerInfoCmdlet,
 } from './SystemMgmtCmdlets';
+import { InvokeCommandCmdlet } from './InvokeCommandCmdlet';
 import {
-  EnablePSRemotingCmdlet, TestWSManCmdlet, GetWSManCredSSPCmdlet,
+  EnablePSRemotingCmdlet, TestWSManCmdlet, GetWSManCredSSPCmdlet, GetPSSessionConfigurationCmdlet, NewPSSessionOptionCmdlet,
+  NewPSSessionCmdlet, GetPSSessionCmdlet, RemovePSSessionCmdlet, EnterPSSessionCmdlet, GetCredentialCmdlet,
 } from './RemotingCmdlets';
 import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
@@ -213,6 +215,8 @@ import {
   AddDnsServerZoneTransferPolicyCmdlet, GetDnsServerZoneTransferPolicyCmdlet, RemoveDnsServerZoneTransferPolicyCmdlet, SetDnsServerZoneTransferPolicyCmdlet,
 } from './DnsZoneTransferPolicyCmdlets';
 import { remotable } from '../remoteDispatch';
+import { InvokeCimMethodCmdlet } from './CimMethodCmdlet';
+import { GetHotFixCmdlet } from './HotFixCmdlets';
 import { GetWindowsCapabilityCmdlet, AddWindowsCapabilityCmdlet, RemoveWindowsCapabilityCmdlet } from './CapabilityCmdlets';
 import {
   AddDnsServerPrimaryZoneCmdlet, GetDnsServerZoneCmdlet, SetDnsServerPrimaryZoneCmdlet,
@@ -279,7 +283,7 @@ import {
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
-import { NewSelfSignedCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
+import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
   EnableMailboxCmdlet, NewMailboxCmdlet, GetMailboxCmdlet, SetMailboxCmdlet,
@@ -597,8 +601,10 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new GetVolumeCmdlet());
   registry.register(new GetPartitionCmdlet());
   registry.register(remotable('Get-CimInstance', new GetCimInstanceCmdlet()));
+  registry.register(remotable('Invoke-CimMethod', new InvokeCimMethodCmdlet()));
   registry.register(new GetCounterCmdlet());
 
+  registry.register(new GetHotFixCmdlet());
   registry.register(new GetWindowsCapabilityCmdlet());
   registry.register(new AddWindowsCapabilityCmdlet());
   registry.register(new RemoveWindowsCapabilityCmdlet());
@@ -607,6 +613,13 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new EnablePSRemotingCmdlet());
   registry.register(new TestWSManCmdlet());
   registry.register(new GetWSManCredSSPCmdlet());
+  registry.register(new GetPSSessionConfigurationCmdlet());
+  registry.register(new NewPSSessionOptionCmdlet());
+  registry.register(new NewPSSessionCmdlet());
+  registry.register(new GetPSSessionCmdlet());
+  registry.register(new RemovePSSessionCmdlet());
+  registry.register(new EnterPSSessionCmdlet());
+  registry.register(new GetCredentialCmdlet());
 
   // ── SMB file sharing (available on client and server editions) ───────────
   registry.register(new GetSmbShareCmdlet());
@@ -628,6 +641,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   // ── Client-side PKI (Get-Certificate enrollment, self-signed certs) ──────
   registry.register(new GetCertificateCmdlet());
   registry.register(new NewSelfSignedCertificateCmdlet());
+  registry.register(new ExportCertificateCmdlet());
   registry.register(new ImportCertificateCmdlet());
 
   // ── Domain join (a workstation joins a domain with Add-Computer) ─────────

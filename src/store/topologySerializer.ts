@@ -45,6 +45,7 @@ import type { PortDuplex } from '@/network/core/types';
 import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
@@ -53,6 +54,8 @@ import {
   type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
+import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
 import { resumeSimulationClockAt, simulationDate } from '@/network/core/SystemClock';
 import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
@@ -62,6 +65,7 @@ import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh }
 import {
   type NetFirewallRuleEntry, firewallRuleKey,
 } from '@/network/devices/windows/netFirewallRule';
+import type { NetFirewallProfileRow } from '@/network/devices/windows/netFirewallProfile';
 import { buildConnection, type Connection } from './networkStore';
 import { withFactoryTwin } from './factoryTwin';
 import { downloadBlob } from '@/lib/download';
@@ -81,7 +85,6 @@ import {
   captureWindowsServerRoles, restoreWindowsServerRoles, type WindowsServerRolesState,
 } from './windowsServerRoles';
 import { WindowsServer } from '@/network/devices/WindowsServer';
-import { fileTextByteLength } from '@/crypto/encoding';
 
 /** Surfaced by Save/Export UI (rapport 09, item #55) so the user knows
  *  this before it happens, not after. Kept in sync with the capture
@@ -142,12 +145,13 @@ interface TopologyStaticArpExport {
 interface TopologyFileExport {
   path: string;
   content: string;
-  encoding?: 'nul-runs';
+  encoding?: 'nul-runs' | 'deflate';
   mtime?: number;
   uid?: number;
   gid?: number;
   mode?: number;
   attributes?: number;
+  size?: number;
 }
 
 interface TopologyDirectoryExport {
@@ -239,6 +243,8 @@ interface TopologyRegistryExport {
 interface TopologyFirewallExport {
   rules: NetFirewallRuleEntry[];
   removed: string[];
+  profiles?: NetFirewallProfileRow[];
+  networkCategories?: Array<[number, string]>;
 }
 
 interface TopologyWindowsServiceExport {
@@ -349,6 +355,7 @@ interface TopologyDeviceExport {
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
   windowsFirewallRules?: TopologyFirewallExport;
+  windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
@@ -527,22 +534,39 @@ function sameOwnership(baseline: INode | null, inode: INode): boolean {
   return baseline !== null && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions;
 }
 
+const DEFLATED_FROM_LENGTH = 65_536;
+const DEFLATE_LEVEL = 9;
+
+function deflatedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
+  if (content.length < DEFLATED_FROM_LENGTH) return { content };
+  const packed = bytesToBase64(zlibCompress(fileTextToBytes(content), DEFLATE_LEVEL));
+  const faithful = packed.length < content.length && inflatedContent(packed) === content;
+  return faithful ? { content: packed, encoding: 'deflate' } : { content };
+}
+
+function inflatedContent(packed: string): string {
+  return bytesToFileText(zlibDecompress(base64ToBytes(packed)));
+}
+
 function packedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
-  let start = content.indexOf('\0');
-  if (start < 0) return { content };
-  let packed = '';
-  let from = 0;
-  while (start >= 0) {
+  if (!content.includes('\0')) return deflatedContent(content);
+  const packed: string[] = [];
+  let read = 0;
+  for (let start = content.indexOf('\0'); start >= 0; start = content.indexOf('\0', read)) {
     let end = start + 1;
     while (content.charCodeAt(end) === 0) end++;
-    packed += `${content.slice(from, start)}\0${end - start};`;
-    from = end;
-    start = content.indexOf('\0', end);
+    packed.push(content.slice(read, start), `\0${end - start};`);
+    read = end;
   }
-  return { content: packed + content.slice(from), encoding: 'nul-runs' };
+  packed.push(content.slice(read));
+  return { content: packed.join(''), encoding: 'nul-runs' };
 }
 
 function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {
+  if (file.encoding === 'deflate') {
+    const inflated = inflatedContent(file.content);
+    return { text: inflated, bytes: fileTextByteLength(inflated) };
+  }
   let bytes = fileTextByteLength(file.content);
   if (file.encoding !== 'nul-runs') return { text: file.content, bytes };
   const text = file.content.replace(/\0(\d+);/g, (token, length: string) => {
@@ -574,7 +598,8 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boo
       && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
-    out.push({ path, ...(moment ? packedContent(content) : { content }), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes) });
+    const declaredSize = inode.size === fileTextByteLength(content) ? {} : { size: inode.size };
+    out.push({ path, ...declaredSize, ...(moment ? packedContent(content) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes) });
   }
   return out;
 }
@@ -666,7 +691,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
       if (!read.ok || read.content === undefined) continue;
       const base = pristine.readFile(path);
       if (base.ok && base.content === read.content) continue;
-      out.push({ path, content: read.content });
+      out.push({ path, ...deflatedContent(read.content) });
     }
   }
   return out;
@@ -695,7 +720,7 @@ function restoreWindowsFiles(
   for (const f of files) {
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
-    fs.createFile(f.path, f.content);
+    fs.createFile(f.path, unpackedContent(f).text);
   }
 }
 
@@ -811,13 +836,23 @@ function captureWindowsFirewallRules(device: WindowsPC, twin: WindowsPC): Topolo
   const removed = [...factory.values()]
     .filter(base => !device.firewallRules.has(firewallRuleKey(base.name)))
     .map(base => base.name);
-  if (rules.length === 0 && removed.length === 0) return null;
-  return { rules, removed };
+  const profiles = [...device.firewallProfiles.values()]
+    .filter((row) => JSON.stringify(row) !== JSON.stringify(twin.firewallProfiles.get(row.name)))
+    .map((row) => ({ ...row }));
+  const networkCategories = [...device.networkProfiles];
+  if (rules.length + removed.length + profiles.length + networkCategories.length === 0) return null;
+  return {
+    rules, removed,
+    ...(profiles.length === 0 ? {} : { profiles }),
+    ...(networkCategories.length === 0 ? {} : { networkCategories }),
+  };
 }
 
 function restoreWindowsFirewallRules(device: WindowsPC, exported: TopologyFirewallExport): void {
   for (const name of exported.removed) device.firewallRules.delete(firewallRuleKey(name));
   for (const rule of exported.rules) device.firewallRules.set(firewallRuleKey(rule.name), { ...rule });
+  for (const profile of exported.profiles ?? []) device.firewallProfiles.set(profile.name, { ...profile });
+  for (const [ifIndex, category] of exported.networkCategories ?? []) device.networkProfiles.set(ifIndex, category);
 }
 
 function captureWindowsCapabilities(device: WindowsPC, twin: WindowsPC): TopologyDeviceExport['windowsCapabilities'] {
@@ -1401,6 +1436,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (services.length > 0) entry.windowsServices = services;
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
+    const vpnConnections = device.vpnPhonebook.snapshot();
+    if (vpnConnections.length > 0) entry.windowsVpnConnections = vpnConnections;
   }
   if (device instanceof Switch) {
     const vlans = captureVlans(device);
@@ -1520,7 +1557,7 @@ function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFil
       : nearestExistingOwner(vfs, f.path);
     try {
       const content = unpackedContent(f);
-      if (!vfs.writeFile(f.path, content.text, owner.uid, owner.gid, 0o022, false, content.bytes)) continue;
+      if (!vfs.writeFile(f.path, content.text, owner.uid, owner.gid, 0o022, false, f.size ?? content.bytes)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
       if (f.mtime !== undefined) vfs.setTimes(f.path, { mtime: f.mtime });
@@ -1850,6 +1887,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }
+      if (devData.windowsVpnConnections) device.vpnPhonebook.restore(devData.windowsVpnConnections);
       if (devData.registry) {
         restoreRegistry(device, devData.registry);
         device.reapplyTimeConfiguration();

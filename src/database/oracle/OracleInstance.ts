@@ -26,9 +26,12 @@ import type { RedoRecord, SegmentRedo } from './storage/RedoStream';
 import type { SegmentPlacements } from './storage/SegmentRedo';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
-import { datafileFailure } from './OracleFailure';
+import { datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
+import { blocksOfRows } from './storage/BlockModel';
+import { renderRedoStream } from './storage/RedoStream';
+import { FailureRegistry } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
@@ -108,11 +111,14 @@ export interface OpenableDatafile {
   readonly path: string;
   readonly offline?: boolean;
   readonly needsRecovery?: boolean;
+  readonly readOnly?: boolean;
+  readonly tablespace?: string;
 }
 
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 const CHANGE_TRACKING_WRITER = 'CTWR';
+const REDO_BLOCK_BYTES = 512;
 
 function changeTrackingCreationFailure(path: string, errno: Errno): string {
   const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
@@ -615,16 +621,64 @@ export class OracleInstance {
     return missing;
   }
 
+  readonly failures = new FailureRegistry();
+  private _datafilesRefusedAtOpen: ReadonlySet<number> = new Set();
+
+  get datafilesRefusedAtOpen(): ReadonlySet<number> { return this._datafilesRefusedAtOpen; }
+
   private datafileObstacleToOpen(): OracleError | null {
-    const required = (this._datafileLister?.() ?? []).filter((file) => file.offline !== true);
+    const datafiles = this._datafileLister?.() ?? [];
+    const systemOffline = datafiles.find((file) => file.tablespace === 'SYSTEM' && file.offline === true);
+    if (systemOffline !== undefined) return datafileFailure(ORACLE_ERRORS.ORA_01147, systemOffline);
+    const required = datafiles.filter((file) => file.offline !== true);
     const missingPaths = new Set(this.missingDatafiles().map((file) => file.path));
     const missing = required.find((file) => missingPaths.has(file.path));
     if (missing !== undefined) {
       this.logAlert(`Errors in file dbw0 trace: ${oracleError(ORACLE_ERRORS.ORA_01157, missing.fileNo).split(' - ')[0]}`);
       return datafileFailure(ORACLE_ERRORS.ORA_01157, missing);
     }
-    const stale = required.find((file) => file.needsRecovery === true);
+    const staleFiles = required.filter((file) => file.needsRecovery === true);
+    this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
+    const stale = staleFiles[0];
     return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
+  }
+
+  hostFileIsMissing(path: string): boolean { return this._hostFileProbe?.(path) === false; }
+
+  datafilesLostAtCheckpoint(): OpenableDatafile[] {
+    if (this._state !== 'OPEN') return [];
+    return (this._datafileLister?.() ?? []).filter((file) => file.offline !== true && file.readOnly !== true && this.hostFileIsMissing(file.path));
+  }
+
+  terminateOnMediaFailure(file: OpenableDatafile): void {
+    const writer = this._backgroundProcesses.find((process) => process.name === 'CKPT');
+    this.logAlertEvent([
+      `Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${this.config.sid}_ckpt_${writer?.pid ?? 0}.trc:`, ORACLE_ERRORS.ORA_63999, ...lostDatafileLines(file),
+    ].join('\n'));
+    this.logAlertEvent('USER (ospid: ): terminating the instance due to ORA error ');
+    this.shutdown('ABORT');
+    this.logAlertEvent(`Instance terminated by USER, pid = ${writer?.pid ?? 0}`);
+  }
+
+  creationPoint(): FrozenCheckpoint {
+    return { scn: this._currentScn, timeMs: this._hostClock.nowMs() };
+  }
+
+  reportRecreatedTempfile(number: number, path: string): void {
+    const fileNo = Number(this.getParameter('db_files') ?? 200) + number;
+    const lost = [oracleError(ORACLE_ERRORS.ORA_01157, fileNo), oracleError(ORACLE_ERRORS.ORA_01110, fileNo, path)];
+    const writer = this._backgroundProcesses.find((process) => process.name === 'DBW0');
+    this.logAlertEvent([
+      `Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${this.config.sid}_dbw0_${writer?.pid ?? 0}.trc:`, ...lost, ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7),
+    ].join('\n'));
+    this.logAlertEvent([oracleError(ORACLE_ERRORS.ORA_01186, fileNo), ...lost].join('\n'));
+    this.logAlertEvent(`File ${fileNo} not verified due to error ORA-01157`);
+    this.logAlertEvent(`Re-creating tempfile ${path}`);
+  }
+
+  terminate(): void {
+    this.shutdown('IMMEDIATE');
+    if (this._state !== 'SHUTDOWN') this.shutdown('ABORT');
   }
 
   datafileIsMissing(path: string): boolean {
@@ -1234,7 +1288,7 @@ export class OracleInstance {
   setShutdownPending(on: boolean): void { this._shutdownPending = on; }
   get isOpen(): boolean { return this._state === 'OPEN'; }
 
-  startup(mode?: 'NOMOUNT' | 'MOUNT' | 'RESTRICT' | 'FORCE'): string[] {
+  startup(mode?: 'NOMOUNT' | 'MOUNT', { force = false, restrict = false }: { force?: boolean; restrict?: boolean } = {}): string[] {
     return this.atHostTime(() => {
       const output: string[] = [];
       const now = hostNowDate();
@@ -1244,7 +1298,7 @@ export class OracleInstance {
         this._pendingDatabaseTimeZone = null;
       }
 
-      if (mode === 'FORCE' && this._state !== 'SHUTDOWN') {
+      if (force && this._state !== 'SHUTDOWN') {
         output.push(...this.shutdown('ABORT'));
       }
 
@@ -1258,8 +1312,8 @@ export class OracleInstance {
       this._startupTime = now;
       // STARTUP RESTRICT opens with RESTRICTED SESSION enabled; any other
       // startup begins unrestricted (ALTER SYSTEM can toggle it later).
-      this._restrictedSession = mode === 'RESTRICT';
-      this.logAlert(`Starting ORACLE instance (${mode === 'RESTRICT' ? 'restrict' : 'normal'})`);
+      this._restrictedSession = restrict;
+      this.logAlert(`Starting ORACLE instance (${restrict ? 'restrict' : 'normal'})`);
       output.push(`ORACLE instance started.`);
       output.push('');
 
@@ -1297,7 +1351,7 @@ export class OracleInstance {
       }
       this.markOpen();
       output.push(`Database opened.`);
-      if (mode === 'RESTRICT') this.logAlert('Database opened in restricted mode');
+      if (restrict) this.logAlert('Database opened in restricted mode');
 
       return output;
     });
@@ -1307,6 +1361,7 @@ export class OracleInstance {
   private markOpen(readOnly = false): void {
     this._openReadOnly = readOnly;
     this._normalCloseCheckpointScn = undefined;
+    if (this._crashed) this.logCrashRecovery();
     this.transitionTo('OPEN');
     this._crashed = false;
     if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
@@ -1319,6 +1374,68 @@ export class OracleInstance {
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
+  }
+
+  private logCrashRecovery(): void {
+    const scn = `0x${this._checkpointScn.toString(16).padStart(16, '0')}`;
+    const pending = this._redoBuffer.filter((record) => record.scn > this._checkpointScn);
+    const current = this._redoLogGroups.find((group) => group.status === 'CURRENT') ?? this._redoLogGroups[0];
+    const groups = this.redoGroupsAfter(this._checkpointScn);
+    const first = groups[0] ?? current;
+    const bytes = pending.length === 0 ? 0 : renderRedoStream(pending).length;
+    const segments = new Map<string, number>();
+    for (const record of pending) if ('table' in record) {
+      const name = `${record.schema}.${record.table}`;
+      segments.set(name, (segments.get(name) ?? 0) + 1);
+    }
+    const blocks = [...segments.values()].reduce((total, rows) => total + blocksOfRows(rows), 0);
+    const kilobytes = Math.ceil(bytes / 1024);
+    const startBlock = this.redoBlockOf(first, this._checkpointScn);
+    const endBlock = this.redoBlockOf(current, Number.POSITIVE_INFINITY);
+    for (const entry of [
+      `Beginning crash recovery of 1 threads\n Thread 1: Recovery starting at checkpoint rba (logseq ${first.sequence} block ${startBlock}), scn 0`,
+      'Started redo scan',
+      `Completed redo scan\n read ${kilobytes} KB redo, ${blocks} data blocks need recovery`,
+      `Started redo application at\n Thread 1: logseq ${first.sequence}, block ${startBlock}, offset 0`,
+      ...groups.map((group) => this.onlineLogRecoveryEntry(group)),
+      `Completed redo application of ${(bytes / 1_048_576).toFixed(2)}MB`,
+      `Completed crash recovery at\n Thread 1: RBA ${current.sequence}.${endBlock}.16, nab ${endBlock}, scn ${scn}\n ${blocks} data blocks read, ${blocks} data blocks written, ${kilobytes} redo k-bytes read`,
+    ]) this.logAlert(entry);
+  }
+
+  private redoGroupsAfter(scn: number): RedoLogGroup[] {
+    return this._redoLogGroups
+      .filter((group) => group.sequence > 0 && group.firstScn !== undefined && (group.nextScn ?? Number.POSITIVE_INFINITY) > scn)
+      .sort((a, b) => a.sequence - b.sequence);
+  }
+
+  private redoBlockOf(group: RedoLogGroup, scn: number): number {
+    const written = this._redoBuffer.filter((record) => record.scn > (group.firstScn ?? 0) && record.scn <= Math.min(scn, group.nextScn ?? Number.POSITIVE_INFINITY));
+    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_BYTES));
+  }
+
+  private onlineLogRecoveryEntry(group: RedoLogGroup): string {
+    return [
+      `Recovery of Online Redo Log: Thread 1 Group ${group.group} Seq ${group.sequence} Reading mem 0`,
+      ...group.members.map((member, index) => `  Mem# ${index}: ${member}`),
+    ].join('\n');
+  }
+
+  private _mediaRecovery: { readonly startedAt: Date } | null = null;
+
+  get lastMediaRecovery(): { readonly startedAt: Date } | null { return this._mediaRecovery; }
+
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this.atHostTime(() => {
+      this._mediaRecovery = { startedAt: hostNowDate() };
+      const statement = `alter database recover\n if needed ${target}`;
+      for (const entry of [
+        'alter database recover datafile list clear', 'Completed: alter database recover datafile list clear', statement, 'Media Recovery Start',
+        ...archivedPaths.map((path) => `Media Recovery Log ${path}`),
+        ...this._redoLogGroups.filter((group) => onlineSequences.includes(group.sequence)).map((group) => this.onlineLogRecoveryEntry(group)),
+        ...(complete ? [`Media Recovery Complete (${this.config.sid})`, `Completed: ${statement}`] : []),
+      ]) this.logAlert(entry);
+    });
   }
 
   private defineInstanceServices(): void {
@@ -1435,7 +1552,7 @@ export class OracleInstance {
   openDatabase(readOnly = false, resetlogs?: 'RESETLOGS' | 'NORESETLOGS'): void {
     this.atHostTime(() => {
       if (this._state === 'OPEN') {
-        throw new OracleError(1531, 'a database already open by the instance');
+        throw oracleFailure(ORACLE_ERRORS.ORA_01531);
       }
       if (this._state !== 'MOUNT') {
         throw new OracleError(1507, 'database not mounted');
@@ -1548,6 +1665,8 @@ export class OracleInstance {
       }
 
       const effectiveMode = mode ?? 'NORMAL';
+      const lost = effectiveMode === 'ABORT' ? undefined : this.datafilesLostAtCheckpoint()[0];
+      if (lost !== undefined) return lostDatafileLines(lost);
       if (this._state === 'OPEN' && effectiveMode !== 'ABORT') this._instanceEventListener?.('SHUTDOWN');
       this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
 

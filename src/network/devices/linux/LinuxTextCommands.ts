@@ -220,7 +220,7 @@ export function cmdGrep(
       switch (item.long) {
         case 'help': return { output: GREP_HELP, exitCode: 0 };
         case 'no-ignore-case': fl.caseInsensitive = false; break;
-        case 'color': case 'colour': fl.color = coloursWhen(item.argument ?? 'auto', ctx.isPiped !== true); break;
+        case 'color': case 'colour': fl.color = coloursWhen(item.argument ?? 'auto', ctx.color === true && ctx.isPiped !== true); break;
         case 'label': fl.label = value; break;
         case 'group-separator': fl.groupSeparator = value; break;
         case 'no-group-separator': fl.groupSeparator = null; break;

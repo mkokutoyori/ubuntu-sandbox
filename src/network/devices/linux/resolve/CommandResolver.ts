@@ -19,8 +19,6 @@ export interface FileLocation {
   readonly basename: string;
   /** Whether the file carries an execute bit. */
   readonly executable: boolean;
-  /** True when synthesised for a simulator-provided command (no real inode). */
-  readonly synthetic: boolean;
 }
 
 export interface ResolutionDetails {

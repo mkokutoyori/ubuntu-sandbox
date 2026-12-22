@@ -196,6 +196,7 @@ export class OracleFilesystemSync {
           this.syncDatafiles(deviceId);
         }
         if (newState === 'OPEN') {
+          this.recreateTempfiles(deviceId);
           this.recoverAfterCrash(deviceId);
           this.loadSegmentImages(deviceId);
         }
@@ -452,17 +453,12 @@ export class OracleFilesystemSync {
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        const storage = db?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined;
-        const ts = storage?.getTablespace(e.payload.tablespace);
-        const df = ts?.datafiles.find(d => d.path === e.payload.newPath);
-        const typeLabel = ts?.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE';
-        const size = df?.size ?? '0M';
-        writeAsOracle(dev,
-          e.payload.newPath,
-          `[ORACLE ${typeLabel} - ${e.payload.tablespace} tablespace - ${size}]`,
-        );
-        dev.deleteFileFromEditor?.(e.payload.oldPath);
+        const { deviceId, oldPath, newPath, onDisk } = e.payload;
+        this.markDatafileMaterialized(deviceId, newPath);
+        const body = onDisk === 'CONTROL_FILE_ONLY' ? null : this.readAsOracle(dev, oldPath);
+        if (body !== null) writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE);
+        if (onDisk === 'MOVE') dev.deleteFileFromEditor?.(oldPath);
+        this.refreshControlFiles(deviceId);
       }),
     );
   }
@@ -733,6 +729,19 @@ export class OracleFilesystemSync {
       instance?.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01114, String(files.get(path)?.fileNo ?? 0), '1'));
     }
     instance?.setDatafileWriteError(failed);
+  }
+
+  private recreateTempfiles(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!dev || !db) return;
+    const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
+    for (const file of storage.listTempfiles().filter((candidate) => db.instance.hostFileIsMissing(candidate.path))) {
+      const owner = storage.getTablespace(file.tablespace);
+      const entry = owner?.datafiles.find((candidate) => candidate.path === file.path);
+      if (!owner || !entry || !writeAsOracle(dev, file.path, datafileContent(owner, entry), ORACLE_CREATED_FILE_MODE)) continue;
+      db.instance.reportRecreatedTempfile(file.fileNo, file.path);
+    }
   }
 
   private recoverAfterCrash(deviceId: string): void {

@@ -11,6 +11,8 @@
  * without ripping it out; the Shell layer is a thin facade.
  */
 
+import { plainPrompt } from '@/bash/runtime/PromptString';
+import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 import { ShellFactory } from '../ShellFactory';
@@ -99,12 +101,11 @@ export class LinuxBashShell extends AbstractShell {
   }
 
   override getActivationBanner(): readonly string[] {
-    return [];
+    const greeting = this.ownsSession ? this.session?.greeting ?? '' : '';
+    return greeting === '' ? [] : greeting.replace(/\n$/, '').split('\n');
   }
 
-  override getDeactivationBanner(): readonly string[] {
-    return ['logout'];
-  }
+  protected override exitWords: ReadonlySet<string> = new Set();
 
   /** Real bash recognises `clear` and `reset`, NOT `cls`. */
   protected override clearWords: ReadonlySet<string> = new Set(['clear', 'reset']);
@@ -191,19 +192,23 @@ export class LinuxBashShell extends AbstractShell {
     // Plain text (for transcripts, recording) strips the ANSI escapes
     // so the recorded session reads cleanly without control bytes.
     const plain = output.map(stripAnsi);
-    return { output: plain, styledOutput };
+    const exitStatus = this.session?.exitStatus ?? null;
+    return { output: plain, styledOutput, ...(exitStatus === null ? {} : { exit: true, exitCode: exitStatus }) };
   }
 
   getPrompt(): string {
-    const dev = this.device as unknown as { getHostname(): string };
-    const host = dev.getHostname() || 'localhost';
-    const user = this.session?.user ?? this.user;
-    const uid = this.session?.uid ?? this.context.credentials.euid;
-    const home = this.session?.env.get('HOME') ?? (uid === 0 ? '/root' : `/home/${user}`);
-    const cwd = this.session?.cwd ?? this.context.cwd;
-    const cwdShort = cwd === home ? '~' : cwd;
-    const ch = uid === 0 ? '#' : '$';
-    return `${user}@${host}:${cwdShort}${ch} `;
+    return plainPrompt(this.getStyledPrompt());
+  }
+
+  getStyledPrompt(): string {
+    if (this.session !== null && this.device instanceof LinuxMachine) return this.device.shellPromptOf(this.session);
+    return formatBashPrompt(bashPromptParts({
+      user: this.user,
+      root: this.context.credentials.euid === 0,
+      hostname: this.device.getHostname() || 'localhost',
+      cwd: this.context.cwd,
+      home: this.context.credentials.euid === 0 ? '/root' : `/home/${this.user}`,
+    }));
   }
 
   protected override onDispose(): void {

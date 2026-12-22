@@ -1,5 +1,5 @@
 import { JobTable } from './JobTable';
-import type { Job } from './JobTable';
+import type { Job, JobOrigin } from './JobTable';
 import type { IJobProvider, JobInfo } from './PSProviders';
 
 export interface JobClock {
@@ -29,6 +29,7 @@ export class JobProvider implements IJobProvider {
       state: completed ? 'Completed' : 'Running',
       hasMoreData: completed,
       output: job.output,
+      ...(job.origin === undefined ? {} : { origin: job.origin }),
     };
   }
 
@@ -47,8 +48,8 @@ export class JobProvider implements IJobProvider {
   }
   endRecording(): number { return this.table.endRecording(); }
 
-  startJob(name: string | undefined, output: unknown[], durationMs: number): JobInfo {
-    return this.toInfo(this.table.add(name, output, durationMs, this.clock.now()));
+  startJob(name: string | undefined, output: unknown[], durationMs: number, origin?: JobOrigin): JobInfo {
+    return this.toInfo(this.table.add(name, output, durationMs, this.clock.now(), origin));
   }
   listJobs(): JobInfo[] {
     return this.table.list().map((j) => this.toInfo(j));

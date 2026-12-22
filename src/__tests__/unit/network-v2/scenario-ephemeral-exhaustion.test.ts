@@ -90,13 +90,13 @@ describe('Scénario 13 — Épuisement du pool éphémère sous charge', () => {
 
   it('la taille exacte du pool détermine le nombre de connexions simultanées possibles', async () => {
     const { client } = await buildLab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="20000 20024"');
+    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="20000 20023"');
     let opened = 0;
     for (let i = 0; i < 30; i++) {
       const s = stack(client).connect('10.0.0.20', 9000, {});
       if (s !== null) opened++;
     }
-    expect(opened).toBe(25);
+    expect(opened).toBe(24);
     expect(stack(client).hasFreeEphemeralPort()).toBe(false);
   });
 

@@ -24,6 +24,8 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
+export const CONFSTR_CS_PATH = '/bin:/usr/bin';
+
 /** Les constantes, relevées sur glibc x86_64. */
 const STATIC_CONF: Readonly<Record<string, string>> = {
   LONG_BIT: '64',
@@ -62,8 +64,8 @@ const STATIC_CONF: Readonly<Record<string, string>> = {
   LEVEL1_ICACHE_LINESIZE: '64',
   GNU_LIBC_VERSION: 'glibc 2.35',
   GNU_LIBPTHREAD_VERSION: 'NPTL 2.35',
-  PATH: '/bin:/usr/bin',
-  CS_PATH: '/bin:/usr/bin',
+  PATH: CONFSTR_CS_PATH,
+  CS_PATH: CONFSTR_CS_PATH,
 };
 
 /**

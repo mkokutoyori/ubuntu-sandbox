@@ -19,7 +19,7 @@ La réponse ne vient pas d'une impression, mais d'une **grille** : une liste de 
 | 9 | VPN : algorithmes et secrets | un chiffrement faible ou un secret trivial ruine le tunnel | `show vpn ipsec phase1-interface`, `get vpn ipsec tunnel summary` |
 | 10 | Haute disponibilité et sauvegarde | continuité et capacité de restaurer | `get system ha status`, sauvegardes |
 
-Chaque ligne demande une réponse **factuelle** (« conforme », « non conforme », « non vérifiable ») appuyée par une preuve. Passons-les en revue sur notre pare-feu de Brumevent.
+Chaque ligne demande une réponse **factuelle** (« conforme », « non conforme », « non vérifiable ») appuyée par une preuve. Passons les principales en revue sur notre pare-feu de Brumevent. Les contrôles 3, 4, 8 et 10 reposent sur des commandes que vous avez déjà tapées aux chapitres 19, 20 et 22 : à vous de les rejouer.
 
 ### 1. Version et signatures
 
@@ -60,8 +60,9 @@ FGT-01 # show firewall policy | grep service
         set service "ALL"
         set service "ALL"
         set service "HTTP"
-        set service "HTTP" "HTTPS" "PING"
+        set service "HTTP" "HTTPS" "PING" "SSH"
         set service "HTTP" "HTTPS" "DNS"
+        set service "ALL"
         set service "ALL"
         set service "ALL"
         set service "ALL"
@@ -109,10 +110,10 @@ server-version=4, stratum=16
 
 ### 9. Les VPN
 
-Un tunnel avec `auto-negotiate` ne se monte qu'au premier paquet qui en a besoin. Un ping vers l'agence de Valmont le réveille :
+Si vous venez d'importer un laboratoire, ses tunnels ne sont pas encore montés : un ping vers l'agence de Valmont réveille le premier. (Un vrai boîtier, avec `auto-negotiate`, l'aurait déjà renégocié.)
 
 ```console
-[root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
+root@pc-admin:~# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
 64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
@@ -126,9 +127,10 @@ rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 FGT-01 # get vpn ipsec tunnel summary
 'VPN-Valmont' 203.0.113.6:0  selectors(total,up): 1/1  rx(pkt,err): 2/0  tx(pkt,err): 2/0
 'VPN-Teletravail' 0.0.0.0:0  selectors(total,up): 1/0  rx(pkt,err): 0/0  tx(pkt,err): 0/0
+'VPN-Nomades' 0.0.0.0:0  selectors(total,up): 1/0  rx(pkt,err): 0/0  tx(pkt,err): 0/0
 ```
 
-Le tunnel de Valmont est monté (`selectors(total,up): 1/1`) ; celui du télétravail est en attente (`1/0`), aucun client n'est connecté pour l'instant. On y adjoindrait la relecture des algorithmes (`aes256-sha256`, `dhgrp 14` : acceptables) et la façon dont le secret est géré (clé pré-partagée forte et renouvelée, ou certificats).
+Le tunnel de Valmont est monté (`selectors(total,up): 1/1`) ; ceux de Marie (`VPN-Teletravail`) et de Paul (`VPN-Nomades`) sont en attente (`1/0`) : aucun client n'est connecté pour l'instant. On y adjoindrait la relecture des algorithmes (`aes256-sha256`, `dhgrp 14` : acceptables) et la façon dont le secret est géré (clé pré-partagée forte et renouvelée, ou certificats).
 
 ### Rendre un constat utile
 

@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
@@ -58,6 +59,7 @@ interface FsCapableEquipment {
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
+  editorPathKind?(path: string): string;
   deleteFileFromEditor?(path: string): boolean;
   deleteFile?(path: string): boolean;
   makeDirectoryAsOracle?(path: string): boolean;
@@ -235,6 +237,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   isDatafileOffline(fileNo: number): boolean {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
+  }
+
+  setDatafileCopyTag(fileNo: number, tag: string): void {
+    const state = this._oracle?.storage.datafileState(fileNo);
+    if (state) state.entry.copyTag = tag;
   }
 
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void {
@@ -465,9 +472,17 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number }> {
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this._oracle?.instance.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
+  }
+
+  getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._oracle?.instance.datafilesRefusedAtOpen ?? new Set(); }
+
+  getFailureRegistry(): FailureRegistry | undefined { return this._oracle?.instance.failures; }
+
+  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number; block: number }> {
     const enregistres = this._oracle?.instance.getRuntimeState().blockCorruptions ?? [];
-    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks }));
+    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks, block: c.block }));
   }
 
   clearBlockCorruption(fileNo: number): void {
@@ -832,14 +847,17 @@ export class LinuxRmanContext implements IRmanOracleContext {
       },
       readFile: (path): Result<Uint8Array, RmanError> => {
         try {
-          return ok(new TextEncoder().encode(read(path) ?? ''));
+          const text = read(path);
+          return text === null
+            ? err({ code: 'VFS_READ_ERROR', message: ORACLE_ERRORS.ORA_27037, path })
+            : ok(new TextEncoder().encode(text));
         } catch (e) {
           return err({ code: 'VFS_READ_ERROR', message: String(e), path });
         }
       },
       fileExists: (path) => {
         try {
-          return read(path) !== null;
+          return dev.editorPathKind ? dev.editorPathKind(path) === 'file' : read(path) !== null;
         } catch { return false; }
       },
       deleteFile: (path): Result<void, RmanError> => {

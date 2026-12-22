@@ -147,7 +147,8 @@ export function runWc(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     }
     const read = io.read(name);
     if (read.kind === 'ok') {
-      const counts = countText(read.text);
+      const counted = countText(read.text);
+      const counts = { ...counted, bytes: read.size ?? counted.bytes };
       regularBytes += counts.bytes;
       results.push({ name, counts, failure: null, directory: false });
     } else if (read.kind === 'directory') {

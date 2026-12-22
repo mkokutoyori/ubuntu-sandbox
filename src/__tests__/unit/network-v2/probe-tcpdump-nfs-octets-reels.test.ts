@@ -35,7 +35,7 @@ async function capture(): Promise<string> {
   await server.executeCommand('systemctl start rpcbind');
   await server.executeCommand('systemctl start nfs-kernel-server');
   await client.executeCommand('mkdir -p /mnt/share');
-  const pending = sniffer.executeCommand('sudo tcpdump -nn -v -c 400 "tcp port 2049"');
+  const pending = sniffer.executeCommand('sudo tcpdump -nn -v -c 2000 "tcp port 2049"');
   await new Promise((resolve) => setTimeout(resolve, 50));
   await client.executeCommand('mount -t nfs 10.0.0.1:/srv/share /mnt/share');
   await client.executeCommand(`sh -c 'echo hello > /mnt/share/report.txt'`);

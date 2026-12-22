@@ -261,6 +261,15 @@ export class WindowsServiceManager {
     this.notifyWatchers(svc, prev);
   }
 
+  shipRunning(name: string): void {
+    const svc = this.services.get(name.toLowerCase());
+    if (svc === undefined) return;
+    svc.startType = 'Automatic';
+    svc.state = 'Running';
+    this.processHost?.onServiceStarted(svc);
+    this.syncRegistry(name);
+  }
+
   private publishControlSent(svc: WindowsService, control: 'start' | 'stop' | 'pause' | 'continue'): void {
     this.bus?.publish({
       topic: 'windows.service.control-sent',
@@ -401,6 +410,17 @@ export class WindowsServiceManager {
         binaryPath: 'C:\\Windows\\System32\\OpenSSH\\ssh-agent.exe',
         account: 'NT AUTHORITY\\SYSTEM', serviceType: 'WIN32_OWN_PROCESS',
       });
+
+    const onDemand = { startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\SYSTEM' } as const;
+    svc('wuauserv', 'Windows Update', 'Enables the detection, download, and installation of updates for Windows and other programs. If this service is disabled, users of this computer will not be able to use Windows Update or its automatic updating feature, and programs will not be able to use the Windows Update Agent (WUA) API.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
+    svc('BITS', 'Background Intelligent Transfer Service', 'Transfers files in the background using idle network bandwidth. If the service is disabled, then any applications that depend on BITS, such as Windows Update or MSN Explorer, will be unable to automatically download programs and other information.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p' });
+    svc('UsoSvc', 'Update Orchestrator Service', 'Manages Windows Updates. If stopped, your devices will not be able to download and install latest updates.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
+    svc('TrustedInstaller', 'Windows Modules Installer', 'Enables installation, modification, and removal of Windows updates and optional components. If this service is disabled, install or uninstall of Windows updates might fail for this computer.',
+      { ...onDemand, dependencies: [], processName: 'TrustedInstaller.exe', serviceType: 'WIN32_OWN_PROCESS',
+        binaryPath: 'C:\\Windows\\servicing\\TrustedInstaller.exe' });
 
     // Audio
     svc('AudioSrv', 'Windows Audio', 'Manages audio for Windows-based programs',

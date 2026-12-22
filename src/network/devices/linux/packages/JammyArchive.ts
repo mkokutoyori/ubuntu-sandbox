@@ -8,6 +8,7 @@ export interface ArchivePackage {
 }
 
 export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
+  'acl': { component: 'main', jammy: '2.3.1-1' },
   'adduser': { component: 'main', jammy: '3.118ubuntu5' },
   'anacron': { component: 'main', jammy: '2.3-31ubuntu2' },
   'apache2': { component: 'main', jammy: '2.4.52-1ubuntu4', 'jammy-updates': '2.4.52-1ubuntu4.29', 'jammy-security': '2.4.52-1ubuntu4.29' },
@@ -45,6 +46,7 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'fdisk': { component: 'main', jammy: '2.37.2-4ubuntu3', 'jammy-updates': '2.37.2-4ubuntu3.6', 'jammy-security': '2.37.2-4ubuntu3.6' },
   'file': { component: 'main', jammy: '1:5.41-3', 'jammy-updates': '1:5.41-3ubuntu0.1', 'jammy-security': '1:5.41-3ubuntu0.1' },
   'findutils': { component: 'main', jammy: '4.8.0-1ubuntu3' },
+  'finger': { component: 'universe', jammy: '0.17-17' },
   'freeradius': { component: 'main', jammy: '3.0.26~dfsg~git20220223.1.00ed0241fa-0ubuntu3', 'jammy-updates': '3.0.26~dfsg~git20220223.1.00ed0241fa-0ubuntu3.5', 'jammy-security': '3.0.26~dfsg~git20220223.1.00ed0241fa-0ubuntu3.5' },
   'freeradius-utils': { component: 'main', jammy: '3.0.26~dfsg~git20220223.1.00ed0241fa-0ubuntu3', 'jammy-updates': '3.0.26~dfsg~git20220223.1.00ed0241fa-0ubuntu3.5', 'jammy-security': '3.0.26~dfsg~git20220223.1.00ed0241fa-0ubuntu3.5' },
   'freerdp2-x11': { component: 'universe', jammy: '2.6.1+dfsg1-3ubuntu1', 'jammy-updates': '2.6.1+dfsg1-3ubuntu2.11', 'jammy-security': '2.6.1+dfsg1-3ubuntu2.11' },
@@ -90,6 +92,7 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'lvm2': { component: 'main', jammy: '2.03.11-2.1ubuntu4', 'jammy-updates': '2.03.11-2.1ubuntu5' },
   'macchanger': { component: 'universe', jammy: '1.7.0-5.4' },
   'mailutils': { component: 'universe', jammy: '1:3.14-1' },
+  'man-db': { component: 'main', jammy: '2.10.2-1' },
   'members': { component: 'universe', jammy: '20080128.1+nmu1build1' },
   'mount': { component: 'main', jammy: '2.37.2-4ubuntu3', 'jammy-updates': '2.37.2-4ubuntu3.6', 'jammy-security': '2.37.2-4ubuntu3.6' },
   'mtr-tiny': { component: 'main', jammy: '0.95-1' },
@@ -103,6 +106,8 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'netfilter-persistent': { component: 'universe', jammy: '1.0.16' },
   'netplan.io': { component: 'main', jammy: '0.104-0ubuntu2', 'jammy-updates': '0.107.1-3ubuntu0.22.04.5', 'jammy-security': '0.106.1-7ubuntu0.22.04.4' },
   'network-manager': { component: 'main', jammy: '1.36.4-2ubuntu1', 'jammy-updates': '1.36.6-0ubuntu2.6', 'jammy-security': '1.36.6-0ubuntu2.6' },
+  'nfs-common': { component: 'main', jammy: '1:2.6.1-1ubuntu1', 'jammy-updates': '1:2.6.1-1ubuntu1.2' },
+  'nfs-kernel-server': { component: 'main', jammy: '1:2.6.1-1ubuntu1', 'jammy-updates': '1:2.6.1-1ubuntu1.2' },
   'nftables': { component: 'main', jammy: '1.0.2-1ubuntu2', 'jammy-updates': '1.0.2-1ubuntu3.1' },
   'nginx': { component: 'main', jammy: '1.18.0-6ubuntu14', 'jammy-updates': '1.18.0-6ubuntu14.25', 'jammy-security': '1.18.0-6ubuntu14.25' },
   'nmap': { component: 'universe', jammy: '7.91+dfsg1+really7.80+dfsg1-2build1', 'jammy-updates': '7.91+dfsg1+really7.80+dfsg1-2ubuntu0.1' },

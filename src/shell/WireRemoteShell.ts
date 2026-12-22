@@ -128,6 +128,7 @@ export class WireRemoteShell implements IShell {
       output: result.output,
       styledOutput: result.styledOutput,
       exit: result.exit,
+      exitCode: result.exitCode,
       clearScreen: result.clearScreen,
       pendingInput: result.pendingInput,
       childShell: result.childShell,

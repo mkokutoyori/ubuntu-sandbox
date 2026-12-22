@@ -1,5 +1,19 @@
 import type { SourcePosition } from '@/powershell/lexer/PSToken';
 
+export function renderParseFailure(reason: string, position: SourcePosition, length: number, source: string): string {
+  const lineText = (source.split('\n')[position.line - 1] ?? '').replace(/\r$/, '');
+  const marker = `${' '.repeat(Math.max(0, position.column - 1))}${'~'.repeat(Math.max(1, length))}`;
+  const number = String(position.line);
+  const gutter = ' '.repeat(Math.max(0, 4 - number.length));
+  return [
+    'ParserError:',
+    'Line |',
+    `${gutter}${number} | ${lineText}`,
+    `     | ${marker}`,
+    `     | ${reason}`,
+  ].join('\n');
+}
+
 export class PSParserError extends Error {
   constructor(
     readonly reason: string,
@@ -28,18 +42,7 @@ export class PSParserError extends Error {
   }
 
   renderConcise(source: string): string {
-    const position = this.position;
-    if (position === undefined) return `ParserError: ${this.reason}`;
-    const lineText = (source.split('\n')[position.line - 1] ?? '').replace(/\r$/, '');
-    const marker = `${' '.repeat(Math.max(0, position.column - 1))}${'~'.repeat(Math.max(1, this.length))}`;
-    const number = String(position.line);
-    const gutter = ' '.repeat(Math.max(0, 4 - number.length));
-    return [
-      'ParserError:',
-      'Line |',
-      `${gutter}${number} | ${lineText}`,
-      `     | ${marker}`,
-      `     | ${this.reason}`,
-    ].join('\n');
+    if (this.position === undefined) return `ParserError: ${this.reason}`;
+    return renderParseFailure(this.reason, this.position, this.length, source);
   }
 }

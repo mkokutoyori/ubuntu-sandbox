@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 const run = (line: string): Promise<string> => server.executeCommand(line);
 const leaveShell = (): void => {
-  (server as unknown as { executor: { handleExit(): unknown } }).executor.handleExit();
+  server.runHostCommandSync('exit');
 };
 
 describe('sudo reads its options like sudo 1.9.9', () => {

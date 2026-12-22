@@ -39,6 +39,7 @@ export interface DeclaredStaticRoute {
   readonly enabled: boolean;
   readonly bfd?: boolean;
   readonly vrf?: number;
+  readonly sdwanZones?: readonly string[];
 }
 
 export interface StaticRouteOptions {

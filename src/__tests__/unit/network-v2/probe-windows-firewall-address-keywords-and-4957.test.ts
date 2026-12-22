@@ -142,7 +142,7 @@ describe('Internet, Intranet and the keywords the simulator has no source for', 
 
   it('are accepted by the parser, with their canonical names and the 4/6 suffix', () => {
     expect(parseAddressSpec(['internet', 'INTRANET4', 'captiveportal'])).toBe('Internet,Intranet4,CaptivePortal');
-    expect(addressSetIsEmpty('Internet6', sets)).toBe(true);
+    expect(addressSetIsEmpty('LocalSubnet6', sets)).toBe(true);
     expect(addressSetIsEmpty('Internet', sets)).toBe(false);
     expect(addressSetIsEmpty('Intranet', { ...sets, intranet: () => [] })).toBe(true);
   });

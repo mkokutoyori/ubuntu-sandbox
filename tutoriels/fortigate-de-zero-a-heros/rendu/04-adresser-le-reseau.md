@@ -82,7 +82,7 @@ Notez que FortiOS a ajouté `set role wan`. Le **rôle** est une étiquette (`la
 Reprenons le test qui échouait au chapitre 2. `PC-ADMIN` essaie de joindre sa passerelle :
 
 ```console
-[root@pc-admin ~]# ping -c 2 192.168.10.1
+root@pc-admin:~# ping -c 2 192.168.10.1
 PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
 64 bytes from 192.168.10.1: icmp_seq=1 ttl=64 time=0.006 ms
 64 bytes from 192.168.10.1: icmp_seq=2 ttl=64 time=0.004 ms
@@ -189,7 +189,7 @@ Quand un paquet arrive, le FortiGate choisit toujours la route **la plus précis
 La route est en place. Notre poste atteint-il enfin le serveur « Internet » ?
 
 ```console
-[root@pc-admin ~]# ping -c 2 198.51.100.10
+root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
 --- 198.51.100.10 ping statistics ---

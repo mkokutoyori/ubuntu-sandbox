@@ -1,13 +1,11 @@
 import type { TcpSocket, TcpStack } from '../tcp/TcpStack';
-import { runTlsHandshakeOverSocket } from '../http/https/TlsRecordWire';
 import { TlsClientSession } from '../tls/TlsClientSession';
-import { TlsClientChannel } from '../tls/TlsClientChannel';
+import { tlsClientStream } from '../tls/TlsClientStream';
 import { TlsServerSession } from '../tls/TlsServerSession';
 import { tlsServerStream } from '../tls/TlsServerStream';
 import { CertificateVerifier } from '../pki/CertificateVerifier';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { PkiPrivateKey } from '../pki/PkiKeyPair';
-import type { TlsRecord } from '../tls/recordLayer';
 import { bytesToFileText } from '@/crypto/encoding';
 import type { IPAddress } from '../core/types';
 import type { OracleNetSocket } from './OracleNetService';
@@ -54,18 +52,13 @@ export function secureOracleNetTransport(
         verifier: new CertificateVerifier({ trustAnchors }), serverName, verifyHostname: false,
         ...(identity === undefined ? {} : { clientCert: identity.certificate, clientPrivateKey: identity.privateKey }),
       });
-      const trailing: TlsRecord[] = [];
-      runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
-      if (tls.result !== 'success') { socket.close(); return null; }
-      const channel = new TlsClientChannel(socket, tls);
-      if (trailing.length > 0) { try { channel.receiveRecords(trailing); } catch { socket.close(); return null; } }
-      const handlers = new Set<(data: unknown) => void>();
-      channel.onPushBytes((bytes) => { for (const handler of [...handlers]) handler(bytes); });
+      const stream = tlsClientStream(socket, tls);
+      if (stream === null) return null;
       return {
         everEstablished: true,
-        send: (data) => channel.send(data instanceof Uint8Array ? data : Uint8Array.from(String(data), (c) => c.charCodeAt(0) & 0xff)),
-        close: () => socket.close(),
-        onData: (handler) => { handlers.add(handler); return () => { handlers.delete(handler); }; },
+        send: (data) => stream.write(data instanceof Uint8Array ? bytesToFileText(data) : String(data)),
+        close: () => stream.close(),
+        onData: (handler) => stream.onBytes(handler),
       };
     },
   };

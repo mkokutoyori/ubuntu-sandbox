@@ -46,29 +46,19 @@ Un attaquant qui essaie des mots de passe en boucle (attaque par force brute) do
 
 ### 5. Une bannière légale
 
-Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement important** : on ne peut pas poursuivre quelqu'un pour intrusion si l'accès ne portait aucun avertissement indiquant qu'il était réservé.
+Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement utile** : un intrus ne pourra pas prétendre qu'il ignorait que l'accès était réservé, et vos administrateurs savent que leurs actions sont journalisées. Faites valider le texte par votre service juridique.
 
 {{step:ch22-banniere}}
 
 ### 6. Sauvegarder
 
-Un durcissement qu'on perd à la première panne ne sert à rien. Il faut **sauvegarder la configuration**, régulièrement, à un endroit **externe au pare-feu**, et la **chiffrer** : une configuration contient des secrets (clés pré-partagées, comptes). FortiOS sait envoyer une sauvegarde chiffrée à un serveur **TFTP** (*Trivial File Transfer Protocol*), un protocole de transfert de fichiers minimaliste, sans authentification, sur UDP 69.
-
-Il nous faut donc un serveur TFTP. Le poste d'administration fera l'affaire : sous Ubuntu, le serveur le plus courant est `tftpd-hpa`. Installons-le et regardons sa configuration :
-
-{{step:ch22-tftp-installer}}
-
-Le serveur sert le répertoire `/srv/tftp`, sous l'identité d'un utilisateur système `tftp` créé par le paquet. L'option `--secure` l'enferme dans ce répertoire : un client ne peut pas demander `../../etc/shadow`.
+Un durcissement qu'on perd à la première panne ne sert à rien. Il faut **sauvegarder la configuration**, régulièrement, à un endroit **externe au pare-feu**, et la **chiffrer** : une configuration contient des secrets (clés pré-partagées, comptes). FortiOS sait envoyer une sauvegarde chiffrée à un serveur **TFTP**, et nous en avons déjà un : celui que nous avons installé sur le poste d'administration au chapitre 16 pour échanger les certificats. Nous lui avions donné l'option `--create`, sans laquelle il refuserait un fichier au nom nouveau.
 
 ::: warning
-Par défaut, `tftpd-hpa` **refuse de créer** un fichier qui n'existe pas encore : un client ne peut écrire que par-dessus un fichier déjà présent. C'est une protection volontaire (TFTP n'a aucune authentification : n'importe qui sur le réseau pourrait déposer des fichiers). Pour recevoir des sauvegardes sous des noms nouveaux, il faut ajouter l'option `--create`, et réserver l'accès au serveur aux seuls équipements qui sauvegardent.
+TFTP n'authentifie personne : n'importe qui sur le réseau d'administration peut y lire et y déposer des fichiers. C'est une raison de plus pour **chiffrer** la sauvegarde, et pour réserver l'accès à ce serveur aux seuls équipements qui sauvegardent.
 :::
 
-Ajoutons `--create` et redémarrons le service :
-
-{{step:ch22-tftp-create}}
-
-Le pare-feu peut maintenant envoyer sa sauvegarde. La dernière valeur de la commande est le **mot de passe de chiffrement** du fichier : sans lui, la restauration est impossible. On le conserve ailleurs que dans le fichier lui-même, dans un coffre.
+Le pare-feu envoie sa sauvegarde. La dernière valeur de la commande est le **mot de passe de chiffrement** du fichier : sans lui, la restauration est impossible. On le conserve ailleurs que dans le fichier lui-même, dans un coffre.
 
 {{step:ch22-sauvegarde}}
 

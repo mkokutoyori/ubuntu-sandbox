@@ -36,6 +36,7 @@ function fakeSession() {
     getTheme: () => theme,
     getSessionType: () => 'cisco',
     getPrompt: () => '$',
+    promptSegmentsOf: () => null,
     getInfoBarContent: () => ({ left: 'PC', right: '' }),
     listAsyncJobs: () => [],
     listAttachedStreams: () => [],

@@ -41,9 +41,9 @@ export class NfsMountedFileSystem implements RemoteMountPort {
     this.bindings.push(binding);
   }
 
-  detach(mountPoint: string): void {
+  detach(mountPoint: string): NfsMountBinding | undefined {
     const index = this.bindings.findIndex((b) => b.mountPoint === mountPoint);
-    if (index >= 0) this.bindings.splice(index, 1);
+    return index >= 0 ? this.bindings.splice(index, 1)[0] : undefined;
   }
 
   get mountCount(): number {

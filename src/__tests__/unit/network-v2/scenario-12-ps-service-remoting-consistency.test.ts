@@ -7,6 +7,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 beforeEach(() => {
   EquipmentRegistry.getInstance().clear();
@@ -34,6 +35,7 @@ function buildLan() {
   admin.addHostsEntry('10.0.0.3', 'PC-WIN-2');
   admin.addHostsEntry('10.0.0.4', 'PC-WIN-3');
   for (const pc of [admin, win1, win2, win3]) pc.setCurrentUser('Administrator');
+  trustEveryRemoteHost(admin);
   return { admin, win1, win2, win3, sw };
 }
 
@@ -113,6 +115,7 @@ async function buildScenario(): Promise<Scenario> {
   await psWin2.execute(`Stop-Service -Name ${SERVICE_NAME}`);
   await psWin2.execute(`Set-Service -Name ${SERVICE_NAME} -StartupType Manual`);
 
+  trustEveryRemoteHost(admin);
   return { admin, win1, win2, win3, psAdmin, psWin1, psWin2, psWin3 };
 }
 
@@ -233,7 +236,7 @@ $drift
       expect(okOut).toMatch(/wsmid|ProtocolVersion/i);
 
       const failOut = await psAdmin.execute('Test-WSMan -ComputerName ADMIN-PC');
-      expect(failOut).toMatch(/WinRM cannot complete the operation/i);
+      expect(failOut).toMatch(/The client cannot connect to the destination specified in the request/i);
     });
 
     it('Get-WSManCredSSP rapporte CredSSP désactivé par défaut (pas de risque de délégation)', async () => {

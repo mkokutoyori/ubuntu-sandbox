@@ -32,7 +32,7 @@ describe('Scénario 3 — alias sudoers (User_Alias/Cmnd_Alias/Host_Alias/Runas_
     await run(`cat << 'EOF' > /etc/sudoers.d/03-aliases
 User_Alias ADMINS = netadmin
 User_Alias AUDITEURS = auditor1
-Cmnd_Alias RESEAU_LECTURE = /sbin/ip, /usr/sbin/ss
+Cmnd_Alias RESEAU_LECTURE = /sbin/ip, /usr/bin/ss
 Cmnd_Alias INTERDITES = /bin/rm, /usr/bin/passwd
 Host_Alias LAN_MANDENG = 10.0.0.0/24
 Runas_Alias COMPTES_ADMIN = root, webadmin

@@ -24,6 +24,8 @@ import {
   type IpRuleContext,
   type IpRuleInfo,
   type IpNetnsContext,
+  netnsExecRequest,
+  type NetnsExecResult,
 } from '../../LinuxIpCommand';
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../../core/types';
 import { getNUDState, type HostPolicyRule } from '../../../EndHost';
@@ -519,29 +521,35 @@ export const ipCommand: LinuxCommand = {
     },
     interfacesAfter: ['dev'],
   }),
-  run(ctx: LinuxCommandContext, args: string[]): Promise<string> | string {
-    const filtered = args.filter(a => !a.startsWith('-'));
-    if (filtered[0] === 'netns' && filtered[1] === 'exec' && ctx.netns) {
-      const name = filtered[2];
-      const cmdLine = filtered.slice(3).join(' ');
-      if (!name || !cmdLine) return 'Usage: ip netns exec NAME cmd...';
-      return ctx.netns.exec(name, cmdLine);
+  readsStdin: true,
+  run(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<string> | string {
+    const request = netnsExecRequest(args);
+    if (request && ctx.netns) {
+      return ctx.netns.exec(request.name, request.command, stdin).then((result) => [result.output, result.stderr].filter((text) => text).join('\n'));
     }
-    const ipCtx = ipCommandContext(ctx);
-    // Seul `-c=auto` consulte ce drapeau ; les autres formes de `-c`
-    // tranchent d'elles-mêmes.
-    const out = executeIpCommand(ipCtx, args, ctx.outputPiped === true);
-    return out;
+    return runIp(ctx, args);
   },
-  runWithStatusSync(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
-    const output = this.run(ctx, args);
-    return { output: output as string, exitCode: ipExitStatus(output) };
+  runWithStatusSync(ctx: LinuxCommandContext, args: string[], stdin?: string): NetnsExecResult {
+    const request = netnsExecRequest(args);
+    if (request && ctx.netns) return ctx.netns.execSync(request.name, request.command, stdin);
+    const output = runIp(ctx, args);
+    return { output, exitCode: ipExitStatus(output) };
   },
-  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
-    const output = await this.run(ctx, args);
+  async runWithStatus(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<NetnsExecResult> {
+    const request = netnsExecRequest(args);
+    if (request && ctx.netns) return ctx.netns.exec(request.name, request.command, stdin);
+    const output = runIp(ctx, args);
     return { output, exitCode: ipExitStatus(output) };
   },
 };
+
+function runIp(ctx: LinuxCommandContext, args: string[]): string {
+  const ipCtx = buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
+    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+  // Seul `-c=auto` consulte ce drapeau ; les autres formes de `-c`
+  // tranchent d'elles-mêmes.
+  return executeIpCommand(ipCtx, args, ctx.outputPiped === true);
+}
 
 const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^Object ".*" is unknown/, 1],
@@ -554,11 +562,16 @@ const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^Device ".*" does not exist\./, 1],
   [/^Not enough information: "dev" argument is required\./, 1],
   [/^Cannot open network namespace /, 255],
+  [/^Cannot create namespace file /, 255],
+  [/^Cannot remove namespace file /, 255],
+  [/^No netns name specified$/, 255],
+  [/^No command specified$/, 255],
+  [/^Invalid netns name /, 255],
+  [/^Usage:\tip netns list$/, 255],
   [/^RTNETLINK answers: /, 2],
 ];
 
-function ipExitStatus(output: unknown): number {
-  if (typeof output !== 'string') return 0;
+function ipExitStatus(output: string): number {
   const first = output.split('\n')[0];
   return IP_FAILURES.find(([pattern]) => pattern.test(first))?.[1] ?? 0;
 }
