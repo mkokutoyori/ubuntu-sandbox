@@ -53,6 +53,7 @@ describe('a healthy backup still restores (no false positives)', () => {
 
     const rman2 = ReactiveRmanSubShell.create(srv, ['target', '/']);
     const out = rman2.subShell.processLine('restore datafile 4;').output.join('\n');
+    rman2.subShell.processLine('recover datafile 4;');
     rman2.subShell.dispose();
     expect(out).not.toMatch(/RMAN-0602[36]/);
     expect(sh(srv, `ls ${USERS_DBF}`)).toContain('users01.dbf');

@@ -46,6 +46,8 @@ export class SwitchCommand implements IRmanCommand<string[]> {
       const copyPath = copy.pieces[0].path;
       const renamed = ctx.runSqlStatement(`ALTER DATABASE RENAME FILE '${file.path}' TO '${copyPath}'`);
       if (renamed.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_01009, renamed.error));
+      const entry = copy.datafiles.find(held => held.fileNo === file.fileNo);
+      ctx.setDatafileNeedsRecovery?.(file.fileNo, true, entry === undefined ? undefined : { scn: entry.ckpScn.value, timeMs: entry.ckpTime });
       const deleted = catalog.deleteBackupSet(copy.bsKey);
       if (deleted.ok === false) return deleted;
       lines.push(`datafile ${file.fileNo} switched to datafile copy "${copyPath}"`);

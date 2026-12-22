@@ -1,24 +1,28 @@
-/**
- * V$RECOVER_FILE — files needing media recovery. None in the simulator.
- */
-
+import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { datafileHeaders } from './_datafileHeader';
 
 registerView({
   name: 'V$RECOVER_FILE',
   comment: 'Files needing recovery',
-  query() {
+  query({ storage, instance }) {
     return queryResult(
       [
-        { name: 'FILE#', dataType: oracleNumber(10) },
-        { name: 'ONLINE_STATUS', dataType: oracleVarchar2(7) },
-        { name: 'ERROR', dataType: oracleVarchar2(18) },
-        { name: 'CHANGE#', dataType: oracleNumber(20) },
-        { name: 'TIME', dataType: oracleDate() },
+        col.num('FILE#'),
+        col.str('ONLINE', 7),
+        col.str('ONLINE_STATUS', 7),
+        col.str('ERROR', 18),
+        col.num('CHANGE#'),
+        col.date('TIME'),
       ],
-      []
+      datafileHeaders(storage, instance)
+        .filter((header) => header.missing || header.needsRecovery || header.offlineNormal)
+        .map((header) => {
+          const status = header.offline ? 'OFFLINE' : 'ONLINE';
+          if (header.missing || header.offlineNormal) return [header.fileNo, status, status, header.missing ? 'FILE NOT FOUND' : 'OFFLINE NORMAL', 0, null];
+          return [header.fileNo, status, status, null, header.checkpoint.scn, header.checkpoint.time];
+        }),
     );
   },
 });

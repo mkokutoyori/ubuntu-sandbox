@@ -27,6 +27,8 @@ import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
 import type { Errno } from '@/network/core/Errno';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
@@ -235,9 +237,15 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
   }
 
-  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void {
+  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void {
     const state = this._oracle?.storage.datafileState(fileNo);
-    if (state) state.entry.needsRecovery = needsRecovery;
+    if (!state) return;
+    state.entry.needsRecovery = needsRecovery;
+    state.entry.restoredCheckpoint = needsRecovery ? restoredCheckpoint : undefined;
+  }
+
+  getOnlineRedo(): ReadonlyArray<OnlineRedoLog> {
+    return this._oracle?.instance.getOnlineRedo() ?? [];
   }
 
   markIncompleteRecovery(): void {

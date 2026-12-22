@@ -7,6 +7,7 @@
  * Oracle (Backup and Recovery Reference, RECOVER) restaure alors le journal : `starting archived log restore to default destination`, `restoring archived log`, `reading from backup piece`,
  * `restored backup piece 1`, puis `archived log file name=... thread=1 sequence=N` ; la forme « is already on disk » n'est dite que pour un journal deja present.
  *
+ * Mesure 19.3 EE : un journal encore dans un groupe en ligne n'est ni restaure ni nomme comme applique ; quatre changements sortent les premiers journaux des groupes en ligne.
  * Discrimine par `git stash push -- src/terminal` : 2 des 3 cas tombent avant. TEMOIN : un journal encore sur le disque garde « is already on disk » (passe des deux cotes).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -38,7 +39,7 @@ function lostDatafileAfterArchiveBackup(deleteInput: boolean): string {
   rman('BACKUP DATABASE;');
   sql('INSERT INTO clients VALUES (2);');
   sql('COMMIT;');
-  sql('ALTER SYSTEM SWITCH LOGFILE;');
+  for (let index = 0; index < 4; index++) sql('ALTER SYSTEM SWITCH LOGFILE;');
   rman(deleteInput ? 'BACKUP ARCHIVELOG ALL DELETE INPUT;' : 'BACKUP ARCHIVELOG ALL;');
   lab.sh(lab.prod, 'rm -f /u01/app/oracle/oradata/ORCL/users01.dbf');
   rman('SHUTDOWN ABORT;');

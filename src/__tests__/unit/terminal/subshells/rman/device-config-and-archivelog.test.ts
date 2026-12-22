@@ -35,6 +35,7 @@ function ctx(state: 'OPEN' | 'MOUNT' = 'OPEN', arcs: string[] = []): IRmanOracle
     getSpfileParam: () => undefined,
     getInstanceState: () => state,
     getArchivelogPaths: () => arcs,
+    getArchivedLogs: () => arcs.map((path, index) => ({ thread: 1, sequence: Number(/_(\d+)\.arc$/.exec(path)?.[1]), path, firstScn: 9_000_000 + index * 10, nextScn: 9_000_010 + index * 10 })),
   } as unknown as IRmanOracleContext;
 }
 

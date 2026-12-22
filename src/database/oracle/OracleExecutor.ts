@@ -107,6 +107,7 @@ import { blocksOfRows } from './storage/BlockModel';
 import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
 import type { UndoRecord } from './transaction/TransactionManager';
 import { renderRedoStream } from './storage/RedoStream';
+import { segmentChanges } from './storage/SegmentRedo';
 import { describeSegments } from './storage/SegmentCatalog';
 import { PartitionAdmin } from './partitioning/PartitionAdmin';
 import { locatePartition } from './partitioning/PartitionRouter';
@@ -1105,8 +1106,14 @@ export class OracleExecutor extends BaseExecutor {
       const obj = this.getObjInfo(statement);
       const fields = statement as unknown as Record<string, unknown>;
       const outsideSchemas = fields['username'] !== undefined || fields['roleName'] !== undefined || fields['profileName'] !== undefined;
+      if (this.instance.isOpen) this.logSegmentChanges(outsideSchemas || !obj.name ? null : { schema: obj.owner ?? this.context.currentSchema, table: obj.name });
       this.emitDdl(ddlKind, obj.name ?? '', outsideSchemas ? null : obj.owner);
     }
+  }
+
+  private logSegmentChanges(altered: { schema: string; table: string } | null): void {
+    const now = this.storage.segmentTablespaces();
+    this.instance.appendSegmentRedo(segmentChanges(this.storage, this.instance.exchangeLoggedSegments(now), now, altered));
   }
 
   /**

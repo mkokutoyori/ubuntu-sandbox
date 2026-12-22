@@ -24,12 +24,12 @@ import type {
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { OracleStorage } from '../OracleStorage';
+import type { FrozenCheckpoint, OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, parameterFilePath } from '../OracleConfig';
-import { oracleFailure } from '../OracleFailure';
+import { datafileFailure, oracleFailure } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
 import { changeTrackingFileBytes } from '../storage/ChangeTrackingFile';
@@ -359,11 +359,11 @@ export class InstanceAdminExecutor {
 
   private requireDatafileUsable(fileNo: number, path: string): void {
     if (this.instance.datafileIsMissing(path)) {
-      throw new OracleError(1157, `cannot identify/lock data file ${fileNo} - see DBWR trace file\nORA-01110: data file ${fileNo}: '${path}'`);
+      throw datafileFailure(ORACLE_ERRORS.ORA_01157, { fileNo, path });
     }
     const state = this.storage.datafileState(fileNo);
     if (state?.entry.needsRecovery === true) {
-      throw new OracleError(1113, `file ${fileNo} needs media recovery\nORA-01110: data file ${fileNo}: '${path}'`);
+      throw datafileFailure(ORACLE_ERRORS.ORA_01113, { fileNo, path });
     }
   }
 
@@ -380,7 +380,14 @@ export class InstanceAdminExecutor {
     if (!this.instance.archiveLogMode && !forDrop) {
       throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
     }
+    if (!this.storage.datafileIsOffline(state.fileNo)) this.leaveWithoutCheckpoint(state.entry);
     state.entry.offline = true;
+  }
+
+  private leaveWithoutCheckpoint(entry: { needsRecovery?: boolean; restoredCheckpoint?: FrozenCheckpoint }): void {
+    if (entry.needsRecovery === true) return;
+    entry.needsRecovery = true;
+    entry.restoredCheckpoint = { scn: this.instance.getCheckpointScn(), timeMs: this.instance.getCheckpointTime().getTime() };
   }
 
   private applyDatafileResize(path: string, size: string): void {
@@ -568,6 +575,7 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
+        if (action.mode === 'IMMEDIATE' && old === 'ONLINE') for (const entry of ts.datafiles) this.leaveWithoutCheckpoint(entry);
         if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE', action.mode === 'IMMEDIATE' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'OFFLINE');
         return;
       }
