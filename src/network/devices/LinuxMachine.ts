@@ -1273,6 +1273,7 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.startCharon();
       if (event === 'reload') this.charon.reload();
     });
+    this.executor.recordShippedFiles();
   }
 
   private startCharon(): void {

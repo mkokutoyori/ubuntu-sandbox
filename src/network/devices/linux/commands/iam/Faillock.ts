@@ -9,7 +9,7 @@ const FAILLOCK_OPTIONS: readonly LinuxCommandOption[] = [
 
 export const faillockCommand: LinuxCommand = {
   name: 'faillock',
-  package: 'libpam-modules',
+  package: 'libpam-modules-bin',
   needsNetworkContext: false,
   usage: 'faillock [--dir /path/to/tally-directory] [--user username] [--reset]',
   options: FAILLOCK_OPTIONS,

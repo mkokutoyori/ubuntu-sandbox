@@ -8,7 +8,8 @@
  * same files; the texts below are its answers. A redirection towards
  * file:// was measured against a local server.
  *
- * Discrimination (worktree of the parent commit): MEASURED
+ * Discrimination (worktree of the parent commit): 11 of the 12 cases fall.
+ * The witness, a http transfer, passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';

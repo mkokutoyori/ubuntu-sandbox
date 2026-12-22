@@ -2,6 +2,8 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { captureShippedFiles } from './packages/ShippedFiles';
+import type { ShippedFile } from './packages/PackageInfo';
 import { sudoEnvironment } from './iam/SudoEnvironment';
 import { userFileView, withOverrides } from './UserFileView';
 import { parseSuCommandLine, type SuProgram, type SuRequest } from './iam/SuCommandLine';
@@ -673,7 +675,7 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
   return READ_STDIN_WITH_ONE_OPERAND.has(command) && operands <= allowed;
 }
 
-const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['tput', 
+const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['tput', 'dpkg', 'dpkg-query', 'apt-mark',
   'du',
   'id', 'printenv',
   'find', 'diff', 'pr', 'join', 'factor', 'tsort', 'strings', 'ptx', 'shuf', 'csplit', 'numfmt', 'base32', 'basenc', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'cut', 'uniq', 'sort', 'basename', 'dirname', 'seq', 'od', 'date', 'split', 'base64', 'cmp', 'cksum', 'fmt', 'readlink', 'realpath', 'rev', 'paste', 'comm', 'fold', 'expand', 'unexpand', 'nl', 'cat', 'head', 'tail', 'tee', 'tr', 'sed', 'awk', 'gawk', 'dd', 'base64', 'rev', 'tac', 'basenc', 'xxd', 'fold',
@@ -4946,6 +4948,16 @@ export class LinuxCommandExecutor {
     };
   }
 
+  private shippedFiles: ReadonlyMap<string, ShippedFile> = new Map();
+
+  recordShippedFiles(): void {
+    this.shippedFiles = captureShippedFiles(this.vfs);
+  }
+
+  shippedFile(path: string): ShippedFile | undefined {
+    return this.shippedFiles.get(path);
+  }
+
   private userFiles: VirtualFileSystem | null = null;
 
   fileAccess(): VirtualFileSystem {
@@ -4972,7 +4984,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       color: this.displayColor,
-      isPiped: outputPiped || this.childShellRunning,
+      isPiped: outputPiped || this.stdoutCaptured || this.childShellRunning,
       envOverride: this.envOverride ?? undefined,
       openRefusal: (absPath: string, append?: boolean) => this.openRefusal(absPath, append),
       zone: this.localZone(),
@@ -4995,6 +5007,7 @@ export class LinuxCommandExecutor {
   lastExitCode = 0;
   private lastRan: RanScript | null = null;
   private childShellRunning = false;
+  private stdoutCaptured = false;
 
   sessionHoldSeconds = 0;
 
@@ -5496,10 +5509,16 @@ export class LinuxCommandExecutor {
       const childEnv = this.environmentBehind(sudoLead, env);
       const underCommandEnv = <T extends Promise<unknown> | null>(start: () => T): T => {
         const outerEnv = this._cmdEnv;
+        const outerCapture = this.stdoutCaptured;
+        const restore = (): void => {
+          this._cmdEnv = outerEnv;
+          this.stdoutCaptured = outerCapture;
+        };
         this._cmdEnv = childEnv ?? outerEnv;
+        this.stdoutCaptured = outerCapture || outputPiped === true;
         const started = start();
-        if (started === null) this._cmdEnv = outerEnv;
-        return started === null ? started : started.finally(() => { this._cmdEnv = outerEnv; }) as T;
+        if (started === null) restore();
+        return started === null ? started : started.finally(restore) as T;
       };
       const scriptForm = (input: string | undefined): Promise<{ output: string; exitCode: number; stderr?: string }> | null => {
         if (cmd0 === 'bash' || cmd0 === 'sh' || cmd0 === 'dash') return this.runBashOrShAsync(cmd0, rest, input);
@@ -6122,7 +6141,14 @@ export class LinuxCommandExecutor {
     const callerLocale = localeCategory(this.commandEnvironment(), 'LC_CTYPE');
     const outerPrompts = this.sudoPrompts;
     this.sudoPrompts = '';
-    const ran = this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin);
+    const outerCapture = this.stdoutCaptured;
+    this.stdoutCaptured = outerCapture || outputPiped === true;
+    let ran: ReturnType<LinuxCommandExecutor['dispatchResolved']>;
+    try {
+      ran = this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin);
+    } finally {
+      this.stdoutCaptured = outerCapture;
+    }
     const result = afterPrompts(this.sudoPrompts, ran);
     this.sudoPrompts = outerPrompts;
     useLocaleQuotes(callerLocale);
@@ -7719,7 +7745,7 @@ export class LinuxCommandExecutor {
       case 'which': return this.handleWhich(args);
       case 'whereis': return this.handleWhereis(args);
       case 'type': return this.handleType(args);
-      case 'command': return cmdCommand(c, args, this.knownCommandSet());
+      case 'command': return cmdCommand(c, args);
       case 'updatedb': return { output: cmdUpdatedb(c), exitCode: 0 };
 
       // Permission commands
@@ -10094,7 +10120,6 @@ export class LinuxCommandExecutor {
     const pathDirs = searchPath.split(':').filter(Boolean);
     const vfs = this.vfs;
     const cwd = this.cwd;
-    const known = this.knownCommandSet();
     const toLocation = (path: string): FileLocation => {
       const inode = vfs.resolveInode(path);
       const slash = path.lastIndexOf('/');
@@ -10128,11 +10153,6 @@ export class LinuxCommandExecutor {
         for (const dir of pathDirs) {
           const p = `${dir}/${n}`;
           if (vfs.exists(p) && vfs.getType(p) !== 'directory') out.push(toLocation(p));
-        }
-        // Simulator-provided command with no seeded binary: report its
-        // conventional location so which/type stay useful.
-        if (out.length === 0 && known.has(n)) {
-          out.push({ path: `/usr/bin/${n}`, directory: '/usr/bin', basename: n, executable: true, synthetic: true });
         }
         return out;
       },
@@ -10169,9 +10189,7 @@ export class LinuxCommandExecutor {
   }
 
   private handleWhereis(args: string[]): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
-    const known = this.knownCommandSet();
     return asDispatch(runWhereis({
-      providesBinary: (name) => known.has(name),
       environment: (name) => this.env.get(name),
       list: (directory) => {
         const entries = this.vfs.listDirectory(this.vfs.normalizePath(directory, '/'));
@@ -10239,7 +10257,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       cwd: this.cwd,
-      isatty: (fd) => fd === 0 || fd === 1 || fd === 2
+      isatty: (fd) => fd === 0 || (fd === 1 && !this.stdoutCaptured) || fd === 2
         ? this._cmdEnv?.['SSH_NO_TTY'] !== '1' && this.env.get('SSH_NO_TTY') !== '1'
         : false,
     };

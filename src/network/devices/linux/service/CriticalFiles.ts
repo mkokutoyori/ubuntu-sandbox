@@ -143,6 +143,38 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 
 // ─── Command binaries ────────────────────────────────────────────
 
+const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
+  '/bin': [
+    'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'gunzip', 'loginctl', 'lsblk', 'mknod', 'mktemp', 'more',
+    'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'sleep', 'sync', 'true', 'umount', 'vdir',
+    'ypdomainname', 'zcat',
+  ],
+  '/sbin': [
+    'blkid', 'dhclient', 'ethtool', 'fdisk', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
+    'poweroff', 'pvdisplay', 'route', 'runlevel', 'sysctl', 'tc', 'vgdisplay',
+  ],
+  '/usr/bin': [
+    '[', 'apt', 'apt-cache', 'apt-get', 'apt-mark', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
+    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit', 'diff', 'dig',
+    'dircolors', 'dirname', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'fmt', 'fold', 'free',
+    'getconf', 'getent', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'iostat', 'join', 'kdestroy', 'killall',
+    'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw', 'lspci', 'lsusb', 'macchanger',
+    'mail', 'mailx', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone', 'ncal', 'ncat', 'newgrp', 'nice', 'nl',
+    'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'od', 'paste', 'pathchk', 'pgrep', 'pidstat', 'pkill', 'pmap', 'pr', 'printenv',
+    'printf', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice', 'reset', 'resolvectl', 'rev', 'rsync', 'sensors',
+    'seq', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta',
+    'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus', 'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf',
+    'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'tcpdump', 'telnet', 'test', 'timeout', 'top', 'tput', 'tracepath', 'traceroute',
+    'traceroute6', 'tree', 'truncate', 'tsort', 'unexpand', 'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg',
+    'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zip',
+  ],
+  '/usr/sbin': [
+    'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'faillock', 'freeradius', 'groupdel', 'groupmod', 'grpck',
+    'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan', 'nft', 'pwck', 'radmin',
+    'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+  ],
+};
+
 /**
  * Canonical on-disk location of each shipped command. A command not listed
  * falls back to `/usr/bin/<name>`, which is where most of them live.
@@ -154,13 +186,14 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
  * mean the user removed the file.
  */
 export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(Object.entries(PROGRAMS_BY_DIRECTORY).flatMap(([directory, names]) => names.map((name) => [name, `${directory}/${name}`]))),
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
-  chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', runuser: '/usr/sbin/runuser', sudo: '/usr/bin/sudo',
+  chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', runuser: '/sbin/runuser', sudo: '/usr/bin/sudo',
   chattr: '/usr/bin/chattr', lsattr: '/usr/bin/lsattr',
-  getcap: '/usr/sbin/getcap', setcap: '/usr/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride',
-  expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/usr/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/usr/sbin/pam_extrausers_chkpwd',
+  getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride',
+  expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
   grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
   uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
@@ -183,11 +216,11 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   'ssh-agent': '/usr/bin/ssh-agent', 'ssh-copy-id': '/usr/bin/ssh-copy-id',
   'ssh-keyscan': '/usr/bin/ssh-keyscan',
   sftp: '/usr/bin/sftp', 'sftp-server': '/usr/lib/openssh/sftp-server', ip: '/sbin/ip', ifconfig: '/sbin/ifconfig',
-  netstat: '/bin/netstat', ss: '/usr/sbin/ss', nc: '/usr/bin/nc', fuser: '/usr/bin/fuser', lsof: '/usr/bin/lsof', iptables: '/usr/sbin/iptables', ipset: '/usr/sbin/ipset',
+  netstat: '/bin/netstat', ss: '/bin/ss', nc: '/usr/bin/nc', fuser: '/bin/fuser', lsof: '/usr/bin/lsof', iptables: '/usr/sbin/iptables', ipset: '/usr/sbin/ipset',
   passwd: '/usr/bin/passwd', useradd: '/usr/sbin/useradd', userdel: '/usr/sbin/userdel',
   usermod: '/usr/sbin/usermod', groupadd: '/usr/sbin/groupadd',
   systemctl: '/bin/systemctl', service: '/usr/sbin/service',
-  crontab: '/usr/bin/crontab', 'run-parts': '/bin/run-parts',
+  crontab: '/usr/bin/crontab', 'run-parts': '/usr/bin/run-parts',
   auditctl: '/sbin/auditctl', augenrules: '/sbin/augenrules', auditd: '/sbin/auditd', autrace: '/sbin/autrace', ausearch: '/sbin/ausearch', aureport: '/sbin/aureport',
   reboot: '/sbin/reboot', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
   journalctl: '/bin/journalctl', dmesg: '/bin/dmesg', logrotate: '/usr/sbin/logrotate',
@@ -195,9 +228,9 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // Les outils d'administration vivent dans `sbin` : `which lsmod`
   // doit répondre le même chemin que le `binaryPath` déclaré sur la
   // commande, sinon la machine se contredit sur l'emplacement.
-  lsmod: '/usr/sbin/lsmod', modinfo: '/usr/sbin/modinfo',
-  modprobe: '/usr/sbin/modprobe',
-  swapon: '/usr/sbin/swapon', swapoff: '/usr/sbin/swapoff', mkswap: '/usr/sbin/mkswap',
+  lsmod: '/sbin/lsmod', modinfo: '/sbin/modinfo',
+  modprobe: '/sbin/modprobe',
+  swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
