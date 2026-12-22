@@ -27,6 +27,7 @@ import type { WindowsShellSession } from '@/network/devices/windows/shell/Window
 import { credentialFromValue } from '@/powershell/cmdlets/core/RemotingCmdlets';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
 import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt } from './RemoteDesktopLaunch';
+import { openElevatedLaunch } from './ElevatedLaunch';
 import { makePSCredential, formatPSCredentialTable } from '@/powershell/credential/PSCredential';
 import { qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
 import type { ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
@@ -254,13 +255,19 @@ export class PowerShellSubShell implements ISubShell {
     if (this.device instanceof WindowsPC) this.device.notePowerShellPrompt(this.getPrompt());
     const dispatch = async (): Promise<string | null> => this.dispatchCommand(effective + afterFinalBacktick);
 
+    const shown: string[] = [];
+    if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
     const result = (this.session && this.device instanceof WindowsPC)
       ? await this.device.runInSession(this.session, dispatch)
       : await dispatch();
+    const elevated = this.device instanceof WindowsPC ? this.device.takeElevatedLaunch() : null;
+    const launched = elevated !== null && this.device instanceof WindowsPC ? await openElevatedLaunch(this.device, elevated) : null;
 
-    const output = (result !== null && result !== undefined && result !== '')
-      ? result.split('\n')
-      : [];
+    const output = [
+      ...shown,
+      ...(result !== null && result !== undefined && result !== '' ? result.split('\n') : []),
+      ...(launched?.output ?? []),
+    ];
 
     // Le seul endroit par lequel passe une commande PowerShell exécutée
     // sur cette machine — donc le seul où la journaliser une fois, ni
@@ -268,6 +275,10 @@ export class PowerShellSubShell implements ISubShell {
     // qu'annoncer.
     if (this.device instanceof WindowsPC) {
       this.device.recordPowerShellExecution(trimmed, output.join('\n'));
+    }
+
+    if (launched?.childShell !== undefined) {
+      return { output, exit: false, prompt: launched.childShell.getPrompt(), childShell: launched.childShell };
     }
 
     return {
@@ -308,13 +319,16 @@ export class PowerShellSubShell implements ISubShell {
     return { output: [], exit: false, prompt: childShell.getPrompt(), childShell };
   }
 
-  private async openRemoteDesktop(device: WindowsPC, argsStr: string): Promise<SubShellResult> {
-    const shown: string[] = [];
+  private windowsPrompt(device: WindowsPC, shown: string[]): CredentialPrompt {
     const broker = this._broker;
-    const ask: CredentialPrompt = broker !== null && broker.capabilities().interactive
+    return broker !== null && broker.capabilities().interactive
       ? (prompt, secret) => (secret ? broker.password(prompt) : broker.ask(prompt))
       : typedLinePrompt(device, shown);
-    const launched = await launchRemoteDesktop(device, argsStr, ask);
+  }
+
+  private async openRemoteDesktop(device: WindowsPC, argsStr: string): Promise<SubShellResult> {
+    const shown: string[] = [];
+    const launched = await launchRemoteDesktop(device, argsStr, this.windowsPrompt(device, shown));
     const childShell = launched.childShell;
     return {
       output: [...shown, ...launched.output], exit: false,

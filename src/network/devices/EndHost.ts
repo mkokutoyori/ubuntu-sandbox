@@ -5669,6 +5669,7 @@ export abstract class EndHost extends Equipment {
     const echoOptions: EchoOptions = { dataSize: opts?.dataSize, df: opts?.df };
     const localError = this.echoRefusal(route.port, targetIP, opts?.ttl, echoOptions, route.source);
     if (localError !== null) return { success: false, rttMs: 0, ttl: 0, localError };
+    this.renewUnansweredSolicitation(targetIP);
 
     const seq = 1;
     const request = this.echoRequest(myIP, targetIP, seq, opts?.ttl, echoOptions);
@@ -5817,6 +5818,11 @@ export abstract class EndHost extends Equipment {
     });
   }
 
+  private renewUnansweredSolicitation(targetIP: IPAddress): void {
+    const nextHop = this.resolveRoute(targetIP)?.nextHopIP.toString();
+    if (nextHop !== undefined) this.inFlightFwdARPs.delete(nextHop);
+  }
+
   private resolveArpSync(targetIP: IPAddress): void {
     const route = this.resolveRoute(targetIP);
     if (!route) return;
@@ -5853,6 +5859,7 @@ export abstract class EndHost extends Equipment {
   }
 
   tcpProbeSync(targetIP: IPAddress, port: number): boolean {
+    this.renewUnansweredSolicitation(targetIP);
     const socket = this.tcpv2.connect(targetIP.toString(), port);
     if (!socket) return false;
     const established = socket.everEstablished;

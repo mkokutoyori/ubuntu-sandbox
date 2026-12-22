@@ -28,9 +28,9 @@ class LazyTerminalManager {
     this.real?.closeTerminal(sessionId);
   }
 
-  async openTerminal(device: Equipment, line?: LigneTerminal): Promise<string | null> {
+  async openTerminal(device: Equipment, line?: LigneTerminal, runAsAdministrator = false): Promise<string | null> {
     const manager = await this.load();
-    return manager.openTerminal(device, line);
+    return manager.openTerminal(device, line, runAsAdministrator);
   }
 
   load(): Promise<TerminalManager> {

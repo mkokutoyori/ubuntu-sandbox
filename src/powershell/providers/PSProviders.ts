@@ -1487,6 +1487,8 @@ export interface IProcessProvider {
    * Returns the new ProcessInfo (or `null` if the call was rejected).
    */
   startProcess?(imageName: string, opts?: { arguments?: string; user?: string }): ProcessInfo | null;
+  requestElevation?(imageName: string): 'granted' | 'cancelled' | 'denied';
+  startElevated?(imageName: string, opts: { arguments?: string }): ProcessInfo | null;
   /**
    * Verifies a local account's password — used by `Start-Process -Credential`
    * (PRD-Nslookup-Dig-Rndc-Runas.md §2.1.7/P14) before spawning the process
@@ -1778,6 +1780,7 @@ export interface IUserProvider {
   removeGroupMember(group: string, member: string): string;
   getGroupMembers(group: string): UserInfo[];
   isAdmin(userName: string): boolean;
+  administersNow(userName: string): boolean;
 }
 
 export interface ScheduledTaskInfo {
