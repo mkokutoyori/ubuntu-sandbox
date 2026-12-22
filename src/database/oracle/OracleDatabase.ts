@@ -261,6 +261,7 @@ export class OracleDatabase implements SqlCommandHost {
       instance: this.buildInstanceIdentity(),
     });
     session.timeZone = hostOffsetSpec(this.instance.hostClock());
+    session.nls.open(name => this.instance.getParameter(name), args.osCtx.nls);
     session.setEnabledRoles(this.resolveDefaultRoles(args.username.toUpperCase()));
     this.sessions.set(args.sid, session);
     session.onApplicationIdentityChange(() => this.consumerGroupSwitcher.remap(args.sid));
@@ -684,6 +685,7 @@ export class OracleDatabase implements SqlCommandHost {
       auditSessionId: s.auditSessionId,
       transport: s.transport,
       authenticationType: s.authenticationType,
+      clientCharacterSet: s.clientCharacterSet,
       userenv: (attribute: string) => s.userenv(attribute),
     })));
     // Resource Manager — active consumer-group switcher reacting to

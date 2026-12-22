@@ -1,4 +1,6 @@
 import type { AdministrativeRole } from '@/database/oracle/security/OracleSession';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
+import type { ClientNls } from '@/database/oracle/nls/ClientNls';
 import { encodeData } from './NsPacket';
 import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 
@@ -27,6 +29,18 @@ export interface OracleNetClientIdentity {
   readonly hostname: string;
   readonly terminal: string;
   readonly program: string;
+  readonly nls?: ClientNls;
+}
+
+export function oracleNetClientIdentity(context: OsSecurityContext): OracleNetClientIdentity {
+  return {
+    osUser: context.osUser,
+    osGroup: context.osGroup,
+    hostname: context.hostname,
+    terminal: context.terminal,
+    program: context.program,
+    ...(context.nls === undefined ? {} : { nls: context.nls }),
+  };
 }
 
 export interface OracleNetLogonRequest {

@@ -184,6 +184,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       program: body.identity?.program ?? context.programName ?? 'sqlplus',
       clientIp: context.peer.remoteIp,
       clientPort: context.peer.remotePort,
+      ...(body.identity?.nls === undefined ? {} : { nls: body.identity.nls }),
     };
     try {
       const session: ServerSession = body.privilege === 'SYSDBA'

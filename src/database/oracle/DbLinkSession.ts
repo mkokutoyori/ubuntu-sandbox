@@ -5,7 +5,7 @@ import type { OracleExecutor } from './OracleExecutor';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import type { OsSecurityContext } from './security/types';
 import {
-  OracleNetCallId, OracleNetCallStatus,
+  OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity,
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
@@ -88,13 +88,7 @@ export class WireDbLinkSession implements DbLinkSession {
         username,
         password,
         privilege: logon.asSysdba ? 'SYSDBA' : undefined,
-        identity: {
-          osUser: osContext.osUser,
-          osGroup: osContext.osGroup,
-          hostname: osContext.hostname,
-          terminal: osContext.terminal,
-          program: osContext.program,
-        },
+        identity: oracleNetClientIdentity(osContext),
       },
     });
     if (answer.status === OracleNetCallStatus.Error) {

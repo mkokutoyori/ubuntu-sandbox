@@ -383,6 +383,7 @@ export class OracleInstance {
     auditSessionId: number;
     transport: 'beq' | 'tcp';
     authenticationType: string;
+    clientCharacterSet: string;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {

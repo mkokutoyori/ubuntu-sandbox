@@ -5,6 +5,8 @@
  * login tracking, password management, session limits, and OS context.
  */
 
+import type { ClientNls } from '../nls/ClientNls';
+
 // ── Profile ─────────────────────────────────────────────────────────
 
 /** Resolved limit value from a profile (DEFAULT resolved to concrete value). */
@@ -111,6 +113,7 @@ export interface OsSecurityContext {
   /** Client's real IPv4, set only for TCP (Oracle Net) connections — used by DCD. */
   clientIp?: string;
   clientPort?: number;
+  nls?: ClientNls;
 }
 
 export const DEFAULT_OS_CONTEXT: OsSecurityContext = {

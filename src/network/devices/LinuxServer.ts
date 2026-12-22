@@ -9,7 +9,6 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
-import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { parseTcpsEndpoint } from '@/database/oracle/listener/TcpsEndpoint';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
 import { secureOracleNetSocket } from '@/network/oracle-net/OracleNetTls';
@@ -45,8 +44,9 @@ import { reverseNameOf } from './linux/network/ReverseName';
 import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT } from '../smtp/SmtpServer';
 import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from '@/terminal/subshells/rman/core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
+import { rmanStartupFailure } from '@/terminal/subshells/rman/RmanClientNls';
 
 
 const SMTPD_FIRST_PID = 3100;
@@ -202,34 +202,23 @@ export class LinuxServer extends LinuxMachine {
     if (!serveOracleNetConnection(this.id, socket)) socket.close();
   }
 
-  private rmanBequeathDenial(args: string[]): RmanRun | null {
+  private rmanBequeathLogonError(): string | undefined {
     const caller = this.executor.oracleCaller('rman');
-    const targetIndex = args.findIndex((argument) => argument.toLowerCase() === 'target');
-    const target = targetIndex === -1 ? undefined : args[targetIndex + 1];
-    if (caller.isDbaGroup || (target !== undefined && target !== '/')) return null;
+    if (caller.isDbaGroup) return undefined;
     const probe = createSQLPlusSession(this.id, ['/', 'as', 'sysdba'], caller);
-    if (!probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01017))) {
-      probe.session.disconnect();
-      return null;
-    }
-    return {
-      output: [
-        RMAN_RELEASE_LINE, '',
-        ...RMAN_ERROR_STACK_HEADER,
-        RMAN_ERRORS.RMAN_00554,
-        rmanMessage(RMAN_ERRORS.RMAN_04005, ''),
-        ORACLE_ERRORS.ORA_01017,
-      ].join('\n'),
-      exitCode: 1,
-    };
+    if (probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01017))) return ORACLE_ERRORS.ORA_01017;
+    probe.session.disconnect();
+    return undefined;
   }
 
   private *rmanScriptSteps(args: string[], stdin?: string): Generator<void, RmanRun> {
     const invocation = parseRmanInvocation(args);
     const commandLineFailure = rmanCommandLineFailure(args);
     if (commandLineFailure !== null) return { output: commandLineFailure, exitCode: 1 };
-    const denied = this.rmanBequeathDenial(args);
-    if (denied !== null) return denied;
+    const environment: EnvironmentLookup = (name) => this.executor.commandEnvironment()[name];
+    const clientNls = clientNlsOf(environment);
+    const startupFailure = rmanStartupFailure(clientNls);
+    if (startupFailure !== null) return { output: startupFailure.join('\n'), exitCode: 1 };
     const vfs = this.executor.vfs;
     const cwd = this.executor.getCwd();
     let source = stdin ?? '';
@@ -240,7 +229,11 @@ export class LinuxServer extends LinuxMachine {
       }
       source = content;
     }
-    const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
+    const { subShell, banner, exited } = ReactiveRmanSubShell.create(this, args, { environment, bequeathLogonError: () => this.rmanBequeathLogonError() });
+    if (exited) {
+      subShell.dispose();
+      return { output: banner.join('\n'), exitCode: 1 };
+    }
     const out = [...banner];
     yield* scriptTranscript(subShell, fileLines(source), out, {
       fromFile: invocation.commandFile !== null,

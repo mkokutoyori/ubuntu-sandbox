@@ -19,6 +19,7 @@
 
 
 import { NlsSettings } from '../nls/NlsSettings';
+import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import type { OsSecurityContext } from './types';
@@ -176,6 +177,7 @@ export class OracleSession {
   readonly hostName: string;
   readonly terminal: string;
   readonly program: string;
+  readonly clientCharacterSet: string;
   readonly ipAddress: string | null;
   readonly networkProtocol: string | null;
   /** Source-side hostname (V$SESSION.MACHINE). */
@@ -262,6 +264,7 @@ export class OracleSession {
     this.machine = init.osContext.hostname;
     this.terminal = init.osContext.terminal;
     this.program = init.osContext.program;
+    this.clientCharacterSet = init.osContext.nls?.characterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG;
     this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
     this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
 

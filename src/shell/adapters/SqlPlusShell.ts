@@ -9,19 +9,13 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  * carrying Oracle.
  */
 
-import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
+import { AbstractShell, launchEnvironment, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { bindWindowsClient, isOracleClientOnly, windowsClientIdentity, windowsClientPaths } from '@/terminal/subshells/sqlplus/windowsClient';
 import { isSilentSqlPlus } from '@/terminal/commands/database';
 import { processSubShellLine } from '@/terminal/subshells/ISubShell';
-
-function launchEnvironment(opts: AbstractShellOptions): (name: string) => string | undefined {
-  if (opts.context.env.size > 0) return (name) => opts.context.env.get(name);
-  const device = opts.device as { editorEnvironmentVariable?: (name: string) => string | null };
-  return (name) => device.editorEnvironmentVariable?.(name) ?? undefined;
-}
 
 export class SqlPlusShell extends AbstractShell {
   readonly kind = 'sqlplus';

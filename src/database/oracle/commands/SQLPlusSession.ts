@@ -61,9 +61,10 @@ function connectionWasLost(answer: OracleNetResponse): boolean {
     && CONNECTION_LOST_ERRORS.some((code) => answer.error.startsWith(code));
 }
 import {
-  OracleNetCallId, OracleNetCallStatus, encodeRequest, encodeResponse, oracleNetTraffic,
+  OracleNetCallId, OracleNetCallStatus, encodeRequest, encodeResponse, oracleNetTraffic, oracleNetClientIdentity,
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
+import { clientNlsOf } from '../nls/ClientNls';
 import { oracleNetResultOf, resultSetOf } from '../listener/OracleNetResultSet';
 import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
 import {
@@ -713,13 +714,7 @@ export class SQLPlusSession {
         username: this.asSysdba ? (this.currentUser || 'SYS') : this.currentUser,
         password: this.lastPassword,
         privilege: this.connectionPrivilege ?? undefined,
-        identity: {
-          osUser: this.osCtx.osUser,
-          osGroup: this.osCtx.osGroup,
-          hostname: this.osCtx.hostname,
-          terminal: this.osCtx.terminal,
-          program: this.osCtx.program,
-        },
+        identity: oracleNetClientIdentity(this.osCtx),
       },
     });
     if (answer.status === OracleNetCallStatus.Error) {
@@ -956,6 +951,9 @@ export class SQLPlusSession {
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
     this.severedBy = null;
     const output: string[] = [];
+    const clientNls = clientNlsOf(this.environmentVariable);
+    if (clientNls.kind === 'invalid-environment') return ['ERROR:', ORACLE_ERRORS.ORA_12705];
+    this.osCtx = { ...this.osCtx, nls: clientNls.kind === 'set' ? clientNls.nls : undefined };
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
     if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
 
@@ -972,13 +970,7 @@ export class SQLPlusSession {
           username: asSysdba ? (username || 'SYS') : username,
           password,
           privilege: asSysdba ? 'SYSDBA' : administrativeRole,
-          identity: {
-            osUser: this.osCtx.osUser,
-            osGroup: this.osCtx.osGroup,
-            hostname: this.osCtx.hostname,
-            terminal: this.osCtx.terminal,
-            program: this.osCtx.program,
-          },
+          identity: oracleNetClientIdentity(this.osCtx),
           proxyUser,
           newPassword,
         },

@@ -11,7 +11,11 @@
  *
  * Le comportement fidele est celui de la production ; les suites ecrites avant lui le retrouvent par `__setSuperuserIsOsdba(true)` (setupGlobalState).
  *
- * Discrimine par `git stash push -- src/network src/terminal` : 3 des 4 cas tombent. Le TEMOIN (oracle est admis) passe des deux cotes ; il garde le laboratoire.
+ * Mesure sur 19.9.1 en root : `rman` sans cible demarre et rend 0 ; `CONNECT TARGET /` tape dans la session repond la pile puis la seule ORA-01017
+ * (rien n'etait refuse dans la session, et un `rman` sans cible lance par un non-OSDBA etait refuse comme s'il avait vise la cible).
+ *
+ * Discrimine par `git stash push -- src/network src/terminal` : 3 des 4 premiers cas tombaient avant que root soit refuse ; le cinquieme (rman sans cible,
+ * CONNECT TARGET / dans la session) tombe seul contre le commit qui a pose ORA-01017. Le TEMOIN (oracle est admis) passe des deux cotes ; il garde le laboratoire.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -47,6 +51,14 @@ describe('qui est OSDBA', () => {
 
   it('rman target / lance par root est refuse', async () => {
     expect(await server.executeCommand("printf 'SHOW ALL;\\n' | rman target /")).toMatch(/RMAN-04005: error from target database: \nORA-01017: invalid username\/password; logon denied/);
+  });
+
+  it('root starts rman without a target, and CONNECT TARGET / typed in the session gets ORA-01017 under the error stack', async () => {
+    expect(await server.executeCommand("printf 'exit\\n' | rman; echo exit=$?")).toMatch(/RMAN> exit\n\nRecovery Manager complete\.\nexit=0$/);
+    const connect = await server.executeCommand("printf 'connect target /\\nexit\\n' | rman; echo exit=$?");
+    expect(connect).toContain('RMAN-00571: ===========================================================\nRMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============\nRMAN-00571: ===========================================================\nORA-01017: invalid username/password; logon denied\n');
+    expect(connect).not.toContain('connected to target database');
+    expect(connect).toMatch(/Recovery Manager complete\.\nexit=1$/);
   });
 
   it('root n est pas membre du groupe dba', async () => {
