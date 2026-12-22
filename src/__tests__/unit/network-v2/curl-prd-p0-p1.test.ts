@@ -86,7 +86,7 @@ describe('§P0 — aucune option acceptée n\'est sans effet observable', () => 
     const out = await client.executeCommand(`curl -Z ${url()}`);
 
     expect(out).toContain('curl: option -Z: is unknown');
-    expect(out).toContain("curl: try 'curl --help' for more information");
+    expect(out).toContain("curl: try 'curl --help' or 'curl --manual' for more information");
     expect((await client.executeCommand('echo $?')).trim()).toBe('2');
   });
 
@@ -114,7 +114,7 @@ describe('§P0 — aucune option acceptée n\'est sans effet observable', () => 
     const { client } = lab();
 
     expect(await client.executeCommand('curl'))
-      .toContain("curl: try 'curl --help' for more information");
+      .toContain("curl: try 'curl --help' or 'curl --manual' for more information");
     expect((await client.executeCommand('echo $?')).trim()).toBe('2');
   });
 });
