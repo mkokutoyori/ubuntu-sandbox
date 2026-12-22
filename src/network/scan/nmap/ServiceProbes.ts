@@ -94,7 +94,12 @@ const HTTP_MATCHES: ReadonlyArray<ServiceMatch> = [
   {
     service: 'http',
     pattern: /^HTTP\/1\.[01][\s\S]*?\r\nServer: Microsoft-IIS\/([-.\w]+)\r\n/,
-    product: 'Microsoft IIS httpd', version: '$1',
+    product: 'Microsoft IIS httpd', version: '$1', ostype: 'Windows',
+  },
+  {
+    service: 'http',
+    pattern: /^HTTP\/1\.1 \d\d\d.*\r\nContent-Type: text\/html(?:; charset=us-ascii)?\r\nServer: Microsoft-HTTPAPI\/([\d.]+)\r\n/,
+    product: 'Microsoft HTTPAPI httpd', version: '$1', info: 'SSDP/UPnP', ostype: 'Windows',
   },
 ];
 

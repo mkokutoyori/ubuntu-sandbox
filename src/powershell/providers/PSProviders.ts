@@ -12,6 +12,12 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { JobOrigin } from './JobTable';
+import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
+import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
+import type { WinRmListenerSettings, WinRmTransport } from '@/network/devices/windows/WindowsWinRmConfig';
+import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
+import type { WinRmContainer } from '@/network/devices/windows/WinRmConfigTree';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest, DhcpFailoverView } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import type {
@@ -104,6 +110,13 @@ export interface UserInfo {
   passwordChangeableDate?: Date | null;
 }
 
+export interface GroupMemberInfo {
+  readonly objectClass: 'User' | 'Group';
+  readonly name: string;
+  readonly principalSource: 'Local' | 'ActiveDirectory';
+  readonly sid: string;
+}
+
 export interface LocalUserChanges {
   enabled?: boolean;
   fullName?: string;
@@ -175,15 +188,29 @@ export interface RouteInfo {
 
 // ─── PowerShell Remoting (Invoke-Command -ComputerName / Test-WSMan) ───────
 
-export interface IRemoteComputer {
-  readonly hostname: string;
-  readonly eventLog?: IEventLogProvider;
-  /** Genuinely execute the script block against the remote machine's OWN
-   *  runtime (its own services/processes/registry/event log), returning
-   *  whatever the block's pipeline produced. */
-  invoke(block: import('@/powershell/parser/PSASTNode').PSScriptBlock, positionalArgs: import('@/powershell/runtime/PSEnvironment').PSValue[]): import('@/powershell/runtime/PSEnvironment').PSValue;
-  /** Whether the target has `Enable-PSRemoting` applied (WinRM listening). */
-  isRemotingEnabled(): boolean;
+export interface RemoteConnectionRequest {
+  readonly computerName: string;
+  readonly credential?: { username: string; password: string };
+  readonly useSsl?: boolean;
+  readonly port?: number;
+  readonly skipCaCheck?: boolean;
+  readonly skipCnCheck?: boolean;
+  readonly throughRpc?: boolean;
+}
+
+export interface RemoteRunspace {
+  readonly instanceId: string;
+  readonly computerName: string;
+  isOpen(): boolean;
+  invoke(request: RemoteScript): RemoteStreamItem[] | { readonly error: string };
+  enter(keepOpen: boolean): void;
+  close(): void;
+}
+
+export interface PSSessionEntry {
+  readonly id: number;
+  readonly name: string;
+  readonly runspace: RemoteRunspace;
 }
 
 export interface WindowsFeatureInfo {
@@ -936,12 +963,12 @@ export interface IAdcsProvider {
 // ── Personal certificate store (PRD-Windows-Server-Advanced.md §5 P14) ─────
 
 export interface IPkiProvider {
-  /** `New-SelfSignedCertificate -DnsName <name>` — a locally-trusted, self-signed leaf cert good for `serverAuth`, stored in this device's personal store. */
-  newSelfSignedCertificate(dnsName: string, extKeyUsage?: readonly string[]): StoredCertificateInfo;
+  newSelfSignedCertificate(dnsNames: readonly string[], extKeyUsage?: readonly string[]): StoredCertificateInfo;
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
   listCertificates(): StoredCertificateInfo[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
   trustRootCertificate(pem: string): StoredCertificateInfo | null;
+  exportCertificate(thumbprint: string): string | null;
   /** `Get-ChildItem Cert:\<location>` — the store names of a location, null for an unknown location. */
   certificateStores(location: string): readonly string[] | null;
   /** `Get-ChildItem Cert:\<location>\<store>` — the certificates of one store, null for an unknown store. */
@@ -1360,17 +1387,18 @@ export interface ICapabilityProvider {
 }
 
 export interface IRemotingProvider {
-  /**
-   * Resolve a computer name/IP to a remoting-capable target — over the
-   * REAL network (TCP/5985 dial through cables/routing/firewalls, not a
-   * topology-wide lookup). A full connect+negotiate+auth handshake is
-   * required (Invoke-Command/Enter-PSSession's semantics): with `credential`
-   * the NTLM one, without it the caller's Kerberos identity; returns null
-   * on any failure (unreachable, WinRM not listening, or refused identity).
-   */
-  resolveComputer(name: string, credential?: { username: string; password: string }): IRemoteComputer | null;
+  openRunspace(request: RemoteConnectionRequest): RemoteRunspace | { readonly error: string };
+  createSession(runspace: RemoteRunspace, name?: string): PSSessionEntry;
+  sessions(): readonly PSSessionEntry[];
+  removeSession(instanceId: string): void;
+  promptForCredential(request: CredentialRequest): { username: string; password: string } | null;
+  winRmConfiguration(): { readonly root: WinRmContainer; readonly serviceRunning: boolean; readonly administrator: boolean };
+  askToContinue(request: ContinueRequest): boolean | null;
+  addListener(transport: WinRmTransport, settings: WinRmListenerSettings): string | null;
+  removeListener(transport: WinRmTransport): void;
+  startWinRmService(): void;
   /** Reachability and a listening WinRM service only — Test-WSMan's anonymous Identify, no authentication. */
-  identifyComputer(name: string, useSsl?: boolean): IRemoteComputer | null;
+  identifyComputer(name: string, useSsl?: boolean, port?: number): { readonly code: string; readonly message: string } | null;
   /** Run a PowerShell line on another computer over a real WinRM session (implicit Kerberos identity unless a credential is given) and return its raw text output. */
   runCommand(computerName: string, line: string, credential?: { username: string; password: string }): { ok: boolean; output?: string; error?: string };
   /** Ask another computer to refresh its Group Policy over a real WinRM session (implicit Kerberos identity). */
@@ -1508,13 +1536,14 @@ export interface JobInfo {
   state: string;
   hasMoreData: boolean;
   output: unknown[];
+  origin?: JobOrigin;
 }
 
 export interface IJobProvider {
   beginRecording(): void;
   recordSleep(ms: number): void;
   endRecording(): number;
-  startJob(name: string | undefined, output: unknown[], durationMs: number): JobInfo;
+  startJob(name: string | undefined, output: unknown[], durationMs: number, origin?: JobOrigin): JobInfo;
   listJobs(): JobInfo[];
   getJob(idOrName: string | number): JobInfo | null;
   receiveJob(idOrName: string | number): unknown[];
@@ -1658,6 +1687,8 @@ export interface INetworkProvider {
   setRoute(route: NetRouteIdentity, update: NetRouteUpdate): string;
   /** Modify properties of an existing IP — usually prefixLength. */
   setIPAddress(ip: string, ifAlias: string, opts: NetIPAddressUpdate): string;
+  getTcpipNetbios(interfaceGuid: string): number;
+  setTcpipNetbios(interfaceGuid: string, option: number): number;
   getDnsServers(ifAlias: string): string[];
   setDnsServers(ifAlias: string, servers: string[]): void;
   resetDnsServers(ifAlias: string): void;
@@ -1782,7 +1813,7 @@ export interface IUserProvider {
   renameGroup(oldName: string, newName: string): string;
   addGroupMember(group: string, member: string): string;
   removeGroupMember(group: string, member: string): string;
-  getGroupMembers(group: string): UserInfo[];
+  getGroupMembers(group: string): GroupMemberInfo[];
   isAdmin(userName: string): boolean;
   administersNow(userName: string): boolean;
 }

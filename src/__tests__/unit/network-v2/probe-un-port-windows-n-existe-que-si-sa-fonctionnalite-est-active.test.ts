@@ -142,10 +142,18 @@ describe('a port its feature does not serve is refused and absent from netstat',
     expect(await listeningPid(windows, port)).toBeNull();
   });
 
-  it.each(FEATURE_PORTS.map((port) => [port]))('a default Windows Server: %i', async (port) => {
+  it.each(FEATURE_PORTS.filter((port) => port !== 5985).map((port) => [port]))('a default Windows Server: %i', async (port) => {
     const { windows, reach } = await server();
     expect(await reach(port)).toBe('refused');
     expect(await listeningPid(windows, port)).toBeNull();
+  });
+});
+
+describe('WinRM is configured on a server from the first boot and not on a client', () => {
+  it('a default Windows Server answers on 5985 for the kernel (PID 4)', async () => {
+    const { windows, reach } = await server();
+    expect(await reach(5985)).toBe('open');
+    expect(await listeningPid(windows, 5985)).toBe(4);
   });
 });
 

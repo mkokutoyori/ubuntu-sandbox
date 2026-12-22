@@ -94,7 +94,6 @@ const CRITICAL_PROCESSES = new Set([
 export class WindowsProcessManager implements ServiceProcessHost {
   private processes: Map<number, WindowsProcess> = new Map();
   private sharedHostOf: Map<string, number> = new Map();
-  private hostedBefore: Set<string> = new Set();
   private spawnedHosts: Set<number> = new Set();
   private nextPid = 100;
   /** Reactive sink — null until the device attaches its bus. */
@@ -331,7 +330,6 @@ export class WindowsProcessManager implements ServiceProcessHost {
     this.publishProcess(pid, proc.name, false, force);
     this.processes.delete(pid);
     for (const serviceName of proc.hostedServices) {
-      this.hostedBefore.add(serviceName.toLowerCase());
       this.sharedHostOf.delete(serviceName.toLowerCase());
       this.serviceManager?.recordCrash(serviceName, this.nowMs());
     }
@@ -371,7 +369,6 @@ export class WindowsProcessManager implements ServiceProcessHost {
     for (const proc of [...this.processes.values()]) {
       const idx = proc.hostedServices.findIndex(s => s.toLowerCase() === lower);
       if (idx === -1) continue;
-      this.hostedBefore.add(lower);
       const shared = SHARED_HOST_IMAGES.has(proc.name.toLowerCase());
       if (!shared && proc.hostedServices.length === 1) {
         this.exit(proc);
@@ -400,7 +397,6 @@ export class WindowsProcessManager implements ServiceProcessHost {
       host.hostedServices.push(service.name);
       return;
     }
-    if (service.builtIn && !this.hostedBefore.has(lower)) return;
     const spawned = this.spawnProcess(service.processName, SERVICES_EXE_PID, service.account, {
       hostedServices: [service.name], systemOwned: true, commandLine: service.binaryPath,
     });

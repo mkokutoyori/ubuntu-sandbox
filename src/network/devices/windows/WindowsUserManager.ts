@@ -10,6 +10,7 @@
  *   - Built-in groups matching real Windows defaults
  */
 
+import type { DomainPrincipal, DomainPrincipals, DomainSession } from './domain/DomainTypes';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
@@ -104,6 +105,7 @@ export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Remote Desktop Users': 'S-1-5-32-555',
   'Network Configuration Operators': 'S-1-5-32-556',
   'Event Log Readers': 'S-1-5-32-573',
+  'Remote Management Users': 'S-1-5-32-580',
 };
 
 const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
@@ -149,6 +151,12 @@ const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; re
   [10, { token: 'remote-interactive', right: 'remote-interactive' }],
 ]);
 
+const JOINED_DOMAIN_GROUPS: ReadonlyArray<readonly [string, string]> = [['administrators', 'Domain Admins'], ['users', 'Domain Users']];
+
+export function domainAccountNames(session: DomainSession): string[] {
+  return [session.sam, ...session.groups].map((name) => `${session.netbiosName}\\${name}`);
+}
+
 export class WindowsUserManager {
   private users: Map<string, WindowsUser> = new Map();
   private groups: Map<string, WindowsGroup> = new Map();
@@ -164,6 +172,8 @@ export class WindowsUserManager {
   private policy: WindowsAccountsPolicy | null = null;
   private userRights: UserRightsAssignment | null = null;
   private machine: WindowsUserMachine | null = null;
+  private domainPrincipals: () => DomainPrincipals | null = () => null;
+  private domainLogon: () => DomainSession | null = () => null;
   private tokenFiltered: () => boolean = () => false;
 
   constructor() {
@@ -186,6 +196,53 @@ export class WindowsUserManager {
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
     this.deviceId = deviceId;
+  }
+
+  attachDomain(principals: () => DomainPrincipals | null, logon: () => DomainSession | null): void {
+    this.domainPrincipals = principals;
+    this.domainLogon = logon;
+  }
+
+  private membershipNamesOf(username: string): string[] {
+    const session = username.toLowerCase() === this.currentUser.toLowerCase() ? this.domainLogon() : null;
+    return session === null ? [username] : domainAccountNames(session);
+  }
+
+  trustDomainGroups(netbios: string): void {
+    for (const [local, domain] of JOINED_DOMAIN_GROUPS) {
+      const group = this.groups.get(local);
+      const account = `${netbios}\\${domain}`;
+      if (group !== undefined && !this.hasAnyMember(local, [account])) group.members.push(account);
+    }
+  }
+
+  forgetDomainGroups(netbios: string): void {
+    const accounts = JOINED_DOMAIN_GROUPS.map(([, domain]) => `${netbios}\\${domain}`.toLowerCase());
+    for (const [local] of JOINED_DOMAIN_GROUPS) {
+      const group = this.groups.get(local);
+      if (group !== undefined) group.members = group.members.filter((member) => !accounts.includes(member.toLowerCase()));
+    }
+  }
+
+  domainPrincipal(account: string): DomainPrincipal | null {
+    const domain = this.domainPrincipals();
+    if (domain === null) return null;
+    const cut = account.indexOf('\\');
+    const authority = cut < 0 ? null : account.slice(0, cut).toLowerCase();
+    if (authority !== null && authority !== domain.netbios.toLowerCase() && authority !== domain.dnsName.toLowerCase()) return null;
+    return domain.find(account.slice(cut + 1));
+  }
+
+  private localAccountOf(account: string): WindowsUser | undefined {
+    const cut = account.indexOf('\\');
+    const authority = cut < 0 ? '.' : account.slice(0, cut).toLowerCase();
+    const local = authority === '.' || authority === this.machine?.hostname().toLowerCase();
+    return local ? this.users.get(account.slice(cut + 1).toLowerCase()) : undefined;
+  }
+
+  hasAnyMember(groupName: string, accounts: readonly string[]): boolean {
+    const wanted = new Set(accounts.map((account) => account.toLowerCase()));
+    return this.groups.get(groupName.toLowerCase())?.members.some((member) => wanted.has(member.toLowerCase())) ?? false;
   }
 
   attachMachine(machine: WindowsUserMachine): void {
@@ -297,6 +354,10 @@ export class WindowsUserManager {
     this.addGroup({
       name: 'Remote Desktop Users', description: 'Members are granted the right to logon remotely',
       sid: WELL_KNOWN_GROUP_SIDS['Remote Desktop Users'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Remote Management Users', description: 'Members of this group can access WMI resources over management protocols (such as WS-Management via the Windows Remote Management service). This applies only to WMI namespaces that grant access to the user.',
+      sid: WELL_KNOWN_GROUP_SIDS['Remote Management Users'], members: [], builtIn: true,
     });
     this.addGroup({
       name: 'Network Configuration Operators',
@@ -436,19 +497,14 @@ export class WindowsUserManager {
   }
 
   getGroupsForUser(username: string): WindowsGroup[] {
-    const lower = username.toLowerCase();
-    return [...this.groups.values()].filter(g =>
-      g.members.some(m => m.toLowerCase() === lower)
-    );
+    const names = this.membershipNamesOf(username);
+    return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, names));
   }
 
   // ─── Privilege Checks ────────────────────────────────────────────
 
   isAdmin(username?: string): boolean {
-    const name = username ?? this.currentUser;
-    const adminGroup = this.groups.get('administrators');
-    if (!adminGroup) return false;
-    return adminGroup.members.some(m => m.toLowerCase() === name.toLowerCase());
+    return this.hasAnyMember('Administrators', this.membershipNamesOf(username ?? this.currentUser));
   }
 
   attachTokenFilter(filtered: () => boolean): void {
@@ -477,7 +533,7 @@ export class WindowsUserManager {
     return this.userRights;
   }
 
-  private tokenAliasesOf(name: string): TokenAlias[] {
+  tokenAliasesOf(name: string): TokenAlias[] {
     const machine = (this.machine?.hostname() ?? '').toUpperCase();
     return this.getGroupsForUser(name).map((group) => ({
       sid: group.sid,
@@ -991,13 +1047,13 @@ export class WindowsUserManager {
     if (!this.isCurrentUserAdmin()) return 'Access is denied.';
     const group = this.groups.get(groupName.toLowerCase());
     if (!group) return `Group '${groupName}' was not found.`;
-    const user = this.users.get(memberName.toLowerCase());
-    if (!user) return `Principal '${memberName}' was not found.`;
-    if (group.members.some(m => m.toLowerCase() === memberName.toLowerCase())) {
+    const account = this.localAccountOf(memberName)?.name ?? this.domainPrincipal(memberName)?.account;
+    if (account === undefined) return `Principal '${memberName}' was not found.`;
+    if (this.hasAnyMember(group.name, [account])) {
       return `The specified account name is already a member of the group.`;
     }
-    group.members.push(user.name);
-    this.publishMembership(group.name, user.name, true);
+    group.members.push(account);
+    this.publishMembership(group.name, account, true);
     return '';
   }
 
@@ -1005,7 +1061,10 @@ export class WindowsUserManager {
     if (!this.isCurrentUserAdmin()) return 'Access is denied.';
     const group = this.groups.get(groupName.toLowerCase());
     if (!group) return `Group '${groupName}' was not found.`;
-    const idx = group.members.findIndex(m => m.toLowerCase() === memberName.toLowerCase());
+    const leaf = memberName.slice(memberName.indexOf('\\') + 1);
+    const spellings = [memberName, this.localAccountOf(memberName)?.name, `${this.domainPrincipals()?.netbios}\\${leaf}`]
+      .map((spelling) => spelling?.toLowerCase());
+    const idx = group.members.findIndex(m => spellings.includes(m.toLowerCase()));
     if (idx === -1) return `The specified member was not found.`;
     const removed = group.members[idx];
     group.members.splice(idx, 1);

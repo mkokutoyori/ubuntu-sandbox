@@ -261,6 +261,15 @@ export class WindowsServiceManager {
     this.notifyWatchers(svc, prev);
   }
 
+  shipRunning(name: string): void {
+    const svc = this.services.get(name.toLowerCase());
+    if (svc === undefined) return;
+    svc.startType = 'Automatic';
+    svc.state = 'Running';
+    this.processHost?.onServiceStarted(svc);
+    this.syncRegistry(name);
+  }
+
   private publishControlSent(svc: WindowsService, control: 'start' | 'stop' | 'pause' | 'continue'): void {
     this.bus?.publish({
       topic: 'windows.service.control-sent',

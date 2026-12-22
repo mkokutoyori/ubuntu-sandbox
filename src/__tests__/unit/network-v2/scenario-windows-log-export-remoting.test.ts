@@ -17,6 +17,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 beforeEach(() => {
   resetCounters();
@@ -47,6 +48,7 @@ async function buildLan() {
   dc01.setCurrentUser('Administrator');
   srvWeb.setCurrentUser('Administrator');
   client.setCurrentUser('Administrator');
+  trustEveryRemoteHost(client);
 
   return { dc01, srvWeb, client };
 }
@@ -97,7 +99,7 @@ describe('Scénario 8 (Windows) — collecte et centralisation des logs', () => 
       await dc01.executeCmdCommand('winrm quickconfig');
       await srvWeb.executeCmdCommand('winrm quickconfig');
 
-      const out = await run(ps(client), 'Invoke-Command -ComputerName DC01,SRV-WEB -Credential bob -ScriptBlock { [PSCustomObject]@{ Heure = Get-Date } } | Select-Object PSComputerName');
+      const out = await run(ps(client), 'Invoke-Command -ComputerName DC01,SRV-WEB -Credential Administrator:admin -ScriptBlock { [PSCustomObject]@{ Heure = Get-Date } } | Select-Object PSComputerName');
       expect(out).not.toMatch(/failed|WinRM cannot complete/i);
       expect(out).toContain('DC01');
       expect(out).toContain('SRV-WEB');
@@ -109,7 +111,7 @@ describe('Scénario 8 (Windows) — collecte et centralisation des logs', () => 
       dc01.getUserManager().checkPassword('bob', 'wrong-on-purpose');
 
       const out = await run(ps(client), [
-        'Invoke-Command -ComputerName DC01 -Credential bob -ScriptBlock {',
+        'Invoke-Command -ComputerName DC01 -Credential Administrator:admin -ScriptBlock {',
         '  Get-WinEvent -FilterHashtable @{ LogName = \'Security\'; Id = 4625; StartTime = (Get-Date).AddDays(-1) } | Select-Object Id',
         '}',
       ].join('\n'));
@@ -117,9 +119,10 @@ describe('Scénario 8 (Windows) — collecte et centralisation des logs', () => 
     });
 
     it('la collecte échoue proprement quand WinRM n\'est pas activé sur la cible', async () => {
-      const { client } = await buildLan();
-      const out = await run(ps(client), 'Invoke-Command -ComputerName SRV-WEB -Credential bob -ScriptBlock { 1 }');
-      expect(out).toMatch(/WinRM cannot complete the operation/i);
+      const { client, srvWeb } = await buildLan();
+      await srvWeb.executeCmdCommand('sc stop WinRM');
+      const out = await run(ps(client), 'Invoke-Command -ComputerName SRV-WEB -Credential Administrator:admin -ScriptBlock { 1 }');
+      expect(out).toMatch(/The client cannot connect to the destination specified in the request/i);
     });
   });
 

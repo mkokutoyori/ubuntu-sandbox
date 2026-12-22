@@ -24,7 +24,7 @@ const SAMBA_GROUPS = [
   'Cryptographic Operators', 'Denied RODC Password Replication Group', 'Distributed COM Users', 'DnsAdmins', 'DnsUpdateProxy', 'Domain Admins', 'Domain Computers',
   'Domain Controllers', 'Domain Guests', 'Domain Users', 'Enterprise Admins', 'Enterprise Read-only Domain Controllers', 'Event Log Readers', 'Group Policy Creator Owners',
   'Guests', 'IIS_IUSRS', 'Incoming Forest Trust Builders', 'Network Configuration Operators', 'Performance Log Users', 'Performance Monitor Users',
-  'Pre-Windows 2000 Compatible Access', 'Print Operators', 'Protected Users', 'RAS and IAS Servers', 'Read-only Domain Controllers', 'Remote Desktop Users', 'Replicator',
+  'Pre-Windows 2000 Compatible Access', 'Print Operators', 'Protected Users', 'RAS and IAS Servers', 'Read-only Domain Controllers', 'Remote Desktop Users', 'Remote Management Users', 'Replicator',
   'Schema Admins', 'Server Operators', 'Terminal Server License Servers', 'Users', 'Windows Authorization Access Group',
 ];
 
@@ -34,7 +34,7 @@ describe('default objects of a new domain against Samba', () => {
     expect(await run('Get-ADGroupMember "Domain Admins" | Select-Object -ExpandProperty Name')).toContain('Administrator');
   });
 
-  it('the 38 groups of a Samba domain exist', async () => {
+  it('the 38 groups of a Samba domain exist, with the Remote Management Users Windows Server adds since 2012', async () => {
     const run = await domainController();
     const names = (await run('(Get-ADGroup -Filter *).Name | Sort-Object')).split('\n').map(l => l.trim());
     expect(names).toEqual(SAMBA_GROUPS);

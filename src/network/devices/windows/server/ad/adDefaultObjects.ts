@@ -41,6 +41,7 @@ export const DEFAULT_GROUPS: readonly DefaultGroupSpec[] = [
   { cn: 'Pre-Windows 2000 Compatible Access', container: 'Builtin', sid: 'S-1-5-32-554', groupType: -2147483643, members: ['S-1-5-11'], description: 'A backward compatibility group which allows read access on all us' },
   { cn: 'Print Operators', container: 'Builtin', sid: 'S-1-5-32-550', groupType: -2147483643, members: [], description: 'Members can administer domain printers' },
   { cn: 'Remote Desktop Users', container: 'Builtin', sid: 'S-1-5-32-555', groupType: -2147483643, members: [], description: 'Members in this group are granted the right to logon remotely' },
+  { cn: 'Remote Management Users', container: 'Builtin', sid: 'S-1-5-32-580', groupType: -2147483643, members: [], description: 'Members of this group can access WMI resources over management protocols (such as WS-Management via the Windows Remote Management service). This applies only to WMI namespaces that grant access to the user.' },
   { cn: 'Replicator', container: 'Builtin', sid: 'S-1-5-32-552', groupType: -2147483643, members: [], description: 'Supports file replication in a domain' },
   { cn: 'Server Operators', container: 'Builtin', sid: 'S-1-5-32-549', groupType: -2147483643, members: [], description: 'Members can administer domain servers' },
   { cn: 'Terminal Server License Servers', container: 'Builtin', sid: 'S-1-5-32-561', groupType: -2147483643, members: [], description: 'Members of this group can update user accounts in Active Director' },

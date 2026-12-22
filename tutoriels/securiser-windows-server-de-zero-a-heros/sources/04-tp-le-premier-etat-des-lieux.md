@@ -65,7 +65,7 @@ Le dossier `C:\Compta` est partagé sous le nom `Compta`, et l'accès est accord
 
 {{step:ch04-ports}}
 
-Le serveur écoute sur les ports `135` (RPC), `139` et `445` (partage de fichiers) et `3389` (Bureau à distance), des **adresses `0.0.0.0`**, c'est-à-dire *toutes* ses adresses : donc ouverts à tout le réseau, Internet compris. **Défaut n°5 (élevé)**. *Commande : `Get-NetTCPConnection -State Listen`.*
+Le serveur écoute sur les ports `135` (RPC), `139` et `445` (partage de fichiers), `3389` (Bureau à distance) et `5985` (administration à distance, WinRM). L'adresse **`0.0.0.0`** veut dire *toutes* ses adresses, et `192.168.20.10` est justement celle par laquelle on lui parle : ces ports sont donc ouverts à tout le réseau, Internet compris. (Le filtre `-notlike "*:*"` écarte les lignes IPv6, qui répètent les mêmes ports.) **Défaut n°5 (élevé)**. *Commande : `Get-NetTCPConnection -State Listen`.*
 
 **6. Le pare-feu.**
 
@@ -105,7 +105,7 @@ Le journal de sécurité contient des événements : `4720` (un compte a été c
 | 2 | Trop de comptes administrateurs | critique | 5 et 9 |
 | 3 | Aucune exigence sur les mots de passe, aucun verrouillage | critique | 6 |
 | 4 | Le partage `Compta` est ouvert à tous en contrôle total | critique | 7 et 8 |
-| 5 | Quatre ports ouverts à tout le réseau | élevée | 15 et 16 |
+| 5 | Cinq ports ouverts à tout le réseau | élevée | 15 et 16 |
 | 6 | Pare-feu qui laisse tout entrer par défaut | critique | 16 |
 | 7 | Échanges SMB non signés | moyenne | 8 |
 | 8 | Bureau à distance ouvert à tous | élevée | 11 et 12 |

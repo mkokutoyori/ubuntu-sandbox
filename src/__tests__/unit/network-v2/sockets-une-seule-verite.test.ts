@@ -15,6 +15,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { LinuxPC } from '@/network/devices/LinuxPC';
+import { IPAddress, SubnetMask } from '@/network/core/types';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { WindowsServer } from '@/network/devices/WindowsServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -218,6 +219,7 @@ describe('§P2 — les entrées décoratives, une par une', () => {
   it('le 139 de Windows répond vraiment, au lieu d\'être seulement affiché', () => {
     const pc = new WindowsPC('windows-pc', 'WPC');
     pc.powerOn();
+    pc.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
 
     const servis = pc.getTcpStack().listListeners().map((l) => l.localPort);
     expect(servis).toContain(139);
@@ -227,6 +229,7 @@ describe('§P2 — les entrées décoratives, une par une', () => {
   it('le 139 et le 445 sont le même service, et s\'éteignent ensemble', () => {
     const pc = new WindowsPC('windows-pc', 'WPC');
     pc.powerOn();
+    pc.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
 
     const lignes = pc.getSocketTable().getListening()
       .filter((e) => e.localPort === 139 || e.localPort === 445);

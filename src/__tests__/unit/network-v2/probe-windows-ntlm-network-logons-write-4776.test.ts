@@ -20,6 +20,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 let onA: (line: string) => Promise<string>;
 let onB: (line: string) => Promise<string>;
@@ -40,6 +41,7 @@ beforeEach(async () => {
   b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), mask);
   a.setCurrentUser('Administrator');
   b.setCurrentUser('Administrator');
+  trustEveryRemoteHost(b);
   const shellA = PowerShellSubShell.create(a).subShell;
   const shellB = PowerShellSubShell.create(b).subShell;
   onA = async (line) => (await shellA.processLine(line)).output.join('\n');

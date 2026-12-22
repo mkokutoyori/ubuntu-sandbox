@@ -92,8 +92,10 @@ describe('fichiers binaires ↔ outils d\'octets', () => {
     const srv = newServer('B6');
     put(srv, '/tmp/real.enc', readFileSync(join(dir, 'real.enc')));
     put(srv, '/tmp/real-salted.enc', readFileSync(join(dir, 'real-salted.enc')));
-    expect(await srv.executeCommand('openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:secret -in /tmp/real.enc')).toBe('Plan de reprise d\'activité é\n');
-    expect(await srv.executeCommand('openssl enc -d -aes-256-cbc -pbkdf2 -S 0123456789abcdef -pass pass:secret -in /tmp/real-salted.enc')).toBe('Plan de reprise d\'activité é\n');
+    expect(await srv.executeCommand('openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:secret -in /tmp/real.enc | tee /tmp/clear.txt')).toBe('Plan de reprise d\'activité é');
+    expect(await srv.executeCommand('wc -c < /tmp/clear.txt')).toBe(String(readFileSync(join(dir, 'real.txt')).length));
+    expect(await srv.executeCommand('openssl enc -d -aes-256-cbc -pbkdf2 -S 0123456789abcdef -pass pass:secret -in /tmp/real-salted.enc | tee /tmp/clear.txt')).toBe('Plan de reprise d\'activité é');
+    expect(await srv.executeCommand('wc -c < /tmp/clear.txt')).toBe(String(readFileSync(join(dir, 'real.txt')).length));
     expect(await srv.executeCommand('openssl enc -d -aes-256-cbc -pbkdf2 -S 0123456789abcdef -pass pass:mauvais -in /tmp/real-salted.enc 2>&1')).toContain('bad decrypt');
     expect(readFileSync(join(dir, 'real-salted.enc')).subarray(0, 8).toString('latin1')).not.toBe('Salted__');
   });

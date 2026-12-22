@@ -60,12 +60,11 @@ export function getNetworkCredential(cred: PSCredentialValue): NetworkCredential
   return { userName: cred.UserName, password: cred.Password.SecureString };
 }
 
+const SECURE_STRING_TEXT = 'System.Security.SecureString';
+
 /** Real PowerShell's default (unbound) table rendering of a PSCredential — the password is never shown in plain text. */
 export function formatPSCredentialTable(cred: PSCredentialValue): string[] {
-  const pad = Math.max(1, 29 - cred.UserName.length);
-  return [
-    'UserName                     Password',
-    '--------                     --------',
-    `${cred.UserName}${' '.repeat(pad)}System.Security.SecureString`,
-  ];
+  const nameWidth = Math.max('UserName'.length, cred.UserName.length);
+  const row = (name: string, password: string): string => `${name.padEnd(nameWidth)} ${password.padStart(SECURE_STRING_TEXT.length)}`;
+  return [row('UserName', 'Password'), row('--------', '--------'), row(cred.UserName, SECURE_STRING_TEXT)];
 }

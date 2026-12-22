@@ -22,6 +22,7 @@ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { powershellInputIsIncomplete } from '@/powershell/lexer/PSInputCompleteness';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
+import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
 import { ShellFactory } from '../ShellFactory';
 import { NestedSshLogin } from '../NestedSshLogin';
 import { leaseWindowsSession, returnWindowsSession } from './WindowsShellSessionLease';
@@ -125,6 +126,10 @@ export class WindowsPowerShellShell extends AbstractShell {
 
   completionStart(line: string): number | null {
     return this.subShell.completionStart?.(line) ?? null;
+  }
+
+  scriptHost(): ScriptHost {
+    return this.subShell;
   }
 
   protected override onDispose(): void {

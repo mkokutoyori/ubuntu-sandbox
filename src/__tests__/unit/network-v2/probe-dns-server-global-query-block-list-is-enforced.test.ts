@@ -70,7 +70,7 @@ async function lab() {
     await run(server, `Add-DnsServerResourceRecordA -ZoneName corp.test -Name ${name} -IPv4Address ${address}`);
   }
   await run(server, 'Add-DnsServerPrimaryZone -Name wpad.test');
-  await run(server, 'Add-DnsServerResourceRecordA -ZoneName wpad.test -Name @ -IPv4Address 10.0.9.20');
+  await run(server, 'Add-DnsServerResourceRecordA -ZoneName wpad.test -Name "@" -IPv4Address 10.0.9.20');
   const ask = (qname: string, qtype: number = RRType.A) => queryDnsOverUdp(client, new IPAddress('10.0.1.10'), question(qname, qtype), 53, 9000);
   return { server, master, ask };
 }

@@ -30,8 +30,24 @@ export function quoteNativeArgument(argument: string): string {
 
 export abstract class PendingHostStep extends PSRuntimeError {}
 
+export class PipelineStopped extends Error {
+  constructor() {
+    super('The pipeline has been stopped.');
+    this.name = 'PipelineStopped';
+  }
+}
+
+export async function answeredOrStopped<T>(answer: Promise<T | null>): Promise<T> {
+  const given = await answer;
+  if (given === null) throw new PipelineStopped();
+  return given;
+}
+
+export type StartedWork<T> = { readonly value: T } | { readonly pending: Promise<T> };
+
 export interface ReplayAwait {
   awaited<T>(key: string, work: () => Promise<T>): { readonly value: T } | null;
+  journaled<T>(start: () => StartedWork<T>): { readonly value: T } | null;
 }
 
 export class AwaitedWork extends PendingHostStep {

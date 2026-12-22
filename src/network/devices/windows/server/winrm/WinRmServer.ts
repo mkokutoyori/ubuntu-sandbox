@@ -11,6 +11,9 @@ import { verifyApReq, type KerberosServiceIdentity } from '@/network/kerberos/Ap
 import { base64ToBytes } from '@/crypto/encoding';
 import { JsonMessageAssembler } from '../JsonMessageAssembler';
 import type { WinRmShellHost } from './WinRmShell';
+import { ERROR_ACCESS_DENIED, POWERSHELL_RESOURCE_URI, type WinRmJournal } from './WinRmEvents';
+import { WINRM_ACCESS_DENIED, WINRM_BAD_CREDENTIALS } from './WinRmClient';
+import { WinRmHttpFront, opensHttpRequest } from './WinRmHttpFront';
 import { NTLM_NETWORK_LOGON } from '../../events';
 
 export interface WinRmIdentity {
@@ -24,7 +27,21 @@ export interface WinRmCommandResult {
   readonly message?: string;
 }
 
+export type WinRmMechanism = 'Negotiate' | 'Kerberos' | 'Basic';
+
+export const WINRM_SHELL_REFUSED = 'The WS-Management service cannot process the request. The service is configured to not accept any remote shell requests.';
+
+function mechanismRefusal(offered: readonly WinRmMechanism[]): string {
+  return 'The WinRM client cannot process the request. The authentication mechanism requested by the client is not supported by the server or '
+    + 'unencrypted traffic is disabled in the service configuration. Verify the unencrypted traffic setting in the service configuration or specify '
+    + `one of the authentication mechanisms supported by the server. Possible authentication mechanisms reported by server: ${offered.join(' ')}`;
+}
+
 export interface WinRmServerContext {
+  journal?: WinRmJournal;
+  mechanisms?: () => readonly WinRmMechanism[];
+  allowsRemoteShell?: () => boolean;
+  accountLabel?: (sam: string, viaDomain: boolean) => string;
   userMgr: WindowsUserManager;
   kerberos?: KerberosServiceIdentity;
   runCommand?: (line: string, identity: WinRmIdentity) => WinRmCommandResult;
@@ -66,8 +83,18 @@ export class WinRmServerHandler {
       shell = null;
     });
 
+    const mechanisms = (): readonly WinRmMechanism[] => this.ctx.mechanisms?.() ?? ['Negotiate', 'Kerberos'];
+    const authenticated = (who: WinRmIdentity, mechanism: string): void => {
+      this.ctx.journal?.(169, this.ctx.accountLabel?.(who.sam, who.viaDomain) ?? who.sam, mechanism);
+    };
+
     const handle = (parsed: Record<string, unknown>): void => {
       const op = parsed.op as string | undefined;
+      const wanted: WinRmMechanism | null = op === 'auth' ? 'Negotiate' : op === 'krbAuth' ? 'Kerberos' : null;
+      if (wanted !== null && !mechanisms().includes(wanted)) {
+        reply({ ok: false, message: mechanismRefusal(mechanisms()) });
+        return;
+      }
 
       if (op === 'negotiate') {
         reply({ ok: true, protocol: 'WS-Management' });
@@ -89,10 +116,11 @@ export class WinRmServerHandler {
           this.ctx.userMgr.recordNetworkLogon?.(username, false, connection('NTLM', false, claimed), cause);
         }
         if (!localOk && !domainOk) {
-          reply({ ok: false, message: 'The user name or password is incorrect.' });
+          reply({ ok: false, message: WINRM_BAD_CREDENTIALS });
           return;
         }
         identity = { sam: username.includes('\\') ? username.slice(username.indexOf('\\') + 1) : username.split('@')[0], viaDomain: !localOk };
+        authenticated(identity, 'NTLM');
         reply({ ok: true });
         return;
       }
@@ -105,6 +133,7 @@ export class WinRmServerHandler {
           return;
         }
         identity = { sam, viaDomain: true };
+        authenticated(identity, 'Kerberos');
         this.ctx.userMgr.recordNetworkLogon?.(sam, true, connection('Kerberos'));
         reply({ ok: true });
         return;
@@ -112,7 +141,7 @@ export class WinRmServerHandler {
 
       if (op === 'gpupdate') {
         if (identity === null) {
-          reply({ ok: false, message: 'Access is denied.' });
+          reply({ ok: false, message: WINRM_ACCESS_DENIED });
           return;
         }
         const scope = String(parsed.scope ?? 'both');
@@ -126,7 +155,7 @@ export class WinRmServerHandler {
 
       if (op === 'run') {
         if (identity === null) {
-          reply({ ok: false, message: 'Access is denied.' });
+          reply({ ok: false, message: WINRM_ACCESS_DENIED });
           return;
         }
         if (!this.ctx.runCommand) {
@@ -139,16 +168,22 @@ export class WinRmServerHandler {
 
       if (op === 'shell_open') {
         if (identity === null) {
-          reply({ ok: false, message: 'Access is denied.' });
+          reply({ ok: false, message: WINRM_ACCESS_DENIED });
           return;
         }
         if (!this.ctx.openShell) {
           reply({ ok: false, message: 'The WinRM shell service is not available on this computer.' });
           return;
         }
+        if (this.ctx.allowsRemoteShell?.() === false) {
+          reply({ ok: false, message: WINRM_SHELL_REFUSED });
+          return;
+        }
         shell?.close();
         shell = this.ctx.openShell(identity);
-        reply(shell === null ? { ok: false, message: 'Access is denied.' } : { ok: true, prompt: shell.prompt() });
+        if (shell === null) this.ctx.journal?.(192, ERROR_ACCESS_DENIED);
+        else this.ctx.journal?.(91, POWERSHELL_RESOURCE_URI);
+        reply(shell === null ? { ok: false, message: WINRM_ACCESS_DENIED } : { ok: true, prompt: shell.prompt() });
         return;
       }
 
@@ -161,6 +196,20 @@ export class WinRmServerHandler {
           (outcome) => reply({ ok: true, ...outcome }),
           (error: unknown) => reply({ ok: false, message: error instanceof Error ? error.message : String(error) }),
         );
+        return;
+      }
+
+      if (op === 'invoke') {
+        if (shell === null) {
+          reply({ ok: false, message: 'The WinRM shell is not open.' });
+          return;
+        }
+        const answer = shell.invoke(parsed);
+        if (answer instanceof Promise) {
+          answer.then(reply, (error: unknown) => reply({ ok: false, message: error instanceof Error ? error.message : String(error) }));
+        } else {
+          reply(answer);
+        }
         return;
       }
 
@@ -181,7 +230,7 @@ export class WinRmServerHandler {
 
       if (op === 'wecPush') {
         if (identity === null) {
-          reply({ ok: false, message: 'Access is denied.' });
+          reply({ ok: false, message: WINRM_ACCESS_DENIED });
           return;
         }
         if (!this.ctx.wec) {
@@ -196,8 +245,15 @@ export class WinRmServerHandler {
       }
     };
 
+    let front: WinRmHttpFront | null = null;
     conn.onData((data) => {
-      for (const parsed of assembler.push(String(data))) handle(parsed);
+      const chunk = String(data);
+      if (front === null && identity === null && opensHttpRequest(chunk)) front = new WinRmHttpFront(conn, mechanisms);
+      if (front !== null) {
+        front.push(chunk);
+        return;
+      }
+      for (const parsed of assembler.push(chunk)) handle(parsed);
     });
   }
 }

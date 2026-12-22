@@ -10,7 +10,7 @@ export interface CoreutilsRun {
 }
 
 export type FileRead =
-  | { readonly kind: 'ok'; readonly text: string }
+  | { readonly kind: 'ok'; readonly text: string; readonly size?: number }
   | { readonly kind: 'missing' }
   | { readonly kind: 'directory' }
   | { readonly kind: 'denied' }
