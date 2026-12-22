@@ -81,7 +81,7 @@ export class InstanceAdminExecutor {
 
   executeStartup(stmt: StartupStatement): ResultSet {
     this.deps.privileges.requireAdministrativeConnection();
-    return { ...emptyResult(), report: this.instance.startup(stmt.mode) };
+    return { ...emptyResult(), report: this.instance.startup(stmt.mode, { force: stmt.force, restrict: stmt.restrict }) };
   }
 
   executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {

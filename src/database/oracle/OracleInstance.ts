@@ -1288,7 +1288,7 @@ export class OracleInstance {
   setShutdownPending(on: boolean): void { this._shutdownPending = on; }
   get isOpen(): boolean { return this._state === 'OPEN'; }
 
-  startup(mode?: 'NOMOUNT' | 'MOUNT' | 'RESTRICT' | 'FORCE'): string[] {
+  startup(mode?: 'NOMOUNT' | 'MOUNT', { force = false, restrict = false }: { force?: boolean; restrict?: boolean } = {}): string[] {
     return this.atHostTime(() => {
       const output: string[] = [];
       const now = hostNowDate();
@@ -1298,7 +1298,7 @@ export class OracleInstance {
         this._pendingDatabaseTimeZone = null;
       }
 
-      if (mode === 'FORCE' && this._state !== 'SHUTDOWN') {
+      if (force && this._state !== 'SHUTDOWN') {
         output.push(...this.shutdown('ABORT'));
       }
 
@@ -1312,8 +1312,8 @@ export class OracleInstance {
       this._startupTime = now;
       // STARTUP RESTRICT opens with RESTRICTED SESSION enabled; any other
       // startup begins unrestricted (ALTER SYSTEM can toggle it later).
-      this._restrictedSession = mode === 'RESTRICT';
-      this.logAlert(`Starting ORACLE instance (${mode === 'RESTRICT' ? 'restrict' : 'normal'})`);
+      this._restrictedSession = restrict;
+      this.logAlert(`Starting ORACLE instance (${restrict ? 'restrict' : 'normal'})`);
       output.push(`ORACLE instance started.`);
       output.push('');
 
@@ -1351,7 +1351,7 @@ export class OracleInstance {
       }
       this.markOpen();
       output.push(`Database opened.`);
-      if (mode === 'RESTRICT') this.logAlert('Database opened in restricted mode');
+      if (restrict) this.logAlert('Database opened in restricted mode');
 
       return output;
     });

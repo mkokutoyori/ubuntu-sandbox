@@ -6397,6 +6397,13 @@ export class LinuxCommandExecutor {
     return null;
   }
 
+  private detachNfsExport(target: string): void {
+    const binding = this.nfsMounts?.detach(target);
+    const client = binding ? this.nfsClient() : null;
+    if (!binding || !client) return;
+    client.unmount(binding.server, binding.exportPath, client.queryPort(binding.server, MOUNT_PROGRAM, MOUNT_V3) || MOUNTD_PORT);
+  }
+
   private resolveMountServer(host: string): IPAddress | null {
     if (IPAddress.isValid(host)) return new IPAddress(host);
     const found = this.nss.lookup<NssHostEntry[]>('hosts', (src) => src.gethostbyname?.(host, 2));
@@ -6497,6 +6504,7 @@ export class LinuxCommandExecutor {
         continue;
       }
       if (entry.fstype === 'tmpfs') this.vfs.unmountFilesystem(entry.target);
+      this.detachNfsExport(entry.target);
       this.processMgr.wakeAllBlockedOn(entry.target);
       this.publishMountEvent('linux.mount.unmounted', entry);
     }

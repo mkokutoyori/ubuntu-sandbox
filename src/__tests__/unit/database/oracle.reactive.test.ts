@@ -71,7 +71,7 @@ describe('Phase 7 — OracleInstance reactive emissions', () => {
     inst.startup(); // not allowed twice; this exercises the error path but we still need OPEN to switch
     // Force open by going through startup chain
     // (The previous startup left us at MOUNT; we need OPEN. Use FORCE.)
-    inst.startup('FORCE');
+    inst.startup(undefined, { force: true });
 
     trace.length = 0;
     inst.switchLogfile();

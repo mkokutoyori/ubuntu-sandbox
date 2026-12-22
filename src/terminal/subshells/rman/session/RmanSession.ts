@@ -350,7 +350,7 @@ export class RmanSession implements IRmanSession {
       return err(notConnectedToTargetError(cleaned, this.wallNow()));
     }
 
-    this._selfShutdown = /^SHUTDOWN\b/i.test(cleanedUpper);
+    this._selfShutdown = /^(?:SHUTDOWN|STARTUP\s+FORCE)\b/i.test(cleanedUpper);
     const dispatched = this._dispatchAudited(cleaned);
     this._implicitResync(dispatched.ok);
     return dispatched;

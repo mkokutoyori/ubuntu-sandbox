@@ -28,7 +28,7 @@ import type {
   IRmanOracleContext, ArchivedLogRecord, BlockCorruptionType, DatafileInfo, ShippedDatafile,
 } from '../integration/IRmanOracleContext';
 import {
-  validateBackupPiece, checkBackupPieceHeader, pieceFaultMessage, datafileFault, setValidationLines, type PieceVerdict,
+  bannerIsIntact, restoreFailureLines, validateBackupPiece, checkBackupPieceHeader, datafileFault, setValidationLines, type PieceVerdict,
 } from '../core/pieceValidation';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import type { RmanEventBus } from '../reactive/RmanEventBus';
@@ -119,7 +119,6 @@ export class RmanJobEngine implements IRmanJobEngine {
   // bridge, matching the many real-world call sites that recover a
   // still-current datafile after a routine offline/online cycle.
   private _pendingRecoveryGap = false;
-  private readonly _freshlyRestored = new Map<number, number>();
 
   constructor(
     private readonly _bus:     RmanEventBus,
@@ -1606,7 +1605,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     return ok({ ...params, untilScn: String(point.scn) });
   }
 
+  private readonly _pieceVerdicts = new Map<string, PieceVerdict>();
+
   private _doRestore(job: RmanJob, channelId: string): Result<void, RmanError> {
+    this._pieceVerdicts.clear();
     const resolved = this._withRestorePointScn(job.params ?? {});
     if (resolved.ok === false) return resolved;
     const params = resolved.value;
@@ -1696,7 +1698,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'preview', pct: 60,
         message: restorePreviewLines(suppliers.map(supplyOf), this._archivedLogs(),
           params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx, this._ctx.dbName, params.summary === 'true',
-          this._availableArchivedLogSets()).join('\n'),
+          this._availableArchivedLogSets(), new Map(restoreTargets.filter(df => df.readOnly === true && df.frozenCheckpointScn !== undefined).map(df => [df.fileNo, df.frozenCheckpointScn as number]))).join('\n'),
       });
       return ok(undefined);
     }
@@ -1713,31 +1715,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none' });
       return ok(undefined);
     }
-    if (params.validate === 'true') return this._validateSets(job, suppliers.map(set => readableCopyOf(set, piece => validateBackupPiece(this._ctx.vfs, piece.path).fault === null) ?? set));
-
-    // A catalog entry is only restorable while its piece files are still
-    // physically on disk. RMAN used to restore from a backup set whose
-    // piece had been `rm`'d — the catalog said yes, the filesystem said
-    // the bytes were gone. Real RMAN fails over past the missing piece
-    // and, with nothing left, aborts (RMAN-06026/06023).
-    const refusees: PieceVerdict[] = [];
-    const usableSets = sets.flatMap(s => {
-      const readable = readableCopyOf(s, piece => validateBackupPiece(this._ctx.vfs, piece.path).fault === null);
-      if (readable !== null) return [readable];
-      refusees.push(...s.pieces.map(p => validateBackupPiece(this._ctx.vfs, p.path)).filter(v => v.fault !== null));
-      return [];
-    });
-    if (restoreTargets.length > 0 && usableSets.length === 0 && !restoreTargets.some(df => copiesOf(df.fileNo).length > 0)) {
-      const premier = refusees[0];
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore', pct: 0,
-        message: premier ? pieceFaultMessage(premier) : '',
-      });
-      const premierFichier = this._ctx.getDatafiles()[0]?.fileNo ?? 1;
-      return err(rmanStack(
-        RMAN_ERRORS.RMAN_06026_ABORT,
-        rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, premierFichier)));
-    }
+    if (params.validate === 'true') return this._validateWithFailover(job, sets.filter(set => set.type !== 'DATAFILECOPY'), restoreTargets.filter(df => sets.some(set => set.type !== 'DATAFILECOPY' && set.datafiles.some(entry => entry.fileNo === df.fileNo))));
 
     const newnames: Readonly<Record<number, string>> = params.newnames === undefined ? {} : JSON.parse(params.newnames) as Record<number, string>;
     const tsFilter   = restoreTablespace;
@@ -1748,8 +1726,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06023_RESTORE_SCOPE));
     }
 
-    const newestFirst = [...usableSets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
-    const supplierOf = (df: DatafileInfo): BackupSet | undefined => newestSupplierOf(usableSets, df.fileNo) ?? newestFirst[0];
+    const backupSets = sets.filter(set => set.type !== 'DATAFILECOPY');
+    const supplierOf = (df: DatafileInfo): BackupSet | undefined => newestSupplierOf(backupSets, df.fileNo);
     const catalogued = this._catalog.listAll();
     const untilScnBound = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
     const checkpointOf = (set: BackupSet, fileNo: number): number => set.datafiles.find(entry => entry.fileNo === fileNo)?.ckpScn.value ?? set.pieces[0]?.checkpointScn.value ?? 0;
@@ -1760,9 +1738,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     const copyWins = (df: DatafileInfo): boolean => {
       const copy = newestCopy(df);
       const set = supplierOf(df);
-      return copy !== undefined && (set === undefined || !set.datafiles.some(entry => entry.fileNo === df.fileNo) || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
+      return copy !== undefined && (set === undefined || this._readableSetOrNone(set).length === 0 || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
     };
-    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.has(df.fileNo) && this._freshlyRestored.get(df.fileNo) === (copyWins(df) ? newestCopy(df)?.bsKey : supplierOf(df)?.bsKey));
+    const alreadyRestored = datafiles.filter(df => this._alreadyRestored(df, copyWins(df) ? newestCopy(df) : supplierOf(df)));
     if (alreadyRestored.length > 0) {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_skipped', pct: 10,
@@ -1798,26 +1776,97 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._noteRestored(df, copy);
       }
     }
-    const groups = new Map<number, { set: BackupSet | undefined; files: DatafileInfo[] }>();
-    for (const df of pending.filter(entry => !copyFiles.includes(entry))) {
-      const set = supplierOf(df);
-      const group = groups.get(set?.bsKey ?? -1) ?? { set, files: [] };
-      group.files.push(df);
-      groups.set(set?.bsKey ?? -1, group);
-    }
-    type RestoreGroup = { readonly set: BackupSet | undefined; readonly files: ReadonlyArray<DatafileInfo> };
-    const sectioned = [...groups.values()].some(({ set }) => set?.sections !== undefined);
-    const rank = ({ set, files }: RestoreGroup): number => (sectioned ? Math.min(...files.map(df => df.fileNo)) : set?.bsKey ?? 0);
-    const outcome = this._runWork(job, [...groups.values()].sort((x, y) => rank(x) - rank(y))
-      .flatMap(({ set, files }) => {
-        if (set?.sections === undefined) return [{ steps: [(channel: JobChannel) => this._restoreSet(job, channel.name, set, files, newnames)] }];
-        const [file] = files;
-        const pending = { sections: set.sections };
-        return set.pieces.slice(0, set.sections).map((_piece, index) => ({ steps: [(channel: JobChannel) => this._restoreSection(job, channel.name, set, file, newnames, index, pending)] }));
-      }));
+    const outcome = this._restoreWithFailover(job, backupSets, pending.filter(df => !copyFiles.includes(df)), newnames, params.tag === undefined);
     if (outcome.ok === false) return outcome;
     this._pendingRecoveryGap = true;
     this._ctx.restartChangeTracking?.();
+    return ok(undefined);
+  }
+
+  private _verdictOf(path: string): PieceVerdict {
+    const known = this._pieceVerdicts.get(path);
+    if (known !== undefined) return known;
+    const verdict = validateBackupPiece(this._ctx.vfs, path);
+    this._pieceVerdicts.set(path, verdict);
+    return verdict;
+  }
+
+  private _readableSetOrNone(set: BackupSet): BackupSet[] {
+    const readable = readableCopyOf(set, piece => this._verdictOf(piece.path).fault === null);
+    return readable === null ? [] : [readable];
+  }
+
+  private _faultOf(set: BackupSet): PieceVerdict {
+    const verdicts = set.pieces.map(piece => this._verdictOf(piece.path));
+    return verdicts.find(verdict => verdict.fault !== null) ?? verdicts[0];
+  }
+
+  private _nothingLeftToRestore(files: ReadonlyArray<DatafileInfo>): RmanError {
+    return rmanStack(
+      RMAN_ERRORS.RMAN_06026_ABORT,
+      ...files.map(df => df.fileNo).sort((a, b) => b - a).map(fileNo => rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, fileNo)));
+  }
+
+  private _restoreWithFailover(job: RmanJob, sets: ReadonlyArray<BackupSet>, files: ReadonlyArray<DatafileInfo>, newnames: Readonly<Record<number, string>>, mayCreate: boolean): Result<void, RmanError> {
+    let candidates = sets;
+    let remaining = files;
+    while (remaining.length > 0) {
+      const suppliers = restoreSuppliers(candidates, remaining.map(df => df.fileNo));
+      const groups = suppliers.map(set => ({ set, files: remaining.filter(df => newestSupplierOf(candidates, df.fileNo) === set) }));
+      const orphans = remaining.filter(df => !groups.some(group => group.files.includes(df)));
+      const lost = orphans.filter(df => !mayCreate || df.creation === undefined);
+      if (lost.length > 0) return err(this._nothingLeftToRestore(lost));
+      for (const df of orphans) this._createDatafile(job, df, newnames[df.fileNo] ?? df.path);
+      const sectioned = suppliers.some(set => set.sections !== undefined);
+      const rank = (group: typeof groups[number]): number => (sectioned ? Math.min(...group.files.map(df => df.fileNo)) : group.set.bsKey);
+      const unreadable = groups.filter(({ set }) => this._readableSetOrNone(set).length === 0);
+      const outcome = this._runWork(job, [...groups].sort((x, y) => rank(x) - rank(y)).flatMap(group => {
+        if (unreadable.includes(group)) return [{ steps: [(channel: JobChannel) => this._failToRestoreSet(job, channel.name, group.set, group.files, newnames)] }];
+        const [set] = this._readableSetOrNone(group.set);
+        if (set.sections === undefined) return [{ steps: [(channel: JobChannel) => this._restoreSet(job, channel.name, set, group.files, newnames)] }];
+        const [file] = group.files;
+        const pending = { sections: set.sections };
+        return set.pieces.slice(0, set.sections).map((_piece, index) => ({ steps: [(channel: JobChannel) => this._restoreSection(job, channel.name, set, file, newnames, index, pending)] }));
+      }));
+      if (outcome.ok === false) return outcome;
+      if (unreadable.length > 0) this._say(job, 'failover', 'failover to previous backup\n');
+      candidates = candidates.filter(set => !unreadable.some(group => group.set === set));
+      remaining = unreadable.flatMap(group => group.files);
+    }
+    return ok(undefined);
+  }
+
+  private _validateWithFailover(job: RmanJob, sets: ReadonlyArray<BackupSet>, files: ReadonlyArray<DatafileInfo>): Result<void, RmanError> {
+    let candidates = sets;
+    let remaining = files;
+    const read: BackupSet[] = [];
+    while (remaining.length > 0) {
+      const lost = remaining.filter(df => newestSupplierOf(candidates, df.fileNo) === undefined);
+      if (lost.length > 0) return err(this._nothingLeftToRestore(lost));
+      const failed: BackupSet[] = [];
+      for (const set of restoreSuppliers(candidates, remaining.map(df => df.fileNo))) {
+        const [readable] = this._readableSetOrNone(set);
+        if (readable !== undefined) {
+          const block = setValidationLines(this._ctx.vfs, readable);
+          if ('lines' in block) this._say(job, 'validate_set', block.lines.join('\n'));
+          read.push(readable);
+          continue;
+        }
+        const verdict = this._faultOf(set);
+        this._say(job, 'validate_set', [
+          'channel ORA_DISK_1: starting validation of datafile backup set',
+          `channel ORA_DISK_1: reading from backup piece ${verdict.path}`,
+          ...restoreFailureLines('ORA_DISK_1', verdict),
+        ].join('\n'));
+        failed.push(set);
+      }
+      const unread = remaining.filter(df => failed.includes(newestSupplierOf(candidates, df.fileNo) as BackupSet));
+      if (failed.length > 0) this._say(job, 'failover', 'failover to previous backup\n');
+      candidates = candidates.filter(set => !failed.includes(set));
+      remaining = unread;
+    }
+    const bytesRead = read.reduce((total, set) => total + set.pieces.reduce((sum, piece) => sum + piece.sizeBytes, 0), 0);
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none', bytesRead });
     return ok(undefined);
   }
 
@@ -1833,12 +1882,23 @@ export class RmanJobEngine implements IRmanJobEngine {
     } else this._catalog.recordBackupSet(this._restoredCopyOf(df, undefined, destination));
   }
 
+  private _alreadyRestored(df: DatafileInfo, source: BackupSet | undefined): boolean {
+    const held = source?.datafiles.find(entry => entry.fileNo === df.fileNo)?.ckpScn.value;
+    const header = df.restoredCheckpointScn ?? (df.readOnly === true && df.needsRecovery !== true ? df.frozenCheckpointScn : undefined);
+    return held !== undefined && held === header && this._ctx.vfs.fileExists(df.path) && bannerIsIntact(this._readDatafile(df.path) ?? '', 'ORACLE DATAFILE');
+  }
+
+  private _isSettled(df: DatafileInfo): boolean {
+    return df.readOnly === true && df.frozenCheckpointScn !== undefined && df.needsRecovery !== true;
+  }
+
   private _noteRestored(df: DatafileInfo, set: BackupSet | undefined): void {
     const entry = set?.datafiles.find(held => held.fileNo === df.fileNo);
     const checkpoint = { scn: entry?.ckpScn.value ?? 0, timeMs: entry?.ckpTime ?? set?.completionTime ?? rmanNowMs(this._ctx) };
-    this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true, checkpoint);
-    this._freshlyRestored.set(df.fileNo, set?.bsKey ?? -1);
-    this._restoredCheckpoints.set(df.fileNo, checkpoint);
+    const settled = df.readOnly === true && df.frozenCheckpointScn === checkpoint.scn;
+    this._ctx.setDatafileNeedsRecovery?.(df.fileNo, !settled, checkpoint);
+    if (settled) this._restoredCheckpoints.delete(df.fileNo);
+    else this._restoredCheckpoints.set(df.fileNo, checkpoint);
   }
 
   private *_restoreSection(
@@ -1870,13 +1930,26 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._bus.emit({ type: 'RESTORE_DATAFILE_COMPLETED', jobId: job.id, fileNo: df.fileNo, elapsedMs: simulateBackupElapsedMs(df.sizeBytes), inSet: true });
   }
 
-  private *_restoreSet(job: RmanJob, channel: string, set: BackupSet | undefined, files: ReadonlyArray<DatafileInfo>, newnames: Readonly<Record<number, string>>): ChannelWork {
+  private _announceSetRestore(job: RmanJob, channel: string, files: ReadonlyArray<DatafileInfo>, destinationOf: (df: DatafileInfo) => string): void {
     this._bus.emit({
       type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_set', pct: 30,
       message: `channel ${channel}: starting datafile backup set restore\nchannel ${channel}: specifying datafile(s) to restore from backup set`,
     });
-    const destinationOf = (df: DatafileInfo): string => newnames[df.fileNo] ?? df.path;
     for (const df of files) this._bus.emit({ type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId: channel, fileNo: df.fileNo, to: destinationOf(df) });
+  }
+
+  private *_failToRestoreSet(job: RmanJob, channel: string, set: BackupSet, files: ReadonlyArray<DatafileInfo>, newnames: Readonly<Record<number, string>>): ChannelWork {
+    this._announceSetRestore(job, channel, files, df => newnames[df.fileNo] ?? df.path);
+    const verdict = this._faultOf(set);
+    this._say(job, 'restore_piece', `channel ${channel}: reading from backup piece ${verdict.path}`);
+    yield 0;
+    this._say(job, 'restore_piece_failed', restoreFailureLines(channel, verdict).join('\n'));
+    return ok(undefined);
+  }
+
+  private *_restoreSet(job: RmanJob, channel: string, set: BackupSet | undefined, files: ReadonlyArray<DatafileInfo>, newnames: Readonly<Record<number, string>>): ChannelWork {
+    const destinationOf = (df: DatafileInfo): string => newnames[df.fileNo] ?? df.path;
+    this._announceSetRestore(job, channel, files, destinationOf);
     const reads = (set?.pieces ?? []).map((piece, index) => pieceReadLines(channel, set as BackupSet, piece, index + 1));
     const [firstRead = []] = reads;
     if (firstRead.length > 0) this._say(job, 'restore_piece', firstRead[0]);
@@ -2215,7 +2288,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.untilScn !== undefined || params.untilTime !== undefined || params.untilCancel === 'true') {
       this._ctx.markIncompleteRecovery?.();
     }
-    return this._rollForward(job, targets, params);
+    const stale = targets.filter(df => !this._isSettled(df));
+    if (params.tablespace === undefined && params.fileNo === undefined && stale.length < targets.length) {
+      this._say(job, 'not_processed', targets.filter(df => this._isSettled(df)).map(df => `datafile ${df.fileNo} not processed because file is read-only`).join('\n') + '\n');
+    }
+    return this._rollForward(job, stale.length === 0 ? targets : stale, params);
   }
 
   private _rollForward(job: RmanJob, targets: ReadonlyArray<DatafileInfo>, params: Readonly<Record<string, string>>): Result<void, RmanError> {
@@ -2246,14 +2323,22 @@ export class RmanJobEngine implements IRmanJobEngine {
     const reachable = bound === Number.POSITIVE_INFINITY ? rmanCurrentScn(this._ctx) : Math.min(bound, rmanCurrentScn(this._ctx));
     const gap = this._ctx.getOnlineRedo === undefined && !this._pendingRecoveryGap ? null : firstRedoGap([...logs, ...online], startScn, reachable);
     const restored = new Set<ArchivedLogRecord>();
+    const announced = new Set<ArchivedLogRecord>([...onDisk.filter(log => !isOnline(log)), ...[...inBackup.values()].map(held => held[0])]);
+    const replayed = logs.filter(log => !isOnline(log));
+    let position = 0;
+    const announceReplayed = (): void => {
+      const lines: string[] = [];
+      for (; position < replayed.length && (onDisk.includes(replayed[position]) || restored.has(replayed[position])); position++) {
+        if (announced.has(replayed[position])) lines.push(applied(replayed[position]));
+      }
+      if (lines.length > 0) this._say(job, 'logs_applied', lines.join('\n'));
+    };
     const applied = (log: ArchivedLogRecord): string => `archived log file name=${log.path} thread=${log.thread} sequence=${log.sequence}`;
     if (inBackup.size > 0) {
-      const outcome = this._runWork(job, [...inBackup].map(([set, held]) => ({ steps: [channel => this._restoreLogsForRecovery(job, channel.name, set, held)] })));
+      const outcome = this._runWork(job, [...inBackup].map(([set, held]) => ({ steps: [channel => this._restoreLogsForRecovery(job, channel.name, set, held, () => { held.forEach(log => restored.add(log)); announceReplayed(); })] })));
       if (outcome.ok === false) return outcome;
-      for (const held of inBackup.values()) for (const log of held) restored.add(log);
     }
-    const archived = onDisk.filter(log => !isOnline(log));
-    if (archived.length > 0) this._say(job, 'logs_applied', archived.map(applied).join('\n'));
+    announceReplayed();
     const elapsedMs = simulateBackupElapsedMs(this._bytesOf(logs.map(log => log.path)));
     const redo = this._redoAvailable(logs);
     const limit = gap === null ? bound : gap.startingScn;
@@ -2283,7 +2368,6 @@ export class RmanJobEngine implements IRmanJobEngine {
     for (const df of targets) {
       rollFile(df);
       this._ctx.setDatafileNeedsRecovery?.(df.fileNo, false);
-      this._freshlyRestored.delete(df.fileNo);
       this._restoredCheckpoints.delete(df.fileNo);
     }
     const temporary = [...restored].filter(log => this._isInRecoveryArea(log.path));
@@ -2380,9 +2464,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     return held;
   }
 
-  private *_restoreLogsForRecovery(job: RmanJob, channel: string, set: BackupSet, logs: ReadonlyArray<ArchivedLogRecord>): ChannelWork {
+  private *_restoreLogsForRecovery(job: RmanJob, channel: string, set: BackupSet, logs: ReadonlyArray<ArchivedLogRecord>, onRestored: () => void): ChannelWork {
     const outcome = yield* this._restoreArchivedLogs(job, channel, set, logs);
-    if (outcome.ok) this._say(job, 'log_applied', `archived log file name=${logs[0].path} thread=${logs[0].thread} sequence=${logs[0].sequence}`);
+    if (outcome.ok) onRestored();
     return outcome;
   }
 

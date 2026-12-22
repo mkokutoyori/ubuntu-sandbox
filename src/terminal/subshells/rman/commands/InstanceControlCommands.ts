@@ -1,7 +1,7 @@
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { err, ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
-import { RMAN_CONNECTED_NOT_STARTED, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_CONNECTED_NOT_STARTED, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
@@ -60,20 +60,25 @@ export class ShutdownCommand implements IRmanCommand<string[]> {
 export class StartupCommand implements IRmanCommand<string[]> {
   readonly name = 'STARTUP';
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
-    const mode = (args[0] ?? '').toUpperCase();
+    const mode = (args[0] ?? '').toUpperCase().replace(/\bDBA\b/, 'RESTRICT').trim().replace(/\s+/g, ' ');
+    const forced = mode.startsWith('FORCE');
     const wasDown = (ctx.ctx.getInstanceState?.() ?? 'SHUTDOWN') === 'SHUTDOWN';
-    if (!wasDown && mode !== 'FORCE') return ok(['database is already started']);
+    if (!wasDown && !forced) return ok(['database is already started']);
     const done = delegate(ctx, mode ? `STARTUP ${mode}` : 'STARTUP');
     if (done.ok === false) return done;
     if (done.value.some(l => l.startsWith('RMAN-'))) return done;
     const sga = done.value.filter(l =>
       /Total System Global Area|Fixed Size|Variable Size|Database Buffers|Redo Buffers/i.test(l)).map(sgaLine);
     const reached = ctx.ctx.getInstanceState?.() ?? 'SHUTDOWN';
-    const lines = reached === 'SHUTDOWN' ? [] : [...(wasDown && mode !== 'FORCE' ? [RMAN_CONNECTED_NOT_STARTED] : []), 'Oracle instance started'];
+    const lines = reached === 'SHUTDOWN' ? [] : [...(wasDown && !forced ? [RMAN_CONNECTED_NOT_STARTED] : []), 'Oracle instance started'];
     if (reached === 'MOUNT' || reached === 'OPEN') lines.push('database mounted');
     if (reached === 'OPEN') lines.push('database opened');
+    const failures = oracleErrors(done.value);
+    if (failures.length > 0) {
+      return err(rmanStackAfter(lines, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'startup', formatFailureTime(rmanWall(ctx.ctx))), ...failures));
+    }
     if (reached !== 'SHUTDOWN' && sga.length > 0) lines.push('', sga[0], '', ...sga.slice(1));
-    return ok([...lines, ...oracleErrors(done.value)]);
+    return ok(lines);
   }
 }
 

@@ -60,6 +60,7 @@ export interface ListedDatafile {
   needsRecovery?: boolean;
   frozenCheckpointScn?: number;
   frozenCheckpointTimeMs?: number;
+  restoredCheckpointScn?: number;
   creation?: FrozenCheckpoint;
   copyTag?: string;
 }
@@ -322,6 +323,7 @@ export class OracleStorage extends BaseStorage {
           fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
           ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
           ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
+          ...(df.restoredCheckpoint === undefined ? {} : { restoredCheckpointScn: df.restoredCheckpoint.scn }),
           ...(df.creation === undefined ? {} : { creation: df.creation }),
           ...(df.copyTag === undefined ? {} : { copyTag: df.copyTag }),
         });
