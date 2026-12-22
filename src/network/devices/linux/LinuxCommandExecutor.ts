@@ -4219,6 +4219,7 @@ export class LinuxCommandExecutor {
     const runsOnTheNetwork = this.networkRunner !== null && this.isNetworkCommandName(program) && !typed.some((word) => COMMAND_LIST_OPERATORS.has(word));
     const runHere = (): void => {
       const parentUmask = this.umask;
+      const parentDirectory = this.cwd;
       this.waitScopes.push(0);
       this.jobScriptPid = SHELL_INTERPRETERS.has(basenameOf(argv[0])) ? proc.pid : null;
       try {
@@ -4232,7 +4233,7 @@ export class LinuxCommandExecutor {
             this.processMgr.setState(proc.pid, 'S');
           }
         });
-      } catch { /* background failures are silent */ } finally { spentSeconds = this.waitScopes.pop() ?? 0; this.umask = parentUmask; this.jobScriptPid = null; }
+      } catch { /* background failures are silent */ } finally { spentSeconds = this.waitScopes.pop() ?? 0; this.umask = parentUmask; this.cwd = parentDirectory; this.jobScriptPid = null; }
     };
     if (!runsOnTheNetwork) runHere();
     // The job's own command (e.g. `nc -l` binding a socket) runs *after*

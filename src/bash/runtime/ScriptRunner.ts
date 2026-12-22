@@ -122,10 +122,7 @@ export function runScriptContent(
     return { ...result, env: finalEnv, exported: Object.keys(interp.env.getExported()) };
   } catch (e: unknown) {
     if (e instanceof DaemonParkSignal) {
-      const parkedInterp = (e.interp as BashInterpreter | undefined) ?? interp;
-      const finalEnv: Record<string, string> = {};
-      if (parkedInterp) for (const [k, v] of parkedInterp.env.getAll()) finalEnv[k] = v;
-      return { output: e.output, exitCode: 0, env: finalEnv, exported: parkedInterp ? Object.keys(parkedInterp.env.getExported()) : [], parked: true, interp: parkedInterp };
+      return { output: e.output, exitCode: 0, parked: true, interp: (e.interp as BashInterpreter | undefined) ?? interp };
     }
     const msg = e instanceof Error ? e.message : String(e);
     // Normalize lexer/parser errors to "syntax error" format for compatibility
@@ -219,10 +216,7 @@ export async function runScriptContentAsync(
     return { ...result, env: finalEnv, exported: Object.keys(interp.env.getExported()) };
   } catch (e: unknown) {
     if (e instanceof DaemonParkSignal) {
-      const parkedInterp = (e.interp as BashInterpreter | undefined) ?? interp;
-      const finalEnv: Record<string, string> = {};
-      if (parkedInterp) for (const [k, v] of parkedInterp.env.getAll()) finalEnv[k] = v;
-      return { output: e.output, exitCode: 0, env: finalEnv, exported: parkedInterp ? Object.keys(parkedInterp.env.getExported()) : [], parked: true, interp: parkedInterp };
+      return { output: e.output, exitCode: 0, parked: true, interp: (e.interp as BashInterpreter | undefined) ?? interp };
     }
     const msg = e instanceof Error ? e.message : String(e);
     const normalized = msg.replace(/Lexer error|Parse error/, 'syntax error');
