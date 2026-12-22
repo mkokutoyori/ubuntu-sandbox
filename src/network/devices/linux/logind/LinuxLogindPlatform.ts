@@ -1,3 +1,4 @@
+import { physicalMemoryBytes } from '../system/PhysicalMemory';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { SshSessionTable } from '../network/SshSessionTable';
 import type { UtmpSync } from '../network/UtmpSync';
@@ -19,13 +20,6 @@ export interface LoginctlSources {
 
 const lockedSessions = new WeakMap<LinuxCommandExecutor, Set<string>>();
 
-const FALLBACK_MEMORY_BYTES = 4 * 1024 * 1024 * 1024;
-
-function physicalMemoryBytes(executor: LinuxCommandExecutor): number {
-  const meminfo = executor.vfs.readFile('/proc/meminfo') ?? '';
-  const match = /^MemTotal:\s+(\d+)\s+kB/m.exec(meminfo);
-  return match === null ? FALLBACK_MEMORY_BYTES : Number(match[1]) * 1024;
-}
 
 function accountOf(entry: { username: string; uid: number; gid: number } | undefined): LogindAccount | null {
   return entry === undefined ? null : { uid: entry.uid, gid: entry.gid, name: entry.username };
@@ -70,7 +64,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
     },
     nowMs: () => executor.simulatedDate().getTime(),
     bootMs,
-    physicalMemoryBytes: () => physicalMemoryBytes(executor),
+    physicalMemoryBytes: () => physicalMemoryBytes(executor.vfs),
     setLinger: (name, enabled) => {
       executor.vfs.mkdirp('/var/lib/systemd', 0o755, 0, 0);
       executor.vfs.mkdirp(LINGER_DIRECTORY, 0o755, 0, 0);

@@ -7413,9 +7413,6 @@ jeu SUID de jammy. Restent, mesures en ecrivant le chapitre :
   `chattr -v` repond ENOTTY comme ext4 avec metadata_csum sans ecrire l'avertissement
   `EXT4-fs warning ... Setting inode version is not supported with metadata_csum enabled.`
   dans le journal du noyau ;
-- un tmpfs ne compte pas sa propre capacite : son `size=` est affiche par `df` mais une
-  ecriture n'y est pas refusee au-dela ; deux montages empiles sur le meme point ne
-  sont pas modelises.
 
 ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
 

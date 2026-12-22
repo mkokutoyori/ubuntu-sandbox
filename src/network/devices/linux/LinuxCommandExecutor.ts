@@ -187,7 +187,7 @@ import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
 import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
 import { AliasTable } from '@/bash/runtime/AliasTable';
 import { type IpNetworkContext } from './LinuxIpCommand';
-import { cmdDf, runDu, cmdFree } from './LinuxSystemCommands';
+import { cmdDf, runDu, cmdFree, tmpfsCapacityKb } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
 import { cmdMpstat } from './system/Mpstat';
 import { MACHINE_ID_PATH, parsePlainId128File } from './system/Id128';
@@ -5995,6 +5995,7 @@ export class LinuxCommandExecutor {
       const target = this.vfs.normalizePath(positionals[positionals.length - 1], this.cwd);
       const entry = this.mountTable.remount(target, options);
       if (entry === null) return { output: `mount: ${target}: mount point not mounted or bad option.`, exitCode: 32 };
+      if (entry.fstype === 'tmpfs') this.vfs.resizeFilesystem(entry.target, tmpfsCapacityKb(entry, this.vfs) * 1024);
       this.publishMountEvent('linux.mount.mounted', entry);
       return { output: '', exitCode: 0 };
     }
@@ -6028,13 +6029,13 @@ export class LinuxCommandExecutor {
       const refusal = this.attachNfsExport(source, target, options);
       if (refusal) return { output: refusal, exitCode: 32 };
     }
-    const entry = this.mountTable.mount(new MountEntry({
+    const entry = this.mountTable.stack(new MountEntry({
       source: isLoop ? this.firstFreeLoopDevice() : source,
       target,
       fstype: fstype ?? 'ext4',
       options: withKernelAtimeDefault(options),
     }));
-    if (entry.fstype === 'tmpfs') this.vfs.mountFilesystem(target, tmpfsRootOf(entry.options));
+    if (entry.fstype === 'tmpfs') this.vfs.mountFilesystem(target, tmpfsRootOf(entry.options), tmpfsCapacityKb(entry, this.vfs) * 1024);
     this.publishMountEvent('linux.mount.mounted', entry);
     return { output: '', exitCode: 0 };
   }
@@ -6360,10 +6361,12 @@ export class LinuxCommandExecutor {
         const existing = this.vfs.resolveInode(absPath);
         const refusal = this.openRefusal(absPath, append);
         if (refusal !== null) throw new Error(`bash: ${path}: ${refusal}`);
+        const room = this.vfs.hasRoomFor(absPath, content, append);
         const written = this.vfs.writeFile(
           absPath, content, this.ctx().uid, this.ctx().gid, this.umask, append,
           undefined, false, this.currentPathActor().gids ?? []);
         if (!written && existing?.writer !== undefined) throw new RedirectWriteError('Invalid argument');
+        if (!written && !room) throw new RedirectWriteError(strerror('ENOSPC'));
         this.auditRules.onAccessIndirect(absPath, 'w', 'openat', this.snapshotActor());
       },
       readFile: (path: string) => {
