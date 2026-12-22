@@ -1163,7 +1163,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'netfilter-persistent') return;
       if (event !== 'start' && event !== 'restart') return;
-      this.executor.executeChild(`${NETFILTER_PERSISTENT_PROGRAM} start`);
+      this.asRoot(`${NETFILTER_PERSISTENT_PROGRAM} start`);
     });
 
     this.executor.setNetworkCommandRunner((argv, env, viaSudo = null, stdin, outputPiped = false) => {
@@ -2009,12 +2009,16 @@ export abstract class LinuxMachine extends EndHost
     this.executor.fireDueAtJobs(at);
   }
 
+  private asRoot(command: string): ReturnType<LinuxCommandExecutor['executeChild']> {
+    return this.executor.runAsUserSync('root', () => this.executor.executeChild(command));
+  }
+
   private runAnacronService(): void {
     const manager = this.executor.serviceMgr;
     const pid = manager.status('anacron')?.mainPid;
     if (pid === undefined) return;
     const ran = this.executor.withProcessIdentity(pid, () => this.executor.runNonInteractive(
-      () => this.executor.executeChild('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
+      () => this.asRoot('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
     ));
     this.executor.processMgr.exit(pid, ran.status);
     manager.noteMainExited('anacron', { code: ran.status });
