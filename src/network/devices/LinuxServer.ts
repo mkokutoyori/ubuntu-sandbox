@@ -17,7 +17,7 @@ import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4P
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
 import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
-import { createSQLPlusSession, getOracleDatabase, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
+import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
@@ -28,6 +28,7 @@ import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
 import { RadiusTcpServer } from '../radius/RadiusTcpTransport';
 import { formatRadiusAttribute } from '../radius/attributeText';
@@ -122,7 +123,7 @@ export class LinuxServer extends LinuxMachine {
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
     this.executor._oracleBootstrap = (args: string[], stdin?: string) =>
-      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.executor.oracleCaller('sqlplus'), {
+      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.localOracleCaller('sqlplus'), {
         silent: isSilentSqlPlus(args), environment: (name) => this.executor.commandEnvironment()[name],
       });
     // Both the interactive terminal and the programmatic shell path
@@ -135,7 +136,7 @@ export class LinuxServer extends LinuxMachine {
       return lines.join('\n');
     };
     this.executor._oracleUtil = (cmd: string, args: string[], stdin?: string) => {
-      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.executor.oracleCaller('dgmgrl'));
+      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
       const handler = cmd === 'expdp' ? handleExpdp
         : cmd === 'impdp' ? handleImpdp
         : cmd === 'adrci' ? handleAdrci : null;
@@ -202,8 +203,13 @@ export class LinuxServer extends LinuxMachine {
     if (!serveOracleNetConnection(this.id, socket)) socket.close();
   }
 
-  private rmanBequeathLogonError(): string | undefined {
-    const caller = this.executor.oracleCaller('rman');
+  private localOracleCaller(program: string, user?: string): OsSecurityContext {
+    initOracleFilesystem(this as unknown as HostCapableDevice);
+    return this.executor.oracleCaller(program, user);
+  }
+
+  rmanBequeathLogonError(user?: string): string | undefined {
+    const caller = this.localOracleCaller('rman', user);
     if (caller.isDbaGroup) return undefined;
     const probe = createSQLPlusSession(this.id, ['/', 'as', 'sysdba'], caller);
     if (probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01017))) return ORACLE_ERRORS.ORA_01017;

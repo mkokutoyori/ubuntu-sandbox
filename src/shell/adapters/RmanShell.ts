@@ -10,6 +10,10 @@ import { clientNlsOf } from '@/database/oracle/nls/ClientNls';
 
 const RMAN_LAUNCH_REFUSED = 1;
 
+interface RmanBequeathHost {
+  rmanBequeathLogonError?(user?: string): string | undefined;
+}
+
 export class RmanShell extends AbstractShell {
   readonly kind = 'rman';
 
@@ -29,7 +33,11 @@ export class RmanShell extends AbstractShell {
       return;
     }
     try {
-      const created = ReactiveRmanSubShell.create(opts.device, args, { environment });
+      const bequeathHost = opts.device as RmanBequeathHost;
+      const created = ReactiveRmanSubShell.create(opts.device, args, {
+        environment,
+        ...(bequeathHost.rmanBequeathLogonError === undefined ? {} : { bequeathLogonError: () => bequeathHost.rmanBequeathLogonError?.(opts.user) }),
+      });
       this.banner = created.banner;
       if (created.exited) {
         created.subShell.dispose();

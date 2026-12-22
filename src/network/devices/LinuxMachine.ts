@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
@@ -6153,6 +6154,10 @@ export abstract class LinuxMachine extends EndHost
   exportedEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
     const read = (): Readonly<Record<string, string>> => ({ ...this.executor.commandEnvironment() });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
+  }
+
+  oracleCaller(program: string, user?: string): OsSecurityContext {
+    return this.executor.oracleCaller(program, user);
   }
 
   editorEnvironmentVariable(name: string, session?: LinuxShellSession): string | null {

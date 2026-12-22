@@ -1054,16 +1054,18 @@ export class LinuxCommandExecutor {
   /** Optional SQL*Loader hook — backs `sqlldr`. */
   _oracleSqlldr: ((args: string[]) => { output: string; exitCode: number }) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
-  oracleCaller(program: string): OsSecurityContext {
+  oracleCaller(program: string, user: string = this.userMgr.currentUser): OsSecurityContext {
     const users = this.userMgr;
     const host = kernelHostname(this.vfs);
+    const account = users.getUser(user);
+    const uid = account?.uid ?? users.currentUid;
     return {
-      osUser: users.currentUser,
-      osGroup: users.gidToName(users.currentGid),
-      isDbaGroup: (users.currentUid === 0 && superuserAdmittedAsOsdba()) || users.getUserGroups(users.currentUser).some((group) => group.name === 'dba'),
+      osUser: user,
+      osGroup: users.gidToName(account?.gid ?? users.currentGid),
+      isDbaGroup: (uid === 0 && superuserAdmittedAsOsdba()) || users.getUserGroups(user).some((group) => group.name === 'dba'),
       hostname: host,
       terminal: 'pts/0',
-      program: program === 'sqlplus' ? `${program}@${host} (TNS V1-V3)` : `${program}@${host}`,
+      program: `${program}@${host} (TNS V1-V3)`,
     };
   }
 

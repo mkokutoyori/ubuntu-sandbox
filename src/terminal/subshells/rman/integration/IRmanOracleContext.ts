@@ -135,6 +135,7 @@ export interface IRmanOracleContext {
    */
   connectTarget?(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome;
   connectPeer?(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome;
+  disconnect?(): void;
   receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;

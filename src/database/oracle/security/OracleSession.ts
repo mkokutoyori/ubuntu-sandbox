@@ -98,10 +98,11 @@ export const ADMINISTRATIVE_AUDIT_SESSION_ID = 4294967295;
 
 const SQLPLUS_PROGRAM = /^sqlplus@/i;
 const SQLPLUS_MODULE = 'SQL*Plus';
+const PROGRAMS_NAMING_THEIR_MODULE = /^(?:rman|dgmgrl)@/i;
 
-function sqlPlusLogonModule(program: string, method: AuthenticationMethod): string | null {
-  if (!SQLPLUS_PROGRAM.test(program)) return null;
-  return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
+function logonModule(program: string, method: AuthenticationMethod): string | null {
+  if (SQLPLUS_PROGRAM.test(program)) return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
+  return PROGRAMS_NAMING_THEIR_MODULE.test(program) ? program : null;
 }
 
 export function isAdministrativeMethod(method: AuthenticationMethod): boolean {
@@ -277,7 +278,7 @@ export class OracleSession {
     this.oracleHome = init.instance.oracleHome;
     this.boundService = init.service ?? USERS_SERVICE;
 
-    this.module = sqlPlusLogonModule(init.osContext.program, init.authenticationMethod);
+    this.module = logonModule(init.osContext.program, init.authenticationMethod);
     this.action = null;
     this.clientInfo = null;
     this.clientIdentifier = null;

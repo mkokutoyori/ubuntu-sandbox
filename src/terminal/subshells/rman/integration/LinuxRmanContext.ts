@@ -41,9 +41,10 @@ import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/orac
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
-  logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
+  callOverOracleNet, logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
 } from '@/network/oracle-net/OracleNetSqlClient';
-import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
+import { OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
+import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
 
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
@@ -163,20 +164,20 @@ export class LinuxRmanContext implements IRmanOracleContext {
   private static logonOn(
     session: OracleNetSession, localDevice: Equipment, credentials?: RmanCredentials,
   ): string | null {
-    const hote = localDevice as unknown as { getHostname?: () => string };
+    const caller = (localDevice as HostCapableDevice).oracleCaller?.('rman') ?? DEFAULT_OS_CONTEXT;
     const answer = logonOverOracleNet(session, {
       username: credentials?.username || 'SYS',
       password: credentials?.password ?? '',
       privilege: credentials?.asSysdba ?? true ? 'SYSDBA' : undefined,
-      identity: {
-        osUser: 'oracle',
-        osGroup: 'dba',
-        hostname: hote.getHostname?.() ?? 'unknown',
-        terminal: 'pts/0',
-        program: 'rman',
-      },
+      identity: oracleNetClientIdentity(caller),
     });
     return answer.status === OracleNetCallStatus.Error ? answer.error : null;
+  }
+
+  disconnect(): void {
+    if (this._netSession === null || !this._netSession.isOpen()) return;
+    callOverOracleNet(this._netSession, { call: OracleNetCallId.Logoff, body: {} });
+    this._netSession.close();
   }
 
   static forDevice(device: Equipment): LinuxRmanContext {

@@ -631,6 +631,7 @@ export class RmanSession implements IRmanSession {
     this._aggregations.dispose();
     this._bridge?.stop();
     this._pool.dispose();
+    this._ctx.disconnect?.();
     // Only dispose the catalog we created — external (device-scoped)
     // catalogs survive across sessions and are owned by their registry.
     if (this._ownsCatalog) this._catalog.dispose();

@@ -21,7 +21,7 @@ import { parseRestrictLevel } from '@/database/oracle/commands/SqlPlusRestrictio
 import { asksForUsage, asksForVersion, SQLPLUS_USAGE, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
-import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
+import { wireSqlPlusSession } from '@/terminal/commands/sqlPlusWiring';
 
 /**
  * Snapshot the launching shell's OS identity — like a real sqlplus
@@ -31,25 +31,6 @@ import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/termi
  * trail. Returns undefined on devices without a POSIX identity surface,
  * letting the engine fall back to its default context.
  */
-function captureOsContext(device: Equipment, host: SyncShellHost | null, launchingUser?: string): OsSecurityContext | undefined {
-  const capable = device as HostCapableDevice;
-  const osUser = launchingUser
-    ?? capable.getCurrentUser?.()
-    ?? host?.executeShellCommandSync('whoami').trim();
-  if (!osUser) return undefined;
-
-  const groups = (host?.executeShellCommandSync(`id -Gn ${osUser}`) ?? '')
-    .trim().split(/\s+/).filter(Boolean);
-  const hostname = (host?.executeShellCommandSync('hostname') ?? '').trim() || 'localhost';
-  return {
-    osUser,
-    osGroup: groups[0] ?? osUser,
-    isDbaGroup: groups.includes('dba'),
-    hostname,
-    terminal: 'pts/0',
-    program: `sqlplus@${hostname} (TNS V1-V3)`,
-  };
-}
 
 const SQL_SLICE_MS = 12;
 
@@ -242,7 +223,7 @@ export class SqlPlusSubShell implements ISubShell {
 
   static create(device: Equipment, args: string[], launchingUser?: string, environment?: (name: string) => string | undefined): SqlPlusLaunch {
     initOracleFilesystem(device);
-    const osCtx = captureOsContext(device, syncShellHostOf(device), launchingUser);
+    const osCtx = (device as HostCapableDevice).oracleCaller?.('sqlplus', launchingUser);
     const paths = (prefix: string): readonly string[] => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? [];
     return SqlPlusSubShell.launch(device, args, paths, (bound) => wireSqlPlusSession(device, bound, launchingUser), osCtx, { silent: isSilentSqlPlus(args), ...(environment === undefined ? {} : { environment }) });
   }
