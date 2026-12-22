@@ -7220,32 +7220,19 @@ refus sont stockés, exportés et configurés par `secedit`, mais rien ne les li
 console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un service. L'authentification SSH
 (`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
 qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
-(2) Le jeton filtré décide l'accès SMB mais pas l'accès local : la garde du système de fichiers
-(`WindowsFsAccess.principalOf`) lit l'appartenance à Administrators, si bien que `adm-tech`,
-dont `whoami` montre le jeton `Medium` et `Administrators` en refus seulement, écrit dans
-`C:\Windows` et crée un compte (`New-LocalUser`) depuis une console PowerShell non élevée. De même,
-`logoff` et `tsdiscon` sur la session d'un autre utilisateur décident par l'appartenance à
-Administrators : dans une session de Bureau à distance non élevée, `adm-tech` ferme la session de
-`marie` là où le Contrôle total sur la session, accordé à Administrators, lui serait refusé. Il
-manque aussi un chemin d'élévation dans une session distante (`Start-Process -Verb RunAs` ne donne
-pas de console élevée).
-Raison du report : les sessions SSH (OpenSSH pour Windows donne son jeton complet à un
-administrateur) et WinRM exécutent leurs commandes par `setCurrentUser` sans dire quel jeton
-elles portent ; filtrer localement par compte les restreindrait à tort. À fermer avec la partie 3
-du livre, où chaque session portera son jeton.
-(3) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
+(2) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
 `SeSystemtimePrivilege` et `SeTimeZonePrivilege` ne sont pas demandés par `Set-Date` et
 `Set-TimeZone`, `SeTakeOwnershipPrivilege` par `takeown`.
-(4) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
+(3) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
 `NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
 `BUILTIN\Users` sans que le magasin des groupes le sache.
-(5) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
+(4) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
 ouverture réseau en échec porte le SID nul (`S-1-0-0`, `-`, `-`, `0x0`).
-(6) `New-ItemProperty` imprime une table de la seule valeur créée, où PowerShell imprime la liste
+(5) `New-ItemProperty` imprime une table de la seule valeur créée, où PowerShell imprime la liste
 de la propriété suivie de `PSPath`, `PSParentPath`, `PSChildName`, `PSDrive` et `PSProvider`.
-(7) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
+(6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
 la session de domaine ne garde pas le SID que le KDC a rendu.
-(8) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
+(7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
 appelle `this.fs` directement) : l'utilisateur standard `User` d'un `windows-pc` crée `C:\cle` à la
 racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée d'hôte de
 `C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui

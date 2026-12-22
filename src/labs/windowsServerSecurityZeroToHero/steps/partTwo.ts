@@ -178,6 +178,10 @@ export const PART_TWO_CHAPTER_NINE: readonly TutorialStep[] = [
   serverAs('ch09-jeton-filtre', 'adm-tech', 'whoami /groups\nwhoami /priv', [
     /^Mandatory Label\\Medium Mandatory Level\s+Label\s+S-1-16-8192\s*$/m, /^BUILTIN\\Administrators\s+Alias\s+S-1-5-32-544\s+Group used for deny only\s*$/m,
   ], { forbids: [/SeDebugPrivilege/, /SeBackupPrivilege/] }),
+  serverAs('ch09-elever', 'adm-tech', "net session\nStart-Process pwsh -Verb RunAs\nnet session\nwhoami /groups | Select-String 'Mandatory Label'\nexit\nwhoami /groups | Select-String 'Mandatory Label'", [
+    /^Access is denied\.$/m, /^User Account Control$/m, /^Verified publisher: Microsoft Corporation$/m, /^Yes \/ No: yes$/m,
+    /High Mandatory Level[\s\S]*Medium Mandatory Level/,
+  ], { typed: 'yes' }),
   server('ch09-uac', `Get-ItemProperty ${SYSTEM_POLICY} | Format-List EnableLUA,ConsentPromptBehaviorAdmin,PromptOnSecureDesktop,FilterAdministratorToken`, [
     /^EnableLUA\s+: 1$/m, /^ConsentPromptBehaviorAdmin\s+: 5$/m, /^PromptOnSecureDesktop\s+: 1$/m, /^FilterAdministratorToken\s+: 0$/m,
   ]),

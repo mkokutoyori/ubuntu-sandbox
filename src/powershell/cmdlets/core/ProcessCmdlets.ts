@@ -6,6 +6,8 @@ import type { ProcessInfo, IProcessProvider } from '@/powershell/providers/PSPro
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { namedCredential } from './RemotingCmdlets';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
+import type { ProviderFailure } from './ProviderFailures';
 import { wildcardToRegex, hasWildcard } from '@/powershell/runtime/PSWildcard';
 
 function requireProcesses(ctx: CmdletContext): IProcessProvider {
@@ -201,6 +203,17 @@ function emitMsg(ctx: CmdletContext, msg: string): void {
 // it was started. The legacy executor returns nothing on success and an
 // error string on failure — keep the same contract.
 
+function win32Message(code: number): string {
+  return WIN32_MESSAGES.get(code) ?? '';
+}
+
+function startProcessFailure(reason: string): ProviderFailure {
+  return {
+    message: `This command cannot be run due to the error: ${reason}`,
+    exceptionType: 'System.InvalidOperationException', errorId: 'InvalidOperationException', category: 'InvalidOperation', target: null,
+  };
+}
+
 export class StartProcessCmdlet implements ICmdlet {
   readonly name = 'start-process';
   readonly aliases = ['saps'] as const;
@@ -225,27 +238,13 @@ export class StartProcessCmdlet implements ICmdlet {
     if (credential) {
       const verified = ctx.providers.processes?.checkCredential?.(credential.username, credential.password) ?? false;
       if (!verified) {
-        ctx.emitError(
-          'Start-Process : This command cannot be executed due to the error: ' +
-          'The user name or password is incorrect.',
-        );
+        ctx.emitFailure(startProcessFailure(win32Message(1326)));
         return null;
       }
       runAsUser = credential.username;
     }
 
     const verb = psValueToString(ctx.named['verb'] ?? '').toLowerCase();
-    if (verb === 'runas') {
-      const user = ctx.providers.environment?.get('USERNAME');
-      if (user !== undefined && user !== null && ctx.providers.users?.isAdmin(String(user)) === false) {
-        ctx.emitError(
-          'Start-Process : This command cannot be executed due to the error: '
-          + 'The operation was canceled by the user.',
-        );
-        return null;
-      }
-    }
-
     const argList = ctx.named['argumentlist'] ?? ctx.named['arguments'];
     const argString = argList === undefined ? undefined
       : Array.isArray(argList) ? argList.map(psValueToString).join(' ')
@@ -253,7 +252,16 @@ export class StartProcessCmdlet implements ICmdlet {
     // Derive a Windows-style image name from a bare command or a full path.
     const leaf = filePath.replace(/^["']|["']$/g, '').split(/[\\/]/).pop() ?? filePath;
     const imageName = /\.exe$/i.test(leaf) ? leaf : `${leaf}.exe`;
-    const proc = ctx.providers.processes?.startProcess?.(imageName, { arguments: argString, user: runAsUser });
+    const processes = ctx.providers.processes;
+    const elevating = verb === 'runas' && processes?.requestElevation !== undefined;
+    if (elevating) {
+      const outcome = processes?.requestElevation?.(imageName);
+      if (outcome !== 'granted') {
+        ctx.emitFailure(startProcessFailure(win32Message(outcome === 'denied' ? 5 : 1223)));
+        return null;
+      }
+    }
+    const proc = elevating ? processes?.startElevated?.(imageName, { arguments: argString }) : processes?.startProcess?.(imageName, { arguments: argString, user: runAsUser });
     if (ctx.named['passthru'] === true) {
       return proc
         ? { Id: proc.pid, Name: proc.name, Path: filePath } as Record<string, PSValue>

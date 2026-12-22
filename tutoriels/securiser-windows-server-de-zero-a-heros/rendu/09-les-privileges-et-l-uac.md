@@ -222,6 +222,40 @@ Si l'administrateur n'a qu'à cliquer sur « Oui », à quoi bon ?
 
 À ce que **rien** ne s'exécute en administrateur sans que vous l'ayez voulu. Un document piégé ouvert dans un traitement de texte, un script téléchargé, un programme qui s'installe en douce : tous héritent du jeton filtré. Pour obtenir le jeton complet, il leur faudrait votre clic, et la fenêtre de l'UAC s'affiche sur un **bureau sécurisé**, que les autres programmes ne peuvent ni voir ni piloter.
 
+Voyons-le à l'œuvre, toujours dans la session d'`adm-tech`. `net session` dresse la liste des ordinateurs connectés à nos partages ; c'est une commande réservée aux administrateurs. Nous la tapons une première fois, puis nous demandons une console élevée avec `Start-Process pwsh -Verb RunAs`, l'équivalent au clavier de « Exécuter en tant qu'administrateur » :
+
+```powershell
+PS C:\> net session
+System error 5 has occurred.
+
+Access is denied.
+PS C:\> Start-Process pwsh -Verb RunAs
+User Account Control
+Do you want to allow this app to make changes to your device?
+
+PowerShell 7
+Verified publisher: Microsoft Corporation
+File origin: Hard drive on this computer
+
+Yes / No: yes
+PS C:\Windows\System32> net session
+Computer             User name            Client Type       Opens Idle time
+-------------------------------------------------------------------------
+\\192.168.10.20       marie                                      1  00:00:00
+The command completed successfully.
+PS C:\Windows\System32> whoami /groups | Select-String 'Mandatory Label'
+Mandatory Label\High Mandatory Level                          Label            S-1-16-12288
+PS C:\Windows\System32> exit
+PS C:\> whoami /groups | Select-String 'Mandatory Label'
+Mandatory Label\Medium Mandatory Level                        Label            S-1-16-8192
+```
+
+Tout y est. Avec le jeton filtré, `net session` répond `Access is denied`, alors même qu'`adm-tech` est membre d'`Administrators`. `Start-Process` fait apparaître la question de l'UAC, avec le nom du programme et celui de son éditeur : lisez-les **toujours** avant de répondre. Après le `yes`, une **nouvelle** console s'ouvre dans `C:\Windows\System32`, et là, `net session` obéit : le niveau est passé à `High`. Quand on la quitte avec `exit`, on retrouve la première console, qui n'a jamais cessé d'être `Medium`.
+
+::: info
+L'élévation ne transforme pas la console où vous êtes : elle en ouvre une **autre**. Prenez l'habitude de garder la console élevée le temps d'une tâche, puis de la fermer. Dans notre laboratoire, le bouton en forme de bouclier d'une machine Windows ouvre directement un terminal administrateur ; un utilisateur ordinaire devra y donner le nom et le mot de passe d'un administrateur.
+:::
+
 Les réglages de l'UAC sont rangés dans le registre :
 
 ```powershell
@@ -337,6 +371,6 @@ Pas par un partage ! Il se connecte avec son compte nominatif `adm-tech`, par le
 - Un **privilège** autorise une action sur le système (déboguer, sauvegarder, charger un pilote…). Certains, comme `SeDebugPrivilege` ou `SeBackupPrivilege`, valent les pleins pouvoirs.
 - Un **droit d'ouverture de session** décide **comment** on peut entrer (devant la machine, par le réseau, par le Bureau à distance). Le **refus** l'emporte toujours sur l'autorisation.
 - `secedit /export /areas USER_RIGHTS` liste qui détient quoi ; les comptes y sont écrits en SID (`*S-1-5-32-544` = `Administrators`). `secedit /configure /areas USER_RIGHTS` applique un modèle.
-- L'**UAC** donne aux administrateurs un jeton **filtré** au quotidien ; le jeton complet exige une confirmation. Par le réseau, un administrateur local ne reçoit que le jeton filtré : il n'entre pas dans `C$`. Ne touchez ni à `EnableLUA`, ni à `LocalAccountTokenFilterPolicy`.
+- L'**UAC** donne aux administrateurs un jeton **filtré** au quotidien ; le jeton complet exige une confirmation (`Start-Process pwsh -Verb RunAs`) et n'existe que dans la nouvelle console. Par le réseau, un administrateur local ne reçoit que le jeton filtré : il n'entre pas dans `C$`. Ne touchez ni à `EnableLUA`, ni à `LocalAccountTokenFilterPolicy`.
 - Le compte `Administrator` intégré est exempté de l'UAC : interdisez-lui l'accès par le réseau (`SeDenyNetworkLogonRight`). Un refus produit un 4625 de statut `0xC000015B`, signe que le mot de passe était bon.
 :::

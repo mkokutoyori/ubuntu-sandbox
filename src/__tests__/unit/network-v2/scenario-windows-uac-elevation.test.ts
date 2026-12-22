@@ -32,7 +32,8 @@ describe('PRD-Winlogon.md P5 — modèle d\'élévation UAC réel', () => {
     expect(addOut).toMatch(/completed successfully/i);
 
     dc.setCurrentUser('alice');
-    expect(dc.getUserManager().isCurrentUserAdmin()).toBe(true);
+    expect(dc.getUserManager().isAdmin('alice')).toBe(true);
+    expect(dc.getUserManager().isCurrentUserAdmin()).toBe(false);
 
     await dc.executeCmdCommand('start notepad.exe');
 

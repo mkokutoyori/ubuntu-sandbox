@@ -241,8 +241,7 @@ describe('gestion des comptes', () => {
   it('le sujet est le compte qui agit, avec son SID complet et son Logon ID', async () => {
     const { server } = await lab();
     await server.executeCommand('net localgroup Administrators erin /add');
-    server.getUserManager().setCurrentUser('erin');
-    await server.executeCommand('net user erin /fullname:"Erin Doe"');
+    await server.executeCommandInSession('net user erin /fullname:"Erin Doe"', server.openElevatedSession('erin'));
     const xml = newest(await events(server, 4738));
     expect(data(xml, 'SubjectUserName')).toBe('erin');
     expect(data(xml, 'SubjectUserSid')).toMatch(/^S-1-5-21-\d+-\d+-\d+-\d+$/);
