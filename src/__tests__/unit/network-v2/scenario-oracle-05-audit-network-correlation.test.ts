@@ -151,18 +151,24 @@ describe('AUDIT SELECT ON finance.accounts BY ACCESS produces a real, per-access
     session.subShell.dispose();
   });
 
-  it('no session escapes the trail: even the local DBA connection is audited', () => {
+  it('no session escapes the trail: the local DBA connection goes to adump, the others to DBA_AUDIT_TRAIL', async () => {
     const { dbhost } = lan();
     setupSensitiveTable(dbhost);
+    await dbhost.executeCommand('rm -f /u01/app/oracle/admin/ORCL/adump/*');
 
     const first = admin(dbhost);
     first.subShell.processLine('AUDIT SESSION;');
     first.subShell.dispose();
+    SqlPlusSubShell.create(dbhost, ['analyst/anpass']).subShell.dispose();
     const a = admin(dbhost);
     const trail = a.subShell.processLine(
       "SELECT username, action_name FROM dba_audit_trail WHERE action_name = 'LOGON';"
     ).output.join('\n');
-    expect(trail).toContain('SYS');
     a.subShell.dispose();
+    expect(trail).toContain('ANALYST');
+    expect(trail).not.toMatch(/^SYS\s/m);
+    const adump = String(await dbhost.executeCommand('cat /u01/app/oracle/admin/ORCL/adump/*.aud'));
+    expect(adump).toContain("ACTION :[7] 'CONNECT'");
+    expect(adump).toContain("PRIVILEGE :[6] 'SYSDBA'");
   });
 });

@@ -164,6 +164,7 @@ export class WindowsUserManager {
   private policy: WindowsAccountsPolicy | null = null;
   private userRights: UserRightsAssignment | null = null;
   private machine: WindowsUserMachine | null = null;
+  private tokenFiltered: () => boolean = () => false;
 
   constructor() {
     this.initDefaults();
@@ -450,8 +451,12 @@ export class WindowsUserManager {
     return adminGroup.members.some(m => m.toLowerCase() === name.toLowerCase());
   }
 
+  attachTokenFilter(filtered: () => boolean): void {
+    this.tokenFiltered = filtered;
+  }
+
   isCurrentUserAdmin(): boolean {
-    return this.isAdmin(this.currentUser);
+    return this.isAdmin(this.currentUser) && !this.tokenFiltered();
   }
 
   accessTokenSids(username?: string): ReadonlySet<string> {

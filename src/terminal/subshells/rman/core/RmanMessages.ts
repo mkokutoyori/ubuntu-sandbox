@@ -5,6 +5,8 @@ import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
+  RMAN_00600: 'RMAN-00600: internal error, arguments [%s] [%s] [%s] [%s] [%s]',
+  RMAN_03999: 'RMAN-03999: Oracle error occurred while converting a date: ORA-%s: %s',
   RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
   RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
   RMAN_06532: 'RMAN-06532: redundancy count must be greater than zero',
@@ -127,13 +129,11 @@ export const RMAN_ERRORS = {
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
-  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on ORA_DISK_1 channel at %s',
+  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on %s channel at %s',
   RMAN_03009_ALLOCATE: 'RMAN-03009: failure of allocate command on %s channel at %s',
   RMAN_12001: 'RMAN-12001: could not open channel %s',
   RMAN_10008: 'RMAN-10008: could not create channel context',
   RMAN_10003: 'RMAN-10003: unable to connect to target database',
-  RMAN_06908: 'RMAN-06908: warning: operation will not run in parallel on the allocated channels',
-  RMAN_06909: 'RMAN-06909: warning: parallelism require Enterprise Edition',
   RMAN_06209: 'RMAN-06209: List of failed objects',
   RMAN_06214_PIECE: 'RMAN-06214: Backup Piece    %s',
   RMAN_03009_CATALOG: 'RMAN-03009: failure of catalog command on default channel at %s',
@@ -152,6 +152,7 @@ export const RMAN_ERRORS = {
   RMAN_08138: 'RMAN-08138: warning: archived log not deleted - must create more backups',
   RMAN_08515: 'RMAN-08515: archived log file name=%s thread=%s sequence=%s',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
+  RMAN_06808: 'RMAN-06808: SECTION SIZE cannot be used when piece limit is in effect',
   RMAN_06033: 'RMAN-06033: channel %s not allocated',
   RMAN_06813: 'RMAN-06813: could not translate pluggable database %s',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
@@ -215,9 +216,35 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
 ];
 
 export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
+
+const CROSSCHECK_COUNT = /^Crosschecked \d+ objects$/;
+const ECHO_SETTING = /^echo set (?:on|off)$/;
+
+export function closesWithABlank(line: string | undefined): boolean {
+  return line !== undefined && CROSSCHECK_COUNT.test(line);
+}
+
+export function opensWithABlank(lines: readonly string[]): boolean {
+  const printed = lines.filter(line => line !== '');
+  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+}
+export const RMAN_REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
+export const RMAN_CONNECTED_TO_TARGET = 'connected to target database: %s (DBID=%s)';
+export const RMAN_CONNECTED_NOT_OPEN = 'connected to target database: %s (DBID=%s, not open)';
+export const RMAN_CONNECTED_NOT_MOUNTED = 'connected to target database: %s (not mounted)';
+export const RMAN_CONNECTED_NOT_STARTED = 'connected to target database (not started)';
 export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
+
+export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {
+  switch (state) {
+    case 'SHUTDOWN': return RMAN_CONNECTED_NOT_STARTED;
+    case 'NOMOUNT': return rmanMessage(RMAN_CONNECTED_NOT_MOUNTED, dbName);
+    case 'MOUNT': return rmanMessage(RMAN_CONNECTED_NOT_OPEN, dbName, dbId);
+    default: return rmanMessage(RMAN_CONNECTED_TO_TARGET, dbName, dbId);
+  }
+}
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
   return oracleError(template, ...values);

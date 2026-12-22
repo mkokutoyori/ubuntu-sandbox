@@ -126,13 +126,12 @@ describe('System-level event triggers', () => {
 
   it('CREATE TRIGGER … BEFORE LOGOFF ON DATABASE fires on disconnect', () => {
     const sh = newSession('st-2');
-    typeStatement(sh, "CREATE TRIGGER LOG_LOGOFF BEFORE LOGOFF ON DATABASE BEGIN NULL; END;");
+    sh.processLine("CREATE TABLE LOGOFFS (WHO VARCHAR2(30));");
+    typeStatement(sh, "CREATE TRIGGER LOG_LOGOFF BEFORE LOGOFF ON DATABASE BEGIN INSERT INTO SYS.LOGOFFS VALUES ('LEFT ' || USER); END;");
     sh.processLine("CONNECT HR/hr;");
     sh.processLine("DISCONNECT;");
     sh.processLine("CONNECT / AS SYSDBA;");
-    // The alert log must mention the trigger firing.
-    const out = run(sh, "SELECT MESSAGE FROM DBA_ALERT_HISTORY WHERE MESSAGE LIKE '%LOG_LOGOFF%';");
-    expect(out).toMatch(/LOG_LOGOFF/);
+    expect(run(sh, 'SELECT WHO FROM SYS.LOGOFFS;')).toMatch(/LEFT HR/);
     sh.dispose();
   });
 });

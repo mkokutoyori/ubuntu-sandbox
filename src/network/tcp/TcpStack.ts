@@ -1,3 +1,4 @@
+import { bytesToBinaryString } from '@/crypto/encoding';
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { udpSocketErrorFor, udpSocketErrorForV6 } from '@/network/core/IcmpErrors';
@@ -398,6 +399,7 @@ export interface TcpExchangeOptions {
   owner?: { pid: number; service?: string };
   halfOpen?: TcpSocket;
   keepHalfOpen?: boolean;
+  rawBytes?: boolean;
 }
 
 export interface TcpOpenAttempt {
@@ -1423,7 +1425,7 @@ export class TcpStack {
   }
 
   probeService(remoteIp: string, remotePort: number, payload: string): string | null {
-    const { received } = this.exchange(remoteIp, remotePort, payload);
+    const { received } = this.exchange(remoteIp, remotePort, payload, { rawBytes: true });
     return received === '' ? null : received;
   }
 
@@ -1478,7 +1480,7 @@ export class TcpStack {
     let received = '';
     const stop = socket.onData((chunk) => {
       if (typeof chunk === 'string') received += chunk;
-      else if (chunk instanceof Uint8Array) received += new TextDecoder().decode(chunk);
+      else if (chunk instanceof Uint8Array) received += opts.rawBytes === true ? bytesToBinaryString(chunk) : new TextDecoder().decode(chunk);
     });
     if (payload.length > 0) socket.write(payload);
     if (opts.shutdownWrite === true) socket.close();

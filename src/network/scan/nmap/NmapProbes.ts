@@ -528,7 +528,7 @@ export function buildScanProbes(
       for (const probe of probesForPort(port, intensity)) {
         const response = host.probeService(ip, port, probe.payload);
         if (!response) continue;
-        const detected = matchProbeResponse(response)
+        const detected = matchProbeResponse(response, probe.matches)
           ?? detectServiceFromBanner(response);
         if (detected) return detected;
       }

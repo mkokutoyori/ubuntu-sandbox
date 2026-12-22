@@ -69,18 +69,12 @@ describe('jobs in a RUN block use the allocated channel', () => {
 });
 
 describe('two allocated channels', () => {
-  it('warn once about parallelism, run the job on the first channel and release only that one in the output', () => {
+  it('print no warning on Enterprise Edition, run a one-file job on the first channel and release both', () => {
     const out = run('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; ALLOCATE CHANNEL c2 DEVICE TYPE DISK; BACKUP VALIDATE DATAFILE 1; }');
-    expect(out).toMatch(/allocated channel: c1\nchannel c1: SID=\d+ device type=DISK\n\n(?:RMAN-06908: warning: operation will not run in parallel on the allocated channels\nRMAN-06909: warning: parallelism require Enterprise Edition\n)?allocated channel: c2\nchannel c2: SID=\d+ device type=DISK\n\n(?:RMAN-06908[^\n]*\nRMAN-06909[^\n]*\n)?Starting backup at /);
-    expect(out.match(/RMAN-06908/g)).toHaveLength(1);
+    expect(out).toMatch(/allocated channel: c1\nchannel c1: SID=\d+ device type=DISK\n\nallocated channel: c2\nchannel c2: SID=\d+ device type=DISK\n\nStarting backup at /);
+    expect(out).not.toContain('RMAN-06908');
     expect(out).toContain('channel c1: starting full datafile backup set');
     expect(out).not.toContain('channel c2: starting');
-    expect(out).toMatch(/Finished backup at [^\n]*\n+released channel: c1\s*$/);
-    expect(out).not.toContain('released channel: c2');
-  });
-
-  it('the warning is printed once per session', () => {
-    run('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; ALLOCATE CHANNEL c2 DEVICE TYPE DISK; }');
-    expect(run('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; ALLOCATE CHANNEL c2 DEVICE TYPE DISK; }')).not.toContain('RMAN-06908');
+    expect(out).toMatch(/Finished backup at [^\n]*\n+released channel: c1\nreleased channel: c2\s*$/);
   });
 });

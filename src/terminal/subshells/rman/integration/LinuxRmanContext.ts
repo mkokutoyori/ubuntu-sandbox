@@ -29,7 +29,7 @@ import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessage
 import type { Errno } from '@/network/core/Errno';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
-import type { OsSecurityContext } from '@/database/oracle/security/types';
+import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
@@ -43,9 +43,9 @@ import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/orac
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
-  logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
+  callOverOracleNet, logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
 } from '@/network/oracle-net/OracleNetSqlClient';
-import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
+import { OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
 
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
@@ -63,8 +63,8 @@ interface FsCapableEquipment {
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
-function rmanProgramOn(hostname: string): string {
-  return `rman@${hostname} (TNS V1-V3)`;
+function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
+  return (device as HostCapableDevice).oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
 }
 
 export class LinuxRmanContext implements IRmanOracleContext {
@@ -79,6 +79,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     private readonly _device: Equipment,
     private readonly _oracle: OracleDatabase | null,
     private readonly _netSession: OracleNetSession | null = null,
+    private readonly _launchingUser?: string,
   ) {
     const sid = _oracle?.instance.config.sid ?? 'ORCL';
     // Live instances expose their real DBID (same value V$DATABASE
@@ -121,7 +122,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._device, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._device, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     const peer = resolved.ctx;
     return {
@@ -138,6 +139,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     localDevice: Equipment,
     identifier: string,
     credentials?: RmanCredentials,
+    launchingUser?: string,
   ): { ok: true; ctx: LinuxRmanContext; deviceId: string; remote: boolean }
      | { ok: false; error: string } {
     const resolved = resolveOracleConnectTarget(
@@ -148,7 +150,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const targetDevice = EquipmentRegistry.getInstance().getById(deviceId) ?? localDevice;
     const session = resolved.session ?? null;
     if (session) {
-      const refus = LinuxRmanContext.logonOn(session, localDevice, credentials);
+      const refus = LinuxRmanContext.logonOn(session, localDevice, credentials, launchingUser);
       if (refus !== null) {
         session.close();
         return { ok: false, error: refus };
@@ -156,7 +158,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     return {
       ok: true,
-      ctx: new LinuxRmanContext(targetDevice, resolved.db, session),
+      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser),
       deviceId,
       remote: resolved.remote,
     };
@@ -169,30 +171,29 @@ export class LinuxRmanContext implements IRmanOracleContext {
    * une session que le serveur n'a jamais authentifiee.
    */
   private static logonOn(
-    session: OracleNetSession, localDevice: Equipment, credentials?: RmanCredentials,
+    session: OracleNetSession, localDevice: Equipment, credentials?: RmanCredentials, launchingUser?: string,
   ): string | null {
-    const hote = localDevice as unknown as { getHostname?: () => string };
     const answer = logonOverOracleNet(session, {
       username: credentials?.username || 'SYS',
       password: credentials?.password ?? '',
-      asSysdba: credentials?.asSysdba ?? true,
-      identity: {
-        osUser: 'oracle',
-        osGroup: 'dba',
-        hostname: hote.getHostname?.() ?? 'unknown',
-        terminal: 'pts/0',
-        program: rmanProgramOn(hote.getHostname?.() ?? 'unknown'),
-      },
+      privilege: credentials?.asSysdba ?? true ? 'SYSDBA' : undefined,
+      identity: oracleNetClientIdentity(rmanCallerOn(localDevice, launchingUser)),
     });
     return answer.status === OracleNetCallStatus.Error ? answer.error : null;
   }
 
-  static forDevice(device: Equipment): LinuxRmanContext {
+  disconnect(): void {
+    if (this._netSession === null || !this._netSession.isOpen()) return;
+    callOverOracleNet(this._netSession, { call: OracleNetCallId.Logoff, body: {} });
+    this._netSession.close();
+  }
+
+  static forDevice(device: Equipment, launchingUser?: string): LinuxRmanContext {
     const oracle = (() => {
       try { return getOracleDatabase((device as { id?: string }).id ?? ''); }
       catch { return null; }
     })();
-    return new LinuxRmanContext(device, oracle);
+    return new LinuxRmanContext(device, oracle, null, launchingUser);
   }
 
   /** Test-only: build a context with an explicit Oracle (skips the registry lookup). */
@@ -522,6 +523,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
         sid:         oracle.instance.config.sid,
         setId:       piece.setId,
         pieceId:     piece.pieceId,
+        setCount:    piece.setCount,
+        pieceNo:     piece.pieceNo,
+        sectionBlocks: piece.sectionBlocks,
         copyNo:      piece.copyNo,
         type:        piece.type,
         handle:      piece.handle,
@@ -550,7 +554,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const oracle = this._oracle;
     if (!oracle || oracle.instance.state === 'SHUTDOWN') return null;
     try {
-      const connection = oracle.connectAsSysdba(this._rmanOsContext());
+      const connection = oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser));
       this._sysdbaExecutor = connection.executor;
       this._rmanSid = connection.sid;
     } catch {
@@ -606,12 +610,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   private _rmanExecutor(oracle: OracleDatabase): import('@/database/oracle/OracleExecutor').OracleExecutor {
     if (this._sysdbaExecutor === null) this.attachRmanSession();
-    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(this._rmanOsContext()).executor);
-  }
-
-  private _rmanOsContext(): OsSecurityContext {
-    const hostname = (this._device as unknown as { getHostname?: () => string }).getHostname?.() ?? 'localhost';
-    return { osUser: 'oracle', osGroup: 'dba', isDbaGroup: true, hostname, terminal: 'pts/0', program: rmanProgramOn(hostname) };
+    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser)).executor);
   }
 
   recordAudit(record: RmanAuditRecord): void {

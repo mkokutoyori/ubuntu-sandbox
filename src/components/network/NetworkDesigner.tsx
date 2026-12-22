@@ -186,12 +186,12 @@ export function NetworkDesigner() {
     });
   }, [deviceInstances]);
 
-  const handleOpenTerminal = useCallback(async (device: Equipment, line?: 'console' | 'vty') => {
+  const handleOpenTerminal = useCallback(async (device: Equipment, line?: 'console' | 'vty', runAsAdministrator = false) => {
     if (!device.getIsPoweredOn()) return;
 
     let sessionId: string | null;
     try {
-      sessionId = await manager.openTerminal(device, line);
+      sessionId = await manager.openTerminal(device, line, runAsAdministrator);
     } catch (error) {
       if (reportChunkFailure(error)) return;
       throw error;
@@ -211,6 +211,10 @@ export function NetworkDesigner() {
       });
     }
   }, [manager]);
+
+  const handleOpenTerminalAsAdministrator = useCallback(
+    (device: Equipment) => handleOpenTerminal(device, undefined, true), [handleOpenTerminal],
+  );
 
   const handleCloseTerminal = useCallback((sessionId: string) => {
     manager.closeTerminal(sessionId);
@@ -543,7 +547,8 @@ export function NetworkDesigner() {
           </button>
         </div>
 
-        <NetworkCanvas onOpenTerminal={handleOpenTerminal} />
+        <NetworkCanvas onOpenTerminal={handleOpenTerminal}
+          onOpenTerminalAsAdministrator={handleOpenTerminalAsAdministrator} />
 
         {/* Right sidepane */}
         <div className="relative flex">

@@ -38,6 +38,7 @@ import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
 import { npingCommand } from './net/Nping';
 import { smbclientCommand } from './net/Smbclient';
+import { xfreerdpCommand } from './net/Xfreerdp';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
 import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
@@ -214,6 +215,7 @@ export {
   nmapCommand,
   npingCommand,
   smbclientCommand,
+  xfreerdpCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,
@@ -421,6 +423,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   nmapCommand,
   npingCommand,
   smbclientCommand,
+  xfreerdpCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,

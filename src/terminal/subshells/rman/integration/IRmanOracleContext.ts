@@ -135,6 +135,7 @@ export interface IRmanOracleContext {
    */
   connectTarget?(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome;
   connectPeer?(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome;
+  disconnect?(): void;
   receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
@@ -188,6 +189,9 @@ export type SqlStatementOutcome =
 export interface RecordedBackupPiece {
   readonly setId:       number;
   readonly pieceId:     number;
+  readonly setCount?:   number;
+  readonly pieceNo?:    number;
+  readonly sectionBlocks?: number;
   readonly copyNo?:     number;
   readonly type:        'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   readonly handle:      string;

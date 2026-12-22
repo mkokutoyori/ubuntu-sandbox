@@ -20,9 +20,10 @@ import { cn } from '@/lib/utils';
 
 interface NetworkCanvasProps {
   onOpenTerminal?: (device: BaseDevice) => void;
+  onOpenTerminalAsAdministrator?: (device: BaseDevice) => void;
 }
 
-export function NetworkCanvas({ onOpenTerminal }: NetworkCanvasProps) {
+export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }: NetworkCanvasProps) {
   const { t } = useLocale();
   const canvasRef = useRef<HTMLDivElement>(null);
   const mapLayerRef = useRef<HTMLDivElement>(null);
@@ -346,6 +347,7 @@ export function NetworkCanvas({ onOpenTerminal }: NetworkCanvasProps) {
               key={device.id}
               device={device}
               onOpenTerminal={onOpenTerminal}
+              onOpenTerminalAsAdministrator={onOpenTerminalAsAdministrator}
             />
           ))}
 

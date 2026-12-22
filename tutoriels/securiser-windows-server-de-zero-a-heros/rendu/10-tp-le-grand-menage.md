@@ -181,8 +181,8 @@ Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Il
 
 ```powershell
 PS C:\> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"
-C:\Windows\Temp\avant.inf:6:MinimumPasswordLength = 0
-C:\Windows\Temp\avant.inf:9:LockoutBadCount = 0
+Windows\Temp\avant.inf:6:MinimumPasswordLength = 0
+Windows\Temp\avant.inf:9:LockoutBadCount = 0
 ```
 
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :

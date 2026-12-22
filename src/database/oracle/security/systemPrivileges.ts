@@ -275,9 +275,7 @@ export const ORACLE_SYSTEM_PRIVILEGES: ReadonlySet<string> = new Set([
  * the canonical name set above lets `GRANT SYSDBA TO …` still parse and
  * be recognised as a privilege.
  */
-export const ADMINISTRATIVE_PRIVILEGES: ReadonlySet<string> = new Set([
-  'SYSDBA', 'SYSOPER', 'SYSASM', 'SYSBACKUP', 'SYSDG', 'SYSKM',
-]);
+export const ADMINISTRATIVE_PRIVILEGES: ReadonlySet<string> = new Set(ADMINISTRATIVE_NAMES);
 
 /** Case-insensitive membership test for a system privilege name. */
 export function isSystemPrivilege(name: string): boolean {

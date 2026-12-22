@@ -60,7 +60,7 @@ export interface TutorialRun {
 }
 
 interface SessionCapableDevice {
-  openShellSession?(options: { user: string }): unknown;
+  openShellSession?(options: { user: string; onDesktop?: boolean }): unknown;
   executeCommandInSession?(command: string, session: unknown, opts?: { typed?: string }): Promise<string>;
   executeCommand(command: string, answers?: HeadlessAnswers): Promise<string>;
   getPrompt?(): string;
@@ -219,7 +219,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       }
       subShell.dispose();
     } else if (step.kind === 'rman') {
-      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)]);
+      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)], { user });
       const transcript = [...banner];
       const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { fromFile: false, asInclude: false, closing: false, readScript: () => null });
       for (let progress = session.next(); progress.done !== true; progress = session.next()) await settle(Promise.resolve());
@@ -243,8 +243,10 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       }
     } else {
       if (device.openShellSession !== undefined && !sessions.has(key)) {
-        const loginThroughSu = devices.get(step.device) instanceof LinuxMachine && user !== 'root' && device.executeCommandInSession !== undefined;
-        const session = device.openShellSession({ user: loginThroughSu ? 'root' : user });
+        const machine = devices.get(step.device);
+        const atTheDesktop = machine instanceof LinuxMachine && user === machine.getCurrentUser();
+        const loginThroughSu = machine instanceof LinuxMachine && !atTheDesktop && user !== 'root' && device.executeCommandInSession !== undefined;
+        const session = device.openShellSession({ user: loginThroughSu ? 'root' : user, onDesktop: atTheDesktop });
         if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
         sessions.set(key, session);
       }

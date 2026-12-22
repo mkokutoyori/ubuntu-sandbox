@@ -3,6 +3,10 @@
  * any Windows system providers. Called by PSInterpreter and PowerShellExecutor.
  */
 
+import {
+  GetNetFirewallAddressFilterCmdlet, GetNetFirewallPortFilterCmdlet,
+  SetNetFirewallAddressFilterCmdlet, SetNetFirewallPortFilterCmdlet,
+} from './NetFirewallFilterCmdlets';
 import { GetAliasCmdlet, NewAliasCmdlet, SetAliasCmdlet, RemoveAliasCmdlet } from './AliasCmdlets';
 import {
   GetNetLbfoTeamCmdlet, NewNetLbfoTeamCmdlet, SetNetLbfoTeamCmdlet, RemoveNetLbfoTeamCmdlet,
@@ -539,6 +543,10 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new SetDnsClientDohServerAddressCmdlet());
   registry.register(new RemoveDnsClientDohServerAddressCmdlet());
   registry.register(new GetNetFirewallRuleCmdlet());
+  registry.register(new GetNetFirewallAddressFilterCmdlet());
+  registry.register(new GetNetFirewallPortFilterCmdlet());
+  registry.register(new SetNetFirewallAddressFilterCmdlet());
+  registry.register(new SetNetFirewallPortFilterCmdlet());
   registry.register(new NewNetFirewallRuleCmdlet());
   registry.register(new SetNetFirewallRuleCmdlet());
   registry.register(new RemoveNetFirewallRuleCmdlet());

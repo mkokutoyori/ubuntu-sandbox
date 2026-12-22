@@ -17,6 +17,11 @@
  * 19 of the 22 cases fall before the change. The three that pass either way are witnesses: `ACTIONS UPDATE, DELETE ON t` covers
  * both actions on t and nothing elsewhere, a policy that is never enabled records nothing, a policy BY a user leaves other
  * users out.
+ *
+ * The case on privileged logons read the Security Guide's list of mandatorily audited activities as covering every SYSDBA logon;
+ * that list covers the top-level statements of administrative users only until the database opens. A 19.9 capture (SYSDBA,
+ * SYSOPER and SYSBACKUP connections, then DBMS_AUDIT_MGMT.FLUSH_UNIFIED_AUDIT_TRAIL) shows no LOGON or LOGOFF row for them, and
+ * the 23.26 reference of probe-oracle-security-vs-real-oracle shows none either: the case now asks for no row.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -90,9 +95,9 @@ describe('predefined policies', () => {
     expect(unified(run, "action_name = 'CREATE USER' AND dbusername = 'ADM'")).toMatch(/ADM\s+CREATE USER\s+0\s+ORA_SECURECONFIG\s+CREATE USER/);
   });
 
-  it('a privileged logon is a mandatory record with no policy name', () => {
+  it('a privileged logon of an open database leaves no LOGON row (19c capture)', () => {
     const { run } = lab();
-    expect(unified(run, "action_name = 'LOGON' AND dbusername = 'SYS'")).toMatch(/SYS\s+LOGON\s+0\s+SYSDBA/);
+    expect(unified(run, "action_name = 'LOGON' AND dbusername = 'SYS'")).toContain('no rows selected');
   });
 });
 

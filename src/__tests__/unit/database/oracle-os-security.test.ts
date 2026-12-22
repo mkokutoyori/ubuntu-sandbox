@@ -246,9 +246,11 @@ describe('DBA_AUDIT_SESSION OS context', () => {
       terminal: 'pts/7',
       program: 'sqlplus@audithost',
     };
-    const { sid, executor } = db.connectAsSysdba(ctx);
+    exec("CREATE USER audited_op IDENTIFIED BY pw");
+    exec("GRANT CREATE SESSION TO audited_op");
+    const { sid, executor } = db.connect('audited_op', 'pw', ctx);
     try {
-      const rs = exec('SELECT OS_USERNAME, USERHOST FROM DBA_AUDIT_SESSION', executor);
+      const rs = exec('SELECT OS_USERNAME, USERHOST FROM DBA_AUDIT_SESSION');
       const osUserI = colIdx(rs, 'OS_USERNAME');
       const userhostI = colIdx(rs, 'USERHOST');
       const rows = rs.rows ?? [];
@@ -268,9 +270,11 @@ describe('DBA_AUDIT_SESSION OS context', () => {
       terminal: 'pts/99',
       program: 'sqlplus@localhost',
     };
-    const { sid, executor } = db.connectAsSysdba(ctx);
+    exec("CREATE USER audited_term IDENTIFIED BY pw");
+    exec("GRANT CREATE SESSION TO audited_term");
+    const { sid, executor } = db.connect('audited_term', 'pw', ctx);
     try {
-      const rs = exec('SELECT TERMINAL FROM DBA_AUDIT_SESSION', executor);
+      const rs = exec('SELECT TERMINAL FROM DBA_AUDIT_SESSION');
       const termI = colIdx(rs, 'TERMINAL');
       const rows = rs.rows ?? [];
       expect(rows.some(r => r[termI] === 'pts/99')).toBe(true);

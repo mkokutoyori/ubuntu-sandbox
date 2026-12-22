@@ -124,7 +124,7 @@ export class WindowsTerminalSession extends TerminalSession {
    */
   shell: WindowsShellSession | null = null;
 
-  constructor(id: string, device: Equipment) {
+  constructor(id: string, device: Equipment, private readonly runAsAdministrator = false) {
     super(id, device);
     if (device instanceof WindowsPC) {
       this.shell = device.openShellSession();
@@ -268,7 +268,9 @@ export class WindowsTerminalSession extends TerminalSession {
   onShellModeChange(cb: (mode: 'cmd' | 'powershell') => void): void { this._onShellModeChange = cb; }
 
   async init(): Promise<void> {
-    // No boot sequence for Windows terminal — ready immediately
+    if (!this.runAsAdministrator || !(this.device instanceof WindowsPC)) return;
+    await this.runPowerShellOneShot('Start-Process cmd -Verb RunAs');
+    if (this.activeSubShell === null) this._onRequestClose?.();
   }
 
   // ── Key handling ────────────────────────────────────────────────
@@ -1211,6 +1213,7 @@ export class WindowsTerminalSession extends TerminalSession {
     }
     shell.deactivate();
     shell.dispose();
+    if (result.childShell !== undefined) this.pushChildShell(result.childShell);
     this.notify();
   }
 

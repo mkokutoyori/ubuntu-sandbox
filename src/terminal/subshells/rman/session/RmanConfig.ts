@@ -35,7 +35,6 @@ export interface RmanConfigSnapshot {
   readonly backupTypeFirst:        boolean;
   readonly tapeDevice:             TapeDevice | null;
   readonly tapeDeviceTouched:      boolean;
-  readonly parallelismWarningShown: boolean;
   readonly datafileBackupCopies:   number;
   readonly archivelogBackupCopies: number;
   readonly maxSetSize:             string; // 'UNLIMITED' or '<n>[KMGT]'
@@ -78,7 +77,6 @@ export class RmanConfig {
   private _backupTypeFirst = false;
   private _tapeDevice: TapeDevice | null = null;
   private _tapeDeviceTouched = false;
-  private _parallelismWarningShown = false;
   private _datafileBackupCopies = 1;
   private _archivelogBackupCopies = 1;
   private _maxSetSize = 'UNLIMITED';
@@ -115,7 +113,6 @@ export class RmanConfig {
       backupTypeFirst:        this._backupTypeFirst,
       tapeDevice:             this._tapeDevice,
       tapeDeviceTouched:      this._tapeDeviceTouched,
-      parallelismWarningShown: this._parallelismWarningShown,
       datafileBackupCopies:   this._datafileBackupCopies,
       archivelogBackupCopies: this._archivelogBackupCopies,
       maxSetSize:             this._maxSetSize,
@@ -256,10 +253,6 @@ export class RmanConfig {
     this._tapeDevice = device;
     this._tapeDeviceTouched = true;
     return { key: 'tapeDevice', oldValue: old, newValue: device === null ? '<default>' : `${device.parallelism}` };
-  }
-
-  markParallelismWarningShown(): void {
-    this._parallelismWarningShown = true;
   }
 
   setBackupTypeFirst(first: boolean): void {

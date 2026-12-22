@@ -7,6 +7,9 @@
  *
  * Discrimine par `git stash push -- src/shell src/terminal` : 1 des 3 cas tombe avant (oracle admis). TEMOINS : root refuse et stagiaire refuse passent des deux cotes (ils gardent
  * le laboratoire : sans eux, un correctif qui admettrait tout le monde passerait aussi).
+ *
+ * Le refus des TEMOINS est ORA-01017, pas ORA-01031 : mesure sur 19.9.1, un `/ as sysdba` local par un utilisateur hors du groupe dba repond ORA-01017, avec ou sans fichier
+ * de mots de passe. Les deux TEMOINS encodaient l'ancien ORA-01031 du simulateur.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -48,12 +51,12 @@ describe('sqlplus / as sysdba in a terminal', () => {
 
   it('TEMOIN — root is refused', async () => {
     const { type } = await terminal();
-    expect(await type('sqlplus / as sysdba')).toContain('ORA-01031');
+    expect(await type('sqlplus / as sysdba')).toContain('ORA-01017: invalid username/password; logon denied');
   });
 
   it('TEMOIN — an account outside dba is refused after su', async () => {
     const { type } = await terminal();
     await type('su stagiaire');
-    expect(await type('sqlplus / as sysdba')).toContain('ORA-01031');
+    expect(await type('sqlplus / as sysdba')).toContain('ORA-01017: invalid username/password; logon denied');
   });
 });

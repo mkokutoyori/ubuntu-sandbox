@@ -15,6 +15,7 @@
  *   formatter) converts back to a display string.
  */
 
+import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
 import { commandInfoView } from './CommandInfoView';
@@ -781,6 +782,7 @@ export function formatDefault(objects: PSObject[]): string {
 const DOCUMENTED_LIST_VIEWS: readonly (readonly string[])[] = [
   ['usesuffixsearchlist', 'usedevolution'],
   ['enable', 'list'],
+  ['localaddress', 'remoteaddress'],
 ];
 
 function documentedAsList(keys: string[]): boolean {
@@ -800,27 +802,8 @@ function memberDefinitionView(objects: PSObject[]): string | null {
 }
 
 function matchInfoView(objects: PSObject[]): string | null {
-  const lower = new Set(Object.keys(objects[0]).map(k => k.toLowerCase()));
-  for (const key of ['line', 'linenumber', 'pattern', 'path', 'filename', 'ignorecase']) {
-    if (!lower.has(key)) return null;
-  }
-  const rows: string[] = [];
-  for (const entry of objects) {
-    const match = entry as Record<string, unknown>;
-    const stream = match.Path === 'InputStream';
-    const number = Number(match.LineNumber);
-    const context = match.Context as { PreContext: string[]; PostContext: string[] } | null;
-    const render = (text: string, at: number, marker: string): string =>
-      stream ? `${marker}${text}` : `${marker}${String(match.Path)}:${at}:${text}`;
-    if (context !== null && context !== undefined) {
-      context.PreContext.forEach((text, i) => rows.push(render(text, number - context.PreContext.length + i, '  ')));
-      rows.push(render(String(match.Line), number, '> '));
-      context.PostContext.forEach((text, i) => rows.push(render(text, number + 1 + i, '  ')));
-    } else {
-      rows.push(render(String(match.Line), number, ''));
-    }
-  }
-  return rows.join('\n');
+  if (!objects.every(isMatchInfo)) return null;
+  return objects.map(match => matchInfoText(match, searchedFromOf(match))).join('\n');
 }
 
 /**

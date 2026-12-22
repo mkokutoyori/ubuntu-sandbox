@@ -31,6 +31,7 @@ import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
+import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
@@ -96,6 +97,7 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 }
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
+const AUDIT_FILE_MODE = 0o640;
 
 function changeTrackingFileContent(sizeBytes: number): string {
   return `[ORACLE CHANGE TRACKING FILE - ${sizeBytes} bytes]`;
@@ -124,7 +126,6 @@ export class OracleFilesystemSync {
   private subs: Unsubscribe[] = [];
   private healthChecks = new Map<string, TimerHandle>();
   /** Per-device monotonically increasing counter used in adump/*.aud filenames. */
-  private auditCounters: Map<string, number> = new Map();
   private linesWritten: Map<string, number> = new Map();
   /** Datafile paths already materialised per device — see syncDatafiles. */
   private materializedDatafiles: Map<string, Set<string>> = new Map();
@@ -339,21 +340,26 @@ export class OracleFilesystemSync {
 
       this.bus.subscribe('oracle.audit.recorded', (e) => {
         const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        // Honour audit_trail. Under DB / DB,EXTENDED the record lives in
-        // the database trail (DBA_AUDIT_TRAIL) only — writing an .aud
-        // file too was a lie. The exception is SYS operations
-        // (audit_sys_operations is TRUE by default in 19c): a session
-        // connected AS SYSDBA is always audited to the OS trail
-        // regardless of audit_trail.
-        if (!e.payload.sysOperation && !(e.payload.audited && this.auditsToOs(e.payload.deviceId))) return;
-        const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
-        this.auditCounters.set(e.payload.deviceId, seq);
-        const xml = this.ctx.resolveDatabase(e.payload.deviceId)?.catalog.auditTrailMode().xml ?? false;
-        const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.${xml ? 'xml' : 'aud'}`;
-        const path = `${ORACLE_CONFIG.AUDIT_DIR}/${fname}`;
-        writeAsOracle(dev, path, xml ? renderAuditXml(e.payload) : renderAuditEntry(e.payload));
+        if (!dev || !(e.payload.audited || e.payload.sysOperation)) return;
+        const db = this.ctx.resolveDatabase(e.payload.deviceId);
+        if (!db?.catalog.auditTrailMode().xml) return;
+        const directory = String(db.instance.getParameter('audit_file_dest') ?? ORACLE_CONFIG.AUDIT_DIR);
+        const path = `${directory}/${osAuditFileName(e.payload.sid, e.payload.spid ?? 0, e.payload.timestamp, Math.random, 'xml')}`;
+        writeAsOracle(dev, path, renderAuditXml(e.payload));
         this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
+      }),
+
+      this.bus.subscribe('oracle.audit.os-file-appended', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev) return;
+        if (e.payload.created) {
+          writeAsOracle(dev, e.payload.path, e.payload.text, AUDIT_FILE_MODE);
+          this.trackAuditFile(e.payload.deviceId, e.payload.path, e.payload.timestamp);
+          return;
+        }
+        const existing = this.readAsOracle(dev, e.payload.path);
+        if (existing === null) return;
+        if (!appendAsOracle(dev, e.payload.path, e.payload.text)) writeAsOracle(dev, e.payload.path, existing + e.payload.text, AUDIT_FILE_MODE);
       }),
 
       this.bus.subscribe('oracle.standby.redo-received', (e) => {
@@ -412,33 +418,6 @@ export class OracleFilesystemSync {
         );
       }),
 
-      // Security-audit FS sync — writes only to native Oracle paths:
-      //   • adump/ — one .aud file per audited action (Oracle XML audit)
-      //   • alert log — anomalies / DV violations are alert-worthy
-      // This mirrors what `audit_trail=os` + DV + TSDP do on a real
-      // Oracle 19c install. No simulator-specific files are written.
-      this.bus.subscribe('oracle.security.connection-traced', (e) => {
-        // Each connection trace becomes a real adump/.aud file just
-        // like a logon/logoff audited by Oracle's OS auditor — but only
-        // when real Oracle would write one. Mandatory auditing always
-        // writes to the OS trail: privileged (SYSDBA/SYSOPER) logons and
-        // every FAILED logon attempt. A successful NORMAL logon/logoff
-        // goes to DBA_AUDIT_SESSION (the DB trail) unless audit_trail is
-        // OS / XML.
-        const privileged = e.payload.role === 'SYSDBA' || e.payload.role === 'SYSOPER';
-        const failedLogon = e.payload.outcome === 'FAILURE';
-        if (!privileged && !failedLogon && !this.auditsToOs(e.payload.deviceId)) return;
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
-        this.auditCounters.set(e.payload.deviceId, seq);
-        const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
-        const dbid = this.ctx.resolveDatabase(e.payload.deviceId)?.instance.getDbId() ?? 0;
-        const path = `${ORACLE_CONFIG.BASE}/admin/${e.payload.sid}/adump/${fname}`;
-        writeAsOracle(dev, path, renderConnectionAud(e.payload, dbid));
-        this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
-      }),
-
       this.bus.subscribe('oracle.security.sod-violation', (e) => {
         // DV violations land in the database alert log on a real 19c.
         const db = this.ctx.resolveDatabase(e.payload.deviceId);
@@ -492,7 +471,6 @@ export class OracleFilesystemSync {
     this.subs.length = 0;
     for (const handle of this.healthChecks.values()) getDefaultScheduler().clear(handle);
     this.healthChecks.clear();
-    this.auditCounters.clear();
     this.reservedSgaKib.clear();
   }
 
@@ -557,12 +535,6 @@ export class OracleFilesystemSync {
     }
     this.auditFiles.set(deviceId, kept);
     return removed;
-  }
-
-  private auditsToOs(deviceId: string): boolean {
-    const mode = (this.ctx.resolveDatabase(deviceId)?.instance.getParameter('audit_trail') ?? 'DB')
-      .toUpperCase();
-    return mode === 'OS' || mode.startsWith('XML');
   }
 
   materializeRestoredStorage(deviceId: string): void {
@@ -803,57 +775,6 @@ export class OracleFilesystemSync {
   }
 }
 
-/**
- * Format a single audit entry the way the OS-level `.aud` files look
- * under audit_file_dest. Kept as a free function to stay small and
- * trivially testable without instantiating the adapter.
- */
-/**
- * Render the connection-trace `.aud` file the way `audit_trail=os` does
- * it for a logon. Same header banner as audit entries so an `ls` of
- * `adump/` shows a coherent set of files.
- */
-/**
- * Common `.aud` banner written by `audit_trail=os`: file path, release
- * banner, host identity, process identity, then the timestamp. Shared by
- * connection traces and audit entries so the two file families can never
- * drift apart again.
- */
-function renderAudHeader(sid: string, sessionId: number | string, userhost: string, timestamp: Date): string[] {
-  return [
-    `Audit file ${ORACLE_CONFIG.AUDIT_DIR}/${sid.toLowerCase()}_ora_${sessionId}.aud`,
-    `Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production`,
-    `ORACLE_HOME = ${ORACLE_CONFIG.HOME}`,
-    `System name:    Linux`,
-    `Node name:      ${userhost}`,
-    `Instance name:  ${sid}`,
-    `Redo thread mounted by this instance: 1`,
-    `Oracle process number: ${sessionId}`,
-    `Unix process pid: ${sessionId}, image: oracle@${userhost}`,
-    '',
-    timestamp.toISOString(),
-  ];
-}
-
-function renderConnectionAud(
-  p: import('@/database/oracle/events').OracleConnectionTracedPayload,
-  dbid: number,
-): string {
-  const lines: string[] = renderAudHeader(p.sid, p.sessionId, p.userhost, p.timestamp);
-  lines.push(`ACTION : ${p.outcome === 'LOGOFF' ? 'LOGOFF' : 'LOGON'}`);
-  lines.push(`DATABASE USER: ${p.username}`);
-  lines.push(`PRIVILEGE: ${p.role === 'SYSDBA' ? 'SYSDBA' : p.role === 'SYSOPER' ? 'SYSOPER' : '--'}`);
-  lines.push(`CLIENT USER: ${p.osUser}`);
-  lines.push(`CLIENT TERMINAL: ${p.terminal}`);
-  lines.push(`STATUS: ${p.returncode}`);
-  lines.push(`DBID: ${dbid}`);
-  lines.push(`SESSIONID: ${p.sessionId}`);
-  lines.push(`USERHOST: ${p.userhost}`);
-  lines.push(`CLIENT ADDRESS: (ADDRESS=(PROTOCOL=${p.networkProtocol})(HOST=${p.ipAddress || p.userhost}))`);
-  lines.push(`AUTHENTICATION_TYPE: ${p.authenticationType}`);
-  return lines.join('\n') + '\n';
-}
-
 function renderAuditXml(p: import('@/database/oracle/events').OracleAuditRecordedPayload): string {
   const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const fields: [string, string | number | null][] = [
@@ -865,21 +786,3 @@ function renderAuditXml(p: import('@/database/oracle/events').OracleAuditRecorde
   return ['<?xml version="1.0" encoding="UTF-8"?>', '<Audit xmlns="http://xmlns.oracle.com/oracleas/schema/dbserver_audittrail-11_2.xsd">', '  <AuditRecord>', ...body, '  </AuditRecord>', '</Audit>', ''].join('\n');
 }
 
-function renderAuditEntry(p: import('@/database/oracle/events').OracleAuditRecordedPayload): string {
-  const lines: string[] = renderAudHeader(p.sid, p.sessionId, p.userhost, p.timestamp);
-  lines.push(`LENGTH : '${(p.sqlText ?? '').length}'`);
-  lines.push(`ACTION : ${p.actionName}`);
-  lines.push(`DATABASE USER: ${p.username}`);
-  lines.push(`PRIVILEGE: ${p.username === 'SYS' ? 'SYSDBA' : '--'}`);
-  lines.push(`CLIENT USER: ${p.osUsername}`);
-  lines.push(`CLIENT TERMINAL: ${p.terminal}`);
-  lines.push(`STATUS: ${p.returncode}`);
-  if (p.objOwner || p.objName) {
-    lines.push(`OBJECT: ${p.objOwner ?? ''}.${p.objName ?? ''}`);
-  }
-  if (p.sqlText) {
-    lines.push(`STATEMENT TEXT:`);
-    lines.push(p.sqlText);
-  }
-  return lines.join('\n') + '\n';
-}

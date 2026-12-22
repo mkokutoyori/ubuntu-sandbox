@@ -1614,6 +1614,8 @@ function toServiceInfo(
 class WindowsProcessAdapter implements IProcessProvider {
   constructor(private readonly pc: WindowsPC) {}
 
+  private elevatedAccount: string | null = null;
+
   private mgr() { return this.pc.getProcessManager(); }
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
   private info(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess): ProcessInfo {
@@ -1652,6 +1654,19 @@ class WindowsProcessAdapter implements IProcessProvider {
       opts?.user ?? (this.pc as unknown as { getCurrentUser?: () => string }).getCurrentUser?.() ?? 'User',
       { session: 'Console', sessionId: 1 },
     );
+    return spawned ? this.info(spawned) : null;
+  }
+  requestElevation(imageName: string): 'granted' | 'cancelled' | 'denied' {
+    const answer = this.pc.requestElevation(imageName);
+    if (answer.outcome === 'granted') this.elevatedAccount = answer.account;
+    return answer.outcome;
+  }
+  startElevated(imageName: string, opts: { arguments?: string }): ProcessInfo | null {
+    const account = this.elevatedAccount ?? this.pc.getUserManager().currentUser;
+    this.elevatedAccount = null;
+    const parent = this.mgr().getAllProcesses().find(p => p.name.toLowerCase() === 'explorer.exe');
+    const spawned = this.mgr().spawnProcess(imageName, parent?.pid ?? 1, account, { session: 'Console', sessionId: 1, elevation: 'full' });
+    this.pc.noteElevatedLaunch({ program: imageName, commandArguments: opts.arguments ?? '', account });
     return spawned ? this.info(spawned) : null;
   }
   checkCredential(userName: string, password: string): boolean {
@@ -1767,6 +1782,10 @@ class WindowsUserAdapter implements IUserProvider {
   }
   isAdmin(userName: string): boolean {
     return this.mgr().isAdmin(userName);
+  }
+  administersNow(userName: string): boolean {
+    const current = userName.toLowerCase() === this.mgr().currentUser.toLowerCase();
+    return current ? this.mgr().isCurrentUserAdmin() : this.mgr().isAdmin(userName);
   }
 }
 
@@ -3945,8 +3964,8 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
 class WindowsRemotingAdapter implements IRemotingProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  private local(): { winrm: { enable(): void; enabled: boolean; credSSP: boolean } } {
-    return this.pc as unknown as { winrm: { enable(): void; enabled: boolean; credSSP: boolean } };
+  private local(): { winrm: { enable(): void; enabled: boolean; credSSP: boolean }; grantRemoteAdministrationToLocalAccounts(): void } {
+    return this.pc as unknown as { winrm: { enable(): void; enabled: boolean; credSSP: boolean }; grantRemoteAdministrationToLocalAccounts(): void };
   }
 
   /**
@@ -4012,7 +4031,10 @@ class WindowsRemotingAdapter implements IRemotingProvider {
     };
   }
 
-  enablePSRemoting(): void { this.local().winrm.enable(); }
+  enablePSRemoting(): void {
+    this.local().winrm.enable();
+    this.local().grantRemoteAdministrationToLocalAccounts();
+  }
   isLocalRemotingEnabled(): boolean { return this.local().winrm.enabled; }
   isLocalCredSSPEnabled(): boolean { return this.local().winrm.credSSP; }
 }

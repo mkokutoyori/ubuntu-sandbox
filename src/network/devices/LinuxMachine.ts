@@ -23,6 +23,10 @@
  */
 
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
+import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
+import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
+import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
@@ -4257,6 +4261,11 @@ export abstract class LinuxMachine extends EndHost
     return null;
   }
 
+  commandInstalled(name: string): boolean {
+    const command = this.commands.get(name);
+    return command !== undefined && this.commandIsInstalled(command);
+  }
+
   private commandIsInstalled(cmd: LinuxCommand): boolean {
     if (cmd.binaryPath === undefined || STANDARD_BIN_PATHS[cmd.name] !== undefined) return true;
     return this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath));
@@ -6146,6 +6155,10 @@ export abstract class LinuxMachine extends EndHost
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
   }
 
+  oracleCaller(program: string, user?: string): OsSecurityContext {
+    return this.executor.oracleCaller(program, user);
+  }
+
   editorEnvironmentVariable(name: string, session?: LinuxShellSession): string | null {
     if (session !== undefined && !session.disposed) return session.env.get(name) ?? null;
     return this.executor.commandEnvironment()[name] ?? null;
@@ -6602,6 +6615,10 @@ export abstract class LinuxMachine extends EndHost
   }
   getCurrentUser(): string { return this.executor.getCurrentUser(); }
   homeDirectoryOf(user: string): string { return this.executor.homeDirectoryOf(user); }
+  runXfreerdpInteractive(args: readonly string[], terminal: FreeRdpTerminal, session?: LinuxShellSession): Promise<XfreerdpOutcome> {
+    return runXfreerdpOn(this.buildCommandContext(), args, terminal, session?.env);
+  }
+
   runSshKeygenInteractive(args: readonly string[], terminal: SshKeygenTerminal): Promise<number> {
     return this.executor.runSshKeygenInteractive(args, terminal);
   }
@@ -6761,6 +6778,7 @@ export abstract class LinuxMachine extends EndHost
     cwd?: string;
     parentPid?: number;
     env?: Map<string, string>;
+    onDesktop?: boolean;
   }): LinuxShellSession {
     const userName = init?.user ?? this.executor.getCurrentUser();
     const userEntry = this.executor.userMgr.getUser(userName);
@@ -6784,6 +6802,8 @@ export abstract class LinuxMachine extends EndHost
       // elle, `locale` et `$LANG` répondaient `C` dans le terminal alors
       // que `/etc/default/locale` et `localectl` disaient `en_US.UTF-8`.
       env.set('LANG', this.executor.identity.locale);
+      const display = init?.onDesktop === true ? this.executor['env'].get('DISPLAY') : undefined;
+      if (display !== undefined) env.set('DISPLAY', display);
     }
 
     const tty = this.tty.allocate();

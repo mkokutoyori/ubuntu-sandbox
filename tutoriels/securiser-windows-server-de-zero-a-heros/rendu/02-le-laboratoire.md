@@ -186,7 +186,7 @@ PS C:\Users\User> dir Z:\
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---          12/21/2026  5:48 AM             94 clients.csv
+-a---          12/22/2026  8:46 AM             94 clients.csv
 ```
 
 Le lecteur `Z:` pointe sur le dossier `C:\Compta` du serveur, et l'on y voit `clients.csv`. Tout est en place.

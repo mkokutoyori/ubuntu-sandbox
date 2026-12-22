@@ -1,4 +1,4 @@
-import { hasWildcard } from '@/powershell/runtime/PSWildcard';
+import { hasWildcard, wildcardMatches } from '@/powershell/runtime/PSWildcard';
 
 function cimNotFoundByProperty(
   cimClass: string, property: string, wanted: string,
@@ -35,8 +35,8 @@ export function applyCimCriteria<T>(rows: readonly T[], criteria: CimCriteria<T>
   let kept = [...rows];
   for (const [values, of] of criteria) {
     if (values === undefined) continue;
-    const wanted = values.map(v => v.trim().toLowerCase());
-    kept = kept.filter(r => wanted.includes(of(r).toLowerCase()));
+    const wanted = values.map(v => v.trim());
+    kept = kept.filter(r => wanted.some(value => wildcardMatches(value, of(r))));
   }
   return kept;
 }

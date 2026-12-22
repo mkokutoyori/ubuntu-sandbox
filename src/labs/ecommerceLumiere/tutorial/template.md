@@ -180,7 +180,7 @@ Un **utilisateur** Linux a un numéro (`uid`) et appartient à des **groupes** :
 
 {{step:zero-root-refuse}}
 
-`ORA-01031: insufficient privileges` : *« tu n'as pas le droit »*. Les erreurs Oracle ont toutes la forme `ORA-` + cinq chiffres ; on apprend à les reconnaître au chapitre 17. Les lignes qui suivent (`SP2-0306: Invalid option.` et le mode d'emploi de `CONNECT`) ne sont pas une seconde faute : après un refus, SQL\*Plus **redemande un nom d'utilisateur** (l'invite est masquée par `-s`) et prend la ligne suivante, `SELECT 1 FROM dual;`, pour ce nom. `SP2-` est le préfixe des messages de SQL\*Plus lui-même, `ORA-` celui de la base. **Règle d'or du tutoriel : on administre Oracle en tant qu'`oracle`, jamais en root.**
+`ORA-01017: invalid username/password; logon denied` : *« identification refusée »*. Le message parle de mot de passe alors que tu n'en as donné aucun : comme `root` n'est pas dans `dba`, le système ne le présente pas comme administrateur, et Oracle se rabat sur une identification par mot de passe… avec un nom et un mot de passe vides. Les erreurs Oracle ont toutes la forme `ORA-` + cinq chiffres ; on apprend à les reconnaître au chapitre 17. Les lignes qui suivent (`SP2-0306: Invalid option.` et le mode d'emploi de `CONNECT`) ne sont pas une seconde faute : après un refus, SQL\*Plus **redemande un nom d'utilisateur** (l'invite est masquée par `-s`) et prend la ligne suivante, `SELECT 1 FROM dual;`, pour ce nom. `SP2-` est le préfixe des messages de SQL\*Plus lui-même, `ORA-` celui de la base. **Règle d'or du tutoriel : on administre Oracle en tant qu'`oracle`, jamais en root.**
 
 ### 1.4 SQL*Plus : parler à la base
 
@@ -1023,29 +1023,39 @@ Trois réflexes qui sauvent : **noter le DBID hors de la base**, **activer l'aut
 
 ### Un compte ordinaire essaie
 
-🔧 **Manipuler.** Avant l'essai, demande à la base de garder une trace des connexions **refusées**. L'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide.
-
-{{step:audit-echecs}}
-
-> 💡 **Version.** L'instruction `AUDIT` traditionnelle est celle de la **19c**, que le simulateur annonce. Sur une base 23ai, elle est refusée (`ORA-46401`) : on y crée une politique d'audit unifié (`CREATE AUDIT POLICY`, `AUDIT POLICY`). Le principe — tracer les refus — reste le même.
-
 🔧 **Manipuler.** Un stagiaire (compte `stagiaire`, simple utilisateur, **hors du groupe `dba`**) tente de lancer RMAN :
 
 {{step:acces-intrus}}
 
-👀 **Lire la sortie.** `ORA-01031: insufficient privileges`, enveloppé dans `RMAN-00554` / `RMAN-04005` : *« erreur de la base cible »*. C'est la même erreur que celle de `root` au chapitre 1. La connexion « bequeath » (`rman target /` sans mot de passe) n'est possible que pour les membres du groupe **`dba`** : **c'est le système d'exploitation qui authentifie**.
+👀 **Lire la sortie.** `ORA-01017: invalid username/password; logon denied`, enveloppé dans `RMAN-00554` / `RMAN-04005` : *« erreur de la base cible »*. C'est la même erreur que celle de `root` au chapitre 1. La connexion « bequeath » (`rman target /` sans mot de passe) n'est possible que pour les membres du groupe **`dba`** : **c'est le système d'exploitation qui authentifie**.
 
 ### La trace
 
-🧠 **Comprendre.** Cette tentative n'est pas perdue : elle est **auditée** côté base et inscrite au **journal d'alerte**.
+🧠 **Comprendre.** Une connexion d'administration (`AS SYSDBA`, `rman target /`…) n'est **jamais** écrite dans `DBA_AUDIT_TRAIL`, même refusée. Son audit est **obligatoire** et part ailleurs : dans le **journal d'audit du système**, un fichier `.aud` par processus serveur dans le dossier `audit_file_dest` (`/u01/app/oracle/admin/ORCL/adump`). Aucune instruction `AUDIT` ne l'active, aucune ne peut l'éteindre, et un DBA ne peut pas l'effacer depuis SQL.
 
-🔧 **Manipuler.**
+🔧 **Manipuler.** Retrouve le fichier qui nomme `stagiaire` et lis son dernier enregistrement :
 
 {{step:acces-audit}}
 
-{{step:journal-alerte}}
+👀 **Lire la sortie.** Un enregistrement par ligne `ÉTIQUETTE:[longueur] 'valeur'`. `ACTION 'CONNECT'` : une tentative de connexion. `DATABASE USER '/'` : sans nom, par le système. `PRIVILEGE 'NONE'` : le rôle demandé n'a **pas** été accordé. `CLIENT USER 'stagiaire'` : l'utilisateur Linux qui a essayé. `STATUS '1017'` : le code de l'erreur. Une connexion réussie écrirait `PRIVILEGE 'SYSDBA'` et `STATUS '0'`.
 
-👀 **Lire la sortie.** `stagiaire` est l'utilisateur système qui a essayé ; `1031` le code d'erreur. Un contrôle de sécurité efficace commence là : **chaque refus laisse une trace**, et la trace va au serveur de journaux (chapitre 8.6).
+🔧 **Manipuler.** La 19c tient aussi un **audit unifié**, actif sans rien configurer pour les échecs de connexion (politique `ORA_LOGON_FAILURES`) :
+
+{{step:acces-unifie}}
+
+👀 **Lire la sortie.** Deux refus : `root` (ton essai du chapitre 1) et `stagiaire`, côté système ; aucun nom côté base (la connexion n'en donnait pas) ; `1017` ; et le nom de la politique qui a déclenché l'enregistrement.
+
+🔧 **Manipuler.** Et un compte **de la base** qui se trompe de mot de passe ? Pour lui, l'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide. Demande-lui de garder les connexions **refusées**, puis fais une erreur (`-L` : une seule tentative, SQL\*Plus ne redemande pas de nom et s'arrête sur `SP2-0751`) :
+
+{{step:audit-echecs}}
+
+{{step:acces-mauvais-mdp}}
+
+{{step:acces-audit-base}}
+
+> 💡 **Version.** L'instruction `AUDIT` traditionnelle est celle de la **19c**, que le simulateur annonce. Sur une base 23ai, elle est refusée (`ORA-46401`) : on y crée une politique d'audit unifié (`CREATE AUDIT POLICY`, `AUDIT POLICY`). Le principe — tracer les refus — reste le même.
+
+👀 **Lire la sortie.** `oracle` est l'utilisateur système, `SHOP` le compte de la base visé, `1017` le code d'erreur. Un contrôle de sécurité efficace commence là : **chaque refus laisse une trace** — dans `adump` pour les administrateurs, dans `DBA_AUDIT_TRAIL` pour les comptes de la base.
 
 ⚠️ **Piège.** « Donner le groupe `dba` pour que ça marche » est la mauvaise réponse : tu donnes le pouvoir de tout lire **et** de tout détruire. Le droit de sauvegarder se donne par un **compte dédié**, pas en élargissant `dba`.
 
@@ -1054,7 +1064,7 @@ Trois réflexes qui sauvent : **noter le DBID hors de la base**, **activer l'aut
 ### 🧪 Vérifie-toi (chapitre 13)
 
 1. Qui peut lancer `rman target /` sans mot de passe ? <details><summary>Réponse</summary>Les membres du groupe Linux `dba`, et eux seuls (pas `root`).</details>
-2. Où retrouve-t-on la trace d'une tentative refusée ? <details><summary>Réponse</summary>Dans l'audit de la base (`DBA_AUDIT_TRAIL`, code 1031), dans le journal d'alerte, et sur `LOG-HQ`.</details>
+2. Où retrouve-t-on la trace d'une tentative `AS SYSDBA` refusée ? <details><summary>Réponse</summary>Dans un fichier `.aud` du dossier `audit_file_dest` (`PRIVILEGE 'NONE'`, `STATUS '1017'`) et dans `UNIFIED_AUDIT_TRAIL` (politique `ORA_LOGON_FAILURES`) ; jamais dans `DBA_AUDIT_TRAIL`, ni dans le journal d'alerte.</details>
 
 ---
 
@@ -1296,7 +1306,7 @@ La base répond-elle ?
 | `ORA-00205` | error in identifying control file | Aucun fichier de contrôle lisible | `STARTUP NOMOUNT` puis `RESTORE CONTROLFILE FROM AUTOBACKUP` |
 | `ORA-01589` | must use RESETLOGS or NORESETLOGS option | Récupération incomplète ou fichier de contrôle restauré | `ALTER DATABASE OPEN RESETLOGS` |
 | `ORA-01139` | RESETLOGS option only valid after an incomplete recovery | `OPEN RESETLOGS` sans récupération incomplète | `ALTER DATABASE OPEN` simplement |
-| `ORA-01031` | insufficient privileges | L'utilisateur du système n'est pas dans le groupe `dba` | Se connecter en `oracle` (ne pas élargir `dba` à la légère) |
+| `ORA-01017` | invalid username/password; logon denied | Mauvais mot de passe, ou `/ as sysdba` lancé par un utilisateur du système hors du groupe `dba` | Vérifier le mot de passe ; se connecter en `oracle` (ne pas élargir `dba` à la légère) |
 | `ORA-01124` ¹ | cannot recover data file *n* - file is in use or recovery | `RECOVER` lancé base **ouverte** | Remettre la base en `MOUNT` |
 | `RMAN-06149` | cannot BACKUP DATABASE in NOARCHIVELOG mode | Sauvegarde d'une base **ouverte** sans journaux archivés | Passer en `ARCHIVELOG` (chapitre 5), ou sauvegarder à froid en `MOUNT` |
 | `RMAN-06172` | no autobackup found | `RESTORE CONTROLFILE FROM AUTOBACKUP` sans `SET DBID` ou mauvais format | `SET DBID`, `SET CONTROLFILE AUTOBACKUP FORMAT … %F` |
@@ -1388,7 +1398,7 @@ Un tutoriel honnête dit où s'arrête son terrain. Pendant la rédaction de ce 
 |---|---|
 | `BACKUP DATABASE` sur une base **ouverte** en `NOARCHIVELOG` est refusé : `RMAN-06149` | chapitre 5 |
 | `df -h` sur un volume NFS donne la taille lue sur le **serveur**, et `touch` met à jour la date d'un fichier distant | chapitre 4 |
-| `root` n'est **pas** administrateur de la base : `ORA-01031` ; seul `oracle` (groupe `dba`) l'est | chapitres 1 et 13 |
+| `root` n'est **pas** administrateur de la base : `ORA-01017` ; seul `oracle` (groupe `dba`) l'est | chapitres 1 et 13 |
 | `RECOVER DATABASE [UNTIL …]` existe sous SQL\*Plus, et une récupération incomplète exige `RESETLOGS` | chapitre 12 |
 | `CROSSCHECK BACKUP` couvre toutes les sauvegardes (journaux compris) ; `CROSSCHECK ARCHIVELOG ALL` contrôle les **fichiers** de journaux | chapitres 8 et 9 |
 | Un journal archivé retiré du disque est signalé par `CROSSCHECK ARCHIVELOG ALL` et marqué `EXPIRED` (`STATUS = 'X'` dans `V$ARCHIVED_LOG`) | exercice 7 |
