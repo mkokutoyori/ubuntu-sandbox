@@ -2155,7 +2155,7 @@ export abstract class LinuxMachine extends EndHost
 
     this.publishNginxPorts();
 
-    this.executor.serviceMgr.registerConfigCheck('nginx', () => {
+    this.executor.serviceMgr.registerConfigCheck('nginx', (job) => {
       const service = this.nginxService;
       if (!service) return { ok: true };
       // L'ordre est celui de nginx : le fichier d'abord (c'est lui qui
@@ -2175,7 +2175,8 @@ export abstract class LinuxMachine extends EndHost
       const failure = error ?? tls ?? conflict;
       if (failure) {
         service.reportStartupFailure(failure);
-        return { ok: false, error: failure, verbatim: true };
+        const output = job === 'reload' ? [failure] : [failure, `nginx: configuration file ${NGINX_CONF_PATH} test failed`];
+        return { ok: false, error: failure, controlExit: { tag: 'nginx', exitCode: 1, output } };
       }
       return { ok: true };
     });
@@ -2925,7 +2926,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.apacheService = this.apacheService;
     this.publishApachePorts();
 
-    this.executor.serviceMgr.registerConfigCheck('apache2', () => {
+    this.executor.serviceMgr.registerConfigCheck('apache2', (job) => {
       const service = this.apacheService;
       if (!service) return { ok: true };
       const error = service.loadConfig();
@@ -2934,7 +2935,8 @@ export abstract class LinuxMachine extends EndHost
       const failure = error ?? tls ?? conflict;
       if (failure) {
         service.reportStartupFailure(failure);
-        return { ok: false, error: failure, verbatim: true };
+        const output = [failure, `Action '${job === 'reload' ? 'graceful' : 'start'}' failed.`, 'The Apache error log may have more information.'];
+        return { ok: false, error: failure, controlExit: { tag: 'apachectl', exitCode: 1, output } };
       }
       return { ok: true };
     });
