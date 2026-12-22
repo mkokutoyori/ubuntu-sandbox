@@ -11,15 +11,16 @@ import { publicKeyOf, signatureAlgorithmOf, type PkiPrivateKey } from '@/network
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateText, extensionTextLines, nameHash, oldNameHash, purposeLines, selectedExtensions } from './OpenSslCertificateText';
 import { findDigest } from './OpenSslDigests';
-import { noStartLine, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { noStartLine, openFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
-import { finishWith, readInputText } from './OpenSslIo';
+import { strerror } from '@/network/core/Errno';
+import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
 import { inputPem, loadCertificate, loadPrivateKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
 import {
   HELP_OPTION, more, option, parseCommandLine, parseLong, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
 import { opensslDate, publicKeyTextLines, shownSerial, signatureTextLines } from './OpenSslText';
-import { buildExtensions, parseOpensslConfig, type CertificateExtensions } from './X509v3Config';
+import { buildExtensions, configString, parseOpensslConfig, withKeyIdentifiers, type CertificateExtensions, type ConfigFile, type ExtensionBuild } from './X509v3Config';
 
 const X509_TABLE: OptionTable = {
   prog: 'x509',
@@ -123,28 +124,47 @@ const NAME_STYLES: Readonly<Record<string, NameStyle>> = {
   multiline: { text: (name) => multilineDistinguishedName(name, '    '), separator: '\n' },
 };
 
+const extensionSectionOf = (config: ConfigFile, requested: string | undefined): string =>
+  requested ?? configString(config, 'default', 'extensions') ?? 'default';
+
 export interface ExtensionSource {
   readonly file: string | undefined;
   readonly section: string | undefined;
   readonly inherited: CertificateExtensions | undefined;
 }
 
+export function extensionFailure(host: OpenSslHost, summary: string, build: ExtensionBuild & { readonly ok: false }): string {
+  return build.unimplemented === undefined ? withErrors(host, summary, build.queue) : `openssl: '${build.unimplemented}' is not implemented in this simulator`;
+}
+
 export function extensionsFromFile(
   host: OpenSslHost, source: ExtensionSource, subject: { readonly publicKey: { readonly material: string } }, issuer: X509Certificate,
 ): { readonly extensions: CertificateExtensions | undefined } | { readonly error: string } {
-  if (source.file === undefined) return { extensions: source.inherited };
+  if (source.file === undefined) {
+    return {
+      extensions: source.inherited === undefined ? undefined
+        : withKeyIdentifiers(source.inherited, { publicKey: subject.publicKey, issuer, selfSigned: issuer.publicKey.material === subject.publicKey.material }),
+    };
+  }
   const read = readInputText(host, source.file);
   if (read.ok === false) return { error: read.error };
   const config = parseOpensslConfig(read.value);
-  const name = source.section ?? config.sections.get('default')?.find(([key]) => key === 'extensions')?.[1] ?? 'default';
+  const name = extensionSectionOf(config, source.section);
   const entries = config.sections.get(name);
-  if (entries === undefined) return { error: `Error checking extension section ${name}\nerror in extension: no such section ${name}` };
-  const built = buildExtensions(entries, config, { publicKey: subject.publicKey, issuer });
-  if (built.ok === false) return { error: `Error adding extensions from section ${name}\n${built.error}` };
-  return { extensions: { ...source.inherited, ...built.extensions } };
+  if (entries === undefined) return { error: `Error checking extension section ${name}` };
+  const context = { publicKey: subject.publicKey, issuer, selfSigned: issuer.publicKey.material === subject.publicKey.material };
+  const checked = buildExtensions(entries, config, { ...context, checkOnly: true }, name);
+  if (checked.ok === false) return { error: extensionFailure(host, `Error checking extension section ${name}`, checked) };
+  const built = buildExtensions(entries, config, context, name);
+  if (built.ok === false) return { error: extensionFailure(host, `Error adding extensions from section ${name}`, built) };
+  return { extensions: withKeyIdentifiers({ ...source.inherited, ...built.extensions }, context) };
 }
 
-const KEY_MISMATCH: QueuedError = {
+const SHORT_LINE: QueuedError = {
+  code: 0x06800096, library: 'asn1 encoding routines', routine: 'a2i_ASN1_INTEGER', reason: 'short line', file: '../crypto/asn1/f_int.c', line: 140,
+};
+
+export const KEY_MISMATCH: QueuedError = {
   code: 0x05800074, library: 'x509 certificate routines', routine: 'X509_check_private_key', reason: 'key values mismatch',
   file: '../crypto/x509/x509_cmp.c', line: 405,
 };
@@ -154,7 +174,7 @@ type Prepared = { readonly cert: X509Certificate; readonly messages: readonly st
 
 const refusal = (...messages: readonly string[]): { readonly refusal: OpenSslResult } => ({ refusal: fail(messages.filter((text) => text !== '').join('\n')) });
 
-function serialFrom(text: string | undefined, host: OpenSslHost): string | null {
+export function serialFrom(text: string | undefined, host: OpenSslHost): string | null {
   if (text === undefined) {
     const bytes = host.randomBytes(RANDOM_SERIAL_BYTES);
     bytes[0] &= 0x7f;
@@ -162,6 +182,26 @@ function serialFrom(text: string | undefined, host: OpenSslHost): string | null 
   }
   if (/^0[xX][0-9a-fA-F]+$/.test(text)) return text.slice(2);
   return /^\d+$/.test(text) ? BigInt(text).toString(16) : null;
+}
+
+function serialFileFor(caPath: string, line: CommandLine): string {
+  return line.value('CAserial') ?? `${caPath.replace(/\.[^.]*$/, '')}.srl`;
+}
+
+function nextSerial(host: OpenSslHost, path: string, create: boolean): Loaded<string> {
+  const errno = host.readErrno(path);
+  if (errno !== null && !create) return refused(withErrors(host, `${path}: ${strerror(errno)}`, openFailed(path, 'r', errno)));
+  let next: bigint;
+  if (errno !== null) next = BigInt(`0x${serialFrom(undefined, host)}`) + 1n;
+  else {
+    const written = (host.readFile(path) ?? '').split('\n')[0].trim();
+    if (!/^([0-9a-fA-F]{2})+$/.test(written)) return refused(withErrors(host, `Unable to load number from ${path}`, [SHORT_LINE]));
+    next = BigInt(`0x${written}`) + 1n;
+  }
+  const digits = next.toString(16).toUpperCase();
+  const padded = digits.length % 2 === 1 ? `0${digits}` : digits;
+  const saved = finishWith(host, { path, mode: 'text' }, `${padded}\n`);
+  return saved.exitCode === 0 ? loaded(padded.toLowerCase()) : refused(saved.stderr);
 }
 
 function requestOf(host: OpenSslHost, line: CommandLine): { readonly csr: CertificateRequest; readonly messages: string[] } | { readonly refusal: OpenSslResult } {
@@ -199,6 +239,12 @@ function issue(host: OpenSslHost, line: CommandLine, passPhrase: string | null):
   if (line.value('extfile') !== undefined) {
     const readable = readInputText(host, line.value('extfile'));
     if (readable.ok === false) return refusal(...ignored, readable.error);
+    const config = parseOpensslConfig(readable.value);
+    const name = extensionSectionOf(config, line.value('extensions'));
+    const entries = config.sections.get(name);
+    const checked = entries === undefined ? null : buildExtensions(entries, config, { publicKey: { material: '' }, checkOnly: true }, name);
+    if (checked === null) return refusal(...ignored, `Error checking extension section ${name}`);
+    if (checked.ok === false) return refusal(...ignored, extensionFailure(host, `Error checking extension section ${name}`, checked));
   }
   const request = requestOf(host, line);
   if ('refusal' in request) return request;
@@ -207,14 +253,21 @@ function issue(host: OpenSslHost, line: CommandLine, passPhrase: string | null):
   if (selfKey === undefined && line.value('CA') === undefined && line.value('CAkey') === undefined) {
     return refuseAfter('We need a private key to sign with, use -key or -CAkey or -CA with private key');
   }
-  const serial = serialFrom(line.value('set_serial'), host);
-  if (serial === null) return refuseAfter('x509: Use -help for summary.');
+  const requestedSerial = serialFrom(line.value('set_serial'), host);
+  if (requestedSerial === null) return refuseAfter('x509: Use -help for summary.');
   const signer = signerFor(host, line, passPhrase);
   if ('refusal' in signer) return refuseAfter(signer.refusal.stderr);
   const digest = line.unknown;
   if (digest !== null && signer.key.algorithm !== 'ed25519' && findDigest(digest)?.name !== 'sha256') return { refusal: notImplemented(`x509 -req -${digest}`) };
 
   const { csr } = request;
+  let serial = requestedSerial;
+  const caPath = line.value('CA');
+  if (caPath !== undefined && line.value('set_serial') === undefined && (line.value('CAserial') !== undefined || line.has('CAcreateserial'))) {
+    const numbered = nextSerial(host, serialFileFor(caPath, line), line.has('CAcreateserial'));
+    if (numbered.ok === false) return refuseAfter(numbered.error);
+    serial = numbered.value;
+  }
   const issuer = signer.certificate ?? ({
     subject: csr.subject, issuer: csr.subject, publicKey: publicKeyOf(signer.key), serialNumber: serial,
   } as unknown as X509Certificate);
@@ -331,6 +384,7 @@ export function runX509(host: OpenSslHost, argv: readonly string[]): OpenSslResu
 
 export function certificateRequestText(csr: CertificateRequest): string[] {
   const requested = extensionTextLines(requestExtensionNodes(csr), '                ');
+  const typed = (csr.attributes ?? []).map(({ type, value }) => `            ${type.padEnd(25)}:${value}`);
   return [
     'Certificate Request:',
     '    Data:',
@@ -338,7 +392,8 @@ export function certificateRequestText(csr: CertificateRequest): string[] {
     `        Subject: ${opensslDistinguishedName(csr.subject)}`,
     ...publicKeyTextLines(csr.publicKey),
     '        Attributes:',
-    ...(requested.length > 0 ? ['            Requested Extensions:', ...requested] : ['            (none)', '            Requested Extensions:']),
+    ...(typed.length === 0 && requested.length === 0 ? ['            (none)'] : typed),
+    '            Requested Extensions:', ...requested,
     ...signatureTextLines(csr.signatureAlgorithm, csr.signature),
   ];
 }
