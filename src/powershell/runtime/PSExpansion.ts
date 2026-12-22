@@ -187,6 +187,10 @@ export function registerPSDisplayFormatter(type: string, format: (record: Record
   displayFormatters.set(type, format);
 }
 
+export function withTypeName(fields: Record<string, PSValue>, typeName: string): Record<string, PSValue> {
+  return Object.defineProperty({ ...fields }, '__type', { value: typeName, enumerable: false });
+}
+
 export function registeredDisplay(value: unknown): string | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const rec = value as Record<string, PSValue>;

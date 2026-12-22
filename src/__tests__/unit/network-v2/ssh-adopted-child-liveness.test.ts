@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { Cable } from '@/network/hardware/Cable';
@@ -32,7 +33,7 @@ interface Lab {
 }
 
 async function sshedIn(): Promise<Lab> {
-  const win = new WindowsPC('win-pc', 'WIN1');
+  const win = acceptNewHostKeys(new WindowsPC('win-pc', 'WIN1'));
   const srv = new LinuxServer('linux-server', 'SRV1');
   win.getPorts()[0].configureIP(new IPAddress('10.0.31.1'), MASK);
   srv.getPorts()[0].configureIP(new IPAddress('10.0.31.2'), MASK);

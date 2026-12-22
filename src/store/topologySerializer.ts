@@ -58,6 +58,7 @@ import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
 import { Firewall } from '@/network/devices/firewall/Firewall';
+import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import {
   type NetFirewallRuleEntry, firewallRuleKey,
 } from '@/network/devices/windows/netFirewallRule';
@@ -326,6 +327,7 @@ interface TopologyDeviceExport {
   removedPaths?: string[];
   windowsFileSecurity?: WindowsFileSecurityState;
   windowsFeatures?: { installed: string[]; removed?: string[] };
+  windowsCapabilities?: { added: string[]; removed: string[] };
   windowsCertificates?: WindowsCertificateState;
   windowsDomain?: WindowsDomainState;
   windowsDnsServers?: { interface: string; servers: string[] }[];
@@ -799,6 +801,21 @@ function captureWindowsFirewallRules(device: WindowsPC, twin: WindowsPC): Topolo
 function restoreWindowsFirewallRules(device: WindowsPC, exported: TopologyFirewallExport): void {
   for (const name of exported.removed) device.firewallRules.delete(firewallRuleKey(name));
   for (const rule of exported.rules) device.firewallRules.set(firewallRuleKey(rule.name), { ...rule });
+}
+
+function captureWindowsCapabilities(device: WindowsPC, twin: WindowsPC): TopologyDeviceExport['windowsCapabilities'] {
+  const present = OPENSSH_CAPABILITIES.filter((capability) => openSshInstalled(device.openSshHost(), capability));
+  const factory = OPENSSH_CAPABILITIES.filter((capability) => openSshInstalled(twin.openSshHost(), capability));
+  const added = present.filter((capability) => !factory.includes(capability)).map((capability) => capability.name);
+  const removed = factory.filter((capability) => !present.includes(capability)).map((capability) => capability.name);
+  return added.length + removed.length === 0 ? undefined : { added, removed };
+}
+
+function restoreWindowsCapabilities(device: WindowsPC, saved: NonNullable<TopologyDeviceExport['windowsCapabilities']>): void {
+  for (const capability of OPENSSH_CAPABILITIES) {
+    if (saved.removed.includes(capability.name)) removeOpenSsh(device.openSshHost(), capability);
+    if (saved.added.includes(capability.name)) installOpenSsh(device.openSshHost(), capability);
+  }
 }
 
 function captureWindowsServices(device: WindowsPC, twin: WindowsPC): TopologyWindowsServiceExport[] {
@@ -1361,6 +1378,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (registry) entry.registry = registry;
     const teams = captureWindowsTeams(device);
     if (teams.length > 0) entry.windowsTeams = teams;
+    const capabilities = captureWindowsCapabilities(device, twin);
+    if (capabilities) entry.windowsCapabilities = capabilities;
     const services = captureWindowsServices(device, twin);
     if (services.length > 0) entry.windowsServices = services;
     const firewall = captureWindowsFirewallRules(device, twin);
@@ -1791,6 +1810,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     else if (devData.oracleInstalled) getOracleDatabase(device.getId());
     if (device instanceof WindowsPC) {
       if (devData.windowsFeatures && device instanceof WindowsServer) restoreWindowsFeatures(device, devData.windowsFeatures);
+      if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
       if (devData.activeDirectory && device instanceof WindowsServer) restoreActiveDirectory(device, devData.activeDirectory, idMap);
       if (devData.files || devData.removedPaths) {
         restoreWindowsFiles(device, devData.files ?? [], devData.removedPaths ?? []);

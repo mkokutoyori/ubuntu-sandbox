@@ -76,7 +76,7 @@ describe('interactive ssh launch reads its verdict from the wire (no VTY short-c
     new Cable('c2').connect(cisco.getPorts()[0], sw.getPorts()[1]);
     await configureCisco(cisco, CISCO_IP);
 
-    const attempt = await tryInterpretSshLaunch(`ssh admin@${CISCO_IP}`, launchOpts(pc));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new admin@${CISCO_IP}`, launchOpts(pc));
 
     expect(attempt?.kind).toBe('pending');
   });
@@ -89,7 +89,7 @@ describe('interactive ssh launch reads its verdict from the wire (no VTY short-c
     new Cable('c2').connect(huawei.getPorts()[0], sw.getPorts()[1]);
     await configureHuawei(huawei, HUAWEI_IP);
 
-    const attempt = await tryInterpretSshLaunch(`ssh admin@${HUAWEI_IP}`, launchOpts(pc));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new admin@${HUAWEI_IP}`, launchOpts(pc));
 
     expect(attempt?.kind).toBe('pending');
   });
@@ -101,7 +101,7 @@ describe('interactive ssh launch reads its verdict from the wire (no VTY short-c
     new Cable('c1').connect(pc.getPorts()[0], sw.getPorts()[0]);
     await configureCisco(cisco, CISCO_IP);
 
-    const attempt = await tryInterpretSshLaunch(`ssh admin@${CISCO_IP}`, launchOpts(pc));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new admin@${CISCO_IP}`, launchOpts(pc));
 
     expect(attempt?.kind).toBe('error');
     const output = attempt?.result.output.join('\n') ?? '';
@@ -120,7 +120,7 @@ describe('interactive ssh launch reads its verdict from the wire (no VTY short-c
       'interface GigabitEthernet0/0', 'shutdown', 'end',
     ]) await cisco.executeCommand(cmd);
 
-    const attempt = await tryInterpretSshLaunch(`ssh admin@${CISCO_IP}`, launchOpts(pc));
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new admin@${CISCO_IP}`, launchOpts(pc));
 
     expect(attempt?.kind).toBe('error');
     expect(attempt?.result.output.join('\n')).toMatch(/No route to host/);
@@ -137,7 +137,7 @@ describe('the bash terminal adapter launches from its own device', () => {
     await configureCisco(cisco, CISCO_IP);
 
     const shell = ShellFactory.create('bash', { device: pc, user: 'root' });
-    const result = await shell.processLine(`ssh admin@${CISCO_IP}`);
+    const result = await shell.processLine(`ssh -o StrictHostKeyChecking=accept-new admin@${CISCO_IP}`);
 
     expect(result.pendingInput?.kind).toBe('password');
   });
@@ -150,7 +150,7 @@ describe('the bash terminal adapter launches from its own device', () => {
     await configureCisco(cisco, CISCO_IP);
 
     const shell = ShellFactory.create('bash', { device: pc, user: 'root' });
-    const result = await shell.processLine(`ssh admin@${CISCO_IP}`);
+    const result = await shell.processLine(`ssh -o StrictHostKeyChecking=accept-new admin@${CISCO_IP}`);
 
     expect(result.pendingInput).toBeUndefined();
     expect(result.output.join('\n')).toMatch(/No route to host/);

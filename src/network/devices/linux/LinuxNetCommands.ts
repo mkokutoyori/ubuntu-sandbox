@@ -17,6 +17,7 @@ const IFF_BROADCAST = 0x2;
 const IFF_LOOPBACK = 0x8;
 const IFF_RUNNING = 0x40;
 const IFF_MULTICAST = 0x1000;
+const IFF_PROMISC = 0x100;
 
 export function cmdIfconfig(args: string[], ctx: IpNetworkContext | null): string {
   const showAll = args.includes('-a');
@@ -68,6 +69,7 @@ function interfaceFlags(i: IpInterfaceInfo): { value: number; names: string[] } 
     value |= IFF_BROADCAST; names.push('BROADCAST');
   }
   if (i.isUp && i.isConnected) { value |= IFF_RUNNING; names.push('RUNNING'); }
+  if (i.promiscuous) { value |= IFF_PROMISC; names.push('PROMISC'); }
   if (!isLoopback) { value |= IFF_MULTICAST; names.push('MULTICAST'); }
   return { value, names };
 }
@@ -90,12 +92,12 @@ export function formatIfconfigInterface(i: IpInterfaceInfo): string {
   for (const v6 of i.ipv6 ?? []) {
     const scopeId = v6.scope === 'link' ? '0x20<link>'
       : v6.scope === 'host' ? '0x10<host>' : '0x0<global>';
-    lines.push(`        inet6 ${v6.address}  prefixlen ${v6.prefixLength}  scopeid ${scopeId}`);
+    lines.push(`        inet6 ${v6.address.replace(/%.*$/, '')}  prefixlen ${v6.prefixLength}  scopeid ${scopeId}`);
   }
 
   lines.push(isLoopback
     ? `        loop  txqueuelen 1000  (Local Loopback)`
-    : `        ether ${i.mac}  txqueuelen 1000  (Ethernet)`);
+    : `        ether ${i.mac}  txqueuelen ${i.txQueueLen ?? 1000}  (Ethernet)`);
   lines.push(`        RX packets ${c.framesIn}  bytes ${c.bytesIn} (${(c.bytesIn / 1024).toFixed(1)} KiB)`);
   lines.push(`        RX errors 0  dropped 0  overruns 0  frame 0`);
   lines.push(`        TX packets ${c.framesOut}  bytes ${c.bytesOut} (${(c.bytesOut / 1024).toFixed(1)} KiB)`);

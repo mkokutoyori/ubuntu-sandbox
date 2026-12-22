@@ -562,7 +562,14 @@ export class Environment implements ArithmeticScope {
     sub.scriptName = this.scriptName;
     sub.restriction = this.rootRestriction();
     sub.loginShell = this.isLoginShell();
+    sub.subshell = true;
     return sub;
+  }
+
+  private subshell = false;
+
+  isSubshell(): boolean {
+    return this.parent !== null ? this.parent.isSubshell() : this.subshell;
   }
 
   private rootRestriction(): { readonly invoked: boolean } | null {

@@ -85,7 +85,7 @@ describe('SSH LAN — network coherence', () => {
     await sshExec(
       lan.pc1,
       PC2_IP,
-      `sudo ip route add 192.168.99.0/24 via ${PC1_IP}`,
+      `echo admin | sudo -S ip route add 192.168.99.0/24 via ${PC1_IP}`,
     );
     const local = await lan.pc2.executeCommand('ip route');
     expect(local).toContain('192.168.99.0/24');

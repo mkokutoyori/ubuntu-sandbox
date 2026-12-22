@@ -34,12 +34,6 @@ const CHILD_LAUNCHERS: Readonly<Record<string, 'cmd' | 'powershell'>> = {
   pwsh: 'powershell', 'pwsh.exe': 'powershell',
 };
 
-/** Canonical cmd.exe activation banner — matches the real CLI banner. */
-const CMD_BANNER: readonly string[] = [
-  'Microsoft Windows [Version 10.0.22631.6649]',
-  '(c) Microsoft Corporation. All rights reserved.',
-];
-
 export class WindowsCmdShell extends AbstractShell {
   readonly kind = 'cmd';
 
@@ -74,7 +68,7 @@ export class WindowsCmdShell extends AbstractShell {
   }
 
   override getActivationBanner(): readonly string[] {
-    return CMD_BANNER;
+    return (this.device as unknown as { cmdBanner(): readonly string[] }).cmdBanner();
   }
 
   override getDeactivationBanner(): readonly string[] {

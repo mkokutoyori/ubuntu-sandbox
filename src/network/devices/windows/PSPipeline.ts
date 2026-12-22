@@ -775,6 +775,7 @@ export function formatDefault(objects: PSObject[]): string {
     }
     return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
   }
+  if (objects.every(entry => (entry as Record<string, unknown>).__type === WINDOWS_CAPABILITY_TYPE)) return formatList(objects, '');
   if (keys.length <= 4 && !documentedAsList(keys)) return formatTable(objects, '');
   return formatList(objects, '');
 }
@@ -783,7 +784,11 @@ const DOCUMENTED_LIST_VIEWS: readonly (readonly string[])[] = [
   ['usesuffixsearchlist', 'usedevolution'],
   ['enable', 'list'],
   ['localaddress', 'remoteaddress'],
+  ['online', 'restartneeded'],
 ];
+
+export const WINDOWS_CAPABILITY_TYPE = 'Microsoft.Dism.Commands.BasicCapabilityObject';
+
 
 function documentedAsList(keys: string[]): boolean {
   const lower = new Set(keys.map(key => key.toLowerCase()));

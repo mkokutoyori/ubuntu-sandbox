@@ -16,7 +16,7 @@
  * `-NoRestart`. Le message d'absence vient du fichier de ressources et non
  * de memoire : `No {2} objects found with property '{0}' equal to '{1}'.`
  * suivi de DEUX espaces et de `Verify the value of the property and retry.`,
- * et la variante `matching` remplace `equal to` des qu'un joker est ecrit.
+ * et un joker sans resultat ne dit rien (clientSideQuery.cs, v7.6.0).
  *
  * Ce que la mesure a trouve, sur une machine PERSISTANTE et cablee — la
  * premiere version du banc en fabriquait une par ligne, si bien qu'un
@@ -180,11 +180,10 @@ describe('Get-NetAdapter — trois jeux de parametres, des jokers, et deux filtr
       + '  Verify the value of the property and retry.');
   });
 
-  it('un JOKER qui ne correspond a rien dit "matching" et non "equal to"', async () => {
+  it('a wildcard that matches nothing is silent', async () => {
     const { sh } = await machine();
     const out = await run(sh, 'Get-NetAdapter -Name "Zorg*"');
-    expect(out).toContain("property 'Name' matching 'Zorg*'");
-    expect(out).not.toContain('equal to');
+    expect(out.trim()).toBe('');
   });
 
   it('le nom tape est rendu tel quel, sans passer en minuscules', async () => {

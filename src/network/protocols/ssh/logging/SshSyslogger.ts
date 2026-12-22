@@ -199,6 +199,9 @@ export class SshSyslogger {
         if (/account locked/i.test(r)) {
           return `User ${event.user} not allowed because account is locked`;
         }
+        if (/^shell .* does not exist$/i.test(r)) {
+          return `User ${event.user} not allowed because ${r}`;
+        }
         return null;
       }
 

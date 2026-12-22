@@ -242,7 +242,7 @@ export function selectNetRoutes<T extends NetRouteRow>(
   ]);
 }
 
-export function noMatchingNetRoute(selection: NetRouteSelection): string {
+export function noMatchingNetRoute(selection: NetRouteSelection): string | null {
   return cimNotFound('MSFT_NetRoute', [
     ['DestinationPrefix', selection.destinationPrefix],
     ['InterfaceAlias', selection.interfaceAlias],

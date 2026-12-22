@@ -31,6 +31,7 @@ export interface ScriptResult {
    * merged terminal view; this lets callers route stderr independently.
    */
   stderr?: string;
+  stdout?: string;
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the
    *  live interpreter, kept alive so `kill -SIGNAL` can fire its traps. */

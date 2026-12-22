@@ -168,7 +168,7 @@ export interface IOContext {
   releaseShellDescriptor?(fd: number): void;
   holdBackgroundStdin?(pid: number, path: string): void;
   beginBackgroundSubshell?(label: string): number;
-  endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean }): void;
+  endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean }): boolean;
   backgroundAnnouncement?(pid: number): string | null;
   labelBackgroundJob?(pid: number, command: string): void;
   ignoresStdin?(argv: readonly string[]): boolean;
@@ -364,7 +364,7 @@ export class BashInterpreter {
   // ─── Public API ───────────────────────────────────────────────
 
   /** Execute a Program AST synchronously. External commands must be sync. */
-  execute(program: Program): { output: string; exitCode: number; stderr: string } {
+  execute(program: Program): { output: string; exitCode: number; stderr: string; stdout?: string } {
     return this.driveSync(this.runProgram(program));
   }
 
@@ -372,7 +372,7 @@ export class BashInterpreter {
    * Execute a Program AST, awaiting Promise-returning external commands.
    * Semantically identical to {@link execute} for synchronous externals.
    */
-  executeAsync(program: Program): Promise<{ output: string; exitCode: number; stderr: string }> {
+  executeAsync(program: Program): Promise<{ output: string; exitCode: number; stderr: string; stdout?: string }> {
     return this.driveAsync(this.runProgram(program));
   }
 
@@ -483,7 +483,7 @@ export class BashInterpreter {
     return step.value;
   }
 
-  private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string }> {
+  private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string; stdout?: string }> {
     this.log = new OutputLog();
     if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
@@ -532,7 +532,7 @@ export class BashInterpreter {
       const remaining = excluded.has(2) ? before.stream(2) : stderr;
       return { output: before.terminal() + after.terminal(excluded) + piped, exitCode: this.env.lastExitCode, stderr: remaining };
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr, stdout: this.log.stream(1) };
   }
 
   // ─── Expansion bridge (replay with memoization) ───────────────
@@ -722,7 +722,7 @@ export class BashInterpreter {
     return name ?? 'bash';
   }
 
-  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string } {
+  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string; stdout?: string } {
     this.log.write(1, prettyPrint(program), 'never');
     this.env.lastExitCode = 0;
     if (program.syntaxFailure !== undefined) {
@@ -838,7 +838,19 @@ export class BashInterpreter {
   private execImage: string[] | null = null;
   private daemonDepth = 0;
 
+  private announcesJobs = true;
+
   private *visitAndOrList(node: AndOrList): Effects<void> {
+    const outer = this.announcesJobs;
+    this.announcesJobs = !this.env.isSubshell();
+    try {
+      yield* this.runAndOrList(node);
+    } finally {
+      this.announcesJobs = outer;
+    }
+  }
+
+  private *runAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
         && node.first.commands.length === 1 && !node.first.negated
         && node.first.commands[0].type === 'SimpleCommand') {
@@ -1261,7 +1273,7 @@ export class BashInterpreter {
     if (backgroundedPid !== undefined) {
       this.io?.labelBackgroundJob?.(backgroundedPid, commandString(node));
       yield* this.bindBackgroundStdout(node.redirections, backgroundedPid);
-      this.announceBackground(backgroundedPid);
+      if (node.redirections.length > 0) this.announceBackground(backgroundedPid);
     }
 
     this.flushOutSubs();
@@ -1362,6 +1374,7 @@ export class BashInterpreter {
       });
       this.lastLineOriented = result.lineOriented;
       result = this.attributeLaunchFailure(result, cmdName);
+      if (result.backgroundPid !== undefined && node.redirections.length === 0) this.announceBackground(result.backgroundPid);
       this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: cmdName === 'bash' || cmdName === 'sh' });
       this.env.lastExitCode = result.exitCode;
       if (result.backgroundPid !== undefined) {
@@ -1579,7 +1592,7 @@ export class BashInterpreter {
   private attributeLaunchFailure(result: ReturnType<typeof normalizeResult>, cmdName: string, replacing = false): ReturnType<typeof normalizeResult> {
     if (result.stderr !== undefined || result.output === '' || (result.exitCode !== 126 && result.exitCode !== 127)) return result;
     const childShell = cmdName === 'bash' || cmdName === 'sh';
-    const said = (childShell ? result.output : result.output.replace(/^bash: /, '')).replace(/^(\/[^:]*): command not found/, '$1: No such file or directory');
+    const said = (childShell ? result.output : result.output.replace(/^bash: (?=[^\n]*: command not found)/, '')).replace(/^(\/[^:]*): command not found/, '$1: No such file or directory');
     const text = replacing ? said.replace(/^(.*): command not found/, 'bash: exec: $1: not found') : said;
     return { ...result, stderr: this.prefixDiagnostics(text, true, undefined, childShell), interleaved: undefined, output: '' };
   }
@@ -1616,7 +1629,7 @@ export class BashInterpreter {
         this.io.bindBackgroundStdout(pid, stdoutPath);
         this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
       } else if (redir.fd === 2) {
-        if (redir.op === '>' || redir.op === '>>') this.io.bindBackgroundStderr?.(pid, this.absolutePath(target), redir.op === '>>');
+        if (redir.op === '>' || redir.op === '>>') this.io.bindBackgroundStderr?.(pid, this.absolutePath(target), true);
         else if (redir.op === '>&' && target === '1' && stdoutPath !== undefined) this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
       } else if ((redir.op === '>' || redir.op === '>>') && (redir.fd === undefined || redir.fd === 1)) {
         stdoutPath = this.absolutePath(target);
@@ -2169,7 +2182,7 @@ export class BashInterpreter {
   }
 
   private announceBackground(pid: number): void {
-    if (!this.interactive) return;
+    if (!this.interactive || !this.announcesJobs) return;
     const text = this.io?.backgroundAnnouncement?.(pid);
     if (text) this.log.write(1, `${text}\n`, 'never');
   }
@@ -2185,7 +2198,7 @@ export class BashInterpreter {
     this.env = childEnv;
     this.log = new OutputLog();
     this.execImage = null;
-    let output = '';
+    let said = new OutputLog();
     let parked = false;
     const savedUmask = this.captureUmask();
     this.daemonDepth++;
@@ -2198,17 +2211,18 @@ export class BashInterpreter {
     } finally {
       this.restoreUmask(savedUmask);
       this.daemonDepth--;
-      output = this.log.terminal();
+      said = this.log;
       this.log = parentLog;
       this.env = parentEnv;
     }
-    io.endBackgroundSubshell!(pid, {
-      cwd: childEnv.get('PWD') ?? io.resolvePath('.'), image: this.execImage, output, exitCode: childEnv.lastExitCode, parked,
+    const shownAtOnce = io.endBackgroundSubshell!(pid, {
+      cwd: childEnv.get('PWD') ?? io.resolvePath('.'), image: this.execImage, output: said.terminal(), exitCode: childEnv.lastExitCode, parked,
     });
     if (parked || this.execImage !== null) this.externalChildren.add(String(pid));
     else this.jobs.set(String(pid), childEnv.lastExitCode);
     this.execImage = parentImage;
     this.announceBackground(pid);
+    if (shownAtOnce) for (const chunk of said.entries()) this.log.write(chunk.fd, chunk.text, chunk.newline, chunk.ambiguous);
   }
 
   private *visitBraceGroup(node: BraceGroup): Effects<void> {

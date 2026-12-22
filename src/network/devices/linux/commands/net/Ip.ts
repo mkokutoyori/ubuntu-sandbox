@@ -494,6 +494,11 @@ export function buildIpCtx(
   };
 }
 
+export function ipCommandContext(ctx: LinuxCommandContext): ReturnType<typeof buildIpCtx> {
+  return buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
+    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+}
+
 export const ipCommand: LinuxCommand = {
   name: 'ip',
   needsNetworkContext: true,
@@ -522,8 +527,7 @@ export const ipCommand: LinuxCommand = {
       if (!name || !cmdLine) return 'Usage: ip netns exec NAME cmd...';
       return ctx.netns.exec(name, cmdLine);
     }
-    const ipCtx = buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
-      () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+    const ipCtx = ipCommandContext(ctx);
     // Seul `-c=auto` consulte ce drapeau ; les autres formes de `-c`
     // tranchent d'elles-mêmes.
     const out = executeIpCommand(ipCtx, args, ctx.outputPiped === true);
