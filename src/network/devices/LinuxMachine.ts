@@ -7140,15 +7140,12 @@ export abstract class LinuxMachine extends EndHost
 
   /** Vrai quand l'utilisateur a déjà un crontab — `crontab -e` le dit. */
   hasCrontab(user: string): boolean {
-    const existing = this.executor.cron.list(user);
-    return existing !== null && existing !== undefined && existing.trim().length > 0;
+    return this.executor.crontabOf(user) !== null;
   }
 
   crontabEditTemplate(user: string): string {
-    const existing = this.executor.cron.list(user);
-    if (existing && existing.trim().length > 0) {
-      return existing.endsWith('\n') ? existing : existing + '\n';
-    }
+    const existing = this.executor.crontabOf(user);
+    if (existing !== null) return `${existing}\n`;
     return '# Edit this file to introduce tasks to be run by cron.\n#\n# m h  dom mon dow   command\n';
   }
 

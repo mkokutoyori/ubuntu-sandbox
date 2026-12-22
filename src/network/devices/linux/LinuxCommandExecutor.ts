@@ -56,10 +56,10 @@ import type { UserEntry } from './iam/LinuxUserAccount';
 import { AgentProcessTable } from '../../protocols/ssh/agent/AgentProcessTable';
 import { LocalAgentPort, type AgentPort } from '../../protocols/ssh/agent/AgentService';
 import { keygenAgentOf } from '../../protocols/ssh/keygen/KeygenAgentPort';
-import { LinuxCronManager } from './LinuxCronManager';
 import { parseCrontab, validateCrontabContent } from './cron/CrontabParser';
 import { cronAllowed, cronDenialMessage } from './cron/CronPermissions';
 import { CronEngine } from './cron/CronEngine';
+import { createTemporaryFile } from './TemporaryFile';
 import { SystemCron } from './cron/SystemCron';
 import { deliverLocalMessage } from '@/network/smtp/localDelivery';
 import { parseMailArgs, sendMail, parseMailbox, formatMailboxSummary, type MailCommandDeps } from './commands/net/mail/MailCommand';
@@ -861,7 +861,6 @@ export class LinuxCommandExecutor {
   readonly dnsNss = new DnsNssSource();
   readonly dynamicUsers = new DynamicUserTable();
   readonly systemdNss = new SystemdNssSource(this.dynamicUsers);
-  readonly cron: LinuxCronManager;
   readonly iptables: LinuxIptablesManager;
   readonly ipset: IpsetManager;
   readonly ip6tables: LinuxIptablesManager;
@@ -1129,7 +1128,6 @@ export class LinuxCommandExecutor {
     // so the filesystem view stays coherent with the in-memory registry.
     this.lastlog.bindUidResolver((user) => this.userMgr.getUser(user)?.uid);
     this.lastlog.attachVfs(this.vfs);
-    this.cron = new LinuxCronManager();
     const ownerNames = {
       user: (uid: number) => this.userMgr.getUserByUid(uid)?.username ?? null,
       group: (gid: number) => this.userMgr.getGroupByGid(gid)?.name ?? null,
@@ -7859,7 +7857,7 @@ export class LinuxCommandExecutor {
     }
 
     if (op === 'list') {
-      const content = this.readCrontabFile(targetUser);
+      const content = this.crontabOf(targetUser);
       if (content === null) return { output: `no crontab for ${targetUser}`, exitCode: 1 };
       return { output: content, exitCode: 0 };
     }
@@ -7889,8 +7887,8 @@ export class LinuxCommandExecutor {
       // pas la moitié d'un fichier, et laisse en place celui d'avant.
       const refus = validateCrontabContent(content, fileArg === '-' ? '-' : fileArg!);
       if (refus.length > 0) return { output: refus.join('\n'), exitCode: 1 };
-      this.installCrontab(content, targetUser);
-      return { output: '', exitCode: 0 };
+      const failure = this.installCrontab(content, targetUser);
+      return failure === null ? { output: '', exitCode: 0 } : { output: failure, exitCode: 1 };
     }
     return { output: 'usage: crontab [-u user] file\n       crontab [-u user] [-i] {-e | -l | -r}', exitCode: 1 };
   }
@@ -7901,28 +7899,36 @@ export class LinuxCommandExecutor {
    * quoi exécuter, donc `crontab -l` doit le lire aussi — sans quoi un
    * `vim` sur le spool ferait tourner une tâche que `-l` ne montre pas.
    */
-  private readCrontabFile(user: string): string | null {
+  crontabOf(user: string): string | null {
     const raw = this.vfs.readFile(`${CRONTABS_DIRECTORY}/${user}`);
     if (raw === null) return null;
     const body = raw.split('\n').filter((l) => l.trim().length > 0);
     return body.length > 0 ? body.join('\n') : null;
   }
 
-  installCrontab(content: string, user: string): void {
-    this.cron.install(content, user);
+  installCrontab(content: string, user: string): string | null {
     const spoolGroup = this.userMgr.getGroup(CRONTAB_GROUP)?.gid ?? 0;
     this.vfs.mkdirp(CRONTABS_DIRECTORY, 0o1730, 0, spoolGroup);
+    const staged = createTemporaryFile(this.vfs, `${CRONTABS_DIRECTORY}/tmp.XXXXXX`, '', '/', { uid: 0, gid: spoolGroup });
+    if (staged.error !== null) return `${CRONTABS_DIRECTORY}/: mkstemp: ${staged.error}`;
     const tab = `${CRONTABS_DIRECTORY}/${user}`;
-    this.vfs.writeFile(tab, content.endsWith('\n') ? content : content + '\n', 0, 0, 0o077);
-    this.vfs.chown(tab, this.userMgr.getUser(user)?.uid ?? 0, spoolGroup);
-    this.vfs.chmod(tab, 0o600);
+    if (!this.vfs.writeFile(staged.path, content.endsWith('\n') ? content : content + '\n', 0, spoolGroup, 0o077)) {
+      this.vfs.deleteFile(staged.path);
+      return `crontab: ${staged.path}: No space left on device`;
+    }
+    this.vfs.chown(staged.path, this.userMgr.getUser(user)?.uid ?? 0, spoolGroup);
+    this.vfs.chmod(staged.path, 0o600);
+    if (!this.vfs.rename(staged.path, tab)) {
+      this.vfs.deleteFile(staged.path);
+      return `crontab: ${tab}: rename: Operation not permitted`;
+    }
     if (this.serviceMgr.isActive('cron')) {
       this.logMgr.logDaemon('cron', `(${user}) RELOAD (crontabs/${user})`);
     }
+    return null;
   }
 
   removeCrontab(user: string): void {
-    this.cron.remove(user);
     this.vfs.deleteFile(`${CRONTABS_DIRECTORY}/${user}`);
     if (this.serviceMgr.isActive('cron')) {
       this.logMgr.logDaemon('cron', `(${user}) DELETE (crontabs/${user})`);
