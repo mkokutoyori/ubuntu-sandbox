@@ -13,7 +13,6 @@ import {
   getOracleDatabase,
   resetAllOracleInstances,
   syncDatafilesToDevice,
-  syncOracleProcessesToDevice,
   syncAlertLogToDevice,
 } from '@/terminal/commands/database';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
@@ -106,14 +105,12 @@ describe('Group 1: Datafile sync to VFS', () => {
 describe('Group 2: Oracle background processes in ps', () => {
 
   it('T08 — ps aux shows Oracle background processes after sync', async () => {
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
     expect(output).toContain('ora_pmon');
     expect(output).toContain('ora_smon');
   });
 
   it('T09 — Oracle processes run under oracle user', async () => {
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
     const lines = output.split('\n').filter(l => l.includes('ora_'));
     for (const line of lines) {
@@ -122,7 +119,6 @@ describe('Group 2: Oracle background processes in ps', () => {
   });
 
   it('T10 — Oracle process names end with the SID as written', async () => {
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
     const oraLines = output.split('\n').filter(l => l.includes('ora_'));
     expect(oraLines.length).toBeGreaterThan(0);
@@ -133,7 +129,6 @@ describe('Group 2: Oracle background processes in ps', () => {
 
   it('T11 — listener process appears in ps when listener is running', async () => {
     db.instance.startListener();
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
     expect(output).toContain('tnslsnr');
     expect(output).toContain('LISTENER');
@@ -144,13 +139,11 @@ describe('Group 2: Oracle background processes in ps', () => {
     if (db.instance.listenerStatus === 'running') {
       db.instance.stopListener();
     }
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
     expect(output).not.toContain('tnslsnr');
   });
 
   it('T13 — ps without aux only shows current user processes', async () => {
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps');
     // ps (without aux) should show header + current user's processes only
     expect(output).toContain('PID');
@@ -160,14 +153,12 @@ describe('Group 2: Oracle background processes in ps', () => {
   });
 
   it('T14 — ps -ef also shows Oracle processes', async () => {
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps -ef');
     expect(output).toContain('ora_pmon');
     expect(output).toContain('ora_smon');
   });
 
   it('T15 — background processes include DBWR, LGWR, CKPT, etc.', async () => {
-    syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
     // Standard Oracle background processes
     expect(output).toContain('ora_pmon');

@@ -376,26 +376,11 @@ export class LinuxServer extends LinuxMachine {
     });
   }
 
-  /** Expose a background process in `ps` output (used by Oracle DBMS). */
-  registerProcess(pid: number, user: string, command: string): void {
-    this.executor.registerProcess(pid, user, command);
+  spawnSystemProcess(user: string, command: string): number {
+    return this.executor.spawnSystemProcess(user, command);
   }
 
-  /** Reactive counterpart of registerProcess — removes one entry. */
-  unregisterProcess(pid: number): void {
-    this.executor.unregisterProcess(pid);
-  }
-
-  externalPidForOsPid(osPid: number): number | undefined {
-    return this.executor.externalPidForOsPid(osPid);
-  }
-
-  osPidForExternalPid(externalPid: number): number | undefined {
-    return this.executor.osPidForExternalPid(externalPid);
-  }
-
-  /** Clear all externally registered processes. */
-  clearSystemProcesses(): void {
-    this.executor.clearSystemProcesses();
+  reapSystemProcess(pid: number): void {
+    this.executor.reapSystemProcess(pid);
   }
 }
