@@ -1,4 +1,4 @@
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 export const LOCK_SIZE = 1024;
 
 export interface NanoLockData {
@@ -37,11 +37,11 @@ export function buildNanoLock(data: NanoLockData): string {
   putText(bytes, 68, data.host, 32);
   putText(bytes, 108, data.name, 768);
   bytes[MODIFIED_AT] = data.modified ? MODIFIED_BYTE : 0;
-  return bytesToBinaryString(bytes);
+  return bytesToFileText(bytes);
 }
 
 export function parseNanoLock(content: string): NanoLockData | null {
-  const bytes = binaryStringToBytes(content);
+  const bytes = fileTextToBytes(content);
   if (bytes.length < MINIMUM_READ || bytes[0] !== 0x62 || bytes[1] !== 0x30) return null;
   return {
     program: textAt(bytes, 2, 12),

@@ -1,3 +1,4 @@
+import { fileTextByteLength } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { compilePosix } from '../regex/PosixRegex';
@@ -241,7 +242,7 @@ function memberLine(ctx: ArchiveCtx, member: ArchiveMember, o: TarOptions): stri
   const owner = o.ownerName ?? (o.numericOwner ? String(member.uid) : ctx.userName?.(member.uid) ?? String(member.uid));
   const group = o.groupName ?? (o.numericOwner ? String(member.gid) : ctx.groupName?.(member.gid) ?? String(member.gid));
   const identity = `${owner}/${group}`;
-  const size = member.type === 'file' ? String((member.content ?? '').length) : '0';
+  const size = member.type === 'file' ? String(fileTextByteLength(member.content ?? '')) : '0';
   const width = Math.max(19, identity.length + 1 + size.length);
   const arrow = member.type === 'symlink' ? ` -> ${member.link ?? ''}` : '';
   return `${modeString(member.mode, member.type)} ${identity}${padToWidth(size, width - identity.length, 'right')} ${listingDate(member.mtime)} ${member.path}${arrow}`;

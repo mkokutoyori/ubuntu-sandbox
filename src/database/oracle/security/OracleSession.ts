@@ -95,6 +95,14 @@ const ADMINISTRATIVE_METHODS: ReadonlySet<AuthenticationMethod> = new Set(['SYSD
 
 export const ADMINISTRATIVE_AUDIT_SESSION_ID = 4294967295;
 
+const SQLPLUS_PROGRAM = /^sqlplus@/i;
+const SQLPLUS_MODULE = 'SQL*Plus';
+
+function sqlPlusLogonModule(program: string, method: AuthenticationMethod): string | null {
+  if (!SQLPLUS_PROGRAM.test(program)) return null;
+  return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
+}
+
 export function isAdministrativeMethod(method: AuthenticationMethod): boolean {
   return ADMINISTRATIVE_METHODS.has(method);
 }
@@ -267,7 +275,7 @@ export class OracleSession {
     this.oracleHome = init.instance.oracleHome;
     this.boundService = init.service ?? USERS_SERVICE;
 
-    this.module = /^sqlplus@/i.test(init.osContext.program) ? init.osContext.program : null;
+    this.module = sqlPlusLogonModule(init.osContext.program, init.authenticationMethod);
     this.action = null;
     this.clientInfo = null;
     this.clientIdentifier = null;
@@ -378,11 +386,26 @@ export class OracleSession {
   setModule(module: string | null, action: string | null = null): void {
     this.module = module;
     this.action = action;
+    this.applicationIdentityListener?.();
   }
 
-  setAction(action: string | null): void { this.action = action; }
+  setAction(action: string | null): void {
+    this.action = action;
+    this.applicationIdentityListener?.();
+  }
+
   setClientInfo(info: string | null): void { this.clientInfo = info; }
-  setClientIdentifier(id: string | null): void { this.clientIdentifier = id; }
+
+  setClientIdentifier(id: string | null): void {
+    this.clientIdentifier = id;
+    this.applicationIdentityListener?.();
+  }
+
+  private applicationIdentityListener: (() => void) | null = null;
+
+  onApplicationIdentityChange(listener: () => void): void {
+    this.applicationIdentityListener = listener;
+  }
 
   private contexts = new Map<string, Map<string, string | null>>();
 

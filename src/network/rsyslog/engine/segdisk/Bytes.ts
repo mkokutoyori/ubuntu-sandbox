@@ -1,4 +1,5 @@
-import { bytesToBinaryString } from '@/crypto/encoding';
+import { bytesToBinaryString, fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
+import type { OpenFileOptions, OpenFileResult, RsyslogFiles } from '../Host';
 
 export function put16(value: number): string {
   return String.fromCharCode((value >>> 8) & 0xff, value & 0xff);
@@ -41,4 +42,28 @@ export function utf8Text(bytes: string): string {
   const raw = new Uint8Array(bytes.length);
   for (let index = 0; index < bytes.length; index++) raw[index] = bytes.charCodeAt(index);
   return new TextDecoder('utf-8').decode(raw);
+}
+
+export function byteStringFiles(files: RsyslogFiles): RsyslogFiles {
+  const view: RsyslogFiles = Object.create(files);
+  view.read = (path: string): string | null => {
+    const text = files.read(path);
+    return text === null ? null : wireStringOfFileText(text);
+  };
+  view.write = (path: string, bytes: string, mode: number): boolean => files.write(path, fileTextOfWireString(bytes), mode);
+  view.open = (path: string, options: OpenFileOptions): OpenFileResult => {
+    const opened = files.open(path, options);
+    if (!('handle' in opened)) return opened;
+    const handle = opened.handle;
+    return {
+      ...opened,
+      handle: {
+        path: handle.path,
+        write: (bytes: string) => handle.write(fileTextOfWireString(bytes)),
+        flush: () => handle.flush(),
+        close: () => handle.close(),
+      },
+    };
+  };
+  return view;
 }

@@ -1,4 +1,5 @@
 import { hmac } from '@/crypto/mac/hmac';
+import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 import { pbkdf2 } from '@/crypto/kdf/pbkdf2';
 import { SHA1, SHA224, SHA256, SHA384, SHA512, type HashAlgorithm } from '@/crypto/hash';
 import { b64Ntop } from '../../base64';
@@ -30,13 +31,7 @@ const VARIANTS: readonly ScramVariant[] = [
   { name: 'SCRAM-SHA-1', hash: SHA1, bits: 160 },
 ];
 
-function latin1(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('latin1');
-}
 
-function latin1Bytes(text: string): Uint8Array {
-  return new Uint8Array(Buffer.from(text, 'latin1'));
-}
 
 function encodeSaslname(name: string): string {
   return name.replace(/=/g, '=3D').replace(/,/g, '=2C');
@@ -122,7 +117,7 @@ function scramSession(variant: ScramVariant): ClientMechanismSession {
     const authorization = userid !== null && userid !== '' ? `a=${encodeSaslname(params.oparams.user ?? '')}` : '';
     gs2Header = `n,${authorization},`;
     authMessage = `n=${encodeSaslname(params.oparams.authid ?? '')},r=${nonce}`;
-    return { rc: SaslRc.CONTINUE, out: latin1Bytes(gs2Header + authMessage) };
+    return { rc: SaslRc.CONTINUE, out: binaryStringToBytes(gs2Header + authMessage) };
   }
 
   function step2(params: SaslClientParams, serverIn: Uint8Array): StepOutcome {
@@ -130,7 +125,7 @@ function scramSession(variant: ScramVariant): ClientMechanismSession {
       params.seterror(`${variant.name} input expected`);
       return { rc: SaslRc.BADPROT };
     }
-    const input = latin1(serverIn);
+    const input = bytesToBinaryString(serverIn);
     if (serverIn.length < 3 || input[1] !== '=') {
       params.seterror(`Invalid ${variant.name} input`);
       return { rc: SaslRc.BADPROT };
@@ -198,15 +193,15 @@ function scramSession(variant: ScramVariant): ClientMechanismSession {
       params.seterror(`Invalid base64 encoding of the salt in ${variant.name} input`);
       return { rc: SaslRc.BADPROT };
     }
-    const channelBinding = b64Ntop(latin1Bytes(gs2Header));
+    const channelBinding = b64Ntop(binaryStringToBytes(gs2Header));
     const clientFinalNoProof = `c=${channelBinding},r=${nonce}`;
     authMessage = `${authMessage},${input},${clientFinalNoProof}`;
     saltedPassword = pbkdf2(variant.hash, password ?? new Uint8Array(0), salt.bytes, iterations, variant.hash.digestSize);
     const clientKey = hmac(variant.hash, saltedPassword, encoder.encode(CLIENT_KEY_CONSTANT));
     const storedKey = variant.hash.digest(clientKey);
-    const clientSignature = hmac(variant.hash, storedKey, latin1Bytes(authMessage));
+    const clientSignature = hmac(variant.hash, storedKey, binaryStringToBytes(authMessage));
     const clientProof = xor(clientKey, clientSignature);
-    return { rc: SaslRc.CONTINUE, out: latin1Bytes(`${clientFinalNoProof},p=${b64Ntop(clientProof)}`) };
+    return { rc: SaslRc.CONTINUE, out: binaryStringToBytes(`${clientFinalNoProof},p=${b64Ntop(clientProof)}`) };
   }
 
   function step3(params: SaslClientParams, serverIn: Uint8Array): StepOutcome {
@@ -214,7 +209,7 @@ function scramSession(variant: ScramVariant): ClientMechanismSession {
       params.seterror(`Invalid ${variant.name} input expected`);
       return { rc: SaslRc.BADPROT };
     }
-    const input = latin1(serverIn);
+    const input = bytesToBinaryString(serverIn);
     if (!input.startsWith('v=')) {
       params.seterror(`ServerSignature expected in ${variant.name} input`);
       return { rc: SaslRc.BADPROT };
@@ -231,7 +226,7 @@ function scramSession(variant: ScramVariant): ClientMechanismSession {
       return { rc: SaslRc.BADPROT };
     }
     const serverKey = hmac(variant.hash, saltedPassword, encoder.encode(SERVER_KEY_CONSTANT));
-    const serverSignature = hmac(variant.hash, serverKey, latin1Bytes(authMessage));
+    const serverSignature = hmac(variant.hash, serverKey, binaryStringToBytes(authMessage));
     if (!sameBytes(proof.bytes, serverSignature)) {
       params.seterror('ServerSignature mismatch');
       return { rc: SaslRc.BADAUTH };

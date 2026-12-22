@@ -1,6 +1,8 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { quoteShell, scanSuffixedNumber } from '../../coreutils/CoreutilsKit';
+import { bytesToFileText, concatBytes, fileTextToBytes } from '@/crypto/encoding';
+import { MATERIALIZED_FILE_LIMIT } from '../../VirtualFileSystem';
 
 const ZERO_SOURCES = new Set(['/dev/zero', '/dev/urandom', '/dev/random']);
 const SINKS = new Set(['/dev/null']);
@@ -207,33 +209,34 @@ export function runDd(
   return { output: '', exitCode: result.exitCode, stderr: text, interleaved: text };
 }
 
-function generatedBytes(input: string, count: number): string {
-  if (input === '/dev/zero') return '\0'.repeat(count);
-  if (!ZERO_SOURCES.has(input)) return '';
-  return Array.from({ length: count }, () => String.fromCharCode(Math.floor(Math.random() * 256))).join('');
-}
-
 interface OpenedOutput {
-  readonly content: string;
+  readonly content: Uint8Array;
   readonly size: number;
   readonly zerosBeyondContent: boolean;
 }
 
 function openedOutput(exec: LinuxCommandExecutor, abs: string, mode: 'keep' | 'empty' | 'cut', offset: number): OpenedOutput {
-  if (mode === 'empty') return { content: '', size: 0, zerosBeyondContent: true };
-  const content = exec.vfs.readFile(abs) ?? '';
+  if (mode === 'empty') return { content: new Uint8Array(0), size: 0, zerosBeyondContent: true };
+  const content = fileTextToBytes(exec.vfs.readFile(abs) ?? '');
   const size = Math.max(exec.vfs.resolveInode(abs)?.size ?? 0, content.length);
   const materialised = size <= content.length;
   if (mode === 'keep') return { content, size, zerosBeyondContent: materialised };
-  if (offset <= content.length) return { content: content.slice(0, offset), size: offset, zerosBeyondContent: true };
+  if (offset <= content.length) return { content: content.subarray(0, offset), size: offset, zerosBeyondContent: true };
   return { content, size: offset, zerosBeyondContent: materialised };
 }
 
-function writtenContent(opened: OpenedOutput, offset: number, end: number, payload: string): string {
+function materialisedContent(opened: OpenedOutput, size: number, offset: number, payload: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(size);
+  bytes.set(opened.content.subarray(0, size));
+  bytes.set(payload, offset);
+  return bytes;
+}
+
+function writtenContent(opened: OpenedOutput, offset: number, end: number, payload: Uint8Array): Uint8Array {
   const { content } = opened;
-  if (offset <= content.length) return content.slice(0, offset) + payload + content.slice(end);
-  if (!opened.zerosBeyondContent || payload === '') return content;
-  return content + '\0'.repeat(offset - content.length) + payload;
+  if (offset <= content.length) return concatBytes([content.subarray(0, offset), payload, content.subarray(Math.min(end, content.length))]);
+  if (!opened.zerosBeyondContent || payload.length === 0) return content;
+  return concatBytes([content, new Uint8Array(offset - content.length), payload]);
 }
 
 function runDdMerged(
@@ -245,10 +248,11 @@ function runDdMerged(
   const startMs = performance.now();
 
   const cwd = exec.getCwd();
-  let source: string | null = o.input === '' ? stdin ?? null : null;
+  let source: Uint8Array | null = o.input === '' && stdin !== undefined ? fileTextToBytes(stdin) : null;
   if (o.input && !ZERO_SOURCES.has(o.input)) {
     const abs = exec.vfs.normalizePath(o.input, cwd);
-    source = exec.vfs.readFile(abs);
+    const text = exec.vfs.readFile(abs);
+    source = text === null ? null : fileTextToBytes(text);
     if (source === null) {
       return {
         output: `dd: failed to open '${o.input}': No such file or directory`,
@@ -277,15 +281,20 @@ function runDdMerged(
   const seekRecords = Math.floor(offset / o.outBlockSize);
   const opened = openedOutput(exec, abs, o.notrunc ? 'keep' : seekRecords === 0 ? 'empty' : 'cut', offset);
   const end = offset + wanted;
-  const content = writtenContent(opened, offset, end, source === null
-    ? generatedBytes(o.input, Math.max(0, Math.min(wanted, opened.content.length - offset)))
-    : source.slice(skipOffset, skipOffset + wanted));
+  const size = Math.max(opened.size, end);
+  const payload = (length: number): Uint8Array => source === null
+    ? fileTextToBytes(exec.vfs.readFileBytes(o.input, length))
+    : source.subarray(skipOffset, skipOffset + wanted);
+  const materialised = size <= MATERIALIZED_FILE_LIMIT;
+  const content = materialised
+    ? materialisedContent(opened, size, offset, payload(wanted))
+    : writtenContent(opened, offset, end, payload(Math.max(0, Math.min(wanted, opened.content.length - offset))));
 
   exec.publishAuditFsAccess(abs, 'w', 'dd');
   exec.publishAuditSyscall('write', abs);
   const ok = exec.vfs.writeFile(
-    abs, content, exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
-    false, Math.max(opened.size, end, content.length),
+    abs, bytesToFileText(content), exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
+    false, materialised ? undefined : Math.max(size, content.length),
   );
   if (!ok) {
     return {

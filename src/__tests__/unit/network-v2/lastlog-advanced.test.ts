@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import { LASTLOG_RECORD_SIZE } from '@/network/devices/linux/login/LastlogTool';
 import { LinuxLastlogRegistry, LASTLOG_PATH } from '@/network/devices/linux/LinuxLastlogRegistry';
 import { LinuxSshServerContext } from '@/network/protocols/ssh/server/LinuxSshServerContext';
@@ -22,7 +22,7 @@ import { LinuxSshServerContext } from '@/network/protocols/ssh/server/LinuxSshSe
 interface PersistedRow { user: string; when: number; sourceHost: string; tty: string }
 
 function readLastlogFile(exec: LinuxCommandExecutor): PersistedRow[] {
-  const bytes = binaryStringToBytes(exec.vfs.readFile(LASTLOG_PATH) ?? '');
+  const bytes = fileTextToBytes(exec.vfs.readFile(LASTLOG_PATH) ?? '');
   const rows: PersistedRow[] = [];
   for (const user of exec.userMgr.getAllUsers()) {
     const at = user.uid * LASTLOG_RECORD_SIZE;

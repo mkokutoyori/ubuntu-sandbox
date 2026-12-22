@@ -1,3 +1,4 @@
+import { fileTextOfWireString } from '@/crypto/encoding';
 import type { NvList } from '../config/Ast';
 import { getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
 import { PRIVATE_FILE_MODE, type FileChange, type ReadableFile } from '../engine/Host';
@@ -753,7 +754,8 @@ class ImfileMonitor {
     return false;
   }
 
-  private submitLine(act: ActiveObject, settings: InputSettings, text: string, startOffset: number, lineNumber: number): void {
+  private submitLine(act: ActiveObject, settings: InputSettings, bytes: string, startOffset: number, lineNumber: number): void {
+    const text = fileTextOfWireString(bytes);
     const raw = settings.addCeeTag ? `@cee:${text}` : text;
     const ruleset = settings.bindRuleset !== null && this.context.rulesetExists(settings.bindRuleset) ? settings.bindRuleset : null;
     const metadata: { [key: string]: JsonValue } = {

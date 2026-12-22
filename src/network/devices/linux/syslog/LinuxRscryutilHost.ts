@@ -1,5 +1,5 @@
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
-import { latin1Bytes, latin1Text } from '@/network/rsyslog/engine/Latin1';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import type { RscryutilHost } from './RscryutilTool';
 
 export function rscryutilHost(executor: LinuxCommandExecutor): RscryutilHost {
@@ -16,7 +16,7 @@ export function rscryutilHost(executor: LinuxCommandExecutor): RscryutilHost {
   return {
     readBytes: (path) => {
       const found = readable(path);
-      return 'error' in found ? found : { bytes: latin1Bytes(vfs.readFile(found.absolute) ?? '') };
+      return 'error' in found ? found : { bytes: fileTextToBytes(vfs.readFile(found.absolute) ?? '') };
     },
     readText: (path) => {
       const found = readable(path);
@@ -25,7 +25,7 @@ export function rscryutilHost(executor: LinuxCommandExecutor): RscryutilHost {
     createKeyFile: (path, bytes, force) => {
       const absolute = vfs.normalizePath(path, executor.getCwd());
       if (vfs.resolveInode(absolute) !== null && !force) return 'File exists';
-      if (!vfs.writeFile(absolute, latin1Text(bytes), userMgr.currentUid, userMgr.currentGid, 0o022)) return 'Permission denied';
+      if (!vfs.writeFile(absolute, bytesToFileText(bytes), userMgr.currentUid, userMgr.currentGid, 0o022)) return 'Permission denied';
       vfs.chmod(absolute, 0o400);
       return null;
     },

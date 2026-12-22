@@ -1,4 +1,4 @@
-import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
 
 export interface CoreutilsRun {
@@ -164,7 +164,7 @@ export function fromBytes(bytes: Uint8Array): string {
 }
 
 export function utf8Bytes(text: string): number {
-  return fileTextToBytes(text).length;
+  return fileTextByteLength(text);
 }
 
 export function takeBytes(text: string, count: number, fromEnd = false): string {
