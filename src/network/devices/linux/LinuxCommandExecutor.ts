@@ -146,6 +146,13 @@ import { runRmdir } from './coreutils/RmdirCommand';
 import { runSort } from './coreutils/SortCommand';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
 import { asDispatch, docsResult, quoteLocale } from './coreutils/CoreutilsKit';
+import { ShutdownScheduler, type PowerAction, type PowerChange } from './power/ShutdownScheduler';
+import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type PowerCommandHost } from './power/PowerCommands';
+import { BootImage, REBOOT_PARAMETER_PATH, shutdownTargetLines, USERSPACE_READY_MS, type PowerSupply } from './power/BootImage';
+import { PathClock } from '../../core/time/PathClock';
+import { KTHREADD_PID } from './LinuxProcessManager';
+import { bootIdFor } from '../host/hardware/HardwareIdentity';
+import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
 import { strerror } from '@/network/core/Errno';
 import { coreutilsIO } from './coreutils/CoreutilsFiles';
 import { runFile, scriptDescription, type FileDescribeOptions, type FileHost } from './coreutils/FileCommand';
@@ -502,7 +509,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
-  'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'shutdown',
+  'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'poweroff', 'halt', 'shutdown',
   'renice', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
   'getconf', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
   'conntrack',
@@ -878,6 +885,8 @@ const CLOCK_TICKS_PER_SECOND = 100;
 const COMMAND_LIST_OPERATORS: ReadonlySet<string> = new Set(['|', '|&', '||', '&&', ';', '&']);
 const SSH_CONNECTION_LOST = 255;
 const PRIORITY_ERR = 3;
+const PRIORITY_NOTICE = 5;
+const PRIORITY_INFO = 6;
 const MOST_STEPS_AWAITED = 10_000;
 const UNIT_SEARCH_DIRECTORIES: readonly string[] = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
 const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash']);
@@ -1676,26 +1685,7 @@ export class LinuxCommandExecutor {
       }
     }
 
-    // Every interactive shell shows up in the process table as -bash, like a
-    // real login shell. Server profiles run as root.
-    const shellUser = !isServer ? 'user' : 'root';
-    const shellUid = !isServer ? 1000 : 0;
-    const shellPpid = 1;
-    const shell = this.processMgr.spawn({
-      command: '-bash',
-      comm: 'bash',
-      user: shellUser,
-      uid: shellUid,
-      gid: shellUid,
-      ppid: shellPpid,
-      tty: 'pts/0',
-      cwd: this.cwd,
-      environ: this.buildEnvVars(false),
-    });
-    shell.sid = shell.pid;
-    shell.pgid = shell.pid;
-    this.shellPid = shell.pid;
-    this.shellPpid = shell.ppid;
+    this.spawnConsoleShell();
 
     // Expose the hardware inventory and boot clock as procfs pseudo-files.
     this.registerHardwareProcFiles();
@@ -1771,19 +1761,149 @@ export class LinuxCommandExecutor {
     else this.vfs.writeFile(MACHINE_ID_PATH, `${this.identity.machineId}\n`, 0, 0, 0o022);
   }
 
-  rebootCycle(): void {
+  private spawnConsoleShell(): void {
+    const user = this.isServer ? 'root' : 'user';
+    const uid = this.isServer ? 0 : 1000;
+    const shell = this.processMgr.spawn({
+      command: '-bash',
+      comm: 'bash',
+      user,
+      uid,
+      gid: uid,
+      ppid: 1,
+      tty: 'pts/0',
+      cwd: this.cwd,
+      environ: this.buildEnvVars(false),
+    });
+    shell.sid = shell.pid;
+    shell.pgid = shell.pid;
+    this.shellPid = shell.pid;
+    this.shellPpid = shell.ppid;
+  }
+
+  private powerSupply: PowerSupply | null = null;
+  private pendingPowerChange: PowerChange | null = null;
+  private bootImage: BootImage | null = null;
+
+  readonly shutdownScheduler = new ShutdownScheduler({
+    nowMs: () => this.simulatedDate().getTime(),
+    after: (delayMs, run) => this.scheduleAfter(delayMs, run),
+    timestamp: (atMs) => this.systemdTimestamp(atMs),
+    hostname: () => this.currentKernelHostname(),
+    terminals: () => this.sessionTable?.list().filter((session) => session.onTerminal).map((session) => session.tty) ?? [],
+    writeTerminal: (tty, text) => this.terminalWriter?.(tty, text),
+    log: (message, priority) => this.logMgr.logService('systemd-logind', 'systemd-logind', message,
+      this.serviceMgr.status('systemd-logind')?.mainPid ?? 1, priority === 'notice' ? PRIORITY_NOTICE : PRIORITY_INFO),
+    writeFile: (path, text) => {
+      this.vfs.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
+      this.vfs.writeFile(path, text, 0, 0, 0o022);
+    },
+    removeFile: (path) => { this.vfs.deleteFile(path); },
+    begin: (change) => this.requestPowerChange(change),
+  });
+
+  private systemdTimestamp(atMs: number): string {
+    return formatTimestamp(atMs * 1000, 'pretty', systemdClock(this.identity.timezone)) ?? '';
+  }
+
+  attachPowerSupply(supply: PowerSupply): void {
+    this.powerSupply = supply;
+  }
+
+  captureBootImage(): void {
+    this.bootImage = BootImage.of(this.vfs, this.mountTable.list().map((mount) => mount.target));
+  }
+
+  requestPowerChange(change: PowerChange): void {
+    if (this.pendingPowerChange !== null) return;
+    this.pendingPowerChange = change;
+    this.scheduleAfter(0, () => this.settlePowerChange());
+  }
+
+  settlePowerChange(): void {
+    const change = this.pendingPowerChange;
+    if (change === null) return;
+    this.pendingPowerChange = null;
+    if (change.manner === 'orderly') this.shutDown(change.action);
+    const supply = this.powerSupply ?? { cut: () => this.loseMemory(), restore: () => this.boot() };
+    supply.cut();
+    if (change.action === 'reboot' || this.powerSupply === null) supply.restore();
+  }
+
+  private shutDown(action: PowerAction): void {
+    this.sessionTable?.closeAll('shutdown');
+    this.serviceMgr.stopForShutdown();
+    for (const target of shutdownTargetLines(action)) this.logMgr.logSystemd(target.unit, target.message);
+    this.unmountWhatBootDidNotMount();
+    this.utmpSync?.appendShutdown(this.simulatedDate());
+    this.logMgr.endJournal();
+  }
+
+  private unmountWhatBootDidNotMount(): void {
+    if (this.bootImage === null) return;
+    const kept = new Set(this.fstabEntries([]).filter((entry) => !mountIsNetwork(entry.fstype, entry.options) && entry.fstype !== 'tmpfs').map((entry) => entry.target));
+    for (const mount of this.mountTable.list().reverse()) {
+      if (!this.bootImage.mounted.has(mount.target) && !kept.has(mount.target)) this.handleUmount(['-l', mount.target]);
+    }
+  }
+
+  loseMemory(): void {
+    this.pendingPowerChange = null;
+    this.shutdownScheduler.forgetEverything();
+    this.logMgr.whileSilent(() => {
+      this.serviceMgr.stopForShutdown();
+      for (const process of this.processMgr.list()) {
+        if (process.pid !== this.shellPid && process.pid > KTHREADD_PID && process.ppid !== KTHREADD_PID) this.processMgr.kill(process.pid, 'SIGKILL');
+      }
+    });
     this.auditRules.rebootReset();
     this.sudoTickets.clear();
-    // PRD-Iptables-UFW.md Phase 7 (objectif B.6): real netfilter state
-    // does not survive a reboot — wipe the live rule sets first, then
-    // let rebootCycle()'s lifecycle events (ufw, netfilter-persistent)
-    // reconstruct whatever was actually persisted to disk.
     this.iptables.resetAll();
     this.ip6tables.resetAll();
+    this.unmountWhatBootDidNotMount();
+    this.processMgr.reset();
+    this.jobTable = new LinuxJobTable();
+    this.suStack = [];
+  }
+
+  boot(): void {
+    if (this.powerSupply === null) this.lifecycle.reboot();
+    const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
     this.setUpMachineId();
-    this.serviceMgr.rebootCycle();
+    this.identity.bootId = bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}`);
+    this.bootImage?.restore(this.vfs);
+    applySysctlDirectoriesAtBoot(this.vfs);
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
+    this.utmpSync?.beginBoot(bootedAt);
+    this.logMgr.beginNextBoot(bootedAt);
+    this.spawnConsoleShell();
+    PathClock.wait(USERSPACE_READY_MS);
+    this.netConfig.whileBooting(() => this.serviceMgr.bootEnabledUnits());
+    this.mountFstabFileSystems();
+    this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
+  }
+
+  private powerCommandHost(): PowerCommandHost {
+    const sessions = this.sessionTable?.list() ?? [];
+    const own = sessions.find((session) => session.tty === this.ttyDevice.name);
+    const onTerminal = this.hasControllingTty();
+    return {
+      uid: this.userMgr.currentUid,
+      caller: { user: this.userMgr.currentUser, tty: onTerminal ? this.ttyDevice.name : null },
+      onTerminal,
+      inActiveLocalSession: onTerminal && !this.env.has('SSH_CONNECTION') && (own === undefined || own.fromIp === ''),
+      scheduler: this.shutdownScheduler,
+      clock: systemdClock(this.identity.timezone),
+      nowMs: () => this.simulatedDate().getTime(),
+      timestamp: (atMs) => this.systemdTimestamp(atMs),
+      loggedInUsers: () => sessions.map((session) => ({ uid: session.uid, user: session.user, tty: session.onTerminal ? session.tty : null })),
+      setRebootParameter: (value) => {
+        if (value === null || value === '') this.vfs.deleteFile(REBOOT_PARAMETER_PATH);
+        else this.vfs.writeFile(REBOOT_PARAMETER_PATH, `${value}\n`, 0, 0, 0o022);
+      },
+      begin: (change) => this.requestPowerChange(change),
+    };
   }
 
   bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
@@ -5507,6 +5627,7 @@ export class LinuxCommandExecutor {
     } finally {
       this.executeDepth--;
       this._cmdEnv = outerEnv;
+      if (this.executeDepth === 0 && this.powerSupply === null) this.settlePowerChange();
     }
   }
 
@@ -8673,6 +8794,8 @@ export class LinuxCommandExecutor {
 
       // ── System administration commands ──────────────────────────────
       case 'systemctl': {
+        const powerVerb = parseSystemctlPowerVerb(args);
+        if (powerVerb !== null) return asDispatch(runSystemctlPower(powerVerb, this.powerCommandHost()));
         const editing = parseUnitEditArguments(args);
         if (editing !== null) return this.runUnitEditor(editing);
         const unit = (args[1] ?? '').replace(/\.service$/, '');
@@ -8698,10 +8821,9 @@ export class LinuxCommandExecutor {
         return out;
       }
       case 'reboot':
-      case 'shutdown': {
-        this.rebootCycle();
-        return { output: '', exitCode: 0 };
-      }
+      case 'poweroff':
+      case 'halt': return asDispatch(runHalt(cmd, args, this.powerCommandHost()));
+      case 'shutdown': return asDispatch(runShutdown(args, this.powerCommandHost()));
       case 'df': return asDispatch(cmdDf({ ...c, mounts: this.mountTable.list(), storage: this.hardware.storage }, args));
       case 'du': return asDispatch(runDu(c, args, stdin));
       case 'free': return { output: cmdFree(args, this.hardware.memory), exitCode: 0 };

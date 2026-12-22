@@ -109,9 +109,13 @@ describe('the Linux executor consults the declarative privilege policy', () => {
     expect(out).not.toContain('no such user');
   });
 
-  it('refuses reboot for the unprivileged user', async () => {
-    const out = await buildPc().executeCommand('reboot');
-    expect(out).toContain('reboot: Permission denied');
+  it('lets polkit decide the power commands: the console user may reboot, not halt', async () => {
+    const pc = buildPc();
+    expect(await pc.executeCommand('halt')).toContain('Failed to halt system via logind: Interactive authentication required.');
+    expect(pc.getIsPoweredOn()).toBe(true);
+    const before = await pc.executeCommand('cat /proc/sys/kernel/random/boot_id');
+    expect((await pc.executeCommand('reboot')).trim()).toBe('Failed to set wall message, ignoring: Interactive authentication required.');
+    expect(await pc.executeCommand('cat /proc/sys/kernel/random/boot_id')).not.toBe(before);
   });
 
   it('refuses passwd against another account with the passwd wording', async () => {

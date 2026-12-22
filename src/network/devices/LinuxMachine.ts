@@ -180,7 +180,7 @@ import {
 
 // Linux kernel / userspace
 import { LinuxCommandExecutor, afterPrompts, type ForegroundResult } from './linux/LinuxCommandExecutor';
-import { SIGNAL_NUMBERS, type Signal } from './linux/LinuxProcessManager';
+import { INIT_PID, SIGNAL_NUMBERS, type ProcessInfo, type Signal } from './linux/LinuxProcessManager';
 import { sampleVmstat } from './linux/system/Vmstat';
 import { sampleMpstat, mpstatBanner, type MpstatArgs } from './linux/system/Mpstat';
 import { sampleIostatCpu, sampleIostatDevices, iostatBanner, type IostatArgs } from './linux/system/Iostat';
@@ -373,6 +373,14 @@ function readUpstreamAnswer(reply: DnsMessage | null): UpstreamAnswer | null {
     answers: reply.answers, authorities: reply.authorities,
     additionals: reply.additionals.filter((rr) => rr.data.type !== RRType.OPT), rcode: reply.flags.rcode,
   };
+}
+
+interface LoginFacts {
+  readonly user: string;
+  readonly uid: number;
+  readonly gid: number;
+  readonly home: string;
+  readonly shell: string;
 }
 
 const UPSTREAM_TIMEOUT_MS = 2000;
@@ -902,6 +910,7 @@ export abstract class LinuxMachine extends EndHost
     // it here keeps /var/log/wtmp's entry count stable across the boot
     // sequence instead of growing as a side effect of a monitoring command.
     this.ensureLocalConsoleSession();
+    this.executor.attachPowerSupply({ cut: () => this.powerOff(), restore: () => this.powerOn() });
     const logindSync = new LogindStateSync(this.executor.vfs);
     logindSync.bootstrap();
     this.logindSync = logindSync;
@@ -1277,6 +1286,7 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.startCharon();
       if (event === 'reload') this.charon.reload();
     });
+    this.executor.captureBootImage();
   }
 
   private startCharon(): void {
@@ -3993,7 +4003,57 @@ export abstract class LinuxMachine extends EndHost
   override powerOn(): void {
     const wasOn = this.getIsPoweredOn();
     super.powerOn();
-    if (!wasOn) this.executor.bootKernelHostname();
+    if (wasOn) return;
+    this.executor.boot();
+    this.ensureLocalConsoleSession();
+    for (const session of this.shellSessions.values()) this.logInAgain(session);
+  }
+
+  override powerOff(): void {
+    const wasOn = this.getIsPoweredOn();
+    super.powerOff();
+    if (!wasOn) return;
+    for (const socket of this.tcpv2.listSockets()) socket.abort();
+    for (const session of [...this.shellSessions.values()]) if (session.shellPpid !== INIT_PID) this.closeShellSession(session);
+    this.sessionTable.loseEverySession();
+    this.sshSessionsByPid.clear();
+    this.heldSshRecords.clear();
+    this.sshPeerPorts.clear();
+    this.telnetPamSessions.clear();
+    this.executor.loseMemory();
+  }
+
+  private logInAgain(session: LinuxShellSession): void {
+    const login = this.loginFactsOf(session.loginUser);
+    const process = this.spawnLoginShell(login, INIT_PID, session.tty, login.home);
+    session.loginAgain({ ...login, shellPid: process.pid, cwd: login.home, env: this.loginEnvironment(login, session.env.has('DISPLAY')) });
+    session.greeting = this.sessionSwap.withinSync(session, () => this.executor.startLoginShell(login.shell) + this.executor.runPromptCommands());
+  }
+
+  private loginFactsOf(user: string): LoginFacts {
+    const entry = this.executor.userMgr.getUser(user);
+    const uid = entry?.uid ?? (user === 'root' ? 0 : 1000);
+    return { user, uid, gid: entry?.gid ?? uid, home: entry?.home ?? (user === 'root' ? '/root' : `/home/${user}`), shell: entry?.shell ?? '/bin/bash' };
+  }
+
+  private loginEnvironment(login: LoginFacts, onDesktop: boolean): Map<string, string> {
+    const env = new Map<string, string>();
+    const path = this.executor['env'].get('PATH');
+    if (path !== undefined) env.set('PATH', path);
+    env.set('HOME', login.home);
+    env.set('USER', login.user);
+    env.set('LOGNAME', login.user);
+    env.set('SHELL', '/bin/bash');
+    env.set('LANG', this.executor.identity.locale);
+    const display = onDesktop ? this.executor['env'].get('DISPLAY') : undefined;
+    if (display !== undefined) env.set('DISPLAY', display);
+    return env;
+  }
+
+  private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): ProcessInfo {
+    return this.executor.processMgr.spawn({
+      command: '-bash', exe: STANDARD_BIN_PATHS.bash, user: login.user, uid: login.uid, gid: login.gid, ppid, tty, cwd,
+    });
   }
 
   private readonly dhcpResolverEntries = new Map<string, { servers: readonly string[]; domain: string | null }>();
@@ -4192,6 +4252,7 @@ export abstract class LinuxMachine extends EndHost
       const port = new Port(`${portPrefix}${i}`, 'ethernet');
       port.onLinkChange((state) => {
         if (state === 'up' && !port.isIPv6Enabled()) port.enableIPv6();
+        if (state === 'up' && this.isNetworkdActive()) this.executor.netConfig.gainedCarrier(this.net, port.getName());
       });
       this.addPort(port);
     }
@@ -5000,8 +5061,12 @@ export abstract class LinuxMachine extends EndHost
   async executeCommand(command: string, stdin?: string): Promise<string> {
     if (!this.isPoweredOn) return 'Device is powered off';
     const names = LinuxMachine.hostOperandsInLine(command);
-    if (names.length === 0) return this.executeCommandLine(command, stdin);
-    return this.executor.withResolvedNames(names, () => this.executeCommandLine(command, stdin));
+    try {
+      if (names.length === 0) return await this.executeCommandLine(command, stdin);
+      return await this.executor.withResolvedNames(names, () => this.executeCommandLine(command, stdin));
+    } finally {
+      if (this.foregroundSession === null) this.executor.settlePowerChange();
+    }
   }
 
   private static hostOperandsInLine(line: string): string[] {
@@ -6785,49 +6850,17 @@ export abstract class LinuxMachine extends EndHost
     environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
   }): LinuxShellSession {
-    const userName = init?.user ?? this.executor.getCurrentUser();
-    const userEntry = this.executor.userMgr.getUser(userName);
-    const home = userEntry?.home ?? (userName === 'root' ? '/root' : `/home/${userName}`);
-    const cwd = init?.cwd ?? home;
-    const uid = userEntry?.uid ?? (userName === 'root' ? 0 : 1000);
-    const gid = userEntry?.gid ?? uid;
-
-    // Inherit the executor's exported environment as a starting point.
-    // Each session then owns an independent copy.
-    const env = new Map<string, string>(init?.env ?? new Map());
-    if (!init?.env) {
-      // Seed from the device's PATH so completion / which / etc. work.
-      const devPath = this.executor['env']?.get('PATH');
-      if (devPath) env.set('PATH', devPath);
-      env.set('HOME', home);
-      env.set('USER', userName);
-      env.set('LOGNAME', userName);
-      env.set('SHELL', '/bin/bash');
-      // PAM exporte la locale du système à l'ouverture de session : sans
-      // elle, `locale` et `$LANG` répondaient `C` dans le terminal alors
-      // que `/etc/default/locale` et `localectl` disaient `en_US.UTF-8`.
-      env.set('LANG', this.executor.identity.locale);
-      const display = init?.onDesktop === true ? this.executor['env'].get('DISPLAY') : undefined;
-      if (display !== undefined) env.set('DISPLAY', display);
-    }
-
+    const login = this.loginFactsOf(init?.user ?? this.executor.getCurrentUser());
+    const cwd = init?.cwd ?? login.home;
+    const env = init?.env === undefined ? this.loginEnvironment(login, init?.onDesktop === true) : new Map(init.env);
     const tty = this.tty.allocate();
-    const ppid = init?.parentPid ?? 1;
-    const proc = this.executor.processMgr.spawn({
-      command: '-bash',
-      exe: STANDARD_BIN_PATHS.bash,
-      user: userName,
-      uid,
-      gid,
-      ppid,
-      tty,
-      cwd,
-    });
+    const ppid = init?.parentPid ?? INIT_PID;
+    const proc = this.spawnLoginShell(login, ppid, tty, cwd);
 
     const session = new LinuxShellSession({
-      user: userName,
-      uid,
-      gid,
+      user: login.user,
+      uid: login.uid,
+      gid: login.gid,
       cwd,
       env,
       tty,
@@ -6839,10 +6872,9 @@ export abstract class LinuxMachine extends EndHost
     });
     for (const [name, value] of init?.environment ?? []) session.env.set(name, value);
     this.shellSessions.set(session.id, session);
-    const shell = userEntry?.shell ?? '/bin/bash';
     session.greeting = this.sessionSwap.withinSync(session, () => (init?.remoteCommand === true
-      ? this.executor.runRemoteCommandStartupFiles(shell)
-      : this.executor.startLoginShell(shell) + this.executor.runPromptCommands()));
+      ? this.executor.runRemoteCommandStartupFiles(login.shell)
+      : this.executor.startLoginShell(login.shell) + this.executor.runPromptCommands()));
     return session;
   }
 
@@ -6910,6 +6942,7 @@ export abstract class LinuxMachine extends EndHost
         });
       } finally {
         this.foregroundSession = null;
+        this.executor.settlePowerChange();
       }
     });
   }

@@ -127,10 +127,10 @@ export function kernelComm(comm: string): string {
 }
 
 /** PID 1 — init/systemd is special and cannot be killed. */
-const INIT_PID = 1;
+export const INIT_PID = 1;
 
 /** PID 2 — kthreadd. Special-cased like init: cannot be killed. */
-const KTHREADD_PID = 2;
+export const KTHREADD_PID = 2;
 
 const INIT_ENVIRON: Readonly<Record<string, string>> = { HOME: '/', init: '/sbin/init', TERM: 'linux' };
 

@@ -13,6 +13,7 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { LinuxLogManager } from './LinuxLogManager';
 import { exitStatusLabel } from './systemd/ExitStatus';
+import { fullUnitName } from './systemd/DependencyGraph';
 import { describeEnd } from './systemd/ServiceRun';
 import type {
   ServiceLifecyclePayload,
@@ -34,11 +35,11 @@ export class LinuxServiceJournalProjection {
     bus: IEventBus,
     private readonly logManager: LinuxLogManager,
     private readonly deviceId: string,
-    private readonly describe: UnitDescriber = (name) => `${name}.service`,
+    private readonly describe: UnitDescriber = fullUnitName,
   ) {
     this.subscriptions.push(
       bus.subscribe('linux.service.starting', (e) => this.journalStarting(e.payload)),
-      bus.subscribe('linux.service.stopping', (e) => this.journalJob(e.payload, 'Stopping %s...')),
+      bus.subscribe('linux.service.stopping', (e) => this.journalStopping(e.payload)),
       bus.subscribe('linux.service.reloading', (e) => this.journalJob(e.payload, 'Reloading %s...')),
       bus.subscribe('linux.service.started', (e) => this.journalStarted(e.payload)),
       bus.subscribe('linux.service.stopped', (e) => this.journalStopped(e.payload)),
@@ -46,7 +47,7 @@ export class LinuxServiceJournalProjection {
       bus.subscribe('linux.service.failed', (e) => this.journalFailed(e.payload)),
       bus.subscribe('linux.service.message', (e) => this.journalMessage(e.payload)),
       bus.subscribe('linux.service.unit-file-problem', ({ payload: p }) => {
-        if (p.deviceId === this.deviceId) this.logManager.logSystemd(`${p.name}.service`, p.text, 'err');
+        if (p.deviceId === this.deviceId) this.logManager.logSystemd(fullUnitName(p.name), p.text, 'err');
       }),
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
       bus.subscribe('linux.service.control-exited', (e) => this.journalControlExit(e.payload)),
@@ -62,7 +63,11 @@ export class LinuxServiceJournalProjection {
 
   private journalJob(p: ServiceRef, format: string, priority = 'info'): void {
     if (p.deviceId !== this.deviceId) return;
-    this.logManager.logSystemd(`${p.name}.service`, format.replace('%s', this.describe(p.name)), priority);
+    this.logManager.logSystemd(fullUnitName(p.name), format.replace('%s', this.describe(p.name)), priority);
+  }
+
+  private journalStopping(p: ServiceRef): void {
+    if (fullUnitName(p.name).endsWith('.service')) this.journalJob(p, 'Stopping %s...');
   }
 
   private journalStarting(p: ServiceRef): void {
@@ -84,21 +89,21 @@ export class LinuxServiceJournalProjection {
   }
 
   private journalStopped(p: ServiceLifecyclePayload): void {
-    if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
+    if (p.deviceId !== this.deviceId || p.name.endsWith('.target')) return;
+    const unit = fullUnitName(p.name);
     if (p.resultJournaled !== true) this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
     this.journalJob(p, 'Stopped %s.');
   }
 
   private journalMessage(p: ServiceMessagePayload): void {
     if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
+    const unit = fullUnitName(p.name);
     this.logManager.logSystemd(unit, `${unit}: ${p.message}`, p.priority);
   }
 
   private journalFailed(p: { deviceId: string; name: string; reason?: string; resultJournaled?: boolean; startJobFailed?: boolean }): void {
     if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
+    const unit = fullUnitName(p.name);
     if (p.resultJournaled !== true) this.logManager.logSystemd(unit, `${unit}: Failed with result '${p.reason ?? 'failure'}'.`, 'warning');
     if (!this.startJobs.delete(p.name) && p.startJobFailed !== true) return;
     this.journalJob(p, 'Failed to start %s.', 'err');
@@ -106,7 +111,7 @@ export class LinuxServiceJournalProjection {
 
   private journalControlExit(p: ServiceControlExitedPayload): void {
     if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
+    const unit = fullUnitName(p.name);
     const pid = this.logManager.allocatePid();
     for (const line of p.output) this.logManager.logDaemon(p.tag, line, pid, unit, 'err');
     this.logManager.logSystemd(unit,
@@ -116,7 +121,7 @@ export class LinuxServiceJournalProjection {
 
   private journalMainExit(p: ServiceMainExitedPayload): void {
     if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
+    const unit = fullUnitName(p.name);
     if (p.diagnostic) this.logManager.logSystemd(unit, `${unit}: ${p.diagnostic}`);
     if (p.signal === undefined && (p.exitCode ?? 0) === 0) {
       this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
@@ -128,7 +133,7 @@ export class LinuxServiceJournalProjection {
 
   private journalStartLimit(p: ServiceStartLimitedPayload): void {
     if (p.deviceId !== this.deviceId) return;
-    const unit = `${p.name}.service`;
+    const unit = fullUnitName(p.name);
     this.startJobs.add(p.name);
     this.logManager.logSystemd(unit, `${unit}: Start request repeated too quickly.`);
   }

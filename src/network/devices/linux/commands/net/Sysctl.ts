@@ -226,6 +226,15 @@ function sysctlDirectoryFiles(vfs: SysctlFiles): string[] {
     .map(([, path]) => path);
 }
 
+export function kernelParameters(vfs: SysctlFiles): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const path of collectLeaves(vfs, PROC_SYS)) {
+    const value = vfs.readFile(path);
+    if (value !== null) values.set(path, value);
+  }
+  return values;
+}
+
 export function applySysctlDirectoriesAtBoot(vfs: SysctlFiles): void {
   for (const file of sysctlDirectoryFiles(vfs)) loadSysctlFile(vfs, file, { ignoreErrors: true, quiet: true });
 }

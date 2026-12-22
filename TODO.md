@@ -7528,3 +7528,12 @@ seraient aussi les lecteurs. C'est un sous-systeme.
 `orapki` s'execute, mais `ls /u01/app/oracle/product/19c/dbhome_1/bin` ne le montre pas : les programmes de ce repertoire portent des modes releves (`ORACLE_HOME_PROGRAMS`), et aucun
 listing lu ne donne celui d'`orapki` (un script, pas un binaire edite par les makefiles, donc le 0751 des autres ne se deduit pas). Bloque par l'autorite : a poser des qu'un `ls -l`
 d'une vraie installation est disponible.
+
+### [linux] au demarrage, les adresses et les routes posees a la main sont gardees ; `halt` coupe l'alimentation
+
+Mesure : `ip addr add 10.0.0.2/24 dev eth0` puis `reboot` rend encore l'adresse, ou un vrai noyau repart sans elle et la recoit de
+`/etc/netplan` ou d'un bail. Tout le reste de la memoire (parametres du noyau, `/run`, regles netfilter, processus, points de montage) est bien perdu.
+De meme `halt` arrete la machine comme `poweroff`, alors qu'une machine reelle reste sous tension, processeur arrete.
+**Pourquoi ce n'est pas ferme** : l'export d'une topologie ecrit les adresses des ports, pas des fichiers netplan, et l'import les relit comme un demarrage :
+perdre l'adresse au boot demande que chaque adresse posee par l'interface graphique ou par un laboratoire soit d'abord ecrite dans la configuration persistante,
+et que tous les laboratoires livres soient repris. C'est un chantier, pas une correction. Pour `halt`, `Equipment` ne connait que deux etats, allume et eteint.

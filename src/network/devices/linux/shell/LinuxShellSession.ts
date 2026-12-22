@@ -105,13 +105,13 @@ export class LinuxShellSession {
 
   // ── Process identity ────────────────────────────────────────────
   readonly tty: string;
-  readonly shellPid: number;
+  shellPid: number;
   readonly shellPpid: number;
   readonly comm: string = '-bash';
   /** Process group id — equal to shellPid for a session-leader bash. */
-  readonly pgid: number;
+  pgid: number;
   /** Session id — same as pgid for the session leader. */
-  readonly sid: number;
+  sid: number;
 
   // ── Mutable shell state ─────────────────────────────────────────
   cwd: string;
@@ -121,6 +121,7 @@ export class LinuxShellSession {
   umask: number;
   env: Map<string, string>;
   suStack: SuFrame[] = [];
+  readonly loginUser: string;
   realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
   linesReadByTerminal = false;
   lastExitCode: number = 0;
@@ -133,7 +134,7 @@ export class LinuxShellSession {
   /** PID of the most recent background job — backs `$!`. */
   lastBgPid: number = 0;
   /** Per-session job control table (real bash has one per shell). */
-  readonly jobTable: LinuxJobTable;
+  jobTable: LinuxJobTable;
   /** When the shell was opened — backs `$SECONDS`. */
   readonly startTime: number = simulationNowMs();
   readonly ttyDevice: TtyDevice;
@@ -146,6 +147,7 @@ export class LinuxShellSession {
   constructor(init: LinuxShellSessionInit) {
     this.memory = new ShellMemory(init.loginShell !== false);
     this.interactive = init.loginShell !== false && init.readsTerminal !== false;
+    this.loginUser = init.user;
     this.id = `lshell-${nextSessionSeq++}`;
     this.tty = init.tty;
     this.ttyDevice = init.ttyDevice ?? new TtyDevice(init.tty);
@@ -180,6 +182,25 @@ export class LinuxShellSession {
   /** Pop a su frame (called on `exit` / `logout` inside su). */
   popSu(): SuFrame | undefined {
     return this.suStack.pop();
+  }
+
+  loginAgain(login: { shellPid: number; uid: number; gid: number; cwd: string; env: ReadonlyMap<string, string> }): void {
+    this.shellPid = login.shellPid;
+    this.pgid = login.shellPid;
+    this.sid = login.shellPid;
+    this.user = this.loginUser;
+    this.uid = login.uid;
+    this.gid = login.gid;
+    this.cwd = login.cwd;
+    this.env = new Map(login.env);
+    this.umask = 0o022;
+    this.suStack = [];
+    this.realIdentity = null;
+    this.memory = new ShellMemory(this.memory.login);
+    this.jobTable = new LinuxJobTable();
+    this.lastExitCode = 0;
+    this.lastBgPid = 0;
+    this.exitStatus = null;
   }
 
   /** Mark the session disposed; further executeInSession calls are no-ops. */

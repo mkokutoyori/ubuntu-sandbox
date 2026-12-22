@@ -217,7 +217,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   systemctl: '/bin/systemctl', service: '/usr/sbin/service',
   crontab: '/usr/bin/crontab', 'run-parts': '/bin/run-parts',
   auditctl: '/sbin/auditctl', augenrules: '/sbin/augenrules', auditd: '/sbin/auditd', autrace: '/sbin/autrace', ausearch: '/sbin/ausearch', aureport: '/sbin/aureport',
-  reboot: '/sbin/reboot', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
+  reboot: '/sbin/reboot', poweroff: '/sbin/poweroff', halt: '/sbin/halt', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
   journalctl: '/bin/journalctl', dmesg: '/bin/dmesg', logrotate: '/usr/sbin/logrotate',
   rsyslogd: '/usr/sbin/rsyslogd',
   // Les outils d'administration vivent dans `sbin` : `which lsmod`

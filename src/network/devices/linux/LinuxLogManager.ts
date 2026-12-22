@@ -134,6 +134,37 @@ export class LinuxLogManager {
 
   setClock(now: () => number): void { this.nowMs = now; }
 
+  private silent = false;
+
+  whileSilent(run: () => void): void {
+    this.silent = true;
+    try {
+      run();
+    } finally {
+      this.silent = false;
+    }
+  }
+
+  endJournal(): void {
+    this.journald.stop();
+  }
+
+  beginNextBoot(bootedAt: Date): void {
+    this.seeding = true;
+    this.bootTime = bootedAt;
+    if (this.journald.directory.startsWith('/run/')) {
+      this.currentJournald = this.openJournald();
+      this.journald.onRecord((record) => this.onJournalRecord(record));
+    }
+    this.reloadJournaldConfig();
+    this.kernelRing = [];
+    this.dmesgBuffer = [];
+    this.kmsgReadSerial = this.nextKernelSerial;
+    this.populateBootMessages(false);
+    this.seeding = false;
+    this.syncJournalFiles();
+  }
+
   private zoneName: () => string | undefined = () => undefined;
   setZone(zone: () => string | undefined): void { this.zoneName = zone; }
 
@@ -612,6 +643,7 @@ export class LinuxLogManager {
     tag: string; message: string; pid: number; hostname: string;
     displayPid?: boolean; unitField?: string;
   }, atMs: number = this.nowMs()): void {
+    if (this.silent) return;
     const run = (): void => {
       if (opts.facility === FACILITY_NAMES.kern) {
         this.appendToKernelRing((opts.facility << 3) | opts.priority, opts.message, atMs);

@@ -164,6 +164,7 @@ const DEFAULT_TARGETS: readonly DefaultTarget[] = [
   { name: 'multi-user.target', description: 'Multi-User System', unitLines: ['Requires=basic.target', 'After=basic.target', 'AllowIsolate=yes'] },
   { name: 'rescue.target', description: 'Rescue Mode', unitLines: ['Requires=sysinit.target', 'After=sysinit.target', 'AllowIsolate=yes'] },
   { name: 'poweroff.target', description: 'System Power Off', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
+  { name: 'reboot.target', description: 'System Reboot', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'halt.target', description: 'System Halt', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'After=sysinit.target'] },
   { name: 'sysinit.target', description: 'System Initialization', unitLines: ['Requires=local-fs.target', 'After=local-fs.target'] },
@@ -1630,8 +1631,11 @@ export class LinuxServiceManager {
     this.markFailed(name, 'start-limit-hit');
   }
 
-  rebootCycle(): void {
+  stopForShutdown(): void {
     this.stopEveryUnit();
+  }
+
+  bootEnabledUnits(): void {
     this.daemonReload();
     this.startEnabledServices();
   }

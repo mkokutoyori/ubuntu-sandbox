@@ -53,7 +53,7 @@ function hex128(seed: string): string {
 }
 
 export class LinuxJournald {
-  readonly bootId: string;
+  private readonly foundingBootId: string;
   private readonly storage: JournalStorage;
   private readonly server: JournaldServer;
   private readonly listeners = new Set<(record: JournalRecord) => void>();
@@ -64,7 +64,7 @@ export class LinuxJournald {
   private unstoredSequence = 1;
 
   constructor(private readonly platform: JournaldPlatform, settings: JournaldSettings = defaultJournaldSettings(), firstSeqnum = 1) {
-    this.bootId = platform.bootId();
+    this.foundingBootId = platform.bootId();
     const host: JournaldHost = {
       probe: pid => platform.probe(pid),
       identity: () => ({ bootId: this.bootId, machineId: platform.machineId(), hostname: platform.hostname() }),
@@ -88,7 +88,7 @@ export class LinuxJournald {
       persistent: () => platform.persistentStorage(),
       trustedClock: () => platform.trustedClock(),
       filesystem: () => platform.filesystem(),
-      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.bootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.bootId}`), machineId: platform.machineId() }),
+      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.foundingBootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.foundingBootId}`), machineId: platform.machineId() }),
       filesChanged: () => platform.filesChanged?.(),
       sealingKey: platform.sealingKey === undefined ? undefined : () => platform.sealingKey!(),
       schedule: platform.schedule === undefined ? undefined : (delayMs, callback) => platform.schedule!(delayMs, callback),
@@ -127,6 +127,10 @@ export class LinuxJournald {
       message: new TextDecoder().decode(message),
       monotonicUsec: this.monotonicAt(this.realtimeNow()),
     };
+  }
+
+  get bootId(): string {
+    return this.platform.bootId();
   }
 
   monotonicAt(realtimeUsec: number): number {

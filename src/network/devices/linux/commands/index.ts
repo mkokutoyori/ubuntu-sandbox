@@ -123,7 +123,6 @@ import { ausyscallCommand } from './audit/Ausyscall';
 import { aulastCommand } from './audit/Aulast';
 import { aulastlogCommand } from './audit/Aulastlog';
 import { logrotateCommand } from './system/Logrotate';
-import { rebootCommand } from './system/Reboot';
 import { dmesgCommand } from './system/Dmesg';
 import { ufwCommand } from './system/Ufw';
 import { chownCommand } from './fs/Chown';
@@ -314,7 +313,6 @@ export {
   aulastCommand,
   aulastlogCommand,
   logrotateCommand,
-  rebootCommand,
   dmesgCommand,
   ufwCommand,
   chownCommand,
@@ -523,7 +521,6 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aulastCommand,
   aulastlogCommand,
   logrotateCommand,
-  rebootCommand,
   dmesgCommand,
   ufwCommand,
   chownCommand,
