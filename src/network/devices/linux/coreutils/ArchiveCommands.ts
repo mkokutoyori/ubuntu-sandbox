@@ -18,10 +18,11 @@
  * dependency, testable in isolation.
  */
 import { simulationNowMs } from '@/network/core/SystemClock';
-import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import { gzipCompress, gzipDecompressTolerant, isGzip } from '@/network/rsyslog/Zlib';
 
 import type { DirEntry, INode } from '../VirtualFileSystem';
+import { UNRESTRICTED_ACCESS, type ArchiveAccess } from './ArchiveAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 /** Narrow filesystem seam (DIP — the executor injects its VFS). */
@@ -52,14 +53,16 @@ export interface ArchiveCtx {
   stdin?: string;
   userName?: (uid: number) => string;
   groupName?: (gid: number) => string;
+  access?: ArchiveAccess;
 }
 
-export interface CmdResult { output: string; exitCode: number; }
+export interface CmdResult { output: string; exitCode: number; stderr?: string }
 
 // ── Envelope format ─────────────────────────────────────────────────
 
 export const TAR_MAGIC = '!<simtar>';
 const ZIP_MAGIC = '!<simzip>';
+const GZIP_ENVELOPE_BYTES = 18;
 
 export interface ArchiveMember {
   /** Stored path (always relative — leading `/` stripped like GNU tar). */
@@ -161,10 +164,11 @@ export const basename = (p: string): string => p.split('/').filter(Boolean).pop(
  * Returns false when the operand cannot be stat'ed.
  */
 function collect(ctx: ArchiveCtx, baseDir: string, operand: string,
-  members: ArchiveMember[], recurseDirs: boolean): boolean {
+  members: ArchiveMember[], recurseDirs: boolean, unreadable: Set<string>): boolean {
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
   const abs = ctx.fs.normalizePath(operand, baseDir);
   const node = ctx.fs.resolveInode(abs);
-  if (!node) return false;
+  if (!node || access.stat(abs) !== null) return false;
   // GNU tar stores relative names: strip any leading slashes.
   const storedRoot = operand.replace(/^\/+/, '') || basename(abs);
   const walk = (nodePath: string, stored: string, n: INode): void => {
@@ -173,16 +177,17 @@ function collect(ctx: ArchiveCtx, baseDir: string, operand: string,
         path: `${stored}/`, type: 'dir',
         mode: n.permissions & 0o7777, uid: n.uid, gid: n.gid, mtime: n.mtime,
       });
-      if (!recurseDirs) return;
+      if (!recurseDirs || access.read(nodePath) !== null) return;
       for (const child of ctx.fs.listDirectory(nodePath) ?? []) {
         if (child.name === '.' || child.name === '..') continue;
         walk(`${nodePath}/${child.name}`, `${stored}/${child.name}`, child.inode);
       }
     } else {
+      if (access.read(nodePath) !== null) unreadable.add(stored);
       members.push({
         path: stored, type: 'file',
         mode: n.permissions & 0o7777, uid: n.uid, gid: n.gid, mtime: n.mtime,
-        content: ctx.fs.readFile(nodePath) ?? n.content,
+        content: unreadable.has(stored) ? '' : ctx.fs.readFile(nodePath) ?? n.content,
       });
     }
   };
@@ -190,24 +195,54 @@ function collect(ctx: ArchiveCtx, baseDir: string, operand: string,
   return true;
 }
 
-/** Materialise members under `destDir`; returns the names restored. */
 function restore(ctx: ArchiveCtx, destDir: string,
-  members: ArchiveMember[]): string[] {
-  const names: string[] = [];
+  members: ArchiveMember[]): { lines: string[]; exitCode: number } {
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
+  const lines: string[] = [];
+  let exitCode = 0;
+  const shown = (path: string): string => path.replace(`${ctx.cwd.replace(/\/$/, '')}/`, '');
   for (const m of members) {
     const target = ctx.fs.normalizePath(m.path.replace(/\/+$/, ''), destDir);
+    const parent = target.slice(0, target.lastIndexOf('/')) || '/';
+    const missing = m.type === 'dir' ? target : parent;
+    if (!ctx.fs.exists(missing)) {
+      const refused = access.create(firstMissing(ctx, missing));
+      if (refused !== null && refused !== 'No such file or directory') {
+        lines.push(`checkdir error:  cannot create ${shown(missing)}`, `                 ${refused}`, `                 unable to process ${m.path}.`);
+        exitCode = Math.max(exitCode, 2);
+        continue;
+      }
+    }
     if (m.type === 'dir') {
+      lines.push(`   creating: ${shown(target)}/`);
       ctx.fs.mkdirp(target, m.mode, ctx.uid, ctx.gid);
     } else {
+      if (!ctx.fs.exists(parent)) ctx.fs.mkdirp(parent, 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+      const refused = access.write(target);
+      if (refused !== null) {
+        lines.push(`error:  cannot create ${shown(target)}`, `        ${refused}`);
+        exitCode = 50;
+        continue;
+      }
+      const verb = deflateRatio(m.content ?? '').startsWith('stored') ? ' extracting' : '  inflating';
+      lines.push(`${verb}: ${shown(target).padEnd(22)}  `);
       ctx.fs.writeFile(target, m.content ?? '', ctx.uid, ctx.gid, ctx.umask);
       ctx.fs.chmod(target, m.mode);
     }
     // Only root preserves archived ownership (real tar/unzip semantics);
     // other users own what they extract.
     if (ctx.uid === 0) ctx.fs.chown(target, m.uid, m.gid);
-    names.push(m.path);
   }
-  return names;
+  return { lines, exitCode };
+}
+
+function firstMissing(ctx: ArchiveCtx, path: string): string {
+  let missing = path;
+  for (;;) {
+    const parent = missing.slice(0, missing.lastIndexOf('/')) || '/';
+    if (parent === '/' || ctx.fs.exists(parent)) return missing;
+    missing = parent;
+  }
 }
 
 function formatDate(ms: number): string {
@@ -221,11 +256,10 @@ function formatDate(ms: number): string {
 
 // ── zip / unzip ─────────────────────────────────────────────────────
 
-/** Deterministic display ratio (Info-ZIP shows one per member). */
 function deflateRatio(content: string): string {
-  if (content.length === 0) return 'stored 0%';
-  const ratio = 10 + ((content.length * 7) % 76);
-  return `deflated ${ratio}%`;
+  const original = fileTextByteLength(content);
+  const deflated = original === 0 ? 0 : gzipCompress(fileTextToBytes(content), 6).length - GZIP_ENVELOPE_BYTES;
+  return deflated >= original ? 'stored 0%' : `deflated ${Math.round((original - deflated) * 100 / original)}%`;
 }
 
 export function cmdZip(ctx: ArchiveCtx, args: string[]): CmdResult {
@@ -256,15 +290,24 @@ export function cmdZip(ctx: ArchiveCtx, args: string[]): CmdResult {
 
   const lines: string[] = [];
   let matchedAny = false;
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
+  const skipped = { files: 0, bytes: 0 };
   for (const src of sources) {
     const fresh: ArchiveMember[] = [];
-    if (!collect(ctx, ctx.cwd, src, fresh, recurse)) {
+    const unreadable = new Set<string>();
+    if (!collect(ctx, ctx.cwd, src, fresh, recurse, unreadable)) {
       lines.push(`\tzip warning: name not matched: ${src}`);
       continue;
     }
     matchedAny = true;
     for (const m of fresh) {
       const verb = known.has(m.path) ? 'updating' : 'adding';
+      if (unreadable.has(m.path)) {
+        lines.push(`  ${verb}: ${m.path}`, 'zip warning: Permission denied', `\tzip warning: could not open for reading: ${m.path}`);
+        skipped.files += 1;
+        skipped.bytes += ctx.fs.resolveInode(ctx.fs.normalizePath(m.path, ctx.cwd))?.size ?? 0;
+        continue;
+      }
       const idx = members.findIndex((e) => e.path === m.path);
       if (idx >= 0) members[idx] = m; else members.push(m);
       known.add(m.path);
@@ -277,8 +320,19 @@ export function cmdZip(ctx: ArchiveCtx, args: string[]): CmdResult {
     lines.push(`\nzip error: Nothing to do! (${archiveName})`);
     return { output: lines.join('\n'), exitCode: 12 };
   }
+  const refused = access.write(archiveAbs);
+  if (refused !== null) {
+    return { output: `zip I/O error: ${refused}\nzip error: Could not create output file (${archiveName})`, exitCode: 15 };
+  }
   ctx.fs.writeFile(archiveAbs, packMembers(ZIP_MAGIC, members),
     ctx.uid, ctx.gid, ctx.umask);
+  if (skipped.files > 0) {
+    const read = members.reduce((total, member) => total + fileTextByteLength(member.content ?? ''), 0);
+    lines.push(
+      '', 'zip warning: Not all files were readable',
+      `  files/entries read:  ${members.length} (${read} bytes)  skipped:  ${skipped.files} (${skipped.bytes} bytes)`);
+    return { output: lines.join('\n'), exitCode: 18 };
+  }
   return { output: lines.join('\n'), exitCode: 0 };
 }
 
@@ -336,12 +390,6 @@ export function cmdUnzip(ctx: ArchiveCtx, args: string[]): CmdResult {
   }
   const base = destDir ? ctx.fs.normalizePath(destDir, ctx.cwd) : ctx.cwd;
   if (destDir) ctx.fs.mkdirp(base, 0o755, ctx.uid, ctx.gid);
-  const lines = [`Archive:  ${name}`];
-  for (const m of members) {
-    lines.push(m.type === 'dir'
-      ? `   creating: ${m.path}`
-      : `  inflating: ${m.path}`);
-  }
-  restore(ctx, base, members);
-  return { output: lines.join('\n'), exitCode: 0 };
+  const restored = restore(ctx, base, members);
+  return { output: [`Archive:  ${name}`, ...restored.lines].join('\n'), exitCode: restored.exitCode };
 }
