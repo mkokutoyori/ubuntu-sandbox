@@ -306,6 +306,7 @@ export interface NetFirewallSelection {
   displayName?: string[];
   description?: string[];
   group?: string[];
+  displayGroup?: string[];
   enabled?: string[];
   action?: string[];
   direction?: string[];
@@ -319,6 +320,7 @@ export function selectFirewallRules<T extends NetFirewallRuleEntry>(
     [selection.displayName, r => r.displayName],
     [selection.description, r => r.description],
     [selection.group, r => r.group],
+    [selection.displayGroup, r => r.group],
     [selection.enabled, r => (r.enabled ? 'True' : 'False')],
     [selection.action, r => r.action],
     [selection.direction, r => r.direction],
@@ -330,6 +332,7 @@ export function noMatchingFirewallRule(selection: NetFirewallSelection): string 
     ['Name', selection.name],
     ['DisplayName', selection.displayName],
     ['Group', selection.group],
+    ['DisplayGroup', selection.displayGroup],
   ]);
 }
 
