@@ -160,6 +160,7 @@ import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf'
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { CRONTAB_GROUP, CRONTABS_DIRECTORY } from './cron/CronSpool';
+import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
@@ -403,9 +404,6 @@ function tmpfsRootOf(options: ReadonlySet<string>): { permissions: number; uid: 
   };
 }
 
-const USERADD_ACCOUNT_FILES: readonly (readonly [string, number])[] = [
-  [IAM_PATHS.passwd, 1], [IAM_PATHS.group, 10], [IAM_PATHS.gshadow, 10], [IAM_PATHS.shadow, 1],
-];
 const PROXY_COMMAND_CLOSED = 'Connection closed by UNKNOWN port 65535';
 const STDIO_FORWARD_SETTLE_TURNS = 8;
 const STDIN_COMMANDS = new Set([
@@ -5429,6 +5427,20 @@ export class LinuxCommandExecutor {
     return { output: '', exitCode: errno === 'ENOENT' ? 127 : 126, stderr: line, interleaved: line };
   }
 
+  accountFilesRefusal(cmd: string, args: readonly string[]): { output: string; stderr: string; exitCode: number } | null {
+    const opens = accountFilesOpenedBy(cmd, args, {
+      userExists: (name) => this.userMgr.getUser(name) !== undefined,
+      groupExists: (name) => this.userMgr.getGroup(name) !== undefined,
+      fileExists: (path) => this.vfs.exists(path),
+      currentUser: () => this.userMgr.currentUser,
+    });
+    for (const [path, exitCode] of opens ?? []) {
+      const refused = this.userMgr.accountFileRefusal(cmd, path, this.currentBashPid());
+      if (refused !== null) return { output: '', stderr: refused, exitCode };
+    }
+    return null;
+  }
+
   private mayExecute(absPath: string): boolean {
     if (this.mountTable.resolve(absPath)?.options.has('noexec') === true) return false;
     return this.path(absPath).canExecute();
@@ -6727,6 +6739,9 @@ export class LinuxCommandExecutor {
       this.publishSyscall('execve', resolveExePath(cmd));
     }
 
+    const accountFiles = this.accountFilesRefusal(cmd, args);
+    if (accountFiles !== null) return accountFiles;
+
     const optionRefusal = refuseUnknownGnuOption(cmd, args);
     if (optionRefusal) return asStderrResult(optionRefusal);
 
@@ -7046,12 +7061,6 @@ export class LinuxCommandExecutor {
         const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
         const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
         const homeExisted = homeRequested && this.vfs.exists(home);
-        if (req.username !== '' && this.userMgr.getUser(req.username) === undefined) {
-          for (const [path, exitCode] of USERADD_ACCOUNT_FILES) {
-            const refused = this.userMgr.accountFileRefusal('useradd', path, this.currentBashPid());
-            if (refused !== null) return { output: '', stderr: refused, exitCode };
-          }
-        }
         const out = cmdUseradd(c, args);
         if (out) return { output: out, exitCode: 1 };
         if (homeExisted) {
@@ -7065,7 +7074,7 @@ export class LinuxCommandExecutor {
       }
       case 'adduser': return this.handleAdduser(args);
       case 'addgroup': return this.handleAdduser(args, true);
-      case 'usermod': return { output: cmdUsermod(c, args), exitCode: 0 };
+      case 'usermod': return shadowToolResult(cmdUsermod(c, args));
       case 'userdel': return this.handleUserdel(args);
       case 'deluser': return this.handleDeluser(args);
       case 'passwd': return this.handlePasswd(args, stdin);
@@ -7108,9 +7117,9 @@ export class LinuxCommandExecutor {
       case 'auditd': return this.handleAuditd(args);
       case 'autrace': return this.handleAutrace(args);
       case 'augenrules': return this.handleAugenrules(args);
-      case 'groupadd': return { output: cmdGroupadd(c, args), exitCode: 0 };
-      case 'groupmod': return { output: cmdGroupmod(c, args), exitCode: 0 };
-      case 'groupdel': return { output: cmdGroupdel(c, args), exitCode: 0 };
+      case 'groupadd': return shadowToolResult(cmdGroupadd(c, args));
+      case 'groupmod': return shadowToolResult(cmdGroupmod(c, args));
+      case 'groupdel': return shadowToolResult(cmdGroupdel(c, args));
       case 'gpasswd': return this.handleGpasswd(args);
       case 'chfn': return this.handleChfn(args);
       case 'finger': return this.handleFinger(args);
@@ -8863,7 +8872,6 @@ export class LinuxCommandExecutor {
       if (colon < 0) { out.push(`chpasswd: line ${line}: missing new password`); errors++; return; }
       const name = raw.slice(0, colon);
       const password = raw.slice(colon + 1);
-      if (!this.userMgr.getUser(name)) { out.push(`chpasswd: line ${line}: user '${name}' does not exist`); errors++; return; }
       const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
       const session = new PamServiceSession(this.pam, 'chpasswd', { caller, identity: { tag: 'chpasswd', pid: this.logMgr.allocatePid() } }, { user: name });
       const code = session.changeAuthtokWith(() => password);
@@ -8874,7 +8882,6 @@ export class LinuxCommandExecutor {
         errors++;
       }
     });
-    if (errors > 0) out.push('chpasswd: error detected, changes ignored');
     return { output: out.join('\n'), exitCode: errors > 0 ? 1 : 0 };
   }
 

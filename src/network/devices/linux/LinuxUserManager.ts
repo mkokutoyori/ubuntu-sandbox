@@ -12,6 +12,7 @@
  * new consumers (audit panels, toasts, supervisors) subscribe to the bus.
  */
 
+import type { Errno } from '@/network/core/Errno';
 import { simulationNowMs } from '../../core/SystemClock';
 import { kernelHostname } from './KernelHostname';
 import { VirtualFileSystem } from './VirtualFileSystem';
@@ -603,6 +604,10 @@ export class LinuxUserManager {
 
   homeOf(username: string, requested?: string): string {
     return requested || `/home/${username}`;
+  }
+
+  shadowReplaceRefusal(): Errno | null {
+    return this.iamFs.shadowReplaceRefusal();
   }
 
   accountFileRefusal(program: string, path: string, pid: number): string | null {

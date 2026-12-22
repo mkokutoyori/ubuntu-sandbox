@@ -47,6 +47,10 @@ export class LinuxPamAccounts implements PamAccountsPort {
     this.users.setPassword(name, password);
   }
 
+  shadowReplaceable(): boolean {
+    return this.users.shadowReplaceRefusal() === null;
+  }
+
   rememberedPasswordUsed(name: string, password: string, depth: number): boolean {
     return this.opasswd.used(name, password, depth);
   }
