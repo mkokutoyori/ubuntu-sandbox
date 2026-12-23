@@ -156,6 +156,12 @@ const JOURS_VRP: Record<string, string> = {
 };
 
 const OUTBOUND_SSH_CLIENT_VERBS = ['stelnet', 'ssh'] as const;
+const STELNET_CONFIGURATION_WORDS: ReadonlySet<string> = new Set(['server', 'ipv4', 'ipv6']);
+
+export function opensStelnetClient(commandLine: string): boolean {
+  const [verb, target] = commandLine.trim().toLowerCase().split(/\s+/);
+  return verb === 'stelnet' && target !== undefined && target !== '?' && !STELNET_CONFIGURATION_WORDS.has(target);
+}
 
 function analyserPeriodeVrp(args: string[]): TimeRangePeriodic | null {
   const debut = parseTimeOfDay(args[0]);
@@ -482,7 +488,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
   private outboundSshClientPlan(
     commandLine: string, device: Router | undefined,
   ): CommandInteractionPlan | null {
-    if (this.mode !== 'user') return null;
+    if (this.mode !== 'user' && !(this.mode === 'system' && opensStelnetClient(commandLine))) return null;
     const toks = commandLine.trim().split(/\s+/).filter(Boolean);
     const verb = toks[0]?.toLowerCase() ?? '';
     if (!OUTBOUND_SSH_CLIENT_VERBS.some((v) => v === verb)) return null;

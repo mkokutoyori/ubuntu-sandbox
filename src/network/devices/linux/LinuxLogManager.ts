@@ -63,6 +63,28 @@ interface DmesgEntry {
   message: string;
 }
 
+type DmesgColorMode = 'auto' | 'always' | 'never';
+
+const DMESG_LEVEL_COLORS: Readonly<Record<number, string>> = {
+  1: '\x1b[7m\x1b[31m', 2: '\x1b[1m\x1b[31m', 3: '\x1b[31m', 4: '\x1b[1m',
+};
+const DMESG_TIME_COLOR = '\x1b[32m';
+const DMESG_SUBSYSTEM_COLOR = '\x1b[33m';
+const DMESG_SEGFAULT_COLOR = '\x1b[2m\x1b[31m';
+const COLOR_RESET = '\x1b[0m';
+
+function isDmesgColorMode(text: string): text is DmesgColorMode {
+  return text === 'auto' || text === 'always' || text === 'never';
+}
+
+function coloredDmesgLine(stamp: string, { level, message }: DmesgEntry): string {
+  const subsystemEnd = message.search(/:[ \t]/);
+  const subsystem = subsystemEnd < 0 ? '' : `${DMESG_SUBSYSTEM_COLOR}${message.slice(0, subsystemEnd)}${COLOR_RESET}`;
+  const body = subsystemEnd < 0 ? message : message.slice(subsystemEnd);
+  const color = DMESG_LEVEL_COLORS[level] ?? (body.includes('segfault at') ? DMESG_SEGFAULT_COLOR : '');
+  return `${DMESG_TIME_COLOR}${stamp}${COLOR_RESET}${subsystem}${color}${body}${color === '' ? '' : COLOR_RESET}`;
+}
+
 function procKmsgRecord(entry: KernelRingEntry): string {
   const seconds = Math.floor(entry.monotonicUsec / 1_000_000);
   const micro = String(Math.floor(entry.monotonicUsec % 1_000_000)).padStart(6, '0');
@@ -485,7 +507,8 @@ export class LinuxLogManager {
   }
 
   // ── dmesg command ──────────────────────────────────────────────
-  executeDmesg(args: string[]): string {
+  executeDmesg(args: string[], colorTerminal = false): string {
+    let colorWhen: DmesgColorMode = 'auto';
     let humanTime = false;
     let clearBuf = false;      // -c: print then clear
     let clearOnly = false;     // -C: clear, no print
@@ -518,7 +541,13 @@ export class LinuxLogManager {
           i++; break;
         }
         case '-f': case '--facility': i += 2; break;
+        case '-L': case '--color': colorWhen = 'auto'; i++; break;
         default:
+          if (/^(--color=|-L.)/.test(a)) {
+            const asked = a.replace(/^(--color=|-L)/, '');
+            if (!isDmesgColorMode(asked)) return `dmesg: unsupported color mode: '${asked}'`;
+            colorWhen = asked;
+          }
           if (a.startsWith('--level=')) levelFilter = a.slice(8).split(',').map(l => l.trim()).filter(Boolean);
           i++; break;
       }
@@ -543,31 +572,31 @@ export class LinuxLogManager {
       entries = entries.filter(e => levelNums.includes(e.level));
     }
 
-    const lines = entries.map(e => this.formatDmesgEntry(e, { raw, humanTime }));
+    const lines = entries.map(e => this.formatDmesgEntry(e, { raw, humanTime, colored: colorWhen === 'always' || (colorWhen === 'auto' && colorTerminal) }));
 
     if (clearBuf) this.dmesgBuffer = [];
 
     return lines.join('\n');
   }
 
-  private formatDmesgEntry(e: DmesgEntry, opts: { raw: boolean; humanTime: boolean }): string {
+  private formatDmesgEntry(e: DmesgEntry, opts: { raw: boolean; humanTime: boolean; colored: boolean }): string {
     if (opts.raw) return e.message;
-    if (opts.humanTime) {
-      const ts = new Date(this.bootTime.getTime() + e.offsetSec * 1000);
-      return `[${fmtHumanDate(ts, this.zoneName())}] ${e.message}`;
-    }
-    return `[${padToWidth(e.offsetSec.toFixed(6), 12, 'right')}] ${e.message}`;
+    const stamp = opts.humanTime
+      ? `[${fmtHumanDate(new Date(this.bootTime.getTime() + e.offsetSec * 1000), this.zoneName())}] `
+      : `[${padToWidth(e.offsetSec.toFixed(6), 12, 'right')}] `;
+    return opts.colored ? coloredDmesgLine(stamp, e) : `${stamp}${e.message}`;
   }
 
   private readonly dmesgFollowSubs = new Set<{
     raw: boolean;
     humanTime: boolean;
+    colored: boolean;
     levels: number[] | null;
     listener: (line: string) => void;
   }>();
 
   followDmesg(
-    opts: { raw?: boolean; humanTime?: boolean; levelFilter?: readonly string[] },
+    opts: { raw?: boolean; humanTime?: boolean; colored?: boolean; levelFilter?: readonly string[] },
     listener: (line: string) => void,
   ): () => void {
     const filter = opts.levelFilter && opts.levelFilter.length > 0
@@ -578,6 +607,7 @@ export class LinuxLogManager {
     const sub = {
       raw: !!opts.raw,
       humanTime: !!opts.humanTime,
+      colored: !!opts.colored,
       levels: filter && filter.length > 0 ? filter : null,
       listener,
     };
@@ -589,7 +619,7 @@ export class LinuxLogManager {
     if (this.dmesgFollowSubs.size === 0) return;
     for (const sub of this.dmesgFollowSubs) {
       if (sub.levels && !sub.levels.includes(entry.level)) continue;
-      sub.listener(this.formatDmesgEntry(entry, { raw: sub.raw, humanTime: sub.humanTime }));
+      sub.listener(this.formatDmesgEntry(entry, { raw: sub.raw, humanTime: sub.humanTime, colored: sub.colored }));
     }
   }
 

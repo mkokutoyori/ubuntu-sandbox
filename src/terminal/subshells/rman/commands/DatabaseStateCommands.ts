@@ -55,14 +55,12 @@ export class SqlMacroCommand implements IRmanCommand<string[]> {
     const outcome = stmt === '' ? { ok: false as const, error: ORACLE_ERRORS.ORA_24373 } : ctx.ctx.runSqlStatement?.(stmt);
     const failed = outcome?.ok === false ? outcome.error : (outcome?.lines ?? []).find(l => /^ORA-/.test(l));
     if (failed === undefined) return ok(['sql statement: ' + stmt]);
-    const code = /^ORA-(\d+)/.exec(failed)?.[1];
     return ok([
       'sql statement: ' + stmt,
       ...RMAN_ERROR_STACK_HEADER,
       rmanMessage(RMAN_ERRORS.RMAN_03009_SQL, formatFailureTime(rmanWall(ctx.ctx))),
       rmanMessage(RMAN_ERRORS.RMAN_11003, stmt),
       failed,
-      ...(code === undefined ? [] : [`Help: https://docs.oracle.com/error-help/db/ora-${code}/`]),
     ]);
   }
 }

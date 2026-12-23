@@ -41,6 +41,10 @@ function globMatches(pattern: string, text: string): boolean {
   return new RegExp(`^${source}$`, 's').test(text);
 }
 
+export function isDircolorsTerminal(term: string): boolean {
+  return DIRCOLORS_DATABASE.some((line) => line.startsWith('TERM ') && globMatches(line.slice('TERM '.length), term));
+}
+
 function parseLine(line: string): { keyword: string | null; argument: string | null } {
   let at = 0;
   while (at < line.length && /\s/.test(line[at])) at++;

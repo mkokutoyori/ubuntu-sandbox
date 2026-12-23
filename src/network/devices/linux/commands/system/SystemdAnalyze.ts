@@ -130,9 +130,10 @@ function analyseTimespan(expression: string): string[] {
 
 function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { output: string; exitCode: number; stderr?: string } {
   const manager = ctx.executor.serviceMgr;
+  const palette = ctx.executor.systemdPalette(ctx.outputPiped);
   if (names.length === 0) {
     const running = manager.list().filter((unit) => unitSuffix(unit.name) === 'service' && unit.state !== 'inactive' && unit.type !== 'oneshot');
-    return { output: securityOverview(running), exitCode: 0 };
+    return { output: securityOverview(running, palette), exitCode: 0 };
   }
   const errors: string[] = [];
   const found = names.flatMap((name) => {
@@ -144,8 +145,8 @@ function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { 
     if (unit.enabled === 'masked') { errors.push(`Unit ${fullUnitName(unit.name)} is masked, cannot analyze.`); return []; }
     return [unit];
   });
-  const details = found.map(securityDetails).join('\n\n');
-  const overview = names.length > 1 && found.length > 0 ? `\n\n${securityOverview(found)}` : '';
+  const details = found.map((unit) => securityDetails(unit, palette)).join('\n\n');
+  const overview = names.length > 1 && found.length > 0 ? `\n\n${securityOverview(found, palette)}` : '';
   return { output: details + overview, exitCode: errors.length > 0 ? 1 : 0, ...(errors.length === 0 ? {} : { stderr: errors.join('\n') }) };
 }
 

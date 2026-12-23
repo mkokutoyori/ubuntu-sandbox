@@ -1,6 +1,7 @@
 import { fnmatch } from '../fs/Glob';
 import type { EnabledState } from '../LinuxServiceManager';
-import { renderTable, type TableColumn } from '../../shells/cli/TextTable';
+import { systemdPalette, underlined, type SystemdPalette } from './SystemdColors';
+import { renderTable, type TableCell, type TableColumn } from './SystemdTable';
 
 export interface UnitFileEntry {
   readonly id: string;
@@ -49,15 +50,30 @@ function shown(entry: UnitFileEntry, request: UnitFileListRequest): boolean {
   return request.states.length === 0 || request.states.includes(entry.state);
 }
 
-const UNIT_FILE_COLUMNS: ReadonlyArray<TableColumn<UnitFileEntry>> = [
-  { header: 'UNIT FILE', value: (entry) => entry.id },
-  { header: 'STATE', value: (entry) => entry.state },
-  { header: 'VENDOR PRESET', value: (entry) => vendorPresetOf(entry.state) ?? '-' },
+const UNIT_FILE_COLUMNS: readonly TableColumn[] = [
+  { header: 'unit file', align: 'left' }, { header: 'state', align: 'left' }, { header: 'vendor preset', align: 'left' },
 ];
 
-export function listUnitFiles(entries: readonly UnitFileEntry[], request: UnitFileListRequest): { output: string; exitCode: number } {
+const REFUSED_STATES: ReadonlySet<string> = new Set(['masked', 'masked-runtime', 'disabled', 'bad']);
+const ACCEPTED_STATES: ReadonlySet<string> = new Set(['enabled', 'alias']);
+
+function unitFileCells(entry: UnitFileEntry, closesType: boolean, palette: SystemdPalette): TableCell[] {
+  const shade = (sequence: string): string => (closesType ? underlined(sequence) : sequence);
+  const plain = closesType ? underlined(palette.normal) : '';
+  const stateColor = REFUSED_STATES.has(entry.state) ? shade(palette.highlightRed)
+    : ACCEPTED_STATES.has(entry.state) ? shade(palette.highlightGreen) : plain;
+  const preset = vendorPresetOf(entry.state);
+  return [
+    { kind: 'string', value: entry.id, color: plain, gapColor: plain },
+    { kind: 'string', value: entry.state, color: stateColor, gapColor: stateColor },
+    preset === null ? { kind: 'empty', color: shade(palette.grey) } : { kind: 'string', value: preset, color: shade(palette.highlightGreen) },
+  ];
+}
+
+export function listUnitFiles(entries: readonly UnitFileEntry[], request: UnitFileListRequest, palette: SystemdPalette = systemdPalette(false)): { output: string; exitCode: number } {
   const listed = entries.filter((entry) => shown(entry, request)).sort(compareUnitFiles);
-  const lines = renderTable(listed, UNIT_FILE_COLUMNS, { gap: 1, rule: false, header: request.legend });
+  const rows = listed.map((entry, index) => unitFileCells(entry, index + 1 < listed.length && suffixOf(entry.id) !== suffixOf(listed[index + 1].id), palette));
+  const lines = renderTable(UNIT_FILE_COLUMNS, rows, request.legend, palette).split('\n').slice(0, -1);
   if (request.legend) lines.push('', `${listed.length} unit files listed.`);
   return { output: lines.join('\n'), exitCode: listed.length === 0 ? 1 : 0 };
 }

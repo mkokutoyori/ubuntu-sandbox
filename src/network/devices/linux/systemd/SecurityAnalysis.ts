@@ -3,7 +3,8 @@ import { fullUnitName } from './DependencyGraph';
 import { SECURITY_ASSESSORS, type SecurityAssessor, type SecurityCheck } from './SecurityAssessors';
 import { syscallsIn } from './SyscallFilterSets';
 import { sandboxOf, type NameFilter, type UnitSandbox } from './UnitSandbox';
-import { renderTable, type TableCell } from '../logind/SystemdTable';
+import { systemdPalette, type SystemdPalette } from './SystemdColors';
+import { renderTable, type TableCell } from './SystemdTable';
 
 const NOT_APPLICABLE = null;
 
@@ -154,32 +155,39 @@ function assess(u: LinuxService): { rows: readonly AssessedRow[]; weight: number
   return { rows, weight, exposure: { level, predicate, smiley } };
 }
 
-const text = (value: string): TableCell => ({ kind: 'string', value });
+const text = (value: string, color = ''): TableCell => ({ kind: 'string', value, color });
 
-function detailRow({ assessor, verdict }: AssessedRow, weight: number): TableCell[] {
+function exposureColor(level: number, palette: SystemdPalette): string {
+  if (level >= 90) return palette.highlightRed;
+  if (level >= 75) return palette.highlightYellow;
+  return level >= 50 ? '' : palette.highlightGreen;
+}
+
+function detailRow({ assessor, verdict }: AssessedRow, weight: number, palette: SystemdPalette): TableCell[] {
   const { badness } = verdict;
   const mark = badness === null ? ' ' : badness === 0 ? '✓' : '✗';
   const fallback = badness === null ? assessor.notApplicable : badness === assessor.range ? assessor.bad : badness === 0 ? assessor.good : undefined;
   const exposure = badness === null || badness === 0 ? '' : tenths(ceilingDivision(ceilingDivision(badness * assessor.weight * 100, assessor.range), weight));
-  return [text(mark), text(assessor.id), text(verdict.description ?? fallback ?? ''), text(exposure)];
+  const markColor = badness === null ? '' : badness === 0 ? palette.highlightGreen : palette.highlightRed;
+  return [text(mark, markColor), text(assessor.id), text(verdict.description ?? fallback ?? ''), text(exposure)];
 }
 
-export function securityDetails(u: LinuxService): string {
+export function securityDetails(u: LinuxService, palette: SystemdPalette = systemdPalette(false)): string {
   const { rows, weight, exposure } = assess(u);
   const sorted = [...rows].sort((a, b) => b.assessor.weight - a.assessor.weight || (a.assessor.id < b.assessor.id ? -1 : 1));
   const table = renderTable([
     { header: ' ', align: 'left' }, { header: 'name', align: 'left' }, { header: 'description', align: 'left' }, { header: 'exposure', align: 'right' },
-  ], sorted.map((row) => detailRow(row, weight)), true);
-  return `${table}\n→ Overall exposure level for ${fullUnitName(u.name)}: ${tenths(exposure.level)} ${exposure.predicate} ${exposure.smiley}`;
+  ], sorted.map((row) => detailRow(row, weight, palette)), true, palette);
+  return `${table}\n→ ${palette.highlight}Overall exposure level for ${fullUnitName(u.name)}${palette.normal}: ${exposureColor(exposure.level, palette)}${tenths(exposure.level)} ${exposure.predicate}${palette.normal} ${exposure.smiley}`;
 }
 
-export function securityOverview(units: readonly LinuxService[]): string {
+export function securityOverview(units: readonly LinuxService[], palette: SystemdPalette = systemdPalette(false)): string {
   const rows = units.map((u): TableCell[] => {
     const { exposure } = assess(u);
-    return [text(fullUnitName(u.name)), text(tenths(exposure.level)), text(exposure.predicate), text(exposure.smiley)];
+    return [text(fullUnitName(u.name)), text(tenths(exposure.level)), text(exposure.predicate, exposureColor(exposure.level, palette)), text(exposure.smiley)];
   });
   return renderTable([
     { header: 'unit', align: 'left' }, { header: 'exposure', align: 'right' }, { header: 'predicate', align: 'left' }, { header: 'happy', align: 'left' },
-  ], rows, true).replace(/\n$/, '');
+  ], rows, true, palette).replace(/\n$/, '');
 }
 
