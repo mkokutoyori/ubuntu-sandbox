@@ -10,13 +10,14 @@ import { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSessi
 import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
-import { splitCmdArgs } from '@/network/devices/windows/cmdline';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
-import type { IShell } from '@/shell/IShell';
-import { NestedSshLogin } from '@/shell/NestedSshLogin';
-import { WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
+import type { IShell, PendingInputDirective } from '@/shell/IShell';
+import {
+  NULL_INPUT_HOST, type InputCapabilities, type InputCompletion, type InputHost, type InputRequest,
+  type StreamAttachment, type StreamAttachOptions,
+} from '@/shell/input';
 import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
@@ -128,43 +129,48 @@ function promptedParts(launch: string, launchPrompt: string | undefined, transcr
   return parts.map(({ output, ...part }) => ({ ...part, output: output.join('\n') }));
 }
 
+interface PlayedLine {
+  readonly output: readonly string[];
+  readonly exit?: boolean;
+  readonly childShell?: IShell;
+  readonly pendingInput?: PendingInputDirective;
+}
+
 interface PowerShellRunner {
   readonly prompt: () => string;
   readonly run: (line: string, typed?: string) => Promise<string>;
 }
 
-async function playSshKeygen(device: Equipment, line: string, typed: string | undefined): Promise<{ output: string[]; exit: boolean; childShell?: IShell } | null> {
-  if (!(device instanceof WindowsPC) || typed === undefined || !/^ssh-keygen(\.exe)?(\s|$)/i.test(line)) return null;
-  const answers = typed.split('\n');
-  const output: string[] = [];
-  await device.runSshKeygenInteractive(splitCmdArgs(line).slice(1), {
-    print: (text) => { output.push(text); },
-    ask: async (question, hidden) => {
-      const answer = answers.shift() ?? '';
-      output.push(hidden ? question : `${question}${answer}`);
-      return answer;
-    },
-  });
-  return { output, exit: false };
-}
+class TypedKeyboard implements InputHost {
+  private answers: string[] | null = null;
+  private shown: string[] = [];
 
-async function playSshLogin(
-  device: Equipment, line: string, typed: string | undefined,
-): Promise<{ output: string[]; exit: boolean; childShell?: IShell } | null> {
-  if (!(device instanceof WindowsPC)) return null;
-  if (!WINDOWS_SSH_COMMAND_WORD.test(line) || /[|;&<>]/.test(line.replace(/"[^"]*"|'[^']*'/g, ''))) return null;
-  const login = new NestedSshLogin();
-  const answers = (typed ?? '').split('\n');
-  const output: string[] = [];
-  let progress = await login.launch(line, { defaultUser: device.getUserManager().currentUser, sourceDevice: device });
-  while (progress !== null) {
-    output.push(...progress.output);
-    if (progress.pendingInput === undefined) return { output, exit: false, childShell: progress.childShell };
-    const answer = answers.shift() ?? '';
-    output.push(progress.pendingInput.kind === 'password' ? progress.pendingInput.promptText : `${progress.pendingInput.promptText}${answer}`);
-    progress = await login.answer(answer);
+  type(typed: string | undefined): void {
+    this.answers = typed === undefined ? null : typed.split('\n');
+    this.shown = [];
   }
-  return null;
+
+  takeShown(): string[] { return this.shown.splice(0); }
+
+  nextAnswer(): string { return this.answers?.shift() ?? ''; }
+
+  requestInput(request: InputRequest, complete: (outcome: InputCompletion) => void): void {
+    const answer = this.nextAnswer();
+    this.shown.push(request.kind === 'password' ? request.prompt : `${request.prompt}${answer}`);
+    complete({ status: 'submitted', value: answer });
+  }
+
+  cancelRequest(): void { this.answers = null; }
+
+  attachStream(options: StreamAttachOptions): StreamAttachment { return NULL_INPUT_HOST.attachStream(options); }
+
+  detachAllStreams(): void { this.answers = null; }
+
+  emit(line: string): void { this.shown.push(line); }
+
+  capabilities(): InputCapabilities {
+    return { interactive: this.answers !== null, maskedSupported: true, streaming: false };
+  }
 }
 
 function powershellOf(runners: Map<string, PowerShellRunner>, name: string, device: Equipment): PowerShellRunner {
@@ -172,13 +178,25 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
   if (runner === undefined) {
     const profile = device instanceof WindowsPC ? device.getEnvVars().get('USERPROFILE') : undefined;
     const shell = PowerShellSubShell.create(device as never, profile === undefined ? undefined : { initialCwd: profile }).subShell;
+    const keyboard = new TypedKeyboard();
+    shell.attachConsole();
+    shell.setInputHost(keyboard);
     const children: IShell[] = [];
     runner = {
       prompt: () => children[children.length - 1]?.getPrompt() ?? shell.getPrompt(),
       run: async (line, typed) => {
         const child = children[children.length - 1];
-        const remote = child === undefined ? await playSshKeygen(device, line, typed) ?? await playSshLogin(device, line, typed) : null;
-        const result = remote ?? (child === undefined ? await shell.processLine(line) : await child.processLine(line));
+        keyboard.type(typed);
+        const output: string[] = [];
+        let result: PlayedLine = child === undefined ? await shell.processLine(line) : await child.processLine(line);
+        output.push(...keyboard.takeShown(), ...result.output);
+        while (result.pendingInput !== undefined && child === undefined) {
+          const { kind, promptText } = result.pendingInput;
+          const answer = keyboard.nextAnswer();
+          output.push(kind === 'password' ? promptText : `${promptText}${answer}`);
+          result = await shell.handleInput(answer);
+          output.push(...result.output);
+        }
         if (child !== undefined && result.exit === true) {
           children.pop();
           child.dispose();
@@ -187,7 +205,7 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
           result.childShell.activate();
           children.push(result.childShell);
         }
-        return result.output.join('\n');
+        return output.join('\n');
       },
     };
     runners.set(name, runner);

@@ -1053,6 +1053,14 @@ export class PSRuntime {
     this.interactive = { statements, traps, index: 0, mark: 0, results: [], driven, awaited: new Map(), dirty: false, ordinal: 0, remote: null };
   }
 
+  awaitsBareCommand(): boolean {
+    const statement = this.interactive === null || this.interactive.remote !== null
+      ? undefined : this.interactive.statements[this.interactive.index];
+    if (statement?.type !== 'PipelineStatement') return false;
+    const { commands } = (statement as PSPipelineStatement).pipeline;
+    return commands.length === 1 && (commands[0].redirections ?? []).length === 0;
+  }
+
   provideNativeResult(result: NativeResult): void {
     this.interactive?.results.push(result);
   }

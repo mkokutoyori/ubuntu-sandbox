@@ -23,6 +23,7 @@ import {
 } from '@/network/protocols/ssh/SshConnectOptions';
 import { everySshOption, firstSshOption, sshFlag } from '@/network/protocols/ssh/SshClientOptions';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
+import { parseProxyJumpSpec } from '@/network/protocols/ssh/client/ProxyJumpRoute';
 import { SshPortForward } from '@/network/devices/linux/network/SshPortForward';
 
 
@@ -69,34 +70,6 @@ export interface ParsedSshArgs {
 }
 
 const SSH_VALUE_OPTIONS_IGNORED = new Set(['b', 'c', 'e', 'm', 'w', 'B', 'E', 'F', 'I', 'O', 'Q', 'S', 'W']);
-
-export interface ProxyHop {
-  readonly user: string | null;
-  readonly host: string;
-  readonly port?: number;
-}
-
-/**
- * Split a `-J` value into structured hops. Empty input → empty list.
- * Order is preserved (first hop is the first SSH connection opened).
- */
-export function parseProxyJumpSpec(spec: string): readonly ProxyHop[] {
-  if (!spec) return [];
-  return spec
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((entry) => {
-      const at = entry.indexOf('@');
-      const user = at >= 0 ? entry.slice(0, at) : null;
-      const endpoint = at >= 0 ? entry.slice(at + 1) : entry;
-      const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(endpoint);
-      const hostPort = bracketed ? null : /^([^:]+):(\d+)$/.exec(endpoint);
-      const host = bracketed?.[1] ?? hostPort?.[1] ?? endpoint;
-      const port = bracketed?.[2] ?? hostPort?.[2];
-      return port === undefined ? { user, host } : { user, host, port: Number(port) };
-    });
-}
 
 /**
  * Parse `ssh [options] [user@]host [command...]`. Returns `null` only

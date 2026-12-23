@@ -27,6 +27,7 @@ import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthenticatorInteraction';
+import { sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
@@ -66,6 +67,7 @@ export interface LinuxPlannerDevice {
   rmQuestions?(args: string[], answers: readonly string[]): RmDryRun | null;
   typeAheadOnTerminal?(lines: readonly string[]): void;
   beginOtpEnrolment?(args: readonly string[]): EnrolmentDialogue;
+  sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
 }
 
 export interface PasswordInvoker {
@@ -480,6 +482,11 @@ export function buildLinuxInteractionPlan(
 
   if (parts[0] === 'google-authenticator') {
     const steps = googleAuthenticatorSteps(trimmed, tokenize(trimmed), device);
+    return steps === null ? null : { steps };
+  }
+
+  if (parts[0] === 'ssh-add') {
+    const steps = sshAddSteps(trimmed, tokenize(trimmed), device);
     return steps === null ? null : { steps };
   }
 

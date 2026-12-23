@@ -1,3 +1,4 @@
+import { matchesPatternList } from '../client/SshClientConfigFile';
 import { parseAuthenticationMethods } from './RequiredAuthentication';
 import type { SshServerConfig } from './ISshServerContext';
 import { addressListMatches, globMatch, permitOpenAllows } from '../SshPureUtils';
@@ -58,6 +59,12 @@ export interface SshdMatchBlock {
   readonly overrides: SshdMatchOverrides;
 }
 
+function groupListMatches(list: string, groups: readonly string[]): boolean {
+  const denied = list.split(',').filter((pattern) => pattern.trim().startsWith('!')).map((pattern) => pattern.trim().slice(1)).join(',');
+  return !groups.some((group) => matchesPatternList(denied, group, false))
+    && groups.some((group) => matchesPatternList(list, group, false));
+}
+
 export interface SshdEffectiveView {
   readonly permitRootLogin: SshdPermitRootLogin;
   readonly passwordAuthentication: boolean;
@@ -84,6 +91,7 @@ export interface SshdEffectiveView {
   readonly trustedUserCaKeys: string | null;
   readonly revokedKeys: string | null;
   readonly caSignatureAlgorithms: readonly string[];
+  readonly chrootDirectory: string | null;
 }
 
 const DEFAULT_CA_SIGNATURE_ALGORITHMS = [
@@ -491,7 +499,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
   }
 
   effectiveFor(ctx: { user: string; groups?: readonly string[]; host?: string; address?: string; localPort?: number }): SshdEffectiveView {
-    let view: SshdEffectiveView = {
+    const view: SshdEffectiveView = {
       permitRootLogin: this.permitRootLogin,
       passwordAuthentication: this.passwordAuthentication,
       pubkeyAuthentication: this.pubkeyAuthentication,
@@ -517,12 +525,10 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
       trustedUserCaKeys: this.trustedUserCaKeys,
       revokedKeys: this.revokedKeys,
       caSignatureAlgorithms: this.caSignatureAlgorithms,
+      chrootDirectory: this.chrootDirectory,
     };
-    for (const block of this.matchBlocks) {
-      if (!this.matchApplies(block.criteria, ctx)) continue;
-      view = { ...view, ...block.overrides } as SshdEffectiveView;
-    }
-    return view;
+    const matched = this.matchBlocks.filter((block) => this.matchApplies(block.criteria, ctx));
+    return matched.reduceRight<SshdEffectiveView>((settled, block) => ({ ...settled, ...block.overrides } as SshdEffectiveView), view);
   }
 
   permitOpenAllows(destHost: string, destPort: number): boolean {
@@ -555,9 +561,9 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
   matchApplies(criteria: readonly SshdMatchCriterion[], ctx: { user: string; groups?: readonly string[]; host?: string; address?: string; localPort?: number }): boolean {
     for (const c of criteria) {
       switch (c.keyword) {
-        case 'User':       if (!globMatch(c.value, ctx.user)) return false; break;
-        case 'Group':      if (!(ctx.groups ?? []).some(g => globMatch(c.value, g))) return false; break;
-        case 'Host':       if (!ctx.host || !globMatch(c.value, ctx.host)) return false; break;
+        case 'User':       if (!matchesPatternList(c.value, ctx.user, false)) return false; break;
+        case 'Group':      if (!groupListMatches(c.value, ctx.groups ?? [])) return false; break;
+        case 'Host':       if (!ctx.host || !matchesPatternList(c.value, ctx.host)) return false; break;
         case 'Address':
         case 'LocalAddress': if (!ctx.address || !addressListMatches(c.value, ctx.address)) return false; break;
         case 'LocalPort':  if (ctx.localPort === undefined || String(ctx.localPort) !== c.value) return false; break;

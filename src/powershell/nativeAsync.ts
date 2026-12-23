@@ -75,7 +75,7 @@ export class NativeCommandNeedsAsync extends PendingHostStep {
 
 export function nativeOutputValue(output: string): PSValue {
   if (output === '') return null;
-  const lines = output.split(/\r?\n/);
+  const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
   return lines.length === 1 ? lines[0] : lines;
 }
 

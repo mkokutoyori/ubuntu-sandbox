@@ -2,11 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
 import { sshOptionCompletionWords } from '@/network/protocols/ssh/SshClientOptions';
-import { proxyJumpRequest, wireExecTarget, type SshPasswordDriver } from '../../network/LinuxSshClient';
-import { runThroughProxyJump } from '../../network/SshProxyJump';
-import { dialStream, parseDialAddress } from '@/network/tcp/dial';
-import { PortNumber } from '@/network/core/ports/PortNumber';
-import type { TcpConnector } from '@/network/tcp/types';
+import type { SshPasswordDriver } from '../../network/LinuxSshClient';
 import { OPENSSH_UBUNTU_22_04 } from '@/network/protocols/ssh/OpenSshRelease';
 
 export const sshCommand: LinuxCommand = {
@@ -42,37 +38,8 @@ export const sshCommand: LinuxCommand = {
   },
 };
 
-function hostDialer(ctx: LinuxCommandContext): TcpConnector {
-  return async (host, port) => {
-    const literal = parseDialAddress(host) ? host : (await ctx.net.resolveHostname(host))?.toString() ?? null;
-    const destination = literal === null ? null : parseDialAddress(literal);
-    if (!destination || !PortNumber.isValid(port)) return { dialFailed: 'unreachable' };
-    return dialStream(ctx.net.getTcpStack(), destination, PortNumber.of(port));
-  };
-}
-
 export async function runSsh(
   ctx: LinuxCommandContext, args: string[], stdin?: string, offeredPassword?: string, passwordDriver?: SshPasswordDriver,
 ): Promise<{ output: string; exitCode: number }> {
-  const jump = proxyJumpRequest(args);
-  if (!jump) return ctx.executor.runSshExecAsync(args, offeredPassword, passwordDriver, stdin);
-  const typedLines = (ctx.executor._scenarioStdin ?? '').split('\n');
-  const nextPassword = offeredPassword !== undefined
-    ? () => offeredPassword
-    : () => typedLines.shift() ?? '';
-  const client = ctx.executor.wireSshClient();
-  const expanded = jump.remaining.map((word) =>
-    word === '~' ? client.home : word.startsWith('~/') ? client.home + word.slice(1) : word);
-  const parsed = wireExecTarget(expanded, ctx.executor.vfs, ctx.executor.getCwd(), client.user);
-  if (!parsed) return { output: OPENSSH_UBUNTU_22_04.sshUsage, exitCode: 255 };
-  const target = parsed;
-  return runThroughProxyJump({
-    client,
-    dial: hostDialer(ctx),
-    hops: jump.hops,
-    nextPassword,
-    target,
-    command: target.command,
-    stdin: stdin ?? '',
-  });
+  return ctx.executor.runSshExecAsync(args, offeredPassword, passwordDriver, stdin);
 }

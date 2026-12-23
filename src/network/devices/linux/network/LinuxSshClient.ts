@@ -45,7 +45,7 @@ import {
 } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshOptionValues } from '@/network/protocols/ssh/SshClientCommandLine';
 import { PortNumber } from '@/network/core/ports/PortNumber';
-import { everySshOption, firstSshOption, sshFlag, sshOptionAssignment } from '@/network/protocols/ssh/SshClientOptions';
+import { everySshOption, firstSshOption, sshFlag } from '@/network/protocols/ssh/SshClientOptions';
 import type { SshForwardingTable } from './SshForwardingTable';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { SshSession } from '../../../protocols/ssh/session/SshSession';
@@ -54,7 +54,7 @@ import { fmtHumanDate } from '../LinuxLogManager';
 import type { LinuxMachine } from '../../LinuxMachine';
 import { isSshExecTarget, type SshExecTarget } from '../../../protocols/ssh/server/SshExecTarget';
 import type { ISshLocalFs } from '../../../protocols/ssh/ISshLocalFs';
-import { linuxClientLayout, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, SSH_VALUE_FLAGS } from '../../../protocols/ssh/client/SshClientInvocation';
+import { linuxClientLayout, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, type ClientInvocation } from '../../../protocols/ssh/client/SshClientInvocation';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
 import type { NegotiatedAlgorithms } from '../../../protocols/ssh/transport/SshKexInit';
 import { OPENSSH_UBUNTU_CLIENT_VERSION, SSH_SERVER_IDENTIFICATION } from '../../../protocols/ssh/serverIdentification';
@@ -62,7 +62,9 @@ import { SshKnownHostsFile } from '../../../protocols/ssh/SshKnownHostsFile';
 import type { CrossVendorSshHost } from '../../../protocols/ssh/server/CrossVendorSshHost';
 import { SshConnectionRequest } from '../../../protocols/ssh/server/SshConnectionRequest';
 import { authorizedKeyAdmits, parseAuthorizedKeysLine, sshWildcardMatches, type AuthorizedKey } from '../../../protocols/ssh/SshPureUtils';
-import { parseProxyJumpSpec, type ProxyHop } from '@/terminal/sessions/sshArgs';
+import { proxyJumpRoute } from '../../../protocols/ssh/client/ProxyJumpRoute';
+import type { SshClientSettings } from '../../../protocols/ssh/client/SshClientSettings';
+import type { JumpHop } from './SshProxyJump';
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '../../../protocols/ssh/ForwardOpening';
 
 /** The four-tuple of a TCP handshake the SSH client performed. */
@@ -290,6 +292,8 @@ export interface WireExecTarget {
   forwardAgent: boolean;
   stdioForward: StdioForwardSpec | null;
   proxyCommand: string | null;
+  jumps: readonly JumpHop[];
+  jumpLoop?: string;
   strict: StrictHostKeyChecking;
   authentication: SshClientAuthentication;
   algorithms: SshAlgorithmPreferences;
@@ -315,6 +319,9 @@ function stdioForwardOf(flags: string[]): StdioForwardSpec | null {
 
 function proxyCommandOf(optionValues: readonly string[]): string | null {
   const value = firstSshOption(optionValues, 'proxycommand');
+  const jump = optionValues.findIndex((line) => /^\s*proxyjump[\s=]/i.test(line));
+  const command = optionValues.findIndex((line) => /^\s*proxycommand[\s=]/i.test(line));
+  if (jump >= 0 && (command < 0 || jump < command)) return null;
   return value === undefined || value.toLowerCase() === 'none' ? null : value;
 }
 
@@ -335,77 +342,50 @@ export function wireExecTarget(
   const { positional, flags } = splitSshCommandLine(args);
   const target = positional[0];
   if (target === undefined) return null;
-  for (const blocking of ['-J']) {
-    if (flags.includes(blocking)) return null;
-  }
   const at = target.indexOf('@');
   const typedHost = at >= 0 ? target.slice(at + 1) : target;
   if (typedHost === '') return null;
-  const settings = resolveClientInvocation({
+  const invocation: ClientInvocation = {
     flags, target, fs: vfs, localUser: defaultUser, localHostName: 'localhost', uid, layout: linuxClientLayout(home),
-  });
-  const identities = settings.identityFiles.map((file) => vfs.normalizePath(file, cwd));
-  const optionValues = settings.optionValues;
+  };
+  const settings = resolveClientInvocation(invocation);
+  const route = proxyJumpRoute(invocation, settings);
   return {
-    host: settings.hostName,
-    user: settings.user,
-    port: settings.port,
-    identities,
-    certificateFiles: settings.certificateFiles.map((file) => vfs.normalizePath(file, cwd)),
-    ...(settings.revokedHostKeys === undefined ? {} : { revokedHostKeys: vfs.normalizePath(settings.revokedHostKeys, cwd) }),
+    ...wireHopOf(settings, vfs, cwd, defaultStrict),
     command: joinRemoteCommand(positional.slice(1)),
     commandWords: positional.slice(1),
     holdOnly: flags.includes('-N'),
     forksToBackground: flags.includes('-f'),
     forwardAgent: settings.forwardAgent,
     stdioForward: stdioForwardOf(flags),
-    proxyCommand: proxyCommandOf(optionValues),
+    proxyCommand: proxyCommandOf(settings.optionValues),
+    jumps: route.kind === 'loop' ? [] : route.hops.map((hop) => wireHopOf(hop, vfs, cwd, defaultStrict)),
+    ...(route.kind === 'loop' ? { jumpLoop: route.message } : {}),
+  };
+}
+
+type WireHopSettings = Pick<WireExecTarget,
+  'host' | 'user' | 'port' | 'identities' | 'certificateFiles' | 'revokedHostKeys' | 'strict' | 'authentication'
+  | 'algorithms' | 'knownHosts' | 'hashKnownHosts' | 'identitiesOnly' | 'identityWarnings'>;
+
+function wireHopOf(
+  settings: SshClientSettings, vfs: ISshLocalFs, cwd: string, defaultStrict: StrictHostKeyChecking,
+): WireHopSettings {
+  return {
+    host: settings.hostName,
+    user: settings.user,
+    port: settings.port,
+    identities: settings.identityFiles.map((file) => vfs.normalizePath(file, cwd)),
+    certificateFiles: settings.certificateFiles.map((file) => vfs.normalizePath(file, cwd)),
+    ...(settings.revokedHostKeys === undefined ? {} : { revokedHostKeys: vfs.normalizePath(settings.revokedHostKeys, cwd) }),
     strict: settings.strictHostKeyChecking ?? defaultStrict,
-    authentication: sshClientAuthentication(optionValues),
-    algorithms: sshClientAlgorithms(optionValues),
+    authentication: sshClientAuthentication(settings.optionValues),
+    algorithms: sshClientAlgorithms(settings.optionValues),
     knownHosts: { user: settings.userKnownHostsFiles, global: settings.globalKnownHostsFiles },
     hashKnownHosts: settings.hashKnownHosts,
     identitiesOnly: settings.identitiesOnly,
     identityWarnings: missingIdentityWarnings(settings.identityFiles, (file) => vfs.resolveInode(vfs.normalizePath(file, cwd)) !== null),
   };
-}
-
-export interface ProxyJumpRequest {
-  readonly hops: readonly ProxyHop[];
-  readonly remaining: string[];
-}
-
-export function proxyJumpRequest(args: readonly string[]): ProxyJumpRequest | null {
-  const remaining: string[] = [];
-  let spec: string | null = null;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (!arg.startsWith('-') || arg === '-') {
-      remaining.push(...args.slice(i));
-      break;
-    }
-    if (arg === '-J' && i + 1 < args.length) {
-      const jump = args[++i];
-      spec ??= jump;
-      continue;
-    }
-    if (arg.startsWith('-J') && arg.length > 2) {
-      spec ??= arg.slice(2);
-      continue;
-    }
-    const option = arg === '-o' ? args[i + 1] : arg.startsWith('-o') ? arg.slice(2) : null;
-    const proxyJump = option === null || option === undefined ? null : sshOptionAssignment(option);
-    if (proxyJump?.name === 'proxyjump') {
-      spec ??= proxyJump.value;
-      if (arg === '-o') i++;
-      continue;
-    }
-    remaining.push(arg);
-    if (SSH_VALUE_FLAGS.has(arg.slice(1)) && arg.length === 2 && i + 1 < args.length) remaining.push(args[++i]);
-  }
-  if (spec === null || spec.toLowerCase() === 'none') return null;
-  const hops = parseProxyJumpSpec(spec);
-  return hops.length > 0 ? { hops, remaining } : null;
 }
 
 function clientPort(args: string[]): number {
@@ -473,7 +453,7 @@ export function splitSshFlags(args: string[]): string[] {
 
 export function sshClientRefusal(opts: SshClientOpts): SshClientResult | null {
   const withoutSession = sshReplyWithoutSession(opts.args, ubuntuOpenSshRelease(opts.localVfs === undefined ? undefined : installedVersionIn(opts.localVfs, 'openssh-client')));
-  if (withoutSession) return withoutSession;
+  if (withoutSession) return { ...withoutSession, output: withoutSession.output.replace(/\n?$/, '\n') };
   const { positional, flags } = splitSshCommandLine(opts.args);
   const target = positional[0];
   const port = clientPort(flags);

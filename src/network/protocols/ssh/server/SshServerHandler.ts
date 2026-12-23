@@ -26,7 +26,7 @@ import type { AccountLifecycleVerdict, AskKeyboardInteractive, SshPeer } from '.
 import { PermissionCheckingFSDecorator } from '../sftp/PermissionCheckingFSDecorator';
 import { SftpWireSession } from '../sftp/SftpWireSession';
 import { DEFAULT_SFTP_SERVER_OPTIONS } from '../sftp/server/SftpServerOptions';
-import { sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
+import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { ScpServerSession, parseScpServerCommand, type ScpServerCommand } from '../scp/ScpServerSession';
 import { encodeSftpWirePacket, decodeSftpWirePacket } from '../sftp/SftpWireCodec';
 import { SshUserContext } from '../SshUserContext';
@@ -195,8 +195,8 @@ export class SshServerHandler {
     this.handleConnection(conn, clientIp);
   }
 
-  private serveScp(channel: ConnectionChannel, user: SshUserContext, command: ScpServerCommand): void {
-    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user), user);
+  private serveScp(channel: ConnectionChannel, user: SshUserContext, clientIp: string, command: ScpServerCommand): void {
+    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user, clientIp), user);
     const openedAt = simulationNowMs();
     this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
     new ScpServerSession(channel, fs, user.homeDirectory, command, (exitCode) => {
@@ -241,10 +241,10 @@ export class SshServerHandler {
     channel: ConnectionChannel, user: SshUserContext, clientIp: string,
     plan: Extract<SftpServicePlan, { kind: 'serve' }>,
   ): void {
-    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user), user);
+    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user, clientIp), user);
     const pid = 2000 + Math.floor(Math.random() * 8000);
     const sftp = new SftpWireSession({
-      vfs: fs, userCtx: user, rootPath: this.ctx.sftpSessionRoot?.(user) ?? user.homeDirectory,
+      vfs: fs, userCtx: user, rootPath: this.ctx.sftpSessionRoot?.(user, clientIp) ?? user.homeDirectory,
       accountNames: this.ctx.accountNames?.(), options: plan.options, clientAddress: clientIp,
       log: (_level, text) => this.eventBus.emit({ kind: 'sftp_log', user: user.username, program: plan.program, pid, text }),
     });
@@ -560,14 +560,14 @@ export class SshServerHandler {
               info.started = true;
               request.reply(true);
               const forced = this.ctx.forcedCommand?.(user, clientIp, keyOptions) ?? null;
-              if (forced === 'internal-sftp') {
+              if (forced !== null && isInternalSftp(forced)) {
                 channel.write('This service allows sftp connections only.\n');
                 void channel.request('exit-status', encodeExitStatus(1));
                 channel.eof();
                 channel.close();
                 return;
               }
-              const refusedShell = this.ctx.loginShellRefusal?.(user) ?? null;
+              const refusedShell = this.ctx.loginShellRefusal?.(user, clientIp) ?? null;
               if (refusedShell !== null) {
                 channel.write(refusedShell.output);
                 void channel.request('exit-status', encodeExitStatus(refusedShell.exitCode));
@@ -584,7 +584,7 @@ export class SshServerHandler {
               }
               const scpCommand = forced === null ? parseScpServerCommand(asked, /windows/i.test(this.ctx.serverIdentification?.() ?? '')) : null;
               if (scpCommand !== null) {
-                this.serveScp(channel, user, scpCommand);
+                this.serveScp(channel, user, clientIp, scpCommand);
                 return;
               }
               const command = forced === null ? asked : this.ctx.originalCommandLine?.(forced, asked) ?? forced;
@@ -613,7 +613,7 @@ export class SshServerHandler {
               info.started = true;
               request.reply(true);
               const forcedShell = this.ctx.forcedCommand?.(user, clientIp, keyOptions) ?? null;
-              const refusedLogin = forcedShell === 'internal-sftp' ? null : this.ctx.loginShellRefusal?.(user) ?? null;
+              const refusedLogin = forcedShell !== null && isInternalSftp(forcedShell) ? null : this.ctx.loginShellRefusal?.(user, clientIp) ?? null;
               if (refusedLogin !== null) {
                 channel.write(refusedLogin.output);
                 void channel.request('exit-status', encodeExitStatus(refusedLogin.exitCode));
@@ -621,7 +621,7 @@ export class SshServerHandler {
                 channel.close();
                 return;
               }
-              if (forcedShell === 'internal-sftp') {
+              if (forcedShell !== null && isInternalSftp(forcedShell)) {
                 channel.write('This service allows sftp connections only.\n');
                 void channel.request('exit-status', encodeExitStatus(1));
                 channel.eof();

@@ -167,7 +167,7 @@ export interface ISshServerContext {
   hostCertificates?(): HostCertificateBinding[];
   readonly config: Readonly<SshServerConfig>;
   readonly auth: ISshAuthContext;
-  getFilesystem(userCtx: SshUserContext): ISftpFileSystem;
+  getFilesystem(userCtx: SshUserContext, clientIp?: string): ISftpFileSystem;
   /**
    * @param opts.interactive True for a persistent `shell_open`/`shell_input`
    * channel (a real pty — colorized output, hung-up on close); false/omitted
@@ -263,10 +263,10 @@ export interface ISshServerContext {
   readonly shellReadsScripts?: boolean;
   originalCommandLine?(forced: string, asked: string): string;
   forcedCommand?(user: SshUserContext, clientIp: string, keyOptions: AuthorizedKeyOptions | null): string | null;
-  loginShellRefusal?(user: SshUserContext): { readonly output: string; readonly exitCode: number } | null;
+  loginShellRefusal?(user: SshUserContext, clientIp?: string): { readonly output: string; readonly exitCode: number } | null;
   subsystemAdmitted?(name: string, user: SshUserContext): boolean;
   sftpService?(user: SshUserContext, clientIp: string, launch: SftpLaunch, keyOptions: AuthorizedKeyOptions | null): SftpServicePlan;
-  sftpSessionRoot?(user: SshUserContext): string;
+  sftpSessionRoot?(user: SshUserContext, clientIp?: string): string;
   readonly maxAuthTriesDisconnect?: string;
   maxAuthTriesFor?(user: string, clientIp: string): number;
   requiredAuthentication?(user: string, clientIp: string): RequiredAuthentication;

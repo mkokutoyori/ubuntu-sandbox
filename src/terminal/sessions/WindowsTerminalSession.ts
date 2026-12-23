@@ -17,7 +17,7 @@ import { Equipment } from '@/network';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
 import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
-import { isSshKeygenCapableHost } from '@/network/equipment/HostCapabilities';
+import type { SshKeygenTerminal } from '@/network/protocols/ssh/keygen/KeygenTypes';
 import { splitCmdArgs } from '@/network/devices/windows/cmdline';
 import { SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from '@/database/oracle/commands/SqlPlusRelease';
 import type { SqlPlusShell } from '@/shell/adapters/SqlPlusShell';
@@ -768,14 +768,18 @@ export class WindowsTerminalSession extends TerminalSession {
       return;
     }
 
-    if (/^ssh-keygen(\.exe)?(\s|$)/i.test(trimmed) && !/[|&<>^%]/.test(trimmed) && isSshKeygenCapableHost(this.device)) {
+    const terminalProgram = /^(ssh-keygen|ssh-add)(\.exe)?(\s|$)/i.exec(trimmed);
+    if (terminalProgram !== null && !/[|&<>^%]/.test(trimmed) && this.device instanceof WindowsPC) {
       const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
-      await this.device.runSshKeygenInteractive(splitCmdArgs(trimmed).slice(1), {
+      const terminal: SshKeygenTerminal = {
         print: (line) => { this.addLine(line); this.notify(); },
         ask: (question, hidden) => hidden
           ? broker.password(question, { trim: false })
           : broker.ask(question, { trim: false }),
-      });
+      };
+      const args = splitCmdArgs(trimmed).slice(1);
+      if (terminalProgram[1].toLowerCase() === 'ssh-add') await this.device.runSshAddInteractive(args, terminal);
+      else await this.device.runSshKeygenInteractive(args, terminal);
       this.notify();
       return;
     }

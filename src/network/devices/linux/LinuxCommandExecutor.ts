@@ -311,7 +311,7 @@ import { LinuxJobTable } from './jobs/LinuxJobTable';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, verboseTranscript as sshVerboseTranscript, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
-  wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
+  wireExecTarget, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
@@ -329,7 +329,7 @@ import {
   type SshKeygenHost, type SshKeygenTerminal,
 } from '@/network/protocols/ssh/SshKeygenCommand';
 import {
-  runSshAddCommand, runSshAgentCommand, type SshAgentHost,
+  runSshAddCommand, runSshAddOnTerminal, sshAddMayAsk, runSshAgentCommand, type SshAgentHost,
 } from '@/network/protocols/ssh/SshAgentCommands';
 import { runSshKeyscanCommand } from '@/network/protocols/ssh/SshKeyscanCommand';
 import { findHostByAddress, isPathReachable, findReachableHost } from './network/HostLookup';
@@ -351,7 +351,8 @@ import { runSshCopyId } from '../../protocols/ssh/SshCopyId';
 import { sshPublicKeyFromBlob } from './network/SshKeygenMaterial';
 import { splitSshCommandLine } from '../../protocols/ssh/client/SshClientInvocation';
 import { parseScpEndpoint, parseSshAuthority, type SshAuthority } from '../../protocols/ssh/Scp';
-import { connectThroughProxyJump } from './network/SshProxyJump';
+import type { TerminalProgram } from './interaction/TerminalDialogueInteraction';
+import { openJumpChain, PROXY_CLOSED, type JumpChain } from './network/SshProxyJump';
 import { runScpClient, type ScpClientHost } from '../../protocols/ssh/scp/ScpClientCommand';
 import { SftpLocalPort } from '../../protocols/ssh/sftp/client/SftpLocalPort';
 import { runSftpCommand, SftpClientSession, type SftpCommandHost, type SftpConnection } from '../../protocols/ssh/sftp/client/SftpClientCommand';
@@ -455,7 +456,6 @@ function tmpfsRootOf(options: ReadonlySet<string>): { permissions: number; uid: 
   };
 }
 
-const PROXY_COMMAND_CLOSED = 'Connection closed by UNKNOWN port 65535';
 const STDIO_FORWARD_SETTLE_TURNS = 8;
 const STDIN_COMMANDS = new Set([
   'sort', 'wc', 'grep', 'head', 'tail', 'tr', 'cut', 'uniq', 'tee',
@@ -2796,7 +2796,7 @@ export class LinuxCommandExecutor {
   ): Promise<{ output: string; exitCode: number }> {
     const typed = (offeredPassword !== '' ? offeredPassword : this._scenarioStdin ?? '').split('\n')[0] || undefined;
     const result = await runScpClient(args.map((word) => this.expandTilde(word)), this.scpClientHost(), typed);
-    return { output: result.output, exitCode: result.exitCode };
+    return { output: result.output.replace(/([^\n])$/, '$1\n'), exitCode: result.exitCode };
   }
 
   private scpClientHost(): ScpClientHost {
@@ -2821,8 +2821,7 @@ export class LinuxCommandExecutor {
     | { kind: 'connected'; session: SshSession; release: () => void; lines: string[] }
     | { kind: 'refused'; lines: string[]; exitCode: number }
   > {
-    const jump = proxyJumpRequest([...request.sshArguments]);
-    const args = jump === null ? [...request.sshArguments] : jump.remaining;
+    const args = [...request.sshArguments];
     const target = wireExecTarget(
       args, this.vfs, this.cwd, this.userMgr.currentUser, this.sshHomeDir(), 1000,
       request.io ? 'ask' : 'accept-new');
@@ -2831,27 +2830,18 @@ export class LinuxCommandExecutor {
     if (this.firstConfiguredIp() === null) {
       return { kind: 'refused', lines: [this.unreachableWithoutAddress(target.host, target.port)], exitCode: 255 };
     }
-    if (jump !== null) {
-      if (this.tcpConnector === null) return { kind: 'refused', lines: [this.unreachableWithoutAddress(target.host, target.port)], exitCode: 255 };
-      const connector = this.tcpConnector;
-      const connection = await connectThroughProxyJump({
-        client: this.wireSshClient(),
-        dial: ((host, port) => connector(IPAddress.isValid(host) ? host : this.resolveHostIpv4(host) ?? host, port)) as TcpConnector,
-        hops: jump.hops,
-        nextPassword: () => request.password ?? '',
-        target: { ...target, password: request.password },
-      });
-      if (connection.kind === 'failed') return { kind: 'refused', lines: [connection.output], exitCode: 255 };
-      return { kind: 'connected', session: connection.session, release: connection.release, lines: executing };
-    }
+    const chain = await this.jumpChainTo(target, () => request.password ?? '', request.io ?? undefined);
+    if (chain.kind === 'failed') return { kind: 'refused', lines: [chain.output], exitCode: 255 };
     const opts = this.buildSshClientOpts(args, this._cmdEnv, request.password);
-    const dialed = await this.dialSshTarget(args, target, opts, request.password, undefined, request.io ?? undefined);
+    const dialed = await this.dialSshTarget(args, target, opts, request.password, chain.connector, request.io ?? undefined);
     if (dialed.kind === 'failed') {
+      chain.release();
+      if (chain.refusals.length > 0) return { kind: 'refused', lines: [...chain.refusals, 'stdio forwarding failed', PROXY_CLOSED], exitCode: 255 };
       const text = dialed.result.output.replace(/\n+$/, '');
       return { kind: 'refused', lines: text === '' ? [] : [text], exitCode: dialed.result.exitCode };
     }
     const { session, wire, resolution } = dialed;
-    const lines = [...wire.notices];
+    const lines = [...chain.notices, ...wire.notices];
     if (request.verbose) {
       lines.unshift(...executing);
       lines.push(...sshVerboseTranscript({
@@ -2861,7 +2851,25 @@ export class LinuxCommandExecutor {
         authTrace: session.authTrace, command: request.remoteCommand, settled: null, shell: null, notices: [],
       }).replace(/\n$/, '').split('\n'));
     }
-    return { kind: 'connected', session, release: () => session.disconnect(), lines };
+    return { kind: 'connected', session, release: () => { session.disconnect(); chain.release(); }, lines };
+  }
+
+  private async jumpChainTo(
+    target: WireExecTarget, nextPassword: (() => string) | undefined, io?: ITerminalIO,
+  ): Promise<Extract<JumpChain, { kind: 'failed' }> | (Omit<Extract<JumpChain, { kind: 'open' }>, 'connector'> & { readonly connector?: TcpConnector })> {
+    if (target.jumpLoop !== undefined) return { kind: 'failed', output: target.jumpLoop };
+    const [first] = target.jumps;
+    if (first === undefined) return { kind: 'open', notices: [], refusals: [], release: () => undefined };
+    const reached = await resolveSshTarget(this.localDevice as never, first.host, first.port, OPENSSH_SSH);
+    if (reached.kind === 'failed') return { kind: 'failed', output: [reached.line, PROXY_CLOSED].join('\n') };
+    const dial = this.tcpConnector;
+    if (dial === null) return { kind: 'failed', output: [this.unreachableWithoutAddress(first.host, first.port), PROXY_CLOSED].join('\n') };
+    return openJumpChain({
+      client: this.wireSshClient(),
+      dial: ((_host, port) => dial(reached.address, port)) as TcpConnector,
+      hops: io === undefined ? target.jumps : target.jumps.map((hop) => ({ ...hop, io })),
+      nextPassword: io === undefined ? nextPassword : undefined,
+    });
   }
 
   private scpExecutingLine(target: WireExecTarget, remoteCommand: string): string {
@@ -2978,43 +2986,60 @@ export class LinuxCommandExecutor {
   ): Promise<{ output: string; exitCode: number }> {
     const backgroundPid = this.takeBackgroundJobPid();
     const args = rawArgs.map(word => this.expandTilde(word));
-    const typed = (offeredPassword ?? this._scenarioStdin ?? '').split('\n');
-    const opts = this.buildSshClientOpts(args, this._cmdEnv, typed[0] || undefined);
-    const refusal = sshClientRefusal(opts);
-    if (refusal) return this.finishSshClientResult(refusal);
+    const answered = (offeredPassword ?? this._scenarioStdin ?? '').split('\n');
     const target = wireExecTarget(args, this.vfs, this.cwd, this.userMgr.currentUser, this.sshHomeDir());
+    let jumpAnswers = 0;
+    if (target === null || target.jumps.length === 0) {
+      const refusal = sshClientRefusal(this.buildSshClientOpts(args, this._cmdEnv, answered[0] || undefined));
+      if (refusal) return this.finishSshClientResult(refusal);
+    }
     if (target === null) return { output: OPENSSH_UBUNTU_22_04.sshUsage, exitCode: 255 };
     if (target.stdioForward?.kind === 'invalid') {
       return { output: `Bad stdio forwarding specification '${target.stdioForward.spec}'\n`, exitCode: 255 };
     }
-    const proxy = target.proxyCommand === null ? null : this.proxyCommandRoute(target, typed);
+    const chain = await this.jumpChainTo(
+      target, () => offeredPassword ?? answered[jumpAnswers++] ?? '');
+    if (chain.kind === 'failed') return { output: chain.output, exitCode: 255 };
+    const typed = answered.slice(jumpAnswers);
+    const opts = this.buildSshClientOpts(args, this._cmdEnv, typed[0] || undefined);
+    const proxy = target.jumps.length > 0
+      ? { connector: chain.connector, diagnostics: chain.refusals, sessions: [] as SshSession[] }
+      : target.proxyCommand === null ? null : this.proxyCommandRoute(target, typed);
     const innerAsks = target.proxyCommand !== null && /^\s*ssh\s/.test(target.proxyCommand);
     const stdinPwd = (innerAsks ? typed[1] : typed[0]) || undefined;
     let consumed = (typed[0] ? 1 : 0) + (innerAsks && typed[1] ? 1 : 0);
     let asked = 0;
     const answers = innerAsks ? typed.slice(1) : typed;
     const keyboard = stdinPwd === undefined || answers.length < 2 ? undefined : (): string => answers[Math.min(asked++, answers.length - 1)];
+    let connected: SshSession | null = null;
     try {
       const dialed = await this.dialSshTarget(args, target, opts, stdinPwd, proxy?.connector, undefined, keyboard);
       consumed += Math.max(0, asked - 1);
       if (dialed.kind === 'failed') {
         if (passwordDriver !== undefined && dialed.promptedAgain !== undefined) return passwordDriver.promptedAgain(dialed.promptedAgain.notices);
         return proxy !== null && proxy.diagnostics.length > 0
-          ? { output: [...proxy.diagnostics, PROXY_COMMAND_CLOSED].join('\n'), exitCode: 255 }
+          ? { output: [...chain.notices, ...proxy.diagnostics, ...(target.jumps.length > 0 ? ['stdio forwarding failed'] : []), PROXY_CLOSED].join('\n'), exitCode: 255 }
           : dialed.result;
       }
       const { session, wire, resolution } = dialed;
+      connected = session;
+      wire.notices.unshift(...chain.notices);
       if (target.stdioForward?.kind === 'target') {
         try {
-          return await this.relayStdioForward(session, target.stdioForward, standardInput ?? this._scenarioStdin ?? '', standardInput === undefined ? consumed : 0);
+          return await this.relayStdioForward(session, target.stdioForward, standardInput ?? this._scenarioStdin ?? '', standardInput === undefined ? jumpAnswers + consumed : 0);
         } finally {
           session.disconnect();
         }
       }
       return await this.runSshExecOnSession(
-        session, wire, resolution, args, target, opts, offeredPassword === undefined ? consumed : 0, backgroundPid, typed.slice(consumed), standardInput);
+        session, wire, resolution, args, target, opts, offeredPassword === undefined ? jumpAnswers + consumed : 0, backgroundPid, typed.slice(consumed), standardInput);
     } finally {
-      for (const inner of proxy?.sessions ?? []) inner.disconnect();
+      const releaseCarriers = (): void => {
+        for (const inner of proxy?.sessions ?? []) inner.disconnect();
+        chain.release();
+      };
+      if (connected !== null && this.forwarding?.holds(connected)) connected.onDisconnected(releaseCarriers);
+      else releaseCarriers();
     }
   }
 
@@ -6106,7 +6131,7 @@ export class LinuxCommandExecutor {
 
   runsDetached(): boolean { return this.daemonMode; }
 
-  private currentBashPid(): number {
+  currentBashPid(): number {
     return this.bashPids[this.bashPids.length - 1] ?? this.shellPid;
   }
 
@@ -9730,19 +9755,22 @@ export class LinuxCommandExecutor {
   // ─── su handler ──────────────────────────────────────────────────
 
   private agentHost(typedLines: string[]): SshAgentHost {
-    const absolute = (path: string) => this.vfs.normalizePath(path, this.cwd);
+    const cwd = this.cwd;
+    const files = this.fileAccess();
+    const uid = this.userMgr.currentUid;
+    const absolute = (path: string) => this.vfs.normalizePath(path, cwd);
     const socket = this.commandEnvironment().SSH_AUTH_SOCK;
     return {
       agent: this.agentPort(),
       agentUnavailable: socket === undefined || socket === ''
         ? 'Could not open a connection to your authentication agent.'
         : 'Error connecting to agent: No such file or directory',
-      reader: { readFile: (path: string) => this.fileAccess().readFile(absolute(path)) },
+      reader: { readFile: (path: string) => files.readFile(absolute(path)) },
       homeDir: this.sshHomeDir(),
       release: OPENSSH_UBUNTU_22_04,
       privateKeyMode: (path: string) => {
         const inode = this.vfs.resolveInode(absolute(path));
-        return inode && inode.uid === this.userMgr.currentUid ? inode.permissions : null;
+        return inode && inode.uid === uid ? inode.permissions : null;
       },
       typedLine: () => typedLines.shift() ?? null,
     };
@@ -9750,6 +9778,14 @@ export class LinuxCommandExecutor {
 
   runSshAddAsync(args: string[]): Promise<{ output: string; exitCode: number }> {
     return runSshAddCommand(args.map(word => this.expandTilde(word)), this.agentHost((this._scenarioStdin ?? '').split('\n')));
+  }
+
+  sshAddOnTerminal(args: readonly string[]): TerminalProgram | null {
+    const expanded = args.map((word) => this.expandTilde(word));
+    const host = this.agentHost([]);
+    return host.agent !== undefined && sshAddMayAsk(expanded, host)
+      ? (terminal) => runSshAddOnTerminal(expanded, host, terminal)
+      : null;
   }
 
   runSshAgentAsync(args: string[]): Promise<{ output: string; exitCode: number }> {

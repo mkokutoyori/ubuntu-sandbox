@@ -124,6 +124,8 @@ import { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import {
   OPENSSH_DEFAULT_IDENTITY_FILES,
   SshConnectOptionsBuilder,
+  sshClientAlgorithms,
+  sshClientAuthentication,
   type SshClientAuthentication,
 } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
@@ -136,16 +138,21 @@ import { isSshKeygenCapableHost } from '@/network/equipment/HostCapabilities';
 import { splitShellWords } from '@/bash/runtime/ShellWords';
 import { parseScpEndpoint } from '@/network/protocols/ssh/Scp';
 import { parseScpCommandLine } from '@/network/protocols/ssh/scp/ScpCommandLine';
-import { SshConfig } from '@/network/protocols/ssh/SshConfig';
 import type { SshPortForward } from '@/network/devices/linux/network/SshPortForward';
 import type { SshClientHandle } from '@/network/devices/linux/network/SshClientProcess';
 import {
   parseSshArgs,
-  parseProxyJumpSpec,
   type ParsedSshArgs,
 } from './sshArgs';
+import {
+  linuxClientLayout, resolveClientInvocation, splitSshCommandLine, type ClientInvocation,
+} from '@/network/protocols/ssh/client/SshClientInvocation';
+import { proxyJumpRoute } from '@/network/protocols/ssh/client/ProxyJumpRoute';
+import type { SshClientSettings } from '@/network/protocols/ssh/client/SshClientSettings';
+import type { ISshLocalFs } from '@/network/protocols/ssh/ISshLocalFs';
+import { PROXY_CLOSED, tunnelThrough } from '@/network/devices/linux/network/SshProxyJump';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
-import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
+import type { TcpConnector } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
@@ -154,6 +161,12 @@ import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
 
+interface ResolvedSshInvocation extends ParsedSshArgs {
+  readonly jumps: readonly SshClientSettings[];
+  readonly jumpLoop?: string;
+  readonly certificateFiles?: readonly string[];
+  readonly knownHosts?: { readonly user: readonly string[]; readonly global: readonly string[] };
+}
 
 // ─── Theme ────────────────────────────────────────────────────────
 
@@ -2134,7 +2147,12 @@ export class LinuxTerminalSession extends TerminalSession {
       return;
     }
     // BRD SSH-06: merge ~/.ssh/config defaults under CLI overrides.
-    const merged = this.mergeWithSshConfig(parsed);
+    const merged = this.resolveSshInvocation(parsed, args);
+    if (merged.jumpLoop !== undefined) {
+      this.addLine(merged.jumpLoop, 'error');
+      this.notify();
+      return;
+    }
     // Reactive approach: connect directly — password (and host-key confirmation)
     // are prompted lazily by TerminalSshInteractionHandler via QueuedTerminalIO,
     // only when the SSH layer actually needs them (e.g. public-key auth succeeds
@@ -2211,7 +2229,9 @@ export class LinuxTerminalSession extends TerminalSession {
       strict: StrictHostKeyChecking | undefined;
       command: string | null;
       hashKnownHosts?: boolean;
-      jumpHosts?: readonly string[];
+      jumps?: readonly SshClientSettings[];
+      certificateFiles?: readonly string[];
+      knownHosts?: { readonly user: readonly string[]; readonly global: readonly string[] };
       localForwards?: readonly SshPortForward[];
       remoteForwards?: readonly SshPortForward[];
       dynamicForwards?: readonly SshPortForward[];
@@ -2279,32 +2299,38 @@ export class LinuxTerminalSession extends TerminalSession {
     const releaseJumps = (): void => {
       for (const jump of jumpSessions.splice(0).reverse()) jump.disconnect();
     };
+    const refusals: string[] = [];
+    let dialled = host;
     let connector = tcpConnector;
-    let inheritedUser = this.currentUser;
-    const hops = (meta.jumpHosts ?? []).flatMap((spec) => [...parseProxyJumpSpec(spec)]);
+    const hops = meta.jumps ?? [];
     for (const hop of hops) {
-      const hopHost = await this.resolveSshHost(hop.host);
+      const hopHost = await this.resolveSshHost(hop.hostName);
       if (!hopHost) {
-        this.addLine(`ssh: Could not resolve hostname ${hop.host}: Name or service not known`, 'error');
+        this.addLine(`ssh: Could not resolve hostname ${hop.hostName}: Name or service not known`, 'error');
         releaseJumps();
         this.notify();
         return;
       }
-      const hopUser = hop.user ?? inheritedUser;
-      const hopPort = hop.port ?? 22;
+      if (jumpSessions.length === 0) dialled = hopHost;
+      const hopUser = hop.user;
+      const hopPort = hop.port;
       const hopIo = this.createSshTerminalIO();
       const hopSession = newSession(connector, hopIo);
       const hopOptions = SshConnectOptionsBuilder.create()
         .host(hopHost).user(hopUser).port(hopPort)
-        .strictHostKeyChecking(meta.strict ?? 'ask');
-      for (const id of this.autoDiscoverIdentityFiles(meta.identityFiles)) hopOptions.addIdentityFile(id);
-      if (!await this.connectSshSession(hopSession, hopOptions.build(), hopHost, hopPort, hopUser, jumpSessions.length === 0)) {
+        .strictHostKeyChecking(hop.strictHostKeyChecking ?? 'ask')
+        .knownHosts({ user: hop.userKnownHostsFiles, global: hop.globalKnownHostsFiles })
+        .hashKnownHosts(hop.hashKnownHosts)
+        .authentication(sshClientAuthentication(hop.optionValues))
+        .algorithms(sshClientAlgorithms(hop.optionValues));
+      for (const id of this.autoDiscoverIdentityFiles(hop.identityFiles)) hopOptions.addIdentityFile(id);
+      for (const file of hop.certificateFiles) hopOptions.addCertificateFile(file);
+      if (!await this.connectSshSession(hopSession, hopOptions.build(), hopHost, hopPort, hopUser, jumpSessions.length === 0, refusals)) {
         releaseJumps();
         return;
       }
       jumpSessions.push(hopSession);
-      connector = this.tunnelThroughJump(hopSession);
-      inheritedUser = hopUser;
+      connector = tunnelThrough(hopSession, refusals);
     }
 
     const io = this.createSshTerminalIO();
@@ -2318,11 +2344,13 @@ export class LinuxTerminalSession extends TerminalSession {
     if (meta.hashKnownHosts) builder.hashKnownHosts(true);
     if (meta.authentication) builder.authentication(meta.authentication);
     if (meta.algorithms) builder.algorithms(meta.algorithms);
+    if (meta.knownHosts) builder.knownHosts(meta.knownHosts);
     for (const id of this.autoDiscoverIdentityFiles(meta.identityFiles)) {
       builder.addIdentityFile(id);
     }
+    for (const file of meta.certificateFiles ?? []) builder.addCertificateFile(file);
 
-    if (!await this.connectSshSession(session, builder.build(), host, meta.port, user, hops.length === 0)) {
+    if (!await this.connectSshSession(session, builder.build(), host, meta.port, user, hops.length === 0, refusals)) {
       releaseJumps();
       return;
     }
@@ -2380,7 +2408,7 @@ export class LinuxTerminalSession extends TerminalSession {
     };
     if (hops.length > 0) {
       this.sshTrail = [
-        ...hops.map((hop) => ({ host: hop.host, user: hop.user ?? this.currentUser })),
+        ...hops.map((hop) => ({ host: hop.hostName, user: hop.user })),
         { host: typedHost, user },
       ];
     }
@@ -2404,7 +2432,7 @@ export class LinuxTerminalSession extends TerminalSession {
       this.activeSubShell = new SshInteractiveSubShell(
         session, channel, user, host, `/home/${user}`, onSessionEnd,
         promptHost,
-        establishedSessionLiveness(session, this.device, host),
+        establishedSessionLiveness(session, this.device, dialled),
         (footer) => this.onRemoteHangup(footer),
         (line) => this.addLine(line),
       );
@@ -2420,15 +2448,6 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
-  private tunnelThroughJump(jump: SshSession): TcpConnector {
-    return async (host, port) => {
-      const opened = await jump.openDirectTcpip(host, port);
-      if (isOk(opened)) return opened.value as Awaited<ReturnType<TcpConnector>>;
-      const refused: TcpDialFailure = { dialFailed: 'refused' };
-      return refused;
-    };
-  }
-
   private async connectSshSession(
     session: SshSession,
     options: ReturnType<SshConnectOptionsBuilder['build']>,
@@ -2436,6 +2455,7 @@ export class LinuxTerminalSession extends TerminalSession {
     port: number,
     user: string,
     probeFromHere: boolean,
+    tunnelRefusals: readonly string[],
   ): Promise<boolean> {
     const reachable = probeFromHere ? this.remoteLivenessProbe(host) : null;
     if (reachable && !reachable()) {
@@ -2466,6 +2486,13 @@ export class LinuxTerminalSession extends TerminalSession {
 
     if (cancelled) {
       this.addLine('^C', 'normal');
+      session.disconnect();
+      this.notify();
+      return false;
+    }
+
+    if (tunnelRefusals.length > 0 && (!result || !isOk(result))) {
+      for (const line of [...tunnelRefusals, 'stdio forwarding failed', PROXY_CLOSED]) this.addLine(line, 'error');
       session.disconnect();
       this.notify();
       return false;
@@ -2520,61 +2547,42 @@ export class LinuxTerminalSession extends TerminalSession {
       .filter((p) => localVfs.exists(p));
   }
 
-  /**
-   * Resolve ~/.ssh/config for the host the user typed, merge CLI overrides
-   * on top, and rewrite the final userAtHost when the config maps an alias
-   * to a different HostName / User. CLI flags win over the file.
-   */
-  private mergeWithSshConfig(parsed: ParsedSshArgs): ParsedSshArgs {
+  private resolveSshInvocation(parsed: ParsedSshArgs, args: readonly string[]): ResolvedSshInvocation {
     const dev = this.device as unknown as {
       executor?: {
         vfs?: import('@/network/devices/linux/VirtualFileSystem').VirtualFileSystem;
-        userMgr?: { getUser(name: string): { home?: string } | undefined };
+        userMgr?: { getUser(name: string): { uid?: number; home?: string } | undefined };
       };
     };
     const localVfs = dev.executor?.vfs;
-    if (!localVfs) return parsed;
-    const userEntry = dev.executor?.userMgr?.getUser(this.currentUser);
-    const homeDir = userEntry?.home ?? `/home/${this.currentUser}`;
-    const configContent = localVfs.readFile(`${homeDir}/.ssh/config`);
-    if (!configContent) return parsed;
-    const cliUser = parsed.userAtHost.includes('@')
-      ? parsed.userAtHost.split('@')[0]
-      : null;
-    const targetHost = parsed.userAtHost.includes('@')
-      ? parsed.userAtHost.split('@')[1]
-      : parsed.userAtHost;
-    const entry = SshConfig.parse(configContent).resolve(targetHost);
-
-    const finalHost = entry.hostName ?? targetHost;
-    const finalUser = cliUser ?? entry.user ?? this.currentUser;
-    const finalPort =
-      // CLI wins when explicitly set (parser default = 22 means "unset").
-      parsed.port !== 22 ? parsed.port : entry.port ?? parsed.port;
-    const finalIdentityFiles =
-      parsed.identityFiles.length > 0
-        ? parsed.identityFiles
-        : entry.identityFile
-        ? [entry.identityFile]
-        : parsed.identityFiles;
-    const finalStrict = parsed.strict ?? entry.strictHostKeyChecking;
+    if (!localVfs) return { ...parsed, jumps: [] };
+    const account = dev.executor?.userMgr?.getUser(this.currentUser);
+    const cwd = this.shell?.cwd ?? '/';
+    const invocation: ClientInvocation = {
+      flags: splitSshCommandLine([...args]).flags,
+      target: parsed.userAtHost,
+      fs: localVfs as unknown as ISshLocalFs,
+      localUser: this.currentUser,
+      localHostName: this.device.getHostname(),
+      uid: account?.uid ?? 1000,
+      layout: linuxClientLayout(account?.home ?? `/home/${this.currentUser}`),
+    };
+    const settings = resolveClientInvocation(invocation);
+    const route = proxyJumpRoute(invocation, settings);
     return {
-      userAtHost: `${finalUser}@${finalHost}`,
-      port: finalPort,
-      identityFiles: finalIdentityFiles,
-      strict: finalStrict,
-      command: parsed.command,
-      hashKnownHosts: parsed.hashKnownHosts ?? entry.hashKnownHosts,
-      jumpHosts: parsed.jumpHosts,
-      localForwards: parsed.localForwards,
-      remoteForwards: parsed.remoteForwards,
-      dynamicForwards: parsed.dynamicForwards,
-      forwardAgent: parsed.forwardAgent,
-      requestTty: parsed.requestTty,
-      authentication: parsed.authentication,
-      algorithms: parsed.algorithms,
-      loginName: parsed.loginName,
-      quiet: parsed.quiet,
+      ...parsed,
+      userAtHost: `${settings.user}@${settings.hostName}`,
+      port: settings.port,
+      identityFiles: settings.identityFiles.map((file) => localVfs.normalizePath(file, cwd)),
+      certificateFiles: settings.certificateFiles.map((file) => localVfs.normalizePath(file, cwd)),
+      strict: settings.strictHostKeyChecking,
+      hashKnownHosts: settings.hashKnownHosts,
+      knownHosts: { user: settings.userKnownHostsFiles, global: settings.globalKnownHostsFiles },
+      forwardAgent: settings.forwardAgent,
+      authentication: sshClientAuthentication(settings.optionValues),
+      algorithms: sshClientAlgorithms(settings.optionValues),
+      jumps: route.kind === 'loop' ? [] : route.hops,
+      ...(route.kind === 'loop' ? { jumpLoop: route.message } : {}),
     };
   }
 

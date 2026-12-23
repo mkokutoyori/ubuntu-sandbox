@@ -23,6 +23,8 @@ import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import type { AuthMethodType, ISshAuthContext, SshPeer } from '../auth/ISshAuthMethod';
 import type { ISftpFileSystem } from '../sftp/ISftpFileSystem';
 import { LinuxSftpFSAdapter } from '../sftp/LinuxSftpFSAdapter';
+import { PermissionCheckingFSDecorator } from '../sftp/PermissionCheckingFSDecorator';
+import { isOk } from '../Result';
 import type { SftpAccountNames } from '../sftp/SftpWireSession';
 import { ChrootedSftpFileSystem } from '../sftp/ChrootedSftpFileSystem';
 import { SshHostKey } from '../SshHostKey';
@@ -75,9 +77,14 @@ import { SSHD_LISTEN_BACKLOG } from '@/network/devices/linux/ports/ListenBacklog
 import { formatLoginDate } from '../loginBanner';
 import { installDefaultShells } from '@/shell/registerDefaults';
 
-const AUTHORIZED_KEYS_PATH = (home: string): string =>
-  `${home.replace(/\/$/, '')}/.ssh/authorized_keys`;
+interface AccountTokens { readonly name: string; readonly uid: number; readonly home: string }
 
+function expandAccountTokens(text: string, account: AccountTokens): string {
+  const values: Readonly<Record<string, string>> = { h: account.home, u: account.name, U: String(account.uid), '%': '%' };
+  return text.replace(/%([huU%])/g, (_whole, token: string) => values[token]);
+}
+
+interface PathRefusal { readonly path: string; readonly subject: 'file' | 'directory' }
 
 const SSHD_CONFIG_PATH = '/etc/ssh/sshd_config';
 const HOST_KEY_PATH = '/etc/ssh/ssh_host_ed25519_key';
@@ -352,24 +359,41 @@ export class LinuxSshServerContext implements ISshServerContext {
     if (!this.config.pubkeyAuthentication) return null;
     const userEntry = this.userManager.getUser(user);
     if (!userEntry) return null;
-    const violation = this.sshdConfig.strictModes
-      ? this.firstStrictModesViolation(userEntry.uid, userEntry.home)
-      : null;
-    if (violation !== null && source.ip !== '') {
-      this.events.emit({
-        kind: 'auth_strict_modes_refused', user, ip: source.ip, path: violation,
-        subject: violation === AUTHORIZED_KEYS_PATH(userEntry.home) ? 'file' : 'directory', port: this.clientPort(source.ip),
-      });
-    }
-    const content = violation === null ? this.vfs.readFile(AUTHORIZED_KEYS_PATH(userEntry.home)) : null;
+    const files = this.trustedKeyFiles(user, userEntry, source);
     const certificate = certificateOfMaterial(publicKey);
-    if (certificate !== null) {
-      return this.certificates().admit(user, userEntry, certificate, source,
-        content === null ? null : { path: AUTHORIZED_KEYS_PATH(userEntry.home), text: content });
-    }
+    if (certificate !== null) return this.certificates().admit(user, userEntry, certificate, source, files[0] ?? null);
     const plain = plainKeyOfMaterial(publicKey);
     if (plain !== null && this.certificates().revocationRefusal(user, plain, source) !== null) return null;
-    return content ? findAdmittedKey(content, publicKey, source) : null;
+    for (const file of files) {
+      const admitted = findAdmittedKey(file.text, publicKey, source);
+      if (admitted !== null) return admitted;
+    }
+    return null;
+  }
+
+  private trustedKeyFiles(
+    user: string, account: { readonly uid: number; readonly gid: number; readonly home: string }, source: KeySource,
+  ): { readonly path: string; readonly text: string }[] {
+    const reader = this.buildUserContext(user);
+    if (reader === null) return [];
+    const guarded = new PermissionCheckingFSDecorator(new LinuxSftpFSAdapter(this.vfs, account.uid, account.gid), reader);
+    const files: { path: string; text: string }[] = [];
+    for (const entry of this.accessPolicy().view(user, source.ip).authorizedKeysFile) {
+      if (entry.toLowerCase() === 'none') continue;
+      const expanded = expandAccountTokens(entry, { name: user, uid: account.uid, home: account.home });
+      const path = expanded.startsWith('/') ? expanded : `${account.home.replace(/\/$/, '')}/${expanded}`;
+      if (this.vfs.resolveInode(path, true) === null) continue;
+      const refusal = this.sshdConfig.strictModes ? this.unsafeKeyPath(path, account) : null;
+      if (refusal !== null) {
+        if (source.ip !== '') {
+          this.events.emit({ kind: 'auth_strict_modes_refused', user, ip: source.ip, ...refusal, port: this.clientPort(source.ip) });
+        }
+        continue;
+      }
+      const read = guarded.readFile(path);
+      if (isOk(read)) files.push({ path, text: read.value });
+    }
+    return files;
   }
 
   nowMs(): number {
@@ -395,8 +419,8 @@ export class LinuxSshServerContext implements ISshServerContext {
     return this.accessPolicy().forceCommand(user.username, clientIp) ?? keyOptions?.command ?? null;
   }
 
-  sftpSessionRoot(user: SshUserContext): string {
-    const fs = this.getFilesystem(user);
+  sftpSessionRoot(user: SshUserContext, clientIp?: string): string {
+    const fs = this.getFilesystem(user, clientIp);
     return fs.getEntryType(user.homeDirectory) === 'directory' ? user.homeDirectory : '/';
   }
 
@@ -415,7 +439,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       if (configured === null || launch.name !== 'sftp') return { kind: 'unavailable' };
       commandLine = configured;
     }
-    const chroot = this.chrootDirectoryFor(user.username);
+    const chroot = this.chrootDirectoryFor(user, clientIp);
     if (chroot !== null) {
       const violation = this.chrootViolation(chroot);
       if (violation !== null) {
@@ -424,7 +448,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       }
     }
     if (isInternalSftp(commandLine)) return this.servePlan('internal-sftp', commandLine);
-    const refusal = this.loginShellRefusal(user);
+    const refusal = this.loginShellRefusal(user, clientIp);
     if (refusal !== null) return { kind: 'exits', stdout: refusal.output, stderr: '', exitCode: refusal.exitCode };
     const program = commandLine.trim().split(/\s+/)[0] ?? '';
     const insideRoot = chroot === null ? program : `${chroot.replace(/\/$/, '')}${program}`;
@@ -470,8 +494,19 @@ export class LinuxSshServerContext implements ISshServerContext {
     return null;
   }
 
-  loginShellRefusal(user: SshUserContext): { readonly output: string; readonly exitCode: number } | null {
+  loginShellRefusal(user: SshUserContext, clientIp?: string): { readonly output: string; readonly exitCode: number } | null {
     const shell = this.userManager.getUser(user.username)?.shell ?? '/bin/bash';
+    const chroot = this.chrootDirectoryFor(user, clientIp);
+    if (chroot !== null) {
+      const violation = this.chrootViolation(chroot);
+      if (violation !== null) {
+        this.events.emit({ kind: 'session_fatal', user: user.username, text: violation });
+        return { output: '', exitCode: 255 };
+      }
+      if (this.vfs.resolveInode(`${chroot.replace(/\/$/, '')}${shell}`, true) === null) {
+        return { output: `${shell}: No such file or directory\n`, exitCode: 1 };
+      }
+    }
     const program = shell.slice(shell.lastIndexOf('/') + 1);
     if (program === 'nologin') return { output: 'This account is currently not available.\n', exitCode: 1 };
     if (program === 'false') return { output: '', exitCode: 1 };
@@ -498,9 +533,9 @@ export class LinuxSshServerContext implements ISshServerContext {
     return this.vfs.readFile(this.sshdConfig.bannerPath);
   }
 
-  getFilesystem(userCtx: SshUserContext): ISftpFileSystem {
+  getFilesystem(userCtx: SshUserContext, clientIp?: string): ISftpFileSystem {
     const fs = new LinuxSftpFSAdapter(this.vfs, userCtx.uid, userCtx.gid);
-    const chroot = this.chrootDirectoryFor(userCtx.username);
+    const chroot = this.chrootDirectoryFor(userCtx, clientIp);
     return chroot ? new ChrootedSftpFileSystem(fs, chroot) : fs;
   }
 
@@ -511,20 +546,10 @@ export class LinuxSshServerContext implements ISshServerContext {
    * the same account escaped its chroot the moment the transfer went
    * over the wire.
    */
-  private chrootDirectoryFor(user: string): string | null {
-    const cfg = this.effectiveSshdServerConfig();
-    const groups = (this.userManager.getUserGroups?.(user) ?? []).map((g: { name: string }) => g.name);
-    for (const block of cfg.matchBlocks) {
-      const applies = block.criteria.every((c: { keyword: string; value: string }) => {
-        if (c.keyword === 'User') return c.value === user || c.value === '*';
-        if (c.keyword === 'Group') return groups.includes(c.value);
-        return true;
-      });
-      if (!applies) continue;
-      const cd = (block.overrides as { chrootDirectory?: string }).chrootDirectory;
-      if (cd) return cd;
-    }
-    return cfg.chrootDirectory;
+  private chrootDirectoryFor(user: SshUserContext, clientIp?: string): string | null {
+    const configured = this.accessPolicy().view(user.username, clientIp).chrootDirectory;
+    return configured === null || configured.toLowerCase() === 'none'
+      ? null : expandAccountTokens(configured, { name: user.username, uid: user.uid, home: user.homeDirectory });
   }
 
   accountLocked(user: string): boolean {
@@ -625,13 +650,13 @@ export class LinuxSshServerContext implements ISshServerContext {
       // directory" and starts the session in `/` rather than in a
       // directory that isn't there.
       const startCwd = this.vfs.exists(cwd) ? cwd : '/';
-      const serverIp = firstConfiguredIp(device as unknown as Equipment) ?? '0.0.0.0';
       const onTerminal = opts?.exec !== undefined && opts.exec.pty !== null && opts.exec.keyOptions?.noPty !== true;
       const environment = opts?.exec ? this.execEnvironment(userCtx, opts.exec) : new Map<string, string>();
       if (opts?.clientIp) {
         const clientPort = opts.clientPort ?? 0;
-        environment.set('SSH_CONNECTION', `${opts.clientIp} ${clientPort} ${serverIp} 22`);
-        environment.set('SSH_CLIENT', `${opts.clientIp} ${clientPort} 22`);
+        const server = device.sshServerEndpoint(opts.clientIp) ?? { address: firstConfiguredIp(device as unknown as Equipment) ?? '0.0.0.0', port: 22 };
+        environment.set('SSH_CONNECTION', `${opts.clientIp} ${clientPort} ${server.address} ${server.port}`);
+        environment.set('SSH_CLIENT', `${opts.clientIp} ${clientPort} ${server.port}`);
       }
       const agentSocket = opts?.agent === undefined ? null : device.bindForwardedAgent(userCtx.username, opts.agent);
       if (agentSocket !== null) environment.set('SSH_AUTH_SOCK', agentSocket.path);
@@ -710,7 +735,7 @@ export class LinuxSshServerContext implements ISshServerContext {
           if (interactive) {
             const ssh = await nestedSsh.launch(line, {
               defaultUser: session.user,
-              sourceIp: serverIp,
+              sourceIp: firstConfiguredIp(device as unknown as Equipment) ?? '0.0.0.0',
               sourceHostname: device.getSshHostname(),
               sourceDevice: device as unknown as Equipment,
             });
@@ -1077,19 +1102,22 @@ export class LinuxSshServerContext implements ISshServerContext {
     return this.accessPolicy().refusal(user, address) === null;
   }
 
-  private firstStrictModesViolation(userUid: number, home: string): string | null {
-    for (const path of [home, `${home}/.ssh`]) {
-      const inode = this.vfs.resolveInode(path, true);
-      if (!inode) continue;
-      if (inode.uid !== userUid && inode.uid !== 0) return path;
-      if ((inode.permissions & 0o022) !== 0) return path;
+  private unsafeKeyPath(path: string, account: { readonly uid: number; readonly home: string }): PathRefusal | null {
+    const real = this.vfs.realpath(path);
+    if (real === null) return null;
+    const unsafe = (at: string): boolean => {
+      const inode = this.vfs.resolveInode(at, true);
+      return inode === null || (inode.uid !== account.uid && inode.uid !== 0) || (inode.permissions & 0o022) !== 0;
+    };
+    if (unsafe(real)) return { path: real, subject: 'file' };
+    const home = this.vfs.realpath(account.home);
+    for (let directory = parentOf(real); ; directory = parentOf(directory)) {
+      if (unsafe(directory)) return { path: directory, subject: 'directory' };
+      if (directory === home || directory === '/') return null;
     }
-    const akPath = AUTHORIZED_KEYS_PATH(home);
-    const ak = this.vfs.resolveInode(akPath, true);
-    if (ak) {
-      if (ak.uid !== userUid && ak.uid !== 0) return akPath;
-      if ((ak.permissions & 0o022) !== 0) return akPath;
-    }
-    return null;
   }
+}
+
+function parentOf(path: string): string {
+  return path.slice(0, path.lastIndexOf('/')) || '/';
 }
