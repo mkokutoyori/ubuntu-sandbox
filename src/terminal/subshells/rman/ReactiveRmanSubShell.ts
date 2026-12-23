@@ -654,7 +654,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         const channelLevel = e.operation.startsWith('BACKUP_') && firstLine.startsWith('ORA-') && oracleErrorCode(firstLine) !== DEVICE_ALLOCATION_ERROR;
         this._push(channelLevel
           ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, e.channelId ?? FIRST_AUTOMATIC_CHANNEL, formatFailureTime(e.failedAtMs === undefined ? this._session.wallNow?.() : this._session.wallNow?.(e.failedAtMs)))
-          : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
+          : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, e.failedCommand ?? this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
       // CONNECTED, SESSION_STATE_CHANGED, CATALOG_UPDATED, etc.

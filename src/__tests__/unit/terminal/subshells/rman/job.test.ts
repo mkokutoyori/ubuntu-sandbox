@@ -27,6 +27,8 @@ import type { RmanEvent } from '@/terminal/subshells/rman/core/types';
 import { DbId } from '@/terminal/subshells/rman/values/DbId';
 import { ok, err } from '@/terminal/subshells/rman/core/Result';
 
+const DATAFILES_ON_DISK: ReadonlySet<string> = new Set(['/u01/oradata/ORCL/system01.dbf', '/u01/oradata/ORCL/sysaux01.dbf', '/u01/oradata/ORCL/undotbs01.dbf', '/u01/oradata/ORCL/users01.dbf']);
+
 function fakeCtx(opts: { fileExistsByDefault?: boolean; writeFails?: boolean } = {}): {
   ctx: IRmanOracleContext;
   vfsFiles: Set<string>;
@@ -47,7 +49,7 @@ function fakeCtx(opts: { fileExistsByDefault?: boolean; writeFails?: boolean } =
         },
         readFile: (path) => ok(new Uint8Array(0)),
         fileExists: (path) =>
-          missingFiles.has(path) ? false : (vfsFiles.has(path) || (opts.fileExistsByDefault ?? false)),
+          missingFiles.has(path) ? false : (DATAFILES_ON_DISK.has(path) || vfsFiles.has(path) || (opts.fileExistsByDefault ?? false)),
         deleteFile: (path) => { vfsFiles.delete(path); return ok(undefined); },
         availableBytes: () => 10_737_418_240,
       },

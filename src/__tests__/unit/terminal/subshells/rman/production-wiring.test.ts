@@ -24,7 +24,7 @@ function busOf(id: string): IEventBus {
 }
 
 function fakeDevice(id: string) {
-  const files = new Map<string, string>();
+  const files = new Map<string, string>(['system01', 'sysaux01', 'undotbs01', 'users01'].map(name => [`/u01/app/oracle/oradata/ORCL/${name}.dbf`, '']));
   return {
     id,
     getBus: () => busOf(id),

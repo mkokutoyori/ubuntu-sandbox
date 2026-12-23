@@ -117,6 +117,7 @@ export interface OpenableDatafile {
   readonly path: string;
   readonly offline?: boolean;
   readonly needsRecovery?: boolean;
+  readonly restoredCheckpointScn?: number;
   readonly readOnly?: boolean;
   readonly tablespace?: string;
 }
@@ -664,7 +665,14 @@ export class OracleInstance {
 
   get datafilesRefusedAtOpen(): ReadonlySet<number> { return this._datafilesRefusedAtOpen; }
 
-  private datafileObstacleToOpen(): OracleError | null {
+  private _datafileSettler: ((scn: number) => void) | null = null;
+  setDatafileSettler(settler: (scn: number) => void): void { this._datafileSettler = settler; }
+
+  private reachedTheEndOfRedo(file: OpenableDatafile): boolean {
+    return this.controlFile.origin === 'BACKUP' && !this.controlFile.recoveryDue && this._recoveredThroughScn !== undefined && file.restoredCheckpointScn === this._recoveredThroughScn;
+  }
+
+  private datafileObstacleToOpen(resetlogs = false): OracleError | null {
     const datafiles = this._datafileLister?.() ?? [];
     const systemOffline = datafiles.find((file) => file.tablespace === 'SYSTEM' && file.offline === true);
     if (systemOffline !== undefined) return datafileFailure(ORACLE_ERRORS.ORA_01147, systemOffline);
@@ -675,7 +683,7 @@ export class OracleInstance {
       this.logAlert(`Errors in file dbw0 trace: ${oracleError(ORACLE_ERRORS.ORA_01157, missing.fileNo).split(' - ')[0]}`);
       return datafileFailure(ORACLE_ERRORS.ORA_01157, missing);
     }
-    const staleFiles = required.filter((file) => file.needsRecovery === true);
+    const staleFiles = required.filter((file) => file.needsRecovery === true && !(resetlogs && this.reachedTheEndOfRedo(file)));
     this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
     const stale = staleFiles[0];
     return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
@@ -1675,7 +1683,7 @@ export class OracleInstance {
         throw new OracleError(1507, 'database not mounted');
       }
       if (resetlogs === undefined && this.controlFile.origin === 'BACKUP') throw oracleFailure(ORACLE_ERRORS.ORA_01589);
-      const obstacle = this.controlFileObstacleToResetlogs() ?? this.datafileObstacleToOpen();
+      const obstacle = this.controlFileObstacleToResetlogs() ?? this.datafileObstacleToOpen(resetlogs === 'RESETLOGS');
       if (obstacle !== null) throw obstacle;
       if (resetlogs === 'RESETLOGS' && !this.resetlogsRequired) {
         throw new OracleError(1139, 'RESETLOGS option only valid after an incomplete database recovery');
@@ -1695,7 +1703,7 @@ export class OracleInstance {
   readonly controlFile = new MountedControlFile();
 
   get openResetlogsState(): 'NOT ALLOWED' | 'ALLOWED' | 'REQUIRED' {
-    if (this.controlFile.origin === 'BACKUP') return 'ALLOWED';
+    if (this.controlFile.origin === 'BACKUP') return this._recoveredThroughScn === undefined ? 'ALLOWED' : 'REQUIRED';
     return this.resetlogsRequired ? 'REQUIRED' : 'NOT ALLOWED';
   }
 
@@ -1828,14 +1836,21 @@ export class OracleInstance {
     });
   }
 
+  private currentLogIsLost(): boolean {
+    const members = this._redoLogGroups.find((group) => group.status === 'CURRENT')?.members ?? [];
+    return members.length > 0 && members.every((member) => this.hostFileIsMissing(member));
+  }
+
   private registerIncarnation(): void {
+    if (this._recoveredThroughScn !== undefined) this._datafileSettler?.(this._recoveredThroughScn);
     const opened = this.lastOpenedIncarnation();
     const previous = this._recoveredThroughScn === undefined ? opened : this.getCurrentIncarnation();
     const closingScn = this.advanceScn(2);
     const resetScn = Math.min(closingScn, (this._recoveredThroughScn ?? closingScn) + 2);
     const resetAt = this._hostClock.nowMs();
+    const lostWithTheServer = this.currentLogIsLost();
     const closed = this.closeCurrentLog(closingScn, resetAt);
-    if (this._archiveLogMode) this.archiveClosedLog(closed);
+    if (this._archiveLogMode && !lostWithTheServer) this.archiveClosedLog(closed);
     this._incarnations.push({ key: opened.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT', priorKey: previous.key });
     this.targetIncarnation(opened.key + 1);
     this._resetlogsRequired = false;
