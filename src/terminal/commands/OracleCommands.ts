@@ -178,39 +178,6 @@ export function handleDbca(
   }
 }
 
-/**
- * Handle `orapwd` — Oracle Password File Utility (stub).
- */
-export function handleOrapwd(
-  _device: HostCapableDevice,
-  args: string[],
-  addLine: OutputFn,
-): void {
-  addLine('');
-  if (args.length === 0) {
-    addLine('Usage: orapwd file=<fname> password=<password> [entries=<users>] [force=<y/n>]');
-    addLine('');
-    addLine('  file     - name of password file (required)');
-    addLine('  password - password for SYS (required)');
-    addLine('  entries  - maximum number of distinct DBA users');
-    addLine('  force    - whether to overwrite existing file (y/n)');
-    return;
-  }
-
-  // Parse file= and password= from args
-  const joined = args.join(' ');
-  const fileMatch = joined.match(/file=(\S+)/i);
-  const passMatch = joined.match(/password=(\S+)/i);
-
-  if (!fileMatch || !passMatch) {
-    addLine('OPW-00001: Unable to open password file');
-    addLine('Usage: orapwd file=<fname> password=<password>');
-    return;
-  }
-
-  addLine(`Password file "${fileMatch[1]}" created successfully.`);
-}
-
 export function handleAdrci(device: HostCapableDevice, args: string[], addLine: OutputFn): void {
   for (const line of runAdrci(device, args, '').lines) addLine(line);
 }

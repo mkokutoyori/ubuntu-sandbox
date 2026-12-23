@@ -14,7 +14,8 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { PasswordFile, passwordEntry, passwordVerifier } from '@/database/oracle/passwordfile/PasswordFile';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
@@ -757,13 +758,7 @@ SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
     [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
-    // orapwd — password file (stub binary)
-    [`${oracleHome}/dbs/orapw${sid}`]:
-`# Oracle password file (binary format simulated)
-# Format: Oracle proprietary
-# Users:   SYS (SYSDBA, SYSOPER)
-# Created: ${machineStamp.slice(0, 19)}
-`,
+    [passwordFilePath(sid)]: PasswordFile.create('12.2', [passwordEntry('SYS', ['SYSDBA', 'SYSOPER'], passwordVerifier('SYS', ORACLE_CONFIG.SYS_PASSWORD))]).render(),
 
     // ── /etc config ─────────────────────────────────────────────
     [`/etc/oratab`]: `${sid}:${oracleHome}:Y\n`,
@@ -918,7 +913,8 @@ Completed: ALTER DATABASE OPEN
   for (const [path, content] of Object.entries(files)) {
     if (keepsOperatorFile(path)) continue;
     if (install) {
-      if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
+      if (path === passwordFilePath(sid)) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, 0o640);
+      else if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
       else install(path, content);
     } else {
       device.writeFileFromEditor?.(path, content);

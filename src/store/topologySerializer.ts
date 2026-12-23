@@ -413,7 +413,6 @@ const WINDOWS_RUNTIME_PREFIXES = ['C:\\Windows\\System32\\winevt'];
 
 const ORACLE_INSTANCE_ARTEFACT = new RegExp([
   '^/u01/app/oracle/(oradata|admin|diag|fast_recovery_area|cfgtoollogs)/',
-  '^/u01/app/oracle/product/[^/]+/[^/]+/dbs/orapw',
   '^/u01/app/oracle/product/[^/]+/[^/]+/bin/dbstart$',
   '^/etc/systemd/system/(multi-user\\.target\\.wants/)?oracle-(database|listener)-[^/]+\\.service$',
 ].join('|'));

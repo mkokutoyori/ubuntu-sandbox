@@ -152,8 +152,9 @@ import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubSh
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
 import { dataPumpClientOn } from '@/terminal/commands/dataPump';
-import { DataPumpLogonSubShell } from '@/terminal/subshells/DataPumpLogonSubShell';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
+import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
+import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -978,8 +979,9 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
-      if (parts[0] === 'orapwd') {
-        handleOrapwd(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      const passwordFiles = parts[0] === 'orapwd' ? this.device.orapwdHost?.(this.shell ?? undefined) : undefined;
+      if (passwordFiles) {
+        this.converseWith(new Orapwd(words.slice(1), passwordFiles));
         this.notify();
         return;
       }
@@ -990,7 +992,7 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (parts[0] === 'expdp' || parts[0] === 'impdp') {
-        this.startDataPump(parts[0], words.slice(1));
+        this.converseWith(dataPumpClientOn(parts[0], this.device, words.slice(1)));
         this.notify();
         return;
       }
@@ -2114,15 +2116,14 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
-  private startDataPump(tool: 'expdp' | 'impdp', args: string[]): void {
-    const client = dataPumpClientOn(tool, this.device, args);
+  private converseWith(client: PromptingClient): void {
     const reply = client.start();
     for (const line of reply.lines) this.addLine(line);
     if (reply.prompt === null) {
       if (this.shell) this.shell.lastExitCode = reply.exitCode;
       return;
     }
-    this.activeSubShell = new DataPumpLogonSubShell(client, reply.prompt);
+    this.activeSubShell = new ClientDialogSubShell(client, reply.prompt);
     this.subShellPendingInput = reply.prompt;
     this._inputBuf = '';
   }
