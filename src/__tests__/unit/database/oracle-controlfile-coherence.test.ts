@@ -68,7 +68,7 @@ describe('rm of a control file follows the real Oracle failure ladder', () => {
     sh(srv, `rm ${CTL1}`);
 
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     const out = sql.processLine('STARTUP').output.join('\n');
     sql.dispose();
     expect(out).toContain('ORACLE instance started.');
@@ -84,7 +84,7 @@ describe('rm of a control file follows the real Oracle failure ladder', () => {
     const srv = bootOracleServer('cf4');
     sh(srv, `rm ${CTL2}`);
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     sql.processLine('STARTUP NOMOUNT');
     const out = sql.processLine('ALTER DATABASE MOUNT;').output.join('\n');
     sql.dispose();
@@ -105,7 +105,7 @@ describe('rm of a control file follows the real Oracle failure ladder', () => {
     const db = getRegisteredOracleDatabase(srv.getId())!;
     sh(srv, `rm ${CTL1}`);
     const sql = sqlplus(srv);
-    sql.processLine('SHUTDOWN IMMEDIATE');
+    sql.processLine('SHUTDOWN ABORT');
     expect(sql.processLine('STARTUP').output.join('\n')).toContain('ORA-00205');
     // The canonical DBA fix: copy a surviving multiplexed copy in place.
     sh(srv, `cp ${CTL2} ${CTL1}`);

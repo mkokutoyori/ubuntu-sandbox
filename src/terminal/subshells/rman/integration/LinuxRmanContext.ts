@@ -18,7 +18,7 @@ import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
-  IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, RecordedBackupPiece,
+  IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, ShippedDatafile,
 } from './IRmanOracleContext';
 import type { HostCapableDevice } from '@/network';
@@ -264,8 +264,31 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   readSpfile(): string | null {
-    const read = this.vfs.readFile(parameterFilePath('spfile', this.dbName));
+    const read = this.vfs.readFile(this.spfileInUse() ?? this.defaultSpfilePath());
     return read.ok ? new TextDecoder().decode(read.value) : null;
+  }
+
+  spfileInUse(): string | null { return this._oracle?.instance.spfileInUse ?? null; }
+
+  defaultSpfilePath(): string { return parameterFilePath('spfile', this._oracle?.instance.config.sid ?? this.dbName); }
+
+  startupWithoutParameterFile(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[] {
+    return this._oracle?.instance.startup(mode, { withoutParameterFile: true }) ?? [];
+  }
+
+  mountedControlFile(): MountedControlFilePort | undefined {
+    const instance = this._netSession ? undefined : this._oracle?.instance;
+    if (instance === undefined) return undefined;
+    return {
+      origin: instance.controlFile.origin,
+      behindDatafiles: instance.controlFile.behindDatafiles,
+      records: () => instance.controlFileRecords(),
+      adopt: (image, keepsBackup) => instance.adoptBackupControlFile(image, keepsBackup),
+      takeImplicitCrosscheck: () => instance.controlFile.takeImplicitCrosscheck(),
+      databaseRecovered: () => instance.controlFile.databaseRecovered(),
+      recordLogsLeftOnDisk: (fromScn) => instance.recordLogsLeftOnDisk(fromScn),
+      recallBackup: (handle, setId, pieceId) => instance.recallBackup(handle, setId, pieceId),
+    };
   }
 
   getFlashbackState() {
@@ -563,6 +586,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         tag:         piece.tag,
         incrementalLevel: piece.incrementalLevel,
         controlfileIncluded: piece.controlfileIncluded,
+        ...(piece.spfileIncluded === true ? { spfileModifiedAt: oracle.instance.spfileModifiedAt } : {}),
         datafiles:   piece.datafiles,
         archivedLogs: piece.archivedLogs,
         inputBytes:  piece.inputBytes,
@@ -725,6 +749,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (distant !== null && String(distant) !== '') return String(distant);
     const live = this._oracle?.instance.getParameter(key);
     if (live !== undefined && live !== '') return live;
+    if (this._oracle?.instance.state === 'NOMOUNT') return undefined;
     const sid = this.dbName;
     const map: Record<string, string> = {
       db_name:               sid,

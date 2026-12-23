@@ -4,7 +4,7 @@ import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
-import { isReadableBeforeOpen } from '../MountedStateGuard';
+import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
 import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER } from '../OracleParser';
@@ -355,6 +355,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const star = /[\w$#"]+(?:\.[\w$#"]+)*\.\*/.exec(sql);
       return star === null ? null : star.index + star[0].length - 1;
     }
+    case '01507':
+      return missingRelation(sql, name => !isReadFromTheControlFile(name));
     case '01219':
       return missingRelation(sql, isReadableBeforeOpen);
     case '00942': {

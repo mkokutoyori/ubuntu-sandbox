@@ -37,6 +37,7 @@ export interface RmanCommandContext {
   readonly setUntil?:    { untilTime?: string; untilScn?: number; untilRestorePoint?: string };
   /** Session binding populated by SET DBID n; RESTORE ... FROM AUTOBACKUP looks for this database's autobackups. */
   readonly setDbid?:     { value?: number };
+  readonly connection?:  { announcedNotStarted: boolean };
   readonly setBackupCopies?: { value?: number };
   readonly setAutobackupFormat?: { value?: string };
   readonly setEcho?: { value: boolean };

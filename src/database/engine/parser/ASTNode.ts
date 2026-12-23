@@ -867,6 +867,7 @@ export interface StartupStatement extends ASTNode {
   mode?: 'NOMOUNT' | 'MOUNT';
   force?: boolean;
   restrict?: boolean;
+  pfile?: string;
 }
 
 export interface ShutdownStatement extends ASTNode {

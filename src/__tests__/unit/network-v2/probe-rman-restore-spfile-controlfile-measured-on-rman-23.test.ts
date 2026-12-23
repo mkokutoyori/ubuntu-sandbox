@@ -53,7 +53,7 @@ describe('RESTORE SPFILE and RESTORE CONTROLFILE', () => {
   it('SPFILE TO FROM AUTOBACKUP finds the autobackup and writes the parameters', () => {
     const s = nomount();
     const text = s.text("RESTORE SPFILE TO '/tmp/sp2.ora' FROM AUTOBACKUP;");
-    expect(text).toMatch(/channel ORA_DISK_1: looking for AUTOBACKUP on day: \d{8}\nchannel ORA_DISK_1: AUTOBACKUP found: (\S+)\nchannel ORA_DISK_1: restoring spfile from AUTOBACKUP \1\nchannel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete\nFinished restore at /);
+    expect(text).toMatch(/channel ORA_DISK_1: AUTOBACKUP (\S+) found in the recovery area\n(?:.*\n)?channel ORA_DISK_1: restoring spfile from AUTOBACKUP \1\nchannel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete\nFinished restore at /);
     expect(lab.sh(lab.prod, 'cat /tmp/sp2.ora')).toContain("*.db_name='ORCL'");
   });
 

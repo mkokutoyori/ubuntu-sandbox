@@ -925,18 +925,24 @@ export class OracleParser extends BaseParser {
     let mode: StartupStatement['mode'];
     let force = false;
     let restrict = false;
+    let pfile: string | undefined;
     for (;;) {
       if (this.matchKeyword('FORCE')) force = true;
+      else if (/^PFILE$/i.test(this.current().value)) pfile = this.parseStartupParameterFile();
       else if (this.matchKeyword('RESTRICT')) restrict = true;
       else if (this.matchKeyword('NOMOUNT')) mode = 'NOMOUNT';
       else if (this.matchKeyword('MOUNT') || this.matchKeyword('UPGRADE') || this.matchKeyword('DOWNGRADE')) mode = 'MOUNT';
       else if (!this.matchKeyword('OPEN')) break;
     }
-    // Allow trailing optional clauses: EXCLUSIVE, RECOVER,
-    // PFILE='…', etc. They have no effect on the simulator but should
-    // not break the parse.
     this.consumeRestOfStatement();
-    return { type: 'StartupStatement', position: pos, mode, force, restrict };
+    return { type: 'StartupStatement', position: pos, mode, force, restrict, pfile };
+  }
+
+  private parseStartupParameterFile(): string {
+    this.advance();
+    if (this.current().value === '=') this.advance();
+    const given = this.advance();
+    return given.type === TokenType.STRING_LITERAL ? given.value.slice(1, -1) : given.value;
   }
 
   // ── SHUTDOWN ──────────────────────────────────────────────────────
