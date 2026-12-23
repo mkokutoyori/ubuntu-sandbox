@@ -112,6 +112,7 @@ export type WindowsSshLogonReporter = (report: WindowsSshLogonReport) => void;
 
 export const SSHD_EXECUTABLE = 'C:\\Windows\\System32\\OpenSSH\\sshd.exe';
 
+const DECOY_ACCOUNT = 'NOUSER';
 const PASSWORD_LOGON: WindowsLogonDetails = {
   processName: SSHD_EXECUTABLE, logonProcess: 'Advapi', authenticationPackage: 'Negotiate',
 };
@@ -574,6 +575,10 @@ export class WindowsSshServerContext implements ISshServerContext {
     return this.policy.refusal(user) === null;
   }
 
+  private passwordLogon(account: string, password: string): boolean {
+    return this.userManager.checkPassword(account, password, 8, true, true, withSshdProcess(PASSWORD_LOGON, this.shellExecutor?.sshdProcessId?.() ?? null));
+  }
+
   private buildAuthContext(): ISshAuthContext {
     let attemptsLeft = this.config.maxAuthTries;
     return {
@@ -584,7 +589,10 @@ export class WindowsSshServerContext implements ISshServerContext {
         // publishes the one and only windows.account.logon for this
         // attempt (PRD-Winlogon.md §1.2 point 1); no separate
         // reportLogon call here, or SSH would double-publish 4624/4625.
-        return this.userManager.checkPassword(user, password, 8, true, true, withSshdProcess(PASSWORD_LOGON, this.shellExecutor?.sshdProcessId?.() ?? null));
+        return this.passwordLogon(user, password);
+      },
+      authenticateDecoy: async (user, password, peer) => {
+        if (this.authMethodEnabled(user, peer?.ip ?? '', 'password')) this.passwordLogon(DECOY_ACCOUNT, password);
       },
       // BRD SSH-03-R6: public-key authentication on Windows OpenSSH stores
       // authorized_keys per-user under C:\Users\<user>\.ssh\. Each line is
