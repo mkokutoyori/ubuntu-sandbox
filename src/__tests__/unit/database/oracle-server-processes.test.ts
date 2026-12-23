@@ -55,12 +55,17 @@ describe('bequeath connections appear in ps as oracleSID (LOCAL=YES)', () => {
     expect(sh(srv, 'ps auxww')).not.toMatch(/LOCAL=YES/);
   });
 
-  it('SHUTDOWN kills every dedicated server (PMON cleanup)', () => {
+  it('SHUTDOWN ends every dedicated server; only the process that waits for a STARTUP is left', () => {
     const srv = bootOracleServer('sp3');
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
+    const servers = (): string[] => [...sh(srv, 'ps -eo pid,args').matchAll(/(\d+) oracleORCL \(/g)].map(match => match[1]);
+    const before = servers();
     subShell.processLine('SHUTDOWN IMMEDIATE');
-    expect(sh(srv, 'ps auxww')).not.toMatch(/oracleORCL \(/);
+    expect(before).toHaveLength(1);
+    expect(servers()).toHaveLength(1);
+    expect(servers()).not.toEqual(before);
     subShell.dispose();
+    expect(servers()).toEqual([]);
   });
 });
 

@@ -78,6 +78,7 @@ registerView({
         CURRENT_USER: entry.currentUser === undefined ? entry.username || null : entry.currentUser,
         UNIFIED_AUDIT_POLICIES: entry.policies || null,
         APPLICATION_CONTEXTS: entry.applicationContexts,
+        CLIENT_IDENTIFIER: entry.clientIdentifier,
         DP_TEXT_PARAMETERS1: entry.dpTextParameters,
         DP_BOOLEAN_PARAMETERS1: entry.dpBooleanParameters,
         DIRECT_PATH_NUM_COLUMNS_LOADED: entry.directPathColumns,

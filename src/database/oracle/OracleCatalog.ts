@@ -4,7 +4,7 @@ import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
 import { ADMINISTRATIVE_PRIVILEGES } from './security/systemPrivileges';
 import type { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditSession';
-import { standardAuditFields, standardAuditRecord } from './security/audit/OsAuditFile';
+import { standardAuditFields, standardAuditRecord, unifiedSyslogMessage } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
@@ -23,7 +23,7 @@ import type { NlsSettings } from './nls/NlsSettings';
 import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
-import type { UnifiedActionComponent } from './security/audit/unified/AuditableActions';
+import { unifiedActionNumber, unifiedAuditTypeNumber, type UnifiedActionComponent } from './security/audit/unified/AuditableActions';
 import { UnifiedPolicyStore } from './security/audit/unified/UnifiedPolicyStore';
 import { PREDEFINED_POLICIES } from './security/audit/unified/PredefinedPolicies';
 import { decideClassicAudit } from './security/audit/classic/ClassicAuditPolicy';
@@ -222,6 +222,7 @@ export interface ProxyGrant {
 
 export interface UnifiedAuditEntry extends AuditEntryCore {
   auditType?: string;
+  clientIdentifier?: string | null;
   authenticationType?: string;
   currentUser?: string | null;
   programName?: string | null;
@@ -964,8 +965,7 @@ export class OracleCatalog extends BaseCatalog {
     };
     if (mode.os) {
       if (context.process) {
-        this.instance.osAuditTrail.append(context.process,
-          standardAuditRecord(this.instance.osAuditStamp(), standardAuditFields(record, this.instance.getDbId())));
+        this.instance.osAuditTrail.append(context.process, standardAuditRecord(standardAuditFields(record, this.instance.getDbId())));
       }
       return;
     }
@@ -1108,8 +1108,18 @@ export class OracleCatalog extends BaseCatalog {
       sessionId: session.sessionId, username: session.dbUsername ?? '', currentUser: session.currentUser,
       authenticationType: session.authenticationType, programName: session.programName, entryId: session.nextEntryId(),
     };
-    this.unifiedAuditTrail.push({
+    const recorded: UnifiedAuditEntry = {
       scn: this.instance.getCurrentScn(), osProcess: context.process ? String(context.process.spid) : null, ...entry, ...origin,
+    };
+    this.unifiedAuditTrail.push(recorded);
+    this.instance.osAuditTrail.sendUnified(Number(recorded.osProcess ?? 0), () => {
+      const component = recorded.auditType ?? 'Standard';
+      return unifiedSyslogMessage({
+        type: unifiedAuditTypeNumber(component), dbid: this.instance.getDbId(), sessionId: recorded.sessionId, clientId: recorded.clientIdentifier ?? null,
+        entryId: recorded.entryId ?? 1, statementId: recorded.statementId ?? 1, databaseUser: recorded.username,
+        currentUser: recorded.currentUser ?? recorded.username, action: unifiedActionNumber(component, recorded.actionName),
+        returncode: recorded.returncode, schema: recorded.objOwner, objectName: recorded.objName,
+      });
     });
     if (this.unifiedAuditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
       this.unifiedAuditTrail.splice(0, this.unifiedAuditTrail.length - OracleCatalog.MAX_AUDIT_ENTRIES);

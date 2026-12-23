@@ -397,6 +397,10 @@ export class LinuxServer extends LinuxMachine {
     return this.executor.spawnSystemProcess(user, command);
   }
 
+  nameSystemProcess(pid: number, comm: string): void {
+    this.executor.nameSystemProcess(pid, comm);
+  }
+
   reapSystemProcess(pid: number): void {
     this.executor.reapSystemProcess(pid);
   }

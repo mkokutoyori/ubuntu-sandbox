@@ -949,8 +949,14 @@ export class OracleParser extends BaseParser {
   private parseStartupParameterFile(): string {
     this.advance();
     if (this.current().value === '=') this.advance();
-    const given = this.advance();
-    return given.type === TokenType.STRING_LITERAL ? given.value.slice(1, -1) : given.value;
+    let last = this.advance();
+    if (last.type === TokenType.STRING_LITERAL) return last.value.slice(1, -1);
+    let path = last.raw ?? last.value;
+    while (!this.check(TokenType.EOF) && !this.check(TokenType.SEMICOLON) && this.current().position.offset === last.position.offset + (last.raw ?? last.value).length) {
+      last = this.advance();
+      path += last.raw ?? last.value;
+    }
+    return path;
   }
 
   // ── SHUTDOWN ──────────────────────────────────────────────────────

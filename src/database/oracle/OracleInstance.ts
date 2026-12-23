@@ -22,6 +22,7 @@ import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWal
 import { wallTimestampOf } from './functions/dateSupport';
 import { SysGuidSequence } from './identity/SysGuidSequence';
 import { ORACLE_HOME_VERSION_LINE } from './commands/OracleRelease';
+import { SYSLOG_LEVEL_PARAMETERS, SyslogLevel } from './security/audit/SyslogLevel';
 import { OsAuditTrail, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import type { AuditKernelIdentity, AuditProcessIdentity } from './security/audit/OsAuditFile';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
@@ -148,7 +149,7 @@ const UNKNOWN_KERNEL: AuditKernelIdentity = { sysname: 'Linux', release: '', ver
 
 const FIRST_ORACLE_PID = 2;
 
-const IDLE_INSTANCE_ORACLE_PID = 0;
+export const IDLE_INSTANCE_ORACLE_PID = 0;
 
 const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null, kernel: null };
 
@@ -259,7 +260,20 @@ export class OracleInstance {
   }
 
   private spawnBackgroundProcess(name: string, orapid = this.freeOraclePid()): BackgroundProcess {
-    return { name, pid: this._osProcesses.spawn(backgroundProcessCommand(name, this.config.sid)), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+    return { name, pid: this.spawnBackgroundOsProcess(name), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+  }
+
+  private spawnBackgroundOsProcess(name: string): number {
+    const command = backgroundProcessCommand(name, this.config.sid);
+    const pid = this._osProcesses.spawn(command);
+    this._osProcesses.name(pid, command.toLowerCase());
+    return pid;
+  }
+
+  private spawnServerOsProcess(local: boolean): number {
+    const pid = this._osProcesses.spawn(this.serverProcessCommand(local));
+    this._osProcesses.name(pid, `oracle_${pid}_${this.config.sid.toLowerCase()}`);
+    return pid;
   }
 
   private takenOraclePids(): Set<number> {
@@ -576,10 +590,16 @@ export class OracleInstance {
       topic: 'oracle.audit.os-file-appended',
       payload: { ...this.ref(), path, text, created, timestamp: hostNowDate() },
     }),
+    stamp: () => hostAuditStamp(this.hostClock()),
+    parameter: name => this.getParameter(name),
+    sendToSyslog: (level, ident, spid, message) => this.getBus().publish({
+      topic: 'oracle.audit.syslog-sent',
+      payload: { ...this.ref(), level: level.toString(), ident, spid, message },
+    }),
   });
 
-  osAuditStamp(): string {
-    return hostAuditStamp(this.hostClock());
+  identifiesDatabase(): boolean {
+    return this._state === 'MOUNT' || this._state === 'OPEN';
   }
 
   private auditProcessIdentity(process: OsAuditProcess): AuditProcessIdentity {
@@ -589,7 +609,7 @@ export class OracleInstance {
       oracleHome: ORACLE_CONFIG.HOME,
       nodeName: this.hostName(),
       kernel: this._hostIdentity().kernel ?? UNKNOWN_KERNEL,
-      redoThread: this._state === 'MOUNT' || this._state === 'OPEN' ? 1 : null,
+      redoThread: process.beforeMount !== true && this.identifiesDatabase() ? 1 : null,
       orapid: process.orapid,
       spid: process.spid,
       image: process.image,
@@ -604,7 +624,7 @@ export class OracleInstance {
   }
 
   withTransientServerProcess(local: boolean, run: (process: OsAuditProcess) => void): void {
-    const spid = this._osProcesses.spawn(this.serverProcessCommand(local));
+    const spid = this.spawnServerOsProcess(local);
     const orapid = this._state === 'SHUTDOWN' ? IDLE_INSTANCE_ORACLE_PID : this.freeOraclePid();
     const image = orapid === IDLE_INSTANCE_ORACLE_PID ? '' : this.serverProcessProgram({ local });
     try {
@@ -1462,7 +1482,7 @@ export class OracleInstance {
         return [ORACLE_ERRORS.ORA_01081];
       }
 
-      const refused = (withoutParameterFile ? this.adoptMinimalParameters() : this.readParameterFile(pfile)) ?? this.allocateSga(now);
+      const refused = (withoutParameterFile ? this.adoptMinimalParameters() : this.readParameterFile(pfile)) ?? this.adoptSyslogLevels() ?? this.allocateSga(now);
       if (refused !== null) return refused.split('\n');
 
       this._startupTime = now;
@@ -2125,7 +2145,7 @@ export class OracleInstance {
     sessionSid: number; serial: number; username: string; osUser: string; local: boolean;
   }): ServerProcess {
     const orapid = this._state === 'SHUTDOWN' ? IDLE_INSTANCE_ORACLE_PID : this.freeOraclePid();
-    const proc: ServerProcess = { pid: this._osProcesses.spawn(this.serverProcessCommand(args.local)), orapid, ...args };
+    const proc: ServerProcess = { pid: this.spawnServerOsProcess(args.local), orapid, ...args };
     this._serverProcesses.set(args.sessionSid, proc);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-started',
@@ -2716,6 +2736,16 @@ export class OracleInstance {
       if (refused === null && (key === 'sga_target' || SGA_COMPONENTS.some((component) => component.parameter === key))) this.recordTunedMemory();
       return refused;
     });
+  }
+
+  private adoptSyslogLevels(): string | null {
+    for (const name of SYSLOG_LEVEL_PARAMETERS) {
+      const given = this.getParameter(name) ?? '';
+      if (given === '') continue;
+      if (SyslogLevel.parse(given) === null) return ORACLE_ERRORS.ORA_32028;
+      this._parameters.set(name, given.toUpperCase());
+    }
+    return null;
   }
 
   private allocateSga(now: Date): string | null {
