@@ -18,6 +18,7 @@
  *   - sc sdshow <name>        — show security descriptor
  */
 
+import { WIN32_MESSAGES } from './Win32Messages';
 import type { WindowsServiceManager, RecoveryAction, RecoveryActionType } from './WindowsServiceManager';
 import type { WindowsProcessManager } from './WindowsProcessManager';
 
@@ -103,7 +104,7 @@ function scStart(ctx: ScContext, args: string[]): string {
     if (err.includes('FAILED 1060')) return err;
     if (err.includes('disabled')) return `[SC] StartService FAILED 1058:\n\n${err}`;
     if (err.includes('already running')) return `[SC] StartService FAILED 1056:\n\n${err}`;
-    return `[SC] StartService FAILED:\n\n${err}`;
+    return `[SC] StartService FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
   const svc = ctx.serviceManager.getService(name);
@@ -130,7 +131,7 @@ function scStop(ctx: ScContext, args: string[]): string {
     if (err.includes('FAILED 1060')) return err;
     if (err.includes('not been started')) return `[SC] ControlService FAILED 1062:\n\n${err}`;
     if (err.includes('dependent') || err.includes('Cannot stop')) return `[SC] ControlService FAILED 1051:\n\n${err}`;
-    return `[SC] ControlService FAILED:\n\n${err}`;
+    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
   // Real sc.exe returns full status block with STOP_PENDING state
@@ -151,7 +152,7 @@ function scPause(ctx: ScContext, args: string[]): string {
   if (err) {
     if (err.includes('cannot be paused')) return `[SC] ControlService FAILED 1052:\n\n${err}`;
     if (err.includes('not running')) return `[SC] ControlService FAILED 1062:\n\n${err}`;
-    return `[SC] ControlService FAILED:\n\n${err}`;
+    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
   // Show PAUSE_PENDING in output (real sc.exe shows pending state), then finalize to Paused
   const svc = ctx.serviceManager.getService(name)!;
@@ -168,7 +169,7 @@ function scContinue(ctx: ScContext, args: string[]): string {
   const err = ctx.serviceManager.resumeService(name, ctx.isAdmin);
   if (err) {
     if (err.includes('not paused')) return `[SC] ControlService FAILED 1053:\n\n${err}`;
-    return `[SC] ControlService FAILED:\n\n${err}`;
+    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
   // Show CONTINUE_PENDING in output (real sc.exe shows pending state), then finalize to Running
   const svc = ctx.serviceManager.getService(name)!;
@@ -193,18 +194,18 @@ function scConfig(ctx: ScContext, args: string[]): string {
     const startType = typeMap[opts.start.toLowerCase()];
     if (!startType) return `[SC] ChangeServiceConfig FAILED: Invalid start type "${opts.start}".`;
     const err = ctx.serviceManager.setStartType(name, startType, ctx.isAdmin);
-    if (err) return `[SC] ChangeServiceConfig FAILED:\n\n${err}`;
+    if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
   if (opts.depend !== undefined) {
     const deps = opts.depend.split('/').map(s => s.trim()).filter(Boolean);
     const err = ctx.serviceManager.setDependencies(name, deps, ctx.isAdmin);
-    if (err) return `[SC] ChangeServiceConfig FAILED:\n\n${err}`;
+    if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
   if (opts.obj !== undefined) {
     const err = ctx.serviceManager.setAccount(name, opts.obj, ctx.isAdmin, ctx.currentUser);
-    if (err) return `[SC] ChangeServiceConfig FAILED:\n\n${err}`;
+    if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
   return '[SC] ChangeServiceConfig SUCCESS';
@@ -364,3 +365,5 @@ function parseScOptions(args: string[]): Record<string, string> {
   }
   return result;
 }
+
+function errorNumberOf(message: string): string { return message === WIN32_MESSAGES.get(5) ? ' 5' : ''; }

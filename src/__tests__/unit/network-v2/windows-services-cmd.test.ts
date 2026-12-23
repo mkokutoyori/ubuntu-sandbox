@@ -193,7 +193,7 @@ describe('CMD: taskkill — by PID', () => {
     const pc = createPC();
     pc.setCurrentUser('Administrator');
     const output = await pc.executeCommand('taskkill /pid 4 /f');
-    expect(output).toContain('critical');
+    expect(output).toBe('ERROR: The process "System" with PID 4 could not be terminated.\nReason: Access is denied.');
   });
 
   it('should return error for non-existent PID', async () => {

@@ -33,7 +33,7 @@ import {
 } from '@/network/devices/windows/PSCertificatePaths';
 import { certificateObject } from './CertificateObject';
 import type { DirEntry } from '@/powershell/providers/PSProviders';
-import { directoryNotFoundMessage, UnauthorizedAccessError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, UnauthorizedAccessError, VirusInfectedError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function isRegistryPath(path: string): boolean {
   return /^(HKLM|HKCU|HKCR|HKU|HKCC):/i.test(path) || /^HKEY_/i.test(path);
@@ -627,6 +627,7 @@ export class GetContentCmdlet implements ICmdlet {
       try { text += fs.readFile(target); }
       catch (error) {
         if (error instanceof UnauthorizedAccessError) ctx.emitFailure(unauthorizedAccess(error.path, 'GetContentReaderUnauthorizedAccessError'));
+        else if (error instanceof VirusInfectedError) ctx.emitError(`Get-Content: ${error.message}`);
         else missingPath(ctx, fs, target);
       }
     }
@@ -1616,6 +1617,24 @@ export class GetItemPropertyCmdlet implements ICmdlet {
     }
     requireRegistryProvider(path); // throws "not recognized" — fallback to executor for FS attrs
     return null;
+  }
+}
+
+export class GetItemPropertyValueCmdlet implements ICmdlet {
+  readonly name = 'get-itempropertyvalue';
+  readonly parameters = ['Path', 'LiteralPath', 'Name', 'Filter', 'Include', 'Exclude'] as const;
+  readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
+  readonly displayName = 'Get-ItemPropertyValue';
+  readonly aliases = ['gpv'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const names = pathListOf(ctx.named['name'] ?? ctx.positional[1] ?? null);
+    const reader = new GetItemPropertyCmdlet();
+    const values = names.flatMap((name) => {
+      const read = reader.execute({ ...ctx, positional: ctx.positional.slice(0, 1), named: { ...ctx.named, name } });
+      return ([] as PSValue[]).concat(read ?? []).flatMap((entry) => Object.values(entry as Record<string, PSValue>));
+    });
+    return values.length === 1 ? values[0] : values;
   }
 }
 

@@ -1,4 +1,5 @@
 import type { SmbConnectFailureReason, SmbConnection } from '@/network/devices/windows/server/smb/SmbClient';
+import { SMB_STATUS_MESSAGE } from '@/network/devices/windows/server/smb/SmbStatus';
 import type { SmbEnumeratedShare, SmbListEntry } from '@/network/devices/windows/server/smb/SmbTypes';
 import {
   parseSmbProtocol, protocolRank, protocolsBetween, sambaProtocolName,
@@ -170,6 +171,7 @@ function ntStatusOf(error: string | undefined): string {
   if (error === undefined) return 'NT_STATUS_UNSUCCESSFUL';
   if (/cannot find|not found|does not exist/i.test(error)) return 'NT_STATUS_OBJECT_NAME_NOT_FOUND';
   if (/access is denied/i.test(error)) return 'NT_STATUS_ACCESS_DENIED';
+  if (error === SMB_STATUS_MESSAGE.STATUS_VIRUS_INFECTED) return 'NT_STATUS_VIRUS_INFECTED';
   if (/already exists/i.test(error)) return 'NT_STATUS_OBJECT_NAME_COLLISION';
   if (/not empty/i.test(error)) return 'NT_STATUS_DIRECTORY_NOT_EMPTY';
   if (/no longer available/i.test(error)) return 'NT_STATUS_NETWORK_NAME_DELETED';

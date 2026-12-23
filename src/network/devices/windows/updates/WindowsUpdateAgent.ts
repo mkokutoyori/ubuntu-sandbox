@@ -1,6 +1,6 @@
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { WsusClientIdentity } from '../server/wsus/WsusRole';
-import { downloadWsusUpdate, reportToWsus, syncWithWsus } from '../server/wsus/WsusRole';
+import { definitionsFromWsus, downloadWsusUpdate, reportToWsus, syncWithWsus } from '../server/wsus/WsusRole';
 import {
   commitPendingUpdates, currentBuild, markUpdatePending, pendingUpdates, installedUpdates, rebootPending, updateBuildRevision, type WritableServicingRegistry,
 } from './InstalledUpdates';
@@ -64,6 +64,7 @@ export interface WindowsUpdateHost {
   readonly readFile: (path: string) => string | null;
   readonly writeFile: (path: string, content: string) => void;
   readonly record: (eventId: number, message: string, data: Record<string, string>) => void;
+  readonly refreshDefinitions: () => void;
   readonly restart: () => void;
 }
 
@@ -143,6 +144,7 @@ export class WindowsUpdateAgent {
     if (this.lastDetectionMs === null || now - this.lastDetectionMs >= detectionIntervalHours(registry) * HOUR_MS) {
       this.lastDetectionMs = now;
       this.quietly(() => this.fetchApplicable());
+      this.host.refreshDefinitions();
     }
     const schedule = automaticInstallSchedule(registry);
     const { weekday, hour } = this.host.localTime(now);
@@ -189,6 +191,31 @@ export class WindowsUpdateAgent {
     const answer = syncWithWsus(this.host.tcp(), server.address, server.port, this.clientIdentity());
     if (answer === null) throw new WindowsUpdateError(WUA_ERROR.timeout);
     return answer;
+  }
+
+  intranetDefinitions(current: string): { version: string } | { error: string } {
+    return this.definitionsThrough(() => {
+      this.start(UPDATE_SERVICE);
+      const { address, port } = this.server();
+      const answer = definitionsFromWsus(this.host.tcp(), address, port, { ...this.clientIdentity(), definitions: current });
+      if (answer === null) throw new WindowsUpdateError(WUA_ERROR.timeout);
+      if (answer.version === null) return current;
+      reportToWsus(this.host.tcp(), address, port, { ...this.clientIdentity(), definitions: answer.version });
+      return answer.version;
+    });
+  }
+
+  publicDefinitions(): { version: string } | { error: string } {
+    return this.definitionsThrough(() => {
+      throw new WindowsUpdateError(this.host.resolve(PUBLIC_SERVICE_HOST) === null ? WUA_ERROR.nameNotResolved : WUA_ERROR.timeout);
+    });
+  }
+
+  private definitionsThrough(fetch: () => string): { version: string } | { error: string } {
+    try { return { version: fetch() }; } catch (error) {
+      if (error instanceof WindowsUpdateError) return { error: error.hresult };
+      throw error;
+    }
   }
 
   private report(): void {

@@ -128,7 +128,7 @@ describe('PowerShell: Stop-Process', () => {
     pc.setCurrentUser('Administrator');
     const ps = createPS(pc);
     const output = await ps.execute('Stop-Process -Name csrss');
-    expect(output).toContain('critical');
+    expect(output).toMatch(/^Stop-Process: Cannot stop process "csrss \(\d+\)" because of the following error: Access is denied\.$/m);
   });
 
   it.skip('should return error for non-existent process', async () => {

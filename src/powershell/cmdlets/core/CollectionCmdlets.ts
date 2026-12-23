@@ -321,7 +321,9 @@ export class SelectObjectCmdlet implements ICmdlet {
       return expanded.length === 1 ? expanded[0] : expanded;
     }
 
-    if (rawProps.length === 0) return items;
+    const excluded = flattenProps(toArray(ctx.named['excludeproperty'] ?? [])).map(psValueToString);
+    if (rawProps.length === 0 && excluded.length === 0) return items;
+    if (rawProps.length === 0) rawProps.push('*');
 
     // Build a column plan in the ORDER the user listed them — string
     // props and calculated props interleaved (real PowerShell keeps
@@ -335,8 +337,9 @@ export class SelectObjectCmdlet implements ICmdlet {
     const cols: Col[] = [];
     for (const p of rawProps) {
       if (typeof p === 'string') {
-        if (p === '*') {
-          for (const k of sampleKeys) cols.push({ kind: 'prop', name: k });
+        if (hasWildcard(p)) {
+          const matching = sampleKeys.filter((key) => wildcardToRegex(p).test(key) && !cols.some(({ name }) => name === key));
+          for (const name of matching) cols.push({ kind: 'prop', name });
         } else {
           cols.push({ kind: 'prop', name: p });
         }
@@ -348,10 +351,11 @@ export class SelectObjectCmdlet implements ICmdlet {
       }
     }
 
+    const kept = cols.filter(({ name }) => !excluded.some((pattern) => wildcardMatches(pattern, name)));
     return items.map(item => {
       const src = item as Record<string, PSValue>;
       const out: Record<string, PSValue> = {};
-      for (const col of cols) {
+      for (const col of kept) {
         if (col.kind === 'prop') {
           const key = Object.keys(src).find(k => k.toLowerCase() === col.name.toLowerCase()) ?? col.name;
           out[key] = src[key] ?? null;

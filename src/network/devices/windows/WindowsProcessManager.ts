@@ -10,6 +10,7 @@
  *   - Process creation/termination with child cascade (/T tree kill)
  */
 
+import { WIN32_MESSAGES } from './Win32Messages';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { SHARED_HOST_IMAGES, type ServiceProcessHost, type WindowsService, type WindowsServiceManager } from './WindowsServiceManager';
@@ -188,6 +189,9 @@ export class WindowsProcessManager implements ServiceProcessHost {
     this.addProcess(1800, 'spoolsv.exe', 620, 'Services', 0,
       'NT AUTHORITY\\SYSTEM', 420, 12, 8192, 18000, 0.5, 'Running', '', false, true,
       ['Spooler']);
+    this.addProcess(2340, 'MsMpEng.exe', 620, 'Services', 0,
+      'NT AUTHORITY\\SYSTEM', 780, 32, 172032, 214000, 6.2, 'Running', '', true, true,
+      ['WinDefend']);
     this.addProcess(1088, 'sshd.exe', 620, 'Services', 0,
       'NT AUTHORITY\\SYSTEM', 260, 12, 8192, 18000, 0.4, 'Running', 'OpenSSH SSH Server', false, true,
       ['sshd']);
@@ -325,7 +329,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
     const proc = this.processes.get(pid);
     if (!proc) return `ERROR: The process with PID ${pid} was not found.`;
     if (proc.systemOwned && !isAdmin) return `ERROR: Access is denied.`;
-    if (proc.critical) return `ERROR: The process "${proc.name}" with PID ${pid} is critical and cannot be terminated.`;
+    if (proc.critical) return `ERROR: The process "${proc.name}" with PID ${pid} could not be terminated.\nReason: ${WIN32_MESSAGES.get(5)}`;
 
     this.publishProcess(pid, proc.name, false, force);
     this.processes.delete(pid);

@@ -345,7 +345,7 @@ describe('what an exception list exempts from response rate limiting', () => {
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     await rrl(`${ADD} -Name Corp -Fqdn "EQ,*.corp.test"`);
     await flood(clientA, WEB, 12);
-    expect(await run(server, 'Get-WinEvent -LogName Microsoft-Windows-DNSServer/Analytical | Select-Object -ExpandProperty Id')).toBe('');
+    expect(await run(server, 'Get-WinEvent -LogName Microsoft-Windows-DNSServer/Analytical | Select-Object -ExpandProperty Id')).toBe('Get-WinEvent: No events were found that match the specified selection criteria.');
     await rrl(`${REMOVE} -Name Corp -Force`);
     clock.advance(10_000);
     await flood(clientA, WEB, 12);
