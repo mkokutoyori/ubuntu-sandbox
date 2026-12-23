@@ -70,7 +70,7 @@ describe('show', () => {
 
   it('gives a monotonic timer its elapse time, and 0 to the base that has not happened', async () => {
     expect(await run('systemctl show -p TimersMonotonic systemd-tmpfiles-clean.timer')).toBe(
-      'TimersMonotonic={ OnBootUSec=15min ; next_elapse=15min }\nTimersMonotonic={ OnUnitActiveUSec=1d ; next_elapse=0 }');
+      'TimersMonotonic={ OnUnitActiveUSec=1d ; next_elapse=0 }\nTimersMonotonic={ OnBootUSec=15min ; next_elapse=15min }');
   });
 });
 

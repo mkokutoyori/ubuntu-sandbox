@@ -4,7 +4,7 @@ import { assignmentsOf } from '../ConfigFiles';
 import { controlGroupOfUnit, sliceOfUnit } from '../ControlGroups';
 import { fullUnitName, unitSuffix } from '../DependencyGraph';
 import { systemdClock, type SystemdClock, type TimestampStyle } from '../SystemdTime';
-import type { TimerEntry } from '../TimerScheduler';
+import type { TimerView } from '../TimerUnits';
 import type { ManagerFacts } from './ManagerProperties';
 import { resourceControlOf, type MachineLimits, type ResourceControl } from './ResourceControl';
 import { requiredMounts, type UnitFacts, type UnitLoadState, type UnitUsage } from './UnitProperties';
@@ -37,7 +37,7 @@ export interface InspectedUnits {
   status(name: string): LinuxService | null;
   list(): LinuxService[];
   zone(): string | undefined;
-  timerEntries(): TimerEntry[];
+  timerView(name: string): TimerView | null;
   hasBadSetting(unit: LinuxService): boolean;
   fragmentsOnDisk(unit: LinuxService): readonly UnitFileFragment[];
   linkedUnits(unit: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] };
@@ -97,7 +97,6 @@ export class UnitInspector {
     const unit = this.units.status(name);
     const id = fullUnitName(unit?.name ?? name);
     const settings = unit === null ? new UnitSettingReader([], () => null) : this.settingsOf(unit);
-    const entry = this.units.timerEntries().find((timer) => fullUnitName(timer.unit) === id);
     const slice = unit === null ? '' : sliceOfUnit(unit.name, settings.text('Slice'));
     const group = unit === null ? '' : controlGroupOfUnit(unit.name, settings.text('Slice'));
     const usage = group === '' ? null : this.usageOf(group);
@@ -114,7 +113,7 @@ export class UnitInspector {
       invocationId: unit?.timestamps.inactiveExitUsec === undefined ? '' : this.units.invocationIdOf(unit),
       bootUsec: this.machine.bootUsec(),
       triggered: this.unitOf(unit === null ? null : this.units.triggeredUnit(unit))?.timestamps ?? null,
-      timer: entry === undefined ? null : { nextUsec: (entry.next?.getTime() ?? 0) * 1000, lastUsec: (entry.last?.getTime() ?? 0) * 1000 },
+      timer: unit === null ? null : this.units.timerView(unit.name),
       clock: this.clock,
       relations: (kind) => this.relations().of(id, kind),
       accountId: (kind, account) => this.machine.accountId(kind, account),

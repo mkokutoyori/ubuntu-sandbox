@@ -1957,7 +1957,7 @@ export abstract class LinuxMachine extends EndHost
 
   cronTick(at: Date = this.executor.simulatedDate(), tour: 'run' | 'align' = 'run'): void {
     this.executor.cronTick(at, tour);
-    this.executor.serviceMgr.timerTick(at);
+    this.executor.serviceMgr.timerTick();
     // `atd` a son propre tour, mais il tombe à la même minute que cron.
     // Il ne vivait jusqu'ici que dans `advanceTime()`, si bien qu'une
     // tâche `at` ne partait que si quelqu'un avançait l'horloge à la

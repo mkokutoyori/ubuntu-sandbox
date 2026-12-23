@@ -389,8 +389,8 @@ describe('Scénario 8 — systemd-analyze calendar (L9)', () => {
   it('`--iterations` donne les échéances suivantes', async () => {
     const out = await pcNeuf().executeCommand(
       'systemd-analyze calendar --iterations=3 "Mon *-*-* 06:00:00"');
-    expect(out).toContain('   Iteration #2: ');
-    expect(out).toContain('   Iteration #3: ');
+    expect(out).toContain('       Iter. #2: ');
+    expect(out).toContain('       Iter. #3: ');
   });
 
   it('une date fixe passée ne revient jamais, et ne dit rien de plus', async () => {
@@ -404,14 +404,14 @@ describe('Scénario 8 — systemd-analyze calendar (L9)', () => {
     expect(out).toContain("Failed to parse calendar specification 'n importe quoi': Invalid argument");
   });
 
-  it('`--base-time` avant l\'échéance dit « left », après dit « ago »', async () => {
+  it('`--base-time` déplace le point de départ, « From now » reste compté depuis maintenant', async () => {
     const pc = pcNeuf();
     expect(await pc.executeCommand(
       'systemd-analyze calendar --base-time="2026-08-02 12:00:00" "*-*-* 18:00:00"'))
-      .toContain('left');
+      .toMatch(/Next elapse: Sun 2026-08-02 18:00:00 UTC\n.*From now: .* ago/);
     expect(await pc.executeCommand(
       'systemd-analyze calendar --base-time="2026-08-02 20:00:00" "*-*-* 18:00:00"'))
-      .toContain('left');
+      .toMatch(/Next elapse: Mon 2026-08-03 18:00:00 UTC\n.*From now: .* ago/);
   });
 
   it('`timespan` convertit en microsecondes et en clair', async () => {

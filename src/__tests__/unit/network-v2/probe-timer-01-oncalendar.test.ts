@@ -22,7 +22,6 @@
  * 03:10:00` pour e2scrub, et un `systemd-tmpfiles-clean` qui n'a pas de
  * calendrier du tout.
  */
-import { TimerScheduler } from '@/network/devices/linux/systemd/TimerScheduler';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -153,15 +152,6 @@ describe('Scénario 4 — les sept timers d\'usine', () => {
     const dates = (await pc.executeCommand('systemctl list-timers'))
       .split('\n').filter((l) => l.includes('.timer')).map((l) => l.slice(4, 23));
     expect(dates).toEqual([...dates].sort());
-  });
-
-  it('a timer that missed several elapses fires once and is armed after now', () => {
-    const scheduler = new TimerScheduler(() => 'UTC');
-    scheduler.arm({ unit: 'a.timer', activates: 'a', onCalendar: 'hourly' } as never, new Date('2026-01-01T00:10:00Z'));
-    const late = new Date('2026-01-03T05:20:00Z');
-    expect(scheduler.due(late)).toEqual(['a']);
-    expect(scheduler.due(new Date('2026-01-03T05:21:00Z'))).toEqual([]);
-    expect(scheduler.entries()[0].next).toEqual(new Date('2026-01-03T06:00:00Z'));
   });
 
   it('les colonnes ne se chevauchent pas, même sur un nom long', async () => {

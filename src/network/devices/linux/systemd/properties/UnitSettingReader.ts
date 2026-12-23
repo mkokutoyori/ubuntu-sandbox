@@ -18,10 +18,12 @@ const PERMYRIAD = 10_000;
 
 export class UnitSettingReader {
   private readonly values = new Map<string, string[]>();
+  private readonly assignments: readonly SettingSource[];
 
   constructor(assignments: Iterable<SettingSource>, private readonly expand: (text: string) => string | null) {
-    for (const { section, key, value } of assignments) {
-      if (SETTING_SECTIONS.has(section)) this.values.set(key, [...(this.values.get(key) ?? []), value]);
+    this.assignments = [...assignments].filter(({ section }) => SETTING_SECTIONS.has(section));
+    for (const { key, value } of this.assignments) {
+      this.values.set(key, [...(this.values.get(key) ?? []), value]);
     }
   }
 
@@ -100,6 +102,13 @@ export class UnitSettingReader {
 
   lines(key: string): string[] {
     return (this.values.get(key) ?? []).reduce<string[]>((list, value) => (value === '' ? [] : [...list, ...[this.expand(value)].filter((line) => line !== null)]), []);
+  }
+
+  sequence(keys: readonly string[]): Array<{ key: string; line: string }> {
+    return this.assignments.filter(({ key }) => keys.includes(key)).reduce<Array<{ key: string; line: string }>>((list, { key, value }) => {
+      const line = value === '' ? null : this.expand(value);
+      return value === '' ? [] : line === null ? list : [...list, { key, line }];
+    }, []);
   }
 
   cpuSet(key: string): string {

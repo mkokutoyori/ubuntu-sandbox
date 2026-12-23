@@ -36,6 +36,7 @@ import { renderDependencyTree } from './systemd/DependencyTree';
 import { systemdVersionText } from './systemd/SystemdVersion';
 import { listUnitFiles, type UnitFileListRequest } from './systemd/UnitFileList';
 import { fnmatch } from './fs/Glob';
+import { listSockets, listTimers, type ActivationListRequest } from './systemd/systemctl/ActivationLists';
 
 /** Parameters describing the calling shell, used to render `ps` output. */
 export interface ProcessCmdContext {
@@ -437,21 +438,6 @@ function describeUnitFileChange(change: UnitFileChange): string {
   return change.type === 'symlink' ? `Created symlink ${change.path} → ${change.source}.` : `Removed ${change.path}.`;
 }
 
-function formatTimerDate(d: Date | null, zone?: string): string {
-  if (!d) return 'n/a';
-  return formatLocalTime('%a %Y-%m-%d %H:%M:%S %Z', d.getTime(), zone);
-}
-
-function formatTimerDelta(later: Date | null, earlier: Date | null): string {
-  if (!later || !earlier) return 'n/a';
-  const seconds = Math.round((later.getTime() - earlier.getTime()) / 1000);
-  if (seconds < 0) return 'n/a';
-  if (seconds < 120) return `${seconds}s`;
-  if (seconds < 7200) return `${Math.round(seconds / 60)}min`;
-  if (seconds < 172800) return `${Math.round(seconds / 3600)}h`;
-  return `${Math.round(seconds / 86400)} days`;
-}
-
 /**
  * Package-name → daemon-unit-name aliases for units whose systemd file is
  * shipped under a different name than the apt package (matching real
@@ -779,45 +765,18 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'set-property':
       return runSystemctlSetProperty(args.slice(1), sm, sm.inspector(), unitNamed);
 
-    case 'list-timers': {
-      const now = sm.clockDate();
-      // `list-timers mon.timer` ne montre que celui-là — l'argument était
-      // accepté puis ignoré, et la commande répondait toute la table.
-      const wanted = operands.map((o) => (o.includes('.') ? o : `${o}.timer`));
-      const timers = sm.timerEntries()
-        .filter((t) => wanted.length === 0 || wanted.includes(t.unit));
-      // La colonne UNIT se cale sur le plus long nom présent : à largeur
-      // fixe, `systemd-tmpfiles-clean.timer` débordait sur ACTIVATES et
-      // les deux se lisaient collés.
-      const unitWidth = Math.max(20, ...timers.map((t) => t.unit.length + 1));
-      const lines = [
-        padToWidth('NEXT', 30) + padToWidth('LEFT', 10) + padToWidth('LAST', 30)
-        + padToWidth('PASSED', 10) + padToWidth('UNIT', unitWidth) + 'ACTIVATES',
-      ];
-      for (const t of timers) {
-        lines.push([
-          padToWidth(formatTimerDate(t.next, sm.zone()), 30),
-          padToWidth(formatTimerDelta(t.next, now), 10),
-          padToWidth(formatTimerDate(t.last, sm.zone()), 30),
-          padToWidth(formatTimerDelta(now, t.last), 10),
-          padToWidth(t.unit, unitWidth),
-          fullUnitName(t.activates),
-        ].join(''));
-      }
-      lines.push('');
-      lines.push(`${timers.length} timers listed.`);
-      return { output: lines.join('\n'), exitCode: 0 };
-    }
-
+    case 'list-timers':
     case 'list-sockets': {
-      const sockets = sm.socketEntries();
-      const lines = ['LISTEN                UNIT                ACTIVATES'];
-      for (const s of sockets) {
-        lines.push(`${padToWidth(`0.0.0.0:${s.port}`, 22)}${padToWidth(s.unit, 20)}${fullUnitName(s.service)}`);
-      }
-      lines.push('');
-      lines.push(`${sockets.length} sockets listed.`);
-      return { output: lines.join('\n'), exitCode: 0 };
+      const suffix = sub === 'list-timers' ? 'timer' : 'socket';
+      const { states, patterns, legend } = unitFileListRequest(args.slice(1));
+      const wanted = patterns.map((pattern) => (pattern.includes('.') ? pattern : `${pattern}.${suffix}`));
+      const all = args.includes('--all') || args.includes('-a');
+      const request: ActivationListRequest = {
+        units: sm.list(), legend, all, color, showTypes: args.includes('--show-types'),
+        selects: (u) => (wanted.length === 0 || wanted.some((pattern) => fnmatch(pattern, fullUnitName(u.name))))
+          && (states.length > 0 ? [u.state, u.subState()].some((state) => states.includes(state)) : all || u.state !== 'inactive'),
+      };
+      return suffix === 'timer' ? listTimers(request, sm.inspector()) : listSockets(request, sm.inspector());
     }
 
     case 'list-dependencies': {

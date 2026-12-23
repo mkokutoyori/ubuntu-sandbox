@@ -17,6 +17,7 @@ export interface ServiceLedger {
 }
 
 export interface UnitTimers {
+  wakeIn(delayMs: number, wake: () => void): () => void;
   after(seconds: number, run: () => void): () => void;
   passUntil(settled: () => boolean): void;
 }

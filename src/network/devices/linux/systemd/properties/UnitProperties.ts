@@ -4,6 +4,7 @@ import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
 import { defaultRlimits } from '../../pam/PamRlimitDefaults';
 import { normalizeCalendar } from '../CalendarSpec';
 import type { ExecCommand } from '../ExecCommand';
+import { timerSettingsOf, type TimerValueView, type TimerView } from '../TimerUnits';
 import { formatTimespan, parseSec, type SystemdClock, type TimestampStyle } from '../SystemdTime';
 import type { UnitTimestamps } from '../UnitTimestamps';
 import type { ExecPhase, ExitStatusSet } from '../ServiceSettings';
@@ -43,7 +44,7 @@ export interface UnitFacts {
   readonly invocationId: string;
   readonly bootUsec: number;
   readonly triggered: UnitTimestamps | null;
-  readonly timer: { readonly nextUsec: number; readonly lastUsec: number } | null;
+  readonly timer: TimerView | null;
   readonly timestampStyle: TimestampStyle;
   readonly clock: SystemdClock;
   relations(kind: UnitRelation): readonly string[];
@@ -300,30 +301,16 @@ function cleanableResources({ settings, type }: UnitFacts): string[] {
   return type === 'target' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
 }
 
-function monotonicTimers({ settings, unit, timer, triggered, bootUsec }: UnitFacts): PropertyValue {
-  const sinceBoot = (...stamps: Array<number | undefined>): number => Math.max(0, ...stamps.map((usec) => (usec ? usec - bootUsec : 0)));
-  const bases: Readonly<Record<string, number | null>> = {
-    OnActiveSec: sinceBoot(unit?.timestamps.inactiveExitUsec),
-    OnBootSec: 0,
-    OnStartupSec: 0,
-    OnUnitActiveSec: sinceBoot(triggered?.inactiveExitUsec, timer?.lastUsec) || null,
-    OnUnitInactiveSec: sinceBoot(triggered?.inactiveEnterUsec, timer?.lastUsec) || null,
-  };
-  return {
-    rows: Object.entries(bases).flatMap(([key, base]) => settings.lines(key).flatMap((value) => {
-      const span = parseSec(value);
-      if (!span.ok) return [];
-      const next = unit?.state === 'active' && base !== null ? base + span.usec : 0;
-      return [`{ ${key.replace(/Sec$/, 'USec')}=${formatTimespan(span.usec, 0)} ; next_elapse=${formatTimespan(next, 0)} }`];
-    })),
-  };
-}
+const timerValues = ({ timer, settings }: UnitFacts): readonly TimerValueView[] => timer?.values ?? timerSettingsOf(settings).values.map((value) => ({ ...value, nextElapse: 0 }));
+
+const monotonicTimers: Reading = (facts) => ({
+  rows: timerValues(facts).filter(({ base }) => base !== 'OnCalendar').map(({ base, usec, nextElapse }) => (
+    `{ ${base.replace(/Sec$/, 'USec')}=${formatTimespan(usec, 0)} ; next_elapse=${formatTimespan(nextElapse, 0)} }`)),
+});
 
 const calendarTimers: Reading = (facts) => ({
-  rows: facts.settings.lines('OnCalendar').flatMap((value) => {
-    const spec = normalizeCalendar(value);
-    return spec === null ? [] : [`{ OnCalendar=${spec} ; next_elapse=${timestampOrNotAvailable(facts.timer?.nextUsec ?? 0, facts)} }`];
-  }),
+  rows: timerValues(facts).filter(({ base }) => base === 'OnCalendar').map(({ base, calendar, nextElapse }) => (
+    `{ ${base}=${calendar} ; next_elapse=${timestampOrNotAvailable(nextElapse, facts)} }`)),
 });
 
 const LISTEN_KEYS: ReadonlyArray<readonly [string, string]> = [
@@ -408,10 +395,10 @@ const READINGS: Readonly<Record<string, Reading>> = {
   Unit: ({ unit }) => (unit?.activates === undefined ? '' : unit.activates.includes('.') ? unit.activates : `${unit.activates}.service`),
   TimersMonotonic: monotonicTimers,
   TimersCalendar: calendarTimers,
-  NextElapseUSecRealtime: ({ timer, settings }) => (settings.has('OnCalendar') && timer !== null ? timer.nextUsec : 0),
-  NextElapseUSecMonotonic: ({ timer, settings, bootUsec }) => (!settings.has('OnCalendar') && timer !== null && timer.nextUsec > 0 ? timer.nextUsec - bootUsec : Infinity),
-  LastTriggerUSec: ({ timer }) => timer?.lastUsec ?? 0,
-  LastTriggerUSecMonotonic: ({ timer, bootUsec }) => (timer === null || timer.lastUsec === 0 ? 0 : timer.lastUsec - bootUsec),
+  NextElapseUSecRealtime: ({ timer }) => timer?.nextRealtime ?? Infinity,
+  NextElapseUSecMonotonic: ({ timer }) => timer?.nextMonotonic ?? Infinity,
+  LastTriggerUSec: ({ timer }) => timer?.lastRealtime ?? 0,
+  LastTriggerUSecMonotonic: ({ timer }) => timer?.lastMonotonic ?? 0,
 
   SocketMode: ({ settings }) => settings.mode('SocketMode', 0o666),
   Listen: listenRows,

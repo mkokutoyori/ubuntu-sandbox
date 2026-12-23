@@ -4954,6 +4954,7 @@ export class LinuxCommandExecutor {
         cancel();
       };
     },
+    wakeIn: (delayMs, wake) => this.scheduleAfter(delayMs, wake),
     passUntil: (settled) => {
       if (!this.awaitsUnitJobs || this.waitScopes.length > 0) return;
       for (let step = 0; step < MOST_STEPS_AWAITED && !settled() && this.jobDeadlines.size > 0; step++) {
@@ -5171,7 +5172,7 @@ export class LinuxCommandExecutor {
   private timeKeepersAreAtWork = false;
 
   private passTime(ms: number): void {
-    const watched = !this.timeKeepersAreAtWork && (this.serviceMgr.isActive('cron') || this.serviceMgr.isActive('atd'));
+    const watched = !this.timeKeepersAreAtWork && (this.serviceMgr.isActive('cron') || this.serviceMgr.isActive('atd') || this.serviceMgr.hasArmedTimers());
     let left = ms;
     if (watched) {
       const unwatched = left - MOST_MINUTES_WATCHED * MINUTE_MS;
@@ -5197,6 +5198,7 @@ export class LinuxCommandExecutor {
     try {
       this.fireDueAtJobs();
       this.cronTick(this.simulatedDate());
+      this.serviceMgr.timerTick();
     } finally {
       this.timeKeepersAreAtWork = false;
     }

@@ -1,177 +1,143 @@
-/**
- * `systemd-analyze calendar` et `systemd-analyze timespan` — les deux
- * sous-commandes qui répondent à la question qu'on se pose devant un
- * `OnCalendar=` : « et ça tombe quand, au juste ? »
- *
- * L'analyseur calendaire existe depuis la phase 2 des tâches planifiées
- * (`systemd/CalendarSpec.ts`) et a été vérifié expression par expression
- * contre le vrai `systemd-analyze`. Ce qui manquait n'était pas le calcul
- * mais la porte : aucune commande ne le donnait à l'opérateur.
- *
- * Transcription relevée sur le vrai (systemd d'Ubuntu), au caractère
- * d'indentation près :
- *
- *       Original form: daily
- *     Normalized form: *-*-* 00:00:00
- *         Next elapse: Mon 2026-08-03 00:00:00 UTC
- *            From now: 2h 23min left
- *
- * Trois choses non évidentes, toutes mesurées :
- *   - « Original form » n'apparaît **que** si l'entrée diffère de la forme
- *     normalisée. `Mon *-*-* 06:00:00` n'en a pas.
- *   - une date fixe déjà passée donne `Next elapse: never`, et **aucune**
- *     ligne « From now » derrière.
- *   - une base postérieure à l'échéance donne `… ago`, pas `… left`.
- */
-
-import { formatLocalTime } from '../../system/SystemInfo';
-import type { LinuxCommand } from '../LinuxCommand';
+import { strerror } from '@/network/core/Errno';
+import { renderVerticalTable } from '../../logind/SystemdTable';
+import { nextCalendarElapse, normalizeCalendar, parseCalendar } from '../../systemd/CalendarSpec';
+import { safeAtoi } from '../../systemd/SafeNumbers';
 import {
-  parseCalendar, nextCalendarElapse, normalizeCalendar,
-} from '../../systemd/CalendarSpec';
+  formatTimespan, formatTimestamp, formatTimestampRelative, parseSec, parseTimestamp, systemdClock, USEC_PER_SEC, type SystemdClock,
+} from '../../systemd/SystemdTime';
+import { systemdVersionText } from '../../systemd/SystemdVersion';
+import type { LinuxCommand } from '../LinuxCommand';
 
+type Field = readonly [name: string, value: string];
 
-/** `Mon 2026-08-03 00:00:00 UTC` — la forme qu'imprime `Next elapse`. */
-function formatElapse(d: Date, zone?: string): string {
-  return formatLocalTime('%a %Y-%m-%d %H:%M:%S %Z', d.getTime(), zone);
+interface AnalyzeOptions {
+  readonly iterations: number;
+  readonly baseUsec: number;
+  readonly nowUsec: number;
+  readonly clock: SystemdClock;
 }
 
-/**
- * La durée telle que systemd la dit : les deux unités les plus grandes,
- * jamais plus. `2h 23min`, `1 week 0 days`, `23min`, `5h 23min`.
- *
- * Les semaines et les jours s'écrivent en toutes lettres et gardent le
- * zéro (`1 week 0 days`) ; en dessous, les unités sont abrégées et une
- * unité nulle disparaît (`5h` et non `5h 0min`). C'est le relevé, pas
- * une règle inventée.
- */
-export function formatTimespan(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  const semaines = Math.floor(s / 604_800);
-  const jours = Math.floor((s % 604_800) / 86_400);
-  const heures = Math.floor((s % 86_400) / 3_600);
-  const minutes = Math.floor((s % 3_600) / 60);
-  const secondes = s % 60;
+type Analysis = { readonly fields: readonly Field[] } | { readonly errors: readonly string[] };
 
-  if (semaines > 0) {
-    return `${semaines} ${semaines === 1 ? 'week' : 'weeks'} ${jours} ${jours === 1 ? 'day' : 'days'}`;
-  }
-  if (jours > 0) {
-    const reste = heures > 0 ? ` ${heures}h` : '';
-    return `${jours} ${jours === 1 ? 'day' : 'days'}${reste}`;
-  }
-  if (heures > 0) return minutes > 0 ? `${heures}h ${minutes}min` : `${heures}h`;
-  if (minutes > 0) return secondes > 0 ? `${minutes}min ${secondes}s` : `${minutes}min`;
-  return `${secondes}s`;
+const USEC_PER_MSEC = 1000;
+const USEC_INFINITY_TEXT = '18446744073709551615';
+const NOT_AVAILABLE = 'n/a';
+const INVALID = strerror('EINVAL');
+const EXPRESSION_KINDS: Readonly<Record<'calendar' | 'timestamp' | 'timespan', { label: string; valid: (text: string, options: AnalyzeOptions) => boolean }>> = {
+  calendar: { label: 'calendar specification', valid: (text) => parseCalendar(text) !== null },
+  timestamp: { label: 'timestamp', valid: (text, { nowUsec, clock }) => parseTimestamp(text, nowUsec, clock) !== null },
+  timespan: { label: 'timespan', valid: (text) => parseSec(text).ok },
+};
+
+type ExpressionKind = keyof typeof EXPRESSION_KINDS;
+
+function refused(kind: ExpressionKind, message: string, text: string, options: AnalyzeOptions): Analysis {
+  const hints = Object.entries(EXPRESSION_KINDS)
+    .filter(([other, { valid }]) => other !== kind && valid(text, options))
+    .map(([other, { label }]) => `Hint: this expression is a valid ${label}. Use 'systemd-analyze ${other} "${text}"' instead?`);
+  return { errors: [message, ...hints] };
 }
 
-/** Le bloc de quatre lignes que rend une expression calendaire. */
-function analyseCalendar(expression: string, base: Date, iterations: number, zone?: string): string[] {
-  const spec = parseCalendar(expression);
-  if (spec === null) {
-    return [`Failed to parse calendar specification '${expression}': Invalid argument`];
-  }
-  const normalisee = normalizeCalendar(expression) ?? expression;
-  const lignes: string[] = [];
-  if (normalisee !== expression.trim()) lignes.push(`  Original form: ${expression.trim()}`);
-  lignes.push(`Normalized form: ${normalisee}`);
+function momentFields(name: string, usec: number, { clock }: AnalyzeOptions): Field[] {
+  const local: Field = [name, formatTimestamp(usec, 'pretty', clock) ?? NOT_AVAILABLE];
+  const inUtc = clock.local.standardAndDaylightNames().every((zone) => zone === 'UTC');
+  return inUtc ? [local] : [local, ['(in UTC)', formatTimestamp(usec, 'utc', clock) ?? NOT_AVAILABLE]];
+}
 
-  let curseur = base;
-  for (let i = 0; i < Math.max(1, iterations); i++) {
-    const next = nextCalendarElapse(spec, curseur, zone);
-    if (next === null) {
-      // « never » clôt le bloc : le vrai n'écrit pas de « From now »
-      // derrière une échéance qui n'arrivera pas.
-      if (i === 0) lignes.push('    Next elapse: never');
-      break;
+const fromNow = (usec: number, { nowUsec }: AnalyzeOptions): Field => ['From now', formatTimestampRelative(nowUsec, usec, false) ?? NOT_AVAILABLE];
+
+const ANALYSES: Readonly<Record<ExpressionKind, (text: string, options: AnalyzeOptions) => Analysis>> = {
+  calendar: (text, options) => {
+    const spec = parseCalendar(text);
+    const normalized = normalizeCalendar(text);
+    if (spec === null || normalized === null) return refused('calendar', `Failed to parse calendar specification '${text}': ${INVALID}`, text, options);
+    const fields: Field[] = [...(normalized === text ? [] : [['Original form', text] as const]), ['Normalized form', normalized]];
+    let from = options.baseUsec;
+    for (let iteration = 1; iteration <= options.iterations; iteration++) {
+      const next = nextCalendarElapse(spec, new Date(from / USEC_PER_MSEC), options.clock.local.name);
+      if (next === null) {
+        if (iteration === 1) fields.push(['Next elapse', 'never']);
+        break;
+      }
+      from = next.getTime() * USEC_PER_MSEC;
+      fields.push(...momentFields(iteration === 1 ? 'Next elapse' : `Iter. #${iteration}`, from, options), fromNow(from, options));
     }
-    lignes.push(i === 0
-      ? `    Next elapse: ${formatElapse(next, zone)}`
-      : `   Iteration #${i + 1}: ${formatElapse(next, zone)}`);
-    const delta = next.getTime() - base.getTime();
-    lignes.push(`       From now: ${formatTimespan(Math.abs(delta))} ${delta >= 0 ? 'left' : 'ago'}`);
-    curseur = next;
-  }
-  return lignes;
+    return { fields };
+  },
+  timestamp: (text, options) => {
+    const usec = parseTimestamp(text, options.nowUsec, options.clock);
+    if (usec === null) return refused('timestamp', `Failed to parse "${text}": ${INVALID}`, text, options);
+    const fraction = usec % USEC_PER_SEC;
+    const seconds = `@${Math.floor(usec / USEC_PER_SEC)}${fraction === 0 ? '' : `.${String(fraction).padStart(6, '0')}`}`;
+    return { fields: [['Original form', text], ...momentFields('Normalized form', usec, options), ['UNIX seconds', seconds], fromNow(usec, options)] };
+  },
+  timespan: (text, options) => {
+    const span = parseSec(text);
+    if (span.ok === false) return refused('timespan', `Failed to parse time span '${text}': ${strerror(span.errno)}`, text, options);
+    return { fields: [['Original', text], ['μs', span.usec === Infinity ? USEC_INFINITY_TEXT : String(span.usec)], ['Human', formatTimespan(span.usec, 0)]] };
+  },
+};
+
+function isExpressionKind(verb: string): verb is ExpressionKind {
+  return verb in ANALYSES;
 }
 
-/** `systemd-analyze timespan 2h 30min` — la durée en microsecondes et en clair. */
-function analyseTimespan(expression: string): string[] {
-  const unites: Record<string, number> = {
-    us: 1e-3, ms: 1, s: 1000, sec: 1000, second: 1000, seconds: 1000,
-    m: 60_000, min: 60_000, minute: 60_000, minutes: 60_000,
-    h: 3_600_000, hr: 3_600_000, hour: 3_600_000, hours: 3_600_000,
-    d: 86_400_000, day: 86_400_000, days: 86_400_000,
-    w: 604_800_000, week: 604_800_000, weeks: 604_800_000,
-  };
-  let total = 0;
-  let vu = false;
-  for (const morceau of expression.trim().matchAll(/(\d+(?:\.\d+)?)\s*([a-z]*)/gi)) {
-    const n = Number(morceau[1]);
-    const u = morceau[2].toLowerCase();
-    const facteur = u === '' ? 1000 : unites[u];
-    if (facteur === undefined) {
-      return [`Failed to parse time span '${expression}': Invalid argument`];
-    }
-    total += n * facteur;
-    vu = true;
+const failure = (stderr: string): { output: string; stderr: string; exitCode: number } => ({ output: '', stderr, exitCode: 1 });
+
+function analyzed(kind: ExpressionKind, expressions: readonly string[], options: AnalyzeOptions): { output: string; stderr: string; exitCode: number } {
+  let output = '';
+  const errors: string[] = [];
+  for (const [index, text] of expressions.entries()) {
+    const analysis = ANALYSES[kind](text, options);
+    if ('fields' in analysis) output += renderVerticalTable(analysis.fields);
+    else errors.push(...analysis.errors);
+    if ('errors' in analysis && kind === 'timespan') break;
+    if (index < expressions.length - 1) output += '\n';
   }
-  if (!vu) return [`Failed to parse time span '${expression}': Invalid argument`];
-  return [
-    `Original: ${expression.trim()}`,
-    `      μs: ${Math.round(total * 1000)}`,
-    `   Human: ${formatTimespan(total)}`,
-  ];
+  return { output: output.replace(/\n$/, ''), stderr: errors.join('\n'), exitCode: errors.length > 0 ? 1 : 0 };
 }
 
 export const systemdAnalyzeCommand: LinuxCommand = {
   name: 'systemd-analyze',
   needsNetworkContext: true,
-  usage: 'systemd-analyze calendar [--iterations=N] [--base-time=TIME] EXPRESSION...',
+  usage: 'systemd-analyze [OPTIONS...] COMMAND ...',
   manSection: 1,
-  help: 'Shows when a calendar expression elapses next, and converts time spans.',
+  help: 'Profile systemd, show unit dependencies, check unit files.',
   runWithStatusSync: (ctx, args) => {
-    const sousCommande = args.find((a) => !a.startsWith('-'));
-    const options = args.filter((a) => a.startsWith('-'));
-    const reste = args.filter((a) => !a.startsWith('-') && a !== sousCommande);
-
-    if (sousCommande === 'timespan') {
-      if (reste.length === 0) {
-        return { output: 'Too few arguments.', exitCode: 1 };
+    const nowUsec = ctx.executor.serviceMgr.nowUsec();
+    const clock = systemdClock(ctx.executor.localZone() ?? 'UTC');
+    const words: string[] = [];
+    let iterations = 1;
+    let baseUsec = nowUsec;
+    for (let index = 0; index < args.length; index++) {
+      const [option, inline] = args[index].startsWith('--') && args[index].includes('=') ? [args[index].slice(0, args[index].indexOf('=')), args[index].slice(args[index].indexOf('=') + 1)] : [args[index], undefined];
+      if (option === '--') {
+        words.push(...args.slice(index + 1));
+        break;
       }
-      // `2h 30min` arrive en deux mots : le vrai les recolle.
-      const bloc = analyseTimespan(reste.join(' '));
-      return { output: bloc.join('\n'), exitCode: bloc[0].startsWith('Failed') ? 1 : 0 };
+      if (option === '--version') return { output: systemdVersionText(ctx.executor.serviceMgr.installedPackageVersion('systemd')), exitCode: 0 };
+      if (option !== '--iterations' && option !== '--base-time') {
+        if (option === '--no-pager' || option === '--system') continue;
+        if (option.startsWith('-') && option !== '-') return failure(`systemd-analyze: unrecognized option '${option}'`);
+        words.push(args[index]);
+        continue;
+      }
+      const value = inline ?? args[++index];
+      if (value === undefined) return failure(`systemd-analyze: option '${option}' requires an argument`);
+      if (option === '--iterations') {
+        const count = safeAtoi(value);
+        if (typeof count !== 'number' || count < 0) return failure(`Failed to parse iterations: ${value}`);
+        iterations = count;
+      } else {
+        const parsed = parseTimestamp(value, nowUsec, clock);
+        if (parsed === null) return failure(`Failed to parse --base-time= parameter: ${value}`);
+        baseUsec = parsed;
+      }
     }
-
-    if (sousCommande !== 'calendar') {
-      return {
-        output: `Unknown verb ${sousCommande ?? ''}.\nOnly 'calendar' and 'timespan' are simulated.`,
-        exitCode: 1,
-      };
-    }
-    if (reste.length === 0) return { output: 'Too few arguments.', exitCode: 1 };
-
-    const opt = (nom: string): string | null => {
-      const trouve = options.find((o) => o.startsWith(`--${nom}=`));
-      return trouve ? trouve.slice(nom.length + 3) : null;
-    };
-    const iterations = Number(opt('iterations') ?? '1') || 1;
-    const baseTexte = opt('base-time');
-    const base = baseTexte ? new Date(baseTexte.replace(' ', 'T')) : ctx.executor.simulatedDate();
-    if (Number.isNaN(base.getTime())) {
-      return { output: `Failed to parse time specification '${baseTexte}': Invalid argument`, exitCode: 1 };
-    }
-
-    const blocs: string[][] = [];
-    let echec = false;
-    for (const expression of reste) {
-      const bloc = analyseCalendar(expression, base, iterations, ctx.executor.localZone());
-      if (bloc[0].startsWith('Failed')) echec = true;
-      blocs.push(bloc);
-    }
-    // Plusieurs expressions sont séparées par une ligne vide.
-    return { output: blocs.map((b) => b.join('\n')).join('\n\n'), exitCode: echec ? 1 : 0 };
+    const [verb = 'time', ...expressions] = words;
+    if (!isExpressionKind(verb)) return failure(`Unknown command verb ${verb}.`);
+    if (expressions.length === 0) return failure('Too few arguments.');
+    return analyzed(verb, expressions, { iterations, baseUsec, nowUsec, clock });
   },
-  run: (ctx, args) => (systemdAnalyzeCommand.runWithStatusSync!(ctx, args)).output,
+  run: (ctx, args) => systemdAnalyzeCommand.runWithStatusSync!(ctx, args).output,
 };

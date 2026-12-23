@@ -54,11 +54,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
+  timerState?: 'running' | 'waiting' | 'elapsed';
   activates?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
@@ -123,11 +119,6 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.startLimitHit = init.startLimitHit;
     this.restartEpochs = init.restartEpochs;
     this.listenStream = init.listenStream;
-    this.onActiveSec = init.onActiveSec;
-    this.onBootSec = init.onBootSec;
-    this.onUnitActiveSec = init.onUnitActiveSec;
-    this.onCalendar = init.onCalendar;
-    this.persistent = init.persistent;
     this.activates = init.activates;
   }
 
@@ -151,7 +142,7 @@ export class LinuxService extends OSService implements ServiceUnit {
     if (this.autoRestartPending === true) return 'auto-restart';
     if (this.runState !== undefined && this.state !== 'inactive') return this.runState;
     if (this.state !== 'active' || suffix === 'service') return super.subState();
-    return ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
+    return suffix === 'timer' && this.timerState !== undefined ? this.timerState : ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }
 
   /** Linux supervisor only resurrects these three restart policies. */

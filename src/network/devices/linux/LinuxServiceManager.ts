@@ -22,11 +22,11 @@ import type { IEventBus } from '@/events/EventBus';
 import { LinuxService } from './service/LinuxService';
 import { DependencyGraph, fullUnitName, explainedFailure, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
-import { TimerScheduler, type TimerEntry } from './systemd/TimerScheduler';
-import { parseTimeSpan } from './systemd/TimeSpan';
+import { timerShapeRefusal, triggerRefusal } from './systemd/TriggeringUnits';
+import { TimerUnits, timerSettingsOf, type TimerSettings, type TimerView } from './systemd/TimerUnits';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { parseSec } from './systemd/SystemdTime';
-import { assignmentsOf, discoverDropIns, type Assignment } from './systemd/ConfigFiles';
+import { assignmentsOf, discoverDropIns, parseBoolean, type Assignment } from './systemd/ConfigFiles';
 import { serviceSettings, type ServiceSettings, type SettingSource } from './systemd/ServiceSettings';
 import type { RunState, ServiceResult } from './systemd/ServiceRun';
 import { startLimitReached, startLimitResult } from './systemd/RestartPolicy';
@@ -87,11 +87,6 @@ export interface ServiceUnit {
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
   activates?: string;
   fragments?: readonly UnitFileFragment[];
   slice?: string;
@@ -888,7 +883,18 @@ export class LinuxServiceManager {
 
   private machine: InspectedMachine = this.unattachedMachine();
 
-  setMachine(machine: InspectedMachine): void { this.machine = machine; }
+  setMachine(machine: InspectedMachine): void {
+    this.machine = machine;
+    this.timers.restartWaiting();
+  }
+
+  private armTimer(unit: LinuxService): void {
+    this.timers.start(unit.name, this.activatedUnit(unit), this.timerSettings(unit));
+  }
+
+  private timerSettings(unit: LinuxService): TimerSettings {
+    return timerSettingsOf(this.inspector().settingsOf(unit));
+  }
 
   inspector(): UnitInspector { return new UnitInspector(this, this.machine); }
 
@@ -905,6 +911,7 @@ export class LinuxServiceManager {
   attachPrograms(programs: UnitPrograms, timers: UnitTimers, runsProgram: (path: string) => boolean, host: () => SpecifierHost): void {
     this.runsProgram = runsProgram;
     this.specifierHost = host;
+    this.unitTimers = timers;
     this.runs = new ServiceRuns(programs, timers, {
       now: () => this.nowMs(),
       enter: (u, state) => {
@@ -1023,9 +1030,12 @@ export class LinuxServiceManager {
   }
 
   private reportSettings(u: LinuxService): void {
-    if (this.runs === null || this.isModelled(u.name) || unitSuffix(u.name) !== 'service') return;
-    for (const message of u.settings?.problems ?? []) this.reportUnitFile(u, message);
-    if (u.settings?.refusal) this.reportUnitFile(u, `${fullUnitName(u.name)}: ${u.settings.refusal}`);
+    if (unitSuffix(u.name) === 'service') {
+      if (this.runs === null || this.isModelled(u.name)) return;
+      for (const message of u.settings?.problems ?? []) this.reportUnitFile(u, message);
+    }
+    const refusal = this.shapeRefusal(u);
+    if (refusal) this.reportUnitFile(u, `${fullUnitName(u.name)}: ${refusal}`);
   }
 
   private reportUnitFile(u: LinuxService, text: string): void {
@@ -1157,6 +1167,7 @@ export class LinuxServiceManager {
       topic: 'linux.service.state-changed',
       payload: { deviceId: this.deviceId, name, from, to },
     });
+    this.timers.unitChanged(name);
   }
 
   // ─── Public API ───────────────────────────────────────────────────
@@ -1237,18 +1248,57 @@ export class LinuxServiceManager {
   installedPackageVersion(name: string): string | undefined {
     return installedVersionIn(this.vfs, name);
   }
-  rearmTimers(): void {
-    for (const service of this.timerScheduler.rearmCalendars(this.clockDate())) this.start(service);
+
+  rearmTimers(cause: 'clock' | 'timezone' = 'clock'): void {
+    this.timers.clockChanged(cause);
   }
 
-  private readonly timerScheduler = new TimerScheduler(() => this.zoneName());
+  private unitTimers: UnitTimers | null = null;
 
-  timerTick(now: Date = new Date(this.nowMs())): void {
-    for (const service of this.timerScheduler.due(now)) this.start(service);
+  private readonly timers = new TimerUnits({
+    nowUsec: () => this.nowUsec(),
+    zone: () => this.zoneName(),
+    bootUsec: () => this.machine.bootUsec(),
+    machineId: () => this.specifierHost().machineId(),
+    bootId: () => this.specifierHost().bootId(),
+    triggered: (name) => {
+      const unit = this.unitNamed(name);
+      return unit === undefined ? null : { inactive: unit.state === 'inactive' || unit.state === 'failed', ...unit.timestamps };
+    },
+    start: (name) => { this.start(name); },
+    entered: (name, state) => this.timerEntered(name, state),
+    stampUsec: (path) => {
+      const mtime = this.vfs.resolveInode(path)?.mtime;
+      return mtime === undefined ? null : mtime * 1000;
+    },
+    touchStamp: (path) => {
+      this.vfs.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, '', 0, 0, 0o022);
+      this.vfs.setTimes(path, { atime: this.nowMs(), mtime: this.nowMs() });
+    },
+    wakeIn: (usec, wake) => this.unitTimers?.wakeIn(usec / 1000, wake) ?? (() => undefined),
+  });
+
+  private timerEntered(name: string, state: 'running' | 'waiting' | 'elapsed' | 'dead'): void {
+    const unit = this.unitNamed(name);
+    if (unit === undefined) return;
+    unit.timerState = state === 'dead' ? undefined : state;
+    if (state !== 'dead') return;
+    const from = unit.state;
+    unit.state = 'inactive';
+    this.emitStateChanged(name, from, 'inactive');
   }
 
-  timerEntries(): TimerEntry[] {
-    return this.timerScheduler.entries();
+  hasArmedTimers(): boolean {
+    return this.timers.armedCount > 0;
+  }
+
+  timerTick(): void {
+    this.timers.dispatch();
+  }
+
+  timerView(name: string): TimerView | null {
+    return this.timers.view(name);
   }
 
   socketEntries(): Array<{ unit: string; port: number; service: string }> {
@@ -1293,7 +1343,24 @@ export class LinuxServiceManager {
   }
 
   hasBadSetting(u: LinuxService): boolean {
-    return this.runs !== null && unitSuffix(u.name) === 'service' && !this.isModelled(u.name) && typeof u.settings?.refusal === 'string';
+    return this.shapeRefusal(u) !== null;
+  }
+
+  private shapeRefusal(u: LinuxService): string | null {
+    const suffix = unitSuffix(u.name);
+    if (suffix === 'timer') return timerShapeRefusal(this.timerSettings(u));
+    if (suffix !== 'service' || this.runs === null || this.isModelled(u.name)) return null;
+    return u.settings?.refusal ?? null;
+  }
+
+  private refuseTrigger(u: LinuxService): OperationResult | null {
+    if (unitSuffix(u.name) === 'service') return null;
+    const triggered = this.activatedUnit(u);
+    const refusal = triggerRefusal(u.name, { name: triggered, state: this.unitNamed(triggered)?.state ?? null });
+    if (refusal === null) return null;
+    this.reportUnitFile(u, `${fullUnitName(u.name)}: ${refusal}`);
+    this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'resources', resultJournaled: true, startJobFailed: true } });
+    return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
   }
 
   private runStartJob(u: LinuxService): OperationResult {
@@ -1305,6 +1372,8 @@ export class LinuxServiceManager {
     if (this.hasBadSetting(u)) {
       return { ok: false, error: `Unit ${fullUnitName(u.name)} has a bad unit file setting.\nSee system logs and 'systemctl status ${fullUnitName(u.name)}' for details.` };
     }
+    const refused = this.refuseTrigger(u);
+    if (refused !== null) return refused;
     if (this.runs !== null && this.runsForReal(u)) {
       const { condition = [], startPre = [], startPost = [] } = u.settings?.commands ?? {};
       if (SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type) && condition.length + startPre.length + startPost.length > 0) this.emitJob('linux.service.starting', u.name);
@@ -1855,7 +1924,7 @@ export class LinuxServiceManager {
         const u = this.unitNamed(name)!;
         this.runs?.forget(name);
         if (u.mainPid !== undefined) this.processMgr.kill(u.mainPid, 'SIGKILL');
-        this.timerScheduler.disarm(name);
+        this.timers.disarm(name);
         this.units.delete(name);
       }
     }
@@ -1901,6 +1970,7 @@ export class LinuxServiceManager {
     const unit = previous?.reloadedAs(loaded) ?? loaded;
     this.units.set(name, unit);
     this.reportSettings(unit);
+    if (unitSuffix(name) === 'timer') this.timers.reload(name, this.activatedUnit(unit), this.timerSettings(unit));
     if (this.runs === null || this.isModelled(name) || this.listenerSpecFor(name) !== undefined) this.seedUnitBinaries([unit]);
     return unit;
   }
@@ -1941,11 +2011,6 @@ export class LinuxServiceManager {
       logRateLimitBurst: parsed.logRateLimitBurst,
       startLimitIntervalSec: parsed.startLimitIntervalSec,
       listenStream: parsed.listenStream,
-      onActiveSec: parsed.onActiveSec,
-      onBootSec: parsed.onBootSec,
-      onUnitActiveSec: parsed.onUnitActiveSec,
-      onCalendar: parsed.onCalendar,
-      persistent: parsed.persistent,
       activates: parsed.activates,
       loadSettings: () => serviceSettings(assignments, fullUnitName(name), shape, this.specifierHost()),
       fragments,
@@ -2068,18 +2133,9 @@ export class LinuxServiceManager {
   private activate(u: LinuxService): OperationResult {
     const prev = u.state;
     if (unitSuffix(u.name) !== 'service') {
-      const activatedAt = new Date(this.nowMs());
       u.state = 'active';
       if (unitSuffix(u.name) === 'timer') {
-        this.timerScheduler.arm({
-          unit: u.name,
-          activates: this.activatedUnit(u),
-          onActiveSec: u.onActiveSec,
-          onBootSec: u.onBootSec,
-          onUnitActiveSec: u.onUnitActiveSec,
-          onCalendar: u.onCalendar,
-          persistent: u.persistent,
-        }, activatedAt);
+        this.armTimer(u);
       }
       this.emitStateChanged(u.name, prev, 'active');
       return { ok: true };
@@ -2206,7 +2262,7 @@ export class LinuxServiceManager {
   private deactivate(u: LinuxService): OperationResult {
     const prev = u.state;
     u.state = 'deactivating';
-    if (unitSuffix(u.name) === 'timer') this.timerScheduler.disarm(u.name);
+    if (unitSuffix(u.name) === 'timer') this.timers.disarm(u.name);
     if (u.mainPid !== undefined) {
       // SIGTERM: the daemon gets to run its handler, and that is what
       // removes the pid file. A SIGKILL never reaches this path.
@@ -2453,11 +2509,6 @@ interface ParsedUnit {
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
   activates?: string;
 }
 
@@ -2468,6 +2519,11 @@ export function parseUnitFile(content: string): ParsedUnit {
 
 function unitNamesAfter(before: readonly string[] | undefined, value: string): string[] {
   return [...(before ?? []), ...value.split(/\s+/).filter((name) => name !== '')];
+}
+
+function secondsOf(value: string): number | undefined {
+  const span = parseSec(value);
+  return span.ok ? span.usec / 1_000_000 : undefined;
 }
 
 function parseUnitAssignments(assignments: readonly Assignment[]): ParsedUnit {
@@ -2483,22 +2539,22 @@ function parseUnitAssignments(assignments: readonly Assignment[]): ParsedUnit {
       else if (key === 'BindsTo') out.bindsTo = unitNamesAfter(out.bindsTo, val);
       else if (key === 'PartOf') out.partOf = unitNamesAfter(out.partOf, val);
       else if (key === 'Conflicts') out.conflicts = unitNamesAfter(out.conflicts, val);
-      else if (key === 'AllowIsolate') out.allowIsolate = /^(yes|true|1|on)$/i.test(val);
+      else if (key === 'AllowIsolate') out.allowIsolate = parseBoolean(val) ?? false;
       else if (key === 'StartLimitBurst') out.startLimitBurst = parseInt(val, 10);
-      else if (key === 'StartLimitIntervalSec') out.startLimitIntervalSec = parseFloat(val);
+      else if (key === 'StartLimitIntervalSec') out.startLimitIntervalSec = secondsOf(val) ?? out.startLimitIntervalSec;
     } else if (section === 'Service') {
       if (key === 'Type') out.type = val as ServiceType;
-      else if (key === 'RemainAfterExit') out.remainAfterExit = /^(yes|true|1|on)$/i.test(val);
+      else if (key === 'RemainAfterExit') out.remainAfterExit = parseBoolean(val) ?? false;
       else if (key === 'ExecStart') out.execStart = val === '' || out.execStart === undefined ? val || undefined : out.execStart;
       else if (key === 'ExecStop') out.execStop = val || undefined;
       else if (key === 'ExecReload') out.execReload = val || undefined;
       else if (key === 'User') out.user = val || undefined;
       else if (key === 'Group') out.group = val || undefined;
-      else if (key === 'DynamicUser') out.dynamicUser = /^(yes|true|1|on)$/i.test(val);
+      else if (key === 'DynamicUser') out.dynamicUser = parseBoolean(val) ?? false;
       else if (key === 'Restart') out.restart = val as RestartPolicy;
-      else if (key === 'RestartSec') out.restartSec = parseFloat(val);
+      else if (key === 'RestartSec') out.restartSec = secondsOf(val) ?? out.restartSec;
       else if (key === 'StartLimitBurst') out.startLimitBurst = parseInt(val, 10);
-      else if (key === 'StartLimitIntervalSec') out.startLimitIntervalSec = parseFloat(val);
+      else if (key === 'StartLimitIntervalSec') out.startLimitIntervalSec = secondsOf(val) ?? out.startLimitIntervalSec;
       else if (key === 'LogRateLimitIntervalSec') {
         const interval = parseSec(val);
         if (interval.ok) out.logRateLimitIntervalUsec = interval.usec;
@@ -2508,12 +2564,7 @@ function parseUnitAssignments(assignments: readonly Assignment[]): ParsedUnit {
       if (key === 'ListenStream' && /^\d+$/.test(val)) out.listenStream = parseInt(val, 10);
       else if (key === 'Service') out.activates = val;
     } else if (section === 'Timer') {
-      if (key === 'OnActiveSec') out.onActiveSec = parseTimeSpan(val);
-      else if (key === 'OnBootSec') out.onBootSec = parseTimeSpan(val);
-      else if (key === 'OnUnitActiveSec') out.onUnitActiveSec = parseTimeSpan(val);
-      else if (key === 'OnCalendar') out.onCalendar = val;
-      else if (key === 'Persistent') out.persistent = /^(yes|true|1|on)$/i.test(val);
-      else if (key === 'Unit') out.activates = val;
+      if (key === 'Unit') out.activates = val;
     } else if (section === 'Install') {
       if (key === 'WantedBy') out.wantedBy = val === '' ? [] : unitNamesAfter(out.wantedBy, val);
       if (INSTALL_RULE_KEYS.has(key) && val.trim() !== '') out.installRules = true;

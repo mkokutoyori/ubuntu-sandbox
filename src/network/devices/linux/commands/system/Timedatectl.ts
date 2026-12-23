@@ -73,7 +73,7 @@ export const timedatectlCommand: LinuxCommand = {
         // fuseau avait change.
         if (!zone) return `Failed to set time zone: Invalid time zone '${demande}'`;
         ctx.executor.identity.setTimezone(zone.nom);
-        ctx.executor.serviceMgr.rearmTimers();
+        ctx.executor.serviceMgr.rearmTimers('timezone');
         // Les deux fichiers que systemd ecrit vraiment : sans eux,
         // `cat /etc/timezone` contredirait `timedatectl` sur la meme
         // machine.
