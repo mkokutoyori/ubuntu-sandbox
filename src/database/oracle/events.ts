@@ -93,6 +93,14 @@ export interface OracleArchiveLogCreatedPayload extends OracleDeviceRef {
   nextTime?: number;
   /** SWITCH : l'instance l'a genere. CATALOG / RFS : elle l'a seulement enregistre. */
   origin?: 'SWITCH' | 'CATALOG' | 'RFS';
+  creator?: string;
+}
+
+export interface OracleArchiveLogShippedPayload extends OracleDeviceRef {
+  destId: number;
+  service: string;
+  creator: string;
+  path: string;
 }
 
 // ── Session / transaction / DML / DDL ──────────────────────────────────
@@ -351,6 +359,10 @@ export interface OracleDataGuardSwitchoverRequestedPayload extends OracleDeviceR
   accept(issue: string): void;
 }
 
+export interface OracleStandbyContactRequestedPayload extends OracleDeviceRef {
+  destId: number;
+}
+
 export interface OracleBrokerCommandRequestedPayload extends OracleDeviceRef {
   command: string;
   accept(output: string): void;
@@ -366,6 +378,7 @@ export interface OracleStandbyRedoReceivedPayload extends OracleDeviceRef {
   sequence: number;
   scn: number;
   body: string;
+  firstScn?: number;
 }
 
 export interface OracleNonloggedBlockRecordedPayload extends OracleDeviceRef {
@@ -782,6 +795,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }
   | { topic: 'oracle.instance.shared-pool-flushed';      payload: OracleDeviceRef }
   | { topic: 'oracle.archive-log.created';               payload: OracleArchiveLogCreatedPayload }
+  | { topic: 'oracle.archive-log.shipped';               payload: OracleArchiveLogShippedPayload }
   | { topic: 'oracle.session.connected';                 payload: OracleSessionConnectedPayload }
   | { topic: 'oracle.session.disconnected';              payload: OracleSessionDisconnectedPayload }
   | { topic: 'oracle.session.dead-connection';           payload: OracleSessionDeadConnectionPayload }
@@ -814,6 +828,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.controlfile.created';               payload: OracleDeviceRef }
   | { topic: 'oracle.standby.managed-recovery-changed';  payload: OracleStandbyManagedRecoveryChangedPayload }
   | { topic: 'oracle.dataguard.switchover-requested';    payload: OracleDataGuardSwitchoverRequestedPayload }
+  | { topic: 'oracle.dataguard.standby-contact-requested'; payload: OracleStandbyContactRequestedPayload }
   | { topic: 'oracle.dataguard.broker-command-requested'; payload: OracleBrokerCommandRequestedPayload }
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }

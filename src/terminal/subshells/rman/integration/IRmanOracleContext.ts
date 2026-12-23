@@ -3,6 +3,7 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
@@ -74,6 +75,8 @@ export interface ArchivedLogRecord {
   readonly expired?: boolean;
   readonly unavailable?: boolean;
   readonly incarnation?: number;
+  readonly unmetByStandbys?: ReadonlyArray<StandbyCriterion>;
+  readonly endOfRedo?: boolean;
 }
 
 export type ArchivedLogKeys = (logs: ReadonlyArray<ArchivedLogRecord>) => ReadonlyArray<ArchivedLogRecord>;
@@ -163,6 +166,8 @@ export interface IRmanOracleContext {
   /** Whether a datafile is offline (its own flag or its tablespace's): a restore of an online file under an open database is refused. */
   isDatafileOffline?(fileNo: number): boolean;
   isOpenReadOnly?(): boolean;
+  standbyState?(): 'MOUNTED' | 'OPEN' | null;
+  hasStandbyFor?(criterion: StandbyCriterion): boolean;
   /** Marks a datafile as restored from a backup older than the control file (needs media recovery) or recovered. */
   setDatafileCopyTag?(fileNo: number, tag: string): void;
   setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void;

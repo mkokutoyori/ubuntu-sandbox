@@ -3,6 +3,7 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import type { ClientNls } from '@/database/oracle/nls/ClientNls';
 import type { DirectPathReply, DirectPathRequest } from '@/database/oracle/sqlloader/DirectPathLoad';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { ReceivedRedo, StandbyContact, StandbyStatusRequest } from '@/database/oracle/dataguard/StandbyContact';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { NS_SDU_SIZE } from './NsPacket';
 import { encodeDataPackets } from './NsStream';
@@ -22,6 +23,7 @@ export enum OracleNetCallId {
   Describe = 8,
   DirectPath = 9,
   DatabaseFile = 10,
+  StandbyStatus = 11,
 }
 
 export enum OracleNetCallStatus {
@@ -71,12 +73,7 @@ export interface OracleNetStatementRequest {
   readonly statement: unknown;
 }
 
-export interface OracleNetShipRedoRequest {
-  readonly thread: number;
-  readonly sequence: number;
-  readonly name: string;
-  readonly scn: number;
-  readonly body: string;
+export interface OracleNetShipRedoRequest extends ReceivedRedo {
   readonly fromDbUniqueName: string;
 }
 
@@ -108,6 +105,7 @@ export interface OracleNetResult {
   readonly directPath?: DirectPathReply;
   readonly fileText?: string;
   readonly mountedDatabase?: MountedDatabaseDescription;
+  readonly standby?: StandbyContact;
 }
 
 export type OracleNetRequest =
@@ -115,6 +113,7 @@ export type OracleNetRequest =
   | { readonly call: OracleNetCallId.Execute; readonly body: OracleNetExecuteRequest }
   | { readonly call: OracleNetCallId.ExecuteStatement; readonly body: OracleNetStatementRequest }
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
+  | { readonly call: OracleNetCallId.StandbyStatus; readonly body: StandbyStatusRequest }
   | { readonly call: OracleNetCallId.ShipDatafile; readonly body: ShippedDatabaseFile }
   | { readonly call: OracleNetCallId.Identify; readonly body: Record<string, never> }
   | { readonly call: OracleNetCallId.Describe; readonly body: OracleNetDescribeRequest }
@@ -154,6 +153,9 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   }
   if (call === OracleNetCallId.ShipRedo) {
     return { call, body: body as OracleNetShipRedoRequest };
+  }
+  if (call === OracleNetCallId.StandbyStatus) {
+    return { call, body: body as StandbyStatusRequest };
   }
   if (call === OracleNetCallId.ShipDatafile) {
     return { call, body: body as ShippedDatabaseFile };

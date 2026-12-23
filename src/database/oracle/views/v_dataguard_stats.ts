@@ -7,19 +7,27 @@ registerView({
   name: 'V$DATAGUARD_STATS',
   comment: 'Data Guard lag and apply statistics',
   query({ instance, runtime }) {
-    const rows: (string | number)[][] = [];
+    const rows: (string | number | null)[][] = [];
     const pad = (n: number) => String(n).padStart(2, '0');
     const now = hostNowDate();
     const computed = `${pad(now.getUTCMonth() + 1)}/${pad(now.getUTCDate())}/${now.getUTCFullYear()} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}`;
     const dbid = instance.getDbId();
     const lag = (n: number) => `+00 ${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
-    const recu = runtime.archivedLogs[runtime.archivedLogs.length - 1]?.sequence ?? 0;
-    const retard = Math.max(0, recu - instance.appliedSequence);
-    if (instance.managedRecoveryActive || instance.appliedSequence > 0) {
-      rows.push([dbid, instance.config.sid.toUpperCase(), 'apply lag', lag(retard), 'day(2) to second(0) interval', computed, computed, 0]);
-      rows.push([dbid, instance.config.sid.toUpperCase(), 'apply finish time', lag(retard), 'day(2) to second(0) interval', computed, computed, 0]);
+    if (instance.databaseRole === 'PHYSICAL STANDBY') {
+      const received = runtime.archivedLogs.filter((log) => log.registrar === 'RFS');
+      const behind = received.find((log) => !instance.logIsApplied(log));
+      const applying = instance.managedRecoveryActive || instance.appliedSequence > 0;
+      const applyLag = !applying ? null : lag(behind === undefined ? 0 : Math.max(1, Math.floor((now.getTime() - behind.firstTime) / 1000)));
+      const source = instance.dbUniqueName;
+      const daysToSeconds = 'day(2) to second(0) interval';
+      rows.push(
+        [dbid, source, 'transport lag', received.length === 0 ? null : lag(0), daysToSeconds, computed, computed, 0],
+        [dbid, source, 'apply lag', applyLag, daysToSeconds, computed, computed, 0],
+        [dbid, source, 'apply finish time', null, 'day(2) to second(3) interval', computed, null, 0],
+        [dbid, source, 'estimated startup time', '6', 'second', computed, null, 0],
+      );
     }
-    for (const s of instance.dataGuard.getStandbys()) {
+    if (instance.databaseRole === 'PRIMARY') for (const s of instance.dataGuard.getStandbys()) {
       rows.push([dbid, s.dbUniqueName, 'apply lag', lag(s.applyLagSeconds), 'day(2) to second(0) interval', computed, computed, 0]);
       rows.push([dbid, s.dbUniqueName, 'transport lag', lag(s.transportLagSeconds), 'day(2) to second(0) interval', computed, computed, 0]);
       rows.push([dbid, s.dbUniqueName, 'estimated startup time', String(s.estimatedFailoverTimeSeconds), 'seconds', computed, computed, 0]);

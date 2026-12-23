@@ -75,7 +75,6 @@ export function startObserver(deviceId: string, name: string, initialPrimaryIden
     if (target === undefined || ports.ask(target[1].identifier, 'EXPORT CONFIGURATION') === null) return;
     if (view.protectionMode === 'MAXIMUM PERFORMANCE' && lastTargetLag > view.fsfo.lagLimit) return;
     ports.ask(target[1].identifier, `OBSERVER FAILOVER TO '${target[0]}'`);
-    ports.sql(target[1].identifier, 'ALTER DATABASE OPEN');
     primaryIdentifier = target[1].identifier;
     unreachableMs = 0;
     view = null;
