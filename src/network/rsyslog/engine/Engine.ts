@@ -27,6 +27,7 @@ import { renderTemplate } from '../Template';
 import type { InputInstance, InputSubmission, InputSubmitter, RuntimeLog } from './Modules';
 import { WorkerQueue, type ProcessOutcome } from './Queue';
 
+const HARD_FAILURE_REQUEUE_PACE_MS = 1000;
 const LOG_SYSLOG = 5;
 const INTERNAL_INPUT = 'rsyslogd';
 const UNPARSABLE_REPORT_LIMIT = 1000;
@@ -395,9 +396,8 @@ export class RsyslogEngine implements InputSubmitter {
 
   private *processAction(runtime: ActionRuntime, message: RsyslogMessage): Generator<Sleep, ProcessOutcome> {
     const result = yield* runtime.submit(message, new ScriptState());
-    if (result === 'requeued') return 'requeue';
-    if (result !== 'deferred') return 'done';
-    return { retryAfterMs: runtime.resumeDelayMs() || runtime.definition.options.resumeInterval * 1000 };
+    if (result === 'requeued') return { requeueAfterMs: HARD_FAILURE_REQUEUE_PACE_MS };
+    return result === 'deferred' ? { requeueAfterMs: 0 } : 'done';
   }
 
   private *callRuleset(name: string, message: RsyslogMessage, depth: number): Generator<Sleep, ExecResult> {

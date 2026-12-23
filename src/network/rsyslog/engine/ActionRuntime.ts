@@ -10,7 +10,7 @@ import type { ScriptState } from '../config/Expressions';
 import type { RenderContext } from '../Properties';
 
 export type ActionState = 'ready' | 'retry' | 'suspended' | 'disabled';
-export type SubmitResult = 'delivered' | 'dropped' | 'deferred' | 'requeued';
+export type SubmitResult = 'delivered' | 'dropped' | 'failed' | 'deferred' | 'requeued';
 
 type CommitCode = 'ok' | 'suspended' | 'failed' | 'datafail' | 'disabled';
 
@@ -42,6 +42,10 @@ export function ctime(epochMs: number, offsetMinutes: number): string {
   return `${WEEKDAYS[shifted.getUTCDay()]} ${MONTHS[shifted.getUTCMonth()]} ${String(shifted.getUTCDate()).padStart(2, ' ')} `
     + `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())} ${shifted.getUTCFullYear()}`;
 }
+
+const COLLECTED_AS: Readonly<Record<CommitCode, SubmitResult>> = {
+  ok: 'delivered', disabled: 'dropped', failed: 'failed', suspended: 'deferred', datafail: 'requeued',
+};
 
 export class ActionRuntime {
   state: ActionState = 'ready';
@@ -233,11 +237,6 @@ export class ActionRuntime {
     }
   }
 
-  resumeDelayMs(): number {
-    if (this.state !== 'suspended') return 0;
-    return Math.max(0, this.resumeAtSeconds * 1000 - this.services.host.clock.wallMs());
-  }
-
   private render(message: RsyslogMessage): ActionArguments {
     const strings: string[] = [];
     const json: unknown[] = [];
@@ -406,7 +405,7 @@ export class ActionRuntime {
     for (let attempt = 0; attempt < 2; attempt++) {
       yield* this.prepare();
       if (this.state === 'disabled') return 'dropped';
-      if (this.state !== 'ready') return 'deferred';
+      if (this.state !== 'ready') return this.state === 'suspended' ? 'failed' : 'deferred';
       const worker = this.ensureWorker() as ImmediateActionWorker;
       const outcome = worker.doAction(args, message);
       switch (outcome) {
@@ -435,7 +434,7 @@ export class ActionRuntime {
       }
     }
     yield* this.prepare();
-    return 'deferred';
+    return this.state === 'suspended' ? 'failed' : 'deferred';
   }
 
   private *passesOutputRateLimit(): Generator<Sleep, boolean> {
@@ -499,13 +498,12 @@ export class ActionRuntime {
     if (this.transactional) {
       this.batch.push({ args, message });
       yield* this.prepare();
-      const prepared = this.stateCode();
-      const collected = prepared === 'disabled' ? 'dropped' : prepared === 'ok' ? 'delivered' : prepared === 'datafail' ? 'requeued' : 'deferred';
-      script.previousSuspended = collected === 'deferred';
+      const collected = COLLECTED_AS[this.stateCode()];
+      script.previousSuspended = collected === 'deferred' || collected === 'failed';
       return collected;
     }
     const result = yield* this.execute(args, message);
-    script.previousSuspended = result === 'deferred';
+    script.previousSuspended = result === 'deferred' || result === 'failed';
     return result;
   }
 }

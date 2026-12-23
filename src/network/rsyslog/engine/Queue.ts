@@ -10,10 +10,9 @@ export interface QueueHost {
   endBatch?(): Generator<Sleep, void> | undefined;
 }
 
-const REQUEUE_PACE_MS = 1000;
 const FLOW_CONTROL_POLL_MS = 1000;
 
-export type ProcessOutcome = 'done' | 'requeue' | { readonly retryAfterMs: number };
+export type ProcessOutcome = 'done' | { readonly requeueAfterMs: number };
 
 export type FlowControl = 'none' | 'light' | 'full';
 
@@ -43,6 +42,7 @@ interface Worker<T> {
   index: number;
   dequeued: T[];
   requeued: T[];
+  requeuePaceMs: number;
   current: Generator<Sleep, ProcessOutcome> | null;
   committing: Generator<Sleep, void> | null;
   deferredSleep: Sleep | null;
@@ -62,7 +62,7 @@ interface Delayed<T> {
 
 function newWorker<T>(): Worker<T> {
   return {
-    batch: [], index: 0, dequeued: [], requeued: [], current: null, committing: null, deferredSleep: null,
+    batch: [], index: 0, dequeued: [], requeued: [], requeuePaceMs: 0, current: null, committing: null, deferredSleep: null,
     running: false, timer: null, wakeDelayMs: 0, ledger: null, progress: null, gathering: false,
   };
 }
@@ -426,7 +426,9 @@ export class WorkerQueue<T extends QueueItem> {
     worker.index = 0;
     const requeued = worker.requeued;
     worker.dequeued = [];
+    const requeuePaceMs = worker.requeuePaceMs;
     worker.requeued = [];
+    worker.requeuePaceMs = 0;
     this.afterRemoval(processed);
     if (requeued.length === 0) return null;
     for (const item of requeued) {
@@ -435,7 +437,7 @@ export class WorkerQueue<T extends QueueItem> {
       this.store(item, true);
     }
     this.noteSize();
-    return { sleepMs: REQUEUE_PACE_MS };
+    return requeuePaceMs > 0 ? { sleepMs: requeuePaceMs } : null;
   }
 
   private dequeueBatch(worker: Worker<T>): void {
@@ -534,21 +536,15 @@ export class WorkerQueue<T extends QueueItem> {
       }
       worker.current = null;
       const outcome = step.value;
-      if (outcome === 'done' || outcome === 'requeue') {
-        const finished = worker.batch[worker.index];
-        if (this.disk !== null) worker.progress = this.disk.positionOf(finished as never) ?? worker.progress;
-        (outcome === 'done' ? worker.dequeued : worker.requeued).push(finished);
-        worker.index++;
+      const finished = worker.batch[worker.index];
+      if (this.disk !== null) worker.progress = this.disk.positionOf(finished as never) ?? worker.progress;
+      if (outcome === 'done') {
+        worker.dequeued.push(finished);
       } else {
-        const pause = this.endBatch(worker);
-        if (pause !== null) {
-          this.pauseFor(worker, pause);
-          return;
-        }
-        worker.running = false;
-        this.wake(worker, Math.max(1, outcome.retryAfterMs));
-        return;
+        worker.requeued.push(finished);
+        worker.requeuePaceMs = Math.max(worker.requeuePaceMs, outcome.requeueAfterMs);
       }
+      worker.index++;
     }
     worker.running = false;
   }
@@ -604,6 +600,7 @@ export class WorkerQueue<T extends QueueItem> {
       worker.index = 0;
       worker.dequeued = [];
       worker.requeued = [];
+      worker.requeuePaceMs = 0;
       worker.current = null;
     }
     this.dropWaiting();
