@@ -26,6 +26,7 @@ import type { IPv4Packet } from '../../core/types';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { CiscoFileSystem } from './cisco/CiscoFileSystem';
+import { noteReload, settleRestartCause } from './cisco/ciscoRestartCause';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { IPAddress } from '@/network/core/types';
 import { IOS_SSH } from '@/terminal/ssh/sshDialect';
@@ -672,18 +673,37 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   private rebootDevice(device: TDevice): void {
+    noteReload(device);
+    device.powerOff();
+    device.powerOn();
+    this.reinitialiserSessionApresRedemarrage();
+  }
+
+  beginBoot(device: TDevice): void {
     this.attachLoggingToDevice(device);
     this.logging.startReload();
     this.logging.holdUntilBoot();
+  }
+
+  bootFromNvram(device: TDevice): void {
     this.adoptPendingConfigRegister(device);
-    device.powerOff();
-    device.powerOn();
-    this.completeBoot(device, this.loadStartupConfigAtBoot(device));
-    this.reinitialiserSessionApresRedemarrage();
+    settleRestartCause(device);
     this.terminalMonitor = false;
     this.cmdHistory = [];
     this.aliases.reset();
     this.debugConsole.length = 0;
+    this.loadingStartupConfig = true;
+    let configuredFromMemory = false;
+    try {
+      configuredFromMemory = this.loadStartupConfigAtBoot(device);
+    } finally {
+      this.loadingStartupConfig = false;
+    }
+    for (const [name, port] of device._getPortsInternal()) {
+      if (port.isConnected() && port.isOperationallyUp()) this.logging.noteLinkUp(name);
+    }
+    this.completeBoot(device, configuredFromMemory);
+    this.reinitialiserSessionApresRedemarrage();
     (device as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
   }
 

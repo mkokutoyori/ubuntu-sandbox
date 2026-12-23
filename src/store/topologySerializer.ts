@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { ciscoConfigReplayLines } from '@/network/devices/shells/cisco/ciscoConfigReplay';
 import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
 import {
@@ -1714,75 +1715,73 @@ function restoreSwitchVlans(sw: Switch, devData: TopologyDeviceExport): void {
  * re-entrancy risk.
  */
 export async function replayVendorConfig(device: Router | Switch, text: string): Promise<void> {
-  const huawei = device.getOSType() === 'huawei-vrp';
   const wasOff = !device.getIsPoweredOn();
   if (wasOff) device.powerOn();
-
-  const enterBase = huawei ? ['system-view'] : ['enable', 'configure terminal'];
-  // Cisco's shell auto-bubbles a top-level directive typed from inside a
-  // sub-mode (e.g. `access-list …` right after `interface X`'s block); the
-  // Huawei shell does not, and dispatches it against the wrong view instead
-  // of erroring — so between an indented block and the next top-level line,
-  // explicitly return to (and re-enter) the base config view for both
-  // vendors. For Cisco this is a harmless no-op re-affirmation of a
-  // transition the shell already made on its own.
-  const toBase = huawei ? ['return', 'system-view'] : ['end', 'configure terminal'];
-
-  await device.loadStartupConfig(async () => {
-    for (const line of enterBase) await device.executeCommand(line);
-    let isBase = true;
-
-    const enableInterface = huawei ? 'undo shutdown' : 'no shutdown';
-    let interfaceOpen = false;
-    let interfaceShut = false;
-    const closeInterface = async (): Promise<void> => {
-      if (interfaceOpen && !interfaceShut) await device.executeCommand(enableInterface);
-      interfaceOpen = false;
-      interfaceShut = false;
-    };
-
-    const viewAtIndent = new Map<number, string>();
-    const leaveNestedViews = async (indent: number): Promise<void> => {
-      const expected = viewAtIndent.get(indent);
-      if (expected === undefined) { viewAtIndent.set(indent, device.getPrompt()); return; }
-      for (let depth = 0; depth < MAX_NESTED_VIEWS && device.getPrompt() !== expected; depth++) await device.executeCommand('quit');
-      for (const deeper of [...viewAtIndent.keys()]) if (deeper > indent) viewAtIndent.delete(deeper);
-    };
-
-    let wasIndented = false;
-    for (const raw of text.split('\n')) {
-      const line = raw.trim();
-      if (!line || line.startsWith('Building configuration') || line.startsWith('Current configuration')) continue;
-      if (line === '!' || line === '#') {
-        await closeInterface();
-        if (!isBase) { for (const l of toBase) await device.executeCommand(l); isBase = true; }
-        wasIndented = false;
-        continue;
-      }
-      const indented = /^\s/.test(raw);
-      if (!indented && wasIndented && !isBase) {
-        await closeInterface();
-        for (const l of toBase) await device.executeCommand(l);
-        isBase = true;
-      }
-      if (!indented) { await closeInterface(); viewAtIndent.clear(); }
-      else if (huawei) await leaveNestedViews(raw.length - raw.trimStart().length);
-      await device.executeCommand(line);
-      if (!indented) {
-        isBase = false;
-        interfaceOpen = /^interface\s/.test(line);
-      } else if (line === 'shutdown') {
-        interfaceShut = true;
-      }
-      wasIndented = indented;
-    }
-    await closeInterface();
-    for (const line of huawei ? ['return'] : ['end']) {
-      await device.executeCommand(line);
-    }
-  });
-
+  await device.loadStartupConfig(() => (device.getOSType() === 'huawei-vrp'
+    ? replayVrpConfig(device, text)
+    : replayIosConfig(device, text)));
   if (wasOff) device.powerOff();
+}
+
+async function replayIosConfig(device: Router | Switch, text: string): Promise<void> {
+  await device.executeCommand('enable');
+  for (const line of ciscoConfigReplayLines(text)) await device.executeCommand(line);
+}
+
+async function replayVrpConfig(device: Router | Switch, text: string): Promise<void> {
+  await device.executeCommand('system-view');
+  let isBase = true;
+  let interfaceOpen = false;
+  let interfaceShut = false;
+  const closeInterface = async (): Promise<void> => {
+    if (interfaceOpen && !interfaceShut) await device.executeCommand('undo shutdown');
+    interfaceOpen = false;
+    interfaceShut = false;
+  };
+  const toBase = async (): Promise<void> => {
+    if (isBase) return;
+    await device.executeCommand('return');
+    await device.executeCommand('system-view');
+    isBase = true;
+  };
+
+  const viewAtIndent = new Map<number, string>();
+  const leaveNestedViews = async (indent: number): Promise<void> => {
+    const expected = viewAtIndent.get(indent);
+    if (expected === undefined) { viewAtIndent.set(indent, device.getPrompt()); return; }
+    for (let depth = 0; depth < MAX_NESTED_VIEWS && device.getPrompt() !== expected; depth++) await device.executeCommand('quit');
+    for (const deeper of [...viewAtIndent.keys()]) if (deeper > indent) viewAtIndent.delete(deeper);
+  };
+
+  let wasIndented = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line === '!' || line === '#') {
+      await closeInterface();
+      await toBase();
+      wasIndented = false;
+      continue;
+    }
+    const indented = /^\s/.test(raw);
+    if (!indented) {
+      await closeInterface();
+      if (wasIndented) await toBase();
+      viewAtIndent.clear();
+    } else {
+      await leaveNestedViews(raw.length - raw.trimStart().length);
+    }
+    await device.executeCommand(line);
+    if (!indented) {
+      isBase = false;
+      interfaceOpen = /^interface\s/.test(line);
+    } else if (line === 'shutdown') {
+      interfaceShut = true;
+    }
+    wasIndented = indented;
+  }
+  await closeInterface();
+  await device.executeCommand('return');
 }
 
 function savedInstant(text: string | undefined): number | null {

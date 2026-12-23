@@ -213,6 +213,13 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
   }
   getLoggingConfig(): LoggingConfig { return this.logging; }
   beginStartup(): void { this.logging.holdUntilBoot(); }
+  beginBoot(): void { this.logging.clearBuffer(); }
+  bootFromNvram(router: Router): void {
+    this.mode = 'user';
+    this.selectedInterface = null;
+    router._resetConfigurableStateForReload();
+    router._restoreStartupConfig();
+  }
   async loadStartupConfig(_router: Router, load?: () => Promise<void>): Promise<void> {
     await this.logging.duringStartup(load);
   }
@@ -516,10 +523,6 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     const r = this.r();
     r.powerOff();
     r.powerOn();
-    this.mode = 'user';
-    this.selectedInterface = null;
-    r._resetConfigurableStateForReload();
-    r._restoreStartupConfig();
     return 'Info: The system is rebooting ...\nSystem restart completed.';
   }
 

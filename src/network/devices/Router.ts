@@ -1632,6 +1632,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.getRouterScheduler();
   }
 
+  protected restartNtp(): void {}
+
+  override powerOn(): void {
+    const booting = !this.getIsPoweredOn();
+    if (booting) {
+      this.shell.beginBoot?.(this);
+      this.restartNtp();
+    }
+    super.powerOn();
+    if (booting) this.shell.bootFromNvram?.(this);
+  }
+
   override dispose(): void {
     this.shell.getLoggingConfig?.().detachFromBus();
     this.ospfIntegration?.dispose();
@@ -5343,7 +5355,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     for (const ifName of [...this.ports.keys()]) {
       this.unconfigureInterface(ifName);
       this.setInterfaceDescription(ifName, '');
-      this.ports.get(ifName)?.setUp(true);
+      this.ports.get(ifName)?.setAdminShutdown(false);
     }
     this.routingTable = this.routingTable.filter(r => r.type !== 'static' && r.type !== 'default');
   }
