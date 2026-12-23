@@ -94,6 +94,9 @@ import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
 import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
+import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
+import { DgmgrlSubShell } from '@/terminal/subshells/DgmgrlSubShell';
+import { DgmgrlClient, dgmgrlConversation, type DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
@@ -1006,6 +1009,12 @@ export class LinuxTerminalSession extends TerminalSession {
       if (parts[0] === 'adrci') {
         if (parts.length === 1) this.enterAdrci();
         else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
+        this.notify();
+        return;
+      }
+      const conversation = parts[0] === 'dgmgrl' ? dgmgrlConversation(words.slice(1)) : null;
+      if (conversation !== null) {
+        this.enterDgmgrl(conversation);
         this.notify();
         return;
       }
@@ -2211,6 +2220,16 @@ export class LinuxTerminalSession extends TerminalSession {
     const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
     for (const line of adrciBanner(this.device)) this.addLine(line);
     this.activeSubShell = shell;
+    this._inputBuf = '';
+  }
+
+  private enterDgmgrl({ logon, silent }: DgmgrlConversation): void {
+    const caller = this.device.oracleCaller?.('dgmgrl', this.shell?.user ?? this.currentUser) ?? DEFAULT_OS_CONTEXT;
+    const client = new DgmgrlClient(this.device, caller, silent, {
+      files: this.device.oracleClientFiles?.(this.shell ?? undefined),
+    });
+    for (const line of [...client.banner(), ...(logon === null ? [] : client.connect(logon).lines)]) this.addLine(line);
+    this.activeSubShell = new DgmgrlSubShell(client, this.device.getId());
     this._inputBuf = '';
   }
 

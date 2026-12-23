@@ -20,10 +20,9 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { RMAN_LAB_SECOND_DR_IP, addSecondStandby, addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 let scheduler: VirtualTimeScheduler;
@@ -31,12 +30,13 @@ let scheduler: VirtualTimeScheduler;
 beforeEach(async () => {
   scheduler = new VirtualTimeScheduler();
   __setDefaultScheduler(scheduler);
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -71,20 +71,19 @@ describe('observer and fast-start failover', () => {
   it('TEMOIN — a configuration without fast-start failover shows it DISABLED and SUCCESS', () => {
     configured();
     const out = dgmgrl(lab.prod, 'SHOW CONFIGURATION;');
-    expect(out).toContain('Fast-Start Failover: DISABLED');
+    expect(out).toContain('Fast-Start Failover:  Disabled');
     expect(out).toContain('SUCCESS');
   });
 
-  it('MaxAvailability with a standby that is not SYNC refuses it with ORA-16693', () => {
+  it('MaxAvailability keeps its last SYNC standby: ASYNC is refused with ORA-16627', () => {
     configured();
-    dgmgrl(lab.prod, "EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='ASYNC';");
-    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;')).toContain('ORA-16693: requirements not met for enabling fast-start failover');
+    expect(dgmgrl(lab.prod, "EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='ASYNC';")).toContain('ORA-16627: operation disallowed since no member would remain to support protection mode');
   });
 
   it('START OBSERVER, SHOW FAST_START FAILOVER and SHOW OBSERVER describe the observer', () => {
     configured();
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
-    expect(dgmgrl(lab.prod, 'START OBSERVER obs1;')).toContain('Observer started');
+    expect(dgmgrl(lab.prod, 'START OBSERVER obs1;')).toContain("Observer 'obs1' started");
     scheduler.advance(9000);
     const fsfo = dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;');
     expect(fsfo).toContain('Fast-Start Failover: Enabled in Zero Data Loss Mode');
@@ -114,7 +113,7 @@ describe('observer and fast-start failover', () => {
     configured();
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
     dgmgrl(lab.prod, 'START OBSERVER obs1;');
-    expect(dgmgrl(lab.prod, 'STOP OBSERVER;')).toContain('Done.');
+    expect(dgmgrl(lab.prod, 'STOP OBSERVER;')).toContain('Observer stopped.');
     scheduler.advance(6000);
     lab.sql(lab.prod, 'SHUTDOWN ABORT;');
     scheduler.advance(60000);
@@ -140,36 +139,37 @@ describe('observer and fast-start failover', () => {
     expect(dgmgrl(lab.prod, 'START OBSERVER o4;')).toContain('ORA-16647');
   });
 
-  const withTwoStandbys = (): void => {
+  const withTwoStandbys = async (): Promise<void> => {
     configured();
-    dgmgrl(lab.prod, "ADD DATABASE 'ORCL_STB2' AS CONNECT IDENTIFIER IS 10.99.0.1:1521/ORCL MAINTAINED AS PHYSICAL;", "EDIT DATABASE 'ORCL_STB2' SET PROPERTY LogXptMode='SYNC';");
+    await addSecondStandby(lab);
+    dgmgrl(lab.prod, `ADD DATABASE 'ORCL_STB2' AS CONNECT IDENTIFIER IS ${RMAN_LAB_SECOND_DR_IP}:1521/ORCL MAINTAINED AS PHYSICAL;`, "ENABLE DATABASE 'ORCL_STB2';", "EDIT DATABASE 'ORCL_STB2' SET PROPERTY LogXptMode='SYNC';");
   };
 
-  it('with two standbys ENABLE needs a designated target', () => {
-    withTwoStandbys();
+  it('with two standbys ENABLE needs a designated target', async () => {
+    await withTwoStandbys();
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;')).toContain('ORA-16693');
-    expect(dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB';")).toContain('Property "faststartfailovertarget" updated for member "ORCL".');
+    expect(dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB';")).toContain('Property "faststartfailovertarget" updated');
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;')).toContain('Enabled in Zero Data Loss Mode.');
   });
 
-  it('SHOW FAST_START FAILOVER names the target and lists the SYNC members as potential targets', () => {
-    withTwoStandbys();
-    dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB';", 'ENABLE FAST_START FAILOVER;');
+  it('SHOW FAST_START FAILOVER names the target and lists the SYNC members as potential targets', async () => {
+    await withTwoStandbys();
+    dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB,ORCL_STB2';", 'ENABLE FAST_START FAILOVER;');
     const out = dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;');
     expect(out).toContain('Active Target:      ORCL_STB');
     expect(out).toContain('Potential Targets:  "ORCL_STB, ORCL_STB2"');
-    expect(out).toContain('    ORCL_STB2 valid');
+    expect(out).toContain('    ORCL_STB2    valid');
   });
 
-  it('the property is read back on the primary and reciprocally on the target', () => {
-    withTwoStandbys();
+  it('the property is read back on the primary and reciprocally on the target', async () => {
+    await withTwoStandbys();
     dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB';", 'ENABLE FAST_START FAILOVER;');
-    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL' FastStartFailoverTarget;")).toContain("FastStartFailoverTarget='ORCL_STB';");
-    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB' FastStartFailoverTarget;")).toContain("FastStartFailoverTarget='ORCL';");
+    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL' FastStartFailoverTarget;")).toContain("  FastStartFailoverTarget = 'ORCL_STB'");
+    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB' FastStartFailoverTarget;")).toContain("  FastStartFailoverTarget = 'ORCL'");
   });
 
-  it('the target cannot be changed while fast-start failover is enabled', () => {
-    withTwoStandbys();
+  it('the target cannot be changed while fast-start failover is enabled', async () => {
+    await withTwoStandbys();
     dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB';", 'ENABLE FAST_START FAILOVER;');
     expect(dgmgrl(lab.prod, "EDIT DATABASE 'ORCL' SET PROPERTY FastStartFailoverTarget='ORCL_STB2';")).toContain('ORA-16654');
   });

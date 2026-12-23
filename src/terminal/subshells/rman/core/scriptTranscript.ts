@@ -177,7 +177,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     restEchoed = false;
     first = false;
     echoingAfterPrevious = shell.echoesCommands;
-    previousConnected = /^CONNECT\b/i.test(line.trim());
+    previousConnected = /^CONNECT\b/i.test(line.trim()) && !res.output.includes(RMAN_ERRORS.RMAN_00571);
     previousFailed = res.output.some(entry => (fromFile ? entry.includes('ERROR MESSAGE STACK FOLLOWS') : rmanErrorCode(entry) === 558));
     const closingLine = res.exit && !fromFile ? shown.pop() : undefined;
     if (severalStatements) {

@@ -50,10 +50,10 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(run('BACKUP TABLESPACE users;')).toMatch(/^Finished backup at /m);
   });
 
-  it('RMAN opens a session of its own, named rman@host (TNS V1-V3), and closes it at EXIT', () => {
+  it('RMAN opens its two sessions, named rman@host (TNS V1-V3), and closes them at EXIT', () => {
     const open = rows("SELECT sid, program FROM v$session WHERE program LIKE 'rman%';");
-    expect(open).toHaveLength(1);
-    expect(open[0][1]).toMatch(/^rman@\S+ \(TNS V1-V3\)$/);
+    expect(open).toHaveLength(2);
+    for (const [, program] of open) expect(program).toMatch(/^rman@\S+ \(TNS V1-V3\)$/);
     run('EXIT;');
     expect(rows("SELECT sid, program FROM v$session WHERE program LIKE 'rman%';")).toEqual([]);
   });
@@ -123,12 +123,12 @@ describe('an RMAN job is journaled in V$RMAN_STATUS, V$RMAN_OUTPUT and V$RMAN_BA
     expect(rows("SELECT command_id, input_type FROM v$rman_backup_job_details;")).toEqual([['nightly', 'DATAFILE FULL']]);
   });
 
-  it('SET COMMAND ID inside RUN names the job and the commands after it, fills CLIENT_INFO until the block ends; the audit trail numbers the same session', () => {
-    const block = run("RUN { SET COMMAND ID TO 'nightly'; BACKUP TABLESPACE users; SQL \"CREATE TABLE seen_by_rman AS SELECT client_info info FROM v$session WHERE program LIKE 'rman%'\"; }");
+  it('SET COMMAND ID inside RUN names the job and the commands after it, fills CLIENT_INFO of the sessions and keeps it after the block, as on 19c; the audit trail numbers the same session', () => {
+    const block = run("RUN { SET COMMAND ID TO 'nightly'; BACKUP TABLESPACE users; SQL \"CREATE TABLE seen_by_rman AS SELECT NVL(client_info, '-') info FROM v$session WHERE program LIKE 'rman%'\"; }");
     expect(block).toMatch(/^sql statement: CREATE TABLE seen_by_rman /m);
     run('LIST BACKUP SUMMARY;');
-    expect(rows("SELECT info, 'x' FROM seen_by_rman;").map(([info]) => info)).toEqual(['id=nightly']);
-    expect(rows("SELECT NVL(client_info, '-'), 'x' FROM v$session WHERE program LIKE 'rman%';").map(([info]) => info)).toEqual(['-']);
+    expect(rows("SELECT info, 'x' FROM seen_by_rman ORDER BY 1;").map(([info]) => info)).toEqual(['-', 'id=nightly', 'id=nightly,rman channel=ORA_DISK_1']);
+    expect(rows("SELECT NVL(client_info, '-'), 'x' FROM v$session WHERE program LIKE 'rman%' ORDER BY 1;").map(([info]) => info)).toEqual(['-', 'id=nightly', 'id=nightly,rman channel=ORA_DISK_1']);
     const status = statusRows();
     expect(status.find(row => row[4] === 'BACKUP')?.[9]).toBe('nightly');
     expect(status.find(row => row[4] === 'LIST')?.[9]).toBe('nightly');

@@ -48,7 +48,7 @@ const BATTERY = [
   'SELECT EXTRACT(HOUR FROM SYSDATE) FROM DUAL;', 'SELECT TRUNC(SYSDATE) FROM DUAL;', 'SELECT LAST_DAY(SYSDATE) FROM DUAL;',
   'SELECT ADD_MONTHS(SYSDATE,1) FROM DUAL;',
   "SELECT TO_CHAR(TO_DATE('2026-03-29 02:30:00','YYYY-MM-DD HH24:MI:SS'),'HH24:MI') FROM DUAL;",
-  'SELECT startup_time FROM v$instance;', 'SELECT logon_time FROM v$session WHERE rownum=1;',
+  'SELECT startup_time FROM v$instance;', "SELECT logon_time FROM v$session WHERE sid=SYS_CONTEXT('USERENV','SID');",
   'SELECT created FROM dba_objects WHERE rownum=1;', "SELECT TO_CHAR(SYSDATE-1/24,'HH24:MI') FROM DUAL;",
   'SELECT LOCALTIMESTAMP FROM DUAL;', "SELECT NEW_TIME(SYSDATE,'GMT','EST') FROM DUAL;",
   "ALTER SESSION SET TIME_ZONE='Asia/Tokyo';", 'SELECT SESSIONTIMEZONE, CURRENT_DATE FROM DUAL;',
@@ -103,7 +103,7 @@ describe('an Oracle database prints the time of its machine, not the one of the 
       expect(sql('SELECT SYSDATE FROM DUAL;')).toContain('2026-10-07 06:42:00');
       expect(sql('SELECT CURRENT_DATE FROM DUAL;')).toContain('2026-10-07 06:42:00');
       expect(sql('SELECT startup_time FROM v$instance;')).toContain('2026-10-07 03:25:00');
-      expect(sql('SELECT logon_time FROM v$session WHERE rownum=1;')).toContain('2026-10-07 06:42:00');
+      expect(sql("SELECT logon_time FROM v$session WHERE sid=SYS_CONTEXT('USERENV','SID');")).toContain('2026-10-07 03:25:00');
       expect(sql("SELECT TO_CHAR(SYSDATE-1/24,'HH24:MI') FROM DUAL;")).toContain('05:42');
     });
 

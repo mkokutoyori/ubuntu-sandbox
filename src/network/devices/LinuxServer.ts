@@ -153,7 +153,11 @@ export class LinuxServer extends LinuxMachine {
         const run = runAdrci(this as unknown as HostCapableDevice, args, stdin ?? '');
         return { output: run.lines.join('\n'), exitCode: run.exitCode };
       }
-      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
+      if (cmd === 'dgmgrl') {
+        return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'), {
+          files: this.executor.oracleClientFiles(), host: (command) => this.executor.execute(command),
+        });
+      }
       if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
       if (cmd !== 'expdp' && cmd !== 'impdp') return null;
       const run = runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');

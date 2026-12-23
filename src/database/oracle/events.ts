@@ -360,11 +360,6 @@ export interface OracleStandbyContactRequestedPayload extends OracleDeviceRef {
   destId: number;
 }
 
-export interface OracleBrokerCommandRequestedPayload extends OracleDeviceRef {
-  command: string;
-  accept(output: string): void;
-}
-
 export interface OracleStandbyManagedRecoveryChangedPayload extends OracleDeviceRef {
   active: boolean;
 }
@@ -495,6 +490,10 @@ export interface OracleChangeTrackingFileRequestedPayload extends OracleDeviceRe
 
 export interface OracleChangeTrackingFileRemovedPayload extends OracleDeviceRef {
   path: string;
+}
+
+export interface OracleBrokerFilesRequestedPayload extends OracleDeviceRef {
+  paths: readonly string[];
 }
 
 export interface OracleFlashbackRestoreRequestedPayload extends OracleDeviceRef {
@@ -826,7 +825,6 @@ export type OracleDomainEvent =
   | { topic: 'oracle.standby.managed-recovery-changed';  payload: OracleStandbyManagedRecoveryChangedPayload }
   | { topic: 'oracle.dataguard.switchover-requested';    payload: OracleDataGuardSwitchoverRequestedPayload }
   | { topic: 'oracle.dataguard.standby-contact-requested'; payload: OracleStandbyContactRequestedPayload }
-  | { topic: 'oracle.dataguard.broker-command-requested'; payload: OracleBrokerCommandRequestedPayload }
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
@@ -847,6 +845,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.flashback.logs-discarded';          payload: OracleFlashbackLogsDiscardedPayload }
   | { topic: 'oracle.flashback.restore-requested';       payload: OracleFlashbackRestoreRequestedPayload }
   | { topic: 'oracle.block-change-tracking.file-requested'; payload: OracleChangeTrackingFileRequestedPayload }
+  | { topic: 'oracle.dataguard.broker-files-requested'; payload: OracleBrokerFilesRequestedPayload }
   | { topic: 'oracle.block-change-tracking.file-removed';   payload: OracleChangeTrackingFileRemovedPayload }
   | { topic: 'oracle.storage.checkpoint-completed';      payload: OracleCheckpointCompletedPayload }
   | { topic: 'oracle.storage.tablespace-encrypted';      payload: OracleTablespaceEncryptedPayload }

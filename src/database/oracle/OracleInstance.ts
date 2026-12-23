@@ -166,6 +166,13 @@ export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 const CHANGE_TRACKING_WRITER = 'CTWR';
 const RECOVERY_WRITER = 'RVWR';
+const BROKER_MONITOR = 'DMON';
+const BROKER_INSTANCE_SLAVE = 'INSV';
+const BROKER_RESOURCE_GUARD = 'RSM0';
+const BROKER_NET_SLAVES = ['NSV0', 'NSV1'];
+const FAST_START_FAILOVER_PINGER = 'FSFP';
+const BROKER_CONFIGURATION_FILES = [['dg_broker_config_file1', 'dr1'], ['dg_broker_config_file2', 'dr2']] as const;
+const brokerConfigurationFile = (prefix: string, uniqueName: string): string => `${ORACLE_CONFIG.DBS_DIR}/${prefix}${uniqueName}.dat`;
 
 function changeTrackingCreationFailure(path: string, errno: Errno): string {
   const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
@@ -1345,6 +1352,12 @@ export class OracleInstance {
 
   get openReadOnly(): boolean { return this._openReadOnly && this._state === 'OPEN'; }
 
+  applyLagSeconds(): number | null {
+    if (!this._managedRecovery && this._appliedSequence === 0) return null;
+    const behind = this.getRuntimeState().archivedLogs.find((log) => log.registrar === 'RFS' && !this.logIsApplied(log));
+    return behind === undefined ? 0 : Math.max(1, Math.floor((this._hostClock.nowMs() - behind.firstTime) / 1000));
+  }
+
   get managedRecoveryActive(): boolean { return this._managedRecovery; }
   get appliedSequence(): number { return this._appliedSequence; }
 
@@ -1441,13 +1454,12 @@ export class OracleInstance {
     return ORACLE_ERRORS.ORA_16475;
   }
 
+  setBrokerCommandPort(port: (command: string) => string): void {
+    this._brokerCommandPort = port;
+  }
+
   requestBrokerCommand(command: string): string {
-    let output = '';
-    this.getBus().publish({
-      topic: 'oracle.dataguard.broker-command-requested',
-      payload: { ...this.ref(), command, accept: (text: string) => { output = text; } },
-    });
-    return output;
+    return this._brokerCommandPort?.(command) ?? '';
   }
 
   /**
@@ -1790,6 +1802,7 @@ export class OracleInstance {
       // NOMOUNT
       this.transitionTo('NOMOUNT');
       this.startBackgroundProcesses();
+      this.syncBrokerProcesses();
       output.push(...this.sgaReport());
 
       if (mode === 'NOMOUNT') {
@@ -2746,8 +2759,7 @@ export class OracleInstance {
     p.set('user_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
     p.set('core_dump_dest', `${diagnosticHome(this.config.sid)}/cdump`);
     p.set('spfile', parameterFilePath('spfile', this.config.sid));
-    p.set('dg_broker_config_file1', `${ORACLE_CONFIG.DBS_DIR}/dr1${this.config.sid}.dat`);
-    p.set('dg_broker_config_file2', `${ORACLE_CONFIG.DBS_DIR}/dr2${this.config.sid}.dat`);
+    BROKER_CONFIGURATION_FILES.forEach(([name, prefix]) => p.set(name, brokerConfigurationFile(prefix, this.config.sid)));
 
     // NLS
     for (const unset of ['nls_calendar', 'nls_currency', 'nls_date_format', 'nls_date_language', 'nls_dual_currency', 'nls_iso_currency', 'nls_numeric_characters', 'nls_sort', 'nls_time_format', 'nls_time_tz_format', 'nls_timestamp_format', 'nls_timestamp_tz_format']) p.set(unset, '');
@@ -2870,6 +2882,7 @@ export class OracleInstance {
     const databaseName = specified.get('db_name');
     if (databaseName !== undefined && databaseName !== this.config.sid && !specified.has('db_unique_name')) restarted.set('db_unique_name', databaseName);
     if (restarted.get('db_unique_name') !== this.config.sid && !specified.has('service_names')) restarted.set('service_names', restarted.get('db_unique_name') ?? this.config.serviceName);
+    BROKER_CONFIGURATION_FILES.filter(([name]) => !specified.has(name)).forEach(([name, prefix]) => restarted.set(name, brokerConfigurationFile(prefix, restarted.get('db_unique_name') ?? this.config.sid)));
     restarted.set('spfile', this._spfilePath ?? '');
     this._parameters = restarted;
     this._startupSpecified = new Set(specified.keys());
@@ -2936,6 +2949,7 @@ export class OracleInstance {
       }
       this._modifiedParams.add(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
+      if (key === 'dg_broker_start' && effectiveScope !== 'SPFILE') this.syncBrokerProcesses();
       this.getBus().publish({
         topic: 'oracle.instance.parameter-changed',
         payload: { ...this.ref(), key, oldValue, newValue: value, scope: effectiveScope },
@@ -3054,6 +3068,10 @@ export class OracleInstance {
 
   parameterChangeRefusal(name: string, value: string): string | null {
     if (name.toLowerCase() === 'resource_manager_plan') return this.resourceManager.planParameterRefusal(value);
+    if (/^dg_broker_config_file[12]$/i.test(name) && this.brokerRunning) {
+      this.logAlert(`Cannot change ${name.toLowerCase()} when dg_broker_start is set to TRUE`);
+      return `${ORACLE_ERRORS.ORA_02097}\n${ORACLE_ERRORS.ORA_16573}`;
+    }
     return this.resizeMemory(name, value);
   }
 
@@ -3229,6 +3247,46 @@ export class OracleInstance {
 
   restartChangeTracking(): void {
     this._changeTracking?.restart(this.advanceScn());
+  }
+
+  private _brokerCommandPort: ((command: string) => string) | null = null;
+
+  get brokerRunning(): boolean {
+    return this._backgroundProcesses.some(({ name }) => name === BROKER_MONITOR);
+  }
+
+  private brokerConfigurationFiles(): string[] {
+    return BROKER_CONFIGURATION_FILES.map(([name]) => this.getParameter(name) ?? '').filter((path) => path !== '');
+  }
+
+  private syncBrokerProcesses(): void {
+    const wanted = this._state !== 'SHUTDOWN' && (this.getParameter('dg_broker_start') ?? '').toUpperCase() === 'TRUE';
+    if (wanted === this.brokerRunning) return;
+    if (!wanted) {
+      [FAST_START_FAILOVER_PINGER, ...BROKER_NET_SLAVES, BROKER_RESOURCE_GUARD, BROKER_INSTANCE_SLAVE, BROKER_MONITOR].forEach((name) => this.stopOptionalBackgroundProcess(name));
+      this.logAlert('Completed: Data Guard Broker shutdown');
+      return;
+    }
+    this.getBus().publish({ topic: 'oracle.dataguard.broker-files-requested', payload: { ...this.ref(), paths: this.brokerConfigurationFiles() } });
+    this.startLoggedBackgroundProcess(BROKER_MONITOR);
+    this.logAlert('Starting Data Guard Broker (DMON)');
+    this.startLoggedBackgroundProcess(BROKER_INSTANCE_SLAVE);
+  }
+
+  guardBrokerResources(pingsForFastStartFailover: boolean): void {
+    if (!this.brokerRunning) return;
+    this.startLoggedBackgroundProcess(BROKER_RESOURCE_GUARD);
+    BROKER_NET_SLAVES.forEach((name) => this.startOptionalBackgroundProcess(name));
+    if (pingsForFastStartFailover) this.startOptionalBackgroundProcess(FAST_START_FAILOVER_PINGER);
+    else this.stopOptionalBackgroundProcess(FAST_START_FAILOVER_PINGER);
+  }
+
+  private startLoggedBackgroundProcess(name: string): void {
+    if (this._backgroundProcesses.some((process) => process.name === name)) return;
+    this.logAlert(`Starting background process ${name}`);
+    this.startOptionalBackgroundProcess(name);
+    const started = this._backgroundProcesses.find((process) => process.name === name);
+    if (started !== undefined) this.logAlert(`${name} started with pid=${started.orapid}, OS id=${started.pid} `);
   }
 
   private startOptionalBackgroundProcess(name: string): void {

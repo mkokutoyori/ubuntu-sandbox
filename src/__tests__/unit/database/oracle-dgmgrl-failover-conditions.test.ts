@@ -16,10 +16,9 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { getOracleDatabase, resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 let scheduler: VirtualTimeScheduler;
@@ -27,12 +26,13 @@ let scheduler: VirtualTimeScheduler;
 beforeEach(async () => {
   scheduler = new VirtualTimeScheduler();
   __setDefaultScheduler(scheduler);
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -67,7 +67,8 @@ describe('configurable fast-start failover conditions', () => {
     expect(dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;')).toContain('Oracle Error Conditions:\n    (none)');
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 240;')).toContain('Succeeded.');
     expect(dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;')).toContain('    ORA-240: control file enqueue held for more than %s seconds');
-    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 600;')).toContain('ORA-16524');
+    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 600;')).toContain('Succeeded.');
+    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 999999;')).toContain('ORA-16524');
     dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION 240;');
     expect(dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;')).not.toContain('ORA-240');
   });
@@ -79,7 +80,7 @@ describe('configurable fast-start failover conditions', () => {
     expect(dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;')).toMatch(/Stuck Archiver\s+YES/);
     dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION "Corrupted Controlfile";');
     expect(dgmgrl(lab.prod, 'SHOW FAST_START FAILOVER;')).toMatch(/Corrupted Controlfile\s+NO/);
-    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION "Nonsense";')).toContain('ORA-16524');
+    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION "Nonsense";')).toContain('ORA-16540');
   });
 
   it('an enabled error in the primary alert log fails over at once, without waiting for the threshold', () => {
@@ -126,7 +127,7 @@ describe('configurable fast-start failover conditions', () => {
     configured();
     const verbose = dgmgrl(lab.prod, 'SHOW CONFIGURATION VERBOSE;');
     expect(verbose).toContain('Properties:');
-    expect(verbose).toContain('Fast-Start Failover: DISABLED');
+    expect(verbose).toContain('Fast-Start Failover:  Disabled');
     expect(verbose).not.toContain('(*)');
   });
 
@@ -267,16 +268,16 @@ describe('configurable fast-start failover conditions', () => {
     expect(roleOf(lab.dr)).not.toContain('PRIMARY');
   });
 
-  it('enabling a condition that is already set, or disabling one that is not, is an error (19c reference)', () => {
+  it('enabling a condition that is already set, or disabling one that is not, is an error', () => {
     configured();
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION "Stuck Archiver";')).toContain('Succeeded.');
-    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION "Stuck Archiver";')).toContain('ORA-16524');
+    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION "Stuck Archiver";')).toContain('ORA-16619');
     expect(dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION "Stuck Archiver";')).toContain('Succeeded.');
-    expect(dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION "Stuck Archiver";')).toContain('ORA-16524');
+    expect(dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION "Stuck Archiver";')).toContain('ORA-16538');
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 240;')).toContain('Succeeded.');
-    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 240;')).toContain('ORA-16524');
+    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER CONDITION 240;')).toContain('ORA-16619');
     expect(dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION 240;')).toContain('Succeeded.');
-    expect(dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION 240;')).toContain('ORA-16524');
+    expect(dgmgrl(lab.prod, 'DISABLE FAST_START FAILOVER CONDITION 240;')).toContain('ORA-16538');
   });
 });

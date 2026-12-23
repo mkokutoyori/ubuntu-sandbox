@@ -140,6 +140,8 @@ function writeAsOracle(
     : dev.installSystemFile(path, content, 0, 0, mode, placed);
 }
 
+const BROKER_CONFIGURATION_FILE_BYTES = 8192;
+const BROKER_CONFIGURATION_FILE_CONTENT = '[ORACLE DATA GUARD BROKER CONFIGURATION FILE]';
 const FLASHBACK_LOG_HEADER_BYTES = 8192;
 
 export class OracleFilesystemSync {
@@ -307,6 +309,13 @@ export class OracleFilesystemSync {
         });
         if (outcome === 'refused') e.payload.refuse('EACCES');
         else if (outcome !== 'written') e.payload.refuse(outcome);
+      }),
+
+      this.bus.subscribe('oracle.dataguard.broker-files-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        for (const path of e.payload.paths) {
+          if (dev !== null && !this.fileExists(dev, path)) dev.createFileAsOracle?.(path, BROKER_CONFIGURATION_FILE_CONTENT, { declaredSizeBytes: BROKER_CONFIGURATION_FILE_BYTES, mode: ORACLE_CREATED_FILE_MODE, exclusive: false });
+        }
       }),
 
       this.bus.subscribe('oracle.block-change-tracking.file-removed', (e) => {
