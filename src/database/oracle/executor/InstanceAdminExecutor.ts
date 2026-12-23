@@ -14,11 +14,12 @@
  * network/Equipment.
  */
 
+import { ORACLE_CREATED_FILE_MODE } from '../storage/OracleFileModes';
 import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
 import { parseOracleTimeZone } from '../time/OracleTimeZone';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
-  StartupStatement, ShutdownStatement, FlashbackStatement, CreateRestorePointStatement, DropRestorePointStatement, AlterSystemStatement,
+  Expression, StartupStatement, ShutdownStatement, FlashbackStatement, CreateRestorePointStatement, DropRestorePointStatement, AlterSystemStatement,
   AlterDatabaseStatement, CreateTablespaceStatement, DropTablespaceStatement,
   AlterTablespaceStatement, AlterTablespaceAction, CreatePfileSpfileStatement,
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
@@ -30,6 +31,8 @@ import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { errnoNumber, strerror } from '@/network/core/Errno';
 import { LRM_ERRORS, ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
+import { instantMsOf } from '../functions/dateSupport';
+import { hostZoneOf } from '../time/OracleHostClock';
 import { datafileFailure, oracleFailure } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
@@ -91,30 +94,30 @@ export class InstanceAdminExecutor {
   executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege(stmt.type === 'CreateRestorePointStatement' ? 'CREATE ANY RESTORE POINT' : 'DROP ANY RESTORE POINT');
     const answer = stmt.type === 'CreateRestorePointStatement'
-      ? this.instance.createRestorePoint(stmt.name, stmt.guarantee)
+      ? this.instance.createRestorePoint(stmt.name, { guarantee: stmt.guarantee, preserve: stmt.preserve, asOf: stmt.asOf && { kind: stmt.asOf.kind, value: this.momentOf(stmt.asOf.kind, stmt.asOf.expr) } })
       : this.instance.dropRestorePoint(stmt.name);
-    if (!/^Restore point (created|dropped)\.$/.test(answer)) throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
+    return this.completed(answer, 'Restore point ');
+  }
+
+  private momentOf(kind: 'SCN' | 'TIMESTAMP', expression: Expression): number {
+    const raw = this.deps.evaluate?.(expression);
+    return kind === 'SCN' ? Number(raw) : instantMsOf(raw, hostZoneOf(this.instance.hostClock()));
+  }
+
+  private completed(answer: string, success: string): ResultSet {
+    if (!answer.startsWith(success)) throw oracleFailure(answer);
     return emptyResult(answer);
   }
 
   executeFlashbackDatabase(stmt: FlashbackStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER DATABASE');
+    const before = stmt.before === true;
+    if (stmt.toKind === 'RESETLOGS') return this.completed(this.instance.flashbackDatabase({ kind: 'RESETLOGS' }), 'Flashback complete.');
     if (stmt.toKind === 'RESTORE_POINT') {
-      const point = this.instance.getRestorePoints().find(p => p.name === stmt.restorePoint);
-      if (!point) throw new OracleError(38780, `Restore point '${stmt.restorePoint}' does not exist.`);
-      const restored = this.instance.flashbackDatabase({ kind: 'SCN', value: point.scn, before: false });
-      if (restored !== 'Flashback complete.') throw new OracleError(oracleErrorCode(restored), restored.replace(/^ORA-\d+:\s*/, ''));
-      return emptyResult(restored);
+      return this.completed(this.instance.flashbackDatabase({ kind: 'RESTORE_POINT', name: stmt.restorePoint ?? '', before }), 'Flashback complete.');
     }
-    if ((stmt.toKind !== 'SCN' && stmt.toKind !== 'TIMESTAMP') || stmt.toExpr === undefined) {
-      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_38724), ORACLE_ERRORS.ORA_38724);
-    }
-    const raw = this.deps.evaluate?.(stmt.toExpr);
-    const answer = stmt.toKind === 'SCN'
-      ? this.instance.flashbackDatabase({ kind: 'SCN', value: Number(raw), before: stmt.before === true })
-      : this.instance.flashbackDatabase({ kind: 'TIMESTAMP', value: raw instanceof Date ? raw.getTime() : Date.parse(String(raw)), before: stmt.before === true });
-    if (answer !== 'Flashback complete.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
-    return emptyResult(answer);
+    if ((stmt.toKind !== 'SCN' && stmt.toKind !== 'TIMESTAMP') || stmt.toExpr === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_38724);
+    return this.completed(this.instance.flashbackDatabase({ kind: stmt.toKind, value: this.momentOf(stmt.toKind, stmt.toExpr), before }), 'Flashback complete.');
   }
 
   executeShutdown(stmt: ShutdownStatement): ResultSet {
@@ -152,7 +155,7 @@ export class InstanceAdminExecutor {
       const mounted = parseControlFileImage(this.instance.readDeviceFile(this.instance.getControlFilePaths()[0] ?? ''));
       const structure = controlFileStructureOf(this.instance.getParameter('db_name') ?? this.sid, this.instance.getDbId(), this.storage.listDatafiles());
       const image = { ...mergeControlFileImage(mounted, structure), ...this.instance.controlFileRecords() };
-      if (!this.instance.writeDeviceFile(path, controlFileBody(0, image)) && this.instance.hasDeviceFilesystem()) {
+      if (!this.instance.writeDeviceFile(path, controlFileBody(0, image), ORACLE_CREATED_FILE_MODE) && this.instance.hasDeviceFilesystem()) {
         throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
       }
     }
@@ -270,10 +273,10 @@ export class InstanceAdminExecutor {
 
   executeAlterDatabase(stmt: AlterDatabaseStatement): ResultSet {
     if (stmt.action === 'ARCHIVELOG') {
-      return emptyResult(this.instance.setArchiveLogMode(true));
+      return this.completed(this.instance.setArchiveLogMode(true), 'Database altered.');
     }
     if (stmt.action === 'NOARCHIVELOG') {
-      return emptyResult(this.instance.setArchiveLogMode(false));
+      return this.completed(this.instance.setArchiveLogMode(false), 'Database altered.');
     }
     if (stmt.action === 'OPEN') {
       const resetlogs = stmt.details === 'RESETLOGS' || stmt.details === 'NORESETLOGS' ? stmt.details : undefined;
@@ -333,9 +336,7 @@ export class InstanceAdminExecutor {
     }
     const flashbackMode = /^\s*FLASHBACK\s+(ON|OFF)\s*$/i.exec(stmt.action);
     if (flashbackMode) {
-      const answer = this.instance.setFlashbackMode(flashbackMode[1].toUpperCase() === 'ON');
-      if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
-      return emptyResult(answer);
+      return this.completed(this.instance.setFlashbackMode(flashbackMode[1].toUpperCase() === 'ON'), 'Database altered.');
     }
     const enableTracking = /^\s*ENABLE\s+BLOCK\s+CHANGE\s+TRACKING(?:\s+USING\s+FILE\s+'([^']+)'(\s+REUSE)?)?\s*$/i.exec(stmt.action);
     if (enableTracking) {

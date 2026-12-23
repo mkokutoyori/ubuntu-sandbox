@@ -211,14 +211,14 @@ describe('script execution ⇄ process table coherence', () => {
     vfsOf(pc).writeFile('/etc/systemd/system/probe.service',
       ['[Unit]', 'Description=Probe', '[Service]', 'ExecStart=/usr/local/bin/svc.sh', ''].join('\n'),
       0, 0, 0o644);
-    await pc.executeCommand('systemctl daemon-reload');
+    await pc.executeCommand('sudo systemctl daemon-reload');
 
-    await pc.executeCommand('systemctl start probe');
+    await pc.executeCommand('sudo systemctl start probe');
     await sleep(50);
 
-    const mainPid = (await pc.executeCommand('systemctl show -p MainPID probe')).trim();
+    const mainPid = (await pc.executeCommand('systemctl show -p ExecMainPID probe')).trim();
     const seen = readFile(pc, '/tmp/svc.pid').trim();
     expect(seen).toMatch(/^\d+$/);
-    expect(mainPid).toBe(`MainPID=${seen}`);
+    expect(mainPid).toBe(`ExecMainPID=${seen}`);
   });
 });

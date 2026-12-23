@@ -32,7 +32,7 @@ Ce sont des fichiers bien réels, sur le disque de `srv-ora` :
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 548
--rw-r----- 1 oracle oinstall 558378 Dec 21 17:08 1_2_1252283503.dbf
+-rw-r----- 1 oracle oinstall 559104 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 Un seul journal pour l'instant, celui du chapitre 4, et il ne pèse pas bien lourd.
@@ -105,8 +105,8 @@ BS Key  Size       Device Type Elapsed Time Completion Time
   List of Archived Logs in backup set 23
   Thrd Seq     Low SCN    Low Time  Next SCN   Next Time
   ---- ------- ---------- --------- ---------- ---------
-  1    2       1000699    21-DEC-26 1000702    21-DEC-26
-  1    3       1000702    21-DEC-26 1000715    21-DEC-26
+  1    2       1000726    21-DEC-26 1000729    21-DEC-26
+  1    3       1000729    21-DEC-26 1000742    21-DEC-26
 ```
 
 Pour chaque jeu, la liste des journaux qu'il contient, avec leur intervalle de SCN : `Low SCN`, le numéro du premier changement que contient le journal, et `Next SCN`, celui du premier changement du journal suivant. Chaque journal couvre ainsi une tranche de l'histoire de la base, et les tranches se suivent sans trou. C'est grâce à ces numéros que RMAN saura, le jour d'une restauration, quels journaux rejouer.
@@ -469,9 +469,9 @@ Le répertoire des archives se remplit :
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 840
--rw-r----- 1 oracle oinstall 282674 Dec 21 17:11 1_12_1252283503.dbf
--rw-r----- 1 oracle oinstall 282674 Dec 21 17:11 1_13_1252283503.dbf
--rw-r----- 1 oracle oinstall 282674 Dec 21 17:11 1_14_1252283503.dbf
+-rw-r----- 1 oracle oinstall 283648 Dec 21 17:11 1_12_1252283503.dbf
+-rw-r----- 1 oracle oinstall 283648 Dec 21 17:11 1_13_1252283503.dbf
+-rw-r----- 1 oracle oinstall 283648 Dec 21 17:11 1_14_1252283503.dbf
 ```
 
 La commande qui fait tout le travail est celle de ce chapitre, sans la base :

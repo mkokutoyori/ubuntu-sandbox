@@ -44,11 +44,11 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 On commence par ce qui n'a pas de serrure :
 
 ```console
-root@srv-tilleuls:~# wg set wg0 peer 'lkPStN61ohlvkmHBusK+bjB/+IAh9+dRhJNVMFm4HXs=' remove
+root@srv-tilleuls:~# wg set wg0 peer 'FP06aIbIfFOYve2yuZSExkwb5d0PrEFDfPCDzZ31TgI=' remove
 root@srv-tilleuls:~# sed -i '/^\[Peer\]/,$d' /etc/wireguard/wg0.conf
 root@srv-tilleuls:~# wg
 interface: wg0
-  public key: 8j3NJINYvFE7krYxO71keSPh8lGoHJgMeyV9f8k1xQQ=
+  public key: HuxVfyY0kniHQp4Mx/Csuec5xyBHzbKL1bykHP1VTXM=
   private key: (hidden)
   listening port: 51820
 root@srv-tilleuls:~# cat /etc/wireguard/wg0.conf | grep -c Peer
@@ -85,7 +85,7 @@ root@srv-tilleuls:~# sshd -t && systemctl reload ssh
 root@srv-tilleuls:~# sshd -T | grep -i revoked
 revokedkeys /etc/ssh/cles-revoquees
 root@srv-tilleuls:~# ssh-keygen -lf /etc/ssh/cles-revoquees
-256 SHA256:MffiKgMdWagT6oTA67NWYSnharEPkWwuKEs+CqWc2ME camille@portable (ED25519)
+256 SHA256:aOp14mIH/6mUlPaBeKXetocbwS+uCAljFYRcMPEfMAY camille@portable (ED25519)
 ```
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
@@ -112,15 +112,15 @@ Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une h
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | grep -c '10\.8\.0\.2'
 7
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | tail -n 3
-Dec 23 10:25:24 srv-tilleuls sshd[96]: Accepted publickey for camille from 192.168.10.10 port 60676 ssh2: ED25519 SHA256:Kb0J1n4cki5j++p0Mg5hZgePp4Ay+8QvQcaaE6Nz8yk
-Dec 23 10:27:27 srv-tilleuls sshd(pam_google_authenticator)[303]: Accepted google_authenticator for camille
-Dec 23 10:27:27 srv-tilleuls sshd[303]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 48430 ssh2
+Dec 23 14:48:05 srv-tilleuls sshd[96]: Accepted publickey for camille from 192.168.10.10 port 41024 ssh2: ED25519 SHA256:o9QdunXIccju4gfBaKilbP3PSRVxSue59uO93zvn57s
+Dec 23 14:50:07 srv-tilleuls sshd(pam_google_authenticator)[303]: Accepted google_authenticator for camille
+Dec 23 14:50:07 srv-tilleuls sshd[303]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 49486 ssh2
 root@srv-tilleuls:~# last -n 5 camille
-camille  pts/0        192.168.10.10    Wed Dec 23 09:01 - 09:01  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 09:00 - 09:00  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 08:58 - 08:58  (00:00)
+camille  pts/0        192.168.10.10    Wed Dec 23 13:23 - 13:23  (00:00)
+camille  pts/0        192.168.10.10    Wed Dec 23 13:23 - 13:23  (00:00)
+camille  pts/0        192.168.10.10    Wed Dec 23 13:21 - 13:21  (00:00)
 
-wtmp begins Wed Dec 23 06:56:59 2026
+wtmp begins Wed Dec 23 11:19:38 2026
 ```
 
 Le compteur du haut donne le nombre de lignes « Accepted » venues de `10.8.0.2`, l'adresse du portable dans le tunnel. Relisez leurs heures : ce sont nos propres essais des chapitres 30 à 34, et rien d'autre. On **note** cette conclusion, avec l'heure à laquelle on l'a vérifiée ; dans trois mois, quelqu'un la demandera.
@@ -253,7 +253,7 @@ Alors seulement, on accepte :
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-573f5719e21e3bdb511c8ee0f324f682969f8198f9b133a644c9e4f00ecbdec0  /var/lib/aide/aide.db
+d1fb07aa994cebd2124416880ca0548267347f16252ebae5a8085a987c4670d4  /var/lib/aide/aide.db
 ```
 
 L'empreinte ira au coffre, comme au chapitre 34, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
@@ -264,10 +264,10 @@ Nous avions ouvert ce cours en regardant la clinique avec les yeux du pirate. Re
 
 ```console
 root@pc-pirate:~# nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 10:27 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 14:50 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000042s latency).
-Not shown: 979 filtered tcp ports (no-response), 19 filtered tcp ports (admin-prohibited)
+Not shown: 978 filtered tcp ports (no-response), 20 filtered tcp ports (admin-prohibited)
 PORT    STATE SERVICE
 80/tcp  open  http
 443/tcp open  https

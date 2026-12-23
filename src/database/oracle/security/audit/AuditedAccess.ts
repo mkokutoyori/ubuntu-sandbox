@@ -1,0 +1,128 @@
+import type {
+  ExplainPlanStatement, GrantStatement, InsertStatement, MergeStatement, RevokeStatement, SelectStatement, Statement, TableRef,
+} from '../../../engine/parser/ASTNode';
+import { ALL_OBJECT_PRIVILEGES, isAllObjectPrivileges, type GrantableObjectKind } from '../objectPrivilegeKinds';
+import { OBJECT_PRIVILEGE_FLAGS, TABLE_PRIVILEGE_NAMES } from '../tablePrivileges';
+
+export interface AuditedObject {
+  owner: string | null;
+  name: string | null;
+}
+
+export interface AuditedAccess {
+  readonly action: string;
+  readonly auditedAs: string;
+  readonly object: AuditedObject;
+  readonly within?: SelectStatement;
+}
+
+export type RelationName = Pick<TableRef, 'schema' | 'name'>;
+
+export interface RelationResolver {
+  resolve(relation: RelationName): AuditedObject;
+  viewQuery(object: AuditedObject): object | undefined;
+}
+
+interface FoundRelation {
+  readonly relation: RelationName;
+  readonly within: SelectStatement | undefined;
+}
+
+function relationsIn(node: unknown, found: FoundRelation[], within?: SelectStatement): void {
+  if (Array.isArray(node)) {
+    for (const item of node) relationsIn(item, found, within);
+    return;
+  }
+  if (node === null || typeof node !== 'object' || node instanceof Date) return;
+  const candidate = node as Partial<TableRef> & Partial<Pick<SelectStatement, 'withClause'>>;
+  if (candidate.type === 'TableRef' && candidate.inlineQuery === undefined && candidate.name !== undefined) {
+    found.push({ relation: candidate as TableRef, within });
+    return;
+  }
+  const block = (node as { type?: string }).type === 'SelectStatement' ? node as SelectStatement : within;
+  const { withClause, ...rest } = candidate;
+  for (const value of Object.values(rest)) relationsIn(value, found, block);
+  relationsIn(withClause, found, block);
+}
+
+const DEEPEST_VIEW = 16;
+
+function reads(node: unknown, resolver: RelationResolver, depth = 0): AuditedAccess[] {
+  const relations: FoundRelation[] = [];
+  relationsIn(node, relations);
+  return relations.flatMap(({ relation, within }) => {
+    const object = resolver.resolve(relation);
+    const query = depth < DEEPEST_VIEW ? resolver.viewQuery(object) : undefined;
+    return [...(query === undefined ? [] : reads(query, resolver, depth + 1)), { action: 'SELECT', auditedAs: 'SELECT', object, within }];
+  });
+}
+
+export function relationAccesses(statement: Statement, resolver: RelationResolver): AuditedAccess[] | null {
+  const written = (action: string, table: RelationName): AuditedAccess => ({ action, auditedAs: action, object: resolver.resolve(table) });
+  switch (statement.type) {
+    case 'SelectStatement':
+      return reads(statement, resolver);
+    case 'InsertStatement': {
+      const { table, multi, ...sources } = statement as InsertStatement;
+      const targets = multi === undefined ? [table]
+        : [...multi.clauses.flatMap(clause => clause.targets), ...multi.otherwise].map(target => target.table);
+      return [...targets.map(target => written('INSERT', target)), ...reads([sources, multi?.query], resolver)];
+    }
+    case 'UpdateStatement':
+    case 'DeleteStatement': {
+      const { table, ...rest } = statement;
+      return [...reads(rest, resolver), written(statement.type === 'UpdateStatement' ? 'UPDATE' : 'DELETE', table)];
+    }
+    case 'MergeStatement': {
+      const { target, ...rest } = statement as MergeStatement;
+      return [
+        ...(rest.whenMatched === undefined ? [] : [written('UPDATE', target)]),
+        ...(rest.whenNotMatched === undefined ? [] : [written('INSERT', target)]),
+        ...reads(rest, resolver),
+      ];
+    }
+    case 'ExplainPlanStatement':
+      return (relationAccesses((statement as ExplainPlanStatement).statement, resolver) ?? []).map(access => ({ ...access, action: 'EXPLAIN' }));
+    default:
+      return null;
+  }
+}
+
+export function tableDefinitionReads(statement: Statement, resolver: RelationResolver): AuditedAccess[] {
+  return statement.type === 'CreateTableStatement' ? reads((statement as { asSelect?: unknown }).asSelect, resolver) : [];
+}
+
+export function viewDefinitionReads(statement: Statement, resolver: RelationResolver): AuditedAccess[] {
+  return statement.type === 'CreateViewStatement' ? reads((statement as unknown as { query: unknown }).query, resolver) : [];
+}
+
+export interface AuditedGrant {
+  readonly grantee: string;
+  readonly role: string | null;
+  readonly systemPrivilege: string | null;
+  readonly flags: string | null;
+}
+
+export function auditedGrants(
+  statement: GrantStatement | RevokeStatement, isRole: (name: string) => boolean, kind: GrantableObjectKind | null,
+): AuditedGrant[] {
+  const granting = statement.type === 'GrantStatement';
+  const names = statement.privileges.map(name => name.toUpperCase());
+  const grantees = statement.grantees.map(name => name.toUpperCase());
+  if (statement.objectName !== undefined) {
+    const mark = !granting ? 'N' : statement.withGrantOption ? 'G' : 'Y';
+    const concerned = new Set(names.flatMap(name => (isAllObjectPrivileges(name) ? [...ALL_OBJECT_PRIVILEGES[kind ?? 'TABLE']] : [name])));
+    const flags = Array.from({ length: OBJECT_PRIVILEGE_FLAGS }, (_, index) => {
+      const name = TABLE_PRIVILEGE_NAMES.get(index);
+      return name !== undefined && concerned.has(name) ? mark : '-';
+    }).join('');
+    return grantees.map(grantee => ({ grantee, role: null, systemPrivilege: null, flags }));
+  }
+  const flags = granting ? (statement.withAdminOption ? 'A' : '-') : null;
+  const roles = names.filter(isRole).sort();
+  const privileges = names.filter(name => !isRole(name));
+  return grantees.flatMap(grantee => [
+    ...privileges.map(systemPrivilege => ({ grantee, role: null, systemPrivilege, flags })),
+    ...roles.map(role => ({ grantee, role, systemPrivilege: null, flags })),
+  ]);
+}

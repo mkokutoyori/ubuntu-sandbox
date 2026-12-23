@@ -34,6 +34,6 @@ describe('a result written on stdout follows stdout', () => {
   it('cmp a b 2>/dev/null still prints the verdict', async () => { expect(await run('cmp a b 2>/dev/null')).toBe('a b differ: byte 1, line 1'); });
   it('systemctl is-active >/dev/null prints nothing', async () => { expect(await run('systemctl is-active nosuch >/dev/null; echo $?')).toBe('3'); });
   it('systemctl is-active 2>/dev/null still prints the state', async () => { expect(await run('systemctl is-active nosuch 2>/dev/null')).toBe('inactive'); });
-  it('systemctl is-enabled >/dev/null prints nothing', async () => { expect(await run('systemctl is-enabled nosuch >/dev/null; echo $?')).toBe('1'); });
+  it('systemctl is-enabled >/dev/null prints nothing', async () => { expect(await run('systemctl is-enabled lldpd >/dev/null; echo $?')).toBe('1'); });
   it('grep -c with no match follows stdout', async () => { expect(await run('grep -c zzz a >/dev/null; echo $?')).toBe('1'); });
 });

@@ -102,13 +102,13 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'RESTORE_POINT') {
       const spec = args[0] ?? 'ALL';
       const wanted = /^ALL$/i.test(spec) ? undefined : /^['"]/.test(spec) ? spec.slice(1, -1) : spec.toUpperCase();
-      const shown = (ctx.getRestorePoints?.() ?? []).filter(point => wanted === undefined || point.name === wanted);
+      const shown = (ctx.getRestorePoints?.() ?? []).filter(point => wanted === undefined || point.name === wanted).sort((a, b) => a.scn - b.scn);
       const columns: ReadonlyArray<TableColumn<typeof shown[number]>> = [
         { header: 'SCN',      width: 16, value: point => String(point.scn) },
         { header: 'RSP Time', width: 9,  value: () => '' },
-        { header: 'Type',     width: 10, value: point => point.guarantee ? 'GUARANTEED' : '' },
+        { header: 'Type',     width: 10, value: point => point.guarantee ? 'GUARANTEED' : point.preserved ? 'PRESERVED' : '' },
         { header: 'Time',     width: 9,  value: point => formatOracleDate(rmanWall(ctx, point.time.getTime())) },
-        { header: 'Name',                value: point => point.name },
+        { header: 'Name', width: 4,      value: point => point.name },
       ];
       return ok([...renderTable(shown, columns, { gap: 1, rule: true }), '']);
     }

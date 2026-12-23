@@ -201,7 +201,10 @@ describe('l’audit classique est conditionnel', () => {
     const sh = sysdba('b16');
     run(sh, 'CREATE TABLE emp (id NUMBER);');
     run(sh, 'AUDIT SELECT ON SYS.emp;');
+    run(sh, 'GRANT DBA TO dba1 IDENTIFIED BY dba1;');
+    run(sh, 'CONNECT dba1/dba1');
     run(sh, 'SELECT * FROM SYS.emp;');
+    run(sh, 'CONNECT / AS SYSDBA');
     expect(run(sh, "SELECT action_name FROM dba_audit_trail WHERE obj_name='EMP' AND action_name='SELECT';"))
       .toMatch(/SELECT/);
     sh.dispose();

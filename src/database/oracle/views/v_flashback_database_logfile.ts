@@ -1,35 +1,20 @@
-/**
- * V$FLASHBACK_DATABASE_LOGFILE — flashback log files.
- *
- * One row per `oracle.flashback.event { kind: 'logged' }`.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
-import { ORACLE_CONFIG } from '../OracleConfig';
+import { FLASHBACK_LOG_BYTES } from '../storage/FlashbackLogs';
 
 registerView({
   name: 'V$FLASHBACK_DATABASE_LOGFILE',
   comment: 'Flashback log files',
-  query({ runtime }) {
+  query({ instance }) {
     return queryResult(
       [
-        col.str('NAME', 513),
-        col.num('LOG#'),
-        col.num('THREAD#'),
-        col.num('BYTES'),
-        col.date('FIRST_TIME'),
-        col.num('FIRST_CHANGE#'),
+        col.str('NAME', 513), col.num('LOG#'), col.num('THREAD#'), col.num('SEQUENCE#'), col.num('BYTES'),
+        col.num('FIRST_CHANGE#'), col.date('FIRST_TIME'), col.str('TYPE', 9), col.num('CON_ID'),
       ],
-      runtime.flashbackHistory
-        .filter(f => f.kind === 'logged')
-        .map((f, idx) => [
-          `${ORACLE_CONFIG.FRA}/flashback/o1_mf_${idx + 1}.flb`,
-          idx + 1, 1, f.bytes,
-          new Date(f.ts).toISOString(),
-          f.scn,
-        ])
+      instance.getFlashbackLogFiles().map(file => [
+        file.path, file.log, 1, file.log, FLASHBACK_LOG_BYTES, file.firstScn, new Date(file.firstTimeMs).toISOString(), 'NORMAL', 0,
+      ]),
     );
   },
 });

@@ -862,6 +862,7 @@ export abstract class LinuxMachine extends EndHost
     booleanKnob('/proc/sys/net/ipv4/icmp_echo_ignore_all', () => this.ignoresEveryEcho(), (on) => this.setIgnoresEveryEcho(on));
     booleanKnob('/proc/sys/net/ipv4/icmp_ignore_bogus_error_responses', () => this.ignoresBogusIcmpErrors(), (on) => this.setIgnoresBogusIcmpErrors(on));
     this.executor.setSessionTable(this.sessionTable);
+    this.executor.setPowerSwitch(() => this.powerOff());
     this.executor.setLoginctlAction(this.buildLoginctlAction());
     this.executor.setSshHostKeyProbe((ip, port, hostKeyAlgorithms) =>
       probeSshHostKey(this.tcpv2.connect(ip, port) as unknown as TcpStream | null, hostKeyAlgorithms));
@@ -6397,7 +6398,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.vfs.setOverwrittenRanges(this.executor.vfs.normalizePath(path, '/'), ranges);
   }
 
-  freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
+  freeDiskBytes(path = '/'): number { return this.executor.vfs.freeBytes(path); }
 
   installSystemFile(
     path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
@@ -6755,6 +6756,14 @@ export abstract class LinuxMachine extends EndHost
   authenticateSudo(user: string, password: string): boolean {
     return this.executor.authenticateSudo(user, password);
   }
+  beginSystemctlEdit(args: readonly string[], uid: number): ReturnType<LinuxCommandExecutor['beginSystemctlEdit']> {
+    return this.executor.beginSystemctlEdit(args, uid);
+  }
+
+  polkitChallenge(words: readonly string[]): ReturnType<LinuxCommandExecutor['polkitChallenge']> {
+    return this.executor.polkitChallenge(words);
+  }
+
   abandonSudoAuthentication(attempts: number, commandLine: string): void {
     this.executor.abandonSudoAuthentication(attempts, commandLine);
   }

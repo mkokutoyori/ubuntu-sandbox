@@ -1,6 +1,7 @@
 import { fileTextToBytes } from '@/crypto/encoding';
 import { fileCapabilitiesToState, capabilitiesToText, encodeCapabilityAttribute } from '../security/FileCapabilities';
-import { accessAclEntries } from '../fs/PosixAcl';
+import { aclToText } from '../acl/AclText';
+import { accessAclOf } from '../acl/PosixAcl';
 import { lsSize } from '../LinuxFileCommands';
 import { blocksOf, modeBits } from '../coreutils/StatCommand';
 import type { INode } from '../VirtualFileSystem';
@@ -102,7 +103,10 @@ export class AideDiskScanner {
       uid: wants('uid') ? inode.uid : 0, gid: wants('gid') ? inode.gid : 0, size: wants('size') || wants('sizeg') ? lsSize(inode) : 0,
       atime: seconds('atime'), ctime: seconds('ctime'), mtime: seconds('mtime'),
       linkCount: wants('linkcount') ? inode.linkCount : 0, blocks: wants('bcount') ? blocksOf(inode) : 0, hashes: hashes ?? new Map(),
-      acl: wants('acl') ? { access: `${accessAclEntries(inode).join('\n')}\n`, defaults: null } : null,
+      acl: wants('acl') ? {
+        access: `${aclToText(accessAclOf(inode), this.host)}\n`,
+        defaults: inode.defaultAcl === undefined ? null : `${aclToText(inode.defaultAcl, this.host)}\n`,
+      } : null,
       xattrs: wants('xattrs') && capabilities !== null ? [{ name: 'security.capability', value: encodeCapabilityAttribute(capabilities) }] : null,
       inodeFlags: wants('e2fsattrs') ? this.host.vfs.inodeFlags(inode) : 0,
       capabilities: wants('capabilities') && capabilities !== null ? capabilitiesToText(fileCapabilitiesToState(capabilities)) : null,

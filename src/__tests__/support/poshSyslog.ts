@@ -31,7 +31,7 @@ export async function poshSyslogLab(): Promise<{ windows: WindowsPC; collector: 
   collector.getPorts()[0].configureIP(new IPAddress('10.0.0.50'), new SubnetMask('255.255.255.0'));
   [windows, collector, sw].forEach((device) => device.powerOn());
   await collector.executeCommand(ENABLE_UDP_AND_TCP_INPUTS);
-  await collector.executeCommand('systemctl restart rsyslog');
+  await collector.executeCommand('sudo systemctl restart rsyslog');
   windows.setCurrentUser('Administrator');
   const shell = PowerShellSubShell.create(windows).subShell;
   await installPoshSyslog(line => runPosh(shell, line));

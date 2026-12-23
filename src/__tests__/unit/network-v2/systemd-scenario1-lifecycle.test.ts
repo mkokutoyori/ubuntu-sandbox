@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import { EventBus } from '@/events/EventBus';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
+import { installDaemon } from './_installed-daemon';
 
 const WANTS_LINK = '/etc/systemd/system/multi-user.target.wants/myapp.service';
 
 function writeUnit(exec: LinuxCommandExecutor, extraService: string[] = []): void {
+  installDaemon(exec, 'myapp');
   const unit = [
     '[Unit]',
     'Description=My custom application',

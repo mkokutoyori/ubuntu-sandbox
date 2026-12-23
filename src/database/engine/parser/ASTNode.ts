@@ -693,6 +693,7 @@ export interface GrantStatement extends ASTNode {
   withAdminOption?: boolean;
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
   onSchema?: string;
+  passwords?: string[];
 }
 
 export interface RevokeStatement extends ASTNode {
@@ -1338,6 +1339,8 @@ export interface CreateRestorePointStatement extends ASTNode {
   type: 'CreateRestorePointStatement';
   name: string;
   guarantee: boolean;
+  preserve?: boolean;
+  asOf?: { kind: 'SCN' | 'TIMESTAMP'; expr: Expression };
 }
 
 export interface DropRestorePointStatement extends ASTNode {

@@ -15,35 +15,31 @@ registerView({
   comment: 'Data files',
   query({ storage }) {
     const rows: (string | number | null)[][] = [];
-    let fileId = 1;
-    for (const ts of storage.getAllTablespaces()) {
-      if (ts.type === 'TEMPORARY') continue;
-      for (const df of ts.datafiles) {
-        const bytes = parseSize(df.size);
-        const blocks = bytesToBlocks(bytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
-        const maxBytes = df.autoextend
-          ? (df.maxSize && df.maxSize.toUpperCase() !== 'UNLIMITED' ? parseSize(df.maxSize) : UNLIMITED_DATAFILE_BYTES)
-          : 0;
-        const maxBlocks = bytesToBlocks(maxBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
-        const userBytes = Math.max(bytes - fileHeaderBytes(bytes), 0);
-        const userBlocks = bytesToBlocks(userBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
-        rows.push([
-          fileId++,
-          df.path,
-          ts.name,
-          bytes,
-          blocks,
-          'AVAILABLE',
-          1,
-          df.autoextend ? 'YES' : 'NO',
-          maxBytes,
-          maxBlocks,
-          df.autoextend ? bytesToBlocks(df.nextSize ? parseSize(df.nextSize) : 8 * 1024 * 1024, ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
-          userBytes,
-          userBlocks,
-          datafileStatus(ts, df),
-        ]);
-      }
+    for (const { fileNo, relativeFileNo, tablespace: ts, entry: df } of storage.numberedDatafiles()) {
+      const bytes = parseSize(df.size);
+      const blocks = bytesToBlocks(bytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
+      const maxBytes = df.autoextend
+        ? (df.maxSize && df.maxSize.toUpperCase() !== 'UNLIMITED' ? parseSize(df.maxSize) : UNLIMITED_DATAFILE_BYTES)
+        : 0;
+      const maxBlocks = bytesToBlocks(maxBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
+      const userBytes = Math.max(bytes - fileHeaderBytes(bytes), 0);
+      const userBlocks = bytesToBlocks(userBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
+      rows.push([
+        fileNo,
+        df.path,
+        ts.name,
+        bytes,
+        blocks,
+        'AVAILABLE',
+        relativeFileNo,
+        df.autoextend ? 'YES' : 'NO',
+        maxBytes,
+        maxBlocks,
+        df.autoextend ? bytesToBlocks(df.nextSize ? parseSize(df.nextSize) : 8 * 1024 * 1024, ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
+        userBytes,
+        userBlocks,
+        datafileStatus(ts, df),
+      ]);
     }
     return queryResult(
       [

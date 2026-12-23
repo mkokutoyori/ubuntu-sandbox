@@ -37,6 +37,7 @@ export interface FrozenCheckpoint {
 }
 
 export interface DatafileEntry {
+  fileNo?: number;
   path: string;
   size: string;
   autoextend: boolean;
@@ -66,8 +67,18 @@ export interface ListedDatafile {
   copyTag?: string;
 }
 
+export interface NumberedDatafile {
+  readonly fileNo: number;
+  readonly relativeFileNo: number;
+  readonly tablespace: TablespaceMeta;
+  readonly entry: DatafileEntry;
+}
+
+const BIGFILE_RELATIVE_NUMBER = 1024;
+
 export interface TablespaceMeta {
   name: string;
+  number: number;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
   datafiles: DatafileEntry[];
@@ -103,9 +114,10 @@ export interface TablespaceMeta {
  */
 export function normaliseTablespace(
   ts: Partial<TablespaceMeta> & Pick<TablespaceMeta, 'name' | 'type' | 'status' | 'datafiles' | 'blockSize'>,
-): TablespaceMeta {
+): Omit<TablespaceMeta, 'number'> & Partial<Pick<TablespaceMeta, 'number'>> {
   return {
     name: ts.name.toUpperCase(),
+    ...(ts.number === undefined ? {} : { number: ts.number }),
     type: ts.type,
     status: ts.status,
     datafiles: ts.datafiles,
@@ -238,6 +250,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   private tablespaces: Map<string, TablespaceMeta> = new Map();
+  private highestTablespaceNumber = -1;
   private readonly txnCoordinator = new TransactionCoordinator();
   private alertSink: ((message: string) => void) | null = null;
 
@@ -263,14 +276,14 @@ export class OracleStorage extends BaseStorage {
 
   private initDefaultTablespaces(): void {
     const oradata = ORACLE_CONFIG.ORADATA;
-    const seed: Array<Omit<TablespaceMeta, 'logging' | 'forceLogging' | 'extentManagement' | 'segmentSpaceManagement' | 'allocationType' | 'bigfile' | 'encrypted' | 'flashbackOn' | 'initialExtent' | 'nextExtent' | 'minExtentLength'>> = [
+    const seed: Array<Omit<TablespaceMeta, 'logging' | 'forceLogging' | 'extentManagement' | 'segmentSpaceManagement' | 'allocationType' | 'bigfile' | 'encrypted' | 'flashbackOn' | 'initialExtent' | 'nextExtent' | 'minExtentLength' | 'number'>> = [
       { name: 'SYSTEM', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/system01.dbf`, size: SEEDED_DICTIONARY_SIZES.SYSTEM, autoextend: true }], blockSize: 8192 },
       { name: 'SYSAUX', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/sysaux01.dbf`, size: SEEDED_DICTIONARY_SIZES.SYSAUX, autoextend: true }], blockSize: 8192 },
       { name: 'UNDOTBS1', type: 'UNDO', status: 'ONLINE', datafiles: [{ path: `${oradata}/undotbs01.dbf`, size: '200M', autoextend: true }], blockSize: 8192 },
-      { name: 'USERS', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/users01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
       { name: 'TEMP', type: 'TEMPORARY', status: 'ONLINE', datafiles: [{ path: `${oradata}/temp01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
+      { name: 'USERS', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/users01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
     ];
-    for (const ts of seed) this.tablespaces.set(ts.name, normaliseTablespace(ts));
+    for (const ts of seed) this.registerTablespace(normaliseTablespace(ts));
   }
 
   protected override indexValueSemantics(): IndexValueSemantics {
@@ -290,7 +303,45 @@ export class OracleStorage extends BaseStorage {
     if (this.tablespaces.has(ts.name.toUpperCase())) {
       throw new OracleError(1543, oracleError(ORACLE_ERRORS.ORA_01543, ts.name.toUpperCase()).replace(/^ORA-\d+: /, ''));
     }
-    this.tablespaces.set(ts.name.toUpperCase(), normaliseTablespace(ts));
+    this.registerTablespace(normaliseTablespace(ts));
+  }
+
+  private registerTablespace(ts: ReturnType<typeof normaliseTablespace>): void {
+    const number = ts.number ?? this.highestTablespaceNumber + 1;
+    this.highestTablespaceNumber = Math.max(this.highestTablespaceNumber, number);
+    const registered: TablespaceMeta = { ...ts, number };
+    this.tablespaces.set(ts.name, registered);
+    this.numberDatafiles(registered);
+  }
+
+  restoreTablespace(ts: TablespaceMeta): void {
+    const existing = this.getTablespace(ts.name);
+    if (existing === undefined) { this.createTablespace(ts); return; }
+    Object.assign(existing, ts);
+    this.numberDatafiles(existing);
+  }
+
+  private numberDatafiles(ts: TablespaceMeta): void {
+    if (ts.type === 'TEMPORARY') return;
+    const taken = new Set(this.permanentEntries().map(({ entry }) => entry.fileNo));
+    for (const entry of ts.datafiles) {
+      if (entry.fileNo !== undefined) continue;
+      let free = 1;
+      while (taken.has(free)) free++;
+      entry.fileNo = free;
+      taken.add(free);
+    }
+  }
+
+  private permanentEntries(): { tablespace: TablespaceMeta; entry: DatafileEntry }[] {
+    return this.getAllTablespaces().filter((ts) => ts.type !== 'TEMPORARY')
+      .flatMap((tablespace) => tablespace.datafiles.map((entry) => ({ tablespace, entry })));
+  }
+
+  numberedDatafiles(): NumberedDatafile[] {
+    return this.permanentEntries()
+      .map(({ tablespace, entry }) => ({ fileNo: entry.fileNo!, relativeFileNo: tablespace.bigfile ? BIGFILE_RELATIVE_NUMBER : entry.fileNo!, tablespace, entry }))
+      .sort((a, b) => a.fileNo - b.fileNo);
   }
 
   dropTablespace(name: string): void {
@@ -305,7 +356,27 @@ export class OracleStorage extends BaseStorage {
   }
 
   getAllTablespaces(): TablespaceMeta[] {
-    return Array.from(this.tablespaces.values());
+    return Array.from(this.tablespaces.values()).sort((a, b) => a.number - b.number);
+  }
+
+  removeTablespacesCreatedAfter(scn: number): { name: string; type: 'PERMANENT' | 'TEMPORARY' | 'UNDO'; datafiles: string[] }[] {
+    const later = this.getAllTablespaces().filter((tablespace) => tablespace.datafiles.length > 0 && tablespace.datafiles.every((file) => (file.creation?.scn ?? 0) > scn));
+    for (const { name } of later) {
+      for (const table of this.getAllTables().filter((candidate) => this.tablespaceOf(candidate) === name)) this.dropTable(table.schema, table.name);
+      this.dropTablespace(name);
+    }
+    return later.map(({ name, type, datafiles }) => ({ name, type: type ?? 'PERMANENT', datafiles: datafiles.map((file) => file.path) }));
+  }
+
+  rewindDatafiles(checkpoint: { readonly scn: number; readonly timeMs: number }): void {
+    for (const tablespace of this.getAllTablespaces()) {
+      if (tablespace.type === 'TEMPORARY' || tablespace.status === 'READ ONLY') continue;
+      for (const entry of tablespace.datafiles) {
+        if (entry.offline === true) continue;
+        entry.needsRecovery = true;
+        entry.restoredCheckpoint = checkpoint;
+      }
+    }
   }
 
   settleDatafilesAt(scn: number): void {
@@ -317,29 +388,20 @@ export class OracleStorage extends BaseStorage {
   }
 
   /**
-   * Canonical datafile enumeration — FILE# assigned sequentially in
-   * tablespace order with temp files excluded, exactly like V$DATAFILE.
+   * Canonical datafile enumeration, temp files excluded, exactly like V$DATAFILE.
    * Single source of truth shared by the dictionary views, the RMAN
    * context and the instance's open-time existence checks, so they all
    * agree on file numbers and paths.
    */
   listDatafiles(): ListedDatafile[] {
-    const out: ListedDatafile[] = [];
-    let fileNo = 1;
-    for (const ts of this.getAllTablespaces()) {
-      if (ts.type === 'TEMPORARY') continue;
-      for (const df of ts.datafiles) {
-        out.push({
-          fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
-          ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
-          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
-          ...(df.restoredCheckpoint === undefined ? {} : { restoredCheckpointScn: df.restoredCheckpoint.scn }),
-          ...(df.creation === undefined ? {} : { creation: df.creation }),
-          ...(df.copyTag === undefined ? {} : { copyTag: df.copyTag }),
-        });
-      }
-    }
-    return out;
+    return this.numberedDatafiles().map(({ fileNo, tablespace: ts, entry: df }) => ({
+      fileNo, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
+      ...(df.needsRecovery === true ? { needsRecovery: true } : {}),
+      ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
+      ...(df.restoredCheckpoint === undefined ? {} : { restoredCheckpointScn: df.restoredCheckpoint.scn }),
+      ...(df.creation === undefined ? {} : { creation: df.creation }),
+      ...(df.copyTag === undefined ? {} : { copyTag: df.copyTag }),
+    }));
   }
 
   listTempfiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; autoextend: boolean; maxSizeBytes: number }[] {
@@ -355,15 +417,8 @@ export class OracleStorage extends BaseStorage {
   }
 
   datafileState(fileNo: number): { fileNo: number; path: string; tablespace: TablespaceMeta; entry: TablespaceMeta['datafiles'][number] } | null {
-    let number = 1;
-    for (const ts of this.getAllTablespaces()) {
-      if (ts.type === 'TEMPORARY') continue;
-      for (const entry of ts.datafiles) {
-        if (number === fileNo) return { fileNo, path: entry.path, tablespace: ts, entry };
-        number++;
-      }
-    }
-    return null;
+    const found = this.numberedDatafiles().find((file) => file.fileNo === fileNo);
+    return found === undefined ? null : { fileNo, path: found.entry.path, tablespace: found.tablespace, entry: found.entry };
   }
 
   datafileStateByPath(path: string): ReturnType<OracleStorage['datafileState']> {
@@ -506,6 +561,7 @@ export class OracleStorage extends BaseStorage {
     const ts = this.tablespaces.get(tablespaceName.toUpperCase());
     if (!ts) return null;
     ts.datafiles.push(datafile);
+    this.numberDatafiles(ts);
     return ts;
   }
 
@@ -608,7 +664,7 @@ export class OracleStorage extends BaseStorage {
     return Math.max(this.getTablespaceAllocatedBytes(name) - this.getTablespaceUsedBytes(name), 0);
   }
 
-  private datafileMaxBytes(df: TablespaceMeta['datafiles'][number]): number {
+  datafileMaxBytes(df: TablespaceMeta['datafiles'][number]): number {
     if (!df.autoextend) return parseSize(df.size);
     if (!df.maxSize || df.maxSize.toUpperCase() === 'UNLIMITED') return UNLIMITED_DATAFILE_BYTES;
     return parseSize(df.maxSize);

@@ -161,6 +161,36 @@ Le sticky bit (« bit collant ») se met sur des dossiers partagés comme `/tmp`
 
 Le `t` final, à la place du `x` des autres, signale le sticky bit : `/tmp` est en `1777`.
 
+### Quand trois catégories ne suffisent pas : les ACL
+
+Un propriétaire, un groupe, les autres : c'est simple, et c'est parfois trop simple. Camille tient un planning des gardes dans un fichier privé, en `600`. Elle voudrait que le stagiaire puisse le **lire**, lui et personne d'autre. Le donner au groupe `veto` le montrerait à toute l'équipe ; le rendre lisible par les « autres », nous savons maintenant ce que cela vaut ; et créer un groupe pour deux personnes, puis un autre pour le prochain fichier, on n'en finirait plus.
+
+Pour ces cas-là, Linux propose les **ACL** (*Access Control Lists*, « listes de contrôle d'accès ») : une petite liste d'invités, accrochée au fichier en plus de ses neuf droits. On l'écrit avec `setfacl`, et on la lit avec `getfacl` :
+
+{{step:ch07-acl}}
+
+`-m` veut dire « modifier », et `u:stagiaire:r` se lit : pour l'utilisateur (`u`) `stagiaire`, le droit de lecture (`r`). On écrirait `g:compta:rw` pour un groupe. Dans la réponse de `getfacl`, on reconnaît nos trois catégories habituelles (`user::`, `group::`, `other::`, sans nom entre les deux points), plus une ligne pour notre invité. Quant au petit `+` à la fin des droits, dans `ls -l`, il prévient : « attention, ce fichier a une liste, mes neuf lettres ne disent pas tout ».
+
+Neuf lettres qui, d'ailleurs, mentent un peu : `ls` affiche maintenant `r--` pour le groupe, alors que `getfacl` écrit `group::---`. Le groupe n'a pourtant rien gagné ! Ce que `ls` montre à cet endroit, c'est la ligne `mask::`.
+
+::: question
+Et d'où sort-elle, cette ligne `mask::` ? Personne ne l'a demandée !
+:::
+
+C'est un **plafond**. Aucun invité, ni aucun groupe, ne peut recevoir plus que ce que dit le masque, quoi qu'il y ait d'écrit sur sa ligne. Le piège, c'est que dès qu'un fichier porte une ACL, le `chmod` du groupe ne règle plus le groupe : il règle ce plafond. Regardez ce qui arrive quand Camille, par prudence, remet son fichier en `600` :
+
+{{step:ch07-acl-masque}}
+
+La ligne du stagiaire est toujours là, mais `getfacl` ajoute à côté `#effective:---` : en pratique, il n'a plus rien. C'est une bonne nouvelle pour la sécurité, puisqu'un `chmod` sévère coupe aussi les invités ; c'est une belle énigme pour celui qui ne connaît pas le masque !
+
+Sur un dossier, on peut aussi poser une liste **par défaut**, avec l'option `-d` : elle ne donne aucun droit sur le dossier lui-même, mais tous les fichiers qui y seront créés ensuite en hériteront. Enfin, `setfacl -x u:stagiaire` raye un invité de la liste, et `setfacl -b` la supprime entièrement :
+
+{{step:ch07-acl-fin}}
+
+::: warning
+Une ACL se voit mal : `stat -c %a` et votre mémoire l'ignorent, seul le `+` la trahit. Un intrus peut s'en servir pour se garder une porte ouverte sur un fichier qui a l'air bien fermé. Pour passer une arborescence en revue, `getfacl -R -s -p /srv` ne montre que les fichiers qui portent une liste. Si la commande ne répond rien, il n'y en a aucun.
+:::
+
 ### Le dossier des patients, version finale
 
 Mettons tout cela en pratique. Nous voulons pour `/srv/dossiers` : propriétaire `root`, groupe `veto`, droits complets pour le groupe, rien pour les autres, et le SGID pour que les nouveaux fichiers restent au groupe `veto`. En octal : `2770`. Quant au fichier des patients, `660`.
@@ -181,5 +211,6 @@ Remarquez que le fichier de Julien est en `rw-rw-r--`, et non en `rw-r--r--` com
 - Sur un dossier, `r` permet de lister, `w` de créer et **supprimer**, `x` de traverser. Un dossier fermé protège tout son contenu.
 - L'**umask** retire des droits aux fichiers nouvellement créés : `022` donne `644`, `027` donne `640`.
 - Le **SUID** (`4000`) fait tourner un programme avec les droits de son propriétaire, le **SGID** (`2000`) sur un dossier fait hériter son groupe, le **sticky bit** (`1000`) protège les fichiers de chacun dans un dossier partagé.
+- Une **ACL** ajoute des invités nommés à un fichier (`setfacl -m u:nom:r`, `getfacl`) ; le `+` de `ls -l` la signale, et son **masque** plafonne tous les invités.
 - On vérifie un droit sous une autre identité avec `sudo -u compte commande`.
 :::

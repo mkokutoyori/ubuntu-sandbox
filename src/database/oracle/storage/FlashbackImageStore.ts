@@ -10,7 +10,7 @@ interface ReverseDelta {
 }
 
 interface ChainEntry {
-  file: string;
+  image: number;
   full?: string;
   delta?: ReverseDelta;
 }
@@ -51,24 +51,24 @@ function applyDelta(delta: ReverseDelta, newer: string): string {
 export class FlashbackImageStore {
   private readonly chains = new Map<string, ChainEntry[]>();
 
-  push(file: string, images: Record<string, string>): void {
-    for (const [path, image] of Object.entries(images)) {
+  push(image: number, images: Record<string, string>): void {
+    for (const [path, text] of Object.entries(images)) {
       const chain = this.chains.get(path) ?? [];
       const head = chain[chain.length - 1];
       if (head?.full !== undefined) {
-        head.delta = deltaOf(head.full, image);
+        head.delta = deltaOf(head.full, text);
         delete head.full;
       }
-      chain.push({ file, full: image });
+      chain.push({ image, full: text });
       this.chains.set(path, chain);
     }
   }
 
-  restore(file: string): Record<string, string> | null {
+  restore(image: number): Record<string, string> | null {
     const out: Record<string, string> = {};
     let found = false;
     for (const [path, chain] of this.chains) {
-      const index = chain.findIndex(entry => entry.file === file);
+      const index = chain.findIndex(entry => entry.image === image);
       if (index < 0) continue;
       found = true;
       out[path] = this.imageAt(chain, index);
@@ -76,26 +76,12 @@ export class FlashbackImageStore {
     return found ? out : null;
   }
 
-  dropOldest(file: string): void {
+  dropOldest(image: number): void {
     for (const [path, chain] of this.chains) {
-      if (chain[0]?.file !== file) continue;
+      if (chain[0]?.image !== image) continue;
       if (chain.length === 1) this.chains.delete(path);
       else chain.shift();
     }
-  }
-
-  truncateAfter(file: string): void {
-    for (const [path, chain] of this.chains) {
-      const index = chain.findIndex(entry => entry.file === file);
-      if (index < 0) { this.chains.delete(path); continue; }
-      const image = this.imageAt(chain, index);
-      chain.length = index + 1;
-      chain[index] = { file, full: image };
-    }
-  }
-
-  clear(): void {
-    this.chains.clear();
   }
 
   retainedCharacters(): number {

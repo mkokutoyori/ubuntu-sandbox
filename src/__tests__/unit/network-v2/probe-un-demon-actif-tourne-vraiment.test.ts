@@ -101,7 +101,7 @@ describe('TEMOINS', () => {
   it('un arret explicite reste visible des deux cotes', async () => {
     const pc = poste();
 
-    await pc.executeCommand('systemctl stop chrony');
+    await pc.executeCommand('sudo systemctl stop chrony');
 
     expect((await pc.executeCommand('systemctl is-active chrony')).trim()).toBe('inactive');
     expect(await pc.executeCommand('timedatectl')).toContain('NTP service: inactive');

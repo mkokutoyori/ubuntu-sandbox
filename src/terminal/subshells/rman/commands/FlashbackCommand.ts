@@ -10,6 +10,7 @@ export class FlashbackCommand implements IRmanCommand<void> {
   readonly name = 'FLASHBACK';
 
   execute(args: string[], { engine }: RmanCommandContext): Result<void, RmanError> {
+    if (/^BEFORE\s+RESETLOGS$/i.test((args[0] ?? '').trim())) return engine.run(JobBuilder.flashbackDatabase({ kind: 'RESETLOGS', before: true }));
     const match = TARGET.exec((args[0] ?? '').trim());
     if (match === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `flashback database to ${args[0] ?? ''}`));
     const kind = match[2].toUpperCase().replace(/\s+/g, '_') as 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT';

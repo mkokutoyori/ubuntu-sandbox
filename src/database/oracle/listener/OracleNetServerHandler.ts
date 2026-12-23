@@ -32,8 +32,6 @@ function errorText(error: unknown): string {
 
 export class OracleNetServerHandler implements OracleNetCallHandler {
   private readonly sessions = new Map<string, ServerSession>();
-  private readonly redoEnCours = new Map<string, string>();
-  private readonly datafileInFlight = new Map<string, string>();
 
   constructor(private readonly resolveDatabase: () => OracleDatabase | null) {}
 
@@ -107,22 +105,8 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       if (database.instance.state === 'SHUTDOWN') {
         return encodeResponse({ status: OracleNetCallStatus.Error, error: 'ORA-01034: ORACLE not available' });
       }
-      const cle = `${body.fromDbUniqueName}:${body.thread}:${body.sequence}`;
-      const deja = body.chunkIndex === 0 ? '' : (this.redoEnCours.get(cle) ?? '');
-      const assemble = deja + body.body;
-      if (body.chunkIndex + 1 < body.chunkCount) {
-        this.redoEnCours.set(cle, assemble);
-        return encodeResponse({
-          status: OracleNetCallStatus.Ok,
-          result: {
-            columns: [], rows: [], isQuery: false,
-            message: `RFS: chunk ${body.chunkIndex + 1}/${body.chunkCount} received`,
-          },
-        });
-      }
-      this.redoEnCours.delete(cle);
       database.instance.receiveShippedRedo(
-        body.name, body.thread, body.sequence, body.scn, assemble);
+        body.name, body.thread, body.sequence, body.scn, body.body);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
         result: {
@@ -139,20 +123,6 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     database: OracleDatabase, body: OracleNetShipDatafileRequest,
   ): Uint8Array {
     try {
-      const key = `${body.fromDbUniqueName}:${body.path}`;
-      const held = body.chunkIndex === 0 ? '' : (this.datafileInFlight.get(key) ?? '');
-      const assembled = held + body.body;
-      if (body.chunkIndex + 1 < body.chunkCount) {
-        this.datafileInFlight.set(key, assembled);
-        return encodeResponse({
-          status: OracleNetCallStatus.Ok,
-          result: {
-            columns: [], rows: [], isQuery: false,
-            message: `chunk ${body.chunkIndex + 1}/${body.chunkCount} received`,
-          },
-        });
-      }
-      this.datafileInFlight.delete(key);
       database.receiveShippedDatafile({
         kind: body.kind === 'CONTROLFILE' ? 'CONTROLFILE' : 'DATAFILE',
         fileNo: body.fileNo,
@@ -160,7 +130,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         tablespace: body.tablespace,
         tablespaceType: body.tablespaceType,
         sizeBytes: body.sizeBytes,
-        body: assembled,
+        body: body.body,
         fromDbUniqueName: body.fromDbUniqueName,
       });
       return encodeResponse({
@@ -206,6 +176,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
           : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
+      session.executor.recordSqlPlusLogonCalls();
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
         result: { columns: [], rows: [], isQuery: false, logon: { previousLogon: session.previousLogon ?? null, versionBanner: database.instance.getVersionBanner() } },

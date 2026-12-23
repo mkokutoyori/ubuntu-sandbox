@@ -116,8 +116,8 @@ TABLESPACE_NAME                CONTENTS
 SYSTEM                         PERMANENT
 SYSAUX                         PERMANENT
 UNDOTBS1                       UNDO
-USERS                          PERMANENT
 TEMP                           TEMPORARY
+USERS                          PERMANENT
 REFUGE_DATA                    PERMANENT
 
 6 rows selected.

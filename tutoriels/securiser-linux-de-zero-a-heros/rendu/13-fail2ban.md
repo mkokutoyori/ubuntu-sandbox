@@ -151,10 +151,10 @@ Status for the jail: sshd
    |- Total banned:	1
    `- Banned IP list:	203.0.113.66
 root@srv-tilleuls:/srv/dossiers# tail -n 4 /var/log/fail2ban.log
-2026-12-23 09:00:14,319 fail2ban.filter         [155]: INFO    [sshd] Found 203.0.113.66 - 2026-12-23 09:00:14
-2026-12-23 09:00:14,319 fail2ban.filter         [155]: INFO    [sshd] Found 203.0.113.66 - 2026-12-23 09:00:14
-2026-12-23 09:00:14,370 fail2ban.filter         [155]: INFO    [sshd] Found 203.0.113.66 - 2026-12-23 09:00:14
-2026-12-23 09:00:14,370 fail2ban.actions        [155]: NOTICE  [sshd] Ban 203.0.113.66
+2026-12-23 13:23:21,090 fail2ban.filter         [159]: INFO    [sshd] Found 203.0.113.66 - 2026-12-23 13:23:21
+2026-12-23 13:23:21,090 fail2ban.filter         [159]: INFO    [sshd] Found 203.0.113.66 - 2026-12-23 13:23:21
+2026-12-23 13:23:21,191 fail2ban.filter         [159]: INFO    [sshd] Found 203.0.113.66 - 2026-12-23 13:23:21
+2026-12-23 13:23:21,191 fail2ban.actions        [159]: NOTICE  [sshd] Ban 203.0.113.66
 root@srv-tilleuls:/srv/dossiers# iptables -L f2b-sshd -n
 Chain f2b-sshd (1 references)
 target     prot opt source               destination
@@ -182,14 +182,14 @@ Quatre refus, comme pour le pirate, mais aucun `Connection refused` : `PC-ADMIN`
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep Ignore /var/log/fail2ban.log
-2026-12-23 09:00:14,421 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,422 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,423 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,423 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,525 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,525 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,576 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
-2026-12-23 09:00:14,576 fail2ban.filter         [155]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,292 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,293 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,294 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,294 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,396 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,396 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,497 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
+2026-12-23 13:23:21,497 fail2ban.filter         [159]: INFO    [sshd] Ignore 192.168.10.10 by ip
 root@srv-tilleuls:/srv/dossiers# fail2ban-client status sshd | grep 'Banned IP'
    `- Banned IP list:	203.0.113.66
 ```
@@ -208,7 +208,7 @@ Chain f2b-sshd (1 references)
 target     prot opt source               destination
 RETURN     all  --  0.0.0.0/0            0.0.0.0/0
 root@srv-tilleuls:/srv/dossiers# tail -n 1 /var/log/fail2ban.log
-2026-12-23 09:00:14,627 fail2ban.actions        [155]: NOTICE  [sshd] Unban 203.0.113.66
+2026-12-23 13:23:21,548 fail2ban.actions        [159]: NOTICE  [sshd] Unban 203.0.113.66
 ```
 
 La règle `REJECT` a disparu de la chaîne `f2b-sshd`, et le journal de Fail2ban note l'`Unban`. Sans intervention, le bannissement se serait levé tout seul au bout d'une heure.

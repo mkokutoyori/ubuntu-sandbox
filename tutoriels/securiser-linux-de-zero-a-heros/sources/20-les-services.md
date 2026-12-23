@@ -78,6 +78,20 @@ Il faut donc les deux. L'option `--now` de `disable` fait les deux à la fois. V
 
 `systemctl disable` a supprimé un **lien symbolique** dans le dossier `multi-user.target.wants`. C'est ainsi que systemd sait quoi démarrer : au boot, il atteint l'étape `multi-user.target` (« système multi-utilisateur prêt »), et démarre tout ce qui est rangé dans son dossier `.wants` (« veut »). Plus de lien, plus de démarrage. Et `nc` se voit maintenant refuser la connexion : il n'y a plus personne derrière le port 21.
 
+### Et si Julien essayait ?
+
+Un doute nous prend : si un simple `systemctl` suffit à éteindre un service, Julien pourrait-il éteindre le pare-feu ou le gardien ? Essayons avec son compte :
+
+{{step:ch20-julien}}
+
+Julien peut **regarder** (l'état d'un service n'est pas un secret), mais pas **toucher**. Et ce n'est pas `sudo` qui l'arrête ici, puisqu'il ne l'a pas utilisé ! `systemctl` ne fait que transmettre une demande à systemd, et systemd consulte un arbitre, **polkit**, qui connaît la règle : pour changer l'état d'un service, il faut le mot de passe d'un administrateur, c'est-à-dire d'un membre du groupe `sudo`.
+
+Assis devant l'écran du serveur, Julien verrait donc polkit lui poser la question, avec un titre en rouge : `AUTHENTICATING FOR org.freedesktop.systemd1.manage-units`, puis `Authenticating as: camille`, puis `Password:`. C'est le mot de passe de **Camille** qui est demandé, pas le sien. Ici, la commande est exécutée sans personne au clavier pour répondre, et systemd le dit franchement : `Interactive authentication required`, « il faudrait que quelqu'un s'authentifie ».
+
+::: warning
+Si cette question apparaît un jour sur votre écran alors que vous n'avez rien demandé, ne tapez surtout pas votre mot de passe par réflexe : lisez d'abord **quelle action** est demandée, et pour **quel** service.
+:::
+
 ### Masquer un service
 
 Un service désactivé peut encore être démarré à la main, ou par un autre service qui en dépendrait. Pour l'interdire tout à fait, systemd propose de le **masquer** :
@@ -135,6 +149,7 @@ Douze services au lieu de treize, et trois programmes qui écoutent en TCP au li
 - **Ce qui ne tourne pas ne peut pas être attaqué** : on retire tout service inutile, même derrière un pare-feu.
 - `systemctl list-units --type=service --state=running` liste les services qui tournent ; `ss -tlnp` dit lesquels écoutent, et sur quelle adresse.
 - `stop` arrête maintenant, `disable` empêche le démarrage au boot : `disable --now` fait les deux.
+- Un utilisateur ordinaire peut lire l'état des services, mais **polkit** exige le mot de passe d'un administrateur pour les changer.
 - `mask` interdit tout démarrage (la description est remplacée par un lien vers `/dev/null`) ; `unmask` l'annule.
 - `apt purge` retire le paquet et sa configuration ; c'est la solution quand un service ne sert plus.
 - Un paquet installé peut contenir un service qui dort (`disabled`, `inactive`) : il fait partie de l'inventaire.

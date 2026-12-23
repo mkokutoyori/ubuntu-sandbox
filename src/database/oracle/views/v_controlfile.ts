@@ -4,10 +4,8 @@
 
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
+import { CONTROL_FILE_BLOCK_BYTES, CONTROL_FILE_BLOCKS } from '../storage/OracleFileSize';
 import { registerView } from './registry';
-
-const CONTROL_FILE_BLOCK_BYTES = 16384;
-const CONTROL_FILE_BLOCKS = 972;
 
 registerView({
   name: 'V$CONTROLFILE',

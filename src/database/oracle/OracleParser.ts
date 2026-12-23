@@ -12,6 +12,7 @@
 import { TokenType } from '../engine/lexer/Token';
 import { BaseParser } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
+import { ORACLE_ERRORS } from './OracleConfig';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
   AlterSystemStatement, AlterDatabaseStatement,
@@ -512,12 +513,20 @@ export class OracleParser extends BaseParser {
       this.advance(); this.advance();
       const name = this.expectIdentifier();
       let guarantee = false;
-      if (this.matchWord('GUARANTEE')) {
+      let asOf: { kind: 'SCN' | 'TIMESTAMP'; expr: Expression } | undefined;
+      if (this.matchKeyword('AS') || this.matchWord('AS')) {
+        this.expectWord('OF');
+        const kind = this.matchKeyword('TIMESTAMP') || this.matchWord('TIMESTAMP') ? 'TIMESTAMP' : 'SCN';
+        if (kind === 'SCN' && !this.matchKeyword('SCN')) this.expectWord('SCN');
+        asOf = { kind, expr: this.parseExpression() };
+      }
+      const preserve = this.matchWord('PRESERVE');
+      if (!preserve && this.matchWord('GUARANTEE')) {
         this.expectWord('FLASHBACK');
         this.expectWord('DATABASE');
         guarantee = true;
       }
-      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee };
+      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee, preserve, asOf };
     }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
@@ -959,6 +968,14 @@ export class OracleParser extends BaseParser {
 
   // ── ALTER SYSTEM ──────────────────────────────────────────────────
 
+
+  protected override parseGranteePasswords(granteeCount: number): string[] | undefined {
+    const passwords = super.parseGranteePasswords(granteeCount);
+    if (passwords === undefined) return undefined;
+    if (passwords.length < granteeCount) throw this.error(ORACLE_ERRORS.ORA_00988);
+    if (this.check(TokenType.COMMA)) throw this.error(ORACLE_ERRORS.ORA_00989);
+    return passwords;
+  }
 
   private parseSessionTerminationOption(): { immediate: boolean; noReplay: boolean; force: boolean } {
     const immediate = this.matchKeyword('IMMEDIATE');

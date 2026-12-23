@@ -8,7 +8,7 @@ registerView({
   name: 'V$BACKUP_DATAFILE',
   comment: 'Backup history per datafile',
   query({ instance, runtime, storage }) {
-    const files = storage.getAllTablespaces().filter(tablespace => tablespace.type !== 'TEMPORARY').flatMap(tablespace => tablespace.datafiles);
+    const files = new Map(storage.numberedDatafiles().map(file => [file.fileNo, file.entry]));
     const rows: (string | number | null)[][] = [];
     let recId = 1;
     for (const b of backupSets(runtime.backups)) {
@@ -17,7 +17,7 @@ registerView({
       const incarnation = instance.incarnationAt(b.completedAt);
       const resetTime = incarnation.resetTime.toISOString();
       const creationOf = (fileNo: number): readonly [number, string | null] => {
-        const creation = files[fileNo - 1]?.creation;
+        const creation = files.get(fileNo)?.creation;
         return creation === undefined ? [SEEDED_CREATION_SCN, SEEDED_CREATION_TIME.toISOString()] : [creation.scn, new Date(creation.timeMs).toISOString()];
       };
       const row = (file: { fileNo: number; level: number | null; incrementalChange: number; checkpoint: number; datafileBlocks: number; blocks: number; blockSize: number; blocksRead: number; usedChangeTracking: boolean }): (string | number | null)[] => [
