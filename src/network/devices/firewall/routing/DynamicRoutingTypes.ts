@@ -120,6 +120,7 @@ export interface BgpConfiguration {
   };
   readonly gracefulRestart?: { readonly restartTimeSec: number; readonly stalePathTimeSec: number; readonly endOnTimerOnly: boolean };
   readonly defaultLocalPreference?: number;
+  readonly logsNeighborChanges?: boolean;
   readonly enabled: boolean;
   readonly asn: number;
   readonly routerId: string;

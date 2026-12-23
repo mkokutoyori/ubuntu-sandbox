@@ -215,7 +215,7 @@ const PROMPT_LABEL_LIMIT = 20;
 
 function listedPath(path: BgpPathRow) {
   const internal = path.source === 'ibgp';
-  return { ...path, localPref: internal ? path.localPref : undefined, internal };
+  return { ...path, localPref: internal || path.localPrefSet ? path.localPref : undefined, internal };
 }
 
 const HA_FAILOVER_OPERATIONS: readonly string[] = ['set', 'unset', 'status'];

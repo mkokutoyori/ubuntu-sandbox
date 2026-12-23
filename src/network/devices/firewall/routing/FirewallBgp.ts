@@ -67,6 +67,7 @@ export class FirewallBgp {
   private config: BgpConfiguration = BGP_DEFAULTS;
   private listening = false;
   private readvertisementPending = false;
+  private losingInterface = false;
   private readonly heldDown = new Set<string>();
 
   holdDown(ip: string, held: boolean): void {
@@ -190,10 +191,14 @@ export class FirewallBgp {
     });
   }
 
+  isLosingInterface(): boolean { return this.losingInterface; }
+
   interfaceWentDown(iface: string): void {
     this.scheduleReadvertisement();
     if (!this.config.fastExternalFailover) return;
+    this.losingInterface = true;
     const lost = this.engine?.losePeers((ip, cfg) => cfg.remoteAs !== this.config.asn && this.connectedPortToward(ip)?.name === iface) ?? [];
+    this.losingInterface = false;
     if (lost.length > 0) this.installRoutes();
   }
 

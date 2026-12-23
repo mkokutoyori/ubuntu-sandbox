@@ -317,8 +317,9 @@ const BGP_NEIGHBOR_TAILS: Readonly<Record<string, NeighborJudge>> = {
   'unsuppress-map': (words) => needsWord(words, 0),
 };
 
+const FAST_EXTERNAL_FALLOVER = 'fast-external-fallover';
 const BGP_FLAG_OPTIONS = new Set([
-  'log-neighbor-changes', 'deterministic-med', 'always-compare-med', 'fast-external-fallover',
+  'log-neighbor-changes', 'deterministic-med', 'always-compare-med', FAST_EXTERNAL_FALLOVER,
   'redistribute-internal', 'suppress-inactive', 'graceful-restart',
 ]);
 const BGP_VALUE_OPTIONS = new Set([
@@ -1036,6 +1037,12 @@ function buildRouterSubmodeOn(
       b.defaultIpv4Unicast = false;
       return '';
     }
+    if (a[0]?.toLowerCase() === FAST_EXTERNAL_FALLOVER) {
+      bgpEng().getConfig().fastExternalFallover = false;
+      pushOnce(b.extras, `no bgp ${FAST_EXTERNAL_FALLOVER}`);
+      return '';
+    }
+    b.extras = b.extras.filter((line) => line !== `bgp ${a.join(' ')}`);
     return '';
   });
   routerTrie.registerGreedy('bgp', 'BGP option', (a) => {
@@ -1062,7 +1069,10 @@ function buildRouterSubmodeOn(
     } else {
       judgeBgpProcessOption(a);
       const b = bgp();
-      if (b) pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
+      if (b && a[0].toLowerCase() === FAST_EXTERNAL_FALLOVER) {
+        bgpEng().getConfig().fastExternalFallover = true;
+        b.extras = b.extras.filter((line) => line !== `no bgp ${FAST_EXTERNAL_FALLOVER}`);
+      } else if (b) pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
     }
     return '';
   });

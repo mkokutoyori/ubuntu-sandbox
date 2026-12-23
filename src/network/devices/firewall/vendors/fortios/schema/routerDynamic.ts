@@ -899,6 +899,7 @@ export const ROUTER_BGP: FortiTableSpec = {
     { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
     count('default-local-preference', 'Default local preference.', 0, 4294967295, 100),
     enable('fast-external-failover', 'Enable/disable reset peer BGP session if link goes down.', true),
+    enable('log-neighbour-changes', 'Log BGP neighbor changes.', true),
     enable('network-import-check', 'Enable/disable ensure BGP network route exists in IGP.', true),
     count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),
     count('holdtime-timer', 'Number of seconds to mark peer as dead.', 3, 65535, 180),
@@ -940,6 +941,7 @@ export const ROUTER_BGP: FortiTableSpec = {
     return context.device.applyBgp({
       enabled: asn > 0,
       asn,
+      logsNeighborChanges: object.effective('log-neighbour-changes')[0] !== 'disable',
       fastExternalFailover: object.effective('fast-external-failover')[0] !== 'disable',
       routerId: object.effective('router-id')[0] ?? '0.0.0.0',
       defaultLocalPreference: Number.parseInt(object.effective('default-local-preference')[0] ?? '100', 10),

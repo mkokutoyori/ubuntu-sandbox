@@ -117,6 +117,7 @@ export interface BGPConfig {
   redistribute: BgpRedistribution[];
   /** `bgp default local-preference <n>` (RFC 4271 LOCAL_PREF seed). */
   defaultLocalPref: number;
+  fastExternalFallover?: boolean;
 }
 
 /**
@@ -152,6 +153,7 @@ interface BgpRibEntry {
   iface: string;
   weight: number;
   localPref: number;
+  localPrefSet?: boolean;
   origin: BgpOrigin;
   med: number;
   peerRouterId: string;
@@ -164,6 +166,7 @@ export interface BgpPathRow {
   readonly nextHop: string;
   readonly med?: number;
   readonly localPref: number;
+  readonly localPrefSet: boolean;
   readonly weight: number;
   readonly asPath: readonly number[];
   readonly origin: BgpOrigin;
@@ -174,6 +177,8 @@ export interface BgpPathRow {
   readonly best: boolean;
 }
 
+const MAX_PROPAGATION_ROUNDS = 64;
+
 function pathIdentity(entry: BgpRibEntry): string {
   return `${entry.network}/${entry.mask}|${entry.source}|${entry.peerIp}`;
 }
@@ -181,7 +186,7 @@ function pathIdentity(entry: BgpRibEntry): string {
 function pathRow(entry: BgpRibEntry, best: boolean): BgpPathRow {
   return Object.freeze({
     network: entry.network.toString(), prefixLength: entry.mask.toCIDR(), nextHop: entry.nextHop?.toString() ?? '0.0.0.0',
-    med: entry.source === 'originated' ? undefined : entry.med, localPref: entry.localPref, weight: entry.weight, asPath: [...entry.asPath],
+    med: entry.source === 'originated' ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
     origin: entry.origin, communities: [...entry.communities], source: entry.source, peerIp: entry.peerIp, peerRouterId: entry.peerRouterId, best,
   });
 }
@@ -241,6 +246,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private readonly peerRestartSec = new Map<string, number>();
   /** Re-entrancy guard for the synchronous triggered-update cascade. */
   private propagating = false;
+  private propagationDue = false;
   /** True while {@link refreshFromCache} runs: recompute, never dial. */
   private cacheOnly = false;
   private vpn: VpnV4Speaker | null = null;
@@ -775,7 +781,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
           }
           ps.adjRibIn.set(key, {
             ...entry,
-            localPref: decision.localPref ?? entry.localPref,
+            localPref: decision.localPref ?? entry.localPref, localPrefSet: decision.localPref !== undefined,
             weight: decision.weight ?? entry.weight,
             med: decision.med ?? entry.med,
             asPath: withAsPath(entry.asPath, decision),
@@ -784,8 +790,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         }
       }
     }
-    // A change in what we know triggers re-advertisement to other peers.
-    this.propagate(ip);
+    this.propagate();
     this.onRibChange?.();
   }
 
@@ -808,7 +813,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (this.config.neighbors.has(ip) && this.isEnabled()) {
       this.armConnectRetry(ip);
     }
-    this.propagate(ip);
+    this.propagate();
     this.followSessionStates();
     this.onRibChange?.();
   }
@@ -1030,7 +1035,6 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     }
   }
 
-  /** Re-advertise to every Established peer except the change's source. */
   losePeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
     const lost = [...this.peers].filter(([ip]) => {
       const cfg = this.config.neighbors.get(ip);
@@ -1047,13 +1051,14 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (this.isEnabled()) this.propagate();
   }
 
-  private propagate(exceptIp?: string): void {
-    if (this.propagating) return;     // guard the synchronous cascade
+  private propagate(): void {
+    if (this.propagating) { this.propagationDue = true; return; }
     this.propagating = true;
     try {
-      for (const ip of this.peers.keys()) {
-        if (ip === exceptIp) continue;
-        this.advertiseTo(ip);
+      this.propagationDue = true;
+      for (let round = 0; this.propagationDue && round < MAX_PROPAGATION_ROUNDS; round++) {
+        this.propagationDue = false;
+        for (const ip of [...this.peers.keys()]) this.advertiseTo(ip);
       }
     } finally {
       this.propagating = false;

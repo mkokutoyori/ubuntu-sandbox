@@ -110,6 +110,7 @@ import { PolicyRouteTable } from './l3/PolicyRouteTable';
 import type { SessionTtlTable } from './session/SessionTtlTable';
 import { FirewallPipeline, PipelineStageRegistry } from './pipeline/FirewallPipeline';
 import { PipelineCache } from './pipeline/PipelineCache';
+import { bgpDownCause, bgpNeighborDraft } from './logging/BgpNeighborEvent';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
@@ -937,7 +938,10 @@ export class Firewall extends Equipment {
     const bus = this.getBus();
     const ours = (payload: { deviceId?: string }) => payload.deviceId === this.id;
     const unsubscribers = [
-      bus.subscribeWhere('bgp.neighbor.state-changed', ours, (event) => { this.raiseBgpPeerTrap(event.payload); }),
+      bus.subscribeWhere('bgp.neighbor.state-changed', ours, (event) => {
+        this.raiseBgpPeerTrap(event.payload);
+        this.logBgpNeighborChange(event.payload);
+      }),
       bus.subscribeWhere('ospf.neighbor.state-changed', ours, (event) => {
         this.raiseOspfNeighborTrap(event.payload);
       }),
@@ -992,6 +996,18 @@ export class Firewall extends Equipment {
     this.snmpService?.raise({
       kind: 'dhcp', trapType, iface, serverId, vdomName, vdomIndex: this.vdomIndex(vdomName),
     });
+  }
+
+  private logBgpNeighborChange(payload: BgpNeighborStateChangedPayload): void {
+    const wasUp = payload.oldState === 'Established';
+    const isUp = payload.newState === 'Established';
+    if (wasUp === isUp) return;
+    const vdom = this.vdomNames().find(name => this.getRouting(name).getBgp().getConfig().neighbours.some(peer => peer.ip === payload.neighborIp));
+    if (vdom === undefined) return;
+    const bgp = this.getRouting(vdom).getBgp();
+    if (!bgp.getConfig().logsNeighborChanges) return;
+    this.getLogStore(vdom).append(bgpNeighborDraft(
+      this.now(), payload.neighborIp, isUp ? 'Up' : bgpDownCause(bgp.isLosingInterface(), payload.lastError)));
   }
 
   private raiseBgpPeerTrap(payload: BgpNeighborStateChangedPayload): void {
