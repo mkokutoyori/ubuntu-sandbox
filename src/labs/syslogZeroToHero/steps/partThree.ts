@@ -41,6 +41,58 @@ const CISCO_DRAWER = [
   'rsyslogd -N1',
 ].join('\n');
 
+const SORTED_DRAWERS = (alert: readonly string[]): string => [
+  "cat > /etc/rsyslog.d/25-machines.conf <<'FIN'",
+  'template(name="ParMachine" type="string"',
+  `         string="${MACHINES}/%HOSTNAME:::secpath-replace%/messages.log")`,
+  'ruleset(name="ranger") {',
+  '    action(type="omfile" dynaFile="ParMachine"',
+  '           dirCreateMode="0750" dirGroup="adm"',
+  '           fileCreateMode="0640" fileGroup="adm")',
+  ...alert,
+  '        action(type="omfile" file="/var/log/alertes.log"',
+  '               fileCreateMode="0640" fileGroup="adm")',
+  '    }',
+  '}',
+  'if $fromhost-ip != "127.0.0.1" then {',
+  '    call ranger',
+  '    stop',
+  '}',
+  'FIN',
+].join('\n');
+
+const CISCO_CALL = [
+  "cat > /etc/rsyslog.d/30-cisco.conf <<'FIN'",
+  'module(load="pmciscoios")',
+  'parser(name="cisco.origine" type="pmciscoios" present.origin="on")',
+  'input(type="imudp" port="10514" ruleset="cisco")',
+  'ruleset(name="cisco" parser=["cisco.origine", "rsyslog.rfc3164"]) {',
+  '    call ranger',
+  '}',
+  'FIN',
+].join('\n');
+
+const SECURITY_RULE = [
+  "cat > /etc/rsyslog.d/26-securite.conf <<'FIN'",
+  'ruleset(name="securite") {',
+  '    if ($programname == "sshd" and $msg contains "Failed password")',
+  '       or $programname startswith "Transfert-Echecs"',
+  '       or $syslogtag contains "CONFIG_I" then {',
+  '        action(type="omfile" file="/var/log/securite.log"',
+  '               fileCreateMode="0640" fileGroup="adm")',
+  '    }',
+  '}',
+  'FIN',
+].join('\n');
+
+const CHECK_AND_RESTART = 'rsyslogd -N1\nsystemctl restart rsyslog';
+const OUR_RESTARTS = [
+  '    if $syslogseverity <= 3',
+  '       and not ($programname == "rsyslogd" and $msg contains "remote server closed connection") then {',
+];
+const FAULTY_LINE = (rule: string): string => `echo '${rule}' > /etc/rsyslog.d/24-essai.conf\nrsyslogd -N1`;
+const syntaxError = (token: string): RegExp => new RegExp(`24-essai\\.conf, on or before line 1: syntax error on token '${token}'`);
+
 export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linux('ch13-grenier', 'SRV-LOGS', 'wc -l /var/log/syslog\ngrep -c srv-web /var/log/syslog\ngrep -c srv-logs /var/log/syslog', [/^\d+ \/var\/log\/syslog$/m]),
   linux('ch13-regle', 'SRV-LOGS', MACHINE_RULE, [CONFIG_VALID]),
@@ -66,4 +118,29 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linux('ch13-enquete', 'SRV-LOGS', `ls ${MACHINES}\ngrep -h 'Failed password\\|Transfert-Echecs' ${MACHINES}/*/messages.log | sort`, [
     /srv-web sshd\[\d+\]: Failed password for invalid user stagiaire from/, new RegExp(`${FILES_FQDN} Transfert-Echecs\\.ps1\\[\\d+\\] Echec de connexion`),
   ], { advanceMs: WINDOWS_ROUND_MS }),
+  linux('ch14-sans-gravite', 'SRV-WEB', 'logger -p user.crit "le four a pris feu"\nlogger -p user.debug "le four a pris de l\'age"', [/^$/m]),
+  linux('ch14-sans-gravite-vu', 'SRV-LOGS', `grep 'le four' ${MACHINES}/srv-web/messages.log`, [line('srv-web', 'root: le four a pris feu'), line('srv-web', "root: le four a pris de l'age")], { advanceMs: 1_000 }),
+  linux('ch14-ranger', 'SRV-LOGS', SORTED_DRAWERS(['    if $syslogseverity <= 3 then {']), [/^$/m]),
+  linux('ch14-cisco', 'SRV-LOGS', `${CISCO_CALL}\n${CHECK_AND_RESTART}`, [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch14-four', 'SRV-WEB', 'logger -p user.err "Le four ne repond plus"\nlogger -p user.warning "Le four est tiede"\nlogger -p user.crit "Fumee dans l\'atelier"', [/^$/m]),
+  linux('ch14-cable', 'PC-ADMIN', 'ip link set eth0 down\nsleep 3\nip link set eth0 up', [/^$/m], { advanceMs: 5_000 }),
+  linux('ch14-alertes', 'SRV-LOGS', 'cat /var/log/alertes.log', [
+    line('srv-web', 'root: Le four ne repond plus'), line('srv-web', "root: Fumee dans l'atelier"),
+    line('SW-BUREAU', '%LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down'), line('srv-web', 'rsyslogd: omfwd: .*remote server closed connection\\..*'),
+  ], { advanceMs: 5_000, forbids: [/tiede/, /LINEPROTO/] }),
+  linux('ch14-fausse-alerte', 'SRV-LOGS', `${SORTED_DRAWERS(OUR_RESTARTS)}\n${CHECK_AND_RESTART}\nwc -l /var/log/alertes.log`, [CONFIG_VALID, /^\d+ \/var\/log\/alertes\.log$/m], { forbids: [/error/] }),
+  linux('ch14-four-bis', 'SRV-WEB', 'logger -p user.info "Le four chauffe"\nlogger -p user.err "Le four est en panne"', [/^$/m]),
+  linux('ch14-alertes-bis', 'SRV-LOGS', "tail -n 1 /var/log/alertes.log\nwc -l /var/log/alertes.log", [line('srv-web', 'root: Le four est en panne'), /^\d+ \/var\/log\/alertes\.log$/m], { advanceMs: 2_000 }),
+  linux('ch14-securite', 'SRV-LOGS', SECURITY_RULE, [/^$/m]),
+  linux('ch14-securite-appel', 'SRV-LOGS', `sed -i '/name="ranger"/a\\    call securite' /etc/rsyslog.d/25-machines.conf\nsed -n 3,6p /etc/rsyslog.d/25-machines.conf\n${CHECK_AND_RESTART}`, [/^ruleset\(name="ranger"\) \{\n {4}call securite\n {4}action/m, CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch14-visite', 'PC-ADMIN', 'sshpass -p 123456 ssh -o StrictHostKeyChecking=no stagiaire@srv-web true\nsshpass -p 123456 ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers true', [/^Permission denied, please try again\.$/m]),
+  ios('ch14-reglage', 'SW-BUREAU', 'configure terminal\ninterface FastEthernet0/6\ndescription Balance de l atelier\nend\ncopy running-config startup-config', [/%SYS-5-CONFIG_I/, /\[OK\]/]),
+  linux('ch14-securite-vu', 'SRV-LOGS', 'cat /var/log/securite.log', [
+    line('srv-web', 'sshd\\[\\d+\\]: Failed password for invalid user stagiaire from .*'), line('SW-BUREAU', '%SYS-5-CONFIG_I: Configured from console by console'),
+    line(FILES_FQDN, 'Transfert-Echecs\\.ps1\\[\\d+\\] Echec de connexion .*'),
+  ], { advanceMs: WINDOWS_ROUND_MS }),
+  linux('ch14-faute-contain', 'SRV-LOGS', FAULTY_LINE('if $msg contain "four" then stop'), [syntaxError('contain')]),
+  linux('ch14-faute-egal', 'SRV-LOGS', FAULTY_LINE('if $programname = "sshd" then stop'), [syntaxError('=')]),
+  linux('ch14-faute-muette', 'SRV-LOGS', FAULTY_LINE('if $programname == "SSHD" then stop'), [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch14-menage', 'SRV-LOGS', 'rm /etc/rsyslog.d/24-essai.conf\nls /etc/rsyslog.d', [/26-securite\.conf/], { forbids: [/essai/] }),
 ];
