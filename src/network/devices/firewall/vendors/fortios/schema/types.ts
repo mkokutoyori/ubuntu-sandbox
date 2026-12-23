@@ -447,6 +447,7 @@ export interface AsymmetricRouting {
 export interface FortiVdomSettings {
   readonly centralNat: boolean;
   readonly tcpSessionWithoutSyn: boolean;
+  readonly strictSourceCheck: boolean;
   readonly asymmetricRouting: AsymmetricRouting;
   readonly opmode: 'nat' | 'transparent';
   readonly manageIP?: string;

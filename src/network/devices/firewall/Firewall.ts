@@ -2752,6 +2752,10 @@ export class Firewall extends Equipment {
     this.getVdom(vdom).settings.tcpSessionWithoutSyn = allowed;
   }
 
+  setStrictSourceCheck(strict: boolean, vdom?: string): void {
+    this.getVdom(vdom).settings.strictSourceCheck = strict;
+  }
+
   setAsymmetricRouting(routing: { tcp: boolean; icmp: boolean }, vdom?: string): void {
     this.getVdom(vdom).settings.asymmetricRouting = { ...routing };
   }
@@ -4433,6 +4437,7 @@ function vdomServices(context: VdomContext): VdomServices {
     centralNat: context.settings.centralNat,
     opmode: context.settings.opmode,
     tcpSessionWithoutSyn: context.settings.tcpSessionWithoutSyn,
+    strictSourceCheck: context.settings.strictSourceCheck,
     asymmetricRouting: context.settings.asymmetricRouting,
   };
 }

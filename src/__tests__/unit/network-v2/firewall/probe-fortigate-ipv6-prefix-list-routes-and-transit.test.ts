@@ -6,9 +6,10 @@
  * `get router info6 routing-table` and `diagnose ipv6 address list`) and 7.6.7 CLI reference (system interface, config ipv6).
  *
  * A forwarded IPv6 flow had neither policy, byte count nor TCP state in its session, no traffic log was written for it, and the
- * services PING6 and ALL_ICMP6 did not exist.
+ * services PING6 and ALL_ICMP6 did not exist; and a policy with `srcaddr6`/`dstaddr6` alone accepted every IPv4 flow between its
+ * interfaces, its absent IPv4 addresses being read as `any`.
  *
- * Discriminated on e75895920 with this file copied: 10 of 14 fall. The 4 that pass either way: the witness (echo to the neighbour),
+ * Discriminated on e75895920 with this file copied: 11 of 15 fall. The 4 that pass either way: the witness (echo to the neighbour),
  * the refusal of a malformed prefix (the whole table was refused), the transit of a station to a directly connected network, and the
  * neighbour cache, whose zone only shows for a link-local neighbour.
  */
@@ -173,5 +174,15 @@ describe('IPv6 on a FortiGate interface', () => {
     expect(await denied()).not.toContain('action="deny"');
     await type(fw, ['config log setting', 'set fwpolicy6-implicit-log enable', 'end']);
     expect(await denied()).toMatch(/srcip=2001:db8:f1::1 .*dstip=2001:db8:70:10::99 .*action="deny" policyid=0 service="PING6"/);
+  });
+
+  it('a policy that names IPv6 addresses only says nothing about IPv4', async () => {
+    const { fw, inside, outside } = await lab();
+    await type(fw, ['config system interface', 'edit wan1', 'set mode static', 'set ip 198.18.0.2 255.255.255.0', 'next', 'edit port1', 'set mode static', 'set ip 10.9.0.1 255.255.255.0', 'next', 'end']);
+    await type(inside, ['ip addr add 10.9.0.9/24 dev eth0', 'ip route add default via 10.9.0.1']);
+    await type(outside, ['ip addr add 198.18.0.9/24 dev eth0', 'ip route add 10.9.0.0/24 via 198.18.0.2']);
+    expect(await whileClockRuns(type(inside, ['ping -c 2 198.18.0.9']))).toContain('0 received');
+    await type(fw, ['config firewall policy', 'edit 1', 'set srcaddr all', 'set dstaddr all', 'next', 'end']);
+    expect(await whileClockRuns(type(inside, ['ping -c 2 198.18.0.9']))).toMatch(/2 packets transmitted, [12] received/);
   });
 });

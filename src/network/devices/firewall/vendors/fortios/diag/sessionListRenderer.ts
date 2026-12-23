@@ -125,7 +125,7 @@ function renderSession(session: FirewallSession, deps: SessionRenderDeps): strin
     + ` reply=${counters.bytesS2C}/${counters.packetsS2C}/1 tuples=2`,
     'tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0',
     `orgin->sink: org pre->post, reply pre->post dev=${ingress}->${egress}/${egress}->${ingress}`,
-    `gwy=${gateway(deps, session.egressInterface, flow.destIP)}/`
+    `gwy=${session.steeredGateway ?? gateway(deps, session.egressInterface, flow.destIP)}/`
     + `${gateway(deps, session.ingressInterface, flow.sourceIP)}`,
     ...hooks(session, family),
     `misc=0 policy_id=${policyNumberOf(session.policyId)} auth_info=0 chk_client_info=0 vd=${deps.vdom}`,

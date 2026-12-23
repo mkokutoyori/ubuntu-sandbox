@@ -42,6 +42,7 @@ export interface FirewallSession {
   egressZone: string;
   ingressInterface: string;
   egressInterface: string;
+  steeredGateway?: string;
   state: SessionState;
   tcpState?: ObservedTcpState;
   tcpMachine?: TcpStateMachine;
@@ -68,6 +69,7 @@ export interface SessionInstallOptions {
   egressZone: string;
   ingressInterface: string;
   egressInterface: string;
+  steeredGateway?: string;
   timeoutSec: number;
   policyId?: string;
   tcpState?: ObservedTcpState;
@@ -346,6 +348,7 @@ export class SessionTable {
       egressZone: options.egressZone,
       ingressInterface: options.ingressInterface,
       egressInterface: options.egressInterface,
+      steeredGateway: options.steeredGateway,
       state,
       tcpState: options.tcpState,
       policyId: options.policyId,

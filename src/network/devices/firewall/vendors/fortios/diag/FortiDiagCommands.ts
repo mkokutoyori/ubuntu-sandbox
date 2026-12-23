@@ -583,7 +583,8 @@ function diagnoseSdwan(rest: readonly string[], deps: FortiDiagDeps): string {
 
   if (rest[0] === 'health-check') return renderSdwanHealthCheck(table, rest[1]);
   if (rest[0] === 'member') return renderSdwanMembers(table);
-  if (rest[0] === 'service') return renderSdwanService(table);
+  if (rest[0] === 'service4') return renderSdwanService(table, rest[1]);
+  if (rest[0] === 'service6') return '';
   return FortiMessages.unknownPath(`sys sdwan ${rest.join(' ')}`);
 }
 

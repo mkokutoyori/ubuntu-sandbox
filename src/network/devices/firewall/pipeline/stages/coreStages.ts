@@ -67,6 +67,7 @@ export interface VdomServices {
   policyRoutes?: PolicyRouteTable;
   sessionTtl?: SessionTtlTable;
   tcpSessionWithoutSyn?: boolean;
+  strictSourceCheck?: boolean;
   asymmetricRouting?: { tcp: boolean; icmp: boolean };
   utm?: UtmProfileStore;
   identities?: IdentityTable;
@@ -583,13 +584,14 @@ function srcCheckStage(services: FirewallServices): PipelineStage {
         return proceed(context, 'src-check', 'disabled');
       }
 
-      const reverse = vdom(services, context).routes
-        .resolveNextHop(packet.sourceIP.toString(), services.interfaces.vrfOf(context.ingressPort));
-      if (!reverse) return deny(context, 'src-check', 'reverse-path-failed');
-      if (reverse.iface !== context.ingressPort) {
-        return deny(context, 'src-check', 'reverse-path-failed');
-      }
-      return proceed(context, 'src-check', reverse.iface);
+      const scope = vdom(services, context);
+      const source = packet.sourceIP.toString();
+      const vrf = services.interfaces.vrfOf(context.ingressPort);
+      const legitimate = scope.strictSourceCheck === true
+        ? scope.routes.resolveNextHop(source, vrf)?.iface === context.ingressPort
+        : scope.routes.reaches(source, context.ingressPort, vrf);
+      if (!legitimate) return deny(context, 'src-check', 'reverse-path-failed');
+      return proceed(context, 'src-check', context.ingressPort);
     },
   };
 }
@@ -679,6 +681,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       context.egressPort = found.direction === 'c2s'
         ? found.session.egressInterface
         : found.session.ingressInterface;
+      context.policyRouteGateway = found.direction === 'c2s' ? found.session.steeredGateway : undefined;
       context.egressZone = found.direction === 'c2s'
         ? found.session.egressZone
         : found.session.ingressZone;
@@ -1281,6 +1284,7 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         egressZone: context.egressZone ?? '',
         ingressInterface: context.ingressPort,
         egressInterface: context.egressPort ?? '',
+        steeredGateway: context.policyRouteGateway,
         timeoutSec: sessionTimeoutFor(
           services, vdom(services, context).sessionTtl,
           { protocol: arrived.protocol, destPort: getPacketDstPort(arrived) },

@@ -176,6 +176,7 @@ export class FirewallRouting {
       return 'a router ID of 0.0.0.0 is invalid (RFC 2328 §C.1).';
     }
 
+    this.ospf?.shutdown();
     const engine = new OSPFEngine(1);
     engine.setDeviceId(this.deps.deviceId);
     engine.setEventBus(this.deps.bus());

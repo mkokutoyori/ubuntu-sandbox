@@ -320,7 +320,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await service(fgt);
       await fgt.runSdwanHealthChecks();
 
-      const vue = await fgt.executeCommand('diagnose sys sdwan service');
+      const vue = await fgt.executeCommand('diagnose sys sdwan service4');
       expect(vue).toContain('Mode(sla), sla-compare-order');
       expect(vue).toContain('Members(2):');
       expect(vue).toMatch(/^ {4}1: Seq_num\(1 port1\), alive, sla\(0x1\).*selected$/m);
@@ -334,7 +334,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await moniteur(fgt);
       await service(fgt);
       await fgt.runSdwanHealthChecks();
-      expect(await fgt.executeCommand('diagnose sys sdwan service'))
+      expect(await fgt.executeCommand('diagnose sys sdwan service4'))
         .toMatch(/^ {4}1: Seq_num\(1 port1\)/m);
 
       cableA.setPacketLossRate(0.6);
@@ -344,7 +344,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       const vue = await fgt.executeCommand('diagnose sys sdwan health-check');
       expect(vue).toMatch(/Seq\(1 port1\): state\(alive\)/);
 
-      const service1 = await fgt.executeCommand('diagnose sys sdwan service');
+      const service1 = await fgt.executeCommand('diagnose sys sdwan service4');
       expect(service1).toMatch(/^ {4}1: Seq_num\(2 port4\).*selected$/m);
       expect(service1).toMatch(/^ {4}2: Seq_num\(1 port1\), alive, sla\(0x0\)/m);
       expect(service1).not.toMatch(/^ {4}2: Seq_num\(1 port1\).*selected$/m);
@@ -358,7 +358,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await service(fgt);
       cableA.disconnect();
       await fgt.runSdwanHealthChecks();
-      expect(await fgt.executeCommand('diagnose sys sdwan service'))
+      expect(await fgt.executeCommand('diagnose sys sdwan service4'))
         .toMatch(/^ {4}1: Seq_num\(2 port4\)/m);
 
       cableA.connect(fgt.getPort('port1')!, fai1.getPort('GigabitEthernet0/0')!);
@@ -369,7 +369,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await fgt.runSdwanHealthChecks();
       expect(await fgt.executeCommand('diagnose sys sdwan health-check'))
         .toMatch(/Seq\(1 port1\): state\(alive\)/);
-      expect(await fgt.executeCommand('diagnose sys sdwan service'))
+      expect(await fgt.executeCommand('diagnose sys sdwan service4'))
         .toMatch(/^ {4}1: Seq_num\(1 port1\)/m);
     });
 

@@ -260,7 +260,7 @@ export class HaAgent {
 
     if (beat.role === 'master' && this.currentRole !== 'master') {
       this.knownPrimary = beat.serial;
-      this.deps.applyConfiguration(beat.configuration);
+      if (beat.configurationDigest !== this.configurationDigest()) this.deps.applyConfiguration(beat.configuration);
       if (this.config.sessionPickup && beat.sessionPickup) {
         this.deps.importSessions(beat.sessions);
       }

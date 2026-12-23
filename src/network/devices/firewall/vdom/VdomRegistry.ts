@@ -40,6 +40,7 @@ export interface VdomSettings {
   opmode: DeploymentMode;
   centralNat: boolean;
   tcpSessionWithoutSyn: boolean;
+  strictSourceCheck: boolean;
   asymmetricRouting: { tcp: boolean; icmp: boolean };
   manageIP?: string;
   manageMask?: string;
@@ -209,6 +210,7 @@ export class VdomRegistry {
     const settings: VdomSettings = {
       opmode: 'nat', centralNat: false,
       tcpSessionWithoutSyn: deps.tcpSessionWithoutSyn,
+      strictSourceCheck: false,
       asymmetricRouting: { tcp: false, icmp: false },
     };
     const zones = new ZoneTable();

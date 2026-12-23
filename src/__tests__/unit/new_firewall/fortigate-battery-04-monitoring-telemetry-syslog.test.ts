@@ -375,13 +375,13 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       await taper(fw, [
         'config system snmp user',
         'edit "admin_v3"',
+        'set security-level auth-priv',
         'set auth-proto sha', 'set auth-pwd "AuthPass2026"',
         'set priv-proto aes', 'set priv-pwd "PrivPass2026"',
-        'set security-level auth-priv',
         'next', 'end',
       ]);
       const res = await pc.executeCommand('snmpget -v3 -u admin_v3 -l authPriv -a SHA -A AuthPass2026 -x AES -X PrivPass2026 192.168.1.1 1.3.6.1.2.1.1.1.0');
-      expect(res).not.toMatch(/Authentication failure|Timeout/i);
+      expect(res).toMatch(/^iso\.3\.6\.1\.2\.1\.1\.1\.0 = STRING: /m);
     });
 
     it('172. Négociation automatique de l\'EngineID SNMP v3 à travers le réseau', async () => {

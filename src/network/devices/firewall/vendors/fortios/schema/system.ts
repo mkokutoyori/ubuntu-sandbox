@@ -541,6 +541,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       ], 'global'),
     enable('tcp-session-without-syn',
       'Enable/disable allowing TCP session without SYN flags.'),
+    enable('strict-src-check', 'Enable/disable strict source verification.'),
     enable('asymroute', 'Enable/disable IPv4 asymmetric routing.'),
     enable('asymroute-icmp', 'Enable/disable ICMP asymmetric routing.'),
   ],
@@ -553,6 +554,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       object.effective('firewall-session-dirty')[0] ?? 'check-all');
     context.device.applyVdomSettings({
       tcpSessionWithoutSyn: object.effective('tcp-session-without-syn')[0] === 'enable',
+      strictSourceCheck: object.effective('strict-src-check')[0] === 'enable',
       asymmetricRouting: {
         tcp: object.effective('asymroute')[0] === 'enable',
         icmp: object.effective('asymroute-icmp')[0] === 'enable',

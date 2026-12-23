@@ -1,11 +1,8 @@
 /**
- * Probe — `get router info bgp neighbors <ip> advertised-routes` on FortiOS
- * (official_docs/forti-cli-ref-60.txt lists the command without a layout;
- * FortiOS routing is Quagga-derived, so the layout is ported from
- * Quagga 1.2.4 bgpd/bgp_route.c: BGP_SHOW_SCODE_HEADER, BGP_SHOW_OCODE_HEADER,
- * BGP_SHOW_HEADER, route_vty_out_tmp, route_vty_out_route, show_adj_route).
- * Discriminated with `git stash push -q -- src/network`: 3 of 3 cases fall on
- * the base (the command answered a parse error). Pass either way: none.
+ * Probe — `get router info bgp neighbors <ip> advertised-routes` on FortiOS. The layout is the one of the captures of the FortiOS 7.6.2
+ * administration guide (`VRF 0 BGP table version`, `RouteTag` column, `<-/1>` after the path); before those captures were at hand it had
+ * been ported from Quagga 1.2.4 bgpd/bgp_route.c, which prints neither.
+ * Discriminated when the command was added: 3 of 3 cases fell (it answered a parse error).
  */
 import { describe, it, expect } from 'vitest';
 import { createDevice } from '@/network/devices/DeviceFactory';
@@ -28,13 +25,13 @@ async function lab() {
 }
 
 describe('bgp advertised-routes', () => {
-  it('prints the Quagga headers and the advertised prefix', async () => {
+  it('prints the documented headers and the advertised prefix', async () => {
     const { fw } = await lab();
     const out = await fw.executeCommand('get router info bgp neighbors 203.0.113.2 advertised-routes');
-    expect(out).toContain('BGP table version is 0, local router ID is 203.0.113.1');
+    expect(out).toContain('VRF 0 BGP table version is 1, local router ID is 203.0.113.1');
     expect(out).toContain('Origin codes: i - IGP, e - EGP, ? - incomplete');
-    expect(out).toContain('   Network          Next Hop            Metric LocPrf Weight Path');
-    expect(out).toMatch(/^\*> 192\.168\.1\.0\s+203\.0\.113\.1\s+0\s+0 65001 i$/m);
+    expect(out).toContain('   Network          Next Hop            Metric LocPrf Weight RouteTag Path');
+    expect(out).toMatch(/^\*> 192\.168\.1\.0\/24\s+203\.0\.113\.1\s+0\s+0\s+0 65001 i <-\/1>$/m);
     expect(out).toContain('Total number of prefixes 1');
   });
 

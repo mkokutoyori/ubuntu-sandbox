@@ -267,6 +267,10 @@ export class RouteTable {
     });
   }
 
+  reaches(destination: string, iface: string, vrf = 0): boolean {
+    return longestMatch(this.selected(vrf).filter((candidate) => candidate.iface === iface && !candidate.blackhole), destination) !== undefined;
+  }
+
   resolveNextHopVia(destination: string, iface: string): ResolvedNextHop | undefined {
     const route = longestMatch(this.all().filter((candidate) => candidate.iface === iface), destination);
     if (!route) return undefined;
