@@ -39,35 +39,35 @@ Created directory 'C:\Users\User/.ssh'.
 Your identification has been saved in C:\Users\User\.ssh\id_ed25519
 Your public key has been saved in C:\Users\User\.ssh\id_ed25519.pub
 The key fingerprint is:
-SHA256:QGXan8X82kvz+MRzAzKvCuieNzYPsQ2J0P2dv3ACsgc julien@pc-accueil
+SHA256:XWV66AUVvszRyxjTinG1mZnCCD601ysmVzymFZCb+gM julien@pc-accueil
 The key's randomart image is:
 +--[ED25519 256]--+
-|      ..o        |
-|    ...+   o     |
-|   . .o..   +    |
-|    . ..o..o..   |
-|     . ESoo= ..  |
-|      . O . =o.. |
-|     . = o o.++o+|
-|    . .=+   =..*+|
-|    .+o +o.. .o.o|
+|         o .+o=o |
+|        o o.=B+.*|
+|         + +*&=B.|
+|         .o=O=Xo.|
+|        S.o*.++o |
+|         E+ .    |
+|          o      |
+|           o     |
+|            .    |
 +----[SHA256]-----+
 PS C:\Users\User> Get-Content $HOME\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICh6SvKp+ntwHDcDxZbBVwjVZgBezSTMyguUP4NqtR3J julien@pc-accueil
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPei4M85us6+1SL5Aq0eaIX8ACMngojnve7CGhMirJIV julien@pc-accueil
 ```
 
 Il ne reste qu'à poser cette serrure sur le serveur. Julien ne pouvant plus se connecter, c'est vous qui le faites, en `root` sur `SRV-TILLEULS`. La commande `install -d` crée le dossier `.ssh` avec, d'un coup, ses droits (`-m 700`), son propriétaire (`-o`) et son groupe (`-g`) ; on ajoute ensuite la clé publique de Julien à son fichier `authorized_keys` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# install -d -m 700 -o julien -g julien /home/julien/.ssh
-root@srv-tilleuls:/srv/dossiers# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICh6SvKp+ntwHDcDxZbBVwjVZgBezSTMyguUP4NqtR3J julien@pc-accueil' >> /home/julien/.ssh/authorized_keys
+root@srv-tilleuls:/srv/dossiers# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPei4M85us6+1SL5Aq0eaIX8ACMngojnve7CGhMirJIV julien@pc-accueil' >> /home/julien/.ssh/authorized_keys
 root@srv-tilleuls:/srv/dossiers# chown julien:julien /home/julien/.ssh/authorized_keys
 root@srv-tilleuls:/srv/dossiers# chmod 600 /home/julien/.ssh/authorized_keys
 root@srv-tilleuls:/srv/dossiers# ls -la /home/julien/.ssh
 total 12
-drwx------ 2 julien julien 4096 Dec 23 20:59 .
-drwxr-x--- 3 julien julien 4096 Dec 23 20:59 ..
--rw------- 1 julien julien   99 Dec 23 20:59 authorized_keys
+drwx------ 2 julien julien 4096 Dec 23 23:33 .
+drwxr-x--- 3 julien julien 4096 Dec 23 23:33 ..
+-rw------- 1 julien julien   99 Dec 23 23:33 authorized_keys
 ```
 
 Le dossier est en `700`, le fichier en `600`, et tous deux appartiennent à Julien : souvenez-vous, avec `StrictModes`, le serveur refuserait une clé posée dans un fichier que d'autres pourraient modifier.
@@ -94,7 +94,7 @@ PS C:\Users\User> ssh-add $HOME\.ssh\id_ed25519
 Enter passphrase for C:\Users\User\.ssh\id_ed25519:
 Identity added: C:\Users\User\.ssh\id_ed25519 (julien@pc-accueil)
 PS C:\Users\User> ssh-add -l
-256 SHA256:QGXan8X82kvz+MRzAzKvCuieNzYPsQ2J0P2dv3ACsgc julien@pc-accueil (ED25519)
+256 SHA256:XWV66AUVvszRyxjTinG1mZnCCD601ysmVzymFZCb+gM julien@pc-accueil (ED25519)
 PS C:\Users\User> ssh -o StrictHostKeyChecking=accept-new julien@srv-tilleuls hostname
 srv-tilleuls
 ```
@@ -197,7 +197,7 @@ Le serveur affiche sa bannière à tout le monde, puis refuse. Le journal en don
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'not allowed' /var/log/auth.log | tail -n 1
-Dec 23 20:59:20 srv-tilleuls sshd[180]: User camille from 192.168.20.20 not allowed because not listed in AllowUsers
+Dec 23 23:33:42 srv-tilleuls sshd[182]: User camille from 192.168.20.20 not allowed because not listed in AllowUsers
 ```
 
 Et un dernier coup d'œil d'ensemble, pour la consigne 5 :

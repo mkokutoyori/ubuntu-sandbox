@@ -19,10 +19,11 @@ import type { VirtualFileSystem } from './VirtualFileSystem';
 import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager';
 import type { LinuxProcess } from './process/LinuxProcess';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
-import { APACHE2_UNIT_FILE, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
+import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxService } from './service/LinuxService';
 import { ownedDirectoriesOf } from './systemd/UnitConfinement';
+import { orderUnits } from './systemd/UnitOrdering';
 import { DependencyGraph, fullUnitName, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
 import { TimerScheduler, type TimerEntry } from './systemd/TimerScheduler';
@@ -32,10 +33,10 @@ import { parseSec } from './systemd/SystemdTime';
 import { assignmentsOf } from './systemd/ConfigFiles';
 import { inSequence, whenReady, type Eventual } from '@/events/Eventual';
 import {
-  identifierOf, neverEnds, processOf, sleepSecondsOf, spawnFailureOf, type ProgramOutcome, type UnitProgramHost,
+  identifierOf, neverEnds, processOf, sleepSecondsOf, spawnFailureOf, unitEnvironment, type ProgramOutcome, type UnitProgramHost,
 } from './systemd/UnitPrograms';
-import { execCommandsOf, type ExecCommand } from './systemd/ExecCommand';
-import { SYSTEMD_EARLY_UNITS, SYSTEMD_OWN_HARDENING } from './systemd/SystemdOwnUnits';
+import { argvWithEnvironment, execCommandsOf, type ExecCommand } from './systemd/ExecCommand';
+
 import { unitSpecifiers, type SpecifierHost } from './systemd/UnitSpecifiers';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
 import {
@@ -222,7 +223,8 @@ const DEFAULT_TARGETS: readonly DefaultTarget[] = [
   { name: 'rescue.target', description: 'Rescue Mode', unitLines: ['Requires=sysinit.target', 'After=sysinit.target', 'AllowIsolate=yes'] },
   { name: 'poweroff.target', description: 'System Power Off', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'halt.target', description: 'System Halt', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
-  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'After=sysinit.target'] },
+  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target', 'After=sysinit.target sockets.target'] },
+  { name: 'sockets.target', description: 'Socket Units' },
   { name: 'sysinit.target', description: 'System Initialization', unitLines: ['Requires=local-fs.target', 'After=local-fs.target'] },
   { name: 'local-fs.target', description: 'Local File Systems' },
   { name: 'remote-fs.target', description: 'Remote File Systems' },
@@ -870,7 +872,8 @@ export const DAEMON_PROGRAMS: ReadonlySet<string> = new Set([...BASE_UNITS, ...S
   .filter((unit) => unit.type !== 'oneshot').map((unit) => executablePathOf(unit.execStart)?.split('/').pop() ?? ''));
 
 const DEFAULT_TASKS_MAX_PERCENT = 15;
-const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = { chrony: '_chrony', atd: 'daemon' };
+const LISTEN_DIRECTIVES = ['ListenStream', 'ListenDatagram', 'ListenSequentialPacket', 'ListenFIFO', 'ListenNetlink', 'ListenSpecial'] as const;
+const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = { chrony: '_chrony', atd: 'daemon', dbus: 'messagebus', named: 'bind' };
 
 function processUserOf(u: { readonly name: string; readonly user: string }): string {
   return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
@@ -1076,8 +1079,7 @@ export class LinuxServiceManager {
 
   private graphNode(u: LinuxService): UnitNode {
     if (!u.name.endsWith('.target')) return u;
-    const dir = `${ETC_UNIT_DIR}/${u.name}.wants`;
-    const entries = this.vfs.exists(dir) ? this.vfs.listDirectory(dir) ?? [] : [];
+    const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${u.name}.wants`) ?? []);
     const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
@@ -1136,10 +1138,17 @@ export class LinuxServiceManager {
     return this.timerScheduler.entries();
   }
 
-  socketEntries(): Array<{ unit: string; port: number; service: string }> {
-    return this.list()
-      .filter((u) => unitSuffix(u.name) === 'socket' && u.state === 'active' && u.listenStream !== undefined)
-      .map((u) => ({ unit: u.name, port: u.listenStream!, service: this.activatedUnit(u) }));
+  activationPortOf(name: string): number | undefined {
+    const unit = this.units.get(name);
+    return unit?.state === 'active' ? unit.listenStream : undefined;
+  }
+
+  socketEntries(): Array<{ unit: string; listen: string; service: string }> {
+    return this.list().filter((u) => unitSuffix(u.name) === 'socket' && u.state === 'active').flatMap((u) => {
+      const service = this.unitNamed(this.activatedUnit(u))?.name ?? this.activatedUnit(u);
+      const addresses = LISTEN_DIRECTIVES.flatMap((directive) => u.settings[directive] ?? []);
+      return addresses.map((address) => ({ unit: u.name, listen: /^\d+$/.test(address) ? `[::]:${address}` : address, service }));
+    }).sort((a, b) => (a.listen < b.listen ? -1 : a.listen > b.listen ? 1 : 0));
   }
 
   triggerSocket(name: string): OperationResult {
@@ -1228,9 +1237,23 @@ export class LinuxServiceManager {
   setUnitPrograms(host: UnitProgramHost): void {
     this.programs = host;
     for (const u of this.units.values()) {
+      this.refreshMainCommand(u);
       const account = u.mainPid === undefined || u.dynamicUser || processUserOf(u) === 'root' ? null : host.account(processUserOf(u));
       if (account !== null && u.mainPid !== undefined) this.processMgr.setCredentials(u.mainPid, processUserOf(u), account.uid, account.gid);
     }
+  }
+
+  private startCommandLine(u: LinuxService): string {
+    const main = u.exec.start?.[0];
+    if (main === undefined) return u.execStart;
+    return argvWithEnvironment(main, this.programs === null ? {} : unitEnvironment(u, this.programs, {})).join(' ');
+  }
+
+  private refreshMainCommand(u: LinuxService): void {
+    if (u.mainPid === undefined || this.programs === null) return;
+    const daemon = this.daemonProcesses.get(u.name)?.(this.startCommandLine(u));
+    if (daemon?.title !== undefined) this.processMgr.setTitle(u.mainPid, daemon.title, tokenizeCommand(daemon.command));
+    else if (this.listenerSpecFor(u.name)?.daemonCommand === undefined) this.processMgr.setCommand(u.mainPid, daemon?.command ?? this.startCommandLine(u), daemon?.comm);
   }
 
   private executesPrograms(u: LinuxService): boolean {
@@ -1453,8 +1476,7 @@ export class LinuxServiceManager {
     this.daemonProcesses.set(name, processes);
     const unit = this.units.get(name);
     if (unit?.mainPid === undefined) return;
-    const { title, command } = processes(unit.execStart);
-    if (title !== undefined) this.processMgr.setTitle(unit.mainPid, title, tokenizeCommand(command));
+    this.refreshMainCommand(unit);
   }
 
   tasksMaxOf(u: LinuxService): string {
@@ -1497,7 +1519,7 @@ export class LinuxServiceManager {
 
   replaceWorkers(name: string): void {
     const unit = this.units.get(name);
-    const daemon = unit === undefined ? undefined : this.daemonProcesses.get(name)?.(unit.execStart);
+    const daemon = unit === undefined ? undefined : this.daemonProcesses.get(name)?.(this.startCommandLine(unit));
     if (unit?.mainPid === undefined || daemon === undefined) return;
     const former = this.workerProcesses.get(name);
     this.workerProcesses.set(name, new Map());
@@ -1521,7 +1543,7 @@ export class LinuxServiceManager {
       user: worker.user, uid: account?.uid ?? main.uid, gid: account?.gid ?? main.gid,
       ppid: main.pid, serviceName: u.name, vsize: profile.vsize, rss: profile.rss, threads: worker.threads,
     });
-    if (worker.title !== undefined) this.processMgr.setTitle(child.pid, worker.title, tokenizeCommand(this.daemonProcesses.get(u.name)?.(u.execStart).command ?? ''));
+    if (worker.title !== undefined) this.processMgr.setTitle(child.pid, worker.title, tokenizeCommand(this.daemonProcesses.get(u.name)?.(this.startCommandLine(u)).command ?? ''));
     const workers = this.workerProcesses.get(u.name) ?? new Map<number, WorkerProcess>();
     workers.set(child.pid, worker);
     this.workerProcesses.set(u.name, workers);
@@ -1540,17 +1562,18 @@ export class LinuxServiceManager {
   }
 
   private spawnMain(u: LinuxService): void {
-    const user = processUserOf(u);
-    const daemon = this.daemonProcesses.get(u.name)?.(u.execStart);
+    const intended = processUserOf(u);
+    const user = this.programs !== null && intended !== u.user && this.programs.account(intended) === null ? u.user || 'root' : intended;
+    const daemon = this.daemonProcesses.get(u.name)?.(this.startCommandLine(u));
     if (daemon !== undefined) this.runLaunchers(u);
     const account = u.dynamicUser && this.dynamicUsers ? this.dynamicUsers.allocate(user) : this.programs?.account(user) ?? null;
     const fallback = user === 'root' ? 0 : 1;
-    const command = (daemon?.command ?? this.listenerSpecFor(u.name)?.daemonCommand ?? u.execStart).replace(/\$MAINPID/g, '');
+    const command = (daemon?.command ?? this.listenerSpecFor(u.name)?.daemonCommand ?? this.startCommandLine(u)).replace(/\$MAINPID/g, '');
     const overriding = u.portOverride?.cliArg ? ` ${u.portOverride.cliArg}` : '';
     const profile = serviceMemoryProfile(u.name);
     const main = this.processMgr.spawn({
       command: `${command}${overriding}`,
-      comm: daemon?.comm, user, uid: account?.uid ?? fallback, gid: account?.gid ?? fallback,
+      comm: daemon?.comm, exe: daemon === undefined && this.listenerSpecFor(u.name)?.daemonCommand === undefined ? u.exec.start?.[0]?.path : undefined, user, uid: account?.uid ?? fallback, gid: account?.gid ?? fallback,
       serviceName: u.name, vsize: profile.vsize, rss: profile.rss, environ: this.serviceEnviron(u.name),
     });
     if (daemon?.title !== undefined) this.processMgr.setTitle(main.pid, `${daemon.title}${overriding}`, tokenizeCommand(daemon.command));
@@ -2192,6 +2215,7 @@ export class LinuxServiceManager {
     // Stamp the daemon's well-known listening sockets onto the unit so the
     // model carries them and the port projection can keep them coherent.
     unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
+    if (unitSuffix(name) === 'socket') unit.observeTriggeredUnit(() => this.unitNamed(this.activatedUnit(unit))?.state === 'active');
     this.units.set(name, unit);
     this.loadedSources.set(name, src);
     if (!src.path.startsWith(`${ETC_UNIT_DIR}/`) || SIMULATED_UNITS.has(name) || this.dynamicListeners.has(name)) this.seedUnitBinaries([unit]);
@@ -2447,6 +2471,7 @@ export class LinuxServiceManager {
   unitFileState(name: string): EnabledState | null {
     const short = name.replace(/\.service$/, '');
     if (this.isMasked(short)) return 'masked';
+    if (this.aliasTarget(short) !== null) return 'alias';
     const source = isTemplateName(short) ? this.fragmentOf(short) : this.sourceOnDisk(short);
     if (source === null) return null;
     const state = this.computeEnabledState(short, source.content);
@@ -2517,6 +2542,12 @@ export class LinuxServiceManager {
   }
 
   /** Install the vendor unit file set in /lib/systemd/system. */
+  private linkUnit(link: string, target: string): void {
+    if (this.vfs.existsNoFollow(link)) return;
+    this.vfs.mkdirp(link.slice(0, link.lastIndexOf('/')), 0o755, 0, 0);
+    this.vfs.createSymlink(link, target, 0, 0);
+  }
+
   private bootstrapDefaultUnits(): void {
     this.vfs.mkdirp(SYSTEM_UNIT_DIR, 0o755, 0, 0);
     this.vfs.mkdirp(ETC_UNIT_DIR, 0o755, 0, 0);
@@ -2528,12 +2559,22 @@ export class LinuxServiceManager {
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, renderUnitFile(u), 0, 0, 0o022);
       }
-      if (u.enabledByDefault) {
-        const linkPath = `${WANTS_DIR}/${u.name}.service`;
-        if (!this.vfs.existsNoFollow(linkPath)) {
-          this.vfs.createSymlink(linkPath, path, 0, 0);
-        }
-      }
+      const { installRules, wantedBy, aliases } = parseUnitFile(this.vfs.readFile(path) ?? '');
+      if (installRules !== true) continue;
+      const wants = u.enabledByDefault ? (wantedBy ?? ['multi-user.target']).map((target) => `${target}.wants/${u.name}.service`) : [];
+      const links = [...wants, ...aliases ?? []].map((link) => `${ETC_UNIT_DIR}/${link}`);
+      for (const link of links) this.linkUnit(link, path.replace(/^\/usr\/lib\//, '/lib/'));
+    }
+
+    for (const [path, content] of Object.entries(DAEMON_DEFAULTS_FILES)) {
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022, true);
+    }
+    for (const [target, names] of Object.entries(DISTRIBUTION_WANTS)) {
+      for (const name of names) this.linkUnit(`${SYSTEM_UNIT_DIR}/${target}.wants/${name}`, `../${name}`);
+    }
+    for (const [name, content] of Object.entries(DISTRIBUTION_UNIT_FILES)) {
+      if (!name.endsWith('.socket') || this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}`)) continue;
+      this.vfs.writeFile(`${SYSTEM_UNIT_DIR}/${name}`, content, 0, 0, 0o022);
     }
 
     for (const t of DEFAULT_TARGETS) {
@@ -2587,11 +2628,23 @@ export class LinuxServiceManager {
     return wantedBy.length === 0 || wantedBy.some((target) => !BOOT_TARGETS.has(target) || reached.has(target));
   }
 
+  private isWantedByDistribution(unit: LinuxService, reached: ReadonlySet<string>): boolean {
+    return [...reached].some((target) => this.vfs.existsNoFollow(`${SYSTEM_UNIT_DIR}/${target}.wants/${fullUnitName(unit.name)}`));
+  }
+
+  private startSocketsOf(u: LinuxService): void {
+    for (const name of [...u.requires, ...u.wants]) {
+      if (unitSuffix(name) === 'socket' && this.units.get(name)?.state === 'inactive') this.startOne(name);
+    }
+  }
+
   private startEnabledServices(): void {
     this.reachTargetsBelowDefault();
     const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
     for (const u of [...this.units.values()]) {
-      if (u.enabled === 'enabled' && u.state !== 'active' && this.isWantedAtBoot(u, reached)) {
+      const wanted = u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached);
+      if (wanted && u.state !== 'active' && !u.name.endsWith('.target')) {
+        this.startSocketsOf(u);
         this.startOne(u.name);
       }
     }
@@ -2609,7 +2662,9 @@ export class LinuxServiceManager {
 
   private reachTargetsBelowDefault(): void {
     const defaultTarget = this.defaultTarget();
-    for (const name of [...this.dependencyGraph().activationClosure(defaultTarget)].reverse()) {
+    const graph = this.dependencyGraph();
+    const ordering = orderUnits([...graph.activationClosure(defaultTarget)].reverse(), graph);
+    for (const name of ordering.order) {
       const u = this.units.get(name);
       if (u && name !== defaultTarget && name.endsWith('.target') && u.state !== 'active') this.activate(u);
     }
@@ -2649,11 +2704,11 @@ function renderTargetFile(t: DefaultTarget): string {
 
 /** Serialize a default unit definition into ini-format unit file content. */
 function renderUnitFile(u: DefaultUnit): string {
-  if (u.verbatim !== undefined) return u.verbatim;
+  const shipped = u.verbatim ?? DISTRIBUTION_UNIT_FILES[`${u.name}.service`];
+  if (shipped !== undefined) return shipped;
   const lines: string[] = [];
   lines.push('[Unit]');
   lines.push(`Description=${u.description}`);
-  if (SYSTEMD_EARLY_UNITS.has(u.name)) lines.push('DefaultDependencies=no');
   if (u.after && u.after.length) lines.push(`After=${u.after.join(' ')}`);
   lines.push('');
   lines.push('[Service]');
@@ -2673,7 +2728,6 @@ function renderUnitFile(u: DefaultUnit): string {
   if (runtimeDir) lines.push(`RuntimeDirectory=${runtimeDir}`);
   if (u.execReload) lines.push(`ExecReload=${u.execReload}`);
   if (u.user) lines.push(`User=${u.user}`);
-  lines.push(...SYSTEMD_OWN_HARDENING[u.name] ?? []);
   lines.push('Restart=on-failure');
   lines.push('');
   lines.push('[Install]');
@@ -2768,6 +2822,7 @@ export function parseUnitFile(content: string, expand: (text: string) => string 
       }
       else if (key === 'LogRateLimitBurst' && /^\d+$/.test(val)) out.logRateLimitBurst = Number(val);
     } else if (section === 'Socket') {
+      out.settings[key] = raw === '' ? [] : [...(out.settings[key] ?? []), val];
       if (key === 'ListenStream' && /^\d+$/.test(val)) out.listenStream = parseInt(val, 10);
       else if (key === 'Service') out.activates = val;
     } else if (section === 'Timer') {
