@@ -171,11 +171,11 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   }
 
   if (nextSize !== size || nextContent !== content) {
-    const ok = exec.vfs.writeFile(
+    const ok = exec.vfs.allowsFileSize(nextSize) && exec.vfs.writeFile(
       abs, nextContent, exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
       false, nextSize,
     );
-    if (!ok) return failure('fallocate failed: No space left on device');
+    if (!ok) return failure(`fallocate failed: ${strerror(exec.vfs.writeErrno)}`);
   }
   if (flags.has('v')) {
     const shown = length ?? span;

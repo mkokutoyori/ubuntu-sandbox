@@ -887,6 +887,41 @@ export class VirtualFileSystem {
     };
   }
 
+  private sizeCeiling: FileSizeCeiling | null = null;
+  private refusedWrite: Errno = 'ENOSPC';
+
+  get writeErrno(): Errno { return this.refusedWrite; }
+
+  underFileSizeCeiling<T>(ceiling: FileSizeCeiling | null, work: () => T): T {
+    const outer = this.sizeCeiling;
+    this.sizeCeiling = ceiling;
+    try {
+      return work();
+    } finally {
+      this.sizeCeiling = outer;
+    }
+  }
+
+  allowsFileSize(bytes: number): boolean {
+    this.refusedWrite = 'ENOSPC';
+    if (this.sizeCeiling === null || bytes <= this.sizeCeiling.bytes) return true;
+    this.refusedWrite = 'EFBIG';
+    this.sizeCeiling.exceeded();
+    return false;
+  }
+
+  private writeUpToCeiling<T>(content: string, before: number, declared: number | undefined, write: (kept: string, size: number | undefined) => T): T | null {
+    const ceiling = this.sizeCeiling;
+    const wanted = before + (declared ?? fileTextByteLength(content));
+    if (ceiling === null || wanted <= ceiling.bytes) return this.underFileSizeCeiling(null, () => write(content, declared));
+    const room = Math.max(0, ceiling.bytes - before);
+    const kept = bytesToFileText(fileTextToBytes(content).subarray(0, room));
+    const written = this.underFileSizeCeiling(null, () => write(kept, declared === undefined ? undefined : room));
+    if (written === null || written === false) return written;
+    this.allowsFileSize(wanted);
+    return null;
+  }
+
   renumberInodes(wanted: ReadonlyMap<INode, number>): void {
     const taken = new Set(wanted.values());
     const numbers = new Map<number, number>();
@@ -1447,6 +1482,7 @@ export class VirtualFileSystem {
     if (remote) {
       return (remote.stat(key) !== null || remote.write(key, '', uid, gid, 0o666 & ~umask)) && remote.truncate(key, size, uid, gid);
     }
+    if (!this.allowsFileSize(size)) return false;
     const kept = fileTextToBytes(this.resolveInode(path)?.content ?? '');
     const sparse = size > kept.length && size > MATERIALIZED_FILE_LIMIT;
     const bytes = new Uint8Array(sparse ? kept.length : size);
@@ -1650,9 +1686,15 @@ export class VirtualFileSystem {
       return remote.write(key, previous + content, uid, gid, 0o666 & ~umask, declaredSizeBytes);
     }
 
+    const inode = this.resolveInode(path);
+    this.refusedWrite = 'ENOSPC';
+    if (this.sizeCeiling !== null && (inode === null || (inode.type === 'file' && inode.generator === undefined))) {
+      return this.writeUpToCeiling(content, append ? inode?.size ?? 0 : 0, declaredSizeBytes, (kept, size) =>
+        this.writeFile(path, kept, uid, gid, umask, append, size, createParents, gids)) === true;
+    }
+
     if (this.protectedSymlinkRefuses(path, uid)) return false;
     // Handle special devices
-    const inode = this.resolveInode(path);
     if (inode?.type === 'chardev') {
       return DEVICES_TAKING_ANY_WRITE.has(inode.deviceType) || (inode.deviceType === 'full' && content === '');
     }

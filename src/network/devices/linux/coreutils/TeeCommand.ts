@@ -53,7 +53,7 @@ export function runTee(ctx: ShellContext, args: readonly string[], stdin: string
       continue;
     }
     const written = ctx.vfs.writeFile(absolute, stdin, ctx.uid, ctx.gid, ctx.umask, append);
-    if (!written) refusedAtWrite.push(`tee: ${quotef(file)}: ${ctx.vfs.hasWriter(absolute) ? 'Invalid argument' : 'No space left on device'}`);
+    if (!written) refusedAtWrite.push(`tee: ${quotef(file)}: ${ctx.vfs.hasWriter(absolute) ? 'Invalid argument' : strerror(ctx.vfs.writeErrno)}`);
   }
   const copied = refusedAtWrite.length === 0 || stdin.endsWith('\n') ? stdin : `${stdin}\n`;
   streams.stdout(copied);
