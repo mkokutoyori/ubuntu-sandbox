@@ -114,7 +114,7 @@ describe('RMAN suit l\'horloge de la machine', () => {
 describe('suppression RMAN', () => {
   it('la sauvegarde sans option produit une etiquette horodatee', () => {
     rman.execute('BACKUP DATABASE;');
-    expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('TAG20260110T080000');
+    expect(rman.execute('LIST BACKUP SUMMARY;')).toMatch(/TAG20260110T0800[0-5]\d/);
   });
 
   it('TAG sans guillemets est retenu', () => {

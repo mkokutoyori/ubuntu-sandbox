@@ -1,3 +1,4 @@
+import { INTERACTIVE_AUTHENTICATION_REQUIRED } from '../polkit/Polkit';
 import {
   assignEnv, cleanupHostname, isHostnameValid, parseEnvFile, serializeEnvFile, stringHasControlCharacters,
 } from './SystemdNames';
@@ -144,7 +145,7 @@ export class Hostnamed {
   private authorize(): BusError | null {
     return this.platform.privileged()
       ? null
-      : busError(INTERACTIVE_AUTHORIZATION_REQUIRED, 'Interactive authentication required.');
+      : busError(INTERACTIVE_AUTHORIZATION_REQUIRED, INTERACTIVE_AUTHENTICATION_REQUIRED);
   }
 
   private updateKernelHostname(transient: string | null): void {

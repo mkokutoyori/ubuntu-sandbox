@@ -341,6 +341,8 @@ import { nssCaptureNames } from './linux/network/tcpdump/NssCaptureNames';
 import { splitShellWords } from '@/bash/runtime/ShellWords';
 import { LINUX_ICMP_ERROR_QUOTE, isICMPErrorMessage, isICMPv6ErrorMessage, type IcmpErrorQuote } from '../core/IcmpErrors';
 import { decodeEthernetFrame, makeLoopbackIcmpFrame, makeTcpFrame, type CaptureFrame } from './linux/network/tcpdump/CaptureFrame';
+import type { PolkitChallenge } from './linux/interaction/PolkitInteraction';
+import type { PolkitDecision } from './linux/polkit/Polkit';
 import { buildLinuxInteractionPlan } from './linux/interaction/LinuxInteractionPlanner';
 import type { PamDialogue } from './linux/pam/PamDialogue';
 import type { CommandInteractionPlan, InteractionPlanContext } from '@/shell/interaction/CommandInteraction';
@@ -6725,6 +6727,9 @@ export abstract class LinuxMachine extends EndHost
   }
   canSudo(): boolean { return this.executor.canSudo(); }
   sudoChallengeFor(words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeFor(words); }
+  polkitChallengeFor(commands: ReadonlyArray<readonly string[]>): PolkitChallenge | null { return this.executor.polkitChallengeFor(commands); }
+  decidePolkitQuestion(decision: PolkitDecision): void { this.executor.decidePolkitQuestion(decision); }
+  authenticateForPolkit(account: string, password: string): boolean { return this.executor.authenticateForPolkit(account, password); }
   sudoChallengeAs(user: string, words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeAs(user, words); }
   authenticateSudoAs(user: string, account: string, password: string): boolean { return this.executor.authenticateSudoAs(user, account, password); }
   beginPasswordChange(target: string, invoker: { uid: number; name: string }): PamDialogue {

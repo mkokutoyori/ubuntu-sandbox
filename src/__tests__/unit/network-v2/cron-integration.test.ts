@@ -99,16 +99,16 @@ describe('cron integration — daemon execution', () => {
 
   it('CI-13 a stopped cron service does not run jobs', async () => {
     await pc.executeCommand('echo "* * * * * touch /tmp/should-not-exist" | crontab -');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     pc.cronTick(future);
     expect(vfsOf(pc).exists('/tmp/should-not-exist')).toBe(false);
   });
 
   it('CI-14 @reboot jobs run when cron (re)starts', async () => {
     await pc.executeCommand('echo "@reboot touch /tmp/booted" | crontab -');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     pc.cronTick(future);
-    await pc.executeCommand('systemctl start cron');
+    await pc.executeCommand('sudo systemctl start cron');
     pc.cronTick(new Date(2030, 0, 1, 12, 1));
     expect(vfsOf(pc).exists('/tmp/booted')).toBe(true);
   });
@@ -137,16 +137,12 @@ describe('cron integration — run-parts and periodic directories', () => {
     // cron.daily scripts are executable; run-parts skips non-exec files.
     vfsOf(pc).writeFile('/etc/cron.daily/report', '#!/bin/sh\ntouch /tmp/daily-ran\n', 0, 0, 0o022);
     await pc.executeCommand('sudo chmod +x /etc/cron.daily/report');
-    const at = (days: number, hour: number, minute: number): void => {
-      const day = new Date();
-      pc.cronTick(new Date(day.getFullYear(), day.getMonth(), day.getDate() + days, hour, minute));
-    };
-    at(1, 23, 36);
+    await pc.executeCommand('sudo date -s "2030-01-01 23:29:30"; sleep 900');
     vfsOf(pc).deleteFile('/tmp/daily-ran');
     vfsOf(pc).deleteFile('/var/spool/anacron/cron.daily');
-    at(2, 6, 25);
+    await pc.executeCommand('sudo date -s "2030-01-02 06:24:30"; sleep 90');
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(false);
-    at(2, 7, 36);
+    await pc.executeCommand('sudo date -s "2030-01-02 07:29:30"; sleep 900');
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);
   });
 

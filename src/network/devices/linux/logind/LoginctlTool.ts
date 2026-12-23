@@ -1,3 +1,4 @@
+import { INTERACTIVE_AUTHENTICATION_REQUIRED } from '../polkit/Polkit';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { emit, outputOf, type ToolOutput } from '../kerberos/Krb5ToolOutput';
 import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../journal/JournalctlTool';
@@ -251,7 +252,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   };
 
   const authorized = (ownerUid: number | null): boolean => host.callerUid() === 0 || (ownerUid !== null && host.callerUid() === ownerUid);
-  const denied = 'Interactive authentication required.';
+  const denied = INTERACTIVE_AUTHENTICATION_REQUIRED;
 
   const showTable = (columns: readonly TableColumn[], rows: readonly (readonly TableCell[])[], word: string): number => {
     if (rows.length > 0 || jsonMode) {

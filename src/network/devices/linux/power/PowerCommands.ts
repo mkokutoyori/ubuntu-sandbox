@@ -1,5 +1,6 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { Streams, type CoreutilsRun } from '../coreutils/CoreutilsKit';
+import { INTERACTIVE_AUTHENTICATION_REQUIRED } from '../polkit/Polkit';
 import type { SystemdClock } from '../systemd/SystemdTime';
 import type { PowerAction, PowerChange, ShutdownCaller, ShutdownScheduler } from './ShutdownScheduler';
 
@@ -25,7 +26,6 @@ export interface PowerCommandHost {
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
-const AUTHENTICATION_REQUIRED = 'Interactive authentication required.';
 
 const HALT_OPTIONS: readonly LongOption[] = [
   { name: 'help', letter: 'help', takesArgument: false },
@@ -118,7 +118,7 @@ export class PowerRequest {
   setWallMessage(message: string, enabled: boolean): void {
     if (this.host.scheduler.hasWallSettings(message, enabled)) return;
     if (this.host.uid === 0) this.host.scheduler.setWall(message, enabled);
-    else this.streams.diagnostic(`Failed to set wall message, ignoring: ${AUTHENTICATION_REQUIRED}`);
+    else this.streams.diagnostic(`Failed to set wall message, ignoring: ${INTERACTIVE_AUTHENTICATION_REQUIRED}`);
   }
 
   authorized(action: PowerAction): boolean {
@@ -131,7 +131,7 @@ export class PowerRequest {
       this.host.scheduler.begin(action);
       return true;
     }
-    this.streams.diagnostic(`Failed to ${DESCRIPTIONS[action]} via logind: ${AUTHENTICATION_REQUIRED}`);
+    this.streams.diagnostic(`Failed to ${DESCRIPTIONS[action]} via logind: ${INTERACTIVE_AUTHENTICATION_REQUIRED}`);
     return false;
   }
 
@@ -163,7 +163,7 @@ function runLegacy(asked: LegacyRequest, request: PowerRequest, host: PowerComma
       request.streams.diagnostic(`${asked.action === 'reboot' ? 'Reboot' : 'Shutdown'} scheduled for ${host.timestamp(asked.when)}, use 'shutdown -c' to cancel.`);
       return request.done();
     }
-    request.streams.diagnostic(`Failed to call ScheduleShutdown in logind, proceeding with immediate shutdown: ${AUTHENTICATION_REQUIRED}`);
+    request.streams.diagnostic(`Failed to call ScheduleShutdown in logind, proceeding with immediate shutdown: ${INTERACTIVE_AUTHENTICATION_REQUIRED}`);
   }
   if (host.uid !== 0) {
     if (asked.dryRun || asked.force) return request.fail('Need to be root.');
@@ -301,13 +301,13 @@ export function runSystemctlPower(asked: SystemctlPowerVerb, host: PowerCommandH
     host.setRebootParameter(parameter);
   }
   if (force > 0) {
-    if (host.uid !== 0) return request.fail(`Failed to execute operation: ${AUTHENTICATION_REQUIRED}`);
+    if (host.uid !== 0) return request.fail(`Failed to execute operation: ${INTERACTIVE_AUTHENTICATION_REQUIRED}`);
     host.begin({ action, manner: 'abrupt' });
     return request.done();
   }
   if (request.askLogind(action, valuesOf('message').join(' '), !options.includes('--no-wall'))) return request.done();
   return request.fail(
-    `Failed to start ${action}.target: ${AUTHENTICATION_REQUIRED}`,
+    `Failed to start ${action}.target: ${INTERACTIVE_AUTHENTICATION_REQUIRED}`,
     `See system logs and 'systemctl status ${action}.target' for details.`,
   );
 }

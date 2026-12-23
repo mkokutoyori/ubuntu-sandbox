@@ -8,7 +8,8 @@
  * service does not exist started too, RestartSec=100ms waited 100 seconds, `list-timers` had no real
  * LEFT/PASSED columns, `systemd-analyze timestamp` did not exist.
  *
- * Discriminated on the parent tree: COUNT.
+ * Discriminated on the parent tree: 20 of the 21 cases fall. The one that passes either way is the witness « without Persistent= a
+ * missed date is not caught up » (the old scheduler never caught anything up).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';

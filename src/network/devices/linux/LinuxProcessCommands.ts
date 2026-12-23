@@ -8,7 +8,6 @@
 
 import { runPgrep, runPidof } from './PgrepCommand';
 import { simulationDate } from '@/network/core/SystemClock';
-import { formatLocalTime } from './system/SystemInfo';
 
 import type { LinuxProcessManager, ProcessInfo, Signal } from './LinuxProcessManager';
 import { SIGNAL_NUMBERS } from './LinuxProcessManager';

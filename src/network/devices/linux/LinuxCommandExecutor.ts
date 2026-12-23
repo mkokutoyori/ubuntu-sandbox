@@ -1,4 +1,7 @@
 import { runPrintf } from './coreutils/PrintfCommand';
+import { authorizedCommand, managerCallsOf, retainedAuthorization, withRefusals, type ManagerCall } from './systemd/ManagerCalls';
+import { POLKIT_ADMIN_GROUPS, POLKIT_AGENT_TAG, POLKIT_PAM_SERVICE, type PolkitDecision, type PolkitIdentity } from './polkit/Polkit';
+import type { PolkitChallenge } from './interaction/PolkitInteraction';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { UnitPrograms } from './systemd/UnitPrograms';
 import { UnitProcesses, type LoadedProgram, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
@@ -4979,6 +4982,80 @@ export class LinuxCommandExecutor {
     return args.includes('--no-block') ? run() : this.awaitingUnitJobs(run);
   }
 
+  private managerDecisions: PolkitDecision[] = [];
+
+  private unprivilegedManagerCalls(args: readonly string[]): ManagerCall[] {
+    return this.userMgr.currentUid === 0 ? [] : managerCallsOf(args);
+  }
+
+  private serviceJob(args: readonly string[]): string[] {
+    return this.serviceMgr.status(args[0] ?? '') ? [args[1] ?? '', args[0]] : [];
+  }
+
+  private polkitAdministrators(): PolkitIdentity[] {
+    const members = POLKIT_ADMIN_GROUPS.flatMap((group) => this.userMgr.getGroup(group)?.members ?? []).filter((name) => name !== 'root');
+    const known = members.flatMap((name) => this.userMgr.getUser(name) ?? []);
+    return (known.length === 0 ? [this.userMgr.getUser('root')!] : known).map(({ username, gecos }) => ({ name: username, gecos }));
+  }
+
+  polkitChallengeFor(commands: ReadonlyArray<readonly string[]>): PolkitChallenge | null {
+    this.managerDecisions = [];
+    if (!this.hasControllingTty()) return null;
+    const questions = commands.flatMap(([command, ...args]) => {
+      if (command !== 'systemctl' && command !== 'service') return [];
+      if (args.includes('--no-ask-password')) return [];
+      return this.unprivilegedManagerCalls(command === 'service' ? this.serviceJob(args) : args);
+    });
+    if (questions.length === 0) return null;
+    const keeps = this.powerCommandHost().inActiveLocalSession;
+    return {
+      questions,
+      identities: this.polkitAdministrators(),
+      alreadyGranted: (action, granted) => keeps && retainedAuthorization(action, granted),
+    };
+  }
+
+  decidePolkitQuestion(decision: PolkitDecision): void {
+    this.managerDecisions.push(decision);
+  }
+
+  authenticateForPolkit(account: string, password: string): boolean {
+    const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
+    const session = new PamServiceSession(
+      this.pam, POLKIT_PAM_SERVICE, { caller, identity: { tag: POLKIT_AGENT_TAG, pid: this.logMgr.allocatePid() } }, { user: account, ruser: account },
+    );
+    const accepted = session.authenticate(() => password, true) === PamReturn.SUCCESS && session.account() === PamReturn.SUCCESS;
+    session.end();
+    return accepted;
+  }
+
+  private asManagerClient(args: readonly string[], run: (allowed: string[]) => SysCtlResult): SysCtlResult {
+    const calls = this.unprivilegedManagerCalls(args);
+    if (calls.length === 0) return run([...args]);
+    const { args: allowed, refusals } = authorizedCommand(args, calls, this.managerDecisions.splice(0, calls.length));
+    return withRefusals(allowed === null ? { output: '', exitCode: 0 } : run(allowed), refusals);
+  }
+
+  private systemctl(args: string[], onTerminal: boolean): SysCtlResult {
+    const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
+    if (restartsAuditd) this.auditRules.deleteAll();
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, onTerminal, (unitId, notBefore) => showJournalByUnit(
+      journalctlHost(this, onTerminal), unitId,
+      notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
+      10,
+    )));
+    const warning = restartsAuditd && out.exitCode === 0 ? this.auditdRulesetWarning() : '';
+    return warning ? { output: warning, exitCode: 0 } : out;
+  }
+
+  private sysvService(args: string[]): SysCtlResult {
+    const restartsAuditd = args[0] === 'auditd' && args[1] === 'restart';
+    if (restartsAuditd) this.auditRules.deleteAll();
+    const out = cmdService(args, this.serviceMgr);
+    const warning = restartsAuditd && out.exitCode === 0 ? this.auditdRulesetWarning() : '';
+    return warning ? { output: warning, exitCode: 0 } : out;
+  }
+
   attachUnitPrograms(): void {
     const processes = new UnitProcesses(this.unitProcessMachine());
     this.unitProcesses = processes;
@@ -9136,27 +9213,10 @@ export class LinuxCommandExecutor {
         if (powerVerb !== null) return asDispatch(runSystemctlPower(powerVerb, this.powerCommandHost()));
         const editing = parseUnitEditArguments(args);
         if (editing !== null) return this.runUnitEditor(editing);
-        const unit = (args[1] ?? '').replace(/\.service$/, '');
-        if (unit === 'auditd' && args[0] === 'restart') this.auditRules.deleteAll();
-        const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, !c.isPiped, (unitId, notBefore) => showJournalByUnit(
-          journalctlHost(this, !c.isPiped), unitId,
-          notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
-          10,
-        )));
-        if (unit === 'auditd' && args[0] === 'restart' && out.exitCode === 0) {
-          const warn = this.auditdRulesetWarning();
-          if (warn) return { output: warn, exitCode: 0 };
-        }
-        return out;
+        return this.asManagerClient(args, (allowed) => this.systemctl(allowed, !c.isPiped));
       }
       case 'service': {
-        if (args[0] === 'auditd' && args[1] === 'restart') this.auditRules.deleteAll();
-        const out = cmdService(args, this.serviceMgr);
-        if (args[0] === 'auditd' && args[1] === 'restart' && out.exitCode === 0) {
-          const warn = this.auditdRulesetWarning();
-          if (warn) return { output: warn, exitCode: 0 };
-        }
-        return out;
+        return this.asManagerClient(this.serviceJob(args), () => this.sysvService(args));
       }
       case 'reboot':
       case 'poweroff':

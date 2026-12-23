@@ -27,6 +27,7 @@ import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
+import { polkitSteps, type PolkitDevice } from './PolkitInteraction';
 import { gpasswdInteractionSteps } from './GpasswdInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
@@ -45,7 +46,7 @@ export interface SudoPasswordChallenge {
   readonly wrong: string;
 }
 
-export interface LinuxPlannerDevice {
+export interface LinuxPlannerDevice extends PolkitDevice {
   canSudo(): boolean;
   checkPassword?(user: string, password: string): boolean;
   authenticateSudo?(user: string, password: string): boolean;
@@ -406,16 +407,23 @@ function rootAdduserPlan(
   };
 }
 
+function commandsOfLine(line: string): string[][] {
+  const unquoted = line.replace(/'[^']*'|"[^"]*"/g, "''");
+  return unquoted.split(/\|\||&&|[|;&]/).map((segment) => segment.trim().split(/\s+/));
+}
+
+function polkitPlan(device: LinuxPlannerDevice, commandLine: string): CommandInteractionPlan | null {
+  const challenge = device.polkitChallengeFor?.(commandsOfLine(commandLine)) ?? null;
+  return challenge === null ? null : { steps: [...polkitSteps(device, challenge), executeCommandStep(commandLine)] };
+}
+
 function pipelinedSudoPlan(
   device: LinuxPlannerDevice,
   fullCommand: string,
   currentUser: string,
 ): CommandInteractionPlan | null {
   if (device.sudoChallengeFor === undefined && !device.canSudo()) return null;
-  const unquoted = fullCommand.replace(/'[^']*'|"[^"]*"/g, "''");
-  const segments = unquoted.split(/\|\||&&|[|;&]/).map((segment) => segment.trim());
-  const challenges = segments.map((segment) => {
-    const words = segment.split(/\s+/);
+  const challenges = commandsOfLine(fullCommand).map((words) => {
     const invocation = words[0] === 'sudo' ? sudoInvocationOf(words.slice(1)) : null;
     return invocation !== null && sudoAsksForPassword(invocation) ? challengeOf(device, words.slice(1), invocation, currentUser) : null;
   });
@@ -453,6 +461,8 @@ export function buildLinuxInteractionPlan(
   if (parts[0] !== 'sudo' && !isRoot) {
     const piped = pipelinedSudoPlan(device, trimmed, ctx.currentUser);
     if (piped) return piped;
+    const asked = polkitPlan(device, trimmed);
+    if (asked) return asked;
   }
 
   if (parts[0] === 'su' && !isRoot) {

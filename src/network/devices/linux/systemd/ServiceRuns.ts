@@ -141,6 +141,11 @@ export class ServiceRuns {
     this.timers.passUntil(() => service.run.subState !== 'reload');
   }
 
+  resetFailed(name: string): void {
+    const restart = this.restarts.get(name);
+    if (restart !== undefined) restart.count = 0;
+  }
+
   forget(name: string): void {
     if (this.waiting.delete(name)) this.restarts.get(name)?.cancel();
     this.restarts.delete(name);

@@ -30,7 +30,7 @@ const run = async (line: string, session = root): Promise<string> =>
 beforeEach(async () => {
   host = new LinuxServer('linux-server', 'S', 0, 0);
   root = host.openShellSession({ user: 'root' });
-  await run('useradd -m zed; date -u -s 2020-01-01; date -u -s "2026-12-22 12:34:20"');
+  await run('useradd -m zed; chage -d 2019-01-01 root; chage -d 2019-01-01 zed; date -u -s 2020-01-01; date -u -s "2026-12-22 12:34:20"');
   zed = host.openShellSession({ user: 'zed' });
 });
 
@@ -108,7 +108,7 @@ describe('atd', () => {
     await run('cd /home/zed; umask 007; export FOO="a b"', zed);
     await run('echo \'pwd; umask; echo "$FOO"; id -un; echo err >&2; atq\' | at now', zed);
     expect((await run('cat /var/mail/zed')).trimEnd().split('\n').slice(1).join('\n')).toBe(
-      'Subject: Output from your job        1\nTo: zed\n\n/home/zed\n0007\na b\nzed\nerr\n1\tTue Dec 22 12:34:00 2026 = zed');
+      'Return-Path: <zed@S>\nSubject: Output from your job        1\nTo: zed\n\n/home/zed\n0007\na b\nzed\nerr\n1\tTue Dec 22 12:34:00 2026 = zed');
     expect(await run('atq')).toBe('');
   });
 

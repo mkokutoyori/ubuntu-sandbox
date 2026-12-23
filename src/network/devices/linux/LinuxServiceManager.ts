@@ -1707,6 +1707,8 @@ export class LinuxServiceManager {
       u.startLimitHit = false;
       u.restartEpochs = [];
       u.failedReason = undefined;
+      u.nRestarts = 0;
+      this.runs?.resetFailed(u.name);
       if (u.state === 'failed') {
         const from = u.state;
         u.state = 'inactive';
