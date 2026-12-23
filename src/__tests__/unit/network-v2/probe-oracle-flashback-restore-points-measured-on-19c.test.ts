@@ -9,8 +9,8 @@
  * PRESERVE and AS OF were refused, a flashed back database could be neither
  * read nor recovered to the present, the recovery area ignored the logs.
  *
- * Discrimination (git stash of src/database, src/adapters, src/terminal): 10 of the
- * 11 cases fall; the one that passes either way is the witness of the lab
+ * Discrimination (git stash of src/database, src/adapters, src/terminal): 12 of the
+ * 13 cases fall; the one that passes either way is the witness of the lab
  * (FLASHBACK ON is accepted once in ARCHIVELOG).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -110,6 +110,31 @@ describe('going back', () => {
     expect(answer("select count(*) from dba_tablespaces where tablespace_name = 'LATE';")).toBe('0');
     expect(lab.sh(lab.prod, 'ls /u01/app/oracle/oradata/ORCL')).not.toContain('late01');
     expect(answer('select name from v$restore_point;')).toBe('BEFORE_IT');
+  });
+
+  it('an added column leaves with the past and comes back with the present', () => {
+    archivelog();
+    migration();
+    sql("alter table gifts add (currency varchar2(3) default 'EUR');", "insert into gifts values (5, 'USD');", 'commit;');
+    remount();
+    sql('flashback database to restore point before_it;', 'alter database open read only;');
+    expect(answer("select count(*) from dba_tab_columns where table_name = 'GIFTS';")).toBe('1');
+    remount();
+    sql('recover database;', 'alter database open;');
+    expect(answer("select id, currency from gifts order by id;")).toBe('1 EUR 2 EUR 5 USD');
+    remount();
+    sql('flashback database to restore point before_it;', 'alter database open resetlogs;');
+    expect(sql('insert into gifts values (6);')).toContain('1 row created.');
+  });
+
+  it('a key freed by the return is free again, the row index following the restored rows', () => {
+    archivelog();
+    sql('create table keyed (id number primary key);', 'insert into keyed select level from dual connect by level <= 500;', 'commit;',
+      'create restore point before_key guarantee flashback database;', 'insert into keyed values (501);', 'commit;', 'insert into keyed values (501);');
+    remount();
+    sql('flashback database to restore point before_key;', 'alter database open resetlogs;');
+    expect(sql('insert into keyed values (501);')).toContain('1 row created.');
+    expect(sql('insert into keyed values (7);')).toContain('ORA-00001');
   });
 
   it('with logging off only a guaranteed point is reachable', () => {
