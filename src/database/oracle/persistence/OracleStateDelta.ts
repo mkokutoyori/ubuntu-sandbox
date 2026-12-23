@@ -308,11 +308,7 @@ const tablespaces: DeltaSection = {
     for (const name of delta.droppedTablespaces ?? []) {
       if (db.storage.getTablespace(name)) db.storage.dropTablespace(name);
     }
-    for (const ts of delta.tablespaces ?? []) {
-      const existing = db.storage.getTablespace(ts.name);
-      if (existing) Object.assign(existing, ts);
-      else db.storage.createTablespace(ts);
-    }
+    for (const ts of delta.tablespaces ?? []) db.storage.restoreTablespace(ts);
   },
 };
 

@@ -2,7 +2,8 @@ import type { AdministrativeRole } from '@/database/oracle/security/OracleSessio
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import type { ClientNls } from '@/database/oracle/nls/ClientNls';
 import type { DirectPathReply, DirectPathRequest } from '@/database/oracle/sqlloader/DirectPathLoad';
-import { encodeData } from './NsPacket';
+import { NS_SDU_SIZE } from './NsPacket';
+import { encodeDataPackets } from './NsStream';
 import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 
 const CORPS = { encode: new TextEncoder(), decode: new TextDecoder() };
@@ -67,22 +68,12 @@ export interface OracleNetStatementRequest {
   readonly statement: unknown;
 }
 
-/**
- * L'en-tete NS porte sa longueur sur 16 bits : un journal archive entier
- * ne tient pas dans un paquet. Un envoi se DECOUPE, comme Oracle Net
- * decoupe toute donnee plus grande que la SDU negociee, et le RFS
- * rassemble.
- */
-export const WIRE_CHUNK_BYTES = 4000;
-
 export interface OracleNetShipRedoRequest {
   readonly thread: number;
   readonly sequence: number;
   readonly name: string;
   readonly scn: number;
   readonly body: string;
-  readonly chunkIndex: number;
-  readonly chunkCount: number;
   readonly fromDbUniqueName: string;
 }
 
@@ -94,8 +85,6 @@ export interface OracleNetShipDatafileRequest {
   readonly tablespaceType: string;
   readonly sizeBytes: number;
   readonly body: string;
-  readonly chunkIndex: number;
-  readonly chunkCount: number;
   readonly fromDbUniqueName: string;
 }
 
@@ -205,8 +194,12 @@ export interface OracleNetTraffic {
   readonly sent: number;
 }
 
+function packetBytes(payload: Uint8Array): number {
+  return encodeDataPackets(payload, NS_SDU_SIZE).reduce((sum, packet) => sum + packet.length, 0);
+}
+
 export function oracleNetTraffic(request: Uint8Array, response: Uint8Array): OracleNetTraffic {
-  return { received: encodeData(request).length, sent: encodeData(response).length };
+  return { received: packetBytes(request), sent: packetBytes(response) };
 }
 
 export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {

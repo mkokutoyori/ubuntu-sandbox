@@ -15,9 +15,8 @@ registerView({
     }).getTdeWallet?.();
     const status = wallet?.status === 'OPEN' ? 'NORMAL' : 'REKEY REQUIRED';
     const rows = storage.getAllTablespaces()
-      .map((ts, i) => ({ ts, tsNo: i }))
-      .filter(({ ts }) => ts.encrypted)
-      .map(({ ts, tsNo }) => [tsNo, 'AES256', 'YES', '1', status]);
+      .filter(ts => ts.encrypted)
+      .map(ts => [ts.number, 'AES256', 'YES', '1', status]);
     return queryResult(
       [
         col.num('TS#'),

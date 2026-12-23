@@ -11,12 +11,7 @@ registerView({
   comment: 'Online backup status',
   query({ storage }) {
     const rows: (string | number | null)[][] = [];
-    let fileNum = 1;
-    for (const ts of storage.getAllTablespaces()) {
-      for (const _df of ts.datafiles) {
-        rows.push([fileNum++, 'NOT ACTIVE', 0, null, null]);
-      }
-    }
+    for (const { fileNo } of storage.numberedDatafiles()) rows.push([fileNo, 'NOT ACTIVE', 0, null, null]);
     return queryResult(
       [
         { name: 'FILE#', dataType: oracleNumber(10) },

@@ -1138,7 +1138,7 @@ export class OracleExecutor extends BaseExecutor {
         ...hit, processId: this.instance.getServerProcess(this.boundSid)?.pid ?? 0,
         segment: {
           owner: schema, name: index ?? table, kind: index === undefined ? 'Table' : 'Index', objectId: (this.catalog as OracleCatalog).objectIdOf(schema, index ?? table) ?? 0,
-          tablespace, tablespaceNo: this.storage.getAllTablespaces().findIndex(ts => ts.name.toUpperCase() === tablespace),
+          tablespace, tablespaceNo: this.storage.getTablespace(tablespace)?.number ?? 0,
         },
       });
       throw corruptBlockFailure(hit.file, hit.damage.block);

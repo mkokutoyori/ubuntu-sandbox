@@ -17,7 +17,7 @@ registerView({
         { name: 'BLOCKSIZE', dataType: oracleNumber(10) },
         { name: 'STATUS$', dataType: oracleVarchar2(9) },
       ],
-      storage.getAllTablespaces().map((ts, i) => [i, ts.name, ts.blockSize, 'ONLINE'])
+      storage.getAllTablespaces().map(ts => [ts.number, ts.name, ts.blockSize, 'ONLINE'])
     );
   },
 });
