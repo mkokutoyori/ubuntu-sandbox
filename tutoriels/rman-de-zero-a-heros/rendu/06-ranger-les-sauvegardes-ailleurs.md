@@ -98,7 +98,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_d4xn29uw_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_kuvo2xg4_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -170,7 +170,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_4sqxo162_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_wnd7wa1p_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -237,7 +237,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_k1u5pzia_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_e32ugcuu_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -279,7 +279,7 @@ channel disque1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_0o9lklba_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_1gd9fk9n_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 released channel: disque1
 ```
@@ -347,15 +347,15 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 2       Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170828
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_6zs1w53t_.bkp
-  Control File Included: Ckp SCN: 1000730      Ckp time: 21-DEC-26
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_j3lo8xpg_.bkp
+  Control File Included: Ckp SCN: 1000731      Ckp time: 21-DEC-26
 [... 29 lignes omises ...]
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 12      Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 12   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171022
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_0o9lklba_.bkp
-  Control File Included: Ckp SCN: 1000736      Ckp time: 21-DEC-26
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_1gd9fk9n_.bkp
+  Control File Included: Ckp SCN: 1000737      Ckp time: 21-DEC-26
 ```
 
 Toutes dans la FRA, sur `srv-ora`. Faites le compte : si `srv-ora` brûle cette nuit, nous aurons sur `srv-sauv` toutes les données de la base… mais aucune copie du fichier de contrôle, celui qui sait où sont les sauvegardes. Le problème de l'œuf et de la poule du chapitre 5 revient au galop. Pas de panique, nous le réglerons au prochain chapitre.
@@ -407,7 +407,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_0c3u5py0_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_1p5ibhg0_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 

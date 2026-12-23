@@ -200,7 +200,7 @@ const CHAPTER_26: readonly TutorialStep[] = [
   sql('ch26-reprendre', APPLY, [/Database altered\./], NO_ORA_ERROR, SECOURS),
   rman('ch26-sauver', "LIST DB_UNIQUE_NAME ALL;\nBACKUP DATABASE TAG 'DEPUIS_SECOURS';", [/PHYSICAL STANDBY SECOURS/, /Finished backup/], { ...NO_RMAN_ERROR, head: 0, tail: 0, shows: [/^$/, /^connected/, /^DB Key/, /^-------/, /STANDBY/, /^Starting/, /^input datafile/, /^piece handle/, /^Finished/] }, SECOURS),
   sql('ch26-verifier', 'SELECT switchover_status FROM v$database;\nALTER DATABASE SWITCHOVER TO secours VERIFY;', [/^TO STANDBY$/m, /ORA-16475: succeeded with warnings, check alert log for more details/]),
-  oracle('ch26-alerte', ORA, 'tail -1 $ORACLE_BASE/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log', [/SWITCHOVER VERIFY WARNING: no standby redo logfiles configured/]),
+  oracle('ch26-alerte', ORA, 'tail -2 $ORACLE_BASE/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log', [/SWITCHOVER VERIFY WARNING: no standby redo logfiles configured/]),
   sql('ch26-basculer', `ALTER DATABASE SWITCHOVER TO secours;\n${ROLE}`, [/Database altered\./, /ORA-01034: ORACLE not available/]),
   sql('ch26-nouvelle-primaire', `${ROLE}\nALTER DATABASE OPEN;\n${GIFTS_TOTAL}`, [/PRIMARY\s+MOUNTED$/m, /Database altered\./, /^\s+3315\s+34555\.5$/m], NO_ORA_ERROR, SECOURS),
   sql('ch26-ancienne-primaire', `STARTUP MOUNT\n${APPLY}\n${ROLE}`, [/PHYSICAL STANDBY MOUNTED$/m], NO_ORA_ERROR),

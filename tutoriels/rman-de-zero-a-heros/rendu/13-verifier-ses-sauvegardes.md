@@ -214,7 +214,7 @@ List of Datafiles
 =================
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-5    OK     0              6168         6400            1000829
+5    OK     0              6168         6400            1000830
   File Name: /u01/app/oracle/oradata/ORCL/refuge01.dbf
   Block Type Blocks Failing Blocks Processed
   ---------- -------------- ----------------
@@ -254,31 +254,31 @@ channel ORA_DISK_1: SID=100 device type=DISK
 [... 12 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-1    OK     0              0            102400          1000829
+1    OK     0              0            102400          1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-2    OK     0              0            70400           1000829
+2    OK     0              0            70400           1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-3    OK     0              25472        25600           1000829
+3    OK     0              25472        25600           1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-4    OK     0              12424        12800           1000829
+4    OK     0              12424        12800           1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-5    OK     0              6168         6400            1000829
+5    OK     0              6168         6400            1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-6    OK     0              2416         2560            1000778
+6    OK     0              2416         2560            1000779
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-7    OK     0              3712         3840            1000829
+7    OK     0              3712         3840            1000830
 [... 11 lignes omises ...]
 channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
 List of Control File and SPFILE
@@ -329,31 +329,31 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 [... 2 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-1    OK     0              0            102400          1000829
+1    OK     0              0            102400          1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-2    OK     0              0            70400           1000829
+2    OK     0              0            70400           1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-3    OK     0              25472        25600           1000829
+3    OK     0              25472        25600           1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-4    OK     0              12424        12800           1000829
+4    OK     0              12424        12800           1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-5    OK     0              6168         6400            1000829
+5    OK     0              6168         6400            1000830
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-6    OK     0              2416         2560            1000778
+6    OK     0              2416         2560            1000779
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-7    OK     0              3712         3840            1000829
+7    OK     0              3712         3840            1000830
 [... 10 lignes omises ...]
 including current SPFILE in backup set
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
@@ -391,12 +391,12 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
   List of Datafiles in backup set 98
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1    0  Full 1000828    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
-  2    0  Full 1000828    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-  3    0  Full 1000828    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
-  4    0  Full 1000828    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
-  5    0  Full 1000828    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
-  7    0  Full 1000828    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/photos01.dbf
+  1    0  Full 1000829    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  2    0  Full 1000829    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+  3    0  Full 1000829    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+  4    0  Full 1000829    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
+  5    0  Full 1000829    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  7    0  Full 1000829    05-JAN-27              NO    /u01/app/oracle/oradata/ORCL/photos01.dbf
 ```
 
 Le jeu 98 tient en une seule pièce. Sur `srv-sauv`, écrasons un kilo-octet de zéros au milieu de cette pièce, à 100 Ko du début, sans toucher au reste (`conv=notrunc` empêche `dd` de couper le fichier) :
@@ -405,7 +405,7 @@ Le jeu 98 tient en une seule pièce. Sur `srv-sauv`, écrasons un kilo-octet de 
 root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0168273 s, 60.9 kB/s
+1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0230823 s, 44.4 kB/s
 root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
 -rw-r----- 1 oracle oinstall 1422655488 Dec 21 17:15 /srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
 ```
@@ -562,10 +562,10 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 93      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
 100     B  0  A DISK        13-JAN-27       1       1       NO         DIMANCHE
 
-archived logs generated after SCN 1000830 not found in repository
-recovery will be done up to SCN 1000830
-Media recovery start SCN is 1000830
-Recovery must be done beyond SCN 1000830 to clear datafile fuzziness
+archived logs generated after SCN 1000831 not found in repository
+recovery will be done up to SCN 1000831
+Media recovery start SCN is 1000831
+Recovery must be done beyond SCN 1000831 to clear datafile fuzziness
 Finished restore at 13-JAN-27
 ```
 
@@ -697,7 +697,7 @@ BS Key  Size       Device Type Elapsed Time Completion Time
   List of Archived Logs in backup set 94
   Thrd Seq     Low SCN    Low Time  Next SCN   Next Time
   ---- ------- ---------- --------- ---------- ---------
-  1    16      1000762    21-DEC-26 1000826    05-JAN-27
+  1    16      1000763    21-DEC-26 1000827    05-JAN-27
 ```
 
 Et `PREVIEW` le sait. Demandons-lui ce qu'il prendrait pour repartir du bilan, avec `FROM TAG` :
@@ -720,9 +720,9 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 93      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
 94      B  A  A DISK        05-JAN-27       1       1       NO         BILAN_2026
 
-recovery will be done up to SCN 1000826
-Media recovery start SCN is 1000824
-Recovery must be done beyond SCN 1000824 to clear datafile fuzziness
+recovery will be done up to SCN 1000827
+Media recovery start SCN is 1000825
+Recovery must be done beyond SCN 1000825 to clear datafile fuzziness
 Finished restore at 13-JAN-27
 ```
 

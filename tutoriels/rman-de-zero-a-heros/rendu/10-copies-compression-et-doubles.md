@@ -47,7 +47,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-57      5    A 21-DEC-26       1000788    21-DEC-26       NO
+57      5    A 21-DEC-26       1000789    21-DEC-26       NO
         Name: /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
         Tag: TAG20261221T171318
 ```
@@ -179,7 +179,7 @@ Le dernier jeu, tout en bas, est le seul marqué `YES`. Et sur `srv-sauv` :
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
 total 11407632
--rw-r----- 1 oracle oinstall     318724 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
+-rw-r----- 1 oracle oinstall     319094 Dec 21 17:13 ORCL_20261221_1t5aicti_1_1.bkp
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_1r5aictg_1_1.bkp
 -rw-r----- 1 oracle oinstall   52428800 Dec 21 17:13 ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
 ```

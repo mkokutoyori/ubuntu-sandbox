@@ -161,6 +161,15 @@ export const JobBuilder = {
     ], params);
   },
 
+  configuredAutobackup(config: { readonly controlfileAutobackup: boolean; readonly controlfileAutobackupFormat: string }): RmanJob | null {
+    if (!config.controlfileAutobackup) return null;
+    return JobBuilder.autobackupControlfile(config.controlfileAutobackupFormat === '%F' ? {} : { format: config.controlfileAutobackupFormat });
+  },
+
+  byServer(job: RmanJob): RmanJob {
+    return { ...job, params: { ...job.params, byServer: 'true' } };
+  },
+
   autobackupControlfile(opts: { format?: string } = {}): RmanJob {
     const params: Record<string, string> = { what: 'controlfile', autobackup: 'true' };
     if (opts.format) params.format = opts.format;

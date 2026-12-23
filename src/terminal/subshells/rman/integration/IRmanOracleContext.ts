@@ -231,6 +231,8 @@ export interface IRmanOracleContext {
   getSegmentAt?(fileNo: number, block: number): SegmentOwnership | undefined;
   getSessionTracePath?(): string | undefined;
   recordBlockMediaRecovery?(): void;
+  recordControlFileAutobackup?(handle: string): void;
+  recordControlFileAutobackupFailure?(reason: readonly string[], byServer: boolean): void;
   recordMediaRecovery?(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void;
   getDatafilesRefusedAtOpen?(): ReadonlySet<number>;
   getFailureRegistry?(): FailureRegistry | undefined;
