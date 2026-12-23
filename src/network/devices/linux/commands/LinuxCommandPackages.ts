@@ -135,14 +135,23 @@ export function packageOfCommand(name: string): string | undefined {
 }
 /** Les commandes que ce paquet livre — lues, jamais recopiées. */
 export function commandsOfPackage(pkg: string): string[] {
-  const out = new Set<string>();
-  for (const c of CORE_LINUX_COMMANDS) {
-    if (c.package === pkg) out.add(c.name);
-  }
-  for (const [name, owner] of Object.entries(COMMAND_PACKAGES)) {
-    if (owner === pkg) out.add(name);
-  }
-  return [...out].sort();
+  commandsByPackage ??= indexCommandsByPackage();
+  return [...(commandsByPackage.get(pkg) ?? [])].sort();
+}
+
+let commandsByPackage: ReadonlyMap<string, ReadonlySet<string>> | null = null;
+
+function indexCommandsByPackage(): ReadonlyMap<string, ReadonlySet<string>> {
+  const index = new Map<string, Set<string>>();
+  const record = (owner: string | undefined, name: string): void => {
+    if (owner === undefined) return;
+    const names = index.get(owner);
+    if (names === undefined) index.set(owner, new Set([name]));
+    else names.add(name);
+  };
+  for (const command of CORE_LINUX_COMMANDS) record(command.package, command.name);
+  for (const [name, owner] of Object.entries(COMMAND_PACKAGES)) record(owner, name);
+  return index;
 }
 /** Les noms declares des DEUX cotes — la liste doit rester vide. */
 export function doublyDeclaredCommands(): string[] {

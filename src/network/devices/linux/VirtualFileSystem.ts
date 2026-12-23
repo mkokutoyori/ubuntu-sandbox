@@ -235,6 +235,20 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
+const REMEMBERED_PATHS = 20_000;
+const PATH_COMPONENTS = new Map<string, readonly string[]>();
+const NORMALIZED_PATHS = new Map<string, string>();
+
+function remembered<T>(memory: Map<string, T>, path: string, value: T): T {
+  if (memory.size >= REMEMBERED_PATHS) memory.clear();
+  memory.set(path, value);
+  return value;
+}
+
+function pathComponents(path: string): readonly string[] {
+  return PATH_COMPONENTS.get(path) ?? remembered(PATH_COMPONENTS, path, Object.freeze(path.split('/').filter(Boolean)));
+}
+
 export class VirtualFileSystem {
   private nowMs: () => number = simulationNowMs;
 
@@ -1038,9 +1052,10 @@ export class VirtualFileSystem {
     if (!path.startsWith('/')) {
       path = cwd.replace(/\/$/, '') + '/' + path;
     }
-    const parts = path.split('/').filter(Boolean);
+    const known = NORMALIZED_PATHS.get(path);
+    if (known !== undefined) return known;
     const resolved: string[] = [];
-    for (const p of parts) {
+    for (const p of pathComponents(path)) {
       if (p === '.') continue;
       if (p === '..') {
         resolved.pop();
@@ -1048,7 +1063,7 @@ export class VirtualFileSystem {
         resolved.push(p);
       }
     }
-    return '/' + resolved.join('/');
+    return remembered(NORMALIZED_PATHS, path, '/' + resolved.join('/'));
   }
 
   path(input: string, cwd = '/', actor?: PathActor): VfsPath {
@@ -1115,7 +1130,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) return this.remoteInode(remote, path);
 
-    const parts = path.split('/').filter(Boolean);
+    const parts = pathComponents(path);
     let currentId = 1; // root inode
     let current = this.inodes.get(currentId)!;
 
@@ -1168,7 +1183,7 @@ export class VirtualFileSystem {
     return this.resolveInode(path, false);
   }
 
-  private parentPath(fullPath: string, parts: string[], currentIndex: number): string {
+  private parentPath(fullPath: string, parts: readonly string[], currentIndex: number): string {
     return '/' + parts.slice(0, currentIndex).join('/');
   }
 
@@ -1176,7 +1191,7 @@ export class VirtualFileSystem {
    * Resolve the parent directory and return [parentInode, basename].
    */
   resolveParent(path: string): [INode, string] | null {
-    const parts = path.split('/').filter(Boolean);
+    const parts = pathComponents(path);
     if (parts.length === 0) return null; // root has no parent
 
     const basename = parts[parts.length - 1];

@@ -16,82 +16,61 @@ export function sipHash24(data: Uint8Array, key: Uint8Array): Uint8Array {
   let v3l = (0x79746573 ^ k1l) >>> 0;
   let v3h = (0x74656462 ^ k1h) >>> 0;
 
-  const round = (): void => {
-    let low = v0l + v1l;
-    v0h = (v0h + v1h + (low > 0xffffffff ? 1 : 0)) >>> 0;
-    v0l = low >>> 0;
-    let rotatedHigh = ((v1h << 13) | (v1l >>> 19)) >>> 0;
-    v1l = ((v1l << 13) | (v1h >>> 19)) >>> 0;
-    v1h = rotatedHigh;
-    v1l = (v1l ^ v0l) >>> 0;
-    v1h = (v1h ^ v0h) >>> 0;
-    rotatedHigh = v0l;
-    v0l = v0h;
-    v0h = rotatedHigh;
-
-    low = v2l + v3l;
-    v2h = (v2h + v3h + (low > 0xffffffff ? 1 : 0)) >>> 0;
-    v2l = low >>> 0;
-    rotatedHigh = ((v3h << 16) | (v3l >>> 16)) >>> 0;
-    v3l = ((v3l << 16) | (v3h >>> 16)) >>> 0;
-    v3h = rotatedHigh;
-    v3l = (v3l ^ v2l) >>> 0;
-    v3h = (v3h ^ v2h) >>> 0;
-
-    low = v0l + v3l;
-    v0h = (v0h + v3h + (low > 0xffffffff ? 1 : 0)) >>> 0;
-    v0l = low >>> 0;
-    rotatedHigh = ((v3h << 21) | (v3l >>> 11)) >>> 0;
-    v3l = ((v3l << 21) | (v3h >>> 11)) >>> 0;
-    v3h = rotatedHigh;
-    v3l = (v3l ^ v0l) >>> 0;
-    v3h = (v3h ^ v0h) >>> 0;
-
-    low = v2l + v1l;
-    v2h = (v2h + v1h + (low > 0xffffffff ? 1 : 0)) >>> 0;
-    v2l = low >>> 0;
-    rotatedHigh = ((v1h << 17) | (v1l >>> 15)) >>> 0;
-    v1l = ((v1l << 17) | (v1h >>> 15)) >>> 0;
-    v1h = rotatedHigh;
-    v1l = (v1l ^ v2l) >>> 0;
-    v1h = (v1h ^ v2h) >>> 0;
-    rotatedHigh = v2l;
-    v2l = v2h;
-    v2h = rotatedHigh;
-  };
-
   const fullBlocks = Math.floor(data.length / 8) * 8;
-  for (let offset = 0; offset < fullBlocks; offset += 8) {
-    const blockLow = littleEndian32(data, offset);
-    const blockHigh = littleEndian32(data, offset + 4);
+  for (let offset = 0; offset <= fullBlocks + 8; offset += 8) {
+    const finalising = offset > fullBlocks;
+    const lengthByte = offset === fullBlocks ? (data.length & 0xff) << 24 : 0;
+    const blockLow = finalising ? 0 : littleEndian32(data, offset);
+    const blockHigh = finalising ? 0 : (littleEndian32(data, offset + 4) | lengthByte) >>> 0;
+    if (finalising) v2l = (v2l ^ 0xff) >>> 0;
     v3l = (v3l ^ blockLow) >>> 0;
     v3h = (v3h ^ blockHigh) >>> 0;
-    round();
-    round();
+    for (let round = finalising ? 4 : 2; round > 0; round--) {
+      let low = v0l + v1l;
+      v0h = (v0h + v1h + (low > 0xffffffff ? 1 : 0)) >>> 0;
+      v0l = low >>> 0;
+      let rotatedHigh = ((v1h << 13) | (v1l >>> 19)) >>> 0;
+      v1l = ((v1l << 13) | (v1h >>> 19)) >>> 0;
+      v1h = rotatedHigh;
+      v1l = (v1l ^ v0l) >>> 0;
+      v1h = (v1h ^ v0h) >>> 0;
+      rotatedHigh = v0l;
+      v0l = v0h;
+      v0h = rotatedHigh;
+
+      low = v2l + v3l;
+      v2h = (v2h + v3h + (low > 0xffffffff ? 1 : 0)) >>> 0;
+      v2l = low >>> 0;
+      rotatedHigh = ((v3h << 16) | (v3l >>> 16)) >>> 0;
+      v3l = ((v3l << 16) | (v3h >>> 16)) >>> 0;
+      v3h = rotatedHigh;
+      v3l = (v3l ^ v2l) >>> 0;
+      v3h = (v3h ^ v2h) >>> 0;
+
+      low = v0l + v3l;
+      v0h = (v0h + v3h + (low > 0xffffffff ? 1 : 0)) >>> 0;
+      v0l = low >>> 0;
+      rotatedHigh = ((v3h << 21) | (v3l >>> 11)) >>> 0;
+      v3l = ((v3l << 21) | (v3h >>> 11)) >>> 0;
+      v3h = rotatedHigh;
+      v3l = (v3l ^ v0l) >>> 0;
+      v3h = (v3h ^ v0h) >>> 0;
+
+      low = v2l + v1l;
+      v2h = (v2h + v1h + (low > 0xffffffff ? 1 : 0)) >>> 0;
+      v2l = low >>> 0;
+      rotatedHigh = ((v1h << 17) | (v1l >>> 15)) >>> 0;
+      v1l = ((v1l << 17) | (v1h >>> 15)) >>> 0;
+      v1h = rotatedHigh;
+      v1l = (v1l ^ v2l) >>> 0;
+      v1h = (v1h ^ v2h) >>> 0;
+      rotatedHigh = v2l;
+      v2l = v2h;
+      v2h = rotatedHigh;
+    }
     v0l = (v0l ^ blockLow) >>> 0;
     v0h = (v0h ^ blockHigh) >>> 0;
   }
-
-  let lastLow = 0;
-  let lastHigh = (data.length & 0xff) << 24;
-  for (let index = data.length - 1; index >= fullBlocks; index--) {
-    const position = index - fullBlocks;
-    if (position < 4) lastLow |= data[index] << (8 * position);
-    else lastHigh |= data[index] << (8 * (position - 4));
-  }
-  lastLow >>>= 0;
-  lastHigh >>>= 0;
-  v3l = (v3l ^ lastLow) >>> 0;
-  v3h = (v3h ^ lastHigh) >>> 0;
-  round();
-  round();
-  v0l = (v0l ^ lastLow) >>> 0;
-  v0h = (v0h ^ lastHigh) >>> 0;
-  v2l = (v2l ^ 0xff) >>> 0;
-  round();
-  round();
-  round();
-  round();
 
   const digestLow = (v0l ^ v1l ^ v2l ^ v3l) >>> 0;
   const digestHigh = (v0h ^ v1h ^ v2h ^ v3h) >>> 0;

@@ -645,7 +645,14 @@ export function restoreOracleState(deviceId: string, state: OracleTopologyState)
   const sync = oracleFsSyncs.get(deviceId);
   restoreOracleDelta(db, state);
   sync?.materializeRestoredStorage(deviceId);
-  sync?.removeFilesTheDatabaseLeft(deviceId, databaseFilesOf(factoryOracleDatabase()));
+  sync?.removeFilesTheDatabaseLeft(deviceId, factoryDatabaseFiles());
+}
+
+let filesOfAFactoryDatabase: readonly string[] | null = null;
+
+function factoryDatabaseFiles(): readonly string[] {
+  filesOfAFactoryDatabase ??= Object.freeze(databaseFilesOf(factoryOracleDatabase()));
+  return filesOfAFactoryDatabase;
 }
 
 export function removeOracleDatabase(deviceId: string): void {

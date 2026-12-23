@@ -103,35 +103,36 @@ export class Sha512State implements IncrementalHash {
 
   /** Finalize a copy of the state; the receiver stays usable for more input. */
   digest(): Uint8Array {
-    const h = Uint32Array.from(this.h);
-    // Padding: 0x80, zeros, then the 128-bit big-endian bit length, sized so
-    // the final material is a whole number of blocks.
-    const tailBlocks = this.bufLen + 17 <= BLOCK_SIZE ? 1 : 2;
-    const tail = new Uint8Array(tailBlocks * BLOCK_SIZE);
-    tail.set(this.buf.subarray(0, this.bufLen));
-    tail[this.bufLen] = 0x80;
-    const bitLen = this.totalBytes * 8;
-    const dv = new DataView(tail.buffer);
-    // High 64 bits of the length are always 0 for our message sizes.
-    dv.setUint32(tail.length - 8, Math.floor(bitLen / 0x100000000));
-    dv.setUint32(tail.length - 4, bitLen >>> 0);
-    for (let off = 0; off < tail.length; off += BLOCK_SIZE) {
-      compressBlock(h, tail, off);
-    }
-    const out = new Uint8Array(this.digestSize);
-    for (let i = 0; i < this.digestSize / 4; i++) {
-      out[i * 4] = (h[i] >>> 24) & 0xff;
-      out[i * 4 + 1] = (h[i] >>> 16) & 0xff;
-      out[i * 4 + 2] = (h[i] >>> 8) & 0xff;
-      out[i * 4 + 3] = h[i] & 0xff;
-    }
-    return out;
+    return finished(Uint32Array.from(this.h), this.buf, 0, this.bufLen, this.totalBytes, this.digestSize);
   }
+}
+
+const SCRATCH_TAIL = new Uint8Array(2 * BLOCK_SIZE);
+
+function finished(h: Uint32Array, data: Uint8Array, from: number, length: number, totalBytes: number, digestSize: number): Uint8Array {
+  const tail = SCRATCH_TAIL;
+  const size = length + 17 <= BLOCK_SIZE ? BLOCK_SIZE : 2 * BLOCK_SIZE;
+  for (let i = 0; i < length; i++) tail[i] = data[from + i];
+  tail[length] = 0x80;
+  tail.fill(0, length + 1, size);
+  const highBits = Math.floor(totalBytes / 0x20000000);
+  const lowBits = totalBytes * 8;
+  for (let i = 0; i < 4; i++) {
+    tail[size - 8 + i] = highBits >>> (24 - 8 * i);
+    tail[size - 4 + i] = lowBits >>> (24 - 8 * i);
+  }
+  for (let off = 0; off < size; off += BLOCK_SIZE) compressBlock(h, tail, off);
+  const out = new Uint8Array(digestSize);
+  for (let i = 0; i < digestSize; i++) out[i] = h[i >> 2] >>> (24 - 8 * (i & 3));
+  return out;
 }
 
 /** Compute the raw 64-byte SHA-512 digest of `input` (input is not mutated). */
 export function sha512(input: Uint8Array): Uint8Array {
-  return new Sha512State().update(input).digest();
+  const h = Uint32Array.from(H_INIT);
+  let off = 0;
+  for (; off + BLOCK_SIZE <= input.length; off += BLOCK_SIZE) compressBlock(h, input, off);
+  return finished(h, input, off, input.length - off, input.length, DIGEST_SIZE);
 }
 
 /** Hex digest of a UTF-8 string. */
@@ -185,15 +186,15 @@ function compressBlock(h: Uint32Array, data: Uint8Array, off: number): void {
   for (let i = 16; i < 80; i++) {
     // s0 = rotr(w[i-15],1) ^ rotr(w[i-15],8) ^ shr(w[i-15],7)
     const x15h = wh[i - 15], x15l = wl[i - 15];
-    const s0h = (rotrH(x15h, x15l, 1) ^ rotrH(x15h, x15l, 8) ^ shrH(x15h, 7)) >>> 0;
-    const s0l = (rotrL(x15h, x15l, 1) ^ rotrL(x15h, x15l, 8) ^ shrL(x15h, x15l, 7)) >>> 0;
+    const s0h = ((x15h >>> 1 | x15l << 31) ^ (x15h >>> 8 | x15l << 24) ^ (x15h >>> 7)) >>> 0;
+    const s0l = ((x15l >>> 1 | x15h << 31) ^ (x15l >>> 8 | x15h << 24) ^ (x15l >>> 7 | x15h << 25)) >>> 0;
     // s1 = rotr(w[i-2],19) ^ rotr(w[i-2],61) ^ shr(w[i-2],6)
     const x2h = wh[i - 2], x2l = wl[i - 2];
-    const s1h = (rotrH(x2h, x2l, 19) ^ rotrH(x2h, x2l, 61) ^ shrH(x2h, 6)) >>> 0;
-    const s1l = (rotrL(x2h, x2l, 19) ^ rotrL(x2h, x2l, 61) ^ shrL(x2h, x2l, 6)) >>> 0;
+    const s1h = ((x2h >>> 19 | x2l << 13) ^ (x2l >>> 29 | x2h << 3) ^ (x2h >>> 6)) >>> 0;
+    const s1l = ((x2l >>> 19 | x2h << 13) ^ (x2h >>> 29 | x2l << 3) ^ (x2l >>> 6 | x2h << 26)) >>> 0;
 
     const lo = (wl[i - 16] >>> 0) + s0l + (wl[i - 7] >>> 0) + s1l;
-    const hi = (wh[i - 16] >>> 0) + s0h + (wh[i - 7] >>> 0) + s1h + Math.floor(lo / 0x100000000);
+    const hi = (wh[i - 16] >>> 0) + s0h + (wh[i - 7] >>> 0) + s1h + (lo / 0x100000000 | 0);
     wl[i] = lo >>> 0;
     wh[i] = hi >>> 0;
   }
@@ -202,29 +203,29 @@ function compressBlock(h: Uint32Array, data: Uint8Array, off: number): void {
   let eh = h[8], el = h[9], fh = h[10], fl = h[11], gh = h[12], gl = h[13], hh = h[14], hl = h[15];
 
   for (let i = 0; i < 80; i++) {
-    const S1h = (rotrH(eh, el, 14) ^ rotrH(eh, el, 18) ^ rotrH(eh, el, 41)) >>> 0;
-    const S1l = (rotrL(eh, el, 14) ^ rotrL(eh, el, 18) ^ rotrL(eh, el, 41)) >>> 0;
+    const S1h = ((eh >>> 14 | el << 18) ^ (eh >>> 18 | el << 14) ^ (el >>> 9 | eh << 23)) >>> 0;
+    const S1l = ((el >>> 14 | eh << 18) ^ (el >>> 18 | eh << 14) ^ (eh >>> 9 | el << 23)) >>> 0;
     const chh = ((eh & fh) ^ (~eh & gh)) >>> 0;
     const chl = ((el & fl) ^ (~el & gl)) >>> 0;
 
     const t1l = (hl >>> 0) + S1l + chl + (K_LO[i] >>> 0) + (wl[i] >>> 0);
-    const t1h = (hh >>> 0) + S1h + chh + (K_HI[i] >>> 0) + (wh[i] >>> 0) + Math.floor(t1l / 0x100000000);
+    const t1h = (hh >>> 0) + S1h + chh + (K_HI[i] >>> 0) + (wh[i] >>> 0) + (t1l / 0x100000000 | 0);
 
-    const S0h = (rotrH(ah, al, 28) ^ rotrH(ah, al, 34) ^ rotrH(ah, al, 39)) >>> 0;
-    const S0l = (rotrL(ah, al, 28) ^ rotrL(ah, al, 34) ^ rotrL(ah, al, 39)) >>> 0;
+    const S0h = ((ah >>> 28 | al << 4) ^ (al >>> 2 | ah << 30) ^ (al >>> 7 | ah << 25)) >>> 0;
+    const S0l = ((al >>> 28 | ah << 4) ^ (ah >>> 2 | al << 30) ^ (ah >>> 7 | al << 25)) >>> 0;
     const majh = ((ah & bh) ^ (ah & ch) ^ (bh & ch)) >>> 0;
     const majl = ((al & bl) ^ (al & cl) ^ (bl & cl)) >>> 0;
 
     const t2l = S0l + majl;
-    const t2h = S0h + majh + Math.floor(t2l / 0x100000000);
+    const t2h = S0h + majh + (t2l / 0x100000000 | 0);
 
     hh = gh; hl = gl; gh = fh; gl = fl; fh = eh; fl = el;
     const newEl = (dl >>> 0) + (t1l >>> 0);
-    const newEh = (dh >>> 0) + (t1h >>> 0) + Math.floor(newEl / 0x100000000);
+    const newEh = (dh >>> 0) + (t1h >>> 0) + (newEl / 0x100000000 | 0);
     eh = newEh >>> 0; el = newEl >>> 0;
     dh = ch; dl = cl; ch = bh; cl = bl; bh = ah; bl = al;
     const newAl = (t1l >>> 0) + (t2l >>> 0);
-    const newAh = (t1h >>> 0) + (t2h >>> 0) + Math.floor(newAl / 0x100000000);
+    const newAh = (t1h >>> 0) + (t2h >>> 0) + (newAl / 0x100000000 | 0);
     ah = newAh >>> 0; al = newAl >>> 0;
   }
 
@@ -237,25 +238,6 @@ function compressBlock(h: Uint32Array, data: Uint8Array, off: number): void {
   addInto(h, 10, fh, fl);
   addInto(h, 12, gh, gl);
   addInto(h, 14, hh, hl);
-}
-
-// ─── 64-bit helpers operating on hi/lo 32-bit halves ─────────────────────
-
-function rotrH(xh: number, xl: number, n: number): number {
-  if (n === 32) return xl;
-  if (n < 32) return (xh >>> n) | (xl << (32 - n));
-  return (xl >>> (n - 32)) | (xh << (64 - n));
-}
-function rotrL(xh: number, xl: number, n: number): number {
-  if (n === 32) return xh;
-  if (n < 32) return (xl >>> n) | (xh << (32 - n));
-  return (xh >>> (n - 32)) | (xl << (64 - n));
-}
-function shrH(xh: number, n: number): number {
-  return n < 32 ? xh >>> n : 0;
-}
-function shrL(xh: number, xl: number, n: number): number {
-  return n < 32 ? (xl >>> n) | (xh << (32 - n)) : xh >>> (n - 32);
 }
 
 /** Add a 64-bit value (vh,vl) into the hash word pair at index i (with carry). */

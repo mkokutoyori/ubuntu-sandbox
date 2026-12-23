@@ -40,7 +40,27 @@ export function md5OfText(content: string): string {
   return bytesToHex(md5(toBytes(content)));
 }
 
-export function packagePaths(entry: PackageEntry): string[] {
+const imageFileHashes = new Map<string, string>();
+
+function md5OfImageFile(content: string): string {
+  const known = imageFileHashes.get(content);
+  if (known !== undefined) return known;
+  const hash = md5OfText(content);
+  imageFileHashes.set(content, hash);
+  return hash;
+}
+
+const pathsByPackage = new WeakMap<PackageEntry, readonly string[]>();
+
+export function packagePaths(entry: PackageEntry): readonly string[] {
+  const known = pathsByPackage.get(entry);
+  if (known !== undefined) return known;
+  const paths = Object.freeze(computePackagePaths(entry));
+  pathsByPackage.set(entry, paths);
+  return paths;
+}
+
+function computePackagePaths(entry: PackageEntry): string[] {
   const programs = commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined);
@@ -97,9 +117,10 @@ export function writePackageInfo(host: PackageInfoHost, entry: PackageEntry): Fi
   const paths = packagePaths(entry).filter((path) => vfs.exists(path) || host.shippedFile?.(path) !== undefined).sort();
   for (const path of paths) {
     if (vfs.lstat(path)?.type === 'symlink') continue;
-    const content = host.shippedFile?.(path)?.content ?? vfs.readFile(path);
+    const shipped = host.shippedFile?.(path)?.content;
+    const content = shipped ?? vfs.readFile(path);
     if (content === null) continue;
-    (isConffile(path) ? conffiles : programs).push({ path, md5: md5OfText(content) });
+    (isConffile(path) ? conffiles : programs).push({ path, md5: shipped === undefined ? md5OfText(content) : md5OfImageFile(content) });
   }
   writeInfo(vfs, infoFilePath(entry, 'list'), withDirectories(paths));
   writeInfo(vfs, infoFilePath(entry, 'md5sums'), programs.map((file) => `${file.md5}  ${file.path.slice(1)}`));

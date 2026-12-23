@@ -1118,7 +1118,9 @@ export abstract class Switch extends Equipment {
   }
 
   override powerOn(): void {
+    const alreadyRunning = this.getIsPoweredOn();
     super.powerOn();
+    if (alreadyRunning) return;
     // Reset volatile state (simulates DRAM loss)
     this.hostname = this.initialHostname;
     this.name = this.initialHostname;
