@@ -69,12 +69,12 @@ describe('4-source identity coherence — windows-pc (unaffected by server chang
     pc.setCurrentUser('Administrator');
 
     const systeminfo = await pc.executeCmdCommand('systeminfo');
-    expect(systeminfo).toContain('Windows 10 Pro');
+    expect(systeminfo).toContain('Windows 11 Pro');
     expect(systeminfo).toContain('Member Workstation');
     expect(systeminfo).not.toContain('Server');
 
     const wmic = await pc.executeCmdCommand('wmic os get caption');
-    expect(wmic).toContain('Windows 10 Pro');
+    expect(wmic).toContain('Windows 11 Pro');
     expect(wmic).not.toContain('Server');
 
     const reg = await pc.executeCmdCommand(

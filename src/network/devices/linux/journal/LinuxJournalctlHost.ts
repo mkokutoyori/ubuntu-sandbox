@@ -15,7 +15,7 @@ function randomId128(): string {
 export function journalctlHost(executor: LinuxCommandExecutor, onTty = false): JournalctlHost {
   const { vfs, userMgr } = executor;
   const journald = executor.logMgr.journald;
-  const groupNames = (): string[] => userMgr.getUserGroups(userMgr.currentUser).map((group) => group.name);
+  const groupNames = (): string[] => userMgr.processGroups().map((group) => group.name);
   const machineId = (): string => executor.identity.machineId;
   const keyPath = (): string => `/var/log/journal/${machineId()}/fss`;
   return {

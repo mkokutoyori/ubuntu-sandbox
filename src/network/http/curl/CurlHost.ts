@@ -23,7 +23,9 @@ export interface CurlHost {
   ownsAddress(address: string): boolean;
   trustAnchors(): readonly X509Certificate[];
   readFile(path: string): string | null;
+  fileStatus?(path: string): { readonly kind: 'file' | 'directory'; readonly mtimeMs: number } | null;
   readonly manualBuiltIn?: boolean;
   writeFile(target: string, content: string): boolean;
+  writeRefusal?(target: string): string | null;
   readonly signal?: AbortSignal;
 }

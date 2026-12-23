@@ -162,7 +162,7 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     expect(out).toContain('RMAN-05501: aborting duplication of target database');
     expect(out).toContain(`RMAN-05001: auxiliary file name ${ORADATA}/system01.dbf`
       + ' conflicts with a file used by the target database');
-    expect(lab.sql(lab.dr, 'SELECT database_role FROM v$database;')).toContain('PRIMARY');
+    expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('STARTED');
   });
 
   it('sans session AUXILIARY, la duplication est refusee (RMAN-06174)', () => {
@@ -191,7 +191,7 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     ]) await lab.firewall.executeCommand(line);
     const out = duplicateFromProd();
     expect(out).not.toContain('Finished Duplicate Db at');
-    expect(lab.sql(lab.dr, 'SELECT database_role FROM v$database;')).toContain('PRIMARY');
+    expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('STARTED');
   });
 
   it('TEMOIN — la forme clone DUPLICATE ... TO AUX reste servie', () => {

@@ -52,7 +52,7 @@ function detectedChassis(virtualization: string, modelled: string): string | nul
   return modelled === '' ? null : modelled;
 }
 
-export function hostnamedOf(executor: LinuxCommandExecutor): Hostnamed {
+export function hostnamedOf({ machineExecutor: executor }: LinuxCommandExecutor): Hostnamed {
   let daemon = daemons.get(executor);
   if (daemon === undefined) {
     daemon = new Hostnamed(platformOf(executor));

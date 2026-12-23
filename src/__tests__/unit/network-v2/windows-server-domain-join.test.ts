@@ -282,7 +282,7 @@ describe('netdom renamecomputer/computername + Rename-Computer (docs/PRD-Netdom.
     const { dc, member } = await buildLan();
     await run(ps(member), 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.40.10');
     const out = await run(ps(member), 'Rename-Computer -NewName SRV1B -DomainCredential "Administrator:P@ssw0rd"');
-    expect(out).toBe('');
+    expect(out).toBe('WARNING: The changes will take effect after you restart the computer SRV1.');
     expect(member.getHostname()).toBe('SRV1B');
     expect(dc.getDirectoryStore()!.getComputer('SRV1B')).not.toBeNull();
   });

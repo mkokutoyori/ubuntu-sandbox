@@ -35,7 +35,14 @@ export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
-const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:8', 'random'], ['1:9', 'urandom']]);
+const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:7', 'full'], ['1:8', 'random'], ['1:9', 'urandom']]);
+const DEVICES_TAKING_ANY_WRITE: ReadonlySet<string | undefined> = new Set(['null', 'zero', 'random', 'urandom']);
+export interface GlobAccess {
+  readonly mayList: (path: string) => boolean;
+  readonly mayReach: (path: string) => boolean;
+}
+
+const UNRESTRICTED_GLOB: GlobAccess = { mayList: () => true, mayReach: () => true };
 const CHAR_DEVICE_READ_SIZE = 1024;
 
 const FIND_TYPES = ['f', 'd', 'l', 'p', 's', 'c', 'b'] as const;
@@ -51,6 +58,7 @@ export interface FindWalkOptions {
   postOrder?: boolean;
   follow?: 'none' | 'args' | 'all';
   onError?: (message: string) => void;
+  mayList?: (path: string) => boolean;
 }
 
 export function isFindType(text: string): text is FindType {
@@ -308,6 +316,7 @@ export class VirtualFileSystem {
    */
   hasRoomFor(path: string, content: string, append: boolean): boolean {
     const existing = this.resolveInode(path);
+    if (existing?.deviceType === 'full') return content === '';
     const before = existing?.type === 'file' && !existing.generator ? existing.size : 0;
     const after = (append ? before : 0) + fileTextByteLength(content);
     return this.fitsBytes(after - before, path);
@@ -400,7 +409,7 @@ export class VirtualFileSystem {
       '/etc/network', '/etc/network/interfaces.d', '/etc/network/if-up.d',
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
-      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron',
+      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron', '/var/spool/anacron',
       '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
       '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
       '/boot', '/srv',
@@ -435,6 +444,7 @@ export class VirtualFileSystem {
     // Create special device files
     this.createCharDev('/dev/null', 'null', 1, 3);
     this.createCharDev('/dev/zero', 'zero', 1, 5);
+    this.createCharDev('/dev/full', 'full', 1, 7);
     this.createCharDev('/dev/random', 'random', 1, 8);
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
 
@@ -600,7 +610,7 @@ export class VirtualFileSystem {
       this.createFileAt(`/usr/bin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
     const sbinBins = ['useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel',
-      'chpasswd', 'chage', 'iptables', 'iptables-save', 'iptables-restore'];
+      'chpasswd'];
     for (const bin of sbinBins) {
       this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
@@ -847,6 +857,18 @@ export class VirtualFileSystem {
     return new VfsPath(this, input, cwd, actor);
   }
 
+  readRefusal(path: string): string | null {
+    return this.path(path).openRefusal();
+  }
+
+  absenceOf(path: string): string {
+    return this.path(path).absence();
+  }
+
+  removalRefusal(path: string): string | null {
+    return this.path(path).removalRefusal();
+  }
+
   realpath(path: string, cwd = '/', requireFinal = true): string | null {
     const input = path.startsWith('/')
       ? path
@@ -1005,12 +1027,6 @@ export class VirtualFileSystem {
     if (!parent) return null;
     const [parentInode, basename] = parent;
 
-    // POSIX: write to a directory requires write+execute permission on
-    // the directory. Reject when a non-root caller targets a system
-    // path (`/etc`, `/sbin`, `/usr`, `/boot`, `/var/log`, `/var/lib`)
-    // owned by root with no world-write bit set.
-    if (!this.canWriteInParent(parentInode, uid, gid, gids)) return null;
-
     // If file already exists, just update content
     const existingId = parentInode.children.get(basename);
     if (existingId !== undefined) {
@@ -1028,6 +1044,7 @@ export class VirtualFileSystem {
       return null; // Can't overwrite non-file
     }
 
+    if (!this.canWriteInParent(parentInode, uid, gid, gids)) return null;
     if (this.isImmutable(parentInode)) return null;
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
@@ -1195,7 +1212,8 @@ export class VirtualFileSystem {
   private charDeviceBytes(inode: INode, count: number): Uint8Array | null {
     switch (inode.deviceType) {
       case 'null': return new Uint8Array(0);
-      case 'zero': return new Uint8Array(count);
+      case 'zero':
+      case 'full': return new Uint8Array(count);
       case 'random':
       case 'urandom': {
         const bytes = new Uint8Array(count);
@@ -1329,8 +1347,7 @@ export class VirtualFileSystem {
     // Handle special devices
     const inode = this.resolveInode(path);
     if (inode?.type === 'chardev') {
-      if (inode.deviceType === 'null') return true; // silently discard
-      return false;
+      return DEVICES_TAKING_ANY_WRITE.has(inode.deviceType) || (inode.deviceType === 'full' && content === '');
     }
 
     if (inode?.type === 'file') {
@@ -1488,7 +1505,7 @@ export class VirtualFileSystem {
       lostBytes: 0,
       get unlinked(): boolean { return held.linkCount <= 0; },
       append: (text: string): string | null => {
-        if (held.type === 'chardev') return held.deviceType === 'null' ? null : 'Invalid argument';
+        if (held.type === 'chardev') return DEVICES_TAKING_ANY_WRITE.has(held.deviceType) ? null : held.deviceType === 'full' ? 'No space left on device' : 'Invalid argument';
         if (held.generator) {
           if (held.writer === undefined) return null;
           return held.writer(text) ? null : 'Invalid argument';
@@ -2056,6 +2073,7 @@ export class VirtualFileSystem {
     not?: boolean;
     perm?: { kind: 'exact' | 'all' | 'any'; mode: number };
     device?: number;
+    mayList?: (path: string) => boolean;
     deviceOf?: (absPath: string) => number;
   } = {}): string[] {
     const results: string[] = [];
@@ -2125,7 +2143,9 @@ export class VirtualFileSystem {
     }
     const descend = inode.type === 'directory' && outcome !== 'prune'
       && !(options.maxdepth !== undefined && depth + 1 > options.maxdepth);
-    if (descend) {
+    const listable = !descend || options.mayList === undefined || options.mayList(path);
+    if (!listable) options.onError?.(`'${path}': Permission denied`);
+    if (descend && listable) {
       state.ancestors.set(inode.id, path);
       for (const [name] of inode.children) {
         if (name === '.' || name === '..') continue;
@@ -2165,7 +2185,9 @@ export class VirtualFileSystem {
     }
     const descend = stat.type === 'directory' && outcome !== 'prune'
       && !(options.maxdepth !== undefined && depth + 1 > options.maxdepth);
-    if (descend) {
+    const listable = !descend || options.mayList === undefined || options.mayList(path);
+    if (!listable) options.onError?.(`'${path}': Permission denied`);
+    if (descend && listable) {
       for (const name of entries) this.walkFindNode(path.replace(/\/$/, '') + '/' + name, depth + 1, options, visit, state);
     }
     if (options.postOrder === true && !state.stopped && visit(path, inode, depth, inode) === 'stop') state.stopped = true;
@@ -2235,16 +2257,17 @@ export class VirtualFileSystem {
     return fnmatch(pattern, text);
   }
 
-  globExpand(pattern: string, cwd: string, options: { dotglob?: boolean; nocaseglob?: boolean; globstar?: boolean; extglob?: boolean } = {}): string[] {
+  globExpand(pattern: string, cwd: string, options: { dotglob?: boolean; nocaseglob?: boolean; globstar?: boolean; extglob?: boolean } = {}, access: GlobAccess = UNRESTRICTED_GLOB): string[] {
     const resolve = (path: string): string => this.normalizePath(path === '' ? '.' : path, cwd);
     return globPaths({
       listNames: (directory) => {
+        if (!access.mayList(resolve(directory))) return null;
         const remote = this.remoteFor(resolve(directory));
         if (remote) return remote.list(this.canonicalKey(resolve(directory)));
         const node = this.resolveInode(resolve(directory));
         return node?.type === 'directory' ? [...node.children.keys()].filter((name) => name !== '.' && name !== '..') : null;
       },
-      existsNoFollow: (path) => this.existsNoFollow(resolve(path)) || this.exists(resolve(path)),
+      existsNoFollow: (path) => access.mayReach(resolve(path)) && (this.existsNoFollow(resolve(path)) || this.exists(resolve(path))),
       isDirectory: (path) => this.getType(resolve(path)) === 'directory',
     }, pattern, options);
   }

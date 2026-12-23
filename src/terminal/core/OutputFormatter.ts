@@ -99,7 +99,7 @@ function couleurEtendue(codes: number[], i: number): { couleur?: string; fin: nu
 export function parseAnsiToSegments(text: string): TextSegment[] {
   const segments: TextSegment[] = [];
   // eslint-disable-next-line no-control-regex
-  const regex = /\x1b\[([0-9;]*)m/g;
+  const regex = /\x1b\[([0-9;?]*)([A-Za-z])/g;
   let lastIndex = 0;
   let bold = false;
   let dim = false;
@@ -125,6 +125,7 @@ export function parseAnsiToSegments(text: string): TextSegment[] {
   while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) pousser(text.slice(lastIndex, match.index));
     lastIndex = regex.lastIndex;
+    if (match[2] !== 'm') continue;
     const codes = match[1] ? match[1].split(';').map(Number) : [0];
     for (let i = 0; i < codes.length; i++) {
       const code = codes[i];

@@ -262,7 +262,7 @@ Il ne reste plus qu'à attendre 2 h 30. Dans le simulateur, inutile de veiller :
 
 ```console
 oracle@srv-ora:~$ date
-Thu Jan 14 08:16:58 UTC 2027
+Thu Jan 14 08:16:59 UTC 2027
 oracle@srv-ora:~$ ls -l /home/oracle/logs
 total 16
 -rw-r--r-- 1 oracle oinstall  837 Jan 13 17:15 casse.log
@@ -316,9 +316,9 @@ SQL> SELECT recid, parent_recid, row_level, operation, status, object_type,
        289                       0 RMAN                              COMPLETED             02:30:50
        290          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:50
        291          289          1 BACKUP                            COMPLETED DB INCR     02:30:51
-       292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:52
-       293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:53
-       294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:54
+       292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:53
+       293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:54
+       294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:55
 
 6 rows selected.
 ```
@@ -467,7 +467,7 @@ SQL> SELECT recid, row_level, operation, command_id
 
      RECID  ROW_LEVEL OPERATION                         COMMAND_ID
 ---------- ---------- --------------------------------- -------------------
-       295          0 RMAN                              2027-01-14T08:16:58
+       295          0 RMAN                              2027-01-14T08:17:00
        296          1 BACKUP                            nuit
        297          1 BACKUP                            nuit
        298          1 BACKUP                            nuit
@@ -554,7 +554,7 @@ Nous sommes jeudi matin. Laissons passer les nuits jusqu'à lundi matin :
 
 ```console
 oracle@srv-ora:~$ date
-Mon Jan 18 08:17:46 UTC 2027
+Mon Jan 18 08:17:47 UTC 2027
 oracle@srv-ora:~$ ls /home/oracle/logs
 casse.log	       env_cron.txt	  nuit_20270115.log  nuit_20270118.log
 dimanche_20270117.log  nuit_20270114.log  nuit_20270116.log  nuit.log

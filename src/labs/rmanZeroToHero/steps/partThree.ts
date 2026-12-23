@@ -11,8 +11,12 @@ const NO_ORA_ERROR = { forbids: [/ORA-\d{5}/] };
 
 const DATAFILE_STATES = "SELECT file#, recover, checkpoint_change#\n  FROM v$datafile_header\n ORDER BY file#;";
 
+const MINUTE = 60_000;
+const REGISTER = 'SELECT animal_id, nom, statut FROM refuge.animaux ORDER BY animal_id;';
+
 const ORADATA = ORACLE_CONFIG.ORADATA;
 const NEW_DISK = '/u02/oradata/ORCL';
+const DBID = 1603570525;
 const LOST_FILES = 'SELECT file#, online_status, error FROM v$recover_file;';
 const GUILTY_GIFT = "INSERT INTO refuge.dons VALUES (9001, 'Bernard', 50, DATE '2027-01-18');";
 
@@ -95,4 +99,70 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   root('ch18-ex-remonter', ORA, 'mount /sauvegardes\ndf -h /sauvegardes', [/^srv-sauv:\/srv\/sauvegardes\s/m]),
   rman('ch18-ex-reparer', 'RESTORE DATABASE;\nRECOVER DATABASE;\nALTER DATABASE OPEN;', [/^Finished restore at /m, /^media recovery complete/m, /^Statement processed$/m], { ...NO_RMAN_ERROR, head: 14, tail: 14 }),
   sql('ch18-ex-verifier', `${LOST_FILES}\nSELECT COUNT(*), SUM(montant) FROM refuge.dons;`, [/^no rows selected$/m, /^\s+3307\s+33950\.5$/m]),
+  sql('ch19-avant', REGISTER, [/^\s+3 Caramel\s/m, /^12 rows selected\.$/m], { advanceMs: 28 * MINUTE }),
+  sql('ch19-erreur', "UPDATE refuge.animaux SET nom = 'Karamel';\nCOMMIT;", [/^12 rows updated\.$/m, /^Commit complete\.$/m], { advanceMs: 7 * MINUTE }),
+  sql('ch19-don', "INSERT INTO refuge.dons VALUES (9003, 'Boulangerie du port', 30, DATE '2027-01-18');\nCOMMIT;", [/^1 row created\.$/m], { advanceMs: 30 * MINUTE }),
+  sql('ch19-constat', 'SELECT nom, COUNT(*) FROM refuge.animaux GROUP BY nom;', [/^Karamel\s+12$/m], { advanceMs: 120 * MINUTE }),
+  sql('ch19-quand', 'COLUMN quand FORMAT a32\nSELECT MAX(ora_rowscn) AS scn,\n       SCN_TO_TIMESTAMP(MAX(ora_rowscn)) AS quand\n  FROM refuge.animaux;', [/^\s+\d+ 18-JAN-27 08\.5\d\.\d\d\.000000000 AM$/m]),
+  rman('ch19-filet', 'BACKUP ARCHIVELOG ALL;', [/^channel ORA_DISK_1: starting archived log backup set$/m, /^Finished backup at /m], { ...NO_RMAN_ERROR, head: 16, tail: 8 }),
+  rman('ch19-voyage', `STARTUP FORCE MOUNT;\nRUN {\n  SET UNTIL TIME "TO_DATE('18/01/2027 08:55:00', 'DD/MM/YYYY HH24:MI:SS')";\n  RESTORE DATABASE;\n  RECOVER DATABASE;\n}`, [/^executing command: SET until clause$/m, /^Finished restore at /m, /^media recovery complete/m], { ...NO_RMAN_ERROR, head: 40, tail: 14 }),
+  sql('ch19-ouvrir', 'ALTER DATABASE OPEN;', [/^ORA-01589: must use RESETLOGS or NORESETLOGS option for database open$/m]),
+  sql('ch19-resetlogs', 'ALTER DATABASE OPEN RESETLOGS;', [/^Database altered\.$/m], NO_ORA_ERROR),
+  sql('ch19-verif', `${REGISTER}\nSELECT COUNT(*), SUM(montant) FROM refuge.dons;`, [/^\s+3 Caramel\s/m, /^\s+3307\s+33950\.5$/m], { forbids: [/Karamel/] }),
+  sql('ch19-ressaisir', "INSERT INTO refuge.dons VALUES (9003, 'Boulangerie du port', 30, DATE '2027-01-18');\nCOMMIT;", [/^1 row created\.$/m], NO_ORA_ERROR),
+  sql('ch19-corriger', "UPDATE refuge.animaux SET nom = 'Karamel' WHERE animal_id = 3;\nCOMMIT;", [/^1 row updated\.$/m, /^Commit complete\.$/m], NO_ORA_ERROR),
+  rman('ch19-incarnations', 'LIST INCARNATION;', [/^1\s+1\s+ORCL\s+\d+\s+PARENT\s+1\s+18-DEC-26$/m, /^2\s+2\s+ORCL\s+\d+\s+CURRENT\s+\d+\s+18-JAN-27$/m], NO_RMAN_ERROR),
+  sql('ch19-vue', 'SELECT incarnation#, resetlogs_change#, resetlogs_time, status, prior_incarnation#\n  FROM v$database_incarnation;', [/^\s+1\s+1 18-DEC-26 PARENT\s+0$/m, /^\s+2\s+\d+ 18-JAN-27 CURRENT\s+1$/m]),
+  sql('ch19-journaux', 'SELECT group#, sequence#, status FROM v$log ORDER BY group#;', [/^\s+1\s+1 CURRENT$/m]),
+  rman('ch19-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^input archived log thread=1 sequence=1 /m, /^Finished backup at /m], { ...NO_RMAN_ERROR, head: 14, tail: 8 }),
+  sql('ch19-ex-repere', 'CREATE RESTORE POINT avant_menage;\nCOLUMN name FORMAT a15\nCOLUMN time FORMAT a32\nSELECT name, scn, time FROM v$restore_point;', [/^Restore point created\.$/m, /^AVANT_MENAGE\s+\d+ 18-JAN-27 /m], { advanceMs: 90 * MINUTE }),
+  sql('ch19-ex-accident', "DELETE FROM refuge.adoptions;\nDROP TABLE refuge.dons PURGE;\nSELECT COUNT(*) FROM refuge.dons;", [/^Table dropped\.$/m, /^ORA-00942: table or view does not exist$/m], { advanceMs: 25 * MINUTE }),
+  rman('ch19-ex-retour', 'STARTUP FORCE MOUNT;\nRUN {\n  SET UNTIL RESTORE POINT avant_menage;\n  RESTORE DATABASE;\n  RECOVER DATABASE;\n}\nALTER DATABASE OPEN RESETLOGS;', [/^executing command: SET until clause$/m, /^media recovery complete/m, /^Statement processed$/m], { ...NO_RMAN_ERROR, head: 30, tail: 14 }),
+  sql('ch19-ex-verif', 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;\nSELECT COUNT(*) FROM refuge.adoptions;\nSELECT nom FROM refuge.animaux WHERE animal_id = 3;', [/^\s+3308\s+33980\.5$/m, /^\s+6$/m, /^Karamel$/m], NO_ORA_ERROR),
+  rman('ch19-ex-incarnations', 'LIST INCARNATION;', [/^2\s+2\s+ORCL\s+\d+\s+PARENT /m, /^3\s+3\s+ORCL\s+\d+\s+CURRENT /m], NO_RMAN_ERROR),
+  rman('ch19-ex-trop-loin', `STARTUP FORCE MOUNT;\nRUN {\n  SET UNTIL TIME "TO_DATE('18/01/2027 08:30:00', 'DD/MM/YYYY HH24:MI:SS')";\n  RESTORE DATABASE;\n}`, [/^RMAN-20207: UNTIL TIME or RECOVERY WINDOW is before RESETLOGS time$/m]),
+  rman('ch19-ex-rouvrir', 'ALTER DATABASE OPEN;\nBACKUP DATABASE PLUS ARCHIVELOG;', [/^Statement processed$/m, /^Finished backup at /m], { ...NO_RMAN_ERROR, head: 14, tail: 6 }),
+
+  sql('ch20-ou', 'SELECT name FROM v$controlfile;', [/^\S+oradata\/ORCL\/control01\.ctl$/m, /^\S+oradata\/ORCL\/control02\.ctl$/m], { ...NO_ORA_ERROR, advanceMs: 12 * MINUTE }),
+  sql('ch20-sections', "SELECT type, records_total, records_used\n  FROM v$controlfile_record_section\n WHERE type IN ('DATAFILE', 'REDO LOG', 'ARCHIVED LOG', 'BACKUP SET',\n                'BACKUP PIECE', 'RMAN CONFIGURATION');", [/^DATAFILE\s+100\s+8$/m, /^RMAN CONFIGURATION\s+50\s+6$/m, /^BACKUP SET\s+1700\s+\d+$/m], NO_ORA_ERROR),
+  oracle('ch20-menage', ORA, `ls -l ${ORADATA}/*.ctl\nrm ${ORADATA}/control02.ctl`, [/control01\.ctl$/m, /control02\.ctl$/m]),
+  sql('ch20-rien', 'SELECT COUNT(*) FROM refuge.animaux;\nALTER SYSTEM CHECKPOINT;', [/^\s+12$/m, /^System altered\.$/m], NO_ORA_ERROR),
+  sql('ch20-arret-refuse', 'SHUTDOWN IMMEDIATE', [/^ORA-00210: cannot open the specified control file$/m, /^ORA-00202: control file: '\S+control02\.ctl'$/m, /^ORA-27041: unable to open file$/m], { forbids: [/shut down/] }),
+  sql('ch20-abort', 'SHUTDOWN ABORT', [/^ORACLE instance shut down\.$/m], NO_ORA_ERROR),
+  oracle('ch20-copie', ORA, `cp ${ORADATA}/control01.ctl ${ORADATA}/control02.ctl\nls ${ORADATA}/*.ctl`, [/control02\.ctl/]),
+  sql('ch20-reparti', 'STARTUP', [/^Database opened\.$/m], NO_ORA_ERROR),
+  sql('ch20-control-files', `ALTER SYSTEM SET control_files =\n  '${ORADATA}/control01.ctl',\n  '${NEW_DISK}/control02.ctl' SCOPE=SPFILE;\nSHUTDOWN IMMEDIATE`, [/^System altered\.$/m, /^ORACLE instance shut down\.$/m], NO_ORA_ERROR),
+  oracle('ch20-deplacer', ORA, `mv ${ORADATA}/control02.ctl ${NEW_DISK}/\nls ${NEW_DISK}`, [/control02\.ctl/, /photos01\.dbf/]),
+  sql('ch20-deux-disques', 'STARTUP\nSELECT name FROM v$controlfile;', [/^Database opened\.$/m, /^\/u02\/oradata\/ORCL\/control02\.ctl$/m], NO_ORA_ERROR),
+
+  sql('ch20-don', "INSERT INTO refuge.dons VALUES (9004, 'Club de lecture', 75, DATE '2027-01-18');\nCOMMIT;", [/^1 row created\.$/m], { ...NO_ORA_ERROR, advanceMs: 40 * MINUTE }),
+  oracle('ch20-tout', ORA, `rm ${ORADATA}/control01.ctl ${NEW_DISK}/control02.ctl\nls ${ORADATA}`, [/system01\.dbf/], { forbids: [/control01/] }),
+  sql('ch20-00205', 'SHUTDOWN ABORT\nSTARTUP', [/^ORACLE instance started\.$/m, /^ORA-00205: error in identifying control file, check alert log for more info$/m], { forbids: [/Database mounted/] }),
+  sql('ch20-nomount', 'SELECT status FROM v$instance;\nSELECT name FROM v$database;', [/^STARTED$/m, /^ORA-01507: database not mounted$/m]),
+  rman('ch20-sans-dbid', 'RESTORE CONTROLFILE FROM AUTOBACKUP;', [/^AUTOBACKUP search with format "%F" not attempted because DBID was not set$/m, /^RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece$/m]),
+  oracle('ch20-dbid', ORA, 'ls /sauvegardes/c-*-20270118-*', [/c-\d+-20270118-0d/]),
+  rman('ch20-restore', `SET DBID ${DBID};\nRUN {\n  SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';\n  RESTORE CONTROLFILE FROM AUTOBACKUP;\n}`, [/^channel ORA_DISK_1: AUTOBACKUP found: \/sauvegardes\/c-\d+-20270118-0d$/m, /^output file name=\/u02\/oradata\/ORCL\/control02\.ctl$/m], NO_RMAN_ERROR),
+  sql('ch20-monter', 'ALTER DATABASE MOUNT;\nSELECT controlfile_type, open_resetlogs FROM v$database;', [/^Database altered\.$/m, /^BACKUP\s+ALLOWED$/m], NO_ORA_ERROR),
+  sql('ch20-ouvrir', 'ALTER DATABASE OPEN;', [/^ORA-01589: must use RESETLOGS or NORESETLOGS option for database open$/m]),
+  rman('ch20-recover', 'RECOVER DATABASE;', [/^Finished implicit crosscheck backup at /m, /^archived log for thread 1 with sequence \d+ is already on disk as file \S+redo\d+\.log$/m, /^media recovery complete, elapsed time: /m], NO_RMAN_ERROR),
+  sql('ch20-resetlogs', 'ALTER DATABASE OPEN RESETLOGS;\nSELECT controlfile_type FROM v$database;\nSELECT * FROM refuge.dons WHERE don_id > 9000;', [/^CURRENT$/m, /^\s+9004 Club de lecture\s+75 18-JAN-27$/m], NO_ORA_ERROR),
+  rman('ch20-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 8, tail: 5 }),
+
+  oracle('ch20-spfile-perdu', ORA, 'rm $ORACLE_HOME/dbs/spfileORCL.ora\nls $ORACLE_HOME/dbs', [/orapwORCL/], { forbids: [/spfileORCL/] }),
+  sql('ch20-01565', 'SELECT COUNT(*) FROM refuge.animaux;\nALTER SYSTEM SET open_cursors = 400;', [/^\s+12$/m, /^ORA-01565: error in identifying file$/m, /^ORA-27037: unable to obtain file status$/m]),
+  sql('ch20-01078', 'SHUTDOWN IMMEDIATE\nSTARTUP', [/^ORA-01078: failure in processing system parameters\nLRM-00109: could not open parameter file '\S+initORCL\.ora'$/m]),
+  rman('ch20-dummy', 'STARTUP NOMOUNT;', [/^starting Oracle instance without parameter file for retrieval of spfile$/m, /^Oracle instance started$/m], NO_RMAN_ERROR),
+  rman('ch20-spfile-restore', `SET DBID ${DBID};\nRUN {\n  SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';\n  RESTORE SPFILE FROM AUTOBACKUP;\n}\nSTARTUP FORCE;`, [/^connected to target database: DUMMY \(not mounted\)$/m, /^channel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete$/m, /^database opened$/m], NO_RMAN_ERROR),
+  sql('ch20-spfile-verif', 'SHOW PARAMETER spfile\nSELECT recid, completion_time, db_unique_name\n  FROM v$backup_spfile\n ORDER BY recid DESC\n FETCH FIRST 3 ROWS ONLY;', [/^spfile\s+string\s+\/u01/m, /^\s+\d+ 18-JAN-27 ORCL$/m], NO_ORA_ERROR),
+  sql('ch20-kit', "CREATE PFILE = '/sauvegardes/initORCL.ora' FROM SPFILE;\nALTER DATABASE BACKUP CONTROLFILE TO TRACE AS '/sauvegardes/controle.sql';", [/^File created\.$/m, /^Database altered\.$/m], NO_ORA_ERROR),
+  oracle('ch20-pfile', ORA, "grep -E 'control_files|db_name|recovery' /sauvegardes/initORCL.ora", [/^\*\.control_files='\S+control01\.ctl','\/u02\/oradata\/ORCL\/control02\.ctl'$/m, /^\*\.db_name='ORCL'$/m]),
+  oracle('ch20-trace', ORA, "sed -n '/^CREATE CONTROLFILE.*NORESETLOGS/,/^;/p' /sauvegardes/controle.sql", [/^CREATE CONTROLFILE REUSE DATABASE "ORCL" NORESETLOGS {2}ARCHIVELOG$/m, /soins01\.dbf'$/m]),
+
+  oracle('ch20-ex-accident', ORA, `rm ${ORADATA}/control01.ctl ${NEW_DISK}/control02.ctl $ORACLE_HOME/dbs/spfileORCL.ora\nls $ORACLE_HOME/dbs`, [/orapwORCL/], { forbids: [/spfileORCL/] }),
+  sql('ch20-ex-abort', 'SHUTDOWN ABORT', [/^ORACLE instance shut down\.$/m], NO_ORA_ERROR),
+  oracle('ch20-ex-piece', ORA, 'ls /sauvegardes/c-*-20270118-* | tail -1', [/c-\d+-20270118-0e$/m]),
+  rman('ch20-ex-spfile', `SET DBID ${DBID};\nSTARTUP NOMOUNT;\nRESTORE SPFILE FROM '/sauvegardes/c-${DBID}-20270118-0e';\nSTARTUP FORCE NOMOUNT;`, [/^channel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete$/m], NO_RMAN_ERROR),
+  rman('ch20-ex-controle', `RESTORE CONTROLFILE FROM '/sauvegardes/c-${DBID}-20270118-0e';\nALTER DATABASE MOUNT;\nRECOVER DATABASE;\nALTER DATABASE OPEN RESETLOGS;`, [/^channel ORA_DISK_1: restoring control file$/m, /^media recovery complete/m, /^Statement processed$/m], { ...NO_RMAN_ERROR, head: 14, tail: 12 }),
+  sql('ch20-ex-verif', 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;\nSELECT name FROM v$controlfile;\nSELECT MAX(incarnation#) FROM v$database_incarnation;', [/^\s+3309\s+34055\.5$/m, /^\s+5$/m], NO_ORA_ERROR),
+  rman('ch20-ex-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 6, tail: 5 }),
 ];

@@ -24,7 +24,7 @@ import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall }
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { dropBackupSet } from '../core/dropBackupSet';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
-import { currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { archivedLogDeletionRule, archivedLogKeptLines, deletionPolicyAllows } from '../policy/archivedLogDeletionPolicy';
@@ -99,7 +99,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       }
 
       case 'COMPLETED': {
-        const window = parseCompletedClause(args[0] ?? '', rmanNowMs(ctx));
+        const window = parseCompletedClause(args[0] ?? '', rmanNowMs(ctx), ctx.hostZoneName?.());
         if (window === null) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_DATE, args[0] ?? ''));
         }
@@ -182,7 +182,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       case 'ALL':
         return forSets(sets.map(set => set.bsKey), NO_BACKUP);
       case 'COMPLETED': {
-        const window = parseCompletedClause(args[0] ?? '', rmanNowMs(ctx));
+        const window = parseCompletedClause(args[0] ?? '', rmanNowMs(ctx), ctx.hostZoneName?.());
         if (window === null) return ok(null);
         return forSets(sets.filter(set => completedWithin(window, set.completionTime)).map(set => set.bsKey), NO_BACKUP);
       }
@@ -283,7 +283,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const expiredOnly = onlyExpired;
     const range = parseArchivedLogRange(args[0] ?? 'ALL');
     const candidates = selectArchivedLogs(
-      (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log), currentIncarnationScn(ctx));
+      (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log), inCurrentIncarnation(ctx));
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const onDisk = expiredOnly || this.force ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
     const mismatched = expiredOnly || this.force ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));

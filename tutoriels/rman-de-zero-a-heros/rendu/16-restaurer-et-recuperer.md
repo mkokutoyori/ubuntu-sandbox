@@ -106,13 +106,13 @@ SQL> SELECT file#, fuzzy, checkpoint_change#
 
      FILE# FUZ CHECKPOINT_CHANGE#
 ---------- --- ------------------
-         1 YES            1000874
-         2 YES            1000874
-         3 YES            1000874
-         4 YES            1000874
-         5 YES            1000874
-         6 NO             1000746
-         7 YES            1000874
+         1 YES            1000876
+         2 YES            1000876
+         3 YES            1000876
+         4 YES            1000876
+         5 YES            1000876
+         6 NO             1000748
+         7 YES            1000876
 
 7 rows selected.
 
@@ -122,13 +122,13 @@ SQL> SELECT file#, checkpoint_change#, last_change#
 
      FILE# CHECKPOINT_CHANGE# LAST_CHANGE#
 ---------- ------------------ ------------
-         1            1000874
-         2            1000874
-         3            1000874
-         4            1000874
-         5            1000874
-         6            1000746      1000746
-         7            1000874
+         1            1000876
+         2            1000876
+         3            1000876
+         4            1000876
+         5            1000876
+         6            1000748      1000748
+         7            1000876
 
 7 rows selected.
 ```
@@ -175,20 +175,20 @@ Oracle, pendant les quelques instants où vous attendiez `Database altered.`. Il
 ```console
 oracle@srv-ora:~$ cd /u01/app/oracle/diag/rdbms/orcl/ORCL/trace
 oracle@srv-ora:/u01/app/oracle/diag/rdbms/orcl/ORCL/trace$ grep -A 13 'Beginning crash recovery' alert_ORCL.log
-2027-01-18 08:20:06: Beginning crash recovery of 1 threads
+2027-01-18 08:20:07: Beginning crash recovery of 1 threads
  Thread 1: Recovery starting at checkpoint rba (logseq 33 block 2), scn 0
-2027-01-18 08:20:06: Started redo scan
-2027-01-18 08:20:06: Completed redo scan
+2027-01-18 08:20:07: Started redo scan
+2027-01-18 08:20:07: Completed redo scan
  read 1 KB redo, 1 data blocks need recovery
-2027-01-18 08:20:06: Started redo application at
+2027-01-18 08:20:07: Started redo application at
  Thread 1: logseq 33, block 2, offset 0
-2027-01-18 08:20:06: Recovery of Online Redo Log: Thread 1 Group 3 Seq 33 Reading mem 0
+2027-01-18 08:20:07: Recovery of Online Redo Log: Thread 1 Group 3 Seq 33 Reading mem 0
   Mem# 0: /u01/app/oracle/oradata/ORCL/redo03.log
-2027-01-18 08:20:06: Completed redo application of 0.00MB
-2027-01-18 08:20:06: Completed crash recovery at
- Thread 1: RBA 33.3.16, nab 3, scn 0x00000000000f45aa
+2027-01-18 08:20:07: Completed redo application of 0.00MB
+2027-01-18 08:20:07: Completed crash recovery at
+ Thread 1: RBA 33.3.16, nab 3, scn 0x00000000000f45ac
  1 data blocks read, 1 data blocks written, 1 redo k-bytes read
-2027-01-18 08:20:06: Completed checkpoint up to RBA, SCN: 1000878
+2027-01-18 08:20:07: Completed checkpoint up to RBA, SCN: 1000880
 oracle@srv-ora:/u01/app/oracle/diag/rdbms/orcl/ORCL/trace$ cd
 ```
 
@@ -267,8 +267,8 @@ channel ORA_DISK_2: SID=101 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr85h_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr85h_1_1.bkp tag=TAG20270118T081948
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr85i_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr85i_1_1.bkp tag=TAG20270118T081949
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
@@ -283,13 +283,13 @@ SQL> SELECT file#, recover, checkpoint_change#
 
      FILE# REC CHECKPOINT_CHANGE#
 ---------- --- ------------------
-         1 NO             1000885
-         2 NO             1000885
-         3 NO             1000885
-         4 NO             1000885
-         5 YES            1000870
-         6 NO             1000746
-         7 NO             1000885
+         1 NO             1000887
+         2 NO             1000887
+         3 NO             1000887
+         4 NO             1000887
+         5 YES            1000872
+         6 NO             1000748
+         7 NO             1000887
 
 7 rows selected.
 ```
@@ -303,7 +303,7 @@ SQL> SELECT file#, online_status, change#, time FROM v$recover_file;
 
      FILE# ONLINE_    CHANGE# TIME
 ---------- ------- ---------- ---------
-         5 ONLINE     1000870 18-JAN-27
+         5 ONLINE     1000872 18-JAN-27
 ```
 
 Et **`V$RECOVERY_LOG`** répond à la question suivante : quels journaux archivés faudra-t-il ?
@@ -328,9 +328,9 @@ SQL> SELECT group#, sequence#, status, first_change#
 
     GROUP#  SEQUENCE# STATUS           FIRST_CHANGE#
 ---------- ---------- ---------------- -------------
-         2         35 INACTIVE               1000882
-         3         36 INACTIVE               1000883
-         1         37 CURRENT                1000884
+         2         35 INACTIVE               1000884
+         3         36 INACTIVE               1000885
+         1         37 CURRENT                1000886
 ```
 
 Les journaux 35, 36 et 37 sont encore dans les groupes en ligne, sur le disque, prêts à être relus. Oracle n'a donc besoin des archives que pour ce qui n'est **plus** en ligne.
@@ -374,8 +374,8 @@ archived log for thread 1 with sequence 36 is already on disk as file /u01/app/o
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=32
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4v5cr85j_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4v5cr85j_1_1.bkp tag=TAG20270118T082003
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4v5cr85k_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4v5cr85k_1_1.bkp tag=TAG20270118T082004
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 archived log file name=/u01/app/oracle/archivelog/1_32_1252283503.dbf thread=1 sequence=32
@@ -494,7 +494,7 @@ SQL> SELECT file#, online_status, change# FROM v$recover_file;
 
      FILE# ONLINE_    CHANGE#
 ---------- ------- ----------
-         4 OFFLINE    1000887
+         4 OFFLINE    1000889
 ```
 
 Le statut du fichier est `RECOVER` : il est sorti du jeu sans qu'on lui laisse le temps de se mettre à jour, et il faudra le récupérer avant de le rappeler. `V$RECOVER_FILE` dit la même chose, avec le SCN d'où repartir.

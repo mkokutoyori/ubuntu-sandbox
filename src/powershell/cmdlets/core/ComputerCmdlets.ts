@@ -12,6 +12,11 @@ import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { namedCredential } from './RemotingCmdlets';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 
+function restartNow(ctx: CmdletContext, cmdlet: string): void {
+  const failure = ctx.providers.power?.request('restart') ?? null;
+  if (failure !== null) ctx.emitError(`${cmdlet}: ${failure}`);
+}
+
 export class AddComputerCmdlet implements ICmdlet {
   readonly name = 'add-computer';
   readonly aliases = [] as const;
@@ -39,6 +44,7 @@ export class AddComputerCmdlet implements ICmdlet {
 
     const res = computer.join(domainName, credential, server, { ouPath, newName });
     if (!res.ok) { ctx.emitError(`Add-Computer : ${res.message}`); return null; }
+    if (ctx.named['restart'] === true) restartNow(ctx, 'Add-Computer');
     return null;
   }
 }
@@ -67,6 +73,7 @@ export class RemoveComputerCmdlet implements ICmdlet {
     }
     const res = computer.remove(credential);
     if (!res.ok) { ctx.emitError(`Remove-Computer : ${res.message}`); return null; }
+    if (ctx.named['restart'] === true) restartNow(ctx, 'Remove-Computer');
     return null;
   }
 }
@@ -94,8 +101,11 @@ export class RenameComputerCmdlet implements ICmdlet {
       ctx.emitError('Rename-Computer : Cannot process command because of one or more missing mandatory parameters: DomainCredential.');
       return null;
     }
+    const oldName = ctx.providers.network?.getHostname?.() ?? '';
     const res = computer.rename(newName, credential);
     if (!res.ok) { ctx.emitError(`Rename-Computer : ${res.message}`); return null; }
+    if (ctx.named['restart'] === true) restartNow(ctx, 'Rename-Computer');
+    else ctx.emitWarning(`The changes will take effect after you restart the computer ${oldName}.`);
     return null;
   }
 }

@@ -69,7 +69,7 @@ describe('restore from the repository', () => {
   it('no autobackup found looks back seven days', () => {
     const text = run("RESTORE SPFILE TO '/tmp/s.ora' FROM AUTOBACKUP;");
     expect(text.match(/looking for AUTOBACKUP on day: \d{8}/g)).toHaveLength(7);
-    expect(text).toMatch(/channel ORA_DISK_1: no AUTOBACKUP in 7 days found\nRMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of restore command at \S+ \S+\nRMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece$/);
+    expect(text).toMatch(/channel ORA_DISK_1: no AUTOBACKUP in 7 days found\n\nRMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of restore command at \S+ \S+\nRMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece$/);
   });
 
   it('a NOMOUNT instance cannot read the repository', () => {

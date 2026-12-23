@@ -26,6 +26,7 @@ interface RecoverOpts {
   fileNo?: ReadonlyArray<number>;
   noRedo?: boolean;
   preview?: boolean;
+  untilRestorePoint?: string;
 }
 
 export class RecoverCommand implements IRmanCommand<void> {
@@ -38,6 +39,7 @@ export class RecoverCommand implements IRmanCommand<void> {
     // Inherit any SET UNTIL TIME/SCN that ran earlier in the same RUN block.
     if (setUntil?.untilTime) opts.untilTime = setUntil.untilTime;
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
+    if (setUntil?.untilRestorePoint !== undefined) opts.untilRestorePoint = setUntil.untilRestorePoint;
 
     if (scope === 'TABLESPACE') {
       const ts = (args[1] ?? '').toUpperCase().replace(/\s+/g, '');

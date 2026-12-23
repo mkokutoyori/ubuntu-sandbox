@@ -4,9 +4,9 @@
  *
  * `/etc/sudoers` référence `#includedir /etc/sudoers.d` ; les fichiers y
  * sont inclus par ordre alphabétique, avec permissions 440 obligatoires
- * (celles créées par `visudo -f` le sont automatiquement). Un fichier
- * syntaxiquement invalide n'importe où dans la chaîne bloque *tout* sudo
- * (fail-closed) ; un fichier inscriptible par tous est ignore (fail-safe,
+ * (celles créées par `visudo -f` le sont automatiquement). Une ligne
+ * en erreur est signalée et ignorée, les autres comptent (file.c,
+ * error_recovery) ; un fichier inscriptible par tous est ignore (fail-safe,
  * pas fatal), un fichier en 644 est lu : sudo 1.9.9 (lib/util/secure_path.c)
  * ne regarde que le proprietaire et le droit d'ecriture, et `visudo -c`
  * (check_file) seul reclame le mode 0440 ; les extensions `.bak` sont
@@ -83,12 +83,12 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
     });
 
     it('02-audit (après 01-reseau) restreint rm malgré le ALL de 01-reseau', async () => {
-      const out = await run('su - opuser -c "sudo rm /tmp/x"');
+      const out = await run('su - opuser --session-command "sudo rm /tmp/x"');
       expect(out).toMatch(/Sorry, user opuser is not allowed to execute/);
     });
 
     it('02-audit ne touche pas aux autres commandes — toujours autorisées via 01-reseau', async () => {
-      const out = await run('su - opuser -c "sudo cat /etc/hostname"');
+      const out = await run('su - opuser --session-command "sudo cat /etc/hostname"');
       expect(out).not.toMatch(/Sorry, user opuser is not allowed to execute/);
     });
 
@@ -96,12 +96,12 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
       // 02-audit (restriction) devient 00-audit : traité *avant* 01-reseau,
       // qui redonne ensuite ALL — la restriction est donc annulée.
       await run('mv /etc/sudoers.d/02-audit /etc/sudoers.d/00-audit');
-      const out = await run('su - opuser -c "sudo rm /tmp/x"');
+      const out = await run('su - opuser --session-command "sudo rm /tmp/x"');
       expect(out).not.toMatch(/Sorry, user opuser is not allowed to execute/);
     });
   });
 
-  describe('fichier syntaxiquement invalide : bloque tout sudo (fail-closed)', () => {
+  describe('fichier syntaxiquement invalide : signalé, et sans effet sur les autres règles', () => {
     beforeEach(async () => {
       await run('useradd -m -s /bin/bash opuser');
       await run('useradd -m -s /bin/bash otheruser');
@@ -109,18 +109,18 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
     });
 
     it('avant le fichier invalide, opuser a bien accès', async () => {
-      const out = await run('su - opuser -c "sudo whoami"');
+      const out = await run('su - opuser --session-command "sudo whoami"');
       expect(out.trim()).toBe('root');
     });
 
-    it('un 99-invalide syntaxiquement cassé bloque opuser (qui fonctionnait) ET root (via /etc/sudoers lui-même)', async () => {
+    it('un 99-invalide syntaxiquement cassé est signalé, opuser garde son accès et personne n\'en gagne', async () => {
       await run("echo 'opuser ALL ALL' > /etc/sudoers.d/99-invalide");
       await run('chmod 440 /etc/sudoers.d/99-invalide');
 
-      const opuserOut = await run('su - opuser -c "sudo whoami"');
-      expect(opuserOut).toMatch(/is not in the sudoers file/);
+      const opuserOut = await run('su - opuser --session-command "sudo whoami"');
+      expect(opuserOut).toMatch(/\/etc\/sudoers\.d\/99-invalide:1:\d+: syntax error[\s\S]*\nroot$/);
 
-      const otherOut = await run('su - otheruser -c "sudo whoami"');
+      const otherOut = await run('su - otheruser --session-command "sudo whoami"');
       expect(otherOut).toMatch(/is not in the sudoers file/);
     });
 
@@ -128,17 +128,17 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
       await run("echo 'opuser ALL ALL' > /etc/sudoers.d/99-invalide");
       await run('chmod 440 /etc/sudoers.d/99-invalide');
       const out = await run('visudo -c; echo "EXIT:$?"');
-      expect(out).toMatch(/\/etc\/sudoers\.d\/99-invalide: syntax error near line 1/);
+      expect(out).toMatch(/\/etc\/sudoers\.d\/99-invalide:1:\d+: syntax error/);
       expect(out).not.toContain('EXIT:0');
     });
 
-    it('après suppression du fichier invalide, l\'accès est restauré immédiatement', async () => {
+    it('après suppression du fichier invalide, plus rien n\'est signalé', async () => {
       await run("echo 'opuser ALL ALL' > /etc/sudoers.d/99-invalide");
       await run('chmod 440 /etc/sudoers.d/99-invalide');
-      expect(await run('su - opuser -c "sudo whoami"')).toMatch(/is not in the sudoers file/);
+      expect(await run('su - opuser --session-command "sudo whoami"')).toMatch(/syntax error/);
 
       await run('rm /etc/sudoers.d/99-invalide');
-      expect((await run('su - opuser -c "sudo whoami"')).trim()).toBe('root');
+      expect((await run('su - opuser --session-command "sudo whoami"')).trim()).toBe('root');
     });
   });
 
@@ -157,12 +157,12 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
 
     it('le fichier inscriptible par tous est ignoré : laxuser n\'obtient pas l\'accès qu\'il y décrit', async () => {
       await run('chmod 666 /etc/sudoers.d/02-lax');
-      const out = await run('su - laxuser -c "sudo whoami"');
+      const out = await run('su - laxuser --session-command "sudo whoami"');
       expect(out).toMatch(/is not in the sudoers file/);
     });
 
     it('les autres fichiers de la chaîne (0440) restent pleinement actifs', async () => {
-      const out = await run('su - opuser -c "sudo whoami"');
+      const out = await run('su - opuser --session-command "sudo whoami"');
       expect(out.trim()).toBe('root');
     });
 
@@ -186,7 +186,7 @@ describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', ()
 
       // Le .bak cassé ne doit ni bloquer sudo (fail-closed) ni apparaître
       // dans les commandes autorisées.
-      const out = await run('su - opuser -c "sudo whoami"');
+      const out = await run('su - opuser --session-command "sudo whoami"');
       expect(out.trim()).toBe('root');
     });
 

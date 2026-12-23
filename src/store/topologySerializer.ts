@@ -694,7 +694,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
       if (!isCapturableWindowsPath(path)) continue;
       if (isContentDeferred(e.entry)) continue;
-      const read = fs.readFile(path);
+      const read = fs.withoutInspection(() => fs.readFile(path));
       if (!read.ok || read.content === undefined) continue;
       const base = pristine.readFile(path);
       if (base.ok && base.content === read.content) continue;
@@ -727,7 +727,7 @@ function restoreWindowsFiles(
   for (const f of files) {
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
-    fs.createFile(f.path, unpackedContent(f).text);
+    fs.withoutInspection(() => fs.createFile(f.path, unpackedContent(f).text));
   }
 }
 

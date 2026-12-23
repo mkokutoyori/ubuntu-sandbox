@@ -1,5 +1,7 @@
 export const RUNTIME_EXCEPTION = 'System.Management.Automation.RuntimeException';
 
+export const COM_EXCEPTION = 'System.Runtime.InteropServices.COMException';
+
 export class PSRuntimeError extends Error {
   commandName?: string;
   thrownFromThrowStatement = false;
@@ -17,6 +19,7 @@ export class PSRuntimeError extends Error {
     if (this.thrownFromThrowStatement) return 'Exception';
     if (this.commandName !== undefined) return this.commandName;
     if (this.exceptionType.endsWith('.PSInvalidCastException')) return 'InvalidArgument';
+    if (this.exceptionType === COM_EXCEPTION) return 'OperationStopped';
     if (!this.exceptionType.startsWith('System.Management.Automation.')) return 'RuntimeException';
     return this.exceptionType.slice(this.exceptionType.lastIndexOf('.') + 1);
   }

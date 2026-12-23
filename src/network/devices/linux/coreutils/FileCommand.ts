@@ -87,6 +87,7 @@ export interface FileHost {
   describe(target: string, options: FileDescribeOptions): string | null;
   describeStream(content: string, options: FileDescribeOptions): string;
   readFile(path: string): string | null;
+  readRefusal?(path: string): string | null;
   exists(path: string): boolean;
 }
 
@@ -177,7 +178,7 @@ export function runFile(host: FileHost, args: readonly string[], stdin: string |
       const source = item.argument ?? '';
       const text = source === '-' ? (stdinConsumed ? '' : stdin ?? '') : host.readFile(source);
       if (source === '-') stdinConsumed = true;
-      if (text === null) return failure(`file: Cannot open \`${source}' (No such file or directory)`, 1);
+      if (text === null) return failure(`file: Cannot open \`${source}' (${host.readRefusal?.(source) ?? 'No such file or directory'})`, 1);
       listFiles.push(...text.replace(/\n$/, '').split('\n').filter((_, index, all) => !(all.length === 1 && text === '')).map((line) => line.split('\0')[0]));
     } else if (key === 'm') magicFiles = item.argument ?? '';
     else if (key === 'P') {
@@ -206,7 +207,8 @@ export function runFile(host: FileHost, args: readonly string[], stdin: string |
     const description = fromStream ? host.describeStream(stdin ?? '', options) : host.describe(name, options);
     let text: string;
     if (description === null) {
-      text = strict ? `ERROR: cannot stat \`${name}' (No such file or directory)` : `cannot open \`${name}' (No such file or directory)`;
+      const absence = host.readRefusal?.(name) ?? 'No such file or directory';
+      text = strict ? `ERROR: cannot stat \`${name}' (${absence})` : `cannot open \`${name}' (${absence})`;
       if (strict) streams.exitCode = 1;
     } else if (flags.has('extension')) text = '???';
     else if (flags.has('apple')) text = 'UNKNUNKN';

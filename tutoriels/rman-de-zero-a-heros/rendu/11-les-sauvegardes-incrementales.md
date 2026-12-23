@@ -173,9 +173,9 @@ SQL> SELECT incremental_level AS lv, incremental_change# AS depuis,
 
         LV     DEPUIS        CKP     BLOCKS BLOCKS_READ
 ---------- ---------- ---------- ---------- -----------
-         0          0    1000762        208         208
-         1    1000762    1000763          1         208
-         1    1000763    1000766          3         208
+         0          0    1000764        208         208
+         1    1000764    1000765          1         208
+         1    1000765    1000768          3         208
 ```
 
 Prenez les lignes une par une :

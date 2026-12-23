@@ -70,6 +70,7 @@ export interface WindowsService {
   builtIn: boolean;
   /** Critical OS services that cannot be stopped */
   critical?: boolean;
+  protected?: boolean;
 }
 
 export const SHARED_HOST_IMAGES: ReadonlySet<string> = new Set(['svchost.exe', 'lsass.exe']);
@@ -294,7 +295,7 @@ export class WindowsServiceManager {
     const svc = (
       name: string, displayName: string, desc: string,
       opts: Partial<Pick<WindowsService, 'startType' | 'dependencies' | 'canPauseAndContinue'
-        | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'binaryPath'>> = {}
+        | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'protected' | 'binaryPath'>> = {}
     ) => {
       this.services.set(name.toLowerCase(), {
         name, displayName, description: desc,
@@ -309,6 +310,7 @@ export class WindowsServiceManager {
         processName: opts.processName ?? 'svchost.exe',
         builtIn: true,
         critical: opts.critical ?? false,
+        protected: opts.protected ?? false,
       });
     };
 
@@ -345,6 +347,11 @@ export class WindowsServiceManager {
     // Firewall
     svc('mpssvc', 'Windows Defender Firewall', 'Helps protect your computer by preventing unauthorized users from gaining access',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
+
+    const defender = { startType: 'Automatic', serviceType: 'WIN32_OWN_PROCESS', protected: true } as const;
+    svc('WinDefend', 'Microsoft Defender Antivirus Service', 'Helps protect users from malware and other potentially unwanted software',
+      { ...defender, dependencies: ['RpcSs'], account: 'LocalSystem', processName: 'MsMpEng.exe',
+        binaryPath: '"C:\\Program Files\\Windows Defender\\MsMpEng.exe"' });
 
     // Event log
     svc('EventLog', 'Windows Event Log', 'Manages events and event logs',
@@ -445,7 +452,7 @@ export class WindowsServiceManager {
   addService(
     name: string, displayName: string, description: string,
     opts: Partial<Pick<WindowsService, 'startType' | 'dependencies' | 'canPauseAndContinue'
-      | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'binaryPath'>> = {},
+      | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'protected' | 'binaryPath'>> = {},
   ): void {
     if (this.services.has(name.toLowerCase())) return;
     this.services.set(name.toLowerCase(), {
@@ -461,6 +468,7 @@ export class WindowsServiceManager {
       processName: opts.processName ?? 'svchost.exe',
       builtIn: true,
       critical: opts.critical ?? false,
+      protected: opts.protected ?? false,
     });
     // A role/feature install adds services after boot — their keys have to
     // appear too, exactly as `sc create`'s does.
@@ -559,6 +567,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return ServiceControlError.AccessDenied;
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.protected) return ServiceControlError.AccessDenied;
     if (svc.critical) return ServiceControlError.InvalidServiceControl;
     if (svc.state === 'Stopped') return ServiceControlError.ServiceNotActive;
     if (this.getRunningDependents(svc.name).length > 0) return ServiceControlError.DependentServicesRunning;
@@ -733,6 +742,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     const previous = svc.startType;
     svc.startType = startType;
     if (previous !== startType) {
@@ -781,6 +791,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     const previousAccount = svc.account;
     svc.account = account;
     this.syncRegistry(name);
@@ -857,6 +868,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     if (svc.builtIn) return `Cannot delete built-in service '${svc.name}'.`;
     if (svc.state === 'Running') return `The service must be stopped before deleting.`;
     this.services.delete(name.toLowerCase());

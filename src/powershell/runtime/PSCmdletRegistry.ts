@@ -49,12 +49,17 @@ export class CmdletRegistry {
    * Returns null if not found, so callers can fall through to native dispatch.
    */
   resolve(name: string): ICmdlet | null {
-    const found = this.map.get(name.toLowerCase()) ?? this.parent?.resolve(name) ?? null;
+    const found = this.lookUp(name);
+    return found?.outsideSearchPath === true ? null : found;
+  }
+
+  private lookUp(name: string): ICmdlet | null {
+    const found = this.map.get(name.toLowerCase()) ?? this.parent?.lookUp(name) ?? null;
     return found !== null && this.available(found) ? found : null;
   }
 
   resolveProgram(stem: string): ICmdlet | null {
-    const cmdlet = this.resolve(stem);
+    const cmdlet = this.lookUp(stem);
     return cmdlet?.nativeProgram === true ? cmdlet : null;
   }
 
@@ -70,7 +75,7 @@ export class CmdletRegistry {
     for (const cmdlet of [...this.map.values(), ...(this.parent?.cmdlets() ?? [])]) {
       if (!seen.has(cmdlet.name)) {
         seen.add(cmdlet.name);
-        if (this.available(cmdlet)) out.push(cmdlet);
+        if (this.available(cmdlet) && cmdlet.outsideSearchPath !== true) out.push(cmdlet);
       }
     }
     return out;

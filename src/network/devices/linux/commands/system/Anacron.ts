@@ -173,13 +173,22 @@ export const anacronCommand: LinuxCommand = {
     if (flag('-T')) return { output: out.join('\n'), exitCode: 0 };
 
     const now = ctx.executor.simulatedDate();
-    const bavard = flag('-d');
+    const foreground = flag('-d');
+    const bavard = foreground && !flag('-q');
     if (bavard) out.push(`Anacron 2.3 started on ${now.getFullYear()}-`
       + `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
 
     const retenues = tab.entries.filter((e) => nommees.length === 0 || nommees.includes(e.jobId));
     const stamp = anacronStamp(now);
     let lancees = 0;
+
+    for (const { jobId } of retenues) {
+      const refusal = timestampRefusal(ctx, `${spoolDir}/${jobId}`);
+      if (refusal === null) continue;
+      if (!foreground) return { output: out.join('\n'), exitCode: 0 };
+      out.push(`anacron: Can't open timestamp file for job ${jobId}: ${refusal}`, 'anacron: Aborted');
+      return { output: out.join('\n'), exitCode: 1 };
+    }
 
     // `-u` réécrit les horodatages sans rien exécuter : la façon
     // documentée de dire « considère tout comme fait ».
@@ -211,6 +220,11 @@ export const anacronCommand: LinuxCommand = {
   },
   run: (ctx, args) => (anacronCommand.runWithStatusSync!(ctx, args)).output,
 };
+
+function timestampRefusal(ctx: Parameters<NonNullable<LinuxCommand['runWithStatusSync']>>[0], path: string): string | null {
+  if (ctx.executor.userMgr.currentUid === 0) return null;
+  return ctx.executor.writeRefusal(path, true);
+}
 
 function ecrireStamp(
   ctx: Parameters<NonNullable<LinuxCommand['runWithStatusSync']>>[0],

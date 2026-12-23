@@ -54,6 +54,7 @@ function transientLabel(outcome: CurlOutcome): string {
 }
 
 function headerBlock(outcome: CurlResponseHead): string {
+  if (outcome.httpVersion === '') return outcome.headers.map((h) => `${h.name}: ${h.value}\n`).join('');
   const status = outcome.httpVersion === '2'
     ? `HTTP/2 ${outcome.statusCode} `
     : `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
@@ -200,7 +201,12 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
   // les mêle au corps.
   const heads = [...outcome.stats?.previousHeads ?? [], ...(outcome.ok === true ? [outcome] : [])].map((head) => `${headerBlock(head)}\n`).join('');
   if (opts.dumpHeader === '-') stdoutParts.push(heads);
-  else if (opts.dumpHeader && heads !== '') host.writeFile(opts.dumpHeader, heads);
+  else if (opts.dumpHeader && heads !== '' && !host.writeFile(opts.dumpHeader, heads) && outcome.ok === true) {
+    outcome = {
+      ok: false, code: 23, message: 'curl: (23) Failed writing received data to disk/application', url: outcome.url,
+      remoteIp: outcome.remoteIp, method: outcome.method, numRedirects: outcome.numRedirects, trace: outcome.trace, stats: outcome.stats,
+    };
+  }
 
   let exitCode = 0;
   let errorMsg = '';
@@ -232,13 +238,16 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     }
 
     if (exitCode === 0) {
-      const payload = (opts.head || opts.include ? heads : '') +
+      const shownHeads = opts.head && outcome.url.scheme === 'file' ? heads.replace(/\n$/, '') : heads;
+      const payload = (opts.head || opts.include ? shownHeads : '') +
         (opts.head ? '' : outcome.body);
       if (target && target !== '-') {
         if (host.writeFile(target, fileTextOfWireString(payload))) {
           stdoutParts.push('');
         } else {
-          pushError(`curl: (23) Failure writing output to destination, passed ${payload.length} bytes`);
+          const refusal = host.writeRefusal?.(target) ?? null;
+          if (!opts.silent && refusal !== null) stderrLines.push(`Warning: Failed to open the file ${target}: ${refusal}`);
+          pushError('curl: (23) Failure writing output to destination');
           exitCode = 23;
           errorMsg = 'Failure writing output to destination';
         }
@@ -269,7 +278,7 @@ function versionBanner(): string {
   return [
     `${CURL_USER_AGENT.replace('/', ' ')} (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3`,
     'Release-Date: 2023-12-06',
-    'Protocols: ftp http https',
+    'Protocols: file ftp http https',
     // Ce que ce curl SAIT faire, et rien d'autre. Recopier la ligne du
     // vrai (`HTTPS-proxy TLS-SRP UnixSockets…`) annoncerait des
     // capacités que la commande refuse deux lignes plus bas — le décor

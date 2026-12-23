@@ -155,6 +155,13 @@ export interface WindowsProcessDirectories {
 
 const directoryKey = (path: string): string => path.toLowerCase().replace(/\\+$/, '');
 
+export interface FileActor { readonly user: string; readonly process: string }
+
+export interface FileContentInspector {
+  written(path: string, content: string, actor?: FileActor): void;
+  refusesToOpen(path: string, content: string, actor?: FileActor): string | null;
+}
+
 interface RemoteLocation {
   readonly volume: RemoteVolume;
   readonly root: string;
@@ -170,6 +177,8 @@ const directoriesFirstByName = (a: WinDirEntry, b: WinDirEntry): number => {
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 };
 
+const LARGEST_INSPECTED_FILE = 4096;
+
 export class WindowsFileSystem {
   /** Root of each drive: key = uppercase drive letter with colon, e.g. 'C:' */
   private drives: Map<string, WinFSEntry> = new Map();
@@ -177,6 +186,10 @@ export class WindowsFileSystem {
   private processes: WindowsProcessDirectories | null = null;
 
   private remoteVolumes: RemoteVolumes | null = null;
+
+  private contentInspector: FileContentInspector | null = null;
+
+  private actor: FileActor | undefined;
 
   /**
    * Last timestamp handed out by now(). The displayed clock still tracks
@@ -306,6 +319,7 @@ export class WindowsFileSystem {
       'C:\\Program Files\\PowerShell\\Modules',
       'C:\\Program Files\\Internet Explorer',
       'C:\\Program Files\\Windows Defender',
+      'C:\\ProgramData\\Microsoft\\Windows Defender',
       'C:\\Program Files\\Windows NT',
       'C:\\Program Files (x86)\\Common Files',
       'C:\\Program Files (x86)\\Internet Explorer',
@@ -539,6 +553,30 @@ export class WindowsFileSystem {
 
   attachProcesses(processes: WindowsProcessDirectories): void {
     this.processes = processes;
+  }
+
+  attachContentInspector(inspector: FileContentInspector): void { this.contentInspector = inspector; }
+
+  actingAs<T>(actor: FileActor, work: () => T): T {
+    const previous = this.actor;
+    this.actor = actor;
+    try { return work(); } finally { this.actor = previous; }
+  }
+
+  withoutInspection<T>(work: () => T): T {
+    const inspector = this.contentInspector;
+    this.contentInspector = null;
+    try { return work(); } finally { this.contentInspector = inspector; }
+  }
+
+  openRefusal(absPath: string): string | null {
+    const entry = this.resolve(absPath);
+    if (this.contentInspector === null || entry?.type !== 'file' || entry.size > LARGEST_INSPECTED_FILE) return null;
+    return this.contentInspector.refusesToOpen(absPath, entry.content, this.actor);
+  }
+
+  private inspectWritten(absPath: string, entry: WinFSEntry): void {
+    if (entry.size <= LARGEST_INSPECTED_FILE) this.contentInspector?.written(absPath, entry.content, this.actor);
   }
 
   attachRemoteVolumes(volumes: RemoteVolumes): void {
@@ -976,6 +1014,7 @@ export class WindowsFileSystem {
     entry.size = content.length;
     parent.children.set(key, entry);
     parent.mtime = this.now();
+    this.inspectWritten(absPath, entry);
     return { ok: true };
   }
 
@@ -997,6 +1036,7 @@ export class WindowsFileSystem {
       entry.mtime = this.now();
       // Modification re-asserts the archive bit (Windows semantics).
       entry.attributes.add('archive');
+      this.inspectWritten(absPath, entry);
       return { ok: true };
     }
     // File doesn't exist yet → create it
@@ -1009,6 +1049,8 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return { ok: false, error: 'The system cannot find the file specified.' };
     if (entry.type !== 'file') return { ok: false, error: 'Access is denied.' };
+    const infected = this.openRefusal(absPath);
+    if (infected !== null) return { ok: false, error: infected };
     return { ok: true, content: entry.content };
   }
 
@@ -1129,6 +1171,7 @@ export class WindowsFileSystem {
     destParent.children.set(destName.toLowerCase(), srcEntry);
     srcEntry.name = destName;
     destParent.mtime = this.now();
+    if (srcEntry.type === 'file') this.inspectWritten(destPath, srcEntry);
     return { ok: true };
   }
 

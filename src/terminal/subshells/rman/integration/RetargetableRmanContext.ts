@@ -1,6 +1,6 @@
 import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
+  MountedControlFilePort, SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -68,8 +68,13 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   changeTrackingCovers(parentCheckpointScn: number): boolean { return this._current.changeTrackingCovers?.(parentCheckpointScn) ?? false; }
   restartChangeTracking(): void { this._current.restartChangeTracking?.(); }
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
-  markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
+  markIncompleteRecovery(throughScn?: number): void { this._current.markIncompleteRecovery(throughScn); }
+  resetToIncarnation(key: number): string | null { return this._current.resetToIncarnation(key); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
+  spfileInUse(): string | null { return this._current.spfileInUse(); }
+  defaultSpfilePath(): string { return this._current.defaultSpfilePath(); }
+  startupWithoutParameterFile(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[] { return this._current.startupWithoutParameterFile(mode); }
+  mountedControlFile(): MountedControlFilePort | undefined { return this._current.mountedControlFile(); }
   getFlashbackState() { return this._current.getFlashbackState?.() ?? { on: false }; }
   flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string { return this._current.flashbackDatabase?.(target) ?? ''; }
   getRestorePoints() { return this._current.getRestorePoints?.() ?? []; }

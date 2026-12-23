@@ -7533,3 +7533,9 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
   acquittee n'est pas attendue : un serveur muet et un serveur dont la reponse est perdue sont indistinguables sans le delai de `-m`.
 - [fortios] `diagnose sys ntp status` n'imprime pas les compteurs `S:` et `T:` du vrai boitier : la capture 7.6.2 les montre (`S:0 T:6`), aucune source
   accessible ne dit ce qu'ils comptent.
+
+### [windows] Defender : ce que l'antivirus stocke sans l'evaluer, et ce que `MpCmdRun` n'imprime pas
+
+- `MpCmdRun.exe -Scan` et `-SignatureUpdate` agissent mais n'impriment rien : aucune capture complete de leur sortie console n'a pu etre retrouvee dans la documentation de Microsoft, et l'ecrire de memoire serait deviner. Bloque par l'autorite.
+- `CloudBlockLevel`, `MAPSReporting`, `PUAProtection`, `EnableNetworkProtection`, `EnableControlledFolderAccess` et les regles ASR sont acceptes, ranges au registre et relus, sans effet : ils demandent le service en ligne de Microsoft, un catalogue de reputation ou l'interception des appels d'un programme, trois sous-systemes qui n'existent pas ici.
+- La synchronisation automatique de WSUS et ses regles d'approbation (`SynchronizeAutomatically`, `CreateInstallApprovalRule`) ne sont pas exposees sur l'objet de `Get-WsusServer` ; le livre passe par une tache planifiee.

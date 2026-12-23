@@ -2,6 +2,7 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import { hostNowMs } from '../time/OracleHostClock';
+import { oracleDateText } from '../time/OracleTimeZone';
 import { readDateText, tokenizeDateInputFormat, type DateFormatToken } from './dateFormatModel';
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
@@ -98,6 +99,11 @@ export function zoneTextOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const designator = INSTANT_TEXT.exec(value.trim())?.[2];
   return designator === 'Z' ? '+00:00' : designator;
+}
+
+export function wallTimestampOf(instantMs: number, zone: TimeZone | null): string {
+  const second = Math.floor(instantMs / 1_000) * 1_000;
+  return `${oracleDateText(second, zone === null ? 0 : offsetMinutesAt(zone, second))}.000`;
 }
 
 export function parseDateText(text: string, format: readonly DateFormatToken[]): string {

@@ -24,6 +24,8 @@ import { rmanErrorMessage, type RmanError } from '../core/RmanError';
 import type { IRmanJobEngine } from './IRmanJobEngine';
 import type { IChannelPool } from '../channel/IChannelPool';
 import type { IRmanCatalogRepository } from '../catalog/IRmanCatalogRepository';
+import { catalogRecoveryAreaFiles, rememberUncataloged } from '../commands/CatalogCommand';
+import { IMPLICIT_CROSSCHECK_STEP } from '../core/automaticChannelSession';
 import type {
   IRmanOracleContext, ArchivedLogRecord, BlockCorruptionType, DatafileInfo, ShippedDatafile,
 } from '../integration/IRmanOracleContext';
@@ -48,6 +50,7 @@ import { FIRST_AUTOMATIC_CHANNEL, type JobChannel } from '../core/channelAllocat
 import { channelRateBytes, maxPieceSizeBytes } from '../core/channelLimits';
 import { runOnChannels, type ChannelFailure, type ChannelWork, type FailureOutcome, type WorkItem } from './channelScheduler';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
+import { IncarnationLineage } from '../core/incarnationLineage';
 import { newestSupplierOf, restoreSuppliers } from '../core/restoreSuppliers';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { nextAutobackupSequence, resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
@@ -67,7 +70,7 @@ import { BackupKey } from '../values/BackupKey';
 import { JobBuilder } from './JobBuilder';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
-import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, currentIncarnationScn, isBackupOf, redoOrder, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
+import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, currentIncarnationScn, inCurrentIncarnation, isBackupOf, redoOrder, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
 import { archivedLogKeptLines, deletionPolicyAllows, parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -168,6 +171,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     }
 
+    this._implicitCrosscheck(job);
     for (const step of job.steps.filter(step => step.beforeChannel === true)) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: step.name, pct: step.pct, message: step.message });
     }
@@ -229,6 +233,31 @@ export class RmanJobEngine implements IRmanJobEngine {
     return ok(undefined);
   }
 
+  private _implicitCrosscheck(job: RmanJob): void {
+    if (job.operation !== 'RESTORE_DATABASE' && job.operation !== 'RECOVER_DATABASE') return;
+    if (this._ctx.getInstanceState?.() !== 'MOUNT' || this._ctx.mountedControlFile?.()?.takeImplicitCrosscheck() !== true) return;
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: IMPLICIT_CROSSCHECK_STEP, pct: 5, message }); };
+    const today = (): string => formatOracleDate(rmanWall(this._ctx));
+    const crosscheck = (kind: 'backup' | 'copy', pieces: ReadonlyArray<BackupPiece>, present: (piece: BackupPiece) => boolean): void => {
+      say(`Starting implicit crosscheck ${kind} at ${today()}`);
+      const channel = this._pool.allocate();
+      if (channel.ok) this._pool.release(channel.value);
+      for (const piece of pieces) this._recordCrosscheckVerdict(piece, present(piece));
+      const width = this._channels().length;
+      const shares = Array.from({ length: width }, (_, index) => Math.floor((pieces.length + index) / width));
+      say([...shares.filter(count => count > 0).map(count => `Crosschecked ${count} objects`), `Finished implicit crosscheck ${kind} at ${today()}`, ''].join('\n'));
+    };
+    const recorded = this._catalog.listAll();
+    const sets = recorded.ok ? recorded.value.sets : [];
+    const isCopy = (set: BackupSet): boolean => set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY';
+    const piecesOf = (chosen: ReadonlyArray<BackupSet>): BackupPiece[] => chosen.flatMap(set => set.pieces).filter(piece => piece.status !== 'UNAVAILABLE');
+    crosscheck('backup', piecesOf(sets.filter(set => !isCopy(set))), piece => checkBackupPieceHeader(this._ctx.vfs, piece.path).fault === null);
+    crosscheck('copy', piecesOf(sets.filter(isCopy)), piece => this._ctx.vfs.fileExists(piece.path));
+    const cataloged = catalogRecoveryAreaFiles({ ctx: this._ctx, catalog: this._catalog });
+    say(['searching for all files in the recovery area', 'cataloging files...',
+      ...(cataloged.length === 0 ? ['no files cataloged'] : ['cataloging done', '', 'List of Cataloged Files', '=======================', ...cataloged.map(path => `File Name: ${path}`)]), ''].join('\n'));
+  }
+
   private _opensItsOwnSets(job: RmanJob): boolean {
     const datafileBackup = job.operation === 'BACKUP_DATABASE' || job.operation === 'BACKUP_TABLESPACE';
     return datafileBackup && job.params?.what === undefined && job.params?.validate !== 'true' && job.params?.refusal === undefined && this._channels().length > 1;
@@ -237,7 +266,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _announceKeep(job: RmanJob): void {
     const params = job.params ?? {};
     if (params.keepUntilTime === undefined) return;
-    const until = parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx));
+    const until = parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
     if (until === null || until === undefined) return;
     const lines = [
       `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, until))}`,
@@ -355,7 +384,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined) {
       const offline = params.skipOffline === 'true' ? datafiles.filter(df => df.offline === true) : [];
       const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true && !offline.includes(df)) : [];
-      const sinceMs = params.notBackedUpSince === undefined ? null : parseRmanTime(params.notBackedUpSince, rmanNowMs(this._ctx)) ?? null;
+      const sinceMs = params.notBackedUpSince === undefined ? null : parseRmanTime(params.notBackedUpSince, rmanNowMs(this._ctx), this._ctx.hostZoneName?.()) ?? null;
       const recentBackup = (fileNo: number): number | undefined => {
         const catalogued = this._catalog.listAll();
         if (sinceMs === null || catalogued.ok === false) return undefined;
@@ -549,7 +578,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       deleteInput: params.deleteInput === 'true', compressed: params.compressed === 'true', encrypted: params.encrypted === 'true',
       tag: params.tag ? RmanTag.of(params.tag) : RmanTag.generate(rmanWall(this._ctx)),
       isControlfile, isSpfile, isArchivelog, isAutobackup, isDatafileBackup: !isControlfile && !isSpfile && !isArchivelog, incLevel,
-      keepUntilMs: params.keepUntilTime ? parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx)) ?? undefined : undefined,
+      keepUntilMs: params.keepUntilTime ? parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.()) ?? undefined : undefined,
       omfKind: isAutobackup ? 'autobackup'
         : isControlfile ? (params.withSpfile === 'true' ? 'controlfile-spfile' : 'controlfile')
           : isSpfile ? 'spfile'
@@ -821,7 +850,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         compressed, encrypted, autobackup: isAutobackup, spfileIncluded: isAutobackup || (isControlfile && params.withSpfile === 'true'),
         archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
           thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
-          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
+          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx), incarnation: log.incarnation,
         })) : undefined,
         keepUntilMs,
         keepLogs: keepUntilMs === undefined ? undefined : params.keepLogs !== 'none',
@@ -843,7 +872,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           : incLevel === undefined ? 'FULL' : 'INCREMENTAL',
         handle: path, bytes: size,
         startedAt: set.startTime, completedAt: set.completionTime,
-        tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile,
+        tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile, spfileIncluded: isSpfile || set.spfileIncluded === true,
         datafiles: i === 1 ? datafileRecords.map(record => ({ ...record, checkpointScn: jobScn })) : [],
         archivedLogs: i === 1 && isArchivelog
           ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
@@ -856,7 +885,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           setId: set.bsKey, setCount: set.setCount, pieceId: duplicate.key.bpKey, copyNo: duplicate.key.copy,
           type: isControlfile ? 'CONTROLFILE' : isSpfile ? 'SPFILE' : isArchivelog ? 'ARCHIVELOG' : incLevel === undefined ? 'FULL' : 'INCREMENTAL',
           handle: duplicate.path, bytes: size, startedAt: set.startTime, completedAt: set.completionTime,
-          tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile, datafiles: [], archivedLogs: [],
+          tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile, spfileIncluded: isSpfile || set.spfileIncluded === true, datafiles: [], archivedLogs: [],
         });
       }
 
@@ -873,7 +902,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         compressed, encrypted, autobackup: isAutobackup, spfileIncluded: isAutobackup,
         archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
           thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
-          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
+          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx), incarnation: log.incarnation,
         })) : undefined,
         keepUntilMs,
         keepLogs: keepUntilMs === undefined ? undefined : params.keepLogs !== 'none',
@@ -1102,7 +1131,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const backupSets = snapshot.value.sets.filter(set => !imageTypes.has(set.type) && (params.fraOnly !== 'true' || set.pieces.some(piece => piece.path.startsWith(root))));
     const wantedKeys = params.keys === undefined ? undefined : params.keys.split(',').map(Number);
     if (wantedKeys?.some(key => !backupSets.some(set => set.bsKey === key)) === true) return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
-    const window = params.completed === undefined ? null : parseCompletedClause(params.completed, rmanNowMs(this._ctx));
+    const window = params.completed === undefined ? null : parseCompletedClause(params.completed, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
     const selected = backupSets.filter(set => (wantedKeys === undefined || wantedKeys.includes(set.bsKey))
       && (params.fromTag === undefined || set.tag.label === params.fromTag.toUpperCase())
       && (window === null || completedWithin(window, set.completionTime)));
@@ -1349,7 +1378,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const selected = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
       sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'), untilScn: number('untilScn'),
-    }, undefined, currentIncarnationScn(this._ctx));
+    }, undefined, inCurrentIncarnation(this._ctx));
     const times = number('notBackedUpNTimes');
     if (times === undefined) return selected;
     const snapshot = this._catalog.listAll();
@@ -1373,7 +1402,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const known = this._archivedLogs();
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return known;
-    const entryIdentity = (entry: ArchivedLogEntry): string => archivedLogIdentity({ thread: entry.thread, sequence: entry.sequence, firstScn: entry.lowScn });
+    const entryIdentity = (entry: ArchivedLogEntry): string => archivedLogIdentity({ thread: entry.thread, sequence: entry.sequence, firstScn: entry.lowScn, incarnation: entry.incarnation });
     const recovered = new Map<string, ArchivedLogRecord>(known.map(log => [archivedLogIdentity(log), log]));
     for (const set of snapshot.value.sets) {
       if (set.type !== 'ARCHIVELOG') continue;
@@ -1386,7 +1415,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         entries.forEach((entry, index) => {
           const key = entryIdentity(entry);
           if (recovered.has(key) || paths[index] === undefined) return;
-          recovered.set(key, { thread: entry.thread, sequence: entry.sequence, path: paths[index], firstScn: entry.lowScn, nextScn: entry.nextScn, firstTime: entry.lowTime, nextTime: entry.nextTime });
+          recovered.set(key, { thread: entry.thread, sequence: entry.sequence, path: paths[index], firstScn: entry.lowScn, nextScn: entry.nextScn, firstTime: entry.lowTime, nextTime: entry.nextTime, incarnation: entry.incarnation });
         });
       }
     }
@@ -1457,17 +1486,30 @@ export class RmanJobEngine implements IRmanJobEngine {
     return text === null ? null : imageCopyBody(text);
   }
 
+  private _lineage(): IncarnationLineage {
+    return new IncarnationLineage(this._ctx);
+  }
+
   private _archivedRedo(logs: ReadonlyArray<ArchivedLogRecord>): RedoSource[] {
+    const lineage = this._lineage();
     return logs.flatMap((log): RedoSource[] => {
       const text = this._readText(log.path);
-      return text === null ? [] : [{ sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn, image: parseBackupPieceImage(text), records: parseRedoStream(text) }];
+      if (text === null) return [];
+      const ceiling = lineage.redoCeiling(log) ?? log.firstScn;
+      const image = parseBackupPieceImage(text);
+      const closedBeforeCeiling = (image?.scn ?? log.nextScn) < ceiling;
+      return [{
+        sequence: log.sequence, firstScn: log.firstScn, nextScn: Math.min(log.nextScn, ceiling),
+        image: closedBeforeCeiling ? image : null, records: parseRedoStream(text).filter(record => record.scn < ceiling),
+      }];
     });
   }
 
   private _onlineRedo(): RedoSource[] {
+    if (!this._lineage().lastOpenedIsHeld || this._ctx.mountedControlFile?.()?.behindDatafiles === true) return [];
     return (this._ctx.getOnlineRedo?.() ?? [])
-      .filter(log => log.members.some(member => this._ctx.vfs.fileExists(member)))
-      .map(log => ({ sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn, image: null, records: log.records }));
+      .flatMap(log => log.members.filter(member => this._ctx.vfs.fileExists(member)).slice(0, 1).map(path => ({ ...log, path })))
+      .map(log => ({ path: log.path, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn, image: null, records: log.records }));
   }
 
   private _redoAvailable(logs: ReadonlyArray<ArchivedLogRecord>): RedoSource[] {
@@ -1483,10 +1525,11 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _recoveryBound(params: Readonly<Record<string, string>>, sources: () => ReadonlyArray<RedoSource>): number {
-    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
-    if (bound === null) return params.untilScn === undefined ? Number.POSITIVE_INFINITY : Number(params.untilScn);
+    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
+    if (bound === null) return params.untilScn === undefined ? Number.POSITIVE_INFINITY : Number(params.untilScn) - 1;
     const later = sources().flatMap(source => source.records.filter(record => record.atMs !== undefined && record.atMs > bound).map(record => record.scn - 1));
-    const laterLogs = this._archivedLogsOfRepository().filter(log => log.firstTime !== undefined && log.firstTime > bound).map(log => log.firstScn);
+    const lineage = this._lineage();
+    const laterLogs = this._archivedLogsOfRepository().filter(log => lineage.holdsRedo(log) && log.firstTime !== undefined && log.firstTime > bound).map(log => log.firstScn);
     return Math.min(Number.POSITIVE_INFINITY, ...later, ...laterLogs);
   }
 
@@ -1509,6 +1552,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         fileNo: df.fileNo, path: df.path, sizeBytes: df.sizeBytes, tablespace: df.tablespace,
       })),
       backupSets: snap.ok ? [...snap.value.sets] : [],
+      ...this._ctx.mountedControlFile?.()?.records(),
     };
   }
 
@@ -1517,7 +1561,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (paths.length === 0) return;
     const image = this._controlFileImage();
     paths.forEach((path, index) => {
-      this._ctx.vfs.writeFile(path, new TextEncoder().encode(controlFileBody(index, image)));
+      if (this._ctx.vfs.fileExists(path)) this._ctx.vfs.writeFile(path, new TextEncoder().encode(controlFileBody(index, image)));
     });
   }
 
@@ -1526,12 +1570,16 @@ export class RmanJobEngine implements IRmanJobEngine {
     paths.forEach((path, index) => {
       this._ctx.vfs.writeFile(path, new TextEncoder().encode(controlFileBody(index, image)));
     });
-    let restored = 0;
-    for (const raw of image.backupSets) {
-      const set = raw as import('../catalog/types').BackupSet;
-      if (!set || typeof set !== 'object' || !Array.isArray(set.pieces)) continue;
-      if (this._catalog.recordBackupSet(set).ok) restored++;
+    const recorded = image.backupSets.map(raw => raw as BackupSet).filter(set => set && typeof set === 'object' && Array.isArray(set.pieces));
+    const keys = new Set(recorded.map(set => set.bsKey));
+    const snapshot = this._catalog.listAll();
+    const present = snapshot.ok ? snapshot.value.sets : [];
+    for (const set of present.filter(candidate => !keys.has(candidate.bsKey))) {
+      if (this._catalog.deleteBackupSet(set.bsKey).ok) rememberUncataloged(this._catalog, set);
     }
+    const missing = recorded.filter(set => !present.some(candidate => candidate.bsKey === set.bsKey));
+    const restored = missing.filter(set => this._catalog.recordBackupSet(set).ok).length;
+    this._ctx.mountedControlFile?.()?.adopt(image, setId => keys.has(setId));
     return restored;
   }
 
@@ -1593,7 +1641,10 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _untilBeforeResetlogs(params: Readonly<Record<string, string>>): RmanError | null {
-    if (params.untilScn === undefined) return null;
+    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
+    const resetTime = this._lineage().current?.resetTime.getTime();
+    if (bound !== null && resetTime !== undefined && currentIncarnationScn(this._ctx) > 1 && bound < resetTime) return rmanStack(RMAN_ERRORS.RMAN_20207);
+    if (bound !== null || params.untilScn === undefined) return null;
     const resetScn = currentIncarnationScn(this._ctx);
     return resetScn > 0 && Number(params.untilScn) <= resetScn ? rmanStack(RMAN_ERRORS.RMAN_20208) : null;
   }
@@ -1654,7 +1705,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
-    let sets = snap.value.sets.filter(set => set.datafiles.length > 0 && set.type !== 'INCREMENTAL_1');
+    const lineage = this._lineage();
+    const recorded = snap.value.sets.filter(set => lineage.holdsBackup(set.startTime, set.pieces[0]?.checkpointScn.value ?? 0));
+    let sets = recorded.filter(set => set.datafiles.length > 0 && set.type !== 'INCREMENTAL_1');
     if (params.tag) sets = sets.filter(s => s.tag.label.toUpperCase() === params.tag);
     const restoreTablespace = params.tablespace ? params.tablespace.toUpperCase() : undefined;
     const restoreFileNo = params.fileNo ? params.fileNo : undefined;
@@ -1662,25 +1715,21 @@ export class RmanJobEngine implements IRmanJobEngine {
     const requestedSpaces = params.tablespace?.toUpperCase().split(',').map(part => part.trim()) ?? [];
     const requestRank = (df: DatafileInfo): number => requestedFiles.length > 0 ? requestedFiles.indexOf(df.fileNo) : requestedSpaces.indexOf(df.tablespace.toUpperCase());
     const requestedTargets = [...this._selectedDatafiles(params)].sort((a, b) => requestRank(a) - requestRank(b));
-    const hadSets = sets.length > 0;
 
     // SET UNTIL SCN/TIME (PITR) — only backup sets checkpointed at or
     // before the requested bound are eligible; a later set would restore
     // data past the point-in-time the operator asked to recover to.
     if (params.untilScn !== undefined || params.untilTime !== undefined) {
       const untilScn  = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
-      const untilTimeMs = params.untilTime !== undefined ? parseRmanTime(params.untilTime, rmanNowMs(this._ctx)) : null;
+      const untilTimeMs = params.untilTime !== undefined ? parseRmanTime(params.untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.()) : null;
       sets = sets.filter(s => {
         if (untilScn !== undefined) return s.pieces[0].checkpointScn.value <= untilScn;
         if (untilTimeMs !== null) return s.completionTime <= untilTimeMs;
         return true;
       });
-      if (sets.length === 0 && hadSets) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_06026));
-      }
     }
     sets = sets.flatMap(set => availableCopiesOf(set) ?? []);
-    const copiesOf = (fileNo: number): BackupSet[] => { const all = this._catalog.listAll(); return all.ok ? all.value.sets.filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === fileNo) && this._ctx.vfs.fileExists(set.pieces[0].path)) : []; };
+    const copiesOf = (fileNo: number): BackupSet[] => recorded.filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === fileNo) && this._ctx.vfs.fileExists(set.pieces[0].path));
     const unsaved = requestedTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) && copiesOf(df.fileNo).length === 0);
     const created = params.tag === undefined ? unsaved.filter(df => df.creation !== undefined) : [];
     const uncovered = unsaved.filter(df => !created.includes(df));
@@ -1696,7 +1745,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.preview === 'true') {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'preview', pct: 60,
-        message: restorePreviewLines(suppliers.map(supplyOf), this._archivedLogs(),
+        message: restorePreviewLines(suppliers.map(supplyOf), this._archivedLogs().filter(log => lineage.holdsRedo(log)),
           params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx, this._ctx.dbName, params.summary === 'true',
           this._availableArchivedLogSets(), new Map(restoreTargets.filter(df => df.readOnly === true && df.frozenCheckpointScn !== undefined).map(df => [df.fileNo, df.frozenCheckpointScn as number]))).join('\n'),
       });
@@ -1728,10 +1777,9 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     const backupSets = sets.filter(set => set.type !== 'DATAFILECOPY');
     const supplierOf = (df: DatafileInfo): BackupSet | undefined => newestSupplierOf(backupSets, df.fileNo);
-    const catalogued = this._catalog.listAll();
     const untilScnBound = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
     const checkpointOf = (set: BackupSet, fileNo: number): number => set.datafiles.find(entry => entry.fileNo === fileNo)?.ckpScn.value ?? set.pieces[0]?.checkpointScn.value ?? 0;
-    const newestCopy = (df: DatafileInfo): BackupSet | undefined => (catalogued.ok ? catalogued.value.sets : [])
+    const newestCopy = (df: DatafileInfo): BackupSet | undefined => recorded
       .filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === df.fileNo)
         && this._ctx.vfs.fileExists(set.pieces[0].path) && (untilScnBound === undefined || checkpointOf(set, df.fileNo) <= untilScnBound))
       .sort((a, b) => checkpointOf(b, df.fileNo) - checkpointOf(a, df.fileNo) || b.bsKey - a.bsKey)[0];
@@ -1980,7 +2028,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = selectArchivedLogs(this._archivedLogsOfRepository(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'), sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
       untilScn: number('untilScn'), fromTime: number('fromTime'), untilTime: number('untilTime'),
-    }, undefined, currentIncarnationScn(this._ctx));
+    }, undefined, inCurrentIncarnation(this._ctx));
     const bySpecification = ['fromScn', 'untilScn', 'fromTime', 'untilTime'].some(key => params[key] !== undefined);
     if (wanted.length === 0) return err(rmanStack(bySpecification ? RMAN_ERRORS.RMAN_06027 : RMAN_ERRORS.RMAN_20242));
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
@@ -2181,7 +2229,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _untilBeforeCheckpoint(params: Readonly<Record<string, string>>): RmanError | null {
     const checkpointScn = this._ctx.getCheckpointScn?.();
     const checkpointTime = this._ctx.getCheckpointTime?.();
-    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
+    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
     if (bound !== null && checkpointTime !== undefined && bound < checkpointTime.getTime()) {
       return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06555, formatOracleDate(rmanWall(this._ctx, bound))));
     }
@@ -2194,7 +2242,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _openDatabaseRecoveryFailure(job: RmanJob, params: Readonly<Record<string, string>>): RmanError | null {
     const online = this._ctx.getDatafiles().find(df => this._ctx.isDatafileOffline?.(df.fileNo) === false);
     if (online === undefined) return null;
-    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
+    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
     const wall = rmanWall(this._ctx, bound ?? rmanNowMs(this._ctx));
     const pad = (n: number): string => String(n).padStart(2, '0');
     const until = bound !== null ? ` until time '${wall.getFullYear()}/${pad(wall.getMonth() + 1)}/${pad(wall.getDate())} ${pad(wall.getHours())}:${pad(wall.getMinutes())}:${pad(wall.getSeconds())}'`
@@ -2225,11 +2273,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       guaranteed = point.guarantee;
       target = { kind: 'SCN', value: point.scn };
     } else if (params.flashbackKind === 'SEQUENCE') {
-      const log = archivedLogOfSequence(this._ctx.getArchivedLogs?.() ?? [], Number(params.thread ?? 1), Number(params.flashbackValue), currentIncarnationScn(this._ctx));
+      const log = archivedLogOfSequence(this._ctx.getArchivedLogs?.() ?? [], Number(params.thread ?? 1), Number(params.flashbackValue), inCurrentIncarnation(this._ctx));
       if (log === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_20206));
       target = { kind: 'SCN', value: log.firstScn };
     } else if (params.flashbackKind === 'TIME') {
-      const parsed = parseRmanTime(params.flashbackValue ?? '', rmanNowMs(this._ctx));
+      const parsed = parseRmanTime(params.flashbackValue ?? '', rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
       if (parsed === null || parsed === undefined) return err(rmanStack(ORACLE_ERRORS.ORA_01858, 'Help: https://docs.oracle.com/error-help/db/ora-01858/'));
       target = { kind: 'TIME', value: parsed };
     } else {
@@ -2303,17 +2351,29 @@ export class RmanJobEngine implements IRmanJobEngine {
     const startOf = new Map(targets.map(df => [df.fileNo, this._recoveryStartScn(df)]));
     const startScn = targets.length === 0 ? 0 : Math.min(...startOf.values());
     const online = this._onlineRedo();
-    const known = this._archivedLogsOfRepository(startScn).filter(log => log.nextScn > startScn);
+    const lineage = this._lineage();
+    const controlFile = this._ctx.mountedControlFile?.();
+    const usesBackupControlFile = controlFile?.origin === 'BACKUP';
+    const orphan = lineage.lastOpenedIsHeld && controlFile?.behindDatafiles !== true ? undefined : targets.find(df => df.needsRecovery !== true && !this._restoredCheckpoints.has(df.fileNo));
+    if (orphan !== undefined) return err(this._orphanDatafile(job, orphan));
+    const leftOnDisk = usesBackupControlFile ? controlFile.recordLogsLeftOnDisk(startScn) : [];
+    const known = this._archivedLogsOfRepository(startScn).filter(log => log.nextScn > startScn && lineage.holdsRedo(log));
     const bound = this._recoveryBound(params, () => [...this._archivedRedo(known), ...online]);
     const logs = known.filter(log => log.firstScn < bound);
     const startedFrom = Scn.of(startScn);
     this._bus.emit({ type: 'RECOVER_STARTED', jobId: job.id, fromScn: startedFrom.ok ? startedFrom.value : Scn.ZERO });
     const onDisk = logs.filter(log => this._ctx.vfs.fileExists(log.path));
-    if (onDisk.length > 0) this._say(job, 'logs_needed', '');
-    for (const log of onDisk) {
+    const onlineAsArchived = usesBackupControlFile
+      ? online.filter(group => group.path !== undefined && group.nextScn > startScn && group.firstScn < bound && !logs.some(log => log.sequence === group.sequence && log.firstScn === group.firstScn)) : [];
+    const listed = onDisk.filter(log => !leftOnDisk.includes(log.path));
+    if (listed.length + onlineAsArchived.length > 0) this._say(job, 'logs_needed', '');
+    for (const group of onlineAsArchived) {
+      this._bus.emit({ type: 'ARCHIVELOG_APPLIED', jobId: job.id, thread: 1, sequence: group.sequence, path: group.path ?? '', firstScn: group.firstScn, nextScn: group.nextScn });
+    }
+    for (const log of listed) {
       this._bus.emit({ type: 'ARCHIVELOG_APPLIED', jobId: job.id, thread: log.thread, sequence: log.sequence, path: log.path, firstScn: log.firstScn, nextScn: log.nextScn });
     }
-    const isOnline = (log: ArchivedLogRecord): boolean => online.some(group => group.sequence === log.sequence && group.firstScn === log.firstScn);
+    const isOnline = (log: ArchivedLogRecord): boolean => !usesBackupControlFile && online.some(group => group.sequence === log.sequence && group.firstScn === log.firstScn);
     const absent = logs.filter(log => !onDisk.includes(log) && !isOnline(log));
     const inBackup = this._archivedLogsBySet(absent);
     const lost = absent.filter(log => ![...inBackup.values()].some(held => held.includes(log)));
@@ -2321,7 +2381,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanStack(RMAN_ERRORS.RMAN_06053, ...lost.map(log => rmanMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn))));
     }
     const reachable = bound === Number.POSITIVE_INFINITY ? rmanCurrentScn(this._ctx) : Math.min(bound, rmanCurrentScn(this._ctx));
-    const gap = this._ctx.getOnlineRedo === undefined && !this._pendingRecoveryGap ? null : firstRedoGap([...logs, ...online], startScn, reachable);
+    const gap = this._ctx.getOnlineRedo === undefined && !this._pendingRecoveryGap ? null : firstRedoGap([...logs.map(log => ({ ...log, nextScn: Math.min(log.nextScn, (lineage.redoCeiling(log) ?? log.nextScn) + 1) })), ...online], startScn, reachable);
     const restored = new Set<ArchivedLogRecord>();
     const announced = new Set<ArchivedLogRecord>([...onDisk.filter(log => !isOnline(log)), ...[...inBackup.values()].map(held => held[0])]);
     const replayed = logs.filter(log => !isOnline(log));
@@ -2339,6 +2399,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (outcome.ok === false) return outcome;
     }
     announceReplayed();
+    if (onlineAsArchived.length > 0) this._say(job, 'logs_applied', onlineAsArchived.map(group => `archived log file name=${group.path} thread=1 sequence=${group.sequence}`).join('\n'));
     const elapsedMs = simulateBackupElapsedMs(this._bytesOf(logs.map(log => log.path)));
     const redo = this._redoAvailable(logs);
     const limit = gap === null ? bound : gap.startingScn;
@@ -2355,6 +2416,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       complete,
     );
     if (gap !== null) {
+      if (usesBackupControlFile && this._coversTheDatabase(targets)) controlFile.databaseRecovered();
+      if (!lineage.lastOpenedIsHeld) this._ctx.markIncompleteRecovery?.(gap.startingScn);
       journal(false);
       for (const df of targets) {
         rollFile(df);
@@ -2376,18 +2439,35 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._ctx.vfs.deleteFile(log.path);
     }
     this._ctx.spendHostTime?.(elapsedMs);
+    if (usesBackupControlFile && this._coversTheDatabase(targets)) controlFile.databaseRecovered();
     const reached = Scn.of(bound === Number.POSITIVE_INFINITY ? reachable : bound);
+    if (Number.isFinite(bound)) this._ctx.markIncompleteRecovery?.(bound);
     this._bus.emit({ type: 'RECOVER_COMPLETED', jobId: job.id, toScn: reached.ok ? reached.value : Scn.ZERO, elapsedMs });
-    if (onDisk.length === 0 && inBackup.size === 0) this._say(job, 'no_logs_needed', '');
+    if (onDisk.length === 0 && inBackup.size === 0 && onlineAsArchived.length === 0) this._say(job, 'no_logs_needed', '');
     journal(true);
     this._pendingRecoveryGap = false;
     return ok(undefined);
   }
 
+  private _coversTheDatabase(targets: ReadonlyArray<DatafileInfo>): boolean {
+    return this._ctx.getDatafiles().every(df => targets.includes(df) || this._isSettled(df) || targets.some(target => target.fileNo === df.fileNo));
+  }
+
+  private _orphanDatafile(job: RmanJob, df: DatafileInfo): RmanError {
+    this._say(job, 'media_recovery_failed', 'media recovery failed');
+    return rmanStack(
+      ORACLE_ERRORS.ORA_00283,
+      rmanMessage(RMAN_ERRORS.RMAN_11003, `alter database recover\n if needed start${this._ctx.mountedControlFile?.()?.origin === 'BACKUP' ? ' until cancel using backup controlfile' : ''}`),
+      ORACLE_ERRORS.ORA_00283,
+      oracleError(ORACLE_ERRORS.ORA_19909, df.fileNo),
+      oracleError(ORACLE_ERRORS.ORA_01110, df.fileNo, df.path));
+  }
+
   private _nextIncremental(df: DatafileInfo, reached: number, untilScn: number): { readonly set: BackupSet; readonly ckpScn: number } | undefined {
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return undefined;
-    return snapshot.value.sets.filter(set => set.type === 'INCREMENTAL_1')
+    const lineage = this._lineage();
+    return snapshot.value.sets.filter(set => set.type === 'INCREMENTAL_1' && lineage.holdsBackup(set.startTime, set.pieces[0]?.checkpointScn.value ?? 0))
       .flatMap(set => set.datafiles.filter(entry => entry.fileNo === df.fileNo && (entry.startScn ?? 0) <= reached && entry.ckpScn.value > reached && entry.ckpScn.value <= untilScn)
         .map(entry => ({ set, ckpScn: entry.ckpScn.value })))
       .sort((a, b) => b.ckpScn - a.ckpScn || b.set.bsKey - a.set.bsKey)
@@ -2881,9 +2961,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (beforeResetlogs !== null) return err(beforeResetlogs);
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
-    const sequenceLog = params.untilSequence === undefined ? undefined : archivedLogOfSequence(this._archivedLogs(), Number(params.thread ?? 1), Number(params.untilSequence), currentIncarnationScn(this._ctx));
+    const sequenceLog = params.untilSequence === undefined ? undefined : archivedLogOfSequence(this._archivedLogs(), Number(params.thread ?? 1), Number(params.untilSequence), inCurrentIncarnation(this._ctx));
     const boundScn = params.untilScn !== undefined ? Number(params.untilScn) : sequenceLog?.firstScn;
-    const boundMs = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
+    const boundMs = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
     const fromCopy = params.blockSource === 'DATAFILECOPY';
     const wantedTag = params.fromTag?.toUpperCase();
     const sources = snap.value.sets.filter(set => (fromCopy ? set.type === 'DATAFILECOPY' : set.type !== 'DATAFILECOPY')

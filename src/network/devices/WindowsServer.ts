@@ -510,7 +510,7 @@ export class WindowsServer extends WindowsPC {
       this.wsusRoleInstance = null;
       return null;
     }
-    if (!this.wsusRoleInstance) this.wsusRoleInstance = new WindowsWsusRole();
+    if (!this.wsusRoleInstance) this.wsusRoleInstance = new WindowsWsusRole(() => this.simulatedDate().getTime());
     return this.wsusRoleInstance;
   }
 
