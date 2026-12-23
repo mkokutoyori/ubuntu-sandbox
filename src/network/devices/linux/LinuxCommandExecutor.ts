@@ -195,7 +195,7 @@ import { runChown, runChgrp } from './coreutils/ChownCommands';
 import { runStat } from './coreutils/StatCommand';
 import { runUmask } from './umask/Umask';
 import {
-  runTest, runExpr, runSleep, parseDuration, runWatch, measure, formatTimes, chooseTimeFormat,
+  runTest, runExpr, runSleep, parseDuration, runWatch,
   runTail,
   cmdZip, cmdUnzip, describeArchiveContent,
   type TestFs, type TestEnv, type TailFs, type TailSink, type TailFollowHandle, type TailRunResult,
@@ -789,7 +789,7 @@ const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['tput', 'dpkg', 'dpkg-
   'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
   'curl', 'wget', 'openssl', 'nc', 'ncat', 'ssh', 'scp', 'sftp', 'telnet',
   'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf', 'rman',
-  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'time', 'stdbuf',
+  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'stdbuf',
   'command', 'exec', 'eval', 'source', '.', 'watch', 'script', 'busybox', 'su', 'runuser', 'chroot',
 ]);
 
@@ -803,7 +803,7 @@ const OPTIONS_WITH_VALUE: Readonly<Record<string, ReadonlySet<string>>> = {
   time: new Set(['-f', '-o', '--format', '--output']),
 };
 
-const COMMAND_WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'nohup', 'nice', 'ionice', 'env', 'time', 'stdbuf', 'command', 'exec']);
+const COMMAND_WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'nohup', 'nice', 'ionice', 'env', 'stdbuf', 'command', 'exec']);
 
 function wrappedArgv(name: string, args: readonly string[]): readonly string[] {
   const valued = OPTIONS_WITH_VALUE[name] ?? new Set<string>();
@@ -988,7 +988,7 @@ const PAGE_SIZE_BYTES = 4096;
 
 const SESSION_UMASK = 0o022;
 
-const RUNS_IN_CURRENT_SHELL: ReadonlySet<string> = new Set(['umask', 'eval', 'source', '.', 'builtin', 'command', 'exec', 'time']);
+const RUNS_IN_CURRENT_SHELL: ReadonlySet<string> = new Set(['umask', 'eval', 'source', '.', 'builtin', 'command', 'exec']);
 
 const DAEMON_UNITS: Readonly<Record<string, string>> = { sshd: 'ssh', 'systemd-logind': 'systemd-logind', cron: 'cron', rsyslogd: 'rsyslog', auditd: 'auditd' };
 
@@ -1509,7 +1509,7 @@ export class LinuxCommandExecutor {
   private bootMonotonicMs = this.clockPort.monotonic();
   private readonly waitScopes: number[] = [];
   private rtc = this.rtcSetToSystemTime();
-  private readonly wallNow = (): number => this.clockPort.wall();
+  private readonly wallNow = (): number => this.clockPort.wall() + this.pendingWaitMs();
   private cronEngine?: CronEngine;
   /** Per-shell command aliases — `alias` / `unalias`, shared with the interpreter. */
   get aliases(): AliasTable { return this.shellMemory.aliases; }
@@ -5002,7 +5002,7 @@ export class LinuxCommandExecutor {
   }
 
   private systemTimeOnRtcScale(): number {
-    const now = this.commandClockMs();
+    const now = this.wallClockMs();
     return rtcRunsOnLocalTime(this.vfs.readFile(ADJTIME_PATH)) ? now + decalageA(this.identity.timezone, now) * MINUTE_MS : now;
   }
 
@@ -5016,8 +5016,6 @@ export class LinuxCommandExecutor {
   private pendingWaitMs(): number {
     return this.waitScopes.reduce((total, seconds) => total + seconds, 0) * 1000;
   }
-
-  commandClockMs(): number { return this.wallClockMs() + this.pendingWaitMs(); }
 
   waitInCommand(seconds: number): void { this.spendSeconds(seconds); }
 
@@ -5503,7 +5501,7 @@ export class LinuxCommandExecutor {
 
   /** L'heure de la machine simulée, pas celle du navigateur. */
   simulatedDate(): Date {
-    return new Date(this.clockPort.wall());
+    return new Date(this.wallNow());
   }
 
   localTimeText(format: string): string {
@@ -5530,7 +5528,7 @@ export class LinuxCommandExecutor {
       syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
       deliverMail: (recipient, body) => this.mailFromDaemon(recipient, body, 'cron'),
       homeFor: (user) => this.userMgr.getUser(user)?.home ?? `/home/${user}`,
-      hostname: kernelHostname(this.vfs),
+      hostname: () => kernelHostname(this.vfs),
       now: () => this.simulatedDate(),
     });
     return this.cronEngine;
@@ -5563,7 +5561,7 @@ export class LinuxCommandExecutor {
     const entry = this.userMgr.getUser(recipient);
     deliverLocalMessage(
       this.vfs, recipient,
-      { envelopeFrom: `${sender}@${kernelHostname(this.vfs)}`, receivedAt: this.clockPort.wall(), rawMessage: message, zone: this.identity.timezone },
+      { envelopeFrom: `${sender}@${kernelHostname(this.vfs)}`, receivedAt: this.wallNow(), rawMessage: message, zone: this.identity.timezone },
       { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
     );
   }
@@ -9463,7 +9461,6 @@ export class LinuxCommandExecutor {
       case 'printenv': return asDispatch(runPrintenv(args, this.environmentOfCommand()));
 
       // time — run a command and report its elapsed wall/user/sys time
-      case 'time': return this.handleTime(args, stdin, outputPiped);
       case 'watch': return this.handleWatch(args);
 
       // locale — report the active locale, sourced from the live shell
@@ -11746,16 +11743,6 @@ export class LinuxCommandExecutor {
 
   private handleExpr(args: string[]): { output: string; exitCode: number } {
     return asDispatch(runExpr(args));
-  }
-
-  private handleTime(args: string[], stdin: string | undefined, outputPiped: boolean): { output: string; exitCode: number } {
-    const fmt = chooseTimeFormat(this.commandEnvironment());
-    if (args.length === 0) {
-      return { output: formatTimes({ realMs: 0, userMs: 0, sysMs: 0 }, fmt), exitCode: 0 };
-    }
-    const { result, timing } = measure(() => this.runWrapped(args, this._cmdEnv, stdin, outputPiped));
-    const body = result.output ? result.output.replace(/\n$/, '') + '\n' : '';
-    return { output: body + formatTimes(timing, fmt), exitCode: result.exitCode };
   }
 
   private handleWatch(args: string[]): { output: string; exitCode: number } {

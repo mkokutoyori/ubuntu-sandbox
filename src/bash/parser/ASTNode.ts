@@ -59,6 +59,13 @@ export interface Pipeline extends ASTBase {
   type: 'Pipeline';
   commands: Command[];
   negated?: boolean;  // ! pipeline
+  timed?: TimedAs;
+}
+
+export type TimedAs = 'shell' | 'posix';
+
+export function isPlainPipeline(pipeline: Pipeline): boolean {
+  return pipeline.negated !== true && pipeline.timed === undefined;
 }
 
 // ─── Command (tagged union) ─────────────────────────────────────

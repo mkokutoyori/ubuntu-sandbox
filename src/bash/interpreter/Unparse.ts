@@ -1,7 +1,8 @@
 import type {
   AndOrList, Assignment, CaseClause, Command, CommandList, DBExpr, FunctionDef, IfClause, Pipeline, Program, Redirection,
-  SimpleCommand, Word,
+  SimpleCommand, TimedAs, Word,
 } from '@/bash/parser/ASTNode';
+import { isPlainPipeline } from '@/bash/parser/ASTNode';
 import { parseScript, quotedSubstitutions } from '@/bash/parser/ParseScript';
 import { isShellReservedWord } from '@/bash/runtime/Builtins';
 import { variableBody } from '@/bash/runtime/Expansion';
@@ -9,8 +10,8 @@ import { variableBody } from '@/bash/runtime/Expansion';
 type Connector = ';' | '\n' | '&' | '&&' | '||' | '|';
 
 type PrintNode =
-  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean }
-  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean };
+  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean; readonly timed?: TimedAs }
+  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean; readonly timed?: TimedAs };
 
 const INDENTATION_AMOUNT = 4;
 
@@ -29,7 +30,7 @@ function commandNode(command: Command): PrintNode {
 function pipelineNode(pipeline: Pipeline): PrintNode {
   const [head, ...tail] = pipeline.commands;
   const node = tail.reduce<PrintNode>((left, command) => connection(left, '|', commandNode(command)), commandNode(head));
-  return pipeline.negated ? { ...node, invert: true } : node;
+  return isPlainPipeline(pipeline) ? node : { ...node, invert: pipeline.negated === true, timed: pipeline.timed };
 }
 
 function andOrNode(entry: AndOrList): PrintNode {
@@ -234,6 +235,7 @@ class CommandPrinter {
     if (node === null) return;
     if (this.skipThisIndent > 0) this.skipThisIndent--;
     else this.indent(this.indentation);
+    if (node.timed !== undefined) this.write(node.timed === 'posix' ? 'time -p ' : 'time ');
     if (node.invert) this.write('! ');
     if (node.kind === 'connection') {
       this.connection(node);

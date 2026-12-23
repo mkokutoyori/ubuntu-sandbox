@@ -28,11 +28,13 @@ import { inDashTableOrder } from '@/bash/dash/DashVariableTable';
 import { exportFunction, importFunctions, isFunctionExported } from '@/bash/runtime/ExportedFunctions';
 import type {
   Program, CommandList, AndOrList, Pipeline, Command,
-  SimpleCommand, IfClause, ForClause, WhileClause, UntilClause,
+  SimpleCommand, IfClause, ForClause, WhileClause, UntilClause, TimedAs,
   CaseClause, FunctionDef, BraceGroup, Subshell,
   DoubleBracket, DBExpr, ArithmeticCommand, CStyleForClause,
   Word, Assignment, Redirection,
 } from '@/bash/parser/ASTNode';
+import { isPlainPipeline } from '@/bash/parser/ASTNode';
+import { timeFormat, timeReport } from '@/bash/runtime/TimeReport';
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
 import { parseScript, tokensBeforeStray } from '@/bash/parser/ParseScript';
 import { Environment, withParentShellOptions, type PromptSource } from '@/bash/runtime/Environment';
@@ -1164,7 +1166,7 @@ export class BashInterpreter {
 
   private *runAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
-        && node.first.commands.length === 1 && !node.first.negated
+        && node.first.commands.length === 1 && isPlainPipeline(node.first)
         && node.first.commands[0].type === 'SimpleCommand' && !this.runsInsideTheShell(node.first.commands[0])) {
       this.pendingBackground = true;
       try {
@@ -1177,7 +1179,7 @@ export class BashInterpreter {
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && !node.first.negated
+    if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
         && node.first.commands.length === 1
         && (node.first.commands[0].type === 'Subshell' || node.first.commands[0].type === 'BraceGroup')
         && this.io?.beginBackgroundSubshell !== undefined) {
@@ -1185,14 +1187,14 @@ export class BashInterpreter {
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && !node.first.negated
+    if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
         && node.first.commands.length === 1 && isLoopCommand(node.first.commands[0])
         && this.io?.beginBackgroundSubshell !== undefined) {
       yield* this.runBackgroundGroup(foregroundGroup(node), commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
-    if (node.background && node.rest.length === 0 && !node.first.negated
+    if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
         && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')) {
       this.backgroundLastStage = true;
       this.pipelineLabel = andOrString(node);
@@ -1427,13 +1429,30 @@ export class BashInterpreter {
     const outerStage = this.pipelineStage;
     if (node.commands.length > 1) this.pipelineStage = true;
     try {
-      yield* this.runPipelineStages(node);
+      if (node.timed === undefined) yield* this.runPipelineStages(node);
+      else yield* this.timePipeline(node, node.timed);
     } finally {
       if (node.negated) this.errexitSuppress--;
       this.pipelineStage = outerStage;
     }
     if (inBackground) this.waitedForeground = waitedBefore;
     this.showEndedJobs();
+  }
+
+  private *timePipeline(node: Pipeline, timedAs: TimedAs): Effects<void> {
+    const clock = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
+    const startedAt = clock();
+    try {
+      yield* this.runPipelineStages(node);
+    } finally {
+      const processorMs = isEmptyPipeline(node) ? 0 : ASSUMED_PROCESSOR_MS;
+      const report = timeReport(timeFormat(timedAs, this.env.get('TIMEFORMAT')), {
+        realMs: clock() - startedAt, userMs: processorMs, sysMs: processorMs,
+      });
+      if (report !== null) {
+        this.log.write(2, 'text' in report ? `${report.text}\n` : `${this.diagnosticPrefix()}TIMEFORMAT: \`${report.invalid}': invalid format character\n`, 'never');
+      }
+    }
   }
 
   private waitedForeground = false;
@@ -1543,7 +1562,7 @@ export class BashInterpreter {
     try {
       const unit = alias.body.commands.at(0);
       const alone = unit !== undefined && alias.body.commands.length === 1 && unit.rest.length === 0 && unit.background !== true
-        && unit.first.commands.length === 1 && unit.first.negated !== true ? unit.first.commands[0] : null;
+        && unit.first.commands.length === 1 && isPlainPipeline(unit.first) ? unit.first.commands[0] : null;
       if (alone?.type === 'SimpleCommand') yield* this.visitSimpleCommand(alone);
       else yield* this.visitCommandList(alias.body);
     } finally {
@@ -4006,7 +4025,7 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
   const andOr = condition.commands[0];
   if (andOr.rest.length !== 0) return false;
   const pipeline = andOr.first;
-  if (pipeline.commands.length !== 1 || pipeline.negated) return false;
+  if (pipeline.commands.length !== 1 || !isPlainPipeline(pipeline)) return false;
   const cmd = pipeline.commands[0];
   if (cmd.type !== 'SimpleCommand' || cmd.words.length !== 1 || cmd.assignments.length !== 0) return false;
   const w = cmd.words[0];
@@ -4016,6 +4035,14 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
 
 function isShellProgram(name: string): boolean {
   return ['bash', 'sh', 'dash'].includes(name.slice(name.lastIndexOf('/') + 1));
+}
+
+const ASSUMED_PROCESSOR_MS = 1;
+
+function isEmptyPipeline(node: Pipeline): boolean {
+  const [command] = node.commands;
+  return node.commands.length === 1 && command.type === 'SimpleCommand'
+    && command.words.length + command.assignments.length + command.redirections.length === 0;
 }
 
 function isLoneSimpleCommand(node: AndOrList): boolean {
