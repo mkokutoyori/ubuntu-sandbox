@@ -9,6 +9,7 @@ export interface RedoSpan {
 }
 
 export interface RedoSource extends RedoSpan {
+  readonly path?: string;
   readonly image: BackupPieceImage | null;
   readonly records: ReadonlyArray<RedoRecord>;
 }

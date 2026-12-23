@@ -2,21 +2,31 @@
  * V$CONTROLFILE — control files, from the live instance parameter.
  */
 
+import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+
+const CONTROL_FILE_BLOCK_BYTES = 16384;
+const CONTROL_FILE_BLOCKS = 972;
 
 registerView({
   name: 'V$CONTROLFILE',
   comment: 'Control files',
   query({ instance }) {
-    const ctlFiles = (instance.getParameter('control_files') ?? '').split(',').map(f => f.trim());
+    const mounted = instance.state === 'MOUNT' || instance.state === 'OPEN';
+    const recoveryArea = (instance.getParameter('db_recovery_file_dest') ?? '').replace(/\/+$/, '');
     return queryResult(
       [
-        { name: 'NAME', dataType: oracleVarchar2(513) },
-        { name: 'STATUS', dataType: oracleVarchar2(7) },
+        col.str('STATUS', 7),
+        col.str('NAME', 513),
+        col.str('IS_RECOVERY_DEST_FILE', 3),
+        col.num('BLOCK_SIZE'),
+        col.num('FILE_SIZE_BLKS'),
+        col.num('CON_ID'),
       ],
-      ctlFiles.map(f => [f, 'VALID'])
+      mounted
+        ? instance.getControlFilePaths().map(path => [null, path, recoveryArea !== '' && path.startsWith(`${recoveryArea}/`) ? 'YES' : 'NO', CONTROL_FILE_BLOCK_BYTES, CONTROL_FILE_BLOCKS, 0])
+        : [],
     );
   },
 });

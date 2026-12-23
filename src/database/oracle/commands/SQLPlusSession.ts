@@ -179,7 +179,7 @@ const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
 function instanceReportLines(report: readonly string[]): string[] {
   if (report.length === 1 && report[0] === ORACLE_ERRORS.ORA_01081) return [...report];
-  if (report.includes(ORACLE_ERRORS.ORA_27041)) return [...report];
+  if (report.includes(ORACLE_ERRORS.ORA_27041) || report.includes(ORACLE_ERRORS.ORA_01078)) return [...report];
   return report.flatMap((line, index) => (
     ORACLE_ERROR_LINE.test(line) && !ORACLE_ERROR_LINE.test(report[index + 1] ?? '') ? [line, ...ERROR_BLOCK_END] : [line]
   ));

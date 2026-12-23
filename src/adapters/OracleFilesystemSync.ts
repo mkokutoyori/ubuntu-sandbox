@@ -614,6 +614,7 @@ export class OracleFilesystemSync {
       }
     }
 
+    if (db.instance.state !== 'MOUNT' && db.instance.state !== 'OPEN') return;
     db.instance.getControlFilePaths().forEach((f, i) => {
       if (seen.has(f)) return;
       seen.add(f);

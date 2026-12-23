@@ -261,7 +261,7 @@ export class RmanCommandDispatcher {
       { pattern: /^CONNECT CATALOG(?:\s+(.*))?$/i,                               command: new ConnectCatalogCommand() },
       { pattern: /^LIST DB_UNIQUE_NAME (?:OF DATABASE|ALL)$/i,                           command: new ListDbUniqueNameCommand() },
       { pattern: /^SHUTDOWN(?:\s+(IMMEDIATE|ABORT|NORMAL|TRANSACTIONAL))?$/i,     command: new ShutdownCommand() },
-      { pattern: /^STARTUP((?:\s+FORCE)?(?:\s+DBA)?(?:\s+(?:NOMOUNT|MOUNT|OPEN))?)$/i,                  command: new StartupCommand() },
+      { pattern: /^STARTUP((?:\s+FORCE)?(?:\s+DBA)?(?:\s+(?:NOMOUNT|MOUNT|OPEN))?(?:\s+PFILE\s*=\s*'[^']+')?)$/i, command: new StartupCommand() },
       { pattern: /^(ALTER\b.*)$/i, command: new AlterStatementCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },
@@ -337,8 +337,8 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP CONTROLFILECOPY ALL(.*)$/i,              command: new BackupCommand('controlfilecopyAll') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST) '[^']+'| DB_(?:UNIQUE_)?NAME '[^']+')*(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST) '[^']+'| DB_(?:UNIQUE_)?NAME '[^']+')*(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
       { pattern: /^FLASHBACK DATABASE TO ((?:BEFORE )?(?:SCN \d+|TIME (?:'[^']*'|"[^"]*")|SEQUENCE \d+(?: THREAD \d+)?|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))(?: PREVIEW(?: SUMMARY)?| VALIDATE HEADER)?)$/i, command: new FlashbackCommand() },
       { pattern: new RegExp(`^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \\d+(?: UNTIL SEQUENCE \\d+)?|UNTIL SEQUENCE \\d+|SEQUENCE \\d+|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})(?: THREAD \\d+)?|${ARCHIVED_LOG_SCN_RANGE_PATTERN})((?: (?:VALIDATE|PREVIEW(?: SUMMARY| RECALL)?(?: RECALL)?))*)$`, 'i'), command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },

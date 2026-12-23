@@ -2,7 +2,10 @@ import { MAINTENANCE_ALLOCATION_COMMAND, MAINTENANCE_CHANNEL_COMMANDS } from './
 
 const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECOPY|DATAFILECOPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
 const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|REPAIR|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
-const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
+export const IMPLICIT_CROSSCHECK_STEP = 'implicit_crosscheck';
+const DATABASE_MOUNTED = 'database mounted';
+const INSTANCE_COMMAND = /^(?:STARTUP|SHUTDOWN)\b/;
+export const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
 const ALLOCATED = 'allocated channel: ORA_DISK_1';
 const REUSED = 'using channel ORA_DISK_1';
 const RELEASED = 'released channel: ORA_DISK_1';
@@ -50,6 +53,11 @@ export class AutomaticChannelSession {
       if (released) this.open = false;
       const end = lines.at(-1) === '' ? lines.length - 1 : lines.length;
       return released ? [...lines.slice(0, end), RELEASED, ...lines.slice(end)] : [...lines];
+    }
+    if (INSTANCE_COMMAND.test(command)) {
+      const mounted = this.open && !command.startsWith('SHUTDOWN') && lines[0] === 'database is already started' ? lines.indexOf(DATABASE_MOUNTED) + 1 : 0;
+      this.reset();
+      return mounted > 0 ? [...lines.slice(0, mounted), RELEASED, ...lines.slice(mounted)] : [...lines];
     }
     if (MOUNT_COMMAND.test(command)) {
       const released = this.open;

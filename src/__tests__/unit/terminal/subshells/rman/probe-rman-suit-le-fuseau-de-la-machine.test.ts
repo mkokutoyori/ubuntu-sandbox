@@ -49,6 +49,7 @@ function context(zone: string | undefined, state: 'OPEN' | 'NOMOUNT' = 'OPEN'): 
       writeFile: (path: string) => { written.push(path); return ok(undefined); },
       readFile: (path: string) => ok(path === SYSTEM01 ? DATAFILE_IMAGE : CONTROL_IMAGE),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      listFilesRecursively: (dir: string) => written.filter(path => path.startsWith(`${dir}/`)),
     },
     getDatafiles: () => [{ fileNo: 1, path: SYSTEM01, sizeBytes: 1_000, tablespace: 'SYSTEM' }],
     getSpfileParam: () => undefined,
@@ -138,10 +139,13 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
       const open = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), context('Asia/Tokyo'));
       open.connect();
       open.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
+      open.processLine("CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
       open.processLine('BACKUP DATABASE');
       const offline = new RmanSession(
         new RmanSessionOptionsBuilder().withCatalog(catalog).build(), context('Asia/Tokyo', 'NOMOUNT'));
       offline.connect();
+      offline.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+      offline.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
       const result = offline.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
       expect(result.ok ? result.value.join('\n') : JSON.stringify(result)).toContain('looking for AUTOBACKUP on day: 20261007');
     });

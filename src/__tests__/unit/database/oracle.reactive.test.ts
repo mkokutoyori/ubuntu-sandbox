@@ -138,6 +138,7 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
   afterEach(() => { sync.stop(); __setDefaultEventBus(null); });
 
   it('parameter-changed writes /u01/.../dbs/spfileORCL.ora with cumulative state', () => {
+    inst.startup();
     inst.setParameter('sga_target', '1G', 'BOTH');
     inst.setParameter('processes', '500', 'SPFILE');
 

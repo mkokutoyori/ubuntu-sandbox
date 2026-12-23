@@ -29,7 +29,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   sql('ch3-tablespaces', 'SELECT tablespace_name, contents FROM dba_tablespaces;\nCOLUMN name FORMAT a45\nSELECT name FROM v$tempfile;', [/^TEMP\s+TEMPORARY$/m, /^UNDOTBS1\s+UNDO$/m, /temp01\.dbf$/m]),
   sql('ch3-controle', 'COLUMN name FORMAT a45\nSELECT name FROM v$controlfile;', [/control01\.ctl$/m, /control02\.ctl$/m]),
   sql('ch3-journaux', 'COLUMN member FORMAT a45\nSELECT group#, member FROM v$logfile ORDER BY group#;', [/^\s+1 \S+redo01\.log$/m, /^\s+3 \S+redo03\.log$/m]),
-  oracle('ch3-dbs', ORA, 'ls $ORACLE_HOME/dbs', [/initORCL\.ora/, /orapwORCL/, /spfileORCL\.ora/]),
+  oracle('ch3-dbs', ORA, 'ls $ORACLE_HOME/dbs', [/orapwORCL/, /spfileORCL\.ora/], { forbids: [/initORCL/] }),
   sql('ch3-spfile', 'SHOW PARAMETER spfile', [/^spfile\s+string\s+\/u01\/app\/oracle\/product\/19c\/db$/m, /^\s{49}home_1\/dbs\/spfileORCL\.ora$/m]),
   sql('ch3-demarrage-trois-temps', 'SHUTDOWN IMMEDIATE\nSTARTUP NOMOUNT\nSELECT status FROM v$instance;\nALTER DATABASE MOUNT;\nSELECT status FROM v$instance;\nALTER DATABASE OPEN;\nSELECT status FROM v$instance;', [/Database closed\.\nDatabase dismounted\.\nORACLE instance shut down\./, /^STARTED$/m, /^MOUNTED$/m, /^OPEN$/m]),
 

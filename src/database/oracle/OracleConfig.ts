@@ -63,6 +63,10 @@ export function missingFileOsLines(additionalInformation: number): string[] {
   return osErrorLines('ENOENT', additionalInformation);
 }
 
+export function genericServerParameterFilePath(): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/spfile.ora`;
+}
+
 export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {
   return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
 }
@@ -282,6 +286,14 @@ export const ORACLE_ERRORS = {
   ORA_01081: 'ORA-01081: cannot start already-running ORACLE - shut it down first',
   /** Database must be mounted */
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
+  ORA_01152: 'ORA-01152: file %s was not restored from a sufficiently old backup ',
+  ORA_01190: 'ORA-01190: control file or data file %s is from before the last RESETLOGS',
+  ORA_01194: 'ORA-01194: file %s needs more recovery to be consistent',
+  ORA_01277: "ORA-01277: file '%s' already exists",
+  ORA_01278: "ORA-01278: error creating file '%s'",
+  ORA_01580: 'ORA-01580: error creating control backup file %s',
+  ORA_01588: 'ORA-01588: must use RESETLOGS option for database open',
+  ORA_01589: 'ORA-01589: must use RESETLOGS or NORESETLOGS option for database open',
   ORA_01507: 'ORA-01507: database not mounted',
   ORA_01109: 'ORA-01109: database not open',
   ORA_01219: 'ORA-01219: database or pluggable database not open: queries allowed on fixed tables or views only',
@@ -743,6 +755,8 @@ export const ORACLE_ERRORS = {
   ORA_16698: 'ORA-16698: member has a LOG_ARCHIVE_DEST_n parameter setting conflict',
   ORA_16778: 'ORA-16778: redo transport error for one or more members',
   ORA_00227: 'ORA-00227: corrupt block detected in control file: (block %s, # blocks %s)',
+  ORA_00205: 'ORA-00205: error in identifying control file, check alert log for more info',
+  ORA_00210: 'ORA-00210: cannot open the specified control file',
   ORA_00202: "ORA-00202: control file: '%s'",
   ORA_01578: 'ORA-01578: ORACLE data block corrupted (file # %s, block # %s)',
   ORA_00345: 'ORA-00345: redo log write error block %s count %s',
@@ -832,6 +846,8 @@ export const ORACLE_ERRORS = {
   ORA_32015: 'ORA-32015: unable to restore SPFILE',
   ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
   ORA_01565: "ORA-01565: error in identifying file '%s'",
+  ORA_32001: 'ORA-32001: write to SPFILE requested but no SPFILE is in use',
+  LRM_00109: "LRM-00109: could not open parameter file '%s'",
   ORA_32002: 'ORA-32002: cannot create SPFILE already being used by the instance',
   ORA_32010: 'ORA-32010: cannot find entry to delete in SPFILE',
   ORA_24373: 'ORA-24373: invalid length specified for statement',
@@ -865,6 +881,9 @@ export const ORACLE_ERRORS = {
   ORA_03114: 'ORA-03114: not connected to ORACLE',
   ORA_03135: 'ORA-03135: connection lost contact',
   ORA_01116: 'ORA-01116: error in opening database file %s',
+  ORA_27300: 'ORA-27300: OS system dependent operation:%s failed with status: %s',
+  ORA_27301: 'ORA-27301: OS failure message: %s',
+  ORA_27302: 'ORA-27302: failure occurred at: %s',
   ORA_27041: 'ORA-27041: unable to open file',
   ORA_63999: 'ORA-63999: data file suffered media failure',
   ORA_01121: 'ORA-01121: cannot rename database file %s - file is in use or recovery',
