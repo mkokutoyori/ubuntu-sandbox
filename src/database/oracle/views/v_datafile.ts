@@ -34,8 +34,6 @@ registerView({
         df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
         datafileCheckpoint(df, instance).scn,
         datafileCheckpoint(df, instance).time,
-        df.autoextend ? 'YES' : 'NO',
-        'NO',
         datafileLastChange(ts, df, instance),
         df.creation?.scn ?? SEEDED_CREATION_SCN,
       ]);
@@ -53,8 +51,6 @@ registerView({
         { name: 'CREATION_TIME', dataType: oracleDate() },
         { name: 'CHECKPOINT_CHANGE#', dataType: oracleNumber(20) },
         { name: 'CHECKPOINT_TIME', dataType: oracleDate() },
-        { name: 'AUTOEXTENSIBLE', dataType: oracleVarchar2(3) },
-        { name: 'RECOVER', dataType: oracleVarchar2(3) },
         { name: 'LAST_CHANGE#', dataType: oracleNumber(20) },
         { name: 'CREATION_CHANGE#', dataType: oracleNumber(20) },
       ],

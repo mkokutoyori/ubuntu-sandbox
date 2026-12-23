@@ -36,7 +36,7 @@ describe('the account base of Ubuntu 22.04', () => {
       'www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin',
       'gnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin',
     ].join('\n'));
-    expect(await machine.executeCommand("grep -E '^(shadow|staff):' /etc/group")).toBe('shadow:x:42:\nstaff:x:50:');
+    expect(await machine.executeCommand("grep -E '^(shadow|staff):' /etc/group")).toBe('shadow:x:42:freerad\nstaff:x:50:');
   });
 
   it('/etc/skel holds the files of the bash package', async () => {

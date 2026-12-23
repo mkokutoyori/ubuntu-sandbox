@@ -251,7 +251,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mComp && !COMPRESSION_ALGORITHMS.includes(mComp[1].toUpperCase())) return failure(rmanMessage(RMAN_ERRORS.RMAN_06806, mComp[1], mComp[2] ?? 'DEFAULT'));
     if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1], (mComp[3] ?? 'TRUE').toUpperCase() === 'TRUE');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
-    if (/^SNAPSHOT CONTROLFILE NAME TO ''$/i.test(text)) return failure(`${ORACLE_ERRORS.ORA_07202}\nHelp: https://docs.oracle.com/error-help/db/ora-07202/`);
+    if (/^SNAPSHOT CONTROLFILE NAME TO ''$/i.test(text)) return failure(ORACLE_ERRORS.ORA_07202);
     const mSnap = text.match(/^SNAPSHOT CONTROLFILE NAME TO '([^']+)'$/i);
     if (mSnap) delta = cfg.setSnapshotControlfile(mSnap[1]);
     // ENCRYPTION FOR DATABASE ───────────────────────────────────────

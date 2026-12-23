@@ -41,6 +41,7 @@ describe('unit files and the disk', () => {
   });
 
   it('a running unit keeps its loaded version, and the restart says so', async () => {
+    await run('export SYSTEMD_COLORS=1');
     await run(`systemctl start neuf; sed -i s/100/200/ ${UNIT}`);
     expect(await run('systemctl restart neuf')).toBe(WARNING);
     expect(await sleeping()).toBe('/bin/sleep 100');

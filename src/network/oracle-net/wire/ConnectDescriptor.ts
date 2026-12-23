@@ -57,7 +57,7 @@ export function readConnectAddresses(text: string): ConnectAddress[] {
 export function readRequestedService(text: string): string | undefined {
   const connectData = findBalancedGroups(text, 'CONNECT_DATA')[0] ?? text;
   const service = readKeyword(connectData, 'SERVICE_NAME') ?? readKeyword(connectData, 'SID');
-  return service?.toUpperCase();
+  return service;
 }
 
 export function parseConnectDescriptor(text: string): ConnectDescriptor | null {
@@ -82,6 +82,16 @@ export interface ConnectDescriptorRequest {
   readonly programName: string;
   readonly hostName: string;
   readonly userName: string;
+}
+
+export const PING_ACCEPTED = '(ERR=0)(ALIAS=LISTENER)';
+
+export function renderPingDescriptor({ host, port }: ConnectAddress): string {
+  return `(DESCRIPTION=(CONNECT_DATA=(COMMAND=ping))(ADDRESS=(PROTOCOL=TCP)(HOST=${host})(PORT=${port})))`;
+}
+
+export function asksForPing(connectData: string): boolean {
+  return readKeyword(connectData, 'COMMAND')?.toLowerCase() === 'ping';
 }
 
 export function renderConnectDescriptor(request: ConnectDescriptorRequest): string {

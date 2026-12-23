@@ -30,7 +30,7 @@ async function run(machine: LinuxServer, line: string): Promise<string> {
 describe('cron is configured as its postinst leaves it', () => {
   it('crontab is SGID crontab and the spool belongs to the crontab group', async () => {
     const s = server();
-    expect(await run(s, 'getent group crontab')).toBe('crontab:x:102:');
+    expect(await run(s, 'getent group crontab')).toBe('crontab:x:104:');
     expect(await run(s, "stat -c '%A %U:%G %n' /usr/bin/crontab /var/spool/cron/crontabs")).toBe(
       '-rwxr-sr-x root:crontab /usr/bin/crontab\ndrwx-wx--T root:crontab /var/spool/cron/crontabs',
     );
@@ -99,7 +99,7 @@ describe('a program run by find -exec has no shell alias', () => {
 describe('addgroup --system takes the system range', () => {
   it('the first free GID from FIRST_SYSTEM_GID, and an existing system group is not an error', async () => {
     const s = server();
-    expect(await run(s, 'addgroup --system svcgrp')).toBe("Adding group `svcgrp' (GID 103) ...\nDone.");
+    expect(await run(s, 'addgroup --system svcgrp')).toBe("Adding group `svcgrp' (GID 127) ...\nDone.");
     expect(await run(s, 'addgroup --system svcgrp; echo $?')).toBe(
       "addgroup: The group `svcgrp' already exists as a system group. Exiting.\n0",
     );

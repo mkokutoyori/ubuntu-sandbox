@@ -36,8 +36,12 @@ const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
 const LAB_FILES = existsSync(LAB_DIR) ? readdirSync(LAB_DIR).filter((name) => name.endsWith('.json')).sort() : [];
 
+const BOOK_OPENS_AT = Date.UTC(2027, 0, 4, 8, 5, 0);
+
 beforeEach(() => {
-  __setDefaultScheduler(new VirtualTimeScheduler());
+  const clock = new VirtualTimeScheduler();
+  clock.setEpochOrigin(BOOK_OPENS_AT);
+  __setDefaultScheduler(clock);
   restoreProductionDefaults();
   resetCounters();
   resetDeviceCounters();

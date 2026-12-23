@@ -7,6 +7,7 @@
  * and `catalog start with` are syntax errors at columns 8, 14 and 19. The simulator answered `unknown command` to most of these and cataloged without asking.
  * The `default channel` wording of RMAN-03009 depends on channel state (TODO.md). Discriminated with git stash on src/terminal and src/database: 10 of the 13 cases fall; the three witnesses are NOPROMPT cataloging and the
  * empty directory (same result before: no question exists to skip or ask) and the missing backup piece (the RMAN-06214 list existed).
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -86,7 +87,7 @@ describe('CATALOG RECOVERY AREA', () => {
     expect(result.ok).toBe(false);
     const error = result.ok === false ? result.error : null;
     expect(error?.preamble).toEqual(['searching for all files in the recovery area', '']);
-    expect(error?.message).toMatch(/^RMAN-03002: failure of catalog command at [^\n]*\nORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-19801\/$/);
+    expect(error?.message).toMatch(/^RMAN-03002: failure of catalog command at [^\n]*\nORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set$/);
   });
 });
 

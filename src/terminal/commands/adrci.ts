@@ -22,9 +22,9 @@ export function adrciInterpreterOn(device: HostCapableDevice): AdrciInterpreter 
       if (absolute === ORACLE_CONFIG.DIAG_HOME) return instance.alertLog().entries();
       if (absolute !== listenerDiagnosticHome(instance.hostName())) return [];
       const clock = instance.hostClock();
-      return instance.listener.logEntries().map(({ at, line }) => ({
-        wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text: line,
-      }));
+      return instance.listener.logEntries().flatMap(({ at, messages }) => messages.map(text => ({
+        wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text,
+      })));
     },
   });
 }

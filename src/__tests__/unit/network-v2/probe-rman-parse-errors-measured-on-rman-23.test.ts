@@ -1,7 +1,7 @@
 /**
  * Measured on RMAN 23.26.4 (docker exec ora, rman target / < script):
- * - EXECUTE SCRIPT outside a RUN block is refused by the parser: RMAN-00558, RMAN-01009 `syntax error: found "execute": expecting one of: "allocate, alter, ..."`
- *   (the list is the one of 23.26, the 19c list is not reachable) and RMAN-01007 (the simulator answered RMAN-06002 as if the command had been understood);
+ * - EXECUTE SCRIPT outside a RUN block is refused by the parser: RMAN-00558, RMAN-01009 `syntax error: found "execute": expecting one of: "advise, allocate, alter, ..."`
+ *   (the list is the one captured on 19.3) and RMAN-01007 (the simulator answered RMAN-06002 as if the command had been understood);
  * - `--` is not a comment: a line that starts with it stops with RMAN-00558, RMAN-01006 `error signaled during parse` and RMAN-02001 `unrecognized punctuation
  *   symbol "-"` (the simulator said `found: unknown command: -- comment`), and after a command the command runs first, then the same stack is printed;
  * - `#` is the comment, and a statement after the failed one still runs.
@@ -11,6 +11,7 @@
  *   SHOW, REPORT, RESYNC, SET, SQL, CHANGE, VALIDATE, STARTUP, EXECUTE, HOST, CATALOG, DELETE and CONFIGURE are accepted.
  * Discriminated with `git stash push -- src/terminal` on the three changes together: 11 of the 13 cases fall. WITNESSES that pass either way: the `#` comment, SHOW inside a script, and the
  * script created without a refused statement.
+ * The top-level keyword list is the one captured on 19.3: it starts with `advise` and ends with `release`, without `rename`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -37,7 +38,7 @@ const withCatalog = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT
 describe('RMAN parse errors measured on 23.26', () => {
   it('EXECUTE SCRIPT outside RUN is a syntax error with the expecting-one-of list', () => {
     const out = rman('EXECUTE SCRIPT a;');
-    expect(out).toContain('RMAN-01009: syntax error: found "execute": expecting one of: "allocate, alter, analyze,');
+    expect(out).toContain('RMAN-01009: syntax error: found "execute": expecting one of: "advise, allocate, alter, analyze,');
     expect(out).toContain('RMAN-01007: at line 1 column 1 file: standard input');
     expect(out).not.toContain('RMAN-06002');
   });
@@ -97,7 +98,7 @@ describe('RMAN parse errors measured on 23.26', () => {
 
     it('the closing brace after a refused body is a syntax error of its own with the top-level list', () => {
       const out = withCatalog('CREATE SCRIPT mmx1 {', '  LIST BACKUP;', '}');
-      expect(out).toContain('RMAN-01009: syntax error: found "}": expecting one of: "allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect,');
+      expect(out).toContain('RMAN-01009: syntax error: found "}": expecting one of: "advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect,');
       expect(out.split('RMAN-01007: at line 1 column 1 file: standard input').length).toBe(2);
     });
 

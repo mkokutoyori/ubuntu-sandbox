@@ -7,6 +7,7 @@
  *   alias nosuch in <home>/network/admin/tnsnames.ora.` followed by the `Help:` line; the echoed statement shows `connect *` instead of the credentials.
  * The simulator answered `unknown command` to all of them. Discriminated with git stash on src/terminal and src/database: 4 of the 5 cases fall; the witness (a plain disk maintenance channel is
  * still allocated) passes either way.
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -43,7 +44,7 @@ describe('maintenance channel allocation', () => {
     const out = run("allocate channel for maintenance device type disk connect 'sys/oracle@nosuch';");
     expect(out).toContain('RMAN-10008: could not create channel context');
     expect(out).toContain('RMAN-10003: unable to connect to target database');
-    expect(out).toMatch(/ORA-12154: Cannot connect to database\. Cannot find alias nosuch in \S+\/network\/admin\/tnsnames\.ora\.\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-12154\//);
+    expect(out).toMatch(/ORA-12154: TNS:could not resolve the connect identifier specified/);
   });
 
   it('echoes connect * in a script', () => {

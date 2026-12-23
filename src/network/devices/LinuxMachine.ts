@@ -24,6 +24,7 @@
 
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
+import type { ClientProcess, ClientProgram } from '../equipment/HostCapabilities';
 import { GoogleAuthenticatorEnrolment } from './linux/otp/GoogleAuthenticator';
 import { enrolmentHost } from './linux/commands/iam/OneTimePasswords';
 import type { TypedLine } from '@/bash/history/TypedCommand';
@@ -107,6 +108,7 @@ import type { ListenDatagram } from '../snmp/ListenAddress';
 import { cmdUname } from './linux/system/SystemInfo';
 import { kernelHostname } from './linux/KernelHostname';
 import { readResolverIP } from './linux/commands/dns/resolverIP';
+import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdColors';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
 import { cursorOf } from './linux/journal/JournalRecord';
@@ -6373,6 +6375,14 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
+  startClientProcess(command: string, user?: string): ClientProcess {
+    return this.executor.startClientProcess(command, user);
+  }
+
+  clientProgram(): ClientProgram | null {
+    return this.executor.clientProgram();
+  }
+
   oracleCaller(program: string, user?: string): OsSecurityContext {
     return this.executor.oracleCaller(program, user);
   }
@@ -7245,9 +7255,15 @@ export abstract class LinuxMachine extends EndHost
     }
   }
 
-  runCommandFrameInSession(commandLine: string, session: LinuxShellSession): string {
+  runCommandFrameInSession(commandLine: string, session: LinuxShellSession, onTerminal = false): string {
     if (!this.isPoweredOn || session.disposed) return '';
-    return this.executor.executeInSession(commandLine, session);
+    const shown = this.executor.displayColor;
+    this.executor.displayColor = onTerminal;
+    try {
+      return this.executor.executeInSession(commandLine, session);
+    } finally {
+      this.executor.displayColor = shown;
+    }
   }
 
   subscribeCapture(listener: (pkt: import('./linux/network/PacketCaptureLog').CapturedPacket) => void): () => void {
@@ -7487,8 +7503,8 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.connectUnixStream(path, handlers);
   }
 
-  followJournal(args: string[], sink: (line: string) => void): () => void {
-    const host = journalctlHost(this.executor);
+  followJournal(args: string[], sink: (line: string) => void, onTerminal = false): () => void {
+    const host = journalctlHost(this.executor, onTerminal, systemdPalette(systemdColorsEnabled(onTerminal, this.executor.environmentOfCommand())));
     const journald = this.executor.logMgr.journald;
     const tail = journald.records()[journald.records().length - 1];
     let last = tail === undefined ? null : cursorOf(tail);
@@ -7564,7 +7580,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   followDmesg(
-    opts: { raw?: boolean; humanTime?: boolean; levelFilter?: readonly string[] },
+    opts: { raw?: boolean; humanTime?: boolean; colored?: boolean; levelFilter?: readonly string[] },
     listener: (line: string) => void,
   ): () => void {
     return this.executor.logMgr.followDmesg(opts, listener);

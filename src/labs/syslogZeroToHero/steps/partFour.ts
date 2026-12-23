@@ -351,6 +351,6 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch22-collecteur', 'SRV-LOGS', OWN_ALERTS, [/End of config validation run\. Bye\.$/m], { forbids: [/error/] }),
   linux('ch22-cron', 'SRV-LOGS', "echo '0 7 * * * root /usr/local/sbin/bilan' > /etc/cron.d/bilan", [/^$/m]),
   linux('ch22-coupe', 'SRV-WEB', 'systemctl stop rsyslog', [/^$/m]),
-  linux('ch22-matin', 'SRV-LOGS', 'date\ncat /var/log/alertes.log\nls /var/log/*.log-*', [/^ecrit .* srv-logs ERR bilan: plus de nouvelles de srv-web$/m, /alertes\.log-\d{8}/], { advanceMs: 2 * DAY_MS }),
+  linux('ch22-matin', 'SRV-LOGS', 'date\ncat /var/log/alertes.log\nls /var/log/*.log-*', [/^ecrit .* srv-logs ERR bilan: plus de nouvelles de srv-web$/m, /alertes\.log-\d{8}/], { advanceMs: DAY_MS + 3_600_000, untilUtcClock: '08:00' }),
   linux('ch22-rallume', 'SRV-WEB', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
 ];

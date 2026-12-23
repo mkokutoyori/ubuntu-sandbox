@@ -9,7 +9,7 @@ import { hostBannerDate } from '@/database/oracle/time/OracleHostClock';
 
 import type { HostCapableDevice } from '@/network';
 import { getOracleDatabase, initOracleFilesystem } from './database';
-import { parseConnectIdentifier, resolveOracleConnectTarget } from './oracleNet';
+import { parseConnectIdentifier, pingOracleListener } from './oracleNet';
 import { runAdrci } from './adrci';
 import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_BANNER, TNS_ERRORS } from '@/database/oracle/OracleConfig';
 import type { DataPumpTool } from '@/database/oracle/datapump/DataPumpParameters';
@@ -230,21 +230,15 @@ export function handleTnsping(
   addLine(adapter);
   addLine(`Attempting to contact ${connectDesc}`);
 
-  // tnsping only checks that a listener answers at the endpoint — it
-  // does NOT validate the service (real tnsping says OK even for an
-  // unknown service, because it never sends a CONNECT_DATA probe).
   const clock = getDefaultScheduler();
   const sentAt = clock.now();
-  const probe = resolveOracleConnectTarget(
-    device, `${desc.protocol === 'tcps' ? 'tcps:' : ''}//${desc.host}:${desc.port}/${desc.service}`, getOracleDatabase);
-  if (probe.ok === false && /ORA-28759|ORA-29024/.test(probe.error)) {
-    addLine(probe.error);
-  } else if (probe.ok === false && !/ORA-12514|ORA-12528/.test(probe.error)) {
+  const failure = pingOracleListener(device, desc.host, desc.port, desc.protocol);
+  if (failure !== null && /ORA-28759|ORA-29024/.test(failure)) {
+    addLine(failure);
+  } else if (failure !== null) {
     addLine(TNS_ERRORS.TNS_12541);
     addLine(` ${TNS_ERRORS.TNS_12560}`);
   } else {
-    // Listener answered; service-level refusals (ORA-12514/12528) are
-    // invisible to tnsping — it never sends a CONNECT_DATA probe.
     addLine(`OK (${Math.round(clock.now() - sentAt)} msec)`);
   }
 }

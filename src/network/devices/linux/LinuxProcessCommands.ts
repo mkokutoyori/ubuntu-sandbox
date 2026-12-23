@@ -16,7 +16,7 @@ import { convertSignalSpecs, signalListing } from '@/bash/runtime/Signals';
 import type { LinuxServiceManager, OperationResult, UnitFileChange } from './LinuxServiceManager';
 import type { LinuxJobTable } from './jobs/LinuxJobTable';
 import { memPercent, sharedKib, topCommand, taskBucketOf, type TaskBucket } from './system/ProcFormat';
-import { renderTable, type TableColumn, type TableStyle, padToWidth } from '../shells/cli/TextTable';
+import { padToWidth } from '../shells/cli/TextTable';
 
 function topCpuTime(ms: number): string {
   const min = Math.floor(ms / 60_000);
@@ -26,9 +26,12 @@ function topCpuTime(ms: number): string {
 }
 
 import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
+import { systemdPalette, underlined, type SystemdPalette } from './systemd/SystemdColors';
+import { renderTable, type TableCell } from './systemd/SystemdTable';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
 import { runSystemctlShow } from './systemd/systemctl/SystemctlShow';
 import { runSystemctlSetProperty } from './systemd/systemctl/SystemctlSetProperty';
+import { systemctlHelp } from './systemd/systemctl/SystemctlHelp';
 import { renderSystemStatus } from './systemd/systemctl/SystemStatus';
 import { alarming, renderUnitStatus, unitFileChangedWarning } from './systemd/systemctl/UnitStatus';
 import { renderDependencyTree } from './systemd/DependencyTree';
@@ -424,20 +427,38 @@ interface UnitRow {
   description: string;
 }
 
-/**
- * Le tableau de `systemctl list-units`, dont l'en-tete et les valeurs
- * partagent une seule mesure de largeur : ils s'ecrivaient chacun de
- * leur cote, et aucune colonne ne tombait sous son intitule.
- */
-const UNIT_COLUMNS: ReadonlyArray<TableColumn<UnitRow>> = [
-  { header: 'UNIT', value: (r) => r.unit },
-  { header: 'LOAD', value: (r) => r.load },
-  { header: 'ACTIVE', value: (r) => r.active },
-  { header: 'SUB', value: (r) => r.sub },
-  { header: 'DESCRIPTION', value: (r) => r.description },
-];
+const UNLOADED_STATES: ReadonlySet<string> = new Set(['error', 'not-found', 'bad-setting', 'masked']);
 
-const UNIT_TABLE: TableStyle = { gap: 1, rule: false, indent: '  ' };
+function unitCells(row: UnitRow, closesType: boolean, plain: boolean, palette: SystemdPalette): TableCell[] {
+  const shade = (sequence: string): string => (closesType ? underlined(sequence) : sequence);
+  const calm = closesType ? underlined(palette.normal) : '';
+  const unloaded = !plain && UNLOADED_STATES.has(row.load);
+  const failed = !plain && !unloaded && row.active === 'failed';
+  const active = failed ? shade(palette.highlightRed) : unloaded ? '' : calm;
+  const circle = unloaded ? shade(palette.highlightYellow) : failed ? shade(palette.highlightRed) : calm;
+  const cells = [
+    coloredCell(row.unit, active),
+    coloredCell(row.load, unloaded ? shade(palette.highlightRed) : failed ? '' : calm),
+    coloredCell(row.active, active),
+    coloredCell(row.sub, active),
+    coloredCell(row.description, calm),
+  ];
+  return plain ? cells : [coloredCell(unloaded || failed ? '●' : ' ', circle), ...cells];
+}
+
+function coloredCell(value: string, color = ''): TableCell {
+  return { kind: 'string', value, color, gapColor: color };
+}
+
+function tableLines(headers: readonly string[], rows: readonly (readonly TableCell[])[], legend: boolean, palette: SystemdPalette): string[] {
+  return renderTable(headers.map((header) => ({ header, align: 'left' })), rows, legend, palette).split('\n').slice(0, -1);
+}
+
+function unitTable(rows: readonly UnitRow[], legend: boolean, plain: boolean, palette: SystemdPalette): string[] {
+  const headers = ['unit', 'load', 'active', 'sub', 'description'];
+  const cells = rows.map((row, index) => unitCells(row, index + 1 < rows.length && unitSuffix(row.unit) !== unitSuffix(rows[index + 1].unit), plain, palette));
+  return tableLines(plain ? headers : [' ', ...headers], cells, legend, palette);
+}
 
 function describeUnitFileChange(change: UnitFileChange): string {
   return change.type === 'symlink' ? `Created symlink ${change.path} → ${change.source}.` : `Removed ${change.path}.`;
@@ -504,7 +525,11 @@ const NO_INSTALLATION_CONFIG_NOTICE = [
   '  instance name specified.',
 ].join('\n');
 
-function listUnitsLegend(records: number, all: boolean, filtered: boolean): string[] {
+function listedCount(records: number, noun: string, palette: SystemdPalette): string {
+  return `${records > 0 ? palette.highlight : palette.highlightRed}${records} ${noun} listed.${palette.normal}`;
+}
+
+function listUnitsLegend(records: number, all: boolean, filtered: boolean, palette: SystemdPalette): string[] {
   const legend = records > 0 ? [
     '',
     'LOAD   = Reflects whether the unit definition was properly loaded.',
@@ -512,8 +537,9 @@ function listUnitsLegend(records: number, all: boolean, filtered: boolean): stri
     'SUB    = The low-level unit activation state, values depend on unit type.',
   ] : [];
   const hint = "To show all installed unit files use 'systemctl list-unit-files'.";
-  if (all) return [...legend, `${records} loaded units listed.`, hint];
-  if (!filtered) return [...legend, `${records} loaded units listed. Pass --all to see loaded but inactive units, too.`, hint];
+  const counted = listedCount(records, 'loaded units', palette);
+  if (all) return [...legend, counted, hint];
+  if (!filtered) return [...legend, `${counted} Pass --all to see loaded but inactive units, too.`, hint];
   return [...legend, `${records} loaded units listed.`];
 }
 
@@ -630,12 +656,14 @@ export async function runSystemctlJobs(args: readonly string[], sm: LinuxService
 }
 
 export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color = false, unitJournal?: UnitJournal): SysCtlResult {
+  const palette = systemdPalette(color);
   const quiet = rawArgs.some((a) => QUIET_FLAGS.has(a));
   const args = rawArgs.filter((a) => !QUIET_FLAGS.has(a));
-  let sub = (args[0] || '').toLowerCase();
+  let sub = (args[0] || 'list-units').toLowerCase();
+  if (sub === '--help' || sub === '-h') return { output: systemctlHelp(color), exitCode: 0 };
   // Bare option invocations (`systemctl --failed`, `--type=service`,
   // `-t service`) are listing requests in real systemd.
-  if (sub.startsWith('-') && sub !== '--version') sub = 'list-units';
+  if (sub.startsWith('-') && !['--version', '--help', '-h'].includes(sub)) sub = 'list-units';
   // Les options se glissent avant le nom d'unité : `enable --now cron`
   // faisait chercher une unité nommée « --now ». Le nom est le premier
   // mot qui n'est pas une option.
@@ -777,6 +805,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       return listUnitFiles(
         sm.unitFilesOnDisk(),
         unitFileListRequest(args.slice(1)),
+        palette,
       );
 
     case 'list-units': {
@@ -796,8 +825,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       const kept = states.length > 0
         ? rows.filter((r) => states.includes(r.load) || states.includes(r.active) || states.includes(r.sub))
         : rows.filter((r) => showAll || r.sub !== 'dead');
-      const lines = renderTable(kept, UNIT_COLUMNS, { ...UNIT_TABLE, header: request.legend });
-      if (request.legend) lines.push(...listUnitsLegend(kept.length, showAll || states.includes('inactive'), states.length > 0));
+      const lines = unitTable(kept, request.legend, args.includes('--plain'), palette);
+      if (request.legend) lines.push(...listUnitsLegend(kept.length, showAll || states.includes('inactive'), states.length > 0, palette));
       return { output: lines.join('\n'), exitCode: 0 };
     }
 
@@ -899,7 +928,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       if (!sm.status(root)) {
         return { output: `Failed to get dependencies: Unit ${fullUnitName(root)} not found.`, exitCode: 1 };
       }
-      return { output: renderDependencyTree(root, sm.dependencyGraph()), exitCode: 0 };
+      return { output: renderDependencyTree(root, sm.dependencyGraph(), { stateOf: (name) => sm.status(name)?.state ?? null, palette }), exitCode: 0 };
     }
 
     case 'cat': {
@@ -915,7 +944,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         if (!first) printed.push('');
         first = false;
         if (changedOnDisk(sm, each)) warnings.push(outdatedCatWarning(each, color));
-        files.files.forEach((file, index) => printed.push(`${index > 0 ? '\n' : ''}# ${file.path}`, ...file.content.replace(/\n$/, '').split('\n')));
+        files.files.forEach((file, index) => printed.push(`${index > 0 ? '\n' : ''}${palette.highlightBlue}# ${file.path}${palette.normal}`, ...file.content.replace(/\n$/, '').split('\n')));
       }
       return { output: printed.join('\n'), stderr: warnings.join('\n'), exitCode: missing ? 1 : 0 };
     }

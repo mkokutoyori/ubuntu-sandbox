@@ -10,6 +10,7 @@ import type { UnitTimers } from './systemd/ServiceRuns';
 import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
 import { ShellSignals } from '@/bash/runtime/ShellSignals';
 import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
+import type { ClientProcess, ClientProgram } from '@/network/equipment/HostCapabilities';
 import { runGetfacl } from './acl/GetfaclCommand';
 import { runSetfacl } from './acl/SetfaclCommand';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
@@ -201,6 +202,7 @@ import {
   type ArchiveCtx,
 } from './coreutils';
 import { archiveAccessOf } from './coreutils/ArchiveAccess';
+import { systemdColorsEnabled, systemdPalette, type SystemdPalette } from './systemd/SystemdColors';
 import { cmdDiff } from './coreutils/DiffCommand';
 import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
@@ -1797,6 +1799,8 @@ export class LinuxCommandExecutor {
         this.userMgr.useradd(u, { m: true, s: '/bin/bash' });
         this.userMgr.provisionPassword(u, u);
         this.userMgr.usermod(u, { aG: 'sudo' });
+        const seeded = this.userMgr.getUser(u);
+        if (seeded) this.createSkeletonFiles(seeded.home, seeded.uid, seeded.gid);
       }
     }
 
@@ -5224,11 +5228,11 @@ export class LinuxCommandExecutor {
     return { output: '', stderr: told.join('\n'), exitCode: 0 };
   }
 
-  private systemctl(args: string[], onTerminal: boolean): SysCtlResult {
+  private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
-    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, onTerminal, (unitId, notBefore) => showJournalByUnit(
-      journalctlHost(this, onTerminal), unitId,
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => showJournalByUnit(
+      journalctlHost(this, onTerminal, palette), unitId,
       notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
       10,
     )));
@@ -6108,10 +6112,15 @@ export class LinuxCommandExecutor {
       nowMs: this.wallNow,
       deviceOf: (absPath: string) => this.mountTable.deviceOf(absPath),
       hostname: () => kernelHostname(this.vfs),
+      environment: () => this.environmentOfCommand(),
     };
   }
 
   displayColor = false;
+
+  systemdPalette(outputPiped = false): SystemdPalette {
+    return systemdPalette(systemdColorsEnabled(this.ctx(outputPiped).color === true, this.environmentOfCommand()));
+  }
 
   /**
    * Execute a command string through the bash interpreter.
@@ -6957,6 +6966,36 @@ export class LinuxCommandExecutor {
     } finally {
       this.bashPids.pop();
     }
+  }
+
+  private runningClient: ClientProgram | null = null;
+
+  clientProgram(): ClientProgram | null {
+    return this.runningClient;
+  }
+
+  startClientProcess(command: string, user: string = this.userMgr.currentUser): ClientProcess {
+    const account = this.userMgr.getUser(user);
+    const { pid } = this.processMgr.spawn({
+      command, comm: command.split(' ')[0], user,
+      uid: account?.uid ?? this.userMgr.currentUid, gid: account?.gid ?? this.userMgr.currentGid,
+      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd, environ: this.environmentOfCommand(),
+    });
+    return {
+      pid,
+      run: (work) => {
+        const outer = this.runningClient;
+        this.runningClient = { pid, name: command.split(' ')[0], user };
+        try {
+          return this.withProcessIdentity(pid, work);
+        } finally {
+          this.runningClient = outer;
+        }
+      },
+      end: (exitCode) => {
+        if (this.processMgr.get(pid) !== undefined) this.processMgr.exit(pid, exitCode);
+      },
+    };
   }
 
   async withProcessIdentityAsync<T>(pid: number, fn: () => Promise<T>): Promise<T> {
@@ -9557,11 +9596,11 @@ export class LinuxCommandExecutor {
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
       case 'journalctl': {
-        const result = runJournalctl(journalctlHost(this, !c.isPiped), args, cmd);
+        const result = runJournalctl(journalctlHost(this, !c.isPiped, this.systemdPalette(outputPiped)), args, cmd);
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
       case 'dmesg': {
-        const out = this.logMgr.executeDmesg(args);
+        const out = this.logMgr.executeDmesg(args, c.color === true && !['', 'dumb'].includes(this.environmentOfCommand().TERM ?? ''));
         return { output: out, exitCode: 0 };
       }
       case 'logrotate': return this.cmdLogrotate(args);
@@ -9660,7 +9699,7 @@ export class LinuxCommandExecutor {
         if (editing !== null) return this.runUnitEditor(editing);
         return this.asManagerClient(args, (allowed) => (allowed[0] === 'import-environment'
           ? this.importManagerEnvironment(allowed.slice(1).filter((word) => !word.startsWith('-')))
-          : this.systemctl(allowed, !c.isPiped)));
+          : this.systemctl(allowed, !c.isPiped, this.systemdPalette(outputPiped))));
       }
       case 'service': {
         if (args.length === 1 && args[0] === '--status-all') return serviceStatusAll(this.serviceMgr);
@@ -9760,8 +9799,8 @@ export class LinuxCommandExecutor {
         now: () => this.simulatedDate().getTime(),
         list: (p) => this.fileAccess().listDirectory(p)?.map((entry) => entry.name) ?? null,
         formatTime: (ms) => formatStatTime(ms, this.localZone()),
-      }, this.cwd, args);
-        return compared.exitCode === 2 ? { output: '', stderr: compared.output, exitCode: 2 } : { ...compared, stderr: '' };
+      }, this.cwd, args, { isTerminal: c.color === true, term: this.environmentOfCommand().TERM ?? '' });
+        return compared.exitCode === 2 ? { output: '', stderr: compared.output, exitCode: 2 } : { ...compared, stderr: compared.warning ?? '' };
       }
       case 'tar': return cmdTar({ ...this.archiveCtx(), stdin }, args);
       case 'gzip': return cmdGzip({ ...this.archiveCtx(), stdin }, args, 'gzip');

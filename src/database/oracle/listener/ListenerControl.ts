@@ -12,10 +12,11 @@
  *  - the lsnrctl transcript bodies (status / services), which used to be
  *    hand-copied in three places with hardcoded counters and uptime.
  */
-import { DEFAULT_HOST_CLOCK, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
+import { DEFAULT_HOST_CLOCK, hostOffsetLabel, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
 
 import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
 import type { InstanceState } from '../OracleInstance';
+import { readKeyword } from '@/network/oracle-net/wire/ConnectDescriptor';
 import { renderDateFormat } from '../functions/dateFormatModel';
 
 export type ListenerConnectOutcome = { ok: true } | { ok: false; error: string };
@@ -29,30 +30,48 @@ export interface ListenerScanLogEntry {
   readonly event: ListenerScanEvent;
 }
 
+export interface ListenerClient {
+  readonly address: string;
+  readonly port?: number;
+  readonly connectData?: string;
+}
+
 export interface ListenerConnectionLogEntry {
   readonly timestamp: string;
   readonly sourceIp: string;
+  readonly sourcePort: number | null;
+  readonly connectData: string;
   readonly service: string;
+  readonly requestedService: string;
   readonly result: 'established' | 'refused';
   readonly returnCode: number;
 }
 
-function formatListenerTimestampMs(d: Date): string {
-  return `${formatListenerTimestamp(d)}:${String(d.getUTCMilliseconds()).padStart(3, '0')}`;
+export interface ListenerLogEntry {
+  readonly at: number;
+  readonly messages: readonly string[];
 }
+
+const REFUSALS: Readonly<Record<number, string>> = {
+  12514: TNS_ERRORS.TNS_12514,
+  12528: TNS_ERRORS.TNS_12528,
+};
 
 export interface ListenerCommandLogEntry {
   readonly timestamp: string;
   readonly command: string;
   readonly returnCode: number;
   readonly clientHost: string | null;
-  readonly connectionId: string;
   readonly error: string | null;
 }
 
 export type ListenerCommandName = 'status' | 'services' | 'reload' | 'stop' | 'log_status' | 'trc_level' | 'log_file' | 'log_directory';
 
 const CONNECT_DATA_COMMANDS: ReadonlySet<string> = new Set(['status', 'services', 'reload', 'stop']);
+
+function requestedServiceIn(connectData: string | undefined): string | undefined {
+  return connectData === undefined ? undefined : readKeyword(connectData, 'SERVICE_NAME') ?? readKeyword(connectData, 'SID');
+}
 
 function formatListenerTimestamp(d: Date): string {
   return renderDateFormat(d, 'DD-MON-YYYY HH24:MI:SS');
@@ -72,11 +91,11 @@ export class ListenerControl {
   private _scanLog: ListenerScanLogEntry[] = [];
   private _connectionLog: ListenerConnectionLogEntry[] = [];
   private _noBanner = false;
-  private _logSink: ((line: string) => void) | null = null;
+  private _logSink: (() => void) | null = null;
+  private readonly _pings: number[] = [];
   private _commandLog: ListenerCommandLogEntry[] = [];
   private _logStatus = true;
   private _traceLevel = 'off';
-  private _commandCounter = 0;
 
   constructor(private readonly env: {
     sid: () => string;
@@ -158,20 +177,23 @@ export class ListenerControl {
 
   clearScanLog(): void { this._scanLog = []; }
 
-  setLogSink(sink: (line: string) => void): void { this._logSink = sink; }
+  setLogSink(sink: () => void): void { this._logSink = sink; }
 
   getConnectionLog(): readonly ListenerConnectionLogEntry[] { return [...this._connectionLog]; }
 
-  private recordConnection(sourceIp: string, service: string, result: 'established' | 'refused', returnCode: number): void {
-    const entry: ListenerConnectionLogEntry = {
-      timestamp: this.now().toISOString(), sourceIp, service: service.toUpperCase(), result, returnCode,
-    };
-    this._connectionLog.push(entry);
-    const line = `${this.wallText(this.now())} * `
-      + `(CONNECT_DATA=(SERVICE_NAME=${entry.service})) * `
-      + `(ADDRESS=(PROTOCOL=tcp)(HOST=${sourceIp})) * `
-      + `${result} * ${returnCode}`;
-    this._logSink?.(line);
+  private recordConnection(client: ListenerClient, service: string, result: 'established' | 'refused', returnCode: number): void {
+    this._connectionLog.push({
+      timestamp: this.now().toISOString(), sourceIp: client.address, sourcePort: client.port ?? null,
+      connectData: client.connectData ?? `(SERVICE_NAME=${service})`,
+      service: service.toUpperCase(), requestedService: requestedServiceIn(client.connectData) ?? service, result, returnCode,
+    });
+    this._logSink?.();
+  }
+
+  recordPing(): void {
+    if (!this._logStatus) return;
+    this._pings.push(this.now().getTime());
+    this._logSink?.();
   }
 
   get logStatus(): boolean { return this._logStatus; }
@@ -189,47 +211,59 @@ export class ListenerControl {
 
   recordCommand(command: ListenerCommandName, returnCode: number, clientHost: string, error: string | null = null): void {
     if (!this._logStatus) return;
-    this._commandCounter += 1;
     const entry: ListenerCommandLogEntry = {
       timestamp: this.now().toISOString(), command, returnCode,
       clientHost: CONNECT_DATA_COMMANDS.has(command) ? clientHost : null,
-      connectionId: this.connectionId(this._commandCounter), error,
+      error,
     };
     this._commandLog.push(entry);
-    this._logSink?.(this.renderCommand(entry));
-  }
-
-  private connectionId(counter: number): string {
-    const bytes = Array.from({ length: 16 }, (_, i) => (counter * 131 + i * 17 + this.now().getTime()) & 0xff);
-    return btoa(String.fromCharCode(...bytes));
+    this._logSink?.();
   }
 
   private versionCode(): number {
     return parseInt(ORACLE_CONFIG.VERSION, 10) * 0x1000000;
   }
 
-  private renderCommand(entry: ListenerCommandLogEntry): string {
-    const when = formatListenerTimestampMs(hostWallDate(this.clock(), Date.parse(entry.timestamp)));
+  private stamp(at: number): string {
+    return formatListenerTimestamp(hostWallDate(this.clock(), at));
+  }
+
+  private commandMessages(entry: ListenerCommandLogEntry): string[] {
     const data = entry.clientHost === null ? '' : `(CONNECT_DATA=(CID=(PROGRAM=)(HOST=${entry.clientHost})(USER=oracle))`
-      + `(COMMAND=${entry.command})(ARGUMENTS=64)(SERVICE=LISTENER)(VERSION=${this.versionCode()})(CONNECTION_ID=${entry.connectionId})) * `;
-    const tail = entry.error === null ? '' : `\n${entry.error}`;
-    return `${when} * ${data}${entry.command} * ${entry.returnCode}${tail}`;
+      + `(COMMAND=${entry.command})(ARGUMENTS=64)(SERVICE=LISTENER)(VERSION=${this.versionCode()})) * `;
+    return [`${this.stamp(Date.parse(entry.timestamp))} * ${data}${entry.command} * ${entry.returnCode}`, ...(entry.error === null ? [] : [entry.error])];
+  }
+
+  private connectionMessages(entry: ListenerConnectionLogEntry): string[] {
+    const refusal = REFUSALS[entry.returnCode];
+    const port = entry.sourcePort === null ? '' : `(PORT=${entry.sourcePort})`;
+    return [
+      `${this.stamp(Date.parse(entry.timestamp))} * (CONNECT_DATA=${entry.connectData}) * (ADDRESS=(PROTOCOL=tcp)(HOST=${entry.sourceIp})${port})`
+        + ` * establish * ${entry.requestedService} * ${entry.returnCode}`,
+      ...(refusal === undefined ? [] : [refusal]),
+    ];
   }
 
   getCommandLog(): readonly ListenerCommandLogEntry[] { return [...this._commandLog]; }
 
-  logEntries(): { at: number; line: string }[] {
-    const connections = this._connectionLog.map((entry) => ({
-      at: Date.parse(entry.timestamp),
-      line: `${formatListenerTimestampMs(hostWallDate(this.clock(), Date.parse(entry.timestamp)))} * (CONNECT_DATA=(SERVICE_NAME=${entry.service})) * `
-        + `(ADDRESS=(PROTOCOL=tcp)(HOST=${entry.sourceIp})) * ${entry.result} * ${entry.returnCode}`,
-    }));
-    const commands = this._commandLog.map((entry) => ({ at: Date.parse(entry.timestamp), line: this.renderCommand(entry) }));
-    return [...connections, ...commands].sort((a, b) => a.at - b.at);
+  logEntries(): ListenerLogEntry[] {
+    const connections = this._connectionLog.map(entry => ({ at: Date.parse(entry.timestamp), messages: this.connectionMessages(entry) }));
+    const commands = this._commandLog.map(entry => ({ at: Date.parse(entry.timestamp), messages: this.commandMessages(entry) }));
+    const pings = this._pings.map(at => ({ at, messages: [`${this.stamp(at)} * ping * 0`] }));
+    return [...connections, ...commands, ...pings].sort((a, b) => a.at - b.at);
   }
 
-  renderLogLines(): string[] {
-    return this.logEntries().map((entry) => entry.line);
+  logText(entries: readonly ListenerLogEntry[], preceding?: ListenerLogEntry): string {
+    const secondOf = (entry: ListenerLogEntry): number => Math.floor(entry.at / 1000);
+    return entries.map((entry, index) => {
+      const before = index === 0 ? preceding : entries[index - 1];
+      const heading = before !== undefined && secondOf(before) === secondOf(entry) ? [] : [this.isoStamp(entry.at)];
+      return `${[...heading, ...entry.messages].join('\n')}\n`;
+    }).join('');
+  }
+
+  private isoStamp(at: number): string {
+    return `${hostWallDate(this.clock(), at).toISOString().slice(0, -1)}000${hostOffsetLabel(this.clock())}`;
   }
 
   setNoBannerMode(enabled: boolean): void { this._noBanner = enabled; }
@@ -266,30 +300,30 @@ export class ListenerControl {
    * Outcomes mirror the real error ladder: no listener (ORA-12541),
    * unknown service (ORA-12514), instance blocking (ORA-12528).
    */
-  attemptConnect(service: string, sourceIp = 'unknown'): ListenerConnectOutcome {
+  attemptConnect(service: string, client: ListenerClient = { address: 'unknown' }): ListenerConnectOutcome {
     if (!this._running) {
       return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
     }
     const dynamic = this.dynamicallyRegistered(service);
     const staticallyKnown = this.staticallyRegistered(service);
     if (!dynamic && !staticallyKnown) {
-      this.recordConnection(sourceIp, service, 'refused', 12514);
+      this.recordConnection(client, service, 'refused', 12514);
       return { ok: false, error: ORACLE_ERRORS.ORA_12514 };
     }
     if (dynamic && this.serviceStatus() === 'READY') {
-      return this.establish(this.instanceHandler, sourceIp, service);
+      return this.establish(this.instanceHandler, client, service);
     }
     if (staticallyKnown) {
-      return this.establish(this.staticHandler(service), sourceIp, service);
+      return this.establish(this.staticHandler(service), client, service);
     }
     this.instanceHandler.refused++;
-    this.recordConnection(sourceIp, service, 'refused', 12528);
+    this.recordConnection(client, service, 'refused', 12528);
     return { ok: false, error: ORACLE_ERRORS.ORA_12528 };
   }
 
-  private establish(handler: HandlerCounters, sourceIp: string, service: string): ListenerConnectOutcome {
+  private establish(handler: HandlerCounters, client: ListenerClient, service: string): ListenerConnectOutcome {
     handler.established++;
-    this.recordConnection(sourceIp, service, 'established', 0);
+    this.recordConnection(client, service, 'established', 0);
     return { ok: true };
   }
 

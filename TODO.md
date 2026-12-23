@@ -6356,7 +6356,7 @@ On the real 7.6.2 image `config system interface` / `edit "nope"` / `next` answe
 
 - [oracle-plsql] Measured on Oracle Free 23.26.4 (PL/SQL battery, user c##zy), not closed: (1) a block that calls a routine with the wrong arguments, a function as a procedure or an invalid unit fails at COMPILE time in Oracle (`ORA-06550: line 1, column 27:` + `PLS-00306 ...` + `PL/SQL: Statement ignored`, nothing runs, marker under the call) - the simulator raises PLS-00306/PLS-00221 when the statement runs, with `ORA-06512`, because the PL/SQL AST carries neither line nor column; (2) PLS-00905 (object is invalid) and PLS-00230 (OUT parameter with a default) are not raised; (3) PLS-00103 lists what was expected after the offending symbol and gives the column of the symbol (`1/53`), the simulator says `unexpected ';' in expression` at 1/1; (4) `pragma exception_init(e, -1403)` is refused by Oracle (PLS-00701), accepted here; (5) `CALL p(null)` on an OUT parameter is PLS-306 in Oracle.
 
-- [oracle-views] Measured on Oracle Free 23.26.4: of the 451 views of the column ratchet (probe-oracle-view-columns-vs-real-oracle), 240 still differ after V$LOGFILE, V$VERSION, V$INSTANCE and 44 CON_ID-only views were aligned; the fixture lists them. Notable: V$DATAFILE has two invented columns (AUTOEXTENSIBLE, RECOVER, read by the RMAN integration in LinuxRmanContext) and lacks 24 real ones (CREATE_BYTES, BLOCKS, RFILE#...), V$SESSION lacks 47, V$SQL 93, V$PROCESS 17 and has four invented columns, V$PARAMETER lacks DEFAULT_VALUE/ISPDB_MODIFIABLE/UPDATE_COMMENT/HASH. Each needs its values computed from the engine, not filled with NULL; V$DATAFILE first needs the RMAN reader moved to V$TABLESPACE. Also open: DBA_DATA_FILES.RELATIVE_FNO and the datafile sizes of the seeded database, V$TABLESPACE/DBA_TABLESPACES BIGFILE (YES on the 23ai Free image, NO here: smallfile default of 19c).
+- [oracle-views] Measured on Oracle Free 23.26.4: of the 451 views of the column ratchet (probe-oracle-view-columns-vs-real-oracle), 240 still differ after V$LOGFILE, V$VERSION, V$INSTANCE and 44 CON_ID-only views were aligned; the fixture lists them. Notable: V$DATAFILE lacks 24 real columns (CREATE_BYTES, BLOCKS, RFILE#...), V$SESSION lacks 47, V$SQL 93, V$PROCESS 17 and has four invented columns, V$PARAMETER lacks DEFAULT_VALUE/ISPDB_MODIFIABLE/UPDATE_COMMENT/HASH. Each needs its values computed from the engine, not filled with NULL. Also open: DBA_DATA_FILES.RELATIVE_FNO and the datafile sizes of the seeded database, V$TABLESPACE/DBA_TABLESPACES BIGFILE (YES on the 23ai Free image, NO here: smallfile default of 19c).
 
 - [oracle-partition] Measured on Oracle Free 23.26.4 (partition battery, user c##zp), not closed: EXCHANGE SUBPARTITION is still swallowed by the parser as a no-op; `GLOBAL PARTITION BY ...` indexes are refused as a syntax error; after SPLIT/MERGE the affected local index partitions are UNUSABLE on Oracle (USER_IND_PARTITIONS.STATUS), the simulator keeps them USABLE; EXCHANGE does not compare indexes and constraints of both tables (ORA-14098/14130..14133); DELETE on a table whose unique index is unusable raises ORA-01502 even when no row matches (Oracle raises it when it needs to maintain the index).
 
@@ -7629,3 +7629,16 @@ packages.ubuntu.com). Le minuteur et le service sont poses, avec le texte des `e
 cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, et son texte n'a pas pu etre lu
 (archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
 c'est le minuteur qui tourne. A poser des que le texte est lisible.
+
+### [vrp] `ssh client first-time enable` est accepte et ignore
+
+Mesure le 2026-12-23 : depuis un `router-huawei` neuf, `stelnet 10.0.0.2` accepte la
+cle d'hote inconnue sans condition, et `RouterManagementService` jette
+`ssh client first-time ...`. La reference Huawei (« SSH Configuration Commands »,
+S220/S310 V600R023C00, lue par extraits de moteur de recherche) dit la fonction
+desactivee par defaut : sans elle, le client STelnet echoue a la premiere connexion.
+
+Bloque par l'autorite : les textes exacts de l'echec et des questions d'enregistrement
+de la cle ne sont pas lisibles (`support.huawei.com` repond 403 aux acces automatises,
+et les pages de `info.support.huawei.com` y renvoient). Deposer le PDF de la reference
+AR dans `official_docs/` permet de le fermer.

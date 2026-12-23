@@ -12,7 +12,7 @@ import type { ResourceControl } from '../properties/ResourceControl';
 import type { UnitInspector } from '../properties/UnitInspector';
 import { listenedAddresses, memoryAvailable, type UnitFacts } from '../properties/UnitProperties';
 import { controlGroupLines } from './ControlGroupTree';
-import { ANSI_HIGHLIGHT_GREEN, ANSI_HIGHLIGHT_RED, ANSI_HIGHLIGHT_YELLOW, ANSI_NORMAL } from './Highlight';
+import { painted, systemdPalette } from '../SystemdColors';
 
 const TREE_PREFIX = '             ';
 
@@ -22,12 +22,15 @@ interface Paint {
 }
 
 const UNPAINTED: Paint = { on: '', off: '' };
-export const alarming = (color: boolean): Paint => (color ? { on: ANSI_HIGHLIGHT_RED, off: ANSI_NORMAL } : UNPAINTED);
+export const alarming = (color: boolean): Paint => {
+  const { highlightRed, normal } = systemdPalette(color);
+  return { on: highlightRed, off: normal };
+};
 
 function statePaint(state: string | undefined, color: boolean): Paint {
-  if (!color) return UNPAINTED;
+  const { highlightGreen, normal } = systemdPalette(color);
   if (state === 'failed') return alarming(color);
-  return state === 'active' ? { on: ANSI_HIGHLIGHT_GREEN, off: ANSI_NORMAL } : UNPAINTED;
+  return state === 'active' ? { on: highlightGreen, off: normal } : UNPAINTED;
 }
 
 function stateGlyph(state: string | undefined): string {
@@ -104,7 +107,7 @@ function conditionLines(u: LinuxService, inspector: UnitInspector, color: boolea
   if (u.conditionCheck === undefined || u.conditionCheck.holds) return [];
   const unmet = [...u.conditions.conditions].reverse().filter((condition) => condition.unmet);
   return [
-    checkLine('  Condition:', u.conditionCheck.usec, inspector, `${color ? ANSI_HIGHLIGHT_YELLOW : ''}condition failed${color ? ANSI_NORMAL : ''}`),
+    checkLine('  Condition:', u.conditionCheck.usec, inspector, painted('condition failed', 'highlightYellow', color)),
     ...unmet.map((condition, index) => `${TREE_PREFIX}${index === unmet.length - 1 ? '└─' : '├─'} ${condition.name}=${condition.value} was not met`),
   ];
 }

@@ -556,6 +556,7 @@ const BASE_UNITS: DefaultUnit[] = [
     type: 'notify',
     execStart: '/lib/systemd/systemd-networkd',
     execReload: '/bin/kill -HUP $MAINPID',
+    user: 'systemd-network',
     after: ['network-pre.target'],
     enabledByDefault: true,
   },
@@ -819,7 +820,6 @@ const SERVER_UNITS: DefaultUnit[] = [
     description: 'Oracle High Availability Services',
     type: 'simple',
     execStart: '/etc/init.d/init.ohasd run',
-    user: 'oracle',
     enabledByDefault: true,
   },
   {
@@ -945,6 +945,12 @@ const UNKNOWN_HOST: SpecifierHost = {
   hostname: () => 'localhost', machineId: () => '', bootId: () => '', kernelRelease: () => '', architecture: () => 'x86-64',
 };
 
+const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = { chrony: '_chrony', atd: 'daemon' };
+
+function processUserOf(u: { readonly name: string; readonly user: string }): string {
+  return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
+}
+
 export class LinuxServiceManager {
   private readonly mirroredUnits = new Set<string>();
   private nowMs: () => number = simulationNowMs;
@@ -974,7 +980,20 @@ export class LinuxServiceManager {
 
   setMachine(machine: InspectedMachine): void {
     this.machine = machine;
+    this.identifyEarlyProcesses();
     this.timers.restartWaiting();
+  }
+
+  private identifyEarlyProcesses(): void {
+    for (const u of this.units.values()) {
+      for (const pid of [u.mainPid, ...(this.workerProcesses.get(u.name)?.keys() ?? [])]) {
+        const process = pid === undefined ? undefined : this.processMgr.get(pid);
+        const uid = process === undefined ? null : this.machine.accountId('user', process.user);
+        if (process === undefined || uid === null) continue;
+        const group = process.pid === u.mainPid ? u.group || process.user : process.user;
+        this.processMgr.setCredentials(process.pid, process.user, uid, this.machine.accountId('group', group) ?? process.gid);
+      }
+    }
   }
 
   private armTimer(unit: LinuxService): void {
@@ -1731,7 +1750,7 @@ export class LinuxServiceManager {
   }
 
   private spawnMain(u: LinuxService): void {
-    const user = u.user || 'root';
+    const user = processUserOf(u);
     const daemon = this.daemonProcesses.get(u.name)?.(u.execStart);
     if (daemon !== undefined) this.runLaunchers(u);
     const dynamic = u.dynamicUser ? this.dynamicUsers?.allocate(user) : undefined;

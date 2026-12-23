@@ -64,8 +64,7 @@ const INCARNATION_RULE = '------- ------- -------- ---------------- --- --------
 
 const unreadableTime = (ctx: IRmanOracleContext): RmanError => rmanStack(
   rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))),
-  ORACLE_ERRORS.ORA_01858,
-  'Help: https://docs.oracle.com/error-help/db/ora-01858/');
+  ORACLE_ERRORS.ORA_01858);
 
 export class ListBackupCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';

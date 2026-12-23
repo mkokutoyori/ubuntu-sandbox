@@ -55,10 +55,6 @@ export interface OracleAlertLogEntryAddedPayload extends OracleDeviceRef {
   text: string;
 }
 
-export interface OracleListenerConnectionLoggedPayload extends OracleDeviceRef {
-  line: string;
-}
-
 export interface OracleParameterChangedPayload extends OracleDeviceRef {
   key: string;
   oldValue: string | undefined;
@@ -790,7 +786,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.instance.server-process-started';     payload: OracleServerProcessStartedPayload }
   | { topic: 'oracle.instance.server-process-stopped';     payload: OracleServerProcessStoppedPayload }
   | { topic: 'oracle.instance.alert-log-entry-added';    payload: OracleAlertLogEntryAddedPayload }
-  | { topic: 'oracle.listener.connection-logged';        payload: OracleListenerConnectionLoggedPayload }
+  | { topic: 'oracle.listener.connection-logged';        payload: OracleDeviceRef }
   | { topic: 'oracle.instance.parameter-changed';        payload: OracleParameterChangedPayload }
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }
   | { topic: 'oracle.instance.shared-pool-flushed';      payload: OracleDeviceRef }

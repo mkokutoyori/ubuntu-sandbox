@@ -87,11 +87,27 @@ function installedStatus(host: PackageHost, record: DpkgRecord): { origin: strin
   return { origin, status: same === undefined ? '[installed,local]' : '[installed]' };
 }
 
-function list(host: PackageHost, args: readonly string[]): AptResult {
+interface AptColors {
+  readonly highlight: string;
+  readonly neutral: string;
+}
+
+function aptColors(ctx: LinuxCommandContext): AptColors {
+  const { executor } = ctx;
+  const colored = executor.ctx(ctx.outputPiped).color === true && executor.environmentOfCommand().NO_COLOR === undefined;
+  return colored ? { highlight: '\x1b[32m', neutral: '\x1b[0m' } : { highlight: '', neutral: '' };
+}
+
+function highlighted(line: string, { highlight, neutral }: AptColors): string {
+  const slash = line.indexOf('/');
+  return `${highlight}${line.slice(0, slash)}${neutral}${line.slice(slash)}`;
+}
+
+function list(host: PackageHost, args: readonly string[], colors: AptColors): AptResult {
   if (args.includes('--upgradable')) {
     const lines = pendingUpgrades(host).map(({ record, candidate }) =>
       `${record.entry.name}/${candidate.suites.join(',')} ${candidate.version} ${record.entry.arch} [upgradable from: ${record.version}]`);
-    return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
+    return { output: ['Listing... Done', ...lines.map((line) => highlighted(line, colors))].join('\n'), exitCode: 0 };
   }
   const patterns = args.slice(args.indexOf('list') + 1).filter((arg) => !arg.startsWith('-')).map(globExpression);
   const installedOnly = args.includes('--installed');
@@ -99,7 +115,7 @@ function list(host: PackageHost, args: readonly string[]): AptResult {
     .filter((name) => patterns.length === 0 || patterns.some((pattern) => pattern.test(name)))
     .map((name) => packageLine(host, name, installedOnly))
     .filter((line): line is string => line !== null);
-  return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
+  return { output: ['Listing... Done', ...lines.map((line) => highlighted(line, colors))].join('\n'), exitCode: 0 };
 }
 
 function globExpression(pattern: string): RegExp {
@@ -126,14 +142,14 @@ function packageLine(host: PackageHost, name: string, installedOnly = false): st
   return `${name}/${candidate.suites.join(',')} ${candidate.version} ${findPackage(name)?.arch ?? 'amd64'}`;
 }
 
-function search(host: PackageHost, terms: readonly string[]): AptResult {
+function search(host: PackageHost, terms: readonly string[], colors: AptColors): AptResult {
   if (terms.length === 0) return { output: 'E: You must give at least one search pattern', exitCode: 100 };
   const head = ['Sorting... Done', 'Full Text Search... Done'];
   const found = searchPackages(terms.join(' '))
     .map((entry) => ({ entry, line: packageLine(host, entry.name) }))
     .filter((match) => match.line !== null)
     .sort((a, b) => (a.entry.name < b.entry.name ? -1 : 1));
-  return { output: [...head, ...found.flatMap(({ entry, line }) => [line as string, `  ${entry.summary}`, ''])].join('\n'), exitCode: 0 };
+  return { output: [...head, ...found.flatMap(({ entry, line }) => [highlighted(line as string, colors), `  ${entry.summary}`, ''])].join('\n'), exitCode: 0 };
 }
 
 function debFileName(entry: PackageEntry, version: string = entry.version): string {
@@ -310,8 +326,8 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
 
   if (sub === 'update') return update(host, command);
   if (UPGRADE_VERBS.has(sub)) return upgrade(host, args, [command, ...args].join(' '), ctx.executor);
-  if (command === 'apt' && sub === 'list') return list(host, args);
-  if (command === 'apt' && sub === 'search') return search(host, names);
+  if (command === 'apt' && sub === 'list') return list(host, args, aptColors(ctx));
+  if (command === 'apt' && sub === 'search') return search(host, names, aptColors(ctx));
   if (command === 'apt' && (sub === 'show' || sub === 'policy')) return aptCacheCommand.runWithStatusSync!(ctx, args);
   if (sub === 'install' || sub === 'remove' || sub === 'purge') {
     if (names.length === 0) return { output: [...PREAMBLE, summary(0, 0, 0, notUpgraded(host, []))].join('\n'), exitCode: 0 };

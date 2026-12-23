@@ -38,6 +38,8 @@ export interface ActiveSessionInfo {
   machine: string;
   /** Client's real IPv4 for TCP (Oracle Net) sessions; null for bequeath. */
   clientIp: string | null;
+  clientPort: number;
+  clientPid: number | null;
   terminal: string;
   program: string;
   logonTime: Date;
@@ -89,6 +91,8 @@ export class SessionLimitTracker {
       osUser: osCtx.osUser,
       machine: osCtx.hostname,
       clientIp: osCtx.clientIp ?? null,
+      clientPort: osCtx.clientPort ?? 0,
+      clientPid: osCtx.clientPid ?? null,
       terminal: osCtx.terminal,
       program: osCtx.program,
       logonTime: hostNowDate(),
