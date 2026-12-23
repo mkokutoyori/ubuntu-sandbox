@@ -3,9 +3,10 @@ import { JournalStorage, type SpaceInfo } from './JournalStorage';
 import { defaultJournaldSettings, JournaldServer, type JournaldHost, type JournaldSettings, type ProcessFacts, type Ucred, type StdoutStream, type WriteTarget } from './JournaldServer';
 import { type JournalFileInfo, type VacuumResult, type VacuumSpec } from './JournalctlTool';
 import { type JournalRecord } from './JournalRecord';
-import { concat, formatBytes, utf8 } from './JournalText';
+import { formatBytes, utf8 } from './JournalText';
 import type { SealKey } from './seal/SealChain';
 import type { ForwardedMessage } from './JournalForwarders';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface JournaldPlatform {
   nowUsec(): number;
@@ -115,7 +116,7 @@ export class LinuxJournald {
     const ident = this.identifierOf(identifier, ucred);
     const origin = ucred !== null ? `${ident ?? ''}[${ucred.pid}]: ` : ident !== null ? `${ident}: ` : '';
     const header = utf8(`<${priority}>${this.platform.syslogTimestamp(Math.floor(realtime / 1_000_000))} ${origin}`);
-    this.platform.forwardSyslog(concat(header, message), ucred, realtime);
+    this.platform.forwardSyslog(concatBytes([header, message]), ucred, realtime);
   }
 
   private forwarded(priority: number, identifier: string | Uint8Array | null, message: Uint8Array, ucred: Ucred | null): ForwardedMessage {
@@ -167,7 +168,7 @@ export class LinuxJournald {
   }
 
   copyEntry(fields: ReadonlyArray<readonly [string, Uint8Array]>, realtimeUsec: number, monotonicUsec: number, bootId: string): JournalRecord | null {
-    const items = fields.map(([name, value]) => concat(utf8(`${name}=`), value));
+    const items = fields.map(([name, value]) => concatBytes([utf8(`${name}=`), value]));
     return this.storage.write(items, 6, 0, realtimeUsec, monotonicUsec, bootId);
   }
 

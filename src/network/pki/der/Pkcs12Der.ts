@@ -2,10 +2,11 @@ import { SHA256, sha256 } from '@/crypto/hash';
 import { hmac } from '@/crypto/mac/hmac';
 import type { PkiPrivateKey } from '../PkiKeyPair';
 import type { X509Certificate } from '../X509Certificate';
-import { der, children, parseDer, oidValue, integerValue, concatBytes, contextTag, DerError, type DerNode } from './Asn1';
+import { der, children, parseDer, oidValue, integerValue, contextTag, DerError, type DerNode } from './Asn1';
 import { encodeCertificate, decodeCertificate } from './X509Der';
 import { encodePrivateKeyPkcs8, decodePrivateKeyPkcs8 } from './KeyDer';
 import { pbes2Seal, pbes2Open, type KeyEncryptionCipher } from './EncryptedKeyDer';
+import { concatBytes } from '@/crypto/encoding';
 
 const OID_DATA = '1.2.840.113549.1.7.1';
 const OID_ENCRYPTED_DATA = '1.2.840.113549.1.7.6';

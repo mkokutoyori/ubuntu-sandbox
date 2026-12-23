@@ -1,3 +1,4 @@
+import { concatBytes } from '@/crypto/encoding';
 export const PRINT_CHAR_THRESHOLD = 300;
 export const PRINT_LINE_THRESHOLD = 3;
 export const JSON_THRESHOLD = 4096;
@@ -7,18 +8,6 @@ const decoder = new TextDecoder('utf-8');
 
 export const utf8 = (text: string): Uint8Array => encoder.encode(text);
 export const text = (bytes: Uint8Array): string => decoder.decode(bytes);
-
-export function concat(...parts: Uint8Array[]): Uint8Array {
-  let length = 0;
-  for (const part of parts) length += part.length;
-  const out = new Uint8Array(length);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
 
 export { equalBytes } from '@/crypto/encoding';
 
@@ -264,7 +253,7 @@ export function ellipsizeMem(s: Uint8Array, newLength: number, percent: number, 
     }
   }
   parts.push(s.slice(j));
-  return concat(...parts);
+  return concatBytes(parts);
 }
 
 function asciiEllipsize(s: Uint8Array, newLength: number, percent: number, utf8Locale: boolean): Uint8Array {
@@ -274,5 +263,5 @@ function asciiEllipsize(s: Uint8Array, newLength: number, percent: number, utf8L
   const needSpace = utf8Locale ? 1 : 3;
   const x = Math.floor(((newLength - needSpace) * percent + 50) / 100);
   const suffixLength = newLength - x - needSpace;
-  return concat(s.slice(0, x), utf8Locale ? ELLIPSIS : utf8('...'), s.slice(s.length - suffixLength));
+  return concatBytes([s.slice(0, x), utf8Locale ? ELLIPSIS : utf8('...'), s.slice(s.length - suffixLength)]);
 }

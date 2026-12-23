@@ -34,7 +34,7 @@ import type { GssPeer } from '@/network/kerberos/gssapi/GssAcceptor';
 import type { TlsServerConfig } from '@/network/tls/TlsServerSession';
 import { TlsServerSession } from '@/network/tls/TlsServerSession';
 import { encryptApplicationData, decryptApplicationData } from '@/network/http/https/ApplicationDataCipher';
-import { bytesToBinaryString, binaryStringToBytes } from '@/crypto/encoding';
+import { bytesToBinaryString, binaryStringToBytes, concatBytes } from '@/crypto/encoding';
 import { encodeRecords, decodeRecords } from '@/network/http/https/TlsRecordWire';
 import { stepServerHandshake } from './ldapStartTls';
 
@@ -233,13 +233,7 @@ export class LdapServerHandler {
     for (let offset = 0; offset < bytes.length; offset += maxSend) {
       frames.push(layer.encode(bytes.subarray(offset, Math.min(bytes.length, offset + maxSend))).data);
     }
-    const joined = new Uint8Array(frames.reduce((total, frame) => total + frame.length, 0));
-    let position = 0;
-    for (const frame of frames) {
-      joined.set(frame, position);
-      position += frame.length;
-    }
-    return joined;
+    return concatBytes(frames);
   }
 
   private unprotect(bytes: Uint8Array): Uint8Array {

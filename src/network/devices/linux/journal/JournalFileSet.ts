@@ -1,7 +1,7 @@
 import { type JournalRecord } from './JournalRecord';
 import { type JournalFileInfo } from './JournalctlTool';
-import { concat, utf8 } from './JournalText';
-import { bytesToBinaryString } from '@/crypto/encoding';
+import { utf8 } from './JournalText';
+import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 import { SealChain, type SealKey } from './seal/SealChain';
 import { JournalImage } from './format/JournalImage';
 import { jenkinsHash64 } from './format/JenkinsHash';
@@ -317,4 +317,4 @@ export class JournalFileSet {
   }
 }
 
-export const itemOf = (name: string, value: string | Uint8Array): Uint8Array => concat(utf8(`${name}=`), typeof value === 'string' ? utf8(value) : value);
+export const itemOf = (name: string, value: string | Uint8Array): Uint8Array => concatBytes([utf8(`${name}=`), typeof value === 'string' ? utf8(value) : value]);

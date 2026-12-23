@@ -15,6 +15,7 @@ import {
 import * as codec from './wire/NfsCodec';
 import type { DirEntry3, Fattr3, NfsFileHandle } from './wire/NfsTypes';
 import type { NfsAttributeObserver } from './NfsClientCache';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface NfsClientTransport {
   call(ip: IPAddress, port: number, request: Uint8Array): Uint8Array | null;
@@ -182,14 +183,7 @@ export class NfsClient {
       offset += result.data.length;
       if (result.eof || result.data.length === 0) break;
     }
-    const total = chunks.reduce((sum, c) => sum + c.length, 0);
-    const out = new Uint8Array(total);
-    let at = 0;
-    for (const chunk of chunks) {
-      out.set(chunk, at);
-      at += chunk.length;
-    }
-    return out;
+    return concatBytes(chunks);
   }
 
   write(ip: IPAddress, handle: NfsFileHandle, data: Uint8Array): NfsStatus {

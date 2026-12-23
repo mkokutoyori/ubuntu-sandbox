@@ -1,7 +1,5 @@
-import {
-  EF, NTP_HEADER_LENGTH, NTP_MAX_V4_MAC_LENGTH, NTS_MAX_COOKIES, NTS_MAX_TOTAL_COOKIE_LENGTH, NTS_MIN_UNIQ_ID_LENGTH,
-  NTS_MIN_UNPADDED_NONCE_LENGTH, NTS_KOD_NAK, concat, decryptAuthField, encodeField, generateAuthField, parseFields,
-} from './NtsNtp';
+import { EF, NTP_HEADER_LENGTH, NTP_MAX_V4_MAC_LENGTH, NTS_MAX_COOKIES, NTS_MAX_TOTAL_COOKIE_LENGTH, NTS_MIN_UNIQ_ID_LENGTH, NTS_MIN_UNPADDED_NONCE_LENGTH, NTS_KOD_NAK, decryptAuthField, encodeField, generateAuthField, parseFields } from './NtsNtp';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface NtsContext {
   readonly aead: number;
@@ -111,10 +109,10 @@ export class NtsClient {
     const requested = Math.min(NTS_MAX_COOKIES - this.cookies.length, Math.floor(NTS_MAX_TOTAL_COOKIE_LENGTH / (cookie.length + 4)));
     const parts: Uint8Array[] = [header, encodeField(EF.UNIQUE_IDENTIFIER, this.uniqueIdentifier), encodeField(EF.COOKIE, cookie)];
     for (let i = 0; i < requested - 1; i++) parts.push(encodeField(EF.COOKIE_PLACEHOLDER, new Uint8Array(cookie.length)));
-    const associated = concat(parts);
+    const associated = concatBytes(parts);
     const auth = generateAuthField(associated, this.context.c2s, this.nonce, new Uint8Array(0), NTP_MAX_V4_MAC_LENGTH + 4);
     this.okResponse = false;
-    return concat([associated, auth]);
+    return concatBytes([associated, auth]);
   }
 
   checkResponse(packet: Uint8Array): boolean {

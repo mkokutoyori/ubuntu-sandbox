@@ -18,7 +18,7 @@ import { md4 } from '@/crypto/hash/md4';
 import { sha1 } from '@/crypto/hash';
 import { md5 } from '@/crypto/hash';
 import { desEncryptBlock } from '@/crypto/cipher';
-import { utf8ToBytes, bytesToHex, hexToBytes } from '@/crypto/encoding';
+import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 
 function utf16LeBytes(text: string): Uint8Array {
   const out = new Uint8Array(text.length * 2);
@@ -27,14 +27,6 @@ function utf16LeBytes(text: string): Uint8Array {
     out[i * 2] = code & 0xff;
     out[i * 2 + 1] = (code >>> 8) & 0xff;
   }
-  return out;
-}
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((sum, p) => sum + p.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const p of parts) { out.set(p, offset); offset += p.length; }
   return out;
 }
 
@@ -75,7 +67,7 @@ export function challengeResponse(challenge8: Uint8Array, passwordHash16: Uint8A
 
 /** RFC 2759 §8.2 "ChallengeHash": SHA1(PeerChallenge + AuthenticatorChallenge + Username)[0:8]. Username is used as given — no NT domain-prefix stripping modeled. */
 export function challengeHash(peerChallenge16: Uint8Array, authChallenge16: Uint8Array, username: string): Uint8Array {
-  const digest = sha1(concat(peerChallenge16, authChallenge16, utf8ToBytes(username)));
+  const digest = sha1(concatBytes([peerChallenge16, authChallenge16, utf8ToBytes(username)]));
   return digest.subarray(0, 8);
 }
 
@@ -96,9 +88,9 @@ export function generateAuthenticatorResponse(
   peerChallenge16: Uint8Array, authChallenge16: Uint8Array, username: string,
 ): string {
   const passwordHashHash = md4(ntPasswordHash(password));
-  const digest = sha1(concat(passwordHashHash, ntResponse24, AUTH_RESPONSE_MAGIC1));
+  const digest = sha1(concatBytes([passwordHashHash, ntResponse24, AUTH_RESPONSE_MAGIC1]));
   const challenge = challengeHash(peerChallenge16, authChallenge16, username);
-  const finalDigest = sha1(concat(digest, challenge, AUTH_RESPONSE_MAGIC2));
+  const finalDigest = sha1(concatBytes([digest, challenge, AUTH_RESPONSE_MAGIC2]));
   return `S=${bytesToHex(finalDigest).toUpperCase()}`;
 }
 
@@ -118,7 +110,7 @@ const SHA_PAD2 = new Uint8Array(40).fill(0xf2);
 
 /** RFC 3079 §3.4 "GetMasterKey". */
 export function getMasterKey(ntPasswordHashHash16: Uint8Array, ntResponse24: Uint8Array): Uint8Array {
-  return sha1(concat(ntPasswordHashHash16, ntResponse24, MASTER_KEY_MAGIC1)).subarray(0, 16);
+  return sha1(concatBytes([ntPasswordHashHash16, ntResponse24, MASTER_KEY_MAGIC1])).subarray(0, 16);
 }
 
 /**
@@ -131,7 +123,7 @@ export function getMasterKey(ntPasswordHashHash16: Uint8Array, ntResponse24: Uin
  */
 export function getAsymmetricStartKey(masterKey16: Uint8Array, isSend: boolean, isServer: boolean): Uint8Array {
   const magic = isSend === isServer ? ASYM_START_MAGIC3 : ASYM_START_MAGIC2;
-  return sha1(concat(masterKey16, SHA_PAD1, magic, SHA_PAD2)).subarray(0, 16);
+  return sha1(concatBytes([masterKey16, SHA_PAD1, magic, SHA_PAD2])).subarray(0, 16);
 }
 
 /** Both 16-byte MPPE session keys a RADIUS server hands the NAS in an Access-Accept, from the NAS's perspective (`isServer = true`). */
@@ -163,8 +155,8 @@ export function encryptMppeKey(key: Uint8Array, secret: string, requestAuthentic
   const cipher = new Uint8Array(blockLen);
   for (let off = 0; off < blockLen; off += 16) {
     const b = off === 0
-      ? md5(concat(secretBytes, authBytes, saltBytes))
-      : md5(concat(secretBytes, cipher.subarray(off - 16, off)));
+      ? md5(concatBytes([secretBytes, authBytes, saltBytes]))
+      : md5(concatBytes([secretBytes, cipher.subarray(off - 16, off)]));
     for (let i = 0; i < 16; i++) cipher[off + i] = padded[off + i] ^ b[i];
   }
   return bytesToHex(saltBytes) + bytesToHex(cipher);
@@ -180,8 +172,8 @@ export function decryptMppeKey(wireHex: string, secret: string, requestAuthentic
   const plain = new Uint8Array(cipher.length);
   for (let off = 0; off < cipher.length; off += 16) {
     const b = off === 0
-      ? md5(concat(secretBytes, authBytes, saltBytes))
-      : md5(concat(secretBytes, cipher.subarray(off - 16, off)));
+      ? md5(concatBytes([secretBytes, authBytes, saltBytes]))
+      : md5(concatBytes([secretBytes, cipher.subarray(off - 16, off)]));
     for (let i = 0; i < 16; i++) plain[off + i] = cipher[off + i] ^ b[i];
   }
   const keyLen = plain[0];

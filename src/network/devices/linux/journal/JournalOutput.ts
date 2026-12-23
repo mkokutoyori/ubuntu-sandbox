@@ -1,9 +1,8 @@
 import { type SystemdClock, type TimestampStyle, formatTimestamp, type Zone } from '../systemd/SystemdTime';
 import { type JournalRecord, cursorOf, fieldNameIsValid } from './JournalRecord';
-import {
-  JSON_THRESHOLD, PRINT_CHAR_THRESHOLD, PRINT_LINE_THRESHOLD, concat, ellipsizeMem, formatBytes, isPrintableUtf8, stripTabAnsi, text, utf8,
-} from './JournalText';
+import { JSON_THRESHOLD, PRINT_CHAR_THRESHOLD, PRINT_LINE_THRESHOLD, ellipsizeMem, formatBytes, isPrintableUtf8, stripTabAnsi, text, utf8 } from './JournalText';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { concatBytes } from '@/crypto/encoding';
 
 export type OutputMode = 'short' | 'short-full' | 'short-iso' | 'short-iso-precise' | 'short-precise' | 'short-monotonic' | 'short-delta'
 | 'short-unix' | 'verbose' | 'export' | 'json' | 'json-pretty' | 'json-sse' | 'json-seq' | 'cat' | 'with-unit';
@@ -130,16 +129,16 @@ function printMultiline(out: ByteSink, prefix: number, columns: number, flags: O
     const body = message.slice(pos, end);
     const pad = ' '.repeat(indent);
     if (flags.fullWidth || flags.showAll || (prefix + len + 1 < columns && !tailLine)) {
-      out.write(concat(utf8(pad), body, utf8('\n')));
+      out.write(concatBytes([utf8(pad), body, utf8('\n')]));
       pos = end + 1;
       continue;
     }
     ellipsized = true;
     if (prefix < columns && columns - prefix >= 3) {
-      if (columns - prefix > len + 3) out.write(concat(utf8(pad), body, utf8('...\n')));
+      if (columns - prefix > len + 3) out.write(concatBytes([utf8(pad), body, utf8('...\n')]));
       else {
         const shortened = ellipsizeMem(body, columns - prefix, tailLine ? 100 : 90, utf8Locale);
-        out.write(shortened === null ? concat(utf8(pad), body, utf8('\n')) : concat(utf8(pad), shortened, utf8('\n')));
+        out.write(shortened === null ? concatBytes([utf8(pad), body, utf8('\n')]) : concatBytes([utf8(pad), shortened, utf8('\n')]));
       }
     } else out.write(utf8('...\n'));
     if (tailLine) break;
@@ -218,7 +217,7 @@ function outputShort(out: ByteSink, record: JournalRecord, mode: OutputMode, fla
     n += fakePid.length + 2;
   }
   parts.push(utf8(': '));
-  out.write(concat(...parts));
+  out.write(concatBytes(parts));
   let ellipsized = false;
   if (!flags.showAll && !isPrintableUtf8(message)) out.write(utf8(`[${formatBytes(message.length)} blob data]\n`));
   else ellipsized = printMultiline(out, n + 2, ctx.columns, flags, message, ctx.utf8Locale);
@@ -239,7 +238,7 @@ function outputVerbose(out: ByteSink, record: JournalRecord, flags: OutputFlags,
     if (!fieldNameIsValid(name, true)) return -1;
     if (outputFields !== null && !outputFields.has(name)) continue;
     const length = name.length + 1 + value.length;
-    const whole = concat(utf8(`${name}=`), value);
+    const whole = concatBytes([utf8(`${name}=`), value]);
     if (flags.showAll || ((length < PRINT_CHAR_THRESHOLD || flags.fullWidth) && isPrintableUtf8(whole))) {
       out.write(utf8(`    ${name}=`));
       printMultiline(out, 4 + name.length + 1, 0, { ...flags, fullWidth: true, showAll: false }, value, ctx.utf8Locale);
@@ -255,12 +254,12 @@ function outputExport(out: ByteSink, record: JournalRecord, outputFields: Readon
     if (name === '_BOOT_ID') continue;
     if (!fieldNameIsValid(name, true)) return -1;
     if (outputFields !== null && !outputFields.has(name)) continue;
-    const whole = concat(utf8(`${name}=`), value);
-    if (isPrintableUtf8(whole, false)) out.write(concat(whole, utf8('\n')));
+    const whole = concatBytes([utf8(`${name}=`), value]);
+    if (isPrintableUtf8(whole, false)) out.write(concatBytes([whole, utf8('\n')]));
     else {
       const length = new Uint8Array(8);
       new DataView(length.buffer).setBigUint64(0, BigInt(value.length), true);
-      out.write(concat(utf8(`${name}\n`), length, value, utf8('\n')));
+      out.write(concatBytes([utf8(`${name}\n`), length, value, utf8('\n')]));
     }
   }
   out.write(utf8('\n'));
@@ -347,7 +346,7 @@ function outputCat(out: ByteSink, record: JournalRecord, outputFields: ReadonlyS
   for (const name of fields) {
     const value = firstField(record, name);
     if (value === null) continue;
-    out.write(concat(value, utf8('\n')));
+    out.write(concatBytes([value, utf8('\n')]));
   }
   return 0;
 }

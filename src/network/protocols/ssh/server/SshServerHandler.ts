@@ -45,7 +45,7 @@ import { certificateKeyEvidence, certificateOfMaterial } from './UserCertificate
 import {
   keygenBlobDigest, keygenKeyFacts, keygenPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob,
 } from '@/network/devices/linux/network/SshKeygenMaterial';
-import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes, concatBytes } from '@/crypto/encoding';
 import {
   SshTransport, transportLink, type SshServerHostKey, type SshTransportConfig,
 } from '../transport/SshTransport';
@@ -108,9 +108,7 @@ class ChannelLines {
 }
 
 function decodeStdin(chunks: readonly Uint8Array[]): string {
-  const merged = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) { merged.set(chunk, at); at += chunk.length; }
+  const merged = concatBytes(chunks);
   return bytesToFileText(merged);
 }
 

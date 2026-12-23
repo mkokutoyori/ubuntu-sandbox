@@ -11,7 +11,7 @@
  * `Qpack.ts` already made of HPACK's integer/string helpers this session.
  */
 import {
-  encodeTLV, concat, parseTLV, parseAll, encodeInteger, decodeInteger,
+  encodeTLV, parseTLV, parseAll, encodeInteger, decodeInteger,
   decodeOctetString, encodeSequence,
   encodeContextConstructed, encodeApplication, UNIVERSAL_TAG,
   type ParsedTLV,

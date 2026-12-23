@@ -1,6 +1,7 @@
 import { deriveRecordKeys, sealRecord, openRecord } from './recordProtection';
 import { fragmentAsRecords, reassembleRecords, type TlsRecord } from './recordLayer';
 import type { CipherSuite } from './types';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface SealedFlight {
   readonly records: TlsRecord[];
@@ -61,17 +62,10 @@ export function openLeadingHandshake(
   const parts: Uint8Array[] = [];
   for (let index = 0; index < records.length; index++) {
     const plain = openRecord(keys, startSeq + index, records[index]);
-    if (plain === null) return index === 0 ? null : { plaintext: concatParts(parts), consumed: index };
+    if (plain === null) return index === 0 ? null : { plaintext: concatBytes(parts), consumed: index };
     const { contentType, plaintext } = reassembleRecords([{ ...plain, contentType: 'application_data' }], true);
-    if (contentType !== 'handshake') return index === 0 ? null : { plaintext: concatParts(parts), consumed: index };
+    if (contentType !== 'handshake') return index === 0 ? null : { plaintext: concatBytes(parts), consumed: index };
     parts.push(plaintext);
   }
-  return { plaintext: concatParts(parts), consumed: records.length };
-}
-
-function concatParts(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
+  return { plaintext: concatBytes(parts), consumed: records.length };
 }

@@ -2,11 +2,8 @@ import type { IPv4Packet } from '../core/types';
 import { decodePacket, encodePacket } from '../ipsec/packetCodec';
 import { systemRandom, type RandomSource } from '@/crypto/random';
 import { x25519 } from '@/crypto/ecc/x25519';
-import {
-  DATA_HEADER_LEN, INITIATION_LEN, KEY_LEN, MESSAGE_DATA, MESSAGE_INITIATION, MESSAGE_RESPONSE, RESPONSE_LEN, TAG_LEN,
-  aeadOpen, aeadSeal, compareBytes, concat, consumeInitiation, consumeResponse, createInitiation, createResponse,
-  deriveSessionKeys, equalBytes, publicKeyOf, validMac1, type InitiatorHandshake,
-} from './WireGuardNoise';
+import { DATA_HEADER_LEN, INITIATION_LEN, KEY_LEN, MESSAGE_DATA, MESSAGE_INITIATION, MESSAGE_RESPONSE, RESPONSE_LEN, TAG_LEN, aeadOpen, aeadSeal, compareBytes, consumeInitiation, consumeResponse, createInitiation, createResponse, deriveSessionKeys, equalBytes, publicKeyOf, validMac1, type InitiatorHandshake } from './WireGuardNoise';
+import { concatBytes } from '@/crypto/encoding';
 
 export const WIREGUARD_DEFAULT_MTU = 1420;
 export const REKEY_AFTER_MESSAGES = 2n ** 60n;
@@ -249,14 +246,14 @@ export class WireGuardDevice {
     if (peer.endpoint === undefined) return this.drop('no-endpoint');
     const plain = packet === null ? new Uint8Array(0) : encodePacket(packet);
     const wireLength = packet === null ? 0 : Math.ceil(packet.totalLength / PAD_MULTIPLE) * PAD_MULTIPLE;
-    const padded = packet === null ? plain : concat(plain, new Uint8Array((PAD_MULTIPLE - (plain.length % PAD_MULTIPLE)) % PAD_MULTIPLE));
+    const padded = packet === null ? plain : concatBytes([plain, new Uint8Array((PAD_MULTIPLE - (plain.length % PAD_MULTIPLE)) % PAD_MULTIPLE)]);
     const counter = keypair.sendCounter++;
     const header = new Uint8Array(DATA_HEADER_LEN);
     const view = new DataView(header.buffer);
     view.setUint32(0, MESSAGE_DATA, true);
     view.setUint32(4, keypair.remoteIndex, true);
     view.setBigUint64(8, counter, true);
-    const message = concat(header, aeadSeal(keypair.sending, counter, new Uint8Array(0), padded));
+    const message = concatBytes([header, aeadSeal(keypair.sending, counter, new Uint8Array(0), padded)]);
     peer.txBytes += message.length;
     return this.host.sendDatagram(peer.endpoint, this.listenPort, message, DATA_HEADER_LEN + wireLength + TAG_LEN);
   }

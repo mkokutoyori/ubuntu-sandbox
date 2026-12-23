@@ -1,6 +1,7 @@
 import { crc32 } from '@/network/rsyslog/Zlib';
 import { sha256 } from '@/crypto/hash/sha256';
 import { LzmaDecoder, LzmaError, parseLzmaProperties } from './LzmaDecoder';
+import { concatBytes } from '@/crypto/encoding';
 
 const MAGIC = [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00];
 const FOOTER_MAGIC = [0x59, 0x5a];
@@ -196,13 +197,7 @@ export function xzDecompress(source: Uint8Array): XzResult {
     if ((littleEndian(footer.subarray(4, 8)) + 1) * 4 !== indexSize) throw new LzmaError('backward size');
     if (footer[8] !== header[6] || footer[9] !== header[7]) throw new LzmaError('footer flags');
     if (footer[10] !== FOOTER_MAGIC[0] || footer[11] !== FOOTER_MAGIC[1]) throw new LzmaError('footer magic');
-    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const bytes = new Uint8Array(total);
-    let at = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, at);
-      at += chunk.length;
-    }
+    const bytes = concatBytes(chunks);
     return { ok: true, bytes };
   } catch (error) {
     if (error instanceof LzmaError) return { ok: false, reason: error.message };

@@ -7,7 +7,7 @@ import {
   aesCcmEncrypt, aesCcmDecrypt, chacha20Poly1305Encrypt, chacha20Poly1305Decrypt,
 } from '@/crypto/cipher';
 import { tripleDesEncryptBlock, tripleDesDecryptBlock } from '@/crypto/cipher/des';
-import { utf8ToBytes } from '@/crypto/encoding';
+import { concatBytes, utf8ToBytes } from '@/crypto/encoding';
 import type { TlsRecord } from '../recordLayer';
 import { CONTENT_TYPE_CODE } from '../types';
 import {
@@ -26,20 +26,13 @@ function hashOf(name: PrfHash | MacHash): HashAlgorithm {
   }
 }
 
-function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
-}
-
 function pHash(hash: HashAlgorithm, secret: Uint8Array, seed: Uint8Array, length: number): Uint8Array {
   const out = new Uint8Array(length);
   let a = seed;
   let produced = 0;
   while (produced < length) {
     a = hmac(hash, secret, a);
-    const block = hmac(hash, secret, concat(a, seed));
+    const block = hmac(hash, secret, concatBytes([a, seed]));
     const take = Math.min(block.length, length - produced);
     out.set(block.subarray(0, take), produced);
     produced += take;
@@ -50,7 +43,7 @@ function pHash(hash: HashAlgorithm, secret: Uint8Array, seed: Uint8Array, length
 export function tlsPrf(
   version: LegacyVersion, prf: PrfHash, secret: Uint8Array, label: string, seed: Uint8Array, length: number,
 ): Uint8Array {
-  const labelSeed = concat(utf8ToBytes(label), seed);
+  const labelSeed = concatBytes([utf8ToBytes(label), seed]);
   if (version === '1.2') return pHash(hashOf(prf), secret, labelSeed, length);
   const half = Math.ceil(secret.length / 2);
   const md5 = pHash(MD5, secret.subarray(0, half), labelSeed, length);
@@ -62,7 +55,7 @@ export function masterSecret(
   version: LegacyVersion, prf: PrfHash, preMaster: Uint8Array,
   clientRandom: Uint8Array, serverRandom: Uint8Array,
 ): Uint8Array {
-  return tlsPrf(version, prf, preMaster, 'master secret', concat(clientRandom, serverRandom), MASTER_SECRET_LENGTH);
+  return tlsPrf(version, prf, preMaster, 'master secret', concatBytes([clientRandom, serverRandom]), MASTER_SECRET_LENGTH);
 }
 
 export function extendedMasterSecret(
@@ -72,9 +65,9 @@ export function extendedMasterSecret(
 }
 
 export function handshakeHash(version: LegacyVersion, prf: PrfHash, messages: readonly Uint8Array[]): Uint8Array {
-  const all = concat(...messages);
+  const all = concatBytes(messages);
   if (version === '1.2') return hashOf(prf).digest(all);
-  return concat(MD5.digest(all), SHA1.digest(all));
+  return concatBytes([MD5.digest(all), SHA1.digest(all)]);
 }
 
 export function finishedVerifyData(
@@ -132,7 +125,7 @@ export function deriveKeyBlock(
   const aead = suite.mac === 'AEAD';
   const ivLength = aead ? shape.fixedIvLength : (version === '1.0' ? shape.fixedIvLength : 0);
   const total = 2 * (macLen + shape.encKeyLength + ivLength);
-  const block = tlsPrf(version, suite.prf, master, 'key expansion', concat(serverRandom, clientRandom), total);
+  const block = tlsPrf(version, suite.prf, master, 'key expansion', concatBytes([serverRandom, clientRandom]), total);
   let offset = 0;
   const take = (length: number): Uint8Array => { const out = block.slice(offset, offset + length); offset += length; return out; };
   const clientMac = take(macLen);
@@ -185,9 +178,9 @@ export class LegacyRecordProtection {
 
   private header(record: TlsRecord, length: number, seq: number): Uint8Array {
     const wire = PROTOCOL_VERSION_WIRE[this.version];
-    return concat(seqBytes(seq), Uint8Array.from([
+    return concatBytes([seqBytes(seq), Uint8Array.from([
       CONTENT_TYPE_CODE[record.contentType], (wire >> 8) & 0xff, wire & 0xff, (length >> 8) & 0xff, length & 0xff,
-    ]));
+    ])]);
   }
 
   private blockEncrypt(block: Uint8Array): Uint8Array {
@@ -251,11 +244,11 @@ export class LegacyRecordProtection {
     const aad = this.header(record, record.fragment.length, seq);
     if (this.suite.cipher === 'CHACHA20_POLY1305') {
       const { ciphertext, tag } = this.aeadSeal(this.chachaNonce(seq), aad, record.fragment);
-      return { ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concat(ciphertext, tag) };
+      return { ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concatBytes([ciphertext, tag]) };
     }
     const explicit = seqBytes(seq);
-    const { ciphertext, tag } = this.aeadSeal(concat(this.keys.fixedIv, explicit), aad, record.fragment);
-    return { ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concat(explicit, ciphertext, tag) };
+    const { ciphertext, tag } = this.aeadSeal(concatBytes([this.keys.fixedIv, explicit]), aad, record.fragment);
+    return { ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concatBytes([explicit, ciphertext, tag]) };
   }
 
   private openAead(seq: number, record: TlsRecord): TlsRecord | null {
@@ -272,12 +265,12 @@ export class LegacyRecordProtection {
     const explicit = body.subarray(0, 8);
     const cipherLength = body.length - 8 - tagLength;
     const aad = this.header(record, cipherLength, seq);
-    const plain = this.aeadOpen(concat(this.keys.fixedIv, explicit), aad, body.subarray(8, 8 + cipherLength), body.subarray(8 + cipherLength));
+    const plain = this.aeadOpen(concatBytes([this.keys.fixedIv, explicit]), aad, body.subarray(8, 8 + cipherLength), body.subarray(8 + cipherLength));
     return plain === null ? null : { ...record, fragment: plain };
   }
 
   private macOf(record: TlsRecord, content: Uint8Array, seq: number): Uint8Array {
-    return hmac(hashOf(this.suite.mac), this.keys.macKey, concat(this.header(record, content.length, seq), content));
+    return hmac(hashOf(this.suite.mac), this.keys.macKey, concatBytes([this.header(record, content.length, seq), content]));
   }
 
   private sealCbc(seq: number, record: TlsRecord): TlsRecord {
@@ -286,7 +279,7 @@ export class LegacyRecordProtection {
     const mac = this.macOf(record, record.fragment, seq);
     const unpadded = record.fragment.length + mac.length + 1;
     const padLength = (block - (unpadded % block)) % block;
-    const plain = concat(record.fragment, mac, new Uint8Array(padLength + 1).fill(padLength));
+    const plain = concatBytes([record.fragment, mac, new Uint8Array(padLength + 1).fill(padLength)]);
     const explicitIv = this.version === '1.0' ? null : randomBytes(block);
     let previous = explicitIv ?? this.chainIv;
     const encrypted = new Uint8Array(plain.length);
@@ -299,7 +292,7 @@ export class LegacyRecordProtection {
     if (this.version === '1.0') this.chainIv = previous;
     return {
       ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version],
-      fragment: explicitIv ? concat(explicitIv, encrypted) : encrypted,
+      fragment: explicitIv ? concatBytes([explicitIv, encrypted]) : encrypted,
     };
   }
 

@@ -1,4 +1,4 @@
-import { bytesToHex, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import {
   materialToPrivateKey, materialToPublicKey, rsaDecryptPkcs1, rsaEncryptPkcs1,
 } from '@/crypto/rsa';
@@ -60,13 +60,6 @@ function isHelloRandom(value: string): boolean {
   return /^[0-9a-f]{64}$/i.test(value);
 }
 
-function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
-}
-
 function handshakeRecords(version: LegacyVersion, bytes: Uint8Array): TlsRecord[] {
   return fragmentPlaintext('handshake', bytes).map((record) => ({
     ...record, legacyVersion: PROTOCOL_VERSION_WIRE[version],
@@ -89,12 +82,12 @@ function isChangeCipherSpec(record: TlsRecord | undefined): boolean {
 
 function reassembleHandshake(records: readonly TlsRecord[]): Uint8Array | null {
   if (records.length === 0) return null;
-  return concat(...records.map((record) => record.fragment));
+  return concatBytes(records.map((record) => record.fragment));
 }
 
 
 function keyExchangeSignedData(clientRandom: string, serverRandom: string, params: KeyExchangeParams): Uint8Array {
-  return concat(hexToBytes(clientRandom), hexToBytes(serverRandom), serverKeyExchangeParametersBytes(params));
+  return concatBytes([hexToBytes(clientRandom), hexToBytes(serverRandom), serverKeyExchangeParametersBytes(params)]);
 }
 
 export interface LegacyTraffic {
@@ -447,10 +440,10 @@ export class LegacyServerHandshake {
     if (suite.keyExchange === 'RSA') {
       if (exchange.type !== 'rsa') return null;
       const key = materialToPrivateKey(this.setup.serverPrivateKey.material);
-      const fallback = concat(
+      const fallback = concatBytes([
         Uint8Array.of((this.setup.clientVersionWire >> 8) & 0xff, this.setup.clientVersionWire & 0xff),
         hexToBytes(randomHex(PRE_MASTER_LENGTH - 2)),
-      );
+      ]);
       if (key === null) return fallback;
       const decrypted = rsaDecryptPkcs1(key, hexToBytes(exchange.encryptedPreMasterSecret));
       const versionMatches = decrypted !== null && decrypted.length === PRE_MASTER_LENGTH
@@ -528,7 +521,7 @@ export class LegacyServerHandshake {
     let sessionHash: Uint8Array | null = null;
     for (const message of bundle) {
       if (message.kind === 'legacy_certificate_verify' && verifiedLeaf !== null) {
-        const signed = concat(...this.messages);
+        const signed = concatBytes(this.messages);
         if (!verifyLegacy(verifiedLeaf.publicKey, version, signed, (message as LegacyCertificateVerify).signature, (message as LegacyCertificateVerify).signatureAlgorithm)) {
           return this.reject('decrypt_error');
         }
@@ -801,10 +794,10 @@ export class LegacyClientHandshake {
     if (suite.keyExchange === 'RSA') {
       const key = materialToPublicKey(leaf.publicKey.material);
       if (key === null) return this.fail('bad_certificate');
-      preMaster = concat(
+      preMaster = concatBytes([
         Uint8Array.of((setup.clientVersionWire >> 8) & 0xff, setup.clientVersionWire & 0xff),
         hexToBytes(randomHex(PRE_MASTER_LENGTH - 2)),
-      );
+      ]);
       exchange = { type: 'rsa', encryptedPreMasterSecret: bytesToHex(rsaEncryptPkcs1(key, preMaster)) };
     } else {
       const params = serverKeyExchange!.params;
@@ -862,7 +855,7 @@ export class LegacyClientHandshake {
       const verify: LegacyCertificateVerify = {
         kind: 'legacy_certificate_verify',
         ...(version === '1.2' ? { signatureAlgorithm: scheme } : {}),
-        signature: signLegacy(setup.clientPrivateKey, version, concat(...this.messages), scheme),
+        signature: signLegacy(setup.clientPrivateKey, version, concatBytes(this.messages), scheme),
       };
       out.push(verify);
       this.messages.push(encodeLegacyMessage(verify, this.wire));
