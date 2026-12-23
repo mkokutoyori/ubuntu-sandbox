@@ -172,18 +172,8 @@ export class LinuxSftpFSAdapter implements ISftpFileSystem {
     return 'Permission denied';
   }
 
-  // ── ACLs ────────────────────────────────────────────────────────────
-  // `PermissionCheckingFSDecorator` asks its base for these, optionally.
-  // Only the client-side `VfsSftpFileSystem` answered, so a `setfacl`
-  // deny stopped a transfer resolved in memory and let the same one
-  // through over the wire — the server is where it has to be enforced.
-
-  checkAclAccess(path: string, user: string, groups: readonly string[], need: number): boolean | null {
-    return this.vfs.checkAclAccess?.(path, user, groups, need) ?? null;
-  }
-
-  hasAcl(path: string): boolean {
-    return this.vfs.hasAcl?.(path) ?? false;
+  permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
+    return this.vfs.permits(path, mode, uid, gid, gids);
   }
 
   // ── symlinks (optional capability) ──────────────────────────────────

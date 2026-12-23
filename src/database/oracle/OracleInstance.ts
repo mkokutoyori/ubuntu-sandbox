@@ -42,6 +42,7 @@ import { MountedControlFile } from './storage/MountedControlFile';
 import type { ControlFileRecords } from './storage/ControlFileImage';
 import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
 import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
+import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl } from './listener/ListenerControl';
@@ -128,7 +129,6 @@ export interface OpenableDatafile {
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 const CHANGE_TRACKING_WRITER = 'CTWR';
-const REDO_BLOCK_BYTES = 512;
 
 function changeTrackingCreationFailure(path: string, errno: Errno): string {
   const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
@@ -942,6 +942,7 @@ export class OracleInstance {
         ...(known === undefined ? {} : { scn: known.nextScn, resetlogsId: known.resetlogsId, firstScn: known.firstScn, firstTime: known.firstTime, nextTime: known.nextTime }),
       },
     });
+    this.measureArchivedLog(path);
   }
 
   /**
@@ -1559,7 +1560,7 @@ export class OracleInstance {
 
   private redoBlockOf(group: RedoLogGroup, scn: number): number {
     const written = this._redoBuffer.filter((record) => record.scn > (group.firstScn ?? 0) && record.scn <= Math.min(scn, group.nextScn ?? Number.POSITIVE_INFINITY));
-    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_BYTES));
+    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_SIZE));
   }
 
   private onlineLogRecoveryEntry(group: RedoLogGroup): string {
@@ -2236,14 +2237,24 @@ export class OracleInstance {
   }
 
   private archiveClosedLog(closed: RedoLogSwitchClosedLog): void {
+    const path = this.archivedLogPathFor(closed.sequence, closed.resetlogsId);
+    const redo = this.redoToArchive(closed);
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
       payload: {
-        ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence, closed.resetlogsId),
-        scn: closed.nextScn, redo: this.redoToArchive(closed), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
+        ...this.ref(), sequence: closed.sequence, path,
+        scn: closed.nextScn, redo, origin: 'SWITCH', resetlogsId: closed.resetlogsId,
         firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: closed.nextTime,
       },
     });
+    this.measureArchivedLog(path, redo);
+  }
+
+  private measureArchivedLog(path: string, redo: readonly RedoRecord[] = []): void {
+    const record = this.getRuntimeState().archivedLogs.find(log => log.name === path && log.blocks === undefined);
+    if (record === undefined) return;
+    const onDisk = this.deviceFileStatus(path);
+    record.blocks = onDisk.kind === 'regular' ? redoBlocksOfFile(onDisk.size) : redoBlocksHolding(renderRedoStream(redo).length);
   }
 
   getRedoLogGroups(): RedoLogGroup[] {

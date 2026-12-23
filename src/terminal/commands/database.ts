@@ -161,11 +161,11 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // do not model the oracle OS identity.
     db.instance.setDeviceFileWriter((path, content, mode) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
-        createFileAsOracle?: (p: string, c: string, options: { mode?: number }) => 'written' | 'refused' | Errno;
+        createFileAsOracle?: (p: string, c: string, options: { mode?: number; declaredSizeBytes?: number }) => 'written' | 'refused' | Errno;
         writeFileFromEditor?: (p: string, c: string) => boolean;
       } | null;
       if (typeof dev?.createFileAsOracle === 'function') {
-        const outcome = dev.createFileAsOracle(path, content, { mode });
+        const outcome = dev.createFileAsOracle(path, content, { mode, declaredSizeBytes: declaredBytesOfImage(content) });
         return outcome === 'written' || (outcome === 'refused' ? false : outcome);
       }
       return typeof dev?.writeFileFromEditor === 'function' ? !!dev.writeFileFromEditor(path, content) : false;

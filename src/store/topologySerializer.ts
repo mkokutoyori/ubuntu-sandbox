@@ -157,6 +157,7 @@ interface TopologyFileExport {
   attributes?: number;
   size?: number;
   acl?: SavedExtendedAttributes['acl'];
+  defaultAcl?: SavedExtendedAttributes['defaultAcl'];
   capabilities?: SavedExtendedAttributes['capabilities'];
 }
 
@@ -167,6 +168,7 @@ interface TopologyDirectoryExport {
   mode: number;
   attributes?: number;
   acl?: SavedExtendedAttributes['acl'];
+  defaultAcl?: SavedExtendedAttributes['defaultAcl'];
 }
 
 interface TopologySymlinkExport {

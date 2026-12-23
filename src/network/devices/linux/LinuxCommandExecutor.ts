@@ -1,4 +1,6 @@
-import { accessAclEntries } from './fs/PosixAcl';
+import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
+import { runGetfacl } from './acl/GetfaclCommand';
+import { runSetfacl } from './acl/SetfaclCommand';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
 import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 /**
@@ -302,7 +304,8 @@ import { loopingScriptOf, scriptBodyOf } from './service/ServiceScriptRunner';
 import { DAEMON_PROGRAMS } from './LinuxServiceManager';
 import type { ProgramNature, UnitProgramHost } from './systemd/UnitPrograms';
 import { runSystemctlJobs } from './LinuxProcessCommands';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg } from './LinuxProcessCommands';
+import { initScriptPath, serviceInvocation, type ServiceWrapperHost } from './service/ServiceWrapper';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, serviceStatusAll, parseSignalArg } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -827,20 +830,6 @@ const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
   ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
 ];
 
-function parseAclEntry(entry: string): { kind: 'user' | 'group'; name: string; perms: number } | null {
-  const m = /^([ug])(?::([^:]*))?(?::([rwx-]{0,3}))?$/.exec(entry);
-  if (!m) return null;
-  const kind = m[1] === 'u' ? 'user' : 'group';
-  const name = m[2] ?? '';
-  let perms = 0;
-  for (const c of m[3] ?? '') {
-    if (c === 'r') perms |= 0o4;
-    else if (c === 'w') perms |= 0o2;
-    else if (c === 'x') perms |= 0o1;
-  }
-  return { kind, name, perms };
-}
-
 /** Map the short process state code to the long name procfs prints in
  *  /proc/<pid>/status (State: R (running) etc.). */
 function stateLabel(s: string): string {
@@ -950,7 +939,7 @@ const SESSION_UMASK = 0o022;
 
 const RUNS_IN_CURRENT_SHELL: ReadonlySet<string> = new Set(['umask', 'eval', 'source', '.', 'builtin', 'command', 'exec', 'time']);
 
-const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['is-active', 'is-enabled', 'is-failed', 'is-system-running']);
+const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['status', 'cat', 'is-active', 'is-enabled', 'is-failed', 'is-system-running']);
 
 function printsResultOnFailure(cmd: string, args: readonly string[], exitCode: number): boolean {
   if (exitCode === 0) return false;
@@ -1545,6 +1534,9 @@ export class LinuxCommandExecutor {
     const rootPartition = this.hardware.storage
       .flatMap((d) => d.partitions).find((p) => p.mountPoint === '/');
     if (rootPartition) this.vfs.setCapacityBytes(rootPartition.sizeBytes);
+    for (const partition of this.hardware.storage.flatMap((disk) => disk.partitions)) {
+      if (partition.mountPoint?.startsWith('/') && partition.mountPoint !== '/') this.vfs.attachPartition(partition.mountPoint, partition.sizeBytes);
+    }
     this.vfs.setReadOnlyResolver((p) => this.mountTable.isReadOnly(p), () => this.mountTable.hasReadOnly());
     this.seedSetuidBinaries();
     this.userMgr = new LinuxUserManager(this.vfs);
@@ -5843,6 +5835,20 @@ export class LinuxCommandExecutor {
       : { ...outcome, lineOriented: lineOriented || reportsOwnFailure(argv, outcome.exitCode) };
   }
 
+  private serviceWrapperHost(): ServiceWrapperHost {
+    return {
+      hasInitScript: (name) => ((this.vfs.resolveInode(initScriptPath(name))?.permissions ?? 0) & 0o111) !== 0,
+      canReload: (unit) => (this.serviceMgr.status(unit)?.execReload ?? '') !== '',
+      socketsTriggering: (unit) => this.serviceMgr.socketsTriggering(unit),
+    };
+  }
+
+  private behindServiceWrapper(command: readonly string[]): readonly string[] {
+    if (command[0] !== 'service' && command[0] !== '/usr/sbin/service') return command;
+    const invocation = serviceInvocation(command.slice(1), this.serviceWrapperHost());
+    return 'argv' in invocation && command[1] !== '--status-all' ? invocation.argv : command;
+  }
+
   private systemctlWaitsFor(command: string, args: readonly string[]): boolean {
     if (command !== 'systemctl') return false;
     const operands = args.filter((word) => !word.startsWith('-'));
@@ -5896,7 +5902,7 @@ export class LinuxCommandExecutor {
       const childEnv = this.environmentBehind(sudoLead, env);
       const viaSudo: SudoLead | null = argv[0] !== 'sudo' ? null
         : sudoLeadOf(sudoLead);
-      const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
+      const effective = [...this.behindServiceWrapper(argv[0] !== 'sudo' ? argv : sudoLead?.command ?? [])];
       const previousEnv = this._cmdEnv;
       this._cmdEnv = childEnv;
       const runner = this.networkRunner;
@@ -8585,8 +8591,8 @@ export class LinuxCommandExecutor {
         const result = this.handleLastlog(args);
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
-      case 'setfacl': return this.cmdSetfacl(args);
-      case 'getfacl': return this.cmdGetfacl(args);
+      case 'setfacl': return runSetfacl(args, this.aclHost(), stdin);
+      case 'getfacl': return runGetfacl(args, this.aclHost(), stdin);
       case 'getent': {
         // Real getent consults `/etc/nsswitch.conf` and walks the
         // declared sources per database. All output / exit-code logic
@@ -8873,13 +8879,10 @@ export class LinuxCommandExecutor {
         return out;
       }
       case 'service': {
-        if (args[0] === 'auditd' && args[1] === 'restart') this.auditRules.deleteAll();
-        const out = cmdService(args, this.serviceMgr);
-        if (args[0] === 'auditd' && args[1] === 'restart' && out.exitCode === 0) {
-          const warn = this.auditdRulesetWarning();
-          if (warn) return { output: warn, exitCode: 0 };
-        }
-        return out;
+        if (args.length === 1 && args[0] === '--status-all') return serviceStatusAll(this.serviceMgr);
+        const invocation = serviceInvocation(args, this.serviceWrapperHost());
+        if ('argv' in invocation) return this.dispatchFromInterpreter([...invocation.argv], this._cmdEnv, false, c.isPiped, undefined);
+        return { output: '', stderr: invocation.stderr, exitCode: invocation.exitCode };
       }
       case 'reboot':
       case 'shutdown': {
@@ -10667,64 +10670,22 @@ export class LinuxCommandExecutor {
 
   fail2banJail: (() => Fail2banAgent | null) | null = null;
 
-  private cmdSetfacl(args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0) return { output: 'Usage: setfacl [-m|-x] acl path', exitCode: 2 };
-    let mode: 'modify' | 'remove' | null = null;
-    const entries: string[] = [];
-    const paths: string[] = [];
-    for (let i = 0; i < args.length; i++) {
-      const a = args[i];
-      if (a === '-m' || a === '--modify') { mode = 'modify'; entries.push(args[++i] ?? ''); continue; }
-      if (a === '-x' || a === '--remove') { mode = 'remove'; entries.push(args[++i] ?? ''); continue; }
-      if (a === '-b' || a === '--remove-all') { mode = 'remove'; entries.push('*'); continue; }
-      if (a === '-R' || a === '--recursive') continue;
-      if (a === '-h' || a === '--help') return { output: 'setfacl - modify file ACLs', exitCode: 0 };
-      if (!a.startsWith('-')) paths.push(a);
-    }
-    if (!mode || entries.length === 0) return { output: 'setfacl: missing operation', exitCode: 2 };
-    if (paths.length === 0) return { output: 'setfacl: no file specified', exitCode: 2 };
-    for (const path of paths) {
-      const abs = this.vfs.normalizePath(path, this.cwd);
-      if (!this.vfs.resolveInode(abs)) {
-        return { output: `setfacl: ${path}: No such file or directory`, exitCode: 1 };
-      }
-      const inode = this.vfs.resolveInode(abs)!;
-      if (this.userMgr.currentUid !== 0 && inode.uid !== this.userMgr.currentUid) {
-        return { output: `setfacl: ${path}: Operation not permitted`, exitCode: 1 };
-      }
-      for (const entry of entries) {
-        const parsed = parseAclEntry(entry);
-        if (!parsed) return { output: `setfacl: Option -m: Invalid argument near character ${entry}`, exitCode: 2 };
-        if (mode === 'remove') {
-          if (parsed.kind === 'user') this.vfs.removeUserAcl(abs, parsed.name);
-          else if (parsed.kind === 'group') this.vfs.removeGroupAcl(abs, parsed.name);
-        } else if (parsed.kind === 'user') {
-          this.vfs.setUserAcl(abs, parsed.name, parsed.perms);
-        } else if (parsed.kind === 'group') {
-          this.vfs.setGroupAcl(abs, parsed.name, parsed.perms);
-        }
-      }
-    }
-    return { output: '', exitCode: 0 };
-  }
-
-  private cmdGetfacl(args: string[]): { output: string; exitCode: number } {
-    const paths = args.filter(a => !a.startsWith('-'));
-    if (paths.length === 0) return { output: 'Usage: getfacl path', exitCode: 2 };
-    const lines: string[] = [];
-    for (const path of paths) {
-      const abs = this.vfs.normalizePath(path, this.cwd);
-      const inode = this.vfs.resolveInode(abs);
-      if (!inode) { lines.push(`getfacl: ${path}: No such file or directory`); continue; }
-      const ownerName = this.userMgr.getUserByUid(inode.uid)?.username ?? String(inode.uid);
-      const groupName = this.userMgr.getGroupByGid(inode.gid)?.name ?? String(inode.gid);
-      lines.push(`# file: ${path.replace(/^\//, '')}`);
-      lines.push(`# owner: ${ownerName}`);
-      lines.push(`# group: ${groupName}`);
-      lines.push(...accessAclEntries(inode));
-      lines.push('');
-    }
-    return { output: lines.join('\n'), exitCode: 0 };
+  private aclHost(): AclCommandHost {
+    const actor = this.currentPathActor();
+    return {
+      vfs: this.vfs,
+      names: aclAccountNames(this.userMgr),
+      uid: this.userMgr.currentUid,
+      stdoutIsTerminal: this.terminalDescriptors.has(1) && !this.stdoutCaptured,
+      resolve: (path) => this.vfs.normalizePath(path, this.cwd),
+      refusal: (absolute) => this.path(absolute).traversalRefusal(),
+      listingRefusal: (absolute) => (actor.uid === 0 || this.path(absolute).canRead() ? null : 'Permission denied'),
+      readFile: (path) => {
+        const absolute = this.vfs.normalizePath(path, this.cwd);
+        const refusal = this.fileAccess().readRefusal(absolute);
+        return refusal === null ? { text: this.vfs.readFile(absolute) ?? '' } : { refusal };
+      },
+    };
   }
 
   handleLastlog(args: string[]): ToolResult {

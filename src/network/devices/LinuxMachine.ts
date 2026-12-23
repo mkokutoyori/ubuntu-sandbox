@@ -6397,7 +6397,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.vfs.setOverwrittenRanges(this.executor.vfs.normalizePath(path, '/'), ranges);
   }
 
-  freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
+  freeDiskBytes(path = '/'): number { return this.executor.vfs.freeBytes(path); }
 
   installSystemFile(
     path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},

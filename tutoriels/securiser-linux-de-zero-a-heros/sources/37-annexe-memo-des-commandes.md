@@ -25,6 +25,7 @@ Toutes les commandes du cours qui servent au quotidien, avec le chapitre où ell
 | fermer un compte tout de suite | `usermod -L nom` et `chage -E 0 nom` | 5 |
 | supprimer un compte et son dossier | `userdel -r nom` | 9 |
 | changer le propriétaire, les droits | `chown qui:groupe f`, `chmod 640 f` | 7 |
+| inviter quelqu'un sur un fichier (ACL) | `setfacl -m u:qui:r f`, `getfacl f` | 7 |
 | modifier les règles de `sudo` sans me piéger | `visudo -f /etc/sudoers.d/nom` | 8 |
 
 ### SSH

@@ -68,7 +68,7 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
     if (!searched.ok) return searched;
     if (this.base.exists(path)) {
       const s = this.base.stat(path);
-      if (s.ok && !this.userCtx.canWrite(s.value.mode, s.value.uid, s.value.gid)) {
+      if (s.ok && !this.allows(path, 'w', s.value)) {
         return err({ kind: 'PERMISSION_DENIED', path, operation: 'write' });
       }
     } else {
@@ -164,6 +164,14 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
 
   // ── private guards ────────────────────────────────────────────────
 
+  private allows(path: string, mode: 'r' | 'w' | 'x', attrs: SftpFileAttrs): boolean {
+    const { uid, gid, groups } = this.userCtx;
+    const verdict = this.base.permits?.(path, mode, uid, gid, groups) ?? null;
+    if (verdict !== null) return verdict;
+    if (mode === 'r') return this.userCtx.canRead(attrs.mode, attrs.uid, attrs.gid);
+    return mode === 'w' ? this.userCtx.canWrite(attrs.mode, attrs.uid, attrs.gid) : this.userCtx.canExecute(attrs.mode, attrs.uid, attrs.gid);
+  }
+
   private checkTraverse(path: string): Result<void> {
     if (this.userCtx.isRoot()) return ok(undefined);
     const segments = path.replace(/\/+$/, '').split('/');
@@ -172,7 +180,7 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
       const stat = this.base.stat(ancestor);
       if (!stat.ok) return ok(undefined);
       const attrs = stat.value;
-      if (attrs.type === 'directory' && !this.userCtx.canExecute(attrs.mode, attrs.uid, attrs.gid)) {
+      if (attrs.type === 'directory' && !this.allows(ancestor, 'x', attrs)) {
         return err({ kind: 'PERMISSION_DENIED', path: ancestor, operation: 'search' });
       }
     }
@@ -184,7 +192,7 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
     const stat = this.base.stat(path);
     if (!stat.ok) return propagateErr(stat);
     const a = stat.value;
-    if (this.userCtx.canRead(a.mode, a.uid, a.gid)) return ok(undefined);
+    if (this.allows(path, 'r', a)) return ok(undefined);
     return err({ kind: 'PERMISSION_DENIED', path, operation: 'read' });
   }
 
@@ -194,12 +202,7 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
     const stat = this.base.stat(parent);
     if (!stat.ok) return ok(undefined);
     const a = stat.value;
-    const aclVerdict = this.base.checkAclAccess?.(parent, this.userCtx.username, [], 0o2);
-    if (aclVerdict === false) {
-      return err({ kind: 'PERMISSION_DENIED', path: parent, operation: 'write' });
-    }
-    if (aclVerdict === true) return ok(undefined);
-    if (!this.userCtx.canWrite(a.mode, a.uid, a.gid)) {
+    if (!this.allows(parent, 'w', a)) {
       return err({ kind: 'PERMISSION_DENIED', path: parent, operation: 'write' });
     }
     return ok(undefined);
@@ -211,7 +214,7 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
     const ps = this.base.stat(parent);
     if (!ps.ok) return ok(undefined);
     const pa = ps.value;
-    if (!this.userCtx.canWrite(pa.mode, pa.uid, pa.gid)) {
+    if (!this.allows(parent, 'w', pa)) {
       return err({ kind: 'PERMISSION_DENIED', path: parent, operation: 'write' });
     }
     const stickyBit = (pa.mode & 0o1000) !== 0;

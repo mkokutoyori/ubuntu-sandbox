@@ -48,7 +48,7 @@ import type { ServiceState } from '../os/OSService';
 export type { ServiceState };
 
 /** Whether the unit is enabled at boot via Wants symlinks. */
-export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked';
+export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'indirect' | 'alias';
 
 /** systemd Type= directive: how the supervisor tracks the main process. */
 export type ServiceType = 'simple' | 'forking' | 'oneshot' | 'notify' | 'idle' | 'dbus';
@@ -148,6 +148,8 @@ export interface OperationResult {
   controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
   carriesInstallInfo?: boolean;
+  noSuchUnit?: boolean;
+  notice?: string;
 }
 
 export type UnitFileChange =
@@ -163,6 +165,7 @@ const SYSTEM_UNIT_DIR = '/usr/lib/systemd/system';
 /** Directory where local administrator overrides live (highest precedence). */
 const ETC_UNIT_DIR = '/etc/systemd/system';
 const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple', 'idle']);
+const UNIT_FILE_NAME = /\.(service|target|socket|timer)$/;
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
 const UNIT_SEARCH_PATH: readonly string[] = [
   ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
@@ -183,6 +186,7 @@ const lastSetting = (values: readonly string[] | undefined): string | undefined 
 interface UnitDropIn {
   readonly path: string;
   readonly content: string;
+  readonly mtime: number;
 }
 
 interface UnitSource extends UnitDropIn {
@@ -1606,11 +1610,15 @@ export class LinuxServiceManager {
     return { ok: true, changes };
   }
 
+  private absenceNotice(id: string): Pick<OperationResult, 'notice'> {
+    return UNIT_SEARCH_PATH.some((dir) => this.vfs.existsNoFollow(`${dir}/${id}`)) ? {} : { notice: `Unit ${id} does not exist, proceeding anyway.` };
+  }
+
   mask(name: string): OperationResult {
-    const unit = this.requireUnit(name);
-    if (!unit.ok) return unit;
-    const u = unit.unit;
-    const linkPath = `${ETC_UNIT_DIR}/${fullUnitName(u.name)}`;
+    const u = this.unitNamed(name);
+    const id = fullUnitName(u?.name ?? name);
+    const absence = this.absenceNotice(id);
+    const linkPath = `${ETC_UNIT_DIR}/${id}`;
     const existing = this.vfs.resolveInode(linkPath, false);
     const changes: UnitFileChange[] = [];
     if (existing === null) {
@@ -1622,25 +1630,27 @@ export class LinuxServiceManager {
     } else if (existing.target !== MASK_TARGET) {
       return { ok: false, error: `Failed to mask unit, file ${linkPath} already exists and is a symlink to ${existing.target}.`, verbatim: true };
     }
-    u.enabled = 'masked';
-    this.emitEnablement('linux.service.masked', u.name, 'masked');
-    return { ok: true, changes };
+    if (u !== undefined) u.enabled = 'masked';
+    this.emitEnablement('linux.service.masked', u?.name ?? name, 'masked');
+    return { ok: true, changes, ...absence };
   }
 
   unmask(name: string): OperationResult {
-    const unit = this.requireUnit(name);
-    if (!unit.ok) return unit;
-    const u = unit.unit;
+    const id = fullUnitName(name);
+    const absence = this.absenceNotice(id);
     const changes: UnitFileChange[] = [];
     for (const dir of MASKING_DIRS) {
-      const linkPath = `${dir}/${fullUnitName(u.name)}`;
+      const linkPath = `${dir}/${id}`;
       if (!this.masksUnit(linkPath)) continue;
       this.vfs.deleteFile(linkPath);
       changes.push({ type: 'unlink', path: linkPath });
     }
-    u.enabled = this.computeEnabledState(name, this.vfs.readFile(u.loadedFrom));
-    this.emitEnablement('linux.service.unmasked', u.name, u.enabled);
-    return { ok: true, changes };
+    const u = this.unitNamed(name);
+    if (u !== undefined) {
+      u.enabled = this.computeEnabledState(u.name, this.vfs.readFile(u.loadedFrom));
+      this.emitEnablement('linux.service.unmasked', u.name, u.enabled);
+    }
+    return { ok: true, changes, ...absence };
   }
 
   private masksUnit(path: string): boolean {
@@ -1849,11 +1859,9 @@ export class LinuxServiceManager {
 
   daemonReload(): void {
     const merged = new Map<string, UnitSource>();
-    this.templates.clear();
     for (const dir of UNIT_SEARCH_PATH) {
-      for (const u of this.scanDir(dir)) {
-        const known = isTemplateName(u.name) ? this.templates : merged;
-        if (!known.has(u.name)) known.set(u.name, { path: u.path, content: u.content, dropIns: this.dropInsOf(u.name) });
+      for (const { name, ...file } of this.scanDir(dir)) {
+        if (!isTemplateName(name) && !merged.has(name)) merged.set(name, { ...file, dropIns: this.dropInsOf(name) });
       }
     }
     for (const name of [...this.units.keys(), ...this.linkedInstances()]) {
@@ -1869,12 +1877,12 @@ export class LinuxServiceManager {
         const u = this.units.get(name)!;
         if (u.mainPid !== undefined) this.processMgr.kill(u.mainPid, 'SIGKILL');
         this.timerScheduler.disarm(name);
-        this.units.delete(name);
+        this.forget(name);
       }
     }
   }
 
-  private readonly templates = new Map<string, UnitSource>();
+  private readonly loadedSources = new Map<string, UnitSource>();
   private specifierHost: SpecifierHost | null = null;
 
   setSpecifierHost(host: SpecifierHost): void { this.specifierHost = host; }
@@ -1890,7 +1898,7 @@ export class LinuxServiceManager {
         }
       }
     }
-    return [...paths.keys()].sort().map((key) => ({ path: paths.get(key)!, content: this.vfs.readFile(paths.get(key)!) ?? '' }));
+    return [...paths.keys()].sort().map((key) => ({ path: paths.get(key)!, content: '', mtime: 0, ...this.readUnitFile(paths.get(key)!) }));
   }
 
   private linkedInstances(): string[] {
@@ -1914,15 +1922,71 @@ export class LinuxServiceManager {
 
   private instanceSource(name: string): UnitSource | null {
     const template = templateOf(name);
-    const source = template === null ? undefined : this.templates.get(template);
-    return source === undefined ? null : { ...source, dropIns: this.dropInsOf(name) };
+    const file = template === null ? null : this.fragmentOf(template);
+    return file === null ? null : { ...file, dropIns: this.dropInsOf(name) };
+  }
+
+  private readUnitFile(path: string): { content: string; mtime: number } | null {
+    const content = this.vfs.readFile(path);
+    return content === null ? null : { content, mtime: this.vfs.resolveInode(path)?.mtime ?? 0 };
+  }
+
+  private fragmentOf(name: string): UnitDropIn | null {
+    for (const dir of UNIT_SEARCH_PATH) {
+      const path = `${dir}/${fullUnitName(name)}`;
+      const file = this.masksUnit(path) ? null : this.readUnitFile(path);
+      if (file !== null) return { path, ...file };
+    }
+    return null;
+  }
+
+  private sourceOnDisk(name: string): UnitSource | null {
+    const file = isTemplateName(name) ? null : this.fragmentOf(name);
+    return file === null ? this.instanceSource(name) : { ...file, dropIns: this.dropInsOf(name) };
+  }
+
+  needsDaemonReload(name: string): boolean {
+    const short = name.replace(/\.service$/, '');
+    const loaded = this.loadedSources.get(short);
+    if (loaded === undefined) return false;
+    const changed = (file: UnitDropIn): boolean => {
+      const now = this.readUnitFile(file.path);
+      return now === null || now.mtime > file.mtime || now.content !== file.content;
+    };
+    const paths = (files: readonly UnitDropIn[]): string => files.map(({ path }) => path).join('\n');
+    return changed(loaded) || paths(this.dropInsOf(short)) !== paths(loaded.dropIns) || loaded.dropIns.some(changed);
+  }
+
+  private isUnloadable(unit: LinuxService): boolean {
+    if (unit.state !== 'inactive' || unit.enabled === 'enabled') return false;
+    const id = fullUnitName(unit.name);
+    return ![...this.units.values()].some((other) => other !== unit
+      && [other.wants, other.requires, other.bindsTo, other.partOf, other.conflicts, other.after, other.before, [this.activatedUnit(other) ?? '']]
+        .some((references) => references.some((reference) => reference !== '' && fullUnitName(reference) === id)));
+  }
+
+  socketsTriggering(unit: string): string[] {
+    return [...this.units.values()].filter((each) => unitSuffix(each.name) === 'socket' && fullUnitName(this.activatedUnit(each) ?? '') === fullUnitName(unit)).map(({ name }) => name);
+  }
+
+  unloadStaleUnits(): void {
+    for (const unit of [...this.units.values()]) {
+      if (!this.isUnloadable(unit) || !this.needsDaemonReload(unit.name)) continue;
+      this.forget(unit.name);
+      this.unitNamed(unit.name);
+    }
+  }
+
+  private forget(name: string): void {
+    this.units.delete(name);
+    this.loadedSources.delete(name);
   }
 
   private unitNamed(name: string): LinuxService | undefined {
     const short = name.replace(/\.service$/, '');
     const loaded = this.units.get(short);
     if (loaded !== undefined) return loaded;
-    const source = this.instanceSource(short);
+    const source = this.sourceOnDisk(short);
     return source === null ? undefined : this.loadUnit(short, source);
   }
 
@@ -1981,6 +2045,7 @@ export class LinuxServiceManager {
     // model carries them and the port projection can keep them coherent.
     unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
     this.units.set(name, unit);
+    this.loadedSources.set(name, src);
     if (!src.path.startsWith(`${ETC_UNIT_DIR}/`) || SIMULATED_UNITS.has(name) || this.dynamicListeners.has(name)) this.seedUnitBinaries([unit]);
     return unit;
   }
@@ -2058,11 +2123,12 @@ export class LinuxServiceManager {
 
   private requireUnit(
     name: string,
-  ): { ok: true; unit: LinuxService } | { ok: false; error: string } {
+  ): { ok: true; unit: LinuxService } | { ok: false; error: string; noSuchUnit?: boolean } {
     const short = name.replace(/\.service$/, '');
     const u = this.unitNamed(short);
     if (!u) {
-      return { ok: false, error: `Unit ${fullUnitName(short)} not found.` };
+      if (this.isMasked(short)) return { ok: false, error: `Unit ${fullUnitName(short)} is masked.` };
+      return { ok: false, error: `Unit ${fullUnitName(short)} not found.`, noSuchUnit: true };
     }
     return { ok: true, unit: u };
   }
@@ -2234,25 +2300,59 @@ export class LinuxServiceManager {
   }
 
   private computeEnabledState(name: string, unitFile: string | null): EnabledState {
-    if (MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`))) return 'masked';
+    if (this.isMasked(name)) return 'masked';
     if (name.endsWith('.target')) return 'static';
     if (this.installDirectories().some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
-  private scanDir(dir: string): Array<{ name: string; path: string; content: string }> {
+  private isMasked(name: string): boolean {
+    return MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`));
+  }
+
+  private linksToTemplate(id: string): boolean {
+    return [ETC_UNIT_DIR, ...this.installDirectories()].some((dir) => (this.vfs.listDirectory(dir) ?? []).some((entry) => {
+      const link = this.vfs.resolveInode(`${dir}/${entry.name}`, false);
+      return link?.type === 'symlink' && link.target.split('/').pop() === id;
+    }));
+  }
+
+  unitFileState(name: string): EnabledState | null {
+    const short = name.replace(/\.service$/, '');
+    if (this.isMasked(short)) return 'masked';
+    const source = isTemplateName(short) ? this.fragmentOf(short) : this.sourceOnDisk(short);
+    if (source === null) return null;
+    const state = this.computeEnabledState(short, source.content);
+    return isTemplateName(short) && state !== 'enabled' && this.linksToTemplate(fullUnitName(short)) ? 'indirect' : state;
+  }
+
+  unitFilesOnDisk(): Array<{ id: string; state: EnabledState }> {
+    const states = new Map<string, EnabledState>();
+    for (const dir of UNIT_SEARCH_PATH) {
+      for (const { name: id } of this.vfs.listDirectory(dir) ?? []) {
+        if (!UNIT_FILE_NAME.test(id) || states.has(id)) continue;
+        const inode = this.vfs.resolveInode(`${dir}/${id}`, false);
+        const aliased = inode?.type === 'symlink' && inode.target !== MASK_TARGET && inode.target.split('/').pop() !== id && templateOf(id.replace(/\.service$/, '')) === null;
+        const state = aliased ? 'alias' : this.unitFileState(id);
+        if (state !== null) states.set(id, state);
+      }
+    }
+    return [...states].map(([id, state]) => ({ id, state }));
+  }
+
+  private scanDir(dir: string): Array<UnitDropIn & { name: string }> {
     if (!this.vfs.exists(dir)) return [];
     const entries = this.vfs.listDirectory(dir) ?? [];
-    const out: Array<{ name: string; path: string; content: string }> = [];
+    const out: Array<UnitDropIn & { name: string }> = [];
     for (const entry of entries) {
       if (entry.name === '.' || entry.name === '..') continue;
-      if (!/\.(service|target|socket|timer)$/.test(entry.name)) continue;
+      if (!UNIT_FILE_NAME.test(entry.name)) continue;
       const path = `${dir}/${entry.name}`;
       if (this.masksUnit(path)) continue;
-      const content = this.vfs.readFile(path);
-      if (content === null) continue;
+      const file = this.readUnitFile(path);
+      if (file === null) continue;
       const name = entry.name.replace(/\.service$/, '');
-      out.push({ name, path, content });
+      out.push({ name, path, ...file });
     }
     return out;
   }

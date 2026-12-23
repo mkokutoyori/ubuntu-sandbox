@@ -246,7 +246,7 @@ export class OracleFilesystemSync {
         const ts = this.ctx.resolveDatabase(e.payload.deviceId)?.storage.getTablespace(e.payload.name);
         for (const df of e.payload.datafiles) {
           this.markDatafileMaterialized(e.payload.deviceId, df.path);
-          writeAsOracle(dev, df.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.name} tablespace - ${df.size}]`);
+          writeAsOracle(dev, df.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.name} tablespace - ${df.size}]`, ORACLE_CREATED_FILE_MODE);
         }
         this.refreshControlFiles(e.payload.deviceId);
       }),
@@ -257,7 +257,7 @@ export class OracleFilesystemSync {
         const ts = this.ctx.resolveDatabase(e.payload.deviceId)?.storage.getTablespace(e.payload.tablespace);
         this.markDatafileMaterialized(e.payload.deviceId, e.payload.path);
         const df = { path: e.payload.path, size: e.payload.size };
-        writeAsOracle(dev, e.payload.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`);
+        writeAsOracle(dev, e.payload.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`, ORACLE_CREATED_FILE_MODE);
         this.refreshControlFiles(e.payload.deviceId);
       }),
 
@@ -266,7 +266,7 @@ export class OracleFilesystemSync {
         if (!dev) return;
         for (const member of e.payload.members) {
           if (e.payload.dropped) dev.deleteFileFromEditor?.(member);
-          else writeAsOracle(dev, member, `[ORACLE STANDBY REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`);
+          else writeAsOracle(dev, member, `[ORACLE STANDBY REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`, ORACLE_CREATED_FILE_MODE);
         }
       }),
 
@@ -426,11 +426,12 @@ export class OracleFilesystemSync {
         const db = this.ctx.resolveDatabase(e.payload.deviceId);
         const storage = db?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined;
         const ts = storage?.getTablespace(e.payload.tablespace);
-        const typeLabel = ts?.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE';
-        writeAsOracle(dev,
-          e.payload.path,
-          `[ORACLE ${typeLabel} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`,
-        );
+        if (ts === undefined) return;
+        const label = datafileContent(ts, { path: e.payload.path, size: e.payload.size });
+        const current = this.readAsOracle(dev, e.payload.path);
+        const body = current === null || ts.encrypted ? label : current.replace(/^\[ORACLE [^\n]*\]/, () => label);
+        writeAsOracle(dev, e.payload.path, body, undefined, { declaredSizeBytes: datafileBytesOnDisk(e.payload.size), keepsOverwrittenRanges: true });
+        this.refreshControlFiles(e.payload.deviceId);
       }),
 
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
