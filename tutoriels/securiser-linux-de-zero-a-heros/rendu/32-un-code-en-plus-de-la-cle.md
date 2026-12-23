@@ -45,15 +45,15 @@ Chaque utilisateur prépare **son** secret, sous **son** compte. Camille, sur le
 ```console
 camille@srv-tilleuls:~$ google-authenticator -t -d -f -r 3 -R 30 -W -C
 Warning: pasting the following URL into your browser exposes the OTP secret to Google:
-  https://www.google.com/chart?chs=200x200&chld=M|0&cht=qr&chl=otpauth://totp/camille@srv-tilleuls%3Fsecret%3DTVJDYNSBH4HMA5PN524MO7B73U%26issuer%3Dsrv-tilleuls
-Your new secret key is: TVJDYNSBH4HMA5PN524MO7B73U
-Your verification code for code 1 is 332286
+  https://www.google.com/chart?chs=200x200&chld=M|0&cht=qr&chl=otpauth://totp/camille@srv-tilleuls%3Fsecret%3D4V566PEAUXYVXE6XKY2PHCJBVY%26issuer%3Dsrv-tilleuls
+Your new secret key is: 4V566PEAUXYVXE6XKY2PHCJBVY
+Your verification code for code 1 is 729024
 Your emergency scratch codes are:
-  96844564
-  66571025
-  13336648
-  40754448
-  46431552
+  94541901
+  99098509
+  18572256
+  10514009
+  67579898
 ```
 
 Sans option, le programme pose cinq questions. Autant y répondre d'avance :
@@ -78,7 +78,7 @@ Où est rangé tout cela ?
 
 ```console
 camille@srv-tilleuls:~$ ls -l ~/.google_authenticator
--r-------- 1 camille camille 135 Dec 23 16:43 /home/camille/.google_authenticator
+-r-------- 1 camille camille 135 Dec 23 20:10 /home/camille/.google_authenticator
 camille@srv-tilleuls:~$ grep '^"' ~/.google_authenticator
 " RATE_LIMIT 3 30
 " WINDOW_SIZE 3
@@ -95,8 +95,8 @@ Il nous faut un téléphone. `oathtool` fait exactement le même calcul qu'une a
 ```console
 root@pc-admin:~# apt-get install -y oathtool | tail -n 1
 Setting up oathtool (2.6.7-3ubuntu0.1) ...
-root@pc-admin:~# oathtool --totp -b TVJDYNSBH4HMA5PN524MO7B73U
-640736
+root@pc-admin:~# oathtool --totp -b 4V566PEAUXYVXE6XKY2PHCJBVY
+741010
 ```
 
 Six chiffres. Les vôtres seront différents, et ils auront changé dans trente secondes.
@@ -147,8 +147,8 @@ Comme au chapitre 12, gardez une session ouverte pendant la manœuvre, et essaye
 Un coup d'œil au « téléphone » :
 
 ```console
-root@pc-admin:~# oathtool --totp -b TVJDYNSBH4HMA5PN524MO7B73U
-640736
+root@pc-admin:~# oathtool --totp -b 4V566PEAUXYVXE6XKY2PHCJBVY
+741010
 ```
 
 Et Camille se connecte :
@@ -179,9 +179,9 @@ Refusé, bien que les trente secondes ne soient pas écoulées. Le journal est t
 
 ```console
 root@srv-tilleuls:~# grep google_authenticator /var/log/auth.log | tail -n 3
-Dec 23 16:43:10 srv-tilleuls sshd(pam_google_authenticator)[84]: Accepted google_authenticator for camille
-Dec 23 16:43:10 srv-tilleuls sshd(pam_google_authenticator)[87]: Trying to reuse a previously used time-based code. ("/home/camille/.google_authenticator")Retry again in 30 seconds. Warning! This might mean, you are currently subject to a man-in-the-middle attack.
-Dec 23 16:43:10 srv-tilleuls sshd(pam_google_authenticator)[87]: Invalid verification code for camille
+Dec 23 20:10:27 srv-tilleuls sshd(pam_google_authenticator)[97]: Accepted google_authenticator for camille
+Dec 23 20:10:27 srv-tilleuls sshd(pam_google_authenticator)[100]: Trying to reuse a previously used time-based code. ("/home/camille/.google_authenticator")Retry again in 30 seconds. Warning! This might mean, you are currently subject to a man-in-the-middle attack.
+Dec 23 20:10:27 srv-tilleuls sshd(pam_google_authenticator)[100]: Invalid verification code for camille
 ```
 
 `Trying to reuse a previously used time-based code`, et il va jusqu'à évoquer un *man-in-the-middle*, quelqu'un qui se serait glissé au milieu. C'est l'effet de l'option `-d`.

@@ -1,3 +1,4 @@
+import type { FirewallDns64Settings } from '../l3/FirewallDnsServer';
 import { ShaperStore } from '../model/TrafficShaper';
 import type { AddressObject } from '../model/AddressObject';
 import type { IScheduler } from '@/events/Scheduler';
@@ -39,6 +40,7 @@ export type DeploymentMode = 'nat' | 'transparent';
 export interface VdomSettings {
   opmode: DeploymentMode;
   centralNat: boolean;
+  dns64?: FirewallDns64Settings;
   tcpSessionWithoutSyn: boolean;
   strictSourceCheck: boolean;
   asymmetricRouting: { tcp: boolean; icmp: boolean };

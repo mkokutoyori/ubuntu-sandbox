@@ -31,7 +31,7 @@ const TLS = `tls t { key-file "${PKI}/srv.key"; cert-file "${PKI}/srv.pem"; };`;
 async function dualStackLab() {
   const context = await lab();
   await context.server.executeCommand(`ip -6 addr add ${V6_SERVER}/64 dev eth0`);
-  await context.pc.executeCommand(`ip -6 addr add ${V6_PC}/64 dev eth0`);
+  await context.pc.executeCommand(`sudo ip -6 addr add ${V6_PC}/64 dev eth0`);
   return context;
 }
 

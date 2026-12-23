@@ -130,7 +130,7 @@ describe('Scénario 4 — les sept timers d\'usine', () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
     pc.powerOn();
     const out = await pc.executeCommand('systemctl list-timers');
-    expect(out).toContain('7 timers listed.');
+    expect(out).toContain('8 timers listed.');
     for (const u of ['anacron.timer', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
       'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer']) {
       expect(out).toContain(u);

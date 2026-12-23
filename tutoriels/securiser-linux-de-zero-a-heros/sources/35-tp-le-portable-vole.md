@@ -111,7 +111,7 @@ Le chapitre 33 a mis en cage un programme de Julien, et laissé une promesse : `
 
 {{step:ch35-nginx}}
 
-De 9,2 à 5,0. La différence avec le rapport de Julien, qui descendait bien plus bas ? `nginx` a de vrais besoins : le réseau, évidemment ; le port 443, donc `CAP_NET_BIND_SERVICE` ; et des processus qui abandonnent les droits de `root`, donc `CAP_SETUID` et `CAP_SETGID`. Une cage se taille sur mesure. La note n'est pas un concours : ce qui compte, c'est ce qu'un intrus entré par `nginx` ne peut plus faire. Écrire dans `/etc`, par exemple, ou lire les dossiers de `/home`.
+De 9,6 à 5,4. La différence avec le rapport de Julien, qui descendait bien plus bas ? `nginx` a de vrais besoins : le réseau, évidemment ; le port 443, donc `CAP_NET_BIND_SERVICE` ; et des processus qui abandonnent les droits de `root`, donc `CAP_SETUID` et `CAP_SETGID`. Une cage se taille sur mesure. La note n'est pas un concours : ce qui compte, c'est ce qu'un intrus entré par `nginx` ne peut plus faire. Écrire dans `/etc`, par exemple, ou lire les dossiers de `/home`.
 
 La vérification n'est pas `is-active`. C'est un visiteur :
 

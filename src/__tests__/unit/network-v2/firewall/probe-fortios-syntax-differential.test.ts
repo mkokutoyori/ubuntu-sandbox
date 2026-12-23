@@ -93,11 +93,13 @@
  * OSPF. No divergence is left: 33 answers that show the evaluation licence of the image (3 policies, 1 profile, DES only) or its state are excluded.
  * The web and DNS filtering corpus (`fortios-webcat-corpus.txt`, 165 lines) types the category filters, the URL and domain filter lists and the FortiGuard
  * ports: 15 answers differed at the first replay, all closed (`get` and `show` inside a nested table, the empty entry and the unnamed list, `warning-duration-type`).
+ * The NAT64 corpus (`fortios-nat64-corpus.txt`, 210 lines) types `system dns64`, the nat64 pools, the nat64 virtual IPs and the nat64 policies of
+ * FortiOS 7.6: the 13 answers that differed on the first replay are closed but one (`iprope6 list`), two show the state of the box.
  *
  * Triage of 2026-12-23: 268 answers were still listed as known divergences over the 33 corpora. 143 were closed in the simulator, 109 describe the
  * state of the reference box and not the syntax (evaluation licence, single port, counters, clock, entries left by an earlier session, the next line
  * of the corpus eaten by a confirmation question) and are excluded: `output: null`, the reason in `excluded`, the real answer kept in `captured`.
- * 16 stay listed with the reason that blocks them, repeated in TODO.md. A secret is compared as `ENC <secret>` and a password date as `<time>`.
+ * 12 stay listed with the reason that blocks them, repeated in TODO.md (`config system nat64` left the simulator too). A secret is compared as `ENC <secret>` and a password date as `<time>`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -304,6 +306,12 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-webcat-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-webcat-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-webcat-known-divergences.json'),
+  },
+  {
+    name: 'nat64 corpus',
+    corpus: readLines('fortios-nat64-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-nat64-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-nat64-known-divergences.json'),
   },
   {
     name: 'fortigate book corpus',

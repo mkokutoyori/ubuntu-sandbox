@@ -483,6 +483,12 @@ function unknownOrUnsupported(name: string, file: string, line: number): NginxCo
   return emerg(`unknown directive "${name}"`, file, line);
 }
 
+export function unknownWorkerUser(tree: readonly NginxDirective[], hasAccount: (name: string) => boolean): NginxConfigError | null {
+  const user = tree.find((directive) => directive.name === 'user');
+  if (user === undefined || hasAccount(user.args[0])) return null;
+  return emerg(`getpwnam("${user.args[0]}") failed`, user.file, user.line);
+}
+
 export function parseNginxConfig(source: NginxFileSource, path = NGINX_CONF_PATH): NginxParseResult {
   const text = source.read(path);
   if (text === null) {

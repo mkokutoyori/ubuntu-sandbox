@@ -20,7 +20,7 @@ import { taper, grantKeyAccess } from './fortigateBatteryHarness';
 async function configuredLab(): Promise<UserLab> {
   const lab = await loadUserLab();
   await addRoutesToHq(lab);
-  await taper(lab.PC1, ['ip route replace default via 192.168.1.99']);
+  await taper(lab.PC1, ['sudo ip route replace default via 192.168.1.99']);
   await taper(lab.Server1, ['systemctl start nginx']);
   return lab;
 }

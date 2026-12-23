@@ -24,6 +24,10 @@
  *      reprend la plus basse libre, sinon le pool fuirait ses blocs.
  *   5. Les autres types de pool ne sont pas concernes.
  *
+ * Mesure du 23/12 : le port rendu a l'ouverture d'un bloc n'etait pas note (deux sessions recevaient le meme), un bloc
+ * plein n'etait jamais explore port par port, et un bloc expirait sous des sessions ouvertes. Les trois cas ajoutes
+ * tombent sur a40aa0454 ; les cas d'expiration ferment maintenant leur session avant d'attendre.
+ *
  * Discrimination (`git stash push -- src/network/`) : les cas d'expiration
  * tombent avant correctif. Les cas de bornes et le temoin « un bloc en
  * cours d'usage reste » passent des deux cotes et c'est dit ici — les
@@ -66,7 +70,7 @@ function poolDeBlocs(sh: FortiShell, timeout: number): string {
 }
 
 function demande(sourceIP: string, sourcePort: number) {
-  return { sourceIP, sourcePort, fixedPort: false, simulated: false };
+  return { sourceIP, sourcePort, protocol: 17, fixedPort: false, simulated: false };
 }
 
 /** Un allocateur dont on tient l'horloge, pour eprouver l'echeance. */
@@ -134,6 +138,35 @@ describe('`pba-timeout` est accepte et transmis', () => {
 });
 
 describe('un bloc de ports expire pour de bon', () => {
+  it('un bloc dont une session est encore ouverte n`expire pas, meme silencieuse', () => {
+    const { allocator, avancer } = allocateurAHorloge(10);
+    allocator.allocate('pba', demande('10.0.0.1', 1000));
+    avancer(300);
+    expect(allocator.blocksHeldBy('pba', '10.0.0.1')).toHaveLength(1);
+  });
+
+  it('un quota de sessions UDP arrete ce client, pas son voisin ni ses sessions TCP', () => {
+    const allocator = new IpPoolAllocator(() => 0);
+    allocator.upsert(makeIpPool({
+      name: 'q', type: 'port-block-allocation', startIP: '203.0.113.10', startPort: 6000, endPort: 8000, sessionQuotas: new Map([[17, 2]]),
+    }));
+    const premier = allocator.allocate('q', demande('10.0.0.1', 0));
+    expect(premier?.port).toBe(6000);
+    expect(allocator.allocate('q', demande('10.0.0.1', 1))).not.toBeNull();
+    expect(allocator.allocate('q', demande('10.0.0.1', 2))).toBeNull();
+    expect(allocator.allocate('q', { ...demande('10.0.0.1', 3), protocol: 6 })).not.toBeNull();
+    expect(allocator.allocate('q', demande('10.0.0.2', 4))).not.toBeNull();
+  });
+
+  it('deux sessions du meme client ne recoivent jamais le meme port, et le bloc se remplit avant d`en ouvrir un autre', () => {
+    const { allocator } = allocateurAHorloge(10);
+    const ports = Array.from({ length: 64 }, (_, i) => allocator.allocate('pba', demande('10.0.0.1', 1000 + i * 64))!.port);
+    expect(new Set(ports).size).toBe(64);
+    expect(allocator.blocksHeldBy('pba', '10.0.0.1')).toHaveLength(1);
+    allocator.allocate('pba', demande('10.0.0.1', 9));
+    expect(allocator.blocksHeldBy('pba', '10.0.0.1')).toHaveLength(2);
+  });
+
   it('un bloc en cours d`usage n`est pas repris', () => {
     const { allocator, avancer } = allocateurAHorloge(10);
     const premier = allocator.allocate('pba', demande('10.0.0.1', 1000));
@@ -148,9 +181,10 @@ describe('un bloc de ports expire pour de bon', () => {
 
   it('un bloc inutilise plus longtemps que le delai est rendu', () => {
     const { allocator, avancer } = allocateurAHorloge(10);
-    allocator.allocate('pba', demande('10.0.0.1', 1000));
+    const premier = allocator.allocate('pba', demande('10.0.0.1', 1000));
     expect(allocator.blocksHeldBy('pba', '10.0.0.1')).toHaveLength(1);
 
+    allocator.release('pba', premier!, '10.0.0.1');
     avancer(11);
     allocator.allocate('pba', demande('10.0.0.9', 2000));
 
@@ -174,6 +208,7 @@ describe('un bloc de ports expire pour de bon', () => {
     const premier = allocator.allocate('pba', demande('10.0.0.1', 1000));
     const basePremiere = allocator.blocksHeldBy('pba', '10.0.0.1')[0]?.port;
 
+    allocator.release('pba', premier!, '10.0.0.1');
     avancer(11);
     allocator.allocate('pba', demande('10.0.0.2', 1000));
 

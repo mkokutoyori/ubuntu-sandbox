@@ -6792,7 +6792,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       signal: this._activeShellSession?.foregroundAbort?.signal,
       resolveHostname: (name: string, family?: CurlIpFamily): Promise<string | null> =>
-        resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n) }),
+        resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n), destinations: this.destinationSelectionPort() }),
       tcpStack: () => this.getTcpStack(),
       interfaceAddress: (name: string): string | null => this.getPorts().find(port => port.getName() === name)?.getIPAddress()?.toString() ?? null,
       ownsAddress: (address: string): boolean => {

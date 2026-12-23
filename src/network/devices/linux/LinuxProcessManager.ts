@@ -21,6 +21,7 @@ import type { LinuxProcessServiceDomainEvent } from './events';
 import type { OSProcess } from '../os/OSProcess';
 import { LinuxProcess } from './process/LinuxProcess';
 import { UninterruptibleSleepTable } from './process/UninterruptibleSleep';
+import { titledArguments } from './service/DaemonProcesses';
 import { footprintOf } from './process/ProcessFootprint';
 import { chooseAddressLayout, type AddressLayout } from './process/AddressSpace';
 import { descriptorCount, type DescriptorSources } from './process/FileDescriptorTable';
@@ -108,6 +109,7 @@ export interface SpawnOptions {
   rss?: number;
   /** Environment of the new process; a child inherits its parent's when omitted. */
   environ?: Readonly<Record<string, string>>;
+  threads?: number;
 }
 
 /** Filter criteria for `list()`. */
@@ -212,14 +214,14 @@ export class LinuxProcessManager {
   /** Spawn a new process and return its info. */
   spawn(opts: SpawnOptions): ProcessInfo {
     const pid = this.reservePid();
-    const tokens = tokenize(opts.command);
+    const tokens = tokenizeCommand(opts.command);
     const argv0 = tokens[0] || opts.command;
     const exe = opts.exe ?? argv0;
     const comm = opts.comm ?? basename(exe);
     const args = tokens.slice(1);
     const ppid = opts.ppid ?? INIT_PID;
     const parent = this.processes.get(ppid);
-    const sessionLeader = opts.serviceName !== undefined;
+    const sessionLeader = opts.serviceName !== undefined && opts.ppid === undefined;
 
     const proc = new LinuxProcess({
       pid,
@@ -246,6 +248,7 @@ export class LinuxProcessManager {
       cwd: opts.cwd ?? '/',
       exe,
       serviceName: opts.serviceName,
+      numThreads: opts.threads,
     });
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
     proc.addressLayout = this.addressLayoutChooser();
@@ -285,6 +288,13 @@ export class LinuxProcessManager {
     process.exe = image[0];
     process.command = image.join(' ');
     process.args = image.slice(1);
+  }
+
+  setTitle(pid: number, title: string, original: readonly string[]): void {
+    const process = this.processes.get(pid);
+    if (!(process instanceof LinuxProcess)) return;
+    process.command = title;
+    process.titled = titledArguments(title, original);
   }
 
   nameThread(pid: number, comm: string): void {
@@ -932,7 +942,7 @@ export class LinuxProcessManager {
 // ─── tokenization helpers ─────────────────────────────────────────────
 
 /** Split a command line into tokens, honoring single and double quotes. */
-function tokenize(cmd: string): string[] {
+export function tokenizeCommand(cmd: string): string[] {
   const out: string[] = [];
   let buf = '';
   let quote: '"' | "'" | null = null;

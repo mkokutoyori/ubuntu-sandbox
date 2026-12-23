@@ -116,7 +116,9 @@ test.describe('apache2 in the real terminal', () => {
     expect(await lastLines(page, 8)).toContain(':80');
 
     await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
-    expect(await lastLines(page, 8)).toContain('AH00072');
+    expect(await lastLines(page, 8)).toContain('Job for apache2.service failed because the control process exited with error code.');
+    await typeCmd(page, 'journalctl -u apache2 | cat');
+    expect(await lastLines(page, 14)).toContain('AH00072');
 
     // nginx keeps serving: the one that loses is the one that arrived
     // second, and the operator can read it.

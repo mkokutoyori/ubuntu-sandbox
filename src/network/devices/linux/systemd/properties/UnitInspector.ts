@@ -20,6 +20,7 @@ export interface InspectedProcess {
   readonly kernelThread: boolean;
   readonly rssKib: number;
   readonly cpuMs: number;
+  readonly threads: number;
 }
 
 export interface InspectedMachine {
@@ -147,7 +148,7 @@ export class UnitInspector {
     if (members.length === 0) return null;
     return {
       memoryBytes: members.reduce((total, { rssKib }) => total + rssKib * 1024, 0),
-      tasks: members.length,
+      tasks: members.reduce((total, { threads }) => total + threads, 0),
       cpuUsec: members.reduce((total, { cpuMs }) => total + cpuMs * 1000, 0),
     };
   }

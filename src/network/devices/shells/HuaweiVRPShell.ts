@@ -22,6 +22,7 @@ import { judgeBgpEntry, judgeIsisEntry, judgeUserInterfaceVty } from './huawei/v
 import { runRouterOutboundSsh } from '@/terminal/ssh/routerOutboundSsh';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { Router } from '../Router';
+import type { VtyLineConfigStore } from '../router/vty/VtyLineConfigStore';
 import { VRP_SSH } from '@/terminal/ssh/sshDialect';
 import { VrpSocle } from '@/cli/vendors/vrp/vrpSocle';
 import { vrpDhcpClientFamily, type VrpDhcpLeaseView } from '@/cli/vendors/vrp/vrpDhcpClientFamily';
@@ -341,6 +342,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
   private uiTrie = new CommandTrie();
   private uiLabel: string = '0';
   private selectedUiRange: { first: number; last: number } | null = null;
+  private selectedUiKind: 'vty' | 'console' | 'aux' = 'vty';
   // ACL sub-mode tries
   private aclBasicTrie = new CommandTrie();
   private aclAdvancedTrie = new CommandTrie();
@@ -1411,6 +1413,11 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
 
   // ─── User View (<hostname>) ──────────────────────────────────────
 
+  private selectedLineStore(): VtyLineConfigStore | undefined {
+    if (this.selectedUiKind !== 'vty') return this.routerRef?.localUserInterfaces[this.selectedUiKind];
+    return this.routerRef?._getVtyLineConfig();
+  }
+
   private buildUserInterfaceCommands(): void {
     const t = this.uiTrie;
     // No-op keywords accepted at the user-interface view.
@@ -1419,7 +1426,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       t.registerGreedy(kw, `user-interface ${kw}`, (args, raw) => {
         const r = this.selectedUiRange;
         if (!r) return '';
-        const lc = this.routerRef?._getVtyLineConfig?.();
+        const lc = this.selectedLineStore();
         if (!lc) return '';
         const update: Record<string, unknown> = { first: r.first, last: r.last };
         if (kw === 'screen-length' && args[0]) {
@@ -1441,7 +1448,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     }
     t.registerGreedy('idle-timeout', 'Set idle-timeout', (args) => {
       const r = this.selectedUiRange; if (!r) return '';
-      this.routerRef?._getVtyLineConfig?.().upsert({
+      this.selectedLineStore()?.upsert({
         first: r.first, last: r.last,
         idleTimeoutMinutes: Number.parseInt(args[0] ?? '0', 10),
         idleTimeoutSeconds: Number.parseInt(args[1] ?? '0', 10),
@@ -1452,7 +1459,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       const r = this.selectedUiRange; if (!r) return '';
       const mode = (args[0] ?? '').toLowerCase();
       if (mode === 'aaa' || mode === 'password' || mode === 'none') {
-        this.routerRef?._getVtyLineConfig?.().upsert({
+        this.selectedLineStore()?.upsert({
           first: r.first, last: r.last, authenticationMode: mode,
         });
       }
@@ -1472,7 +1479,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       const brut = (forme === 'cipher' || forme === 'simple') ? args[1] : args[0];
       if (!brut) return 'Error: Incomplete command found at \'^\' position.';
       const clair = looksLikeReversibleCipher(brut) ? huaweiDecipher(brut) : brut;
-      this.routerRef?._getVtyLineConfig?.().upsert({
+      this.selectedLineStore()?.upsert({
         first: r.first, last: r.last, linePassword: clair,
       });
       return '';
@@ -1490,14 +1497,14 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       if (!Number.isFinite(niveau) || niveau < 0 || niveau > 15) {
         return 'Error: Wrong parameter found at \'^\' position.';
       }
-      this.routerRef?._getVtyLineConfig?.().upsert({ first: r.first, last: r.last, privilege: niveau });
+      this.selectedLineStore()?.upsert({ first: r.first, last: r.last, privilege: niveau });
       return '';
     });
     t.registerGreedy('acl', 'Apply ACL to VTY', (args) => {
       const r = this.selectedUiRange; if (!r) return '';
       const dir = (args[1] ?? 'inbound').toLowerCase();
       const field = dir === 'outbound' ? 'aclOutbound' : 'aclInbound';
-      this.routerRef?._getVtyLineConfig?.().upsert({
+      this.selectedLineStore()?.upsert({
         first: r.first, last: r.last, [field]: args[0],
       });
       return '';
@@ -1505,7 +1512,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     // `protocol inbound {ssh|telnet|all|none}` routes through the device
     // so CrossVendorSshHost sees the change (matches Cisco transport input).
     t.registerGreedy('protocol', 'user-interface protocol inbound', (args) => {
-      if (args[0]?.toLowerCase() !== 'inbound' || !args[1]) return '';
+      if (args[0]?.toLowerCase() !== 'inbound' || !args[1] || this.selectedUiKind !== 'vty') return '';
       const proto = args[1].toLowerCase() as 'ssh' | 'telnet' | 'all' | 'none';
       if (['ssh', 'telnet', 'all', 'none'].includes(proto)) {
         const dev = this.routerRef as unknown as {
@@ -1518,7 +1525,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     // `undo protocol inbound [ssh|telnet]` — removing one transport leaves
     // the other (matches VRP convention); with no arg, both are removed.
     t.registerGreedy('undo', 'user-interface undo', (args) => {
-      if (args[0]?.toLowerCase() !== 'protocol' || args[1]?.toLowerCase() !== 'inbound') return '';
+      if (args[0]?.toLowerCase() !== 'protocol' || args[1]?.toLowerCase() !== 'inbound' || this.selectedUiKind !== 'vty') return '';
       const removed = (args[2] ?? '').toLowerCase();
       const dev = this.routerRef as unknown as {
         _setVtyTransportInput?: (t: 'ssh' | 'telnet' | 'all' | 'none', range?: { first: number; last: number }) => void;
@@ -1902,11 +1909,14 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
         const first = Number.parseInt(args[1] ?? '0', 10);
         const last  = Number.parseInt(args[2] ?? args[1] ?? '0', 10);
         this.selectedUiRange = { first, last };
+        this.selectedUiKind = 'vty';
         this.routerRef?._getVtyLineConfig?.().upsert({ first, last });
       } else if (head === 'console' || head === 'aux') {
         this.uiLabel = `${head}${args[1] ?? '0'}`;
         this.mode = 'ui';
-        this.selectedUiRange = null;
+        const index = Number.parseInt(args[1] ?? '0', 10);
+        this.selectedUiRange = { first: index, last: index };
+        this.selectedUiKind = head;
       } else if (head === 'maximum-vty' && args[1]) {
         return '';
       }

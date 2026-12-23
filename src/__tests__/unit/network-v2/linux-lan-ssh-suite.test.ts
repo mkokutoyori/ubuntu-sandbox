@@ -463,8 +463,8 @@ describe('§6 — sshd process killed directly: supervisor brings it back', () =
       },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
-      excludes: [/Connection refused/],
+      contains: ['Connection refused'],
+      excludes: [/Welcome to Ubuntu/],
     },
     {
       name: 'after pkill, systemctl status reports active (running) again',

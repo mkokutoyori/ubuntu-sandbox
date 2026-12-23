@@ -5118,6 +5118,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    */
   readonly vtyLineConfig = new VtyLineConfigStore();
   _getVtyLineConfig(): VtyLineConfigStore { return this.vtyLineConfig; }
+
+  readonly localUserInterfaces = { console: new VtyLineConfigStore(), aux: new VtyLineConfigStore() };
   private _vtyIncomingPolicy: VtyIncomingPolicy | null = null;
   vtyAdmissionVerdict(transport: VtyTransportKind, sourceIp: string, localIp?: string): VtyAdmissionVerdict {
     if (!this._vtyIncomingPolicy) {

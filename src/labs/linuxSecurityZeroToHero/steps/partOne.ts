@@ -53,6 +53,9 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('ch04-sudo', 'SRV-TILLEULS', 'getent group sudo', [/^sudo:x:27:camille$/m]),
   linux('ch04-uid0', 'SRV-TILLEULS', "awk -F: '$3 == 0' /etc/passwd", [/^root:x:0:0:root:\/root:\/bin\/bash$/m], { forbids: [/^(?!root:)[^:\n]+:x:0:/m] }),
   linux('ch04-ecoute', 'SRV-TILLEULS', 'ss -tlnp', [/0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:21 .*"vsftpd"/, /0\.0\.0\.0:22 .*"sshd"/, /127\.0\.0\.53%lo:53/], { forbids: [/1521/] }),
+  linux('ch04-equipe-nginx', 'SRV-TILLEULS', 'ps -ef | grep nginx', [
+    /^root +\d+ +1 .*nginx: master process \/usr\/sbin\/nginx -g daemon on; master_process on;$/m, /^www-data .*nginx: worker process$/m,
+  ]),
   linux('ch04-services', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running', [/nginx\.service +loaded active running/, /ssh\.service +loaded active running/, /vsftpd\.service +loaded active running/], { forbids: [/fail2ban|auditd|freeradius|oracle/] }),
   linux('ch04-pare-feu', 'SRV-TILLEULS', 'ufw status\niptables -L -n', [/^Status: inactive$/m, /^Chain INPUT \(policy ACCEPT\)$/m, /^Chain FORWARD \(policy ACCEPT\)$/m]),
   linux('ch04-ssh', 'SRV-TILLEULS', "sshd -T | grep -E 'permitrootlogin|passwordauthentication'", [/^permitrootlogin yes$/m, /^passwordauthentication yes$/m]),

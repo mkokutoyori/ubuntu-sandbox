@@ -200,6 +200,7 @@ export class FirewallNatEngine {
 
     const originalPort = getPacketSrcPort(packet);
     const allocation = allocator.allocate(request.pool, {
+      protocol: packet.protocol,
       sourceIP: packet.sourceIP.toString(),
       sourcePort: constrainPort(originalPort, {
         kind: 'dynamic-ip-and-port',

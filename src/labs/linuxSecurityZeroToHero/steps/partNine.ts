@@ -297,7 +297,7 @@ FIN
 systemctl daemon-reload
 systemctl restart nginx
 systemctl is-active nginx
-systemd-analyze security nginx.service --no-pager | tail -n 1`, [/^→ Overall exposure level for nginx\.service: 9\.2 UNSAFE/m, /^active$/m, /^→ Overall exposure level for nginx\.service: [3-5]\.\d /m]),
+systemd-analyze security nginx.service --no-pager | tail -n 1`, [/^→ Overall exposure level for nginx\.service: 9\.6 UNSAFE/m, /^active$/m, /^→ Overall exposure level for nginx\.service: 5\.4 MEDIUM/m]),
   linuxAs('user', 'ch35-site', 'PC-ADMIN', 'curl -sko /dev/null -w "%{http_code}\\n" https://srv-tilleuls', [/^200$/m]),
   linux('ch35-controle', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | sed -n '/^Added entries/,/^Detailed/p'", [/nginx\.service\.d\/cage\.conf$/m, /sshd_config\.d\/05-revocation\.conf|sshd_config\.d\/10-tilleuls\.conf/]),
   linux('ch35-repartir', 'SRV-TILLEULS', 'aide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\nsha256sum /var/lib/aide/aide.db', [/^[0-9a-f]{64} +\/var\/lib\/aide\/aide\.db$/m]),

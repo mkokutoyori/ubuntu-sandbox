@@ -205,7 +205,7 @@ describe('TP 9 — voir le pare-feu penser avec `debug flow`', () => {
       "diagnose sniffer packet any 'host 192.168.10.10 and not port 80' 4 50");
     expect(seulementIcmp).not.toMatch(/\.80 /);
   });
-  it('`show` LIT l\'option qu\'on lui nomme : `console` n\'est pas `function-name`', async () => {
+  it('`show function-name disable` retire le nom de fonction de la trace', async () => {
     const { fgt, pcLan } = await laboratoire();
     await armerTrace(fgt, '192.168.20.10');
     await fgt.executeCommand('diagnose debug flow show function-name disable');
@@ -238,10 +238,10 @@ describe('TP 9 — voir le pare-feu penser avec `debug flow`', () => {
     await fgt.executeCommand('diagnose debug flow show function-name disable');
 
     expect(await fgt.executeCommand('diagnose debug flow show function-name')).toBe('do not show function name');
-    expect(await fgt.executeCommand('diagnose debug flow show')).toContain('do not show function name');
+    expect(await fgt.executeCommand('diagnose debug flow show')).toBe('do not show function name\ndo not show trace messages about iprope');
   });
 
-  it('`show iprope` est accepte et repond comme la 7.6.2', async () => {
+  it('`show iprope` est accepte et confirme par son etat', async () => {
     const { fgt } = await laboratoire();
 
     expect(await fgt.executeCommand('diagnose debug flow show iprope enable')).toBe('show trace messages about iprope');

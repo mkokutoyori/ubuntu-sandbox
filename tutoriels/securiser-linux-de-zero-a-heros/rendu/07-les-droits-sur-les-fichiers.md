@@ -49,7 +49,7 @@ Ce que nous voulons pour le fichier des patients est clair : seul le personnel s
 root@srv-tilleuls:~# cd /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# chgrp veto patients.csv
 root@srv-tilleuls:/srv/dossiers# ls -l patients.csv
--rw-rw-rw- 1 root veto 216 Dec 23 13:17 patients.csv
+-rw-rw-rw- 1 root veto 216 Dec 23 16:46 patients.csv
 ```
 
 La commande `chown` (*change owner*) change le propriétaire, et peut changer les deux d'un coup avec la syntaxe `propriétaire:groupe`. Par exemple, `chown camille:veto patients.csv` donnerait le fichier à Camille et au groupe `veto`. Seul `root` peut changer le propriétaire d'un fichier : sinon, n'importe qui pourrait « donner » à un autre un fichier compromettant.
@@ -61,7 +61,7 @@ Reste à corriger les droits eux-mêmes, avec la commande `chmod` (*change mode*
 ```console
 root@srv-tilleuls:/srv/dossiers# chmod o-rw patients.csv
 root@srv-tilleuls:/srv/dossiers# ls -l patients.csv
--rw-rw---- 1 root veto 216 Dec 23 13:17 patients.csv
+-rw-rw---- 1 root veto 216 Dec 23 16:46 patients.csv
 ```
 
 `o-rw` : on retire (`-`) aux autres (`o`) la lecture et l'écriture (`rw`). Le fichier est maintenant en `rw-rw----` : lecture et écriture pour `root` et pour le groupe `veto`, rien pour les autres.
@@ -143,7 +143,7 @@ Regardons le dossier des patients :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -ld /srv/dossiers
-drwxr-xr-x 2 root root 4096 Dec 23 13:17 /srv/dossiers
+drwxr-xr-x 2 root root 4096 Dec 23 16:46 /srv/dossiers
 ```
 
 Le dossier est en `rwxr-xr-x` (`755`) et appartient à `root` : tout le monde peut le lister et le traverser, mais seul `root` peut y créer ou y supprimer des fichiers. C'est mieux que rien, mais on peut faire beaucoup mieux : il n'y a aucune raison que les « autres » puissent même voir quels fichiers ce dossier contient. Donnons-le au groupe `veto` et fermons-le aux autres. Profitons-en pour permettre aux soignants d'y créer des fichiers :
@@ -152,7 +152,7 @@ Le dossier est en `rwxr-xr-x` (`755`) et appartient à `root` : tout le monde pe
 root@srv-tilleuls:/srv/dossiers# chgrp veto /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# chmod 750 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# ls -ld /srv/dossiers
-drwxr-x--- 2 root veto 4096 Dec 23 13:17 /srv/dossiers
+drwxr-x--- 2 root veto 4096 Dec 23 16:46 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# sudo -u nobody ls /srv/dossiers
 ls: cannot open directory '/srv/dossiers': Permission denied
 ```
@@ -167,8 +167,8 @@ root@srv-tilleuls:/srv/dossiers# umask
 root@srv-tilleuls:/srv/dossiers# touch /tmp/essai.txt
 root@srv-tilleuls:/srv/dossiers# mkdir /tmp/essai.d
 root@srv-tilleuls:/srv/dossiers# ls -ld /tmp/essai.txt /tmp/essai.d
-drwxr-xr-x 2 root root 4096 Dec 23 13:17 /tmp/essai.d
--rw-r--r-- 1 root root    0 Dec 23 13:17 /tmp/essai.txt
+drwxr-xr-x 2 root root 4096 Dec 23 16:46 /tmp/essai.d
+-rw-r--r-- 1 root root    0 Dec 23 16:46 /tmp/essai.txt
 ```
 
 Le masque de `root` est `022` : on retire `2` (l'écriture) au groupe et aux autres. Un nouveau fichier reçoit donc `644` (`666` moins `022`) et un nouveau dossier `755`. Voilà pourquoi `notes.txt`, que nous avons créé au chapitre 3, est lisible par tout le monde.
@@ -200,7 +200,7 @@ Le sticky bit (« bit collant ») se met sur des dossiers partagés comme `/tmp`
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -ld /tmp
-drwxrwxrwt 3 root root 4096 Dec 23 13:17 /tmp
+drwxrwxrwt 3 root root 4096 Dec 23 16:46 /tmp
 ```
 
 Le `t` final, à la place du `x` des autres, signale le sticky bit : `/tmp` est en `1777`.
@@ -231,7 +231,7 @@ group::---
 mask::r--
 other::---
 root@srv-tilleuls:/srv/dossiers# ls -l /srv/planning.txt
--rw-r-----+ 1 camille camille 36 Dec 23 13:17 /srv/planning.txt
+-rw-r-----+ 1 camille camille 36 Dec 23 16:46 /srv/planning.txt
 ```
 
 `-m` veut dire « modifier », et `u:stagiaire:r` se lit : pour l'utilisateur (`u`) `stagiaire`, le droit de lecture (`r`). On écrirait `g:compta:rw` pour un groupe. Dans la réponse de `getfacl`, on reconnaît nos trois catégories habituelles (`user::`, `group::`, `other::`, sans nom entre les deux points), plus une ligne pour notre invité. Quant au petit `+` à la fin des droits, dans `ls -l`, il prévient : « attention, ce fichier a une liste, mes neuf lettres ne disent pas tout ».
@@ -263,7 +263,7 @@ Sur un dossier, on peut aussi poser une liste **par défaut**, avec l'option `-d
 ```console
 root@srv-tilleuls:/srv/dossiers# setfacl -b /srv/planning.txt
 root@srv-tilleuls:/srv/dossiers# ls -l /srv/planning.txt
--rw------- 1 camille camille 36 Dec 23 13:17 /srv/planning.txt
+-rw------- 1 camille camille 36 Dec 23 16:46 /srv/planning.txt
 root@srv-tilleuls:/srv/dossiers# rm /srv/planning.txt
 ```
 
@@ -279,10 +279,10 @@ Mettons tout cela en pratique. Nous voulons pour `/srv/dossiers` : propriétaire
 root@srv-tilleuls:/srv/dossiers# chmod 2770 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# chmod 660 /srv/dossiers/patients.csv
 root@srv-tilleuls:/srv/dossiers# ls -ld /srv/dossiers
-drwxrws--- 2 root veto 4096 Dec 23 13:17 /srv/dossiers
+drwxrws--- 2 root veto 4096 Dec 23 16:46 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# ls -l /srv/dossiers
 total 4
--rw-rw---- 1 root veto 216 Dec 23 13:17 patients.csv
+-rw-rw---- 1 root veto 216 Dec 23 16:46 patients.csv
 ```
 
 Vérifions avec Julien : il crée un fichier dans le dossier, et ce fichier appartient bien au groupe `veto` grâce au SGID :
@@ -290,7 +290,7 @@ Vérifions avec Julien : il crée un fichier dans le dossier, et ce fichier appa
 ```console
 julien@srv-tilleuls:~$ touch /srv/dossiers/consultation-moka.txt
 julien@srv-tilleuls:~$ ls -l /srv/dossiers/consultation-moka.txt
--rw-rw-r-- 1 julien veto 0 Dec 23 13:17 /srv/dossiers/consultation-moka.txt
+-rw-rw-r-- 1 julien veto 0 Dec 23 16:46 /srv/dossiers/consultation-moka.txt
 ```
 
 ::: warning

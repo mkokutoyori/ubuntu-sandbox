@@ -1,3 +1,5 @@
+import { IPv6Address } from '@/network/core/types';
+import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
 import { fortiLogStamp } from '../diag/timeCommands';
 import type { SearchEngineMode } from '../../../inspection/SearchEngines';
 import { resolveFortiTimezone } from '../schema/timezones';
@@ -14,7 +16,7 @@ import { identityCommitHandlers } from '../commit/identityCommits';
 import { vpnCommitHandlers } from '../commit/vpnCommits';
 import {
   applyBalancedVipToFirewall, applyCentralSnatToFirewall, applyFqdnVipToFirewall,
-  applyVipToFirewall, applyVip6ToFirewall, applyIpPool6ToFirewall, categoryEntry,
+  applyVipToFirewall, applyVip6ToFirewall, applyNat64VipToFirewall, applyIpPool6ToFirewall, categoryEntry,
   centralSnatRuleId,
   filterTable, untrustedCertAction, urlEntry, utmAction, vipRuleId,
 } from '../commit/objectCommits';
@@ -22,6 +24,8 @@ import type { PolicyRoutePrefix } from '../../../l3/PolicyRouteTable';
 import { makeIpPool, type IpPoolType } from '../../../nat/IpPool';
 import { proxyOwnerKey } from '../../../Firewall';
 import { passwordHistoryRefusal, passwordHistoryThreshold } from '../schema/passwordPolicy';
+
+const DNS64_PREFIX_LENGTH = 96;
 
 function applyComposedProxies(fw: Firewall, vipName: string): string | void {
   for (const proxy of fw.getAccessProxies().proxiesOfVip(vipName)) {
@@ -87,18 +91,6 @@ export function buildCommitDevice(
       },
       applyHa(patch) {
         return fw.applyHa(patch);
-      },
-      applyNat64SecondaryPrefix(name, prefix) {
-        return fw.applyNat64SecondaryPrefix(name, prefix);
-      },
-      removeNat64SecondaryPrefix(name) {
-        fw.removeNat64SecondaryPrefix(name);
-      },
-      applyNat64SecondaryStatus(enabled) {
-        fw.applyNat64SecondaryStatus(enabled);
-      },
-      applyNat64Prefix(prefix) {
-        return fw.applyNat64Prefix(prefix);
       },
       hasInterface(name) {
         return fw.getPort(name) !== undefined;
@@ -239,6 +231,11 @@ export function buildCommitDevice(
         fw.getDnsClient().forget(fqdn);
         fw.getDnsClient().query(fqdn);
         fw.refreshFqdnVips();
+      },
+      applyDns64(settings) {
+        fw.setDns64(settings && {
+          prefix: Nat64Prefix.embeddingAnyIpv4(new IPv6Address(settings.prefix.split('/')[0]), DNS64_PREFIX_LENGTH), alwaysSynthesize: settings.alwaysSynthesize,
+        });
       },
       applyDnsServerInterface(entry) {
         fw.getDnsServer().applyInterface(entry);
@@ -776,11 +773,15 @@ export function buildCommitDevice(
       removeIpPool6(name) {
         fw.getNat66().removePool(name);
       },
+      applyNat64Vip(vip) {
+        applyNat64VipToFirewall(fw, vip);
+      },
       applyVip6(vip) {
         applyVip6ToFirewall(fw, vip);
       },
       removeVip6(name) {
         fw.getNat66().removeMapping(name);
+        fw.removeNat64Vip(name);
         fw.getObjectStore().removeAddress(name);
       },
       applyFqdnVip(vip) {
