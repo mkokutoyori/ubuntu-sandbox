@@ -4,6 +4,9 @@
  * point de controle precedent, puis le lab obtenu est exporte comme point de controle suivant (labs/NN-*.json). Les chapitres
  * sources (sources/*.md) nomment les etapes par {{step:id}} ; le rendu (rendu/*.md) porte les sorties capturees.
  *
+ * The book opens on a fixed day in the past. The parts advance the simulated clock by the better part of an hour, so a book that opened at the wall
+ * clock shipped certificates born in the future: labs 15 and 16, imported within that hour, refused the inspected HTTPS (certificate is not yet valid).
+ *
  * Regenerate the labs with:     UPDATE_LABS=1 npx vitest run src/__tests__/unit/labs/fortigate-zero-to-hero.test.ts
  * Regenerate the chapters with: UPDATE_TUTORIAL=1 npx vitest run src/__tests__/unit/labs/fortigate-zero-to-hero.test.ts
  */
@@ -30,10 +33,13 @@ const LAB_DIR = join(BOOK_DIR, 'labs');
 const DEPART_FILE = join(LAB_DIR, '00-depart.json');
 const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
+const BOOK_OPENS_AT = Date.UTC(2026, 11, 22, 7, 30);
 const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 
 beforeEach(() => {
-  __setDefaultScheduler(new VirtualTimeScheduler());
+  const scheduler = new VirtualTimeScheduler();
+  scheduler.setEpochOrigin(BOOK_OPENS_AT);
+  __setDefaultScheduler(scheduler);
   restoreProductionDefaults();
   resetCounters();
   resetDeviceCounters();

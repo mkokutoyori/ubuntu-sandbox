@@ -456,7 +456,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       const { fw } = await creerLaboSupervision();
       await taper(fw, [
         'config firewall service custom',
-        'edit "SNMP-TRAP"', 'set category "Network Services"', 'set protocol IP', 'set udp-portrange 162', 'next',
+        'edit "SNMP-TRAP"', 'set category "Network Services"', 'set protocol TCP/UDP/UDP-Lite/SCTP', 'set udp-portrange 162', 'next',
         'end',
       ]);
       const srv = await fw.executeCommand('show firewall service custom SNMP-TRAP');

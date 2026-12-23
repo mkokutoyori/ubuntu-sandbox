@@ -11,20 +11,24 @@ FGT-01 # show system interface wan1
 config system interface
     edit "wan1"
         set vdom "root"
-        set alias "INTERNET"
-        set role wan
         set ip 203.0.113.2 255.255.255.252
         set allowaccess ping
+        set type physical
+        set alias "INTERNET"
+        set role wan
+        set snmp-index 8
     next
 end
 FGT-01 # show system interface port1
 config system interface
     edit "port1"
         set vdom "root"
-        set alias "LAN"
-        set role lan
         set ip 192.168.10.1 255.255.255.0
         set allowaccess ping https ssh
+        set type physical
+        set alias "LAN"
+        set role lan
+        set snmp-index 1
     next
 end
 ```
@@ -106,9 +110,9 @@ FGT-01 (admin) # end
 FGT-01 # show system admin auditeur
 config system admin
     edit "auditeur"
-        set password ENC BxoWHR0qJl8xGxgYCRcRCxAOQVVRRA==
-        set accprofile "lecture-seule"
         set trusthost1 192.168.10.10 255.255.255.255
+        set accprofile "lecture-seule"
+        set password ENC BxoWHR0qJl8xGxgYCRcRCxAOQVVRRGV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
     next
 end
 ```
@@ -131,13 +135,14 @@ FGT-01 (global) # set admin-sport 8443
 FGT-01 (global) # set admin-ssh-port 2222
 FGT-01 (global) # end
 FGT-01 # show full-configuration system global
-[... 5 lignes omises ...]
-    set admin-sport 8443
-    set admin-ssh-port 2222
 [... 4 lignes omises ...]
-    set admin-lockout-threshold 3
     set admin-lockout-duration 300
-[... 42 lignes omises ...]
+    set admin-lockout-threshold 3
+[... 3 lignes omises ...]
+    set admin-sport 8443
+[... 1 ligne omise ...]
+    set admin-ssh-port 2222
+[... 44 lignes omises ...]
 ```
 
 ### 5. Une bannière légale
@@ -173,15 +178,15 @@ Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisibl
 
 ```console
 root@pc-admin:~# ls -l /srv/tftp
-total 104
--rw-r--r-- 1 root root  1269 Dec 23 11:56 brumevent-ca.crt
--rw-r--r-- 1 tftp tftp 90678 Dec 23 11:57 brumevent-durci.conf
--rw-r--r-- 1 root root  1229 Dec 23 11:56 FGT-VPN.crt
--rw-r--r-- 1 tftp tftp  1050 Dec 23 11:56 FGT-VPN.csr
+total 108
+-rw-r--r-- 1 root root  1269 Dec 22 07:59 brumevent-ca.crt
+-rw-r--r-- 1 tftp tftp 97495 Dec 22 08:00 brumevent-durci.conf
+-rw-r--r-- 1 root root  1229 Dec 22 07:59 FGT-VPN.crt
+-rw-r--r-- 1 tftp tftp  1050 Dec 22 07:59 FGT-VPN.csr
 root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-TlqRT4CglG6M5gl0EdRpmBRXMgOK4/BSgmI0ot8AOHM7mRdxBi2JaWjSD3lKDk2g
-xGV5LG664yuv33x3o5hfMYu
+gka4XaKw+CjdmKzwUaF9eamUq+bRTu1f7von9cI2FoIBS6+YkrpHa+WMsxRwjiBa
+pIoEpCg0YvjcWR/hIdb/Rkz
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).

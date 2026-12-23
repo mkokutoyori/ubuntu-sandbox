@@ -78,6 +78,7 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     const created = createFirewallRouting({
       deviceId: host.deviceId,
       hostname: () => host.hostname(),
+      now: () => host.now(),
       bus: () => host.bus(),
       routes: () => host.vdomRoutes(vdom),
       connectedRoutes: () => host.interfaces().connectedRoutes().filter((route) => inVdom(route.iface)),

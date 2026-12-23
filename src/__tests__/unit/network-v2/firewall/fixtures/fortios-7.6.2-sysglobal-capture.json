@@ -95,8 +95,10 @@
   {
    "command": "set admin-https-redirect bogus",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'admin-https-redirect'\nCommand fail. Return code -61",
-   "index": 15
+   "output": null,
+   "index": 15,
+   "captured": "command parse error before 'admin-https-redirect'\nCommand fail. Return code -61",
+   "excluded": "the low-encryption image has no admin-https-redirect"
   },
   {
    "command": "set admin-lockout-threshold 0",
@@ -605,8 +607,10 @@
   {
    "command": "set name \"pub\"",
    "prompt": "vr-fortinet (0) #",
-   "output": "this community name already exists\nnode_check_object fail! for name pub\n\nvalue parse error before 'pub'\nCommand fail. Return code -5",
-   "index": 100
+   "output": null,
+   "index": 100,
+   "captured": "this community name already exists\nnode_check_object fail! for name pub\n\nvalue parse error before 'pub'\nCommand fail. Return code -5",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "command": "set status bogus",
@@ -725,14 +729,18 @@
   {
    "command": "show",
    "prompt": "vr-fortinet (0) #",
-   "output": "config system snmp community\n    edit 2\n        config hosts\n            edit 1\n                set ip 10.0.0.1 255.255.255.255\n            next\n        end\n        set events cpu-high\n    next\nend",
-   "index": 120
+   "output": null,
+   "index": 120,
+   "captured": "config system snmp community\n    edit 2\n        config hosts\n            edit 1\n                set ip 10.0.0.1 255.255.255.255\n            next\n        end\n        set events cpu-high\n    next\nend",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "command": "next",
    "prompt": "vr-fortinet (0) #",
-   "output": "community name can not be empty\nnode_check_object fail! for name is empty.\nAttribute 'name' MUST be set.\nCommand fail. Return code 1",
-   "index": 121
+   "output": null,
+   "index": 121,
+   "captured": "community name can not be empty\nnode_check_object fail! for name is empty.\nAttribute 'name' MUST be set.\nCommand fail. Return code 1",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "command": "end",
@@ -749,8 +757,10 @@
   {
    "command": "edit \"u1\"",
    "prompt": "vr-fortinet (user) #",
-   "output": "",
-   "index": 124
+   "output": null,
+   "index": 124,
+   "captured": "",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "command": "set status bogus",
@@ -1049,8 +1059,10 @@
   {
    "command": "edit \"g1\"",
    "prompt": "vr-fortinet (replacemsg-group) #",
-   "output": "",
-   "index": 174
+   "output": null,
+   "index": 174,
+   "captured": "",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "command": "set comment \"c\"",

@@ -75,9 +75,10 @@ export const EXTENSION_CONTROLLER_EXTENDER_VAP: FortiTableSpec = {
   accessGroup: 'sysgrp',
   renderOrder: 480.03,
   help: "extension-controller extender-vap",
+  shownAtCreation: ['type', 'ssid', 'max-clients', 'broadcast-ssid', 'security', 'passphrase', 'ip-address', 'start-ip', 'end-ip'],
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
-    multiChoice("type", "Wi-Fi VAP type local-vap / lan-extension-vap.", [["local-vap", "Local VAP."],["lan-ext-vap", "Lan Extension VAP."]], []),
+    { ...multiChoice("type", "Wi-Fi VAP type local-vap / lan-extension-vap.", [["local-vap", "Local VAP."],["lan-ext-vap", "Lan Extension VAP."]], ['']), unsetWhenEmpty: true },
     { ...text("ssid", "Wi-Fi SSID."), quoted: true },
     count("max-clients", "Wi-Fi max clients (0 - 512), default = 0 (no limit) ", 0, 512, 0),
     enable("broadcast-ssid", "Wi-Fi broadcast SSID enable / disable.", true),
@@ -88,14 +89,14 @@ export const EXTENSION_CONTROLLER_EXTENDER_VAP: FortiTableSpec = {
     enable("target-wake-time", "Wi-Fi 802.11AX target wake time enable / disable, default = enable.", true),
     enable("bss-color-partial", "Wi-Fi 802.11AX bss color partial enable / disable, default = enable.", true),
     enable("mu-mimo", "Wi-Fi multi-user MIMO enable / disable, default = enable.", true),
-    { ...text("passphrase", "Wi-Fi passphrase."), quoted: true, defaultValue: ["ENC wNQx0PUdcRbjBYHKjTTdSe0Ij5xIPB/cdfa18NLw864wEdpSm9Y1lkSSlxxX7IOt/oVwY5lrEKUczZ+4y48JdHcjsTwxTHuH7MBz7EtvtaH0ApcxakAUlL6isI3egy5GvfaDEjsyxlNRO+63xUwsD9/K5u87MBdWGCcinDomeG09nsB9UkZ/+nak0cVEFv4y+RMlnFlmMjY3dkVA"] },
-    { ...text("ip-address", "Extender ip address."), quoted: true, defaultValue: ["0.0.0.0 0.0.0.0"] },
-    { ...text("start-ip", "Start ip address."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("end-ip", "End ip address."), quoted: true, defaultValue: ["0.0.0.0"] },
+    { ...text("passphrase", "Wi-Fi passphrase."), quoted: true, secret: true, defaultValue: [''] },
+    { ...text("ip-address", "Extender ip address."), quoted: false, defaultValue: ["0.0.0.0 0.0.0.0"] },
+    { ...text("start-ip", "Start ip address."), quoted: false, defaultValue: ["0.0.0.0"] },
+    { ...text("end-ip", "End ip address."), quoted: false, defaultValue: ["0.0.0.0"] },
     multiChoice("allowaccess", "Control management access to the managed extender. Separate entries with a space.", [["ping", "PING access."],["telnet", "TELNET access."],["http", "HTTP access."],["https", "HTTPS access."],["ssh", "SSH access."],["snmp", "SNMP access."]], []),
   ],
   onCommit(object) {
-    if ((object.effective("type")[0] ?? '') === '') return "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\n@end -651"; if ((object.effective("ssid")[0] ?? '') === '') return "Attribute 'ssid' MUST be set."; if ((object.effective("security")[0] ?? '') === '') return "Attribute 'security' MUST be set."; if ((object.effective("passphrase")[0] ?? '') === '') return "Attribute 'passphrase' MUST be set.";
+    if ((object.effective("type")[0] ?? '') === '') return "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\n@end -651"; if ((object.effective("ssid")[0] ?? '') === '') return "Attribute 'ssid' MUST be set."; if ((object.effective("security")[0] ?? '') === '') return "Attribute 'security' MUST be set."; 
     return undefined;
   },
 };
@@ -546,7 +547,7 @@ export const SWITCH_CONTROLLER_TRAFFIC_POLICY: FortiTableSpec = {
     count("guaranteed-burst", "Guaranteed burst size in bytes (max value = 4294967295).", 0, 4294967295, 45000),
     count("maximum-burst", "Maximum burst size in bytes (max value = 4294967295).", 0, 4294967295, 67500),
     { ...choice('type', 'Policy type.', [{ keyword: 'ingress', description: 'Ingress.' }], 'ingress'), hidden: true },
-    { ...text("cos-queue", "COS queue(0 - 7), or unset to disable."), quoted: true },
+    { ...count("cos-queue", "COS queue(0 - 7), or unset to disable.", 0, 7, 0), defaultValue: [''], unsetWhenEmpty: true, showDefault: true },
   ],
 };
 
@@ -757,7 +758,7 @@ export const WIRELESS_CONTROLLER_INTER_CONTROLLER: FortiTableSpec = {
   attributes: [
     choice("inter-controller-mode", "Configure inter-controller mode (disable, l2-roaming, 1+1, default = disable).", [{ keyword: "disable", description: "Disable inter-controller mode." },{ keyword: "l2-roaming", description: "Enable layer 2 roaming support between inter-controllers." },{ keyword: "1+1", description: "Enable 1+1 fast failover mode." }], "disable"),
     enable("l3-roaming", "Enable/disable layer 3 roaming (default = disable)."),
-    { ...text("inter-controller-key", "Secret key for inter-controller communications."), quoted: true, defaultValue: ["ENC ZmlsZZn2w3be/mZLqfwOHw5UwBLtk9b92nHMkmAPjff0gGTc6T2ZAx9Gd9/+/op/MDAvixueGH6caXt2KS1RTyiLbp9GNitEQA9v1AQ4vlOjFSm96zLRti3u7yqpOlWoUmIHUOMDYg3ykU7CZQOplihrTha45OpKE9+hpFYkXhrxYMilhOCRJNwdu1qQ3bj/ARVp1FlmMjY3dkVA"] },
+    { ...text("inter-controller-key", "Secret key for inter-controller communications."), quoted: true, secret: true, defaultValue: [''] },
     choice("inter-controller-pri", "Configure inter-controller's priority (primary or secondary, default = primary).", [{ keyword: "primary", description: "Primary fast failover mode." },{ keyword: "secondary", description: "Secondary fast failover mode." }], "primary"),
     count("fast-failover-max", "Maximum number of retransmissions for fast failover HA messages between peer wireless controllers (3 - 64, default = 10).", 3, 64, 10),
     count("fast-failover-wait", "Minimum wait time before an AP transitions from secondary controller to primary controller (10 - 86400 sec, default = 10).", 10, 86400, 10),
@@ -892,7 +893,7 @@ export const WIRELESS_CONTROLLER_SETTING: FortiTableSpec = {
     enable("firmware-provision-on-authorization", "Enable/disable automatic provisioning of latest firmware on authorization."),
     enable("rolling-wtp-upgrade", "Enable/disable rolling WTP upgrade (default = disable)."),
     count("darrp-optimize", "Time for running Distributed Automatic Radio Resource Provisioning (DARRP) optimizations (0 - 86400 sec, default = 86400, 0 = disable).", 0, 86400, 86400),
-    { ...text("darrp-optimize-schedules", "Firewall schedules for DARRP running time. DARRP will run periodically based on darrp-optimize within the schedules. Separate multiple schedule names with a space."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("darrp-optimize-schedules", "Firewall schedules for DARRP running time. DARRP will run periodically based on darrp-optimize within the schedules. Separate multiple schedule names with a space."), quoted: true, multiValue: true, defaultValue: ["default-darrp-optimize"], showDefault: true },
   ],
 };
 
@@ -1021,7 +1022,7 @@ export const WIRELESS_CONTROLLER_VAP: FortiTableSpec = {
     choice("called-station-id-type", "The format type of RADIUS attribute Called-Station-Id (default = mac).", [{ keyword: "mac", description: "Use MAC:SSID format." },{ keyword: "ip", description: "Use IP:SSID format." },{ keyword: "apname", description: "Use APName:SSID format." }], "mac"),
     enable("radius-mac-auth", "Enable/disable RADIUS-based MAC authentication of clients (default = disable)."),
     choice("encrypt", "Encryption protocol to use (only available when security is set to a WPA type).", [{ keyword: "TKIP", description: "Use TKIP encryption." },{ keyword: "AES", description: "Use AES encryption." },{ keyword: "TKIP-AES", description: "Use TKIP and AES encryption." }], "AES"),
-    { ...text("passphrase", "WPA pre-shared key (PSK) to be used to authenticate WiFi users."), quoted: true, defaultValue: ["ENC u+J3+6YntDT5ySTT0Gx+COHXnKvLk1/kS4+03LFG1on5vDImGtNrbti1vdaqs5TQLBO6HZa+ZckcJirA3nabuVjajM5Ty0kcliOyj8B64tnzmiG362+GYshoi407LdtgcIY0df4EBMKfxNcC/wjcPaMXkAoncctnpDu9/ppZRD8igPSgtuHIW1/LgjFlgupNRU5Z5llmMjY3dkVA"] },
+    { ...text("passphrase", "WPA pre-shared key (PSK) to be used to authenticate WiFi users."), quoted: true, secret: true, defaultValue: [''] },
     enable("nas-filter-rule", "Enable/disable NAS filter rule support (default = disable)."),
     enable("local-standalone", "Enable/disable AP local standalone (default = disable)."),
     enable("local-bridging", "Enable/disable bridging of wireless and Ethernet interfaces on the FortiAP (default = disable)."),

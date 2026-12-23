@@ -1,38 +1,6 @@
 {
-  "13": {
-    "command": "get system arp",
-    "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
-  },
-  "62": {
-    "command": "get system ha-nonsync-csum",
-    "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
-  },
-  "78": {
-    "command": "get system mgmt-csum",
-    "reason": "real: \"debugzone\"; simulator: \"command parse error before 'mgmt-csum'\""
-  },
-  "100": {
-    "command": "get system sdwan",
-    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "158": {
-    "command": "get router ripng",
-    "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
-  },
-  "169": {
-    "command": "get firewall address",
-    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ none ]\""
-  },
   "170": {
     "command": "get firewall address6",
-    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\""
-  },
-  "210": {
-    "command": "get firewall multicast-address",
-    "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
-  },
-  "238": {
-    "command": "get firewall vendor-mac-summary",
-    "reason": "real: \"Version: 0000100210\"; simulator: \"command parse error before 'vendor-mac-summary'\""
+    "reason": "the simulator also declares `all6`, kept because exported labs and earlier topologies name it"
   }
 }

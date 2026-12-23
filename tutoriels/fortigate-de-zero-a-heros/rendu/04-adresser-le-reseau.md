@@ -66,10 +66,12 @@ FGT-01 # show system interface wan1
 config system interface
     edit "wan1"
         set vdom "root"
-        set alias "INTERNET"
-        set role wan
         set ip 203.0.113.2 255.255.255.252
         set allowaccess ping
+        set type physical
+        set alias "INTERNET"
+        set role wan
+        set snmp-index 8
     next
 end
 ```

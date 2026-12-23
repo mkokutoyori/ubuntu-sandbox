@@ -122,7 +122,8 @@ export class FortiObject implements FortiObjectView {
 
     const posed = this.values.get(name);
     if (posed !== undefined) return posed;
-    return this.attributes.get(name)?.defaultValue ?? [];
+    const attribute = this.attributes.get(name);
+    return attribute?.liveValue?.(this.key, this.env) ?? attribute?.defaultValue ?? [];
   }
 
   string(name: string): string {

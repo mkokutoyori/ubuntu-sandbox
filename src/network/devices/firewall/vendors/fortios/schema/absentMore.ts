@@ -171,6 +171,7 @@ export const SWITCH_CONTROLLER_REMOTE_LOG: FortiTableSpec = {
   maxEntries: () => 2,
   maxEntriesAsReturnCode: true,
   predefined: ['syslogd', 'syslogd2'],
+  getListExtras: object => [`status: ${object.effective('status')[0]}`],
 };
 
 function signatureRule(name: string, keyHelp: string, help: string, order: number): FortiTableSpec {

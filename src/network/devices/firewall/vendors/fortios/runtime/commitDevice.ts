@@ -1,3 +1,4 @@
+import { fortiLogStamp } from '../diag/timeCommands';
 import type { SearchEngineMode } from '../../../inspection/SearchEngines';
 import { resolveFortiTimezone } from '../schema/timezones';
 import { isSessionDirtyMode } from '../../../session/SessionDirty';
@@ -411,10 +412,13 @@ export function buildCommitDevice(
       removeIpv6StaticRoute(id) {
         fw.removeIpv6StaticRoute(id);
       },
+      localStamp() {
+        return fortiLogStamp(fw, fw.now()).split(' ');
+      },
       refuseBoundInterface(iface, excludingTables) {
         if (iface.length === 0) return null;
         const holders = (environment.referenceHolders?.(['system', 'interface'], iface)
-          ?? []).filter(line => !excludingTables.some(table => line.includes(` ${table}`)));
+          ?? []).filter(line => ![...excludingTables, 'firewall.address'].some(table => line.includes(` ${table}`)));
         if (holders.length === 0) return null;
         return FortiMessages.notInDatasource(iface,
           `"${iface}" is still referenced — `
