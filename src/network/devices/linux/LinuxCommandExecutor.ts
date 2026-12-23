@@ -670,7 +670,10 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
   if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
-  if (command === 'rman') return parseRmanInvocation(args).commandFile === null;
+  if (command === 'rman') {
+    const invocation = parseRmanInvocation(args);
+    return invocation.commandFile === null && invocation.catalogScript === undefined;
+  }
   const valued = OPTIONS_TAKING_VALUE[command] ?? new Set<string>();
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;

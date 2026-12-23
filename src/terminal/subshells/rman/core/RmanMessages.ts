@@ -82,6 +82,7 @@ export const RMAN_ERRORS = {
   RMAN_03009_CREATE_SCRIPT: 'RMAN-03009: failure of create script command on default channel at %s',
   RMAN_06083_SCRIPT: 'RMAN-06083: error when loading stored script %s',
   RMAN_06709: 'RMAN-06709: \n        No scripts in recovery catalog',
+  RMAN_06703: 'RMAN-06703: could not open file: "%s" (reason=%s)',
   RMAN_06710_SCRIPT_NOT_FOUND: 'RMAN-06710: script %s not found in catalog',
   RMAN_04004: 'RMAN-04004: error from recovery catalog database: %s',
   RMAN_04004_RELAY: 'RMAN-04004: %s',
@@ -211,6 +212,17 @@ export const RMAN_ERRORS = {
   RMAN_06571: 'RMAN-06571: datafile %s does not have recoverable copy',
   RMAN_07517: 'RMAN-07517: Reason: The file %s is not a %s',
   RMAN_20002: 'RMAN-20002: target database already registered in recovery catalog',
+  RMAN_06003: 'RMAN-06003: Oracle error from target database: %s',
+  RMAN_20001: 'RMAN-20001: target database not found in recovery catalog',
+  RMAN_20005: 'RMAN-20005: target database name is ambiguous',
+  RMAN_03014: 'RMAN-03014: implicit resync of recovery catalog failed',
+  RMAN_06426: 'RMAN-06426: RECOVERY_CATALOG_OWNER role must be granted to user %s',
+  RMAN_07543: 'RMAN-07543: recovery catalog does not have VPD support enabled',
+  RMAN_20022: 'RMAN-20022: user not found',
+  RMAN_06167: 'RMAN-06167: already connected',
+  RMAN_06740: 'RMAN-06740: database name is not specified',
+  RMAN_08005: 'RMAN-08005: new incarnation of database registered in recovery catalog',
+  RMAN_03009_COMMAND: 'RMAN-03009: failure of %s command on default channel at %s',
 } as const;
 
 export type RmanErrorKey = keyof typeof RMAN_ERRORS;
@@ -250,6 +262,7 @@ export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the
 export const RMAN_REPAIR_PROMPT = 'Do you really want to execute the above repair (enter YES or NO)? ';
 export const RMAN_OPEN_PROMPT = 'Do you want to open the database (enter YES or NO)? ';
 export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the above failures (enter YES or NO)? ';
+export const RMAN_UNREGISTER_CONFIRMATION_PROMPT = 'Do you really want to unregister the database (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
 export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {

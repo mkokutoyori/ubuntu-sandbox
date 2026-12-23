@@ -18,6 +18,11 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
+import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
+import type { SchemaMoment } from '../catalog/recovery/RecoveryCatalog';
+import { parseRmanTime } from '../core/completedTime';
+import { errorLines } from './RecoveryCatalogCommands';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 /** Parse an optional REDUNDANCY n / RECOVERY WINDOW OF n DAYS suffix into a policy. */
@@ -35,7 +40,8 @@ export class ReportCommand implements IRmanCommand<string[]> {
   readonly name = 'REPORT';
   constructor(private readonly mode: 'SCHEMA' | 'NEED_BACKUP' | 'OBSOLETE' | 'UNRECOVERABLE') {}
 
-  execute(args: string[], { ctx, catalog, policy }: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    const { ctx, catalog, policy } = cmdCtx;
     const suffix = (args[0] ?? '').trim();
     if (this.mode === 'OBSOLETE') {
       if (/^REDUNDANCY\s+0+$/i.test(suffix)) {
@@ -81,31 +87,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       lines.push('');
       return ok(lines);
     }
-    if (this.mode === 'SCHEMA' && /^AT\s+(?:TIME|SCN|SEQUENCE)\b/i.test(suffix)) {
-      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06137));
-    }
-    if (this.mode === 'SCHEMA') {
-      const lines: string[] = [
-        `Report of database schema for database with db_unique_name ${ctx.dbName}`,
-        '',
-        'List of Permanent Datafiles',
-        '===========================',
-        'File Size(MB) Tablespace           RB segs Datafile Name',
-        '---- -------- -------------------- ------- ------------------------',
-      ];
-      for (const df of ctx.getDatafiles()) {
-        const sizeMB = padToWidth(Math.round(df.sizeBytes / 1_048_576).toString(), 8);
-        const ts = padToWidth(df.tablespace, 20);
-        const rb = df.tablespace.startsWith('UNDO') || df.tablespace === 'SYSTEM' ? 'YES    ' : 'NO     ';
-        lines.push(`${padToWidth(String(df.fileNo), 4)} ${sizeMB} ${ts} ${rb} ${df.path}`);
-      }
-      lines.push('', 'List of Temporary Files', '=======================',
-        'File Size(MB) Tablespace           Maxsize(MB) Tempfile Name',
-        '---- -------- -------------------- ----------- --------------------',
-        ...(ctx.getTempfiles?.() ?? []).map(file => `${padToWidth(String(file.fileNo), 4)} ${padToWidth(String(Math.round(file.sizeBytes / 1_048_576)), 8)} ${padToWidth(file.tablespace, 20)} ${padToWidth(file.autoextend ? String(Math.floor(file.maxSizeBytes / 1_048_576)) : '0', 11)} ${file.path}`),
-        '');
-      return ok(lines);
-    }
+    if (this.mode === 'SCHEMA') return this._schema(suffix, cmdCtx);
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
     const now = rmanNowMs(ctx);
@@ -185,4 +167,62 @@ export class ReportCommand implements IRmanCommand<string[]> {
     lines.push('');
     return ok(lines);
   }
+
+  private _schema(moment: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    const { ctx, recoveryCatalog, targetConnected } = cmdCtx;
+    const failed = (...lines: readonly string[]): Result<string[], RmanError> =>
+      err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), ...lines));
+    if (!recoveryCatalog) {
+      if (moment !== '') return failed(RMAN_ERRORS.RMAN_06137);
+      const files = ctx.getDatafiles().map(file => ({ ...file, rollback: file.tablespace.startsWith('UNDO') || file.tablespace === 'SYSTEM' }));
+      return ok(schemaLines(ctx.dbName, files, ctx.getTempfiles?.() ?? []));
+    }
+    const point = schemaMoment(moment, ctx);
+    if (point === undefined) return failed(ORACLE_ERRORS.ORA_01858);
+    const database = recoveryCatalog.locate();
+    if (database.ok === false) return failed(...errorLines(database.error));
+    const schema = recoveryCatalog.schemaAt(database.value, point);
+    return ok(schemaLines(targetConnected === false ? '' : schema.uniqueName, schema.datafiles.map(row => ({
+      fileNo: Number(row['FILE#']), sizeBytes: Number(row.BYTES), tablespace: String(row.TABLESPACE_NAME), path: String(row.NAME), rollback: schema.rollbackTablespaces.has(String(row.TABLESPACE_NAME)),
+    })), schema.tempfiles.map(row => ({
+      fileNo: Number(row['FILE#']), sizeBytes: Number(row.BYTES), tablespace: String(row.TABLESPACE_NAME), path: String(row.NAME), autoextend: Number(row.MAXSIZE ?? 0) > 0, maxSizeBytes: Number(row.MAXSIZE ?? 0) * Number(row.BLOCK_SIZE ?? 0),
+    }))));
+  }
+}
+
+interface SchemaFile {
+  readonly fileNo: number;
+  readonly sizeBytes: number;
+  readonly tablespace: string;
+  readonly path: string;
+}
+
+const MEGABYTE = 1_048_576;
+
+function schemaMoment(clause: string, ctx: IRmanOracleContext): SchemaMoment | undefined {
+  if (clause === '') return null;
+  const scn = /^AT\s+SCN\s*=?\s*(\d+)$/i.exec(clause)?.[1];
+  if (scn !== undefined) return { scn: Number(scn) };
+  const log = /^AT\s+SEQUENCE\s*=?\s*(\d+)/i.exec(clause)?.[1];
+  if (log !== undefined) return { scn: ctx.getArchivedLogs?.().find(entry => entry.sequence === Number(log))?.firstScn ?? 0 };
+  const time = parseRmanTime(clause.replace(/^AT\s+TIME\s*=?\s*/i, ''), rmanNowMs(ctx), ctx.hostZoneName?.());
+  return time === null ? undefined : { time: rmanWall(ctx, time) };
+}
+
+function schemaLines(uniqueName: string, datafiles: ReadonlyArray<SchemaFile & { readonly rollback: boolean }>, tempfiles: ReadonlyArray<SchemaFile & { readonly autoextend: boolean; readonly maxSizeBytes: number }>): string[] {
+  const identity = (file: SchemaFile): string => `${padToWidth(String(file.fileNo), 4)} ${padToWidth(String(Math.round(file.sizeBytes / MEGABYTE)), 8)} ${padToWidth(file.tablespace, 20)}`;
+  return [
+    `Report of database schema for database with db_unique_name ${uniqueName}`,
+    '',
+    'List of Permanent Datafiles',
+    '===========================',
+    'File Size(MB) Tablespace           RB segs Datafile Name',
+    '---- -------- -------------------- ------- ------------------------',
+    ...datafiles.map(file => `${identity(file)} ${padToWidth(file.rollback ? 'YES' : 'NO', 7)} ${file.path}`),
+    '', 'List of Temporary Files', '=======================',
+    'File Size(MB) Tablespace           Maxsize(MB) Tempfile Name',
+    '---- -------- -------------------- ----------- --------------------',
+    ...tempfiles.map(file => `${identity(file)} ${padToWidth(file.autoextend ? String(Math.floor(file.maxSizeBytes / MEGABYTE)) : '0', 11)} ${file.path}`),
+    '',
+  ];
 }

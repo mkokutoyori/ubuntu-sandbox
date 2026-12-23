@@ -4,6 +4,8 @@
  * DELETE and UNCATALOG are the DeleteCommand's confirmation flow (see the dispatcher).
  */
 
+import { KEPT_FOREVER } from '../catalog/keep';
+import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -19,7 +21,7 @@ const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 d
 export class ChangeCommand implements IRmanCommand<string[]> {
   readonly name = 'CHANGE';
 
-  execute(args: string[], { catalog, ctx }: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], { catalog, ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
     const scope = args[0] ?? '';
     const action = (args[1] ?? '').toUpperCase().replace(/\s+/g, ' ');
     const snapshot = catalog.listAll();
@@ -41,7 +43,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
         if (own.length > 0) catalog.setSetStatus(set.bsKey, status, own);
       }
       const pieces = found.flatMap(entry => entry.piece ?? []);
-      return ok([...channel, ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`]), `Changed ${pieces.length} objects to ${status} status`, '']);
+      return ok([...channel, ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`]), `Changed ${pieces.length} objects to ${status} status`, '']);
     }
 
     const keys = /^BACKUPSET\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
@@ -57,10 +59,14 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     }
     if (selected.length === 0) return ok([...channel, NO_BACKUP, '']);
 
-    if (action === 'KEEP FOREVER') {
+    if (action === 'KEEP FOREVER' && recoveryCatalog == null) {
       return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'keep', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06522));
     }
-    const setLine = (set: BackupSet): string => `backup set key=${set.bsKey} RECID=${set.bsKey} STAMP=${oracleStamp(ctx, set.pieces[0]?.completionTime ?? set.completionTime)}`;
+    const setLine = (set: BackupSet): string => `backup set key=${set.bsKey} RECID=${set.recid ?? set.bsKey} STAMP=${oracleStamp(ctx, set.pieces[0]?.completionTime ?? set.completionTime)}`;
+    if (action === 'KEEP FOREVER') {
+      for (const set of selected) catalog.setSetKeep(set.bsKey, 'forever');
+      return ok([...channel, ...selected.flatMap(set => ['keep attributes for the backup are changed', KEPT_FOREVER, setLine(set)]), '']);
+    }
     const keepUntil = /^KEEP UNTIL TIME '([^']+)'$/i.exec(args[1] ?? '')?.[1];
     if (keepUntil !== undefined) {
       const until = parseRmanTime(keepUntil, rmanNowMs(ctx), ctx.hostZoneName?.());
@@ -80,7 +86,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const pieces = selected.flatMap(set => set.pieces);
     return ok([
       ...channel,
-      ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`]),
+      ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`]),
       `Changed ${pieces.length} objects to ${status} status`,
       '',
     ]);

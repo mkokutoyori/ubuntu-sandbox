@@ -2,18 +2,26 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { backupSets } from './v_backup_set';
+import { SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 
 registerView({
   name: 'V$BACKUP_DATAFILE',
   comment: 'Backup history per datafile',
-  query({ instance, runtime }) {
+  query({ instance, runtime, storage }) {
+    const files = storage.getAllTablespaces().filter(tablespace => tablespace.type !== 'TEMPORARY').flatMap(tablespace => tablespace.datafiles);
     const rows: (string | number | null)[][] = [];
     let recId = 1;
     for (const b of backupSets(runtime.backups)) {
       const stamp = instance.stampAt(b.completedAt);
       const completion = new Date(b.completedAt).toISOString();
+      const incarnation = instance.incarnationAt(b.completedAt);
+      const resetTime = incarnation.resetTime.toISOString();
+      const creationOf = (fileNo: number): readonly [number, string | null] => {
+        const creation = files[fileNo - 1]?.creation;
+        return creation === undefined ? [SEEDED_CREATION_SCN, SEEDED_CREATION_TIME.toISOString()] : [creation.scn, new Date(creation.timeMs).toISOString()];
+      };
       const row = (file: { fileNo: number; level: number | null; incrementalChange: number; checkpoint: number; datafileBlocks: number; blocks: number; blockSize: number; blocksRead: number; usedChangeTracking: boolean }): (string | number | null)[] => [
-        recId++, stamp, instance.stampAt(b.startedAt), b.setCount, file.fileNo, 0, completion, 0, completion,
+        recId++, stamp, instance.stampAt(b.startedAt), b.setCount, file.fileNo, ...creationOf(file.fileNo), incarnation.resetScn, resetTime,
         file.level, file.incrementalChange, file.checkpoint, completion, 0, 0, 0, 0, file.datafileBlocks, file.blocks, file.blockSize, 0, completion,
         file.fileNo === 0 ? 'B' : null, file.usedChangeTracking ? 'YES' : 'NO', file.blocksRead, 'NO', 0, 'NO', 0, 0, null, b.sectionBlocks, 'NO', 0, 'NO', 'NO', null, 0,
       ];
@@ -27,7 +35,7 @@ registerView({
       }
       if (b.controlfileIncluded) {
         const controlfileBlocks = Math.max(1, Math.round(b.bytes / 16384));
-        rows.push(row({ fileNo: 0, level: null, incrementalChange: 0, checkpoint: 0, datafileBlocks: controlfileBlocks, blocks: controlfileBlocks, blockSize: 16384, blocksRead: controlfileBlocks, usedChangeTracking: false }));
+        rows.push(row({ fileNo: 0, level: null, incrementalChange: 0, checkpoint: b.controlfileCheckpointScn ?? 0, datafileBlocks: controlfileBlocks, blocks: controlfileBlocks, blockSize: 16384, blocksRead: controlfileBlocks, usedChangeTracking: false }));
       }
     }
     return queryResult(

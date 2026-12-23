@@ -1,3 +1,4 @@
+import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { ok, err, type Result } from '../core/Result';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import type { RmanError } from '../core/RmanError';
@@ -66,7 +67,7 @@ export class ChangeCopyStatusCommand implements IRmanCommand<string[]> {
       ...copies.flatMap(set => {
         const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
         const piece = set.pieces[0];
-        return [`changed ${kind} ${status.toLowerCase()}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
+        return [`changed ${kind} ${status.toLowerCase()}`, `${kind} file name=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
       }),
       `Changed ${copies.length} objects to ${status} status`,
       '',

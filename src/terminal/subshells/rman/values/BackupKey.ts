@@ -10,6 +10,7 @@ export interface BackupKey {
   readonly bsKey: number;
   readonly bpKey: number;
   readonly copy:  number;
+  readonly recid?: number;
 }
 
 let _bsCounter = 1;

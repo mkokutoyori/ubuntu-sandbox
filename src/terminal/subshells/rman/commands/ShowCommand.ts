@@ -12,6 +12,8 @@ export type ShowScope = 'ALL' | ConfiguredScope;
 
 const NO_PARAMETERS = 'RMAN configuration has no stored or default parameters';
 
+const SNAPSHOT_CONTROL_FILE = /^CONFIGURE SNAPSHOT CONTROLFILE\b/;
+
 export class ShowCommand implements IRmanCommand<string[]> {
   readonly name = 'SHOW';
 
@@ -40,7 +42,7 @@ export class ShowCommand implements IRmanCommand<string[]> {
     }
     return ok([
       header,
-      ...entries.map(entry => entry.text),
+      ...entries.map(entry => entry.text).filter(text => ctx.getInstanceState?.() !== 'NOMOUNT' || !SNAPSHOT_CONTROL_FILE.test(text)),
       '',
     ]);
   }

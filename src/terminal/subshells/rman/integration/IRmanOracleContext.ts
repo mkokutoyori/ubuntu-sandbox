@@ -66,11 +66,14 @@ export interface ArchivedLogRecord {
   readonly nextScn:  number;
   readonly firstTime?: number;
   readonly recid?: number;
+  readonly key?: number;
   readonly nextTime?: number;
   readonly expired?: boolean;
   readonly unavailable?: boolean;
   readonly incarnation?: number;
 }
+
+export type ArchivedLogKeys = (logs: ReadonlyArray<ArchivedLogRecord>) => ReadonlyArray<ArchivedLogRecord>;
 
 export interface ShippedDatafile {
   readonly fileNo:         number;
@@ -123,6 +126,7 @@ export type ConnectPeerOutcome =
       readonly dbId: number;
       readonly remote: boolean;
       readonly runSql: (statement: string) => SqlStatementOutcome;
+      readonly querySql: (statement: string) => SqlQueryOutcome;
       readonly context: IRmanOracleContext;
     }
   | { readonly ok: false; readonly error: string };
@@ -153,6 +157,7 @@ export interface IRmanOracleContext {
    *  `BACKUP ARCHIVELOG ALL DELETE INPUT`. Empty by default. */
   getArchivelogPaths?(): ReadonlyArray<string>;
   getArchivedLogs?(): ReadonlyArray<ArchivedLogRecord>;
+  nameArchivedLogs?(keyed: ArchivedLogKeys): void;
   /** `CATALOG ARCHIVELOG` — fait connaitre au fichier de controle un
    *  journal qu'il n'avait pas enregistre. */
   catalogArchivedLog?(path: string): boolean;
@@ -202,6 +207,7 @@ export interface IRmanOracleContext {
   getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
   getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
+  querySqlStatement?(statement: string): SqlQueryOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordAggregateInput?(blocks: number, startedAt: number, updatedAt: number): void;
   recordBackupPieceDeleted?(handle: string): void;
@@ -240,6 +246,10 @@ export type SqlStatementOutcome =
   | { readonly ok: true;  readonly lines: readonly string[] }
   | { readonly ok: false; readonly error: string };
 
+export type SqlQueryOutcome =
+  | { readonly ok: true;  readonly columns: readonly string[]; readonly rows: ReadonlyArray<ReadonlyArray<unknown>> }
+  | { readonly ok: false; readonly error: string };
+
 export interface RecordedBackupPiece {
   readonly setId:       number;
   readonly pieceId:     number;
@@ -255,6 +265,7 @@ export interface RecordedBackupPiece {
   readonly tag?: string;
   readonly incrementalLevel?: 0 | 1 | null;
   readonly controlfileIncluded?: boolean;
+  readonly controlfileCheckpointScn?: number;
   readonly spfileIncluded?: boolean;
   readonly datafiles?: ReadonlyArray<BackupDatafileRecord>;
   readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;

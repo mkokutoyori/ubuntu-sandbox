@@ -1,6 +1,6 @@
 import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  MountedControlFilePort, SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -15,6 +15,7 @@ import { LinuxRmanContext } from './LinuxRmanContext';
 export class RetargetableRmanContext implements IRmanOracleContext {
   private _current: LinuxRmanContext;
   private readonly _opened: LinuxRmanContext[] = [];
+  private _archivedLogKeys: ArchivedLogKeys = logs => logs;
 
   constructor(
     private readonly _localDevice: Equipment,
@@ -42,7 +43,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getTempfiles(): ReadonlyArray<TempfileInfo> { return this._current.getTempfiles?.() ?? []; }
   getSpfileParam(name: string): string | undefined { return this._current.getSpfileParam(name); }
   getArchivelogPaths(): ReadonlyArray<string> { return this._current.getArchivelogPaths(); }
-  getArchivedLogs(): ReadonlyArray<ArchivedLogRecord> { return this._current.getArchivedLogs(); }
+  getArchivedLogs(): ReadonlyArray<ArchivedLogRecord> { return this._archivedLogKeys(this._current.getArchivedLogs()); }
+  nameArchivedLogs(keyed: ArchivedLogKeys): void { this._archivedLogKeys = keyed; }
   archiveCurrentLog(): boolean { return this._current.archiveCurrentLog?.() ?? false; }
   catalogArchivedLog(path: string): boolean { return this._current.catalogArchivedLog(path); }
   getControlFilePath(): string { return this._current.getControlFilePath(); }
@@ -82,6 +84,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   runSqlStatement(statement: string): SqlStatementOutcome {
     return this._current.runSqlStatement(statement);
   }
+  querySqlStatement(statement: string): SqlQueryOutcome { return this._current.querySqlStatement(statement); }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void { this._current.recordAggregateInput?.(blocks, startedAt, updatedAt); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
@@ -134,6 +137,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
       dbId: peer.dbId.value,
       remote: resolved.remote,
       runSql: (statement: string) => peer.runSqlStatement(statement),
+      querySql: (statement: string) => peer.querySqlStatement(statement),
       context: peer,
     };
   }

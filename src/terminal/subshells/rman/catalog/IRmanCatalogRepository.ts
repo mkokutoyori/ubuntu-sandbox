@@ -6,6 +6,7 @@
  * (CATALOG_UPDATED events) for reactive subscribers.
  */
 
+import type { KeepLimit } from './keep';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { BackupSet, BackupPiece, CatalogSnapshot } from './types';
@@ -29,7 +30,7 @@ export interface IRmanCatalogWriter {
   /** Switch every piece of a backup set to a new status (AVAILABLE / UNAVAILABLE). */
   setSetStatus(bsKey: number, status: 'AVAILABLE' | 'UNAVAILABLE', bpKeys?: ReadonlyArray<number>): Result<void, RmanError>;
   /** CHANGE ... KEEP UNTIL / NOKEEP: the keep deadline of a set, or none. */
-  setSetKeep(bsKey: number, keepUntilMs: number | undefined): Result<void, RmanError>;
+  setSetKeep(bsKey: number, limit: KeepLimit): Result<void, RmanError>;
 }
 
 export interface IRmanCatalogRepository extends IRmanCatalogReader, IRmanCatalogWriter {

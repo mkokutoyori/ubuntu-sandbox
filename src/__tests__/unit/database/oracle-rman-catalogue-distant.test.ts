@@ -42,9 +42,8 @@
  * CATALOG` passe par le meme `resolveOracleConnectTarget` que `CONNECT
  * TARGET` depuis le lot R2b, donc la resolution TNS, l'echelle d'erreurs
  * Oracle et le SYN sur le fil sont ceux du reste du depot (§1 — on ne
- * reecrit pas un second client Oracle Net). `RemoteRecoveryCatalog` est
- * une seconde implantation d'`IRmanCatalogRepository` dont le magasin
- * est un jeu de tables RC_ dans cette base ; `CREATE CATALOG` les cree,
+ * reecrit pas un second client Oracle Net). Le catalogue est un schema
+ * de cette base, tables internes et vues RC_ ; `CREATE CATALOG` les cree,
  * `REGISTER DATABASE` y insere, `RESYNC CATALOG` y recopie le
  * repertoire du fichier de controle. `DUPLICATE` ecrit par le VFS de la
  * machine AUXILIAIRE, celle que `CONNECT AUXILIARY` a resolue.
@@ -107,9 +106,9 @@ const rman = (script: string): string =>
 
 const catalogOf = (): string => `rman/rman@${lab.drIp}:1521/ORCL`;
 
-const catalogTables = (): string =>
+const catalogViews = (): string =>
   lab.sql(lab.dr,
-    "SELECT table_name FROM all_tables WHERE owner = 'RMAN' AND table_name LIKE 'RC%';");
+    "SELECT view_name FROM all_views WHERE owner = 'RMAN' AND view_name LIKE 'RC%';");
 
 describe('CONNECT CATALOG joint vraiment une base, ou refuse', () => {
   it('un hote qui n existe pas est refuse par RMAN-04004', () => {
@@ -144,10 +143,10 @@ describe('le catalogue laisse une trace dans la base qui le porte', () => {
     expect(out).not.toContain('recovery catalog created');
   });
 
-  it('CREATE CATALOG cree vraiment les tables RC_ dans la base distante', () => {
-    expect(catalogTables()).toContain('no rows selected');
+  it('CREATE CATALOG cree vraiment les vues RC_ dans la base distante', () => {
+    expect(catalogViews()).toContain('no rows selected');
     rman(`CONNECT CATALOG ${catalogOf()};\\nCREATE CATALOG;`);
-    const tables = catalogTables();
+    const tables = catalogViews();
     expect(tables).toContain('RC_DATABASE');
     expect(tables).toContain('RC_BACKUP_SET');
   });
@@ -175,7 +174,7 @@ describe('le catalogue laisse une trace dans la base qui le porte', () => {
     rman(`CONNECT CATALOG ${catalogOf()};\\nCREATE CATALOG;\\nREGISTER DATABASE;\\nBACKUP DATABASE;`);
     const rows = lab.sql(lab.dr, 'SELECT COUNT(*) FROM rman.rc_backup_set;');
     expect(rows).not.toMatch(/^\s*0\s*$/m);
-    expect(lab.sql(lab.dr, 'SELECT payload FROM rman.rc_backup_set;')).toContain('bsKey');
+    expect(lab.sql(lab.dr, 'SELECT handle FROM rman.rc_backup_piece;')).toContain('/backupset/');
   });
 
   it('UNREGISTER DATABASE retire vraiment la ligne', () => {
