@@ -315,7 +315,7 @@ SQL> SELECT recid, parent_recid, row_level, operation, status, object_type,
 ---------- ------------ ---------- --------------------------------- --------- ----------- --------
        289                       0 RMAN                              COMPLETED             02:30:50
        290          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:50
-       291          289          1 BACKUP                            COMPLETED DB INCR     02:30:51
+       291          289          1 BACKUP                            COMPLETED DB INCR     02:30:52
        292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:53
        293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:54
        294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:55
@@ -419,9 +419,9 @@ SESSION_KEY COMMAND_ID          INPUT_TYPE    STATUS    LU       ECRIT    DUREE
 ----------- ------------------- ------------- --------- -------- -------- --------
         254 2027-01-13T17:15:22 DB FULL       COMPLETED 1.71G    0.00K    00:00:00
         264 2027-01-13T17:15:22 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
-        281 2027-01-13T17:15:50 DB INCR       COMPLETED 1.69G    985.62K  00:00:04
+        281 2027-01-13T17:15:50 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
         287 2027-01-13T17:15:54 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
-        289 2027-01-14T02:30:50 DB INCR       COMPLETED 1.69G    985.62K  00:00:04
+        289 2027-01-14T02:30:50 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
 ```
 
 C'est la vue que les administrateurs consultent le matin, café en main :
@@ -467,7 +467,7 @@ SQL> SELECT recid, row_level, operation, command_id
 
      RECID  ROW_LEVEL OPERATION                         COMMAND_ID
 ---------- ---------- --------------------------------- -------------------
-       295          0 RMAN                              2027-01-14T08:17:00
+       295          0 RMAN                              2027-01-14T08:16:59
        296          1 BACKUP                            nuit
        297          1 BACKUP                            nuit
        298          1 BACKUP                            nuit
@@ -554,7 +554,7 @@ Nous sommes jeudi matin. Laissons passer les nuits jusqu'à lundi matin :
 
 ```console
 oracle@srv-ora:~$ date
-Mon Jan 18 08:17:47 UTC 2027
+Mon Jan 18 08:17:46 UTC 2027
 oracle@srv-ora:~$ ls /home/oracle/logs
 casse.log	       env_cron.txt	  nuit_20270115.log  nuit_20270118.log
 dimanche_20270117.log  nuit_20270114.log  nuit_20270116.log  nuit.log
@@ -577,10 +577,10 @@ SQL> SELECT session_key, command_id, input_type, status, output_bytes_display ec
 
 SESSION_KEY COMMAND_ID INPUT_TYPE STATUS    ECRIT    DEBUT
 ----------- ---------- ---------- --------- -------- ------------
-        301 nuit       DB INCR    COMPLETED 985.62K  Fri 15 02:30
-        307 nuit       DB INCR    COMPLETED 985.62K  Sat 16 02:30
+        301 nuit       DB INCR    COMPLETED 989.91K  Fri 15 02:30
+        307 nuit       DB INCR    COMPLETED 989.91K  Sat 16 02:30
         313 dimanche   DB INCR    COMPLETED 1.33G    Sun 17 02:30
-        319 nuit       DB INCR    COMPLETED 985.62K  Mon 18 02:30
+        319 nuit       DB INCR    COMPLETED 989.91K  Mon 18 02:30
 ```
 
 Regardez la colonne des volumes écrits : quelques centaines de kilooctets pour les nuits ordinaires, toute la base pour le dimanche. Le type, lui, ne change pas : un niveau 0 est une sauvegarde **incrémentale** (chapitre 11), simplement de tous les blocs, et la vue le range sous `DB INCR` comme les autres. Et lundi, l'incrémentale repart de ce nouveau niveau 0.

@@ -25,6 +25,7 @@
 import type { TypedLine } from '@/bash/history/TypedCommand';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
+import type { ByteRange } from './linux/VirtualFileSystem';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
@@ -6361,11 +6362,23 @@ export abstract class LinuxMachine extends EndHost
       absPath, content, uid, gid, 0o022, false, declaredSizeBytes, false);
   }
 
+  overwrittenFileRanges(path: string): readonly ByteRange[] {
+    return this.executor.vfs.hasOverwrittenFiles() ? this.executor.vfs.overwrittenRanges(this.executor.vfs.normalizePath(path, '/')) : [];
+  }
+
+  setOverwrittenFileRanges(path: string, ranges: readonly ByteRange[]): void {
+    this.executor.vfs.setOverwrittenRanges(this.executor.vfs.normalizePath(path, '/'), ranges);
+  }
+
   freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
 
-  installSystemFile(path: string, content: string, uid = 0, gid = 0, mode?: number): boolean {
+  installSystemFile(
+    path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+  ): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
-    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    const overwritten = options.keepsOverwrittenRanges === true ? this.executor.vfs.overwrittenRanges(absPath) : [];
+    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022, false, options.declaredSizeBytes);
+    if (written && overwritten.length > 0) this.executor.vfs.setOverwrittenRanges(absPath, overwritten);
     if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
     return written;
   }

@@ -6,6 +6,9 @@
  */
 
 
+import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
+import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
@@ -179,6 +182,11 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       const read = (dev as unknown as { readFileForEditor?: (p: string) => string | null } | null)?.readFileForEditor;
       if (typeof read !== 'function') return null;
       return read.call(dev, path) !== null;
+    });
+
+    db.instance.setDamagedBlockProbe((path) => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { overwrittenFileRanges?: (p: string) => readonly ByteRange[] } | null;
+      return damagedBlocksIn(dev?.overwrittenFileRanges?.(path) ?? []);
     });
 
     // Database links resolve their USING clause through the same Oracle
@@ -906,7 +914,7 @@ Completed: ALTER DATABASE OPEN
   };
 
   const install = (device as unknown as {
-    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
+    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number }): boolean;
   }).installSystemFile?.bind(device);
   const keepsOperatorFile = (path: string): boolean =>
     path.startsWith(`${ORACLE_CONFIG.NETWORK_ADMIN}/`) && (device.readFileForEditor?.(path) ?? null) !== null;
@@ -914,7 +922,7 @@ Completed: ALTER DATABASE OPEN
     if (keepsOperatorFile(path)) continue;
     if (install) {
       if (path === passwordFilePath(sid)) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, 0o640);
-      else if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
+      else if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, undefined, { declaredSizeBytes: declaredBytesOfImage(content) });
       else install(path, content);
     } else {
       device.writeFileFromEditor?.(path, content);

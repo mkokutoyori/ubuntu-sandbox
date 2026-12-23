@@ -1,3 +1,4 @@
+import type { OracleBlockCorruptionType } from '../events';
 import { hostNowMs } from '../time/OracleHostClock';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '../events';
 import { StatisticsLedger } from '../statistics/SystemStatistics';
@@ -127,7 +128,8 @@ export interface RuntimeBlockCorruptionRecord {
   block: number;
   blocks: number;
   changeScn: number;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
+  seenByBackup?: boolean;
 }
 
 export interface RuntimeBackupCorruptionRecord {
@@ -139,7 +141,7 @@ export interface RuntimeBackupCorruptionRecord {
   blocks: number;
   changeScn: number;
   markedCorrupt: boolean;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
   kind: 'BACKUPSET' | 'COPY';
 }
 

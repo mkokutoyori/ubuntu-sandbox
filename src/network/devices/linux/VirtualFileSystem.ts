@@ -107,6 +107,12 @@ const RELATIME_MAX_AGE_MS = 24 * 3600 * 1000;
 
 export const MATERIALIZED_FILE_LIMIT = 1 << 20;
 
+export interface ByteRange {
+  readonly offset: number;
+  readonly length: number;
+  readonly zeros?: boolean;
+}
+
 export interface INode {
   id: number;
   type: FileType;
@@ -130,6 +136,7 @@ export interface INode {
    * Generated pseudo-file: when set, the content is produced by this
    * function on every read (like a real procfs entry), never stored.
    */
+  overwrittenRanges?: readonly ByteRange[];
   generator?: () => string;
   writer?: (content: string) => boolean;
   /**
@@ -288,6 +295,35 @@ export class VirtualFileSystem {
 
   private countsAgainstCapacity(inode: INode): boolean {
     return inode.type !== 'directory' && !inode.generator;
+  }
+
+  private anyOverwrittenRange = false;
+
+  hasOverwrittenFiles(): boolean { return this.anyOverwrittenRange; }
+
+  overwrittenRanges(path: string): readonly ByteRange[] {
+    return this.resolveInode(path)?.overwrittenRanges ?? [];
+  }
+
+  withOverwrites(path: string, offset: number, bytes: Uint8Array): Uint8Array {
+    if (!this.anyOverwrittenRange) return bytes;
+    const seen = bytes.slice();
+    for (const range of this.overwrittenRanges(path)) {
+      const end = Math.min(seen.length, range.offset + range.length - offset);
+      for (let index = Math.max(0, range.offset - offset); index < end; index++) seen[index] = range.zeros === true ? 0 : (offset + index) * 167 % 251 + 1;
+    }
+    return seen;
+  }
+
+  setOverwrittenRanges(path: string, ranges: readonly ByteRange[]): void {
+    const inode = this.resolveInode(path);
+    if (inode?.type !== 'file') return;
+    if (ranges.length === 0) delete inode.overwrittenRanges;
+    else {
+      inode.overwrittenRanges = [...ranges];
+      this.anyOverwrittenRange = true;
+    }
+    inode.revision = (inode.revision ?? 0) + 1;
   }
 
   private resize(inode: INode, size: number): void {
@@ -1036,6 +1072,7 @@ export class VirtualFileSystem {
         if (!this.canWriteFile(existing, uid, gid, gids)) return null;
         if (!this.fitsBytes(contentBytes - existing.size, path)) return null; // ENOSPC
         existing.content = content;
+        delete existing.overwrittenRanges;
         this.resize(existing, contentBytes);
         existing.mtime = this.nowMs();
         this.emitChange({ kind: 'modified', path: this.canonicalKey(path), inode: existing.id });
@@ -1234,7 +1271,7 @@ export class VirtualFileSystem {
     if (inode?.type !== 'file') return null;
     if (inode.generator) return fileTextToBytes(inode.generator()).slice(offset, offset + count);
     if (inode.content.length === inode.size) return fileTextToBytes(inode.content.slice(offset, offset + count));
-    return fileTextToBytes(inode.content).slice(offset, offset + count);
+    return this.withOverwrites(path, offset, fileTextToBytes(inode.content).slice(offset, offset + count));
   }
 
   writeBytesAt(path: string, offset: number, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
@@ -1369,6 +1406,7 @@ export class VirtualFileSystem {
         inode.content = joinFileText(inode.content, content);
       } else {
         inode.content = content;
+        delete inode.overwrittenRanges;
       }
       this.resize(inode, nextSize);
       inode.mtime = this.nowMs();

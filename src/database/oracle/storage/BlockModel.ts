@@ -11,7 +11,8 @@ const MEDIUM_EXTENT_BLOCKS = 128;
 const MEDIUM_EXTENTS = 63;
 const LARGE_EXTENT_BLOCKS = 1024;
 const MIN_TABLE_HIGH_WATER_BLOCKS = 5;
-const TABLE_OVERHEAD_BLOCKS = 3;
+export const ROWS_FOLLOW_HEADER_BLOCKS = 3;
+export const SEGMENT_HEADER_OFFSET = 2;
 
 export function storedValueLength(value: unknown, isDate: boolean): number {
   if (value === null || value === undefined) return 0;
@@ -33,7 +34,7 @@ export function tableDataBlocks(rowCount: number, averageRowLength: number): num
 
 export function tableHighWaterBlocks(rowCount: number, averageRowLength: number): number {
   if (rowCount <= 0) return MIN_TABLE_HIGH_WATER_BLOCKS;
-  return Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, Math.ceil(rowCount / rowsPerBlock(averageRowLength)) + TABLE_OVERHEAD_BLOCKS);
+  return Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, Math.ceil(rowCount / rowsPerBlock(averageRowLength)) + ROWS_FOLLOW_HEADER_BLOCKS);
 }
 
 export function indexLeafBlocks(rowCount: number, averageKeyLength: number): number {

@@ -18,6 +18,9 @@ const ORADATA = ORACLE_CONFIG.ORADATA;
 const NEW_DISK = '/u02/oradata/ORCL';
 const DBID = 1603570525;
 const LOST_FILES = 'SELECT file#, online_status, error FROM v$recover_file;';
+const REFUGE_FILE = `${ORADATA}/refuge01.dbf`;
+const CORRUPT_BLOCKS = 'SELECT * FROM v$database_block_corruption;';
+const CORRUPT_OWNERS = 'COLUMN owner FORMAT a8\nCOLUMN segment_name FORMAT a14\nSELECT e.owner, e.segment_name, e.segment_type, c.file#, c.block#\n  FROM v$database_block_corruption c\n  JOIN dba_extents e ON e.file_id = c.file#\n   AND c.block# BETWEEN e.block_id AND e.block_id + e.blocks - 1\n ORDER BY c.block#;';
 const GUILTY_GIFT = "INSERT INTO refuge.dons VALUES (9001, 'Bernard', 50, DATE '2027-01-18');";
 
 export const PART_THREE_STEPS: readonly TutorialStep[] = [
@@ -165,4 +168,34 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   rman('ch20-ex-controle', `RESTORE CONTROLFILE FROM '/sauvegardes/c-${DBID}-20270118-0e';\nALTER DATABASE MOUNT;\nRECOVER DATABASE;\nALTER DATABASE OPEN RESETLOGS;`, [/^channel ORA_DISK_1: restoring control file$/m, /^media recovery complete/m, /^Statement processed$/m], { ...NO_RMAN_ERROR, head: 14, tail: 12 }),
   sql('ch20-ex-verif', 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;\nSELECT name FROM v$controlfile;\nSELECT MAX(incarnation#) FROM v$database_incarnation;', [/^\s+3309\s+34055\.5$/m, /^\s+5$/m], NO_ORA_ERROR),
   rman('ch20-ex-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 6, tail: 5 }),
+
+  sql('ch21-adresse', 'SELECT dbms_rowid.rowid_block_number(rowid) AS bloc, COUNT(*) AS dons,\n       MIN(don_id), MAX(don_id)\n  FROM refuge.dons\n GROUP BY dbms_rowid.rowid_block_number(rowid)\n ORDER BY bloc\n FETCH FIRST 11 ROWS ONLY;', [/^\s+195\s+179\s+1\s+274$/m, /^\s+205\s+179\s+1886\s+2064$/m], NO_ORA_ERROR),
+  oracle('ch21-abimer', ORA, `dd if=/dev/urandom of=${REFUGE_FILE} bs=8192 seek=205 count=1 conv=notrunc\nls -l ${REFUGE_FILE}`, [/^1\+0 records out$/m, /^-rw-r----- 1 oracle oinstall 52436992 /m]),
+  sql('ch21-silence', 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;', [/^\s+3309\s+34055\.5$/m], NO_ORA_ERROR),
+  sql('ch21-redemarrage', 'SHUTDOWN IMMEDIATE\nSTARTUP', [/^Database opened\.$/m], NO_ORA_ERROR),
+  sql('ch21-01578', 'SELECT SUM(montant) FROM refuge.dons;', [/^ORA-01578: ORACLE data block corrupted \(file # 5, block # 205\)$/m, /^ORA-01110: data file 5: /m]),
+  sql('ch21-le-reste', 'SELECT COUNT(*) FROM refuge.dons;\nSELECT * FROM refuge.dons WHERE don_id = 9004;\nSELECT * FROM refuge.dons WHERE don_id = 2000;', [/^\s+3309$/m, /^\s+9004 Club de lecture\s+75 18-JAN-27$/m, /^ORA-01578: .*block # 205\)$/m]),
+  sql('ch21-vue', CORRUPT_BLOCKS, [/^\s+5\s+205\s+1\s+0 CORRUPT\s+0$/m], NO_ORA_ERROR),
+  sql('ch21-qui', CORRUPT_OWNERS, [/^REFUGE\s+DONS\s+TABLE\s+5\s+205$/m], NO_ORA_ERROR),
+  oracle('ch21-alerte', ORA, 'tail -10 /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log', [/^Corrupt Block Found$/m, /OBJECT = DONS/, /^ORA-01578: .*block # 205\)$/m]),
+  rman('ch21-backup', 'BACKUP DATABASE;', [/^ORA-19566: exceeded limit of 0 corrupt blocks for file \S+refuge01\.dbf$/m, /^continuing other job steps, job failed will not be re-run$/m]),
+  rman('ch21-reparer', 'RECOVER DATAFILE 5 BLOCK 205;', [/^channel ORA_DISK_1: restoring block\(s\)$/m, /^media recovery complete/m], NO_RMAN_ERROR),
+  sql('ch21-repare', `SELECT COUNT(*), SUM(montant) FROM refuge.dons;\n${CORRUPT_BLOCKS}`, [/^\s+3309\s+34055\.5$/m, /^no rows selected$/m], NO_ORA_ERROR),
+  oracle('ch21-deux-autres', ORA, `cd ${ORADATA}\ndd if=/dev/urandom of=refuge01.dbf bs=8192 seek=199 count=1 conv=notrunc\ndd if=/dev/urandom of=refuge01.dbf bs=8192 seek=5000 count=1 conv=notrunc`, [/^1\+0 records out$/m]),
+  rman('ch21-validate', 'VALIDATE DATABASE;', [/^5\s+FAILED\s+0\s/m, /^\s+Other\s+2\s+130\s*$/m, /^validate found one or more corrupt blocks$/m], { ...NO_RMAN_ERROR, head: 9, tail: 14, shows: [/^File Status /, /^---- ------ /, /^[1-8]\s+(OK|FAILED)\s/, /^\s+Other\s+2\s/, /^validate found/, /^See trace file/] }),
+  sql('ch21-vue-deux', CORRUPT_BLOCKS, [/^\s+5\s+199\s+1\s+0 CORRUPT\s+0$/m, /^\s+5\s+5000\s+1\s+0 CORRUPT\s+0$/m], NO_ORA_ERROR),
+  rman('ch21-liste', 'RECOVER CORRUPTION LIST;', [/^channel ORA_DISK_1: restoring block\(s\)$/m, /^media recovery complete/m], NO_RMAN_ERROR),
+  sql('ch21-vue-vide', CORRUPT_BLOCKS, [/^no rows selected$/m], NO_ORA_ERROR),
+  oracle('ch21-animaux-abimer', ORA, `dd if=/dev/urandom of=${REFUGE_FILE} bs=8192 seek=147 count=1 conv=notrunc`, [/^1\+0 records out$/m]),
+  sql('ch21-animaux', 'ALTER SYSTEM FLUSH BUFFER_CACHE;\nSELECT nom, statut FROM refuge.animaux;', [/^System altered\.$/m, /^ORA-01578: .*block # 147\)$/m]),
+  rman('ch21-list-failure', 'LIST FAILURE DETAIL;', [/contains one or more corrupt blocks$/m, /Block 147 in datafile 5: .* is media corrupt$/m, /^\s+Impact: Object ANIMAUX owned by REFUGE might be unavailable$/m], NO_RMAN_ERROR),
+  rman('ch21-advise', 'LIST FAILURE;\nADVISE FAILURE;', [/^Automated Repair Options$/m, /^1\s+Perform block media recovery of block 147 in file 5\s*$/m], { ...NO_RMAN_ERROR, tail: 24 }),
+  rman('ch21-repair', 'LIST FAILURE;\nADVISE FAILURE;\nREPAIR FAILURE PREVIEW;\nREPAIR FAILURE NOPROMPT;', [/^\s+recover datafile 5 block 147;$/m, /^repair failure complete$/m], { ...NO_RMAN_ERROR, tail: 32 }),
+  oracle('ch21-ex-accident', ORA, `dd if=/dev/zero of=${REFUGE_FILE} bs=8192 seek=179 count=3 conv=notrunc`, [/^3\+0 records out$/m]),
+  rman('ch21-ex-validate', 'VALIDATE DATAFILE 5;', [/^5\s+FAILED\s/m, /^\s+Other\s+3\s+131\s*$/m], NO_RMAN_ERROR),
+  sql('ch21-ex-vue', CORRUPT_BLOCKS, [/^\s+5\s+179\s+1\s+0 ALL ZERO\s+0$/m, /^\s+5\s+181\s+1\s+0 ALL ZERO\s+0$/m], NO_ORA_ERROR),
+  sql('ch21-ex-qui', CORRUPT_OWNERS, [/^REFUGE\s+ADOPTIONS\s+TABLE\s+5\s+179$/m, /^REFUGE\s+ADOPTIONS\s+TABLE\s+5\s+181$/m], NO_ORA_ERROR),
+  rman('ch21-ex-reparer', 'RECOVER CORRUPTION LIST;', [/^media recovery complete/m], NO_RMAN_ERROR),
+  rman('ch21-ex-preuve', 'VALIDATE DATAFILE 5;', [/^5\s+OK\s+0\s/m, /^\s+Other\s+0\s+128\s*$/m], { ...NO_RMAN_ERROR, forbids: [...NO_RMAN_ERROR.forbids, /FAILED/] }),
+  rman('ch21-ex-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 6, tail: 5 }),
 ];

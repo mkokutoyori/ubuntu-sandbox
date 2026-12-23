@@ -1,6 +1,6 @@
 import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  MountedControlFilePort, SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
+  MountedControlFilePort, SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -97,24 +97,27 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
   recordArchivedLogExpired(path: string, expired: boolean): void { this._current.recordArchivedLogExpired?.(path, expired); }
   recordArchivedLogUnavailable(path: string, unavailable: boolean): void { this._current.recordArchivedLogUnavailable?.(path, unavailable); }
-  recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
-    this._current.recordBlockCorruption(fileNo, blocks, type);
+  recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType, found?: { block?: number; seenByBackup?: boolean }): void {
+    this._current.recordBlockCorruption(fileNo, blocks, type, found);
   }
   recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
     this._current.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
   }
   getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._current.getDatafilesRefusedAtOpen(); }
   getFailureRegistry(): FailureRegistry | undefined { return this._current.getFailureRegistry(); }
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number; block: number }> {
+  getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined { return this._current.getSegmentAt(fileNo, block); }
+  getSessionTracePath(): string | undefined { return this._current.getSessionTracePath(); }
+  recordBlockMediaRecovery(): void { this._current.recordBlockMediaRecovery(); }
+  getBlockCorruptions(): ReadonlyArray<KnownBlockCorruption> {
     return this._current.getBlockCorruptions();
   }
-  clearBlockCorruption(fileNo: number): void { this._current.clearBlockCorruption(fileNo); }
+  clearBlockCorruption(fileNo: number, block?: number): void { this._current.clearBlockCorruption(fileNo, block); }
   getUnrecoverableFiles(): ReadonlyArray<{ fileNo: number; path: string }> {
     return this._current.getUnrecoverableFiles();
   }
   clearUnrecoverable(tablespace: string): void { this._current.clearUnrecoverable(tablespace); }
   recordBackupCorruption(entry: {
-    setStamp: number; fileNo: number; blocks: number;
+    setStamp: number; fileNo: number; block?: number; blocks: number;
     markedCorrupt: boolean; type: BlockCorruptionType; kind: 'BACKUPSET' | 'COPY';
   }): void {
     this._current.recordBackupCorruption(entry);

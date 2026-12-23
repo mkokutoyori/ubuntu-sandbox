@@ -405,7 +405,7 @@ Le jeu 98 tient en une seule pièce. Sur `srv-sauv`, écrasons un kilo-octet de 
 root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0172032 s, 59.5 kB/s
+1024 bytes (1.0 kB, 1.0 KiB) copied, 0.016942 s, 60.4 kB/s
 root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
 -rw-r----- 1 oracle oinstall 1422655488 Dec 21 17:15 /srv/sauvegardes/ORCL_20270105_325bpuke_1_1.bkp
 ```
@@ -689,7 +689,7 @@ List of Backup Sets
 
 BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
-94      990.57K    DISK        00:00:01     05-JAN-27
+94      993.44K    DISK        00:00:01     05-JAN-27
         BP Key: 98   Status: AVAILABLE  Compressed: NO  Tag: BILAN_2026
         Piece Name: /sauvegardes/ORCL_20270105_2u5bpuka_1_1.bkp
         Keep: BACKUP_LOGS        Until: 05-JAN-28

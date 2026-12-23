@@ -1,4 +1,4 @@
-import { carrySerial } from './RowIdentity';
+import { carrySerial, numberRows, restartNumbering } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
  *
@@ -420,7 +420,8 @@ export abstract class BaseStorage {
     BaseStorage.syncRowCount(table.meta, table.rows.length);
     const removed = scan.removed.length;
     if (removed > 0) table.epoch = BaseStorage.epochSource++;
-    if (this.undoSink) {
+    if (this.undoSink && removed > 0) {
+      numberRows(table.meta, scan.source);
       for (const row of scan.removed) this.undoSink.recordDelete(schema, tableName, row);
     }
     return removed;
@@ -474,6 +475,7 @@ export abstract class BaseStorage {
       for (const row of table.rows) this.undoSink.recordDelete(schema, tableName, row);
     }
     table.rows = [];
+    restartNumbering(table.meta);
     table.meta.rowCount = 0;
     table.meta.peakRowCount = 0;
     table.epoch = BaseStorage.epochSource++;
