@@ -45,7 +45,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { connectedToAuxiliary, connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanBareMessage, rmanMessage, rmanStack } from '../core/RmanMessages';
-import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
 import { databaseNotCatalogedError, notConnectedToTargetError } from '../core/notConnected';
@@ -336,7 +336,7 @@ export class RmanSession implements IRmanSession {
     if (allocateOutside !== null) return err(allocateOutside);
     const maintenanceIncomplete = maintenanceChannelIncompleteError(cleaned);
     if (maintenanceIncomplete !== null) return err(maintenanceIncomplete);
-    if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()), `${ORACLE_CONFIG.NETWORK_ADMIN}/tnsnames.ora`);
+    if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()));
     if (cleanedUpper === 'RELEASE CHANNEL' && this._maintenanceChannels.allocated) return ok(this._maintenanceChannels.release());
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));

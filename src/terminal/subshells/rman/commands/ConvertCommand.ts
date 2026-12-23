@@ -24,8 +24,7 @@ export class ConvertCommand implements IRmanCommand<string[]> {
         ...rmanStack(
           rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'conversion at target', failedAt),
           oracleError(ORACLE_ERRORS.ORA_19625, missing), ORACLE_ERRORS.ORA_27037,
-          ...missingFileOsLines(7),
-          'Help: https://docs.oracle.com/error-help/db/ora-19625/'),
+          ...missingFileOsLines(7)),
         preamble: [started('target'), 'allocated channel: ORA_DISK_1', `channel ORA_DISK_1: SID=100 device type=DISK`],
       });
     }
