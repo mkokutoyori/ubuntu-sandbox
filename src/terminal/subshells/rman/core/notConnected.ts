@@ -32,6 +32,7 @@ export function notConnectedToTargetError(statement: string, at: Date): RmanErro
   const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, command, formatFailureTime(at));
   const tail = command === 'crosscheck' ? [RMAN_ERRORS.RMAN_12010] : [];
   const stack = [failure, ...tail, RMAN_ERRORS.RMAN_06171_TARGET];
+  if (/^SET\s+COMMAND\s+ID\b/i.test(statement.trim())) return rmanStackAfter(['executing command: SET COMMAND ID'], ...stack);
   return ANNOUNCING_VERBS.has(command)
     ? rmanStackAfter([`Starting ${command} at ${formatOracleDate(at)}`], ...stack)
     : rmanStack(...stack);

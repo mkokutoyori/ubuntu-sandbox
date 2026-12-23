@@ -1,11 +1,12 @@
-import { echoGap, echoedCommand } from './batchEcho';
-import { closesWithABlank, opensWithABlank } from './RmanMessages';
+import { echoGap, echoedCommand, echoedStatement } from './batchEcho';
+import { RMAN_ERRORS, rmanErrorCode, closesWithABlank, opensWithABlank, printsABlankFirst } from './RmanMessages';
+import { statementEnds } from './statementReader';
 
 export interface TranscriptShell {
   readonly echoesCommands: boolean;
   parseFailureOf?(line: string): string[] | null;
   getPrompt(): string;
-  processLine(line: string): { readonly output: string[]; readonly exit: boolean };
+  processLine(line: string): { readonly output: string[]; readonly exit: boolean; readonly statements?: readonly string[][] };
   continuing?(): boolean;
   endOfInput?(): string[] | null;
   recordCommandFile?(lines: readonly string[]): void;
@@ -29,7 +30,7 @@ export function scriptLines(text: string): string[] {
 }
 
 export function fileLines(text: string): string[] {
-  const lines = text.split(/\r?\n/).map(line => line.trimEnd());
+  const lines = text.split(/\r?\n/);
   if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   return lines;
 }
@@ -63,9 +64,33 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
   let echoingAfterPrevious = true;
   let rightAfterInclude = options.asInclude;
   let previousSilent = false;
+  let blankLines = 0;
+  let restEchoed = false;
   let includeDepth = options.asInclude ? 1 : 0;
   const trimTrailingBlanks = (): void => { while (out.length > 0 && out[out.length - 1] === '') out.pop(); };
-  const pushGap = (): void => { for (let gap = echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
+  const gapAhead = (): number => {
+    if (blankLines > 0) return blankLines === 1 && echoingAfterPrevious ? 1 : 0;
+    return echoGap(previousFailed || previousConnected, first, echoingAfterPrevious) - (restEchoed ? 1 : 0);
+  };
+  const pushGap = (): void => { for (let gap = gapAhead(); gap > 0; gap--) out.push(''); };
+  const withoutBlanksAround = (lines: readonly string[]): string[] => {
+    const start = lines.findIndex(entry => entry !== '');
+    if (start === -1) return [];
+    const kept = lines.slice(start);
+    while (kept[kept.length - 1] === '') kept.pop();
+    return printsABlankFirst(kept) ? ['', ...kept] : kept;
+  };
+  const pushStatements = (line: string, statements: readonly string[][]): void => {
+    const ends = statementEnds(line);
+    statements.forEach((lines, index) => {
+      if (index > 0) out.push(echoedStatement(line, ends[index - 1], ends[index] ?? line.length, lines));
+      out.push(...withoutBlanksAround(lines));
+    });
+    const failed = statements.at(-1)?.includes(RMAN_ERRORS.RMAN_00571);
+    const rest = line.slice(ends[statements.length - 1] ?? line.length);
+    restEchoed = !failed && rest !== '';
+    if (restEchoed) out.push(rest);
+  };
   if (fromFile) {
     trimTrailingBlanks();
     out.push('');
@@ -102,7 +127,8 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
       first = false;
       rightAfterInclude = true;
       includeDepth += 1;
-      queue.unshift(...scriptLines(nestedText), END_OF_SCRIPT_FILE);
+      blankLines = 0;
+      queue.unshift(...fileLines(nestedText), END_OF_SCRIPT_FILE);
       continue;
     }
     if (line === END_OF_SCRIPT_FILE) {
@@ -110,6 +136,8 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
       pushGap();
       out.push(`${shell.getPrompt()}**end-of-file**`);
       includeDepth -= 1;
+      restEchoed = false;
+      blankLines = 0;
       previousFailed = false;
       echoingAfterPrevious = shell.echoesCommands;
       continue;
@@ -120,27 +148,47 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     const continuation = previousSilent && shell.continuing?.() === true;
     const prompt = shell.getPrompt();
     const res = shell.processLine(line);
-    let shown = res.output;
+    const blank = !fromFile && line.trim() === '' && !continuation;
+    let shown = [...res.output];
+    const severalStatements = echoing && !fromFile && options.typedAtKeyboard !== true && (res.statements?.length ?? 0) > 0 && statementEnds(line)[0] !== undefined && line.slice(statementEnds(line)[0]) !== '';
     trimTrailingBlanks();
     if (fromFile) {
       if (closesWithABlank(out[out.length - 1])) out.push('');
       if (filePrinted || opensWithABlank(shown)) out.push('');
       filePrinted ||= shown.some(entry => entry !== '');
     } else if (continuation && !echoing) out[out.length - 1] += prompt;
-    else if (continuation) out.push(`${prompt}${line.trim()}`);
+    else if (continuation) out.push(`${prompt}${(severalStatements ? line.slice(0, statementEnds(line)[0]) : line).trim()}`);
     else {
-      for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+      for (let gap = rightAfterInclude || (blankLines > 0 && included) || (previousSilent && blankLines === 0 && !first) ? 0 : included ? (restEchoed ? 0 : 1) : gapAhead(); gap > 0; gap--) out.push('');
       rightAfterInclude = false;
-      out.push(`${prompt}${options.typedAtKeyboard === true ? line.trim() : echoing ? echoedCommand(line, res.output) : ''}`);
+      out.push(`${prompt}${options.typedAtKeyboard === true ? line.trim() : echoing ? echoedCommand(severalStatements ? line.slice(0, statementEnds(line)[0]) : line, res.output) : ''}`);
     }
+    if (blank) {
+      blankLines += 1;
+      echoingAfterPrevious = shell.echoesCommands;
+      first = false;
+      yield;
+      continue;
+    }
+    blankLines = 0;
     previousSilent = !fromFile && res.output.every(entry => entry === '');
     while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);
-    if (res.exit && !fromFile) out.push('');
+    if (!fromFile && printsABlankFirst(shown)) shown = ['', ...shown];
+    restEchoed = false;
     first = false;
     echoingAfterPrevious = shell.echoesCommands;
     previousConnected = /^CONNECT\b/i.test(line.trim());
-    previousFailed = res.output.some(entry => entry.includes('ERROR MESSAGE STACK FOLLOWS'));
-    for (const text of shown) out.push(text);
+    previousFailed = res.output.some(entry => (fromFile ? entry.includes('ERROR MESSAGE STACK FOLLOWS') : rmanErrorCode(entry) === 558));
+    const closingLine = res.exit && !fromFile ? shown.pop() : undefined;
+    if (severalStatements) {
+      const statements = res.statements ?? [];
+      pushStatements(line, closingLine === undefined ? statements : [...statements.slice(0, -1), []]);
+    } else for (const text of shown) out.push(text);
+    if (closingLine !== undefined) {
+      const printed = shown.length > 0 && !severalStatements;
+      if (printed) trimTrailingBlanks();
+      out.push(...(printed ? ['', ''] : ['']), closingLine);
+    }
     if (res.exit) { exited = true; break; }
     if (fromFile && previousFailed) break;
     yield;
@@ -152,6 +200,13 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     if (previousSilent) out[out.length - 1] += lastPrompt;
     else out.push('', lastPrompt);
     out.push(...unfinished, '', '', 'Recovery Manager complete.');
+    return false;
+  }
+  if (!exited && options.closing && !fromFile && shell.continuing?.() === true) {
+    trimTrailingBlanks();
+    if (shell.echoesCommands) out.push(lastPrompt);
+    else out[out.length - 1] += lastPrompt;
+    out.push('', 'Recovery Manager complete.');
     return false;
   }
   if (!exited && options.closing) {

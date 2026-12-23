@@ -1,6 +1,6 @@
 import { ChannelSessions } from './core/channelSessions';
 import type { ClientProcess, HostCapableDevice } from '@/network/equipment/HostCapabilities';
-import { scriptLines, scriptTranscript } from './core/scriptTranscript';
+import { fileLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
@@ -79,6 +79,10 @@ export interface RmanLaunch {
 }
 
 const RMAN_PROCESS_TITLE = 'rman';
+
+interface StatementLineResult extends SubShellResult {
+  readonly statements?: string[][];
+}
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -245,7 +249,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
 
   endOfInput(): string[] | null {
-    if (!this.continuing()) return null;
+    if (!this.continuing() || (this._session.continuing?.() !== true && this._reader.pendingText() === '')) return null;
     const list = this._session.continuing?.() === true ? RMAN_SCRIPT_BODY_KEYWORDS : this._expectedAfter(this._reader.pendingText());
     this._reader.clear();
     return this._formatRmanError(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'exit', list), RMAN_ERRORS.RMAN_01007_END_OF_INPUT));
@@ -307,11 +311,11 @@ export class ReactiveRmanSubShell implements ISubShell {
     this._session.recordCommandFile?.(lines);
   }
 
-  processLine(line: string): SubShellResult {
+  processLine(line: string): StatementLineResult {
     return this._client === null ? this._processTypedLine(line) : this._client.run(() => this._processTypedLine(line));
   }
 
-  private _processTypedLine(line: string): SubShellResult {
+  private _processTypedLine(line: string): StatementLineResult {
     const answering = this._pendingDeletion !== null;
     const connected = this._isConnected();
     const recorded = !this._readsCommandFile && connected;
@@ -335,7 +339,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     return [...output.slice(0, at), ...notice, ...output.slice(at)];
   }
 
-  private _processLine(line: string): SubShellResult {
+  private _processLine(line: string): StatementLineResult {
     if (this._pendingDeletion !== null) return this._answerDeletion(line);
     if (this._session.continuing?.() === true) {
       const inside = this._runStatement(line);
@@ -344,27 +348,29 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
     const units = this._reader.read(line);
     const output: string[] = [];
+    const statements: string[][] | undefined = units[0]?.kind === 'statement' ? [] : undefined;
     let hostShell: SubShellResult['hostShell'];
     for (const unit of units) {
       const result = unit.kind === 'line' ? this._runStatement(unit.text) : this._runReadStatement(unit.statement);
       output.push(...result.output);
+      statements?.push(result.output);
       hostShell = result.hostShell ?? hostShell;
       if (result.exit) {
         this._reader.clear();
-        return { output, exit: true, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+        return { output, statements, exit: true, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
       }
-      if (this._pendingDeletion !== null) {
+      if (this._pendingDeletion !== null || result.output.includes(RMAN_ERRORS.RMAN_00571)) {
         this._reader.clear();
         break;
       }
     }
     if (this._session.continuing?.() === true) this._blockLine = 2;
-    return { output, exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+    return { output, statements, exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
   }
 
   private _runReadStatement(statement: ReadStatement): SubShellResult {
     const result = this._runStatement(statement.text);
-    const single = statement.pieces.length === 1 && statement.pieces[0].line === 1 && statement.pieces[0].column === 1;
+    const single = statement.pieces.length === 1 && statement.pieces[0].line === 1 && statement.pieces[0].column === 1 && !/^\s/.test(statement.text);
     if (single) return result;
     const [head, tail] = rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, '\u0000').split('\u0000');
     const output = result.output.map(entry => {
@@ -388,7 +394,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const includedText = include === null ? null : this._readScript(include[1]);
     if (includedText !== null) {
       const transcript: string[] = [];
-      Array.from(scriptTranscript(this, scriptLines(includedText), transcript, { fromFile: false, asInclude: true, closing: false, readScript: this._readScript }));
+      Array.from(scriptTranscript(this, fileLines(includedText), transcript, { fromFile: false, asInclude: true, closing: false, readScript: this._readScript }));
       return { output: transcript, exit: false, prompt: this.getPrompt() };
     }
 

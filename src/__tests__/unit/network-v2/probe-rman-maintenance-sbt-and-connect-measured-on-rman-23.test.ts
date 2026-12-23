@@ -47,7 +47,7 @@ describe('maintenance channel allocation', () => {
   });
 
   it('echoes connect * in a script', () => {
-    const out = lab.prod.executeShellCommandSync("printf \"allocate channel for maintenance device type disk connect 'sys/oracle@nosuch';\\n\" | rman target /");
+    const out = lab.prod.executeShellCommandSync("printf \"set echo on;\\nallocate channel for maintenance device type disk connect 'sys/oracle@nosuch';\\n\" | rman target /");
     expect(out).toContain('RMAN> allocate channel for maintenance device type disk connect *;');
     expect(out).not.toContain('sys/oracle');
   });

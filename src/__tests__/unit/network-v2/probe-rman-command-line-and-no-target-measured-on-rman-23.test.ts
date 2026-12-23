@@ -106,7 +106,7 @@ describe('a session without target', () => {
   });
 
   it('masks the connect string in the echo', () => {
-    expect(noTarget(['connect target /;'])).toContain('RMAN> connect target *\nconnected to target database');
+    expect(noTarget(['set echo on;', 'connect target /;'])).toContain('RMAN> connect target *\nconnected to target database');
   });
 
   it('still reads a heredoc body given as an argument (witness)', () => {

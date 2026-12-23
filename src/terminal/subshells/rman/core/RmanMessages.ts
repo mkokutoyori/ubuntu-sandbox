@@ -225,6 +225,7 @@ export const RMAN_ERRORS = {
   RMAN_07543: 'RMAN-07543: recovery catalog does not have VPD support enabled',
   RMAN_20022: 'RMAN-20022: user not found',
   RMAN_06167: 'RMAN-06167: already connected',
+  RMAN_06189: 'RMAN-06189: current DBID %s does not match target mounted database (%s)',
   RMAN_06740: 'RMAN-06740: database name is not specified',
   RMAN_08005: 'RMAN-08005: new incarnation of database registered in recovery catalog',
   RMAN_03009_COMMAND: 'RMAN-03009: failure of %s command on default channel at %s',
@@ -256,6 +257,9 @@ export function closesWithABlank(line: string | undefined): boolean {
 export function opensWithABlank(lines: readonly string[]): boolean {
   const printed = lines.filter(line => line !== '');
   return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+}
+export function printsABlankFirst(lines: readonly string[]): boolean {
+  return /^List of (?:Backup Sets|Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '');
 }
 export const RMAN_REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 export const RMAN_CONNECTED_TO_TARGET = 'connected to target database: %s (DBID=%s)';

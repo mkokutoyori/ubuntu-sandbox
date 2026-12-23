@@ -534,7 +534,7 @@ export class RmanCommandDispatcher {
       { pattern: /^SWITCH TABLESPACE (\S+) TO COPY$/i,                       command: new SwitchCommand('TABLESPACE') },
       { pattern: /^SWITCH DATAFILE (\d+) TO COPY$/i,                         command: new SwitchCommand('DATAFILE') },
       { pattern: /^SET DBID\s+(\d+)$/i,                                   command: new SetCommand('DBID') },
-      { pattern: /^SET COMMAND ID TO '([^']*)'$/i,                       command: new SetCommand('COMMAND_ID') },
+      { pattern: /^SET COMMAND ID TO (?:'([^']*)'|"([^"]*)")$/i,               command: new SetCommand('COMMAND_ID') },
       { pattern: /^SET BACKUP COPIES\s+(\d+)$/i,                         command: new SetCommand('BACKUP_COPIES') },
       { pattern: /^SET ARCHIVELOG DESTINATION TO '([^']*)'$/i,           command: new SetCommand('ARCHIVELOG_DESTINATION') },
       { pattern: /^SET AUTOLOCATE (ON|OFF)$/i,                           command: new SetCommand('AUTOLOCATE') },

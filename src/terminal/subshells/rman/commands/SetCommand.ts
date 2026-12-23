@@ -33,7 +33,7 @@ export class SetCommand implements IRmanCommand<string[]> {
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     if (this.mode === 'COMMAND_ID') {
-      cmdCtx.setCommandId?.(args[0] ?? '');
+      cmdCtx.setCommandId?.(args[0] || args[1] || '');
       return ok(['executing command: SET COMMAND ID']);
     }
     if (this.mode === 'ECHO') {

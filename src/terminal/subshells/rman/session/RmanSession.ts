@@ -121,6 +121,8 @@ const SCRIPT_OPENING = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?
 const BACKUP_STATEMENT = /^BACKUP\b/i;
 const JOB_STATEMENT = /^(?:RESTORE|RECOVER|BACKUP|VALIDATE|DUPLICATE|BLOCKRECOVER)\b/i;
 
+const STATEMENT_WITHOUT_TARGET = /^SET\s+(?:ECHO|DBID)\b/i;
+
 export class RmanSession implements IRmanSession {
   private readonly _bus:        RmanEventBus;
   private readonly _pool:       ReactiveChannelPool;
@@ -152,7 +154,7 @@ export class RmanSession implements IRmanSession {
   private readonly _connection = { announcedNotStarted: false };
   private readonly _setBackupCopies: { value?: number } = {};
   private readonly _setAutobackupFormat: { value?: string } = {};
-  private readonly _setEcho: { value: boolean } = { value: true };
+  private readonly _setEcho: { value: boolean } = { value: false };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
   private readonly _setUntil: { untilTime?: string; untilScn?: number; untilRestorePoint?: string } = {};
   private readonly _detachedContext: IRmanOracleContext;
@@ -364,6 +366,7 @@ export class RmanSession implements IRmanSession {
     }
 
     if (cleanedUpper.startsWith('CONNECT TARGET')) {
+      if (this._targetConnected()) return err(rmanFailure(RMAN_ERRORS.RMAN_06167));
       const refused = this._clientLogonRefusal('target') ?? this._bequeathLogonRefusal(cleaned);
       if (refused !== null) return err(refused);
       const identifier = /@(\S+)/.exec(cleaned)?.[1]?.replace(/;$/, '');
@@ -373,11 +376,14 @@ export class RmanSession implements IRmanSession {
       if (outcome && outcome.ok === false) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_04006, outcome.error));
       }
+      const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
+      const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
+      if (this._setDbid.value !== undefined && this._setDbid.value !== id && this._instanceMounted()) {
+        return err(rmanFailure(rmanMessage(RMAN_ERRORS.RMAN_06189, this._setDbid.value, id)));
+      }
       const r = this.connect(cleaned);
       if (!r.ok) return r as Result<string[], RmanError>;
       this._targetUser = (credentialsOf(cleaned)?.username || 'SYS').toUpperCase();
-      const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
-      const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
       return ok([this._announceTarget(name, id)]);
     }
 
@@ -389,7 +395,7 @@ export class RmanSession implements IRmanSession {
       return this._connectAuxiliary(cleaned);
     }
 
-    if (!this._targetConnected() && !this._answeredByCatalog(cleaned)) {
+    if (!this._targetConnected() && !this._answeredByCatalog(cleaned) && !STATEMENT_WITHOUT_TARGET.test(cleaned)) {
       return err(notConnectedToTargetError(cleaned, this.wallNow()));
     }
 
@@ -496,9 +502,13 @@ export class RmanSession implements IRmanSession {
     return this._state === 'CONNECTED' || this._state === 'RUNNING_JOB';
   }
 
-  private _controlFileMounted(): boolean {
+  private _instanceMounted(): boolean {
     const state = this._ctx.getInstanceState?.();
-    return this._targetConnected() && (state === undefined || state === 'MOUNT' || state === 'OPEN');
+    return state === undefined || state === 'MOUNT' || state === 'OPEN';
+  }
+
+  private _controlFileMounted(): boolean {
+    return this._targetConnected() && this._instanceMounted();
   }
 
   private _answeredByCatalog(statement: string): boolean {
@@ -716,7 +726,7 @@ export class RmanSession implements IRmanSession {
           return r;
         }
         if (r.value.length > 0) printed = true;
-        const separated = JOB_STATEMENT.test(cmd) || r.value.length === 0 || index === lines.length - 1 ? r.value : [...r.value, ''];
+        const separated = JOB_STATEMENT.test(cmd) || r.value.length === 0 || r.value.at(-1) === '' || index === lines.length - 1 ? r.value : [...r.value, ''];
         if (interleaved) this._emitBlockOutput(separated);
         else output.push(...separated);
       }

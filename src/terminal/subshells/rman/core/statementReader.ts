@@ -38,6 +38,7 @@ export function isLineCommand(text: string): boolean {
 export class RmanStatementReader {
   private _pieces: StatementPiece[] = [];
   private _quote: string | null = null;
+  private _blankLines = 0;
 
   constructor(private readonly _alreadyWrong: (text: string) => boolean = () => false) {}
 
@@ -50,13 +51,28 @@ export class RmanStatementReader {
   clear(): void {
     this._pieces = [];
     this._quote = null;
+    this._blankLines = 0;
+  }
+
+  private _takePieces(): StatementPiece[] {
+    const skipped = this._blankLines;
+    const pieces = this._pieces.filter(piece => piece.text.trim() !== '').map(piece => (piece.line === 0 ? piece : { ...piece, line: piece.line + skipped }));
+    this._pieces = [];
+    this._blankLines = 0;
+    return pieces;
   }
 
   read(line: string): ReadUnit[] {
     if (this._pieces.length === 0) {
       const statementStart = line.slice(0, commentStart(line, null)).trim();
-      if (line.trim() === '') return [];
-      if (LINE_COMMAND.test(statementStart) || BLOCK_OPENING.test(statementStart)) return [{ kind: 'line', text: line }];
+      if (line.trim() === '') {
+        this._blankLines += 1;
+        return [];
+      }
+      if (LINE_COMMAND.test(statementStart) || BLOCK_OPENING.test(statementStart)) {
+        this._blankLines = 0;
+        return [{ kind: 'line', text: line }];
+      }
     }
     const units: ReadUnit[] = [];
     let lineNumber = this.nextLine;
@@ -72,9 +88,8 @@ export class RmanStatementReader {
       if (ch === '#') { end = i; break; }
       if (ch !== ';') continue;
       this._pieces.push({ text: line.slice(start, i + 1), line: lineNumber, column: start + 1 });
-      const pieces = this._pieces.filter(piece => piece.text.trim() !== '');
+      const pieces = this._takePieces();
       units.push({ kind: 'statement', statement: { text: pieces.map(piece => piece.text).join(' '), pieces } });
-      this._pieces = [];
       start = i + 1;
       lineNumber = 0;
     }
@@ -84,10 +99,23 @@ export class RmanStatementReader {
     this._pieces.push({ text: rest, line: lineNumber, column: start + 1 });
     const pendingText = this.pendingText();
     if (pendingText === '' || !this._alreadyWrong(pendingText)) return units;
-    const pieces = this._pieces.filter(piece => piece.text.trim() !== '');
+    const pieces = this._takePieces();
     this.clear();
     return [...units, { kind: 'statement', statement: { text: pieces.map(piece => piece.text).join(' '), pieces } }];
   }
+}
+
+export function statementEnds(line: string): number[] {
+  const ends: number[] = [];
+  const end = commentStart(line, null);
+  let quote: string | null = null;
+  for (let i = 0; i < end; i++) {
+    const ch = line[i];
+    if (quote !== null) quote = ch === quote ? null : quote;
+    else if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === ';') ends.push(i + 1);
+  }
+  return ends;
 }
 
 export function positionInStatement(statement: ReadStatement, column: number): { readonly line: number; readonly column: number } {
