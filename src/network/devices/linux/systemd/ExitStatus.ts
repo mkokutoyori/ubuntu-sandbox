@@ -43,3 +43,20 @@ export const EXIT_EXEC = 203;
 export const EXIT_USER = 217;
 export const EXIT_GROUP = 216;
 export const EXIT_NAMESPACE = 226;
+
+const CLASS_NAMES: Readonly<Record<ExitStatusClass, string>> = { libc: 'libc', systemd: 'systemd', lsb: 'LSB', bsd: 'BSD' };
+
+export interface ExitStatusEntry {
+  readonly code: number;
+  readonly name: string | null;
+  readonly group: string | null;
+}
+
+export function exitStatusEntry(code: number): ExitStatusEntry {
+  const status = EXIT_STATUSES.get(code);
+  return status === undefined ? { code, name: null, group: null } : { code, name: status.name, group: CLASS_NAMES[status.group] };
+}
+
+export function namedExitStatuses(): ExitStatusEntry[] {
+  return [...EXIT_STATUSES.keys()].sort((a, b) => a - b).map(exitStatusEntry);
+}

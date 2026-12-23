@@ -1,12 +1,10 @@
 import type { LinuxCommandContext } from '../commands/LinuxCommandContext';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import { systemdArchitecture } from '../systemd/SystemdArchitecture';
+import { isContainerTechnology, isVmTechnology } from '../systemd/VirtualizationKinds';
 import { kernelHostname } from '../KernelHostname';
 import { Hostnamed, type HostnamedFacts, type HostnamedPlatform, type WriteOutcome } from './Hostnamed';
 import type { HostnamectlHost } from './HostnamectlTool';
-
-const VM_TECHNOLOGIES = ['kvm', 'qemu', 'vmware', 'microsoft', 'oracle', 'xen', 'bochs', 'uml', 'parallels', 'bhyve', 'qnx', 'acrn', 'powervm', 'apple', 'sre', 'google', 'vm-other'];
-const CONTAINER_TECHNOLOGIES = ['openvz', 'lxc', 'lxc-libvirt', 'systemd-nspawn', 'docker', 'podman', 'rkt', 'wsl', 'proot', 'pouch', 'container-other'];
 
 const daemons = new WeakMap<LinuxCommandExecutor, Hostnamed>();
 
@@ -46,8 +44,8 @@ function platformOf(executor: LinuxCommandExecutor): HostnamedPlatform {
 }
 
 function detectedChassis(virtualization: string, modelled: string): string | null {
-  if (CONTAINER_TECHNOLOGIES.includes(virtualization)) return 'container';
-  if (VM_TECHNOLOGIES.includes(virtualization)) return 'vm';
+  if (isContainerTechnology(virtualization)) return 'container';
+  if (isVmTechnology(virtualization)) return 'vm';
   return modelled === '' ? null : modelled;
 }
 

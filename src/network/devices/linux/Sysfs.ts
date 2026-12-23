@@ -95,6 +95,7 @@ export class SysfsTree {
     return [
       { path: '/sys/power/state', read: () => 'freeze mem disk\n' },
       { path: '/sys/power/disk', read: () => '[platform] shutdown reboot suspend test_resume\n' },
+      { path: '/sys/module/apparmor/parameters/enabled', read: () => 'Y\n' },
     ];
   }
 

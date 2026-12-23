@@ -22,6 +22,7 @@ import type {
   ServiceMainExitedPayload,
   ServiceMessagePayload,
   ServiceRef,
+  ServiceStartDeclinedPayload,
   ServiceStartLimitedPayload,
   ServiceStateChangedPayload,
 } from './events';
@@ -52,6 +53,7 @@ export class LinuxServiceJournalProjection {
       }),
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
       bus.subscribe('linux.service.control-exited', (e) => this.journalControlExit(e.payload)),
+      bus.subscribe('linux.service.start-declined', (e) => this.journalDeclined(e.payload)),
       bus.subscribe('linux.service.start-limited', (e) => this.journalStartLimit(e.payload)),
       bus.subscribe('linux.service.state-changed', (e) => this.journalTarget(e.payload)),
     );
@@ -130,6 +132,17 @@ export class LinuxServiceJournalProjection {
     }
     const killedBy = p.signal?.replace(/^SIG/, '');
     this.logManager.logSystemd(unit, `${unit}: Main process exited, ${describeEnd({ exitCode: killedBy === undefined ? p.exitCode ?? 0 : 128 + signalNumber(killedBy), killedBy })}`);
+  }
+
+  private journalDeclined(p: ServiceStartDeclinedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (p.unmet === 'condition') {
+      this.journalJob(p, 'Condition check resulted in %s being skipped.');
+      return;
+    }
+    const unit = fullUnitName(p.name);
+    this.logManager.logSystemd(unit, `${unit}: Starting requested but asserts failed.`, 'notice');
+    this.journalJob(p, 'Assertion failed for %s.', 'warning');
   }
 
   private journalStartLimit(p: ServiceStartLimitedPayload): void {

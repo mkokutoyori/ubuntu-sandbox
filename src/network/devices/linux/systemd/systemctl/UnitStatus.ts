@@ -7,11 +7,12 @@ import { isServiceResult } from '../ServiceRun';
 import { formatTimespan, formatTimestamp, formatTimestampRelative, USEC_PER_MSEC } from '../SystemdTime';
 import { vendorPresetOf } from '../UnitFileList';
 import { statusTimestampUsec } from '../UnitTimestamps';
+import type { UnitCondition } from '../conditions/UnitCondition';
 import type { ResourceControl } from '../properties/ResourceControl';
 import type { UnitInspector } from '../properties/UnitInspector';
 import { listenedAddresses, memoryAvailable, type UnitFacts } from '../properties/UnitProperties';
 import { controlGroupLines } from './ControlGroupTree';
-import { ANSI_HIGHLIGHT_GREEN, ANSI_HIGHLIGHT_RED, ANSI_NORMAL } from './Highlight';
+import { ANSI_HIGHLIGHT_GREEN, ANSI_HIGHLIGHT_RED, ANSI_HIGHLIGHT_YELLOW, ANSI_NORMAL } from './Highlight';
 
 const TREE_PREFIX = '             ';
 
@@ -94,6 +95,28 @@ function dropInLines(paths: readonly string[]): string[] {
   return directories.flatMap(({ directory, files }, index) => [`${index === 0 ? '    Drop-In: ' : TREE_PREFIX}${directory}`, `${TREE_PREFIX}└─${files.join(', ')}`]);
 }
 
+function checkLine(heading: string, usec: number, inspector: UnitInspector, verdict: string): string {
+  const at = moment(usec, inspector);
+  return `${heading} start ${verdict} at ${at?.absolute ?? ''}${at === null || at.relative === '' ? '' : `; ${at.relative}`}`;
+}
+
+function conditionLines(u: LinuxService, inspector: UnitInspector, color: boolean): string[] {
+  if (u.conditionCheck === undefined || u.conditionCheck.holds) return [];
+  const unmet = [...u.conditions.conditions].reverse().filter((condition) => condition.unmet);
+  return [
+    checkLine('  Condition:', u.conditionCheck.usec, inspector, `${color ? ANSI_HIGHLIGHT_YELLOW : ''}condition failed${color ? ANSI_NORMAL : ''}`),
+    ...unmet.map((condition, index) => `${TREE_PREFIX}${index === unmet.length - 1 ? '└─' : '├─'} ${condition.name}=${condition.value} was not met`),
+  ];
+}
+
+function assertLines(u: LinuxService, inspector: UnitInspector, color: boolean): string[] {
+  if (u.assertCheck === undefined || u.assertCheck.holds) return [];
+  const { on, off } = alarming(color);
+  const failed = u.conditions.asserts.reduce<UnitCondition | null>((shown, assert) => (assert.unmet && (!assert.trigger || shown === null) ? assert : shown), null);
+  const reason = failed === null ? [] : [failed.trigger ? 'none of the trigger assertions were met' : `${failed.name}=${failed.value} was not met`];
+  return [checkLine('     Assert:', u.assertCheck.usec, inspector, `${on}assertion failed${off}`), ...reason.map((text) => `${TREE_PREFIX}${text}`)];
+}
+
 function relatedLines(heading: string, units: readonly string[], inspector: UnitInspector, color: boolean, glyphOf: (state: string | undefined) => string): string[] {
   return units.map((unit, index) => {
     const state = inspector.stateOf(unit);
@@ -164,6 +187,8 @@ export function renderUnitStatus(u: LinuxService, inspector: UnitInspector, colo
     ...relatedLines('TriggeredBy:', facts.relations('TriggeredBy'), inspector, color, stateGlyph),
     ...triggerLine(facts, inspector),
     ...relatedLines('   Triggers:', facts.relations('Triggers'), inspector, color, () => '●'),
+    ...conditionLines(u, inspector, color),
+    ...assertLines(u, inspector, color),
     ...headed('Docs:', u.documentation),
     ...headed('Listen:', listenedAddresses(facts.settings).map(([kind, address]) => `${address} (${kind})`)),
     ...processLines(u, inspector, color),

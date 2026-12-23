@@ -287,11 +287,11 @@ export function parseUnitBag(file: string, text: string, options: UnitBagOptions
   return bag;
 }
 
-export function discoverDropIns(source: ConfigSource, directories: readonly string[]): Array<{ name: string; path: string }> {
+export function discoverDropIns(source: ConfigSource, directories: readonly string[], extension = '.conf'): Array<{ name: string; path: string }> {
   const chosen = new Map<string, string>();
   for (const directory of directories) {
     for (const entry of source.listDirectory(directory) ?? []) {
-      if (!entry.name.endsWith('.conf') || chosen.has(entry.name)) continue;
+      if (!entry.name.endsWith(extension) || chosen.has(entry.name)) continue;
       chosen.set(entry.name, `${directory}/${entry.name}`);
     }
   }

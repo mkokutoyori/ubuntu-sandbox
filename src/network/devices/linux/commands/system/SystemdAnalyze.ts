@@ -4,6 +4,11 @@ import { nextCalendarElapse, normalizeCalendar, parseCalendar } from '../../syst
 import { safeAtoi } from '../../systemd/SafeNumbers';
 import { fullUnitName, unitSuffix } from '../../systemd/DependencyGraph';
 import { securityDetails, securityOverview } from '../../systemd/SecurityAnalysis';
+import { catConfig } from '../../systemd/analyze/CatConfig';
+import { analyzeHelp } from '../../systemd/analyze/AnalyzeHelp';
+import { listCapabilities, listExitStatuses, listSyscallFilters, listUnitPaths, type AnalyzeOutcome } from '../../systemd/analyze/AnalyzeListings';
+import { verifyConditions } from '../../systemd/analyze/VerifyConditions';
+import { callerConditionHost } from '../../systemd/conditions/LinuxConditionHost';
 import { unitNameMangle } from '../../systemd/UnitName';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import {
@@ -122,8 +127,26 @@ function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { 
   return { output: details + overview, exitCode: errors.length > 0 ? 1 : 0, ...(errors.length === 0 ? {} : { stderr: errors.join('\n') }) };
 }
 
+const paintsOutput = (ctx: LinuxCommandContext): boolean => ctx.outputPiped !== true;
+
+interface Listing {
+  readonly needsArgument?: boolean;
+  readonly takesNone?: boolean;
+  readonly show: (ctx: LinuxCommandContext, asked: readonly string[]) => AnalyzeOutcome;
+}
+
+const LISTINGS: Readonly<Record<string, Listing>> = {
+  'unit-paths': { takesNone: true, show: () => listUnitPaths() },
+  'exit-status': { show: (_ctx, asked) => listExitStatuses(asked) },
+  capability: { show: (_ctx, asked) => listCapabilities(asked) },
+  'syscall-filter': { show: (ctx, asked) => listSyscallFilters(asked, (path) => ctx.executor.fileAccess().readFile(path), paintsOutput(ctx)) },
+  'cat-config': { needsArgument: true, show: (ctx, asked) => catConfig(ctx.executor.fileAccess(), asked, paintsOutput(ctx)) },
+  condition: { needsArgument: true, show: ({ executor }, asked) => verifyConditions(asked, callerConditionHost(executor), executor.serviceMgr.specifierHost()) },
+};
+
 export const systemdAnalyzeCommand: LinuxCommand = {
   name: 'systemd-analyze',
+  ownsHelpOption: true,
   needsNetworkContext: true,
   usage: 'systemd-analyze [OPTIONS...] COMMAND ...',
   manSection: 1,
@@ -141,6 +164,7 @@ export const systemdAnalyzeCommand: LinuxCommand = {
         break;
       }
       if (option === '--version') return { output: systemdVersionText(ctx.executor.serviceMgr.installedPackageVersion('systemd')), exitCode: 0 };
+      if (option === '--help' || option === '-h') return { output: analyzeHelp(paintsOutput(ctx)), exitCode: 0 };
       if (option !== '--iterations' && option !== '--base-time') {
         if (option === '--no-pager' || option === '--system') continue;
         if (option.startsWith('-') && option !== '-') return failure(`systemd-analyze: unrecognized option '${option}'`);
@@ -161,6 +185,13 @@ export const systemdAnalyzeCommand: LinuxCommand = {
     }
     const [verb = 'time', ...expressions] = words;
     if (verb === 'security') return analyseSecurity(ctx, expressions);
+    if (verb === 'help') return { output: analyzeHelp(paintsOutput(ctx)), exitCode: 0 };
+    const listing = LISTINGS[verb];
+    if (listing !== undefined) {
+      if (listing.needsArgument === true && expressions.length === 0) return failure('Too few arguments.');
+      if (listing.takesNone === true && expressions.length > 0) return failure('Too many arguments.');
+      return listing.show(ctx, expressions);
+    }
     if (!isExpressionKind(verb)) return failure(`Unknown command verb ${verb}.`);
     if (expressions.length === 0) return failure('Too few arguments.');
     return analyzed(verb, expressions, { iterations, baseUsec, nowUsec, clock });

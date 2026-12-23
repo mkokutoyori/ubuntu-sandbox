@@ -84,6 +84,10 @@ export interface ServiceLifecyclePayload extends ServiceRef {
   resultJournaled?: boolean;
 }
 
+export interface ServiceStartDeclinedPayload extends ServiceRef {
+  unmet: 'condition' | 'assert';
+}
+
 export interface ServiceMessagePayload extends ServiceRef {
   message: string;
   priority: 'info' | 'notice' | 'warning';
@@ -251,6 +255,7 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.service.unmasked'; payload: ServiceEnablementChangedPayload }
   | { topic: 'linux.service.failed'; payload: ServiceFailedPayload }
   | { topic: 'linux.service.message'; payload: ServiceMessagePayload }
+  | { topic: 'linux.service.start-declined'; payload: ServiceStartDeclinedPayload }
   | { topic: 'linux.service.unit-file-problem'; payload: ServiceRef & { text: string } }
   | { topic: 'linux.service.main-exited'; payload: ServiceMainExitedPayload }
   | { topic: 'linux.service.control-exited'; payload: ServiceControlExitedPayload }

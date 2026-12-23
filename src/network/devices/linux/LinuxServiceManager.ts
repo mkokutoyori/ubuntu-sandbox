@@ -19,7 +19,10 @@ import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import type { LinuxProcessManager } from './LinuxProcessManager';
 import type { IEventBus } from '@/events/EventBus';
-import { LinuxService } from './service/LinuxService';
+import { LinuxService, type UnitCheck } from './service/LinuxService';
+import { conditionsHold } from './systemd/conditions/ConditionTests';
+import type { ConditionHost } from './systemd/conditions/ConditionHost';
+import { conditionsOf, type UnitCondition } from './systemd/conditions/UnitCondition';
 import { DependencyGraph, fullUnitName, unitName, explainedFailure, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
 import { timerShapeRefusal, triggerRefusal } from './systemd/TriggeringUnits';
@@ -895,7 +898,7 @@ export class LinuxServiceManager {
    * A failing check aborts the reload and surfaces the error to the caller.
    */
   private runs: ServiceRuns | null = null;
-  private specifierHost: () => SpecifierHost = () => UNKNOWN_HOST;
+  specifierHost: () => SpecifierHost = () => UNKNOWN_HOST;
   private runsProgram: (path: string) => boolean = () => false;
 
   private machine: InspectedMachine = this.unattachedMachine();
@@ -1047,6 +1050,7 @@ export class LinuxServiceManager {
   }
 
   private reportSettings(u: LinuxService): void {
+    for (const message of u.conditionProblems) this.reportUnitFile(u, message);
     if (unitSuffix(u.name) === 'service') {
       if (this.runs === null || this.isModelled(u.name)) return;
       for (const message of u.settings?.problems ?? []) this.reportUnitFile(u, message);
@@ -1138,6 +1142,7 @@ export class LinuxServiceManager {
   } as const;
 
   private emitLifecycle(event: ServiceLifecycleEvent, name: string, resultJournaled = false): void {
+    if (event === 'restart' && this.unitNamed(name)?.conditionCheck?.holds === false) return;
     for (const l of this.listeners) l(event, name);
     const u = this.unitNamed(name);
     this.bus?.publish({
@@ -1366,6 +1371,8 @@ export class LinuxServiceManager {
     if (!unit.ok) return unit;
     const u = unit.unit;
     if (u.state === 'active') return { ok: true };
+    const declined = this.declinedByConditions(u);
+    if (declined !== null) return declined;
     if (u.startLimitHit) {
       u.startLimitHit = startLimitReached(u, this.nowMs());
       if (u.startLimitHit) {
@@ -1378,6 +1385,32 @@ export class LinuxServiceManager {
     this.unitsLeavingInactive.add(u.name);
     const left = <T>(result: T): T => { this.unitsLeavingInactive.delete(u.name); return result; };
     return whenReady(this.runStartJob(u, patient), left);
+  }
+
+  private declinedByConditions(u: LinuxService): OperationResult | null {
+    if (u.state === 'activating' || u.enabled === 'masked' || this.hasBadSetting(u)) return null;
+    const { conditions, asserts } = u.conditions;
+    const check = (list: readonly UnitCondition[]): UnitCheck => ({ holds: list.length === 0 || this.testConditions(u, list), usec: this.nowUsec() });
+    u.conditionCheck = check(conditions);
+    if (!u.conditionCheck.holds) return this.decline(u, 'condition', { ok: true });
+    u.assertCheck = check(asserts);
+    if (u.assertCheck.holds) return null;
+    return this.decline(u, 'assert', { ok: false, verbatim: true, error: `Assertion failed on job for ${fullUnitName(u.name)}.` });
+  }
+
+  private testConditions(u: LinuxService, list: readonly UnitCondition[]): boolean {
+    return conditionsHold(list, this.conditionHost(), (level, message) => { if (level === 'warning') this.journalUnitMessage(u.name, message, 'warning'); });
+  }
+
+  private decline(u: LinuxService, unmet: 'condition' | 'assert', outcome: OperationResult): OperationResult {
+    this.bus?.publish({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
+    return outcome;
+  }
+
+  private conditionHost: () => ConditionHost = () => { throw new Error('conditions need a machine'); };
+
+  setConditionHost(host: () => ConditionHost): void {
+    this.conditionHost = host;
   }
 
   hasBadSetting(u: LinuxService): boolean {
@@ -2112,6 +2145,11 @@ export class LinuxServiceManager {
     // Stamp the daemon's well-known listening sockets onto the unit so the
     // model carries them and the port projection can keep them coherent.
     unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
+    const problems: string[] = [];
+    unit.conditions = conditionsOf(assignments, fullUnitName(name), this.specifierHost(), (problem) => problems.push(problem));
+    unit.conditionProblems = problems;
+    unit.conditionCheck = previous?.conditionCheck;
+    unit.assertCheck = previous?.assertCheck;
     unit.autoRestartPending = previous?.autoRestartPending;
     unit.failedReason = previous?.failedReason;
     unit.restartEpochs = previous?.restartEpochs;

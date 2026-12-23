@@ -1093,8 +1093,8 @@ ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; l'a
 Mesure : `systemd-analyze`, `time`, `blame`, `critical-chain` et `plot` repondent `Unknown command verb`, quand analyze.c (v249) y lit les
 instants `UserspaceTimestamp`, `FinishTimestamp` et ceux de chaque unite. `calendar`, `timestamp` et `timespan` sont portes.
 **Pourquoi ce n'est pas ferme** : l'amorcage du simulateur est instantane, donc chaque duree vaudrait zero et `blame` serait vide ; il faut
-un demarrage qui dure (le temps de chaque unite, l'ordre des cibles), et aucune capture d'une vraie jammy ne donne ces durees ici. Les verbes
-qui n'en dependent pas (`verify`, `cat-config`, `unit-paths`, `condition`, `security`...) restent a porter depuis la meme source.
+un demarrage qui dure (le temps de chaque unite, l'ordre des cibles), et aucune capture d'une vraie jammy ne donne ces durees ici.
+`verify`, `dot`, `unit-files` et `dump` (analyze.c, analyze-verify.c, v249) repondent encore `Unknown command verb` ; les autres verbes sont portes.
 
 ### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
 Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de

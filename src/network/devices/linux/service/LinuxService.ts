@@ -9,6 +9,7 @@
  * root + event publisher).
  */
 
+import type { UnitConditions } from '../systemd/conditions/UnitCondition';
 import { OSService } from '../../os/OSService';
 import type {
   ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitFileFragment, UnitInstall,
@@ -27,6 +28,13 @@ const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffi
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
   'always', 'on-failure', 'on-abnormal',
 ]);
+
+export interface UnitCheck {
+  readonly holds: boolean;
+  readonly usec: number;
+}
+
+const NO_CONDITIONS: UnitConditions = { conditions: [], asserts: [] };
 
 export interface FinishedCommand {
   readonly key: string;
@@ -75,6 +83,10 @@ export class LinuxService extends OSService implements ServiceUnit {
   readonly fragments: readonly UnitFileFragment[];
   readonly slice?: string;
   readonly loadSettings?: () => ServiceSettings;
+  conditions: UnitConditions = NO_CONDITIONS;
+  conditionProblems: readonly string[] = [];
+  conditionCheck?: UnitCheck;
+  assertCheck?: UnitCheck;
   private loadedSettings?: ServiceSettings;
 
   constructor(init: ServiceUnit) {
