@@ -122,7 +122,7 @@ import { PacketQueue } from '../core/PacketQueue';
 import {
   buildICMPError,
   mayGenerateICMPError,
-  mayGenerateICMPv6Error,
+  icmpv6ErrorLength, mayGenerateICMPv6Error,
   ICMP_FRAG_REASSEMBLY_TIME_EXCEEDED,
   ICMP_UNREACH_NET,
   ICMP_UNREACH_PROTO,
@@ -4850,7 +4850,7 @@ export abstract class EndHost extends Equipment {
     if (this.isLocalAddress6(offendingPkt.sourceIP)) {
       const looped = createIPv6Packet(
         errorSource ?? offendingPkt.destinationIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP),
-        { type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra }, 48,
+        { type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra }, icmpv6ErrorLength(offendingPkt),
       );
       if (this.loopLocal(looped).delivery === 'delivered') this.handleICMPv6('lo', looped);
       return;
@@ -4864,7 +4864,7 @@ export abstract class EndHost extends Equipment {
       type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra,
     };
     const errorPkt = createIPv6Packet(
-      srcIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP), icmpError, 48,
+      srcIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP), icmpError, icmpv6ErrorLength(offendingPkt),
     );
 
     const route = this.resolveIPv6Route(offendingPkt.sourceIP);
