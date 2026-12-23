@@ -51,6 +51,7 @@ export class RsyslogEngine implements InputSubmitter {
   private started = false;
   private oversizeLog: FileHandle | null = null;
   private internalBacklog: RsyslogMessage[] | null = null;
+  private readonly diskOpenings: Array<() => void> = [];
   private readonly failedStores = new Set<QueueSettings>();
   private stopCallbacks: Array<() => void> = [];
   private operatingState: OperatingStateFile | null = null;
@@ -115,29 +116,33 @@ export class RsyslogEngine implements InputSubmitter {
       report: (text) => this.internal(4, -1, text),
       endBatch,
     };
-    let disk: QueueStore | null = null;
-    if (settings.fileName !== null && settings.type === 'Disk') disk = this.newDiskStore(settings, name);
-    if (settings.fileName !== null && settings.type === 'SegmentedDisk') disk = this.openSegmentedStore(settings, name, false, null);
-    const assisted = (settings.type === 'FixedArray' || settings.type === 'LinkedList') && settings.fileName !== null;
-    let assist: WorkerQueue<RsyslogMessage> | null = null;
-    let segmentedChild = false;
-    if (assisted) {
-      const selection = this.selectDiskEngine(name, settings);
-      if (selection !== null) {
-        const childSettings = { ...settings, type: selection.effective === 'segmentedDisk' ? 'SegmentedDisk' : 'Disk', size: 0, highWatermark: 0, discardMark: 0, fullDelayMark: -1, lightDelayMark: -1 };
-        segmentedChild = selection.effective === 'segmentedDisk';
-        const childName = `${name}[DA]`;
-        const store = segmentedChild
-          ? this.openSegmentedStore(childSettings, childName, !selection.segmentedData, this.markerWriter(settings, selection))
-          : this.newDiskStore(childSettings, childName);
-        assist = new WorkerQueue<RsyslogMessage>(childName, childSettings, host, process, store);
-        this.registerQueueStatistics(assist);
-      }
-    }
-    const queue = new WorkerQueue<RsyslogMessage>(name, settings, host, process, disk, assist);
-    if (segmentedChild && assist !== null) this.wireIdleDematerialization(queue, assist);
-    if (settings.type !== 'Direct') this.registerQueueStatistics(queue);
+    const queue = new WorkerQueue<RsyslogMessage>(name, settings, host, process);
+    const register = (): void => { if (settings.type !== 'Direct') this.registerQueueStatistics(queue); };
+    if (settings.fileName === null) register();
+    else this.diskOpenings.push(() => { this.openDiskPart(queue, settings, host, process); register(); });
     return queue;
+  }
+
+  private openDiskPart(
+    queue: WorkerQueue<RsyslogMessage>, settings: QueueSettings, host: import('./Queue').QueueHost,
+    process: (message: RsyslogMessage) => Generator<Sleep, ProcessOutcome>,
+  ): void {
+    const { name } = queue;
+    if (settings.type === 'Disk') queue.disk = this.newDiskStore(settings, name);
+    if (settings.type === 'SegmentedDisk') queue.disk = this.openSegmentedStore(settings, name, false, null);
+    if (settings.type !== 'FixedArray' && settings.type !== 'LinkedList') return;
+    const selection = this.selectDiskEngine(name, settings);
+    if (selection === null) return;
+    const segmented = selection.effective === 'segmentedDisk';
+    const childSettings = { ...settings, type: segmented ? 'SegmentedDisk' : 'Disk', size: 0, highWatermark: 0, discardMark: 0, fullDelayMark: -1, lightDelayMark: -1 };
+    const childName = `${name}[DA]`;
+    const store = segmented
+      ? this.openSegmentedStore(childSettings, childName, !selection.segmentedData, this.markerWriter(settings, selection))
+      : this.newDiskStore(childSettings, childName);
+    const assist = new WorkerQueue<RsyslogMessage>(childName, childSettings, host, process, store);
+    this.registerQueueStatistics(assist);
+    queue.assist = assist;
+    if (segmented) this.wireIdleDematerialization(queue, assist);
   }
 
   private directoryOf(settings: QueueSettings): string {
@@ -697,6 +702,7 @@ export class RsyslogEngine implements InputSubmitter {
     }
     const dropped = this.dropPrivileges();
     if (dropped !== null) return this.abortStart(dropped, started);
+    for (const open of this.diskOpenings.splice(0)) open();
     const failed = startRecords(late);
     if (failed !== null) return this.abortStart(failed, started);
     const queueFailure = this.activateQueues();
@@ -804,13 +810,23 @@ export class RsyslogEngine implements InputSubmitter {
     for (const record of this.config.inputs) record.instance.stop();
     this.drainQueues();
     this.saveQueues();
+    this.config.dynStats.persistAll();
+    this.release();
+  }
+
+  vanish(): void {
+    if (!this.started) return;
+    for (const record of this.config.inputs) record.instance.stop();
+    this.release();
+  }
+
+  private release(): void {
     this.mainQueue.stop();
     for (const queue of this.rulesetQueues.values()) queue.stop();
     for (const queue of this.actionQueues.values()) queue.stop();
     for (const runtime of this.actions.values()) runtime.stop();
     for (const table of this.config.lookupTables) table.stop();
     this.config.rateLimits.close();
-    this.config.dynStats.persistAll();
     this.operatingState?.close();
     this.operatingState = null;
     for (const callback of this.stopCallbacks) callback();

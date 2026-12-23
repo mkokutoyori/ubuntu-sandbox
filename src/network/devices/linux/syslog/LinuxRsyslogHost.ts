@@ -264,6 +264,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
   };
 
   private credentials = { uid: 0, gid: 0, groups: [0] as number[], umask: 0o022 };
+  private writesNothing = false;
 
   readonly process: RsyslogProcess = {
     setSupplementaryGroups: (gids) => {
@@ -322,8 +323,18 @@ export class LinuxRsyslogHost implements RsyslogHost {
     return inode.generator ? inode.generator() : inode.content;
   }
 
+  whileWritingNothing(run: () => void): void {
+    this.writesNothing = true;
+    try {
+      run();
+    } finally {
+      this.writesNothing = false;
+    }
+  }
+
   readonly files = {
     open: (path: string, options: OpenFileOptions): OpenFileResult => {
+      if (this.writesNothing) return { error: 'Input/output error' };
       if (this.platform.descriptorLimitReached()) return { error: 'Too many open files' };
       const held = this.platform.holdFile(path, {
         mode: options.mode,
@@ -371,7 +382,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       };
     },
     realpath: (path: string): string | null => this.platform.vfs.realpath(path),
-    remove: (path: string): boolean => this.platform.vfs.deleteFile(path),
+    remove: (path: string): boolean => !this.writesNothing && this.platform.vfs.deleteFile(path),
     observe: (listener: (change: FileChange) => void): (() => void) => this.platform.vfs.onChange(listener),
     read: (path: string): string | null => {
       const text = this.platform.vfs.readFile(path);
@@ -390,6 +401,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       return inode === null || inode.type !== 'file' ? null : inode.size;
     },
     write: (path: string, text: string, mode: number): boolean => {
+      if (this.writesNothing) return false;
       const before = this.platform.vfs.resolveInode(path);
       const sizeBefore = before === null ? 0 : before.size;
       const { uid, gid, groups, umask } = this.credentials;
@@ -398,9 +410,9 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (after !== null) this.platform.usage.fileWrite(after.id, 0, text.length, sizeBefore);
       return written;
     },
-    mkdir: (path: string, mode: number): boolean => this.platform.vfs.mkdir(path, mode, this.credentials.uid, this.credentials.gid),
-    rmdir: (path: string): boolean => this.platform.vfs.rmdir(path),
-    rename: (from: string, to: string): boolean => this.platform.vfs.rename(from, to),
+    mkdir: (path: string, mode: number): boolean => !this.writesNothing && this.platform.vfs.mkdir(path, mode, this.credentials.uid, this.credentials.gid),
+    rmdir: (path: string): boolean => !this.writesNothing && this.platform.vfs.rmdir(path),
+    rename: (from: string, to: string): boolean => !this.writesNothing && this.platform.vfs.rename(from, to),
     watch: (path: string, onEvent: () => void): (() => void) | null => {
       const slash = path.lastIndexOf('/');
       const directory = slash < 0 ? '/' : slash === 0 ? '/' : path.slice(0, slash);

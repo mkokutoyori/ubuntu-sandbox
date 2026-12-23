@@ -95,7 +95,7 @@ export class WorkerQueue<T extends QueueItem> {
     private readonly host: QueueHost,
     private readonly process: (item: T) => Generator<Sleep, ProcessOutcome>,
     public disk: QueueStore | null = null,
-    readonly assist: WorkerQueue<T> | null = null,
+    public assist: WorkerQueue<T> | null = null,
   ) {}
 
   get physicalSize(): number {

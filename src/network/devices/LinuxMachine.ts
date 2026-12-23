@@ -2384,6 +2384,7 @@ export abstract class LinuxMachine extends EndHost
       return { ok: true };
     });
 
+    let runningPid = 0;
     const startDaemon = (): void => {
       if (daemon.isRunning) return;
       processUsage.reset();
@@ -2395,6 +2396,7 @@ export abstract class LinuxMachine extends EndHost
         executor.serviceMgr.markFailed('rsyslog', 'exit-code');
         return;
       }
+      runningPid = mainPid();
       this.rsyslogSignalTrap?.();
       const releaseHup = executor.processMgr.trapSignal(mainPid(), 'SIGHUP', () => daemon.hup());
       const interrupt = (signal: 'SIGINT' | 'SIGQUIT', number: number): (() => void) => executor.processMgr.trapSignal(mainPid(), signal, () => {
@@ -2407,15 +2409,17 @@ export abstract class LinuxMachine extends EndHost
       this.rsyslogSignalTrap = () => { releaseHup(); releaseInterrupt(); releaseQuit(); };
       this.publishRsyslogPorts();
     };
-    const stopDaemon = (): void => {
+    const stopDaemon = (killed = false): void => {
       this.rsyslogSignalTrap?.();
       this.rsyslogSignalTrap = null;
-      daemon.stop();
+      if (killed) daemon.vanish();
+      else daemon.stop();
       host.dispose();
       executor.resyncServicePorts('rsyslog');
     };
     this.getBus().subscribe('linux.process.exited', (event) => {
-      if (daemon.isRunning && (event.payload as { pid: number }).pid === mainPid()) stopDaemon();
+      const { pid, signal } = event.payload as { pid: number; signal?: string };
+      if (daemon.isRunning && pid === runningPid) stopDaemon(signal === 'SIGKILL');
     });
     executor.serviceMgr.onLifecycle((event, name) => {
       if (name === 'lldpd') {

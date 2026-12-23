@@ -1961,6 +1961,7 @@ export class LinuxCommandExecutor {
     this.followSynchronizedClock();
     this.pendingPowerChange = null;
     this.shutdownScheduler.forgetEverything();
+    this.rsyslogDaemon?.vanish();
     this.logMgr.whileSilent(() => {
       this.serviceMgr.stopForShutdown();
       for (const process of this.processMgr.list()) {
