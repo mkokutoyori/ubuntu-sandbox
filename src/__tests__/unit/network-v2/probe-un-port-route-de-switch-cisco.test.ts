@@ -60,7 +60,7 @@ async function lab(routed = true) {
     'interface GigabitEthernet0/1', 'ip address 198.51.100.1 255.255.255.0', 'no shutdown',
     'exit', 'ip route 10.0.0.0 255.0.0.0 10.0.0.2', 'end',
   ]);
-  await play(host, ['ip addr add 198.51.100.10/24 dev eth0', 'ip route add default via 198.51.100.1']);
+  await play(host, ['sudo ip addr add 198.51.100.10/24 dev eth0', 'sudo ip route add default via 198.51.100.1']);
   await play(switchCore, [
     'enable', 'configure terminal', 'ip routing', `interface ${PORT}`,
     ...(routed ? ['no switchport', 'ip address 10.0.0.2 255.255.255.252'] : []),

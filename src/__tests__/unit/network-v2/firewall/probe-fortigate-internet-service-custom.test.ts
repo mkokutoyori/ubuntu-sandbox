@@ -39,10 +39,10 @@ async function lab(...policyLines: string[]) {
     'edit "port2"', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
     'config firewall address', 'edit "web"', 'set subnet 203.0.113.10 255.255.255.255', 'next',
     'edit "other"', 'set subnet 203.0.113.99 255.255.255.255', 'next', 'end', ...policyLines);
-  for (const line of ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']) {
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']) {
     await pc.executeCommand(line);
   }
-  for (const line of ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1']) {
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0', 'sudo ip route add default via 203.0.113.1']) {
     await web.executeCommand(line);
   }
   await web.executeCommand('systemctl start nginx');

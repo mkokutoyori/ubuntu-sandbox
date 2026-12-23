@@ -26,8 +26,8 @@ async function captureOneSyn(cmd: string): Promise<string> {
   const sw = new CiscoSwitch('switch-cisco', 'SW1', 24, 50, 50);
   new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   (pc2 as unknown as TcpConnector).getTcpStack().listen(9000, { onAccept: () => {} });
   const pending = pc1.executeCommand(cmd);
   await new Promise((resolve) => setTimeout(resolve, 30));

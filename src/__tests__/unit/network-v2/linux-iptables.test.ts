@@ -726,8 +726,8 @@ describe('iptables', () => {
     }
 
     async function setupIPs(pc: LinuxPC, srv: LinuxServer) {
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
     }
 
     it('should accept all packets when iptables has default ACCEPT policy', async () => {

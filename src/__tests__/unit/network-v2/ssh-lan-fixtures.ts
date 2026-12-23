@@ -77,9 +77,9 @@ export function buildLan(): SshLan {
 
 /** Configure eth0 on each PC and pre-warm ARP via mutual ping. */
 export async function assignIps(lan: SshLan): Promise<void> {
-  await lan.pc1.executeCommand(`ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
-  await lan.pc2.executeCommand(`ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
-  await lan.pc3.executeCommand(`ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
+  await lan.pc1.executeCommand(`sudo ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
+  await lan.pc2.executeCommand(`sudo ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
+  await lan.pc3.executeCommand(`sudo ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
   // Build the ARP cache between every pair so the SYN→SYN-ACK does not
   // fail with "no route" the first time TCP runs.
   for (const ip of [PC2_IP, PC3_IP]) await lan.pc1.executeCommand(`ping -c 1 ${ip}`);

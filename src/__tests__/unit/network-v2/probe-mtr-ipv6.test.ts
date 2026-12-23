@@ -32,9 +32,9 @@ async function lab() {
     return String(await machine.executor.runAsUser('root', () => device.executeCommand(command))).trim();
   };
   for (const [device, lines] of [
-    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:1::2/64 dev eth0', 'ip -6 route add default via 2001:db8:1::1']],
-    [gw, ['ip -6 addr add 2001:db8:1::1/64 dev eth0', 'ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']],
-    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:2::2/64 dev eth0', 'ip -6 route add default via 2001:db8:2::1']],
+    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:1::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:1::1']],
+    [gw, ['sudo ip -6 addr add 2001:db8:1::1/64 dev eth0', 'sudo ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']],
+    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:2::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:2::1']],
   ] as const) {
     for (const line of lines) await run(device, line);
   }
@@ -69,12 +69,12 @@ describe('mtr over IPv6 (report form)', () => {
   async function ipv4Lab() {
     const parts = await lab();
     const { a, gw, b, run } = parts;
-    await run(a, 'ip addr add 10.0.1.2/24 dev eth0');
-    await run(gw, 'ip addr add 10.0.1.1/24 dev eth0');
-    await run(gw, 'ip addr add 10.0.2.1/24 dev eth1');
-    await run(b, 'ip addr add 10.0.2.2/24 dev eth0');
-    await run(a, 'ip route add default via 10.0.1.1');
-    await run(b, 'ip route add default via 10.0.2.1');
+    await run(a, 'sudo ip addr add 10.0.1.2/24 dev eth0');
+    await run(gw, 'sudo ip addr add 10.0.1.1/24 dev eth0');
+    await run(gw, 'sudo ip addr add 10.0.2.1/24 dev eth1');
+    await run(b, 'sudo ip addr add 10.0.2.2/24 dev eth0');
+    await run(a, 'sudo ip route add default via 10.0.1.1');
+    await run(b, 'sudo ip route add default via 10.0.2.1');
     await run(gw, 'sysctl -w net.ipv4.ip_forward=1');
     return parts;
   }

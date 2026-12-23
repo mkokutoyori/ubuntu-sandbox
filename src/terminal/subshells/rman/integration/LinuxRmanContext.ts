@@ -23,8 +23,11 @@ import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
   IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
-  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership, ShippedDatafile,
+  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
+import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
+import type { OracleNetResult } from '@/network/oracle-net/wire/OracleNetCall';
 import type { HostCapableDevice } from '@/network';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
 import type { ConnectPeerOutcome } from './IRmanOracleContext';
@@ -50,7 +53,7 @@ import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/orac
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
-  callOverOracleNet, logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
+  callOverOracleNet, logonOverOracleNet, databaseFileOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
 } from '@/network/oracle-net/OracleNetSqlClient';
 import { OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
 
@@ -85,8 +88,6 @@ function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
 }
 
 export class LinuxRmanContext implements IRmanOracleContext {
-  readonly dbId: DbId;
-  readonly dbName: string;
   readonly vfs: VfsAdapter;
   private _sysdbaExecutor: import('@/database/oracle/OracleExecutor').OracleExecutor | null = null;
   private _rmanSid: number | null = null;
@@ -97,14 +98,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
     private readonly _oracle: OracleDatabase | null,
     private readonly _netSession: OracleNetSession | null = null,
     private readonly _launchingUser?: string,
+    private readonly _connectIdentifier?: string,
   ) {
-    const sid = _oracle?.instance.config.sid ?? 'ORCL';
-    // Live instances expose their real DBID (same value V$DATABASE
-    // shows); the canonical DEFAULT only covers Oracle-less devices.
-    this.dbId   = _oracle ? DbId.of(_oracle.instance.getDbId(), sid) : DbId.DEFAULT;
-    this.dbName = sid;
     this.vfs    = this._buildVfsAdapter();
   }
+
+  get dbName(): string { return this._oracle?.instance.databaseName ?? ORACLE_CONFIG.SID; }
+
+  get dbId(): DbId { return this._oracle ? DbId.of(this._oracle.instance.getDbId(), this.dbName) : DbId.DEFAULT; }
 
   hostZoneName(): string {
     const device = this._device as unknown as { hostWallClock?: () => { zoneName(): string } };
@@ -176,7 +177,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     return {
       ok: true,
-      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser),
+      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser, identifier),
       deviceId,
       remote: resolved.remote,
     };
@@ -386,23 +387,48 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.getCheckpointTime();
   }
 
-  receiveDatafile(datafile: ShippedDatafile): Result<void, RmanError> {
+  receiveDatafile(file: ShippedDatabaseFile): Result<string, RmanError> {
     if (this._netSession) {
-      const answer = shipDatafileOverOracleNet(this._netSession, datafile);
-      if (answer.status === OracleNetCallStatus.Error) {
-        return err({
-          code: 'VFS_WRITE_ERROR',
-          message: `${ORACLE_ERRORS.ORA_17628}\n${answer.error}`,
-          path: datafile.path,
-        });
-      }
-      return ok(undefined);
+      const answer = shipDatafileOverOracleNet(this._netSession, file);
+      return answer.status === OracleNetCallStatus.Error ? err({ code: 'ERROR_STACK', message: answer.error }) : ok(String(answer.result?.rows[0]?.[0] ?? file.path));
     }
-    const written = this.vfs.writeFile(
-      datafile.path, new TextEncoder().encode(datafile.body), datafile.sizeBytes);
-    if (written.ok === false) return written;
-    this._oracle?.receiveShippedDatafile(datafile);
-    return ok(undefined);
+    if (this._oracle === null) {
+      const written = this.vfs.writeFile(file.path, new TextEncoder().encode(file.body), file.sizeBytes);
+      return written.ok === false ? written : ok(file.path);
+    }
+    const oracle = this._oracle;
+    return this._served(() => oracle.receiveShippedDatafile(file));
+  }
+
+  describeMountedDatabase(): MountedDatabaseDescription | null {
+    const answer = this._databaseFile({ operation: 'DESCRIBE', path: '' });
+    return answer.ok ? answer.value.mountedDatabase ?? null : null;
+  }
+
+  readServerFile(path: string): Result<string, RmanError> {
+    const answer = this._databaseFile({ operation: 'READ', path });
+    return answer.ok === false ? answer : ok(answer.value.fileText ?? '');
+  }
+
+  removeServerFile(path: string): void { this._databaseFile({ operation: 'REMOVE', path }); }
+
+  netServiceName(): string | undefined { return this._connectIdentifier; }
+
+  private _databaseFile(request: DatabaseFileRequest): Result<Pick<OracleNetResult, 'fileText' | 'mountedDatabase'>, RmanError> {
+    if (this._netSession) {
+      const answer = databaseFileOverOracleNet(this._netSession, request);
+      return answer.status === OracleNetCallStatus.Error ? err({ code: 'ERROR_STACK', message: answer.error }) : ok(answer.result ?? {});
+    }
+    const oracle = this._oracle;
+    return oracle === null ? err({ code: 'ERROR_STACK', message: ORACLE_ERRORS.ORA_01034 }) : this._served(() => oracle.serveDatabaseFile(request));
+  }
+
+  private _served<T>(serve: () => T): Result<T, RmanError> {
+    try {
+      return ok(serve());
+    } catch (error) {
+      return err({ code: 'ERROR_STACK', message: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   checkpointDatafiles(): void {

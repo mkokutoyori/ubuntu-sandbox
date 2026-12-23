@@ -33,11 +33,11 @@ async function transitLab() {
     [left, '10.0.0.2', '10.0.0.1'], [right, '10.0.1.2', '10.0.1.1'],
   ] as const) {
     await (pc as unknown as { executeCommand(c: string): Promise<string> })
-      .executeCommand('ip link set eth0 up');
+      .executeCommand('sudo ip link set eth0 up');
     (pc as LinuxPC).getPort('eth0')!
       .configureIP(new IPAddress(ip), new SubnetMask('255.255.255.0'));
     await (pc as unknown as { executeCommand(c: string): Promise<string> })
-      .executeCommand(`ip route add default via ${gw}`);
+      .executeCommand(`sudo ip route add default via ${gw}`);
   }
   return { r, left, right };
 }

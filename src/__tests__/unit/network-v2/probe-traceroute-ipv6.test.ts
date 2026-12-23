@@ -35,9 +35,9 @@ async function lab() {
     return String(await machine.executor.runAsUser('root', () => device.executeCommand(command))).trim();
   };
   for (const [device, lines] of [
-    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:1::2/64 dev eth0', 'ip -6 route add default via 2001:db8:1::1']],
-    [gw, ['ip -6 addr add 2001:db8:1::1/64 dev eth0', 'ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']],
-    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:2::2/64 dev eth0', 'ip -6 route add default via 2001:db8:2::1']],
+    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:1::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:1::1']],
+    [gw, ['sudo ip -6 addr add 2001:db8:1::1/64 dev eth0', 'sudo ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']],
+    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:2::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:2::1']],
   ] as const) {
     for (const line of lines) await run(device, line);
   }
@@ -132,7 +132,7 @@ describe('errors and options', () => {
 
   it('WITNESS — no route at all: Network is unreachable', async () => {
     const { b, run } = await lab();
-    await run(b, 'ip -6 route del default');
+    await run(b, 'sudo ip -6 route del default');
     expect(await run(b, 'ip -6 route show')).not.toContain('default');
     expect(await run(b, 'traceroute -6 -n 2001:db8:9::9')).toContain('connect: Network is unreachable');
   });
@@ -144,7 +144,7 @@ describe('errors and options', () => {
 
   it('-s with an address of the host is the source of the probes', async () => {
     const { a, b, run } = await lab();
-    await run(a, 'ip -6 addr add 2001:db8:1::99/64 dev eth0');
+    await run(a, 'sudo ip -6 addr add 2001:db8:1::99/64 dev eth0');
     const sources = new Set<string>();
     b.attachCapture(({ direction, frame }) => {
       const ip = frame.payload as IPv6Packet | undefined;
@@ -192,12 +192,12 @@ describe('errors and options', () => {
 describe('IPv4 is unchanged', () => {
   it('WITNESS — the IPv4 trace of a sane lab keeps its 60-byte header', async () => {
     const { a, gw, b, run } = await lab();
-    await run(a, 'ip addr add 10.0.1.2/24 dev eth0');
-    await run(gw, 'ip addr add 10.0.1.1/24 dev eth0');
-    await run(gw, 'ip addr add 10.0.2.1/24 dev eth1');
-    await run(b, 'ip addr add 10.0.2.2/24 dev eth0');
-    await run(a, 'ip route add default via 10.0.1.1');
-    await run(b, 'ip route add default via 10.0.2.1');
+    await run(a, 'sudo ip addr add 10.0.1.2/24 dev eth0');
+    await run(gw, 'sudo ip addr add 10.0.1.1/24 dev eth0');
+    await run(gw, 'sudo ip addr add 10.0.2.1/24 dev eth1');
+    await run(b, 'sudo ip addr add 10.0.2.2/24 dev eth0');
+    await run(a, 'sudo ip route add default via 10.0.1.1');
+    await run(b, 'sudo ip route add default via 10.0.2.1');
     await run(gw, 'sysctl -w net.ipv4.ip_forward=1');
     const out = await run(a, 'traceroute -n 10.0.2.2');
     expect(out.split('\n')[0]).toBe('traceroute to 10.0.2.2 (10.0.2.2), 30 hops max, 60 byte packets');

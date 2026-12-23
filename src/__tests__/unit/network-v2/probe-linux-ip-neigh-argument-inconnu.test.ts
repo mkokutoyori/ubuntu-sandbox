@@ -27,7 +27,7 @@ function pc(): Sh {
 }
 
 describe('ip neigh arguments', () => {
-  it.each(['ip neigh', 'ip neigh show', 'ip neigh show dev eth0', 'ip link set eth0 up'])('witness: `%s` is accepted', async (line) => {
+  it.each(['ip neigh', 'ip neigh show', 'ip neigh show dev eth0', 'sudo ip link set eth0 up'])('witness: `%s` is accepted', async (line) => {
     expect(await pc().executeCommand(line)).not.toMatch(/unknown|Cannot find|Error/);
   });
 
@@ -35,8 +35,8 @@ describe('ip neigh arguments', () => {
     ['ip neigh zorglub', 'Command "zorglub" is unknown, try "ip neigh help".'],
     ['ip neigh show zorglub', 'any valid prefix is expected rather than "zorglub"'],
     ['ip neigh show dev zorglub', 'Cannot find device "zorglub"'],
-    ['ip link set zorglub', 'Cannot find device "zorglub"'],
-    ['ip link set dev zorglub promisc on', 'Cannot find device "zorglub"'],
+    ['sudo ip link set zorglub', 'Cannot find device "zorglub"'],
+    ['sudo ip link set dev zorglub promisc on', 'Cannot find device "zorglub"'],
   ])('`%s`', async (line, message) => {
     expect(await pc().executeCommand(line)).toContain(message);
   });

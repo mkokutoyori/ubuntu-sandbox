@@ -480,6 +480,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   private _autobackupRunning = false;
   private _continuesSet = false;
+  private _duplicating = false;
 
   private _wireEvents(): void {
     this._unsubs.push(this._session.events$.subscribe(e => this._handleEvent(e)));
@@ -492,6 +493,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
+        this._duplicating = e.operation === 'DUPLICATE_DATABASE';
         this._continuesSet = e.continuesSet === true;
         this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
         if (!SILENT_OPERATIONS.has(e.operation) && e.withoutBanner !== true) {
@@ -517,7 +519,7 @@ export class ReactiveRmanSubShell implements ISubShell {
           }
           break;
         }
-        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId) || this._userChannelNames().length > 0) break;
+        if (this._duplicating || this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId) || this._userChannelNames().length > 0) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
@@ -665,7 +667,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_FAILED':
         if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
           if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
-        } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
+        } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_') && !this._duplicating) this._push('');
         for (const name of this._userChannelNames()) this._push(`released channel: ${name}`);
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));

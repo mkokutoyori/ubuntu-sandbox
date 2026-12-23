@@ -173,7 +173,7 @@ test.describe('un transfert réel entre deux machines du canevas', () => {
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, 'ip addr add 10.50.0.20/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.50.0.20/24 dev eth0');
     await typeCmd(page, 'curl -sS http://10.50.0.10/');
     expect(await lastLines(page, 8)).toContain('IIS Windows Server');
 

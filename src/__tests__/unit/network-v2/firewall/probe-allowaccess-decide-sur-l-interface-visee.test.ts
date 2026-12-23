@@ -62,8 +62,8 @@ async function lab(): Promise<Lab> {
   fw.powerOn();
   pc.powerOn();
   new Cable('lan').connect(fw.getPorts()[0], pc.getPort('eth0')!);
-  await pc.executeCommand(`ifconfig eth0 ${CLIENT}`);
-  await pc.executeCommand(`ip route add default via ${PORT1}`);
+  await pc.executeCommand(`sudo ifconfig eth0 ${CLIENT}`);
+  await pc.executeCommand(`sudo ip route add default via ${PORT1}`);
   for (const line of [
     'config system interface',
     'edit port1', `set ip ${PORT1} 255.255.255.0`, 'set allowaccess ping ssh', 'next',

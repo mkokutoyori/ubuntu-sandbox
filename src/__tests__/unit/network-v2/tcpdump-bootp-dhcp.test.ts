@@ -47,7 +47,7 @@ async function capture(extra = '') {
   await srv.executeCommand('printf \'INTERFACESv4="eth0"\\n\' > /etc/default/isc-dhcp-server');
   await srv.executeCommand('systemctl start isc-dhcp-server');
   await pc.executeCommand('sudo tcpdump -i eth0 -w /tmp/d.pcap &');
-  await pc.executeCommand('dhclient eth0');
+  await pc.executeCommand('sudo dhclient eth0');
   await pc.executeCommand('kill %1');
   const mac = pc.getPorts()[0].getMAC().toString();
   const text = await pc.executeCommand(`tcpdump -nn ${extra} -r /tmp/d.pcap 'udp port 67 or udp port 68'`);

@@ -34,7 +34,7 @@ async function laboratory() {
   new Cable('a').connect(primary.getPort('port1')!, lan.getPort('eth0')!);
   new Cable('b').connect(secondary.getPort('port1')!, lan.getPort('eth1')!);
   new Cable('p').connect(pc.getPort('eth0')!, lan.getPort('eth2')!);
-  await type(pc, ['ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0', 'ip route add default via 192.168.10.1']);
+  await type(pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip route add default via 192.168.10.1']);
   for (const fgt of [primary, secondary]) {
     await type(fgt, ['config system interface', 'edit "port1"', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping', 'next', 'end']);
   }

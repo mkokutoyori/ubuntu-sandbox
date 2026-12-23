@@ -87,7 +87,7 @@ async function directLab() {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC1', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(pc, ['ip link set eth0 up']);
+  await type(pc, ['sudo ip link set eth0 up']);
   await type(fgt, [
     'config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'next', 'end',
@@ -100,7 +100,7 @@ async function relayLab(server: 'fortigate' | 'linux') {
   const router = new CiscoRouter('R1');
   const pc = new LinuxPC('linux-pc', 'PC1', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, router.getPort('GigabitEthernet0/1')!);
-  await type(pc, ['ip link set eth0 up']);
+  await type(pc, ['sudo ip link set eth0 up']);
   await type(router, [
     'enable', 'configure terminal',
     'interface GigabitEthernet0/0', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown', 'exit',
@@ -122,7 +122,7 @@ async function relayLab(server: 'fortigate' | 'linux') {
   const srv = new LinuxServer('linux-server', 'SRV1', 0, 0);
   new Cable('transit').connect(router.getPort('GigabitEthernet0/0')!, srv.getPort('eth0')!);
   await type(srv, [
-    'ip addr add 10.0.0.1/24 dev eth0', 'ip link set eth0 up', 'ip route add 192.168.20.0/24 via 10.0.0.2',
+    'sudo ip addr add 10.0.0.1/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add 192.168.20.0/24 via 10.0.0.2',
     "printf 'subnet 10.0.0.0 netmask 255.255.255.0 {\\n}\\nsubnet 192.168.20.0 netmask 255.255.255.0 {\\n  range 192.168.20.100 192.168.20.110;\\n  option routers 192.168.20.1;\\n}\\n' > /etc/dhcp/dhcpd.conf",
     'systemctl restart isc-dhcp-server',
   ]);
@@ -134,7 +134,7 @@ const payloadBytes = (frame: DhcpFrame): number => frame.ip.totalLength - 20 - 8
 describe('a FortiGate that serves a directly attached client', () => {
   it('runs the four steps in order — WITNESS', async () => {
     const { pc, seen } = await directLab();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     expect(seen.map(frame => frame.kind)).toEqual(['DHCPDISCOVER', 'DHCPOFFER', 'DHCPREQUEST', 'DHCPACK']);
     expect(await address(pc)).toBe('192.168.10.100');
@@ -142,7 +142,7 @@ describe('a FortiGate that serves a directly attached client', () => {
 
   it('pads its replies to the 300 bytes every DHCP message carries', async () => {
     const { pc, seen } = await directLab();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     const replies = seen.filter(frame => frame.dhcp.op === 2);
 
     expect(replies.length).toBe(2);
@@ -151,7 +151,7 @@ describe('a FortiGate that serves a directly attached client', () => {
 
   it('writes a UDP length that matches the datagram it sits in', async () => {
     const { pc, seen } = await directLab();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     for (const reply of seen.filter(frame => frame.dhcp.op === 2)) {
       expect(reply.udp.length).toBe(reply.ip.totalLength - 20);
@@ -160,7 +160,7 @@ describe('a FortiGate that serves a directly attached client', () => {
 
   it('copies a clear broadcast flag of the client into its reply (RFC 2131 table 3)', async () => {
     const { pc, seen } = await directLab();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     const discover = seen.find(frame => frame.kind === 'DHCPDISCOVER')!;
     const offer = seen.find(frame => frame.kind === 'DHCPOFFER')!;
 
@@ -171,7 +171,7 @@ describe('a FortiGate that serves a directly attached client', () => {
   it('copies a set broadcast flag of the client into its reply (RFC 2131 table 3)', async () => {
     const { pc, seen } = await directLab();
     pc.getDHCPClient().setBroadcastFlag(true);
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     const discover = seen.find(frame => frame.kind === 'DHCPDISCOVER')!;
     const offer = seen.find(frame => frame.kind === 'DHCPOFFER')!;
 
@@ -181,14 +181,14 @@ describe('a FortiGate that serves a directly attached client', () => {
 
   it('a refused renewal is answered by a NAK sent to the broadcast address', async () => {
     const { fgt, pc, seen } = await directLab();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     await type(fgt, [
       'config system interface', 'edit port2', 'set ip 192.168.30.1 255.255.255.0', 'next', 'end',
       'config system dhcp server', 'delete 1', 'end',
       ...scope(2, 'port2', '192.168.30.100', '192.168.30.110', '192.168.30.1'),
     ]);
     seen.length = 0;
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     const nak = seen.find(frame => frame.kind === 'DHCPNAK');
 
     expect(nak).toBeDefined();
@@ -204,7 +204,7 @@ describe('a FortiGate that is a DHCP client', () => {
     const srv = new LinuxServer('linux-server', 'ISP', -200, 0);
     new Cable('wan').connect(srv.getPort('eth0')!, fgt.getPort('port1')!);
     await type(srv, [
-      'ip addr add 203.0.113.1/24 dev eth0', 'ip link set eth0 up',
+      'sudo ip addr add 203.0.113.1/24 dev eth0', 'sudo ip link set eth0 up',
       "printf 'subnet 203.0.113.0 netmask 255.255.255.0 {\\n  range 203.0.113.50 203.0.113.60;\\n  option routers 203.0.113.1;\\n}\\n' > /etc/dhcp/dhcpd.conf",
       'systemctl restart isc-dhcp-server',
     ]);
@@ -224,7 +224,7 @@ describe('a FortiGate that is a DHCP client', () => {
     const srv = new LinuxServer('linux-server', 'ISP', -200, 0);
     new Cable('wan').connect(srv.getPort('eth0')!, fgt.getPort('port1')!);
     await type(srv, [
-      'ip addr add 203.0.113.1/24 dev eth0', 'ip link set eth0 up',
+      'sudo ip addr add 203.0.113.1/24 dev eth0', 'sudo ip link set eth0 up',
       "printf 'subnet 203.0.113.0 netmask 255.255.255.0 {\\n  range 203.0.113.50 203.0.113.60;\\n  option routers 203.0.113.1;\\n}\\n' > /etc/dhcp/dhcpd.conf",
       'systemctl restart isc-dhcp-server',
     ]);
@@ -237,7 +237,7 @@ describe('a FortiGate that is a DHCP client', () => {
 describe('a Linux DHCP server behind a Cisco relay — WITNESS of the laboratory', () => {
   it('serves the client of the far subnet', async () => {
     const { pc } = await relayLab('linux');
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     expect(await address(pc)).toMatch(/^192\.168\.20\.1[01]\d$/);
   });
@@ -246,14 +246,14 @@ describe('a Linux DHCP server behind a Cisco relay — WITNESS of the laboratory
 describe('a FortiGate that serves a client through a relay', () => {
   it('the client obtains an address of the relayed subnet', async () => {
     const { pc } = await relayLab('fortigate');
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     expect(await address(pc)).toMatch(/^192\.168\.20\.1[01]\d$/);
   });
 
   it('the reply goes to the relay agent, port 67, not to the broadcast address', async () => {
     const { pc, seenAtRouter } = await relayLab('fortigate');
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     const offer = seenAtRouter.find(frame => frame.kind === 'DHCPOFFER' && frame.direction === 'in');
 
     expect(offer).toBeDefined();
@@ -264,7 +264,7 @@ describe('a FortiGate that serves a client through a relay', () => {
 
   it('the reply is pinned to the relay at layer 2 too', async () => {
     const { pc, router, seenAtRouter } = await relayLab('fortigate');
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
     const offer = seenAtRouter.find(frame => frame.kind === 'DHCPOFFER' && frame.direction === 'in');
 
     expect(offer!.frame.dstMAC.toString()).toBe(router.getPort('GigabitEthernet0/0')!.getMAC().toString());

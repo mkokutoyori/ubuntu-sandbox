@@ -80,10 +80,10 @@ async function laboratoire(options: { autoriteDeB?: 'commune' | 'etrangere' } = 
   tunnel(b, 'vers_a', '203.0.113.1', '192.168.2', '192.168.1',
     { method: 'signature', certificate: 'FGT_B' });
 
-  await runOn(a.pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(b.pc, ['ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1']);
+  await runOn(a.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(b.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1']);
 
   return { a, b, autorite, intruse, pemAutorite };
 }
@@ -158,10 +158,10 @@ describe('authmethod signature', () => {
     tunnel(a, 'vers_b', '203.0.113.2', '192.168.1', '192.168.2', { method: 'psk' });
     tunnel(b, 'vers_a', '203.0.113.1', '192.168.2', '192.168.1', { method: 'psk' });
 
-    await runOn(a.pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-      'ip route add default via 192.168.1.1']);
-    await runOn(b.pc, ['ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-      'ip route add default via 192.168.2.1']);
+    await runOn(a.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+      'sudo ip route add default via 192.168.1.1']);
+    await runOn(b.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+      'sudo ip route add default via 192.168.2.1']);
 
     expect(await pingOnSimulatedClock(a.pc, 'ping -c 1 192.168.2.10'))
       .toMatch(/, 0% packet loss/);

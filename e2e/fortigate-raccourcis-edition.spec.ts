@@ -198,8 +198,8 @@ test.describe('FortiGate — les raccourcis d\'edition de ligne', () => {
       .waitFor({ state: 'visible', timeout: 10_000 });
     await page.waitForTimeout(1200);
 
-    await entrer(page, 'ip link set eth0 up');
-    await entrer(page, 'ip addr add 192.168.1.10/24 dev eth0');
+    await entrer(page, 'echo admin | sudo -S ip link set eth0 up');
+    await entrer(page, 'echo admin | sudo -S ip addr add 192.168.1.10/24 dev eth0');
     await entrer(page, 'ssh -o StrictHostKeyChecking=no admin@192.168.1.1');
     const secret = page.locator('[data-testid="terminal-modal"] input[type="password"]');
     await secret.waitFor({ state: 'visible', timeout: 15_000 });

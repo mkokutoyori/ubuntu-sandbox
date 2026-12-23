@@ -108,8 +108,8 @@ async function laboratoire(extra: readonly string[] = []) {
     'config user group',
     'edit "vpn-users"', 'set member "alice"', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
 
   run(sh,
     'config vpn ssl settings',

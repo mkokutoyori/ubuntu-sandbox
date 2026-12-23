@@ -29,7 +29,7 @@ async function capture(): Promise<string> {
   new Cable('a').connect(r1.getPort('GigabitEthernet0/1')!, hub.getPort('eth0')!);
   new Cable('b').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c').connect(sniffer.getPort('eth0')!, hub.getPort('eth2')!);
-  await sniffer.executeCommand('ifconfig eth0 10.12.0.9 netmask 255.255.255.0');
+  await sniffer.executeCommand('sudo ifconfig eth0 10.12.0.9 netmask 255.255.255.0');
   const pending = sniffer.executeCommand('sudo tcpdump -c 40 -nn -v "port 646"');
   await new Promise((resolve) => setTimeout(resolve, 50));
   await type(r1, [

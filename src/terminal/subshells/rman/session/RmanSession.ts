@@ -44,7 +44,7 @@ import { RmanConfig } from './RmanConfig';
 import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
-import { connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanBareMessage, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { connectedToAuxiliary, connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanBareMessage, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
@@ -567,8 +567,9 @@ export class RmanSession implements IRmanSession {
     if (refused !== null) return err(refused);
     const identifier = /@(\S+)/.exec(line)?.[1]?.replace(/;$/, '');
     if (!identifier) {
+      this._auxiliary = this._ctx.connectLocalPeer?.() ?? null;
       this._auxiliaryConnected = true;
-      return ok([`connected to auxiliary database: ${this._ctx.dbName} (not started)`]);
+      return ok([this._announceAuxiliary(this._auxiliary ?? this._ctx)]);
     }
     const outcome = this._ctx.connectPeer?.(identifier, credentialsOf(line));
     if (!outcome || outcome.ok === false) {
@@ -576,7 +577,12 @@ export class RmanSession implements IRmanSession {
     }
     this._auxiliary = outcome.context;
     this._auxiliaryConnected = true;
-    return ok([`connected to auxiliary database: ${outcome.dbName}`]);
+    return ok([this._announceAuxiliary(outcome.context)]);
+  }
+
+  private _announceAuxiliary(auxiliary: IRmanOracleContext): string {
+    const state = auxiliary.getInstanceState?.();
+    return connectedToAuxiliary(state, state === 'NOMOUNT' ? auxiliary.getSpfileParam('db_name') ?? auxiliary.dbName : auxiliary.dbName, auxiliary.dbId.value);
   }
 
   private _clientLogonRefusal(connection: RmanConnection): RmanError | null {

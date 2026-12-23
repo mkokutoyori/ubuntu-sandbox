@@ -47,7 +47,7 @@ async function lab(): Promise<{ firewall: FortiGate; pc: LinuxPC; devices: Map<s
   const firewall = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC', -150, 0);
   const connections = [buildConnection(pc, 'eth0', firewall, 'port1', 'ethernet')];
-  await pc.executeCommand('ip addr add 10.0.10.9/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.10.9/24 dev eth0');
   for (const line of [
     'config system interface', 'edit "port1"', 'set mode static', 'set ip 10.0.10.2 255.255.255.0', 'set allowaccess ping ssh', 'next',
     'edit "port2"', 'set mode static', 'set ip 10.0.20.2 255.255.255.0', 'set allowaccess ping', 'next', 'end',

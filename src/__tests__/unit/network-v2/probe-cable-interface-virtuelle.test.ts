@@ -70,10 +70,10 @@ describe('un cable ne se branche pas sur une interface virtuelle', () => {
     const pcB = store.addDevice('linux-pc', 200, 0).id;
     const a = useNetworkStore.getState().deviceInstances.get(pcA)!;
     await run(a, [
-      'ip link add dummy0 type dummy',
-      'ip link add link eth0 name eth0.10 type vlan id 10',
-      'ip link add bond0 type bond',
-      'ip link add veth0 type veth peer name veth1',
+      'sudo ip link add dummy0 type dummy',
+      'sudo ip link add link eth0 name eth0.10 type vlan id 10',
+      'sudo ip link add bond0 type bond',
+      'sudo ip link add veth0 type veth peer name veth1',
     ]);
     return { pcA, pcB, a };
   };
@@ -87,8 +87,8 @@ describe('un cable ne se branche pas sur une interface virtuelle', () => {
 
     const a = useNetworkStore.getState().deviceInstances.get(pcA)!;
     const b = useNetworkStore.getState().deviceInstances.get(pcB)!;
-    await run(a, ['ip addr add 10.0.0.1/24 dev eth0', 'ip link set eth0 up']);
-    await run(b, ['ip addr add 10.0.0.2/24 dev eth0', 'ip link set eth0 up']);
+    await run(a, ['sudo ip addr add 10.0.0.1/24 dev eth0', 'sudo ip link set eth0 up']);
+    await run(b, ['sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo ip link set eth0 up']);
     const out = String(await shell(a).executeCommand('ping -c 2 10.0.0.2'));
     expect(out).toMatch(/, 0% packet loss/);
   });

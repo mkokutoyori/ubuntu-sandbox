@@ -45,7 +45,7 @@ async function on(device: Device, command: string): Promise<string> {
 async function station(name: string, address: string, gateway: string): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', name, 0, 0);
   pc.powerOn();
-  await type(pc, [`ip addr add ${address}/24 dev eth0`, 'ip link set eth0 up', `ip route add default via ${gateway}`]);
+  await type(pc, [`sudo ip addr add ${address}/24 dev eth0`, 'sudo ip link set eth0 up', `sudo ip route add default via ${gateway}`]);
   return pc;
 }
 

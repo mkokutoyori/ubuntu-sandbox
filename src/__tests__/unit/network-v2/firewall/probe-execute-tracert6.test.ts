@@ -69,7 +69,7 @@ async function voisinDirect() {
   const poste = new LinuxPC('linux-pc', 'PC', 200, 0);
   poste.powerOn();
   new Cable('c1').connect(fw.getPort('port1')!, poste.getPorts()[0]);
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 2001:db8::10/64 dev eth0']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8::10/64 dev eth0']);
   run(sh, 'config system interface', 'edit "port1"', 'config ipv6',
     'set ip6-address 2001:db8::1/64', 'set ip6-allowaccess ping', 'end', 'next', 'end');
   run(sh, 'execute ping6 2001:db8::10');
@@ -92,8 +92,8 @@ async function deuxSauts() {
     'interface GigabitEthernet0/0', 'ipv6 address 2001:db8:1::2/64', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ipv6 address 2001:db8:2::1/64', 'no shutdown',
     'exit', 'end']);
-  await runOn(loin, ['ip link set eth0 up', 'ip addr add 2001:db8:2::10/64 dev eth0',
-    'ip -6 route add default via 2001:db8:2::1']);
+  await runOn(loin, ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+    'sudo ip -6 route add default via 2001:db8:2::1']);
   run(sh, 'config router static6', 'edit 1', 'set dst 2001:db8:2::/64',
     'set gateway 2001:db8:1::2', 'set device "port2"', 'next', 'end');
   return { fw, sh };

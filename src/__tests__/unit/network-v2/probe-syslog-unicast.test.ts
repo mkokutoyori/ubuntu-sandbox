@@ -31,7 +31,7 @@ let collector: LinuxPC;
 async function makeCollector(): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'LOG', 0, 0);
   pc.powerOn();
-  await type(pc as unknown as Cli, ['ip link set eth0 up']);
+  await type(pc as unknown as Cli, ['sudo ip link set eth0 up']);
   pc.getPort('eth0')!.configureIP(new IPAddress('10.0.0.9'), new SubnetMask('255.255.255.0'));
   return pc;
 }

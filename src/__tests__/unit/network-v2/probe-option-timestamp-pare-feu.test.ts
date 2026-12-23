@@ -70,10 +70,10 @@ async function lab() {
     'interface GigabitEthernet0/0', 'ip address 10.0.1.2 255.255.255.0', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ip address 10.0.2.1 255.255.255.0', 'no shutdown', 'exit',
     'ip route 10.0.0.0 255.255.255.0 10.0.1.1', 'end']);
-  await type(a, ['ip link set eth0 up', 'ip addr add 10.0.0.10/24 dev eth0',
-    'ip route add default via 10.0.0.1']);
-  await type(b, ['ip link set eth0 up', 'ip addr add 10.0.2.10/24 dev eth0',
-    'ip route add default via 10.0.2.1']);
+  await type(a, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.10/24 dev eth0',
+    'sudo ip route add default via 10.0.0.1']);
+  await type(b, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.2.10/24 dev eth0',
+    'sudo ip route add default via 10.0.2.1']);
 
   await a.executeCommand('ping -c 1 10.0.2.10');
   return { fgt, a, b, r2 };

@@ -137,7 +137,7 @@ async function laboratoire() {
 
   const mask = new SubnetMask('255.255.255.0');
   serveur.getPorts()[0].configureIP(new IPAddress(BAVARD), mask);
-  await runOn(poste, ['ip link set eth0 up', `ip addr add ${CLIENT}/24 dev eth0`]);
+  await runOn(poste, ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT}/24 dev eth0`]);
 
   return { poste, serveur, pareFeu, commutateur, clock };
 }

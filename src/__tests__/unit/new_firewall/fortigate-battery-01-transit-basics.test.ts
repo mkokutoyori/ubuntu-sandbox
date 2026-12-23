@@ -49,16 +49,16 @@ async function creerLaboTraverse(): Promise<LaboTraverse> {
 
   // Configuration IP Client LAN
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Configuration IP Serveur WAN/DMZ
   await taper(srv as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 203.0.113.9/24 dev eth0',
-    'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 203.0.113.9/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1',
   ]);
 
   return { pc, sw, fw, srv };
@@ -525,7 +525,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, srv } = await creerLaboTraverse();
       // On connecte un second serveur DHCP local ou on démarre kea/isc-dhcp
       await taper(srv as unknown as Cli, ['systemctl start isc-dhcp-server']);
-      const res = await pc.executeCommand('dhclient -v -1 eth0');
+      const res = await pc.executeCommand('sudo dhclient -v -1 eth0');
       expect(res).toMatch(/DHCPDISCOVER|DHCPOFFER|DHCPACK/i);
     });
 
@@ -560,7 +560,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       await autoriserTrafic(fw, 'ALL', false); // NAT désactivé
       // Ajout d'une route de retour sur le serveur pour le sous-réseau 192.168.1.0/24
       await taper(srv as unknown as Cli, [
-        'ip route add 192.168.1.0/24 via 203.0.113.1',
+        'sudo ip route add 192.168.1.0/24 via 203.0.113.1',
         'systemctl start nginx',
       ]);
       await pc.executeCommand('curl -s http://203.0.113.9/');

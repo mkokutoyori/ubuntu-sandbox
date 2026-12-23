@@ -94,8 +94,8 @@ describe('EVPN on a Catalyst originates and imports routes', () => {
 
   it('a MAC learned on the bound VLAN is advertised as a type 2 route labelled with the VNI and imported by the peer', async () => {
     const { a, host } = await lab();
-    await host.executeCommand('ip link set eth0 up');
-    await host.executeCommand('ip addr add 10.10.10.5/24 dev eth0');
+    await host.executeCommand('sudo ip link set eth0 up');
+    await host.executeCommand('sudo ip addr add 10.10.10.5/24 dev eth0');
     await host.executeCommand('ping -c 1 10.10.10.6');
     await a.executeCommand('show bgp l2vpn evpn summary');
     const mac = host.getPorts()[0].getMAC().toString().toLowerCase().replace(/[-.]/g, ':');

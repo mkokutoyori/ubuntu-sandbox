@@ -51,8 +51,8 @@ async function lab(options: { exportTo?: boolean } = {}): Promise<{
   a.configureInterface('eth0', new IPAddress('10.0.0.10'), new SubnetMask('255.255.255.0'));
   b.configureInterface('eth0', new IPAddress('10.0.1.10'), new SubnetMask('255.255.255.0'));
   collector.configureInterface('eth0', new IPAddress('10.0.2.50'), new SubnetMask('255.255.255.0'));
-  await a.executeCommand('ip route add default via 10.0.0.1');
-  await b.executeCommand('ip route add default via 10.0.1.1');
+  await a.executeCommand('sudo ip route add default via 10.0.0.1');
+  await b.executeCommand('sudo ip route add default via 10.0.1.1');
 
   const outputs = await cfg(r, [
     'enable', 'configure terminal', 'ip routing',

@@ -29,8 +29,8 @@ async function laboratoire() {
 
   new Cable('transit').connect(fgt.getPorts()[0], r1.getPort('GigabitEthernet0/1')!);
   new Cable('wan').connect(r1.getPort('GigabitEthernet0/0')!, internet.getPorts()[0]);
-  await internet.executeCommand('ifconfig eth0 8.8.8.8 netmask 255.255.255.0');
-  await internet.executeCommand('ip route add default via 8.8.8.1');
+  await internet.executeCommand('sudo ifconfig eth0 8.8.8.8 netmask 255.255.255.0');
+  await internet.executeCommand('sudo ip route add default via 8.8.8.1');
 
   await taper(r1, [
     'enable', 'configure terminal',

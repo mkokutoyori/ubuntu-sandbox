@@ -92,7 +92,7 @@ test.describe('HTTPS, typed by the operator', () => {
     await typeCmd(page, 'nginx -t');
     expect(await lastLines(page, 4)).toContain('test is successful');
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 10)).toContain(':443');
 
@@ -109,7 +109,7 @@ test.describe('HTTPS, typed by the operator', () => {
     await typeCmd(page, 'mkdir -p /etc/ssl/certs /etc/ssl/private');
     await typeCmd(page, MAKE_CERT);
     await typeCmd(page, NGINX_SSL_SITE);
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
 
     await typeCmd(page, 'curl -sS https://127.0.0.1/');
     const refused = await lastLines(page, 6);
@@ -127,7 +127,7 @@ test.describe('HTTPS, typed by the operator', () => {
     await typeCmd(page, MAKE_CERT);
     await typeCmd(page, NGINX_SSL_SITE);
     await typeCmd(page, 'rm /etc/ssl/certs/lab.crt');
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
 
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 10)).not.toContain(':443');
@@ -149,7 +149,7 @@ test.describe('HTTPS, typed by the operator', () => {
     // `a2ensite default-ssl` is only an `ln -s`.
     await typeCmd(page,
       'ln -s ../sites-available/default-ssl.conf /etc/apache2/sites-enabled/default-ssl.conf');
-    await typeCmd(page, 'systemctl start apache2');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
 
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 10)).not.toContain(':443');

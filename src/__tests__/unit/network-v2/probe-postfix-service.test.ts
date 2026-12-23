@@ -19,10 +19,10 @@ async function lab() {
   const server = new LinuxServer('linux-server', 'MAIL');
   const client = new LinuxPC('linux-pc', 'PC');
   new Cable('c').connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ip addr add 10.9.0.25/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 10.9.0.2/24 dev eth0');
-  await client.executeCommand('ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 10.9.0.25/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 10.9.0.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
   return { server, client };
 }
 

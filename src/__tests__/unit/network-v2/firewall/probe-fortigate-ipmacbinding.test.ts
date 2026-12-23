@@ -37,10 +37,10 @@ async function lab() {
     'edit "port2"', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
     'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"',
     'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end');
-  for (const line of ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']) {
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']) {
     await pc.executeCommand(line);
   }
-  for (const line of ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1']) {
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0', 'sudo ip route add default via 203.0.113.1']) {
     await server.executeCommand(line);
   }
   const mac = pc.getPort('eth0')!.getMAC().toString();

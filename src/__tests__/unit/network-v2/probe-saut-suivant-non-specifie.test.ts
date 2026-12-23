@@ -80,10 +80,10 @@ async function laboratoire() {
     'ip route 10.9.0.0 255.255.0.0 10.5.0.9',
     'ip route 10.6.0.0 255.255.0.0 172.16.1.10',
     'end']);
-  await taper(client, ['ip link set eth0 up',
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip route add default via 192.168.10.1']);
-  await taper(voisin, ['ip link set eth0 up',
-    'ip addr add 172.16.1.10/24 dev eth0', 'ip route add default via 172.16.1.1']);
+  await taper(client, ['sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip route add default via 192.168.10.1']);
+  await taper(voisin, ['sudo ip link set eth0 up',
+    'sudo ip addr add 172.16.1.10/24 dev eth0', 'sudo ip route add default via 172.16.1.1']);
   return { routeur, client, voisin };
 }
 

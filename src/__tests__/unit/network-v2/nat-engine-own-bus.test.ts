@@ -50,9 +50,9 @@ function natTopicsOf(router: CiscoRouter): string[] {
 async function host(name: string, ip: string, gateway: string): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', name, 0, 0);
   pc.powerOn();
-  await type(pc as unknown as Cli, ['ip link set eth0 up']);
+  await type(pc as unknown as Cli, ['sudo ip link set eth0 up']);
   pc.getPort('eth0')!.configureIP(new IPAddress(ip), MASK);
-  await type(pc as unknown as Cli, [`ip route add default via ${gateway}`]);
+  await type(pc as unknown as Cli, [`sudo ip route add default via ${gateway}`]);
   return pc;
 }
 

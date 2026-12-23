@@ -93,8 +93,8 @@ async function laboratoire() {
     'set action accept', 'set schedule "always"', 'set service "ALL"',
     'next', 'end');
 
-  await runOn(gauche, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']);
-  await runOn(droite, ['ip link set eth0 up', 'ip addr add 192.168.1.20/24 dev eth0']);
+  await runOn(gauche, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']);
+  await runOn(droite, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.20/24 dev eth0']);
 
   return { fw, sh, gauche, droite };
 }

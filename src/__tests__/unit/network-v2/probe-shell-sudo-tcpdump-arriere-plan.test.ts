@@ -28,14 +28,14 @@ async function quiet(): Promise<{ listener: LinuxPC; sender: LinuxPC }> {
   installVirtualClock();
   const listener = new LinuxPC('PC1', 0, 0);
   const sender = new LinuxPC('PC2', 100, 0);
-  await listener.executeCommand('ifconfig eth0 10.9.0.1 netmask 255.255.255.0');
+  await listener.executeCommand('sudo ifconfig eth0 10.9.0.1 netmask 255.255.255.0');
   new Cable('c1').connect(listener.getPort('eth0')!, sender.getPort('eth0')!);
   return { listener, sender };
 }
 
 async function addressed(): Promise<{ listener: LinuxPC; sender: LinuxPC }> {
   const { listener, sender } = await quiet();
-  await sender.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await sender.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   return { listener, sender };
 }
 
@@ -57,7 +57,7 @@ describe('sudo tcpdump … & returns at once', () => {
     const { listener, sender } = await quiet();
     const started = await returnsWithin(listener.executeCommand('sudo tcpdump -w /tmp/c.cap -c 1 &'), 1500);
     expect(started).not.toBe(NEVER);
-    await sender.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+    await sender.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
     await sender.executeCommand('ping -c 1 10.9.0.1');
     await new Promise((resolve) => setTimeout(resolve, 50));
     const read = await listener.executeCommand('tcpdump -nn -r /tmp/c.cap');

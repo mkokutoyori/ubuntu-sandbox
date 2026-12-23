@@ -58,8 +58,8 @@ async function buildLab() {
   new Cable('c6').connect(huawei.getPorts()[0], sw.getPort('FastEthernet0/6')!);
   await winA.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.1 255.255.255.0');
   await winB.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.2 255.255.255.0');
-  await linuxA.executeCommand('ifconfig eth0 10.0.0.3');
-  await linuxB.executeCommand('ifconfig eth0 10.0.0.4');
+  await linuxA.executeCommand('sudo ifconfig eth0 10.0.0.3');
+  await linuxB.executeCommand('sudo ifconfig eth0 10.0.0.4');
   await cisco.executeCommand('enable');
   await cisco.executeCommand('configure terminal');
   await cisco.executeCommand('hostname R1');

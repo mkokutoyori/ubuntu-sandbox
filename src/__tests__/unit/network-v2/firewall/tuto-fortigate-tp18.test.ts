@@ -46,8 +46,8 @@ async function laboratoire() {
   new Cable('wan').connect(fgt.getPort('port1')!, portable.getPort('port1')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(portable, [
     'config system global', 'set hostname PORTABLE', 'end',

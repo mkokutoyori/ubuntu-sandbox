@@ -15,8 +15,8 @@ describe('topology round-trip: enriched state survives export → import', () =>
   it('interface admin down state persists', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
     pc.powerOn();
-    await pc.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
-    await pc.executeCommand('ifconfig eth1 down');
+    await pc.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth1 down');
 
     const exp = exportTopology('t', new Map([[pc.getId(), pc]]), []);
     const roundtrip = await importTopology(exp);
@@ -58,8 +58,8 @@ describe('topology round-trip: enriched state survives export → import', () =>
   it('static ARP entries persist on hosts', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
     pc.powerOn();
-    await pc.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
-    await pc.executeCommand('arp -s 192.168.1.99 aa:bb:cc:dd:ee:ff');
+    await pc.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo arp -s 192.168.1.99 aa:bb:cc:dd:ee:ff');
 
     const exp = exportTopology('t', new Map([[pc.getId(), pc]]), []);
     const r = await importTopology(exp);
@@ -131,8 +131,8 @@ describe('topology round-trip: enriched state survives export → import', () =>
       buildConnection(pc, 'eth0', sw, swPortArr[0].getName(), 'ethernet')!,
       buildConnection(srv, 'eth0', sw, swPortArr[1].getName(), 'ethernet')!,
     ];
-    await pc.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
-    await srv.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+    await srv.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
     const instances = new Map<string, any>([
       [pc.getId(), pc], [srv.getId(), srv], [sw.getId(), sw],
     ]);

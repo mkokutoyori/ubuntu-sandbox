@@ -1016,6 +1016,16 @@ export interface PurgeStatement extends ASTNode {
   name?: string;
 }
 
+export interface CreateControlFileStatement extends ASTNode {
+  type: 'CreateControlFileStatement';
+  database: string;
+  setsName: boolean;
+  resetlogs: boolean;
+  archiveLogMode: boolean;
+  redoGroups: { group: number; members: string[]; sizeBytes: number }[];
+  datafiles: string[];
+}
+
 export interface CreatePfileSpfileStatement extends ASTNode {
   type: 'CreatePfileSpfileStatement';
   /** What we're writing — PFILE or SPFILE. */
@@ -1536,7 +1546,7 @@ export type Statement =
   // Oracle admin
   | StartupStatement | ShutdownStatement | AlterSystemStatement | AlterDatabaseStatement
   | CreateTablespaceStatement | DropTablespaceStatement | AlterTablespaceStatement
-  | CreatePfileSpfileStatement | AnalyzeStatement
+  | CreateControlFileStatement | CreatePfileSpfileStatement | AnalyzeStatement
   | FlashbackStatement | PurgeStatement
   | CreateDiskgroupStatement | DropDiskgroupStatement | AlterDiskgroupStatement
   // Explain

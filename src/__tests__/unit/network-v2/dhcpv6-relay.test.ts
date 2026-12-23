@@ -57,7 +57,7 @@ async function buildLab() {
 describe('DHCPv6 relay — real RELAY-FORW/RELAY-REPL through a relay agent', () => {
   it('a client behind the relay obtains a real lease from the central server', async () => {
     const { h1 } = await buildLab();
-    const out = await h1.executeCommand('dhclient -6 -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -6 -v eth0');
     expect(out).toContain('DHCPv6 REPLY');
 
     const addrs = h1.getPort('eth0')!.getIPv6Addresses().filter(a => a.origin === 'dhcpv6');
@@ -67,7 +67,7 @@ describe('DHCPv6 relay — real RELAY-FORW/RELAY-REPL through a relay agent', ()
 
   it('the central server (not the relay) holds the binding', async () => {
     const { h1, server } = await buildLab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
 
     const bindings = server._getDHCPv6ServerInternal().getBindings();
     expect(bindings.length).toBe(1);

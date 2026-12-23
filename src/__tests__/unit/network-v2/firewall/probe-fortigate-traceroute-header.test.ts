@@ -22,7 +22,7 @@ async function lab() {
   const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
   new Cable('c').connect(pc.getPort('eth0')!, fgt.getPort('port1')!);
   for (const line of ['config system interface', 'edit port1', 'set mode static', 'set ip 10.0.0.1 255.255.255.0', 'next', 'end']) await fgt.executeCommand(line);
-  for (const line of ['ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up']) await pc.executeCommand(line);
+  for (const line of ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up']) await pc.executeCommand(line);
   return fgt;
 }
 

@@ -56,12 +56,12 @@ async function laboratoire(opmode: 'nat' | 'transparent' = 'nat') {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
 
   await taper(fgt, [
@@ -123,7 +123,7 @@ describe('en mode route, une interface ecarte ce qui ne lui est pas adresse', ()
     const { fgt, pcLan } = await laboratoire();
     const sortantes = framesSentOn(fgt, 'port2');
 
-    await pcLan.executeCommand('ip neigh flush dev eth0');
+    await pcLan.executeCommand('sudo ip neigh flush dev eth0');
     await pcLan.executeCommand('ping -c 1 192.168.10.1');
 
     expect(sortantes.some(f => f.etherType === ETHERTYPE_ARP)).toBe(true);
@@ -162,8 +162,8 @@ async function laboratoirePont() {
     'set action accept', 'set schedule "always"', 'set service "ALL"',
     'next', 'end',
   ]);
-  await taper(gauche, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']);
-  await taper(droite, ['ip link set eth0 up', 'ip addr add 192.168.1.20/24 dev eth0']);
+  await taper(gauche, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']);
+  await taper(droite, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.20/24 dev eth0']);
 
   return { fgt, gauche, droite };
 }

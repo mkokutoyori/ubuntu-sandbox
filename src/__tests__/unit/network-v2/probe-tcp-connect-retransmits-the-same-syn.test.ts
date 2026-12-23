@@ -28,7 +28,7 @@ beforeEach(async () => {
   far.connect(server.getPort('eth0')!, router.getPort('GigabitEthernet0/1')!);
   for (const line of ['enable', 'configure terminal', 'interface g0/0', 'ip address 10.0.1.1 255.255.255.0', 'no shutdown', 'interface g0/1', 'ip address 10.0.2.1 255.255.255.0', 'no shutdown', 'end']) await router.executeCommand(line);
   await client.executeCommand('sudo ip addr add 10.0.1.2/24 dev eth0; sudo ip link set eth0 up; sudo ip route add default via 10.0.1.1');
-  await server.executeCommand('ip addr add 10.0.2.2/24 dev eth0; ip link set eth0 up; ip route add default via 10.0.2.1');
+  await server.executeCommand('sudo ip addr add 10.0.2.2/24 dev eth0; sudo ip link set eth0 up; sudo ip route add default via 10.0.2.1');
 });
 
 async function settled<T>(work: Promise<T>): Promise<T> {
@@ -43,12 +43,12 @@ async function settled<T>(work: Promise<T>): Promise<T> {
 
 describe('nc through a router that lost the first packet', () => {
   it('sends the same SYN again one second later, and connects', async () => {
-    await server.executeCommand('ip link set eth0 down');
+    await server.executeCommand('sudo ip link set eth0 down');
     await settled(client.executeCommand('sudo tcpdump -ni eth0 -w /tmp/s.pcap tcp port 22 &'));
     const attempt = client.executeCommand('nc -zv -w 3 10.0.2.2 22');
     await new Promise((resolve) => setTimeout(resolve, 5));
     clock.advance(500);
-    await server.executeCommand('ip link set eth0 up; ip route add default via 10.0.2.1');
+    await server.executeCommand('sudo ip link set eth0 up; sudo ip route add default via 10.0.2.1');
     expect(await settled(attempt)).toContain('succeeded!');
     const syns = (await settled(client.executeCommand("sudo tcpdump -nr /tmp/s.pcap 2> /dev/null | grep 'Flags \\[S\\]'"))).trim().split('\n');
     expect(syns).toHaveLength(2);

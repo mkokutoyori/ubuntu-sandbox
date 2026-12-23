@@ -73,6 +73,10 @@ export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string 
   return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
 }
 
+export function missingDatafilePath(fileNo: number): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/MISSING${String(fileNo).padStart(5, '0')}`;
+}
+
 export function passwordFilePath(sid: string): string {
   return `${ORACLE_CONFIG.DBS_DIR}/orapw${sid}`;
 }
@@ -610,7 +614,9 @@ export const ORACLE_ERRORS = {
   ORA_44001: 'ORA-44001: invalid schema',
   ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_38305: 'ORA-38305: object not in RECYCLE BIN',
   ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
+  ORA_38312: 'ORA-38312: original name is used by an existing object',
   ORA_02315: 'ORA-02315: incorrect number of arguments for default constructor',
   ORA_22909: 'ORA-22909: exceeded maximum VARRAY limit',
   ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
@@ -618,6 +624,7 @@ export const ORACLE_ERRORS = {
   ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',
   ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
+  ORA_31608: 'ORA-31608: specified object of type %s not found',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
   ORA_01994: 'ORA-01994: Password file missing or disabled',
   ORA_01452: 'ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found',
@@ -938,6 +945,16 @@ export const ORACLE_ERRORS = {
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_32015: 'ORA-32015: unable to restore SPFILE',
   ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
+  ORA_01100: 'ORA-01100: database already mounted',
+  ORA_01103: "ORA-01103: database name '%s' in control file is not '%s'",
+  ORA_01161: 'ORA-01161: Database name %s in the file header does not match %s in the DATABASE clause.',
+  ORA_01223: 'ORA-01223: RESETLOGS must be specified to set a new database name',
+  ORA_01503: 'ORA-01503: CREATE CONTROLFILE failed',
+  ORA_01504: "ORA-01504: database name '%s' does not match parameter db_name '%s'",
+  ORA_01518: 'ORA-01518: CREATE DATABASE must specify more than one log file',
+  ORA_19660: 'ORA-19660: some files in the backup set could not be verified',
+  ORA_19661: 'ORA-19661: datafile %s could not be verified',
+  ORA_19849: 'ORA-19849: error while reading backup piece from service %s',
   ORA_01565: "ORA-01565: error in identifying file '%s'",
   ORA_32017: 'ORA-32017: failure in updating SPFILE',
   ORA_32028: 'ORA-32028: Syslog facility or level not recognized',

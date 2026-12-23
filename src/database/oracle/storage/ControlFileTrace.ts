@@ -138,7 +138,7 @@ function creationStatements(form: ControlFileTraceForm, instance: OracleInstance
     `--  ALTER DATABASE SET STANDBY DATABASE TO MAXIMIZE ${instance.protectionMode.replace(/^MAXIMUM /, '')}`,
     '',
     'STARTUP NOMOUNT',
-    `CREATE CONTROLFILE REUSE DATABASE "${instance.config.sid}" ${form}${instance.forceLogging ? ' FORCE LOGGING' : ''}  ${instance.archiveLogMode ? 'ARCHIVELOG' : 'NOARCHIVELOG'}`,
+    `CREATE CONTROLFILE REUSE DATABASE "${instance.databaseName}" ${form}${instance.forceLogging ? ' FORCE LOGGING' : ''}  ${instance.archiveLogMode ? 'ARCHIVELOG' : 'NOARCHIVELOG'}`,
     ...RECORD_LIMITS.map((limit) => `    ${limit}`),
     'LOGFILE',
     ...groups.map((group, index) => {

@@ -51,8 +51,8 @@ async function twoHosts() {
   client.powerOn(); server.powerOn();
   const cable = new Cable('c1'); cable.setEventBus(bus);
   cable.connect(client.getPort('eth0')!, server.getPort('eth0')!);
-  await client.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await server.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await client.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await server.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   const scheduler = new VirtualTimeScheduler();
   client.setScheduler(scheduler);
   server.setScheduler(scheduler);

@@ -89,7 +89,7 @@ describe('Cisco L3 switch — ip helper-address relays DHCP to a central server'
 
   it('PC1 obtient un bail DHCP via le relais (DORA complet)', async () => {
     const { pc1 } = await buildLan();
-    const out = await pc1.executeCommand('dhclient -v eth0');
+    const out = await pc1.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/DHCPDISCOVER/);
     expect(out).toMatch(/DHCPOFFER of 10\.0\.10\.\d+/);
     expect(out).toMatch(/DHCPACK of 10\.0\.10\.\d+/);
@@ -97,14 +97,14 @@ describe('Cisco L3 switch — ip helper-address relays DHCP to a central server'
 
   it('le bail vient bien de la plage 10.0.10.0/24 du serveur central', async () => {
     const { pc1 } = await buildLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await pc1.executeCommand('ip addr show eth0');
     expect(out).toMatch(/inet 10\.0\.10\.\d+/);
   });
 
   it('après un bail, le show ip dhcp binding du serveur central liste le PC', async () => {
     const { router, pc1 } = await buildLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await router.executeCommand('show ip dhcp binding');
     expect(out).toMatch(/10\.0\.10\.\d+/);
   });
@@ -164,21 +164,21 @@ describe('Huawei L3 switch — dhcp select relay + dhcp relay server-ip', () => 
 
   it('PC1 obtient un bail DHCP du serveur central via le relais', async () => {
     const { pc1 } = await buildLan();
-    const out = await pc1.executeCommand('dhclient -v eth0');
+    const out = await pc1.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/DHCPOFFER of 10\.0\.10\.\d+/);
     expect(out).toMatch(/DHCPACK of 10\.0\.10\.\d+/);
   });
 
   it('le bail vient bien de la plage 10.0.10.0/24 du serveur central', async () => {
     const { pc1 } = await buildLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await pc1.executeCommand('ip addr show eth0');
     expect(out).toMatch(/inet 10\.0\.10\.\d+/);
   });
 
   it('après un bail, le show ip dhcp binding du serveur central liste le PC', async () => {
     const { router, pc1 } = await buildLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await router.executeCommand('show ip dhcp binding');
     expect(out).toMatch(/10\.0\.10\.\d+/);
   });

@@ -92,8 +92,8 @@ async function lab(config: readonly string[]) {
     'edit wan1', 'set mode static', 'set ip 11.1.1.2 255.255.255.240', 'set allowaccess ping', 'next', 'end',
     ...ADDRESSES, ...config,
   ]);
-  await pc.executeCommand('ip -6 addr add 2001:db8:1::10/64 dev eth0');
-  await pc.executeCommand('ip -6 route add default via 2001:db8:1::1');
+  await pc.executeCommand('sudo ip -6 addr add 2001:db8:1::10/64 dev eth0');
+  await pc.executeCommand('sudo ip -6 route add default via 2001:db8:1::1');
   return { fw, pc, srv };
 }
 

@@ -85,14 +85,14 @@ async function labFor(testCase: Case): Promise<{ pc: LinuxPC; peers: { veth1: st
     for (const member of members) put(`/work/${folder}/${member}`, member);
   }
   for (const line of [
-    'ip link add veth0 type veth peer name veth1', 'ip link add veth2 type veth peer name veth3',
-    'ip link set veth0 up', 'ip link set veth1 up', 'ip link set veth2 up', 'ip link set veth3 up',
+    'sudo ip link add veth0 type veth peer name veth1', 'sudo ip link add veth2 type veth peer name veth3',
+    'sudo ip link set veth0 up', 'sudo ip link set veth1 up', 'sudo ip link set veth2 up', 'sudo ip link set veth3 up',
   ]) await pc.executeCommand(line);
   const savesOptionsHere = savesOptions(testCase);
   if (testCase.generated !== undefined && !savesOptionsHere) {
     for (const [name, content] of Object.entries(testCase.generated)) vfs.writeFile(`/work/${name}`, bytesToFileText(base64ToBytes(content)), 0, 0, 0o022);
   }
-  if (/^ip link/.test(testCase.pre)) await pc.executeCommand(testCase.pre);
+  if (/^ip link/.test(testCase.pre)) await pc.executeCommand(`sudo ${testCase.pre}`);
   const peers = { veth1: [] as string[], veth3: [] as string[] };
   const ports = (pc as unknown as { ports: Map<string, Port> }).ports;
   for (const [device, sink] of [['veth1', peers.veth1], ['veth3', peers.veth3]] as const) {

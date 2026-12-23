@@ -130,10 +130,10 @@ async function laboratoire(reglages: readonly string[] = []): Promise<Labo> {
   run(sh, 'config system switch-interface', 'edit "lan"',
     'set member "port1" "port2" "port3"', ...reglages, 'next', 'end');
 
-  await runOn(a, 'ip link set eth0 up', 'ip addr add 10.0.0.10/24 dev eth0');
-  await runOn(b, 'ip link set eth0 up', 'ip addr add 10.0.0.11/24 dev eth0');
-  await runOn(c, 'ip link set eth0 up', 'ip addr add 10.0.0.12/24 dev eth0');
-  await runOn(spy, 'ip link set eth0 up', 'ip addr add 10.0.0.13/24 dev eth0');
+  await runOn(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.10/24 dev eth0');
+  await runOn(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.11/24 dev eth0');
+  await runOn(c, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.12/24 dev eth0');
+  await runOn(spy, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.13/24 dev eth0');
 
   return { fw, sh, a, b, c, spy };
 }
@@ -156,10 +156,10 @@ async function routedWitness(): Promise<{ a: LinuxPC }> {
     'set srcaddr "all"', 'set dstaddr "all"',
     'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end');
 
-  await runOn(a, 'ip link set eth0 up', 'ip addr add 10.5.1.10/24 dev eth0',
-    'ip route add default via 10.5.1.1');
-  await runOn(b, 'ip link set eth0 up', 'ip addr add 10.5.2.10/24 dev eth0',
-    'ip route add default via 10.5.2.1');
+  await runOn(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.5.1.10/24 dev eth0',
+    'sudo ip route add default via 10.5.1.1');
+  await runOn(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.5.2.10/24 dev eth0',
+    'sudo ip route add default via 10.5.2.1');
   await runOn(a, 'ping -c 1 10.5.2.10');
   return { a };
 }

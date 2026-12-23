@@ -46,7 +46,7 @@ async function lab() {
     'config router static', 'edit 1', 'set dst 10.0.0.0 255.0.0.0', 'set device "t"', 'next', 'end',
     'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "t"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next',
     'edit 2', 'set srcintf "t"', 'set dstintf "port1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end');
-  await bench.shell(pc, 'ip addr add 10.1.0.50/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1');
+  await bench.shell(pc, 'sudo ip addr add 10.1.0.50/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1');
   return { hub, spoke, pc, bench };
 }
 

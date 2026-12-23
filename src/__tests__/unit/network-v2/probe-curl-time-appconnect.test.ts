@@ -25,8 +25,8 @@ async function lab(): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'P');
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0')!, pc.getPort('eth0')!);
-  await srv.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await srv.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await srv.executeCommand('mkdir -p /etc/ssl/certs /etc/ssl/private');
   await srv.executeCommand(
     'openssl req -x509 -newkey rsa:1024 -keyout /etc/ssl/private/s.key -out /etc/ssl/certs/s.crt -days 90 -nodes -subj "/CN=10.0.0.1"');

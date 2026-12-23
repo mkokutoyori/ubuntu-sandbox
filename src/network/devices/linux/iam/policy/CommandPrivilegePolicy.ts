@@ -1,3 +1,5 @@
+import { holdsCapability, type LinuxCapability } from '../capabilities/LinuxCapabilities';
+
 export interface PrivilegeActor {
   readonly uid: number;
   readonly user: string;
@@ -33,6 +35,9 @@ export type PrivilegeRequirement = PrivilegedCommandSpec | readonly PrivilegedCo
 
 export const Satisfy = {
   root: ((actor) => actor.uid === 0) as PrivilegeSatisfier,
+  capability(capability: LinuxCapability): PrivilegeSatisfier {
+    return (actor) => holdsCapability(actor, capability);
+  },
   rootOrGroup(...groups: readonly string[]): PrivilegeSatisfier {
     return (actor) => actor.uid === 0 || actor.groups.some(g => groups.includes(g));
   },

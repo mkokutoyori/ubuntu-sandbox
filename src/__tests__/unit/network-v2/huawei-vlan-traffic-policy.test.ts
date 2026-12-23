@@ -33,9 +33,9 @@ async function mqcLan() {
     sw.setStpVlanState(p, 10, 'forwarding');
   }
 
-  await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
-  await pc3.executeCommand('ifconfig eth0 10.0.0.3 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await pc3.executeCommand('sudo ifconfig eth0 10.0.0.3 netmask 255.255.255.0');
   return { sw, pc1, pc2, pc3 };
 }
 

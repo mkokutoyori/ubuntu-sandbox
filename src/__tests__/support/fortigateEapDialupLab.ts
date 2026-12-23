@@ -30,7 +30,7 @@ export async function fortigateEapDialupGateway(
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0, { now: () => NOW });
   const lan = new LinuxPC('linux-pc', 'PC-LAN', -200, 0);
   new Cable('lan').connect(lan.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(lan, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
+  await type(lan, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.10.1']);
   await type(fgt, [
     'config system interface', 'edit port1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',
     'edit port2', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',

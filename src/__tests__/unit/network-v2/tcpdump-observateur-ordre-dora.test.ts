@@ -41,7 +41,7 @@ async function lan() {
   new Cable('b').connect(client.getPorts()[0], sw.getPorts()[1]);
   new Cable('c').connect(observer.getPorts()[0], sw.getPorts()[2]);
   srv.getPorts()[0].configureIP(new IPAddress('192.168.1.1'), new SubnetMask('255.255.255.0'));
-  await observer.executeCommand('ip link set eth0 up');
+  await observer.executeCommand('sudo ip link set eth0 up');
   await srv.executeCommand(`printf '%b' ${JSON.stringify('authoritative;\nsubnet 192.168.1.0 netmask 255.255.255.0 { range 192.168.1.100 192.168.1.110; }\n')} > /etc/dhcp/dhcpd.conf`);
   await srv.executeCommand('printf \'INTERFACESv4="eth0"\\n\' > /etc/default/isc-dhcp-server');
   await srv.executeCommand('systemctl start isc-dhcp-server');
@@ -52,8 +52,8 @@ async function observe(rounds: number) {
   const { client, observer } = await lan();
   await observer.executeCommand('sudo tcpdump -i eth0 -w /tmp/o.pcap &');
   for (let round = 0; round < rounds; round++) {
-    await client.executeCommand('dhclient eth0');
-    await client.executeCommand('dhclient -r eth0');
+    await client.executeCommand('sudo dhclient eth0');
+    await client.executeCommand('sudo dhclient -r eth0');
   }
   await observer.executeCommand('kill %1');
   const text = await observer.executeCommand("tcpdump -nn -v -r /tmp/o.pcap 'udp port 67 or udp port 68'");

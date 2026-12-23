@@ -576,6 +576,14 @@ ses lignes vont a la derniere commande journalisee du bloc.
 passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
 lignes `SID=100` des rendus du livre changent avec elle.
 
+### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
+**Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules
+pieces. Ici la commande est refusee en erreur de syntaxe, comme SKIP TABLESPACE, TABLESPACE, LOGFILE, SPFILE SET, PFILE,
+PASSWORD FILE, OPEN RESTRICTED et SECTION SIZE.
+**Pourquoi ce n'est pas ferme** : une piece ne contient pas le dictionnaire (les comptes, les vues, les droits vivent dans le
+catalogue de la cible, lu ici par la session cible) ; il faut l'ecrire dans l'image du tablespace SYSTEM, un chantier de la taille
+d'un sous-systeme. Les autres clauses n'ont aucune capture : leurs scripts memoire ne sont pas documentes ligne a ligne.
+
 ### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
 **Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)
 pour la sauvegarde automatique du fichier de controle et du SPFILE ; le simulateur compte ses octets dans la ligne de la
@@ -7593,10 +7601,3 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
-
-### [linux] `ip` modifie le reseau sans demander qui parle
-`ip addr add`, `ip route add`, `ip link set` reussissent pour un utilisateur ordinaire ; un vrai noyau exige `CAP_NET_ADMIN`
-(`RTNETLINK answers: Operation not permitted`). Mesure : `ip addr add 10.0.0.1/24 dev eth0` tape par `user` sur un `LinuxPC` rend 0.
-**Pourquoi ce n'est pas ferme** : 817 fichiers de tests et de labs tapent ces commandes sur un poste sans `sudo`, dont des chapitres de
-plusieurs livres deja publies ; la migration est un chantier a elle seule et doit reprendre les livres en meme temps. `systemctl`,
-`timedatectl`, `sysctl -w`, `modprobe`, `swapoff`, `iptables` et `nft`, eux, refusent.

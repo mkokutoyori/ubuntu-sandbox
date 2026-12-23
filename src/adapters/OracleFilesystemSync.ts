@@ -379,12 +379,6 @@ export class OracleFilesystemSync {
         writeAsOracle(dev, e.payload.name, e.payload.body);
       }),
 
-      this.bus.subscribe('oracle.standby.datafile-received', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        writeAsOracle(dev, e.payload.path, e.payload.body);
-      }),
-
       this.bus.subscribe('oracle.archive-log.created', (e) => {
         if ((e.payload.origin ?? 'SWITCH') !== 'SWITCH') return;
         const dev = this.dev(e.payload.deviceId);
@@ -636,7 +630,7 @@ export class OracleFilesystemSync {
     if (!db) return { dbName: '', dbId: 0, datafiles: [] };
     const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
     return controlFileStructureOf(
-      db.instance.getParameter('db_name') ?? '', db.instance.getDbId(), storage.listDatafiles());
+      db.instance.databaseName, db.instance.getDbId(), storage.listDatafiles());
   }
 
   private mirrorLog(dev: FsEquipment, deviceId: string, path: string, count: number, added: string, whole: () => string): void {

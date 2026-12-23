@@ -39,7 +39,7 @@ async function site(name: string, own: string, peer: string, lan: string, remote
   const fgt = new FortiGate('firewall-fortinet', name, 0, 0);
   const host = new LinuxPC('linux-pc', `PC-${name}`, 0, 0);
   new Cable(`lan-${name}`).connect(host.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(host, [`ip addr add ${lan}.10/24 dev eth0`, 'ip link set eth0 up', `ip route add default via ${lan}.1`]);
+  await type(host, [`sudo ip addr add ${lan}.10/24 dev eth0`, 'sudo ip link set eth0 up', `sudo ip route add default via ${lan}.1`]);
   await type(fgt, [
     'config system interface', 'edit port1', 'set mode static', `set ip ${own} 255.255.255.0`, 'set allowaccess ping', 'next',
     'edit port2', 'set mode static', `set ip ${lan}.1 255.255.255.0`, 'set allowaccess ping', 'next', 'end',

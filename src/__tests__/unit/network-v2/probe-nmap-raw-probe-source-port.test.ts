@@ -57,8 +57,8 @@ async function segment() {
   scanner.powerOn(); target.powerOn();
   new Cable('c1').connect(scanner.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(target.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  await type(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await type(target, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+  await type(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await type(target, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
   await type(target, 'sudo systemctl start ssh');
   return { scanner, target };
 }

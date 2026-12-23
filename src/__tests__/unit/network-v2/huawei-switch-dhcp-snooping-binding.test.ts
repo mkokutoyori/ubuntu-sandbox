@@ -75,7 +75,7 @@ describe('Huawei DHCP snooping — real binding table', () => {
   it('records a real dynamic binding after a client leases through the switch', async () => {
     const { h1, sw } = await buildLab();
 
-    const dora = await h1.executeCommand('dhclient -v eth0');
+    const dora = await h1.executeCommand('sudo dhclient -v eth0');
     expect(dora).toContain('DHCPACK');
 
     const out = await sw.executeCommand('display dhcp snooping user-bind all');

@@ -84,8 +84,8 @@ async function lab(conf = SUBNET, redirection: '>' | '>>' = '>') {
   new Cable('c1').connect(server.getPorts()[0], sw.getPorts()[0]);
   new Cable('c2').connect(viaDhclient.getPorts()[0], sw.getPorts()[1]);
   new Cable('c3').connect(viaNetworkd.getPorts()[0], sw.getPorts()[2]);
-  await server.executeCommand('ip addr add 192.168.60.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 192.168.60.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
   await writeConf(server, conf, redirection);
   await server.executeCommand('systemctl restart isc-dhcp-server');
   return { server, viaDhclient, viaNetworkd };
@@ -126,8 +126,8 @@ describe('isc-dhcp-server writes server/dhcp.c lines', () => {
   it('an authoritative server renumbered away NAKs the old address with the reason on the request line', async () => {
     const { server, viaDhclient } = await lab();
     await viaDhclient.executeCommand('sudo dhclient eth0');
-    await server.executeCommand('ip addr del 192.168.60.1/24 dev eth0');
-    await server.executeCommand('ip addr add 10.9.9.1/24 dev eth0');
+    await server.executeCommand('sudo ip addr del 192.168.60.1/24 dev eth0');
+    await server.executeCommand('sudo ip addr add 10.9.9.1/24 dev eth0');
     await writeConf(server, `authoritative;\n${SUBNET.replace(/192\.168\.60/g, '10.9.9')}`);
     await server.executeCommand('systemctl restart isc-dhcp-server');
     const before = (await journal(server, 'dhcpd')).length;

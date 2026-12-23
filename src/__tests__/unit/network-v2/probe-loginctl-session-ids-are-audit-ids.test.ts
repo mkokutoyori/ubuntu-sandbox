@@ -24,8 +24,8 @@ beforeEach(async () => {
   [pc, srv, sw].forEach((d) => d.powerOn());
   new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  await pc.executeCommand('ifconfig eth0 10.0.0.1');
-  await srv.executeCommand('ifconfig eth0 10.0.0.2');
+  await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 });
 
 const run = (command: string) => srv.executeCommand(command);

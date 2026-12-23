@@ -128,17 +128,17 @@ async function creerLaboCloudHybride(): Promise<LaboCloudHybride> {
 
   // Clients LAN
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
   await cmd(winPc, 'netsh interface ip set address "Ethernet0" static 192.168.1.20 255.255.255.0 192.168.1.1');
 
   // Serveurs Cloud / Micro-services (Subnet 10.100.0.0/24)
   await taper(srvK8s as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.100.0.10/24 dev eth0', 'ip route add default via 10.100.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.100.0.10/24 dev eth0', 'sudo ip route add default via 10.100.0.1',
   ]);
   await cmd(winDc, 'netsh interface ip set address "Ethernet0" static 10.100.0.20 255.255.255.0 10.100.0.1');
   await taper(srvOtel as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.100.0.50/24 dev eth0', 'ip route add default via 10.100.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.100.0.50/24 dev eth0', 'sudo ip route add default via 10.100.0.1',
   ]);
 
   return { pc, winPc, swAccess, fw, swCloud, srvK8s, winDc, srvOtel };

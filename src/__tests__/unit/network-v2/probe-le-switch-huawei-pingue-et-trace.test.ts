@@ -73,7 +73,7 @@ async function lab() {
     'interface GigabitEthernet0/1', 'ip address 198.51.100.1 255.255.255.0', 'no shutdown',
     'exit', 'ip route 10.0.0.0 255.0.0.0 10.0.0.2', 'end',
   ]);
-  await play(host, ['ip addr add 198.51.100.10/24 dev eth0', 'ip route add default via 198.51.100.1']);
+  await play(host, ['sudo ip addr add 198.51.100.10/24 dev eth0', 'sudo ip route add default via 198.51.100.1']);
   await play(huawei, [
     'system-view', 'interface Vlanif1', 'ip address 10.0.0.2 255.255.255.252', 'undo shutdown', 'quit',
     'ip route-static 0.0.0.0 0.0.0.0 10.0.0.1', 'return',
@@ -173,7 +173,7 @@ async function behindALayer3Switch() {
     'interface Vlan10', 'ip address 10.10.0.1 255.255.255.0', 'no shutdown',
     'interface Vlan99', 'ip address 10.99.0.1 255.255.255.0', 'no shutdown', 'end',
   ]);
-  await play(host, ['ip addr add 10.10.0.11/24 dev eth0', 'ip route add default via 10.10.0.1']);
+  await play(host, ['sudo ip addr add 10.10.0.11/24 dev eth0', 'sudo ip route add default via 10.10.0.1']);
   await play(huawei, [
     'system-view', 'vlan batch 99', 'interface GigabitEthernet0/0/1', 'port link-type access', 'port default vlan 99', 'quit',
     'interface Vlanif99', 'ip address 10.99.0.3 255.255.255.0', 'undo shutdown', 'quit',

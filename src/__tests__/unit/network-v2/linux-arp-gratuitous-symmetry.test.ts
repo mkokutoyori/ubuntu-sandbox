@@ -24,8 +24,8 @@ describe('Linux learns a neighbour from traffic, not from its announcement (arp_
   });
 
   async function addressAll(): Promise<void> {
-    await pc1.executeCommand('ifconfig eth0 192.168.1.1');
-    await srv1.executeCommand('ifconfig eth0 192.168.1.11');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.1');
+    await srv1.executeCommand('sudo ifconfig eth0 192.168.1.11');
     await win.executeCommand('netsh interface ip set address eth0 static 192.168.1.2 255.255.255.0');
   }
 
@@ -64,8 +64,8 @@ describe('Linux learns a neighbour from traffic, not from its announcement (arp_
 
   it('the order of ifconfig does not change what a ping teaches', async () => {
     await win.executeCommand('netsh interface ip set address eth0 static 192.168.1.2 255.255.255.0');
-    await srv1.executeCommand('ifconfig eth0 192.168.1.11');
-    await pc1.executeCommand('ifconfig eth0 192.168.1.1');
+    await srv1.executeCommand('sudo ifconfig eth0 192.168.1.11');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.1');
     await pc1.executeCommand('ping -c 1 192.168.1.11');
 
     expect(await pc1.executeCommand('arp -n')).toMatch(/^192\.168\.1\.11\s/m);

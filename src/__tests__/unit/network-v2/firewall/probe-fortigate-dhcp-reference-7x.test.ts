@@ -133,7 +133,7 @@ describe('reservation par option 82', () => {
       'config ip-range', 'edit 1', 'set start-ip 192.168.20.100', 'set end-ip 192.168.20.110', 'next', 'end',
       'config reserved-address', 'edit 1', ...reservation, 'next', 'end', 'next', 'end',
     ]);
-    await type(pc, ['ip link set eth0 up', 'dhclient eth0']);
+    await type(pc, ['sudo ip link set eth0 up', 'sudo dhclient eth0']);
     return /inet (\d+\.\d+\.\d+\.\d+)\//.exec(await pc.executeCommand('ip addr show eth0'))?.[1] ?? '';
   }
 

@@ -32,6 +32,11 @@ const UNMODELLED_FLAGS: ReadonlySet<string> = new Set([
 ]);
 const VALUED_WORDS: ReadonlySet<string> = new Set(['mtu', 'netmask', 'txqueuelen', 'hw', 'add', 'del', 'name', 'media', 'mem_start', 'io_addr', 'irq', 'dstaddr', 'tunnel']);
 
+const DENIED_CALLS: Readonly<Record<string, string>> = {
+  mtu: 'SIOCSIFMTU', txqueuelen: 'SIOCSIFTXQLEN', hw: 'SIOCSIFHWADDR', netmask: 'SIOCSIFNETMASK', broadcast: 'SIOCSIFBRDADDR',
+  add: 'SIOCSIFADDR', del: 'SIOCDIFADDR',
+};
+
 interface IfconfigRun { output: string; stderr: string; exitCode: number }
 
 const answered = (output: string): IfconfigRun => ({ output, stderr: '', exitCode: 0 });
@@ -71,16 +76,19 @@ function configure(ctx: LinuxCommandContext, name: string, words: readonly strin
     return address;
   };
   const failing = (failure: string | null): void => { if (failure !== null) errors.push(failure); };
+  const denied = !ctx.executor.holdsCapability('CAP_NET_ADMIN');
   let maskGiven = false;
   const queue = words[0] === 'inet' ? words.slice(1) : [...words];
   for (let at = 0; at < queue.length; at++) {
     const word = queue[at];
     if (word === 'up' || word === 'down') {
       if (port === undefined) errors.push(`${name}: ERROR while getting interface flags: No such device`);
+      else if (denied) errors.push('SIOCSIFFLAGS: Operation not permitted');
       else ctx.net.setInterfaceAdmin(name, word === 'up');
       continue;
     }
     if (word === 'promisc' || word === '-promisc') {
+      if (denied) { errors.push('SIOCSIFFLAGS: Operation not permitted'); continue; }
       failing(linkSettingFailure(ctx, 'SIOCSIFFLAGS', [name, 'promisc', word === 'promisc' ? 'on' : 'off']));
       continue;
     }
@@ -97,6 +105,15 @@ function configure(ctx: LinuxCommandContext, name: string, words: readonly strin
     if (port === undefined) {
       errors.push('SIOCSIFADDR: No such device', `${name}: ERROR while getting interface flags: No such device`);
       return done();
+    }
+    if (denied) {
+      const call = DENIED_CALLS[word];
+      if (call !== undefined) {
+        errors.push(`${call}: Operation not permitted`);
+        if (VALUED_WORDS.has(word) || word === 'broadcast') at += word === 'hw' ? 2 : 1;
+      } else if (readAddress(word.split('/')[0]) === null) return done();
+      else errors.push('SIOCSIFADDR: Operation not permitted', 'SIOCSIFFLAGS: Operation not permitted');
+      continue;
     }
     if (word === 'mtu' || word === 'txqueuelen') {
       failing(linkSettingFailure(ctx, word === 'mtu' ? 'SIOCSIFMTU' : 'SIOCSIFTXQLEN', [name, word, queue[++at]]));

@@ -32,3 +32,8 @@ export function restoreRmanRepository(deviceId: string, saved: SavedRmanReposito
   }
   for (const copy of saved.deletedCopies ?? []) catalog.rememberDeletedCopy(copy);
 }
+
+export function forgetRmanRepository(deviceId: string): void {
+  DeviceCatalogRegistry.dispose(deviceId);
+  DeviceConfigRegistry.dispose(deviceId);
+}

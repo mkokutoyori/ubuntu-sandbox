@@ -448,7 +448,7 @@ describe('§6 — Topology failure modes propagate to the interactive client', (
   });
 
   test('interface down on target → "No route to host"', async () => {
-    await lan.linuxA.executeCommand('ip link set eth0 down');
+    await lan.linuxA.executeCommand('sudo ip link set eth0 down');
     await type(term, 'ssh user@10.0.0.1');
     expectContains(term, /No route to host/);
   });

@@ -34,8 +34,8 @@ describe('Scenario 7 — sshd hijacked onto port 443', () => {
     const p = Array.from(sw.getPorts().values());
     new Cable('c1').connect(server.getPort('eth0')!, p[0]);
     new Cable('c2').connect(attacker.getPort('eth0')!, p[1]);
-    await server.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
-    await attacker.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+    await server.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+    await attacker.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
 
     await server.executeCommand(
       "bash -c \"sed -i 's/^#\\?Port 22/Port 443/' /etc/ssh/sshd_config\"",

@@ -27,8 +27,8 @@ async function laboratoire() {
   new Cable('a').connect(a.getPort('eth0')!, routeur.getPort('GigabitEthernet0/0')!);
   await taper(routeur, ['enable', 'configure terminal', 'no ip icmp rate-limit unreachable',
     'interface GigabitEthernet0/0', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown', 'end']);
-  await taper(a, ['ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1']);
+  await taper(a, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1']);
   return { routeur, a };
 }
 

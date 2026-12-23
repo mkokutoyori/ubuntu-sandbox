@@ -71,17 +71,17 @@ async function creerLaboSupervision(): Promise<LaboSupervision> {
 
   // Client Administrateur
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Serveur Surveillé (DMZ)
   await taper(srvProd as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.10.10.5/24 dev eth0', 'ip route add default via 10.10.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.10.10.5/24 dev eth0', 'sudo ip route add default via 10.10.10.1',
   ]);
 
   // Serveur Central de Supervision / SIEM (WAN)
   await taper(siem as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 203.0.113.50/24 dev eth0', 'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
   ]);
 
   return { pc, sw1, fw, srvProd, siem };

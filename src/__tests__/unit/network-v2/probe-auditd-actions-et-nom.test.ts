@@ -162,7 +162,7 @@ describe('name_format', () => {
 
   it('NUMERIC prefixes the primary address', async () => {
     const pc = await rootHost();
-    await pc.executeCommand('ifconfig eth0 192.0.2.7 netmask 255.255.255.0 up');
+    await pc.executeCommand('sudo ifconfig eth0 192.0.2.7 netmask 255.255.255.0 up');
     await install(pc, { log_format: 'RAW', name_format: 'NUMERIC' });
     await pc.executeCommand('auditctl -m numeric');
     expect(await firstLine(pc)).toMatch(/^node=192\.0\.2\.7 type=USER /);

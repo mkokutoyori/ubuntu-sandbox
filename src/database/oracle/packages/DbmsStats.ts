@@ -14,6 +14,7 @@
  * Each call dispatches into the active instance's StatisticsManager.
  */
 
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { StatisticsManager } from '../statistics/StatisticsManager';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
@@ -62,7 +63,7 @@ class GatherIndexStats implements IPackageRoutine {
     if (!idx) return null;
     // GATHER_INDEX_STATS recomputes the index's owning-table stats
     // (per Oracle docs: includes index stats). Re-gather covers it.
-    const ok = m.gatherTableStats(owner, idx.tableName);
+    const ok = m.gatherTableStats(indexedTableSchemaOf(idx, owner), idx.tableName);
     return ok ? 'PL/SQL procedure successfully completed.' : null;
   }
 }

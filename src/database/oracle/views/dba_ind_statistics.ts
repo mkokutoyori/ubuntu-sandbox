@@ -3,6 +3,7 @@
  * An index never analyzed has a row with empty statistics.
  */
 
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
@@ -17,18 +18,19 @@ registerView({
     const rows: (string | number | null)[][] = [];
     for (const schema of storage.getSchemas()) {
       for (const idx of storage.getIndexes(schema)) {
+        const tableOwner = indexedTableSchemaOf(idx, schema);
         const s = byKey.get(`${schema}.${idx.name}`);
-        const stale = s && instance.statistics?.getTableStats(schema, idx.tableName) ? (instance.statistics.isStale(schema, idx.tableName) ? 'YES' : 'NO') : null;
+        const stale = s && instance.statistics?.getTableStats(tableOwner, idx.tableName) ? (instance.statistics.isStale(tableOwner, idx.tableName) ? 'YES' : 'NO') : null;
         for (const p of instance.statistics?.getPartitionIndexStats(schema, idx.name) ?? []) {
           rows.push([
-            schema, idx.name, schema, idx.tableName, p.partitionName, p.position, null, null, 'PARTITION',
+            schema, idx.name, tableOwner, idx.tableName, p.partitionName, p.position, null, null, 'PARTITION',
             p.stats.bLevel, p.stats.leafBlocks, p.stats.distinctKeys, p.stats.avgLeafBlocksPerKey, p.stats.avgDataBlocksPerKey,
             p.stats.clusterFactor, p.stats.numRows, null, null, p.stats.sampleSize, p.stats.lastAnalyzed.toISOString(),
             'YES', 'NO', null, stale, 'SHARED',
           ]);
         }
         rows.push([
-          schema, idx.name, schema, idx.tableName, null, null, null, null, 'INDEX',
+          schema, idx.name, tableOwner, idx.tableName, null, null, null, null, 'INDEX',
           s?.bLevel ?? null, s?.leafBlocks ?? null, s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null,
           s?.avgDataBlocksPerKey ?? null, s?.clusterFactor ?? null, s?.numRows ?? null, null, null,
           s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,

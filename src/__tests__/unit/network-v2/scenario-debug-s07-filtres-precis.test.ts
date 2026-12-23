@@ -51,9 +51,9 @@ async function lab(): Promise<Lab> {
   pc.configureInterface('eth0', new IPAddress(PC), new SubnetMask('255.255.255.0'));
   oracle.configureInterface('eth0', new IPAddress(ORACLE), new SubnetMask('255.255.255.0'));
   web.configureInterface('eth0', new IPAddress(WEB), new SubnetMask('255.255.255.0'));
-  await run(pc, 'ip route add default via 192.168.10.254');
-  await run(oracle, 'ip route add default via 192.168.20.254');
-  await run(web, 'ip route add default via 192.168.30.254');
+  await run(pc, 'sudo ip route add default via 192.168.10.254');
+  await run(oracle, 'sudo ip route add default via 192.168.20.254');
+  await run(web, 'sudo ip route add default via 192.168.30.254');
 
   const vues: string[] = [];
   collecteDebug(r.getDebugService(), vues);

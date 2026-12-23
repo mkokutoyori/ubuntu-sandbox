@@ -138,3 +138,7 @@ function parse(args: readonly string[]): DhclientRun {
 export function dhclientFatalText(message: string): string {
   return fatal(message).lines.join('\n');
 }
+
+export function isDhclientFailure(text: string): boolean {
+  return text.endsWith(dhclientFatalText('').trimStart()) || /^(Usage|Unknown command|Invalid value|Command not used)/.test(text);
+}

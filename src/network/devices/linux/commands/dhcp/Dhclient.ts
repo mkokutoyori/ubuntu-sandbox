@@ -16,7 +16,7 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { DHCLIENT_HELP_TEXT, dhclientFatalText, parseDhclientArguments } from './DhclientArguments';
+import { DHCLIENT_HELP_TEXT, dhclientFatalText, isDhclientFailure, parseDhclientArguments } from './DhclientArguments';
 import { dhclientCommandLine, dhclientPidFor } from '../../dhcp/DhclientProcess';
 
 export const dhclientCommand: LinuxCommand = {
@@ -53,6 +53,8 @@ export const dhclientCommand: LinuxCommand = {
     return Array.from(ctx.net.getPorts().keys());
   },
 
+  runWithStatus: async (ctx, args) => statusOf(ctx, args),
+  runWithStatusSync: (ctx, args) => statusOf(ctx, args),
   run(ctx: LinuxCommandContext, args: string[]): string {
     const invocation = parseDhclientArguments(args);
     if (invocation.kind === 'text') return invocation.text;
@@ -60,6 +62,7 @@ export const dhclientCommand: LinuxCommand = {
     const ports = ctx.net.getPorts();
     const unknown = invocation.interfaces.find(name => !ports.has(name));
     if (unknown !== undefined) return dhclientFatalText(`${unknown}: not found`);
+    if (!ctx.executor.holdsCapability('CAP_NET_ADMIN')) return `RTNETLINK answers: Operation not permitted\n${dhclientFatalText('Open a socket for LPF: Operation not permitted')}`;
     const requested = invocation.interfaces.length > 0 ? [...invocation.interfaces] : [...ports.keys()].filter(name => name !== 'lo');
 
     if (v6) {
@@ -104,6 +107,11 @@ export const dhclientCommand: LinuxCommand = {
     return outputs.filter(text => text !== '').join('\n');
   },
 };
+
+function statusOf(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
+  const output = String(dhclientCommand.run(ctx, args));
+  return { output, exitCode: isDhclientFailure(output) ? 1 : 0 };
+}
 
 function configuredTimeout(ctx: LinuxCommandContext, configFile: string | undefined): number | undefined {
   const text = ctx.executor.vfs.readFile(configFile ?? '/etc/dhcp/dhclient.conf');

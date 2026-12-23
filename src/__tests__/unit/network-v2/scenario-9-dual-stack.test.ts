@@ -41,12 +41,12 @@ describe('Scenario 9 — dual-stack IPv4/IPv6 on port 22', () => {
     new Cable('c2').connect(client4.getPort('eth0')!, p[1]);
     new Cable('c3').connect(client6.getPort('eth0')!, p[2]);
 
-    await server.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
-    await server.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
+    await server.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+    await server.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
 
-    await client4.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+    await client4.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
 
-    await client6.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
+    await client6.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
   });
 
   it('ss -tlnp shows sshd listening on BOTH tcp (0.0.0.0:22) and tcp6 ([::]:22)', async () => {

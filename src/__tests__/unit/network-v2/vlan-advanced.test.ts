@@ -175,8 +175,8 @@ describe('V-C-02: Cisco trunk VLAN filtering — frame level', () => {
     await sw.executeCommand('switchport access vlan 10');
     await sw.executeCommand('end');
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     const result = await pc1.executeCommand('ping -c 1 192.168.10.2');
     expect(result).toContain('1 received');
@@ -215,8 +215,8 @@ describe('V-C-02: Cisco trunk VLAN filtering — frame level', () => {
     await sw2.executeCommand('switchport access vlan 10');
     await sw2.executeCommand('end');
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     // VLAN 10 should NOT pass through the trunk (only VLAN 20 is allowed)
     const result = await pc1.executeCommand('ping -c 1 192.168.10.2');
@@ -245,8 +245,8 @@ describe('V-C-02: Cisco trunk VLAN filtering — frame level', () => {
       await (sw as CiscoSwitch).executeCommand('end');
     }
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     // Ping fails — VLAN 10 not allowed on trunk
     const before = await pc1.executeCommand('ping -c 1 192.168.10.2');
@@ -307,10 +307,10 @@ describe('V-C-03: Cisco multi-switch VLAN isolation via trunk filtering', () => 
       await sw.executeCommand('end');
     }
 
-    await pcA.executeCommand('ifconfig eth0 10.0.10.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.20.1');
-    await pcC.executeCommand('ifconfig eth0 10.0.10.2');
-    await pcD.executeCommand('ifconfig eth0 10.0.20.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.10.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.20.1');
+    await pcC.executeCommand('sudo ifconfig eth0 10.0.10.2');
+    await pcD.executeCommand('sudo ifconfig eth0 10.0.20.2');
 
     // VLAN 10: A ↔ C — should communicate
     const pingAC = await pcA.executeCommand('ping -c 1 10.0.10.2');
@@ -345,8 +345,8 @@ describe('V-C-03: Cisco multi-switch VLAN isolation via trunk filtering', () => 
       await sw.executeCommand('end');
     }
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     // Verify initial connectivity
     const before = await pc1.executeCommand('ping -c 1 192.168.10.2');
@@ -578,8 +578,8 @@ describe('V-H-04: Huawei trunk VLAN filtering — frame level', () => {
       sw.setAllPortsSTPState('forwarding');
     }
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     const result = await pc1.executeCommand('ping -c 1 192.168.10.2');
     expect(result).toContain('1 received');
@@ -612,8 +612,8 @@ describe('V-H-04: Huawei trunk VLAN filtering — frame level', () => {
       sw.setAllPortsSTPState('forwarding');
     }
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     const result = await pc1.executeCommand('ping -c 1 192.168.10.2');
     expect(result).toContain('100% packet loss');
@@ -644,8 +644,8 @@ describe('V-H-04: Huawei trunk VLAN filtering — frame level', () => {
       sw.setAllPortsSTPState('forwarding');
     }
 
-    await pc1.executeCommand('ifconfig eth0 192.168.10.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.10.2');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.10.1');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.10.2');
 
     const blocked = await pc1.executeCommand('ping -c 1 192.168.10.2');
     expect(blocked).toContain('100% packet loss');

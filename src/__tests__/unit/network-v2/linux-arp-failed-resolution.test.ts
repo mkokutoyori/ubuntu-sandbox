@@ -17,8 +17,8 @@ describe('Unreachable ARP target leaves a FAILED neigh entry', () => {
     [pc, srv, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1');
-    await srv.executeCommand('ifconfig eth0 10.0.0.2');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
   });
 
   it('ip neigh shows the unreachable target as FAILED', async () => {
@@ -42,7 +42,7 @@ describe('Unreachable ARP target leaves a FAILED neigh entry', () => {
   it('a later successful ping clears the FAILED entry', async () => {
     await pc.executeCommand('ping -c 1 -W 1 10.0.0.99');
     expect(await pc.executeCommand('ip neigh')).toMatch(/FAILED/);
-    await srv.executeCommand('ifconfig eth0 10.0.0.99');
+    await srv.executeCommand('sudo ifconfig eth0 10.0.0.99');
     await pc.executeCommand('ping -c 1 10.0.0.99');
     const neigh = await pc.executeCommand('ip neigh');
     expect(neigh).toMatch(/^10\.0\.0\.99 .* REACHABLE/m);

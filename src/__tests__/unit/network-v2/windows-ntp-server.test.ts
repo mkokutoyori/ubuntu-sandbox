@@ -53,7 +53,7 @@ async function lab(enableProvider: boolean) {
   new Cable('c').connect(cisco.getPort('GigabitEthernet0/0')!, sw.getPorts()[2]);
   new Cable('d').connect(reference.getPort('GigabitEthernet0/0')!, sw.getPorts()[3]);
   await win.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.2 255.255.255.0');
-  await linux.executeCommand('ip addr add 10.0.0.3/24 dev eth0');
+  await linux.executeCommand('sudo ip addr add 10.0.0.3/24 dev eth0');
   await configureRouter(reference, '10.0.0.1', ['ntp master 2']);
   await configureRouter(cisco, '10.0.0.4', ['ntp server 10.0.0.2']);
   await win.executeCommand('w32tm /config /syncfromflags:manual /manualpeerlist:"10.0.0.1" /update');

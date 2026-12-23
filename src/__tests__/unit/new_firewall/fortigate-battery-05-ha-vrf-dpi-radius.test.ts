@@ -63,16 +63,16 @@ async function creerLaboHA(): Promise<LaboHA> {
 
   // Adressage IP de base
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
   await taper(srvWeb as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.0.0.10/24 dev eth0', 'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip route add default via 10.0.0.1',
   ]);
   await taper(srvDb as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.0.0.20/24 dev eth0', 'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip route add default via 10.0.0.1',
   ]);
   await taper(srvRadius as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.0.0.50/24 dev eth0', 'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.50/24 dev eth0', 'sudo ip route add default via 10.0.0.1',
   ]);
 
   // Configuration Cluster HA FortiGate (FGCP Active-Passive)
@@ -565,29 +565,29 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { pc, srvWeb } = await creerLaboHA();
       await taper(srvWeb as unknown as Cli, ['systemctl start nginx']);
       // Injection de perte artificielle via Linux NetEm
-      await pc.executeCommand('tc qdisc add dev eth0 root netem loss 20%');
+      await pc.executeCommand('sudo tc qdisc add dev eth0 root netem loss 20%');
       const res = await pc.executeCommand('curl -s --connect-timeout 5 http://10.0.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
       // Nettoyage netem
-      await pc.executeCommand('tc qdisc del dev eth0 root');
+      await pc.executeCommand('sudo tc qdisc del dev eth0 root');
     });
 
     it('247. Gigue sévère et latence variable (Jitter 100ms) : Oracle SQL complète sa transaction avec succès', async () => {
       const { pc, srvDb } = await creerLaboHA();
       await taper(srvDb as unknown as Cli, ['systemctl start oracle-ohasd']);
-      await pc.executeCommand('tc qdisc add dev eth0 root netem delay 50ms 20ms');
+      await pc.executeCommand('sudo tc qdisc add dev eth0 root netem delay 50ms 20ms');
       const res = await pc.executeCommand('echo "SELECT \'CHAOS_RESILIENT\' FROM DUAL;" | sqlplus -S system/oracle@10.0.0.20:1521/ORCL');
       expect(res).toContain('CHAOS_RESILIENT');
-      await pc.executeCommand('tc qdisc del dev eth0 root');
+      await pc.executeCommand('sudo tc qdisc del dev eth0 root');
     });
 
     it('248. Corruption de paquets aléatoire (Corrupt 5%) : TCP détecte les checksums invalides et purge les données altérées', async () => {
       const { pc, srvWeb } = await creerLaboHA();
       await taper(srvWeb as unknown as Cli, ['systemctl start nginx']);
-      await pc.executeCommand('tc qdisc add dev eth0 root netem corrupt 5%');
+      await pc.executeCommand('sudo tc qdisc add dev eth0 root netem corrupt 5%');
       const res = await pc.executeCommand('curl -s http://10.0.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
-      await pc.executeCommand('tc qdisc del dev eth0 root');
+      await pc.executeCommand('sudo tc qdisc del dev eth0 root');
     });
 
     it('249. Rupture brutale du câble Heartbeat HA suivie de reconnexion : réconciliation automatique des états', async () => {

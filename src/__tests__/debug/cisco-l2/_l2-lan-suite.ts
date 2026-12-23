@@ -96,10 +96,10 @@ export async function buildLan(opts: BuildOptions = {}): Promise<L2Lab> {
 
   if (opts.configureHostIps !== false) {
     const mask = '255.255.255.0';
-    await l1.executeCommand(`ifconfig eth0 192.168.1.11 netmask ${mask}`);
-    await srv1.executeCommand(`ifconfig eth0 192.168.1.13 netmask ${mask}`);
-    await l2.executeCommand(`ifconfig eth0 192.168.1.21 netmask ${mask}`);
-    await srv2.executeCommand(`ifconfig eth0 192.168.1.23 netmask ${mask}`);
+    await l1.executeCommand(`sudo ifconfig eth0 192.168.1.11 netmask ${mask}`);
+    await srv1.executeCommand(`sudo ifconfig eth0 192.168.1.13 netmask ${mask}`);
+    await l2.executeCommand(`sudo ifconfig eth0 192.168.1.21 netmask ${mask}`);
+    await srv2.executeCommand(`sudo ifconfig eth0 192.168.1.23 netmask ${mask}`);
     w1.configureInterface('eth0', new IPAddress('192.168.1.12'), new SubnetMask(mask));
     w2.configureInterface('eth0', new IPAddress('192.168.1.22'), new SubnetMask(mask));
   }

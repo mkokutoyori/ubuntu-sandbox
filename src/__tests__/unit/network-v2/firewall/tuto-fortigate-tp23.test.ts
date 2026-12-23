@@ -36,17 +36,17 @@ async function laboratoire() {
   new Cable('wan').connect(fgt.getPort('port1')!, r1.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   await taper(r1, [
-    'ip addr add 192.168.100.1/24 dev eth0', 'ip link set eth0 up',
-    'ip addr add 8.8.8.8/32 dev lo',
-    'ip route add 192.168.10.0/24 via 192.168.100.99',
+    'sudo ip addr add 192.168.100.1/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip addr add 8.8.8.8/32 dev lo',
+    'sudo ip route add 192.168.10.0/24 via 192.168.100.99',
   ]);
   await srvDmz.executeCommand('systemctl start nginx');
 

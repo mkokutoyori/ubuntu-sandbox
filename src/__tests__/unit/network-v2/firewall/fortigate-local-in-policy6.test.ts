@@ -98,17 +98,17 @@ async function laboratoire() {
     'edit "RESEAU-B6"', 'set type ipprefix', 'set ip6 2001:db8:2::/64', 'next', 'end');
 
   await runOn(gauche,
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
-    'ip addr add 2001:db8:1::10/64 dev eth0',
-    'ip route add default via 2001:db8:1::1');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
+    'sudo ip addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:1::1');
   await runOn(droite,
-    'ip link set eth0 up',
-    'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1',
-    'ip addr add 2001:db8:2::10/64 dev eth0',
-    'ip route add default via 2001:db8:2::1');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1',
+    'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:2::1');
 
   return { fw, sh, gauche, droite };
 }
