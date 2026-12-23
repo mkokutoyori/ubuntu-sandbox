@@ -1,3 +1,5 @@
+import type { DiffPainter } from './DiffColors';
+
 export interface DiffLine {
   readonly text: string;
   readonly noEol: boolean;
@@ -18,8 +20,9 @@ export interface DiffRegion {
 
 const NO_NEWLINE = '\\ No newline at end of file';
 
-export function withMarker(prefix: string, op: DiffOp): string[] {
-  return op.noEol ? [`${prefix}${op.text}`, NO_NEWLINE] : [`${prefix}${op.text}`];
+export function withMarker(prefix: string, op: DiffOp, paint: (text: string) => string = (text) => text): string[] {
+  const painted = paint(`${prefix}${op.text}`);
+  return op.noEol ? [painted, NO_NEWLINE] : [painted];
 }
 
 function expandTabs(text: string, tabSize: number): string {
@@ -70,7 +73,7 @@ function clip(text: string, limit: number, tabSize: number): string {
   return out;
 }
 
-export function renderSideBySide(ops: DiffOp[], options: SideBySideOptions): string[] {
+export function renderSideBySide(ops: DiffOp[], options: SideBySideOptions, painter: DiffPainter): string[] {
   const { width, tabSize } = options;
   const half = Math.max(0, Math.floor((width - 3) / 2));
   const roundedTab = Math.ceil(half / tabSize) * tabSize;
@@ -109,8 +112,8 @@ export function renderSideBySide(ops: DiffOp[], options: SideBySideOptions): str
       const left = removed[row]?.text ?? null;
       const right = added[row]?.text ?? null;
       if (left !== null && right !== null) out.push(line(left, '|', right));
-      else if (left !== null) out.push(line(left, '<', null));
-      else out.push(line(null, '>', right));
+      else if (left !== null) out.push(painter.removedRow(line(left, '<', null)));
+      else out.push(painter.addedRow(line(null, '>', right)));
     }
     at = end;
   }

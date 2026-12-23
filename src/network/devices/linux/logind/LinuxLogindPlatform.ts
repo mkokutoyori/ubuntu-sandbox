@@ -51,6 +51,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
   const sessions = (): LogindSession[] => logindSessions(sources);
   const bootMs = (): number => (executor.lifecycle.bootedAt() ?? executor.simulatedDate()).getTime();
   return {
+    palette: executor.systemdPalette(),
     zone: executor.localZone() ?? 'UTC',
     sessions,
     lingering: () => new Set((executor.vfs.listDirectory(LINGER_DIRECTORY) ?? []).map((entry) => entry.name)),

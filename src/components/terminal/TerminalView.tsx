@@ -30,7 +30,7 @@ import type { TextSegment } from '@/terminal/core/types';
 import type { TerminalSession, OutputLine, InputMode, TerminalTheme } from '@/terminal/sessions/TerminalSession';
 import type { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { WindowsTerminalSession } from '@/terminal/sessions/WindowsTerminalSession';
-import { parseAnsiToSegments, stripAnsi } from '@/terminal/core/OutputFormatter';
+import { parseAnsiToSegments } from '@/terminal/core/OutputFormatter';
 import {
   applyLineEdit, lineEditActionFor, movesCaretOnly,
 } from '@/terminal/core/lineEditing';
@@ -442,7 +442,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
 
         {/* Tab suggestions (linux, windows) */}
         {sessionType === 'linux' && (session as LinuxTerminalSession).tabSuggestions && (
-          <div style={{ minHeight: '1.35em', color: '#d3d7cf' }}>
+          <div style={{ minHeight: '1.35em', color: theme.textColor }}>
             {(session as LinuxTerminalSession).tabSuggestions!.join('  ')}
           </div>
         )}
@@ -509,9 +509,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
         {isInteractiveText && !session.hasSubShellForeground && (
           <div className="flex items-center" style={{ minHeight: '1.35em' }}>
             {(inputMode as { promptText: string }).promptText && (
-              <span style={{ color: theme.textColor, whiteSpace: 'pre' }}>
-                {(inputMode as { promptText: string }).promptText}
-              </span>
+              <PromptText session={session} theme={theme} prompt={(inputMode as { promptText: string }).promptText} color={theme.textColor} />
             )}
             <div className="relative flex-1">
               {session.getGhostSuggestion() && (
@@ -589,7 +587,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
         {!isDisconnected && !isPasswordMode && !isInteractiveText && !isBooting && !isPager && !isReverseSearch
           && !hasAttachedStream && (
           <div className="flex items-center" style={{ minHeight: sessionType === 'windows' ? '1.25em' : '1.35em' }}>
-            <PromptRenderer session={session} theme={theme} />
+            <PromptText session={session} theme={theme} prompt={session.getPrompt()} color={theme.promptColor} />
             <div className="relative flex-1">
               {session.getGhostSuggestion() && (
                 <div
@@ -793,11 +791,10 @@ const ReverseSearchBar: React.FC<{
 };
 
 /** Render a prompt appropriate to the session type */
-const PromptRenderer: React.FC<{ session: TerminalSession; theme: TerminalTheme }> = ({ session, theme }) => {
-  const prompt = session.getPrompt();
+const PromptText: React.FC<{ session: TerminalSession; theme: TerminalTheme; prompt: string; color: string }> = ({ session, theme, prompt, color }) => {
   const segments = session.promptSegmentsOf(prompt);
   return (
-    <span className="whitespace-pre select-none" style={{ color: theme.promptColor, fontFamily: 'inherit' }}>
+    <span className="whitespace-pre select-none" style={{ color, fontFamily: 'inherit' }}>
       {segments === null ? prompt : <StyledSegments segments={segments} color={theme.textColor} />}
     </span>
   );
@@ -816,6 +813,12 @@ const StyledSegments: React.FC<{ segments: readonly TextSegment[]; color: string
       }}>{segment.text}</span>
     ))}
   </>
+);
+
+const AnsiLine: React.FC<{ text: string; color: string; className: string; lineHeight?: string }> = ({ text, color, className, lineHeight }) => (
+  <pre className={className} style={{ margin: 0, fontFamily: 'inherit', lineHeight, color }}>
+    {text.includes('\x1b[') ? <StyledSegments segments={parseAnsiToSegments(text)} color={color} /> : text}
+  </pre>
 );
 
 /** Render a single output line — exported for unit tests. */
@@ -843,7 +846,7 @@ export const LineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme; se
   }
 
   if (sessionType === 'linux') {
-    return <LinuxLineRenderer line={line} theme={theme} />;
+    return <AnsiLine text={line.text} color={line.type === 'error' ? theme.errorColor : theme.textColor} className="whitespace-pre-wrap" />;
   }
 
   if (sessionType === 'cisco' || sessionType === 'huawei') {
@@ -851,14 +854,14 @@ export const LineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme; se
     if (line.type === 'error') color = theme.errorColor;
     else if (line.type === 'boot') color = theme.bootColor || theme.textColor;
     else if (line.type === 'more') color = theme.pagerColor || '#facc15';
-    return <pre className="whitespace-pre-wrap leading-5" style={{ color, margin: 0, fontFamily: 'inherit' }}>{stripAnsi(line.text)}</pre>;
+    return <AnsiLine text={line.text} color={color} className="whitespace-pre-wrap leading-5" />;
   }
 
   let color = theme.textColor;
   if (line.type === 'error') color = theme.errorColor;
   else if (line.type === 'warning') color = theme.warningColor || '#cca700';
   else if (line.type === 'ps-header') color = '#eeedf0';
-  return <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit', lineHeight: '1.25', color }}>{stripAnsi(line.text)}</pre>;
+  return <AnsiLine text={line.text} color={color} className="whitespace-pre-wrap" lineHeight="1.25" />;
 });
 LineRenderer.displayName = 'LineRenderer';
 
@@ -913,36 +916,5 @@ const TerminalLineBlock = React.memo(
   ),
   (previous, next) => previous.theme === next.theme && previous.sessionType === next.sessionType && sameLines(previous.lines, next.lines),
 );
-
-const LinuxLineRenderer: React.FC<{ line: OutputLine; theme: TerminalTheme }> = React.memo(({ line, theme }) => {
-  const text = line.text;
-  // eslint-disable-next-line no-control-regex
-  const hasAnsi = /\x1b\[/.test(text);
-
-  if (!hasAnsi) {
-    return (
-      <pre className="whitespace-pre-wrap" style={{
-        margin: 0, fontFamily: 'inherit',
-        color: line.type === 'error' ? theme.errorColor : '#d3d7cf',
-      }}>
-        {text}
-      </pre>
-    );
-  }
-
-  const segments = parseAnsiToSegments(text);
-  return (
-    <pre className="whitespace-pre-wrap" style={{ margin: 0, fontFamily: 'inherit' }}>
-      {segments.map((seg, i) => (
-        <span key={i} style={{
-          color: seg.style?.color ?? '#d3d7cf',
-          backgroundColor: seg.style?.backgroundColor ?? undefined,
-          fontWeight: seg.style?.bold ? 'bold' : undefined,
-        }}>{seg.text}</span>
-      ))}
-    </pre>
-  );
-});
-LinuxLineRenderer.displayName = 'LinuxLineRenderer';
 
 export default TerminalView;

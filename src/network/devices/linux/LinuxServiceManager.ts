@@ -44,6 +44,7 @@ import { md5Hex } from '../../../crypto/hash';
 import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestamps';
 import { documentationUrlIsValid } from './systemd/WebUtil';
 
+import { kernelHostname } from './KernelHostname';
 import type { ServiceState } from '../os/OSService';
 export type { ServiceState };
 
@@ -1101,6 +1102,14 @@ export class LinuxServiceManager {
   setZone(zone: () => string | undefined): void { this.zoneName = zone; }
   zone(): string | undefined { return this.zoneName(); }
   clockDate(): Date { return new Date(this.nowMs()); }
+
+  private bootTimeMs: (() => number) | null = null;
+
+  setBootTime(bootTimeMs: () => number): void { this.bootTimeMs = bootTimeMs; }
+
+  bootedUsec(): number { return Math.floor((this.bootTimeMs?.() ?? this.nowMs()) * 1000); }
+
+  hostname(): string { return kernelHostname(this.vfs); }
 
   nowUsec(): number { return Math.floor(this.nowMs() * 1000); }
 

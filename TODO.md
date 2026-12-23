@@ -7601,3 +7601,16 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
+
+### [vrp] `ssh client first-time enable` est accepte et ignore
+
+Mesure le 2026-12-23 : depuis un `router-huawei` neuf, `stelnet 10.0.0.2` accepte la
+cle d'hote inconnue sans condition, et `RouterManagementService` jette
+`ssh client first-time ...`. La reference Huawei (« SSH Configuration Commands »,
+S220/S310 V600R023C00, lue par extraits de moteur de recherche) dit la fonction
+desactivee par defaut : sans elle, le client STelnet echoue a la premiere connexion.
+
+Bloque par l'autorite : les textes exacts de l'echec et des questions d'enregistrement
+de la cle ne sont pas lisibles (`support.huawei.com` repond 403 aux acces automatises,
+et les pages de `info.support.huawei.com` y renvoient). Deposer le PDF de la reference
+AR dans `official_docs/` permet de le fermer.
