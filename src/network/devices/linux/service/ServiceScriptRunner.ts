@@ -4,8 +4,7 @@ export interface ParsedServiceScript {
 }
 
 export interface ScriptRunnerHost {
-  readFile(path: string): string | null;
-  runAsRoot(command: string): Promise<string>;
+  run(script: string): Promise<string>;
   emitOutput(line: string): void;
   stillCurrent(): boolean;
 }
@@ -42,6 +41,18 @@ export function parseServiceScript(content: string): ParsedServiceScript {
   return { prelude, loop: { body: bodyLines.join('\n'), intervalMs } };
 }
 
+export function scriptBodyOf(content: string): string | null {
+  const lines = content.split('\n');
+  return lines[0].startsWith('#!') && lines.slice(1).some((line) => line.trim() !== '' && !line.trim().startsWith('#')) ? content : null;
+}
+
+export function loopingScriptOf(path: string, argv: readonly string[], read: (path: string) => string | null): string | null {
+  const inline = /(^|\/)(ba|da)?sh$/.test(argv[0] ?? '') && argv[1] === '-c' ? (argv[2] ?? '').replace(/;\s*(do|done)\b/g, '; $1\n').replace(/\bdone\b/g, '\ndone').replace(/;\s*sleep/g, '\nsleep') : null;
+  const file = inline === null && /(^|\/)(ba|da)?sh$/.test(argv[0] ?? '') && argv[1] !== undefined ? argv[1] : path;
+  const content = inline ?? read(file);
+  return content !== null && parseServiceScript(content).loop !== null ? content : null;
+}
+
 export class ServiceScriptRunner {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
@@ -49,10 +60,7 @@ export class ServiceScriptRunner {
 
   constructor(private readonly host: ScriptRunnerHost) {}
 
-  async start(scriptPath: string): Promise<void> {
-    const content = this.host.readFile(scriptPath);
-    if (content === null || !content.startsWith('#!')) return;
-
+  async start(content: string): Promise<void> {
     const parsed = parseServiceScript(content);
     this.running = true;
     if (parsed.prelude) await this.exec(parsed.prelude);
@@ -87,7 +95,7 @@ export class ServiceScriptRunner {
   }
 
   private async exec(script: string): Promise<void> {
-    const output = await this.host.runAsRoot(script);
+    const output = await this.host.run(script);
     if (!this.running) return;
     for (const line of output.split('\n')) {
       if (line.trim()) this.host.emitOutput(line);

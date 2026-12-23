@@ -239,28 +239,38 @@ export interface PlsqlHost {
   endAutonomousScope?(): void;
 }
 
-/**
- * The UTL_FILE surface the interpreter drives. Handles are opaque
- * integers (Oracle's FILE_TYPE is a record the PL/SQL code only passes
- * around). Operations throw OracleError with the canonical ORA codes so
- * the interpreter can surface them as catchable PL/SQL exceptions
- * (e.g. NO_DATA_FOUND at end-of-file).
- */
+export type UtlFileCharset = 'CHAR' | 'NCHAR';
+
+export interface UtlFileOpened {
+  readonly id: number;
+  readonly datatype: number;
+  readonly byteMode: boolean;
+}
+
+export interface UtlFileAttributes {
+  readonly exists: boolean;
+  readonly length: number | null;
+  readonly blockSize: number | null;
+}
+
 export interface UtlFileApi {
-  /** Open `filename` in directory object `dir` with mode R/W/A. */
-  fopen(dir: string, filename: string, mode: string, maxLineSize?: number): number;
-  isOpen(handle: number): boolean;
-  /** Next line of a read-mode file; ORA-01403 (NO_DATA_FOUND) at EOF. */
-  getLine(handle: number): string;
-  putLine(handle: number, text: string): void;
-  put(handle: number, text: string): void;
-  newLine(handle: number, count: number): void;
-  fflush(handle: number): void;
-  fclose(handle: number): void;
+  fopen(location: string | null, filename: string | null, openMode: string | null, maxLineSize: number | null, charset: UtlFileCharset): UtlFileOpened;
+  getLine(id: number | null, length: number | null, charset: UtlFileCharset): string;
+  put(id: number | null, text: string, charset: UtlFileCharset): void;
+  putf(id: number | null, text: string, charset: UtlFileCharset): void;
+  putLine(id: number | null, text: string, autoflush: boolean, charset: UtlFileCharset): void;
+  newLine(id: number | null, count: number): void;
+  putRaw(id: number | null, bytes: Uint8Array, autoflush: boolean): void;
+  getRaw(id: number | null, length: number | null): Uint8Array;
+  fflush(id: number | null): void;
+  fseek(id: number | null, absolute: number | null, relative: number | null): void;
+  fgetpos(id: number | null): number;
+  fclose(id: number | null): void;
   fcloseAll(): void;
-  fremove(dir: string, filename: string): void;
-  frename(srcDir: string, srcFile: string, destDir: string, destFile: string, overwrite: boolean): void;
-  fcopy(srcDir: string, srcFile: string, destDir: string, destFile: string): void;
+  fremove(location: string | null, filename: string | null): void;
+  frename(sourceLocation: string | null, sourceFile: string | null, targetLocation: string | null, targetFile: string | null, overwrite: boolean): void;
+  fcopy(sourceLocation: string | null, sourceFile: string | null, targetLocation: string | null, targetFile: string | null, startLine: number | null, endLine: number | null): void;
+  fgetattr(location: string | null, filename: string | null): UtlFileAttributes;
 }
 
 export function isTrue(v: PlsqlValue): boolean {

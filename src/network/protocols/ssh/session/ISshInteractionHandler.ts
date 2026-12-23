@@ -86,7 +86,8 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
     return typeof this.password === 'function' ? this.password() : this.password;
   }
 
-  promptKeyboardInteractive(): Promise<string> {
+  promptKeyboardInteractive(prompt: string): Promise<string> {
+    this.say('info', prompt);
     return this.promptPassword();
   }
 

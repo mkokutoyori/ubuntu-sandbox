@@ -106,7 +106,8 @@ export class LinuxPam {
     const host: LinuxPamHost = {
       readFile: (path) => this.deps.vfs.readFile(path),
       now: this.deps.clock,
-      log: (entry: PamLogEntry) => this.deps.logs.logAuth(identity.tag, formatPamLogLine(entry), pid, identity.unit, entry.priority, 'authpriv'),
+      log: (entry: PamLogEntry) => this.deps.logs.logAuth(
+        entry.ident ?? identity.tag, entry.ident === undefined ? formatPamLogLine(entry) : entry.message, pid, identity.unit, entry.priority, 'authpriv'),
       audit: (event) => trail?.accountEvent(event, origin()),
       accounts: this.accounts,
       files: this.files,

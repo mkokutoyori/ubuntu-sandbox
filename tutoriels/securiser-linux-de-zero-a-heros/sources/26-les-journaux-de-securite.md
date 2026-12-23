@@ -1,7 +1,7 @@
 # Partie 7 : Surveiller et réagir {.part}
 
 ::: part-intro
-Les serrures sont posées, le cadenas est fermé. Reste la question que l'on préfère éviter : et si quelqu'un entrait quand même ? Cette dernière partie parle de ce qui se passe **pendant** et **après**. Nous apprendrons à lire les journaux et à les mettre hors de portée, nous poserons une boîte noire que même `root` ne peut pas faire taire, nous construirons des sauvegardes qu'un rançongiciel ne peut pas atteindre. Puis, un vendredi soir, le téléphone sonnera.
+Les serrures sont posées, le cadenas est fermé. Reste la question que l'on préfère éviter : et si quelqu'un entrait quand même ? Cette partie parle de ce qui se passe **pendant** et **après**. Nous apprendrons à lire les journaux et à les mettre hors de portée, nous poserons une boîte noire que même `root` ne peut pas faire taire, nous construirons des sauvegardes qu'un rançongiciel ne peut pas atteindre. Puis, un vendredi soir, le téléphone sonnera.
 :::
 
 ## Lire les journaux de sécurité

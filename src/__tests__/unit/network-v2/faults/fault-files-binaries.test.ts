@@ -13,6 +13,7 @@
  * every fixture that never provisioned a filesystem.
  */
 
+import { binariesAbsentFromImage } from '@/network/devices/linux/packages/PackageDatabase';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -41,7 +42,9 @@ describe('the binary table', () => {
 
   it('seeds every shipped binary at boot, so absence means deletion', async () => {
     const d = pc();
-    for (const declared of Object.values(STANDARD_BIN_PATHS)) {
+    const onDemand = new Set(binariesAbsentFromImage());
+    for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
+      if (onDemand.has(name)) continue;
       const path = canonicalBinPath(declared);
       expect(await run(d, `test -e ${path} && echo yes`), path).toContain('yes');
     }

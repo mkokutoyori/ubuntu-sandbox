@@ -117,6 +117,8 @@ export interface HereDocument {
   readonly quoted: boolean;
   readonly stripTabs: boolean;
   readonly body: string;
+  readonly start: number;
+  readonly end: number;
 }
 
 /** Create a token (convenience factory). */

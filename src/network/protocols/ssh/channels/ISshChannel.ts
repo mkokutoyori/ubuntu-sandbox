@@ -21,12 +21,23 @@ export interface ISshChannel {
   onClose(handler: () => void): () => void;
 }
 
+export interface ExecWrite {
+  readonly fd: 1 | 2;
+  readonly text: string;
+}
+
+export function execTerminalText(result: ExecResult): string {
+  if (result.unshownStdout !== undefined) return result.unshownStdout.replace(/^\n/, '');
+  return (result.written ?? [{ fd: 1, text: result.stdout }, { fd: 2, text: result.stderr }]).map(({ text }) => text).join('');
+}
+
 export interface ExecResult {
   readonly clientNotices?: string;
   readonly stdout: string;
   readonly stderr: string;
   readonly exitCode: number;
   readonly unshownStdout?: string;
+  readonly written?: readonly ExecWrite[];
   /**
    * The remote's prompt after this line ran, when the server publishes
    * one. Lets a client render the vendor's real prompt (`R1(config)#`,

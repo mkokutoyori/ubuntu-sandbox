@@ -85,22 +85,22 @@ root@srv-tilleuls:/srv/dossiers# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 2
 [1] 217
 tcpdump: listening on lo, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 root@srv-tilleuls:/srv/dossiers# curl -s ftp://camille:Camille2024@127.0.0.1/
--rw-r--r--    1 1000     1001          220 Dec 22 22:45 .bash_logout
--rw-r--r--    1 1000     1001         3771 Dec 22 22:45 .bashrc
--rw-r--r--    1 1000     1001          807 Dec 22 22:45 .profile
--rw-------    1 1000     1001           28 Dec 22 22:45 .bash_history
-drwx------    2 1000     1001         4096 Dec 22 22:45 .ssh
+-rw-r--r--    1 1000     1001          220 Dec 23 07:00 .bash_logout
+-rw-r--r--    1 1000     1001         3771 Dec 23 07:00 .bashrc
+-rw-r--r--    1 1000     1001          807 Dec 23 07:00 .profile
+-rw-------    1 1000     1001           28 Dec 23 07:00 .bash_history
+drwx------    2 1000     1001         4096 Dec 23 07:00 .ssh
 30 packets captured
 30 packets received by filter
 0 packets dropped by kernel
 root@srv-tilleuls:/srv/dossiers# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-00:46:01.445000 IP localhost.34298 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7240500 ecr 7240500], length 14: FTP: USER camille
-.n{4.n{4USER camille
-00:46:01.445000 IP localhost.34298 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7240500 ecr 7240500], length 18: FTP: PASS Camille2024
-.n{4.n{4PASS Camille2024
-00:46:01.445000 IP localhost.ftp > localhost.34298: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7240500 ecr 7240500], length 23: FTP: 230 Login successful.
-.n{4.n{4230 Login successful.
+09:00:38.017000 IP localhost.34496 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7234300 ecr 7234300], length 14: FTP: USER camille
+.nb..nb.USER camille
+09:00:38.017000 IP localhost.34496 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7234300 ecr 7234300], length 18: FTP: PASS Camille2024
+.nb..nb.PASS Camille2024
+09:00:38.017000 IP localhost.ftp > localhost.34496: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7234300 ecr 7234300], length 23: FTP: 230 Login successful.
+.nb..nb.230 Login successful.
 [1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 ```
 
@@ -118,7 +118,7 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Wed 2026-12-23 00:45:49 UTC; 11s ago
+     Active: active (running) since Wed 2026-12-23 09:00:27 UTC; 10s ago
    Main PID: 215 (vsftpd)
       Tasks: 1
      Memory: 3.5M
@@ -126,7 +126,7 @@ root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
      CGroup: /system.slice/vsftpd.service
              └─215 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 23 00:45:49 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 09:00:27 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -165,12 +165,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Wed 2026-12-23 00:46:01 UTC; now
+     Active: inactive (dead) since Wed 2026-12-23 09:00:38 UTC; now
 
-Dec 23 00:45:49 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 23 00:46:01 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 23 00:46:01 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 23 00:46:01 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 23 09:00:27 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 09:00:38 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 23 09:00:38 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 23 09:00:38 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
@@ -189,8 +189,8 @@ Reading state information... Done
 The following packages will be REMOVED:
   vsftpd*
 0 upgraded, 0 newly installed, 1 to remove and 78 not upgraded.
-Removing vsftpd (3.0.5-0ubuntu1) ...
-Purging configuration files for vsftpd (3.0.5-0ubuntu1) ...
+Removing vsftpd (3.0.5-0ubuntu1.1) ...
+Purging configuration files for vsftpd (3.0.5-0ubuntu1.1) ...
 root@srv-tilleuls:/srv/dossiers# ls /etc/vsftpd.conf
 ls: cannot access '/etc/vsftpd.conf': No such file or directory
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd

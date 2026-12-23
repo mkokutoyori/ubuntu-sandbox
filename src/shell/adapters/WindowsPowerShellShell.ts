@@ -24,7 +24,6 @@ import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
 import { ShellFactory } from '../ShellFactory';
-import { NestedSshLogin } from '../NestedSshLogin';
 import { leaseWindowsSession, returnWindowsSession } from './WindowsShellSessionLease';
 export interface WindowsPowerShellOptions extends AbstractShellOptions {
   readonly forkFrom?: WindowsShellSession | null;
@@ -38,7 +37,6 @@ export class WindowsPowerShellShell extends AbstractShell {
   private subShell: PowerShellSubShell;
   private banner: readonly string[];
   private readonly windowsSession: WindowsShellSession | null;
-  private readonly nestedSsh = new NestedSshLogin();
 
   /** PowerShell exposes BOTH `clear` and `cls` as aliases of Clear-Host. */
   protected override clearWords: ReadonlySet<string> = new Set(['clear', 'cls', 'clear-host']);
@@ -56,6 +54,7 @@ export class WindowsPowerShellShell extends AbstractShell {
       session: this.windowsSession,
     });
     this.subShell = subShell;
+    this.subShell.attachConsole();
     this.banner = banner;
   }
 
@@ -80,14 +79,6 @@ export class WindowsPowerShellShell extends AbstractShell {
     if (this.subShell.awaitsMoreInput() || powershellInputIsIncomplete(line)) {
       return this.runInSubShell(line);
     }
-    const ssh = await this.nestedSsh.launch(line, {
-      defaultUser: this.user,
-      sourceIp: firstConfiguredIpPs(this.device),
-      sourceDevice: this.device,
-      sourceHostname: (this.device as unknown as { getHostname?: () => string }).getHostname?.(),
-    }, this.input);
-    if (ssh) return ssh;
-
     const lower = line.trim().toLowerCase();
     if (lower === 'cmd' || lower === 'cmd.exe') {
       const child = ShellFactory.tryCreateChild('cmd', {
@@ -109,6 +100,7 @@ export class WindowsPowerShellShell extends AbstractShell {
       exit: r.exit,
       clearScreen: r.clearScreen,
       childShell: r.childShell,
+      ...(r.pendingInput === undefined ? {} : { pendingInput: r.pendingInput }),
     };
   }
 
@@ -138,7 +130,7 @@ export class WindowsPowerShellShell extends AbstractShell {
   }
 
   async handleInput(value: string): Promise<ShellLineResult> {
-    return this.nestedSsh.answer(value);
+    return this.subShell.handleInput(value);
   }
 }
 
@@ -148,14 +140,4 @@ export function assertPowerShellTarget(device: unknown): asserts device is Windo
   if (!(device instanceof WindowsPC)) {
     throw new Error('PowerShell can only run on a WindowsPC device');
   }
-}
-
-function firstConfiguredIpPs(dev: unknown): string | undefined {
-  const ports = (dev as { ports?: Map<string, { getIPAddress: () => { toString(): string } | null }> }).ports;
-  if (!ports) return undefined;
-  for (const port of ports.values()) {
-    const ip = port.getIPAddress?.();
-    if (ip) return ip.toString();
-  }
-  return undefined;
 }

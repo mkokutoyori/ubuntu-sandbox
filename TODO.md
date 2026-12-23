@@ -518,6 +518,16 @@ Mesure (livre RMAN rejoue puis rouvert) : le journal d'alerte et les traces (`di
 pas exportes (`fast_recovery_area/*/flashback`), donc `FLASHBACK DATABASE` ne remonte pas avant la reouverture ; une base arretee ou
 seulement montee revient ouverte. Releves en fermant la persistance du referentiel RMAN ; chacun demande sa propre forme d'export.
 
+### [oracle] impdp : l'attente reprenable (`ORA-39171`) n'est pas rejouee
+
+Mesure sur 19.9 (import d'un schema vers un compte au quota de 64 K) : le job suspend l'instruction refusee par le quota, ecrit toutes les six
+minutes environ le bloc `ORA-39171: Job is experiencing a resumable wait.` / `Resumable error: ORA-01536: ...` / `Resumable stmt: ` /
+`Resumable stmt status: SUSPENDED` / `Resumable stmt start: MM/JJ/AA HH:MI:SS stmt suspend: MM/JJ/AA HH:MI:SS`, et abandonne au bout de 7200 s par
+`ORA-39083`, puis `ORA-30032: the suspended (resumable) statement has timed out`, puis `ORA-01536` (21 blocs, « completed with 23 error(s) », `elapsed 0
+02:00:16`). Le simulateur echoue tout de suite avec `ORA-39083` et `ORA-01536`. Bloque par la chaine d'execution, qui est synchrone, comme pour les verrous de
+ligne : une instruction ne peut pas attendre qu'un administrateur agrandisse le quota. Il y faut `ALTER SESSION ENABLE RESUMABLE`, `DBA_RESUMABLE` et une
+instruction que l'on puisse suspendre.
+
 ### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
 **Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
 (`rman@<hote> (TNS V1-V3)` dans V$SESSION, ligne SESSION de V$RMAN_STATUS), ses canaux n'en ouvrent toujours aucune :

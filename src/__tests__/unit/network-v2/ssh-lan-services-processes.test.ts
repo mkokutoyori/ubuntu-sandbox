@@ -144,7 +144,8 @@ describe('SSH LAN — services & processes', () => {
   // 48
   it('S48 — failing commands surface a "no such" message', async () => {
     const result = await sshExec(lan.pc1, PC2_IP, 'cat /tmp/missing-file');
-    expect(result.stdout.toLowerCase()).toContain('no such');
+    expect(result.stderr.toLowerCase()).toContain('no such');
+    expect(result.stdout).toBe('');
   });
 
   // 49

@@ -29,8 +29,9 @@ import { INTERNATIONAL_KEY, regionalFormatsFrom } from './windows/WindowsRegiona
 import { ScriptedTerminalIO } from '@/network/protocols/ssh/session/ScriptedTerminalIO';
 import type { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import type { TcpConnector } from '@/network/tcp/types';
-import { proxyJumpRequest } from './linux/network/LinuxSshClient';
-import { tunnelThrough } from './linux/network/SshProxyJump';
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
+import { proxyJumpRoute } from '@/network/protocols/ssh/client/ProxyJumpRoute';
+import { PROXY_CLOSED, tunnelThrough } from './linux/network/SshProxyJump';
 import { WindowsSftpFSAdapter } from '@/network/protocols/ssh/sftp/WindowsSftpFSAdapter';
 import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
@@ -39,7 +40,8 @@ import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { accessDenied, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
-import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
+import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
+import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout, type ClientInvocation } from '@/network/protocols/ssh/client/SshClientInvocation';
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
@@ -116,7 +118,7 @@ import {
   runSshKeygenCommand, runSshKeygenInteractive, type SshKeygenHost, type SshKeygenTerminal,
 } from '@/network/protocols/ssh/SshKeygenCommand';
 import {
-  runSshAddCommand, runSshAgentCommand, type SshAgentHost,
+  runSshAddCommand, runSshAddOnTerminal, runSshAgentCommand, type SshAgentHost,
 } from '@/network/protocols/ssh/SshAgentCommands';
 import { runSshKeyscanCommand } from '@/network/protocols/ssh/SshKeyscanCommand';
 import { probeSshHostKey } from '@/network/protocols/ssh/SshHostKeyProbe';
@@ -2128,6 +2130,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private readonly sshPeerPorts = new Map<string, number>();
+  private readonly sshPeerEndpoints = new Map<string, { readonly address: string; readonly port: number }>();
 
   private sshdProcessId(): number | null {
     return this.procMgr.getProcessesByName('sshd')[0]?.pid ?? null;
@@ -2151,6 +2154,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           identity,
           onAccept: (socket) => {
             this.sshPeerPorts.set(socket.remoteIp, socket.remotePort);
+            this.sshPeerEndpoints.set(socket.remoteIp, { address: socket.localIp, port: socket.localPort });
             this.getSshServerHandler().register(socket as unknown as TcpStream, socket.remoteIp);
           },
         }, wildcardAddressOf(family));
@@ -2193,6 +2197,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
+      serverEndpoint: (fromIp: string) => this.sshPeerEndpoints.get(fromIp) ?? null,
       sshdProcessId: () => this.sshdProcessId(),
       defaultShell: () => this.sshDefaultShell(),
       sidOf: (principal) => this.principalSid(principal),
@@ -3930,6 +3935,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       version: OPENSSH_WINDOWS_8_6.clientVersion,
       source: { readFile: read },
       resolvePath: (path) => this.fs.normalizePath(windowsPathOf(path), this.getCwd()),
+      groupsOf: (user) => this.userMgr.getGroupsForUser(user).map((group) => group.name),
       isPrivileged: () => this.userMgr.isCurrentUserAdmin(),
       canReadHostKey: (path) => this.fs.exists(windowsPathOf(path)),
       portTaken: (address, port) => this.getTcpStack().listListeners().some((listener) => (
@@ -3986,17 +3992,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   > {
     const localUser = this.userMgr.currentUser;
-    const jump = proxyJumpRequest(args);
-    const commandLine = splitSshCommandLine(jump === null ? args : jump.remaining);
-    const settings = resolveClientInvocation({
-      flags: posixClientFlags(commandLine.flags),
+    const invocation: ClientInvocation = {
+      flags: posixClientFlags(splitSshCommandLine(args).flags),
       target: parsed.userAtHost,
       fs: sshLocalFsFor(this),
       localUser: localUser.toLowerCase(),
       localHostName: this.hostname,
       uid: 1000,
       layout: windowsClientLayout(`/Users/${localUser}`),
-    });
+    };
+    const settings = resolveClientInvocation(invocation);
+    const route = proxyJumpRoute(invocation, settings);
+    if (route.kind === 'loop') return { kind: 'refused', output: route.message };
     const typedHost = settings.hostName;
     const user = settings.user;
     const port = settings.port;
@@ -4011,29 +4018,46 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const strict = settings.strictHostKeyChecking ?? (live === undefined ? 'accept-new' : 'ask');
     const asks = strict === 'ask';
     const allLines = stdin.split('\n');
-    const hopCount = jump?.hops.length ?? 0;
+    const hopCount = route.hops.length;
     const typedLines = allLines.slice(hopCount);
     let connector: TcpConnector | undefined;
     let dialHost = typedHost;
-    if (jump === null) {
+    const refusals: string[] = [];
+    const [first] = route.hops;
+    if (first === undefined) {
       const target = await resolveSshTarget(this, typedHost, port);
       if (target.kind === 'failed') return { kind: 'refused', output: target.line };
       dialHost = target.address;
     } else {
-      const first = jump.hops[0];
-      const firstTarget = await resolveSshTarget(this, first.host, first.port ?? 22);
-      if (firstTarget.kind === 'failed') return { kind: 'refused', output: firstTarget.line };
-      let dial: TcpConnector = ((host: string, hostPort: number) => this.tcpConnect(host === first.host ? firstTarget.address : host, hostPort)) as TcpConnector;
-      const refusals: string[] = [];
-      for (const [index, hop] of jump.hops.entries()) {
+      const firstTarget = await resolveSshTarget(this, first.hostName, first.port);
+      if (firstTarget.kind === 'failed') return { kind: 'refused', output: `${firstTarget.line}\n${PROXY_CLOSED}` };
+      let dial: TcpConnector = ((_host: string, hostPort: number) => this.tcpConnect(firstTarget.address, hostPort)) as TcpConnector;
+      for (const [index, hop] of route.hops.entries()) {
         const reached = await openWireSshConnection({
-          device: this, localUser, user: hop.user ?? localUser, host: hop.host, port: hop.port ?? 22,
-          io: silentConnectIo(), password: allLines[index] || undefined, credentialless: !allLines[index],
-          strict, connector: dial,
+          device: this, localUser, user: hop.user, host: hop.hostName, port: hop.port,
+          io: live ?? silentConnectIo(),
+          ...(live === undefined ? { password: allLines[index] || undefined, credentialless: !allLines[index] } : {}),
+          strict: hop.strictHostKeyChecking ?? (live === undefined ? 'accept-new' : 'ask'),
+          connector: dial,
+          fileNames: hop.fileNames,
+          knownHosts: { user: hop.userKnownHostsFiles, global: hop.globalKnownHostsFiles },
+          hashKnownHosts: hop.hashKnownHosts,
+          identitiesOnly: hop.identitiesOnly,
+          identityFiles: hop.identityFiles,
+          certificateFiles: hop.certificateFiles,
+          ...(hop.revokedHostKeys === undefined ? {} : { revokedHostKeys: hop.revokedHostKeys }),
+          authentication: sshClientAuthentication(hop.optionValues),
+          algorithms: sshClientAlgorithms(hop.optionValues),
+          agent: this.sshAgentIfRunning(),
         });
         if (reached.kind !== 'connected') {
           release();
-          return { kind: 'refused', output: reached.kind === 'auth-failed' ? `${hop.user ?? localUser}@${hop.host}: Permission denied (publickey,password).\nConnection closed by UNKNOWN port 65535` : 'Connection closed by UNKNOWN port 65535' };
+          const cause = refusals.length > 0 ? [...refusals, 'stdio forwarding failed']
+            : reached.kind === 'auth-failed'
+              ? live === undefined ? [`${hop.user}@${hop.hostName}: Permission denied (${reached.methods ?? 'publickey,password'}).`] : []
+              : reached.kind === 'host-key-changed' ? ['Host key verification failed.']
+                : reached.kind === 'rejected' || reached.kind === 'unreachable' ? [reached.message] : [];
+          return { kind: 'refused', output: [...cause, PROXY_CLOSED].join('\n') };
         }
         hopSessions.push(reached.session);
         dial = tunnelThrough(reached.session, refusals);
@@ -4043,6 +4067,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const scripted = new ScriptedTerminalIO(typedLines);
     const typesAnswers = live === undefined && !asks && (typedLines[0] ?? '') !== '';
     const fileNames = settings.fileNames;
+    const local = sshLocalFsFor(this);
+    const identityNotices = missingIdentityWarnings(
+      settings.identityFiles, (file) => local.resolveInode(local.normalizePath(file, this.cwd)) !== null,
+      (file) => fileNames.get(file) ?? file);
+    if (live !== undefined) for (const notice of identityNotices) live.writeLine(notice);
     const outcome = await openWireSshConnection({
       device: this,
       localUser,
@@ -4067,14 +4096,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       algorithms: sshClientAlgorithms(settings.optionValues),
       ...(connector === undefined ? {} : { connector }),
     });
-    const local = sshLocalFsFor(this);
-    const identityNotices = missingIdentityWarnings(
-      settings.identityFiles, (file) => local.resolveInode(local.normalizePath(file, this.cwd)) !== null,
-      (file) => fileNames.get(file) ?? file);
-    const dialogue = [...identityNotices, ...scripted.transcript]
+    const dialogue = [...(live === undefined ? identityNotices : []), ...scripted.transcript]
       .filter((line) => asks || parsed.command === null || !line.startsWith('Warning: Permanently added'))
       .map((line) => `${line}\n`).join('');
     if (outcome.kind !== 'connected') release();
+    if (outcome.kind !== 'connected' && refusals.length > 0) {
+      return { kind: 'refused', output: `${dialogue}${[...refusals, 'stdio forwarding failed', PROXY_CLOSED].join('\n')}` };
+    }
     if (outcome.kind === 'auth-failed') {
       const denial = `${user}@${typedHost}: Permission denied (${outcome.methods ?? 'publickey,password'}).`;
       return { kind: 'refused', output: live !== undefined || dialogue.split('\n').includes(denial) ? dialogue.replace(/\n$/, '') : `${dialogue}${denial}` };
@@ -4083,8 +4111,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (outcome.kind === 'rejected' || outcome.kind === 'unreachable') return { kind: 'refused', output: `${dialogue}${outcome.message}` };
     if (outcome.kind !== 'connected') return { kind: 'refused', output: '', cancelled: true };
     hopSessions.push(outcome.session);
+    const transcript = !invocation.flags.some((flag) => /^-v+$/.test(flag)) ? '' : verboseTranscript(
+      verboseConnectionOf(outcome.session, { host: typedHost, address: dialHost, port }, (atMs) => ZonedDate.in(atMs, this.identity.timezone).offsetMinutes()), true,
+      windowsClient([
+        { path: invocation.layout.userConfig, shown: `C:\\Users\\${localUser}/.ssh/config` },
+        { path: invocation.layout.systemConfig, shown: 'C:\\ProgramData\\ssh/ssh_config' },
+      ].filter(({ path }) => invocation.fs.readFile(path) !== null).map(({ shown }) => shown)),
+    );
     return {
-      kind: 'connected', session: outcome.session, release, dialogue, typedHost, address: dialHost, user, port,
+      kind: 'connected', session: outcome.session, release, dialogue: `${transcript}${dialogue}`, typedHost, address: dialHost, user, port,
       scripted, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
     };
   }
@@ -4133,8 +4168,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (!isOk(channel)) return '';
         const result = await channel.value.execute();
         channel.value.close();
-        this.commandExitStatus = result?.exitCode ?? 0;
-        const body = `${result?.clientNotices ?? ''}${result?.stdout ?? ''}`;
+        this.commandExitStatus = result.exitCode;
+        const body = `${result.clientNotices ?? ''}${execTerminalText({ ...result, unshownStdout: undefined })}`;
         const closing = onTerminal && !parsed.quiet ? `${connectionClosedLine(typedHost)}\n` : '';
         return dialogue + (body && !body.endsWith('\n') ? `${body}\n` : body) + closing;
       }
@@ -4207,7 +4242,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       },
       attachServer: (program) => this.attachLocalSftpServer(program),
       readBatch: (path) => {
-        const body = this.fs.readFile(path);
+        const body = this.fs.readFile(this.fs.normalizePath(path, localDirectory));
         return body.ok && body.content !== undefined ? { content: body.content } : { failure: 'No such file or directory' };
       },
       connect: async (request) => {
@@ -5437,7 +5472,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'ssh-agent':
         return this.runSshAgentTool(args);
       case 'ssh-add':
-        return runSshAddCommand(args, this.agentHost((this._scenarioStdin ?? '').split('\n'))).then((outcome) => outcome.output);
+        return runSshAddCommand(args, this.agentHost((this._scenarioStdin ?? '').split('\n'))).then((outcome) => {
+          this.commandExitStatus = outcome.exitCode;
+          return outcome.output;
+        });
       case 'ssh-keygen':
       case 'ssh-keyscan':
         return Promise.resolve(this.runOpenSshTool(cmd, args, stdin ?? this._scenarioStdin));
@@ -6020,7 +6058,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   runSyncNativeCommand(cmd: string, args: string[]): string | null {
     const lower = cmd.toLowerCase();
     this.commandExitStatus = null;
-    if (lower === 'ssh-keygen' || lower === 'ssh-keyscan') {
+    if (lower === 'ssh-keyscan') {
       return this.runOpenSshTool(lower, args);
     }
     if (lower === 'systeminfo') return this.cmdSysteminfoChecked(args);
@@ -6894,6 +6932,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getCurrentUser(): string { return this.userMgr.currentUser; }
   runSshKeygenInteractive(args: readonly string[], terminal: SshKeygenTerminal): Promise<number> {
     return runSshKeygenInteractive(args, this.keygenHost(), terminal);
+  }
+
+  runSshAddInteractive(args: readonly string[], terminal: SshKeygenTerminal): Promise<number> {
+    return runSshAddOnTerminal(args, this.agentHost([]), terminal);
   }
 
   /** Get the service manager (for PowerShellExecutor and other integrations) */

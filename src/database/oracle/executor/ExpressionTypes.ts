@@ -282,6 +282,13 @@ class ExpressionTyper {
     }
   }
 
+  private declaredFunctionType(name: string): ColumnDataType | undefined {
+    const declared = this.scope.storedFunctionReturnType?.(name)?.toUpperCase();
+    if (declared === undefined) return undefined;
+    if (/^(?:NUMBER|INTEGER|INT|PLS_INTEGER|BINARY_INTEGER|NATURAL|POSITIVE|SIMPLE_INTEGER)$/.test(declared)) return parseOracleType('NUMBER');
+    return declared === 'DATE' ? oracleDate() : undefined;
+  }
+
   private identifierType(expr: IdentifierExpr): ColumnDataType {
     const declared = this.scope.columnType(expr);
     if (declared) return declared;
@@ -310,7 +317,7 @@ class ExpressionTyper {
       case 'ROWID':
         return parseOracleType('ROWID');
       default:
-        return varchar2(MAX_VARCHAR2_BYTES);
+        return this.declaredFunctionType(expr.name) ?? varchar2(MAX_VARCHAR2_BYTES);
     }
   }
 
@@ -553,9 +560,8 @@ class ExpressionTyper {
       case 'TO_BINARY_FLOAT':
         return parseOracleType('BINARY_FLOAT');
       default: {
-        const declared = expr.schema === undefined ? this.scope.storedFunctionReturnType?.(name)?.toUpperCase() : undefined;
-        if (declared !== undefined && /^(?:NUMBER|INTEGER|INT|PLS_INTEGER|BINARY_INTEGER|NATURAL|POSITIVE|SIMPLE_INTEGER)$/.test(declared)) return parseOracleType('NUMBER');
-        if (declared === 'DATE') return oracleDate();
+        const declared = expr.schema === undefined ? this.declaredFunctionType(name) : undefined;
+        if (declared !== undefined) return declared;
         return varchar2(MAX_VARCHAR2_BYTES);
       }
     }

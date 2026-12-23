@@ -21,13 +21,13 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
-import { runTutorial } from '@/labs/tutorial/engine';
+import { runTutorial, type TutorialRun } from '@/labs/tutorial/engine';
 import { bookChapters, openedLikeTheImportButton, stepFailures, STEP_REFERENCE } from '../../support/tutorialBook';
 import { renderTutorial } from '@/labs/tutorial/render';
 import { buildClinic } from '@/labs/linuxSecurityZeroToHero/clinic';
 import { CLINIC_DEVICES, PROJECT_NAME } from '@/labs/linuxSecurityZeroToHero/plan';
 import { LAB_HEALTH } from '@/labs/linuxSecurityZeroToHero/labHealth';
-import { BOOK_STEPS, CHECKPOINT_LABS, REPLAYED_STEPS, stepsThrough } from '@/labs/linuxSecurityZeroToHero/steps';
+import { BOOK_STEPS, CHECKPOINT_LABS, REPLAYS, stepsThrough } from '@/labs/linuxSecurityZeroToHero/steps';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros');
 const LAB_DIR = join(BOOK_DIR, 'labs');
@@ -70,12 +70,14 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
     }
   }, 300_000);
 
-  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async ({ file, through }) => {
-    const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
-    expect(stepFailures(await runTutorial(devices, stepsThrough(through))), file).toEqual([]);
+  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async (checkpoint) => {
+    const { file, from, extend } = checkpoint;
+    const { devices } = await openedLikeTheImportButton(join(LAB_DIR, from));
+    expect(stepFailures(await runTutorial(devices, stepsThrough(checkpoint))), file).toEqual([]);
+    await extend?.();
     const { deviceInstances, connections } = useNetworkStore.getState();
     const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: true });
-    expect(topology.devices.map((device) => device.name).sort()).toEqual([...CLINIC_DEVICES].sort());
+    expect(topology.devices.map((device) => device.name).sort()).toEqual([...checkpoint.devices].sort());
     if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
   }, 1_800_000);
 
@@ -94,8 +96,12 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
   }, 600_000);
 
   it.skipIf(!existsSync(DEPARTURE_LAB))('replays every step on the reopened lab and each prints what the book says', async () => {
-    const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
-    const run = await runTutorial(devices, REPLAYED_STEPS);
+    const runs: TutorialRun[] = [];
+    for (const { lab, steps } of REPLAYS) {
+      const { devices } = await openedLikeTheImportButton(join(LAB_DIR, lab));
+      runs.push(await runTutorial(devices, steps));
+    }
+    const run: TutorialRun = { records: runs.flatMap(({ records }) => records), variables: Object.assign({}, ...runs.map(({ variables }) => variables)) };
     if (process.env.TUTORIAL_DUMP) {
       writeFileSync(process.env.TUTORIAL_DUMP, run.records.map((record) => `### ${record.step.id} @${record.step.device}\n${record.command}\n${record.output}`).join('\n\n'));
     }

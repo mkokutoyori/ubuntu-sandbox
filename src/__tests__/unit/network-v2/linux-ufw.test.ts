@@ -835,7 +835,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should support comment on from-rule', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
-      const out = await server.executeCommand('ufw allow from 10.0.0.1 to any port 22 comment SSH from office');
+      const out = await server.executeCommand('ufw allow from 10.0.0.1 to any port 22 comment "SSH from office"');
       expect(out).toContain('Rules updated');
     });
 

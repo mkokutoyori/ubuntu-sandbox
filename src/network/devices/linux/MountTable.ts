@@ -175,6 +175,10 @@ export class MountTable {
     return [...this.entries];
   }
 
+  copy(): MountTable {
+    return new MountTable(this.entries.map((entry) => new MountEntry(entry)));
+  }
+
   has(target: string): boolean {
     const t = normalizeTarget(target);
     return this.entries.some((e) => e.target === t);
@@ -205,6 +209,10 @@ export class MountTable {
   deviceOfSource(source: string): number | null {
     const index = this.entries.findIndex((entry) => entry.source === source && !entry.isBind);
     return index < 0 ? null : index + 1;
+  }
+
+  hasReadOnly(): boolean {
+    return this.entries.some((entry) => entry.readOnly);
   }
 
   isReadOnly(path: string): boolean {

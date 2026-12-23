@@ -24,6 +24,7 @@ import { QueuedTerminalIO } from '@/network/protocols/ssh/session/QueuedTerminal
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
 import type { IShell, PendingInputDirective, ShellLineResult } from './IShell';
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
 import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
@@ -371,8 +372,7 @@ async function runExecOverTheWire(
   }) : undefined);
   if (!channel.ok) return { kind: 'rejected', message: 'ssh: failed to open exec channel' };
   const result = await channel.value.execute();
-  const stdout = result.unshownStdout === undefined ? result.stdout : result.unshownStdout.replace(/^\n/, '');
-  const text = [stdout, result.stderr].filter((part) => part.length > 0).join('').replace(/\n+$/, '');
+  const text = execTerminalText(result).replace(/\n+$/, '');
   return {
     kind: 'executed',
     lines: [

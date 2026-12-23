@@ -1,4 +1,4 @@
-import { utf8ToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import type { SshTransport } from '../transport/SshTransport';
 import {
   SSH_DISCONNECT_PROTOCOL_ERROR, SSH_OPEN_CONNECT_FAILED, SSH_OPEN_RESOURCE_SHORTAGE, SSH_OPEN_UNKNOWN_CHANNEL_TYPE,
@@ -134,11 +134,11 @@ export class ConnectionChannel {
   }
 
   write(data: Uint8Array | string): void {
-    this.enqueue(typeof data === 'string' ? utf8ToBytes(data) : data, null);
+    this.enqueue(typeof data === 'string' ? fileTextToBytes(data) : data, null);
   }
 
   writeExtended(type: number, data: Uint8Array | string): void {
-    this.enqueue(typeof data === 'string' ? utf8ToBytes(data) : data, type);
+    this.enqueue(typeof data === 'string' ? fileTextToBytes(data) : data, type);
   }
 
   eof(): void {

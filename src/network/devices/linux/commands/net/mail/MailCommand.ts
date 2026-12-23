@@ -111,7 +111,7 @@ export function formatMailboxSummary(messages: readonly MailboxMessage[]): strin
     const subject = m.headers.get('Subject') ?? '(no subject)';
     lines.push(`${m.index}  ${m.from}  ${m.date}  "${subject}"`);
   }
-  return lines.join(CRLF);
+  return lines.join('\n');
 }
 
 export type MailComposeStep = 'to' | 'subject' | 'body' | 'done';
