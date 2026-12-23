@@ -6,6 +6,7 @@
  */
 
 
+import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
@@ -154,10 +155,13 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // do not model the oracle OS identity.
     db.instance.setDeviceFileWriter((path, content, mode) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
-        writeFileAsOracle?: (p: string, c: string, size?: number, mode?: number) => boolean;
+        createFileAsOracle?: (p: string, c: string, options: { mode?: number }) => 'written' | 'refused' | Errno;
         writeFileFromEditor?: (p: string, c: string) => boolean;
       } | null;
-      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content, undefined, mode);
+      if (typeof dev?.createFileAsOracle === 'function') {
+        const outcome = dev.createFileAsOracle(path, content, { mode });
+        return outcome === 'written' || (outcome === 'refused' ? false : outcome);
+      }
       return typeof dev?.writeFileFromEditor === 'function' ? !!dev.writeFileFromEditor(path, content) : false;
     });
     db.instance.setDeviceFileRemover((path) => {

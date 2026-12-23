@@ -562,14 +562,14 @@ describe('CREATE/DROP SYNONYM', () => {
 
 describe('Schema-qualified objects', () => {
   test('create table in specific schema', () => {
-    exec('CREATE USER testuser IDENTIFIED BY pass123');
+    exec('CREATE USER testuser IDENTIFIED BY pass123 QUOTA UNLIMITED ON users');
     exec('CREATE TABLE testuser.items (id NUMBER, name VARCHAR2(20))');
     expect(db.storage.tableExists('TESTUSER', 'ITEMS')).toBe(true);
     expect(db.storage.tableExists('SYS', 'ITEMS')).toBe(false);
   });
 
   test('insert and select from schema-qualified table', () => {
-    exec('CREATE USER schemauser IDENTIFIED BY pass');
+    exec('CREATE USER schemauser IDENTIFIED BY pass QUOTA UNLIMITED ON users');
     exec('CREATE TABLE schemauser.data (val NUMBER)');
     exec('INSERT INTO schemauser.data VALUES (42)');
     const result = exec('SELECT val FROM schemauser.data');

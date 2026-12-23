@@ -1462,10 +1462,16 @@ export class OracleDatabase implements SqlCommandHost {
     return result;
   }
 
+  private captureQuotas(): () => void {
+    const quotas = this.catalog.getSecurityEngine()?.quotas;
+    const records = quotas?.records() ?? [];
+    return () => quotas?.replaceAll(records);
+  }
+
   private captureDictionary(): () => void {
     const restorers = [
       this.storage.captureDictionary(), this.catalog.captureDictionary(), this.instance.systemTriggers.capture(),
-      captureFields(this, ['storedUnits', 'userPackages']),
+      captureFields(this, ['storedUnits', 'userPackages']), this.captureQuotas(),
     ];
     return () => { for (const restore of restorers) restore(); };
   }

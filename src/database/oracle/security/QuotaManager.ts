@@ -11,6 +11,8 @@
 
 import type { QuotaRecord } from './types';
 
+const QUOTA_BLOCK_BYTES = 8192;
+
 export class QuotaManager {
   /** key = `username:tablespace` (upper) */
   private quotas = new Map<string, QuotaRecord>();
@@ -20,30 +22,26 @@ export class QuotaManager {
   /** Grant quota on a tablespace. size = 'UNLIMITED' | '100M' | '2G' | '0'. */
   grantQuota(username: string, tablespace: string, size: string): void {
     const key = this.key(username, tablespace);
-    const maxBytes = this.parseSize(size);
-    const existing = this.quotas.get(key);
+    const asked = this.parseSize(size);
+    const maxBytes = asked < 0 ? asked : Math.ceil(asked / QUOTA_BLOCK_BYTES) * QUOTA_BLOCK_BYTES;
     this.quotas.set(key, {
       username: username.toUpperCase(),
       tablespace: tablespace.toUpperCase(),
-      bytesUsed: existing?.bytesUsed ?? 0,
       maxBytes,
     });
   }
 
-  /** Revoke quota on a tablespace (sets maxBytes to 0, keeps used). */
-  revokeQuota(username: string, tablespace: string): void {
-    const key = this.key(username, tablespace);
-    const existing = this.quotas.get(key);
-    if (existing) {
-      existing.maxBytes = 0;
-    } else {
-      this.quotas.set(key, {
-        username: username.toUpperCase(),
-        tablespace: tablespace.toUpperCase(),
-        bytesUsed: 0,
-        maxBytes: 0,
-      });
-    }
+  records(): QuotaRecord[] {
+    return [...this.quotas.values()].map(record => ({ ...record }));
+  }
+
+  replaceAll(records: readonly QuotaRecord[]): void {
+    this.quotas = new Map(records.map(record => [this.key(record.username, record.tablespace), { ...record }]));
+  }
+
+  withdrawAll(username: string): void {
+    const upper = username.toUpperCase();
+    for (const record of this.quotas.values()) if (record.username === upper) record.maxBytes = 0;
   }
 
   /** Drop all quotas for a user (called when DROP USER). */
@@ -54,39 +52,19 @@ export class QuotaManager {
     }
   }
 
-  /** Record bytes used when a segment is created. */
-  addBytesUsed(username: string, tablespace: string, bytes: number): void {
-    const key = this.key(username, tablespace);
-    const rec = this.quotas.get(key);
-    if (rec) rec.bytesUsed += bytes;
-  }
-
-  /**
-   * Check if user has quota available on tablespace.
-   * Admins with UNLIMITED TABLESPACE privilege bypass quota.
-   */
-  hasQuota(username: string, tablespace: string, hasUnlimitedPriv: boolean): boolean {
-    if (hasUnlimitedPriv) return true;
-    const key = this.key(username, tablespace);
-    const rec = this.quotas.get(key);
-    if (!rec) return false; // no quota granted
-    if (rec.maxBytes === -1) return true; // UNLIMITED
-    return rec.bytesUsed < rec.maxBytes;
-  }
-
   getQuota(username: string, tablespace: string): QuotaRecord | undefined {
     return this.quotas.get(this.key(username, tablespace));
   }
 
   /** Return all quota rows for DBA_TS_QUOTAS. */
   getAllQuotas(): QuotaRecord[] {
-    return Array.from(this.quotas.values()).filter(q => q.maxBytes !== 0 || q.bytesUsed > 0);
+    return Array.from(this.quotas.values()).filter(q => q.maxBytes !== 0);
   }
 
   /** Return quotas for a specific user (USER_TS_QUOTAS). */
   getUserQuotas(username: string): QuotaRecord[] {
     const upper = username.toUpperCase();
-    return Array.from(this.quotas.values()).filter(q => q.username === upper && (q.maxBytes !== 0 || q.bytesUsed > 0));
+    return Array.from(this.quotas.values()).filter(q => q.username === upper);
   }
 
   // ── Helpers ──────────────────────────────────────────────────────
@@ -110,10 +88,5 @@ export class QuotaManager {
       case 'T': return Math.round(num * 1024 * 1024 * 1024 * 1024);
       default: return Math.round(num);
     }
-  }
-
-  /** Format bytes for display in DBA_TS_QUOTAS.MAX_BYTES. */
-  formatBytes(bytes: number): number {
-    return bytes; // raw bytes in the view
   }
 }

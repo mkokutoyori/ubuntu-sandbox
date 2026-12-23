@@ -77,8 +77,8 @@ describe('Data Pump enforces directory privileges', () => {
     const srv = boot('dp-priv-1');
     sh(srv, 'mkdir -p /home/oracle/dp && chown oracle:oinstall /home/oracle/dp');
     runSql(srv, "CREATE DIRECTORY my_dp AS '/home/oracle/dp';");
-    runSql(srv, 'CREATE USER dpu IDENTIFIED BY pw;');
-    runSql(srv, 'GRANT CREATE SESSION TO dpu;');
+    runSql(srv, 'CREATE USER dpu IDENTIFIED BY pw QUOTA UNLIMITED ON users;');
+    runSql(srv, 'GRANT CREATE SESSION, CREATE TABLE TO dpu;');
     const out = sh(srv, 'expdp dpu/pw SCHEMAS=DPU DIRECTORY=MY_DP DUMPFILE=hr.dmp');
     expect(out).toContain('ORA-39087: directory name MY_DP is invalid');
     expect(out).not.toContain('successfully completed');
@@ -88,8 +88,8 @@ describe('Data Pump enforces directory privileges', () => {
     const srv = boot('dp-priv-2');
     sh(srv, 'mkdir -p /home/oracle/dp && chown oracle:oinstall /home/oracle/dp');
     runSql(srv, "CREATE DIRECTORY my_dp AS '/home/oracle/dp';");
-    runSql(srv, 'CREATE USER dpu IDENTIFIED BY pw;');
-    runSql(srv, 'GRANT CREATE SESSION TO dpu;');
+    runSql(srv, 'CREATE USER dpu IDENTIFIED BY pw QUOTA UNLIMITED ON users;');
+    runSql(srv, 'GRANT CREATE SESSION, CREATE TABLE TO dpu;');
     runSql(srv, 'GRANT READ, WRITE ON DIRECTORY my_dp TO dpu;');
     const out = sh(srv, 'expdp dpu/pw SCHEMAS=DPU DIRECTORY=MY_DP DUMPFILE=hr.dmp');
     expect(out).not.toMatch(/ORA-39087/);
@@ -100,8 +100,8 @@ describe('Data Pump enforces directory privileges', () => {
     const srv = boot('dp-priv-3');
     sh(srv, 'mkdir -p /home/oracle/dp && chown oracle:oinstall /home/oracle/dp');
     runSql(srv, "CREATE DIRECTORY my_dp AS '/home/oracle/dp';");
-    runSql(srv, 'CREATE USER dpu IDENTIFIED BY pw;');
-    runSql(srv, 'GRANT CREATE SESSION TO dpu;');
+    runSql(srv, 'CREATE USER dpu IDENTIFIED BY pw QUOTA UNLIMITED ON users;');
+    runSql(srv, 'GRANT CREATE SESSION, CREATE TABLE TO dpu;');
     sh(srv, 'expdp system/oracle SCHEMAS=HR DIRECTORY=MY_DP DUMPFILE=hr.dmp');
     const denied = sh(srv, 'impdp dpu/pw DIRECTORY=MY_DP DUMPFILE=hr.dmp TABLE_EXISTS_ACTION=SKIP');
     expect(denied).toContain('ORA-39087: directory name MY_DP is invalid');
