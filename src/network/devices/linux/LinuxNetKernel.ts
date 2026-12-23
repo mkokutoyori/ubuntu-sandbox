@@ -23,7 +23,7 @@ import type { TcpWireOutcome } from '../../tcp/types';
 import type { TcpOpenAttempt, TcpSocket } from '../../tcp/TcpStack';
 import type { PortNumber } from '../../core/ports/PortNumber';
 import type { IPAddress, IPv6Address, SubnetMask, MACAddress, IPv4Packet } from '../../core/types';
-import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
+import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, HostPolicyRuleSpec, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
 import type { Errno } from '../../core/Errno';
 import type { DHCPClient } from '../../dhcp/DHCPClient';
 import type { DnsQueryFn } from '../../dns/compat/DnsWireCompat';
@@ -135,13 +135,14 @@ export interface LinuxNetKernel {
   getRoutingTableFor(tableId: number): HostRouteEntry[];
   addStaticRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, gw: IPAddress, metric?: number): boolean;
   addDeviceRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, iface: string, metric?: number): boolean;
+  stampRouteProtocol(tableId: number, network: IPAddress, mask: SubnetMask, protocol: string): void;
   removeRouteFromTable(
     tableId: number,
     network: IPAddress,
     mask: SubnetMask,
     filter?: { nextHop?: IPAddress | null; metric?: number },
   ): boolean;
-  addPolicyRule(rule: HostPolicyRule): void;
+  addPolicyRule(rule: HostPolicyRuleSpec): void;
   removePolicyRule(priority: number): boolean;
   getPolicyRules(): HostPolicyRule[];
   resolveRouteFromTable(

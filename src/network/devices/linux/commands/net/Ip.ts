@@ -28,7 +28,7 @@ import {
   type NetnsExecResult,
 } from '../../LinuxIpCommand';
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../../core/types';
-import { getNUDState, type HostPolicyRule } from '../../../EndHost';
+import { getNUDState, type HostPolicyRuleSpec } from '../../../EndHost';
 import type { GreAgent } from '../../../../gre/GreAgent';
 import { makeArgCompleter } from '../completionHelpers';
 
@@ -82,8 +82,10 @@ function cidrToNetworkMask(cidr: string): { network: IPAddress; mask: SubnetMask
 
 function buildRuleCtx(net: LinuxNetKernel): IpRuleContext {
   return {
-    addRule(rule: { priority: number; from?: string; to?: string; table: number }): string {
-      const hostRule: HostPolicyRule = { priority: rule.priority, table: rule.table };
+    addRule(rule): string {
+      const hostRule: HostPolicyRuleSpec = {
+        priority: rule.priority, table: rule.table, fwmark: rule.fwmark, inverted: rule.inverted, suppressPrefixLength: rule.suppressPrefixLength,
+      };
       if (rule.from) {
         const parsed = cidrToNetworkMask(rule.from);
         if (!parsed) return `Error: ${rule.from} is not a valid prefix.`;
@@ -108,6 +110,9 @@ function buildRuleCtx(net: LinuxNetKernel): IpRuleContext {
         priority: r.priority,
         from: r.fromNetwork && r.fromMask ? `${r.fromNetwork}/${r.fromMask.toCIDR()}` : undefined,
         to: r.toNetwork && r.toMask ? `${r.toNetwork}/${r.toMask.toCIDR()}` : undefined,
+        ...(r.fwmark === undefined ? {} : { fwmark: r.fwmark }),
+        ...(r.inverted ? { inverted: true } : {}),
+        ...(r.suppressPrefixLength === undefined ? {} : { suppressPrefixLength: r.suppressPrefixLength }),
         table: r.table,
       }));
     },
@@ -174,6 +179,7 @@ export function buildIpCtx(
         isConnected: port.hasCarrier(),
         isDHCP: net.isDHCPConfigured(name),
         carrierless: port.isCarrierless(),
+        pointToPoint: port.isPointToPoint(),
         txQueueLen: port.getTxQueueLen(),
         qdisc: defaultQdisc(),
         promiscuous: port.isPromiscuous(),
@@ -328,6 +334,7 @@ export function buildIpCtx(
           ? (r.preferredSource ?? net.getPorts().get(r.iface)?.getIPAddress())?.toString()
           : r.preferredSource?.toString(),
         linkdown: r.linkdown,
+        protocol: r.protocol,
       }));
     },
     addDefaultRoute(gateway: IPAddress, metric?: number, mode: 'add' | 'append' | 'replace' = 'add'): string {
@@ -346,7 +353,7 @@ export function buildIpCtx(
         if (!network.networkAddress(mask).equals(network)) {
           return `Error: an inet prefix is expected rather than "${network.toString()}/${cidr}".`;
         }
-        const wantedMetric = metric ?? 100;
+        const wantedMetric = metric ?? 0;
         const tableId = routeOpts?.table ?? 254;
         if (!routeOpts?.allowDuplicate) {
           const duplicate = net.getRoutingTableFor(tableId).some(
@@ -377,6 +384,9 @@ export function buildIpCtx(
       } catch (e) {
         return `Error: ${e instanceof Error ? e.message : String(e)}`;
       }
+    },
+    stampRouteProtocol(network, cidr, table, protocol): void {
+      net.stampRouteProtocol(table, network, SubnetMask.fromCIDR(cidr), protocol);
     },
     deleteDefaultRoute(filter: { nextHop?: IPAddress; metric?: number } = {}): string {
       return net.removeDefaultRouteEntry(filter) ? '' : 'RTNETLINK answers: No such process';

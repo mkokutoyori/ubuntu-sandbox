@@ -21,6 +21,7 @@ import {
   buildAddrJsonEntry,
   buildLinkJsonEntry,
   buildRouteJsonEntry,
+  shownRoutePrefix,
   buildNeighJsonEntry,
   toJsonText,
 } from './commands/net/IpJsonFormat';
@@ -40,6 +41,7 @@ export interface IpInterfaceInfo {
   isConnected: boolean;
   isDHCP: boolean;
   txQueueLen?: number;
+  pointToPoint?: boolean;
   qdisc?: string;
   promiscuous?: boolean;
   master?: string | null;
@@ -82,6 +84,7 @@ export interface IpRouteEntry {
   iface: string;
   type: 'connected' | 'static' | 'default';
   metric: number;
+  protocol?: string;
   isDHCP: boolean;
   srcIp?: string;
   /** The route's interface has no carrier; `ip route` renders `linkdown`. */
@@ -175,6 +178,7 @@ export interface IpNetworkContext {
     routeOpts?: { allowDuplicate?: boolean; table?: number },
   ): string;
   addDeviceRoute?(network: IPAddress, cidr: number, iface: string, table?: number): string;
+  stampRouteProtocol?(network: IPAddress, cidr: number, table: number, protocol: string): void;
   deleteDefaultRoute(filter?: { nextHop?: IPAddress; metric?: number }): string;
   deleteRoute(
     network: IPAddress,
@@ -227,11 +231,14 @@ export interface IpRuleInfo {
   priority: number;
   from?: string;
   to?: string;
+  fwmark?: number;
+  inverted?: boolean;
+  suppressPrefixLength?: number;
   table: number;
 }
 
 export interface IpRuleContext {
-  addRule(rule: { priority: number; from?: string; to?: string; table: number }): string;
+  addRule(rule: Omit<IpRuleInfo, 'priority'> & { priority?: number }): string;
   removeRule(priority: number): string;
   listRules(): IpRuleInfo[];
 }
@@ -676,12 +683,18 @@ function formeLien(info: IpInterfaceInfo): { state: string; qdisc: string; qlen:
     // `UNKNOWN` est l'état d'une interface dont la porteuse n'est pas
     // une question : c'est ce que `lo` et une `dummy` affichent sur une
     // vraie machine.
-    state: info.carrierless ? 'UNKNOWN'
+    state: info.carrierless && !(info.pointToPoint && !info.isUp) ? 'UNKNOWN'
       : info.isUp && info.isConnected ? 'UP' : 'DOWN',
     // Pas de file sur une interface qui n'attend rien.
-    qdisc: info.carrierless ? 'noqueue' : info.qdisc ?? DEFAULT_QDISC_FALLBACK,
+    qdisc: info.pointToPoint && !info.isUp ? 'noop' : info.carrierless ? 'noqueue' : info.qdisc ?? DEFAULT_QDISC_FALLBACK,
     qlen: ` qlen ${info.txQueueLen ?? 1000}`,
   };
+}
+
+function linkLayerLine(info: IpInterfaceInfo, c: IpColorizer): string {
+  if (info.pointToPoint) return '    link/none ';
+  const isLoopback = info.name === 'lo';
+  return `    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`;
 }
 
 export function computeIfaceFlags(info: IpInterfaceInfo): string[] {
@@ -694,7 +707,7 @@ export function computeIfaceFlags(info: IpInterfaceInfo): string[] {
     // `NO-CARRIER` n'a de sens que là où une porteuse peut manquer : une
     // interface `dummy` l'affichait, ce qu'aucun Linux n'écrit.
     if (info.isUp && !info.isConnected && !info.carrierless) flags.push('NO-CARRIER');
-    flags.push('BROADCAST');
+    flags.push(info.pointToPoint ? 'POINTOPOINT' : 'BROADCAST');
     // Rien à résoudre au bout d'une interface sans porteuse : le vrai
     // Linux marque `NOARP` là où une carte porte `MULTICAST`.
     if (info.carrierless) flags.push('NOARP');
@@ -736,7 +749,7 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
   const c = opts.color;
   const lines: string[] = [];
   lines.push(`${idx}: ${c.ifname(`${info.name}: `)}<${uniqueFlags.join(',')}> mtu ${info.mtu} qdisc ${qdisc}${info.master ? ` master ${info.master}` : ''} state ${c.operstate(state, `${state} `)}group ${group}${qlen}`);
-  if (family === 'any') lines.push(`    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`);
+  if (family === 'any') lines.push(linkLayerLine(info, c));
   if (opts.stats) lines.push(...statsLines(info));
 
   if (family !== 'inet6' && info.ip && info.cidr !== null) {
@@ -750,7 +763,7 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
     const scope = scopeIpv4(info.ip);
     // Une adresse de bouclage n'a pas de broadcast : `ip` n'en imprime
     // aucun pour `127.0.0.1/8`, et nous en calculions un.
-    const brd = isLoopback ? null : broadcastAddress(info.ip, info.cidr);
+    const brd = isLoopback || info.pointToPoint ? null : broadcastAddress(info.ip, info.cidr);
     // L'espace qui précède `scope` appartient à ce qui le précède : au
     // fragment colorié quand il y a un `brd`, à la chaîne nue sinon.
     const brdStr = brd ? ` brd ${c.inet(`${brd} `)}` : ' ';
@@ -771,7 +784,7 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
       return { sec, secondary };
     });
     for (const { sec, secondary } of [...flagged.filter(f => !f.secondary), ...flagged.filter(f => f.secondary)]) {
-      const secBrd = isLoopback ? null : broadcastAddress(sec.ip, sec.cidr);
+      const secBrd = isLoopback || info.pointToPoint ? null : broadcastAddress(sec.ip, sec.cidr);
       lines.push(`    inet ${c.inet(String(sec.ip))}/${sec.cidr}${secBrd ? ` brd ${c.inet(`${secBrd} `)}` : ' '}scope ${scopeIpv4(sec.ip)} ${secondary ? 'secondary ' : ''}${info.name}`);
       lines.push('       valid_lft forever preferred_lft forever');
     }
@@ -1032,7 +1045,7 @@ function ipLinkAdd(ctx: IpNetworkContext, args: string[]): string {
 function ipLinkDel(ctx: IpNetworkContext, args: string[]): string {
   const linkOps = ctx.linkOps;
   if (!linkOps) return 'RTNETLINK answers: Operation not supported';
-  const name = args[0];
+  const name = args.filter((word) => word !== 'dev')[0];
   if (!name) return 'Usage: ip link delete DEVICE';
   return linkOps.deleteLink(name);
 }
@@ -1091,7 +1104,7 @@ function formatLinkInterface(
   const lines: string[] = [];
   const maitre = info.master ? ` master ${info.master}` : '';
   lines.push(`${idx}: ${c.ifname(`${info.name}: `)}<${uniqueFlags.join(',')}> mtu ${info.mtu} qdisc ${qdisc}${maitre} state ${c.operstate(state, `${state} `)}mode ${mode} group ${group}${qlen}`);
-  lines.push(`    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`);
+  lines.push(linkLayerLine(info, c));
   if (stats) lines.push(...statsLines(info));
 
   return lines.join('\n');
@@ -1403,10 +1416,10 @@ function parseRouteSelector(args: string[]): RouteSelector | string {
   return selector;
 }
 
-function routeProto(route: IpRouteEntry): string {
+export function routeProto(route: IpRouteEntry): string {
+  if (route.protocol !== undefined) return route.protocol;
   if (route.type === 'connected') return 'kernel';
-  if (route.type === 'default' && route.isDHCP) return 'dhcp';
-  return 'static';
+  return route.type === 'default' && route.isDHCP ? 'dhcp' : 'static';
 }
 
 function routeScope(route: IpRouteEntry): string {
@@ -1442,11 +1455,7 @@ function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
   const table = ctx.getRoutingTable(tableId).filter((route) => routeMatches(route, selector));
   if (table.length === 0) return opts.json ? toJsonText([], opts.pretty) : '';
 
-  // Sort: connected first, then static, then default
-  const sorted = [...table].sort((a, b) => {
-    const order: Record<string, number> = { connected: 0, static: 1, default: 2 };
-    return (order[a.type] ?? 9) - (order[b.type] ?? 9);
-  });
+  const sorted = [...table].sort((a, b) => (ipv4Number(a.network) ?? 0) - (ipv4Number(b.network) ?? 0) || a.cidr - b.cidr || a.metric - b.metric);
 
   if (opts.json) return toJsonText(sorted.map(buildRouteJsonEntry), opts.pretty);
 
@@ -1454,9 +1463,10 @@ function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
   // qu'il en sort sur une adresse d'interface (`10.0.0.1` puis `/24`) :
   // deux formats d'impression distincts dans iproute2, tous deux mesurés.
   const c = opts.color;
-  const reseau = (r: IpRouteEntry) => c.inet(`${r.network}/${r.cidr} `);
+  const reseau = (r: IpRouteEntry) => c.inet(`${shownRoutePrefix(r)} `);
   const dev = (r: IpRouteEntry) => c.ifname(`${r.iface} `);
 
+  const proto = (r: IpRouteEntry) => (routeProto(r) === 'boot' ? '' : `proto ${routeProto(r)} `);
   const lines: string[] = [];
   for (const route of sorted) {
     // A route whose interface has no carrier stays listed, with the flag
@@ -1465,22 +1475,21 @@ function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
     const dead = route.linkdown ? ' linkdown' : '';
     const metricStr = route.metric > 0 ? ` metric ${route.metric}` : '';
     if (route.type === 'default') {
-      const proto = route.isDHCP ? 'dhcp' : 'static';
-      lines.push(`default via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}proto ${proto}${metricStr}${dead}`);
+      lines.push(`default via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}${proto(route)}${metricStr}${dead}`);
     } else if (route.type === 'connected') {
       const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
       lines.push(`${reseau(route)}dev ${dev(route)}proto kernel scope link${srcStr}${metricStr}${dead}`);
     } else if (route.nextHop) {
       // static via a gateway
       const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
-      lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}proto static${srcStr}${metricStr}${dead}`);
+      lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}${proto(route)}${srcStr}${metricStr}${dead}`);
     } else {
       // static on-link (dev route, no gateway)
-      lines.push(`${reseau(route)}dev ${dev(route)}proto static scope link${metricStr}${dead}`);
+      lines.push(`${reseau(route)}dev ${dev(route)}${proto(route)}scope link${metricStr}${dead}`);
     }
   }
 
-  return lines.join('\n');
+  return lines.map((line) => line.replace(/ {2,}/g, ' ').trimEnd()).join('\n');
 }
 
 function ipRoute6Add(ctx: IpNetworkContext, args: string[]): string {
@@ -1545,6 +1554,7 @@ interface ParsedRouteSpec {
   dev: string | null;
   metric?: number;
   table?: number;
+  protocol: string;
 }
 
 interface ParsedRouteSpec6 {
@@ -1644,12 +1654,21 @@ function parseRouteSpec(args: string[]): ParsedRouteSpec | string {
   if (metricIdx !== -1 && args[metricIdx + 1]) metric = parseInt(args[metricIdx + 1], 10);
   const table = parseTableArg(args);
 
-  return { isDefault, network, cidr, gateway, dev, metric, table };
+  const protoIdx = args.findIndex((word) => word === 'proto' || word === 'protocol');
+  const protocol = protoIdx !== -1 && args[protoIdx + 1] ? args[protoIdx + 1] : 'boot';
+
+  return { isDefault, network, cidr, gateway, dev, metric, table, protocol };
 }
 
 type RouteMode = 'add' | 'append' | 'replace' | 'change';
 
 function applyRouteSpec(ctx: IpNetworkContext, spec: ParsedRouteSpec, mode: RouteMode): string {
+  const refusal = installRouteSpec(ctx, spec, mode);
+  if (refusal === '') ctx.stampRouteProtocol?.(spec.network, spec.cidr, spec.table ?? 254, spec.protocol);
+  return refusal;
+}
+
+function installRouteSpec(ctx: IpNetworkContext, spec: ParsedRouteSpec, mode: RouteMode): string {
   const { isDefault, network, cidr, gateway, dev, metric, table } = spec;
   const tableId = table ?? 254;
 
@@ -2042,37 +2061,51 @@ function ipRule(ctx: IpNetworkContext, args: string[]): string {
   return `Command "${args[0]}" is unknown, try "ip rule help".`;
 }
 
+type IpRuleSpec = Partial<IpRuleInfo>;
+
+function parseRuleSpec(args: string[]): IpRuleSpec | string {
+  const spec: IpRuleSpec = {};
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (word === 'not') { spec.inverted = true; continue; }
+    const value = args[++i];
+    if (value === undefined) return 'Command line is not complete. Try option "help"';
+    if (word === 'from' || word === 'to') { if (value !== 'all' && value !== 'any') spec[word] = value; }
+    else if (word === 'priority' || word === 'preference' || word === 'pref' || word === 'order') {
+      if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: preference value is invalid`;
+      spec.priority = Number(value);
+    } else if (word === 'fwmark') {
+      const mark = Number(value);
+      if (!Number.isInteger(mark) || mark < 0) return `Error: argument "${value}" is wrong: fwmark value is invalid`;
+      spec.fwmark = mark;
+    } else if (word === 'table' || word === 'lookup') {
+      const table = Object.keys(TABLE_NAMES).find((id) => TABLE_NAMES[Number(id)] === value) ?? value;
+      if (!/^\d+$/.test(table)) return `Error: argument "${value}" is wrong: invalid table ID`;
+      spec.table = Number(table);
+    } else if (word === 'suppress_prefixlength' || word === 'sup_pl') {
+      if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: suppress_prefixlength value is invalid`;
+      spec.suppressPrefixLength = Number(value);
+    } else return `Error: argument "${word}" is wrong: Failed to parse rule type`;
+  }
+  return spec;
+}
+
 function ipRuleAdd(ctx: IpNetworkContext, args: string[]): string {
   const rule = ctx.rule;
   if (!rule) return 'RTNETLINK answers: Operation not supported';
-
-  let from: string | undefined;
-  let to: string | undefined;
-  let priority: number | undefined;
-  let table: number | undefined;
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'from' && args[i + 1]) from = args[++i];
-    else if (args[i] === 'to' && args[i + 1]) to = args[++i];
-    else if ((args[i] === 'priority' || args[i] === 'pref') && args[i + 1]) priority = parseInt(args[++i], 10);
-    else if (args[i] === 'table' && args[i + 1]) table = parseInt(args[++i], 10);
-  }
-
-  if (table === undefined || isNaN(table)) return 'Error: "table" is required, try "ip rule help".';
-  const finalPriority = priority !== undefined && !isNaN(priority) ? priority : 32764;
-
-  return rule.addRule({ priority: finalPriority, from, to, table });
+  const spec = parseRuleSpec(args);
+  if (typeof spec === 'string') return spec;
+  return rule.addRule({ ...spec, table: spec.table ?? 254 });
 }
 
 function ipRuleDel(ctx: IpNetworkContext, args: string[]): string {
   const rule = ctx.rule;
   if (!rule) return 'RTNETLINK answers: Operation not supported';
-
-  const priorityIdx = args.indexOf('priority') !== -1 ? args.indexOf('priority') : args.indexOf('pref');
-  const priority = priorityIdx !== -1 && args[priorityIdx + 1] ? parseInt(args[priorityIdx + 1], 10) : NaN;
-  if (isNaN(priority)) return 'Usage: ip rule del priority PRIORITY';
-
-  return rule.removeRule(priority);
+  const spec = parseRuleSpec(args);
+  if (typeof spec === 'string') return spec;
+  const wanted = Object.entries(spec) as [keyof IpRuleInfo, unknown][];
+  const found = rule.listRules().find((entry) => entry.priority !== 0 && wanted.every(([key, value]) => entry[key] === value));
+  return found === undefined ? 'RTNETLINK answers: No such file or directory' : rule.removeRule(found.priority);
 }
 
 function ipRuleShow(ctx: IpNetworkContext): string {
@@ -2081,8 +2114,10 @@ function ipRuleShow(ctx: IpNetworkContext): string {
   return rule.listRules().map(r => {
     const from = r.from ? `from ${r.from}` : 'from all';
     const to = r.to ? ` to ${r.to}` : '';
+    const mark = r.fwmark === undefined ? '' : ` fwmark 0x${r.fwmark.toString(16)}`;
+    const suppressed = r.suppressPrefixLength === undefined ? '' : ` suppress_prefixlength ${r.suppressPrefixLength}`;
     const tableName = TABLE_NAMES[r.table] ?? String(r.table);
-    return `${r.priority}:\t${from}${to} lookup ${tableName}`;
+    return `${r.priority}:\t${r.inverted ? 'not ' : ''}${from}${to}${mark} lookup ${tableName}${suppressed}`;
   }).join('\n');
 }
 

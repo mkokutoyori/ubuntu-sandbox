@@ -166,7 +166,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
     'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'taskset',
     'tcpdump', 'telnet', 'test', 'timeout', 'top', 'tput', 'tracepath', 'traceroute', 'traceroute6', 'tree', 'truncate', 'tsort', 'tty', 'unexpand',
-    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zip',
+    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zip',
   ],
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
