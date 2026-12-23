@@ -312,7 +312,9 @@ export class RsyslogEngine implements InputSubmitter {
   }
 
   private *commitActions(): Generator<Sleep, void> {
-    for (const runtime of this.actions.values()) yield* runtime.commit();
+    for (const [id, runtime] of this.actions) {
+      if (!this.actionQueues.has(id)) yield* runtime.commit();
+    }
   }
 
   private newLimiter(name: string, interval: number, burst: number, threshold: number): RateLimiter {

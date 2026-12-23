@@ -7,6 +7,9 @@
  *
  * Measured on the parent commit: neither module exists, so every case falls but the one named "witness:", which sends the
  * same burst over plain TCP and loses it: it proves that the collector outage of the lab is a real loss without RELP.
+ *
+ * The case "a refused sender whose action has its own queue" was added later (action.c actionCommitAllDirect commits only the actions whose queue is
+ * Direct): it falls alone when the main queue also commits the actions that have a queue of their own.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -327,6 +330,22 @@ describe('two Ubuntu servers', () => {
       clock.advance(5_000);
       expect(await logs.executeCommand('cat /var/log/syslog')).toContain("imrelp[2514]: authentication error 'no permited name found', peer is 'DNSname: web.lab; DNSname: web.lab; '");
       expect(await logs.executeCommand('grep -c "app: secret" /var/log/remote.log')).not.toBe('1');
+    });
+
+    it('a refused sender whose action has its own queue keeps writing its local log, then sends all once it is accepted', async () => {
+      const spooled = `*.* action(type="omrelp" target="10.0.0.1" port="2514" action.resumeRetryCount="-1" queue.type="LinkedList" queue.filename="spool" queue.saveOnShutdown="on" ${tls('web', 'logs.lab')})`;
+      await collect('printer.lab');
+      await configure(web, `module(load="omrelp")\n${spooled}`);
+      await web.executeCommand('systemctl restart rsyslog');
+      clock.advance(60_000);
+      for (const text of ['first', 'second']) {
+        await web.executeCommand(`logger -t app ${text}`);
+        clock.advance(2_000);
+      }
+      expect(await web.executeCommand('grep -c "app: first\\|app: second" /var/log/syslog')).toBe('2');
+      await collect('web.lab');
+      clock.advance(120_000);
+      expect(await logs.executeCommand('grep -c "app: second" /var/log/remote.log')).toBe('1');
     });
 
     it('a sender without TLS is not understood', async () => {
