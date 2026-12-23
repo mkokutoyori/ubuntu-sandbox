@@ -123,8 +123,12 @@ export interface CursorState {
   isOpen: boolean;
 }
 
-function administrativeAuditUser(auth: AdminConnectAuth | undefined): string {
-  return (auth?.transport ?? 'beq') === 'tcp' ? (auth?.username || 'SYS').toUpperCase() : '/';
+function authenticatedByOperatingSystem(auth: AdminConnectAuth | undefined, osCtx: OsSecurityContext): boolean {
+  return auth?.transport !== 'tcp' && (osCtx === DEFAULT_OS_CONTEXT || osCtx.isDbaGroup);
+}
+
+function administrativeAuditUser(auth: AdminConnectAuth | undefined, osCtx: OsSecurityContext): string {
+  return authenticatedByOperatingSystem(auth, osCtx) ? '/' : (auth?.username || 'SYS').toUpperCase();
 }
 
 export interface ConnectionInfo {
@@ -996,45 +1000,31 @@ export class OracleDatabase implements SqlCommandHost {
     throw oracleFailure(ORACLE_ERRORS.ORA_01017);
   }
 
-  /**
-   * Reject a remote `AS SYSDBA`/`AS SYSOPER` attempt that failed
-   * password-file authentication (not in the password file, or wrong
-   * password). Real Oracle returns ORA-01017 and records the failed
-   * privileged logon (SESSIONID 0).
-   */
-  private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string): never {
-    this.logon(user, 0, 1017, osCtx, role, true);
-    this.instance.withTransientServerProcess(false, process => this.appendSysAudit(process,
-      { auditUser: user, role: undefined, osCtx, transport: 'tcp' }, 'CONNECT', auditActionNumber('LOGON'), 1017));
+  private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string, transport: ConnectTransport, refusal: string): never {
+    const returncode = oracleErrorCode(refusal);
+    this.logon(user, 0, returncode, osCtx, role, true);
+    this.instance.withTransientServerProcess(transport === 'beq', process => this.appendSysAudit(process,
+      { auditUser: user, role: undefined, osCtx, transport }, 'CONNECT', auditActionNumber('LOGON'), returncode));
     this.publishConnectionTrace({
-      username: user, sessionId: 0, serial: 0, osCtx, transport: 'tcp',
-      authMethod: role, role, outcome: 'FAILURE', returncode: 1017,
+      username: user, sessionId: 0, serial: 0, osCtx, transport,
+      authMethod: role, role, outcome: 'FAILURE', returncode,
     });
-    throw new Error(ORACLE_ERRORS.ORA_01017);
+    throw new Error(refusal);
   }
 
-  /**
-   * Authorize an administrative connection. Local bequeath connections
-   * (`sqlplus / as sysdba`) authenticate against the OS dba group; remote
-   * Oracle Net connections (`sqlplus sys/pw@host as sysdba`) authenticate
-   * against the external password file — OS group membership on the
-   * client is irrelevant there, exactly as on a real instance.
-   */
   private authorizeAdminConnect(
     role: AdministrativeRole,
     osCtx: OsSecurityContext,
     auth?: AdminConnectAuth,
   ): void {
-    if ((auth?.transport ?? 'beq') === 'tcp') {
-      const user = (auth?.username || 'SYS').toUpperCase();
-      const ok = this.catalog.isPasswordFileMember(user, role)
-        && this.catalog.authenticate(user, auth?.password ?? '');
-      if (!ok) this.rejectPasswordFileAuth(role, osCtx, user);
-      return;
-    }
-    if (osCtx !== DEFAULT_OS_CONTEXT && !osCtx.isDbaGroup) {
-      this.rejectOsAuthentication(role, osCtx);
-    }
+    if (authenticatedByOperatingSystem(auth, osCtx)) return;
+    const transport = auth?.transport ?? 'beq';
+    const password = auth?.password ?? '';
+    if (transport !== 'tcp' && password === '') this.rejectOsAuthentication(role, osCtx);
+    const user = (auth?.username || 'SYS').toUpperCase();
+    if (!this.catalog.authenticatesByPasswordFile(user, password, role)) this.rejectPasswordFileAuth(role, osCtx, user, transport, ORACLE_ERRORS.ORA_01017);
+    if (user !== 'SYS' && this.catalog.getUser(user)?.accountStatus.includes('LOCKED')) this.rejectPasswordFileAuth(role, osCtx, user, transport, ORACLE_ERRORS.ORA_28000);
+    this.catalog.recordPasswordFileLogin(user);
   }
 
   /**
@@ -1061,7 +1051,7 @@ export class OracleDatabase implements SqlCommandHost {
         authMethod: 'SYSDBA',
         osCtx,
         transport: auth?.transport ?? 'beq',
-        auditUser: administrativeAuditUser(auth),
+        auditUser: administrativeAuditUser(auth, osCtx),
       };
       this.connections.set(sid, connInfo);
 
@@ -1131,7 +1121,7 @@ export class OracleDatabase implements SqlCommandHost {
         authMethod: role,
         osCtx,
         transport: auth?.transport ?? 'beq',
-        auditUser: administrativeAuditUser(auth),
+        auditUser: administrativeAuditUser(auth, osCtx),
       };
       this.connections.set(sid, connInfo);
 

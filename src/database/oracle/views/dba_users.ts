@@ -7,6 +7,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate, parseOracleType } from '../../engine/catalog/DataType';
 import { hostTimestampTzText } from '../time/OracleHostClock';
 import { registerView } from './registry';
+import { accountLifecycle } from './accountLifecycle';
 import { ORACLE_MAINTAINED_USERS } from '../security/OracleMaintainedAccounts';
 
 registerView({
@@ -58,34 +59,8 @@ registerView({
         { name: 'LOGON_CREDENTIAL_NAME', dataType: oracleVarchar2(128) },
       ],
       users.map(u => {
-        let expiryDate: Date | null = u.expiryDate;
-        let accountStatus: string = u.accountStatus;
-        if (engine) {
-          const lifetimeDays = engine.profiles.resolvePasswordLifetimeDays(u.profile);
-          expiryDate = engine.passwords.computeExpiryDate(u.username, lifetimeDays);
-          const isLocked = u.accountStatus === 'LOCKED' || u.accountStatus === 'EXPIRED & LOCKED';
-          const lockTimeDays = engine.profiles.resolveLockTimeDays(u.profile);
-          const timedLock = isLocked && lockTimeDays !== Infinity && engine.loginTracker.isLockedByFailedLogins(u.username);
-          const lockWord = timedLock ? 'LOCKED(TIMED)' : 'LOCKED';
-          const pwStatus = engine.passwords.getPasswordStatus(
-            u.username,
-            lifetimeDays,
-            engine.profiles.resolvePasswordGraceDays(u.profile)
-          );
-          const isExpired = pwStatus === 'EXPIRED' || pwStatus === 'EXPIRED(GRACE)' || u.accountStatus === 'EXPIRED & LOCKED';
-          if (isLocked && isExpired) accountStatus = `${pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED'} & ${lockWord}`;
-          else if (isLocked) accountStatus = lockWord;
-          else if (isExpired) accountStatus = pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED';
-          else accountStatus = 'OPEN';
-        }
+        const { accountStatus, expiryDate, changeDate } = accountLifecycle(catalog, u);
         const oracleMaintained = ORACLE_MAINTAINED_USERS.has(u.username) ? 'Y' : 'N';
-        const hasPassword = u.authenticationType === 'PASSWORD';
-        const changeDate = hasPassword ? (engine?.passwords.getChangeDate(u.username) ?? u.created) : null;
-        if (engine && hasPassword && expiryDate === null && u.accountStatus !== 'EXPIRED & LOCKED') {
-          const lifetimeDays = engine.profiles.resolvePasswordLifetimeDays(u.profile);
-          if (lifetimeDays !== Infinity && changeDate !== null) expiryDate = new Date(changeDate.getTime() + lifetimeDays * 24 * 60 * 60 * 1000);
-        }
-        if (hasPassword && u.accountStatus === 'EXPIRED & LOCKED') expiryDate = changeDate;
         const initialGroup = instance.resourceManager.initialConsumerGroup(u.username);
         return [
           u.username, u.userId, null, accountStatus,

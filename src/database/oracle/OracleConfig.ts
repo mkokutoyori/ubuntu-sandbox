@@ -19,6 +19,7 @@ export const ORACLE_CONFIG = {
   VERSION: '19c',
   /** Default Oracle SID */
   SID: 'ORCL',
+  SYS_PASSWORD: 'oracle',
   /** Default listener port */
   PORT: 1521,
   /** Network admin directory (tnsnames.ora, listener.ora, sqlnet.ora) */
@@ -70,6 +71,10 @@ export function genericServerParameterFilePath(): string {
 
 export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {
   return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
+}
+
+export function passwordFilePath(sid: string): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/orapw${sid}`;
 }
 
 export function backgroundProcessCommand(processName: string, sid: string): string {
@@ -608,6 +613,7 @@ export const ORACLE_ERRORS = {
   ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
+  ORA_01994: 'ORA-01994: Password file missing or disabled',
   ORA_06564: 'ORA-06564: object %s does not exist',
   ORA_29280: 'ORA-29280: invalid directory object',
   ORA_29289: 'ORA-29289: directory access denied',
@@ -1026,6 +1032,17 @@ export const LRM_ERRORS = {
   LRM_00113: "LRM-00113: error when processing file '%s'",
   LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
   LRM_00121: "LRM-00121: '%s' is not an allowable value for '%s'",
+} as const;
+
+export const OPW_ERRORS = {
+  OPW_00001: 'OPW-00001: Unable to open password-file',
+  OPW_00003: 'OPW-00003: Unable to read password-file',
+  OPW_00005: 'OPW-00005: File with same name exists - please delete or rename',
+  OPW_00009: 'OPW-00009: Could not establish connection to Automatic Storage Management instance',
+  OPW_00023: "OPW-00023: Specify either 'asm' 'dbuniquename' or 'file' with the 'delete' option.",
+  OPW_00025: 'OPW-00025: Unable to read input_file %s.',
+  OPW_00029: 'OPW-00029: Password complexity failed for %s user : Password must %s.',
+  OPW_00031: 'OPW-00031: Specify 12.2 format for creating external user in the password file.',
 } as const;
 
 export const DATA_PUMP_CLIENT_ERRORS = {

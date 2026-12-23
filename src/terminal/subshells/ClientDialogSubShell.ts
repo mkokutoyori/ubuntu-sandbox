@@ -1,11 +1,26 @@
-import type { DataPumpClient, DataPumpPrompt, DataPumpReply } from '@/terminal/commands/dataPump';
 import type { ISubShell, SubShellResult } from './ISubShell';
 
-export class DataPumpLogonSubShell implements ISubShell {
-  readonly kind = 'datapump';
+export interface ClientPrompt {
+  readonly kind: 'password' | 'text';
+  readonly promptText: string;
+}
+
+export interface ClientReply {
+  readonly lines: string[];
+  readonly prompt: ClientPrompt | null;
+  readonly exitCode: number;
+}
+
+export interface PromptingClient {
+  start(): ClientReply;
+  answer(line: string): ClientReply;
+}
+
+export class ClientDialogSubShell implements ISubShell {
+  readonly kind = 'client-dialog';
   readonly connection = 'subshell' as const;
 
-  constructor(private readonly client: DataPumpClient, private prompt: DataPumpPrompt) {}
+  constructor(private readonly client: PromptingClient, private prompt: ClientPrompt) {}
 
   getPrompt(): string {
     return this.prompt.promptText;
@@ -27,7 +42,7 @@ export class DataPumpLogonSubShell implements ISubShell {
     void 0;
   }
 
-  private show(reply: DataPumpReply): SubShellResult {
+  private show(reply: ClientReply): SubShellResult {
     if (reply.prompt === null) return { output: reply.lines, exit: true, exitCode: reply.exitCode, prompt: '' };
     this.prompt = reply.prompt;
     return { output: reply.lines, exit: false, prompt: reply.prompt.promptText, pendingInput: reply.prompt };

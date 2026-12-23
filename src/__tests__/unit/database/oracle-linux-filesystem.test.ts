@@ -344,7 +344,7 @@ describe('Group 5: Admin script contents', () => {
 
   it('T31 — orapwORCL password file exists and has expected format', async () => {
     const content = await server.executeCommand(`cat ${HOME}/dbs/orapw${SID}`);
-    expect(content).toContain('password file');
+    expect(content).toContain('ORACLE Remote Password file');
     expect(content).toContain('SYS');
   });
 });

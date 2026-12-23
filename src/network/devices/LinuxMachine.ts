@@ -29,6 +29,7 @@ import type { ByteRange } from './linux/VirtualFileSystem';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
+import type { OrapwdHost } from '@/database/oracle/passwordfile/Orapwd';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
@@ -6194,6 +6195,18 @@ export abstract class LinuxMachine extends EndHost
   exportedEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
     const read = (): Readonly<Record<string, string>> => ({ ...this.executor.commandEnvironment() });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
+  }
+
+  orapwdHost(session?: LinuxShellSession): OrapwdHost {
+    const within = <T>(use: (host: OrapwdHost) => T): T => {
+      const run = (): T => use(this.executor.orapwdHost());
+      return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, run, { capture: false }) : run();
+    };
+    return {
+      exists: path => within(host => host.exists(path)),
+      read: path => within(host => host.read(path)),
+      write: (path, content) => within(host => host.write(path, content)),
+    };
   }
 
   oracleCaller(program: string, user?: string): OsSecurityContext {

@@ -473,8 +473,7 @@ export class SecurityDclExecutor {
             }
             catalog.revokeRole(grantee, entry.name);
           } else if (isAdministrativePrivilege(entry.name)) {
-            const hadPriv = catalog.isPasswordFileMember(granteeU, privU);
-            if (!hadPriv && !entry.fromAll) {
+            if (!catalog.mayRevokeAdminPrivilege(granteeU, privU) && !entry.fromAll) {
               throw oracleFailure(ORACLE_ERRORS.ORA_01927);
             }
             catalog.revokeAdminPrivilege(grantee, entry.name);

@@ -1,3 +1,4 @@
+import type { ClientPrompt, ClientReply } from '@/terminal/subshells/ClientDialogSubShell';
 import type { HostCapableDevice } from '@/network';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { DATA_PUMP_CLIENT_ERRORS, ORACLE_BANNER, ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/OracleConfig';
@@ -10,17 +11,6 @@ import { isAffirmative, parseDataPumpArguments, type DataPumpCommandLine, type D
 import { DEFAULT_HOST_CLOCK, hostBannerTime } from '@/database/oracle/time/OracleHostClock';
 import { createSQLPlusSession, hostClockOf, initOracleFilesystem } from './database';
 
-export interface DataPumpPrompt {
-  readonly kind: 'password' | 'text';
-  readonly promptText: string;
-}
-
-export interface DataPumpReply {
-  readonly lines: string[];
-  readonly prompt: DataPumpPrompt | null;
-  readonly exitCode: number;
-}
-
 export interface DataPumpRun {
   readonly lines: string[];
   readonly exitCode: number;
@@ -30,8 +20,8 @@ const TOOLS: Readonly<Record<DataPumpTool, { readonly title: string; readonly pr
   expdp: { title: 'Export', prefix: 'UDE', stop: '' },
   impdp: { title: 'Import', prefix: 'UDI', stop: '.' },
 };
-const USERNAME: DataPumpPrompt = { kind: 'text', promptText: 'Username: ' };
-const PASSWORD: DataPumpPrompt = { kind: 'password', promptText: 'Password: ' };
+const USERNAME: ClientPrompt = { kind: 'text', promptText: 'Username: ' };
+const PASSWORD: ClientPrompt = { kind: 'password', promptText: 'Password: ' };
 const LOGON_ATTEMPTS = 3;
 const EXIT_FAILURE = 1;
 const SESSION_LINE = /^(?:ERROR:|Process ID: |Session ID: |)$|^(?:Process|Session) ID: /;
@@ -73,7 +63,7 @@ export class DataPumpClient {
     private readonly readFile: (path: string) => string | null,
   ) {}
 
-  start(): DataPumpReply {
+  start(): ClientReply {
     initOracleFilesystem(this.device);
     const { title } = TOOLS[this.tool];
     this.banner = [
@@ -93,7 +83,7 @@ export class DataPumpClient {
     return this.logOn(parsed.logon.words, this.banner);
   }
 
-  answer(text: string): DataPumpReply {
+  answer(text: string): ClientReply {
     if (this.username === null) {
       const entered = text.trim();
       const administrative = LOGON_WORDS.exec(entered);
@@ -113,11 +103,11 @@ export class DataPumpClient {
     return [`${oracleError(DATA_PUMP_CLIENT_ERRORS.UNEXPECTED_EOF, prefix)}${stop}`, '', ''];
   }
 
-  private done(lines: string[], exitCode: number): DataPumpReply {
+  private done(lines: string[], exitCode: number): ClientReply {
     return { lines, prompt: null, exitCode };
   }
 
-  private ask(lines: readonly string[], prompt: DataPumpPrompt): DataPumpReply {
+  private ask(lines: readonly string[], prompt: ClientPrompt): ClientReply {
     return { lines: [...lines], prompt, exitCode: EXIT_FAILURE };
   }
 
@@ -125,7 +115,7 @@ export class DataPumpClient {
     return oracleError(template, TOOLS[this.tool].prefix, ...values);
   }
 
-  private logOn(words: readonly string[], before: readonly string[]): DataPumpReply {
+  private logOn(words: readonly string[], before: readonly string[]): ClientReply {
     this.attempts++;
     this.username = null;
     const { session, loginOutput } = createSQLPlusSession(this.device.getId(), [...words], this.caller, { silent: false });
@@ -150,7 +140,7 @@ export class DataPumpClient {
     return [this.clientError(DATA_PUMP_CLIENT_ERRORS.SERVER_ERROR, String(code).padStart(5, '0'), String(code)), ...messages];
   }
 
-  private refusedLogon(messages: readonly string[], before: readonly string[]): DataPumpReply {
+  private refusedLogon(messages: readonly string[], before: readonly string[]): ClientReply {
     const code = oracleErrorCode(messages[0] ?? '');
     const lines = [...before, ...this.clientErrors(messages)];
     if (NETWORK_ERROR.test(messages[0] ?? '')) return this.done([...lines, ''], EXIT_FAILURE);
