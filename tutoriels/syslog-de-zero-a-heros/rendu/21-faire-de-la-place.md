@@ -57,7 +57,7 @@ Oui, et ce n'est pas un bug. Imaginez une salle d'archives. Le nom d'un fichier 
 ```console
 root@srv-logs:/var/log/machines# lsof +L1
 COMMAND  PID   USER FD   TYPE DEVICE    SIZE/OFF NLINK NODE NAME
-rsyslogd  94 syslog 4w    REG    8,1 42949672960     0 3458 /var/log/machines/srv-web/messages.log (deleted)
+rsyslogd  97 syslog 4w    REG    8,1 42949672960     0 3480 /var/log/machines/srv-web/messages.log (deleted)
 ```
 
 Voilà notre homme. `rsyslogd` a ouvert ce fichier il y a longtemps, et il ne l'a jamais refermé : l'ouvrir et le refermer à chaque message lui ferait perdre un temps fou. La colonne `NLINK` compte les étiquettes : zéro. Et `(deleted)` confirme que le nom a disparu.
@@ -87,7 +87,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Un, deux, un, deux"
 
 ```console
 root@srv-logs:/var/log/machines# cat srv-web/messages.log
-2026-12-23T19:43:26.926000+00:00 srv-web notice brulerie: Un, deux, un, deux
+2026-12-23T20:33:44.632000+00:00 srv-web notice brulerie: Un, deux, un, deux
 ```
 
 Le fichier est réapparu, avec un seul message : le tout dernier. « Il y a quelqu'un ? » est perdu.
@@ -112,7 +112,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Dans quel fichier ?"
 root@srv-logs:/var/log/machines# ls srv-web
 hier.log
 root@srv-logs:/var/log/machines# tail -n 1 srv-web/hier.log
-2026-12-23T19:43:27.926000+00:00 srv-web notice brulerie: Dans quel fichier ?
+2026-12-23T20:33:45.632000+00:00 srv-web notice brulerie: Dans quel fichier ?
 root@srv-logs:/var/log/machines# mv srv-web/hier.log srv-web/messages.log
 ```
 
@@ -190,7 +190,7 @@ L'option `-d` (*debug*) a servi de répétition générale : logrotate lit la r�
 root@srv-logs:/var/log/machines# logrotate -f /etc/logrotate.d/machines
 root@srv-logs:/var/log/machines# ls -l srv-web
 total 4
--rw-r----- 1 syslog adm 155 Dec 23 19:43 messages.log-20261223
+-rw-r----- 1 syslog adm 155 Dec 23 20:33 messages.log-20261223
 ```
 
 `messages.log-20261223` : l'ancien journal porte la date du jour. Le nouveau n'existe pas encore ; rsyslog le créera au prochain message.
@@ -202,7 +202,7 @@ Qui réveille logrotate ? Un **minuteur** de systemd :
 ```console
 root@srv-logs:/var/log/machines# systemctl list-timers logrotate.timer
 NEXT                        LEFT          LAST                        PASSED       UNIT            ACTIVATES
-Thu 2026-12-24 00:00:00 UTC 4h 16min left Wed 2026-12-23 18:25:42 UTC 1h 17min ago logrotate.timer logrotate.service
+Thu 2026-12-24 00:00:00 UTC 3h 26min left Wed 2026-12-23 19:16:00 UTC 1h 17min ago logrotate.timer logrotate.service
 
 1 timers listed.
 Pass --all to see loaded but inactive timers, too.
@@ -213,12 +213,12 @@ La colonne `NEXT` donne le prochain passage : minuit. Laissons passer deux nuits
 ```console
 root@srv-logs:/var/log/machines# ls -l srv-web
 total 48
--rw-r----- 1 syslog adm 16405 Dec 25 19:31 messages.log
--rw-r----- 1 syslog adm   118 Dec 23 19:43 messages.log-20261223.gz
--rw-r----- 1 syslog adm   670 Dec 23 23:33 messages.log-20261224.gz
--rw-r----- 1 syslog adm 19386 Dec 24 23:30 messages.log-20261225
+-rw-r----- 1 syslog adm 17157 Dec 25 20:32 messages.log
+-rw-r----- 1 syslog adm   118 Dec 23 20:33 messages.log-20261223.gz
+-rw-r----- 1 syslog adm   588 Dec 23 23:30 messages.log-20261224.gz
+-rw-r----- 1 syslog adm 19385 Dec 24 23:32 messages.log-20261225
 root@srv-logs:/var/log/machines# zgrep -h 'Un, deux' srv-web/*.gz
-2026-12-23T19:43:26.926000+00:00 srv-web notice brulerie: Un, deux, un, deux
+2026-12-23T20:33:44.632000+00:00 srv-web notice brulerie: Un, deux, un, deux
 ```
 
 Tout y est : le journal du jour, celui de la dernière nuit encore lisible, et les plus vieux en `.gz`. Et pas besoin de les décompresser pour y chercher quelque chose : `zgrep` est un `grep` qui sait lire les fichiers compressés.
@@ -236,7 +236,7 @@ root@srv-logs:/var/log/machines# dd if=/dev/zero of=/var/log/gros.log bs=1M
 dd: error writing '/var/log/gros.log': No space left on device
 49144+0 records in
 49143+0 records out
-51530579679 bytes (52 GB, 48 GiB) copied, 0.0008677 s, 59.4 TB/s
+51530576706 bytes (52 GB, 48 GiB) copied, 0.000876195 s, 58.8 TB/s
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G   48G     0 100% /
@@ -252,8 +252,8 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Commande 1205 payee"
 root@srv-logs:/var/log/machines# grep -c 1205 srv-web/messages.log
 0
 root@srv-logs:/var/log/machines# journalctl -u rsyslog -n 2 --no-pager
-Dec 25 19:43:33 srv-logs rsyslogd[94]: file '/var/log/syslog'[3] write error - see https://www.rsyslog.com/solving-rsyslog-write-errors/ for help OS error: No space left on device [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
-Dec 25 19:43:33 srv-logs rsyslogd[94]: action 'action-7-builtin:omfile' (module 'builtin:omfile') message lost, could not be processed. Check for additional error messages before this one. [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
+Dec 25 20:33:50 srv-logs rsyslogd[97]: file '/var/log/syslog'[3] write error - see https://www.rsyslog.com/solving-rsyslog-write-errors/ for help OS error: No space left on device [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
+Dec 25 20:33:50 srv-logs rsyslogd[97]: action 'action-7-builtin:omfile' (module 'builtin:omfile') message lost, could not be processed. Check for additional error messages before this one. [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
 ```
 
 Zéro ligne : la commande 1205 n'a pas été écrite. rsyslog s'en plaint, et sa phrase est claire : `No space left on device`, puis `message lost`. Remarquez où nous la lisons. Pas dans `/var/log/syslog`, puisqu'il ne peut plus y écrire ! C'est `journald`, avec son propre carnet, qui a gardé la trace.
@@ -275,7 +275,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Commande 1206 payee"
 
 ```console
 root@srv-logs:/var/log/machines# grep Commande srv-web/messages.log
-2026-12-25T19:43:35.041000+00:00 srv-web notice brulerie: Commande 1206 payee
+2026-12-25T20:33:52.743000+00:00 srv-web notice brulerie: Commande 1206 payee
 ```
 
 De 1205, pas de trace.
@@ -288,9 +288,9 @@ RELP garantit que le message **arrive** au collecteur, et il est bien arrivé. L
 
 ```console
 root@srv-web:/etc/rsyslog.tls# grep Commande /var/log/syslog
-Dec 23 18:32:39 srv-web brulerie: Commande 1187 expediee
-Dec 25 19:43:33 srv-web brulerie: Commande 1205 payee
-Dec 25 19:43:35 srv-web brulerie: Commande 1206 payee
+Dec 23 19:22:57 srv-web brulerie: Commande 1187 expediee
+Dec 25 20:33:50 srv-web brulerie: Commande 1205 payee
+Dec 25 20:33:52 srv-web brulerie: Commande 1206 payee
 ```
 
 ### Ne pas en arriver là
@@ -326,4 +326,4 @@ Pour un an, il suffirait d'écrire `rotate 365`. Vérifiez seulement, avec `du`,
 - La durée de conservation est une décision, pas un oubli.
 :::
 
-Nos journaux arrivent à l'heure, sans perte, sous enveloppe, et ils ont de la place. Tout cela tient-il encore lorsqu'il faut le refaire seul, sur une machine neuve, un vendredi soir ?
+Nos journaux arrivent à l'heure, sans perte, sous enveloppe, et ils ont de la place. Reste à en convaincre quelqu'un dont le métier est de ne croire personne sur parole.

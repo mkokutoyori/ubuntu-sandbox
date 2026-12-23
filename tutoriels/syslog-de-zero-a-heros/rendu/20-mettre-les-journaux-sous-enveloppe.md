@@ -10,7 +10,7 @@ Depuis le début de ce livre, nos journaux voyagent sur des cartes postales. REL
 
 ```console
 root@srv-logs:~# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 93
+[1] 96
 ```
 
 Sur `PC-ADMIN`, quelqu'un se connecte à la boutique. Il est pressé, il pense déjà à la suite, et il tape son **mot de passe** à la place de son nom :
@@ -25,7 +25,7 @@ Cela vous est déjà arrivé ? À moi aussi. Or, que fait sshd d'un nom qu'il ne
 ```console
 root@srv-logs:~# kill %1
 root@srv-logs:~# grep -a -o 'Failed password.*' /tmp/ecoute.txt
-Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 43056 ssh2
+Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 39898 ssh2
 [1]+  Done                    tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null
 ```
 
@@ -71,8 +71,8 @@ root@pc-admin:~/autorite# openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -
 root@pc-admin:~/autorite# cp autorite.crt /home/user/
 root@pc-admin:~/autorite# ls -l
 total 8
--rw-r--r-- 1 root root 1151 Dec 23 19:43 autorite.crt
--rw------- 1 root root 1704 Dec 23 19:43 autorite.key
+-rw-r--r-- 1 root root 1151 Dec 23 20:33 autorite.crt
+-rw------- 1 root root 1704 Dec 23 20:33 autorite.key
 ```
 
 La commande est longue, mais chaque mot se comprend :
@@ -100,8 +100,8 @@ root@srv-logs:/etc/rsyslog.tls# chgrp syslog srv-logs.key
 root@srv-logs:/etc/rsyslog.tls# chmod 640 srv-logs.key
 root@srv-logs:/etc/rsyslog.tls# ls -l
 total 8
--rw-r--r-- 1 root root    891 Dec 23 19:43 srv-logs.csr
--rw-r----- 1 root syslog 1704 Dec 23 19:43 srv-logs.key
+-rw-r--r-- 1 root root    891 Dec 23 20:33 srv-logs.csr
+-rw-r----- 1 root syslog 1704 Dec 23 20:33 srv-logs.key
 ```
 
 Pourquoi `chgrp syslog` ? Souvenez-vous : rsyslog démarre en `root`, puis devient l'utilisateur `syslog`. Il doit pouvoir relire sa clé, et personne d'autre.
@@ -131,8 +131,8 @@ autorite.crt                            100%  1151     1.1KB/s   00:00
 root@srv-logs:/etc/rsyslog.tls# openssl x509 -in srv-logs.crt -noout -subject -issuer -dates
 subject=CN = srv-logs
 issuer=CN = Autorite de la Brulerie
-notBefore=Dec 23 19:43:05 2026 GMT
-notAfter=Dec 23 19:43:05 2027 GMT
+notBefore=Dec 23 20:33:23 2026 GMT
+notAfter=Dec 23 20:33:23 2027 GMT
 root@srv-logs:/etc/rsyslog.tls# openssl verify -CAfile autorite.crt srv-logs.crt
 srv-logs.crt: OK
 ```
@@ -198,7 +198,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Encore une carte postale"
 root@srv-logs:/etc/rsyslog.tls# grep -c 'carte postale' /var/log/machines/srv-web/messages.log
 0
 root@srv-logs:/etc/rsyslog.tls# grep imrelp /var/log/syslog | tail -n 1
-Dec 23 19:43:07 srv-logs rsyslogd: imrelp[2514]: error 'TLS handshake failed [gnutls error -15: An unexpected TLS packet was received.]', object  'lstn 2514' - input may not work as intended [v8.2610.0 try https://www.rsyslog.com/e/2353 ]
+Dec 23 20:33:25 srv-logs rsyslogd: imrelp[2514]: error 'TLS handshake failed [gnutls error -15: An unexpected TLS packet was received.]', object  'lstn 2514' - input may not work as intended [v8.2610.0 try https://www.rsyslog.com/e/2353 ]
 ```
 
 Le collecteur attendait une poignée de main TLS (*handshake*), il a reçu tout autre chose, et il a refermé la porte. Le message est-il perdu ? Non : `SRV-WEB` n'a pas reçu son `200 OK`, il l'a gardé. Donnons-lui de quoi écrire correctement :
@@ -224,14 +224,14 @@ Le contrôle se fait dans les **deux** sens. Le collecteur vérifie que c'est bi
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep 'carte postale' /var/log/machines/srv-web/messages.log
-2026-12-23T19:43:06.911000+00:00 srv-web notice brulerie: Encore une carte postale
+2026-12-23T20:33:24.617000+00:00 srv-web notice brulerie: Encore une carte postale
 ```
 
 La carte postale est arrivée, dans une enveloppe. Le curieux y voit-il encore quelque chose ?
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 95
+[1] 98
 ```
 
 ```console
@@ -246,7 +246,7 @@ root@srv-logs:/etc/rsyslog.tls# grep -c ' IP ' /tmp/ecoute.txt
 root@srv-logs:/etc/rsyslog.tls# grep -a -c recette /tmp/ecoute.txt
 0
 root@srv-logs:/etc/rsyslog.tls# grep recette /var/log/machines/srv-web/messages.log
-2026-12-23T19:43:14.913000+00:00 srv-web notice brulerie: La recette du melange maison
+2026-12-23T20:33:32.619000+00:00 srv-web notice brulerie: La recette du melange maison
 ```
 
 Des paquets sont bien passés, le mot « recette » n'apparaît dans **aucun** d'eux, et pourtant la ligne est dans le tiroir. L'enveloppe est fermée.
@@ -294,7 +294,7 @@ root@pc-admin:/etc/rsyslog.tls# logger -t brulerie "Je suis srv-web, promis"
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep -r promis /var/log/machines
 root@srv-logs:/etc/rsyslog.tls# grep 'imrelp.*certificate validation' /var/log/syslog | tail -n 1
-Dec 23 19:43:16 srv-logs rsyslogd: imrelp[2514]: authentication error 'certificate validation failed', peer is '' [v8.2610.0 try https://www.rsyslog.com/e/2353 ]
+Dec 23 20:33:34 srv-logs rsyslogd: imrelp[2514]: authentication error 'certificate validation failed', peer is '' [v8.2610.0 try https://www.rsyslog.com/e/2353 ]
 ```
 
 `certificate validation failed`. Le collecteur n'a même pas regardé le nom : la signature n'est pas celle de la Brûlerie, la discussion s'arrête là. Rien n'est entré dans les tiroirs.
@@ -313,7 +313,7 @@ root@pc-admin:~/autorite# systemctl restart rsyslog
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep promis /var/log/machines/pc-admin/messages.log
-2026-12-23T19:43:16.919000+00:00 pc-admin notice brulerie: Je suis srv-web, promis
+2026-12-23T20:33:34.625000+00:00 pc-admin notice brulerie: Je suis srv-web, promis
 ```
 
 Le message est arrivé, mais dans le tiroir `pc-admin`. Il avait beau prétendre être la boutique, le voilà rangé à sa place.
@@ -334,7 +334,7 @@ root@pc-admin:~/autorite# logger -n srv-logs -T -P 514 --rfc3164 -t brulerie "Sa
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep -r papiers /var/log/machines
-/var/log/machines/pc-admin/messages.log:2026-12-23T19:43:24+00:00 pc-admin notice brulerie: Sans enveloppe et sans papiers
+/var/log/machines/pc-admin/messages.log:2026-12-23T20:33:42+00:00 pc-admin notice brulerie: Sans enveloppe et sans papiers
 ```
 
 Aucun papier, aucune enveloppe, et le message est entré ! La porte `514` du chapitre 8 est encore ouverte, car nos scripts Windows s'en servent. Les équipements Cisco ont la leur, la `10514`, tout aussi peu regardante.
@@ -347,7 +347,7 @@ Pour chaque porte de votre collecteur, sachez répondre à trois questions : qui
 
 ### La date au dos de la carte
 
-Une carte d'identité expire. La nôtre aussi : le certificat de `SRV-LOGS` s'arrête le **Dec 23 19:43:05 2027**, heure de Londres. Ce jour-là, à cette seconde, `SRV-WEB` refusera de lui parler, et les journaux cesseront d'arriver. Rien n'aura été modifié nulle part, ce qui rend la panne particulièrement déroutante.
+Une carte d'identité expire. La nôtre aussi : le certificat de `SRV-LOGS` s'arrête le **Dec 23 20:33:23 2027**, heure de Londres. Ce jour-là, à cette seconde, `SRV-WEB` refusera de lui parler, et les journaux cesseront d'arriver. Rien n'aura été modifié nulle part, ce qui rend la panne particulièrement déroutante.
 
 ::: remember
 Un certificat qui expire coupe les journaux d'un coup. Notez la date le jour même où vous le créez, et renouvelez-le un mois avant. `openssl x509 -in srv-logs.crt -noout -enddate` la redonne à tout moment.

@@ -90,9 +90,9 @@ La tâche planifiée passe toutes les cinq minutes. Attendons son prochain passa
 PS C:\Users\Administrator> Get-ScheduledTask -TaskName Transfert-Echecs | Get-ScheduledTaskInfo
 TaskName           : Transfert-Echecs
 TaskPath           : \
-LastRunTime        : 12/23/2026 6:54:57 PM
+LastRunTime        : 12/23/2026 7:45:15 PM
 LastTaskResult     : 0
-NextRunTime        : 12/23/2026 6:59:57 PM
+NextRunTime        : 12/23/2026 7:50:15 PM
 NumberOfMissedRuns : 0
 PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1).RecordId
 1047
@@ -112,7 +112,7 @@ Encore un passage de la tâche…
 
 ```console
 root@srv-logs:~# grep Transfert /var/log/auth.log | tail -n 1
-Dec 23 18:50:27 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5160] Echec de connexion pour Administrator via sshd.exe (evenement 1047)
+Dec 23 19:40:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5160] Echec de connexion pour Administrator via sshd.exe (evenement 1047)
 ```
 
 L'événement 1047 est arrivé, **avec l'heure de l'échec**, et non celle de son arrivée : merci `-Timestamp`. Laissons passer deux tours de plus et comptons combien de fois chaque numéro figure dans `auth.log`. L'option `-o` de `grep` n'affiche que le morceau de ligne qui correspond, et `uniq -c` compte les lignes identiques :
@@ -253,7 +253,7 @@ Une minute plus tard, sur `SRV-LOGS` :
 
 ```console
 root@srv-logs:~# grep PC-COMPTA /var/log/syslog
-Dec 23 19:11:07 PC-COMPTA.mirabelle.lan Compta[5148] Export des factures interrompu
+Dec 23 20:01:25 PC-COMPTA.mirabelle.lan Compta[5148] Export des factures interrompu
 ```
 
 Une seule ligne : l'erreur est arrivée, signée `Compta`, et la reprise, simple information, est restée sur le poste. Elle est dans `/var/log/syslog`, puisque la catégorie `local1` n'a pas de règle à elle.
@@ -276,14 +276,14 @@ Les machines Linux et les équipements Cisco envoient leurs messages à l'instan
 
 ```console
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8
-Dec 23 19:12:37 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5172] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
-Dec 23 19:12:37 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
-Dec 23 19:12:37 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Dec 23 19:12:37 srv-web sshd[90]: Failed password for root from 192.168.10.20 port 48686 ssh2
-Dec 23 19:12:37 srv-web sshd[91]: Failed password for invalid user test from 192.168.10.20 port 48690 ssh2
-Dec 23 19:12:37 srv-web sshd[92]: Failed password for invalid user stagiaire from 192.168.10.20 port 48694 ssh2
-Dec 23 19:12:45 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
-Dec 23 19:12:45 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+Dec 23 20:02:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5172] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
+Dec 23 20:02:55 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+Dec 23 20:02:55 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
+Dec 23 20:02:55 srv-web sshd[101]: Failed password for root from 192.168.10.20 port 51944 ssh2
+Dec 23 20:02:55 srv-web sshd[102]: Failed password for invalid user test from 192.168.10.20 port 51950 ssh2
+Dec 23 20:02:55 srv-web sshd[103]: Failed password for invalid user stagiaire from 192.168.10.20 port 51960 ssh2
+Dec 23 20:03:03 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+Dec 23 20:03:03 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```
 
 Prenez le temps de savourer. Une commande, huit lignes, et toute l'histoire est là : le serveur Linux, le serveur Windows et le commutateur Cisco racontent la même visite, côte à côte. Décortiquons la commande :
@@ -301,10 +301,10 @@ Ce qui nous donne, pour le patron :
 
 | Heure | Où | Ce que disent les journaux |
 | --- | --- | --- |
-| 19:12:37 | `srv-web` | trois mots de passe essayés depuis 192.168.10.20 : `root`, `test`, `stagiaire` |
-| 19:12:37 | `SRV-FICHIERS` | un mot de passe essayé pour `Administrator`, par SSH |
-| 19:12:37 | `SW-BUREAU` | le port `FastEthernet0/2` perd son lien |
-| 19:12:45 | `SW-BUREAU` | il le retrouve, huit secondes plus tard |
+| 20:02:55 | `srv-web` | trois mots de passe essayés depuis 192.168.10.20 : `root`, `test`, `stagiaire` |
+| 20:02:55 | `SRV-FICHIERS` | un mot de passe essayé pour `Administrator`, par SSH |
+| 20:02:55 | `SW-BUREAU` | le port `FastEthernet0/2` perd son lien |
+| 20:03:03 | `SW-BUREAU` | il le retrouve, huit secondes plus tard |
 
 C'est le même tableau qu'au chapitre 7. La première fois, il nous avait fallu ouvrir quatre machines et parler trois langages. Et les heures sont maintenant toutes écrites de la même façon.
 
@@ -320,7 +320,7 @@ Dans un journal classique, le nom de la machine est le quatrième mot de la lign
 
 ```console
 root@srv-logs:~# cat /var/log/auth.log /var/log/syslog /var/log/cisco.log | awk '{print $4}' | sort | uniq -c | sort -rn
-    123 srv-logs
+    128 srv-logs
      69 srv-web
      34 pc-admin
       8 192.168.50.1

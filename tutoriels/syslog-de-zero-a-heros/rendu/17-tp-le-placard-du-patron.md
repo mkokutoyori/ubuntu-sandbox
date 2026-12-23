@@ -49,8 +49,8 @@ root@pc-admin:~# curl -s -o /dev/null http://srv-web/moulin.html
 
 ```console
 root@srv-logs:~# tail -n 2 /var/log/boutique.log
-192.168.10.20 - - [23/Dec/2026:19:31:08 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
-192.168.10.20 - - [23/Dec/2026:19:31:08 +0000] "GET /moulin.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
+192.168.10.20 - - [23/Dec/2026:20:21:26 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
+192.168.10.20 - - [23/Dec/2026:20:21:26 +0000] "GET /moulin.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
 root@srv-logs:~# awk '{print $7}' /var/log/boutique.log | sort | uniq -c | sort -rn
       3 /
       1 /moulin.html
@@ -84,7 +84,7 @@ La boutique est fermée. Et sur `SRV-LOGS` ?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2026-12-23T19:31:10+00:00 recu 2026-12-23T19:31:10.855870+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
+ecrit 2026-12-23T20:21:28+00:00 recu 2026-12-23T20:21:28.561726+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
 ```
 
 L'alerte est **déjà là**. Ce n'est pas nginx qui parle, c'est `systemd`, le programme qui démarre tous les autres (chapitre 3) : il n'a pas réussi à lancer un service, et pour lui c'est une erreur. Notre règle « gravité 3 ou moins » a fait le travail. Le deuxième souhait ne demande donc aucune ligne de configuration, et il vaut pour **tous** les services, sur toutes les machines Linux.
@@ -93,11 +93,11 @@ Cette ligne dit que la boutique est tombée, mais pas pourquoi. Pour cela, on ou
 
 ```console
 root@srv-logs:~# grep nginx /var/log/machines/srv-web/messages.log | grep -v nginx-acces | tail -n 5
-2026-12-23T19:31:10+00:00 srv-web warning nginx-erreurs: 2026/12/23 19:31:10 [emerg] 0#0: unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
-2026-12-23T19:31:10+00:00 srv-web info nginx[113]: nginx: [emerg] unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
-2026-12-23T19:31:10+00:00 srv-web info nginx[113]: nginx: configuration file /etc/nginx/nginx.conf test failed
-2026-12-23T19:31:10+00:00 srv-web notice systemd[1]: nginx.service: Control process exited, code=exited, status=1/FAILURE
-2026-12-23T19:31:10+00:00 srv-web warning systemd[1]: nginx.service: Failed with result 'exit-code'.
+2026-12-23T20:21:28+00:00 srv-web warning nginx-erreurs: 2026/12/23 20:21:28 [emerg] 0#0: unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
+2026-12-23T20:21:28+00:00 srv-web info nginx[124]: nginx: [emerg] unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
+2026-12-23T20:21:28+00:00 srv-web info nginx[124]: nginx: configuration file /etc/nginx/nginx.conf test failed
+2026-12-23T20:21:28+00:00 srv-web notice systemd[1]: nginx.service: Control process exited, code=exited, status=1/FAILURE
+2026-12-23T20:21:28+00:00 srv-web warning systemd[1]: nginx.service: Failed with result 'exit-code'.
 ```
 
 `unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1`. Le fichier, la ligne, et le mot fautif : quelqu'un a écrit `servre` au lieu de `server`. Remarquez que cette explication est de gravité `info` : systemd note ainsi tout ce qu'un service écrit à l'écran. Elle ne pouvait pas figurer dans les alertes.
@@ -147,8 +147,8 @@ root@pc-admin:~# ip link set eth0 up
 
 ```console
 root@srv-logs:~# cat /var/log/cables.log
-2026-12-23T19:31:14.856+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to down
-2026-12-23T19:31:22.856+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to up
+2026-12-23T20:21:32.562+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to down
+2026-12-23T20:21:40.562+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to up
 ```
 
 Une heure, un appareil, un port, un état. Le port `FastEthernet0/2` de `SW-BUREAU` a perdu son câble pendant huit secondes. Reste à savoir ce qui y est branché. Vous le savez : c'est `PC-ADMIN`, et la coupable, c'est l'administration système.

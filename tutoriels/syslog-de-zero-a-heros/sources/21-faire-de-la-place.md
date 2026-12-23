@@ -196,4 +196,4 @@ Pour un an, il suffirait d'écrire `rotate 365`. Vérifiez seulement, avec `du`,
 - La durée de conservation est une décision, pas un oubli.
 :::
 
-Nos journaux arrivent à l'heure, sans perte, sous enveloppe, et ils ont de la place. Tout cela tient-il encore lorsqu'il faut le refaire seul, sur une machine neuve, un vendredi soir ?
+Nos journaux arrivent à l'heure, sans perte, sous enveloppe, et ils ont de la place. Reste à en convaincre quelqu'un dont le métier est de ne croire personne sur parole.

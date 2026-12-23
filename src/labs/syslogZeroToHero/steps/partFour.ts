@@ -120,6 +120,67 @@ const ROTATE_MACHINES = [
   'FIN',
 ].join('\n');
 
+const HOUR_MS = 3_600_000;
+
+const SUBJECT_ROTATION = (files: readonly string[], rhythm: string, kept: number): string[] => [
+  ...files, '{', `    ${rhythm}`, `    rotate ${kept}`, '    dateext', '    compress', '    delaycompress', '    missingok', '    notifempty',
+  '    sharedscripts', '    postrotate', '        /usr/lib/rsyslog/rsyslog-rotate', '    endscript', '}',
+];
+const ROTATE_SUBJECTS = [
+  "cat > /etc/logrotate.d/sujets <<'FIN'",
+  ...SUBJECT_ROTATION(['/var/log/securite.log'], 'monthly', 12),
+  '',
+  ...SUBJECT_ROTATION(['/var/log/alertes.log', '/var/log/boutique.log', '/var/log/cables.log', '/var/log/cisco.log'], 'daily', 30),
+  'FIN',
+].join('\n');
+
+const GUESTS = [
+  'ufw allow 22/tcp',
+  'ufw allow 123/udp',
+  'ufw allow 2514/tcp',
+  `ufw allow from ${s.files} to any port 514 proto tcp`,
+  `ufw allow from ${BRULERIE.offices.compta} to any port 514 proto tcp`,
+  `ufw allow from ${BRULERIE.router.servers} to any port 10514 proto udp`,
+  `ufw allow from ${BRULERIE.offices.switch} to any port 10514 proto udp`,
+  `ufw allow from ${s.switch} to any port 10514 proto udp`,
+].join('\n');
+
+const CHECKUP = [
+  "cat > /usr/local/sbin/bilan <<'FIN'",
+  '#!/bin/bash',
+  'plein=$(df --output=pcent /var/log | tail -n 1 | tr -dc 0-9)',
+  'if [ "$plein" -ge 80 ]; then',
+  '    logger -p user.err -t bilan "disque plein a $plein %"',
+  'fi',
+  '',
+  'if ! openssl x509 -checkend 2592000 -noout -in /etc/rsyslog.tls/srv-logs.crt > /dev/null; then',
+  '    logger -p user.err -t bilan "le certificat expire dans moins de 30 jours"',
+  'fi',
+  '',
+  'for tiroir in /var/log/machines/*; do',
+  '    recents=$(find "$tiroir" -name \'messages.log*\' -size +0 -mtime -1)',
+  '    if [ -z "$recents" ]; then',
+  '        logger -p user.err -t bilan "plus de nouvelles de $(basename "$tiroir")"',
+  '    fi',
+  'done',
+  '',
+  'logger -t bilan "verification terminee, disque a $plein %"',
+  'FIN',
+  'chmod +x /usr/local/sbin/bilan',
+].join('\n');
+
+const OWN_ALERTS = [
+  "cat > /etc/rsyslog.d/40-collecteur.conf <<'FIN'",
+  'if $syslogseverity <= 3 then {',
+  '    action(type="omfile" template="Alerte" file="/var/log/alertes.log"',
+  '           fileCreateMode="0640" fileGroup="adm")',
+  '}',
+  'FIN',
+  'rsyslogd -N1',
+  'systemctl restart rsyslog',
+].join('\n');
+const LAST_CHECKUP = "grep bilan /var/log/syslog | tail -n 5";
+
 export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch18-etat', 'SRV-LOGS', 'timedatectl', [/^System clock synchronized: no$/m, /^ +NTP service: active$/m, /^ +Time zone: Etc\/UTC \(UTC, \+0000\)$/m]),
   linux('ch18-avance', 'SRV-WEB', "systemctl stop chrony\ndate -s '+7 minutes'", [/ UTC \d{4}$/m]),
@@ -268,4 +329,28 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch21-suivante', 'SRV-WEB', 'logger -t brulerie "Commande 1206 payee"', [/^$/m]),
   linux('ch21-trou', 'SRV-LOGS', 'grep Commande srv-web/messages.log', [/Commande 1206 payee$/m], { advanceMs: 61_000, forbids: [/1205/] }),
   linux('ch21-copie', 'SRV-WEB', 'grep Commande /var/log/syslog', [/Commande 1205 payee$/m, /Commande 1206 payee$/m]),
+  linux('ch22-regles', 'SRV-LOGS', `cd\n${ROTATE_SUBJECTS}\nlogrotate -d /etc/logrotate.d/sujets 2>&1 | grep error | head -n 1`, [/^error: skipping "\/var\/log\/securite\.log" because parent directory has insecure permissions/m]),
+  linux('ch22-su', 'SRV-LOGS', "grep '^su' /etc/logrotate.conf\nlogrotate -d /etc/logrotate.conf 2>&1 | grep -A 1 'pattern: /var/log/securite.log'\nlogrotate -d /etc/logrotate.conf 2>&1 | grep -c error", [/^su root adm$/m, /securite\.log\s+monthly \(12 rotations\)$/m, /^0$/m]),
+  linux('ch22-invites', 'SRV-LOGS', GUESTS, [/^Rules updated$/m]),
+  linux('ch22-parefeu', 'SRV-LOGS', 'ufw enable\nufw status', [/^Status: active$/m, /^514\/tcp +ALLOW +192\.168\.50\.30/m]),
+  linux('ch22-sans-papiers', 'PC-ADMIN', 'logger -n srv-logs -T -P 514 --rfc3164 -t brulerie "Encore sans papiers"\nlogger -t brulerie "Avec papiers"', [/^logger: failed to connect to srv-logs port 514$/m]),
+  linux('ch22-papiers-vus', 'SRV-LOGS', "grep -r 'papiers' /var/log/machines --include=messages.log\ntail -n 1 /var/log/ufw.log", [/pc-admin notice brulerie: Avec papiers$/m, /\[UFW BLOCK\] .*SRC=192\.168\.10\.20 DST=192\.168\.50\.10 .*DPT=514 /], { advanceMs: 5000, forbids: [/Encore/] }),
+  linux('ch22-visiteur', 'PC-ADMIN', 'sshpass -p 123456 ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers true', [/Permission denied/]),
+  ios('ch22-reglage', 'SW-BUREAU', 'configure terminal\nend', [/%SYS-5-CONFIG_I/]),
+  linux('ch22-invites-vus', 'SRV-LOGS', 'tail -q -n 1 /var/log/machines/{SW-BUREAU,SRV-FICHIERS*}/messages.log', [/SW-BUREAU notice %SYS-5-CONFIG_I/, /SRV-FICHIERS\S* \w+ \S+ .*Echec de connexion pour Administrator/], { advanceMs: 6 * 60_000 }),
+  linux('ch22-arret', 'SRV-LOGS', 'systemctl stop rsyslog', [/^$/m]),
+  linux('ch22-preuves', 'SRV-WEB', 'for i in 1 2 3 4 5; do logger -t brulerie "Preuve $i"; done', [/^$/m]),
+  linux('ch22-reprise', 'SRV-LOGS', 'systemctl start rsyslog', [/^$/m], { advanceMs: HOUR_MS }),
+  linux('ch22-fin', 'SRV-WEB', 'logger -t brulerie "Fin de la demonstration"', [/^$/m]),
+  linux('ch22-compte', 'SRV-LOGS', "grep 'Preuve\\|demonstration' /var/log/machines/srv-web/messages.log", [/Preuve 1$[\s\S]*Preuve 2$[\s\S]*Preuve 3$[\s\S]*Preuve 4$[\s\S]*Preuve 5$[\s\S]*Fin de la demonstration$/m], { advanceMs: 60_000 }),
+  linux('ch22-periment', 'SRV-LOGS', 'openssl x509 -checkend 2592000 -noout -in /etc/rsyslog.tls/srv-logs.crt\necho $?\nopenssl x509 -checkend 31536000 -noout -in /etc/rsyslog.tls/srv-logs.crt\necho $?', [/^Certificate will not expire\s+0$/m, /^Certificate will expire\s+1$/m]),
+  linux('ch22-bilan', 'SRV-LOGS', CHECKUP, [/^$/m]),
+  linux('ch22-essai', 'SRV-LOGS', `bilan\n${LAST_CHECKUP}`, [/bilan: plus de nouvelles de R-MIRABELLE$/m, /bilan: verification terminee, disque a 1 %$/m]),
+  linux('ch22-bavardes', 'SRV-LOGS', `sed -i 's#machines/\\*#machines/{srv-web,pc-admin}#' /usr/local/sbin/bilan\ngrep tiroir /usr/local/sbin/bilan | head -n 1\nbilan\n${LAST_CHECKUP.replace('5', '1')}`, [/^for tiroir in \/var\/log\/machines\/\{srv-web,pc-admin\}; do$/m, /bilan: verification terminee, disque a 1 %$/m]),
+  linux('ch22-oubli', 'SRV-LOGS', 'grep -c bilan /var/log/alertes.log', [/^0$/m]),
+  linux('ch22-collecteur', 'SRV-LOGS', OWN_ALERTS, [/End of config validation run\. Bye\.$/m], { forbids: [/error/] }),
+  linux('ch22-cron', 'SRV-LOGS', "echo '0 7 * * * root /usr/local/sbin/bilan' > /etc/cron.d/bilan", [/^$/m]),
+  linux('ch22-coupe', 'SRV-WEB', 'systemctl stop rsyslog', [/^$/m]),
+  linux('ch22-matin', 'SRV-LOGS', 'date\ncat /var/log/alertes.log\nls /var/log/*.log-*', [/^ecrit .* srv-logs ERR bilan: plus de nouvelles de srv-web$/m, /alertes\.log-\d{8}/], { advanceMs: 2 * DAY_MS }),
+  linux('ch22-rallume', 'SRV-WEB', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
 ];
