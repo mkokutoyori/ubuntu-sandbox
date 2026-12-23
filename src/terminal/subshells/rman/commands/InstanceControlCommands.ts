@@ -66,7 +66,7 @@ export class ShutdownCommand implements IRmanCommand<string[]> {
 const WITHOUT_PARAMETER_FILE = 'starting Oracle instance without parameter file for retrieval of spfile';
 const SGA_LINE = /Total System Global Area|Fixed Size|Variable Size|Database Buffers|Redo Buffers/i;
 
-function sgaBlock(report: readonly string[]): string[] {
+export function sgaBlock(report: readonly string[]): string[] {
   const sga = report.filter(line => SGA_LINE.test(line)).map(sgaLine);
   return sga.length === 0 ? [] : ['', sga[0], '', ...sga.slice(1)];
 }

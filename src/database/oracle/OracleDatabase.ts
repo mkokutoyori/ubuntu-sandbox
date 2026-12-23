@@ -69,9 +69,11 @@ import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, sessionTraceFileName } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
+import type { DatabaseDuplicationPort, DatabaseFileRequest, ShippedDatabaseFile } from './ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
 import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, anonymousBlockOfExecute } from './cursor/cursorLifecycle';
@@ -1315,33 +1317,35 @@ export class OracleDatabase implements SqlCommandHost {
     return null;
   }
 
-  receiveShippedDatafile(shipped: {
-    kind: 'DATAFILE' | 'CONTROLFILE';
-    fileNo: number; path: string; tablespace: string; tablespaceType: string;
-    sizeBytes: number; body: string; fromDbUniqueName: string;
-  }): void {
-    if (shipped.kind === 'CONTROLFILE') {
-      this.instance.noteDatafileShipped(0, shipped.path, shipped.body);
-      return;
-    }
-    const name = shipped.tablespace.toUpperCase();
-    if (!this.storage.tablespaceExists(name)) {
-      this.storage.createTablespace({
-        name,
-        type: shipped.tablespaceType === 'TEMPORARY' || shipped.tablespaceType === 'UNDO'
-          ? shipped.tablespaceType : 'PERMANENT',
-        status: 'ONLINE',
-        datafiles: [{
-          path: shipped.path,
-          size: `${Math.max(1, Math.round(shipped.sizeBytes / 1_048_576))}M`,
-          autoextend: false,
-        }],
-        blockSize: 8192,
-      });
-    }
+  private _duplicationPort: DatabaseDuplicationPort | null = null;
+
+  setDuplicationPort(port: DatabaseDuplicationPort): void { this._duplicationPort = port; }
+
+  receiveShippedDatafile(shipped: ShippedDatabaseFile): string {
+    if (shipped.kind === 'CONTROLFILE' && shipped.database !== undefined) this._duplicationPort?.adopt(shipped.database);
+    const path = shipped.log === undefined ? shipped.path : this.instance.archivedLogPathFor(shipped.log.sequence);
+    const refused = this.instance.createShippedFile(path, shipped.body);
+    if (refused !== null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040, ...osErrorLines(refused, 3)].join('\n'));
+    if (shipped.log !== undefined) this.instance.catalogArchivedLog(path, shipped.log.sequence, shipped.log.firstScn);
+    if (shipped.kind === 'DATAFILE') this.loadShippedTablespace(shipped);
+    return path;
+  }
+
+  private loadShippedTablespace(shipped: ShippedDatabaseFile): void {
     const payload = parseDatafileImage(shipped.body);
     if (payload) this.storage.loadTablespace(payload);
-    this.instance.noteDatafileShipped(shipped.fileNo, shipped.path, shipped.body);
+    this.instance.logAlertEvent(`Datafile ${shipped.fileNo} received from ${shipped.fromDbUniqueName}: ${shipped.path}`);
+  }
+
+  serveDatabaseFile(request: DatabaseFileRequest): { fileText?: string; mountedDatabase?: MountedDatabaseDescription } {
+    if (request.operation === 'DESCRIBE') return { mountedDatabase: this._duplicationPort?.describe() };
+    if (request.operation === 'REMOVE') {
+      if (this.instance.removeDeviceFile(request.path)) this.instance.forgetArchivedLog(request.path);
+      return {};
+    }
+    const text = this.instance.readDeviceFile(request.path);
+    if (text === null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19505, request.path), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n'));
+    return { fileText: text };
   }
 
   /**

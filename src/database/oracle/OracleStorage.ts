@@ -44,6 +44,7 @@ export interface DatafileEntry {
   maxSize?: string;
   nextSize?: string;
   offline?: boolean;
+  unlisted?: boolean;
   needsRecovery?: boolean;
   restoredCheckpoint?: FrozenCheckpoint;
   frozenCheckpoint?: FrozenCheckpoint;
@@ -639,6 +640,25 @@ export class OracleStorage extends BaseStorage {
    * Rename a datafile path inside whichever tablespace owns it.
    * @returns the tablespace name if the rename happened, `null` otherwise.
    */
+  describeInControlFile(listed: readonly string[], placeholder: (fileNo: number) => string): void {
+    for (const { fileNo, entry } of this.numberedDatafiles()) {
+      if (listed.includes(entry.path)) continue;
+      Object.assign(entry, { path: placeholder(fileNo), offline: true, needsRecovery: true, unlisted: true });
+    }
+    for (const tablespace of this.getAllTablespaces()) if (tablespace.type === 'TEMPORARY') tablespace.datafiles = [];
+  }
+
+  switchUnlistedDatafile(path: string, newPath: string): boolean {
+    const entry = this.numberedDatafiles().map((file) => file.entry).find((candidate) => candidate.path === path);
+    if (entry?.unlisted !== true) return false;
+    Object.assign(entry, { path: newPath, offline: undefined, needsRecovery: undefined, unlisted: undefined });
+    return true;
+  }
+
+  revealUnlistedDatafiles(): void {
+    for (const { entry } of this.numberedDatafiles()) entry.unlisted = undefined;
+  }
+
   renameDatafile(oldPath: string, newPath: string): string | null {
     for (const ts of this.tablespaces.values()) {
       const df = ts.datafiles.find(d => d.path === oldPath);

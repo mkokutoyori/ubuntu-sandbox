@@ -544,6 +544,14 @@ ses lignes vont a la derniere commande journalisee du bloc.
 passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
 lignes `SID=100` des rendus du livre changent avec elle.
 
+### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
+**Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules
+pieces. Ici la commande est refusee en erreur de syntaxe, comme SKIP TABLESPACE, TABLESPACE, LOGFILE, SPFILE SET, PFILE,
+PASSWORD FILE, OPEN RESTRICTED et SECTION SIZE.
+**Pourquoi ce n'est pas ferme** : une piece ne contient pas le dictionnaire (les comptes, les vues, les droits vivent dans le
+catalogue de la cible, lu ici par la session cible) ; il faut l'ecrire dans l'image du tablespace SYSTEM, un chantier de la taille
+d'un sous-systeme. Les autres clauses n'ont aucune capture : leurs scripts memoire ne sont pas documentes ligne a ligne.
+
 ### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
 **Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)
 pour la sauvegarde automatique du fichier de controle et du SPFILE ; le simulateur compte ses octets dans la ligne de la

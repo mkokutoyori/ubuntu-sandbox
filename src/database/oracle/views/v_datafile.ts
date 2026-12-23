@@ -9,6 +9,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { datafileLastChange, datafileStatus } from './_datafileStatus';
+import { missingDatafilePath } from '../OracleConfig';
 import { parseSize } from './_fileSize';
 import { SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 import { datafileCheckpoint } from './_datafileCheckpoint';
@@ -19,6 +20,7 @@ registerView({
   query({ storage, instance }) {
     const rows: (string | number | Date | null)[][] = [];
     for (const { fileNo, tablespace: ts, entry: df } of storage.numberedDatafiles()) {
+      if (df.unlisted === true) continue;
       const bytes = parseSize(df.size);
       rows.push([
         fileNo,
@@ -28,7 +30,7 @@ registerView({
         bytes,
         Math.floor(bytes / (ts.blockSize || 8192)),
         ts.blockSize || 8192,
-        instance.flashedBack && df.needsRecovery === true && ts.name !== 'SYSTEM' ? 'RECOVER' : datafileStatus(ts, df),
+        ts.name !== 'SYSTEM' && ((df.needsRecovery === true && (instance.flashedBack || df.path === missingDatafilePath(fileNo))) || (instance.state === 'MOUNT' && instance.controlFile.origin === 'CREATED')) ? 'RECOVER' : datafileStatus(ts, df),
         ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
         df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
         datafileCheckpoint(df, instance).scn,

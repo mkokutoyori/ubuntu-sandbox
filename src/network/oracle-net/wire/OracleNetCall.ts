@@ -2,6 +2,8 @@ import type { AdministrativeRole } from '@/database/oracle/security/OracleSessio
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import type { ClientNls } from '@/database/oracle/nls/ClientNls';
 import type { DirectPathReply, DirectPathRequest } from '@/database/oracle/sqlloader/DirectPathLoad';
+import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { NS_SDU_SIZE } from './NsPacket';
 import { encodeDataPackets } from './NsStream';
 import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
@@ -19,6 +21,7 @@ export enum OracleNetCallId {
   Identify = 7,
   Describe = 8,
   DirectPath = 9,
+  DatabaseFile = 10,
 }
 
 export enum OracleNetCallStatus {
@@ -77,17 +80,6 @@ export interface OracleNetShipRedoRequest {
   readonly fromDbUniqueName: string;
 }
 
-export interface OracleNetShipDatafileRequest {
-  readonly kind: 'DATAFILE' | 'CONTROLFILE';
-  readonly fileNo: number;
-  readonly path: string;
-  readonly tablespace: string;
-  readonly tablespaceType: string;
-  readonly sizeBytes: number;
-  readonly body: string;
-  readonly fromDbUniqueName: string;
-}
-
 export interface OracleNetColumn {
   readonly name: string;
   readonly dataType: string;
@@ -114,6 +106,8 @@ export interface OracleNetResult {
   readonly logon?: OracleNetLogonGreeting;
   readonly described?: DescribedObject;
   readonly directPath?: DirectPathReply;
+  readonly fileText?: string;
+  readonly mountedDatabase?: MountedDatabaseDescription;
 }
 
 export type OracleNetRequest =
@@ -121,10 +115,11 @@ export type OracleNetRequest =
   | { readonly call: OracleNetCallId.Execute; readonly body: OracleNetExecuteRequest }
   | { readonly call: OracleNetCallId.ExecuteStatement; readonly body: OracleNetStatementRequest }
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
-  | { readonly call: OracleNetCallId.ShipDatafile; readonly body: OracleNetShipDatafileRequest }
+  | { readonly call: OracleNetCallId.ShipDatafile; readonly body: ShippedDatabaseFile }
   | { readonly call: OracleNetCallId.Identify; readonly body: Record<string, never> }
   | { readonly call: OracleNetCallId.Describe; readonly body: OracleNetDescribeRequest }
   | { readonly call: OracleNetCallId.DirectPath; readonly body: DirectPathRequest }
+  | { readonly call: OracleNetCallId.DatabaseFile; readonly body: DatabaseFileRequest }
   | { readonly call: OracleNetCallId.Logoff; readonly body: Record<string, never> };
 
 export type OracleNetResponse =
@@ -161,7 +156,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
     return { call, body: body as OracleNetShipRedoRequest };
   }
   if (call === OracleNetCallId.ShipDatafile) {
-    return { call, body: body as OracleNetShipDatafileRequest };
+    return { call, body: body as ShippedDatabaseFile };
   }
   if (call === OracleNetCallId.Identify) {
     return { call, body: {} };
@@ -171,6 +166,9 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   }
   if (call === OracleNetCallId.DirectPath) {
     return { call, body: body as DirectPathRequest };
+  }
+  if (call === OracleNetCallId.DatabaseFile) {
+    return { call, body: body as DatabaseFileRequest };
   }
   if (call === OracleNetCallId.Logoff) {
     return { call, body: {} };
