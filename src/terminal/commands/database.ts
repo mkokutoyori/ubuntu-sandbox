@@ -38,6 +38,8 @@ import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceC
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
 import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
+import { databaseFindings } from '@/terminal/subshells/rman/core/dataRecoveryAdvisor';
+import { LinuxRmanContext } from '@/terminal/subshells/rman/integration/LinuxRmanContext';
 import { configurationRecordsOf } from '@/terminal/subshells/rman/core/configurationLines';
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
@@ -186,6 +188,11 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       const read = (dev as unknown as { readFileForEditor?: (p: string) => string | null } | null)?.readFileForEditor;
       if (typeof read !== 'function') return null;
       return read.call(dev, path) !== null;
+    });
+
+    db.instance.setFailureFinder(() => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId);
+      return dev === undefined ? [] : databaseFindings(LinuxRmanContext.forDevice(dev));
     });
 
     db.instance.setDamagedBlockProbe((path) => {

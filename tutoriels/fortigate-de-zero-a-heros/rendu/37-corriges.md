@@ -368,7 +368,7 @@ end
 #### Chapitre 30 : superviser
 
 1. L'interface autorise-t-elle `snmp` dans `allowaccess` ? L'agent est-il activé (`config system snmp sysinfo`) ? L'utilisateur, ses deux secrets et ses algorithmes sont-ils identiques des deux côtés ? En version 3, un mauvais secret se lit sur l'outil : `Authentication failure`.
-2. FortiOS attend le numéro court de l'événement, les cinq derniers chiffres :
+2. FortiOS attend le numéro de l'événement, c'est-à-dire la fin du `logid` sans ses zéros de tête :
 
 ```
 config system automation-trigger

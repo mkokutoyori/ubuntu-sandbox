@@ -67,7 +67,7 @@ L'émetteur est l'autorité d'origine : le trafic HTTPS passe **intact**.
 Mais alors, un virus en HTTPS atteindrait la borne ?
 :::
 
-Oui. C'est un **choix**, et un auditeur le relèvera : il faut savoir l'expliquer. Déchiffrer les communications de clients qui n'ont rien signé serait bien plus grave que le risque couvert. On compense autrement : la borne est isolée dans son VLAN, elle ne joint rien d'interne, et l'on y installe un antivirus local et une remise à zéro quotidienne. Une mesure qui compense une faiblesse assumée s'appelle un **contrôle compensatoire** ; gardez l'expression, elle vous servira dans la prochaine partie.
+Oui. C'est un **choix**, et un auditeur le relèvera : il faut savoir l'expliquer. Déchiffrer les communications de clients qui n'ont rien signé serait bien plus grave que le risque couvert. On compense autrement : la borne est isolée dans son VLAN, elle ne joint rien d'interne, et l'on y installe un antivirus local et une remise à zéro quotidienne. Une mesure qui compense une faiblesse assumée s'appelle un **contrôle compensatoire** ; gardez l'expression, elle vous servira en partie 8, au moment de l'audit.
 
 #### Le bilan
 

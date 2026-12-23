@@ -223,7 +223,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
     await serveurDhcp(fgt);
     await pcLan.executeCommand('dhclient -v eth0');
     await taper(fgt, [
-      'config system dns-server', 'edit "port2"', 'set mode forward-only', 'next', 'end',
+      'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "lab-local"',
       'set domain "lab.local"', 'set type primary',
       'config dns-entry',
@@ -243,7 +243,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
     ]);
     await pcLan.executeCommand('dhclient -v eth0');
     await taper(fgt, [
-      'config system dns-server', 'edit "port2"', 'set mode forward-only', 'next', 'end',
+      'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "lab-local"',
       'set domain "lab.local"', 'set type primary',
       'config dns-entry',
@@ -263,7 +263,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
         resolveExternal: (name) => { dehors.push(name); return ['203.0.113.9']; },
         reply: (_i, _t, _p, payload) => { rendu = payload; },
       });
-      serveur.applyInterface({ iface: 'port2', mode: 'forward-only' });
+      serveur.applyInterface({ iface: 'port2', mode: 'recursive' });
       serveur.applyZone({
         name: 'lab-local', domain: 'lab.local', type: 'primary', authoritative: true,
         entries: [{ hostname: 'srv-web', ip: '192.168.20.10' }],
@@ -282,7 +282,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
       resolveExternal: (name) => { dehors.push(name); return ['203.0.113.9']; },
       reply: (_i, _t, _p, payload) => { rendu = payload; },
     });
-    serveur.applyInterface({ iface: 'port2', mode: 'forward-only' });
+    serveur.applyInterface({ iface: 'port2', mode: 'recursive' });
     serveur.applyZone({
       name: 'lab-local', domain: 'lab.local', type: 'primary', authoritative: true,
       entries: [{ hostname: 'srv-web', ip: '192.168.20.10' }],

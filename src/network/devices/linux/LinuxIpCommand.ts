@@ -39,6 +39,7 @@ export interface IpInterfaceInfo {
   isUp: boolean;
   isConnected: boolean;
   isDHCP: boolean;
+  leaseRemainingSec?: number | null;
   txQueueLen?: number;
   qdisc?: string;
   promiscuous?: boolean;
@@ -754,15 +755,9 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
     // L'espace qui précède `scope` appartient à ce qui le précède : au
     // fragment colorié quand il y a un `brd`, à la chaîne nue sinon.
     const brdStr = brd ? ` brd ${c.inet(`${brd} `)}` : ' ';
-    lines.push(`    inet ${c.inet(String(info.ip))}/${info.cidr}${brdStr}${dynFlag}scope ${scope} ${info.name}`);
-    // La durée de vie manquait sur TOUTES les adresses IPv4 — mesuré sur
-    // une vraie machine, où `eth0` la porte comme `lo`. Elle n'est
-    // rendue que pour IPv6 auparavant, si bien que les deux familles
-    // n'étaient pas décrites de la même façon sur la même interface.
-    // `forever` est ce que ce simulateur modélise : la durée restante
-    // d'un bail DHCP existe dans le moteur mais n'est pas acheminée
-    // jusqu'à cette vue, et le fanion `dynamic` dit déjà l'origine.
-    lines.push('       valid_lft forever preferred_lft forever');
+    lines.push(`    inet ${c.inet(String(info.ip))}/${info.cidr}${brdStr}scope ${scope} ${dynFlag}${info.name}`);
+    const lifetime = lifetimeText(info.isDHCP ? info.leaseRemainingSec : null);
+    lines.push(`       valid_lft ${lifetime} preferred_lft ${lifetime}`);
     const primaries = [{ ip: String(info.ip), cidr: info.cidr }];
     const flagged = (info.secondaryIPs ?? []).map((sec) => {
       const secondary = primaries.some((primary) => primary.cidr === sec.cidr

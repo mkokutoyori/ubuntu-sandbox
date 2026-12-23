@@ -338,7 +338,7 @@ Pour le détail négocié :
 
 ```fortios
 FGT-01 # diagnose vpn tunnel list
-name=VPN-Valmont ver=2 serial=1 0.0.0.0:0->203.0.113.6:0
+name=VPN-Valmont ver=2 serial=1 203.0.113.2:0->203.0.113.6:0
 bound_if=wan1 lgwy=static/1 tun=intf mode=auto/1 encap=none/yes
 proxyid_num=1 child_num=1 refcnt=1 ilast=0 olast=0
 stat: rxp=3 txp=3 rxb=252 txb=252

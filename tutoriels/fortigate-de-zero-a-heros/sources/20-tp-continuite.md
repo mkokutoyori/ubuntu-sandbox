@@ -123,7 +123,7 @@ La raison est écrite noir sur blanc : `its override priority is larger`. Et les
 Ils n'ont rien vu.
 
 ::: info
-La section `config system ha` est l'une des rares qui ne se synchronisent **pas** entre les membres : chacun a sa priorité, c'est tout l'intérêt. Voilà pourquoi nous l'avons modifiée directement sur `FGT-B`.
+La **priorité** et l'`override` font partie des rares réglages qui ne se synchronisent **pas** entre les membres, comme le nom de la machine : chacun a sa priorité, c'est tout l'intérêt. Voilà pourquoi nous l'avons modifiée directement sur `FGT-B`.
 :::
 
 ### Pour aller plus loin

@@ -202,8 +202,8 @@ describe('TP 21 — Monter un cluster et le faire basculer', () => {
 
       const vue = await maitre.executeCommand('diagnose sys ha checksum cluster');
       expect(vue).not.toMatch(/Unknown action|unknown path/i);
-      expect(vue).toMatch(/is_manage_master\(\)=1/);
-      expect(vue).toMatch(/is_manage_master\(\)=0/);
+      expect(vue).toMatch(/is_manage_primary\(\)=1/);
+      expect(vue).toMatch(/is_manage_primary\(\)=0/);
       const blocs = vue.split('==================').filter(b => b.includes('root:'));
       expect(blocs).toHaveLength(2);
       const empreintes = blocs.map(b => /^root: (\S+)/m.exec(b)?.[1]);

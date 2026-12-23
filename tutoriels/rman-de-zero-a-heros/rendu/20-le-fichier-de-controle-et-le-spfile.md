@@ -247,7 +247,7 @@ AUTOBACKUP search with format "%F" not attempted because DBID was not set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 14:15:05
+RMAN-03002: failure of restore command at 01/18/2027 14:15:03
 RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece
 ```
 

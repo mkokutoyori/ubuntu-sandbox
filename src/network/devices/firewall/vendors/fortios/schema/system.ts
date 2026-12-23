@@ -16,6 +16,7 @@ import {
 } from '../../../mgmt/ManagementAccess';
 import { resolveFortiTimezone, unimplementedFortiIndexes } from './timezones';
 import type { EmailSecurity } from '../../../mgmt/EmailService';
+import type { DnsZoneEntryType } from '../../../l3/FirewallDnsServer';
 import type { AdvertisedPrefix } from '../../../l3/FirewallIpv6';
 import { parseIpv6Prefix } from '../../../../../core/Ipv6Arithmetic';
 import { CONSOLE_BAUD_RATES } from '../../../mgmt/ConsoleSettings';
@@ -1025,9 +1026,9 @@ export const SYSTEM_DNS_SERVER: FortiTableSpec = {
       readOnly: true,
     },
     choice('mode', 'DNS server mode.', [
-      { keyword: 'recursive', description: 'Answer from the local zones, then recurse.' },
-      { keyword: 'non-recursive', description: 'Answer from the local zones only.' },
-      { keyword: 'forward-only', description: 'Forward what the local zones do not hold.' },
+      { keyword: 'recursive', description: 'Shadow DNS database and forward.' },
+      { keyword: 'non-recursive', description: 'Public DNS database only.' },
+      { keyword: 'forward-only', description: 'Forward only.' },
     ], 'recursive'),
     { ...reference('dnsfilter-profile', 'DNS filter profile.', ['dnsfilter profile']), datasourceReference: true },
     enable('doh', 'Enable/disable DNS over HTTPS/443 (default = disable).'),
@@ -1044,6 +1045,10 @@ export const SYSTEM_DNS_SERVER: FortiTableSpec = {
     context.device.removeDnsServerInterface(key);
   },
 };
+
+const SERVED_DNS_ENTRY_TYPES: readonly { readonly type: DnsZoneEntryType; readonly attribute: string }[] = [
+  { type: 'A', attribute: 'ip' }, { type: 'AAAA', attribute: 'ipv6' }, { type: 'CNAME', attribute: 'canonical-name' },
+];
 
 export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
   path: ['system', 'dns-database'],
@@ -1063,8 +1068,8 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
       { keyword: 'secondary', description: 'Secondary zone.' },
     ], 'primary'),
     choice('view', 'Zone view.', [
-      { keyword: 'shadow', description: 'Answer only clients of this FortiGate.' },
-      { keyword: 'public', description: 'Answer any client.' },
+      { keyword: 'shadow', description: 'Shadow DNS zone to serve internal clients.' },
+      { keyword: 'public', description: 'Public DNS zone to serve public clients.' },
     ], 'shadow'),
     count('ttl', 'Default time-to-live value for the entries of this DNS zone (0 - 2147483647 sec, default = 86400).', 0, 2147483647, 86400),
     enable('authoritative', 'Enable/disable authoritative answers.', true),
@@ -1105,9 +1110,11 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
           { keyword: 'MX', description: 'Mail exchange record.' },
           { keyword: 'NS', description: 'Name server record.' },
         ], 'A'),
+        count('ttl', 'Time-to-live in seconds.', 0, 2147483647, 0),
         word('hostname', 'Name of the host.'),
         address('ip', 'IPv4 address of the host.'),
-        count('ttl', 'Time-to-live in seconds.', 0, 2147483647, 0),
+        { name: 'ipv6', help: 'IPv6 address of the host.', quoted: false, parts: [{ name: 'ipv6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'], availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'AAAA' },
+        { ...word('canonical-name', 'Canonical name of the host.'), availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'CNAME' },
       ],
       onCommit(entry) {
         if ((entry.effective('hostname')[0] ?? '') === '') return "node_check_object fail! for hostname is empty.\nAttribute 'hostname' MUST be set.";
@@ -1117,20 +1124,27 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
   ],
   onCommit(object, context) {
     if ((object.effective('domain')[0] ?? '') === '') return "node_check_object fail! for domain is empty.\nAttribute 'domain' MUST be set.";
+    if (object.effective('status')[0] === 'disable') { context.device.removeDnsZone(object.key); return undefined; }
     context.device.applyDnsZone({
       name: object.key,
       domain: object.effective('domain')[0] ?? '',
       type: object.effective('type')[0] ?? 'primary',
       authoritative: object.effective('authoritative')[0] !== 'disable',
+      view: object.effective('view')[0] === 'public' ? 'public' : 'shadow',
+      ttl: Number(object.effective('ttl')[0] ?? '86400'),
       primaryName: object.effective('primary-name')[0] ?? '',
       contact: object.effective('contact')[0] ?? '',
       ipPrimary: object.effective('ip-primary')[0] ?? '',
       entries: object.childEntries('dns-entry')
-        .filter(entry => entry.effective('status')[0] !== 'disable'
-          && (entry.effective('type')[0] ?? 'A') === 'A')
-        .map(entry => ({
+        .filter(entry => entry.effective('status')[0] !== 'disable')
+        .flatMap(entry => {
+          const type = SERVED_DNS_ENTRY_TYPES.find(served => served.type === (entry.effective('type')[0] ?? 'A'));
+          return type === undefined ? [] : [{ entry, ...type }];
+        })
+        .map(({ entry, type, attribute }) => ({
           hostname: entry.effective('hostname')[0] ?? '',
-          ip: entry.effective('ip')[0] ?? '0.0.0.0',
+          type,
+          ip: entry.effective(attribute)[0] ?? '',
           ttl: Number(entry.effective('ttl')[0] ?? '0'),
         })),
     });

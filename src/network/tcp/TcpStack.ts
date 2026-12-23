@@ -277,6 +277,23 @@ export function resetSegmentAt(
   return seg;
 }
 
+export function closingDataSegment(
+  sourcePort: number, destinationPort: number, sequence: number, acknowledgement: number,
+  payload: StreamPayload, localIp: string, remoteIp: string,
+): TcpSegment {
+  const flags = noFlags();
+  flags.ack = true;
+  flags.psh = true;
+  flags.fin = true;
+  const seg: TcpSegment = {
+    type: 'tcp', sourcePort, destinationPort, sequence: sequence >>> 0, acknowledgement: acknowledgement >>> 0,
+    dataOffset: 5, flags, window: TCP_DEFAULT_WINDOW, checksum: 0, urgentPointer: 0,
+    options: [], payload,
+  };
+  seg.checksum = computeTcpChecksum(seg, localIp, remoteIp);
+  return seg;
+}
+
 export function segmentPayloadSize(seg: TcpSegment): number {
   if (seg.payload === undefined) return 0;
   return isStreamPayload(seg.payload) ? seg.payload.length : OPAQUE_PAYLOAD_SEQUENCE_UNITS;

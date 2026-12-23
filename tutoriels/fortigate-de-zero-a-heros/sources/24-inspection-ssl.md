@@ -14,7 +14,7 @@ Créons le profil antivirus et attachons-le à la politique des agents :
 
 {{step:ch23-antivirus}}
 
-Nous passons cette fois la politique en mode **proxy** (chapitre 12) : le FortiGate reçoit la réponse en entier avant de la transmettre, et peut donc présenter une page d'explication quand il bloque. Premier essai, en HTTP :
+Nous passons cette fois la politique en mode **proxy** (chapitre 12) : le FortiGate reçoit la réponse en entier avant de la transmettre : pas un morceau du fichier n'atteint le poste avant le verdict. Premier essai, en HTTP :
 
 {{step:ch23-http-bloque}}
 

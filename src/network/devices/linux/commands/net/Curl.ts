@@ -42,7 +42,7 @@ async function runCurlInterruptibly(ctx: LinuxCommandContext, args: string[], st
     const result = await runCurl(commandCurlHost(ctx, interruption.signal, stdin), args);
     const status = interruption.exitStatus();
     if (status !== null) return { output: '', exitCode: status, stderr: '' };
-    return { output: result.output, exitCode: result.exitCode, stderr: result.stderr };
+    return { output: result.output, exitCode: result.exitCode, stderr: result.stderr, chunks: result.chunks };
   } finally {
     interruption.release();
   }

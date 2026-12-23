@@ -697,6 +697,7 @@ export class OracleDatabase implements SqlCommandHost {
       // The instance checks datafile existence at OPEN time but does not
       // own the storage layer — give it the canonical V$DATAFILE list.
       this.instance.setDatafileLister(() => this.storage.listDatafiles());
+      this.instance.setDatafileSettler((scn) => this.storage.settleDatafilesAt(scn));
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
       this.storage.useScnClock(() => this.instance.getCurrentScn());
       this.instance.onAbort(() => this.rollBackOpenTransactions());

@@ -1,13 +1,15 @@
 import type {
-  IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel,
+  GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel,
 } from '../../../vpn/IpsecTunnelTable';
 import { renderProposal } from '../../../vpn/IpsecProposals';
 
-export function renderVpnTunnelList(tunnels: IpsecTunnelTable, now: number, only?: string): string {
+export function renderVpnTunnelList(
+  tunnels: IpsecTunnelTable, now: number, host: Pick<IkeGatewayView, 'localGatewayOf'>, only?: string,
+): string {
   const all = tunnels.all().filter(tunnel => only === undefined || tunnel.name === only);
   if (all.length === 0) return '';
 
-  const blocks = all.map(tunnel => renderTunnel(tunnels, tunnel, now));
+  const blocks = all.map(tunnel => renderTunnel(tunnels, tunnel, now, host.localGatewayOf(tunnel.name)));
   return blocks.join('\n------------------------------------------------------\n');
 }
 
@@ -27,7 +29,7 @@ export function renderVpnTunnelSummary(tunnels: IpsecTunnelTable): string {
 }
 
 function renderTunnel(
-  tunnels: IpsecTunnelTable, tunnel: Phase1Tunnel, now: number,
+  tunnels: IpsecTunnelTable, tunnel: Phase1Tunnel, now: number, local: string,
 ): string {
   const state = tunnels.stateOf(tunnel.name);
   const selectors = tunnels.selectorsOf(tunnel.name);
@@ -35,7 +37,7 @@ function renderTunnel(
 
   const lines: string[] = [
     `name=${tunnel.name} ver=${tunnel.ikeVersion} serial=${serial} `
-    + `0.0.0.0:0->${tunnel.remoteGateway}:0`,
+    + `${local}:0->${tunnel.remoteGateway}:0`,
     `bound_if=${tunnel.boundInterface} lgwy=static/1 tun=intf mode=auto/1 encap=none/yes`,
     `proxyid_num=${selectors.length} child_num=${selectors.length} refcnt=1 ilast=`
     + `${sinceSeconds(state?.lastInboundAt, now)} olast=`
@@ -78,41 +80,79 @@ function sinceSeconds(at: number | null | undefined, now: number): number {
   return Math.max(0, Math.floor((now - at) / 1000));
 }
 
-export interface ModeCfgView {
+export interface IkeGatewayView {
+  interfaceIndex(name: string): number;
+  ikeGatewaysOf(tunnel: string): readonly GatewaySecurityAssociation[];
+  localGatewayOf(tunnel: string): string;
   getModeCfgPool(): {
-    assignmentsOf(tunnel: string): readonly {
+    assignmentOf(tunnel: string, peer: string): {
       address: string; netmask: string; user?: string;
-    }[];
+    } | undefined;
   };
 }
 
+const IKE_PORT = 500;
+const NAT_TRAVERSAL_PORT = 4500;
+
+function renderDialupGateway(
+  tunnel: Phase1Tunnel, gateway: GatewaySecurityAssociation, index: number,
+  selectors: number, now: number, host: IkeGatewayView,
+): string {
+  const assignment = host.getModeCfgPool().assignmentOf(tunnel.name, gateway.peer);
+  const lines = [
+    'vd: root/0',
+    `name: ${tunnel.name}_${index}`,
+    ...gatewayIdentity(tunnel, gateway, host),
+    `created: ${sinceSeconds(gateway.createdAt, now)}s ago`,
+  ];
+  if (assignment?.user !== undefined) {
+    lines.push(`${tunnel.ikeVersion === 2 ? 'eap-user' : 'xauth-user'}: ${assignment.user}`);
+  }
+  if (assignment !== undefined) lines.push(`assigned IPv4 address: ${assignment.address}/${assignment.netmask}`);
+  lines.push('IKE SA: created 1/1', `IPsec SA: created ${selectors}/${selectors}`);
+  return lines.join('\n');
+}
+
+function gatewayIdentity(
+  tunnel: Phase1Tunnel,
+  gateway: Pick<GatewaySecurityAssociation, 'peer' | 'local' | 'natTraversal'>, host: IkeGatewayView,
+): readonly string[] {
+  const port = gateway.natTraversal ? NAT_TRAVERSAL_PORT : IKE_PORT;
+  return [
+    `version: ${tunnel.ikeVersion}`,
+    `interface: ${tunnel.boundInterface} ${host.interfaceIndex(tunnel.boundInterface)}`,
+    `addr: ${gateway.local}:${port} -> ${gateway.peer}:${port}`,
+  ];
+}
+
 export function renderIkeGatewayList(
-  tunnels: IpsecTunnelTable, now: number, host?: ModeCfgView, only?: string,
+  tunnels: IpsecTunnelTable, now: number, host: IkeGatewayView, only?: string,
 ): string {
   const listed = only === undefined
     ? tunnels.all() : tunnels.all().filter(entry => entry.name === only);
-  const blocks = listed.map(tunnel => {
+  const blocks = listed.flatMap(tunnel => {
     const state = tunnels.stateOf(tunnel.name);
     const selectors = tunnels.selectorsOf(tunnel.name);
+    if (tunnel.type === 'dynamic') {
+      return host.ikeGatewaysOf(tunnel.name).map((gateway, index) =>
+        renderDialupGateway(tunnel, gateway, index, selectors.length, now, host));
+    }
     const up = state?.status === 'up' ? selectors.length : 0;
 
     const lines = [
       `vd: root/0`,
       `name: ${tunnel.name}`,
-      `version: ${tunnel.ikeVersion}`,
-      `interface: ${tunnel.boundInterface} 0`,
-      `addr: 0.0.0.0:500 -> ${tunnel.remoteGateway}:500`,
+      ...gatewayIdentity(tunnel, {
+        local: host.localGatewayOf(tunnel.name), peer: tunnel.remoteGateway,
+        natTraversal: state?.natTraversalUsed === true,
+      }, host),
       `created: ${sinceSeconds(state?.establishedAt ?? null, now)}s ago`,
     ];
-    for (const assignment of host?.getModeCfgPool().assignmentsOf(tunnel.name) ?? []) {
-      if (assignment.user !== undefined) lines.push(`xauth-user: ${assignment.user}`);
-      lines.push(`assigned IPv4 address: ${assignment.address}/${assignment.netmask}`);
-    }
     const held = tunnels.receivedAssignment(tunnel.name);
     if (held) lines.push(`assigned IPv4 address: ${held.address}/${held.netmask}`);
     lines.push(`IKE SA: created ${state?.gatewayUp ? '1/1' : '0/0'}`);
     lines.push(`IPsec SA: created ${up}/${selectors.length}`);
-    return lines.join('\n');
+    return [lines.join('\n')];
   });
   return blocks.join('\n------------------------------------------------------\n');
 }

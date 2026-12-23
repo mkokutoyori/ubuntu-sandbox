@@ -2261,6 +2261,12 @@ export abstract class EndHost extends Equipment {
     return this.dhcpInterfaces.has(iface);
   }
 
+  dhcpLeaseRemainingSec(iface: string): number | null {
+    const lease = this.isDHCPConfigured(iface) ? this.dhcpClient.getState(iface).lease : null;
+    if (!lease) return null;
+    return Math.max(0, Math.floor((lease.expiration - this.getSystemClockMs()) / 1000));
+  }
+
   disableDhcpOnInterface(iface: string): void {
     this.dhcpInterfaces.delete(iface);
   }
