@@ -47,32 +47,32 @@ PS C:\Users\Administrator> Get-WinEvent -LogName System -Oldest -MaxEvents 6
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:13:58 PM            12 Information      The operating system started at system time 2026-12-23T13:13:58.361000000Z.
+12/23/2026 2:35:31 PM            12 Information      The operating system started at system time 2026-12-23T14:35:31.991000000Z.
 
    ProviderName: Microsoft-Windows-Kernel-Boot
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:13:58 PM            20 Information      The last shutdown's success status was true. The last boot's success status was true.
+12/23/2026 2:35:31 PM            20 Information      The last shutdown's success status was true. The last boot's success status was true.
 
    ProviderName: EventLog
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:13:58 PM          6005 Information      The Event log service was started.
+12/23/2026 2:35:31 PM          6005 Information      The Event log service was started.
 
    ProviderName: Service Control Manager
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:13:58 PM          7036 Information      The DHCP Client service entered the running state.
-12/23/2026 1:13:58 PM          7036 Information      The Windows Update service entered the running state.
+12/23/2026 2:35:31 PM          7036 Information      The DHCP Client service entered the running state.
+12/23/2026 2:35:31 PM          7036 Information      The Windows Update service entered the running state.
 
    ProviderName: Microsoft-Windows-Winlogon
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:13:58 PM          7001 Information      User Logon Notification for Customer Experience Improvement Program
+12/23/2026 2:35:31 PM          7001 Information      User Logon Notification for Customer Experience Improvement Program
 ```
 
 PowerShell range les événements par **fournisseur** (*ProviderName*), le composant de Windows qui les a écrits, et ouvre un petit paragraphe chaque fois que le fournisseur change. On y lit le démarrage du serveur, comme on lisait celui du routeur au chapitre précédent :
@@ -91,7 +91,7 @@ Tout ne va pas si bien, pourtant. Demandons l'événement **le plus récent** du
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -LogName System -MaxEvents 1 | Format-List TimeCreated,ProviderName,Id,LevelDisplayName,Message
-TimeCreated      : 12/23/2026 1:13:58 PM
+TimeCreated      : 12/23/2026 2:35:31 PM
 ProviderName     : Microsoft-Windows-Time-Service
 Id               : 134
 LevelDisplayName : Warning
@@ -104,7 +104,7 @@ Découpons cette fiche, comme nous l'avons fait pour une ligne syslog et pour un
 
 | Champ | Exemple | Signification |
 |-------|---------|---------------|
-| `TimeCreated` | `12/23/2026 1:13:58 PM` | le moment de l'événement, à l'heure locale de la machine |
+| `TimeCreated` | `12/23/2026 2:35:31 PM` | le moment de l'événement, à l'heure locale de la machine |
 | `ProviderName` | `Microsoft-Windows-Time-Service` | qui parle : le composant qui a écrit l'événement |
 | `Id` | `134` | le numéro de l'événement |
 | `LevelDisplayName` | `Warning` | la gravité |
@@ -140,10 +140,10 @@ PS C:\Users\Administrator> Get-WinEvent -LogName System -MaxEvents 4
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:19:10 PM          7036 Information      The Print Spooler service entered the running state.
-12/23/2026 1:19:10 PM          7035 Information      The Print Spooler service was successfully sent a start control.
-12/23/2026 1:19:10 PM          7036 Information      The Print Spooler service entered the stopped state.
-12/23/2026 1:19:10 PM          7035 Information      The Print Spooler service was successfully sent a stop control.
+12/23/2026 2:40:44 PM          7036 Information      The Print Spooler service entered the running state.
+12/23/2026 2:40:44 PM          7035 Information      The Print Spooler service was successfully sent a start control.
+12/23/2026 2:40:44 PM          7036 Information      The Print Spooler service entered the stopped state.
+12/23/2026 2:40:44 PM          7035 Information      The Print Spooler service was successfully sent a stop control.
 ```
 
 Pour chaque opération, deux événements, à lire de bas en haut puisque le plus récent est en tête :
@@ -170,7 +170,7 @@ Sous Linux, `logger` nous permettait d'écrire nos propres messages. Windows a u
 PS C:\Users\Administrator> eventcreate /T WARNING /ID 100 /L APPLICATION /SO Brulerie /D "Four numero 2 en surchauffe"
 SUCCESS: An event of type 'WARNING' was created in the 'APPLICATION' log with 'Brulerie' as the source.
 PS C:\Users\Administrator> Get-WinEvent -LogName Application -MaxEvents 1 | Format-List TimeCreated,ProviderName,Id,LevelDisplayName,Message
-TimeCreated      : 12/23/2026 1:19:40 PM
+TimeCreated      : 12/23/2026 2:41:14 PM
 ProviderName     : Brulerie
 Id               : 100
 LevelDisplayName : Warning
@@ -189,7 +189,7 @@ PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Application'
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:19:40 PM           100 Warning          Four numero 2 en surchauffe
+12/23/2026 2:41:14 PM           100 Warning          Four numero 2 en surchauffe
 ```
 
 C'est l'équivalent de `journalctl -t brulerie`. Et pour l'équivalent de `journalctl -p warning`, on filtre sur le niveau, avec les valeurs numériques du tableau plus haut. Voici les erreurs (2) et les avertissements (3) du journal `System` :
@@ -200,7 +200,7 @@ PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System'; Lev
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:13:58 PM           134 Warning          NtpClient was unable to set a manual peer to use as a time source because of DNS resolution error on 'time.windows.com'. NtpClient will try again in 15 minutes and double the reattempt interval thereafter. The error was: No such host is known. (0x80072AF9)
+12/23/2026 2:35:31 PM           134 Warning          NtpClient was unable to set a manual peer to use as a time source because of DNS resolution error on 'time.windows.com'. NtpClient will try again in 15 minutes and double the reattempt interval thereafter. The error was: No such host is known. (0x80072AF9)
 ```
 
 Seul l'avertissement du service de temps ressort : le démarrage et nos manipulations du *Spooler* n'étaient que des `Information`.
@@ -236,7 +236,7 @@ Refusé, évidemment. Sur `SRV-FICHIERS`, cherchons dans le journal `Security` l
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1 | Format-List TimeCreated,Id,KeywordsDisplayNames,Message
-TimeCreated          : 12/23/2026 1:20:10 PM
+TimeCreated          : 12/23/2026 2:41:44 PM
 Id                   : 4625
 KeywordsDisplayNames : {Audit Failure}
 Message              : An account failed to log on.
@@ -303,8 +303,8 @@ PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-12/23/2026 1:20:10 PM             4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 59474 [preauth]
-12/23/2026 1:20:10 PM             4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 59474 ssh2
+12/23/2026 2:41:44 PM             4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 39378 [preauth]
+12/23/2026 2:41:44 PM             4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 39378 ssh2
 ```
 
 Surprise : ces lignes, vous les connaissez ! `Failed password for Administrator from 192.168.10.20 port … ssh2` : c'est mot pour mot le message que `sshd` écrivait dans `/var/log/auth.log` sur `SRV-WEB`. Le serveur SSH de Windows est le même programme, OpenSSH, et il écrit ses messages façon syslog, simplement rangés dans un journal Windows, `OpenSSH/Operational`. On y trouve l'adresse de `PC-ADMIN`, `192.168.10.20`.
@@ -320,7 +320,7 @@ PS C:\Users\Administrator> wevtutil qe Application /c:1 /rd:true /f:text
 Event[0]:
   Log Name: Application
   Source: Brulerie
-  Date: 2026-12-23T13:19:40.373
+  Date: 2026-12-23T14:41:14.003
   Event ID: 100
   Task: N/A
   Level: Warning
