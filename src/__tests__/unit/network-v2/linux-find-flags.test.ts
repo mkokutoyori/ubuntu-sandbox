@@ -23,9 +23,9 @@ beforeEach(() => {
 function buildFixture(pc: LinuxPC): void {
   const exec = (pc as any).executor;
   const vfs = exec.vfs;
-  vfs.mkdir('/tmp/F', 0o755, 0, 0);
-  vfs.mkdir('/tmp/F/inner', 0o755, 0, 0);
-  vfs.mkdir('/tmp/F/inner/deep', 0o755, 0, 0);
+  vfs.mkdir('/tmp/F', 0o777, 0, 0);
+  vfs.mkdir('/tmp/F/inner', 0o777, 0, 0);
+  vfs.mkdir('/tmp/F/inner/deep', 0o777, 0, 0);
   vfs.writeFile('/tmp/F/Top.TXT',      'x'.repeat(100),  0, 0, 0o022);
   vfs.writeFile('/tmp/F/keep.log',     'y'.repeat(2048), 0, 0, 0o022);
   vfs.writeFile('/tmp/F/inner/m.txt',  'z'.repeat(50),   0, 0, 0o022);

@@ -3130,7 +3130,7 @@ export abstract class LinuxMachine extends EndHost
                 backlog: SSHD_LISTEN_BACKLOG,
                 identity: { pid: process.pid, processName: 'sshd' },
                 onAccept: (socket) => {
-                  this.noteSshWirePeer(socket.remoteIp, socket.remotePort);
+                  this.noteSshWirePeer(socket);
                   this.openSshConnectionProcess(socket.remoteIp, socket.remotePort);
                   this.getSshServerHandler().register(socket as unknown as TcpStream, socket.remoteIp);
                 },
@@ -3169,7 +3169,7 @@ export abstract class LinuxMachine extends EndHost
             backlog: SSHD_LISTEN_BACKLOG,
             identity: { pid, processName: 'sshd' },
             onAccept: (socket) => {
-              this.noteSshWirePeer(socket.remoteIp, socket.remotePort);
+              this.noteSshWirePeer(socket);
               this.openSshConnectionProcess(socket.remoteIp, socket.remotePort);
               this.getSshServerHandler().register(socket as unknown as TcpStream, socket.remoteIp);
             },
@@ -3398,12 +3398,16 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private readonly sshPeerPorts: Map<string, number> = new Map();
-  private readonly sshWirePeers = new Set<string>();
+  private readonly sshWirePeers = new Map<string, { readonly address: string; readonly port: number }>();
   private sshNextClientPort = 0;
 
-  noteSshWirePeer(fromIp: string, port: number): void {
-    this.sshPeerPorts.set(fromIp, port);
-    this.sshWirePeers.add(fromIp);
+  private noteSshWirePeer(socket: Pick<TcpSocket, 'remoteIp' | 'remotePort' | 'localIp' | 'localPort'>): void {
+    this.sshPeerPorts.set(socket.remoteIp, socket.remotePort);
+    this.sshWirePeers.set(socket.remoteIp, { address: socket.localIp, port: socket.localPort });
+  }
+
+  sshServerEndpoint(fromIp: string): { readonly address: string; readonly port: number } | null {
+    return this.sshWirePeers.get(fromIp) ?? null;
   }
 
   private readonly sshConnectionPids = new Map<string, number>();
@@ -6799,6 +6803,10 @@ export abstract class LinuxMachine extends EndHost
       return matches.length === 0 ? [word] : matches;
     });
     return this.executor.rmDryRun(expanded, answers);
+  }
+
+  sshAddOnTerminal(args: readonly string[]): ReturnType<LinuxCommandExecutor['sshAddOnTerminal']> {
+    return this.executor.sshAddOnTerminal(args);
   }
 
   beginOtpEnrolment(args: readonly string[]): GoogleAuthenticatorEnrolment {

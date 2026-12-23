@@ -922,7 +922,18 @@ export class LinuxFirewallManager {
     return !isV6 && IPAddress.isValid(mask);
   }
 
-  private parseRuleArgs(action: Action, args: string[]): UfwRule | string {
+  private parseRuleArgs(action: Action, given: string[]): UfwRule | string {
+    const commentAt = given.indexOf('comment');
+    if (commentAt < 0) return this.parseUncommentedRule(action, given);
+    const comment = given[commentAt + 1];
+    if (comment === undefined) return "ERROR: Option 'comment' missing required argument";
+    if (comment.includes("'")) return 'ERROR: Invalid syntax';
+    const rule = this.parseUncommentedRule(action, [...given.slice(0, commentAt), ...given.slice(commentAt + 2)]);
+    if (typeof rule !== 'string') rule.comment = comment;
+    return rule;
+  }
+
+  private parseUncommentedRule(action: Action, args: string[]): UfwRule | string {
     let i = 0;
 
     let direction: RuleDirection = 'in';
@@ -1005,7 +1016,6 @@ export class LinuxFirewallManager {
     let fromPort = '';
     let port = '';
     let proto = '';
-    let comment = '';
 
     let i = 0;
     while (i < args.length) {
@@ -1030,10 +1040,6 @@ export class LinuxFirewallManager {
           i += 2;
         }
         if (word === 'from') { from = resolved; fromPort = boundPort; } else { to = resolved; port = boundPort; }
-      } else if (word === 'comment') {
-        if (i + 1 >= args.length) return 'ERROR: missing comment text';
-        comment = args.slice(i + 1).join(' ');
-        i = args.length;
       } else {
         return 'ERROR: invalid rule syntax';
       }
@@ -1047,7 +1053,7 @@ export class LinuxFirewallManager {
 
     const portStr = port ? (proto ? `${port}/${proto}` : port) : 'Anywhere';
     return {
-      action, direction, port: portStr, from, to, iface, v6: false, comment, route: false,
+      action, direction, port: portStr, from, to, iface, v6: false, comment: '', route: false,
       ...(fromPort ? { fromPort } : {}), ...(proto && !port ? { proto } : {}),
     };
   }
