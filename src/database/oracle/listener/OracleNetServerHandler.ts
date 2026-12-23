@@ -176,6 +176,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
           : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
+      session.executor.recordSqlPlusLogonCalls();
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
         result: { columns: [], rows: [], isQuery: false, logon: { previousLogon: session.previousLogon ?? null, versionBanner: database.instance.getVersionBanner() } },

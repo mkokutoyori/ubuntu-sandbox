@@ -138,7 +138,7 @@ describe('.dnssd files', () => {
     const vfs = (pc as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
     vfs.mkdirp('/etc/systemd/dnssd', 0o755, 0, 0);
     vfs.writeFile('/etc/systemd/dnssd/web.dnssd', `${head}Zorglub=1\n`, 0, 0, 0o644);
-    await pc.executeCommand('systemctl restart systemd-resolved');
+    await pc.executeCommand('sudo systemctl restart systemd-resolved');
     expect(await pc.executeCommand('journalctl --no-pager -t systemd-resolved')).toContain("/etc/systemd/dnssd/web.dnssd:4: Unknown key name 'Zorglub' in section 'Service', ignoring.");
   });
 });

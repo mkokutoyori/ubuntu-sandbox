@@ -29,6 +29,8 @@ import { parseDatafileImage } from './storage/DatafileImage';
 import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
 import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import { sysAuditRecord } from './security/audit/OsAuditFile';
+import { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditSession';
+import { mandatorilyAuditedPackageOwner } from './security/audit/unified/UnifiedAuditTarget';
 import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
@@ -288,7 +290,7 @@ export class OracleDatabase implements SqlCommandHost {
     sid: number; serial: number; username: string; schema?: string;
     osCtx: OsSecurityContext; authenticationMethod: AuthenticationMethod;
     type?: 'USER' | 'BACKGROUND'; authenticatedIdentity?: string;
-    transport?: ConnectTransport; proxyUser?: string; auditSessionId?: number;
+    transport?: ConnectTransport; proxyUser?: string; auditSessionId?: number; unifiedAudit?: UnifiedAuditSession;
   }): OracleSession {
     const user = this.catalog.getUser(args.username.toUpperCase());
     const session = new OracleSession({
@@ -302,6 +304,7 @@ export class OracleDatabase implements SqlCommandHost {
       authenticatedIdentity: args.authenticatedIdentity ?? user?.externalName,
       proxyUser: args.proxyUser,
       auditSessionId: args.auditSessionId,
+      unifiedAudit: args.unifiedAudit,
       transport: args.transport,
       instance: this.buildInstanceIdentity(),
     });
@@ -459,7 +462,30 @@ export class OracleDatabase implements SqlCommandHost {
   private failedLogon(user: string, returncode: number, osCtx: OsSecurityContext, transport: ConnectTransport, authMethod: AuthenticationMethod): void {
     const auditSessionId = this.storage.nextAuditSessionId();
     this.instance.withTransientServerProcess(transport === 'beq', process => this.logon(user, auditSessionId, returncode, osCtx,
-      'CREATE SESSION', false, { process, commentText: this.logonComment(user, authMethod, transport, osCtx) }));
+      'CREATE SESSION', false, {
+        process, commentText: this.logonComment(user, authMethod, transport, osCtx),
+        unifiedAudit: this.openUnifiedAudit({ dbUsername: user, currentUser: user, method: authMethod, role: null, byOperatingSystem: false, transport, osCtx }),
+      }));
+  }
+
+  private openUnifiedAudit(login: {
+    dbUsername: string | null; currentUser: string | null; method: AuthenticationMethod; role: AdministrativeRole | null;
+    byOperatingSystem: boolean; transport: ConnectTransport; osCtx: OsSecurityContext;
+  }): UnifiedAuditSession {
+    return new UnifiedAuditSession({
+      dbUsername: login.dbUsername, currentUser: login.currentUser, authenticationMethod: login.method, administrativeRole: login.role,
+      authenticatedByOperatingSystem: login.byOperatingSystem, transport: login.transport, programName: login.osCtx.program ?? null,
+      serverAddress: this.instance.hostAddress(), clientAddress: this.clientAddress(login.transport, login.osCtx),
+      enablements: this.catalog.unifiedPolicies.enablements(),
+    });
+  }
+
+  private openAdministrativeAudit(role: AdministrativeRole, account: string, osCtx: OsSecurityContext, auth: AdminConnectAuth | undefined): UnifiedAuditSession {
+    const byOperatingSystem = authenticatedByOperatingSystem(auth, osCtx);
+    return this.openUnifiedAudit({
+      dbUsername: byOperatingSystem ? account : administrativeAuditUser(auth, osCtx), currentUser: account, method: role, role,
+      byOperatingSystem, transport: auth?.transport ?? 'beq', osCtx,
+    });
   }
 
   private clientAddress(transport: ConnectTransport, osCtx: OsSecurityContext): string {
@@ -947,12 +973,15 @@ export class OracleDatabase implements SqlCommandHost {
         : 'PASSWORD';
       connInfo.authMethod = authMethod;
       connInfo.transport = transport;
+      const unifiedAudit = this.openUnifiedAudit({
+        dbUsername: upperUser, currentUser: upperUser, method: authMethod, role: null, byOperatingSystem: false, transport, osCtx,
+      });
       const session = this.openSession({
         sid, serial, username: upperUser, osCtx, authenticationMethod: authMethod,
-        transport, proxyUser: upperProxy, auditSessionId,
+        transport, proxyUser: upperProxy, auditSessionId, unifiedAudit,
       });
       this.logon(upperUser, auditSessionId, 0, osCtx, 'CREATE SESSION', false, {
-        process: this.instance.auditProcessOf(sid), commentText: this.logonComment(upperUser, authMethod, transport, osCtx),
+        process: this.instance.auditProcessOf(sid), commentText: this.logonComment(upperUser, authMethod, transport, osCtx), unifiedAudit,
       });
       this.publishConnectionTrace({
         username: upperUser, sessionId: sid, serial, osCtx, transport,
@@ -982,7 +1011,9 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private rejectOsAuthentication(role: AdministrativeRole, osCtx: OsSecurityContext): never {
-    this.logon('', 0, 1017, osCtx, role, true);
+    this.logon('', 0, 1017, osCtx, role, true, {
+      unifiedAudit: this.openUnifiedAudit({ dbUsername: null, currentUser: null, method: role, role: null, byOperatingSystem: false, transport: 'beq', osCtx }),
+    });
     this.instance.withTransientServerProcess(true, process => this.appendSysAudit(process,
       { auditUser: '/', role: undefined, osCtx, transport: 'beq' }, 'CONNECT', auditActionNumber('LOGON'), 1017));
     this.publishConnectionTrace({
@@ -994,7 +1025,9 @@ export class OracleDatabase implements SqlCommandHost {
 
   private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string, transport: ConnectTransport, refusal: string): never {
     const returncode = oracleErrorCode(refusal);
-    this.logon(user, 0, returncode, osCtx, role, true);
+    this.logon(user, 0, returncode, osCtx, role, true, {
+      unifiedAudit: this.openUnifiedAudit({ dbUsername: user, currentUser: user, method: role, role: null, byOperatingSystem: false, transport, osCtx }),
+    });
     this.instance.withTransientServerProcess(transport === 'beq', process => this.appendSysAudit(process,
       { auditUser: user, role: undefined, osCtx, transport }, 'CONNECT', auditActionNumber('LOGON'), returncode));
     this.publishConnectionTrace({
@@ -1049,11 +1082,12 @@ export class OracleDatabase implements SqlCommandHost {
 
       const sessionId = String(sid);
       this.securityEngine.openSession(sessionId, 'SYS', 'SYS', { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' }, this.catalog, sid, serial);
-      this.logon('SYS', ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, 'SYSDBA', false);
+      const unifiedAudit = this.openAdministrativeAudit('SYSDBA', 'SYS', osCtx, auth);
       const sysSession = this.openSession({
         sid, serial, username: 'SYS', osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
-        authenticationMethod: 'SYSDBA', transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
+        authenticationMethod: 'SYSDBA', transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID, unifiedAudit,
       });
+      this.logon('SYS', ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, 'SYSDBA', false, { process: this.instance.auditProcessOf(sid), unifiedAudit });
       this.appendSysAudit(this.instance.auditProcessOf(sid), connInfo, 'CONNECT', auditActionNumber('LOGON'), 0);
       this.publishConnectionTrace({
         username: 'SYS', sessionId: sid, serial, osCtx, transport: connInfo.transport,
@@ -1121,12 +1155,13 @@ export class OracleDatabase implements SqlCommandHost {
       this.securityEngine.openSession(sessionId, account, account,
         { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         this.catalog, sid, serial);
-      this.logon(account, ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, role, false);
+      const unifiedAudit = this.openAdministrativeAudit(role, account, osCtx, auth);
 
       const administratorSession = this.openSession({
         sid, serial, username: account, osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
-        authenticationMethod: role, transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
+        authenticationMethod: role, transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID, unifiedAudit,
       });
+      this.logon(account, ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, role, false, { process: this.instance.auditProcessOf(sid), unifiedAudit });
       this.appendSysAudit(this.instance.auditProcessOf(sid), connInfo, 'CONNECT', auditActionNumber('LOGON'), 0);
       this.publishConnectionTrace({
         username: account, sessionId: sid, serial, osCtx, transport: connInfo.transport,
@@ -1171,7 +1206,10 @@ export class OracleDatabase implements SqlCommandHost {
         this.catalog.recordLogoff(conn.username, this.sessions.get(sid)?.auditSessionId ?? 0, conn.osCtx?.osUser, conn.osCtx?.hostname, conn.osCtx?.terminal,
           privileged ? conn.role : 'CREATE SESSION', {
             conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory: false,
-          }, privileged ? {} : { process: this.instance.auditProcessOf(sid), logoff: this.logoffStatistics(sid) }, ending);
+          }, {
+            process: this.instance.auditProcessOf(sid), unifiedAudit: this.sessions.get(sid)?.unifiedAudit ?? null,
+            ...(privileged ? {} : { logoff: this.logoffStatistics(sid) }),
+          }, ending);
         const role = conn.role ?? 'NORMAL';
         this.publishConnectionTrace({
           username: conn.username, sessionId: sid, serial: conn.serial,
@@ -1387,7 +1425,10 @@ export class OracleDatabase implements SqlCommandHost {
     }
     const storedCode = storedCodeEvent(trimmed, executor.getContext().currentSchema);
     const plsql = storedCode !== null && parsesOutsideSql(storedCode)
-      ? this.withDdlTriggers(executor, trimmed, () => [storedCode], () => this.routePlsql(executor, trimmed, upper, sliceMs)!)
+      ? executor.runStoredCodeDefinition(
+        `${storedCode.event} ${storedCode.objectType}`, { owner: storedCode.objectOwner, name: storedCode.objectName }, storedCode.event === 'CREATE' ? original : sent,
+        () => this.withDdlTriggers(executor, trimmed, () => [storedCode], () => this.routePlsql(executor, trimmed, upper, sliceMs)!),
+      )
       : this.routePlsql(executor, trimmed, upper, sliceMs);
     if (plsql) return plsql;
 
@@ -3462,6 +3503,12 @@ export class OracleDatabase implements SqlCommandHost {
    * verified the prefix; this method extracts the routine name and
    * positional argument list, then forwards.
    */
+  private auditMandatoryPackage(executor: OracleExecutor, routine: string): void {
+    const packageName = routine.split('.')[0];
+    const owner = mandatorilyAuditedPackageOwner(packageName);
+    if (owner !== null) executor.auditObjectAction('EXECUTE PROCEDURE', owner, packageName);
+  }
+
   private invokeBuiltinPackage(
     executor: OracleExecutor,
     call: string,
@@ -3475,6 +3522,7 @@ export class OracleDatabase implements SqlCommandHost {
     const argString = withStandardLiterals(m[2] ?? '');
     const routine = builtinPackageRegistry.resolve(fullName);
     if (!routine) return;                  // unknown routine → swallow
+    this.auditMandatoryPackage(executor, fullName);
 
     const args = OracleDatabase.bindNamedArguments(
       this.splitTopLevelArgs(argString), routine.parameters, fullName.split('.')[1]).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));

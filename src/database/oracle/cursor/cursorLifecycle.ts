@@ -60,6 +60,7 @@ export function auditOrGrantAction(statement: Statement): string | undefined {
       if (statement.onSpecial?.kind === 'DEFAULT') return `${verb} DEFAULT`;
       return statement.onObject || statement.onSpecial ? `${verb} OBJECT` : `SYSTEM ${verb}`;
     }
+    case 'AuditPolicyStatement': return statement.disable ? 'NOAUDIT OBJECT' : 'AUDIT OBJECT';
     case 'GrantStatement':
     case 'RevokeStatement': {
       const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';

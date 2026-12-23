@@ -26,6 +26,6 @@ export async function up(extra = '', http = ''): Promise<LinuxServer> {
   await site(srv, `${http}${SERVER(extra)}`);
   const test = await sh(srv, 'nginx -t');
   if (!test.includes('successful')) throw new Error(test);
-  await sh(srv, 'systemctl start nginx');
+  await sh(srv, 'sudo systemctl start nginx');
   return srv;
 }

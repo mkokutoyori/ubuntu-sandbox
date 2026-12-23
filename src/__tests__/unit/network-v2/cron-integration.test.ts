@@ -99,16 +99,16 @@ describe('cron integration — daemon execution', () => {
 
   it('CI-13 a stopped cron service does not run jobs', async () => {
     await pc.executeCommand('echo "* * * * * touch /tmp/should-not-exist" | crontab -');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     pc.cronTick(future);
     expect(vfsOf(pc).exists('/tmp/should-not-exist')).toBe(false);
   });
 
   it('CI-14 @reboot jobs run when cron (re)starts', async () => {
     await pc.executeCommand('echo "@reboot touch /tmp/booted" | crontab -');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     pc.cronTick(future);
-    await pc.executeCommand('systemctl start cron');
+    await pc.executeCommand('sudo systemctl start cron');
     pc.cronTick(new Date(2030, 0, 1, 12, 1));
     expect(vfsOf(pc).exists('/tmp/booted')).toBe(true);
   });

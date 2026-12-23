@@ -88,7 +88,7 @@ export async function serveZones(server: Cli, zones: readonly ZoneSpec[]): Promi
       `echo 'zone "${zone.name}" { type master; file "/etc/bind/db.${zone.name}"; };' >> /etc/bind/named.conf.local`,
     );
   }
-  lines.push('systemctl restart named');
+  lines.push('sudo systemctl restart named');
   await taper(server, lines);
 }
 

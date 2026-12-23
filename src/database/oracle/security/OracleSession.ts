@@ -30,6 +30,7 @@ import {
 import { hostNowDate } from '../time/OracleHostClock';
 import { USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 import type { ConnectTransport } from '../OracleDatabase';
+import type { UnifiedAuditSession } from './audit/unified/UnifiedAuditSession';
 
 export type AdministrativeRole = 'SYSDBA' | 'SYSOPER' | 'SYSBACKUP' | 'SYSDG' | 'SYSKM' | 'SYSRAC';
 
@@ -75,6 +76,7 @@ export interface OracleSessionInit {
   service?: string;
   auditSessionId?: number;
   transport?: ConnectTransport;
+  unifiedAudit?: UnifiedAuditSession;
   /** Optional proxy user (set when CONNECT <client>[<proxy>]). */
   proxyUser?: string;
   /** Optional externalised identity (kerberos@REALM / DN / etc.). */
@@ -97,6 +99,10 @@ const ADMINISTRATIVE_METHODS: ReadonlySet<AuthenticationMethod> = new Set(['SYSD
 export const ADMINISTRATIVE_AUDIT_SESSION_ID = 4294967295;
 
 const SQLPLUS_PROGRAM = /^sqlplus@/i;
+
+export function isSqlPlusProgram(program: string | null | undefined): boolean {
+  return SQLPLUS_PROGRAM.test(program ?? '');
+}
 const SQLPLUS_MODULE = 'SQL*Plus';
 const PROGRAMS_NAMING_THEIR_MODULE = /^(?:rman|dgmgrl)@/i;
 
@@ -105,7 +111,7 @@ export const SQL_LOADER_MODULES = { conventional: 'SQL Loader Conventional Path 
 
 function logonModule(program: string, method: AuthenticationMethod): string | null {
   if (SQL_LOADER_PROGRAM.test(program)) return SQL_LOADER_MODULES.conventional;
-  if (SQLPLUS_PROGRAM.test(program)) return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
+  if (isSqlPlusProgram(program)) return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
   return PROGRAMS_NAMING_THEIR_MODULE.test(program) ? program : null;
 }
 
@@ -121,9 +127,9 @@ export function connectAuthenticationType(method: AuthenticationMethod): Authent
 }
 
 const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
-  'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH', 
+  'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH',
   'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID',
-  'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'STATEMENTID', 'UNIFIED_AUDIT_SESSIONID',
+  'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'STATEMENTID',
 ]);
 
 export class OracleSession {
@@ -134,6 +140,7 @@ export class OracleSession {
   readonly type: 'USER' | 'BACKGROUND';
   readonly auditSessionId: number;
   readonly transport: ConnectTransport;
+  readonly unifiedAudit: UnifiedAuditSession | null;
   /** Persistent — does NOT change across SET ROLE / ALTER SESSION. */
   readonly sessionUser: string;
   /** Schema in effect right now (mutated by ALTER SESSION SET CURRENT_SCHEMA). */
@@ -251,6 +258,7 @@ export class OracleSession {
     this.type = init.type ?? 'USER';
     this.auditSessionId = init.auditSessionId ?? 0;
     this.transport = init.transport ?? 'beq';
+    this.unifiedAudit = init.unifiedAudit ?? null;
     this.sessionUser = init.username.toUpperCase();
     this.currentSchema = (init.schema ?? init.username).toUpperCase();
     this.currentUser = this.sessionUser;
@@ -318,6 +326,7 @@ export class OracleSession {
       case 'CURRENT_USER':                   return this.currentUser;
       case 'CURRENT_SCHEMA':                 return this.currentSchema;
       case 'OS_USER':                        return this.osUser;
+      case 'UNIFIED_AUDIT_SESSIONID':        return this.unifiedAudit === null ? null : String(this.unifiedAudit.sessionId);
 
       // Authentication
       case 'AUTHENTICATION_METHOD':          return this.administrativeBequeath() ? 'OS' : isAdministrativeMethod(this.authenticationMethod) ? 'PASSWORD' : this.authenticationMethod;

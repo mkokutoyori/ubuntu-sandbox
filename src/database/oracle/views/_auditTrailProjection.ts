@@ -21,20 +21,7 @@ const str = (name: string, length: number): ColumnMeta => ({ name, dataType: ora
 const num = (name: string): ColumnMeta => ({ name, dataType: oracleNumber(38) });
 const date = (name: string): ColumnMeta => ({ name, dataType: oracleDate() });
 
-const OBJECT_PRIVILEGE_POSITIONS = [
-  'ALTER', 'AUDIT', 'COMMENT', 'DELETE', 'GRANT', 'INDEX', 'INSERT', 'LOCK', 'CREATE', 'SELECT', 'UPDATE',
-  'REFERENCES', 'EXECUTE', 'VIEW', 'DROP', 'ANALYZE', 'CREATE', 'READ', 'WRITE', 'KEEP SEQUENCE', 'ENQUEUE',
-  'DEQUEUE', 'UNDER', 'ON COMMIT', 'REWRITE', 'UPSERT', 'DEBUG', 'FLASHBACK', 'MERGE', 'USE', 'FLASHBACK ARCHIVE',
-  'DIRECTORY EXECUTE',
-];
-
 const SESSION_SUMMARY_ACTIONS = ['ALTER', 'AUDIT', 'COMMENT', 'DELETE', 'GRANT', 'INDEX', 'INSERT', 'LOCK', 'RENAME', 'SELECT', 'UPDATE', 'REFERENCES', 'EXECUTE'];
-
-function objectPrivilegeMask(entry: AuditEntry): string | null {
-  if (entry.objPrivilege === null) return null;
-  const granted = new Set(entry.objPrivilege.split(','));
-  return OBJECT_PRIVILEGE_POSITIONS.map(name => (granted.has(name) ? 'Y' : '-')).join('').padEnd(32, '-');
-}
 
 const OBJECT_ACTION_OF_NAME: ReadonlyMap<string, string> = new Map([
   ...OBJECT_ACTION_COLUMNS.map(({ action }) => [action, action] as [string, string]),
@@ -61,7 +48,7 @@ const SPECS: Readonly<Record<string, ColumnSpec>> = {
   ACTION_NAME: { meta: str('ACTION_NAME', 28), value: e => e.actionName },
   NEW_OWNER: { meta: str('NEW_OWNER', 128), value: () => null },
   NEW_NAME: { meta: str('NEW_NAME', 128), value: () => null },
-  OBJ_PRIVILEGE: { meta: str('OBJ_PRIVILEGE', 32), value: e => objectPrivilegeMask(e) },
+  OBJ_PRIVILEGE: { meta: str('OBJ_PRIVILEGE', 32), value: e => e.objPrivilege },
   SYS_PRIVILEGE: { meta: str('SYS_PRIVILEGE', 40), value: e => e.sysPrivilege },
   ADMIN_OPTION: { meta: str('ADMIN_OPTION', 1), value: e => e.adminOption },
   GRANTEE: { meta: str('GRANTEE', 128), value: e => e.grantee },

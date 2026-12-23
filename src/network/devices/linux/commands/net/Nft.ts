@@ -1,8 +1,14 @@
+import { Deny, Satisfy, Scope } from '../../iam/policy/CommandPrivilegePolicy';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 
 export const nftCommand: LinuxCommand = {
   name: 'nft',
+  privilege: {
+    satisfiedBy: Satisfy.root,
+    appliesWhen: Scope.unlessOnly('-v', '-V', '--version', '-h', '--help'),
+    deny: Deny.withMessage('Operation not permitted (you must be root)'),
+  },
   package: 'nftables',
   needsNetworkContext: true,
   usage: 'nft list ruleset',

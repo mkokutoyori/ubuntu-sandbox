@@ -1054,6 +1054,7 @@ export class SQLPlusSession {
         });
         // Phase 7: bind sessionId for oracle.session.*/transaction.*/dml.*/ddl.* events.
         this.executor.setSessionId(String(this.sid));
+        this.executor.recordSqlPlusLogonCalls();
       }
       // Phase 7: emit oracle.session.connected on the same bus as the instance.
       this.db.instance.getBus().publish({

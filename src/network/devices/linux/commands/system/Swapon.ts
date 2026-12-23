@@ -274,6 +274,7 @@ export function runSwapoff(ctx: LinuxCommandContext, args: string[]): Outcome {
     if (name === 'version' || item.letter === 'V') return { output: 'swapoff from util-linux 2.37.2', exitCode: 0 };
     flags.add(name);
   }
+  if (ctx.executor.userMgr.currentUid !== 0 && memory.swapAreas.length > 0) return { output: 'swapoff: Not superuser.', exitCode: 16 };
   const verbose = flags.has('v') || flags.has('verbose');
   const lines: string[] = [];
   if (flags.has('a') || flags.has('all')) {

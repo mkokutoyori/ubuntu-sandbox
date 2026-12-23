@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { linux } from './builders';
+import { linux, linuxAs } from './builders';
 
 export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch20-en-marche', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running', [
@@ -18,6 +18,10 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch20-ftp-arret', 'SRV-TILLEULS', 'nc -zv 127.0.0.1 21\nsystemctl disable --now vsftpd\nsystemctl is-active vsftpd\nsystemctl is-enabled vsftpd\nnc -zv 127.0.0.1 21', [
     /^Connection to 127\.0\.0\.1 21 port \[tcp\/ftp\] succeeded!$/m, /^Removed \/etc\/systemd\/system\/multi-user\.target\.wants\/vsftpd\.service\.$/m,
     /^inactive\ndisabled$/m, /^nc: connect to 127\.0\.0\.1 port 21 \(tcp\) failed: Connection refused$/m,
+  ]),
+  linuxAs('julien', 'ch20-julien', 'SRV-TILLEULS', 'systemctl is-active fail2ban\nsystemctl stop fail2ban\nsystemctl disable ufw\nsystemctl is-active fail2ban', [
+    /^Failed to stop fail2ban\.service: Interactive authentication required\.\nSee system logs and 'systemctl status fail2ban\.service' for details\.$/m,
+    /^Failed to disable unit: Interactive authentication required\.$/m, /^active$/m,
   ]),
   linux('ch20-ftp-masque', 'SRV-TILLEULS', 'systemctl mask vsftpd\nsystemctl start vsftpd\nsystemctl status vsftpd', [
     /^Created symlink \/etc\/systemd\/system\/vsftpd\.service → \/dev\/null\.$/m, /^Failed to start vsftpd\.service: Unit vsftpd\.service is masked\.$/m,

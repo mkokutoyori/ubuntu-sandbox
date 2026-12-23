@@ -102,9 +102,9 @@ describe('cron s aligne sur la minute suivante', () => {
     const { pc, tour } = laboratoire();
     await pc.executeCommand('echo "@reboot echo boot >> /home/user/b.txt" | crontab -');
 
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     tour('2027-03-01T09:18:00Z');
-    await pc.executeCommand('systemctl start cron');
+    await pc.executeCommand('sudo systemctl start cron');
     tour('2027-03-01T09:19:00Z');
 
     expect((await pc.executeCommand('cat /home/user/b.txt')).trim()).toBe('boot');

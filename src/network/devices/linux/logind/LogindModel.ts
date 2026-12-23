@@ -77,12 +77,14 @@ function virtualConsoleNumber(tty: string): number {
   return match === null ? 0 : Number(match[1]);
 }
 
+export const comesFromTheNetwork = (origin: string): boolean => origin !== '' && origin !== ':0';
+
 export function logindSessions(sources: LogindSessionSources): LogindSession[] {
   return liveSshSessions(sources).map((session, index) => {
     const id = loginctlSessionId(session, index);
     const tty = session.onTerminal === false ? '' : session.tty;
     const onSeat = tty !== '' && !tty.startsWith('pts/');
-    const remote = session.fromIp !== '' && session.fromIp !== ':0';
+    const remote = comesFromTheNetwork(session.fromIp);
     return {
       id,
       uid: session.uid,

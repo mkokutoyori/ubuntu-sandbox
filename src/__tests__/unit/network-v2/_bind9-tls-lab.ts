@@ -71,7 +71,7 @@ export async function lab(peer: 'pc' | 'server' = 'pc'): Promise<Lab> {
         config,
         'zone "banquehorizon.com" { type primary; file "/etc/bind/db.banquehorizon.com"; };', '',
       ].join('\n'));
-      return server.executeCommand('systemctl start named');
+      return server.executeCommand('sudo systemctl start named');
     },
     dig: (arguments_) => pc.executeCommand(`dig @${SERVER_IP} ${arguments_}`),
   };

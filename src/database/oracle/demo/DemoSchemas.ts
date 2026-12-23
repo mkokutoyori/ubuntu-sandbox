@@ -297,6 +297,8 @@ export function installSCOTTSchema(db: OracleDatabase): void {
   db.disconnect(sid);
 }
 
+const LATEST_DATE = new Date(8_640_000_000_000_000);
+
 /**
  * Install all demo schemas.
  */
@@ -304,6 +306,7 @@ export function installAllDemoSchemas(db: OracleDatabase): void {
   installHRSchema(db);
   installSCOTTSchema(db);
   installFcubsliveSchema(db);
+  db.catalog.purgeUnifiedTrail(LATEST_DATE);
 }
 
 // Re-export for direct access

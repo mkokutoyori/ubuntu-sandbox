@@ -46,7 +46,7 @@ async function journal(pc: LinuxPC): Promise<string[]> {
 }
 
 async function restart(pc: LinuxPC): Promise<void> {
-  await pc.executeCommand('systemctl restart systemd-networkd');
+  await pc.executeCommand('sudo systemctl restart systemd-networkd');
 }
 
 describe('networkd configuration diagnostics', () => {

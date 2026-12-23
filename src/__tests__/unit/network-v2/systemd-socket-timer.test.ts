@@ -282,13 +282,13 @@ describe('socket activation over a real cable', () => {
       ['[Unit]', 'Description=Relay Socket', '[Socket]', 'ListenStream=7777'].join('\n'), 0, 0, 0o644);
     vfsOf(server).writeFile('/etc/systemd/system/relay.service',
       ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/bin/sleep 1000'].join('\n'), 0, 0, 0o644);
-    await server.executeCommand('systemctl daemon-reload');
+    await server.executeCommand('sudo systemctl daemon-reload');
     return { server, client };
   }
 
   it('a TCP connection to the socket port starts the service on the server', async () => {
     const { server, client } = await buildLab();
-    await server.executeCommand('systemctl start relay.socket');
+    await server.executeCommand('sudo systemctl start relay.socket');
     expect((await server.executeCommand('systemctl is-active relay')).trim()).toBe('inactive');
 
     const connected = client.tcpProbeSync(new IPAddress(SERVER_IP), 7777);
@@ -299,9 +299,9 @@ describe('socket activation over a real cable', () => {
 
   it('the socket port refuses connections once the socket unit is stopped', async () => {
     const { server, client } = await buildLab();
-    await server.executeCommand('systemctl start relay.socket');
-    await server.executeCommand('systemctl stop relay.socket');
-    await server.executeCommand('systemctl stop relay');
+    await server.executeCommand('sudo systemctl start relay.socket');
+    await server.executeCommand('sudo systemctl stop relay.socket');
+    await server.executeCommand('sudo systemctl stop relay');
 
     const connected = client.tcpProbeSync(new IPAddress(SERVER_IP), 7777);
 
@@ -313,9 +313,9 @@ describe('socket activation over a real cable', () => {
     const { server } = await buildLab();
     vfsOf(server).writeFile('/etc/systemd/system/sweep.timer',
       ['[Unit]', '[Timer]', 'OnActiveSec=30', 'Unit=relay.service'].join('\n'), 0, 0, 0o644);
-    await server.executeCommand('systemctl daemon-reload');
+    await server.executeCommand('sudo systemctl daemon-reload');
     const armedAt = new Date();
-    await server.executeCommand('systemctl start sweep.timer');
+    await server.executeCommand('sudo systemctl start sweep.timer');
 
     server.cronTick(new Date(armedAt.getTime() + 60_000));
 

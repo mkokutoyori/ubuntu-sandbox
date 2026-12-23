@@ -32,8 +32,6 @@ const FIREWALL_SAVE_RESTORE_TOOLS = [
   'ip6tables-save', 'ip6tables-restore',
 ] as const;
 
-const POWER_CONTROL = ['reboot', 'shutdown'] as const;
-
 const FS_MKFS_TOOLS = ['mkfs', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.btrfs'] as const;
 
 const LVM_TOOLS = ['lvdisplay', 'vgdisplay', 'pvdisplay'] as const;
@@ -41,7 +39,7 @@ const LVM_TOOLS = ['lvdisplay', 'vgdisplay', 'pvdisplay'] as const;
 export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
   return new CommandPrivilegePolicy()
     .declare([
-      ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS, ...POWER_CONTROL,
+      ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS,
       ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
     .declare(USER_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/passwd') })
