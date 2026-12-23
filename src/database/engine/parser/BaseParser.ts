@@ -1730,6 +1730,7 @@ export abstract class BaseParser {
       else if (this.matchKeyword('NOCACHE')) { cache = 'NOCACHE'; }
       else if (this.matchWord('KEEP')) { keep = true; }
       else if (this.matchWord('NOKEEP')) { keep = false; }
+      else if (this.matchWord('NOSCALE') || this.matchWord('NOSHARD') || this.matchWord('GLOBAL')) continue;
       else if (this.matchKeyword('CYCLE')) { cycle = true; }
       else if (this.matchKeyword('NOCYCLE')) { cycle = false; }
       else break;

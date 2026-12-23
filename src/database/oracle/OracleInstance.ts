@@ -6,6 +6,7 @@
  */
 
 
+import { AlertLog } from './alert/AlertLog';
 import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
@@ -33,7 +34,7 @@ import { blocksOfRows } from './storage/BlockModel';
 import { renderRedoStream } from './storage/RedoStream';
 import { FailureRegistry } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
@@ -238,7 +239,7 @@ export class OracleInstance {
   private _redoLogGroups: RedoLogGroup[] = [];
   private _currentRedoGroup: number = 1;
   private _redoSequence: number = 1;
-  private _alertLog: string[] = [];
+  private readonly _alertLog = new AlertLog(() => this._hostClock);
   private _parameters: Map<string, string> = new Map();
   private _archiveLogMode: boolean;
   private _osProcesses: OsProcessPort = new DetachedProcessPort();
@@ -482,13 +483,13 @@ export class OracleInstance {
    * materialise files on the device VFS so the OS shell sees exactly what
    * PL/SQL wrote — without the database layer importing network/Equipment.
    */
-  private _deviceFileWriter: ((path: string, content: string) => boolean) | null = null;
-  setDeviceFileWriter(fn: (path: string, content: string) => boolean): void {
+  private _deviceFileWriter: ((path: string, content: string, mode?: number) => boolean) | null = null;
+  setDeviceFileWriter(fn: (path: string, content: string, mode?: number) => boolean): void {
     this._deviceFileWriter = fn;
   }
   /** Write (create/overwrite) a file on the host device VFS. */
-  writeDeviceFile(path: string, content: string): boolean {
-    return this._deviceFileWriter?.(path, content) ?? false;
+  writeDeviceFile(path: string, content: string, mode?: number): boolean {
+    return this._deviceFileWriter?.(path, content, mode) ?? false;
   }
 
   private _deviceFileRemover: ((path: string) => boolean) | null = null;
@@ -2603,20 +2604,13 @@ export class OracleInstance {
   // ── Alert log ────────────────────────────────────────────────────
 
   private logAlert(message: string): void {
-    const ts = hostWallDate(this._hostClock).toISOString().replace('T', ' ').slice(0, 19);
-    const line = `${ts}: ${message}`;
-    this._alertLog.push(line);
+    const line = this._alertLog.append(message);
     this.getBus().publish({
       topic: 'oracle.instance.alert-log-entry-added',
-      payload: { ...this.ref(), line },
+      payload: { ...this.ref(), line, text: message },
     });
   }
 
-  /**
-   * Publicly-callable wrapper around `logAlert`. Used by audit hooks
-   * (logon/logoff/error) to surface user activity in the alert log,
-   * matching the way a real Oracle instance writes to `alert.log`.
-   */
   logAlertEvent(message: string): void {
     this.atHostTime(() => {
       this.logAlert(message);
@@ -2624,7 +2618,11 @@ export class OracleInstance {
   }
 
   getAlertLog(): string[] {
-    return [...this._alertLog];
+    return this._alertLog.fileLines();
+  }
+
+  alertLog(): AlertLog {
+    return this._alertLog;
   }
 
   getListenerLogLines(): string[] { return this._listener.renderLogLines(); }
@@ -2825,6 +2823,7 @@ export class OracleInstance {
     registeredServices: () => this.listenerRegisteredServices(),
     staticServices: () => this.readStaticListenerServices(),
     hostClock: () => this._hostClock,
+    hostName: () => this.hostName(),
   });
 
   get listener(): ListenerControl { return this._listener; }
@@ -2874,7 +2873,7 @@ export class OracleInstance {
         '',
         `TNSLSNR for Linux: Version ${ver} - Production`,
         `System parameter file is ${ORACLE_CONFIG.HOME}/network/admin/listener.ora`,
-        `Log messages written to ${ORACLE_CONFIG.BASE}/diag/tnslsnr/${sid.toLowerCase()}/listener/alert/log.xml`,
+        `Log messages written to ${listenerDiagnosticHome(this.hostName())}/alert/log.xml`,
         `Listening on: (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${port})))`,
         '',
         `Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${port})))`,

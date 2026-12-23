@@ -75,6 +75,9 @@ export function buildCommitDevice(
       removeZone(name) {
         fw.getZoneTable().deleteZone(name);
       },
+      isSdwanZone(name) {
+        return fw.getSdwanTable().zoneNames().includes(name);
+      },
       applyStaticRoute(route) {
         fw.applySdwanStaticRoute(route);
       },
@@ -195,6 +198,12 @@ export function buildCommitDevice(
       removeSnmpCommunity(id) {
         fw.getSnmp().removeCommunity(id);
       },
+      applySnmpUser(settings) {
+        fw.getSnmp().applyUser(settings);
+      },
+      removeSnmpUser(name) {
+        fw.getSnmp().removeUser(name);
+      },
       applySnmpMibView(view) {
         fw.getSnmp().applyMibView(view);
       },
@@ -204,6 +213,7 @@ export function buildCommitDevice(
       applyVdomSettings(settings) {
         fw.setCentralNat(settings.centralNat);
         fw.setTcpSessionWithoutSyn(settings.tcpSessionWithoutSyn);
+        fw.setStrictSourceCheck(settings.strictSourceCheck);
         fw.setAsymmetricRouting(settings.asymmetricRouting);
         fw.setOperationMode(settings.opmode);
         if (settings.manageIP && settings.manageIP !== '0.0.0.0') {
@@ -629,6 +639,7 @@ export function buildCommitDevice(
           httpScan: utmAction(profile.http),
           ftpScan: utmAction(profile.ftp),
           smtpScan: utmAction(profile.smtp),
+          quarantineSec: profile.quarantineSec,
           comment: profile.comment,
         });
       },
@@ -643,6 +654,7 @@ export function buildCommitDevice(
             application: entry.application,
             action: entry.action === 'allow' ? 'allow' : 'block',
             log: entry.log,
+            quarantineSec: entry.quarantineSec,
           })),
           otherApplicationAction: list.otherApplicationAction === 'block' ? 'block' : 'allow',
           comment: list.comment,

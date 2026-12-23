@@ -1,26 +1,28 @@
-/**
- * V$TEMPFILE — temp files of TEMPORARY tablespaces, from real storage.
- */
-
+import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { bytesToBlocks, DEFAULT_BLOCK_SIZE } from './_fileSize';
+import { SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 
 registerView({
   name: 'V$TEMPFILE',
   comment: 'Temporary files',
   query({ storage }) {
-    const sizes = new Map(storage.getAllTablespaces().flatMap(ts => ts.datafiles.map(df => [df.path, df.size] as const)));
-    const rows: (string | number)[][] = storage.listTempfiles().map(file => [file.fileNo, file.path, file.tablespace, sizes.get(file.path) ?? '', file.autoextend ? 'YES' : 'NO']);
+    const tablespaces = storage.getAllTablespaces();
     return queryResult(
       [
-        { name: 'FILE#', dataType: oracleNumber(10) },
-        { name: 'NAME', dataType: oracleVarchar2(513) },
-        { name: 'TS#_NAME', dataType: oracleVarchar2(30) },
-        { name: 'BYTES', dataType: oracleVarchar2(20) },
-        { name: 'AUTOEXTENSIBLE', dataType: oracleVarchar2(3) },
+        col.num('FILE#'), col.num('CREATION_CHANGE#'), col.date('CREATION_TIME'), col.num('TS#'), col.num('RFILE#'), col.str('STATUS', 7), col.str('ENABLED', 10),
+        col.num('BYTES'), col.num('BLOCKS'), col.num('CREATE_BYTES'), col.num('BLOCK_SIZE'), col.str('NAME', 513),
       ],
-      rows
+      storage.listTempfiles().map(file => {
+        const number = tablespaces.findIndex(tablespace => tablespace.name === file.tablespace);
+        const blockSize = tablespaces[number]?.blockSize || DEFAULT_BLOCK_SIZE;
+        const creation = tablespaces[number]?.datafiles.find(datafile => datafile.path === file.path)?.creation;
+        return [
+          file.fileNo, creation?.scn ?? SEEDED_CREATION_SCN, creation === undefined ? SEEDED_CREATION_TIME : new Date(creation.timeMs), number, 1, 'ONLINE', 'READ WRITE',
+          file.sizeBytes, bytesToBlocks(file.sizeBytes, blockSize), file.sizeBytes, blockSize, file.path,
+        ];
+      }),
     );
   },
 });

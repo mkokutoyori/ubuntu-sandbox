@@ -1364,6 +1364,9 @@ export const FIREWALL_GLOBAL_GEN: FortiTableSpec = {
   attributes: [
     choice("banned-ip-persistency", "Persistency of banned IPs across power cycling.", [{ keyword: "disabled", description: "No entries are kept across power cycling." },{ keyword: "permanent-only", description: "Only permanent IP bans are kept across power cycling." },{ keyword: "all", description: "All IP bans are kept across power cycling." }], "disabled"),
   ],
+  onCommit(object, context) {
+    context.device.setBanPersistency(object.effective('banned-ip-persistency')[0] ?? 'disabled');
+  },
 };
 
 export const FIREWALL_MULTICAST_POLICY6_GEN: FortiTableSpec = {

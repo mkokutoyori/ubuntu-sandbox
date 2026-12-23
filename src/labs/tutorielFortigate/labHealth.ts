@@ -121,6 +121,54 @@ const clairvalOpeningWorks = (lab: string): readonly TutorialStep[] => health(la
   host('borne-antivirus', 'PC-VISITEUR', 'curl -s -m 5 http://actualites.example.com/facture.txt', [/High Security Alert/]),
 ]);
 
+const ospfRepaired = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('salle-annoncee', 'show ip route ospf', [/192\.168\.30\.0/]),
+]);
+
+const sdwanWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('sondes', 'diagnose sys sdwan health-check', [/Seq\(1 port1\): state\(alive\)/, /Seq\(2 port4\): state\(alive\)/], { advanceMs: 30_000 }, 'FGT-SD'),
+  host('sortie', 'PC-SD', 'ping -c 2 100.64.0.10', [RECEIVED]),
+]);
+
+const clusterWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('grappe', 'get system ha status', [/HA Health Status: OK/, /Mode: HA A-P/, /in-sync/], { advanceMs: 20_000 }, 'FGT-B'),
+  host('trafic', 'PC-HA', 'ping -c 2 192.168.20.10', [RECEIVED]),
+]);
+
+const HEADQUARTERS = 'FGT-SRG';
+const OUTSIDE_SITE = 'curl -s -m 5 http://198.51.100.50/';
+
+const headquartersBase = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('operateur-nord', 'show ip interface brief', [/198\.18\.10\.1/, /198\.51\.100\.1/], {}, 'R-OPN'),
+  ios('operateur-sud', 'show ip interface brief', [/198\.18\.20\.1/, /198\.51\.100\.2/], {}, 'R-OPS'),
+  host('externe', 'EXTERNE', 'curl -s http://127.0.0.1/\nip -6 addr show eth0', [/Un site sur Internet/, /2001:db8:cafe::50/]),
+  host('site-public', 'SRV-PUB', 'curl -s http://127.0.0.1/', [/site public/]),
+  host('adresse-supervision', 'SRV-SUP', 'ip -4 addr show eth0', [/10\.70\.10\.20\/24/]),
+]);
+
+const headquartersIpv6 = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('v6-sortie', 'PC-SRG', 'curl -s -m 5 "http://[2001:db8:cafe::50]/"', [/Un site sur Internet/], { advanceMs: SETTLE_MS }),
+  host('v6-publication', 'EXTERNE', 'curl -s -m 5 "http://[2001:db8:70:20::10]/"', [/site public/]),
+]);
+
+const headquartersBgp = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('v4-sortie', 'PC-SRG', OUTSIDE_SITE, [/Un site sur Internet/], { advanceMs: 150_000 }),
+  host('v4-publication', 'EXTERNE', 'curl -s -m 5 http://203.0.113.10/', [/site public/]),
+  ios('pas-de-transit', 'show ip bgp', [/203\.0\.113\.0\/24/], { forbids: [/64500 64501/] }, 'R-OPS'),
+]);
+
+const headquartersVdom = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('filiale-sortie', 'PC-FILIALE', OUTSIDE_SITE, [/Un site sur Internet/]),
+  host('filiale-cloison', 'PC-FILIALE', 'ping -c 2 10.70.10.10', [LOST]),
+]);
+
+const headquartersMonitoring = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('snmpv3', 'SRV-SUP', 'snmpget -v3 -l authPriv -u superviseur -a SHA-256 -A Brumevent-Auth-26 -x AES-256 -X Brumevent-Priv-26 10.70.10.1 1.3.6.1.2.1.1.5.0', [/"FGT-SRG"/]),
+  host('intrus', 'PC-SRG', "sshpass -p azerty ssh -o StrictHostKeyChecking=accept-new admin@10.70.10.1 'get system status'", [/Permission denied/]),
+  host('courriel', 'SRV-SUP', 'grep -c "Admin login failed" /var/mail/securite', [/^[1-9]/m], { advanceMs: SETTLE_MS }),
+  host('journal', 'SRV-SUP', 'grep "Admin login failed" /var/log/fortigate.log | tail -n 1', [/FGT-SRG/]),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...campusBase('00'), ...health('00', [host('sans-passerelle', 'PC-ADMIN', 'ping -c 1 192.168.10.1', [LOST])])],
   '01-reseau-de-base.json': [...campusBase('01'), ...lanReachesGateway('01'), ...health('01', [host('internet-encore-ferme', 'PC-ADMIN', 'ping -c 2 198.51.100.10', [LOST])])],
@@ -129,19 +177,16 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '04-vpn-ipsec.json': [...campusBase('04'), ...policiesWork('04'), ...vpnWork('04')],
   '05-routage-dynamique.json': [...campusBase('05'), ...ospfWork('05'), ...vpnWork('05')],
   '06-sdwan-depart.json': [...SDWAN_BASE('06d'), ...health('06d', [fortios('usine', 'get system status', [/^Hostname: FGT-SD$/m], {}, 'FGT-SD')])],
-  '06-sdwan.json': [...SDWAN_BASE('06'), ...health('06', [
-    fortios('sondes', 'diagnose sys sdwan health-check', [/Seq\(1 port1\): state\(alive\)/, /Seq\(2 port4\): state\(alive\)/], { advanceMs: 30_000 }, 'FGT-SD'),
-    host('sortie', 'PC-SD', 'ping -c 2 100.64.0.10', [RECEIVED]),
-  ])],
+  '06-sdwan.json': [...SDWAN_BASE('06'), ...sdwanWorks('06')],
   '07-ha-depart.json': HA_BASE('07d'),
-  '07-ha.json': [...HA_BASE('07'), ...health('07', [
-    fortios('grappe', 'get system ha status', [/HA Health Status: OK/, /Mode: HA A-P/, /in-sync/], { advanceMs: 20_000 }, 'FGT-B'),
-    host('trafic', 'PC-HA', 'ping -c 2 192.168.20.10', [RECEIVED]),
-  ])],
+  '07-ha.json': [...HA_BASE('07'), ...clusterWorks('07')],
   '08-journaux.json': [...campusBase('08'), ...ospfWork('08'), ...logsWork('08')],
   '09-depannage.json': [...campusBase('09'), ...ospfWork('09'), ...policiesWork('09'), ...troubleshootingRepaired('09')],
   '10-durcissement.json': [...campusBase('10'), ...ospfWork('10'), ...hardeningWorks('10')],
   '11-audit.json': [...campusBase('11'), ...ospfWork('11'), ...policiesWork('11'), ...vpnWork('11'), ...hardeningWorks('11')],
+  '26-dossier-audit.json': [...campusBase('26'), ...ospfWork('26'), ...policiesWork('26'), ...hardeningWorks('26'), ...health('26', [
+    host('dossier-intact', 'PC-ADMIN', 'cd /root/audit && sha256sum -c --quiet empreintes.sha256 && ls preuves | wc -l', [/^8$/m]),
+  ])],
   '12-clairval-depart.json': [...clairvalBase('12'), ...health('12', [
     fortios('usine', 'get system status', [/^Version: FortiGate-VM64-KVM v7\.6/m], {}, CLAIRVAL),
     host('sans-vlan', 'PC-GUICHET', 'ping -c 1 10.60.10.1', [LOST]),
@@ -152,4 +197,20 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '14-clairval-identites.json': [...clairvalBase('14'), ...clairvalVlansWork('14'), ...clairvalIdentitiesWork('14')],
   '15-clairval-inspection.json': [...clairvalBase('15'), ...clairvalVlansWork('15'), ...clairvalIdentitiesWork('15'), ...clairvalInspectionWorks('15')],
   '16-clairval-tp.json': [...clairvalBase('16'), ...clairvalVlansWork('16'), ...clairvalIdentitiesWork('16'), ...clairvalInspectionWorks('16'), ...clairvalOpeningWorks('16')],
+  '17-tp5-ospf.json': [...campusBase('17'), ...ospfWork('17'), ...ospfRepaired('17')],
+  '18-tp5-sdwan.json': [...SDWAN_BASE('18'), ...sdwanWorks('18'), ...health('18', [
+    host('sauvegarde-par-b', 'PC-SD', 'traceroute -n -I -m 4 100.64.0.11', [/198\.18\.2\.1/]),
+  ])],
+  '19-tp5-ha.json': [...HA_BASE('19'), ...clusterWorks('19'), ...health('19', [
+    fortios('regle-repliquee', 'show firewall policy 2', [/DMZ-vers-LAN-interdit/], {}, 'FGT-A'),
+  ])],
+  '20-siege-depart.json': [...headquartersBase('20'), ...health('20', [
+    fortios('usine', 'get system status', [/^Version: FortiGate-VM64-KVM v7\.6/m], {}, HEADQUARTERS),
+    host('sans-passerelle', 'PC-SRG', 'ping -c 1 10.70.10.1', [LOST]),
+  ])],
+  '21-siege-ipv6.json': [...headquartersBase('21'), ...headquartersIpv6('21')],
+  '22-siege-bgp.json': [...headquartersBase('22'), ...headquartersIpv6('22'), ...headquartersBgp('22')],
+  '23-siege-vdom.json': [...headquartersBase('23'), ...headquartersIpv6('23'), ...headquartersBgp('23'), ...headquartersVdom('23')],
+  '24-siege-supervision.json': [...headquartersBase('24'), ...headquartersIpv6('24'), ...headquartersBgp('24'), ...headquartersVdom('24'), ...headquartersMonitoring('24')],
+  '25-siege-tp.json': [...headquartersBase('25'), ...headquartersIpv6('25'), ...headquartersBgp('25'), ...headquartersVdom('25'), ...headquartersMonitoring('25')],
 };

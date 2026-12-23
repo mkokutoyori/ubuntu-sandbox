@@ -35,7 +35,7 @@ describe('expdp filters', () => {
     expect(output).toContain('. . exported "ZQA"."T1"');
     expect(output).toContain('. . exported "ZQA"."T2"');
     expect(output).toContain('. . exported "ZQA"."KEEP1"');
-    expect(flat(output)).toMatch(/"ZQA"\."T1" \d+ rows/);
+    expect(flat(output)).toMatch(/"ZQA"\."T1" [\d.]+ KB 3 rows/);
   });
 
   it('CONTENT=METADATA_ONLY exports no rows and the import recreates empty tables', async () => {
@@ -82,7 +82,7 @@ describe('dump file and TABLE_EXISTS_ACTION', () => {
     await exp('', 'skip.dmp');
     const output = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=skip.dmp');
     expect(output).toContain('ORA-39151: Table "ZQA"."T1" exists. All dependent metadata and data will be skipped due to table_exists_action of skip');
-    expect(output).toMatch(/Job "SYSTEM"\."SYS_IMPORT_FULL_01" completed with 3 error\(s\)/);
+    expect(output).toMatch(/Job "SYSTEM"\."SYS_IMPORT_FULL_01" completed with 4 error\(s\)/);
   });
 
   it("EXCLUDE on the import keeps the table out (TABLE_EXISTS_ACTION=REPLACE)", async () => {

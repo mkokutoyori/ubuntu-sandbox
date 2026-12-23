@@ -10,6 +10,7 @@ export interface AntivirusProfile {
   readonly httpScan: UtmAction;
   readonly ftpScan: UtmAction;
   readonly smtpScan: UtmAction;
+  readonly quarantineSec?: number;
   readonly comment?: string;
 }
 
@@ -107,6 +108,7 @@ export interface IpsSensorEntry {
   readonly action: 'pass' | 'block' | 'reset' | 'default';
   readonly status: 'enable' | 'disable' | 'default';
   readonly log: boolean;
+  readonly quarantineSec?: number;
 }
 
 export interface IpsSensor {
@@ -120,6 +122,7 @@ export interface ApplicationEntry {
   readonly application: string;
   readonly action: UtmAction;
   readonly log?: boolean;
+  readonly quarantineSec?: number;
 }
 
 export interface ApplicationList {

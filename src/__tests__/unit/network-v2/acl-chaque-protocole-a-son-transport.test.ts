@@ -138,7 +138,8 @@ async function voisinEigrp(acl: readonly string[]): Promise<boolean> {
 async function sessionBgp(acl: readonly string[]): Promise<string> {
   const { r1 } = await deuxRouteurs(acl, BGP);
   const vue = await r1.executeCommand('show ip bgp summary');
-  return vue.match(/Established|Active|Connect|Idle/)?.[0] ?? 'absent';
+  if (/ \d\d:\d\d:\d\d \d+$/m.test(vue)) return 'Established';
+  return vue.match(/Active|Connect|Idle/)?.[0] ?? 'absent';
 }
 
 /** Le client obtient-il un bail, c'est-a-dire une adresse REELLE sur eth0 ? */

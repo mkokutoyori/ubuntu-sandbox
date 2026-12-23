@@ -221,6 +221,10 @@ function recordHeader(record: FirewallLogRecord, name: string): string | undefin
   }
 }
 
+export function recordField(record: FirewallLogRecord, name: string): string | undefined {
+  return recordHeader(record, name) ?? record.fields.get(name);
+}
+
 function matches(record: FirewallLogRecord, filter: FirewallLogFilter): boolean {
   if (filter.type !== undefined && record.type !== filter.type) return false;
   if (filter.subtype !== undefined && record.subtype !== filter.subtype) return false;

@@ -361,13 +361,19 @@ filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
 0.000004 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 1.000010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-1.000020 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+1.000019 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter
 0 packets dropped by kernel
 ```
 
 `ip-proto-50` est ESP. L'opérateur voit passer des paquets entre `203.0.113.2` et `203.0.113.6`, sans rien pouvoir lire de leur contenu.
+
+### Exercices
+
+1. Les deux agences ont pour réseau local `192.168.10.0/24`. Le tunnel peut-il fonctionner ? Que proposez-vous ?
+2. `get vpn ipsec tunnel summary` affiche `selectors(total,up): 1/0`. La phase 1 est montée. Où cherchez-vous l'erreur ?
+3. Le tunnel est monté, `selectors(total,up): 1/1`, mais aucun ping ne passe. Citez les deux oublis classiques.
 
 ::: summary
 - Un **VPN IPsec** construit un tunnel chiffré entre deux équipements à travers Internet.

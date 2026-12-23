@@ -44,6 +44,8 @@ export interface IPv6RouteEntry {
   type: 'connected' | 'static' | 'default';
   ad: number;
   metric: number;
+  priority?: number;
+  installedAtMs?: number;
   [key: string]: any;
 }
 
@@ -69,6 +71,7 @@ export interface RAConfig {
   managedFlag: boolean;
   otherConfigFlag: boolean;
   routerLifetime: number;
+  declaredPrefixesOnly?: boolean;
   prefixes: Array<{
     prefix: IPv6Address;
     prefixLength: number;
@@ -277,6 +280,7 @@ export class IPv6DataPlane {
       type: 'connected',
       ad: 0,
       metric: 0,
+      installedAtMs: this.neighborCacheNow(),
     });
 
     Logger.info(this.ctx.id, 'router:ipv6-interface-config',
@@ -319,6 +323,7 @@ export class IPv6DataPlane {
       type: 'static',
       ad: 1,
       metric,
+      installedAtMs: this.neighborCacheNow(),
       ...(ifaceConfigured ? { ifaceConfigured } : {}),
     };
     const configuredIface = (r: IPv6RouteEntry): string | undefined => (r.ifaceConfigured ? r.iface : undefined);
@@ -349,15 +354,20 @@ export class IPv6DataPlane {
     let bestRoute: IPv6RouteEntry | null = null;
     let bestPrefixLen = -1;
     let bestAD = Infinity;
+    let bestPriority = Infinity;
 
     for (const route of this.routingTable) {
       if (!destIP.isInSameSubnet(route.prefix, route.prefixLength)) continue;
+      if (this.ctx.getPorts().get(route.iface)?.getIsUp() === false) continue;
 
+      const priority = route.priority ?? 0;
       if (route.prefixLength > bestPrefixLen ||
-        (route.prefixLength === bestPrefixLen && route.ad < bestAD)) {
+        (route.prefixLength === bestPrefixLen && (route.ad < bestAD
+          || (route.ad === bestAD && priority < bestPriority)))) {
         bestRoute = route;
         bestPrefixLen = route.prefixLength;
         bestAD = route.ad;
+        bestPriority = priority;
       }
     }
 
@@ -991,7 +1001,7 @@ export class IPv6DataPlane {
     if (!srcIP) return;
 
     const declared = config?.prefixes ?? [];
-    const prefixes = declared.length > 0 ? declared : port.getIPv6Addresses()
+    const prefixes = declared.length > 0 || config?.declaredPrefixesOnly === true ? declared : port.getIPv6Addresses()
       .filter(entry => entry.origin !== 'link-local' && entry.address.isGlobalUnicast())
       .map(entry => ({
         prefix: entry.address.getNetworkPrefix(entry.prefixLength),

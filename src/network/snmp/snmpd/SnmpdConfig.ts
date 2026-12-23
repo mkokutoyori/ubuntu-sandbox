@@ -1,9 +1,18 @@
+import type { UsmSecurityLevel } from '../v3/SnmpV3Message';
+import { parseCreateUser, PASSPHRASE_TOO_SHORT, securityLevelOf, type UsmUserDirective } from '../v3/UsmOptions';
 import type { MibViewEntry } from '../mibView';
 import type { SnmpCommunityAcl } from '../types';
 import { parseObjectIdentifier } from '../netsnmp/NetSnmpOid';
 import {
-  nextWord, parseSource, parseView, type ConfigDiagnostic, type TrapdConfigHost,
+  configWords, nextWord, parseSource, parseView, type ConfigDiagnostic, type TrapdConfigHost,
 } from '../trapd/TrapdConfig';
+
+export interface SnmpdUserAccess {
+  readonly name: string;
+  readonly access: 'ro' | 'rw';
+  readonly minimumLevel: UsmSecurityLevel;
+  readonly viewName?: string;
+}
 
 export interface SnmpdConfig {
   communities: SnmpCommunityAcl[];
@@ -13,16 +22,19 @@ export interface SnmpdConfig {
   contact: string | null;
   name: string | null;
   services: number | null;
-  v3UsersIgnored: string[];
+  users: UsmUserDirective[];
+  userAccess: SnmpdUserAccess[];
+  engineIdText: string | null;
+  engineIdDirectivesIgnored: string[];
 }
 
 export function emptySnmpdConfig(): SnmpdConfig {
-  return { communities: [], views: new Map(), agentAddresses: [], location: null, contact: null, name: null, services: null, v3UsersIgnored: [] };
+  return { communities: [], views: new Map(), agentAddresses: [], location: null, contact: null, name: null, services: null, users: [], userAccess: [], engineIdText: null, engineIdDirectivesIgnored: [] };
 }
 
 const WARNING = 4;
 const ERROR = 3;
-const ADVERTISED_TOKENS = new Set(['rouser', 'rwuser', 'createuser', 'engineid', 'engineidtype', 'engineidnic', 'authuser']);
+const ADVERTISED_TOKENS = new Set(['engineidtype', 'engineidnic', 'authuser']);
 
 export function parseSnmpdConfig(
   files: ReadonlyArray<{ readonly path: string; readonly text: string }>, host: TrapdConfigHost,
@@ -30,6 +42,16 @@ export function parseSnmpdConfig(
   const config = emptySnmpdConfig();
   const diagnostics: ConfigDiagnostic[] = [];
   let counter = 0;
+  const readView = (text: string | null, error: (message: string) => void): string | undefined | null => {
+    if (text === null || text.trim() === '') return undefined;
+    const view = nextWord(text);
+    if (view.word === '-V' && view.rest !== null) return nextWord(view.rest).word;
+    const oid = parseObjectIdentifier(view.word.replace(/^\./, ''), host.mibSearchPath());
+    if (oid.kind === 'unknown') { error('bad SUBTREE object id'); return null; }
+    const name = `viewCOMM${++counter}`;
+    config.views.set(name, [{ oid: oid.oid, type: 'included' }]);
+    return name;
+  };
   for (const file of files) {
     file.text.split('\n').forEach((raw, index) => {
       const line = raw.replace(/\r$/, '').trim();
@@ -55,17 +77,8 @@ export function parseSnmpdConfig(
           const source = first.rest === null ? null : nextWord(first.rest);
           const parsedSource = parseSource(source === null || source.word === '' ? 'default' : source.word, host);
           if ('error' in parsedSource) { error(parsedSource.error); break; }
-          let viewName: string | undefined;
-          if (source !== null && source.rest !== null) {
-            const view = nextWord(source.rest);
-            if (view.word === '-V' && view.rest !== null) viewName = nextWord(view.rest).word;
-            else {
-              const oid = parseObjectIdentifier(view.word.replace(/^\./, ''), host.mibSearchPath());
-              if (oid.kind === 'unknown') { error('bad SUBTREE object id'); break; }
-              viewName = `viewCOMM${++counter}`;
-              config.views.set(viewName, [{ oid: oid.oid, type: 'included' }]);
-            }
-          }
+          const viewName = readView(source?.rest ?? null, error);
+          if (viewName === null) break;
           config.communities.push({
             community: first.word, access: token === 'rwcommunity' ? 'rw' : 'ro',
             ...(viewName === undefined ? {} : { viewName }),
@@ -78,8 +91,30 @@ export function parseSnmpdConfig(
           if (view !== null) config.views.set(view.name, [...(config.views.get(view.name) ?? []), view.subtree]);
           break;
         }
+        case 'engineid': config.engineIdText = rest; break;
+        case 'createuser': {
+          const parsed = parseCreateUser(configWords(rest));
+          if ('error' in parsed) {
+            if (parsed.tooShort === true) diagnostics.push({ priority: ERROR, text: `${PASSPHRASE_TOO_SHORT}\n` });
+            error(parsed.error);
+          } else config.users.push(parsed.user);
+          break;
+        }
+        case 'rouser': case 'rwuser': {
+          const first = nextWord(rest);
+          if (first.word === '') { error('illegal line'); break; }
+          const levelWord = first.rest === null ? null : nextWord(first.rest);
+          const minimumLevel = levelWord === null ? 'auth-no-priv' : securityLevelOf(levelWord.word);
+          if (minimumLevel === null) { error('illegal line'); break; }
+          const viewName = readView(levelWord?.rest ?? null, error);
+          if (viewName === null) break;
+          config.userAccess.push({
+            name: first.word, access: token === 'rwuser' ? 'rw' : 'ro', minimumLevel, ...(viewName === undefined ? {} : { viewName }),
+          });
+          break;
+        }
         default:
-          if (ADVERTISED_TOKENS.has(token)) config.v3UsersIgnored.push(line);
+          if (ADVERTISED_TOKENS.has(token)) config.engineIdDirectivesIgnored.push(line);
           else report(WARNING, 'Warning', `Unknown token: ${directive.word}.`);
       }
     });

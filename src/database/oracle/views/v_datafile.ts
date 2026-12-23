@@ -10,11 +10,8 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/D
 import { registerView } from './registry';
 import { datafileLastChange, datafileStatus } from './_datafileStatus';
 import { parseSize } from './_fileSize';
-import { SEEDED_CREATION_SCN } from './_datafileHeader';
+import { SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 import { datafileCheckpoint } from './_datafileCheckpoint';
-
-/** Stable, deterministic creation timestamp for the seeded datafiles. */
-const DEFAULT_CREATION_TIME = new Date('2026-01-01T00:00:00Z');
 
 registerView({
   name: 'V$DATAFILE',
@@ -40,7 +37,7 @@ registerView({
           ts.blockSize || 8192,
           datafileStatus(ts, df),
           ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
-          df.creation === undefined ? DEFAULT_CREATION_TIME : new Date(df.creation.timeMs),
+          df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
           datafileCheckpoint(df, instance).scn,
           datafileCheckpoint(df, instance).time,
           df.autoextend ? 'YES' : 'NO',

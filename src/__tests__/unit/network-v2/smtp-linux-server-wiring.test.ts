@@ -55,7 +55,7 @@ describe('LinuxServer can host a real SMTP service on 25/587/465 (§2.1.16/P17)'
     client.connect();
     client.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
     client.sendCommand({ verb: 'MAIL', argument: 'FROM:<alice@example.org>' });
-    client.sendCommand({ verb: 'RCPT', argument: 'TO:<bob@example.org>' });
+    client.sendCommand({ verb: 'RCPT', argument: 'TO:<root@localhost>' });
     client.sendCommand({ verb: 'DATA' });
     const final = client.sendDataBody('Subject: hi\r\n\r\nBody');
     expect(final?.code).toBe(250);

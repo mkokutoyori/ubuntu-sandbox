@@ -3,7 +3,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { SmtpCommand, SmtpReply, SmtpSessionState, MailEnvelope, MimeMessage } from './types';
 import { reply, replyEnhanced, ENHANCED } from './replies';
 import { parseMailFromArgument, parseRcptToArgument, buildEnvelope, unstuffDotLines, splitHeadersAndBody } from './envelope';
-import { determineProtocolLabel, prependReceivedHeader } from './trace';
+import { determineProtocolLabel, formatReceivedLine, type ReceivedHeader } from './trace';
 import { buildCapabilities, formatCapabilityLines, parseMailFromExtensionParams, hasNonAsciiBytes } from './extensions';
 import {
   type AuthMechanism, toBase64, fromBase64, decodePlainResponse, generateCramMd5Challenge, decodeCramMd5Response, computeCramMd5Digest,
@@ -28,6 +28,33 @@ export interface SmtpServerConfig {
   readonly submissionMode?: boolean;
   readonly localDomains?: ReadonlySet<string>;
   readonly eventBus?: IEventBus;
+  readonly policy?: SmtpServerPolicy;
+}
+
+export interface SmtpRecipientRequest {
+  readonly connectionId: string;
+  readonly clientIp: string;
+  readonly sender: string;
+  readonly recipient: string;
+  readonly authenticated: boolean;
+  readonly protocol: 'SMTP' | 'ESMTP';
+  readonly helo: string;
+}
+
+export interface SmtpServerPolicy {
+  banner(): string;
+  recipientRefusal(request: SmtpRecipientRequest): SmtpReply | null;
+  receivedHeader(connectionId: string, facts: ReceivedHeader): string;
+  accept(connectionId: string, message: SmtpDeliveredMessage): SmtpReply;
+}
+
+export interface SmtpDeliveredMessage {
+  readonly envelope: MailEnvelope;
+  readonly rawMessage: string;
+  readonly message: MimeMessage;
+  readonly dsnRequests: ReadonlyMap<string, DsnRequest>;
+  readonly authIdentity: string | null;
+  readonly clientIp: string;
 }
 
 const CRLF = '\r\n';
@@ -54,11 +81,12 @@ export class SmtpServerSession {
   private cramChallenge: string | null = null;
   authIdentity: string | null = null;
   authMechanism: AuthMechanism | null = null;
-  lastDelivered: { envelope: MailEnvelope; rawMessage: string; message: MimeMessage; dsnRequests: ReadonlyMap<string, DsnRequest>; authIdentity: string | null; clientIp: string } | null = null;
+  lastDelivered: SmtpDeliveredMessage | null = null;
 
   constructor(private readonly config: SmtpServerConfig, private readonly remoteIp: string = '0.0.0.0') {}
 
   greeting(): SmtpReply {
+    if (this.config.policy) return reply(220, this.config.policy.banner());
     return replyEnhanced(220, ENHANCED.SERVICE_READY, `${this.config.hostname} Ubuntu Sandbox SMTP server ready.`);
   }
 
@@ -176,6 +204,11 @@ export class SmtpServerSession {
     if (this.config.localDomains && evaluateRcpt(to, this.config.localDomains, this.authActive) === 'deny-relay') {
       return replyEnhanced(550, ENHANCED.RELAY_DENIED, 'Relaying denied.');
     }
+    const refusal = this.config.policy?.recipientRefusal({
+      connectionId: this.connectionId, clientIp: this.remoteIp, sender: this.envelopeFrom ?? '', recipient: to,
+      authenticated: this.authActive, protocol: this.usedEhlo ? 'ESMTP' : 'SMTP', helo: this.heloDomain ?? '',
+    });
+    if (refusal) return refusal;
     this.envelopeTo.push(to);
     this.envelopeToDsn.set(to, parseRcptDsnParams(cmd.argument));
     this.state = 'rcpt-set';
@@ -219,13 +252,16 @@ export class SmtpServerSession {
       }
     }
 
-    const rawMessage = prependReceivedHeader(withSender, {
+    const received: ReceivedHeader = {
       fromHelo: this.heloDomain ?? 'unknown',
       fromIp: this.remoteIp,
       by: this.config.hostname,
       withProtocol: determineProtocolLabel(this.usedEhlo, this.tlsActive, this.authActive),
+      forRecipient: this.envelopeTo.length === 1 && this.config.policy ? this.envelopeTo[0] : undefined,
       timestamp: simulationNowMs(),
-    });
+    };
+    const receivedLine = this.config.policy?.receivedHeader(this.connectionId, received) ?? formatReceivedLine(received);
+    const rawMessage = `${receivedLine}${CRLF}${withSender}`;
 
     this.lastDelivered = {
       envelope: buildEnvelope(this.envelopeFrom ?? '', this.envelopeTo),
@@ -237,6 +273,7 @@ export class SmtpServerSession {
     };
     this.resetTransaction();
     this.state = 'greeted';
+    if (this.config.policy) return this.config.policy.accept(this.connectionId, this.lastDelivered);
     return replyEnhanced(250, ENHANCED.MESSAGE_ACCEPTED, 'OK: message accepted');
   }
 

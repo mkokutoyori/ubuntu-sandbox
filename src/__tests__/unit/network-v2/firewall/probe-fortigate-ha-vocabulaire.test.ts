@@ -120,7 +120,7 @@ describe('les vues de grappe parlent le vocabulaire de la version annoncee', () 
     const { a } = await grappe();
     const vue = await ha(a);
 
-    expect(vue).toMatch(/^Primary : FGT-A, /m);
+    expect(vue).toMatch(/^Primary {5}: FGT-A +, /m);
     expect(vue).not.toMatch(/^Master: /m);
     expect(vue).not.toMatch(/^Slave /m);
   }, 30000);
@@ -166,7 +166,7 @@ describe('les vues de grappe parlent le vocabulaire de la version annoncee', () 
   it('NON-REGRESSION : les deux vues s accordent sur le role', async () => {
     const { a } = await grappe();
 
-    expect(await ha(a)).toMatch(/^Primary : FGT-A, /m);
+    expect(await ha(a)).toMatch(/^Primary {5}: FGT-A +, /m);
     expect(await statut(a)).toContain(', primary');
   }, 30000);
 });

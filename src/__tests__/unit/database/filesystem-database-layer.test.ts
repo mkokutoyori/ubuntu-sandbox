@@ -107,17 +107,17 @@ describe('OracleDatabase — Centralized error codes', () => {
 
   it('throws ORA-01034 when connecting to a stopped instance', () => {
     // Instance is CLOSED by default (not started)
-    expect(() => db.connect('SYS', 'oracle')).toThrow(ORACLE_ERRORS.ORA_01034);
+    expect(() => db.connect('SYSTEM', 'oracle')).toThrow(ORACLE_ERRORS.ORA_01034);
   });
 
   it('throws ORA-01017 on invalid credentials', () => {
     db.instance.startup();
-    expect(() => db.connect('SYS', 'wrong_password')).toThrow(ORACLE_ERRORS.ORA_01017);
+    expect(() => db.connect('SYSTEM', 'wrong_password')).toThrow(ORACLE_ERRORS.ORA_01017);
   });
 
   it('connects successfully with valid credentials', () => {
     db.instance.startup();
-    const result = db.connect('SYS', 'oracle');
+    const result = db.connect('SYSTEM', 'oracle');
     expect(result.sid).toBeGreaterThanOrEqual(0);
     expect(result.executor).toBeDefined();
   });

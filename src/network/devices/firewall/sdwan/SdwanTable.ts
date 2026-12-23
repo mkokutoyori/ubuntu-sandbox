@@ -234,6 +234,11 @@ export class SdwanTable {
     return Object.freeze([...this.checks.values()]);
   }
 
+  replaceServices(services: readonly SdwanService[]): void {
+    this.services.clear();
+    for (const service of services) this.setService(service);
+  }
+
   setService(service: SdwanService): void { this.services.set(service.id, service); }
 
   removeService(id: string): boolean { return this.services.delete(id); }
@@ -283,6 +288,12 @@ export class SdwanTable {
     return this.health.get(check)?.get(sequence);
   }
 
+  isMemberAlive(check: string, sequence: number): boolean {
+    if (check.length > 0) return this.healthOf(check, sequence)?.alive !== false;
+    const measured = [...this.health.values()].flatMap(perCheck => perCheck.get(sequence) ?? []);
+    return measured.length === 0 || measured.some(health => health.alive);
+  }
+
   slaMet(check: string, sequence: number, slaId: number): boolean {
     const declared = this.checks.get(check);
     const measured = this.healthOf(check, sequence);
@@ -328,7 +339,7 @@ export class SdwanTable {
     }
 
     const alive = candidates.filter(
-      member => this.healthOf(rule.healthCheck, member.sequence)?.alive !== false);
+      member => this.isMemberAlive(rule.healthCheck, member.sequence));
     if (alive.length > 0) return this.chosenAmong(rule, alive, probe);
     return candidates[0];
   }

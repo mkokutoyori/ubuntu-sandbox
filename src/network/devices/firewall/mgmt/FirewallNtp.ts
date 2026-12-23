@@ -5,6 +5,7 @@ import { IP_PROTO_UDP, type EthernetFrame, type IPv4Packet, type UDPPacket } fro
 import { UDP_PORT_NTP } from '../../../ntp/types';
 import { isValidIPv4 } from '../../../core/ip';
 import type { Port } from '../../../hardware/Port';
+import { getDefaultScheduler, type TimerHandle } from '../../../../events/Scheduler';
 import type { SystemClock } from '../../../core/SystemClock';
 
 export type NtpKeyType = 'MD5' | 'SHA1' | 'SHA256';
@@ -41,35 +42,48 @@ export interface NtpSettings {
   readonly keyType: NtpKeyType;
 }
 
+export const FORTIGUARD_NTP_SERVERS: readonly string[] = Object.freeze(['ntp2.fortiguard.com', 'ntp1.fortiguard.com']);
+const FACTORY_SERVING_INTERFACES: readonly string[] = Object.freeze(['fortilink']);
+const NAME_RETRY_MS = 60_000;
+
 export const NTP_DEFAULTS: NtpSettings = Object.freeze({
-  enabled: false,
-  servers: Object.freeze([]),
+  enabled: true,
+  servers: FORTIGUARD_NTP_SERVERS,
   serverEntries: Object.freeze([]),
   syncIntervalMin: 60,
   sourceInterface: '',
   sourceIp: '0.0.0.0',
   sourceIp6: '::',
-  serverMode: false,
-  serverInterfaces: Object.freeze([]),
+  serverMode: true,
+  serverInterfaces: FACTORY_SERVING_INTERFACES,
   authentication: false,
   keyId: 0,
   key: '',
   keyType: 'MD5' as NtpKeyType,
 });
 
-export type NtpWiringContext = NtpHost & { vrfs?(): readonly number[] };
+export type NtpWiringContext = NtpHost & { vrfs?(): readonly number[]; resolveName?(name: string): string | null };
 
 export class FirewallNtp {
   private readonly agent: NtpAgent;
   private settings: NtpSettings = NTP_DEFAULTS;
+  private readonly addresses = new Map<string, string>();
+  private retry: TimerHandle | null = null;
 
   constructor(private readonly host: NtpWiringContext, bus: () => IEventBus) {
     this.agent = new NtpAgent(host, bus);
+    this.agent.setServingInterfaces(new Set(NTP_DEFAULTS.serverInterfaces));
   }
 
   getAgent(): NtpAgent { return this.agent; }
 
   getSettings(): NtpSettings { return this.settings; }
+
+  addressOf(server: string): string | null { return this.addresses.get(server) ?? null; }
+
+  serverAddresses(): readonly string[] {
+    return this.settings.servers.flatMap((server) => this.addressOf(server) ?? []);
+  }
 
   observe(iface: string, packet: IPv4Packet): boolean {
     const udp = packet.payload as UDPPacket | undefined;
@@ -93,23 +107,8 @@ export class FirewallNtp {
     agent.setAuthenticate(false);
     agent.setSourceInterface(settings.sourceInterface);
     agent.setSourceAddress(settings.sourceIp);
-    const vrfs = this.host.vrfs?.() ?? [0];
-    for (const entry of settings.serverEntries) {
-      if (!this.reachable(entry, vrfs)) continue;
-      const keyed = entry.authentication && entry.key.length > 0;
-      if (keyed) {
-        agent.addAuthKey(entry.keyId, entry.keyType, entry.key);
-        agent.addTrustedKey(entry.keyId);
-        agent.setAuthenticate(true);
-      }
-      const specify = entry.interfaceSelectMethod === 'specify' && entry.interface.length > 0;
-      agent.addServer(entry.server, false, keyed ? entry.keyId : undefined, 'ntp', {
-        version: entry.ntpv3 ? 3 : 4,
-        iburst: true,
-        ...(specify ? { sourceInterface: entry.interface } : {}),
-      });
-      agent.setSourceCriteria(entry.server, { fixedPollSec: settings.syncIntervalMin * 60 });
-    }
+    this.addresses.clear();
+    this.associate();
     agent.setServingInterfaces(settings.serverMode ? new Set(settings.serverInterfaces) : new Set());
     const requireKey = settings.serverMode && settings.authentication && settings.key.length > 0;
     if (requireKey) {
@@ -123,11 +122,37 @@ export class FirewallNtp {
     return undefined;
   }
 
+  private associate(): void {
+    if (this.retry !== null) { getDefaultScheduler().clear(this.retry); this.retry = null; }
+    const { settings, agent } = this;
+    if (!settings.enabled) return;
+    const vrfs = this.host.vrfs?.() ?? [0];
+    for (const entry of settings.serverEntries) {
+      if (this.addresses.has(entry.server) || !this.reachable(entry, vrfs)) continue;
+      const address = isValidIPv4(entry.server) ? entry.server : this.host.resolveName?.(entry.server) ?? null;
+      if (address === null || !isValidIPv4(address)) continue;
+      this.addresses.set(entry.server, address);
+      const keyed = entry.authentication && entry.key.length > 0;
+      if (keyed) {
+        agent.addAuthKey(entry.keyId, entry.keyType, entry.key);
+        agent.addTrustedKey(entry.keyId);
+        agent.setAuthenticate(true);
+      }
+      const specify = entry.interfaceSelectMethod === 'specify' && entry.interface.length > 0;
+      agent.addServer(address, false, keyed ? entry.keyId : undefined, 'ntp', {
+        version: entry.ntpv3 ? 3 : 4,
+        iburst: true,
+        ...(specify ? { sourceInterface: entry.interface } : {}),
+      });
+      agent.setSourceCriteria(address, { fixedPollSec: settings.syncIntervalMin * 60 });
+    }
+    const waiting = settings.serverEntries.some((entry) => !this.addresses.has(entry.server) && this.reachable(entry, vrfs));
+    if (waiting) this.retry = getDefaultScheduler().setTimeout(() => { this.retry = null; this.associate(); }, NAME_RETRY_MS);
+  }
+
   private reachable(entry: NtpServerSetting, vrfs: readonly number[]): boolean {
     if (!vrfs.includes(entry.vrf)) return false;
-    const isV4 = isValidIPv4(entry.server);
-    if (isV4 && entry.ipType === 'IPv6') return false;
-    return isV4;
+    return entry.ipType !== 'IPv6';
   }
 }
 
@@ -141,6 +166,7 @@ export interface NtpWiringHost {
   sendUdpDatagram(request: UdpSendRequest): boolean;
   systemClock(): SystemClock;
   vrfs?(): readonly number[];
+  resolveName(name: string): string | null;
   bus(): IEventBus;
 }
 
@@ -155,5 +181,6 @@ export function buildFirewallNtp(host: NtpWiringHost): FirewallNtp {
     getSystemClock: () => host.systemClock(),
     sendFrame: (portName, frame) => { host.sendFrame(portName, frame); },
     vrfs: () => host.vrfs?.() ?? [0],
+    resolveName: (name) => host.resolveName(name),
   }, () => host.bus());
 }

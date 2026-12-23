@@ -358,15 +358,15 @@ describe('the Data Pump component (CREATE AUDIT POLICY ... ACTIONS COMPONENT = D
     const srv = new LinuxServer('linux-server', `dp${++counter}`, 100, 100);
     const sys = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     const run = (sql: string): string => typed(sys, sql);
-    srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=before.dmp LOGFILE=before.log');
+    srv.executeShellCommandSync('expdp system/oracle SCHEMAS=HR DUMPFILE=before.dmp LOGFILE=before.log');
     expect(run("SELECT audit_type FROM unified_audit_trail WHERE audit_type = 'Datapump';")).toContain('no rows selected');
     run('CREATE AUDIT POLICY dpol ACTIONS COMPONENT = DATAPUMP EXPORT, IMPORT;');
     run('AUDIT POLICY dpol;');
-    srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
-    srv.executeShellCommandSync('impdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=imp.log TABLE_EXISTS_ACTION=REPLACE');
+    srv.executeShellCommandSync('expdp system/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
+    srv.executeShellCommandSync('impdp system/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=imp.log TABLE_EXISTS_ACTION=REPLACE');
     const out = run("SELECT dbusername, action_name, unified_audit_policies, dp_text_parameters1 FROM unified_audit_trail WHERE audit_type = 'Datapump' ORDER BY entry_id;");
-    expect(out).toMatch(/SYS\s+EXPORT\s+DPOL\s+JOB_TYPE=SCHEMA/);
-    expect(out).toMatch(/SYS\s+IMPORT\s+DPOL\s+JOB_TYPE=SCHEMA;TABLE EXISTS=REPLACE/);
+    expect(out).toMatch(/SYSTEM\s+EXPORT\s+DPOL\s+JOB_TYPE=SCHEMA/);
+    expect(out).toMatch(/SYSTEM\s+IMPORT\s+DPOL\s+JOB_TYPE=SCHEMA;TABLE EXISTS=REPLACE/);
   });
 });
 

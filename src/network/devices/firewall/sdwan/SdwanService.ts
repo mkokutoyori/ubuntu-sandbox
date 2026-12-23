@@ -49,11 +49,7 @@ export class SdwanService {
     }
     for (const check of configuration.healthChecks) this.table.setHealthCheck(check);
 
-    const services = new Set(configuration.services.map(service => service.id));
-    for (const service of this.table.allServices()) {
-      if (!services.has(service.id)) this.table.removeService(service.id);
-    }
-    for (const service of configuration.services) this.table.setService(service);
+    this.table.replaceServices(configuration.services);
     return undefined;
   }
 

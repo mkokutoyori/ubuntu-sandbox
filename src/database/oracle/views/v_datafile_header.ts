@@ -2,9 +2,8 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { parseSize } from './_fileSize';
-import { datafileHeaders, SEEDED_CREATION_SCN } from './_datafileHeader';
+import { datafileHeaders, SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 
-const SEED_TIME = new Date('2026-01-01T00:00:00Z');
 
 registerView({
   name: 'V$DATAFILE_HEADER',
@@ -33,7 +32,7 @@ registerView({
         const bytes = parseSize(header.size);
         return [
           header.fileNo, status, null, header.needsRecovery ? 'YES' : 'NO', header.fuzzy ? 'YES' : 'NO',
-          header.creation?.scn ?? SEEDED_CREATION_SCN, header.creation === undefined ? SEED_TIME : new Date(header.creation.timeMs), header.tablespace.name, header.checkpoint.scn, header.checkpoint.time, 1,
+          header.creation?.scn ?? SEEDED_CREATION_SCN, header.creation === undefined ? SEEDED_CREATION_TIME : new Date(header.creation.timeMs), header.tablespace.name, header.checkpoint.scn, header.checkpoint.time, 1,
           bytes, Math.floor(bytes / (header.tablespace.blockSize || 8192)), header.path,
         ];
       }),

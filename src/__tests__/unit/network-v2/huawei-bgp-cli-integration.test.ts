@@ -140,7 +140,7 @@ describe('Cisco↔Huawei eBGP via CLI — cross-vendor lab (audit headline case)
     await huawei.executeCommand('quit');
 
     const ciscoSummary = await cisco.executeCommand('show ip bgp summary');
-    expect(ciscoSummary).toMatch(/10\.0\.0\.2.*Established/);
+    expect(ciscoSummary).toMatch(/10\.0\.0\.2.* \d\d:\d\d:\d\d \d+$/m);
 
     const huaweiPeer = await huawei.executeCommand('display bgp peer');
     expect(huaweiPeer).toMatch(/10\.0\.0\.1/);

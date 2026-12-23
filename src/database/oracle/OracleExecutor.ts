@@ -2303,7 +2303,7 @@ export class OracleExecutor extends BaseExecutor {
     // the row-generator idiom `SELECT … FROM DUAL CONNECT BY LEVEL <= N`
     // needs the full hierarchical pipeline.
     if (stmt.from && stmt.from.length === 1 && stmt.from[0].type === 'TableRef'
-        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where && !this.selectHasAggregates(stmt.columns) && !this.selectHasWindow(stmt.columns)) {
+        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where && !stmt.orderBy && !this.selectHasAggregates(stmt.columns) && !this.selectHasWindow(stmt.columns)) {
       const firstName = stmt.from[0].name.toUpperCase();
       if (firstName === 'DUAL') {
         return this.executeSelectFromDual(stmt);
@@ -9443,6 +9443,11 @@ export class OracleExecutor extends BaseExecutor {
     const extractor = new MetadataExtractor(this.storage, this.catalog as OracleCatalog, this.instance.types);
     const ddls = names.map(n => extractor.getDictionaryDdl(objectType, n.toUpperCase(), schema)).filter((d): d is string => d !== null);
     return ddls.length === 0 ? null : ddls.join('\n');
+  }
+
+  assertRowAllowed(schema: string, table: string, meta: TableMeta, row: StorageRow): void {
+    this.constraints.validateConstraints(schema, table, meta, row);
+    this.constraints.validateUniqueIndexes(schema, table, meta, row);
   }
 
   private getMetadataDDL(args: CellValue[]): CellValue {

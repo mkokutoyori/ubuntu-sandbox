@@ -16,6 +16,7 @@ import { USER_GROUP } from './user';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 import { PREDEFINED_PROFILE_SEEDS } from './predefinedProfiles';
 import { PREDEFINED_OBJECT_SEEDS } from './predefinedObjects';
+import { PREDEFINED_AUTOMATION_SEEDS } from './predefinedAutomation';
 import type { PredefinedSeed } from './absentSwitch';
 import type { FortiObject } from '../runtime/FortiObject';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
@@ -73,7 +74,7 @@ function applySeed(object: FortiObject, seed: PredefinedSeed | undefined): void 
 export function seedPredefinedConfig(tree: FortiConfigTree): void {
   const specs = schemaIndex();
   const effective = (declared: FortiTableSpec): FortiTableSpec => specs.get(pathKey(declared.path)) ?? declared;
-  for (const [path, entries] of Object.entries(PREDEFINED_OBJECT_SEEDS)) {
+  for (const [path, entries] of Object.entries({ ...PREDEFINED_OBJECT_SEEDS, ...PREDEFINED_AUTOMATION_SEEDS })) {
     const declared = specs.get(path);
     if (declared === undefined || declared.kind !== 'table') continue;
     for (const [entryName, seed] of Object.entries(entries)) {

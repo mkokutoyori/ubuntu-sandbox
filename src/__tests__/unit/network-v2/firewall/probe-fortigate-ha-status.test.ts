@@ -76,6 +76,10 @@
  * ha status' rend la meme vue par un autre chemin, et datait donc lui
  * aussi a UTC. Les deux passent maintenant par la meme plume.
  *
+ * REVU SUR LA 7.6.2 : la capture `fortios-7.6.2-syntax2-capture.json' (autonome) et le
+ * guide d'administration 7.6.2 (grappes) font foi depuis que le simulateur annonce cette
+ * version ; les captures 5.6 a 7.0 citees plus haut portaient `Group: N' et `0 days 0:0:0'.
+ *
  * MESURE : 6 cas tombent sur 8.
  * Les 2 qui passent des deux cotes sont nommes :
  *   - TEMOIN : la vue repondait deja, et par la bonne premiere ligne.
@@ -103,16 +107,18 @@ beforeEach(() => {
 
 const AUTONOME = [
   'HA Health Status: OK',
-  'Model: FortiGate-VM64',
+  'Model: FortiGate-VM64-KVM',
   'Mode: Standalone',
-  'Group: 0',
+  'Group Name:',
+  'Group ID: 0',
   'Debug: 0',
-  'Cluster Uptime: 0 days 0:0:0',
+  'Cluster Uptime: 0 days 0h:0m:0s',
   'Cluster state change time: N/A',
-  'ses_pickup: disable, ses_pickup_delay=disable',
+  'ses_pickup: disable',
   'override: disable',
   'System Usage stats:',
   'HBDEV stats:',
+  'number of member: 0',
   'number of vcluster: 0',
 ];
 
@@ -157,18 +163,17 @@ describe('`get system ha status` rend son bloc, grappe ou pas', () => {
     expect((await etat(fgt)).split('\n')[0]).toBe('HA Health Status: OK');
   }, 30000);
 
-  it('un pare-feu AUTONOME rend les douze lignes attestees', async () => {
+  it('un pare-feu AUTONOME rend les lignes de la capture 7.6.2', async () => {
     const fgt = pareFeu();
     expect((await etat(fgt)).split('\n')).toEqual(AUTONOME);
   }, 30000);
 
-  it('en grappe, le groupe tient sur UNE ligne', async () => {
+  it('en grappe, le nom et l identifiant du groupe tiennent sur deux lignes', async () => {
     const fgt = await enGrappe();
     const lignes = (await etat(fgt)).split('\n');
 
-    expect(lignes).toContain('Group: 10');
-    expect(lignes.some(l => l.startsWith('Group Name:'))).toBe(false);
-    expect(lignes.some(l => l.startsWith('Group ID:'))).toBe(false);
+    expect(lignes).toContain('Group Name: cluster-paris');
+    expect(lignes).toContain('Group ID: 10');
   }, 30000);
 
   it('en grappe, l heure du changement d etat est datee', async () => {
@@ -207,6 +212,6 @@ describe('`get system ha status` rend son bloc, grappe ou pas', () => {
   it('NON-REGRESSION : en grappe, le maitre et l esclave restent nommes', async () => {
     const fgt = await enGrappe();
     expect(await etat(fgt))
-      .toMatch(/Primary : FGT-A, FGVM\w+, HA cluster index = 0/);
+      .toMatch(/Primary {5}: FGT-A {11}, FGVM\w+, HA cluster index = \d/);
   }, 30000);
 });

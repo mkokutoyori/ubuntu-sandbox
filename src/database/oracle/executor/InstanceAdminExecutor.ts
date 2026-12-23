@@ -29,7 +29,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { errnoNumber, strerror } from '@/network/core/Errno';
-import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
+import { LRM_ERRORS, ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
 import { datafileFailure, oracleFailure } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
@@ -190,7 +190,7 @@ export class InstanceAdminExecutor {
       const given = stmt.value.replace(/^'|'$/g, '');
       const integerWanted = currentType === 3 && !/^\d+$/.test(given) && !/^\d+[KMG]$/i.test(given);
       if (integerWanted) {
-        throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\nLRM-00104: '${given}' is not a legal integer for '${parameterName.toLowerCase()}'`);
+        throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\n${oracleError(LRM_ERRORS.LRM_00104, given, parameterName.toLowerCase())}`);
       }
       if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
         const refusal = this.instance.parameterChangeRefusal(parameterName, given);

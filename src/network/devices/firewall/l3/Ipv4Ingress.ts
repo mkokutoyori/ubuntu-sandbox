@@ -24,7 +24,7 @@ export interface Ipv4IngressHost {
 export interface IngressWiring {
   readonly l3: L3Services;
   readonly captivePortal: CaptivePortalRedirect;
-  readonly interfaces: { owningInterface(address: string): string | undefined };
+  readonly interfaces: { owningInterface(address: string, among?: (iface: string) => boolean): string | undefined };
   vdomOf(iface: string): VdomContext;
   decapsulate(vdom: VdomContext, packet: IPv4Packet): { tunnel: string; inner: IPv4Packet } | null;
 }
@@ -55,8 +55,7 @@ function destinedToSelf(
 }
 
 function ownedIn(wiring: IngressWiring, vdom: VdomContext, address: string): boolean {
-  const owner = wiring.interfaces.owningInterface(address);
-  return owner !== undefined && wiring.vdomOf(owner).name === vdom.name;
+  return wiring.interfaces.owningInterface(address, (iface) => wiring.vdomOf(iface).name === vdom.name) !== undefined;
 }
 
 function destinationIsTranslated(

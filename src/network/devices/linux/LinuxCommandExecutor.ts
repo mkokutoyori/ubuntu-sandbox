@@ -1436,7 +1436,7 @@ export class LinuxCommandExecutor {
   /** Optional Oracle TNS hook — backs `tnsping`. */
   _oracleTnsping: ((args: string[]) => string) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
-  _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | null) | null = null;
+  _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | { output: string; exitCode: number } | null) | null = null;
   /** Optional SQL*Loader hook — backs `sqlldr`. */
   _oracleSqlldr: ((args: string[]) => { output: string; exitCode: number }) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
@@ -3264,7 +3264,7 @@ export class LinuxCommandExecutor {
 
   private finishSshClientResult(
     result: SshClientResult, onWire = false,
-  ): { output: string; exitCode: number; stderr?: string } {
+  ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
     if (result.connection && !onWire) {
       const entry = this.socketTable?.connect(
         'tcp', result.connection.localIp, 0,
@@ -3288,7 +3288,11 @@ export class LinuxCommandExecutor {
         { ip: result.droppedSyn.peerIp, port: result.droppedSyn.peerPort },
       );
     }
-    return { output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr }) };
+    return {
+      output: result.output, exitCode: result.exitCode,
+      ...(result.stderr === undefined ? {} : { stderr: result.stderr }),
+      ...(result.interleaved === undefined ? {} : { interleaved: result.interleaved }),
+    };
   }
 
   /**
@@ -8871,7 +8875,8 @@ export class LinuxCommandExecutor {
       case 'adrci': {
         if (this.isServer && this._oracleUtil) {
           const output = this._oracleUtil(cmd, args, stdin);
-          if (output !== null) return { output, exitCode: /ORA-\d|error/i.test(output) ? 1 : 0 };
+          if (typeof output === 'string') return { output, exitCode: /ORA-\d|error/i.test(output) ? 1 : 0 };
+          if (output !== null) return output;
         }
         return {
           output: `${cmd}: interactive Oracle utility — non-interactive batch mode not supported in this simulator`,

@@ -1,3 +1,4 @@
+import { FORTIGUARD_NTP_SERVERS } from '../../../mgmt/FirewallNtp';
 import * as rejections from './rejections';
 import { IPAddress } from '../../../../../core/types';
 import {
@@ -14,6 +15,8 @@ import {
   MANAGEMENT_SERVICES, type ManagementService,
 } from '../../../mgmt/ManagementAccess';
 import { resolveFortiTimezone, unimplementedFortiIndexes } from './timezones';
+import type { EmailSecurity } from '../../../mgmt/EmailService';
+import type { AdvertisedPrefix } from '../../../l3/FirewallIpv6';
 import { parseIpv6Prefix } from '../../../../../core/Ipv6Arithmetic';
 import { CONSOLE_BAUD_RATES } from '../../../mgmt/ConsoleSettings';
 import { ADMIN_DISCLAIMER_MESSAGES } from '../../../mgmt/LoginBanners';
@@ -417,6 +420,8 @@ export const SYSTEM_PASSWORD_POLICY: FortiTableSpec = {
   },
 };
 
+const mailAuthenticated = (object: FortiObjectView): boolean => object.effective('authenticate')[0] === 'enable';
+
 export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
   path: ['system', 'email-server'],
   kind: 'object',
@@ -431,6 +436,8 @@ export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
     address('source-ip', 'SMTP server IPv4 source IP.', '0.0.0.0'),
     { ...text('source-ip6', 'SMTP server IPv6 source IP.', '::'), quoted: false },
     enable('authenticate', 'Enable/disable authentication.'),
+    { ...text('username', 'SMTP server user name for authentication.'), availableWhen: mailAuthenticated },
+    { ...text('password', 'SMTP server user password for authentication.'), quoted: true, secret: true, availableWhen: mailAuthenticated },
     enable('validate-server', 'Enable/disable validation of server certificate.'),
     choice('security', 'Connection security used by the email server.', [{ keyword: 'none', description: 'None.' }, { keyword: 'starttls', description: 'STARTTLS.' }, { keyword: 'smtps', description: 'SSL/TLS.' }], 'smtps'),
     choice('ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).', [{ keyword: 'default', description: 'Follow system global setting.' }, { keyword: 'SSLv3', description: 'SSLv3.' }, { keyword: 'TLSv1', description: 'TLSv1.' }], 'default'),
@@ -440,7 +447,13 @@ export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
   ],
   onCommit(object, context) {
     context.device.applyEmailServer({
-      server: object.effective('server')[0] ?? '', replyTo: object.effective('reply-to')[0] ?? '',
+      server: object.effective('server')[0] ?? '',
+      port: object.isExplicit('port') ? Number(object.effective('port')[0]) : undefined,
+      security: (object.effective('security')[0] ?? 'smtps') as EmailSecurity,
+      replyTo: object.effective('reply-to')[0] ?? '',
+      validateServer: object.effective('validate-server')[0] === 'enable',
+      credentials: object.effective('authenticate')[0] === 'enable'
+        ? { username: object.effective('username')[0] ?? '', password: object.effective('password')[0] ?? '' } : undefined,
     });
   },
 };
@@ -529,6 +542,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       ], 'global'),
     enable('tcp-session-without-syn',
       'Enable/disable allowing TCP session without SYN flags.'),
+    enable('strict-src-check', 'Enable/disable strict source verification.'),
     enable('asymroute', 'Enable/disable IPv4 asymmetric routing.'),
     enable('asymroute-icmp', 'Enable/disable ICMP asymmetric routing.'),
   ],
@@ -541,6 +555,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       object.effective('firewall-session-dirty')[0] ?? 'check-all');
     context.device.applyVdomSettings({
       tcpSessionWithoutSyn: object.effective('tcp-session-without-syn')[0] === 'enable',
+      strictSourceCheck: object.effective('strict-src-check')[0] === 'enable',
       asymmetricRouting: {
         tcp: object.effective('asymroute')[0] === 'enable',
         icmp: object.effective('asymroute-icmp')[0] === 'enable',
@@ -590,7 +605,41 @@ const SYSTEM_INTERFACE_IPV6: FortiTableSpec = {
       'Enable/disable the managed address configuration flag.'),
     enable('ip6-other-flag', 'Enable/disable the other configuration flag.'),
   ],
+  children: [{
+    path: ['ip6-prefix-list'],
+    kind: 'table',
+    keyType: 'name',
+    keyRejects: invalidIpv6PrefixKey,
+    quotedKey: false,
+    ordered: false,
+    scope: 'global',
+    accessGroup: 'netgrp',
+    renderOrder: 41.1,
+    help: 'Advertised prefix list.',
+    attributes: [
+      { ...word('prefix', 'IPv6 prefix.'), readOnly: true },
+      enable('autonomous-flag', 'Enable/disable the autonomous flag.', true),
+      enable('onlink-flag', 'Enable/disable the onlink flag.', true),
+      count('valid-life-time', 'Valid life time (sec).', 0, 4294967295, 2592000),
+      count('preferred-life-time', 'Preferred life time (sec).', 0, 4294967295, 604800),
+    ],
+  }],
 };
+
+function invalidIpv6PrefixKey(key: string): FortiRejection | null {
+  return parseIpv6Prefix(key) === null ? { lines: [`Invalid IPv6 prefix ${key}`], code: -61 } : null;
+}
+
+function advertisedPrefixes(object: FortiObjectView): AdvertisedPrefix[] {
+  return (object.childGroup('ipv6')?.childEntries('ip6-prefix-list') ?? []).flatMap(entry => {
+    const prefix = parseIpv6Prefix(entry.key);
+    return prefix === null ? [] : [{
+      address: prefix.address, prefixLength: prefix.prefixLength,
+      onLink: entry.effective('onlink-flag')[0] !== 'disable', autonomous: entry.effective('autonomous-flag')[0] !== 'disable',
+      validLifetimeSec: Number(entry.effective('valid-life-time')[0]), preferredLifetimeSec: Number(entry.effective('preferred-life-time')[0]),
+    }];
+  });
+}
 
 export const SYSTEM_INTERFACE: FortiTableSpec = {
   path: ['system', 'interface'],
@@ -874,6 +923,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       send: object.childSetting('ipv6', 'ip6-send-adv')[0] === 'enable',
       managed: object.childSetting('ipv6', 'ip6-manage-flag')[0] === 'enable',
       other: object.childSetting('ipv6', 'ip6-other-flag')[0] === 'enable',
+      prefixes: advertisedPrefixes(object),
     });
   },
   onDelete(key, context) {
@@ -1695,10 +1745,15 @@ export const SYSTEM_NTP: FortiTableSpec = {
       return 'a custom NTP configuration needs at least one server.';
     }
 
+    const fortiguard = FORTIGUARD_NTP_SERVERS.map((server, index) => ({
+      id: index + 1, server, authentication: false, keyId: 0, key: '', keyType: 'MD5' as const, ntpv3: false,
+      interface: '', interfaceSelectMethod: 'auto' as const, ipType: 'IPv4' as const, vrf: 0,
+    }));
+    const contacted = custom ? entries : fortiguard;
     return context.device.applyNtp({
       enabled,
-      servers: entries.map(entry => entry.server),
-      serverEntries: entries,
+      servers: contacted.map(entry => entry.server),
+      serverEntries: contacted,
       syncIntervalMin: Number.parseInt(one('syncinterval', '60'), 10),
       sourceInterface: '',
       sourceIp: one('source-ip', '0.0.0.0'),

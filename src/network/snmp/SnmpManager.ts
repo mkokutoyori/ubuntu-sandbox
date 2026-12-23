@@ -2,6 +2,8 @@ import type { IScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import type { IPAddress } from '../core/types';
 import type { PortNumber } from '../core/ports/PortNumber';
+import type { UsmSessionSecurity } from './v3/UsmClient';
+import type { UsmFault } from './v3/UsmEngine';
 import { v, vb, type SnmpPacket, type SnmpVarBinding, type SnmpVersion } from './types';
 
 export type SnmpQueryPdu = 'get-request' | 'get-next-request' | 'inform-request' | 'set-request' | 'get-bulk-request';
@@ -16,6 +18,8 @@ export interface SnmpQuery {
   readonly varBindings?: readonly SnmpVarBinding[];
   readonly nonRepeaters?: number;
   readonly maxRepetitions?: number;
+  readonly security?: UsmSessionSecurity;
+  readonly probesEngine?: boolean;
 }
 
 export type SnmpResponseMatching = 'request-id' | 'request-id-and-peer';
@@ -28,6 +32,8 @@ export interface SnmpRetransmission {
 export type SnmpExchange =
   | { readonly kind: 'response'; readonly packet: SnmpPacket }
   | { readonly kind: 'timeout' }
+  | { readonly kind: 'engine-unreachable' }
+  | { readonly kind: 'refused'; readonly fault: UsmFault | null }
   | { readonly kind: 'unsent' }
   | { readonly kind: 'abandoned' };
 
@@ -82,7 +88,7 @@ export class SnmpManager {
   }
 
   accept(sender: IPAddress, senderPort: PortNumber, packet: SnmpPacket): boolean {
-    if (packet.pduType !== 'get-response') return false;
+    if (packet.pduType !== 'get-response' && packet.pduType !== 'report') return false;
     const entry = this.pending.get(packet.requestId);
     if (!entry) return false;
     if (this.matching === 'request-id-and-peer'
