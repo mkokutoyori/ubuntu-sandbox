@@ -10,7 +10,7 @@ Plaçons-nous du côté de `PC-PIRATE` et regardons ce qu'il voit au-delà du se
 
 ```console
 root@pc-pirate:~# nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 00:45 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 08:26 UTC
 Nmap scan report for 192.168.20.20
 Host is up (0.000024s latency).
 Not shown: 999 closed tcp ports (reset)
@@ -19,7 +19,7 @@ PORT   STATE SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 root@pc-pirate:~# nmap -Pn -p 22 192.168.10.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 00:45 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 08:26 UTC
 Nmap scan report for 192.168.10.10
 Host is up (0.000036s latency).
 PORT   STATE SERVICE
@@ -86,7 +86,7 @@ R-TILLEULS(config-ext-nacl)#exit
 R-TILLEULS(config)#interface GigabitEthernet0/2
 R-TILLEULS(config-if)#ip access-group DEPUIS-INTERNET in
 R-TILLEULS(config-if)#end
-*Dec 23 00:45:53.190: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 08:26:16.195: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -120,11 +120,11 @@ From 203.0.113.1 icmp_seq=1 Packet filtered
 root@pc-pirate:~# nc -zv -w 2 192.168.20.20 22
 nc: connect to 192.168.20.20 port 22 (tcp) failed: No route to host
 root@pc-pirate:~# nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 00:45 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 08:26 UTC
 Nmap scan report for 192.168.20.20
 Host is up (0.0000010s latency).
 All 1000 scanned ports on 192.168.20.20 are in ignored states.
-Not shown: 994 filtered tcp ports (no-response), 6 filtered tcp ports (admin-prohibited)
+Not shown: 998 filtered tcp ports (no-response), 2 filtered tcp ports (admin-prohibited)
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
@@ -150,7 +150,7 @@ Extended IP access list DEPUIS-INTERNET
     30 permit icmp any host 192.168.20.10 echo
     40 permit tcp any 192.168.0.0 0.0.255.255 established
     50 permit icmp any 192.168.0.0 0.0.255.255 echo-reply
-    60 deny ip any any log (2001 matches)
+    60 deny ip any any log (2002 matches)
 ```
 
 Les quelques connexions Web sont passées par la ligne 20, et les milliers de tentatives de `nmap` sont tombées sur la ligne 60.
@@ -201,7 +201,7 @@ R-TILLEULS(config-line)#login local
 R-TILLEULS(config-line)#transport input ssh
 R-TILLEULS(config-line)#access-class ADMINISTRATION in
 R-TILLEULS(config-line)#end
-*Dec 23 00:45:57.242: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 08:26:18.647: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -236,7 +236,7 @@ R-TILLEULS(config)#ip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512
 R-TILLEULS(config)#ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256
 R-TILLEULS(config)#ip ssh server algorithm encryption aes256-ctr aes128-ctr
 R-TILLEULS(config)#end
-*Dec 23 00:45:57.242: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 08:26:18.647: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -255,7 +255,8 @@ Nouvel essai :
 
 ```console
 user@pc-admin:~$ ssh admin@192.168.10.1 "show clock"
-*00:45:57.243 UTC Wed Dec 23 2026
+(admin@192.168.10.1) Password:
+*08:26:18.648 UTC Wed Dec 23 2026
 ```
 
 Camille s'est connectée et a lancé `show clock` à distance, avec son mot de passe. Vérifions que l'ACL `ADMINISTRATION` a bien travaillé, et que la configuration des lignes est en place :

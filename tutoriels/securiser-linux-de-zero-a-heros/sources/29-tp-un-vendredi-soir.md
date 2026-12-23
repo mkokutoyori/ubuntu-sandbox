@@ -232,13 +232,11 @@ Le travail technique est fini. L'autre commence.
 
 La dernière case est un devoir de vacances : notre pare-feu filtre ce qui entre, et laisse tout sortir. Avec une règle qui n'autorise `SRV-TILLEULS` à parler vers l'extérieur que pour ses mises à jour, `curl` n'aurait rien pu envoyer. Vous savez le faire : `ufw default deny outgoing`, puis les exceptions, une par une. Essayez, le lab est là pour être cassé.
 
-### Pour finir
+### Et maintenant ?
 
 Regardez le chemin. Au chapitre 1, une commande suffisait pour lire les dossiers des patients depuis l'autre bout du monde. Aujourd'hui, il a fallu être assis dans la salle d'attente, et connaître un mot de passe. L'attaque a duré une minute, vous l'avez reconstituée entièrement, et la clinique a rouvert le soir même.
 
-La sécurité n'est pas un état que l'on atteint : c'est une habitude. Un serveur se met à jour, se relit, se surveille, se restaure pour de faux avant de l'être pour de vrai. Vous avez maintenant les réflexes, et surtout la méthode : **observer, comprendre, fermer, vérifier**. Elle marche pour les outils de ce cours comme pour ceux qui n'existent pas encore.
-
-Bonne route. Et verrouillez votre écran.
+Vous pourriez vous arrêter ici : vous savez l'essentiel. Mais la clinique, elle, continue de vivre. Camille voudrait travailler de chez elle, un appareil de radiographie doit déposer ses images, Julien a écrit un programme… Chaque demande est une porte de plus. La dernière partie du cours apprend à dire **oui** sans rien affaiblir.
 
 ::: summary
 - Dans l'ordre : constater, **isoler** (le réseau, pas le courant), **préserver**, comprendre, nettoyer, restaurer, rouvrir, raconter.

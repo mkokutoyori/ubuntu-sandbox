@@ -73,9 +73,9 @@ Le `ls` tout simple ne donne que des noms. Avec l'option `-l` (*long*), il affic
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -la
 total 12
-drwxr-xr-x 2 root root 4096 Dec 22 22:45 .
-drwxr-xr-x 4 root root 4096 Dec 22 22:45 ..
--rw-rw-rw- 1 root root  216 Dec 22 22:45 patients.csv
+drwxr-xr-x 2 root root 4096 Dec 23 06:25 .
+drwxr-xr-x 4 root root 4096 Dec 23 06:25 ..
+-rw-rw-rw- 1 root root  216 Dec 23 06:25 patients.csv
 ```
 
 Cette ligne `-rw-rw-rw- 1 root root 216 … patients.csv` est l'une des plus importantes de tout ce cours, et nous lui consacrerons un chapitre entier (le chapitre 7). Pour l'instant, retenez simplement qu'elle se lit ainsi :
@@ -120,12 +120,12 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 
 ```console
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/auth.log
-Dec 22 22:45:26 srv-tilleuls sshd[62]: pam_unix(sshd:session): session closed for user root
-Dec 22 22:45:26 srv-tilleuls systemd-logind[54]: Session 2 logged out. Waiting for processes to exit.
-Dec 22 22:45:26 srv-tilleuls systemd-logind[54]: Removed session 2.
+Dec 23 06:25:53 srv-tilleuls sshd[62]: pam_unix(sshd:session): session closed for user root
+Dec 23 06:25:53 srv-tilleuls systemd-logind[54]: Session 2 logged out. Waiting for processes to exit.
+Dec 23 06:25:53 srv-tilleuls systemd-logind[54]: Removed session 2.
 ```
 
-C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la dernière partie ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.
+C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la partie 7 ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.
 
 ::: info
 Sur un vrai serveur, vous utiliserez aussi `less` pour parcourir un long fichier page par page (flèches pour se déplacer, `/` pour chercher un mot, `q` pour quitter), et `tail -f` pour regarder un journal se remplir en direct (`Ctrl+C` pour arrêter). Ce sont des commandes **interactives**, qui attendent vos touches : je ne les utiliserai donc pas dans les exemples du livre, mais n'hésitez pas à les essayer dans le laboratoire.
@@ -194,8 +194,8 @@ Prenons tout de suite la bonne habitude : avant de toucher à un fichier de conf
 ```console
 root@srv-tilleuls:~# cp -p /etc/ssh/sshd_config /etc/ssh/sshd_config.orig
 root@srv-tilleuls:~# ls -l /etc/ssh/sshd_config*
--rw-r--r-- 1 root root 3277 Dec 22 22:45 /etc/ssh/sshd_config
--rw-r--r-- 1 root root 3277 Dec 22 22:45 /etc/ssh/sshd_config.orig
+-rw-r--r-- 1 root root 3277 Dec 23 06:25 /etc/ssh/sshd_config
+-rw-r--r-- 1 root root 3277 Dec 23 06:25 /etc/ssh/sshd_config.orig
 
 /etc/ssh/sshd_config.d:
 total 0

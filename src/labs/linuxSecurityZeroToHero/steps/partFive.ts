@@ -24,7 +24,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ +Loaded: masked \(Reason: Unit vsftpd\.service is masked\.\)$/m,
   ]),
   linux('ch20-ftp-purge', 'SRV-TILLEULS', 'systemctl unmask vsftpd\napt purge -y vsftpd\nls /etc/vsftpd.conf\nsystemctl status vsftpd', [
-    /^Removed \/etc\/systemd\/system\/vsftpd\.service\.$/m, /^Purging configuration files for vsftpd \(3\.0\.5-0ubuntu1\) \.\.\.$/m,
+    /^Removed \/etc\/systemd\/system\/vsftpd\.service\.$/m, /^Purging configuration files for vsftpd \(3\.0\.5-0ubuntu1\.1\) \.\.\.$/m,
     /^ls: cannot access '\/etc\/vsftpd\.conf': No such file or directory$/m, /^Unit vsftpd\.service could not be found\.$/m,
   ]),
   linux('ch20-endormis', 'SRV-TILLEULS', 'dpkg -l | grep -E "snmp|telnet"\nsystemctl is-enabled snmpd\nsystemctl is-active snmpd\napt purge -y snmpd snmptrapd', [
