@@ -829,6 +829,7 @@ export class Firewall extends Equipment {
       portalUsesHttps: () => this.authPortalSecureHttp,
       managementPorts: () => this.management.managementPorts(),
       createManagementCli: (user, origin) => this.createManagementCli(user, origin),
+      resolveName: (name) => this.resolveHostName(name),
       routingVrfs: () => this.routingVrfs(),
       leaveCluster: (iface, ip, mask) => this.leaveCluster(iface, ip, mask),
       setDevicePriority: (priority) => this.setDevicePriority(priority),
@@ -914,7 +915,7 @@ export class Firewall extends Equipment {
         return [settings.primary, settings.secondary]
           .filter(server => server.length > 0 && server !== '0.0.0.0');
       },
-      systemNtpServers: () => this.ntp.getSettings().servers,
+      systemNtpServers: () => this.ntp.serverAddresses(),
       ddns: () => this.ddns,
       debug: () => this.dhcpDebug,
     });

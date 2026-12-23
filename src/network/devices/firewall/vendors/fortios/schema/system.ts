@@ -1,3 +1,4 @@
+import { FORTIGUARD_NTP_SERVERS } from '../../../mgmt/FirewallNtp';
 import * as rejections from './rejections';
 import { IPAddress } from '../../../../../core/types';
 import {
@@ -1744,10 +1745,15 @@ export const SYSTEM_NTP: FortiTableSpec = {
       return 'a custom NTP configuration needs at least one server.';
     }
 
+    const fortiguard = FORTIGUARD_NTP_SERVERS.map((server, index) => ({
+      id: index + 1, server, authentication: false, keyId: 0, key: '', keyType: 'MD5' as const, ntpv3: false,
+      interface: '', interfaceSelectMethod: 'auto' as const, ipType: 'IPv4' as const, vrf: 0,
+    }));
+    const contacted = custom ? entries : fortiguard;
     return context.device.applyNtp({
       enabled,
-      servers: entries.map(entry => entry.server),
-      serverEntries: entries,
+      servers: contacted.map(entry => entry.server),
+      serverEntries: contacted,
       syncIntervalMin: Number.parseInt(one('syncinterval', '60'), 10),
       sourceInterface: '',
       sourceIp: one('source-ip', '0.0.0.0'),

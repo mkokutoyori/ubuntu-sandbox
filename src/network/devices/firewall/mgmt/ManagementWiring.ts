@@ -79,6 +79,7 @@ export interface ManagementHost {
   adminServerCertificate(): AdminServerCertificate | undefined;
   managementServedAnywhere(service: 'http' | 'https'): boolean;
   adminHttpApp(): AdminHttpApp | null;
+  resolveName(name: string): string | null;
   routingVrfs?(): readonly number[];
 }
 
@@ -152,6 +153,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendUdpDatagram: (request) => host.sendUdpDatagram(request),
     systemClock: () => host.systemClock(),
     vrfs: () => host.routingVrfs?.() ?? [0],
+    resolveName: (name) => host.resolveName(name),
     bus: () => host.bus(),
   });
 
