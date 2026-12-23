@@ -101,7 +101,7 @@ WantedBy=multi-user.target
 
   describe('service (SysV wrapper)', () => {
     it('service ssh status matches systemctl', () => {
-      expect(exec.execute('service ssh status')).toContain('is running');
+      expect(exec.execute('service ssh status')).toContain('ssh.service - ');
     });
 
     it('service cron stop deactivates cron', () => {

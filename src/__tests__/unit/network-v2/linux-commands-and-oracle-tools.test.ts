@@ -112,12 +112,12 @@ describe('service', () => {
 
   it('service ssh status shows running', async () => {
     const out = await server.executeCommand('service ssh status');
-    expect(out).toContain('is running');
+    expect(out).toContain('active (running)');
   });
 
   it('service unknown shows unrecognized', async () => {
     const out = await server.executeCommand('service foobar status');
-    expect(out).toContain('unrecognized service');
+    expect(out).toContain('Unit foobar.service could not be found.');
   });
 });
 

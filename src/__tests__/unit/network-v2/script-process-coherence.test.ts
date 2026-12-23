@@ -216,9 +216,9 @@ describe('script execution ⇄ process table coherence', () => {
     await pc.executeCommand('systemctl start probe');
     await sleep(50);
 
-    const mainPid = (await pc.executeCommand('systemctl show -p MainPID probe')).trim();
+    const mainPid = (await pc.executeCommand('systemctl show -p ExecMainPID probe')).trim();
     const seen = readFile(pc, '/tmp/svc.pid').trim();
     expect(seen).toMatch(/^\d+$/);
-    expect(mainPid).toBe(`MainPID=${seen}`);
+    expect(mainPid).toBe(`ExecMainPID=${seen}`);
   });
 });

@@ -49,7 +49,7 @@ Ce que nous voulons pour le fichier des patients est clair : seul le personnel s
 root@srv-tilleuls:~# cd /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# chgrp veto patients.csv
 root@srv-tilleuls:/srv/dossiers# ls -l patients.csv
--rw-rw-rw- 1 root veto 216 Dec 23 07:00 patients.csv
+-rw-rw-rw- 1 root veto 216 Dec 23 08:33 patients.csv
 ```
 
 La commande `chown` (*change owner*) change le propriétaire, et peut changer les deux d'un coup avec la syntaxe `propriétaire:groupe`. Par exemple, `chown camille:veto patients.csv` donnerait le fichier à Camille et au groupe `veto`. Seul `root` peut changer le propriétaire d'un fichier : sinon, n'importe qui pourrait « donner » à un autre un fichier compromettant.
@@ -61,7 +61,7 @@ Reste à corriger les droits eux-mêmes, avec la commande `chmod` (*change mode*
 ```console
 root@srv-tilleuls:/srv/dossiers# chmod o-rw patients.csv
 root@srv-tilleuls:/srv/dossiers# ls -l patients.csv
--rw-rw---- 1 root veto 216 Dec 23 07:00 patients.csv
+-rw-rw---- 1 root veto 216 Dec 23 08:33 patients.csv
 ```
 
 `o-rw` : on retire (`-`) aux autres (`o`) la lecture et l'écriture (`rw`). Le fichier est maintenant en `rw-rw----` : lecture et écriture pour `root` et pour le groupe `veto`, rien pour les autres.
@@ -143,7 +143,7 @@ Regardons le dossier des patients :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -ld /srv/dossiers
-drwxr-xr-x 2 root root 4096 Dec 23 07:00 /srv/dossiers
+drwxr-xr-x 2 root root 4096 Dec 23 08:33 /srv/dossiers
 ```
 
 Le dossier est en `rwxr-xr-x` (`755`) et appartient à `root` : tout le monde peut le lister et le traverser, mais seul `root` peut y créer ou y supprimer des fichiers. C'est mieux que rien, mais on peut faire beaucoup mieux : il n'y a aucune raison que les « autres » puissent même voir quels fichiers ce dossier contient. Donnons-le au groupe `veto` et fermons-le aux autres. Profitons-en pour permettre aux soignants d'y créer des fichiers :
@@ -152,7 +152,7 @@ Le dossier est en `rwxr-xr-x` (`755`) et appartient à `root` : tout le monde pe
 root@srv-tilleuls:/srv/dossiers# chgrp veto /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# chmod 750 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# ls -ld /srv/dossiers
-drwxr-x--- 2 root veto 4096 Dec 23 07:00 /srv/dossiers
+drwxr-x--- 2 root veto 4096 Dec 23 08:33 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# sudo -u nobody ls /srv/dossiers
 ls: cannot open directory '/srv/dossiers': Permission denied
 ```
@@ -167,8 +167,8 @@ root@srv-tilleuls:/srv/dossiers# umask
 root@srv-tilleuls:/srv/dossiers# touch /tmp/essai.txt
 root@srv-tilleuls:/srv/dossiers# mkdir /tmp/essai.d
 root@srv-tilleuls:/srv/dossiers# ls -ld /tmp/essai.txt /tmp/essai.d
-drwxr-xr-x 2 root root 4096 Dec 23 07:00 /tmp/essai.d
--rw-r--r-- 1 root root    0 Dec 23 07:00 /tmp/essai.txt
+drwxr-xr-x 2 root root 4096 Dec 23 08:34 /tmp/essai.d
+-rw-r--r-- 1 root root    0 Dec 23 08:34 /tmp/essai.txt
 ```
 
 Le masque de `root` est `022` : on retire `2` (l'écriture) au groupe et aux autres. Un nouveau fichier reçoit donc `644` (`666` moins `022`) et un nouveau dossier `755`. Voilà pourquoi `notes.txt`, que nous avons créé au chapitre 3, est lisible par tout le monde.
@@ -200,10 +200,76 @@ Le sticky bit (« bit collant ») se met sur des dossiers partagés comme `/tmp`
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -ld /tmp
-drwxrwxrwt 3 root root 4096 Dec 23 07:00 /tmp
+drwxrwxrwt 3 root root 4096 Dec 23 08:34 /tmp
 ```
 
 Le `t` final, à la place du `x` des autres, signale le sticky bit : `/tmp` est en `1777`.
+
+### Quand trois catégories ne suffisent pas : les ACL
+
+Un propriétaire, un groupe, les autres : c'est simple, et c'est parfois trop simple. Camille tient un planning des gardes dans un fichier privé, en `600`. Elle voudrait que le stagiaire puisse le **lire**, lui et personne d'autre. Le donner au groupe `veto` le montrerait à toute l'équipe ; le rendre lisible par les « autres », nous savons maintenant ce que cela vaut ; et créer un groupe pour deux personnes, puis un autre pour le prochain fichier, on n'en finirait plus.
+
+Pour ces cas-là, Linux propose les **ACL** (*Access Control Lists*, « listes de contrôle d'accès ») : une petite liste d'invités, accrochée au fichier en plus de ses neuf droits. On l'écrit avec `setfacl`, et on la lit avec `getfacl` :
+
+```console
+root@srv-tilleuls:/srv/dossiers# echo "samedi : Julien, dimanche : Camille" > /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# chown camille:camille /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# chmod 600 /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# sudo -u stagiaire cat /srv/planning.txt
+cat: /srv/planning.txt: Permission denied
+root@srv-tilleuls:/srv/dossiers# setfacl -m u:stagiaire:r /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# sudo -u stagiaire cat /srv/planning.txt
+samedi : Julien, dimanche : Camille
+root@srv-tilleuls:/srv/dossiers# getfacl /srv/planning.txt
+getfacl: Removing leading '/' from absolute path names
+# file: srv/planning.txt
+# owner: camille
+# group: camille
+user::rw-
+user:stagiaire:r--
+group::---
+mask::r--
+other::---
+root@srv-tilleuls:/srv/dossiers# ls -l /srv/planning.txt
+-rw-r-----+ 1 camille camille 36 Dec 23 08:34 /srv/planning.txt
+```
+
+`-m` veut dire « modifier », et `u:stagiaire:r` se lit : pour l'utilisateur (`u`) `stagiaire`, le droit de lecture (`r`). On écrirait `g:compta:rw` pour un groupe. Dans la réponse de `getfacl`, on reconnaît nos trois catégories habituelles (`user::`, `group::`, `other::`, sans nom entre les deux points), plus une ligne pour notre invité. Quant au petit `+` à la fin des droits, dans `ls -l`, il prévient : « attention, ce fichier a une liste, mes neuf lettres ne disent pas tout ».
+
+Neuf lettres qui, d'ailleurs, mentent un peu : `ls` affiche maintenant `r--` pour le groupe, alors que `getfacl` écrit `group::---`. Le groupe n'a pourtant rien gagné ! Ce que `ls` montre à cet endroit, c'est la ligne `mask::`.
+
+::: question
+Et d'où sort-elle, cette ligne `mask::` ? Personne ne l'a demandée !
+:::
+
+C'est un **plafond**. Aucun invité, ni aucun groupe, ne peut recevoir plus que ce que dit le masque, quoi qu'il y ait d'écrit sur sa ligne. Le piège, c'est que dès qu'un fichier porte une ACL, le `chmod` du groupe ne règle plus le groupe : il règle ce plafond. Regardez ce qui arrive quand Camille, par prudence, remet son fichier en `600` :
+
+```console
+root@srv-tilleuls:/srv/dossiers# chmod 600 /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# getfacl -c -p /srv/planning.txt
+user::rw-
+user:stagiaire:r--		#effective:---
+group::---
+mask::---
+other::---
+root@srv-tilleuls:/srv/dossiers# sudo -u stagiaire cat /srv/planning.txt
+cat: /srv/planning.txt: Permission denied
+```
+
+La ligne du stagiaire est toujours là, mais `getfacl` ajoute à côté `#effective:---` : en pratique, il n'a plus rien. C'est une bonne nouvelle pour la sécurité, puisqu'un `chmod` sévère coupe aussi les invités ; c'est une belle énigme pour celui qui ne connaît pas le masque !
+
+Sur un dossier, on peut aussi poser une liste **par défaut**, avec l'option `-d` : elle ne donne aucun droit sur le dossier lui-même, mais tous les fichiers qui y seront créés ensuite en hériteront. Enfin, `setfacl -x u:stagiaire` raye un invité de la liste, et `setfacl -b` la supprime entièrement :
+
+```console
+root@srv-tilleuls:/srv/dossiers# setfacl -b /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# ls -l /srv/planning.txt
+-rw------- 1 camille camille 36 Dec 23 08:34 /srv/planning.txt
+root@srv-tilleuls:/srv/dossiers# rm /srv/planning.txt
+```
+
+::: warning
+Une ACL se voit mal : `stat -c %a` et votre mémoire l'ignorent, seul le `+` la trahit. Un intrus peut s'en servir pour se garder une porte ouverte sur un fichier qui a l'air bien fermé. Pour passer une arborescence en revue, `getfacl -R -s -p /srv` ne montre que les fichiers qui portent une liste. Si la commande ne répond rien, il n'y en a aucun.
+:::
 
 ### Le dossier des patients, version finale
 
@@ -213,10 +279,10 @@ Mettons tout cela en pratique. Nous voulons pour `/srv/dossiers` : propriétaire
 root@srv-tilleuls:/srv/dossiers# chmod 2770 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# chmod 660 /srv/dossiers/patients.csv
 root@srv-tilleuls:/srv/dossiers# ls -ld /srv/dossiers
-drwxrws--- 2 root veto 4096 Dec 23 07:00 /srv/dossiers
+drwxrws--- 2 root veto 4096 Dec 23 08:33 /srv/dossiers
 root@srv-tilleuls:/srv/dossiers# ls -l /srv/dossiers
 total 4
--rw-rw---- 1 root veto 216 Dec 23 07:00 patients.csv
+-rw-rw---- 1 root veto 216 Dec 23 08:33 patients.csv
 ```
 
 Vérifions avec Julien : il crée un fichier dans le dossier, et ce fichier appartient bien au groupe `veto` grâce au SGID :
@@ -224,7 +290,7 @@ Vérifions avec Julien : il crée un fichier dans le dossier, et ce fichier appa
 ```console
 julien@srv-tilleuls:~$ touch /srv/dossiers/consultation-moka.txt
 julien@srv-tilleuls:~$ ls -l /srv/dossiers/consultation-moka.txt
--rw-rw-r-- 1 julien veto 0 Dec 23 07:00 /srv/dossiers/consultation-moka.txt
+-rw-rw-r-- 1 julien veto 0 Dec 23 08:34 /srv/dossiers/consultation-moka.txt
 ```
 
 ::: warning
@@ -237,5 +303,6 @@ Remarquez que le fichier de Julien est en `rw-rw-r--`, et non en `rw-r--r--` com
 - Sur un dossier, `r` permet de lister, `w` de créer et **supprimer**, `x` de traverser. Un dossier fermé protège tout son contenu.
 - L'**umask** retire des droits aux fichiers nouvellement créés : `022` donne `644`, `027` donne `640`.
 - Le **SUID** (`4000`) fait tourner un programme avec les droits de son propriétaire, le **SGID** (`2000`) sur un dossier fait hériter son groupe, le **sticky bit** (`1000`) protège les fichiers de chacun dans un dossier partagé.
+- Une **ACL** ajoute des invités nommés à un fichier (`setfacl -m u:nom:r`, `getfacl`) ; le `+` de `ls -l` la signale, et son **masque** plafonne tous les invités.
 - On vérifie un droit sous une autre identité avec `sudo -u compte commande`.
 :::

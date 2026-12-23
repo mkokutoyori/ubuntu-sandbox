@@ -304,7 +304,8 @@ import { loopingScriptOf, scriptBodyOf } from './service/ServiceScriptRunner';
 import { DAEMON_PROGRAMS } from './LinuxServiceManager';
 import type { ProgramNature, UnitProgramHost } from './systemd/UnitPrograms';
 import { runSystemctlJobs } from './LinuxProcessCommands';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg } from './LinuxProcessCommands';
+import { initScriptPath, serviceInvocation, type ServiceWrapperHost } from './service/ServiceWrapper';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, serviceStatusAll, parseSignalArg } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -935,7 +936,7 @@ const SESSION_UMASK = 0o022;
 
 const RUNS_IN_CURRENT_SHELL: ReadonlySet<string> = new Set(['umask', 'eval', 'source', '.', 'builtin', 'command', 'exec', 'time']);
 
-const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['is-active', 'is-enabled', 'is-failed', 'is-system-running']);
+const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['status', 'cat', 'is-active', 'is-enabled', 'is-failed', 'is-system-running']);
 
 function printsResultOnFailure(cmd: string, args: readonly string[], exitCode: number): boolean {
   if (exitCode === 0) return false;
@@ -5828,6 +5829,20 @@ export class LinuxCommandExecutor {
       : { ...outcome, lineOriented: lineOriented || reportsOwnFailure(argv, outcome.exitCode) };
   }
 
+  private serviceWrapperHost(): ServiceWrapperHost {
+    return {
+      hasInitScript: (name) => ((this.vfs.resolveInode(initScriptPath(name))?.permissions ?? 0) & 0o111) !== 0,
+      canReload: (unit) => (this.serviceMgr.status(unit)?.execReload ?? '') !== '',
+      socketsTriggering: (unit) => this.serviceMgr.socketsTriggering(unit),
+    };
+  }
+
+  private behindServiceWrapper(command: readonly string[]): readonly string[] {
+    if (command[0] !== 'service' && command[0] !== '/usr/sbin/service') return command;
+    const invocation = serviceInvocation(command.slice(1), this.serviceWrapperHost());
+    return 'argv' in invocation && command[1] !== '--status-all' ? invocation.argv : command;
+  }
+
   private systemctlWaitsFor(command: string, args: readonly string[]): boolean {
     if (command !== 'systemctl') return false;
     const operands = args.filter((word) => !word.startsWith('-'));
@@ -5881,7 +5896,7 @@ export class LinuxCommandExecutor {
       const childEnv = this.environmentBehind(sudoLead, env);
       const viaSudo: SudoLead | null = argv[0] !== 'sudo' ? null
         : sudoLeadOf(sudoLead);
-      const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
+      const effective = [...this.behindServiceWrapper(argv[0] !== 'sudo' ? argv : sudoLead?.command ?? [])];
       const previousEnv = this._cmdEnv;
       this._cmdEnv = childEnv;
       const runner = this.networkRunner;
@@ -8858,13 +8873,10 @@ export class LinuxCommandExecutor {
         return out;
       }
       case 'service': {
-        if (args[0] === 'auditd' && args[1] === 'restart') this.auditRules.deleteAll();
-        const out = cmdService(args, this.serviceMgr);
-        if (args[0] === 'auditd' && args[1] === 'restart' && out.exitCode === 0) {
-          const warn = this.auditdRulesetWarning();
-          if (warn) return { output: warn, exitCode: 0 };
-        }
-        return out;
+        if (args.length === 1 && args[0] === '--status-all') return serviceStatusAll(this.serviceMgr);
+        const invocation = serviceInvocation(args, this.serviceWrapperHost());
+        if ('argv' in invocation) return this.dispatchFromInterpreter([...invocation.argv], this._cmdEnv, false, c.isPiped, undefined);
+        return { output: '', stderr: invocation.stderr, exitCode: invocation.exitCode };
       }
       case 'reboot':
       case 'shutdown': {

@@ -12,12 +12,10 @@ export interface AclEntryStep {
   readonly conditionalExecute: boolean;
 }
 
-export interface AclWideStep {
-  readonly action: 'remove-extended' | 'remove-acl';
-  readonly kind: AclKind;
-}
-
-export type AclStep = AclEntryStep | AclWideStep;
+export type AclStep =
+  | AclEntryStep
+  | { readonly action: 'remove-extended'; readonly kind: AclKind }
+  | { readonly action: 'remove-acl'; readonly kind: AclKind };
 
 export interface AclGrammar {
   readonly action: 'replace' | 'remove';
