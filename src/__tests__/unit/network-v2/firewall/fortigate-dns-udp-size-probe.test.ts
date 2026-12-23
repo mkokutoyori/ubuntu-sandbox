@@ -18,7 +18,7 @@ import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 function rig() {
   const replies: DnsMessage[] = [];
   const server = new FirewallDnsServer({
-    resolveExternal: () => [],
+    resolveExternal: () => ({ status: 'NXDOMAIN', answers: [], fromCache: false }),
     reply: (_iface, _to, _port, payload) => { replies.push(decodeDnsMessage(payload)); },
   });
   server.applyInterface({ iface: 'port2', mode: 'recursive' });

@@ -238,6 +238,12 @@ export interface FortiVip6Patch {
   };
 }
 
+export interface FortiNat64VipPatch extends Omit<FortiVip6Patch, 'mappedFrom'> {
+  readonly mappedFrom?: string;
+  readonly nat66MappedFrom?: string;
+  readonly addRoute: boolean;
+}
+
 export type FortiIpPool6Patch =
   | { readonly name: string; readonly type: 'overload'; readonly startIP: string; readonly endIP: string }
   | { readonly name: string; readonly type: 'nptv6'; readonly internalPrefix: string; readonly externalPrefix: string };
@@ -255,6 +261,11 @@ export interface FortiIpPoolPatch {
   readonly permitAnyHost: boolean;
   readonly arpReply: boolean;
   readonly nat64: boolean;
+  readonly addNat64Route: boolean;
+  readonly excludesSubnetEnds: boolean;
+  readonly startPort: number;
+  readonly endPort: number;
+  readonly sessionQuotas: ReadonlyMap<number, number>;
   readonly arpInterface?: string;
   readonly associatedInterface?: string;
   readonly comment?: string;
@@ -318,6 +329,8 @@ export interface FortiCentralSnat6Patch {
   readonly destinationAddresses: readonly string[];
   readonly protocol: number;
   readonly pools: readonly string[];
+  readonly nat64: boolean;
+  readonly destinationPort: number;
 }
 
 export interface FortiPolicyRoutePatch {
@@ -486,6 +499,7 @@ export interface FortiCommitDevice {
   removeIpPool6(name: string): void;
   applyVip6(vip: FortiVip6Patch): void;
   removeVip6(name: string): void;
+  applyNat64Vip(vip: FortiNat64VipPatch): void;
   applyStaticArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly mac: string }): void;
   removeStaticArp(id: string): void;
   applyProxyArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly endIp: string }): void;
@@ -530,6 +544,7 @@ export interface FortiCommitDevice {
   applyReplacementMessage(message: string, buffer: string): void;
   applyConsoleSettings(settings: ConsoleSettingsPatch): void;
   applyDnsSettings(settings: FirewallDnsSettings): void;
+  applyDns64(settings: { readonly prefix: string; readonly alwaysSynthesize: boolean } | undefined): void;
   applyDnsServerInterface(entry: DnsServerInterface): void;
   removeDnsServerInterface(iface: string): void;
   applySessionTtlDefault(seconds: number): void;
@@ -649,10 +664,6 @@ export interface FortiCommitDevice {
   applySslVpnSettings(settings: FortiSslVpnPatch): string | void;
   applySdwan(settings: SdwanConfiguration): string | void;
   applyHa(settings: HaConfiguration): string | void;
-  applyNat64Prefix(prefix: string): string | void;
-  applyNat64SecondaryPrefix(name: string, prefix: string): string | void;
-  removeNat64SecondaryPrefix(name: string): void;
-  applyNat64SecondaryStatus(enabled: boolean): void;
   applyRip(settings: RipConfiguration): string | void;
   applyOspf(settings: OspfConfiguration): string | void;
   applyBgp(settings: BgpConfiguration): string | void;

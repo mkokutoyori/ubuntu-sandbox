@@ -83,9 +83,9 @@ describe('§P0 — aucune option acceptée n\'est sans effet observable', () => 
   it('une option inconnue est refusée avec le message de curl, pas avalée', async () => {
     const { client } = lab();
 
-    const out = await client.executeCommand(`curl -Z ${url()}`);
+    const out = await client.executeCommand(`curl --parallele ${url()}`);
 
-    expect(out).toContain('curl: option -Z: is unknown');
+    expect(out).toContain('curl: option --parallele: is unknown');
     expect(out).toContain("curl: try 'curl --help' or 'curl --manual' for more information");
     expect((await client.executeCommand('echo $?')).trim()).toBe('2');
   });

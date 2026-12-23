@@ -133,14 +133,14 @@ test.describe('Windows — PS Get-Content -Wait through the real UI', () => {
   });
 });
 
-test.describe('Windows — PS Test-Connection -Continuous through the real UI', () => {
+test.describe('Windows — PS Test-Connection -Repeat through the real UI', () => {
   test('streams reply rows until Ctrl+C, prompt locked while running', async ({ page }) => {
     const { win } = await setupWinLinuxLan(page);
     await openTerminal(page, win);
     await enterPowerShell(page);
-    await typeCmd(page, 'Test-Connection 192.168.1.20 -Continuous -Delay 1');
+    await typeCmd(page, 'Test-Connection 192.168.1.20 -Repeat -Delay 1');
 
-    await waitForText(page, /Source\s+Destination/);
+    await waitForText(page, /Ping\s+Source\s+Address/);
     // While a foreground async stream holds the tty, the normal prompt
     // input is hidden — only the opacity-0 capture input remains.
     const inputs = await page.locator('[data-testid="terminal-modal"] input[type="text"]').all();
@@ -165,13 +165,13 @@ test.describe('Windows — PS Test-Connection -Continuous through the real UI', 
     expect(promptBack).toBe(true);
   });
 
-  test('-Count 0 also streams; TimedOut shown on unreachable host', async ({ page }) => {
+  test('-Repeat streams TimedOut rows for an unreachable host', async ({ page }) => {
     const id = await addDevice(page, 'windows-pc');
     await openTerminal(page, id);
     await enterPowerShell(page);
-    await typeCmd(page, 'Test-Connection 192.168.99.99 -Count 0 -Delay 1');
+    await typeCmd(page, 'Test-Connection 192.168.99.99 -Repeat -Delay 1');
 
-    await waitForText(page, /Source\s+Destination/);
+    await waitForText(page, /Ping\s+Source\s+Address/);
     await waitForText(page, 'TimedOut', 5_000);
 
     await ctrlC(page);

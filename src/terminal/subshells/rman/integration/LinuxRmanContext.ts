@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import { segmentAt } from '@/database/oracle/storage/SegmentCatalog';
@@ -267,6 +268,17 @@ export class LinuxRmanContext implements IRmanOracleContext {
   getTempfiles(): ReadonlyArray<TempfileInfo> {
     if (this._oracle) return this._oracle.storage.listTempfiles();
     return [{ fileNo: 1, path: `${ORADATA_BASE}/${this.dbName}/temp01.dbf`, sizeBytes: 104_857_600, tablespace: 'TEMP', autoextend: true, maxSizeBytes: 34_359_721_984 }];
+  }
+
+  hasStandbyFor(criterion: StandbyCriterion): boolean {
+    const instance = this._oracle?.instance;
+    return instance === undefined || instance.databaseRole !== 'PRIMARY' || instance.standbysConcerned(criterion).length > 0;
+  }
+
+  standbyState(): 'MOUNTED' | 'OPEN' | null {
+    const instance = this._oracle?.instance;
+    if (instance === undefined || instance.databaseRole === 'PRIMARY') return null;
+    return instance.isOpen ? 'OPEN' : 'MOUNTED';
   }
 
   isOpenReadOnly(): boolean {
@@ -978,7 +990,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (instance !== undefined && tousEnregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
-        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,
+        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable, endOfRedo: l.endOfRedo, unmetByStandbys: instance.logDeliveryUnmet(l),
         incarnation: l.resetlogsId === undefined ? undefined : instance.incarnationOfResetlogsId(l.resetlogsId).key,
       }));
     }

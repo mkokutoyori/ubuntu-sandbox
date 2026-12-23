@@ -1,3 +1,4 @@
+import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type {
   ChannelSessionDescription, HostCommandOutcome, IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
@@ -60,6 +61,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
   isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
+  hasStandbyFor(criterion: StandbyCriterion): boolean { return this._current.hasStandbyFor(criterion); }
+  standbyState(): 'MOUNTED' | 'OPEN' | null { return this._current.standbyState(); }
   setDatafileCopyTag(fileNo: number, tag: string): void { this._current.setDatafileCopyTag?.(fileNo, tag); }
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery, restoredCheckpoint); }
   getOnlineRedo(): ReadonlyArray<OnlineRedoLog> { return this._current.getOnlineRedo(); }

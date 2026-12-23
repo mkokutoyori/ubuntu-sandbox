@@ -1,3 +1,4 @@
+import { quotedCommandOf } from '../service/UnitProcessTree';
 import { physicalMemoryBytes } from '../system/PhysicalMemory';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { SshSessionTable } from '../network/SshSessionTable';
@@ -25,10 +26,6 @@ function accountOf(entry: { username: string; uid: number; gid: number } | undef
   return entry === undefined ? null : { uid: entry.uid, gid: entry.gid, name: entry.username };
 }
 
-function quotedWhenRetitled(command: string): string {
-  return command.startsWith('sshd:') ? `"${command}"` : command;
-}
-
 function scopeProcesses(executor: LinuxCommandExecutor, session: LogindSession): ScopeProcess[] {
   const processes = executor.processMgr.list();
   const members = new Set<number>([session.sshdPid, session.leader].filter((pid) => pid > 0));
@@ -44,7 +41,7 @@ function scopeProcesses(executor: LinuxCommandExecutor, session: LogindSession):
   }
   return processes
     .filter((process) => members.has(process.pid))
-    .map((process) => ({ pid: process.pid, text: quotedWhenRetitled(process.command) }));
+    .map((process) => ({ pid: process.pid, text: quotedCommandOf(process) }));
 }
 
 export function loginctlHostOf(executor: LinuxCommandExecutor, sources: LoginctlSources): LoginctlHost {

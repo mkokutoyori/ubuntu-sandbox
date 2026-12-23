@@ -89,6 +89,7 @@ interface ArchivedLogRow {
   readonly key?: number;
   readonly expired?: boolean;
   readonly unavailable?: boolean;
+  readonly endOfRedo?: boolean;
 }
 
 const PIECE_STATUS_CODES = { AVAILABLE: 'A', UNAVAILABLE: 'U', EXPIRED: 'X', DELETED: 'D' } as const;
@@ -233,7 +234,7 @@ export function archivedLogLines(logs: ReadonlyArray<ArchivedLogRow>, dbName: st
   const [header, rule] = renderTable([], ARCHIVED_LOG_COPY_COLUMNS, { gap: 1, rule: true, padTrailing: true });
   const rows = logs.flatMap(row => [
     ...renderTable([{ row, wall }], ARCHIVED_LOG_COPY_COLUMNS, { gap: 1, rule: false, header: false, padTrailing: false }),
-    `        Name: ${row.path}`,
+    `        Name: ${row.path}${row.endOfRedo === true ? ' (TERMINAL)' : ''}`,
     '',
   ]);
   return ['', `List of Archived Log Copies for database with db_unique_name ${dbName}`, '=====================================================================', '', header, rule, ...rows, ''];

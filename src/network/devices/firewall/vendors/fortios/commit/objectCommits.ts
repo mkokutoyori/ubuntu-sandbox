@@ -1,4 +1,5 @@
-import { IP_PROTO_TCP, IPv6Address } from '../../../../../core/types';
+import { nat64RuleId } from '../../../nat/FirewallNat64';
+import { IPAddress, IP_PROTO_TCP, IPv6Address } from '../../../../../core/types';
 import { ipv6FromBigInt, ipv6ToBigInt } from '../../../../../core/Ipv6Arithmetic';
 import { vipAddress } from '../../../model/AddressObject';
 import { proxyOwnerKey, type Firewall } from '../../../Firewall';
@@ -7,7 +8,7 @@ import type {
 } from '../../../inspection/UtmProfiles';
 import type {
   FortiCategoryFilterPatch, FortiCentralSnatPatch, FortiFilterTablePatch,
-  FortiUrlFilterPatch, FortiVipPatch, FortiVip6Patch, FortiIpPool6Patch, FortiFqdnVipPatch, FortiBalancedVipPatch,
+  FortiUrlFilterPatch, FortiVipPatch, FortiVip6Patch, FortiNat64VipPatch, FortiIpPool6Patch, FortiFqdnVipPatch, FortiBalancedVipPatch,
 } from '../schema/types';
 
 export function utmAction(declared: string): UtmAction {
@@ -100,6 +101,21 @@ function ipv6Value(text: string): bigint {
 function ipv6Prefix(text: string): { network: bigint; length: number } {
   const [address, length] = text.split('/');
   return { network: ipv6Value(address), length: Number(length) };
+}
+
+export function applyNat64VipToFirewall(fw: Firewall, vip: FortiNat64VipPatch): void {
+  const externalFrom = ipv6Value(vip.nat66MappedFrom ?? vip.externalFrom);
+  const externalTo = externalFrom + ipv6Value(vip.externalTo) - ipv6Value(vip.externalFrom);
+  const ruleId = vip.nat66MappedFrom === undefined ? nat64RuleId(vip.name) : vipRuleId(vip.name);
+  fw.applyNat64Vip({
+    name: vip.name, externalFrom, externalTo,
+    target: vip.mappedFrom === undefined ? { kind: 'embedded' } : { kind: 'mapped', from: new IPAddress(vip.mappedFrom) },
+    portForward: vip.portForward,
+    sources: vip.sources.map(ipv6Prefix),
+  }, { ruleId, addRoute: vip.addRoute });
+  if (vip.nat66MappedFrom !== undefined) return;
+  fw.getObjectStore().upsertAddress(vipAddress(vip.name, vip.externalFrom, ruleId,
+    vip.externalTo === vip.externalFrom ? undefined : vip.externalTo, { family: 'ipv6' }));
 }
 
 export function applyVip6ToFirewall(fw: Firewall, vip: FortiVip6Patch): void {

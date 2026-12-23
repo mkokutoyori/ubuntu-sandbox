@@ -324,6 +324,7 @@ function execute(device: HostCapableDevice, instance: OracleInstance, state: Bro
     if (instance.databaseRole !== 'PHYSICAL STANDBY') return [`Error: ${ORACLE_ERRORS.ORA_16652}`];
     const answer = instance.failover();
     if (answer !== 'Database altered.') return ['Performing failover NOW, please wait...', `Error: ${answer}`];
+    instance.openDatabase();
     if (state.created) {
       state.members.delete(target);
       const lostPrimary = state.primaryName;
@@ -356,7 +357,7 @@ function execute(device: HostCapableDevice, instance: OracleInstance, state: Bro
     for (const [name, member] of state.members) {
       destinationFor(instance, name, member.identifier, member.logXptMode);
       const started = remoteExecute(device, member.identifier, ['ALTER DATABASE RECOVER MANAGED STANDBY DATABASE DISCONNECT FROM SESSION']);
-      if (started.ok === false) failures.push(`Error: ${started.error}`);
+      if (started.ok === false && started.error !== ORACLE_ERRORS.ORA_01153) failures.push(`Error: ${started.error}`);
     }
     return failures.length > 0 ? failures : ['Enabled.'];
   }
@@ -526,6 +527,8 @@ function execute(device: HostCapableDevice, instance: OracleInstance, state: Bro
     const targetMember = state.members.get(target)!;
     const answer = instance.requestSwitchover(target);
     if (answer !== 'Database altered.') return ['Performing switchover NOW, please wait...', `Error: ${answer}`];
+    instance.startup('MOUNT');
+    remoteExecute(device, targetMember.identifier, ['ALTER DATABASE OPEN']);
     const former = state.primaryName;
     state.members.delete(target);
     state.members.set(former, { identifier: `${primaryIpv4(device) ?? 'localhost'}:1521/${instance.config.sid.toUpperCase()}`, logXptMode: 'ASYNC' });

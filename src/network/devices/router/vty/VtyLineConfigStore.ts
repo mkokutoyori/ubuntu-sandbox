@@ -130,10 +130,10 @@ export class VtyLineConfigStore {
     return out;
   }
 
-  renderAllHuawei(): string[] {
+  renderAllHuawei(kind: 'vty' | 'console' | 'aux' = 'vty'): string[] {
     const out: string[] = [];
     for (const block of this.all()) {
-      out.push(...block.renderHuawei());
+      out.push(...block.renderHuawei(kind));
       out.push('#');
     }
     return out;

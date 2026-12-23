@@ -1,3 +1,4 @@
+import { analyzeBashInput } from '@/bash/incompleteInput';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
@@ -93,31 +94,24 @@ async function playInteraction(machine: LinuxMachine, session: LinuxShellSession
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
 const RMAN_PROMPT = 'RMAN> ';
 
-const HEREDOC_START = /<<-?\s*(['"]?)(\w+)\1/;
-
 function shellCommands(input: string): string[] {
   const commands: string[] = [];
   let pending: string[] = [];
-  let terminator: string | null = null;
   for (const line of input.split('\n')) {
     pending.push(line);
-    if (terminator !== null) {
-      if (line.trim() === terminator) { commands.push(pending.join('\n')); pending = []; terminator = null; }
-      continue;
-    }
-    const opening = HEREDOC_START.exec(line);
-    if (opening !== null) terminator = opening[2];
-    else { commands.push(pending.join('\n')); pending = []; }
+    if (!analyzeBashInput(pending.join('\n')).complete) continue;
+    commands.push(pending.join('\n'));
+    pending = [];
   }
   if (pending.length > 0) commands.push(pending.join('\n'));
   return commands;
 }
 
-function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
+function commandsOf(step: TutorialStep, device: Equipment | undefined, variables: Readonly<Record<string, string>>): string[] {
   const input = substituteVariables(step.input, variables);
   if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
-  return shellCommands(input);
+  return device instanceof WindowsPC ? input.split('\n') : shellCommands(input);
 }
 
 function promptedParts(launch: string, launchPrompt: string | undefined, transcript: readonly string[], prompt: string): TutorialPart[] {
@@ -265,7 +259,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
     const typed = step.typed === undefined ? undefined : substituteVariables(step.typed, variables);
-    const commands = commandsOf(step, variables);
+    const commands = commandsOf(step, devices.get(step.device), variables);
     const parts: TutorialPart[] = [];
     if (step.kind === 'sql') {
       const { subShell } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, ['/', 'as', 'sysdba'], user);

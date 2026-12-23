@@ -17,6 +17,7 @@
  */
 
 
+import { dbUniqueNameOf } from '../core/databaseRole';
 import { KEPT_FOREVER, keepAttributes, type KeepLimit } from '../catalog/keep';
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { rangesWithoutBlocks, type DamagedBlock } from '@/database/oracle/storage/DamagedBlocks';
@@ -978,7 +979,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const recorded = this._catalog.listAll();
       for (const [i, log] of backedUpLogs.entries()) {
         if (!deletionPolicyAllows(rule, recorded.ok ? recorded.value.sets : [], log)) {
-          this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: archivedLogKeptLines(log).join('\n') });
+          this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: archivedLogKeptLines(rule, log).join('\n') });
           continue;
         }
         this._ctx.vfs.deleteFile(log.path);
@@ -1646,8 +1647,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!format) {
       const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
       const path = kind === 'datafile-copy' && seul?.tablespace !== undefined
-        ? omfDatafileCopyPath(dest, this._ctx.dbName, seul.tablespace)
-        : generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx), oracleStamp(this._ctx, rmanNowMs(this._ctx)));
+        ? omfDatafileCopyPath(dest, dbUniqueNameOf(this._ctx), seul.tablespace)
+        : generatePieceName(dbUniqueNameOf(this._ctx), tag, dest, kind, rmanWall(this._ctx), oracleStamp(this._ctx, rmanNowMs(this._ctx)));
       if (destination === undefined || this._ctx.vfs.directoryExists?.(destination) !== false) this._ctx.vfs.ensureDirectory?.(path.slice(0, path.lastIndexOf('/')));
       return path;
     }
@@ -2091,7 +2092,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (unbacked.length > 0) say('preview_no_backup', unbacked.join('\n'));
       if (reported.length > 0) say('preview_backup_sets', ['', ...(params.summary === 'true' ? backupSummaryLines(reported, this._ctx) : backupSetLines(reported, this._ctx)).slice(0, -1)].join('\n'));
       const onDisk = wanted.filter(log => this._ctx.vfs.fileExists(log.path));
-      if (onDisk.length > 0) say('preview_archivelogs', archivedLogLines(onDisk, this._ctx.dbName, this._ctx).slice(reported.length > 0 ? 1 : 0, validating ? undefined : -1).join('\n'));
+      if (onDisk.length > 0) say('preview_archivelogs', archivedLogLines(onDisk, dbUniqueNameOf(this._ctx), this._ctx).slice(reported.length > 0 ? 1 : 0, validating ? undefined : -1).join('\n'));
       if (!validating) return ok(undefined);
     }
     if (validating) {
@@ -2861,7 +2862,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const lines = [
       ...(onDisk.length === 0 || missing.length > 0 ? [''] : []),
       ...missing.map(log => rmanBareMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn)),
-      ...(onDisk.length > 0 ? archivedLogLines(onDisk, this._ctx.dbName, this._ctx).slice(0, -1) : []),
+      ...(onDisk.length > 0 ? archivedLogLines(onDisk, dbUniqueNameOf(this._ctx), this._ctx).slice(0, -1) : []),
       ...(needed.length === 0 ? [`archived logs generated after SCN ${start} not found in repository`] : []),
       `recovery will be done up to SCN ${UNBOUNDED_SCN}`,
       `Media recovery start SCN is ${start}`,

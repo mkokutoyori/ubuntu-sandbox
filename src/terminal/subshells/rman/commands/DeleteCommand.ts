@@ -11,6 +11,7 @@
  */
 
 import { automaticChannelOpening } from '../core/channelAllocation';
+import { dbUniqueNameOf } from '../core/databaseRole';
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { obsoleteTableLines } from '../core/obsoleteTable';
 import { findObsolescence } from '../policy/archivedLogRetention';
@@ -291,8 +292,8 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const mismatched = expiredOnly || this.force ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));
     const rule = expiredOnly || this.force ? null : archivedLogDeletionRule(cmdCtx.config?.snapshot());
     const selected = onDisk.filter(log => deletionPolicyAllows(rule, snap.value.sets, log));
-    const kept = onDisk.filter(log => !selected.includes(log)).flatMap(archivedLogKeptLines);
-    const listing = selected.length > 0 ? archivedLogLines(selected, ctx.dbName, ctx).slice(1, -1) : [];
+    const kept = onDisk.filter(log => !selected.includes(log)).flatMap(log => archivedLogKeptLines(rule, log));
+    const listing = selected.length > 0 ? archivedLogLines(selected, dbUniqueNameOf(ctx), ctx).slice(1, -1) : [];
     return { range, expiredOnly, candidates, channel, selected, kept, mismatched, listing };
   }
 

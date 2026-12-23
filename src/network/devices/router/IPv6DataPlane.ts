@@ -705,9 +705,17 @@ export class IPv6DataPlane {
     egress: IPv6EgressResolution, destIP: IPv6Address,
     sourcePort: number, destinationPort: number, hopLimit: number,
   ): void {
+    this.sendUdpDatagram(egress, destIP, { sourcePort, destinationPort, payload: null }, hopLimit);
+  }
+
+  sendUdpDatagram(
+    egress: IPv6EgressResolution, destIP: IPv6Address,
+    content: { readonly sourcePort: number; readonly destinationPort: number; readonly payload: Uint8Array | null },
+    hopLimit: number = this.defaultHopLimit,
+  ): void {
     this.v6Counters.outRequests++;
     const source = egress.sourceIP.toString();
-    const datagram: UDPPacket = { type: 'udp', sourcePort, destinationPort, length: 8, checksum: 0, payload: null };
+    const datagram: UDPPacket = { type: 'udp', ...content, length: 8 + (content.payload?.length ?? 0), checksum: 0 };
     const udp = stampUdpChecksum(datagram, source, destIP.toString());
     this.ctx.sendFrame(egress.iface, {
       srcMAC: egress.port.getMAC(),

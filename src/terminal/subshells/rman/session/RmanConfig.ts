@@ -19,12 +19,6 @@ export interface TapeDevice {
 export type CompressionAlg = string;
 export const COMPRESSION_ALGORITHMS: ReadonlyArray<string> = ['BASIC', 'LOW', 'MEDIUM', 'HIGH'];
 export type EncryptionAlg  = 'AES128' | 'AES192' | 'AES256';
-export type ArchivelogDelPolicy = 'NONE' | 'APPLIED_ON_ALL_STANDBY' | 'BACKED_UP';
-
-export interface ArchivelogDeletionBackups {
-  readonly times: number;
-  readonly device: 'DISK' | 'SBT_TAPE';
-}
 
 export interface RmanConfigSnapshot {
   readonly retentionPolicy:        IRetentionPolicy;
@@ -43,8 +37,7 @@ export interface RmanConfigSnapshot {
   readonly compressionOptimizeForLoad: boolean;
   readonly encryptionForDatabase:  boolean;
   readonly encryptionAlgorithm:    EncryptionAlg;
-  readonly archivelogDeletionPolicy: ArchivelogDelPolicy;
-  readonly archivelogDeletionBackups: ArchivelogDeletionBackups | null;
+  readonly archivelogDeletionPolicy: string;
   readonly backupOptimization:     boolean;
   /** FORMAT '<x>' applied to the default channel of the active device. */
   readonly channelFormat:          string | undefined;
@@ -101,8 +94,7 @@ export class RmanConfig {
   private _compressionOptimizeForLoad = true;
   private _encryptionForDatabase = false;
   private _encryptionAlgorithm: EncryptionAlg = 'AES128';
-  private _archivelogDeletionPolicy: ArchivelogDelPolicy = 'NONE';
-  private _archivelogDeletionBackups: ArchivelogDeletionBackups | null = null;
+  private _archivelogDeletionPolicy = 'NONE';
   private _backupOptimization = false;
   private _channelFormat: string | undefined;
   private readonly _channelOptions = new Map<string, string>();
@@ -138,7 +130,6 @@ export class RmanConfig {
       encryptionForDatabase:  this._encryptionForDatabase,
       encryptionAlgorithm:    this._encryptionAlgorithm,
       archivelogDeletionPolicy: this._archivelogDeletionPolicy,
-      archivelogDeletionBackups: this._archivelogDeletionBackups,
       backupOptimization:     this._backupOptimization,
       channelFormat:          this._channelFormat,
       channelOptions:         this._channelOptions,
@@ -183,7 +174,6 @@ export class RmanConfig {
     this._encryptionForDatabase = saved.encryptionForDatabase;
     this._encryptionAlgorithm = saved.encryptionAlgorithm;
     this._archivelogDeletionPolicy = saved.archivelogDeletionPolicy;
-    this._archivelogDeletionBackups = saved.archivelogDeletionBackups;
     this._backupOptimization = saved.backupOptimization;
     this._channelFormat = saved.channelFormat;
     this._snapshotControlfile = saved.snapshotControlfile;
@@ -339,10 +329,9 @@ export class RmanConfig {
     return { key: 'archivelogBackupCopies', oldValue: old, newValue: String(n) };
   }
 
-  setArchivelogDeletionPolicy(p: ArchivelogDelPolicy, backups: ArchivelogDeletionBackups | null = null): ConfigDelta {
+  setArchivelogDeletionPolicy(p: string): ConfigDelta {
     const old = this._archivelogDeletionPolicy;
     this._archivelogDeletionPolicy = p;
-    this._archivelogDeletionBackups = p === 'BACKED_UP' ? backups : null;
     return { key: 'archivelogDeletionPolicy', oldValue: old, newValue: p };
   }
 

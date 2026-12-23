@@ -129,7 +129,7 @@ test.describe('nmap sonde le fil', () => {
 
     await openTerminal(page, cibleId);
     await typeCmd(page, 'sudo tcpdump -r /tmp/scan.pcap -A');
-    const capture = await lastLines(page, 30);
+    const capture = await page.locator('[data-testid="terminal-modal"]').innerText();
     // Les octets de la salutation sont DANS la capture : le rapport ne
     // peut donc pas venir d'une lecture de l'objet de la cible.
     expect(capture).toContain('SSH-2.0-OpenSSH');
@@ -614,7 +614,7 @@ test.describe('nmap sonde le fil', () => {
 
     await openTerminal(page, cibleId);
     await typeCmd(page, 'tcpdump -r sv.pcap -nn -A');
-    const capture = await lastLines(page, 24);
+    const capture = await page.locator('[data-testid="terminal-modal"]').innerText();
     expect(capture).toContain('GET / HTTP/1.0');
     expect(capture).toContain('Server: nginx/1.24.0');
   });

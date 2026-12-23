@@ -1,45 +1,23 @@
 /**
- * FortiGate : NAT64 par politique (`set nat64 enable`, FortiOS 7.6.7 CLI Reference, firewall policy)
- * et par pool d'adresses (`set nat64 enable` de `config firewall ippool`), avec de vraies trames :
- * un hote IPv6 seul traverse le pare-feu jusqu'a un serveur IPv4 par le prefixe 64:ff9b::/96.
+ * FortiGate: NAT64 and DNS64 the FortiOS 7.6 way, with real frames: an IPv6-only host crosses the firewall to an
+ * IPv4-only server.
  *
- * Mesure avant correction : `nat64` etait declare « non evalue » dans la politique et absent du pool ;
- * la politique l'acceptait puis ne traduisait rien, le paquet IPv6 vers 64:ff9b::/96 n'avait pas de
- * route. Ce qui est evalue : la politique choisit (interfaces, adresses IPv6, service, action) et
- * porte `nat64` + `poolname` ; le pool porte `nat64` ; sans l'un des trois, le paquet est jete.
+ * Authority: FortiOS 7.6.2 Administration Guide on docs.fortinet.com, "NAT46 and NAT64 policy and routing
+ * configurations" (157495), "NAT64 policy and DNS64 (DNS proxy)" (443324), "Port block allocation with NAT64"
+ * (907617), and the 7.6.7 CLI reference (firewall vip6, firewall ippool, system dns64).
  *
- * Le prefixe est celui de `config system nat64` / `set nat64-prefix` (FortiOS 6.0 CLI Reference, seule
- * reference disponible ici qui le documente : « must be ::/96, default = 64:ff9b::/96 ») ; il vaut
- * 64:ff9b::/96 tant qu'il n'est pas change, et tout prefixe qui n'est pas un /96 est refuse. Le serveur
- * est dans 11.0.0.0/8 parce que le prefixe bien connu refuse de representer les plages de
- * documentation (RFC 6052 §3.1).
+ * Measured before the fix (commit a40aa0454): the translation prefix came from `config system nat64`, a table that
+ * left FortiOS after 6.0 (a 7.6.2 box answers `command parse error before 'nat64'`); `vip6` had neither
+ * `embedded-ipv4-address` nor `ipv4-mappedip`, so the configuration of the guide was refused; the pool had no
+ * `add-nat64-route`; `config system dns64` was stored and never read; a private IPv4 server was unreachable under
+ * 64:ff9b::/96 although the guide reaches 172.16.200.55 that way; no session of the IPv4 side existed.
  *
- * Un echo de 3000 octets (fragments traduits dans les deux sens, refragmentes au retour pour tenir dans le
- * MTU IPv6) est ajoute ; il tombe avant.
+ * The DNS64 answers (status, TTL, a name with only an AAAA) were read on a 7.6.2 box queried over UDP; the refusals of the tables are pinned
+ * by the NAT64 corpus of `firewall/probe-fortios-syntax-differential.test.ts`.
  *
- * Prefixes secondaires (`secondary-prefix-status` et `config secondary-prefix`, memes pages de la reference
- * 6.0, longueurs libres) : 3 cas ajoutes, 2 tombent avant (traduction par le prefixe secondaire, et le
- * prefixe principal qui continue de servir a cote) ; le refus quand le statut est `disable` passe dans les
- * deux etats et est borne par le premier cas.
- *
- * Redefinir un `address6` existant (`edit NAT64NET` puis `set ip6`) ne changeait pas l'objet effectif : le
- * magasin refusait le doublon en silence, la politique continuait de viser l'ancien prefixe. Corrige par
- * `upsertAddress`, ce que le cas du prefixe configurable exerce.
- *
- * Cas ajoutes pour le prefixe configurable : 2 tombent avant (traduction vers un prefixe propre a
- * l'operateur, et le prefixe bien connu qui cesse de traduire une fois remplace) ; le refus d'un /64
- * passe dans les deux etats car la commande etait deja inconnue (temoin de refus, borne par le cas qui
- * traduit).
- *
- * Mesure sur la vraie FortiOS 7.6.2 (15/12) : une politique `nat64` ne prend `poolname` que si elle porte aussi des adresses IPv4
- * (`srcaddr`/`dstaddr`) ; sans elles, `set poolname` est une erreur d'analyse. La politique de cette sonde n'avait que des adresses
- * IPv6 : elle ecrivait une configuration que la boite refuse, et 6 cas sont tombes quand le simulateur s'est aligne sur ce refus
- * sans lire `poolname` dans le cas ou la boite l'accepte. La politique porte maintenant `srcaddr all` et `dstaddr all`.
- *
- * Avec src remis avant la correction, les 2 cas de traduction tombent ; 4 passent dans les deux etats :
- * le temoin (le serveur repond en IPv4 a un hote du segment) et les trois refus (sans nat64 dans la
- * politique, pool qui n'est pas un pool NAT64, politique qui refuse), que l'absence de traduction
- * satisfait aussi ; ils bornent les cas qui traduisent.
+ * The lab gives its server the private address of the guide. 19 cases, 17 fall on a40aa0454. The two
+ * that pass either way: the witness (the server answers in IPv4) and the refusals (nothing crossed at all before the fix; the cases that
+ * translate bound them).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -49,11 +27,12 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { createDevice, resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset(); });
 
-const SERVER_V6 = '64:ff9b::b01:105';
+const SERVER_V4 = '172.16.200.55';
+const SERVER_V6 = '64:ff9b::ac10:c837';
+const HOST_V6 = '2001:db8:1::10';
 
 type Cli = { executeCommand(c: string): Promise<string> };
 
@@ -61,17 +40,32 @@ async function run(device: Cli, lines: readonly string[]): Promise<void> {
   for (const line of lines) await device.executeCommand(line);
 }
 
-const ADDRESSES = [
-  'config firewall address6', 'edit V6NET', 'set ip6 2001:db8:1::/64', 'next',
-  'edit NAT64NET', 'set ip6 64:ff9b::/96', 'next', 'end',
+const EMBEDDED_VIP = [
+  'config firewall vip6', 'edit vip64', 'set extip 64:ff9b::-64:ff9b::ffff:ffff', 'set nat66 disable', 'set nat64 enable',
+  'set embedded-ipv4-address enable', 'next', 'end',
 ];
-
-const POOL = ['config firewall ippool', 'edit NAT64POOL', 'set type overload', 'set startip 11.1.1.8', 'set endip 11.1.1.8', 'set nat64 enable', 'next', 'end'];
-
-const policy = (extra: readonly string[]) => [
-  'config firewall policy', 'edit 1', 'set name nat64', 'set srcintf port1', 'set dstintf wan1', 'set action accept',
-  'set srcaddr all', 'set dstaddr all', 'set srcaddr6 V6NET', 'set dstaddr6 NAT64NET', 'set service ALL', ...extra, 'next', 'end',
+const mappedVip = (...extra: string[]) => [
+  'config firewall vip6', 'edit vip64', 'set extip 2001:db8:77::55', 'set nat66 disable', 'set nat64 enable',
+  `set ipv4-mappedip ${SERVER_V4}`, ...extra, 'next', 'end',
 ];
+const pool = (name: string, address: string, ...extra: string[]) => [
+  'config firewall ippool', `edit ${name}`, `set startip ${address}`, `set endip ${address}`, 'set nat64 enable', ...extra, 'next', 'end',
+];
+const POOL = pool('pool64', '172.16.201.8');
+const policy = (...extra: string[]) => [
+  'config firewall policy', 'edit 1', 'set name nat64', 'set srcintf port1', 'set dstintf wan1', 'set action accept', 'set nat64 enable',
+  'set srcaddr all', 'set dstaddr all', 'set srcaddr6 all', 'set dstaddr6 vip64', 'set schedule always', 'set service ALL',
+  'set ippool enable', 'set poolname pool64', ...extra, 'next', 'end',
+];
+const DNS = [
+  'config system dns-server', 'edit port1', 'next', 'end',
+  'config system dns-database', 'edit lab', 'set domain lab.test', 'config dns-entry',
+  'edit 1', 'set hostname www', `set ip ${SERVER_V4}`, 'next',
+  'edit 2', 'set hostname both', `set ip ${SERVER_V4}`, 'next',
+  'edit 3', 'set type AAAA', 'set hostname both', 'set ipv6 2001:db8:9::9', 'next',
+  'edit 4', 'set type AAAA', 'set hostname six', 'set ipv6 2001:db8:9::9', 'next', 'end', 'next', 'end',
+];
+const dns64 = (...lines: string[]) => ['config system dns64', ...lines, 'end'];
 
 async function lab(config: readonly string[]) {
   const sw6 = new GenericSwitch('switch-generic', 'sw6', 8, 0, 0);
@@ -83,110 +77,169 @@ async function lab(config: readonly string[]) {
   new Cable('2').connect(sw6.getPorts()[7], fw.getPort('port1') as never);
   new Cable('3').connect(fw.getPort('wan1') as never, sw4.getPorts()[0]);
   new Cable('4').connect(srv.getPorts()[0], sw4.getPorts()[1]);
-  srv.getPorts()[0].configureIP(new IPAddress('11.1.1.5'), new SubnetMask('255.255.255.240'));
-  srv.setDefaultGateway(new IPAddress('11.1.1.2'));
+  srv.getPorts()[0].configureIP(new IPAddress(SERVER_V4), new SubnetMask('255.255.255.0'));
+  srv.setDefaultGateway(new IPAddress('172.16.200.2'));
   await srv.executeCommand('systemctl start nginx');
   await run(fw, [
     'config system interface', 'edit port1', 'set mode static', 'set ip 10.9.9.1 255.255.255.0',
     'config ipv6', 'set ip6-address 2001:db8:1::1/64', 'end', 'next',
-    'edit wan1', 'set mode static', 'set ip 11.1.1.2 255.255.255.240', 'set allowaccess ping', 'next', 'end',
-    ...ADDRESSES, ...config,
+    'edit wan1', 'set mode static', 'set ip 172.16.200.2 255.255.255.0', 'set allowaccess ping', 'next', 'end', ...config,
   ]);
-  await pc.executeCommand('sudo ip -6 addr add 2001:db8:1::10/64 dev eth0');
-  await pc.executeCommand('sudo ip -6 route add default via 2001:db8:1::1');
+  await run(pc, [
+    `sudo ip -6 addr add ${HOST_V6}/64 dev eth0`, 'sudo ip -6 route add default via 2001:db8:1::1',
+    "sudo sh -c 'echo nameserver 2001:db8:1::1 > /etc/resolv.conf'",
+  ]);
   return { fw, pc, srv };
 }
 
-const fetch = (pc: Cli) => pc.executeCommand(`curl -s -m 5 'http://[${SERVER_V6}]/'`);
+const page = (pc: Cli, target: string) => pc.executeCommand(`curl -s -m 5 'http://${target}/'`);
 
-describe('FortiGate NAT64', () => {
+describe('FortiGate NAT64 through a virtual IP', () => {
   it('witness: the server answers a request that arrives in IPv4 on its own segment', async () => {
     const { fw } = await lab([]);
-    expect(await fw.executeCommand('execute ping 11.1.1.5')).toMatch(/1 packets received|bytes from 11\.1\.1\.5/);
+    expect(await fw.executeCommand(`execute ping ${SERVER_V4}`)).toContain(`bytes from ${SERVER_V4}`);
   });
 
-  it('translates for a policy with nat64 and a nat64 pool: the page crosses the firewall', async () => {
-    const { pc, srv } = await lab([...POOL, ...policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL'])]);
-    expect(await fetch(pc)).toMatch(/nginx/i);
-    expect(await srv.executeCommand('arp -n')).toContain('11.1.1.2');
+  it('embedded-ipv4-address: the page crosses toward the private server its lower 32 bits name', async () => {
+    const { pc } = await lab([...EMBEDDED_VIP, ...POOL, ...policy()]);
+    expect(await page(pc, `[${SERVER_V6}]`)).toMatch(/nginx/i);
   });
 
-  it('answers a ping to the embedded address', async () => {
-    const { pc } = await lab([...POOL, ...policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL'])]);
+  it('answers a ping, and an echo larger than the link MTU fragmented in both directions', async () => {
+    const { pc } = await lab([...EMBEDDED_VIP, ...POOL, ...policy()]);
     expect(await pc.executeCommand(`ping -6 -c 2 ${SERVER_V6}`)).toContain('2 received');
+    expect(await pc.executeCommand(`ping -6 -c 1 -s 3000 ${SERVER_V6}`)).toContain('1 received');
   });
 
-  it('answers an echo larger than the link MTU, fragmented in both directions', async () => {
-    const { pc } = await lab([...POOL, ...policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL'])]);
-    expect(await pc.executeCommand(`ping -6 -c 1 -s 3000 ${SERVER_V6}`)).toContain('1 received');
+  it('ipv4-mappedip: the external address stands for the mapped server', async () => {
+    const { pc } = await lab([...mappedVip(), ...POOL, ...policy()]);
+    expect(await page(pc, '[2001:db8:77::55]')).toMatch(/nginx/i);
+  });
+
+  it('port forwarding: only the external port is served, and it reaches ipv4-mappedport', async () => {
+    const { pc } = await lab([...mappedVip('set portforward enable', 'set extport 8080', 'set ipv4-mappedport 80'), ...POOL, ...policy()]);
+    expect(await page(pc, '[2001:db8:77::55]:8080')).toMatch(/nginx/i);
+    expect(await page(pc, '[2001:db8:77::55]')).not.toMatch(/nginx/i);
+  });
+
+  it('refuses the flow without a virtual IP, without nat64 in the policy, with a plain pool, or with a deny', async () => {
+    const attempts = [
+      [...POOL, ...policy()],
+      [...EMBEDDED_VIP, ...POOL, ...policy('set nat64 disable')],
+      [...EMBEDDED_VIP, ...POOL, ...policy(), 'config firewall ippool', 'edit pool64', 'set nat64 disable', 'next', 'end'],
+      [...EMBEDDED_VIP, ...POOL, ...policy('set action deny')],
+    ];
+    for (const config of attempts) {
+      const { pc } = await lab(config);
+      expect(await page(pc, `[${SERVER_V6}]`)).not.toMatch(/nginx/i);
+    }
+  }, 60000);
+
+  it('add-nat64-route: the pool is routed to naf.root, and without that route the answers are not translated', async () => {
+    const routed = await lab([...EMBEDDED_VIP, ...POOL, ...policy()]);
+    expect(await routed.fw.executeCommand('get router info routing-table static')).toContain('172.16.201.8/32 [1/0] is directly connected, naf.root');
+    const bare = await lab([...EMBEDDED_VIP, ...pool('pool64', '172.16.201.8', 'set add-nat64-route disable'), ...policy()]);
+    expect(await bare.fw.executeCommand('get router info routing-table static')).not.toContain('naf.root');
+    expect(await bare.pc.executeCommand(`ping -6 -c 1 -W 1 ${SERVER_V6}`)).toContain('0 received');
+  }, 30000);
+});
+
+describe('FortiGate NAT64 as a 7.6.2 box answers', () => {
+  it('the external range of a virtual IP is routed to naf.root, and is not served without that route', async () => {
+    const routed = await lab([...EMBEDDED_VIP, ...POOL, ...policy()]);
+    expect(await routed.fw.executeCommand('get router info6 routing-table')).toMatch(/S\s+64:ff9b::\/96 \[1\/0\] via ::, naf\.root, [\d:]+, \[1024\/0\]/);
+    const bare = await lab([...EMBEDDED_VIP.slice(0, -2), 'set add-nat64-route disable', 'next', 'end', ...POOL, ...policy()]);
+    expect(await bare.pc.executeCommand(`ping -6 -c 1 -W 1 ${SERVER_V6}`)).toContain('0 received');
   }, 30000);
 
-  it('drops the flow when the policy that matches does not carry nat64', async () => {
-    const { pc } = await lab([...POOL, ...policy(['set ippool enable', 'set poolname NAT64POOL'])]);
-    expect(await fetch(pc)).not.toMatch(/nginx/i);
+  it('refuses a pool or an external range that is not a subnet', async () => {
+    const { fw } = await lab([]);
+    await run(fw, ['config firewall ippool', 'edit p', 'set startip 172.16.201.1', 'set endip 172.16.201.2', 'set nat64 enable']);
+    expect(await fw.executeCommand('next')).toContain('IP range must be a subnet for NAT64');
+    await run(fw, ['end', 'config firewall vip6', 'edit v', 'set extip 2001:db8:200::1-2001:db8:200::ff', 'set nat66 disable', 'set nat64 enable', 'set embedded-ipv4-address enable']);
+    expect(await fw.executeCommand('next')).toContain('extip range must be a subnet in order to add NAT64 route');
   });
 
-  it('drops the flow when the pool is not a nat64 pool', async () => {
-    const plain = POOL.filter((line) => line !== 'set nat64 enable');
-    const { pc } = await lab([...plain, ...policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL'])]);
-    expect(await fetch(pc)).not.toMatch(/nginx/i);
+  it('subnet-broadcast-in-ippool disable keeps the two ends of the subnet out of the pool', async () => {
+    const range = (...extra: string[]) => ['config firewall ippool', 'edit pool64', 'set type port-block-allocation', 'set startip 172.16.201.8', 'set endip 172.16.201.11', 'set nat64 enable', ...extra, 'next', 'end'];
+    for (const [extra, address] of [[[], '172.16.201.8'], [['set subnet-broadcast-in-ippool disable'], '172.16.201.9']] as const) {
+      const { fw, pc } = await lab([...EMBEDDED_VIP, ...range(...extra), ...policy()]);
+      expect(await pc.executeCommand(`ping -6 -c 1 ${SERVER_V6}`)).toContain('1 received');
+      expect(await fw.executeCommand('diagnose firewall ippool list nat-ip')).toBe(`NAT-IP ${address}, pba=1, use=3`);
+    }
+  }, 30000);
+});
+
+describe('FortiGate NAT64 sessions', () => {
+  it('one session per family, each naming the other as its peer', async () => {
+    const { fw, pc } = await lab([...EMBEDDED_VIP, ...POOL, ...policy()]);
+    await pc.executeCommand(`ping -6 -c 1 ${SERVER_V6}`);
+    const v6 = await fw.executeCommand('diagnose sys session6 list');
+    const v4 = await fw.executeCommand('diagnose sys session list');
+    expect(v6).toMatch(new RegExp(`hook=pre dir=org act=noop ${HOST_V6}:\\d+->${SERVER_V6}:128\\(:::0\\)`));
+    expect(v6).toMatch(new RegExp(`peer=172\\.16\\.201\\.8:\\d+->${SERVER_V4}:8 naf=1`));
+    expect(v4).toMatch(new RegExp(`hook=pre dir=org act=noop 172\\.16\\.201\\.8:\\d+->${SERVER_V4}:8\\(0\\.0\\.0\\.0:0\\)`));
+    expect(v4).toMatch(new RegExp(`peer=${SERVER_V6}:\\d+->${HOST_V6}:129 naf=2`));
   });
 
-  it('drops the flow when the matching policy denies it', async () => {
-    const { pc } = await lab([...POOL, ...policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL', 'set action deny'])]);
-    expect(await fetch(pc)).not.toMatch(/nginx/i);
+  it('clearing one leg takes the other with it and gives the port back', async () => {
+    const { fw, pc } = await lab([...EMBEDDED_VIP, ...pool('pool64', '172.16.201.8', 'set type port-block-allocation'), ...policy()]);
+    await pc.executeCommand(`ping -6 -c 1 ${SERVER_V6}`);
+    expect(await fw.executeCommand('diagnose firewall ippool list pba')).toBe(`user ${HOST_V6}, 172.16.201.8, 5117-5244, idx=0, use=3`);
+    await fw.executeCommand('diagnose sys session6 clear');
+    expect(await fw.executeCommand('diagnose sys session list')).toContain('total session 0');
+    expect(await fw.executeCommand('diagnose firewall ippool list pba')).toContain('use=2');
   });
 
-  describe('system nat64 nat64-prefix', () => {
-    const OPERATOR_PREFIX = '2001:db8:64::/96';
-    const operatorServer = '2001:db8:64::b01:105';
-    const carryingPolicy = policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL']);
-    const operatorConfig = [
-      'config system nat64', `set nat64-prefix ${OPERATOR_PREFIX}`, 'end',
-      'config firewall address6', 'edit NAT64NET', `set ip6 ${OPERATOR_PREFIX}`, 'next', 'end',
-    ];
+  it('a full port block hands the next flow to the second pool of the policy', async () => {
+    const block = ['set type port-block-allocation', 'set block-size 64', 'set num-blocks-per-user 1'];
+    const { fw, pc } = await lab([...EMBEDDED_VIP, ...pool('pool64', '172.16.201.8', ...block), ...pool('second', '172.16.201.9', ...block),
+      ...policy('set poolname pool64 second')]);
+    for (let echo = 0; echo < 66; echo++) await pc.executeCommand(`ping -6 -c 1 ${SERVER_V6}`);
+    expect((await fw.executeCommand('diagnose firewall ippool list pba')).split('\n')).toEqual([
+      `user ${HOST_V6}, 172.16.201.8, 5117-5180, idx=0, use=66`, `user ${HOST_V6}, 172.16.201.9, 5117-5180, idx=0, use=4`,
+    ]);
+  }, 60000);
+});
 
-    it('translates toward the configured prefix', async () => {
-      const { pc } = await lab([...operatorConfig, ...POOL, ...carryingPolicy]);
-      expect(await pc.executeCommand(`curl -s -m 5 'http://[${operatorServer}]/'`)).toMatch(/nginx/i);
-    });
-
-    it('no longer translates the well-known prefix once it is replaced', async () => {
-      const { pc } = await lab([...operatorConfig, ...POOL, ...carryingPolicy]);
-      expect(await fetch(pc)).not.toMatch(/nginx/i);
-    });
-
-    it('refuses a prefix that is not a /96', async () => {
-      const { fw } = await lab([]);
-      const out = await fw.executeCommand(['config system nat64', 'set nat64-prefix 2001:db8:64::/64', 'end'].join('\n'));
-      const shown = await fw.executeCommand('show system nat64');
-      expect(out + shown).not.toContain('2001:db8:64::/64\n');
-    });
+describe('FortiGate DNS64', () => {
+  it('synthesises an AAAA from the A of a name, and the page is fetched by that name', async () => {
+    const { pc } = await lab([...EMBEDDED_VIP, ...POOL, ...policy(), ...DNS, ...dns64('set status enable')]);
+    expect(await pc.executeCommand('dig www.lab.test AAAA +short')).toBe(SERVER_V6);
+    expect(await page(pc, 'www.lab.test')).toMatch(/nginx/i);
   });
 
-  describe('secondary prefixes', () => {
-    const SECONDARY = '2001:db8:ffff::/64';
-    const secondaryServer = Nat64Prefix.parse(SECONDARY).synthesize(new IPAddress('11.1.1.5')).toString();
-    const carryingPolicy = policy(['set nat64 enable', 'set ippool enable', 'set poolname NAT64POOL', 'set dstaddr6 NAT64NET SECNET']);
-    const secondaryConfig = (status: 'enable' | 'disable') => [
-      'config system nat64', `set secondary-prefix-status ${status}`,
-      'config secondary-prefix', 'edit sec', `set nat64-prefix ${SECONDARY}`, 'next', 'end', 'end',
-      'config firewall address6', 'edit SECNET', `set ip6 ${SECONDARY}`, 'next', 'end',
-    ];
+  it('synthesises nothing while the status is disabled', async () => {
+    const { pc } = await lab([...DNS, ...dns64('set dns64-prefix 2001:db8:64::/96')]);
+    expect(await pc.executeCommand('dig www.lab.test A +short')).toBe(SERVER_V4);
+    expect(await pc.executeCommand('dig www.lab.test AAAA +short')).toBe('');
+  });
 
-    it('translates toward a secondary prefix of another length', async () => {
-      const { pc } = await lab([...secondaryConfig('enable'), ...POOL, ...carryingPolicy]);
-      expect(await pc.executeCommand(`curl -s -m 5 'http://[${secondaryServer}]/'`)).toMatch(/nginx/i);
-    }, 30000);
+  it('always-synthesize-aaaa-record decides whether a native AAAA wins', async () => {
+    const always = await lab([...DNS, ...dns64('set status enable')]);
+    expect(await always.pc.executeCommand('dig both.lab.test AAAA +short')).toBe(SERVER_V6);
+    const native = await lab([...DNS, ...dns64('set status enable', 'set always-synthesize-aaaa-record disable')]);
+    expect(await native.pc.executeCommand('dig both.lab.test AAAA +short')).toBe('2001:db8:9::9');
+    expect(await native.pc.executeCommand('dig www.lab.test AAAA +short')).toBe(SERVER_V6);
+  });
 
-    it('keeps serving the primary prefix beside it', async () => {
-      const { pc } = await lab([...secondaryConfig('enable'), ...POOL, ...carryingPolicy]);
-      expect(await fetch(pc)).toMatch(/nginx/i);
-    }, 30000);
+  it('answers the box gave: the TTL of the A is kept, and a name with only an AAAA does not exist while synthesis is forced', async () => {
+    const { fw, pc } = await lab([...DNS, ...dns64('set status enable')]);
+    expect(await pc.executeCommand('dig both.lab.test AAAA +noall +answer')).toMatch(/\s86400\s+IN\s+AAAA\s+64:ff9b::ac10:c837/);
+    expect(await pc.executeCommand('dig six.lab.test AAAA')).toMatch(/status: NXDOMAIN[^]*ANSWER: 0, AUTHORITY: 0/);
+    await run(fw, dns64('set always-synthesize-aaaa-record disable'));
+    expect(await pc.executeCommand('dig six.lab.test AAAA +short')).toBe('2001:db8:9::9');
+  });
 
-    it('does not translate toward it while the secondary status is disabled', async () => {
-      const { pc } = await lab([...secondaryConfig('disable'), ...POOL, ...carryingPolicy]);
-      expect(await pc.executeCommand(`curl -s -m 5 'http://[${secondaryServer}]/'`)).not.toMatch(/nginx/i);
-    }, 30000);
+  it('uses the prefix of dns64-prefix, its host bits ignored as the box takes them', async () => {
+    const { pc } = await lab([...DNS, ...dns64('set status enable', 'set dns64-prefix 2001:db8:64::1/96')]);
+    expect(await pc.executeCommand('dig www.lab.test AAAA +short')).toBe('2001:db8:64::ac10:c837');
+  });
+});
+
+describe('config system nat64', () => {
+  it('no longer exists, as on a 7.6.2 box', async () => {
+    const { fw } = await lab([]);
+    expect(await fw.executeCommand('config system nat64')).toContain("command parse error before 'nat64'");
   });
 });

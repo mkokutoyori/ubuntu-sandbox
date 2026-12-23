@@ -98,8 +98,8 @@ test.describe('FortiGate — le plan d\'administration HTTP/HTTPS', () => {
 
       await openTerminal(page, pc, false);
       for (const ligne of [
-        'sudo ip link set eth0 up',
-        'sudo ip addr add 192.168.1.10/24 dev eth0',
+        'echo admin | sudo -S ip link set eth0 up',
+        'echo admin | sudo -S ip addr add 192.168.1.10/24 dev eth0',
         'curl -s -i http://192.168.1.1/',
       ]) await typeCmd(page, ligne);
 
@@ -129,8 +129,8 @@ test.describe('FortiGate — le plan d\'administration HTTP/HTTPS', () => {
 
       await openTerminal(page, pc, false);
       for (const ligne of [
-        'sudo ip link set eth0 up',
-        'sudo ip addr add 192.168.1.10/24 dev eth0',
+        'echo admin | sudo -S ip link set eth0 up',
+        'echo admin | sudo -S ip addr add 192.168.1.10/24 dev eth0',
         'curl -k -s -c /tmp/jar -X POST '
           + '-d "username=admin&secretkey=Secret123&ajax=1" https://192.168.1.1/logincheck',
         'curl -k -s -b /tmp/jar https://192.168.1.1/api/v2/cmdb/system/admin',

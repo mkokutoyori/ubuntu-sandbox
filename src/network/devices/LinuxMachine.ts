@@ -79,7 +79,8 @@ import type { PathActor } from './linux/VfsPath';
 import { findHostByAddress } from './linux/network/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
-import { LinuxNginxService } from './linux/http/nginx/LinuxNginxService';
+import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
+import { apacheProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -396,6 +397,10 @@ interface NetworkState {
   arpTable: Map<string, ARPEntry>;
   defaultGateway: IPAddress | null;
 }
+
+const WEB_SERVER_USER = 'www-data';
+const SSHD_REEXEC = '/usr/sbin/sshd -D -R';
+const NOBODY: PathActor = { uid: 65534, gid: 65534 };
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -2113,25 +2118,13 @@ export abstract class LinuxMachine extends EndHost
     if (!vfs.exists(welcome)) vfs.writeFile(welcome, NGINX_WELCOME_PAGE, 0, 0, 0o022, true);
 
     this.nginxService = new LinuxNginxService({
-      fs: {
-        read: (path) => vfs.readFile(path),
-        list: (dir) => vfs.listDirectory(dir)?.map((e) => e.name) ?? null,
-        exists: (path) => vfs.exists(path),
-        isDirectory: (path) => vfs.listDirectory(path) !== null,
-        readableBy: (path, uid, gid) => {
-          const inode = vfs.resolveInode(path);
-          return inode ? vfs.checkAccess(inode, 'r', uid, gid) : false;
-        },
-        stat: (path) => {
-          const inode = vfs.resolveInode(path);
-          return inode ? { mtimeMs: inode.mtime, size: inode.size } : null;
-        },
-      },
+      fs: this.webServerFiles(vfs),
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
       openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
+      hasAccount: (name) => Boolean(this.executor.userMgr.getUser(name)),
       masterPid: () => this.nginxPids()[0] ?? null,
       workerPid: () => this.nginxPids().at(-1) ?? null,
       // §P6 — le mandataire résout par la MACHINE qui l'exécute :
@@ -2222,8 +2215,14 @@ export abstract class LinuxMachine extends EndHost
       }
       return { ok: true };
     });
+    this.executor.serviceMgr.describeDaemon('nginx', () => nginxProcesses(
+      this.nginxService?.workerUser() ?? WEB_SERVER_USER,
+      this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
+    ));
+    this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'nginx') return;
+      if (event === 'start') this.trapDaemonSignals('nginx', { reload: ['SIGHUP'], quit: ['SIGTERM', 'SIGINT', 'SIGQUIT'] });
       if (event === 'stop') { this.nginxService?.stopAll(); return; }
       if (event === 'reload') this.nginxService?.reload();
       // La configuration décide des ports, donc `ss` doit suivre la
@@ -2951,24 +2950,12 @@ export abstract class LinuxMachine extends EndHost
     if (!vfs.exists(welcome)) vfs.writeFile(welcome, APACHE_DEFAULT_PAGE, 0, 0, 0o022, true);
 
     this.apacheService = new LinuxApacheService({
-      fs: {
-        read: (path) => vfs.readFile(path),
-        list: (dir) => vfs.listDirectory(dir)?.map((e) => e.name) ?? null,
-        exists: (path) => vfs.exists(path),
-        isDirectory: (path) => vfs.listDirectory(path) !== null,
-        readableBy: (path, uid, gid) => {
-          const inode = vfs.resolveInode(path);
-          return inode ? vfs.checkAccess(inode, 'r', uid, gid) : false;
-        },
-        stat: (path) => {
-          const inode = vfs.resolveInode(path);
-          return inode ? { mtimeMs: inode.mtime, size: inode.size } : null;
-        },
-      },
+      fs: this.webServerFiles(vfs),
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
       openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
+      workerPid: () => this.executor.serviceMgr.processesOf('apache2').at(-1)?.pid ?? null,
       now: () => this.executor.simulatedDate(),
     });
 
@@ -2990,8 +2977,10 @@ export abstract class LinuxMachine extends EndHost
       }
       return { ok: true };
     });
+    this.executor.serviceMgr.describeDaemon('apache2', () => apacheProcesses(this.apacheService?.runUser() ?? WEB_SERVER_USER));
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'apache2') return;
+      if (event === 'start') this.trapDaemonSignals('apache2', { reload: ['SIGHUP', 'SIGUSR1'], quit: ['SIGTERM'] });
       if (event === 'stop') { this.apacheService?.stopAll(); return; }
       if (event === 'reload') this.apacheService?.reload();
       this.publishApachePorts();
@@ -3427,9 +3416,14 @@ export abstract class LinuxMachine extends EndHost
   private openSshConnectionProcess(ip: string, port: number): void {
     const master = this.sshdMasterProcess();
     const process = this.executor.processMgr.spawn({
-      command: 'sshd: [accepted]', exe: master?.exe, user: 'root', uid: 0, gid: 0, ppid: master?.pid ?? 1, tty: '?',
+      command: SSHD_REEXEC, comm: 'sshd', exe: master?.exe, user: 'root', uid: 0, gid: 0, ppid: master?.pid ?? 1, tty: '?',
     });
+    this.titleSshProcess(process, '[accepted]');
     this.sshConnectionPids.set(this.sshConnectionKey(ip, port), process.pid);
+  }
+
+  private titleSshProcess(process: { readonly pid: number }, title: string): void {
+    this.executor.processMgr.setTitle(process.pid, `sshd: ${title}`, SSHD_REEXEC.split(' '));
   }
 
   private sshdMasterProcess(): LinuxProcess | undefined {
@@ -3443,7 +3437,7 @@ export abstract class LinuxMachine extends EndHost
   sshConnectionAuthenticated(ip: string, port: number | undefined, user: string): void {
     const pid = this.sshConnectionPid(ip, port);
     const process = pid === undefined ? undefined : this.executor.processMgr.get(pid);
-    if (process !== undefined) process.command = `sshd: ${user} [priv]`;
+    if (process !== undefined) this.titleSshProcess(process, `${user} [priv]`);
   }
 
   endSshConnectionProcess(ip: string, port: number | undefined): void {
@@ -3521,6 +3515,33 @@ export abstract class LinuxMachine extends EndHost
       && !claimed.has(socket.remotePort));
   }
 
+  private trapDaemonSignals(unit: string, signals: { readonly reload: readonly Signal[]; readonly quit: readonly Signal[] }): void {
+    const { serviceMgr, processMgr } = this.executor;
+    const pid = serviceMgr.status(unit)?.mainPid;
+    if (pid === undefined) return;
+    for (const signal of signals.reload) processMgr.trapSignal(pid, signal, () => { serviceMgr.reloadDaemon(unit); });
+    for (const signal of signals.quit) processMgr.trapSignal(pid, signal, () => { processMgr.exit(pid, 0); });
+  }
+
+  private webServerFiles(vfs: typeof this.executor.vfs): NginxHostFs {
+    const actorOf = (user: string): PathActor => {
+      const entry = this.executor.userMgr.getUser(user);
+      return entry ? { uid: entry.uid, gid: entry.gid, gids: this.executor.userMgr.getUserGroups(user).map((group) => group.gid) } : NOBODY;
+    };
+    return {
+      read: (path) => vfs.readFile(path),
+      list: (dir) => vfs.listDirectory(dir)?.map((entry) => entry.name) ?? null,
+      exists: (path) => vfs.exists(path),
+      isDirectory: (path) => vfs.listDirectory(path) !== null,
+      readableBy: (path, user) => vfs.path(path, '/', actorOf(user)).openRefusal() === null,
+      unsearchableParentOf: (path, user) => !vfs.path(path, '/', actorOf(user)).isReachable(),
+      stat: (path) => {
+        const inode = vfs.resolveInode(path);
+        return inode ? { mtimeMs: inode.mtime, size: inode.size } : null;
+      },
+    };
+  }
+
   private nginxPids(): number[] {
     return this.executor.processMgr.list({ comm: 'nginx' }).map((process) => process.pid).sort((a, b) => a - b);
   }
@@ -3561,18 +3582,24 @@ export abstract class LinuxMachine extends EndHost
       const sshdMaster = this.sshdMasterProcess();
       const adoptedPid = this.sshConnectionPid(fromIp, peerPort);
       const adopted = adoptedPid === undefined ? undefined : this.executor.processMgr.get(adoptedPid);
-      if (adopted !== undefined) adopted.command = `sshd: ${user} [priv]`;
       const sshdChild = adopted ?? this.executor.processMgr.spawn({
-        command: `sshd: ${user} [priv]`,
-        exe: sshdMaster?.exe,
+        command: SSHD_REEXEC, comm: 'sshd', exe: sshdMaster?.exe,
         user: 'root', uid: 0, gid: 0,
         ppid: sshdMaster?.pid ?? 1,
         tty: '?',
       });
       const home = userEntry?.home ?? `/home/${user}`;
-      const shell = this.executor.processMgr.spawn(onTerminal
-        ? { command: '-bash', exe: STANDARD_BIN_PATHS.bash, user, uid, gid, ppid: sshdChild.pid, tty: session.tty, cwd: home }
-        : { command: `sshd: ${user}@notty`, exe: sshdMaster?.exe, user, uid, gid, ppid: sshdChild.pid, tty: '?', cwd: home });
+      const channelTitle = `${user}@${onTerminal ? session.tty : 'notty'}`;
+      const channel = uid === 0 ? sshdChild : this.executor.processMgr.spawn({
+        command: SSHD_REEXEC, comm: 'sshd', exe: sshdMaster?.exe, user, uid, gid, ppid: sshdChild.pid, tty: '?', cwd: home,
+      });
+      if (channel !== sshdChild) this.titleSshProcess(sshdChild, `${user} [priv]`);
+      this.titleSshProcess(channel, channelTitle);
+      const shell = onTerminal
+        ? this.executor.processMgr.spawn({ command: '-bash', exe: STANDARD_BIN_PATHS.bash, user, uid, gid, ppid: channel.pid, tty: session.tty, cwd: home })
+        : channel;
+      session.channelPid = channel.pid;
+      this.sshSessionsByPid.set(channel.pid, session);
       session.sshdPid = sshdChild.pid;
       session.shellPid = shell.pid;
       this.sshSessionsByPid.set(sshdChild.pid, session);
@@ -3656,7 +3683,8 @@ export abstract class LinuxMachine extends EndHost
   private endSshSession(session: SshSession, reason: string, signal?: ProcessSignal): boolean {
     if (session.closed) return false;
     const sid = loginctlSessionId(session, this.sessionTable.list().indexOf(session));
-    for (const pid of [session.shellPid, session.sshdPid]) {
+    const processes = new Set([session.shellPid, session.channelPid, session.sshdPid]);
+    for (const pid of processes) {
       if (pid !== undefined) this.sshSessionsByPid.delete(pid);
     }
     this.sessionTable.close(session.tty, reason);
@@ -3668,7 +3696,7 @@ export abstract class LinuxMachine extends EndHost
         protocol: 'tcp', localPort: 22, remoteAddress: session.fromIp, remotePort: session.fromPort,
       });
     }
-    for (const pid of [session.shellPid, session.sshdPid]) {
+    for (const pid of processes) {
       if (pid === undefined || pid === 0) continue;
       if (signal === undefined) this.executor.processMgr.exit(pid, 0);
       else this.executor.processMgr.kill(pid, signal);
@@ -4933,6 +4961,9 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     // systemd's ExecReload tests the config (`sshd -t`) before applying it:
     // register that pre-check so a malformed sshd_config aborts the reload.
+    this.executor.serviceMgr.describeDaemon('ssh', (execStart) => sshdProcesses(
+      execStart, SshdServerConfig.parse(readSshdConfig(this.executor.vfs)).maxStartups,
+    ));
     this.executor.serviceMgr.registerConfigCheck('ssh', () => {
       // Existence comes first, and it is NOT the same question as content.
       // Every reader of sshd_config does `?? ''`, so a deleted file used to
