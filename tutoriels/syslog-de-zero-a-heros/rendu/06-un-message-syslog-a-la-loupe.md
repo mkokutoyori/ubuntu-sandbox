@@ -12,9 +12,9 @@ Vous connaissez `logger`, qui écrit un message dans le journal. Il a une option
 
 ```console
 root@srv-web:~# logger -s -t brulerie "Torrefaction du lot 43 terminee"
-<13>Dec 23 19:22:12 brulerie: Torrefaction du lot 43 terminee
+<13>Dec 23 21:05:06 brulerie: Torrefaction du lot 43 terminee
 root@srv-web:~# tail -n 1 /var/log/syslog
-Dec 23 19:22:12 srv-web brulerie: Torrefaction du lot 43 terminee
+Dec 23 21:05:06 srv-web brulerie: Torrefaction du lot 43 terminee
 ```
 
 Comparez les deux lignes. Elles se ressemblent beaucoup, mais pas tout à fait :
@@ -70,7 +70,7 @@ Vérifions avec un autre message, en choisissant nous-mêmes les étiquettes : l
 
 ```console
 root@srv-web:~# logger -s -p local0.warning -t brulerie "Badge refuse a la porte de l'atelier"
-<132>Dec 23 19:22:12 brulerie: Badge refuse a la porte de l'atelier
+<132>Dec 23 21:05:06 brulerie: Badge refuse a la porte de l'atelier
 ```
 
 `local0` vaut 16 et `warning` vaut 4 : 16 × 8 + 4 = 128 + 4 = **132**. Le compte est bon.
@@ -85,9 +85,9 @@ Amusons-nous à chercher les extrêmes. Le plus grand PRI possible, c'est la der
 
 ```console
 root@srv-web:~# logger --no-act -s -p local7.debug -t brulerie "Essai"
-<191>Dec 23 19:22:12 brulerie: Essai
+<191>Dec 23 21:05:06 brulerie: Essai
 root@srv-web:~# logger --no-act -s -p kern.emerg -t brulerie "Essai"
-<8>Dec 23 19:22:12 brulerie: Essai
+<8>Dec 23 21:05:06 brulerie: Essai
 ```
 
 Le premier donne bien 23 × 8 + 7 = **191** : la norme le confirme, un PRI va de 0 à 191, jamais plus. Mais le second nous réserve une surprise : `<8>`, et non `<0>` ! 8, c'est 1 × 8 + 0, c'est-à-dire `user.emerg`. `logger` a remplacé `kern` par `user`. Ce n'est pas un caprice : la catégorie `kern` est réservée au noyau, et aucun programme ordinaire n'a le droit de s'en servir. Sa documentation le dit en toutes lettres, la catégorie `kern` *cannot be generated from userspace process*. Sans cette précaution, n'importe quel programme pourrait se faire passer pour le noyau.
@@ -104,7 +104,7 @@ Commençons par l'ancien. `logger` sait le produire avec l'option `--rfc3164`. A
 
 ```console
 root@srv-web:~# logger --no-act -s --rfc3164 --id=4242 -p local0.err -t brulerie "Four numero 2 en surchauffe"
-<131>Dec 23 19:22:12 srv-web brulerie[4242]: Four numero 2 en surchauffe
+<131>Dec 23 21:05:06 srv-web brulerie[4242]: Four numero 2 en surchauffe
 ```
 
 Démontons-le :
@@ -112,7 +112,7 @@ Démontons-le :
 | Morceau | Exemple | Rôle |
 |---------|---------|------|
 | PRI | `<131>` | catégorie et gravité : 16 × 8 + 3, `local0.err` |
-| horodatage | `Dec 23 19:22:12` | la date et l'heure, en heure locale |
+| horodatage | `Dec 23 21:05:06` | la date et l'heure, en heure locale |
 | nom d'hôte | `srv-web` | la machine qui a produit le message |
 | étiquette | `brulerie[4242]:` | le programme, son numéro de processus entre crochets, et deux-points |
 | contenu | `Four numero 2 en surchauffe` | le texte libre du message |
@@ -136,7 +136,7 @@ En 2009, l'IETF a enfin publié une véritable norme pour syslog, la **RFC 5424*
 
 ```console
 root@srv-web:~# logger --no-act -s --rfc5424 --msgid BADGE -p local0.warning -t brulerie "Badge refuse a la porte de l'atelier"
-<132>1 2026-12-23T19:22:12.109000+00:00 srv-web brulerie - BADGE [timeQuality tzKnown="1" isSynced="0"] Badge refuse a la porte de l'atelier
+<132>1 2026-12-23T21:05:06.203000+00:00 srv-web brulerie - BADGE [timeQuality tzKnown="1" isSynced="0"] Badge refuse a la porte de l'atelier
 ```
 
 C'est plus long, mais chaque morceau est séparé du suivant par une espace, et toujours à la même place :
@@ -145,7 +145,7 @@ C'est plus long, mais chaque morceau est séparé du suivant par une espace, et 
 |-------|---------|------|
 | PRI | `<132>` | catégorie et gravité, comme avant |
 | VERSION | `1` | la version du format : 1 pour la RFC 5424 |
-| TIMESTAMP | `2026-12-23T19:22:12.109000+00:00` | la date **complète** : année, fraction de seconde et décalage horaire |
+| TIMESTAMP | `2026-12-23T21:05:06.203000+00:00` | la date **complète** : année, fraction de seconde et décalage horaire |
 | HOSTNAME | `srv-web` | la machine |
 | APP-NAME | `brulerie` | le programme |
 | PROCID | `-` | le numéro de processus (ici absent) |
@@ -176,7 +176,7 @@ Nous pouvons aussi ajouter nos propres données, avec `--sd-id` (le nom de l'él
 
 ```console
 root@srv-web:~# logger --no-act -s --rfc5424 --sd-id brulerie@32473 --sd-param 'lot="43"' --sd-param 'four="2"' -t brulerie "Lot pret pour l'emballage"
-<13>1 2026-12-23T19:22:12.109000+00:00 srv-web brulerie - - [timeQuality tzKnown="1" isSynced="0"][brulerie@32473 lot="43" four="2"] Lot pret pour l'emballage
+<13>1 2026-12-23T21:05:06.203000+00:00 srv-web brulerie - - [timeQuality tzKnown="1" isSynced="0"][brulerie@32473 lot="43" four="2"] Lot pret pour l'emballage
 ```
 
 Notre élément `[brulerie@32473 lot="43" four="2"]` s'est placé juste après celui de `logger`. Un programme qui recevra ce message n'aura pas à chercher le numéro du lot dans une phrase : il lui suffira de lire le paramètre `lot`.
@@ -191,7 +191,7 @@ Et si aucune donnée structurée n'est présente ? La règle de la valeur nulle 
 
 ```console
 root@srv-web:~# logger --no-act -s --rfc5424=notq -t brulerie "Lot pret pour l'emballage"
-<13>1 2026-12-23T19:22:12.109000+00:00 srv-web brulerie - - - Lot pret pour l'emballage
+<13>1 2026-12-23T21:05:06.203000+00:00 srv-web brulerie - - - Lot pret pour l'emballage
 ```
 
 Les trois tirets sont, dans l'ordre, le PROCID, le MSGID et le STRUCTURED-DATA.

@@ -17,7 +17,7 @@ Déréglons `SRV-WEB` pour voir. Nous arrêtons d'abord `chrony`, le programme c
 ```console
 root@srv-web:~# systemctl stop chrony
 root@srv-web:~# date -s '+7 minutes'
-Wed Dec 23 20:28:45 UTC 2026
+Wed Dec 23 22:11:39 UTC 2026
 ```
 
 Racontons maintenant une histoire toute simple, à deux voix. Une minute s'écoule entre chaque message.
@@ -38,9 +38,9 @@ On sonne, la porte s'ouvre, la porte se referme. Demandons à `SRV-LOGS` de nous
 
 ```console
 root@srv-logs:~# grep porte /var/log/alertes.log | sort | cut -d' ' -f 2,5-
-2026-12-23T20:22:45+00:00 pc-admin ERR root: on sonne a la porte
-2026-12-23T20:24:45+00:00 pc-admin ERR root: la porte est refermee
-2026-12-23T20:30:45+00:00 srv-web ERR root: la porte est ouverte
+2026-12-23T22:05:39+00:00 pc-admin ERR root: on sonne a la porte
+2026-12-23T22:07:39+00:00 pc-admin ERR root: la porte est refermee
+2026-12-23T22:13:39+00:00 srv-web ERR root: la porte est ouverte
 ```
 
 On sonne, la porte se referme… puis elle s'ouvre, six minutes plus tard. L'histoire n'a plus aucun sens, et pourtant aucune ligne ne ment sur ce qui s'est passé : c'est seulement l'heure qui est fausse. Imaginez la même confusion au milieu d'une vraie enquête, avec un intrus à la place du visiteur.
@@ -49,12 +49,12 @@ Heureusement, nous avions pris une précaution au chapitre 15 : noter **deux** h
 
 ```console
 root@srv-logs:~# grep porte /var/log/alertes.log
-ecrit 2026-12-23T20:22:45+00:00 recu 2026-12-23T20:22:45.566037+00:00 pc-admin ERR root: on sonne a la porte
-ecrit 2026-12-23T20:30:45+00:00 recu 2026-12-23T20:23:45.567496+00:00 srv-web ERR root: la porte est ouverte
-ecrit 2026-12-23T20:24:45+00:00 recu 2026-12-23T20:24:45.568941+00:00 pc-admin ERR root: la porte est refermee
+ecrit 2026-12-23T22:05:39+00:00 recu 2026-12-23T22:05:39.661854+00:00 pc-admin ERR root: on sonne a la porte
+ecrit 2026-12-23T22:13:39+00:00 recu 2026-12-23T22:06:39.663312+00:00 srv-web ERR root: la porte est ouverte
+ecrit 2026-12-23T22:07:39+00:00 recu 2026-12-23T22:07:39.664758+00:00 pc-admin ERR root: la porte est refermee
 ```
 
-La ligne du milieu se trahit : écrite à **20:30:45**, reçue à **20:23:45**. Un message arrivé avant d'avoir été écrit, voilà qui n'existe pas. Quand l'heure d'écriture est en avance sur l'heure de réception, l'horloge de l'expéditeur avance, il n'y a pas d'autre explication.
+La ligne du milieu se trahit : écrite à **22:13:39**, reçue à **22:06:39**. Un message arrivé avant d'avoir été écrit, voilà qui n'existe pas. Quand l'heure d'écriture est en avance sur l'heure de réception, l'horloge de l'expéditeur avance, il n'y a pas d'autre explication.
 
 ::: remember
 Un retard à l'arrivée peut venir d'une file d'attente. Une **avance**, elle, vient toujours d'une horloge.
@@ -80,9 +80,9 @@ Où en est notre collecteur ?
 
 ```console
 root@srv-logs:~# timedatectl
-               Local time: Wed 2026-12-23 20:21:45 UTC
-           Universal time: Wed 2026-12-23 20:21:45 UTC
-                 RTC time: Wed 2026-12-23 20:21:45
+               Local time: Wed 2026-12-23 22:04:39 UTC
+           Universal time: Wed 2026-12-23 22:04:39 UTC
+                 RTC time: Wed 2026-12-23 22:04:39
                 Time zone: Etc/UTC (UTC, +0000)
 System clock synchronized: no
               NTP service: active
@@ -161,7 +161,7 @@ Laissons-lui quelques secondes, et demandons-lui qui il écoute :
 root@srv-web:~# chronyc sources
 MS Name/IP address         Stratum Poll Reach LastRx Last sample
 ===============================================================================
-^* 192.168.50.10                 8   6    37     7   -330ns[ -500ns] +/-   18us
+^* 192.168.50.10                 8   6    37     7    -70ns[   +0ns] +/-   18us
 ```
 
 Le `^*` en début de ligne est tout ce qui compte. `^` désigne un serveur, `*` celui que la machine a **choisi**. Un `?` à la place de l'étoile voudrait dire « il ne répond pas, ou pas encore ». Suit la strate du serveur, 8, et à la fin de la ligne l'écart mesuré : quelques **milliardièmes** de seconde (`ns`).
@@ -174,9 +174,9 @@ Et les sept minutes d'avance ?
 
 ```console
 root@srv-web:~# grep chronyd /var/log/syslog | tail -n 3
-Dec 23 20:31:51 srv-web chronyd[131]: Selected source 192.168.50.10 (srv-logs)
-Dec 23 20:24:51 srv-web chronyd[131]: System clock wrong by -419.999913 seconds
-Dec 23 20:24:51 srv-web chronyd[131]: System clock was stepped by -419.999913 seconds
+Dec 23 22:14:45 srv-web chronyd[128]: Selected source 192.168.50.10 (srv-logs)
+Dec 23 22:07:45 srv-web chronyd[128]: System clock wrong by -419.999096 seconds
+Dec 23 22:07:45 srv-web chronyd[128]: System clock was stepped by -419.999096 seconds
 ```
 
 Lisez bien ces trois lignes : elles sont dans l'ordre du fichier, et pourtant l'heure **recule** de sept minutes entre la première et la deuxième. `chrony` a trouvé 420 secondes d'écart, et il a sauté (*stepped*) à la bonne heure. Un `sort` sur ce fichier mélangerait tout.
@@ -202,7 +202,7 @@ root@srv-web:~# logger -p user.err "la porte grince"
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2026-12-23T20:25:02+00:00 recu 2026-12-23T20:25:02.569949+00:00 srv-web ERR root: la porte grince
+ecrit 2026-12-23T22:07:56+00:00 recu 2026-12-23T22:07:56.665765+00:00 srv-web ERR root: la porte grince
 ```
 
 Écrite et reçue à la même seconde. Il reste une vieille dette à régler. Au chapitre 6, un message au format RFC 5424 avouait `isSynced="0"`, « mon horloge n'est réglée sur personne ». Et aujourd'hui ?
@@ -211,7 +211,7 @@ ecrit 2026-12-23T20:25:02+00:00 recu 2026-12-23T20:25:02.569949+00:00 srv-web ER
 root@srv-web:~# timedatectl | grep synchronized
 System clock synchronized: yes
 root@srv-web:~# logger --rfc5424 -s "je suis a l'heure"
-<13>1 2026-12-23T20:25:04.570000+00:00 srv-web root - - [timeQuality tzKnown="1" isSynced="1" syncAccuracy="4518"] je suis a l'heure
+<13>1 2026-12-23T22:07:58.665000+00:00 srv-web root - - [timeQuality tzKnown="1" isSynced="1" syncAccuracy="4518"] je suis a l'heure
 ```
 
 `isSynced="1"` ! La machine annonce même la précision qu'elle garantit, `syncAccuracy`, en microsecondes. Faisons-en profiter `PC-ADMIN` :
@@ -230,9 +230,9 @@ SW-BUREAU#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#ntp server 192.168.50.10
 SW-BUREAU(config)#end
-*Dec 23 20:25:04.570: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 22:07:58.666: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#show clock detail
-*20:25:04.570 UTC Wed Dec 23 2026
+*22:07:58.666 UTC Wed Dec 23 2026
 Time source is No time source
 ```
 
@@ -243,7 +243,7 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#ntp server 192.168.50.10
 SW-SERVEURS(config)#end
-*Dec 23 20:25:04.570: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 22:07:58.666: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -257,11 +257,11 @@ Un café, sept minutes de patience, et on revient :
 
 ```ios
 SW-BUREAU#show clock detail
-20:32:04.582 UTC Wed Dec 23 2026
+22:14:58.678 UTC Wed Dec 23 2026
 Time source is NTP (192.168.50.10)
 SW-BUREAU#show ntp associations
   address         ref clock     st  when poll reach delay offset disp
-*~192.168.50.10   192.168.50.10 8   36    64   177   0.0    0.0  65.1
+*~192.168.50.10   192.168.50.10 8   36    64   177   0.0    0.0  64.4
  * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 ```
 
@@ -271,16 +271,16 @@ L'astérisque a disparu de l'horloge. (Celui de la seconde commande n'a rien à 
 SW-BUREAU#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#end
-Dec 23 20:32:04.582: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 22:14:58.678: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#show logging | include CONFIG_I
-*Dec 23 19:16:00.094: %SYS-5-CONFIG_I: Configured from memory by console
-*Dec 23 19:23:34.322: %SYS-5-CONFIG_I: Configured from console by console
-*Dec 23 19:23:35.322: %SYS-5-CONFIG_I: Configured from console by console
-*Dec 23 20:08:16.522: %SYS-5-CONFIG_I: Configured from console by console
-*Dec 23 20:14:08.539: %SYS-5-CONFIG_I: Configured from console by console
-*Dec 23 20:19:38.550: %SYS-5-CONFIG_I: Configured from console by console
-*Dec 23 20:25:04.570: %SYS-5-CONFIG_I: Configured from console by console
-Dec 23 20:32:04.582: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 20:58:54.188: %SYS-5-CONFIG_I: Configured from memory by console
+*Dec 23 21:06:28.416: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 21:06:29.416: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 21:51:10.619: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 21:57:02.636: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 22:02:32.646: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 22:07:58.666: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 22:14:58.678: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Toutes les anciennes lignes portent l'astérisque, la dernière ne l'a plus. Désormais, son absence est une **garantie** : l'heure de cette ligne vaut celle du collecteur. Et le jour où il reviendra, vous saurez que l'équipement a perdu son serveur de temps.
@@ -338,8 +338,8 @@ Hostname                      NTP   Drop Int IntL Last     Cmd   Drop Int  Last
 192.168.10.2                    8      0   6   -    32       0      0   -     -
 192.168.50.2                    8      0   6   -    32       0      0   -     -
 192.168.50.1                    8      0   6   -    32       0      0   -     -
-192.168.50.30                   2      0  -10   -    60       0      0   -     -
-192.168.10.21                   2      0  -10   -    60       0      0   -     -
+192.168.50.30                   2      0   -   -    60       0      0   -     -
+192.168.10.21                   2      0   -   -    60       0      0   -     -
 ```
 
 Sept clients, sept lignes : les trois équipements Cisco, les deux Linux et les deux Windows. La colonne `Last` donne le nombre de secondes écoulées depuis leur dernière question. Une machine absente de cette liste est une machine dont il ne faut pas croire l'heure.
