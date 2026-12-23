@@ -15,7 +15,7 @@ import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNow
 
 import { OracleInstance } from './OracleInstance';
 import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
-import { mountedRefusesQuery } from './MountedStateGuard';
+import { mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
 import {
   lostContactError, refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
@@ -1373,6 +1373,7 @@ export class OracleDatabase implements SqlCommandHost {
       && mountedRefusesQuery(trimmed)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_01219);
     }
+    if (this.instance.state === 'NOMOUNT' && unmountedRefusesQuery(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01507);
 
     // PL/SQL is a distinct language whose unit bodies contain semicolons
     // and cannot be tokenised by the SQL lexer, so PL/SQL constructs

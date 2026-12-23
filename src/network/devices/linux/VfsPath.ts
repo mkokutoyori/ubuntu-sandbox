@@ -210,7 +210,15 @@ export class VfsPath {
     return this.vfs.checkAccess(node, mode, this.actor.uid, this.actor.gid, this.actor.gids ?? []);
   }
 
+  assertReachable(): this {
+    if (!this.isReachable()) {
+      throw new PathError(this.value, 'EACCES', `${this.value}: Permission denied`);
+    }
+    return this;
+  }
+
   assertExists(): this {
+    this.assertReachable();
     if (!this.exists()) {
       throw new PathError(this.value, 'ENOENT', `${this.value}: No such file or directory`);
     }
@@ -234,6 +242,7 @@ export class VfsPath {
   }
 
   assertWritable(): this {
+    this.assertReachable();
     if (this.exists()) {
       if (!this.canWrite()) {
         throw new PathError(this.value, 'EACCES', `${this.value}: Permission denied`);

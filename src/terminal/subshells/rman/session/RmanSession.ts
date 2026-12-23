@@ -136,6 +136,7 @@ export class RmanSession implements IRmanSession {
   private readonly _setNewname = new Map<number, string>();
   private readonly _setMaxCorrupt = new Map<number, number>();
   private readonly _setDbid: { value?: number } = {};
+  private readonly _connection = { announcedNotStarted: false };
   private readonly _setBackupCopies: { value?: number } = {};
   private readonly _setAutobackupFormat: { value?: string } = {};
   private readonly _setEcho: { value: boolean } = { value: true };
@@ -204,7 +205,10 @@ export class RmanSession implements IRmanSession {
 
   userChannelNames(): ReadonlyArray<string> { return [...this._userChannels.keys()]; }
 
-  automaticChannelCount(): number { return this._config.snapshot().deviceParallelism; }
+  automaticChannelCount(): number {
+    const configured = this._config.snapshot().deviceParallelism;
+    return configured > 1 && this._ctx.getInstanceState?.() === 'NOMOUNT' ? 1 : configured;
+  }
 
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
@@ -335,7 +339,7 @@ export class RmanSession implements IRmanSession {
       this._targetUser = (credentialsOf(cleaned)?.username || 'SYS').toUpperCase();
       const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
       const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
-      return ok([connectedToTarget(this._ctx.getInstanceState?.(), name, id)]);
+      return ok([this._announceTarget(name, id)]);
     }
 
     if (cleanedUpper.startsWith('CONNECT CATALOG')) {
@@ -399,9 +403,16 @@ export class RmanSession implements IRmanSession {
     this._journal.commandFile(lines);
   }
 
+  private _announceTarget(dbName: string, dbId: string | number): string {
+    const state = this._ctx.getInstanceState?.();
+    this._connection.announcedNotStarted = state === 'SHUTDOWN';
+    return connectedToTarget(state, dbName, dbId);
+  }
+
   launchTarget(target: string): string {
     this.connect(target);
-    const line = connectedToTarget(this._ctx.getInstanceState?.(), this._ctx.dbName, this._ctx.dbId.value);
+    const state = this._ctx.getInstanceState?.();
+    const line = this._announceTarget(state === 'NOMOUNT' ? this._ctx.getSpfileParam('db_name') ?? this._ctx.dbName : this._ctx.dbName, this._ctx.dbId.value);
     this._journal.launched(line);
     return line;
   }
@@ -510,6 +521,7 @@ export class RmanSession implements IRmanSession {
       setNewname:   this._setNewname,
       setMaxCorrupt: this._setMaxCorrupt,
       setDbid:      this._setDbid,
+      connection:   this._connection,
       setBackupCopies: this._setBackupCopies,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,

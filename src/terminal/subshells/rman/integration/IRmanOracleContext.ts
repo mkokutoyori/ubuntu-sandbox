@@ -3,6 +3,8 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { ControlFileOrigin } from '@/database/oracle/storage/MountedControlFile';
+import type { ControlFileRecords } from '@/database/oracle/storage/ControlFileImage';
 import type { RegisteredIncarnation } from '../core/incarnationLineage';
 import type { DbId } from '../values/DbId';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
@@ -108,6 +110,17 @@ export type ConnectPeerOutcome =
     }
   | { readonly ok: false; readonly error: string };
 
+export interface MountedControlFilePort {
+  readonly origin: ControlFileOrigin;
+  readonly behindDatafiles: boolean;
+  records(): ControlFileRecords;
+  adopt(image: Partial<ControlFileRecords>, keepsBackup: (setId: number) => boolean): void;
+  takeImplicitCrosscheck(): boolean;
+  databaseRecovered(): void;
+  recordLogsLeftOnDisk(fromScn: number): readonly string[];
+  recallBackup(handle: string, setId: number, pieceId: number): void;
+}
+
 export interface IRmanOracleContext {
   readonly dbId:    DbId;
   readonly dbName:  string;
@@ -163,6 +176,10 @@ export interface IRmanOracleContext {
   markIncompleteRecovery?(throughScn?: number): void;
   resetToIncarnation?(key: number): string | null;
   readSpfile?(): string | null;
+  spfileInUse?(): string | null;
+  defaultSpfilePath?(): string;
+  startupWithoutParameterFile?(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[];
+  mountedControlFile?(): MountedControlFilePort | undefined;
   getFlashbackState?(): { readonly on: boolean; readonly oldestScn?: number; readonly oldestTimeMs?: number };
   flashbackDatabase?(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string;
   getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
@@ -218,6 +235,7 @@ export interface RecordedBackupPiece {
   readonly tag?: string;
   readonly incrementalLevel?: 0 | 1 | null;
   readonly controlfileIncluded?: boolean;
+  readonly spfileIncluded?: boolean;
   readonly datafiles?: ReadonlyArray<BackupDatafileRecord>;
   readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
   readonly inputBytes?: number;

@@ -2710,8 +2710,8 @@ export class LinuxCommandExecutor {
       },
       attachServer: (program) => this.attachLocalSftpServer(program),
       readBatch: (path) => {
-        const body = this.readForUser(path);
-        return body === null ? { failure: 'No such file or directory' } : { content: body };
+        const refusal = this.openForReadingRefusal(this.vfs.normalizePath(path, this.cwd));
+        return refusal === null ? { content: this.readForUser(path) ?? '' } : { failure: refusal };
       },
       connect: async (request) => {
         const subsystemName = request.subsystem ?? 'sftp';
@@ -7104,6 +7104,11 @@ export class LinuxCommandExecutor {
     return this.openRefusal(absPath, append);
   }
 
+  private absenceReason(absPath: string): string {
+    const path = this.vfs.path(absPath, '/', this.currentPathActor());
+    return path.traversalRefusal() ?? path.absence();
+  }
+
   private openForReadingRefusal(absPath: string): string | null {
     const path = this.vfs.path(absPath, '/', this.currentPathActor());
     const refusal = path.traversalRefusal() ?? (!path.exists() ? strerror('ENOENT') : path.canRead() ? null : strerror('EACCES'));
@@ -7314,6 +7319,7 @@ export class LinuxCommandExecutor {
         if (inode.type !== 'directory') return { type: 'file' as const, executable: this.mayExecute(absPath), regular: inode.type === 'file' && inode.writer === undefined };
         return { type: 'directory' as const, searchable: this.vfs.path(absPath, '/', this.currentPathActor()).canExecute() };
       },
+      absenceOf: (path: string) => this.absenceReason(this.vfs.normalizePath(path, this.cwd)),
       globExpand: (pattern: string, cwd: string, options) => this.fileAccess().globExpand(pattern, cwd, options),
       homeFor: (user: string) => {
         const u = this.userMgr.getUser(user);

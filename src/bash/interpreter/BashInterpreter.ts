@@ -172,6 +172,7 @@ export interface IOContext {
   tellTerminalDescriptors?(descriptors: ReadonlySet<number>): void;
   /** Check if a path exists and its type. Returns null if not found. */
   stat?(path: string): { type: 'file' | 'directory'; executable?: boolean; regular?: boolean } | null;
+  absenceOf?(path: string): string;
   /**
    * Expand a shell glob (`*`, `?`, `[…]`) against the live filesystem.
    * Returns the matched paths, or `null` to indicate the host could not

@@ -161,10 +161,10 @@ describe('V$CONTROLFILE_RECORD_SECTION compte, il n invente pas', () => {
   });
 
   it('NON-REGRESSION — RECORDS_TOTAL reste l allocation du vrai fichier de controle', () => {
-    expect(recordsTotal('DATAFILE')).toBe(200);
-    expect(recordsTotal('TABLESPACE')).toBe(12);
-    expect(recordsTotal('BACKUP SET')).toBe(4096);
+    expect(recordsTotal('DATAFILE')).toBe(100);
+    expect(recordsTotal('TABLESPACE')).toBe(100);
+    expect(recordsTotal('BACKUP SET')).toBe(1700);
     rman('BACKUP DATABASE;');
-    expect(recordsTotal('BACKUP SET')).toBe(4096);
+    expect(recordsTotal('BACKUP SET')).toBe(1700);
   });
 });

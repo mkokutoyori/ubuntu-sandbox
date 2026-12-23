@@ -756,7 +756,6 @@ ADR_BASE_LISTENER = ${oracleBase}
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
-    [parameterFilePath('init', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     // orapwd — password file (stub binary)
     [`${oracleHome}/dbs/orapw${sid}`]:

@@ -383,7 +383,7 @@ export class OracleRuntimeStateActor {
       this.bus.subscribe('oracle.backup.recorded', scoped<{
         deviceId: string; setId: number; pieceId: number; setCount?: number; pieceNo?: number; sectionBlocks?: number; copyNo?: number; type: string;
         handle: string; bytes: number; startedAt: number; completedAt: number;
-        status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean;
+        status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean; spfileModifiedAt?: number;
         datafiles?: ReadonlyArray<BackupDatafileRecord>;
         archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
         inputBytes?: number; rmanStatus?: RmanStatusKey;
@@ -404,6 +404,7 @@ export class OracleRuntimeStateActor {
           tag: p.tag ?? '',
           incrementalLevel: p.incrementalLevel ?? null,
           controlfileIncluded: p.controlfileIncluded ?? p.type === 'CONTROLFILE',
+          ...(p.spfileModifiedAt === undefined ? {} : { spfileModifiedAt: p.spfileModifiedAt }),
           datafiles: p.datafiles ?? [],
           archivedLogs: p.archivedLogs ?? [],
           inputBytes: p.inputBytes ?? 0,

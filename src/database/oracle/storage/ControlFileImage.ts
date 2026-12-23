@@ -1,5 +1,4 @@
-export const CONTROL_FILE_BLOCK_SIZE = 16384;
-export const CONTROL_FILE_BLOCKS = 646;
+import type { RuntimeArchivedLogRecord } from '../views/OracleRuntimeState';
 
 const PAYLOAD_MARKER = 'ORACLE-CONTROL-FILE-IMAGE';
 
@@ -10,7 +9,20 @@ export interface ControlFileDatafile {
   readonly tablespace: string;
 }
 
-export interface ControlFileImage {
+export interface ControlFileIncarnation {
+  readonly key: number;
+  readonly resetScn: number;
+  readonly resetTime: number;
+  readonly status: 'CURRENT' | 'PARENT' | 'ORPHAN';
+  readonly priorKey: number;
+}
+
+export interface ControlFileRecords {
+  readonly archivedLogs: readonly RuntimeArchivedLogRecord[];
+  readonly incarnations: readonly ControlFileIncarnation[];
+}
+
+export interface ControlFileImage extends Partial<ControlFileRecords> {
   readonly dbName: string;
   readonly dbId: number;
   readonly datafiles: readonly ControlFileDatafile[];
@@ -18,7 +30,7 @@ export interface ControlFileImage {
   readonly spfile?: string;
 }
 
-export type ControlFileStructure = Omit<ControlFileImage, 'backupSets'>;
+export type ControlFileStructure = Omit<ControlFileImage, 'backupSets' | keyof ControlFileRecords>;
 
 export function renderControlFileImage(banner: string, image: ControlFileImage): string {
   return `${banner}\n${PAYLOAD_MARKER} ${JSON.stringify(image)}\n`;
@@ -44,7 +56,12 @@ export function mergeControlFileImage(
   existing: ControlFileImage | null,
   structure: ControlFileStructure,
 ): ControlFileImage {
-  return { ...structure, backupSets: existing?.backupSets ?? [] };
+  return {
+    ...structure,
+    ...(existing?.archivedLogs === undefined ? {} : { archivedLogs: existing.archivedLogs }),
+    ...(existing?.incarnations === undefined ? {} : { incarnations: existing.incarnations }),
+    backupSets: existing?.backupSets ?? [],
+  };
 }
 
 export function parseControlFileImage(text: string | null): ControlFileImage | null {
@@ -61,6 +78,8 @@ export function parseControlFileImage(text: string | null): ControlFileImage | n
       dbId: candidate.dbId,
       datafiles: Array.isArray(candidate.datafiles) ? candidate.datafiles : [],
       backupSets: Array.isArray(candidate.backupSets) ? candidate.backupSets : [],
+      ...(Array.isArray(candidate.archivedLogs) ? { archivedLogs: candidate.archivedLogs } : {}),
+      ...(Array.isArray(candidate.incarnations) ? { incarnations: candidate.incarnations } : {}),
       ...(typeof candidate.spfile === 'string' ? { spfile: candidate.spfile } : {}),
     };
   } catch {

@@ -64,7 +64,7 @@ describe('ssh-copy-id: Linux client into a Linux server, across the routers', ()
   });
 
   it('creates the folder and the file with the rights sshd requires, owned by the account', async () => {
-    const out = await lan.run('PC6', 'stat -c "%a %U:%G %n" /home/alice/.ssh /home/alice/.ssh/authorized_keys');
+    const out = await sudo('PC6', 'stat -c "%a %U:%G %n" /home/alice/.ssh /home/alice/.ssh/authorized_keys');
     expect(out).toContain('700 alice:alice /home/alice/.ssh');
     expect(out).toContain('600 alice:alice /home/alice/.ssh/authorized_keys');
   });

@@ -16,6 +16,8 @@ import type { IRmanCatalogRepository } from '../catalog/IRmanCatalogRepository';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+
+type Repository = Pick<RmanCommandContext, 'ctx' | 'catalog'>;
 import type { DeletionPreview } from './DeleteCommand';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { Scn } from '../values/Scn';
@@ -33,7 +35,7 @@ export function rememberUncataloged(catalog: IRmanCatalogRepository, set: Backup
   UNCATALOGED.set(catalog, known);
 }
 
-function recatalogued(catalog: IRmanCatalogRepository, path: string, tag?: string): Result<BackupSet, RmanError> | null {
+function recatalogued({ catalog, ctx }: Repository, path: string, tag?: string): Result<BackupSet, RmanError> | null {
   const old = UNCATALOGED.get(catalog)?.get(path);
   if (old === undefined) return null;
   const first = old.pieces[0];
@@ -45,6 +47,7 @@ function recatalogued(catalog: IRmanCatalogRepository, path: string, tag?: strin
   const recorded = catalog.recordBackupSet(created);
   if (!recorded.ok) return recorded as Result<BackupSet, RmanError>;
   UNCATALOGED.get(catalog)?.delete(path);
+  ctx.mountedControlFile?.()?.recallBackup(path, created.bsKey, created.pieces[0].key.bpKey);
   return ok(created);
 }
 
@@ -81,7 +84,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
       const present = snapshot.ok ? snapshot.value.sets.find(set => set.type === 'DATAFILECOPY' && set.pieces.some(piece => piece.path === path)) : undefined;
       if (present !== undefined && cmdCtx.catalog.deleteBackupSet(present.bsKey).ok) rememberUncataloged(cmdCtx.catalog, present);
     }
-    const returning = this._kind === 'CONTROLFILECOPY' || this._kind === 'BACKUPPIECE' || this._kind === 'DATAFILECOPY' ? recatalogued(cmdCtx.catalog, path, wantedTag) : null;
+    const returning = this._kind === 'CONTROLFILECOPY' || this._kind === 'BACKUPPIECE' || this._kind === 'DATAFILECOPY' ? recatalogued(cmdCtx, path, wantedTag) : null;
     if (returning !== null) {
       if (returning.ok === false) return returning;
       const piece = returning.value.pieces[0];
@@ -122,8 +125,10 @@ export class CatalogCommand implements IRmanCommand<string[]> {
   }
 
   private _enregistrer(
-    path: string, nature: 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG', cmdCtx: RmanCommandContext, tag?: string,
+    path: string, nature: 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG', cmdCtx: Repository, tag?: string,
   ): Result<string, RmanError> {
+    const returning = nature === 'ARCHIVELOG' ? null : recatalogued(cmdCtx, path, tag);
+    if (returning !== null) return returning.ok ? ok(path) : returning as Result<string, RmanError>;
     if (nature === 'ARCHIVELOG') {
       if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)) cmdCtx.ctx.recordArchivedLogDeleted?.(path);
       cmdCtx.ctx.catalogArchivedLog?.(path);
@@ -168,7 +173,13 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     });
   }
 
-  private _scan(args: string[], cmdCtx: RmanCommandContext): Result<{ header: string[]; unknown: Array<{ path: string; nature: Exclude<CatalogableKind, null> }> }, RmanError> {
+  catalogEverything(cmdCtx: Repository): string[] {
+    const scan = this._scan([], cmdCtx);
+    if (scan.ok === false) return [];
+    return scan.value.unknown.filter(file => this._enregistrer(file.path, file.nature, cmdCtx).ok).map(file => file.path);
+  }
+
+  private _scan(args: string[], cmdCtx: Repository): Result<{ header: string[]; unknown: Array<{ path: string; nature: Exclude<CatalogableKind, null> }> }, RmanError> {
     let prefix: string;
     let header: string[];
     if (this._kind === 'RECOVERY_AREA') {
@@ -220,6 +231,10 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     const cataloged = this._catalogUnknown(unknown, cmdCtx);
     return cataloged.ok === false ? cataloged : ok([...listing, ...cataloged.value]);
   }
+}
+
+export function catalogRecoveryAreaFiles(repository: Repository): string[] {
+  return new CatalogCommand('RECOVERY_AREA').catalogEverything(repository);
 }
 
 export type UncatalogByNameKind = 'BACKUPPIECE' | 'ARCHIVELOG' | 'ARCHIVELOG_ALL' | 'CONTROLFILECOPY' | 'DATAFILECOPY';

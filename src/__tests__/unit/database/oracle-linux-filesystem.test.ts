@@ -61,9 +61,9 @@ describe('Group 1: Oracle directory tree on Linux filesystem', () => {
     expect(output).toContain('adrci');
   });
 
-  it('T03 — $ORACLE_HOME/dbs contains init, spfile and password file', async () => {
+  it('T03 — $ORACLE_HOME/dbs contains the spfile and the password file, no init file', async () => {
     const output = await server.executeCommand(`ls ${HOME}/dbs`);
-    expect(output).toContain(`init${SID}.ora`);
+    expect(output).not.toContain(`init${SID}.ora`);
     expect(output).toContain(`spfile${SID}.ora`);
     expect(output).toContain(`orapw${SID}`);
   });
@@ -127,8 +127,8 @@ describe('Group 1: Oracle directory tree on Linux filesystem', () => {
 
 describe('Group 2: Configuration file contents via cat', () => {
 
-  it('T10 — cat initORCL.ora shows all critical parameters', async () => {
-    const content = await server.executeCommand(`cat ${HOME}/dbs/init${SID}.ora`);
+  it('T10 — cat spfileORCL.ora shows all critical parameters', async () => {
+    const content = await server.executeCommand(`cat ${HOME}/dbs/spfile${SID}.ora`);
     expect(content).toContain('db_name');
     expect(content).toContain(SID);
     expect(content).toContain('db_block_size');
@@ -221,7 +221,6 @@ describe('Group 3: File search with find and grep', () => {
 
   it('T18 — find all .ora files under ORACLE_HOME', async () => {
     const output = await server.executeCommand(`find ${HOME} -name "*.ora"`);
-    expect(output).toContain('initORCL.ora');
     expect(output).toContain('spfileORCL.ora');
     expect(output).toContain('tnsnames.ora');
     expect(output).toContain('listener.ora');
@@ -257,8 +256,8 @@ describe('Group 3: File search with find and grep', () => {
     expect(output).toContain('utlrp.sql');
   });
 
-  it('T23 — grep db_name in initORCL.ora returns matching line', async () => {
-    const output = await server.executeCommand(`grep db_name ${HOME}/dbs/init${SID}.ora`);
+  it('T23 — grep db_name in spfileORCL.ora returns matching line', async () => {
+    const output = await server.executeCommand(`grep db_name ${HOME}/dbs/spfile${SID}.ora`);
     expect(output).toContain('db_name');
     expect(output).toContain(SID);
   });
@@ -361,9 +360,9 @@ describe('Group 6: Idempotence and multi-device isolation', () => {
     initOracleFilesystem(server);
 
     const output = await server.executeCommand(`ls ${HOME}/dbs`);
-    expect(output).toContain(`init${SID}.ora`);
+    expect(output).toContain(`spfile${SID}.ora`);
 
-    const content = await server.executeCommand(`cat ${HOME}/dbs/init${SID}.ora`);
+    const content = await server.executeCommand(`cat ${HOME}/dbs/spfile${SID}.ora`);
     expect(content).toContain('db_name');
   });
 
@@ -374,7 +373,7 @@ describe('Group 6: Idempotence and multi-device isolation', () => {
     const output = await pc.executeCommand(`cat /etc/oratab`);
     expect(output).toContain(`${SID}:${HOME}:Y`);
 
-    const initOra = await pc.executeCommand(`cat ${HOME}/dbs/init${SID}.ora`);
+    const initOra = await pc.executeCommand(`cat ${HOME}/dbs/spfile${SID}.ora`);
     expect(initOra).toContain('db_name');
     expect(initOra).toContain(SID);
   });
@@ -436,14 +435,14 @@ describe('Group 8: File content ↔ instance parameter consistency', () => {
 
   it('T39 — initORCL.ora db_name matches instance parameter', async () => {
     const db = getOracleDatabase(server.getId());
-    const fileContent = await server.executeCommand(`grep db_name ${HOME}/dbs/init${SID}.ora`);
+    const fileContent = await server.executeCommand(`grep db_name ${HOME}/dbs/spfile${SID}.ora`);
     expect(fileContent).toContain(SID);
     expect(db.instance.getParameter('db_name')).toBe(SID);
   });
 
-  it('T40 — initORCL.ora processes matches instance parameter', async () => {
+  it('T40 — spfileORCL.ora processes matches instance parameter', async () => {
     const db = getOracleDatabase(server.getId());
-    const fileContent = await server.executeCommand(`grep processes ${HOME}/dbs/init${SID}.ora`);
+    const fileContent = await server.executeCommand(`grep processes ${HOME}/dbs/spfile${SID}.ora`);
     expect(fileContent).toContain('300');
     expect(db.instance.getParameter('processes')).toBe('300');
   });

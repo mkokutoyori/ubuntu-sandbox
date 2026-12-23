@@ -151,7 +151,7 @@ describe('views on the files of the database', () => {
   });
 
   it('has a null STATUS and the size of the control file', () => {
-    expect(sql("SELECT nvl(status,'null') || '|' || is_recovery_dest_file || '|' || block_size || '|' || file_size_blks FROM v$controlfile WHERE rownum = 1;")).toBe('null|NO|16384|646');
+    expect(sql("SELECT nvl(status,'null') || '|' || is_recovery_dest_file || '|' || block_size || '|' || file_size_blks FROM v$controlfile WHERE rownum = 1;")).toBe('null|NO|16384|972');
   });
 
   it('removes a dropped user from the password file', () => {

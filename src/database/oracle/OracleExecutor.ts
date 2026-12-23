@@ -584,6 +584,7 @@ export class OracleExecutor extends BaseExecutor {
     this.instanceAdmin = new InstanceAdminExecutor({
       storage, catalog, instance, privileges: this.privileges,
       evaluate: (expression) => this.evaluateExpression(expression, [], []),
+      serverPid: () => this.instance.getServerProcess(this.boundSid)?.pid ?? 0,
       connectionLost: () => {
         const lost = this.commandHost?.connectionLostError(this.boundSid);
         return lost === undefined ? oracleFailure(ORACLE_ERRORS.ORA_03113) : new OracleError(lost.code, lost.message);
