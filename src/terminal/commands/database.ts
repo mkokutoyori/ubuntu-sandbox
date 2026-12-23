@@ -26,6 +26,7 @@ import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlF
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
+import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
 import { OracleBrokerDmon } from '@/adapters/OracleBrokerDmon';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
 import { OracleSystemdSync } from '@/adapters/OracleSystemdSync';
@@ -173,6 +174,10 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       } | null;
       if (typeof dev?.removeFileAsOracle === 'function') return !!dev.removeFileAsOracle(path);
       return typeof dev?.deleteFileFromEditor === 'function' ? !!dev.deleteFileFromEditor(path) : false;
+    });
+    db.instance.setDeviceFileStatus((path) => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { fileStatusAsOracle?: (p: string) => UtlFileStatus } | null;
+      return typeof dev?.fileStatusAsOracle === 'function' ? dev.fileStatusAsOracle(path) : null;
     });
     db.instance.setOsCommandRunner((cmd) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId);

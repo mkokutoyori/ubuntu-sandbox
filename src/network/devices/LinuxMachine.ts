@@ -6422,6 +6422,13 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
+  fileStatusAsOracle(path: string): { kind: 'absent' | 'regular' | 'other'; size: number } {
+    const entry = this.executor.vfs.path(this.executor.vfs.normalizePath(path, this.executor.getCwd()), '/', this.oracleOsActor());
+    const node = entry.parent().canExecute() ? entry.lstatNode() : null;
+    if (node === null) return { kind: 'absent', size: 0 };
+    return node.type === 'file' ? { kind: 'regular', size: node.size } : { kind: 'other', size: node.size };
+  }
+
   /** DAC-checked read as `oracle`; null on absence OR permission denied. */
   readFileAsOracle(path: string): string | null {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());

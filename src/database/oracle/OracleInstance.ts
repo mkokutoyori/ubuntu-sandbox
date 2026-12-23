@@ -6,6 +6,8 @@
  */
 
 
+import type { UtlFileStatus } from './UtlFileEngine';
+import { fileTextByteLength } from '@/crypto/encoding';
 import { AlertLog } from './alert/AlertLog';
 import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
@@ -506,6 +508,19 @@ export class OracleInstance {
   /** Remove a file from the host device VFS. */
   removeDeviceFile(path: string): boolean {
     return this._deviceFileRemover?.(path) ?? false;
+  }
+
+  private _deviceFileStatus: ((path: string) => UtlFileStatus | null) | null = null;
+
+  setDeviceFileStatus(fn: (path: string) => UtlFileStatus | null): void {
+    this._deviceFileStatus = fn;
+  }
+
+  deviceFileStatus(path: string): UtlFileStatus {
+    const known = this._deviceFileStatus?.(path);
+    if (known) return known;
+    const content = this.readDeviceFile(path);
+    return content === null ? { kind: 'absent', size: 0 } : { kind: 'regular', size: fileTextByteLength(content) };
   }
 
   private _osCommandRunner: ((cmd: string) => { output: string; exitCode: number } | null) | null = null;
