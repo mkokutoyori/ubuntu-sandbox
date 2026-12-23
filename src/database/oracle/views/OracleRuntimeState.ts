@@ -107,6 +107,7 @@ export interface RuntimeArchivedLogRecord {
   nextScn: number;
   firstTime: number;
   nextTime: number;
+  blocks?: number;
   deleted?: boolean;
   expired?: boolean;
   unavailable?: boolean;
