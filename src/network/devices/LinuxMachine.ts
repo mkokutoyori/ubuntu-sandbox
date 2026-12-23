@@ -106,6 +106,7 @@ import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdSe
 import type { ListenDatagram } from '../snmp/ListenAddress';
 import { cmdUname } from './linux/system/SystemInfo';
 import { kernelHostname } from './linux/KernelHostname';
+import { MINUTE_MS } from './linux/cron/CronEngine';
 import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
@@ -1968,8 +1969,16 @@ export abstract class LinuxMachine extends EndHost
   private cronTimer: symbol | null = null;
   private startCronTicker(): void {
     if (this.cronTimer !== null) return;
-    this.cronTimer = this.hostTimers.setInterval(() => this.cronTick(), 60_000);
+    this.armCronTimer();
     this.cronTick(this.executor.simulatedDate(), 'align');
+  }
+
+  private armCronTimer(): void {
+    const untilNextMinute = MINUTE_MS - (this.executor.simulatedDate().getTime() % MINUTE_MS);
+    this.cronTimer = this.hostTimers.setTimeout(() => {
+      this.armCronTimer();
+      this.cronTick();
+    }, untilNextMinute);
   }
 
   cronTick(at: Date = this.executor.simulatedDate(), tour: 'run' | 'align' = 'run'): void {
