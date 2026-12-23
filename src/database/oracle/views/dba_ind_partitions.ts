@@ -1,3 +1,4 @@
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
@@ -21,7 +22,7 @@ registerView({
     for (const schema of storage.getSchemas()) {
       for (const index of storage.getIndexes(schema)) {
         if (!index.local) continue;
-        const table = storage.getTableMeta(schema, index.tableName);
+        const table = storage.getTableMeta(indexedTableSchemaOf(index, schema), index.tableName);
         const gathered = instance.statistics?.getPartitionIndexStats(schema, index.name) ?? [];
         table?.partitioning?.partitions.forEach((partition, position) => {
           const created = partition.segmentCreated === true;

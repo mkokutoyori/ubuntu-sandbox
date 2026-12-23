@@ -276,8 +276,10 @@ export class UserAdminExecutor {
     const views = storage.getAllViews().filter(v => v.schema === username).map(v => v.name);
     const sequences = storage.getAllSequences().filter(q => q.schema === username).map(q => q.sequence.name);
     const units = catalog.getStoredUnits().filter(u => u.schema === username);
-    const owned = tables.length + views.length + sequences.length + units.length;
+    const indexes = storage.getIndexes(username).filter(index => index.tableSchema !== undefined);
+    const owned = indexes.length + tables.length + views.length + sequences.length + units.length;
     if (owned > 0 && !stmt.cascade) throw new OracleError(1922, oracleError(ORACLE_ERRORS.ORA_01922, username).replace(/^ORA-\d+: /, ''));
+    for (const index of indexes) storage.dropIndex(username, index.name);
     for (const name of tables) storage.dropTable(username, name);
     for (const name of views) storage.dropView(username, name);
     for (const name of sequences) storage.dropSequence(username, name);

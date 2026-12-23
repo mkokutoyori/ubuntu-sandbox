@@ -245,8 +245,9 @@ export class DataPumpImport {
 
   private createIndex(schema: string, table: string, entry: DumpTableEntry, index: NonNullable<DumpTableEntry['indexes']>[number]): void {
     const name = table !== entry.name && GENERATED_NAME.test(index.name) ? this.renamed(index.name) : index.name;
-    if (this.db.storage.getIndexes(schema).some(existing => existing.name === name)) return;
-    this.db.storage.createIndex(schema, { ...index, name, tableName: table, tablespace: this.targetTablespace(index.tablespace) });
+    const owner = index.owner === undefined ? schema : this.targetSchema(index.owner);
+    if (this.db.storage.getIndexes(owner).some(existing => existing.name === name)) return;
+    this.db.storage.createIndex(owner, { ...index, name, tableSchema: schema, tableName: table, tablespace: this.targetTablespace(index.tablespace) });
   }
 
   private importIndexes(): void {

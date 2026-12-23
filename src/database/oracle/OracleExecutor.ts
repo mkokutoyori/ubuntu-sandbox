@@ -5,6 +5,7 @@
  */
 
 
+import { restoreRecycledTable, type RecycledTablePayload } from './metadata/RecycledTable';
 import { schemaObjectEvent, type SystemEvent } from './triggers/systemEvents';
 import { isAdministrativeMethod, isSqlPlusProgram, SQL_LOADER_MODULES, type OracleSession } from './security/OracleSession';
 import { sysOperationsAudited } from './security/audit/OsAuditTrail';
@@ -50,7 +51,7 @@ import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
 import { likeRegExp } from './functions/likePattern';
 import { applyPivot } from './sql/PivotTransform';
-import { MetadataExtractor, METADATA_OBJECT_TYPES, GET_DDL_NOT_FOUND_TRACE, GET_DDL_NOT_FOUND_SHORT_TRACE, GET_DDL_INVALID_TYPE_TRACE, type MetadataObjectType } from './metadata/MetadataExtractor';
+import { MetadataExtractor, METADATA_OBJECT_TYPES, GET_DDL_NOT_FOUND_TRACE, GET_DDL_NOT_FOUND_SHORT_TRACE, GET_DDL_INVALID_TYPE_TRACE, GET_DEPENDENT_DDL_NOT_FOUND_TRACE, type MetadataObjectType } from './metadata/MetadataExtractor';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
@@ -70,7 +71,7 @@ import type { OracleInstance } from './OracleInstance';
 import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf, selectItemSources, plainBaseColumn, substituteViewColumns, conjunction, type UpdatableView, type JoinView } from './views/UpdatableView';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
-import { SequenceExhausted } from '../engine/storage/BaseStorage';
+import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
@@ -2138,23 +2139,16 @@ export class OracleExecutor extends BaseExecutor {
           const catalog = this.catalog as OracleCatalog;
           const entry = catalog.recyclebinFindLatest(owner, name);
           if (!entry || !entry.payload) {
-            throw new OracleError(38305, `object not in RECYCLE BIN`);
+            throw oracleFailure(ORACLE_ERRORS.ORA_38305);
           }
-          const payload = entry.payload as { meta: import('../engine/storage/BaseStorage').TableMeta; rows: StorageRow[]; indexes?: import('../engine/storage/BaseStorage').IndexMeta[] };
           this.storage.ensureSchema(owner);
           const restoredName = s.renameTo?.toUpperCase() ?? name;
-          if (this.storage.tableExists(owner, restoredName)) {
-            throw new OracleError(38312, `original name is used by an existing object`);
-          }
-          this.storage.createTable({
-            ...payload.meta, schema: owner, name: restoredName, rowCount: payload.rows.length,
-          });
-          this.storage.insertRows(owner, restoredName, payload.rows);
-          for (const index of payload.indexes ?? []) {
-            if (!this.storage.getIndexes(owner).some(existing => existing.name === index.name)) {
-              this.storage.createIndex(owner, { ...index, tableName: restoredName });
-            }
-          }
+          if (this.storage.tableExists(owner, restoredName)) this.refuse(ORACLE_ERRORS.ORA_38312);
+          const restored = restoreRecycledTable(entry, catalog.getRecyclebin(), restoredName);
+          this.storage.createTable({ ...restored.meta, schema: owner });
+          this.storage.insertRows(owner, restoredName, restored.rows);
+          for (const { owner: indexOwner, index } of restored.indexes) this.storage.createIndex(indexOwner, index);
+          for (const trigger of restored.triggers) this.storage.createTrigger(trigger);
           catalog.recyclebinRemove(entry.objectName);
         }
         this.instance.logAlertEvent(`FLASHBACK ${s.target}${s.name ? ' ' + (s.schema ? s.schema + '.' : '') + s.name : ''} ${s.to}`);
@@ -7296,8 +7290,9 @@ export class OracleExecutor extends BaseExecutor {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
-      const blocksOf = new Map(describeSegments(this.storage).filter(s => s.owner === schema).map(s => [`${s.type}.${s.name}`, s.usedBlocks]));
-      const indexes = this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === tableName).map(i => ({ ...i }));
+      const blocksOf = new Map(describeSegments(this.storage).map(s => [`${s.type}.${s.owner}.${s.name}`, s.usedBlocks]));
+      const indexes = this.storage.getIndexes(schema, tableName).map(i => ({ ...i }));
+      const triggers = this.storage.getAllTriggers().filter(trigger => trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName).map(trigger => ({ ...trigger }));
       const tableObjectId = catalog.objectIdOf(schema, tableName);
       const tableEntry = catalog.recyclebinAdd({
         owner: schema,
@@ -7308,21 +7303,36 @@ export class OracleExecutor extends BaseExecutor {
         createtime: catalog.objectTimesOf('TABLE', schema, tableName).created,
         tsName: meta.tablespace ?? 'USERS',
         space: Math.ceil((rows.length * 200) / 512),
-        segmentBlocks: blocksOf.get(`TABLE.${tableName}`),
-        payload: { meta, rows, indexes },
+        segmentBlocks: blocksOf.get(`TABLE.${schema}.${tableName}`),
+        payload: { meta, rows, indexes, triggers } satisfies RecycledTablePayload,
       });
       for (const index of indexes) {
+        const indexOwner = indexOwnerOf(index, schema);
         catalog.recyclebinAdd({
-          owner: schema,
+          owner: indexOwner,
           baseObjectId: tableObjectId,
           purgeObjectId: null,
           originalName: index.name,
           type: 'INDEX',
-          createtime: catalog.objectTimesOf('INDEX', schema, index.name).created,
+          createtime: catalog.objectTimesOf('INDEX', indexOwner, index.name).created,
           tsName: index.tablespace ?? meta.tablespace ?? 'USERS',
           space: 0,
           parent: tableEntry.objectName,
-          segmentBlocks: blocksOf.get(`INDEX.${index.name}`),
+          segmentBlocks: blocksOf.get(`INDEX.${indexOwner}.${index.name}`),
+          payload: null,
+        });
+      }
+      for (const trigger of triggers) {
+        catalog.recyclebinAdd({
+          owner: trigger.schema,
+          baseObjectId: tableObjectId,
+          purgeObjectId: null,
+          originalName: trigger.name,
+          type: 'TRIGGER',
+          createtime: catalog.objectTimesOf('TRIGGER', trigger.schema, trigger.name).created,
+          tsName: null,
+          space: 0,
+          parent: tableEntry.objectName,
           payload: null,
         });
       }
@@ -7354,12 +7364,13 @@ export class OracleExecutor extends BaseExecutor {
 
   private analyzeIndex(schema: string, name: string, action: import('../engine/parser/ASTNode').AnalyzeStatement['action']): void {
     const index = this.storage.getIndexes(schema).find(candidate => candidate.name.toUpperCase() === name);
-    const meta = index === undefined ? undefined : this.storage.getTableMeta(schema, index.tableName.toUpperCase());
+    const tableSchema = index === undefined ? schema : indexedTableSchemaOf(index, schema);
+    const meta = index === undefined ? undefined : this.storage.getTableMeta(tableSchema, index.tableName.toUpperCase());
     if (index === undefined || meta === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
     this.privileges.requireTableOperation(schema, meta.name, 'ANALYZE ANY', []);
     if (action === 'VALIDATE_STRUCTURE') {
       const session = this.context.session as { sid?: number } | undefined;
-      this.instance.indexValidations.set(session?.sid ?? 0, validateIndex(index, meta, this.storage.getRows(schema, meta.name)));
+      this.instance.indexValidations.set(session?.sid ?? 0, validateIndex(index, meta, this.storage.getRows(tableSchema, meta.name)));
     } else if (action === 'DELETE_STATISTICS') {
       this.instance.statistics?.deleteIndexStats(schema, name);
     } else {
@@ -7411,7 +7422,7 @@ export class OracleExecutor extends BaseExecutor {
       (this.catalog as OracleCatalog).invalidateDependentViewsOf(schema, tableName);
       for (const { meta: childMeta, constraint } of dependants) childMeta.constraints = childMeta.constraints.filter(c => c !== constraint);
       const dropsIndex = indexAction === 'DROP' || (indexAction === undefined && target.indexReused !== true);
-      if (dropsIndex) this.storage.dropIndex(schema, target.indexName ?? target.name);
+      if (dropsIndex) this.storage.dropIndex(target.indexOwner ?? schema, target.indexName ?? target.name);
     }
     meta.constraints = meta.constraints.filter(c => c !== target);
   }
@@ -7652,7 +7663,7 @@ export class OracleExecutor extends BaseExecutor {
           constraint.columns = renamed(constraint.columns);
           if (constraint.checkExpression !== undefined) constraint.checkExpression = renamedInText(constraint.checkExpression);
         }
-        for (const index of this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === tableName)) index.columns = renamed(index.columns);
+        for (const index of this.storage.getIndexes(schema, tableName)) index.columns = renamed(index.columns);
         for (const other of this.storage.getAllTables()) {
           for (const constraint of other.constraints ?? []) {
             if (constraint.type === 'FOREIGN_KEY' && constraint.refTable !== undefined && constraint.refTable.toUpperCase().split('.').pop() === tableName && constraint.refColumns) constraint.refColumns = renamed(constraint.refColumns);
@@ -7838,14 +7849,14 @@ export class OracleExecutor extends BaseExecutor {
           const key = parent?.constraints.find(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && c.columns.join(',') === (target.refColumns && target.refColumns.length > 0 ? target.refColumns : parent.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns ?? []).join(','));
           if (key !== undefined && key.enabled === false) this.refuse(ORACLE_ERRORS.ORA_02270);
         }
-        if (enabled && !wasEnabled && (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && !this.storage.getIndexes(schema).some(i => i.name === (target.indexName ?? target.name))) this.requireRoom(schema, this.storage.tablespaceOf(meta), this.spaceQuota.indexBlocks(meta, target.columns));
+        if (enabled && !wasEnabled && (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && !this.storage.getIndexes(schema, tableName).some(i => i.name === (target.indexName ?? target.name))) this.requireRoom(schema, this.defaultTablespaceOf(schema), this.spaceQuota.indexBlocks(meta, target.columns));
         target.enabled = enabled;
         target.validated = enabled && validate;
         if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
           const backing = target.indexName ?? target.name;
           if (wasEnabled && !enabled) { if (target.indexReused !== true) this.storage.dropIndex(schema, backing); }
-          else if (!wasEnabled && enabled && !this.storage.getIndexes(schema).some(i => i.name === backing)) {
-            this.storage.createIndex(schema, { name: backing, tableName, columns: target.columns, unique: true });
+          else if (!wasEnabled && enabled && !this.storage.getIndexes(schema, tableName).some(i => i.name === backing)) {
+            this.storage.createIndex(schema, { name: backing, tableName, columns: target.columns, unique: true, tablespace: this.defaultTablespaceOf(schema) });
             this.instance.statistics?.gatherIndexStats(schema, backing);
           }
         }
@@ -7882,10 +7893,10 @@ export class OracleExecutor extends BaseExecutor {
     }
     for (const constraint of affected) this.dropConstraintChecked(schema, tableName, constraint, true);
     this.catalog.dropColumnComment(schema, tableName, columnName);
-    for (const index of this.storage.getIndexes(schema)) {
+    for (const index of this.storage.getIndexes(schema, tableName)) {
       const named = new RegExp(`(?<![\\w$#])${columnName.replace(/[$]/g, '\\$')}(?![\\w$#])`, 'i');
       const inExpression = (index.expressions ?? []).some(expression => expression !== null && named.test(expression.replace(/'(?:[^']|'')*'/g, "''")));
-      if (index.tableName === tableName && (inExpression || index.columns.some(column => column.toUpperCase() === columnName))) this.storage.dropIndex(schema, index.name);
+      if (inExpression || index.columns.some(column => column.toUpperCase() === columnName)) this.storage.dropIndex(indexOwnerOf(index, schema), index.name);
     }
     this.storage.dropColumn(schema, tableName, columnName);
   }
@@ -7979,7 +7990,7 @@ export class OracleExecutor extends BaseExecutor {
     } catch (error) {
       const meta = this.requireTableMeta(schema, tableName);
       for (const constraint of meta.constraints) {
-        if (!before.includes(constraint) && constraint.indexName !== undefined && this.storage.getIndexes(schema).some(index => index.name === constraint.indexName)) this.storage.dropIndex(schema, constraint.indexName);
+        if (!before.includes(constraint) && constraint.indexName !== undefined && this.storage.getIndexes(schema, tableName).some(index => index.name === constraint.indexName)) this.storage.dropIndex(schema, constraint.indexName);
       }
       meta.constraints = before.filter(constraint => !constraint.columns.includes(added));
       this.storage.dropColumn(schema, tableName, added);
@@ -8034,15 +8045,16 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') {
       const reusable = tc.usingIndex === undefined
-        ? this.storage.getIndexes(schema).find(index => index.tableName === tableName && !index.expressions?.some(Boolean) && index.columns.join(',') === newC.columns.join(','))
+        ? this.storage.getIndexes(schema, tableName).find(index => !index.expressions?.some(Boolean) && index.columns.join(',') === newC.columns.join(','))
         : undefined;
-      if (reusable === undefined && newC.enabled !== false && tc.usingIndex?.name === undefined) this.requireRoom(schema, tc.usingIndex?.tablespace ?? this.storage.tablespaceOf(meta), this.spaceQuota.indexBlocks(meta, newC.columns));
+      if (reusable === undefined && newC.enabled !== false && tc.usingIndex?.name === undefined) this.requireRoom(schema, tc.usingIndex?.tablespace ?? this.defaultTablespaceOf(schema), this.spaceQuota.indexBlocks(meta, newC.columns));
       meta.constraints.push(newC);
       if (reusable !== undefined) {
         newC.indexName = reusable.name;
+        newC.indexOwner = reusable.owner;
         newC.indexReused = true;
       } else {
-        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace, true);
+        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, this.defaultTablespaceOf(schema), true);
       }
     } else meta.constraints.push(newC);
   }
@@ -8103,7 +8115,7 @@ export class OracleExecutor extends BaseExecutor {
     clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined, gatherStatistics = false,
   ): void {
     if (clause?.create) {
-      this.executeCreateIndex({ ...clause.create, schema: clause.create.schema ?? schema, table: clause.create.table || tableName });
+      this.executeCreateIndex({ ...clause.create, schema: clause.create.schema ?? schema, tableSchema: clause.create.tableSchema ?? schema, table: clause.create.table || tableName });
       constraint.indexName = clause.create.name.toUpperCase();
       return;
     }
@@ -8141,13 +8153,11 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireUsableUniqueIndexes(schema: string, tableName: string): void {
     const unusable = this.storage.getIndexes(schema, tableName).find(index => index.unique && index.unusable === true);
-    if (unusable) throw new OracleError(1502, `index '${schema}.${unusable.name}' or partition of such index is in unusable state`);
+    if (unusable) throw new OracleError(1502, `index '${indexOwnerOf(unusable, schema)}.${unusable.name}' or partition of such index is in unusable state`);
   }
 
   private invalidateGlobalIndexes(schema: string, tableName: string): void {
-    for (const index of this.storage.getIndexes(schema)) {
-      if (index.tableName.toUpperCase() === tableName.toUpperCase() && !index.local) index.unusable = true;
-    }
+    for (const index of this.storage.getIndexes(schema, tableName)) if (!index.local) index.unusable = true;
   }
 
   private defaultTablespaceOf(schema: string): string {
@@ -8168,14 +8178,15 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeCreateIndex(stmt: CreateIndexStatement): ResultSet {
     this.requireTablespace(stmt.tablespace);
-    const schema = this.resolveSchema(stmt.schema);
+    const indexSchema = this.resolveSchema(stmt.schema);
+    const schema = this.resolveSchema(stmt.tableSchema);
     const indexName = stmt.name.toUpperCase();
     const tableName = stmt.table.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) {
       throw missingRelation();
     }
-    this.privileges.requireIndexCreation(schema, tableName);
-    if (this.storage.getIndexes(schema).some(i => i.name === indexName)) {
+    this.privileges.requireIndexCreation(indexSchema, schema, tableName);
+    if (this.storage.getIndexes(indexSchema).some(i => i.name === indexName)) {
       throw new OracleError(955, 'name is already used by an existing object');
     }
     const meta = this.storage.getTableMeta(schema, tableName)!;
@@ -8196,7 +8207,9 @@ export class OracleExecutor extends BaseExecutor {
     if (new Set(plainColumns).size !== plainColumns.length) this.refuse(ORACLE_ERRORS.ORA_00957);
     const expressions = stmt.columns.map(c => c.expression ? c.expression.toUpperCase() : null);
     const hasExpressions = expressions.some(e => e !== null);
+    const home = stmt.tablespace?.toUpperCase() ?? (meta.temporary === true || stmt.local ? undefined : this.defaultTablespaceOf(indexSchema));
     const created: IndexMeta = {
+      tableSchema: schema,
       name: indexName,
       tableName,
       columns: stmt.columns.map(c => c.name.toUpperCase()),
@@ -8207,12 +8220,12 @@ export class OracleExecutor extends BaseExecutor {
       ...(stmt.columns.some(c => c.direction === 'DESC') ? { descending: stmt.columns.map(c => c.direction === 'DESC') } : {}),
       ...(stmt.visible === false ? { visible: false } : {}),
       ...(stmt.reverse ? { reverse: true } : {}),
-      ...(stmt.tablespace ? { tablespace: stmt.tablespace.toUpperCase() } : {}),
+      ...(home !== undefined ? { tablespace: home } : {}),
       ...(stmt.physical ? this.indexPhysical(stmt.physical) : {}),
     };
     const prefix = resolveCompressPrefix(stmt.compress, created.columns.length, created.unique);
     if (prefix !== undefined) created.compressPrefix = prefix;
-    const siblings = this.storage.getIndexes(schema).filter(i => i.tableName === tableName);
+    const siblings = this.storage.getIndexes(schema, tableName);
     assertColumnListAvailable(created, siblings);
     if (stmt.unique && !hasExpressions) {
       // ORA-01452: a unique index cannot be built over duplicate keys.
@@ -8240,9 +8253,9 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(14039, 'partitioning columns must form a subset of key columns of a UNIQUE index');
       }
     }
-    this.requireRoom(schema, created.tablespace ?? this.storage.tablespaceOf(meta), this.spaceQuota.indexBlocks(meta, created.columns), stmt.table);
-    this.storage.createIndex(schema, created);
-    this.instance.statistics?.gatherIndexStats(schema, indexName);
+    this.requireRoom(indexSchema, created.tablespace ?? this.storage.tablespaceOf(meta), this.spaceQuota.indexBlocks(meta, created.columns), stmt.table);
+    this.storage.createIndex(indexSchema, created);
+    this.instance.statistics?.gatherIndexStats(indexSchema, indexName);
     return emptyResult('Index created.');
   }
 
@@ -8250,10 +8263,10 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const indexName = stmt.name.toUpperCase();
     if (!this.storage.getIndexes(schema).some(i => i.name === indexName)) {
-      throw new OracleError(1418, 'specified index does not exist');
+      throw oracleFailure(ORACLE_ERRORS.ORA_01418);
     }
-    const enforcing = this.storage.getAllTables().some(table => table.schema === schema
-      && table.constraints.some(constraint => (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && (constraint.indexName ?? constraint.name) === indexName));
+    this.privileges.requireIndexOperation(schema, 'DROP ANY INDEX');
+    const enforcing = this.storage.getAllTables().some(table => table.constraints.some(constraint => (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && (constraint.indexOwner ?? table.schema) === schema && (constraint.indexName ?? constraint.name) === indexName));
     if (enforcing) throw oracleFailure(ORACLE_ERRORS.ORA_02429);
     this.storage.dropIndex(schema, indexName);
     return emptyResult('Index dropped.');
@@ -8932,10 +8945,12 @@ export class OracleExecutor extends BaseExecutor {
   private executeAlterIndex(stmt: AlterIndexStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const target = this.storage.getIndexes(schema).find(i => i.name === stmt.name.toUpperCase());
-    if (!target) throw new OracleError(1418, 'specified index does not exist');
+    if (!target) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
+    this.privileges.requireIndexOperation(schema, 'ALTER ANY INDEX');
+    const tableSchema = indexedTableSchemaOf(target, schema);
     if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
     if (stmt.action === 'REBUILD') {
-      const base = this.requireTableMeta(schema, target.tableName);
+      const base = this.requireTableMeta(tableSchema, target.tableName);
       this.requireRoom(schema, target.tablespace ?? this.storage.tablespaceOf(base), this.spaceQuota.indexBlocks(base, target.columns));
       if (stmt.compress !== undefined) {
         const prefix = stmt.compress === 'NONE' ? undefined : resolveCompressPrefix(stmt.compress, target.columns.length, target.unique);
@@ -8948,7 +8963,7 @@ export class OracleExecutor extends BaseExecutor {
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'VISIBLE') {
-      assertCanBecomeVisible(target, this.storage.getIndexes(schema).filter(i => i.tableName === target.tableName));
+      assertCanBecomeVisible(target, this.storage.getIndexes(tableSchema, target.tableName));
       delete target.visible;
       return emptyResult('Index altered.');
     }
@@ -9828,10 +9843,11 @@ export class OracleExecutor extends BaseExecutor {
     const schema = args.length >= 3 && args[2] ? String(args[2]).toUpperCase() : this.context.currentSchema;
     if (objectType !== 'INDEX' && objectType !== 'TRIGGER') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31600), `${oracleError(ORACLE_ERRORS.ORA_31600, String(args[0]).toUpperCase(), 'OBJECT_TYPE', 'GET_DEPENDENT_DDL').replace(/^ORA-\d+: /, '')}\n${GET_DDL_INVALID_TYPE_TRACE}`);
     const names = objectType === 'INDEX'
-      ? this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === baseName).map(i => i.name)
-      : this.storage.getAllTriggers().filter(t => t.schema.toUpperCase() === schema && t.tableName?.toUpperCase() === baseName).map(t => t.name);
+      ? this.storage.getIndexes(schema, baseName).map(i => ({ owner: indexOwnerOf(i, schema), name: i.name }))
+      : this.storage.getAllTriggers().filter(t => t.schema.toUpperCase() === schema && t.tableName?.toUpperCase() === baseName).map(t => ({ owner: schema, name: t.name }));
+    if (names.length === 0) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31608), `${oracleError(ORACLE_ERRORS.ORA_31608, objectType).replace(/^ORA-\d+: /, '')}\n${GET_DEPENDENT_DDL_NOT_FOUND_TRACE}`);
     const extractor = new MetadataExtractor(this.storage, this.catalog as OracleCatalog, this.instance.types);
-    const ddls = names.map(n => extractor.getDictionaryDdl(objectType, n.toUpperCase(), schema)).filter((d): d is string => d !== null);
+    const ddls = names.map(({ owner, name }) => extractor.getDictionaryDdl(objectType, name.toUpperCase(), owner)).filter((d): d is string => d !== null);
     return ddls.length === 0 ? null : ddls.join('\n');
   }
 

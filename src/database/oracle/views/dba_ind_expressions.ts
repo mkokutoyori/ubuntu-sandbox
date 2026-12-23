@@ -2,6 +2,7 @@
  * DBA_IND_EXPRESSIONS — the expression behind every function-based or descending index column.
  */
 
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
@@ -15,8 +16,9 @@ registerView({
     const rows: (string | number | null)[][] = [];
     for (const schema of storage.getSchemas()) {
       for (const idx of storage.getIndexes(schema)) {
-        for (const entry of indexColumnEntries(idx, storage.getTableMeta(schema, idx.tableName), storage.getIndexes(schema).filter(other => other.tableName === idx.tableName))) {
-          if (entry.expression !== null) rows.push([schema, idx.name, schema, idx.tableName, entry.expression, entry.position]);
+        const tableOwner = indexedTableSchemaOf(idx, schema);
+        for (const entry of indexColumnEntries(idx, storage.getTableMeta(tableOwner, idx.tableName), storage.getIndexes(tableOwner, idx.tableName))) {
+          if (entry.expression !== null) rows.push([schema, idx.name, tableOwner, idx.tableName, entry.expression, entry.position]);
         }
       }
     }

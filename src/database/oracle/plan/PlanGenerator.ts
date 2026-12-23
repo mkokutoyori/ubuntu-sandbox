@@ -15,6 +15,7 @@
  * unmodified.
  */
 
+import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
   TableRef, TableReference, BinaryExpr, IdentifierExpr } from '../../engine/parser/ASTNode';
 import type { OracleStorage } from '../OracleStorage';
@@ -30,6 +31,14 @@ const COST_NESTED_LOOP_OVERHEAD = 2;
 const COST_HASH_JOIN_OVERHEAD = 4;
 const BLOCKS_PER_ROW = 1 / 8;
 const NESTED_LOOP_THRESHOLD_ROWS = 1000;
+
+interface PlannedIndex {
+  readonly owner: string;
+  readonly name: string;
+  readonly columns: string[];
+  readonly unique: boolean;
+  readonly fullKeyEquality: boolean;
+}
 
 export class PlanGenerator {
   constructor(
@@ -171,24 +180,17 @@ export class PlanGenerator {
       const scanRows = uniqueScan ? 1 : rows;
       const idxCost = uniqueScan ? 1 : rows * COST_INDEX_RANGE_PER_ROW;
       const accessCost = Math.max(1, Math.round(scanRows * BLOCKS_PER_ROW));
-      const split = singleTable ? this.splitConjuncts(where, this.indexColumns(indexUsed.name, schema)) : { access: null, filter: null };
+      const split = singleTable ? this.splitConjuncts(where, indexUsed.columns) : { access: null, filter: null };
       const access = add(parentId, depth, 'TABLE ACCESS', 'BY INDEX ROWID',
         schema, name, 'TABLE', scanRows, uniqueScan ? idxCost : accessCost + idxCost, null, split.filter);
       add(access.id, depth + 1, 'INDEX', uniqueScan ? 'UNIQUE SCAN' : 'RANGE SCAN',
-        schema, indexUsed.name, 'INDEX', scanRows, idxCost, split.access);
+        indexUsed.owner, indexUsed.name, 'INDEX', scanRows, idxCost, split.access);
       return access;
     }
     const blocks = Math.max(1, Math.ceil(rows * BLOCKS_PER_ROW));
     return add(parentId, depth, 'TABLE ACCESS', 'FULL',
       schema, name, 'TABLE', rows, Math.max(2, blocks * COST_FULL_SCAN_PER_BLOCK),
       null, singleTable ? this.renderPredicate(where) : null);
-  }
-
-  private indexColumns(indexName: string, schema: string): string[] {
-    for (const idx of this.storage.getIndexes(schema)) {
-      if (idx.name === indexName) return idx.columns.map(c => c.toUpperCase());
-    }
-    return [];
   }
 
   private conjuncts(expr: unknown): unknown[] {
@@ -288,17 +290,16 @@ export class PlanGenerator {
    *  predicate as `col = expr` or `col IN (…)`. */
   private findIndexForPredicate(
     schema: string, table: string, where: unknown,
-  ): { name: string; unique: boolean; fullKeyEquality: boolean } | null {
+  ): PlannedIndex | null {
     const cols = this.extractEqualityColumns(where);
     if (cols.length === 0) return null;
-    let best: { name: string; unique: boolean; fullKeyEquality: boolean } | null = null;
-    for (const idx of this.storage.getIndexes(schema)) {
-      if (idx.tableName.toUpperCase() !== table) continue;
+    let best: PlannedIndex | null = null;
+    for (const idx of this.storage.getIndexes(schema, table)) {
       if (idx.columns.length === 0) continue;
       const first = idx.columns[0].toUpperCase();
       if (!cols.includes(first)) continue;
       const fullKeyEquality = idx.columns.every(c => cols.includes(c.toUpperCase()));
-      const candidate = { name: idx.name, unique: idx.unique, fullKeyEquality };
+      const candidate: PlannedIndex = { owner: indexOwnerOf(idx, schema), name: idx.name, columns: idx.columns.map(c => c.toUpperCase()), unique: idx.unique, fullKeyEquality };
       if (idx.unique && fullKeyEquality) return candidate;
       best = best ?? candidate;
     }
