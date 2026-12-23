@@ -50,7 +50,7 @@ async function buildLab(page: Page): Promise<Lab> {
 
     return Promise.resolve()
       .then(() => clientExec.call(clientDev, 'sudo ip addr add 10.0.0.1/24 dev eth0'))
-      .then(() => serverExec.call(serverDev, 'ip addr add 10.0.0.2/24 dev eth0'))
+      .then(() => serverExec.call(serverDev, 'sudo ip addr add 10.0.0.2/24 dev eth0'))
       .then(() => serverExec.call(serverDev, "useradd -m alice; echo 'alice:wonderland' | chpasswd"))
       .then(() => serverExec.call(serverDev, 'apt install -y fail2ban'))
       .then(() => serverExec.call(serverDev, 'chage -M 1 -d 2000-01-01 alice'))

@@ -119,7 +119,7 @@ test.describe('tcpdump : somme de contrôle d\'un segment coupé par la longueur
     await cable(page, host, 0, hub, 0);
     await cable(page, first, 0, hub, 1);
     await cable(page, second, 0, hub, 2);
-    await configure(page, host, ['ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
+    await configure(page, host, ['sudo ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
     await configure(page, first, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'end']);
     await configure(page, second, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.2 255.255.255.0', 'no shutdown', 'end']);
     await configure(page, second, ['configure terminal', 'router bgp 65002', 'bgp router-id 2.2.2.2', 'neighbor 10.9.0.1 remote-as 65001', 'end']);
@@ -142,7 +142,7 @@ test.describe('tcpdump : somme de contrôle d\'un segment coupé par la longueur
     const router = await addDevice(page, 'router-cisco', 600, 260);
     await cable(page, host, 0, hub, 0);
     await cable(page, router, 0, hub, 1);
-    await configure(page, host, ['ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
+    await configure(page, host, ['sudo ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
     await configure(page, router, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'end']);
     await captureTwiceAround(page, host, 'sudo tcpdump -s 40 -w /tmp/short.cap -c 4', 'sudo tcpdump -w /tmp/full.cap -c 4', async () => {
       await configure(page, router, ['ping 10.9.0.9']);

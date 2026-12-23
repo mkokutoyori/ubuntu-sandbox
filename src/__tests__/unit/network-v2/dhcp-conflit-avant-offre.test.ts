@@ -48,8 +48,8 @@ async function poste(nom: string, sw: GenericSwitch, prise: number, adresse?: st
   new Cable(`c-${nom}`).connect(pc.getPorts()[0], sw.getPorts()[prise]);
   pc.powerOn();
   if (adresse) {
-    await pc.executeCommand(`ip addr add ${adresse}/24 dev eth0`);
-    await pc.executeCommand('ip link set eth0 up');
+    await pc.executeCommand(`sudo ip addr add ${adresse}/24 dev eth0`);
+    await pc.executeCommand('sudo ip link set eth0 up');
   }
   return pc;
 }
@@ -83,7 +83,7 @@ describe('IOS : le serveur SONDE avant d offrir', () => {
   it('l adresse tenue par un tiers n est pas distribuee', async () => {
     const { client } = await labCisco();
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).not.toBe(SQUATTED);
     expect(adresseDe(client)).toMatch(/^10\.0\.0\./);
@@ -91,7 +91,7 @@ describe('IOS : le serveur SONDE avant d offrir', () => {
 
   it('elle entre au tableau des conflits, en nommant la sonde', async () => {
     const { r, client } = await labCisco();
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     const vu = await r.executeCommand('show ip dhcp conflict');
 
@@ -102,7 +102,7 @@ describe('IOS : le serveur SONDE avant d offrir', () => {
   it('`ip dhcp ping packets 0` coupe la sonde, et l adresse part quand meme', async () => {
     const { client } = await labCisco(0);
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).toBe(SQUATTED);
   });
@@ -119,7 +119,7 @@ describe('IOS : le serveur SONDE avant d offrir', () => {
       await r.executeCommand(l);
     }
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).toBe(SQUATTED);
   });
@@ -155,7 +155,7 @@ describe('Windows : la detection de conflit est un REGLAGE, eteint par defaut', 
   it('eteinte, l adresse squattee est distribuee — comme sur un vrai Windows', async () => {
     const { client } = await labWindows();
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).toBe(SQUATTED);
   });
@@ -164,7 +164,7 @@ describe('Windows : la detection de conflit est un REGLAGE, eteint par defaut', 
     const { sh, client } = await labWindows();
     await run(sh, 'Set-DhcpServerSetting -ConflictDetectionAttempts 2');
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).not.toBe(SQUATTED);
     expect(adresseDe(client)).toMatch(/^10\.0\.0\./);
@@ -219,7 +219,7 @@ describe('ISC : `ping-check` s ecrit dans dhcpd.conf', () => {
   it('`ping-check false;` distribue l adresse squattee', async () => {
     const { client } = await labLinux('globale-fausse');
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).toBe(SQUATTED);
   });
@@ -227,7 +227,7 @@ describe('ISC : `ping-check` s ecrit dans dhcpd.conf', () => {
   it('SANS directive le controle a lieu quand meme — le defaut d ISC', async () => {
     const { client } = await labLinux('absente');
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).not.toBe(SQUATTED);
   });
@@ -235,7 +235,7 @@ describe('ISC : `ping-check` s ecrit dans dhcpd.conf', () => {
   it('`ping-check false;` dans le sous-reseau eteint le controle', async () => {
     const { client } = await labLinux('sous-reseau-fausse');
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).toBe(SQUATTED);
   });
@@ -243,7 +243,7 @@ describe('ISC : `ping-check` s ecrit dans dhcpd.conf', () => {
   it('avec lui, elle est ABANDONNEE et une autre est servie', async () => {
     const { client } = await labLinux('globale-vraie');
 
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(adresseDe(client)).not.toBe(SQUATTED);
     expect(adresseDe(client)).toMatch(/^10\.0\.0\./);
@@ -251,7 +251,7 @@ describe('ISC : `ping-check` s ecrit dans dhcpd.conf', () => {
 
   it('le journal le dit dans les mots du vrai demon', async () => {
     const { srv, client } = await labLinux('globale-vraie');
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     const vu = await srv.executeCommand('journalctl -u isc-dhcp-server');
 
@@ -269,7 +269,7 @@ describe('ISC : `ping-check` s ecrit dans dhcpd.conf', () => {
 
   it('une adresse LIBRE de la plage n est jamais abandonnee', async () => {
     const { srv, client } = await labLinux('globale-vraie');
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     const vu = await srv.executeCommand('journalctl -u isc-dhcp-server');
     const abandonnees = vu.split('\n').filter(l => l.includes('Abandoning IP address'));

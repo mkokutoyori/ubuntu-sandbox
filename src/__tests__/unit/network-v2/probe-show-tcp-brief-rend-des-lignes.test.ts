@@ -97,7 +97,7 @@ describe('une connexion ETABLIE y parait aussi', () => {
     new Cable('lien').connect(
       r.getPort(r.getPortNames()[0]) as never, pc.getPort('eth0') as never);
     await taper(pc as unknown as Cli, [
-      'ip link set eth0 up', 'ip addr add 10.0.0.10/24 dev eth0',
+      'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.10/24 dev eth0',
     ]);
     (pc as unknown as {
       getTcpStack(): { connect(ip: string, port: number): unknown };

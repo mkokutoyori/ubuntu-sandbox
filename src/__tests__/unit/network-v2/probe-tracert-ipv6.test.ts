@@ -38,8 +38,8 @@ async function lab() {
   };
   host.configureIPv6Interface('eth0', new IPv6Address('2001:db8:1::2'), 64);
   host.setDefaultGateway6(new IPv6Address('2001:db8:1::1'));
-  for (const line of ['ip -6 addr add 2001:db8:1::1/64 dev eth0', 'ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']) await run(gw, line);
-  for (const line of ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:2::2/64 dev eth0', 'ip -6 route add default via 2001:db8:2::1']) await run(b, line);
+  for (const line of ['sudo ip -6 addr add 2001:db8:1::1/64 dev eth0', 'sudo ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']) await run(gw, line);
+  for (const line of ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:2::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:2::1']) await run(b, line);
   return { a, gw, b, run };
 }
 
@@ -105,10 +105,10 @@ describe('the family flags decide', () => {
   it('WITNESS — the IPv4 trace of a sane lab still works', async () => {
     const { a, gw, b, run } = await lab();
     await a.executeCommand('netsh interface ip set address "Ethernet 0" static 10.0.1.2 255.255.255.0 10.0.1.1');
-    await run(gw, 'ip addr add 10.0.1.1/24 dev eth0');
-    await run(gw, 'ip addr add 10.0.2.1/24 dev eth1');
-    await run(b, 'ip addr add 10.0.2.2/24 dev eth0');
-    await run(b, 'ip route add default via 10.0.2.1');
+    await run(gw, 'sudo ip addr add 10.0.1.1/24 dev eth0');
+    await run(gw, 'sudo ip addr add 10.0.2.1/24 dev eth1');
+    await run(b, 'sudo ip addr add 10.0.2.2/24 dev eth0');
+    await run(b, 'sudo ip route add default via 10.0.2.1');
     await run(gw, 'sysctl -w net.ipv4.ip_forward=1');
     const out = await a.executeCommand('tracert -d 10.0.2.2');
     expect(out).toContain('Tracing route to 10.0.2.2 over a maximum of 30 hops');

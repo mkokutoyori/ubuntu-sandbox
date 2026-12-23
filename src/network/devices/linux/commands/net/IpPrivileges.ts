@@ -1,0 +1,37 @@
+const NETNS_DIR = '/var/run/netns';
+const CHANGING_VERBS = ['add', 'change', 'chg', 'replace', 'prepend', 'append', 'delete', 'set', 'flush', 'restore'];
+const READING_VERBS = ['show', 'list', 'lst', 'get', 'help', 'save', 'monitor'];
+const FAMILY_OPTIONS: ReadonlySet<string> = new Set(['-f', '-family']);
+
+export interface IpPrivilegeFacts {
+  hasDevice(name: string): boolean;
+  hasNamespace(name: string): boolean;
+}
+
+function operandsOf(args: readonly string[]): string[] {
+  const operands: string[] = [];
+  let at = 0;
+  for (; at < args.length && args[at].startsWith('-'); at++) if (FAMILY_OPTIONS.has(args[at])) at++;
+  operands.push(...args.slice(at));
+  return operands;
+}
+
+function refusedNamespaceChange(verb: string, name: string | undefined, facts: IpPrivilegeFacts): string | null {
+  if (name === undefined) return null;
+  if (verb === 'add' || verb === 'attach') return `mkdir ${NETNS_DIR} failed: Permission denied`;
+  if (!facts.hasNamespace(name)) return null;
+  if (verb === 'exec') return `setting the network namespace "${name}" failed: Operation not permitted`;
+  return /^del/.test(verb) ? `Cannot remove namespace file "${NETNS_DIR}/${name}": Permission denied` : null;
+}
+
+export function refusedIpChange(args: readonly string[], facts: IpPrivilegeFacts): string | null {
+  const [object = '', verb = '', ...rest] = operandsOf(args);
+  if (object === 'netns') return refusedNamespaceChange(verb, rest[0], facts);
+  if (verb === '' || rest.length === 0) return null;
+  if (READING_VERBS.some((word) => word.startsWith(verb)) || !CHANGING_VERBS.some((word) => word.startsWith(verb))) return null;
+  if (object.startsWith('r') && 'flush'.startsWith(verb) && 'cache'.startsWith(rest[0])) return null;
+  const device = rest[rest.indexOf('dev') + 1];
+  if (rest.includes('dev') && verb !== 'add' && device !== undefined && !facts.hasDevice(device)) return null;
+  if (object.startsWith('a') && rest.includes('dev') && !facts.hasDevice(device)) return null;
+  return 'RTNETLINK answers: Operation not permitted';
+}

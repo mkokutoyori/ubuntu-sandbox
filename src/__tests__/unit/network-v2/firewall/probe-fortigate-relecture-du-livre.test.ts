@@ -50,8 +50,8 @@ async function lab(policy: readonly string[]) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('dmz').connect(fgt.getPort('port3')!, srv.getPort('eth0')!);
-  await type(pc, [`ip addr add ${CLIENT}/24 dev eth0`, 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
-  await type(srv, [`ip addr add ${SERVER}/24 dev eth0`, 'ip link set eth0 up', 'ip route add default via 192.168.20.1',
+  await type(pc, [`sudo ip addr add ${CLIENT}/24 dev eth0`, 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.10.1']);
+  await type(srv, [`sudo ip addr add ${SERVER}/24 dev eth0`, 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.20.1',
     'systemctl start nginx', "printf 'MZ-program' > /var/www/html/photo.jpg", 'printf clean-page > /var/www/html/clean.txt']);
   await type(fgt, [
     'config system interface', 'edit port2', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'next',
@@ -209,7 +209,7 @@ describe('the Linux client', () => {
     const { fgt, pc } = await lab([]);
     await type(fgt, ['config system dhcp server', 'edit 1', 'set interface "port2"', 'set lease-time 3600', 'set default-gateway 192.168.10.1',
       'set netmask 255.255.255.0', 'config ip-range', 'edit 1', 'set start-ip 192.168.10.100', 'set end-ip 192.168.10.110', 'next', 'end', 'next', 'end']);
-    await type(pc, ['ip addr flush dev eth0', 'dhclient eth0']);
+    await type(pc, ['sudo ip addr flush dev eth0', 'sudo dhclient eth0']);
     const shown = await pc.executeCommand('ip -4 addr show eth0');
     expect(shown).toContain('inet 192.168.10.100/24 brd 192.168.10.255 scope global dynamic eth0');
     const left = Number(/valid_lft (\d+)sec preferred_lft \1sec/.exec(shown)?.[1]);

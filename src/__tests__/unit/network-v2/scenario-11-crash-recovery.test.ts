@@ -41,9 +41,9 @@ describe('Scenario 11 — crash-recovery: multi-connection cleanup + port rebind
       const p = Array.from(sw.getPorts().values());
       new Cable('c0').connect(server.getPort('eth0')!, p[0]);
       clients.forEach((c, i) => new Cable(`c${i + 1}`).connect(c.getPort('eth0')!, p[i + 1]));
-      await server.executeCommand('ifconfig eth0 10.0.0.10 netmask 255.255.255.0');
+      await server.executeCommand('sudo ifconfig eth0 10.0.0.10 netmask 255.255.255.0');
       for (let i = 0; i < clients.length; i++) {
-        await clients[i].executeCommand(`ifconfig eth0 10.0.0.${i + 1} netmask 255.255.255.0`);
+        await clients[i].executeCommand(`sudo ifconfig eth0 10.0.0.${i + 1} netmask 255.255.255.0`);
       }
 
       const srvStack = server.getTcpStack();

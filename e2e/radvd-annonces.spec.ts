@@ -81,7 +81,7 @@ test.describe('radvd : un routeur Linux annonce un préfixe, l\'hôte se configu
     await typeCmd(page, 'sudo sysctl -w net.ipv6.conf.all.forwarding=1');
     await typeCmd(page, `sudo sh -c 'printf "interface eth0 {\\n AdvSendAdvert on;\\n AdvDefaultPreference high;\\n prefix 2001:db8:77::/64 { };\\n};\\n" > /etc/radvd.conf'`);
     expect(await output(page, 'sudo radvd -c')).toContain('config file, /etc/radvd.conf, syntax ok');
-    await typeCmd(page, 'sudo systemctl start radvd', 1500);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start radvd', 1500);
     expect(await output(page, 'systemctl is-active radvd')).toContain('active');
     await closeTerminal(page);
 
@@ -93,7 +93,7 @@ test.describe('radvd : un routeur Linux annonce un préfixe, l\'hôte se configu
     await closeTerminal(page);
 
     await openTerminal(page, router);
-    await typeCmd(page, 'sudo systemctl stop radvd', 1500);
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop radvd', 1500);
     await closeTerminal(page);
     await openTerminal(page, host);
     expect(await output(page, 'ip -6 route show', 800)).not.toMatch(/^default/m);
@@ -114,7 +114,7 @@ test.describe('radvd : un routeur Linux annonce un préfixe, l\'hôte se configu
     ].join('\\n');
     await typeCmd(page, `sudo sh -c 'printf "${conf}\\n" > /etc/radvd.conf'`);
     expect(await output(page, 'sudo radvd -c')).toContain('syntax ok');
-    await typeCmd(page, 'sudo systemctl start radvd', 1500);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start radvd', 1500);
     await closeTerminal(page);
 
     await openTerminal(page, host);

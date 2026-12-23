@@ -78,7 +78,7 @@ test.describe('tcpdump : EIGRP en octets réels', () => {
     await cable(page, r1, 0, hub, 1);
     await cable(page, r2, 0, hub, 2);
 
-    await configure(page, host, ['ifconfig eth0 10.9.0.2 netmask 255.255.255.0']);
+    await configure(page, host, ['sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0']);
     await page.evaluate((id) => {
       const store = (window as Record<string, unknown>).__networkStore as { getState(): { deviceInstances: Map<string, Record<string, unknown>> } };
       const device = store.getState().deviceInstances.get(id) as Record<string, unknown>;

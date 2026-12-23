@@ -195,8 +195,8 @@ describe('host: the engine of dighost.c', () => {
 describe('host: the machine', () => {
   it('an address with no route is a UDP setup error, twice, and the exit status is 1', async () => {
     const machine = new LinuxPC('H', 0, 0);
-    await machine.executeCommand('ip addr add 10.1.1.5/24 dev eth0');
-    await machine.executeCommand('ip link set eth0 up');
+    await machine.executeCommand('sudo ip addr add 10.1.1.5/24 dev eth0');
+    await machine.executeCommand('sudo ip link set eth0 up');
     const text = await machine.executeCommand('host web.example 192.0.2.7; echo "[$?]"');
     const line = ';; UDP setup with 192.0.2.7#53(192.0.2.7) for web.example failed: network unreachable.\n;; no servers could be reached\n';
     expect(text).toBe(`${line}${line}[1]`);

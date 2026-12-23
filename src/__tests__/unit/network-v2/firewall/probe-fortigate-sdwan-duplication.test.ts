@@ -69,8 +69,8 @@ async function lab(aRule: readonly string[], bRule: readonly string[]) {
     ...policy(1, 'wan1', 'port1'), ...policy(2, 'wan2', 'port1'), ...policy(3, 'port1', 'wan1'),
     ...(bRule.length > 0 ? ['config system sdwan', 'config duplication', 'edit 1', 'set srcintf "wan1" "wan2"', ...bRule, 'next', 'end', 'end'] : []),
   ]);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.1.10/24 dev eth0', 'ip route add default via 10.0.1.1']) await pc1.executeCommand(line);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.2.10/24 dev eth0', 'ip route add default via 10.0.2.1']) await pc2.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.10/24 dev eth0', 'sudo ip route add default via 10.0.1.1']) await pc1.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.2.10/24 dev eth0', 'sudo ip route add default via 10.0.2.1']) await pc2.executeCommand(line);
   return { a, b, pc1, pc2 };
 }
 

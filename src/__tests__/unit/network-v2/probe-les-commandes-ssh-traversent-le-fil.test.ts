@@ -69,8 +69,8 @@ async function buildLab(): Promise<Lab> {
   const link = new Cable('origin-link');
   link.connect(origin.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('target-link').connect(target.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  await origin.executeCommand('ifconfig eth0 10.0.0.2');
-  await target.executeCommand('ifconfig eth0 10.0.0.3');
+  await origin.executeCommand('sudo ifconfig eth0 10.0.0.2');
+  await target.executeCommand('sudo ifconfig eth0 10.0.0.3');
   return { origin, target, link };
 }
 

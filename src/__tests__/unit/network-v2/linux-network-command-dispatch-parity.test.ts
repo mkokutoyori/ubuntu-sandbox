@@ -69,7 +69,7 @@ describe('ifconfig: scripted assignment must actually configure the interface', 
     const pc1 = new LinuxPC('PC1', 0, 0);
 
     await pc1.executeCommand(
-      `bash -c 'echo "ifconfig eth0 192.168.70.5 netmask 255.255.255.0" > /tmp/__dispatch_test.sh'`,
+      `bash -c 'echo "sudo ifconfig eth0 192.168.70.5 netmask 255.255.255.0" > /tmp/__dispatch_test.sh'`,
     );
     await pc1.executeCommand('bash /tmp/__dispatch_test.sh');
 
@@ -81,9 +81,9 @@ describe('ifconfig: scripted assignment must actually configure the interface', 
     const pcTyped = new LinuxPC('PCT', 0, 0);
     const pcScripted = new LinuxPC('PCS', 100, 0);
 
-    await pcTyped.executeCommand('ifconfig eth0 192.168.80.9 netmask 255.255.255.0');
+    await pcTyped.executeCommand('sudo ifconfig eth0 192.168.80.9 netmask 255.255.255.0');
     await pcScripted.executeCommand(
-      `bash -c 'echo "ifconfig eth0 192.168.80.9 netmask 255.255.255.0" > /tmp/__dispatch_test.sh'`,
+      `bash -c 'echo "sudo ifconfig eth0 192.168.80.9 netmask 255.255.255.0" > /tmp/__dispatch_test.sh'`,
     );
     await pcScripted.executeCommand('bash /tmp/__dispatch_test.sh');
 

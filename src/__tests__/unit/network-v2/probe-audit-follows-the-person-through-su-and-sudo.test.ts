@@ -23,7 +23,7 @@ beforeAll(async () => {
   server.powerOn();
   new Cable('a').connect(client.getPort('eth0')!, server.getPort('eth0')!);
   await client.executeCommand('sudo ifconfig eth0 10.0.0.1');
-  await server.executeCommand('ifconfig eth0 10.0.0.2');
+  await server.executeCommand('sudo ifconfig eth0 10.0.0.2');
   await server.executeCommand('for u in bob eve; do useradd -m -s /bin/bash -G sudo $u; echo $u:Moka-12-chats | chpasswd; done; echo secret > /srv/coffre; chmod 640 /srv/coffre; chgrp sudo /srv/coffre');
   await server.executeCommand('apt-get install -y auditd nginx; systemctl start nginx');
   await server.executeCommand('auditctl -w /srv/coffre -p r -k coffre; auditctl -a always,exit -F arch=b64 -S execve -k programme');

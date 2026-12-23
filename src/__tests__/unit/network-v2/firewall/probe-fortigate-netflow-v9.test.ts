@@ -44,9 +44,9 @@ async function lab(sampler: string[]) {
     'edit port2', 'set mode static', 'set ip 10.2.0.1 255.255.255.0', 'next', 'end',
     'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end',
     'config system netflow', 'set inactive-flow-timeout 10', 'config collectors', 'edit 1', 'set collector-ip 10.2.0.30', 'set collector-port 2055', 'next', 'end', 'end');
-  await bench.shell(pc, 'ip addr add 10.1.0.50/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1');
-  await bench.shell(srv, 'ip addr add 10.2.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1');
-  await bench.shell(collector, 'ip addr add 10.2.0.30/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1');
+  await bench.shell(pc, 'sudo ip addr add 10.1.0.50/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1');
+  await bench.shell(srv, 'sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1');
+  await bench.shell(collector, 'sudo ip addr add 10.2.0.30/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1');
   return { fgt, pc, clock };
 }
 

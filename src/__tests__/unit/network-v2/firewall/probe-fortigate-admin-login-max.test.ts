@@ -34,8 +34,8 @@ async function lab() {
   new Cable('a').connect(pc.getPort('eth0')!, fw.getPort('port1')!);
   for (const line of ['config system interface', 'edit "port1"', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping ssh', 'next', 'end',
     'config system admin', 'edit "admin"', 'set password "Secret123"', 'set accprofile "super_admin"', 'next', 'end']) shell.execute(line);
-  await pc.executeCommand('ip link set eth0 up');
-  await pc.executeCommand('ip addr add 192.168.1.10/24 dev eth0');
+  await pc.executeCommand('sudo ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 192.168.1.10/24 dev eth0');
   const open = async () => {
     const host = new LinuxTerminalSession('h', pc);
     await host.init?.();

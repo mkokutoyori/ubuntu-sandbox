@@ -41,9 +41,9 @@ async function laboBond(mode = '802.3ad', nbNics = 2) {
     await taper(sw, [`interface ${n}`, 'channel-group 1 mode active', 'exit']);
   }
   await sw.executeCommand('end');
-  await taper(srv, ['ip link add bond0 type bond',
-    `ip link set bond0 type bond mode ${mode} miimon 100`]);
-  for (const n of nics) await srv.executeCommand(`ip link set ${n} master bond0`);
+  await taper(srv, ['sudo ip link add bond0 type bond',
+    `sudo ip link set bond0 type bond mode ${mode} miimon 100`]);
+  for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
   await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
   return { srv, sw, nics, cables };
 }
@@ -74,14 +74,14 @@ describe('le module bonding est celui de l\'image', () => {
 
   it('`ip link add … type bond` charge le module tout seul', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    expect(await srv.executeCommand('ip link add bond0 type bond')).toBe('');
+    expect(await srv.executeCommand('sudo ip link add bond0 type bond')).toBe('');
     expect(await srv.executeCommand('lsmod')).toContain('bonding');
   });
 
   it('creer deux fois le meme bond echoue comme le noyau', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    await srv.executeCommand('ip link add bond0 type bond');
-    expect(await srv.executeCommand('ip link add bond0 type bond'))
+    await srv.executeCommand('sudo ip link add bond0 type bond');
+    expect(await srv.executeCommand('sudo ip link add bond0 type bond'))
       .toBe('RTNETLINK answers: File exists');
   });
 });
@@ -93,9 +93,9 @@ describe('les options du bond suivent bond_options.c', () => {
 
   it('les sept modes du pilote sont acceptes par leur nom', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    await srv.executeCommand('ip link add bond0 type bond');
+    await srv.executeCommand('sudo ip link add bond0 type bond');
     for (const m of BOND_MODES) {
-      expect(await srv.executeCommand(`ip link set bond0 type bond mode ${m}`), m).toBe('');
+      expect(await srv.executeCommand(`sudo ip link set bond0 type bond mode ${m}`), m).toBe('');
     }
   });
 
@@ -109,17 +109,17 @@ describe('les options du bond suivent bond_options.c', () => {
 
   it('un mode inconnu est refuse', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    await srv.executeCommand('ip link add bond0 type bond');
-    expect(await srv.executeCommand('ip link set bond0 type bond mode zorglub'))
+    await srv.executeCommand('sudo ip link add bond0 type bond');
+    expect(await srv.executeCommand('sudo ip link set bond0 type bond mode zorglub'))
       .toContain('is wrong');
   });
 
   it('les six politiques de hachage du pilote sont acceptees', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    await srv.executeCommand('ip link add bond0 type bond');
+    await srv.executeCommand('sudo ip link add bond0 type bond');
     for (const p of XMIT_HASH_POLICIES) {
       expect(await srv.executeCommand(
-        `ip link set bond0 type bond xmit_hash_policy ${p}`), p).toBe('');
+        `sudo ip link set bond0 type bond xmit_hash_policy ${p}`), p).toBe('');
     }
   });
 
@@ -154,7 +154,7 @@ describe('/proc/net/bonding rend ce que bond_procfs.c ecrit', () => {
 
   it('la politique de hachage porte son index, comme le pilote', async () => {
     const { srv } = await laboBond();
-    await srv.executeCommand('ip link set bond0 type bond xmit_hash_policy layer3+4');
+    await srv.executeCommand('sudo ip link set bond0 type bond xmit_hash_policy layer3+4');
     expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
       .toContain('Transmit Hash Policy: layer3+4 (1)');
   }, 30_000);
@@ -187,8 +187,8 @@ describe('/proc/net/bonding rend ce que bond_procfs.c ecrit', () => {
 
   it('un bond sans esclave n\'a pas d\'agregateur, et le DIT', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    await taper(srv, ['ip link add bond0 type bond',
-      'ip link set bond0 type bond mode 802.3ad']);
+    await taper(srv, ['sudo ip link add bond0 type bond',
+      'sudo ip link set bond0 type bond mode 802.3ad']);
     expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
       .toContain('bond bond0 has no active aggregator');
   });
@@ -269,9 +269,9 @@ describe('un bond Linux negocie VRAIMENT avec un switch Cisco', () => {
         .payload?.frame;
       if (f?.payload?.type === 'lacp') emises += 1;
     });
-    await taper(srv, ['ip link add bond0 type bond',
-      'ip link set bond0 type bond mode active-backup miimon 100']);
-    for (const n of nics) await srv.executeCommand(`ip link set ${n} master bond0`);
+    await taper(srv, ['sudo ip link add bond0 type bond',
+      'sudo ip link set bond0 type bond mode active-backup miimon 100']);
+    for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
     expect(emises).toBe(0);
   }, 30_000);
@@ -301,7 +301,7 @@ describe('le bond vit : esclaves, porteuse, journal', () => {
 
   it('`ip link set … nomaster` retire l\'esclave et le journalise', async () => {
     const { srv, nics } = await laboBond();
-    expect(await srv.executeCommand(`ip link set ${nics[0]} nomaster`)).toBe('');
+    expect(await srv.executeCommand(`sudo ip link set ${nics[0]} nomaster`)).toBe('');
     expect(await srv.executeCommand('ip link show'))
       .not.toMatch(new RegExp(`${nics[0]}:.*master bond0`));
     expect(await srv.executeCommand('dmesg'))
@@ -310,20 +310,20 @@ describe('le bond vit : esclaves, porteuse, journal', () => {
 
   it('un esclave retire quitte aussi /proc/net/bonding', async () => {
     const { srv, nics } = await laboBond();
-    await srv.executeCommand(`ip link set ${nics[0]} nomaster`);
+    await srv.executeCommand(`sudo ip link set ${nics[0]} nomaster`);
     expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
       .not.toContain(`Slave Interface: ${nics[0]}`);
   }, 30_000);
 
   it('asservir deux fois la meme carte est refuse', async () => {
     const { srv, nics } = await laboBond();
-    expect(await srv.executeCommand(`ip link set ${nics[0]} master bond0`))
+    expect(await srv.executeCommand(`sudo ip link set ${nics[0]} master bond0`))
       .toContain('Device already enslaved');
   }, 30_000);
 
   it('asservir a un bond qui n\'existe pas est refuse', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
-    expect(await srv.executeCommand('ip link set eth0 master bond9'))
+    expect(await srv.executeCommand('sudo ip link set eth0 master bond9'))
       .toContain('Not a valid bond');
   });
 
@@ -357,8 +357,8 @@ describe('un bond PORTE le trafic', () => {
     pair.powerOn();
     const c = new Cable('cpair');
     c.connect(pair.getPorts()[0], sw.getPort('FastEthernet0/5')!);
-    await srv.executeCommand('ip addr add 10.9.0.1/24 dev bond0');
-    await pair.executeCommand('ip addr add 10.9.0.2/24 dev eth0');
+    await srv.executeCommand('sudo ip addr add 10.9.0.1/24 dev bond0');
+    await pair.executeCommand('sudo ip addr add 10.9.0.2/24 dev eth0');
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
     return { srv, sw, pair, nics, cables };
   }
@@ -404,7 +404,7 @@ describe('un bond PORTE le trafic', () => {
   it('liberer un esclave lui rend son adresse d\'usine', async () => {
     const { srv, nics } = await laboBond();
     const avant = srv.getPort(nics[1])!.getMAC().toString();
-    await srv.executeCommand(`ip link set ${nics[1]} nomaster`);
+    await srv.executeCommand(`sudo ip link set ${nics[1]} nomaster`);
     expect(srv.getPort(nics[1])!.getMAC().toString()).not.toBe(avant);
     expect(srv.getPort(nics[1])!.getMAC().toString())
       .not.toBe(srv.getPort('bond0')!.getMAC().toString());

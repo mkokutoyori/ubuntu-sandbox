@@ -90,10 +90,10 @@ async function segment() {
   new Cable('c1').connect(scanner.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(cible.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0',
-    'ip -6 addr add 2001:db8::1/64 dev eth0');
-  await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0',
-    'ip -6 addr add 2001:db8::2/64 dev eth0');
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0',
+    'sudo ip -6 addr add 2001:db8::1/64 dev eth0');
+  await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0',
+    'sudo ip -6 addr add 2001:db8::2/64 dev eth0');
   await taper(cible, 'sudo systemctl start ssh');
 
   return { sw, scanner, cible };
@@ -214,7 +214,7 @@ describe('une seule mise en oeuvre, deux plateformes', () => {
     new Cable('c2').connect(cible.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
     scanner.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
     scanner.powerOn(); cible.powerOn();
-    await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+    await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
     await faireTaire(cible);
 
     const sortie = await taper(scanner, 'nmap -p 22 10.0.0.2');
@@ -236,10 +236,10 @@ describe('les temoins', () => {
       'interface GigabitEthernet0/0', 'ip address 10.0.0.254 255.255.255.0', 'no shutdown', 'exit',
       'interface GigabitEthernet0/1', 'ip address 10.0.1.254 255.255.255.0', 'no shutdown', 'exit',
       'end');
-    await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0',
-      'ip route add default via 10.0.0.254');
-    await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.1.1/24 dev eth0',
-      'ip route add default via 10.0.1.254');
+    await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0',
+      'sudo ip route add default via 10.0.0.254');
+    await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.1/24 dev eth0',
+      'sudo ip route add default via 10.0.1.254');
     await taper(cible, 'sudo systemctl start ssh');
 
     const sortie = await taper(scanner, 'sudo nmap -p 22 10.0.1.1');

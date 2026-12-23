@@ -82,9 +82,9 @@ async function laboratoire() {
   new Cable('c1').connect(fw.getPort('port1')!, poste.getPorts()[0]);
 
   await runOn(poste,
-    'ip link set eth0 up',
-    'ip addr add 2001:db8::10/64 dev eth0',
-    'ip addr add 192.168.1.10/24 dev eth0');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 2001:db8::10/64 dev eth0',
+    'sudo ip addr add 192.168.1.10/24 dev eth0');
 
   return { fw, sh, poste };
 }
@@ -203,7 +203,7 @@ describe('routes IPv6 et transit', () => {
       'set srcintf "port1"', 'set dstintf "port2"',
       'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"',
       'set action accept', 'set schedule "always"', 'next', 'end');
-    await runOn(poste, 'ip route add default via 2001:db8::1');
+    await runOn(poste, 'sudo ip route add default via 2001:db8::1');
 
     const avant = fw.getIpv6Counters().outForwarded;
     await runOn(poste, 'ping6 -c 2 2001:db8:2::99');
@@ -221,7 +221,7 @@ describe('routes IPv6 et transit', () => {
       'set srcintf "port1"', 'set dstintf "port2"',
       'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"',
       'set action accept', 'set schedule "always"', 'next', 'end');
-    await runOn(poste, 'ip route add default via 192.168.1.1');
+    await runOn(poste, 'sudo ip route add default via 192.168.1.1');
 
     const vu = await runOn(poste, 'ping -c 2 192.168.1.1');
 

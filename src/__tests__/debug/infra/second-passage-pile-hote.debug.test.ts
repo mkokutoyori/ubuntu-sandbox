@@ -49,8 +49,8 @@ async function labDeuxHotes() {
   const serveur = new LinuxServer('linux-server', 'SERVEUR', 150, 0);
   client.powerOn(); serveur.powerOn();
   new Cable('lan').connect(client.getPort('eth0')!, serveur.getPort('eth0')!);
-  await sh(client, ['ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up']);
-  await sh(serveur, ['ip addr add 10.0.0.20/24 dev eth0', 'ip link set eth0 up']);
+  await sh(client, ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up']);
+  await sh(serveur, ['sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip link set eth0 up']);
   return { client, serveur };
 }
 

@@ -44,8 +44,8 @@ async function lab(advertised: readonly string[] = PREFIX_LIST) {
   outside.powerOn();
   new Cable('in').connect(fw.getPort('port1')!, inside.getPorts()[0]);
   new Cable('out').connect(fw.getPort('wan1')!, outside.getPorts()[0]);
-  await type(outside, ['ip link set eth0 up', 'ip addr add 2001:db8:f1::1/64 dev eth0', 'ip -6 route add default via 2001:db8:f1::2']);
-  await type(inside, ['ip link set eth0 up']);
+  await type(outside, ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:f1::1/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:f1::2']);
+  await type(inside, ['sudo ip link set eth0 up']);
   await type(fw, ['config system interface',
     'edit wan1', 'config ipv6', 'set ip6-address 2001:db8:f1::2/64', 'set ip6-allowaccess ping', 'end', 'next',
     'edit port2', 'set mode static', 'set ip 10.0.2.1 255.255.255.0', 'next',
@@ -166,7 +166,7 @@ describe('IPv6 on a FortiGate interface', () => {
 
   it('a refusal by the implicit rule is logged once `fwpolicy6-implicit-log` is set, and not before', async () => {
     const { fw, inside, outside } = await lab();
-    await type(inside, ['ip addr add 2001:db8:70:10::99/64 dev eth0']);
+    await type(inside, ['sudo ip addr add 2001:db8:70:10::99/64 dev eth0']);
     const denied = async (): Promise<string> => {
       await whileClockRuns(type(outside, ['ping -c 1 2001:db8:70:10::99']));
       return type(fw, ['execute log filter category traffic', 'execute log display']);
@@ -179,8 +179,8 @@ describe('IPv6 on a FortiGate interface', () => {
   it('a policy that names IPv6 addresses only says nothing about IPv4', async () => {
     const { fw, inside, outside } = await lab();
     await type(fw, ['config system interface', 'edit wan1', 'set mode static', 'set ip 198.18.0.2 255.255.255.0', 'next', 'edit port1', 'set mode static', 'set ip 10.9.0.1 255.255.255.0', 'next', 'end']);
-    await type(inside, ['ip addr add 10.9.0.9/24 dev eth0', 'ip route add default via 10.9.0.1']);
-    await type(outside, ['ip addr add 198.18.0.9/24 dev eth0', 'ip route add 10.9.0.0/24 via 198.18.0.2']);
+    await type(inside, ['sudo ip addr add 10.9.0.9/24 dev eth0', 'sudo ip route add default via 10.9.0.1']);
+    await type(outside, ['sudo ip addr add 198.18.0.9/24 dev eth0', 'sudo ip route add 10.9.0.0/24 via 198.18.0.2']);
     expect(await whileClockRuns(type(inside, ['ping -c 2 198.18.0.9']))).toContain('0 received');
     await type(fw, ['config firewall policy', 'edit 1', 'set srcaddr all', 'set dstaddr all', 'next', 'end']);
     expect(await whileClockRuns(type(inside, ['ping -c 2 198.18.0.9']))).toMatch(/2 packets transmitted, [12] received/);

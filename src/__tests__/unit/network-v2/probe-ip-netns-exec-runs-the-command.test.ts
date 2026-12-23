@@ -21,12 +21,12 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 
 async function machineWithNamespace(): Promise<LinuxPC> {
   const pc = new LinuxPC('PC1', 0, 0);
-  await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc.executeCommand('ip netns add ns1');
+  await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ip netns add ns1');
   return pc;
 }
 
-describe('ip netns exec runs the command inside the namespace', () => {
+describe('sudo ip netns exec runs the command inside the namespace', () => {
   it('WITNESS: a namespace added is listed', async () => {
     const pc = await machineWithNamespace();
     expect(await pc.executeCommand('ip netns list')).toBe('ns1');
@@ -34,34 +34,34 @@ describe('ip netns exec runs the command inside the namespace', () => {
 
   it('the nested command answers, not a Promise', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec ns1 ip route add 192.168.10.0/24 via 10.0.0.253; echo rc=$?')).toBe('rc=0');
-    expect(await pc.executeCommand('ip netns exec ns1 ip route show')).toContain('192.168.10.0/24');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 ip route add 192.168.10.0/24 via 10.0.0.253; echo rc=$?')).toBe('rc=0');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 ip route show')).toContain('192.168.10.0/24');
     expect(await pc.executeCommand('ip route show')).not.toContain('192.168.10.0/24');
   });
 
   it('the status of ip is the status of the child', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec ns1 sh -c "exit 3"; echo rc=$?')).toBe('rc=3');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 sh -c "exit 3"; echo rc=$?')).toBe('rc=3');
   });
 
   it('the child receives its argv word for word', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec ns1 echo "a  b" c')).toBe('a  b c');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 echo "a  b" c')).toBe('a  b c');
   });
 
   it('the options of the child stay the child\'s', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec ns1 ls -d /tmp')).toBe('/tmp');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 ls -d /tmp')).toBe('/tmp');
   });
 
   it('a pipe reaches the child', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('printf "b\\na\\n" | ip netns exec ns1 sort')).toBe('a\nb');
+    expect(await pc.executeCommand('printf "b\\na\\n" | sudo ip netns exec ns1 sort')).toBe('a\nb');
   });
 
   it('a command substitution captures the child', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('x=$(ip netns exec ns1 echo inner); echo "[$x]"')).toBe('[inner]');
+    expect(await pc.executeCommand('x=$(sudo ip netns exec ns1 echo inner); echo "[$x]"')).toBe('[inner]');
   });
 
   it('exec is reached by abbreviation, as matches() resolves it', async () => {
@@ -71,38 +71,38 @@ describe('ip netns exec runs the command inside the namespace', () => {
 
   it('an unknown namespace is refused on stderr with status 255', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec nope true')).toBe('Cannot open network namespace "nope": No such file or directory');
-    expect(await pc.executeCommand('ip netns exec nope true 2>/dev/null; echo rc=$?')).toBe('rc=255');
+    expect(await pc.executeCommand('sudo ip netns exec nope true')).toBe('Cannot open network namespace "nope": No such file or directory');
+    expect(await pc.executeCommand('sudo ip netns exec nope true 2>/dev/null; echo rc=$?')).toBe('rc=255');
   });
 
   it('a program that cannot be executed fails as execvp does, status 1', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec ns1 /nonexistent; echo rc=$?')).toBe('exec of "/nonexistent" failed: No such file or directory\nrc=1');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 /nonexistent; echo rc=$?')).toBe('exec of "/nonexistent" failed: No such file or directory\nrc=1');
   });
 
   it('exec without a command', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec ns1; echo rc=$?')).toBe('No command specified\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns exec ns1; echo rc=$?')).toBe('No command specified\nrc=255');
   });
 
   it('exec without a namespace', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns exec; echo rc=$?')).toBe('No netns name specified\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns exec; echo rc=$?')).toBe('No netns name specified\nrc=255');
   });
 
   it('add without a name', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns add; echo rc=$?')).toBe('No netns name specified\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns add; echo rc=$?')).toBe('No netns name specified\nrc=255');
   });
 
   it('a name holding a slash is invalid', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns add a/b; echo rc=$?')).toBe('Invalid netns name "a/b"\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns add a/b; echo rc=$?')).toBe('Invalid netns name "a/b"\nrc=255');
   });
 
   it('adding an existing namespace fails with status 255', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns add ns1; echo rc=$?')).toBe('Cannot create namespace file "/var/run/netns/ns1": File exists\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns add ns1; echo rc=$?')).toBe('Cannot create namespace file "/var/run/netns/ns1": File exists\nrc=255');
   });
 
   it('help prints the usage of ipnetns.c and exits 255', async () => {

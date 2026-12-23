@@ -38,7 +38,6 @@ import { HostCommand } from './HostCommand';
 import { SwitchCommand } from './SwitchCommand';
 import { AdviseFailureCommand, ChangeFailureCommand, ListFailureCommand, RepairFailureCommand } from './FailureCommands';
 import { ValidateCommand } from './ValidateCommand';
-import { ConnectAuxiliaryCommand } from './ConnectAuxiliaryCommand';
 import {
   CatalogPrivilegeCommand, ConfirmedCatalogCommand, CreateCatalogCommand, ListDbUniqueNameCommand,
   RegisterDatabaseCommand, ResyncCatalogCommand, UnregisterDatabaseCommand,
@@ -507,8 +506,7 @@ export class RmanCommandDispatcher {
       { pattern: /^CATALOG (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)( NOPROMPT)?$/i, command: new CatalogCommand('RECOVERY_AREA') },
       // DUPLICATE DATABASE (DEF-RMAN-17) — wide pattern catches every Oracle clause
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE TO (\S+)(?:\s+(.*))?$/i, command: new DuplicateCommand() },
-      { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY$/i,          command: new DuplicateCommand('STANDBY') },
-      { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY\s+(.+)$/i,   command: new DuplicateCommand('STANDBY') },
+      { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY(?:\s+(.+))?$/i, command: new DuplicateCommand('STANDBY') },
       // CHANGE BACKUP|BACKUPSET: status and keep attributes; DELETE and UNCATALOG go through the confirmation of DELETE
       { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) DELETE$/i,    command: new DeleteCommand('COPY') },
       { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) UNCATALOG$/i, command: new DeleteCommand('COPY', true) },
@@ -548,8 +546,6 @@ export class RmanCommandDispatcher {
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },
       { pattern: /^SET UNTIL (SCN|TIME|SEQUENCE)\s+(.+)$/i,              command: new SetCommand('UNTIL') },
       { pattern: /^SET UNTIL RESTORE POINT\s+('[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i, command: new SetCommand('UNTIL_RESTORE_POINT') },
-      // CONNECT AUXILIARY — accepted no-op against the in-memory aux
-      { pattern: /^CONNECT AUXILIARY(.*)$/i,                        command: new ConnectAuxiliaryCommand() },
       // RESYNC CATALOG — recopie le repertoire du fichier de controle
       // dans la base de catalogue que CONNECT CATALOG a resolue.
       { pattern: /^RESYNC CATALOG$/i,                               command: new ResyncCatalogCommand() },

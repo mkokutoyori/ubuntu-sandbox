@@ -17,8 +17,8 @@ async function lab(extra: readonly string[]) {
   new Cable('c').connect(pc.getPort('eth0')!, fw.getPort('port1')!);
   for (const line of ['config system interface', 'edit "port1"', 'set mode static', 'set ip 10.0.10.2 255.255.255.0', 'set allowaccess ping ssh', 'next', 'end',
     'config system admin', 'edit "ops"', `set password "${PASSWORD}"`, 'set accprofile "super_admin"', 'next', 'end', ...extra]) await fw.executeCommand(line);
-  await pc.executeCommand('ip addr add 10.0.10.9/24 dev eth0');
-  await pc.executeCommand('ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 10.0.10.9/24 dev eth0');
+  await pc.executeCommand('sudo ip link set eth0 up');
   return { fw, pc };
 }
 

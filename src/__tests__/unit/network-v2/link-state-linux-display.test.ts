@@ -47,7 +47,7 @@ describe('ip link reflects carrier loss (docs/PRD-Link-State.md §4 #3, P2)', ()
 
   it('an administratively downed interface is not reported as NO-CARRIER', async () => {
     const { a } = topo();
-    await a.executeCommand('ip link set eth0 down');
+    await a.executeCommand('sudo ip link set eth0 down');
     const out = await a.executeCommand('ip link show eth0');
     expect(out).not.toContain('NO-CARRIER');
   });

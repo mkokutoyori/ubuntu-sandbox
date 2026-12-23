@@ -45,7 +45,7 @@ const run = async (device: LinuxPC, command: string): Promise<string> => {
 };
 
 const reaches = async (target: string): Promise<boolean> => {
-  await run(a, `ip route replace ${target}/32 dev eth0`);
+  await run(a, `sudo ip route replace ${target}/32 dev eth0`);
   return (await run(a, `ping -c 1 -W 1 ${target}`)).includes('1 received');
 };
 

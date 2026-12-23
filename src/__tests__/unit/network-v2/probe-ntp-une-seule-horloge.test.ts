@@ -62,7 +62,7 @@ async function server(): Promise<CiscoRouter> {
 async function linuxClient(srv: CiscoRouter): Promise<LinuxPC> {
   const pc = new LinuxPC(`L${++serial}`);
   new Cable(`c${serial}`).connect(srv.getPort('GigabitEthernet0/0')!, pc.getPort('eth0')!);
-  await pc.executeCommand('ip addr add 192.168.100.9/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 192.168.100.9/24 dev eth0');
   await pc.executeCommand("printf 'server 192.168.100.5 iburst\\nmakestep 1.0 3\\n' | sudo tee /etc/chrony/chrony.conf");
   await pc.executeCommand('sudo systemctl restart chrony');
   converge(clock);
@@ -218,7 +218,7 @@ describe('chronyd follows its own rules when the clock is wrong', () => {
     const srv = await server();
     const pc = new LinuxPC(`L${++serial}`);
     new Cable(`c${serial}`).connect(srv.getPort('GigabitEthernet0/0')!, pc.getPort('eth0')!);
-    await pc.executeCommand('ip addr add 192.168.100.9/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 192.168.100.9/24 dev eth0');
     await pc.executeCommand(`printf 'server 192.168.100.5 iburst\\nmakestep 1.0 3\\n${extraConf}' | sudo tee /etc/chrony/chrony.conf`);
     await pc.executeCommand('sudo systemctl restart chrony');
     converge(clock);

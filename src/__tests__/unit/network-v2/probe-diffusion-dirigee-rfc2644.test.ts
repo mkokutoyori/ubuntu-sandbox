@@ -104,10 +104,10 @@ async function laboratoire(dirige: boolean) {
     'interface GigabitEthernet0/1',
     'ip address 192.168.20.1 255.255.255.0', 'no shutdown',
     ...(dirige ? ['ip directed-broadcast'] : []), 'exit', 'end']);
-  await taper(source, ['ip link set eth0 up',
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip route add default via 192.168.10.1']);
-  await taper(cible, ['ip link set eth0 up',
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip route add default via 192.168.20.1']);
+  await taper(source, ['sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip route add default via 192.168.10.1']);
+  await taper(cible, ['sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip route add default via 192.168.20.1']);
   return { routeur, source, cible };
 }
 

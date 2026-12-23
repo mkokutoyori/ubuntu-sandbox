@@ -93,11 +93,11 @@ async function lab(family: 'ipv4' | 'ipv6' = 'ipv4'): Promise<Lab> {
   cable.setEventBus(bus);
   cable.connect(a.getPort('eth0')!, b.getPort('eth0')!);
   if (family === 'ipv6') {
-    await a.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
-    await b.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
+    await a.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
+    await b.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
   } else {
-    await a.executeCommand('ip addr add 192.168.1.1/24 dev eth0');
-    await b.executeCommand('ip addr add 192.168.1.2/24 dev eth0');
+    await a.executeCommand('sudo ip addr add 192.168.1.1/24 dev eth0');
+    await b.executeCommand('sudo ip addr add 192.168.1.2/24 dev eth0');
   }
   const marked: EthernetFrame[] = [];
   const lost: string[] = [];
@@ -290,13 +290,13 @@ describe('a router marks CE on the egress that faces the receiver', () => {
     far.setEventBus(bus);
     near.connect(client.getPort('eth0')!, router.getPort('eth0')!);
     far.connect(router.getPort('eth1')!, server.getPort('eth0')!);
-    await client.executeCommand('ip addr add 192.168.1.10/24 dev eth0');
-    await client.executeCommand('ip route add default via 192.168.1.1');
-    await router.executeCommand('ip addr add 192.168.1.1/24 dev eth0');
-    await router.executeCommand('ip addr add 10.0.0.1/24 dev eth1');
+    await client.executeCommand('sudo ip addr add 192.168.1.10/24 dev eth0');
+    await client.executeCommand('sudo ip route add default via 192.168.1.1');
+    await router.executeCommand('sudo ip addr add 192.168.1.1/24 dev eth0');
+    await router.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth1');
     await router.executeCommand('sudo sysctl -w net.ipv4.ip_forward=1');
-    await server.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-    await server.executeCommand('ip route add default via 10.0.0.1');
+    await server.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+    await server.executeCommand('sudo ip route add default via 10.0.0.1');
     await client.executeCommand('sudo sysctl -w net.ipv4.tcp_ecn=1');
     const marked: EthernetFrame[] = [];
     bus.subscribe('cable.frame.marked', (event) => { marked.push(event.payload.frame); });

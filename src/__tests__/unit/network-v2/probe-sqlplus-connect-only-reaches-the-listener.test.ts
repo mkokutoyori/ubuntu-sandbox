@@ -27,10 +27,10 @@ async function lab() {
   client.powerOn();
   server.powerOn();
   new Cable('c1').connect(client.getPort('eth0')!, server.getPort('eth0')!);
-  await client.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 10.0.9.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await server.executeCommand('ip addr add 10.0.9.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 10.0.9.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 10.0.9.2/24 dev eth0');
   await server.executeCommand('systemctl start oracle-ohasd');
   return { client, server };
 }

@@ -29,10 +29,10 @@ async function lab(local: string) {
   client.powerOn();
   server.powerOn();
   new Cable('c1').connect(client.getPort('eth0')!, server.getPort('eth0')!);
-  await client.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await server.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await server.executeCommand('apt install -y bind9');
   await server.executeCommand(`${zoneFile('192.168.1.50')} > /etc/bind/db.lan`);
   await server.executeCommand(`${zoneFile('203.0.113.80')} > /etc/bind/db.wan`);

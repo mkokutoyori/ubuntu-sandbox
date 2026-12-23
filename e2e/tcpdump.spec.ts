@@ -54,8 +54,8 @@ async function lan(page: Page): Promise<{ pc1: string; pc2: string }> {
     const i2 = store.getState().deviceInstances.get(pc2.id) as Record<string, unknown>;
     const e1 = i1.executeCommand as (c: string) => Promise<string> | string;
     const e2 = i2.executeCommand as (c: string) => Promise<string> | string;
-    await Promise.resolve(e1.call(i1, 'ifconfig eth0 10.0.0.1 netmask 255.255.255.0'));
-    await Promise.resolve(e2.call(i2, 'ifconfig eth0 10.0.0.2 netmask 255.255.255.0'));
+    await Promise.resolve(e1.call(i1, 'sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0'));
+    await Promise.resolve(e2.call(i2, 'sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0'));
     store.getState().addConnection(pc1.id, 'eth0', pc2.id, 'eth0', 'ethernet');
     return { pc1: pc1.id, pc2: pc2.id };
   });

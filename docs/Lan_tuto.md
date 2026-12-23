@@ -163,7 +163,7 @@ eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>
 
 Tapez la commande :
 ```bash
-ifconfig eth0 192.168.1.10 netmask 255.255.255.0
+sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0
 ```
 
 **Explication** :
@@ -201,7 +201,7 @@ netsh interface ip set address "eth0" static 192.168.1.20 255.255.255.0
 
 Ou si la commande `ifconfig` est disponible :
 ```bash
-ifconfig eth0 192.168.1.20 netmask 255.255.255.0
+sudo ifconfig eth0 192.168.1.20 netmask 255.255.255.0
 ```
 
 ---

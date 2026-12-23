@@ -44,10 +44,10 @@ async function poste() {
   const a = new LinuxPC('linux-pc', 'A', 0, 0);
   const b = new LinuxPC('linux-pc', 'B', 200, 0);
   new Cable('lan').connect(a.getPort('eth0')!, b.getPort('eth0')!);
-  for (const c of ['ip link set eth0 up', 'ip addr add 2001:db8:1::10/64 dev eth0']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:1::10/64 dev eth0']) {
     await a.executeCommand(c);
   }
-  for (const c of ['ip link set eth0 up', 'ip addr add 2001:db8:1::11/64 dev eth0']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:1::11/64 dev eth0']) {
     await b.executeCommand(c);
   }
   return { a, b };
@@ -57,7 +57,7 @@ describe('ip route et IPv6', () => {
   it('`ip route add default via <v6>` pose la route par defaut', async () => {
     const { a } = await poste();
 
-    expect(await a.executeCommand('ip route add default via 2001:db8:1::1'))
+    expect(await a.executeCommand('sudo ip route add default via 2001:db8:1::1'))
       .not.toMatch(/Error|unknown/i);
     expect(await a.executeCommand('ip -6 route show'))
       .toContain('default via 2001:db8:1::1 dev eth0');
@@ -66,7 +66,7 @@ describe('ip route et IPv6', () => {
   it('`ip -6 route add <prefixe> via <gw>` pose une route statique', async () => {
     const { a } = await poste();
 
-    expect(await a.executeCommand('ip -6 route add 2001:db8:9::/64 via 2001:db8:1::11'))
+    expect(await a.executeCommand('sudo ip -6 route add 2001:db8:9::/64 via 2001:db8:1::11'))
       .not.toMatch(/Error|unknown/i);
     expect(await a.executeCommand('ip -6 route show'))
       .toContain('2001:db8:9::/64 via 2001:db8:1::11 dev eth0');
@@ -74,9 +74,9 @@ describe('ip route et IPv6', () => {
 
   it('`ip -6 route del` la retire', async () => {
     const { a } = await poste();
-    await a.executeCommand('ip -6 route add 2001:db8:9::/64 via 2001:db8:1::11');
+    await a.executeCommand('sudo ip -6 route add 2001:db8:9::/64 via 2001:db8:1::11');
 
-    expect(await a.executeCommand('ip -6 route del 2001:db8:9::/64'))
+    expect(await a.executeCommand('sudo ip -6 route del 2001:db8:9::/64'))
       .not.toMatch(/Error|unknown|No such/i);
     expect(await a.executeCommand('ip -6 route show')).not.toContain('2001:db8:9::/64');
   });
@@ -84,25 +84,25 @@ describe('ip route et IPv6', () => {
   it('retirer une route absente est refuse', async () => {
     const { a } = await poste();
 
-    expect(await a.executeCommand('ip -6 route del 2001:db8:9::/64'))
+    expect(await a.executeCommand('sudo ip -6 route del 2001:db8:9::/64'))
       .toContain('RTNETLINK answers: No such process');
   });
 
   it('une adresse malformee est refusee et ne pose rien', async () => {
     const { a } = await poste();
 
-    expect(await a.executeCommand('ip route add default via 2001:db8:1::zz'))
+    expect(await a.executeCommand('sudo ip route add default via 2001:db8:1::zz'))
       .toContain('is not a valid IPv6 address.');
-    expect(await a.executeCommand('ip -6 route add zorglub via 2001:db8:1::1'))
+    expect(await a.executeCommand('sudo ip -6 route add zorglub via 2001:db8:1::1'))
       .toContain('is not a valid IPv6 prefix.');
     expect(await a.executeCommand('ip -6 route show')).not.toContain('default');
   });
 
   it('TEMOIN : une route v4 continue de fonctionner', async () => {
     const { a } = await poste();
-    await a.executeCommand('ip addr add 192.168.1.10/24 dev eth0');
+    await a.executeCommand('sudo ip addr add 192.168.1.10/24 dev eth0');
 
-    expect(await a.executeCommand('ip route add default via 192.168.1.1'))
+    expect(await a.executeCommand('sudo ip route add default via 192.168.1.1'))
       .not.toMatch(/Error|unknown/i);
     expect(await a.executeCommand('ip route show')).toContain('default via 192.168.1.1');
   });

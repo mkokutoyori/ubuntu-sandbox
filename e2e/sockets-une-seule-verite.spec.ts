@@ -58,7 +58,7 @@ test.describe('les deux tables de ports disent la même chose', () => {
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 10)).not.toContain(':80');
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'ss -ltnp');
     const ouvert = await lastLines(page, 10);
     expect(ouvert).toContain(':80');
@@ -69,7 +69,7 @@ test.describe('les deux tables de ports disent la même chose', () => {
     await typeCmd(page, 'curl -sS http://127.0.0.1/');
     expect(await lastLines(page, 12)).toContain('Welcome to nginx!');
 
-    await typeCmd(page, 'systemctl stop nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop nginx');
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 10)).not.toContain(':80');
   });

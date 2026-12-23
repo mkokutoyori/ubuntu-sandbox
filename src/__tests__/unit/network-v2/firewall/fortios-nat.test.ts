@@ -90,10 +90,10 @@ async function laboratoire() {
     'set dst 0.0.0.0 0.0.0.0', 'set gateway 203.0.113.254', 'set device "port2"',
     'next', 'end');
 
-  await runOn(serveur, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(client, ['ip link set eth0 up', 'ip addr add 203.0.113.50/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(client, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.50/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, serveur, client };
 }
@@ -113,10 +113,10 @@ async function laboratoireHairpin() {
     'edit "port1"', 'set mode static',
     'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(serveur, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.20/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.20/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
 
   return { fw, sh, serveur, poste };
 }

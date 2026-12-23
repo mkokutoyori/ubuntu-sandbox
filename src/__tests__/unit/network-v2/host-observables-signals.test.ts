@@ -32,8 +32,8 @@ describe('host observables reflect real device state', () => {
     const pc2 = new LinuxPC('PC2', 0, 0);
     const cable = new Cable('cable-1');
     cable.connect(pc1.getPort('eth0')!, pc2.getPort('eth0')!);
-    await pc1.executeCommand('ifconfig eth0 192.168.1.10');
-    await pc2.executeCommand('ifconfig eth0 192.168.1.20');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.10');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.1.20');
     await pc1.executeCommand('ping -c 1 192.168.1.20');
     return { pc1, pc2 };
   }
@@ -50,7 +50,7 @@ describe('host observables reflect real device state', () => {
 
   it('routes signal projects network/nextHop with real values (no "undefined")', async () => {
     const { pc1 } = await pingedPair();
-    await pc1.executeCommand('route add default gw 192.168.1.20');
+    await pc1.executeCommand('sudo route add default gw 192.168.1.20');
     pc1._refreshRoutesSignal();
     const routes = pc1.observables.routes.get();
     expect(routes.length).toBeGreaterThan(0);

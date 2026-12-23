@@ -68,12 +68,12 @@ async function labo(): Promise<Labo> {
     'end',
   ]);
   await taper(pc, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
   await taper(hote, [
-    'ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1',
   ]);
   return { r1, r2, pc, hote };
 }
@@ -134,7 +134,7 @@ describe('un saut suivant HORS lien se resout par recursion', () => {
       'ip route 172.16.0.0 255.255.0.0 192.168.2.10',
       'end',
     ]);
-    await taper(base.hote, ['ip addr add 172.16.5.5/16 dev eth0']);
+    await taper(base.hote, ['sudo ip addr add 172.16.5.5/16 dev eth0']);
     await taper(base.r2, [
       'enable', 'configure terminal',
       'ip route 172.16.0.0 255.255.0.0 192.168.2.10', 'end',

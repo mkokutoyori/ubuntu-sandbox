@@ -91,7 +91,7 @@ async function laboratoire(reglages: readonly string[], serveur?: 'plage' | 'san
     'config ip6-prefix-list', 'edit 2001:db8:1:1::/64', 'next', 'end',
     'set ip6-allowaccess ping', ...reglages, 'end', 'next', 'end',
   ]);
-  await taper(pc, ['ip link set eth0 up']);
+  await taper(pc, ['sudo ip link set eth0 up']);
   return { fgt, pc };
 }
 
@@ -176,7 +176,7 @@ describe('les drapeaux M et O sont poses sur le fil', () => {
 
     expect(await pc.executeCommand('cat /etc/resolv.conf')).toBe('');
     await serveurDhcp6(fgt, false);
-    await taper(pc, ['ip link set eth0 down', 'ip link set eth0 up']);
+    await taper(pc, ['sudo ip link set eth0 down', 'sudo ip link set eth0 up']);
 
     expect(await pc.executeCommand('cat /etc/resolv.conf'))
       .toContain('nameserver 2001:db8:1:1::53');
@@ -186,7 +186,7 @@ describe('les drapeaux M et O sont poses sur le fil', () => {
 describe('l\'annonce ne s\'accumule pas', () => {
   it('les prefixes declares restent celui de la liste apres plusieurs annonces', async () => {
     const { fgt, pc } = await laboratoire(['set ip6-send-adv enable']);
-    await taper(pc, ['ip link set eth0 down', 'ip link set eth0 up']);
+    await taper(pc, ['sudo ip link set eth0 down', 'sudo ip link set eth0 up']);
 
     expect(fgt.getIpv6().dataPlane().getRaParams('port2')?.prefixes).toHaveLength(1);
   });

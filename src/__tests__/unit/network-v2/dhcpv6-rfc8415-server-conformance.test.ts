@@ -473,14 +473,14 @@ describe('IA_PD : delegation de prefixes (§18.3.2, §18.3.9, §21.21)', () => {
 describe('sur le fil, routeur Cisco et clients Linux', () => {
   it('temoin : SOLICIT/ADVERTISE/REQUEST/REPLY donne une adresse et un bail cote client', async () => {
     const { h1, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(server.getBindings().length).toBe(1);
     expect(h1.getDhcpv6Lease('eth0')?.address).toBe(server.getBindings()[0].address);
   });
 
   it('Renew sur le fil : le routeur prolonge le bail', async () => {
     const { h1, server, advance } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     const before = server.getBindings()[0].leaseExpiration;
     advance(1_000_000);
     expect(h1.renewDhcpv6Lease('eth0')).toBe('extended');
@@ -489,7 +489,7 @@ describe('sur le fil, routeur Cisco et clients Linux', () => {
 
   it('Rebind sur le fil, sans Server-ID', async () => {
     const { h1, server, advance } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     const before = server.getBindings()[0].leaseExpiration;
     advance(1_000_000);
     expect(h1.rebindDhcpv6Lease('eth0')).toBe('extended');
@@ -498,7 +498,7 @@ describe('sur le fil, routeur Cisco et clients Linux', () => {
 
   it('Renew apres effacement du bail cote serveur : NoBinding, le client redemande (Request, §18.2.10.1)', async () => {
     const { h1, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     server.clearAllBindings();
     expect(h1.renewDhcpv6Lease('eth0')).toBe('extended');
     expect(server.getBindings().length).toBe(1);
@@ -507,7 +507,7 @@ describe('sur le fil, routeur Cisco et clients Linux', () => {
 
   it('Confirm sur le lien : Success ; prefixe du serveur change : NotOnLink et adresse retiree', async () => {
     const { h1, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(h1.confirmDhcpv6Lease('eth0')).toBe('success');
     server.configurePoolPrefix('POOL1', '2001:db8:5::', 64);
     expect(h1.confirmDhcpv6Lease('eth0')).toBe('not-on-link');
@@ -516,7 +516,7 @@ describe('sur le fil, routeur Cisco et clients Linux', () => {
 
   it('Release sur le fil : le client abandonne son adresse et le routeur libere le bail', async () => {
     const { h1, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(h1.releaseDhcpv6Lease('eth0')).toBe(true);
     expect(server.getBindings()).toEqual([]);
     expect(h1.getPort('eth0')!.getIPv6Addresses().some(a => a.origin === 'dhcpv6')).toBe(false);
@@ -524,11 +524,11 @@ describe('sur le fil, routeur Cisco et clients Linux', () => {
 
   it('Decline sur le fil : l adresse n est pas redonnee a l autre client', async () => {
     const { h1, h2, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     const declined = server.getBindings()[0].address;
     expect(h1.declineDhcpv6Lease('eth0')).toBe(true);
     expect(server.getDeclinedAddresses()).toEqual([declined]);
-    await h2.executeCommand('dhclient -6 eth0');
+    await h2.executeCommand('sudo dhclient -6 eth0');
     expect(h2.getDhcpv6Lease('eth0')?.address).not.toBe(declined);
   });
 

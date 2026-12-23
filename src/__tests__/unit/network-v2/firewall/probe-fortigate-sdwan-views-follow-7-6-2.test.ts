@@ -25,7 +25,7 @@ async function lab(check: readonly string[]) {
   const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
   const peer = new LinuxPC('linux-pc', 'PEER', 200, 0);
   new Cable('a').connect(fgt.getPort('port1')!, peer.getPort('eth0')!);
-  await type(peer, ['ip addr add 10.1.0.2/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1']);
+  await type(peer, ['sudo ip addr add 10.1.0.2/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1']);
   const typed = await type(fgt, ['config system interface', 'edit port1', 'set mode static', 'set ip 10.1.0.1 255.255.255.0', 'next', 'edit port3', 'set mode static', 'set ip 10.3.0.1 255.255.255.0', 'next', 'end',
     'config firewall address', 'edit "NET"', 'set subnet 192.168.40.0 255.255.255.0', 'next', 'end',
     'config system sdwan', 'set status enable', 'config zone', 'edit "WAN"', 'next', 'end',

@@ -69,8 +69,8 @@ async function buildSpanLab(page: Page): Promise<SpanLab> {
     store.getState().addConnection(pcA.id, 'eth0', sw.id, 'FastEthernet0/1', 'ethernet');
     store.getState().addConnection(pcB.id, 'eth0', sw.id, 'FastEthernet0/2', 'ethernet');
     store.getState().addConnection(pcM.id, 'eth0', sw.id, 'FastEthernet0/8', 'ethernet');
-    await exec(pcAi, 'ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await exec(pcBi, 'ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await exec(pcAi, 'sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await exec(pcBi, 'sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     // Isolate mirror destination on its own VLAN — only SPAN will reach it.
     for (const c of [
       'enable', 'configure terminal',

@@ -63,16 +63,16 @@ test.describe('netstat -s rend ce que la machine a compte', () => {
     const { gauche, droite } = await lan(page, 'linux-pc');
 
     await openTerminal(page, droite);
-    await typeCmd(page, 'sudo ip addr add 10.0.0.2/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.0.2/24 dev eth0');
     await answerSudoPrompt(page);
-    await typeCmd(page, 'sudo ip link set eth0 up');
+    await typeCmd(page, 'echo admin | sudo -S ip link set eth0 up');
     await answerSudoPrompt(page);
     await closeTerminal(page);
 
     await openTerminal(page, gauche);
-    await typeCmd(page, 'sudo ip addr add 10.0.0.1/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.0.1/24 dev eth0');
     await answerSudoPrompt(page);
-    await typeCmd(page, 'sudo ip link set eth0 up');
+    await typeCmd(page, 'echo admin | sudo -S ip link set eth0 up');
     await answerSudoPrompt(page);
     await typeCmd(page, 'ping -c 3 10.0.0.2');
     await page.waitForTimeout(1200);
@@ -95,9 +95,9 @@ test.describe('netstat -s rend ce que la machine a compte', () => {
     const { gauche, droite } = await lan(page, 'windows-pc');
 
     await openTerminal(page, droite);
-    await typeCmd(page, 'sudo ip addr add 10.0.0.2/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.0.2/24 dev eth0');
     await answerSudoPrompt(page);
-    await typeCmd(page, 'sudo ip link set eth0 up');
+    await typeCmd(page, 'echo admin | sudo -S ip link set eth0 up');
     await answerSudoPrompt(page);
     await closeTerminal(page);
 

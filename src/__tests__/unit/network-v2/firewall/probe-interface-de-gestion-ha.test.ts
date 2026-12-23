@@ -116,8 +116,8 @@ async function laboratoire(options: {
       'set service "ALL"', 'set action deny', 'next', 'end');
   }
 
-  await runOn(a, 'ip link set eth0 up', 'ip addr add 10.1.1.10/24 dev eth0');
-  await runOn(b, 'ip link set eth0 up', 'ip addr add 10.2.2.10/24 dev eth0');
+  await runOn(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0');
+  await runOn(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.2.10/24 dev eth0');
 
   return { fw, sh, a, b };
 }

@@ -105,7 +105,7 @@ const ISC_CONFIG = "printf 'default-lease-time 600;\\nmax-lease-time 600;\\nsubn
 
 async function iscServer(): Promise<{ server: LinuxServer; seen: DhcpFrame[]; mac: string }> {
   const server = new LinuxServer('linux-server', 'ISP', -200, 0);
-  await type(server, ['ip addr add 203.0.113.1/24 dev eth0', 'ip link set eth0 up', ISC_CONFIG, 'systemctl restart isc-dhcp-server']);
+  await type(server, ['sudo ip addr add 203.0.113.1/24 dev eth0', 'sudo ip link set eth0 up', ISC_CONFIG, 'systemctl restart isc-dhcp-server']);
   return { server, seen: recordDhcp(server.getPort('eth0')!), mac: server.getPort('eth0')!.getMAC().toString() };
 }
 

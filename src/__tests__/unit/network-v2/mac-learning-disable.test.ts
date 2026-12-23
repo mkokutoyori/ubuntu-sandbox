@@ -12,8 +12,8 @@ async function maquetteVrp() {
   const sw = new HuaweiSwitch('switch-huawei', 'SW1', 4, 0, 0);
   new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('GigabitEthernet0/0/0')!);
   new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('GigabitEthernet0/0/1')!);
-  await pc1.executeCommand('ifconfig eth0 192.168.1.10');
-  await pc2.executeCommand('ifconfig eth0 192.168.1.20');
+  await pc1.executeCommand('sudo ifconfig eth0 192.168.1.10');
+  await pc2.executeCommand('sudo ifconfig eth0 192.168.1.20');
   return { pc1, pc2, sw };
 }
 
@@ -175,8 +175,8 @@ describe('le meme interrupteur, cote Cisco', () => {
     const sw = new CiscoSwitch('switch-cisco', 'SW1', 4, 0, 0);
     new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc1.executeCommand('ifconfig eth0 192.168.1.10');
-    await pc2.executeCommand('ifconfig eth0 192.168.1.20');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.10');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.1.20');
     await taper(sw, ['enable', 'configure terminal']);
     return { pc1, pc2, sw };
   }

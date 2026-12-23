@@ -59,7 +59,7 @@ async function lab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   const srv = new LinuxServer('linux-server', 'SRV', 100, 0);
   new Cable('c1').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
   await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await srv.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   return { pc, srv };
 }
 
@@ -122,7 +122,7 @@ describe('ICMP echo data as the ping programs send it', () => {
     const { srv } = await lab();
     const windows = new WindowsPC('windows-pc', 'WIN', 200, 0);
     new Cable('c2').connect(windows.getPort('eth0')!, srv.getPort('eth1')!);
-    await srv.executeCommand('ifconfig eth1 10.0.1.2 netmask 255.255.255.0');
+    await srv.executeCommand('sudo ifconfig eth1 10.0.1.2 netmask 255.255.255.0');
     await windows.executeCommand('netsh interface ip set address "Ethernet 0" static 10.0.1.1 255.255.255.0');
     await srv.executeCommand('tcpdump -nn -i eth1 -w /tmp/echo.pcap &');
     await windows.executeCommand('ping -n 1 10.0.1.2');

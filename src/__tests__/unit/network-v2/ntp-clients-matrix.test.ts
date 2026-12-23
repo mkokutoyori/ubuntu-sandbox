@@ -57,7 +57,7 @@ async function lab() {
     'next', 'end', 'end']);
   await run(windows, ['netsh interface ip set address "Ethernet0" static 10.0.0.4 255.255.255.0',
     'w32tm /config /syncfromflags:manual /manualpeerlist:"10.0.0.1" /update']);
-  await run(linux, ['ip addr add 10.0.0.5/24 dev eth0',
+  await run(linux, ['sudo ip addr add 10.0.0.5/24 dev eth0',
     "printf 'server 10.0.0.1 iburst\\nmakestep 1000 3\\n' | sudo tee /etc/chrony/chrony.conf", 'sudo systemctl restart chrony']);
   converge(clock, 400_000);
   return { huawei, fortigate, windows, linux };

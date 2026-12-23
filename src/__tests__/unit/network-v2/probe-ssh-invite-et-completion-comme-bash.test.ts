@@ -71,8 +71,8 @@ async function lab(): Promise<Lab> {
   pc2.powerOn();
   new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('eth0')!);
   new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('eth1')!);
-  await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await pc1.executeCommand('ping -c 1 10.0.0.2');
   await pc2.executeCommand('ping -c 1 10.0.0.1');
   const tree = 'mkdir -p ~/docs/sub && touch ~/docs/alpha.txt ~/docs/alpine.log ~/docs/beta.txt ~/readme.md';

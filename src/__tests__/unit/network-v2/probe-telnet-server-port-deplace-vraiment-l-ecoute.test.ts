@@ -98,7 +98,7 @@ async function lab(): Promise<{ ar1: HuaweiRouter; host: LinuxPC }> {
     'quit', 'return',
   ]) await ar1.executeCommand(c);
 
-  await host.executeCommand(`ifconfig eth0 ${HOST_IP} netmask 255.255.255.0`);
+  await host.executeCommand(`sudo ifconfig eth0 ${HOST_IP} netmask 255.255.255.0`);
   return { ar1, host };
 }
 

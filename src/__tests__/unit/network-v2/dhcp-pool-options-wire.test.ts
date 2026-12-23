@@ -49,7 +49,7 @@ describe('DHCP — boot/VoIP/NetBIOS pool options reach the client over the real
   it('a client leasing via real DORA actually receives next-server, bootfile, NetBIOS and vendor options', async () => {
     const { h1 } = await buildPoolWithBootOptions();
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
 
     const state = dhcpState(h1, 'eth0');

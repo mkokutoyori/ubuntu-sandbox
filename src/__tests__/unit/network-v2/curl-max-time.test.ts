@@ -33,9 +33,9 @@ async function buildLab(dropSyn: boolean): Promise<{ pc: LinuxPC; srv: LinuxServ
   srv.powerOn();
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, pc.getPort('eth0') as never);
-  await taper(srv as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0', 'systemctl start nginx']);
+  await taper(srv as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'systemctl start nginx']);
   if (dropSyn) await taper(srv as unknown as Cli, ['iptables -A INPUT -p tcp -j DROP']);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']);
   return { pc, srv };
 }
 

@@ -73,7 +73,7 @@ describe('Linux arp command', () => {
   describe('arp / arp -a — display table', () => {
     it('should show empty output when ARP table is empty', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       const result = await pc1.executeCommand('arp');
       // Empty table: no entries, no header
       expect(result.trim()).toBe('');
@@ -81,8 +81,8 @@ describe('Linux arp command', () => {
 
     it('should display ARP entries after a ping', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp');
@@ -93,8 +93,8 @@ describe('Linux arp command', () => {
 
     it('should display the same output for arp and arp -a', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const r1 = await pc1.executeCommand('arp');
@@ -108,8 +108,8 @@ describe('Linux arp command', () => {
   describe('arp -n — numeric output', () => {
     it('should display IP addresses without hostname resolution', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -n');
@@ -126,8 +126,8 @@ describe('Linux arp command', () => {
   describe('arp -e — tabular format', () => {
     it('should display entries in tabular format with header', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -e');
@@ -147,8 +147,8 @@ describe('Linux arp command', () => {
   describe('arp -a <ip> — filter by IP', () => {
     it('should show only the matching entry', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -a 10.0.0.2');
@@ -158,7 +158,7 @@ describe('Linux arp command', () => {
 
     it('should return empty/no entry for unknown IP', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const result = await pc1.executeCommand('arp -a 10.0.0.99');
       // No entry found — nothing or a specific message
@@ -171,8 +171,8 @@ describe('Linux arp command', () => {
   describe('arp -i <iface> — filter by interface', () => {
     it('should only show entries learned on the specified interface', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -i eth0');
@@ -182,8 +182,8 @@ describe('Linux arp command', () => {
 
     it('should show nothing for an interface with no ARP entries', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -i eth1');
@@ -196,9 +196,9 @@ describe('Linux arp command', () => {
   describe('arp -s — add static entry', () => {
     it('should add a static ARP entry', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
-      const result = await pc1.executeCommand('arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
+      const result = await pc1.executeCommand('sudo arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
       // Static add should succeed silently
       expect(result.trim()).toBe('');
 
@@ -209,8 +209,8 @@ describe('Linux arp command', () => {
 
     it('should show static entries with CM flags in tabular format', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc1.executeCommand('arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
 
       const result = await pc1.executeCommand('arp -e');
       expect(result).toContain('10.0.0.50');
@@ -219,18 +219,18 @@ describe('Linux arp command', () => {
 
     it('should overwrite an existing entry when adding static', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
-      await pc1.executeCommand('arp -s 10.0.0.2 11:22:33:44:55:66');
+      await pc1.executeCommand('sudo arp -s 10.0.0.2 11:22:33:44:55:66');
       const result = await pc1.executeCommand('arp -a');
       expect(result).toContain('11:22:33:44:55:66');
     });
 
     it('should reject arp -s with missing arguments', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const r1 = await pc1.executeCommand('arp -s');
       expect(r1.toLowerCase()).toContain('usage');
@@ -241,7 +241,7 @@ describe('Linux arp command', () => {
 
     it('should reject arp -s with invalid MAC address', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const result = await pc1.executeCommand('arp -s 10.0.0.50 invalid-mac');
       expect(result.toLowerCase()).toMatch(/invalid|error/);
@@ -253,8 +253,8 @@ describe('Linux arp command', () => {
   describe('arp -d — delete entry', () => {
     it('should delete a specific ARP entry', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       // Verify entry exists
@@ -262,7 +262,7 @@ describe('Linux arp command', () => {
       expect(table).toContain('10.0.0.2');
 
       // Delete it
-      const result = await pc1.executeCommand('arp -d 10.0.0.2');
+      const result = await pc1.executeCommand('sudo arp -d 10.0.0.2');
       expect(result.trim()).toBe('');
 
       // Verify it's gone
@@ -272,16 +272,16 @@ describe('Linux arp command', () => {
 
     it('should handle deleting a non-existent entry gracefully', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
-      const result = await pc1.executeCommand('arp -d 10.0.0.99');
+      const result = await pc1.executeCommand('sudo arp -d 10.0.0.99');
       // Linux outputs "No ARP entry for ..." or similar
       expect(result.toLowerCase()).toContain('no arp entry');
     });
 
     it('should reject arp -d with no IP argument', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const result = await pc1.executeCommand('arp -d');
       expect(result.toLowerCase()).toContain('usage');
@@ -289,13 +289,13 @@ describe('Linux arp command', () => {
 
     it('should delete a static entry', async () => {
       const { pc1 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc1.executeCommand('arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
 
       let table = await pc1.executeCommand('arp -a');
       expect(table).toContain('10.0.0.50');
 
-      await pc1.executeCommand('arp -d 10.0.0.50');
+      await pc1.executeCommand('sudo arp -d 10.0.0.50');
       table = await pc1.executeCommand('arp -a');
       expect(table).not.toContain('10.0.0.50');
     });
@@ -327,8 +327,8 @@ describe('Linux arp command', () => {
   describe('combined flags', () => {
     it('arp -an should show numeric tabular output', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -an');
@@ -339,8 +339,8 @@ describe('Linux arp command', () => {
 
     it('arp -en should show tabular format with no resolution', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -en');
@@ -643,8 +643,8 @@ describe('EndHost ARP table management', () => {
     const cable2 = new Cable('c2');
     cable2.connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     // Dynamic entry via ping
     await pc1.executeCommand('ping -c 1 10.0.0.2');
@@ -698,7 +698,7 @@ describe('Cisco IOS arp commands', () => {
     await r1.executeCommand('no shutdown');
     await r1.executeCommand('end');
 
-    await pc1.executeCommand('ifconfig eth0 10.0.0.10 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.10 netmask 255.255.255.0');
 
     // Populate ARP via ping
     await pc1.executeCommand('ping -c 1 10.0.0.1');

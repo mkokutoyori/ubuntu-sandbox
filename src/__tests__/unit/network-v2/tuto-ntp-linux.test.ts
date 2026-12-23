@@ -56,7 +56,7 @@ async function serveur() {
 async function poste(srv: CiscoRouter, ip = '192.168.100.9') {
   const pc = new LinuxPC(`L${++serie}`);
   new Cable(`n${serie}`).connect(srv.getPort('GigabitEthernet0/0')!, pc.getPort('eth0')!);
-  await pc.executeCommand(`ip addr add ${ip}/24 dev eth0`);
+  await pc.executeCommand(`sudo ip addr add ${ip}/24 dev eth0`);
   return pc;
 }
 

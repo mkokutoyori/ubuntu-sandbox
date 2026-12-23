@@ -23,8 +23,8 @@ async function lab(blocks: readonly { name: string; listen: readonly string[] }[
   const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
   const srv = new LinuxServer('linux-server', 'SRV', 0, 0);
   new Cable('c').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
-  for (const line of ['ip link set eth0 up', 'ip addr add 198.51.100.9/24 dev eth0']) await pc.executeCommand(line);
-  for (const line of ['ip link set eth0 up', `ip addr add ${ONE}/24 dev eth0`, `ip addr add ${TWO}/24 dev eth0`, 'mkdir -p /etc/ssl/private /etc/ssl/certs']) await srv.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 198.51.100.9/24 dev eth0']) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${ONE}/24 dev eth0`, `sudo ip addr add ${TWO}/24 dev eth0`, 'mkdir -p /etc/ssl/private /etc/ssl/certs']) await srv.executeCommand(line);
   const config = blocks.map(({ name, listen }) => {
     const ssl = listen.some(value => value.includes('ssl'))
       ? ` ssl_certificate /etc/ssl/certs/${name}.crt;\\n ssl_certificate_key /etc/ssl/private/${name}.key;\\n` : '';

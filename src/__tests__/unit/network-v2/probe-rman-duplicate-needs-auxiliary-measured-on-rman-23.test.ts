@@ -37,7 +37,7 @@ describe('DUPLICATE with no auxiliary connection', () => {
 
   it('the command line auxiliary connects at start', () => {
     const { banner } = ReactiveRmanSubShell.create(lab.prod, ['target', '/', 'auxiliary', '/']);
-    expect(banner.join('\n')).toMatch(/connected to target database: \w+ \(DBID=\d+\)\nconnected to auxiliary database: \w+ \(not started\)/);
+    expect(banner.join('\n')).toMatch(/connected to target database: \w+ \(DBID=\d+\)\nconnected to auxiliary database: \w+ \(DBID=\d+\)/);
   });
 
   it('WITNESS: CONNECT AUXILIARY lets the duplication start', () => {

@@ -76,7 +76,7 @@ async function buildLab() {
 describe('L3 switch DHCP relay — real giaddr picks the right remote pool per VLAN', () => {
   it('a VLAN10 client gets a VLAN10 address relayed through the switch SVI', async () => {
     const { h1 } = await buildLab();
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
     const state = dhcpState(h1, 'eth0');
     expect(state.state).toBe('BOUND');
@@ -86,7 +86,7 @@ describe('L3 switch DHCP relay — real giaddr picks the right remote pool per V
 
   it('a VLAN20 client gets a VLAN20 address relayed through the switch SVI', async () => {
     const { h2 } = await buildLab();
-    const out = await h2.executeCommand('dhclient -v eth0');
+    const out = await h2.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
     const state = dhcpState(h2, 'eth0');
     expect(state.state).toBe('BOUND');
@@ -96,7 +96,7 @@ describe('L3 switch DHCP relay — real giaddr picks the right remote pool per V
 
   it('the central server sees the relayed DISCOVER with a real giaddr (not a direct in-memory registration)', async () => {
     const { h1, r1 } = await buildLab();
-    await h1.executeCommand('dhclient eth0');
+    await h1.executeCommand('sudo dhclient eth0');
     const binding = await r1.executeCommand('show ip dhcp binding');
     expect(binding).toMatch(/10\.0\.10\.\d+/);
   });

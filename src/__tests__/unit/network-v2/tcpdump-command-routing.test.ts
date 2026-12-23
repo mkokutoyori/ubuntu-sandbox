@@ -32,8 +32,8 @@ describe('tcpdump — unified command routing (PRD-tcpdump.md P1)', () => {
 
   it('a piped invocation sees ICMP traffic just like a bare invocation (rich engine, not the old TCP-only fallback)', async () => {
     const { pc1, pc2 } = setupLAN();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     const piped = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 -nn icmp | grep ICMP', async () => {
       await pc1.executeCommand('ping -c 1 10.0.0.2');
@@ -43,8 +43,8 @@ describe('tcpdump — unified command routing (PRD-tcpdump.md P1)', () => {
 
   it('a redirected/composite invocation reaches the same rich engine', async () => {
     const { pc1, pc2 } = setupLAN();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 -nn icmp > /tmp/out.txt; cat /tmp/out.txt', async () => {
       await pc1.executeCommand('ping -c 1 10.0.0.2');
@@ -54,8 +54,8 @@ describe('tcpdump — unified command routing (PRD-tcpdump.md P1)', () => {
 
   it('a quoted multi-word BPF filter still parses correctly through the registered-command dispatch', async () => {
     const { pc1, pc2 } = setupLAN();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 "icmp and host 10.0.0.2"', async () => {
       await pc1.executeCommand('ping -c 1 10.0.0.2');

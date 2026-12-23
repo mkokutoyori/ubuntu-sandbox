@@ -42,8 +42,8 @@ async function lab(profileLines: readonly string[]) {
   ];
   const replies: string[] = [];
   for (const line of lines) replies.push(await fw.executeCommand(line));
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.1.0.10/24 dev eth0', 'ip route add default via 10.1.0.1']) await pc.executeCommand(line);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.2.0.10/24 dev eth0', 'ip route add default via 10.2.0.1']) await resolver.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip route add default via 10.1.0.1']) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip route add default via 10.2.0.1']) await resolver.executeCommand(line);
   return { fw, pc, replies };
 }
 

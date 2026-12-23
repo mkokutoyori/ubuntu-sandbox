@@ -84,7 +84,7 @@ Passerelle(dhcp-config)# end
 Ouvrez le terminal du PC Linux et tapez :
 
 ```bash
-dhclient eth0
+sudo dhclient eth0
 ```
 
 **Résultat attendu :**
@@ -166,7 +166,7 @@ Quand vous quittez un réseau, vous pouvez libérer votre adresse pour qu'elle s
 
 **Sur Linux :**
 ```bash
-dhclient -r eth0
+sudo dhclient -r eth0
 ```
 
 **Sur Windows :**
@@ -186,7 +186,7 @@ Pour prolonger votre bail avant qu'il n'expire :
 
 **Sur Linux :**
 ```bash
-dhclient eth0
+sudo dhclient eth0
 ```
 
 **Sur Windows :**
@@ -196,9 +196,9 @@ ipconfig /renew
 
 ### Exercice pratique
 
-1. Sur le PC Linux, libérez l'adresse : `dhclient -r eth0`
+1. Sur le PC Linux, libérez l'adresse : `sudo dhclient -r eth0`
 2. Vérifiez que l'interface n'a plus d'IP : `ip addr show eth0`
-3. Redemandez une adresse : `dhclient eth0`
+3. Redemandez une adresse : `sudo dhclient eth0`
 4. Avez-vous obtenu la même adresse ou une différente ?
 
 ---
@@ -364,8 +364,8 @@ Le PC n'a pas pu contacter de serveur DHCP. Il s'est attribué une adresse APIPA
 
 | Action | Linux | Windows |
 |--------|-------|---------|
-| Obtenir une IP | `dhclient eth0` | `ipconfig /renew` |
-| Libérer l'IP | `dhclient -r eth0` | `ipconfig /release` |
+| Obtenir une IP | `sudo dhclient eth0` | `ipconfig /renew` |
+| Libérer l'IP | `sudo dhclient -r eth0` | `ipconfig /release` |
 | Voir la config | `ip addr show` | `ipconfig /all` |
 
 ---

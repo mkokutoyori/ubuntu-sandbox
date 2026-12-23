@@ -88,7 +88,7 @@ describe('Scénario 14 (Cisco) — NAT et DHCP : cohérence allocation/traductio
   describe('configuration DHCP et couverture par l\'ACL NAT', () => {
     it('dhclient -v eth0 obtient réellement un bail DHCP dans 192.168.10.31-254 (plage non exclue)', async () => {
       const { pc1 } = await buildLab();
-      const out = await pc1.executeCommand('dhclient -v eth0');
+      const out = await pc1.executeCommand('sudo dhclient -v eth0');
       expect(out).not.toMatch(/no dhcpoffers received|failed/i);
 
       const ip = await pc1.executeCommand('ip -4 addr show eth0');
@@ -100,7 +100,7 @@ describe('Scénario 14 (Cisco) — NAT et DHCP : cohérence allocation/traductio
 
     it('show ip dhcp binding liste le bail actif du client avec son adresse MAC', async () => {
       const { pc1, router } = await buildLab();
-      await pc1.executeCommand('dhclient -v eth0');
+      await pc1.executeCommand('sudo dhclient -v eth0');
 
       const out = await router.executeCommand('show ip dhcp binding');
       expect(out).toMatch(/192\.168\.10\.(3[1-9]|[4-9]\d|1\d\d|2[0-4]\d|25[0-4])/);
@@ -117,7 +117,7 @@ describe('Scénario 14 (Cisco) — NAT et DHCP : cohérence allocation/traductio
   describe('corrélation DHCP + NAT pour la traçabilité', () => {
     it('l\'IP obtenue par DHCP est celle qui apparaît dans show ip nat translations après trafic sortant', async () => {
       const { pc1, router } = await buildLab();
-      await pc1.executeCommand('dhclient -v eth0');
+      await pc1.executeCommand('sudo dhclient -v eth0');
       const ipOut = await pc1.executeCommand('ip -4 addr show eth0');
       const leasedIp = /inet (192\.168\.10\.\d+)/.exec(ipOut)![1];
 
@@ -129,7 +129,7 @@ describe('Scénario 14 (Cisco) — NAT et DHCP : cohérence allocation/traductio
 
     it('show arp corrèle l\'IP louée à une adresse MAC connue sur GigabitEthernet0/0', async () => {
       const { pc1, router } = await buildLab();
-      await pc1.executeCommand('dhclient -v eth0');
+      await pc1.executeCommand('sudo dhclient -v eth0');
       const ipOut = await pc1.executeCommand('ip -4 addr show eth0');
       const leasedIp = /inet (192\.168\.10\.\d+)/.exec(ipOut)![1];
       await pc1.executeCommand(`ping -c 1 ${GW_INSIDE}`);

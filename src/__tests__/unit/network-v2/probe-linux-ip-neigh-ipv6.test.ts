@@ -23,8 +23,8 @@ async function pair() {
   const b = new LinuxPC('linux-pc', 'B', 200, 0);
   a.powerOn(); b.powerOn();
   new Cable('c').connect(a.getPorts()[0], b.getPorts()[0]);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0', 'ip -6 addr add 2001:db8::1/64 dev eth0']) await a.executeCommand(line);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0', 'ip -6 addr add 2001:db8::2/64 dev eth0']) await b.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0', 'sudo ip -6 addr add 2001:db8::1/64 dev eth0']) await a.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo ip -6 addr add 2001:db8::2/64 dev eth0']) await b.executeCommand(line);
   await a.executeCommand('ping -c 1 10.0.0.2');
   await a.executeCommand('ping6 -c 1 2001:db8::2');
   return a;

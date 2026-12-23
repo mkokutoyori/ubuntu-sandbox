@@ -33,8 +33,8 @@ async function lab(steps: readonly Step[], proxyPort = 1080) {
   client.powerOn();
   proxy.powerOn();
   new Cable('c').connect(client.getPort('eth0')!, proxy.getPort('eth0')!);
-  await client.executeCommand('ifconfig eth0 192.168.1.1');
-  await proxy.executeCommand('ifconfig eth0 192.168.1.2');
+  await client.executeCommand('sudo ifconfig eth0 192.168.1.1');
+  await proxy.executeCommand('sudo ifconfig eth0 192.168.1.2');
   const connections: string[][] = [];
   const stack = (proxy as unknown as { getTcpStack(): { listen(port: number, options: object): unknown } }).getTcpStack();
   stack.listen(proxyPort, {

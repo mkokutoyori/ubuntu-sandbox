@@ -86,7 +86,7 @@ test.describe('tcpdump : VRRP, HSRP et PIM en octets réels', () => {
     const router = await addDevice(page, 'router-cisco', 600, 260);
     await cable(page, host, 0, hub, 0);
     await cable(page, router, 0, hub, 1);
-    await configure(page, host, ['ifconfig eth0 10.9.0.2 netmask 255.255.255.0']);
+    await configure(page, host, ['sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0']);
     await configure(page, router, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'end']);
 
     await captureWhile(page, host, '/tmp/vrrp.cap', 3, router, ['configure terminal', 'interface GigabitEthernet0/0', 'vrrp 1 ip 10.9.0.254', 'vrrp 1 priority 120', 'end']);

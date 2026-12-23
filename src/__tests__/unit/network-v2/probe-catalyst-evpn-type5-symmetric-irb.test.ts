@@ -49,9 +49,9 @@ async function lab(withL3: boolean) {
   await cfg(a, fabric('10.0.0.1', '10.0.0.2', 100, '10.100.0.1', withL3));
   await cfg(b, fabric('10.0.0.2', '10.0.0.1', 200, '10.200.0.1', withL3));
   for (const [host, ip, gw] of [[h1, '10.100.0.10', '10.100.0.1'], [h2, '10.200.0.10', '10.200.0.1']] as const) {
-    await host.executeCommand('ip link set eth0 up');
-    await host.executeCommand(`ip addr add ${ip}/24 dev eth0`);
-    await host.executeCommand(`ip route add default via ${gw}`);
+    await host.executeCommand('sudo ip link set eth0 up');
+    await host.executeCommand(`sudo ip addr add ${ip}/24 dev eth0`);
+    await host.executeCommand(`sudo ip route add default via ${gw}`);
   }
   for (const sw of [a, b, a, b]) await sw.executeCommand('show bgp l2vpn evpn summary');
   return { a, b, h1, h2 };

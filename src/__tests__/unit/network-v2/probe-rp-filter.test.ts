@@ -45,7 +45,7 @@ const run = async (device: LinuxPC, command: string): Promise<string> => {
 };
 
 async function delivers(): Promise<boolean> {
-  await run(a, 'ip addr add 172.16.9.9/32 dev eth0');
+  await run(a, 'sudo ip addr add 172.16.9.9/32 dev eth0');
   await run(b, 'nc -lu 9000 > /tmp/got &');
   await run(a, 'printf x | nc -u -w1 -s 172.16.9.9 10.0.0.2 9000');
   return (await run(b, 'cat /tmp/got')).includes('x');
@@ -68,21 +68,21 @@ describe('rp_filter', () => {
   });
 
   it('loose mode accepts the same source once a default route exists', async () => {
-    await run(b, 'ip route add default via 10.0.0.1 dev eth0');
+    await run(b, 'sudo ip route add default via 10.0.0.1 dev eth0');
     expect(await delivers()).toBe(true);
   });
 
   it('strict mode (1) drops it when the route leaves by another interface', async () => {
     await run(b, 'sysctl -w net.ipv4.conf.all.rp_filter=1');
     await run(b, 'sysctl -w net.ipv4.conf.eth0.rp_filter=1');
-    await run(b, 'ip route add 172.16.9.0/24 dev eth1');
+    await run(b, 'sudo ip route add 172.16.9.0/24 dev eth1');
     expect(await delivers()).toBe(false);
   });
 
   it('strict mode accepts it when the route leaves by the arrival interface', async () => {
     await run(b, 'sysctl -w net.ipv4.conf.all.rp_filter=1');
     await run(b, 'sysctl -w net.ipv4.conf.eth0.rp_filter=1');
-    await run(b, 'ip route add default via 10.0.0.1 dev eth0');
+    await run(b, 'sudo ip route add default via 10.0.0.1 dev eth0');
     expect(await delivers()).toBe(true);
   });
 

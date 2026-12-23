@@ -49,7 +49,7 @@ async function forti(rapid: 'enable' | 'disable' | null) {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC-LAN', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await run(pc, ['ip link set eth0 up']);
+  await run(pc, ['sudo ip link set eth0 up']);
   await run(fgt, [
     'config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping',

@@ -144,7 +144,7 @@ describe('Cisco L3 switch — serveur DHCP intégré', () => {
 
   it('PC1 dhclient -v eth0 : DORA complet via le switch', async () => {
     const { pc1 } = await buildDhcpLan();
-    const out = await pc1.executeCommand('dhclient -v eth0');
+    const out = await pc1.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/DHCPDISCOVER/);
     expect(out).toMatch(/DHCPOFFER of 10\.0\.10\.\d+/);
     expect(out).toMatch(/DHCPACK of 10\.0\.10\.\d+/);
@@ -153,7 +153,7 @@ describe('Cisco L3 switch — serveur DHCP intégré', () => {
 
   it('PC1 reçoit une IP dans la plage non exclue (>= .100)', async () => {
     const { pc1 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await pc1.executeCommand('ip addr show eth0');
     const m = /inet (10\.0\.10\.\d+)/.exec(out);
     expect(m).not.toBeNull();
@@ -163,8 +163,8 @@ describe('Cisco L3 switch — serveur DHCP intégré', () => {
 
   it('show ip dhcp binding liste les baux distribués', async () => {
     const { sw, pc1, pc2 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
-    await pc2.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
+    await pc2.executeCommand('sudo dhclient eth0');
     const out = await sw.executeCommand('show ip dhcp binding');
     const leases = (out.match(/10\.0\.10\.1\d{2}/g) ?? []);
     expect(leases.length).toBeGreaterThanOrEqual(2);
@@ -172,8 +172,8 @@ describe('Cisco L3 switch — serveur DHCP intégré', () => {
 
   it('PC1 et PC2 (tous deux en DHCP) communiquent dans le même VLAN', async () => {
     const { pc1, pc2 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
-    await pc2.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
+    await pc2.executeCommand('sudo dhclient eth0');
     const ip2 = /inet (10\.0\.10\.\d+)/.exec(await pc2.executeCommand('ip addr show eth0'))![1];
     const out = await pingOnSimulatedClock(pc1, `ping -c 2 ${ip2}`);
     expect(out).toMatch(/2 packets transmitted, 2 received/);

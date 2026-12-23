@@ -27,8 +27,8 @@ async function capture(): Promise<string> {
   new Cable('b').connect(client.getPort('eth0')!, hub.getPort('eth1')!);
   new Cable('c').connect(sniffer.getPort('eth0')!, hub.getPort('eth2')!);
   for (const [machine, address] of [[server, '10.0.0.1'], [client, '10.0.0.2'], [sniffer, '10.0.0.9']] as const) {
-    await machine.executeCommand(`ip addr add ${address}/24 dev eth0`);
-    await machine.executeCommand('ip link set eth0 up');
+    await machine.executeCommand(`sudo ip addr add ${address}/24 dev eth0`);
+    await machine.executeCommand('sudo ip link set eth0 up');
   }
   await server.executeCommand('mkdir -p /srv/share');
   await server.executeCommand(`sh -c 'echo "/srv/share 10.0.0.0/24(rw,sync,no_root_squash)" > /etc/exports'`);

@@ -54,8 +54,8 @@ async function throughFirewall(): Promise<Lab> {
     'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
     'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end',
   ]);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']);
-  await taper(srv as unknown as Cli, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1', 'systemctl start nginx']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']);
+  await taper(srv as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0', 'sudo ip route add default via 203.0.113.1', 'systemctl start nginx']);
   return { pc, srv, fw };
 }
 
@@ -65,8 +65,8 @@ async function directLink(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   pc.powerOn();
   srv.powerOn();
   new Cable('c').connect(pc.getPort('eth0') as never, srv.getPort('eth0') as never);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']);
-  await taper(srv as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0', 'systemctl start nginx']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']);
+  await taper(srv as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'systemctl start nginx']);
   return { pc, srv };
 }
 

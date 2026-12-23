@@ -44,7 +44,7 @@ describe('Editors open and save correctly when invoked through SSH', () => {
     new Cable('c1').connect(winA.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(linuxA.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
     await winA.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.1 255.255.255.0');
-    await linuxA.executeCommand('ifconfig eth0 10.0.0.2');
+    await linuxA.executeCommand('sudo ifconfig eth0 10.0.0.2');
     host = new WindowsTerminalSession('term-1', winA);
     await host.init?.();
   });

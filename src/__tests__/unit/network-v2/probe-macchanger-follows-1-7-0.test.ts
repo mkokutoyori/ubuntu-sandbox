@@ -32,7 +32,7 @@ const mac = (text: string): string => /(?:[0-9a-f]{2}:){5}[0-9a-f]{2}/.exec(text
 describe('witness', () => {
   it('WITNESS ip link set address changes the MAC the same ip link shows', async () => {
     const pc = await root();
-    await pc.executeCommand('ip link set eth0 address 02:aa:bb:cc:dd:ee');
+    await pc.executeCommand('sudo ip link set eth0 address 02:aa:bb:cc:dd:ee');
     expect(await pc.executeCommand('ip link show eth0')).toContain('02:aa:bb:cc:dd:ee');
   });
 });
