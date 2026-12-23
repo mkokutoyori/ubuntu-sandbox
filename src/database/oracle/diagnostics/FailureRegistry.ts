@@ -15,10 +15,34 @@ export interface DatabaseFailure {
   readonly priority: FailurePriority;
   readonly status: FailureStatus;
   readonly detectedAt: number;
+  readonly modifiedAt?: number;
+  readonly parentId?: number;
+  readonly grouping: boolean;
   readonly summary: string;
   readonly impact?: string;
   readonly children: readonly DatabaseFailure[];
 }
+
+export interface AdvisedAction {
+  readonly message: string;
+  readonly required: boolean;
+}
+
+export interface AdvisedRepair {
+  readonly id: number;
+  readonly strategy: string;
+  readonly scriptPath: string;
+}
+
+export interface RecordedAdvice {
+  readonly id: number;
+  readonly advisedAt: number;
+  readonly failureIds: readonly number[];
+  readonly actions: readonly AdvisedAction[];
+  readonly repair?: AdvisedRepair;
+}
+
+export type AdviceContent = Pick<RecordedAdvice, 'actions'> & { readonly repair?: Omit<AdvisedRepair, 'id'> };
 
 const FIRST_FAILURE_ID = 142;
 const FAILURE_ID_STEP = 3;
@@ -26,29 +50,56 @@ const FAILURE_ID_STEP = 3;
 export class FailureRegistry {
   private readonly records = new Map<string, DatabaseFailure>();
   private readonly closed: DatabaseFailure[] = [];
+  private readonly advices: RecordedAdvice[] = [];
   private nextId = FIRST_FAILURE_ID;
 
   assess(findings: readonly FailureFinding[], now: number): readonly DatabaseFailure[] {
     const found = new Set(findings.map(finding => finding.key));
-    for (const record of [...this.records.values()]) if (!found.has(record.key)) this.close(record);
-    return findings.map(finding => this.record(finding, now));
+    for (const record of [...this.records.values()]) if (!found.has(record.key)) this.close(record, now);
+    return findings.map(finding => {
+      const present = new Set(finding.children.map(child => child.key));
+      const repaired = this.records.get(finding.key)?.children.filter(child => !present.has(child.key)) ?? [];
+      this.closed.push(...repaired.map(child => this.closedRecord(child, now)));
+      return this.record(finding, now);
+    });
   }
+
+  observe(findings: readonly FailureFinding[], now: number): void {
+    for (const finding of findings) {
+      const present = new Set(finding.children.map(child => child.key));
+      const kept = this.records.get(finding.key)?.children.filter(child => !present.has(child.key)) ?? [];
+      this.record({ ...finding, children: [...kept, ...finding.children] }, now);
+    }
+  }
+
+  history(): readonly DatabaseFailure[] {
+    const open = [...this.records.values()].flatMap(record => [record, ...record.children]);
+    return [...open, ...this.closed].sort((a, b) => a.id - b.id);
+  }
+
+  recordAdvice(failures: readonly DatabaseFailure[], content: AdviceContent, now: number): void {
+    const id = this.takeId();
+    const failureIds = failures.flatMap(failure => (failure.children.length === 0 ? [failure.id] : failure.children.map(child => child.id).sort((a, b) => a - b)));
+    this.advices.push({ id, advisedAt: now, failureIds, actions: content.actions, ...(content.repair === undefined ? {} : { repair: { ...content.repair, id: id + 1 } }) });
+  }
+
+  advicesGiven(): readonly RecordedAdvice[] { return this.advices; }
 
   closedFailures(): readonly DatabaseFailure[] {
     return [...this.closed].sort((a, b) => Number(b.priority === 'CRITICAL') - Number(a.priority === 'CRITICAL') || b.id - a.id);
   }
 
-  close(failure: DatabaseFailure): void {
+  close(failure: DatabaseFailure, now: number): void {
     if (!this.records.delete(failure.key)) return;
-    const { impact, ...record } = failure;
-    this.closed.push(
-      ...failure.children.map(child => ({ ...child, status: 'CLOSED' as const })),
-      { ...record, ...(failure.children.length === 0 && impact !== undefined ? { impact } : {}), children: [], status: 'CLOSED' },
-    );
+    this.closed.push(...failure.children.map(child => this.closedRecord(child, now)), this.closedRecord(failure, now));
   }
 
-  changePriority(failure: DatabaseFailure, priority: 'HIGH' | 'LOW'): void {
-    this.records.set(failure.key, { ...failure, priority });
+  changePriority(failure: DatabaseFailure, priority: 'HIGH' | 'LOW', now: number): void {
+    this.records.set(failure.key, { ...failure, priority, modifiedAt: now });
+  }
+
+  private closedRecord(failure: DatabaseFailure, now: number): DatabaseFailure {
+    return { ...failure, children: [], status: 'CLOSED', modifiedAt: now };
   }
 
   private record(finding: FailureFinding, now: number): DatabaseFailure {
@@ -56,10 +107,13 @@ export class FailureRegistry {
     const id = known?.id ?? this.reopenedId(finding) ?? this.takeId();
     const children = finding.children.map((child): DatabaseFailure => {
       const seen = known?.children.find(candidate => candidate.key === child.key);
-      return { ...child, id: seen?.id ?? this.takeId(), status: 'OPEN', detectedAt: seen?.detectedAt ?? now, children: [] };
+      return { ...child, id: seen?.id ?? this.takeId(), parentId: id, grouping: false, status: 'OPEN', detectedAt: seen?.detectedAt ?? now, children: [] };
     });
+    const grouping = children.length > 0;
+    const grown = grouping && children.some(child => !known?.children.some(candidate => candidate.id === child.id));
+    const modifiedAt = grown ? now : known?.modifiedAt;
     const record: DatabaseFailure = {
-      ...finding, id, children, status: 'OPEN', detectedAt: known?.detectedAt ?? now, priority: known?.priority ?? finding.priority,
+      ...finding, id, children, grouping, ...(modifiedAt === undefined ? {} : { modifiedAt }), status: 'OPEN', detectedAt: known?.detectedAt ?? now, priority: known?.priority ?? finding.priority,
     };
     this.records.set(finding.key, record);
     return record;

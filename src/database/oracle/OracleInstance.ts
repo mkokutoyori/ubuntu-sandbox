@@ -32,7 +32,7 @@ import { corruptBlockLines, datafileFailure, lostDatafileLines, oracleFailure } 
 import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
 import { renderRedoStream } from './storage/RedoStream';
-import { FailureRegistry } from './diagnostics/FailureRegistry';
+import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
@@ -652,6 +652,14 @@ export class OracleInstance {
   }
 
   readonly failures = new FailureRegistry();
+
+  private _failureFinder: (() => readonly FailureFinding[]) | null = null;
+  setFailureFinder(finder: () => readonly FailureFinding[]): void { this._failureFinder = finder; }
+
+  observedFailures(): FailureRegistry {
+    this.failures.observe(this._failureFinder?.() ?? [], this._hostClock.nowMs());
+    return this.failures;
+  }
   private _datafilesRefusedAtOpen: ReadonlySet<number> = new Set();
 
   get datafilesRefusedAtOpen(): ReadonlySet<number> { return this._datafilesRefusedAtOpen; }
