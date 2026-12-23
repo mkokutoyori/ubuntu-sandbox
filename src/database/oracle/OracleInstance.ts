@@ -187,6 +187,7 @@ const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null
 export interface BackgroundProcess {
   name: string;
   pid: number;
+  readonly sid: number;
   orapid: number;
   description: string;
 }
@@ -290,8 +291,8 @@ export class OracleInstance {
     this._osProcesses = port;
   }
 
-  private spawnBackgroundProcess(name: string, orapid = this.freeOraclePid()): BackgroundProcess {
-    return { name, pid: this.spawnBackgroundOsProcess(name), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+  private spawnBackgroundProcess(name: string, sid: number, orapid = this.freeOraclePid()): BackgroundProcess {
+    return { name, sid, pid: this.spawnBackgroundOsProcess(name), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
   }
 
   private spawnBackgroundOsProcess(name: string): number {
@@ -323,6 +324,13 @@ export class OracleInstance {
     let orapid = this.highestOraclePid();
     while (taken.has(orapid)) orapid -= 1;
     return orapid;
+  }
+
+  private freeBackgroundSidFromTop(): number {
+    const taken = new Set(this._backgroundProcesses.map(process => process.sid));
+    let sid = Number(this.getParameter('sessions') ?? this.config.maxSessions);
+    while (taken.has(sid)) sid -= 1;
+    return sid;
   }
 
   highestOraclePid(): number {
@@ -2166,14 +2174,14 @@ export class OracleInstance {
     if (this._archiveLogMode) names.push('ARC0');
     if (this._changeTracking !== null) names.push(CHANGE_TRACKING_WRITER);
     this._backgroundProcesses = [];
-    for (const name of names) this._backgroundProcesses.push(this.spawnBackgroundProcess(name));
+    names.forEach((name, index) => this._backgroundProcesses.push(this.spawnBackgroundProcess(name, index + 1)));
     for (const server of this._serverProcesses.values()) {
       if (server.orapid === IDLE_INSTANCE_ORACLE_PID) server.orapid = this.freeOraclePidFromTop();
     }
     for (const p of this._backgroundProcesses) {
       this.getBus().publish({
         topic: 'oracle.instance.background-process-started',
-        payload: { ...this.ref(), name: p.name, pid: p.pid, description: p.description },
+        payload: { ...this.ref(), name: p.name, pid: p.pid, sessionSid: p.sid, description: p.description },
       });
     }
   }
@@ -2223,12 +2231,12 @@ export class OracleInstance {
         payload: { ...this.ref(), name: proc.name, pid: proc.pid },
       });
       this._osProcesses.reap(proc.pid);
-      proc.pid = this.spawnBackgroundProcess(proc.name, proc.orapid).pid;
+      proc.pid = this.spawnBackgroundProcess(proc.name, proc.sid, proc.orapid).pid;
       this.logAlert(`Process termination detected (ospid: ${pid})`);
       this.logAlert(`Restarting dead background process ${proc.name}`);
       this.getBus().publish({
         topic: 'oracle.instance.background-process-started',
-        payload: { ...this.ref(), name: proc.name, pid: proc.pid, description: proc.description },
+        payload: { ...this.ref(), name: proc.name, pid: proc.pid, sessionSid: proc.sid, description: proc.description },
       });
       return 'restarted';
     });
@@ -3009,11 +3017,11 @@ export class OracleInstance {
 
   private startOptionalBackgroundProcess(name: string): void {
     if (this._state === 'SHUTDOWN' || this._backgroundProcesses.some(process => process.name === name)) return;
-    const process = this.spawnBackgroundProcess(name);
+    const process = this.spawnBackgroundProcess(name, this.freeBackgroundSidFromTop());
     this._backgroundProcesses.push(process);
     this.getBus().publish({
       topic: 'oracle.instance.background-process-started',
-      payload: { ...this.ref(), name: process.name, pid: process.pid, description: process.description },
+      payload: { ...this.ref(), name: process.name, pid: process.pid, sessionSid: process.sid, description: process.description },
     });
   }
 

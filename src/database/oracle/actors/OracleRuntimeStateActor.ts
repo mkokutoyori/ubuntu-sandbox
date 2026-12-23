@@ -83,6 +83,10 @@ export class OracleRuntimeStateActor {
         if (p.newState === 'SHUTDOWN') this.clearVolatileState();
       })),
 
+      this.bus.subscribe('oracle.instance.background-process-started', scoped<{ deviceId: string; sessionSid: number }>((p) => {
+        this.state.statistics.logon(p.sessionSid);
+      })),
+
       this.bus.subscribe('oracle.session.connected', scoped<{
         deviceId: string; sessionId: string; schema: string; role?: string;
       }>((p) => {

@@ -15,7 +15,7 @@ registerView({
       'gc current blocks received': cluster?.gcCurrentBlocksReceived ?? 0,
     };
     const rows = [
-      ...STATISTICS.map(statistic => ({ statistic, value: systemStatisticValue(statistic.name, catalog, runtime) })),
+      ...STATISTICS.map(statistic => ({ statistic, value: systemStatisticValue(statistic.name, catalog, instance, runtime) })),
       ...CLUSTER_STATISTICS.map(statistic => ({ statistic, value: clusterValues[statistic.name] })),
     ].sort((left, right) => left.statistic.number - right.statistic.number);
     return queryResult(

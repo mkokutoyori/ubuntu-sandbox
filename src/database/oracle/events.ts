@@ -30,6 +30,7 @@ export interface OracleInstanceStateChangedPayload extends OracleDeviceRef {
 export interface OracleBackgroundProcessStartedPayload extends OracleDeviceRef {
   name: string;
   pid: number;
+  sessionSid: number;
   description: string;
 }
 
