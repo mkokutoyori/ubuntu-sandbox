@@ -16,7 +16,10 @@ import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
-import type { LinuxProcessManager } from './LinuxProcessManager';
+import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager';
+import type { LinuxProcess } from './process/LinuxProcess';
+import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
+import { APACHE2_UNIT_FILE, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxService } from './service/LinuxService';
 import { ownedDirectoriesOf } from './systemd/UnitConfinement';
@@ -57,7 +60,7 @@ export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'indir
 export type ServiceType = 'simple' | 'forking' | 'oneshot' | 'notify' | 'idle' | 'dbus';
 
 /** Restart= directive: when to restart the service automatically. */
-export type RestartPolicy = 'no' | 'on-failure' | 'on-success' | 'always' | 'on-abnormal';
+export type RestartPolicy = 'no' | 'on-failure' | 'on-success' | 'always' | 'on-abnormal' | 'on-abort' | 'on-watchdog';
 
 export type UnitCommandKind = 'condition' | 'startPre' | 'start' | 'startPost' | 'reload' | 'stop' | 'stopPost';
 export type UnitCommands = Readonly<Partial<Record<UnitCommandKind, readonly ExecCommand[]>>>;
@@ -621,10 +624,8 @@ const SERVER_UNITS: DefaultUnit[] = [
     description: 'The Apache HTTP Server',
     type: 'forking',
     execStart: '/usr/sbin/apachectl start',
-    execReload: '/usr/sbin/apachectl graceful',
-    user: 'www-data',
-    after: ['network.target', 'remote-fs.target'],
     enabledByDefault: false,
+    verbatim: APACHE2_UNIT_FILE,
   },
   {
     name: 'isc-dhcp-server',
@@ -723,11 +724,9 @@ const SERVER_UNITS: DefaultUnit[] = [
     name: 'nginx',
     description: 'A high performance web server and a reverse proxy server',
     type: 'forking',
-    execStart: '/usr/sbin/nginx -g "daemon on; master_process on;"',
-    execReload: '/usr/sbin/nginx -s reload',
-    user: 'www-data',
-    after: ['network.target', 'remote-fs.target'],
+    execStart: '/usr/sbin/nginx',
     enabledByDefault: false,
+    verbatim: NGINX_UNIT_FILE,
   },
   {
     name: 'mysql',
@@ -868,6 +867,8 @@ const simulatedUnits = [...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DE
 const SIMULATED_UNITS: ReadonlySet<string> = new Set(simulatedUnits.map((unit) => unit.name));
 export const DAEMON_PROGRAMS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS]
   .filter((unit) => unit.type !== 'oneshot').map((unit) => executablePathOf(unit.execStart)?.split('/').pop() ?? ''));
+
+const DEFAULT_TASKS_MAX_PERCENT = 15;
 
 export class LinuxServiceManager {
   private nowMs: () => number = simulationNowMs;
@@ -1425,32 +1426,122 @@ export class LinuxServiceManager {
 
   private readonly pendingReadiness = new Map<string, { name: string; complete: () => void }>();
 
+  private readonly daemonProcesses = new Map<string, DaemonDescription>();
+  private readonly workerProcesses = new Map<string, Map<number, WorkerProcess>>();
+
+  describeDaemon(name: string, processes: DaemonDescription): void {
+    this.daemonProcesses.set(name, processes);
+    const unit = this.units.get(name);
+    if (unit?.mainPid === undefined) return;
+    const { title, command } = processes(unit.execStart);
+    if (title !== undefined) this.processMgr.setTitle(unit.mainPid, title, tokenizeCommand(command));
+  }
+
+  tasksMaxOf(u: LinuxService): string {
+    if (u.tasksMax !== undefined) return u.tasksMax;
+    const limitIn = (file: string): number => Number(this.vfs.readFile(`/proc/sys/kernel/${file}`)?.trim() ?? NaN);
+    const limits = [limitIn('threads-max'), limitIn('pid_max') - 1].filter((limit) => limit > 0);
+    return limits.length === 0 ? 'infinity' : String(Math.floor(Math.min(...limits) * DEFAULT_TASKS_MAX_PERCENT / 100));
+  }
+
+  processesOf(name: string): LinuxProcess[] {
+    return this.processMgr.list({ serviceName: name });
+  }
+
+  workersOfMain(pid: number): number[] {
+    const unit = this.findByMainPid(pid);
+    return unit === null ? [] : [...this.workerProcesses.get(unit.name)?.keys() ?? []];
+  }
+
+  mainOfWorker(pid: number): number | undefined {
+    for (const [name, workers] of this.workerProcesses) if (workers.has(pid)) return this.units.get(name)?.mainPid;
+    return undefined;
+  }
+
+  noteWorkerExited(pid: number): void {
+    for (const [name, workers] of this.workerProcesses) {
+      const worker = workers.get(pid);
+      const unit = this.units.get(name);
+      if (worker === undefined || unit === undefined) continue;
+      workers.delete(pid);
+      if (unit.state === 'active') this.spawnWorker(unit, worker);
+      return;
+    }
+  }
+
+  reloadDaemon(name: string): void {
+    if (this.configChecks.get(name)?.('reload').ok === false) return;
+    for (const listener of this.listeners) listener('reload', name);
+    this.replaceWorkers(name);
+  }
+
+  replaceWorkers(name: string): void {
+    const unit = this.units.get(name);
+    const daemon = unit === undefined ? undefined : this.daemonProcesses.get(name)?.(unit.execStart);
+    if (unit?.mainPid === undefined || daemon === undefined) return;
+    const former = this.workerProcesses.get(name);
+    this.workerProcesses.set(name, new Map());
+    for (const worker of daemon.workers) this.spawnWorker(unit, worker);
+    for (const pid of former?.keys() ?? []) this.processMgr.exit(pid, 0);
+  }
+
+  private releaseWorkers(u: LinuxService): void {
+    const workers = this.workerProcesses.get(u.name);
+    this.workerProcesses.delete(u.name);
+    for (const pid of workers?.keys() ?? []) this.processMgr.exit(pid, 0);
+  }
+
+  private spawnWorker(u: LinuxService, worker: WorkerProcess): void {
+    const main = u.mainPid === undefined ? undefined : this.processMgr.get(u.mainPid);
+    if (main === undefined) return;
+    const account = this.programs?.account(worker.user) ?? null;
+    const profile = serviceMemoryProfile(u.name);
+    const child = this.processMgr.spawn({
+      command: worker.command ?? main.command, comm: worker.comm ?? main.comm, exe: main.exe,
+      user: worker.user, uid: account?.uid ?? main.uid, gid: account?.gid ?? main.gid,
+      ppid: main.pid, serviceName: u.name, vsize: profile.vsize, rss: profile.rss, threads: worker.threads,
+    });
+    if (worker.title !== undefined) this.processMgr.setTitle(child.pid, worker.title, tokenizeCommand(this.daemonProcesses.get(u.name)?.(u.execStart).command ?? ''));
+    const workers = this.workerProcesses.get(u.name) ?? new Map<number, WorkerProcess>();
+    workers.set(child.pid, worker);
+    this.workerProcesses.set(u.name, workers);
+  }
+
+  private runLaunchers(u: LinuxService): void {
+    u.exited = [];
+    const launchers: readonly UnitCommandKind[] = u.type === 'forking' ? ['startPre', 'start'] : ['startPre'];
+    for (const kind of launchers) {
+      for (const { argv } of u.exec[kind] ?? []) {
+        const pid = this.spawnProgram(u, argv.join(' '));
+        this.processMgr.exit(pid, 0);
+        u.exited.push({ directive: DIRECTIVE_OF_KIND[kind], argv, pid, exitCode: 0 });
+      }
+    }
+  }
+
+  private spawnMain(u: LinuxService): void {
+    const user = u.user || 'root';
+    const daemon = this.daemonProcesses.get(u.name)?.(u.execStart);
+    if (daemon !== undefined) this.runLaunchers(u);
+    const account = u.dynamicUser && this.dynamicUsers ? this.dynamicUsers.allocate(user) : this.programs?.account(user) ?? null;
+    const fallback = user === 'root' ? 0 : 1;
+    const command = (daemon?.command ?? this.listenerSpecFor(u.name)?.daemonCommand ?? u.execStart).replace(/\$MAINPID/g, '');
+    const overriding = u.portOverride?.cliArg ? ` ${u.portOverride.cliArg}` : '';
+    const profile = serviceMemoryProfile(u.name);
+    const main = this.processMgr.spawn({
+      command: `${command}${overriding}`,
+      comm: daemon?.comm, user, uid: account?.uid ?? fallback, gid: account?.gid ?? fallback,
+      serviceName: u.name, vsize: profile.vsize, rss: profile.rss, environ: this.serviceEnviron(u.name),
+    });
+    if (daemon?.title !== undefined) this.processMgr.setTitle(main.pid, `${daemon.title}${overriding}`, tokenizeCommand(daemon.command));
+    u.mainPid = main.pid;
+    for (const worker of daemon?.workers ?? []) this.spawnWorker(u, worker);
+  }
+
   private beginActivation(u: LinuxService): OperationResult {
     const prev = u.state;
     u.state = 'activating';
-    const userEntry = u.user || 'root';
-    let uid = userEntry === 'root' ? 0 : 1;
-    let gid = userEntry === 'root' ? 0 : 1;
-    if (u.dynamicUser && this.dynamicUsers) {
-      const allocated = this.dynamicUsers.allocate(userEntry);
-      uid = allocated.uid;
-      gid = allocated.gid;
-    }
-    const daemon = this.listenerSpecFor(u.name)?.daemonCommand;
-    let expanded = (daemon ?? u.execStart).replace(/\$MAINPID/g, '');
-    if (u.portOverride?.cliArg) expanded = `${expanded} ${u.portOverride.cliArg}`;
-    const profile = serviceMemoryProfile(u.name);
-    const proc = this.processMgr.spawn({
-      command: expanded,
-      user: userEntry,
-      uid,
-      gid,
-      serviceName: u.name,
-      vsize: profile.vsize,
-      rss: profile.rss,
-      environ: this.serviceEnviron(u.name),
-    });
-    u.mainPid = proc.pid;
+    this.spawnMain(u);
     this.emitStateChanged(u.name, prev, 'activating');
     return { ok: true };
   }
@@ -1541,6 +1632,7 @@ export class LinuxServiceManager {
     }
     this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
     this.emitLifecycle('reload', u.name);
+    this.replaceWorkers(u.name);
     return { ok: true };
   }
 
@@ -1687,6 +1779,7 @@ export class LinuxServiceManager {
     if (!u) return;
     u.lastExit = { code: exit.code, signal: exit.signal, pid: u.mainPid };
     u.mainPid = undefined;
+    this.releaseWorkers(u);
     // The single point that records "the main process is gone", whatever
     // killed it — so it is the single place systemd's own cleanup belongs.
     // Spreading it over `markFailed`/`scheduleAutoRestart`/… would let the
@@ -2188,31 +2281,7 @@ export class LinuxServiceManager {
       return { ok: true };
     }
     u.state = 'activating';
-    const userEntry = u.user || 'root';
-    let uid = userEntry === 'root' ? 0 : 1;
-    let gid = userEntry === 'root' ? 0 : 1;
-    if (u.dynamicUser && this.dynamicUsers) {
-      const allocated = this.dynamicUsers.allocate(userEntry);
-      uid = allocated.uid;
-      gid = allocated.gid;
-    }
-    // The process the unit leaves behind: the daemon it forks when the
-    // listener spec declares one (lsnrctl start → tnslsnr), else ExecStart.
-    const daemon = this.listenerSpecFor(u.name)?.daemonCommand;
-    let expanded = (daemon ?? u.execStart).replace(/\$MAINPID/g, '');
-    if (u.portOverride?.cliArg) expanded = `${expanded} ${u.portOverride.cliArg}`;
-    const profile = serviceMemoryProfile(u.name);
-    const proc = this.processMgr.spawn({
-      command: expanded,
-      user: userEntry,
-      uid,
-      gid,
-      serviceName: u.name,
-      vsize: profile.vsize,
-      rss: profile.rss,
-      environ: this.serviceEnviron(u.name),
-    });
-    u.mainPid = proc.pid;
+    this.spawnMain(u);
     if (u.type === 'oneshot') return this.completeOneshot(u, prev);
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
@@ -2220,7 +2289,7 @@ export class LinuxServiceManager {
     // §F5.9 — le service démarre, puis le noyau constate qu'il dépasse son
     // plafond mémoire et le tue. L'ordre compte : sur un vrai système le
     // processus EXISTE avant d'être tué, ce n'est pas un démarrage refusé.
-    this.oomKillIfOverMemoryMax(u, profile.rss);
+    this.oomKillIfOverMemoryMax(u, serviceMemoryProfile(u.name).rss);
     return { ok: true };
   }
 
@@ -2310,6 +2379,8 @@ export class LinuxServiceManager {
    * look permanent, which is the opposite of what a real box does.
    */
   private clearRuntimeDirectory(u: LinuxService): void {
+    const pidFile = u.settings.PIDFile?.at(-1);
+    if (pidFile) this.vfs.deleteFile(pidFile);
     const dir = runtimeDirectoryFor(u.name);
     if (dir) this.vfs.rmrf(dir);
   }
@@ -2321,6 +2392,7 @@ export class LinuxServiceManager {
     if (u.mainPid !== undefined) {
       // SIGTERM: the daemon gets to run its handler, and that is what
       // removes the pid file. A SIGKILL never reaches this path.
+      this.releaseWorkers(u);
       this.processMgr.kill(u.mainPid, 'SIGTERM');
       this.clearRuntimeArtifacts(u);
       u.mainPid = undefined;

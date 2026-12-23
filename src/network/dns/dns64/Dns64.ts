@@ -1,5 +1,7 @@
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { ipv6MatchesPrefix } from '@/network/core/RoutingTable';
+import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
+import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
 import { RRType } from '@/network/dns/wire/RRType';
 import { ipv6FromPtrName } from '@/network/dns/compat/DnsWireCompat';
 import {
@@ -28,6 +30,7 @@ export interface Dns64Rule {
   readonly exclude: readonly Ipv6Range[];
   readonly recursiveOnly: boolean;
   readonly breakDnssec: boolean;
+  readonly keepsAnswerTtl?: boolean;
 }
 
 export interface Dns64Query {
@@ -38,6 +41,26 @@ export interface Dns64Query {
 }
 
 export type Dns64Lookup = (qname: string, qtype: number) => Promise<ResolutionResult>;
+
+export function resolutionOfMessage(message: DnsMessage): ResolutionResult {
+  return {
+    status: message.flags.rcode === DnsRcode.NOERROR ? 'NOERROR'
+      : message.flags.rcode === DnsRcode.NXDOMAIN ? 'NXDOMAIN' : 'SERVFAIL',
+    answers: message.answers,
+    authorities: message.authorities,
+    fromCache: false,
+    ...(message.flags.ad ? { security: 'secure' as const } : {}),
+  };
+}
+
+export function messageOfResolution(response: DnsMessage, result: ResolutionResult): DnsMessage {
+  return {
+    ...response,
+    flags: { ...response.flags, rcode: DnsRcode[result.status], ad: false },
+    answers: [...result.answers],
+    authorities: [...(result.authorities ?? response.authorities)],
+  };
+}
 
 function isExcluded(address: IPv6Address, exclude: readonly Ipv6Range[]): boolean {
   return exclude.some((range) => ipv6MatchesPrefix(address, range.network, range.length));
@@ -97,7 +120,7 @@ export async function applyDns64(
   const chain = aResult.answers.filter((rr) => rr.data.type === RRType.CNAME);
   const synthetic = synthesizable.map((rr) => {
     if (rr.data.type !== RRType.A) throw new Error('unreachable');
-    const ttl = Math.min(rr.ttl, negativeTtl ?? DNS64_TTL_WITHOUT_SOA_SECONDS);
+    const ttl = rule.keepsAnswerTtl === true ? rr.ttl : Math.min(rr.ttl, negativeTtl ?? DNS64_TTL_WITHOUT_SOA_SECONDS);
     return makeAaaaRecord(rr.name, ttl, rule.prefix.synthesize(rr.data.address).toString());
   });
   return {

@@ -86,7 +86,7 @@ test.describe('Syslog — le collecteur central, depuis l\'interface', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 192.168.100.1 255.255.255.0', 'no shutdown', 'exit',
       'logging host 192.168.100.50', 'logging trap informational',
-      'logging facility local7', 'hostname R1-PROD', 'end']) {
+      'logging facility local7', 'hostname R1-PROD', 'logging origin-id hostname', 'end']) {
       await typeCmd(page, c);
     }
     await typeCmd(page, 'show logging');
@@ -96,7 +96,7 @@ test.describe('Syslog — le collecteur central, depuis l\'interface', () => {
     await openTerminal(page, collecteur);
     await typeCmd(page, 'grep CONFIG_I /var/log/syslog');
     await waitForText(page, '%SYS-5-CONFIG_I');
-    await waitForText(page, 'R1-PROD');
+    await waitForText(page, ' R1-PROD: ');
   });
 
   test('`/etc/logrotate.d/rsyslog` est livre, et `chattr +i` protege une archive', async ({ page }) => {

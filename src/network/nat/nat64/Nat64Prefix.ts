@@ -71,6 +71,11 @@ export class Nat64Prefix {
     return new Nat64Prefix(network, length as Nat64PrefixLength, wellKnown);
   }
 
+  static embeddingAnyIpv4(address: IPv6Address, length: Nat64PrefixLength): Nat64Prefix {
+    const network = toBytes(address).map((byte, index) => (index < length / 8 ? byte : 0));
+    return new Nat64Prefix(fromBytes(network), length, false);
+  }
+
   toString(): string {
     return `${this.network.toString()}/${this.length}`;
   }

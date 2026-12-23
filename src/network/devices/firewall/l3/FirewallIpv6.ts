@@ -1,13 +1,13 @@
 import type { Port } from '../../../hardware/Port';
 import {
   IP_PROTO_ICMPV6,
-  type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet,
+  type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet, type UDPPacket,
 } from '../../../core/types';
 import type { PolicyProbe } from '../policy/PolicyProbe';
 import type { LocalInTraffic, LocalInVerdict } from '../policy/LocalInPolicy';
 import type { DosTraffic } from '../dos/DosGate';
 import type { AnomalyAction } from '../dos/DosSensor';
-import { icmpv6TypeNumber, makeFlowKey } from '../session/FlowKey';
+import { flowKeyFromIpv6Packet, icmpv6ErrorFlowKey, icmpv6TypeNumber, protocolOfIpv6 } from '../session/FlowKey';
 import type { FirewallSession, SessionLookup, SessionTable } from '../session/SessionTable';
 import { TcpStateMachine, type ObservedTcpFlags, type TcpTimeouts } from '../session/TcpStateMachine';
 import type { PolicyDecision } from '../policy/PolicyEvaluator';
@@ -22,6 +22,11 @@ import {
   IPv6DataPlane, NAT64_RETURN_INGRESS, type IPv6RouterContext, type Ipv6Counters,
 } from '../../router/IPv6DataPlane';
 import type { RouterCounters } from '../../Router';
+
+export interface AdmittedFlow {
+  readonly session: FirewallSession;
+  readonly rule?: SecurityRule;
+}
 
 export interface FirewallIpv6Deps {
   readonly id: string;
@@ -46,6 +51,7 @@ export interface FirewallIpv6Deps {
   sessions(iface: string): SessionTable;
   dhcpv6Server(): DHCPv6Server;
   dhcpv6PoolFor(iface: string): string | undefined;
+  deliverUdp?(iface: string, packet: IPv6Packet, udp: UDPPacket): boolean;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
   nat66Ingress?(packet: IPv6Packet): IPv6Packet;
   nat66Egress?(probe: PolicyProbe, packet: IPv6Packet): IPv6Packet;
@@ -132,10 +138,11 @@ export class FirewallIpv6 {
       onIcmpv6EchoFailed: (payload) => { this.deps.onEchoFailed?.(payload); },
       ipv6FilterPermits: (iface, direction, packet, ingress) =>
         this.permits(iface, direction, packet, ingress),
+      deliverUdp6: (iface, packet, udp) => this.deps.deliverUdp?.(iface, packet, udp) ?? false,
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
       translateIngress6: (_inPort, packet) => this.deps.nat66Ingress?.(packet) ?? packet,
-      translateEgress6: (egress, inPort, packet) =>
-        this.deps.nat66Egress?.(probeOf(egress, packet, inPort), packet) ?? packet,
+      translateEgress6: (egress, inPort, packet) => (inPort === NAT64_RETURN_INGRESS
+        ? packet : this.deps.nat66Egress?.(probeOf(egress, packet, inPort), packet) ?? packet),
     };
   }
 
@@ -143,7 +150,7 @@ export class FirewallIpv6 {
     iface: string, direction: 'in' | 'out', packet: IPv6Packet, ingress?: string,
   ): boolean {
     if (direction === 'out') {
-      return ingress === NAT64_RETURN_INGRESS || this.transitPermitted(iface, packet, ingress);
+      return ingress === NAT64_RETURN_INGRESS ? this.returnPermitted(iface, packet) : this.transitPermitted(iface, packet, ingress);
     }
     if (this.deps.dosVerdict?.(iface, dosTrafficOf(packet)) === 'block') return false;
     if (!this.addressedToUs(packet.destinationIP)) return true;
@@ -152,38 +159,57 @@ export class FirewallIpv6 {
     return this.allowsAccess(this.servingInterface(iface, packet.destinationIP), 'ping');
   }
 
+  admitTranslated(
+    ingress: string, packet: IPv6Packet, leg: { readonly policyEgress: string; readonly sessionEgress: string; readonly natRuleId: string },
+  ): AdmittedFlow | null {
+    const probe = { ...probeOf(leg.policyEgress, packet, ingress), nat64: true, destinationNatRuleId: leg.natRuleId };
+    return this.admit(packet, probe, leg.sessionEgress);
+  }
+
+  private returnPermitted(egress: string, packet: IPv6Packet): boolean {
+    const sessions = this.deps.sessions(egress);
+    const found = sessions.lookup(flowKeyFromIpv6Packet(packet));
+    return found === undefined || this.carry(sessions, found, tcpFlagsOf(packet), IPV6_HEADER_LENGTH + packet.payloadLength);
+  }
+
   private transitPermitted(
     egress: string, packet: IPv6Packet, ingress: string | undefined,
   ): boolean {
+    return this.admit(packet, probeOf(egress, packet, ingress), egress) !== null;
+  }
+
+  private admit(packet: IPv6Packet, probe: PolicyProbe, egress: string): AdmittedFlow | null {
     this.deps.observeForwarded?.(packet);
-    const probe = probeOf(egress, packet, ingress);
-    const sessions = this.deps.sessions(ingress ?? egress);
-    const key = makeFlowKey(probe.sourceIP, probe.sourcePort ?? 0, probe.destIP, probe.destPort ?? 0, probe.protocol);
+    const sessions = this.deps.sessions(probe.ingressInterface || egress);
+    const reported = icmpv6ErrorFlowKey(packet);
+    const concerned = reported === undefined ? undefined : sessions.lookup(reported);
+    if (concerned !== undefined) return { session: concerned.session };
+
+    const key = flowKeyFromIpv6Packet(packet);
     const flags = tcpFlagsOf(packet);
     const bytes = IPV6_HEADER_LENGTH + packet.payloadLength;
 
     const found = sessions.lookup(key);
-    if (found) return this.carry(sessions, found, flags, bytes);
+    if (found) return this.carry(sessions, found, flags, bytes) ? { session: found.session } : null;
 
     const decision = this.deps.transitDecision(probe);
     if (isDenyAction(decision.action)) {
       this.deps.onTransitDenied?.(probe, decision);
-      return false;
+      return null;
     }
     const machine = flags === undefined ? undefined
       : new TcpStateMachine({ timeouts: this.deps.tcpTimeouts(probe.ingressInterface), synCheck: !this.deps.acceptsWithoutSyn(probe.ingressInterface) });
-    if (flags !== undefined && machine?.onFirstPacket(flags).accepted === false) return false;
+    if (flags !== undefined && machine?.onFirstPacket(flags).accepted === false) return null;
 
     const session = sessions.install(key, {
       ingressZone: '', egressZone: '', ingressInterface: probe.ingressInterface, egressInterface: egress,
       timeoutSec: machine?.timeoutSec
         ?? this.deps.idleTimeout(probe.ingressInterface, { protocol: probe.protocol, destPort: probe.destPort ?? 0 }, decision.rule), policyId: decision.rule.id, tcpState: machine?.state,
-      replyKey: makeFlowKey(probe.destIP, probe.destPort ?? 0, probe.sourceIP, probe.sourcePort ?? 0, probe.protocol),
     });
     session.tcpMachine = machine;
     sessions.recordTraffic(session, 'c2s', bytes);
     this.deps.onSessionOpened?.(session, decision.rule);
-    return true;
+    return { session, rule: decision.rule };
   }
 
   private carry(sessions: SessionTable, found: SessionLookup, flags: ObservedTcpFlags | undefined, bytes: number): boolean {
@@ -221,14 +247,14 @@ export class FirewallIpv6 {
   }
 }
 
-function probeOf(egress: string, packet: IPv6Packet, ingress: string | undefined): PolicyProbe {
+export function probeOf(egress: string, packet: IPv6Packet, ingress: string | undefined): PolicyProbe {
   return {
     ingressZone: '', egressZone: '',
     ingressInterface: ingress ?? '',
     egressInterface: egress,
     sourceIP: packet.sourceIP.toString(),
     destIP: packet.destinationIP.toString(),
-    protocol: protocolOf(packet),
+    protocol: protocolOfIpv6(packet),
     tos: packet.trafficClass,
     ...icmpOf(packet),
     ...transportPortsOf(packet),
@@ -236,7 +262,7 @@ function probeOf(egress: string, packet: IPv6Packet, ingress: string | undefined
 }
 
 function icmpOf(packet: IPv6Packet): { icmpType?: number; icmpCode?: number } {
-  if (protocolOf(packet) !== IP_PROTO_ICMPV6) return {};
+  if (protocolOfIpv6(packet) !== IP_PROTO_ICMPV6) return {};
   const payload = packet.payload as { icmpType?: ICMPv6Type; code?: number } | undefined;
   return { icmpType: icmpv6TypeNumber(payload?.icmpType), icmpCode: payload?.code };
 }
@@ -244,11 +270,6 @@ function icmpOf(packet: IPv6Packet): { icmpType?: number; icmpCode?: number } {
 function tcpFlagsOf(packet: IPv6Packet): ObservedTcpFlags | undefined {
   const payload = packet.payload as TcpSegment | undefined;
   return payload?.type === 'tcp' ? payload.flags : undefined;
-}
-
-function protocolOf(packet: IPv6Packet): number {
-  const payload = packet.payload as { type?: string } | undefined;
-  return payload?.type === 'icmpv6' ? IP_PROTO_ICMPV6 : packet.nextHeader;
 }
 
 function dosTrafficOf(packet: IPv6Packet): DosTraffic {
@@ -259,7 +280,7 @@ function localInTrafficOf(packet: IPv6Packet): LocalInTraffic {
   return {
     sourceIP: packet.sourceIP.toString(),
     destIP: packet.destinationIP.toString(),
-    protocol: protocolOf(packet),
+    protocol: protocolOfIpv6(packet),
     bytes: packet.payloadLength,
     ...transportPortsOf(packet),
     ...icmpOf(packet),

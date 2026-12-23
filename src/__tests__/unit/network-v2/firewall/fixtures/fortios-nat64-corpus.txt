@@ -1,0 +1,210 @@
+config system dns64
+show full-configuration
+set dns64-prefix bogus
+set dns64-prefix 2001:db8:64::/64
+end
+config system dns64
+set dns64-prefix 2001:db8:64::1/96
+end
+show system dns64
+config system dns64
+unset dns64-prefix
+set always-synthesize-aaaa-record bogus
+get
+end
+config system interface
+edit zzlo
+set vdom root
+set type loopback
+next
+edit zzlo2
+set vdom root
+set type loopback
+next
+end
+config firewall ippool
+edit zzp1
+set startip 172.16.201.1
+set endip 172.16.201.2
+set nat64 enable
+next
+edit zzp2
+set type one-to-one
+set nat64 enable
+abort
+end
+config firewall ippool
+edit zzp3
+set startip 172.16.200.200
+set endip 172.16.200.207
+set nat64 enable
+show
+get
+next
+edit zzp4
+set startip 172.16.202.8
+set endip 172.16.202.15
+set nat64 enable
+set add-nat64-route disable
+set subnet-broadcast-in-ippool disable
+show
+next
+edit zzp5
+set startip 172.16.203.1
+set endip 172.16.203.9
+next
+end
+show firewall ippool zzp3
+show firewall ippool zzp4
+config firewall vip6
+edit zzv1
+set extip 2000:10:1:100::150
+set embedded-ipv4-address enable
+set nat66 disable
+set nat64 enable
+next
+edit zzv1
+set extip 2000:10:1:100::150
+set nat66 disable
+set nat64 enable
+set ipv4-mappedip 172.16.200.156
+get
+next
+edit zzv2
+set extip 2001:10:1:100::-2001:10:1:100::ffff:ffff
+set nat66 disable
+set nat64 enable
+set embedded-ipv4-address enable
+set ipv4-mappedip 172.16.200.156
+get
+next
+edit zzv3
+set extip 2001:10:1:200::1-2001:10:1:200::ff
+set nat66 disable
+set nat64 enable
+set embedded-ipv4-address enable
+next
+edit zzv3
+set extip 2001:10:1:200::1-2001:10:1:200::ff
+set nat66 disable
+set nat64 enable
+set add-nat64-route disable
+set embedded-ipv4-address enable
+next
+edit zzv4
+set extip 2001:10:1:300::150
+set nat66 disable
+set nat64 enable
+set ipv4-mappedip 172.16.200.156
+set portforward enable
+set extport 8080
+set ipv4-mappedport 70000
+set ipv4-mappedport 80
+get
+next
+edit zzv6
+set extip 2001:10:1:500::150
+set nat64 enable
+set mappedip 2001:db8::1
+set ipv4-mappedip 172.16.200.156
+next
+end
+config firewall policy
+edit 0
+set name zz64
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr6 all
+set dstaddr6 zzv2
+set schedule always
+set service ALL
+next
+end
+config firewall policy
+edit 0
+set name zz65
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set schedule always
+set service ALL
+next
+end
+config firewall policy
+edit 0
+set name zz66
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 zzv2
+set schedule always
+set service ALL
+next
+end
+config firewall policy
+edit 0
+set name zz67
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 zzv2
+set schedule always
+set service ALL
+set ippool enable
+next
+end
+config firewall policy
+edit 0
+set name zz68
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 zzv2
+set schedule always
+set service ALL
+set ippool enable
+set poolname zzp5
+next
+end
+config firewall policy
+edit 0
+set name zz69
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 all
+set dstaddr6 zzv2
+set schedule always
+set service ALL
+set ippool enable
+set poolname zzp3 zzp4
+show
+next
+end
+diagnose firewall ippool-all list
+diagnose firewall ippool list
+diagnose firewall iprope list 100004
+diagnose firewall iprope6 list 100004
+config system nat64

@@ -48,7 +48,7 @@ export function applyVrpLocalUser(
   } else if (kw === 'ftp-directory' && args[2]) {
     next = existing.withFtpDirectory(args[2]);
   } else if (kw === 'idle-timeout' && args[2]) {
-    next = existing.withIdleTimeout(Number(args[2]) * 60);
+    next = existing.withIdleTimeout(Number(args[2]) * 60 + (Number(args[3]) || 0));
   } else if (kw === 'access-limit' && args[2]) {
     next = existing.withMaxSessions(Number(args[2]));
   }
@@ -65,6 +65,10 @@ export function localUserConfigLinesVrp(accounts: readonly NetworkOsAccount[]): 
       ` local-user ${u.name} ${password}`,
       ` local-user ${u.name} privilege level ${u.privilege}`,
       ...(u.serviceTypes.length > 0 ? [` local-user ${u.name} service-type ${u.serviceTypes.join(' ')}`] : []),
+      ...(u.ftpDirectory !== null ? [` local-user ${u.name} ftp-directory ${u.ftpDirectory}`] : []),
+      ...(u.idleTimeoutSeconds > 0 ? [` local-user ${u.name} idle-timeout ${Math.floor(u.idleTimeoutSeconds / 60)} ${u.idleTimeoutSeconds % 60}`] : []),
+      ...(u.maxConcurrentSessions > 0 ? [` local-user ${u.name} access-limit ${u.maxConcurrentSessions}`] : []),
+      ...(u.disabled ? [` local-user ${u.name} state block`] : []),
     ];
   });
 }

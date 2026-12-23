@@ -2,30 +2,17 @@ import { IPv6Address, IP_PROTO_ICMPV6, type IPv6Packet } from '../../core/types'
 import { ipv6FromBigInt, ipv6ToBigInt } from '../../core/Ipv6Arithmetic';
 import { recomputeL4Checksum } from '../rewrite';
 import { Nptv6Mapping } from './Nptv6';
+import {
+  admitsFlow, type ForwardedProtocol, type Ipv6SourcePrefix, type MappedPortForward, type StaticMappingSelector,
+} from './StaticMappingSelector';
 
-export type Nat66Protocol = 'tcp' | 'udp' | 'sctp';
+export type Nat66Protocol = ForwardedProtocol;
+export type Nat66Prefix = Ipv6SourcePrefix;
+export type Nat66PortForward = MappedPortForward;
 
-const PROTOCOL_NUMBER: Readonly<Record<Nat66Protocol, number>> = Object.freeze({ tcp: 6, udp: 17, sctp: 132 });
-
-export interface Nat66Prefix {
-  readonly network: bigint;
-  readonly length: number;
-}
-
-export interface Nat66PortForward {
-  readonly protocol: Nat66Protocol;
-  readonly externalFrom: number;
-  readonly externalTo: number;
-  readonly mappedFrom: number;
-}
-
-export interface Nat66StaticMapping {
+export interface Nat66StaticMapping extends StaticMappingSelector {
   readonly id: string;
-  readonly externalFrom: bigint;
-  readonly externalTo: bigint;
   readonly mappedFrom: bigint;
-  readonly portForward?: Nat66PortForward;
-  readonly sources: readonly Nat66Prefix[];
 }
 
 export interface Nat66Pool {
@@ -96,11 +83,6 @@ function rewritten(packet: IPv6Packet, tuple: Tuple): IPv6Packet {
     result.payload = { ...payload, id: tuple.sourcePort };
   }
   return result;
-}
-
-function inPrefix(address: bigint, prefix: Nat66Prefix): boolean {
-  const shift = BigInt(128 - prefix.length);
-  return (address >> shift) === (prefix.network >> shift);
 }
 
 export class Nat66Table {
@@ -184,13 +166,10 @@ export class Nat66Table {
 
   private destinationMapping(packet: IPv6Packet, tuple: Tuple): Tuple | undefined {
     for (const mapping of this.mappings.values()) {
-      if (tuple.destination < mapping.externalFrom || tuple.destination > mapping.externalTo) continue;
-      if (mapping.sources.length > 0 && !mapping.sources.some(prefix => inPrefix(tuple.source, prefix))) continue;
+      if (!admitsFlow(mapping, tuple)) continue;
       const address = mapping.mappedFrom + (tuple.destination - mapping.externalFrom);
       const forward = mapping.portForward;
       if (forward === undefined) return { ...tuple, destination: address };
-      if (tuple.protocol !== PROTOCOL_NUMBER[forward.protocol]) continue;
-      if (tuple.destinationPort < forward.externalFrom || tuple.destinationPort > forward.externalTo) continue;
       return { ...tuple, destination: address, destinationPort: forward.mappedFrom + (tuple.destinationPort - forward.externalFrom) };
     }
     return undefined;

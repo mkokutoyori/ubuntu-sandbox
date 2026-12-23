@@ -6,7 +6,6 @@ import {
 import { IPV4_FLAG_MF, isIPv4Fragment } from '@/network/core/Ipv4Fragmentation';
 import { IPV6_FRAGMENT_HEADER_BYTES, fragmentIPv6, ipv6FirstFragmentView, ipv6FragmentCapacity, ipv6FragmentOf, type IPv6FragmentHeader } from '@/network/layers/internet/Ipv6Fragmentation';
 import { recomputeL4Checksum } from '@/network/nat/rewrite';
-import { isGlobalIpv4, type Nat64Prefix } from './Nat64Prefix';
 
 const IP_PROTO_TCP = 6;
 const IP_PROTO_UDP = 17;
@@ -42,11 +41,25 @@ export interface Nat64NexthopMtu {
   ipv6(destination: IPv6Address): number | undefined;
 }
 
+export interface Nat64DestinationMap {
+  contains(address: IPv6Address): boolean;
+  extract(address: IPv6Address): IPAddress | null;
+  synthesize(address: IPAddress): IPv6Address | null;
+  mappedPort?(port: number): number;
+}
+
+export interface Nat64Endpoint { readonly ip: string; readonly port: number }
+
+export interface Nat64SourcePool {
+  allocate(protocol: Nat64Protocol, source: Nat64Endpoint): Nat64Endpoint | null;
+  release(protocol: Nat64Protocol, source: Nat64Endpoint, allocated: Nat64Endpoint): void;
+}
+
 export interface Nat64Config {
   readonly nexthopMtu?: Nat64NexthopMtu;
-  readonly prefix: Nat64Prefix;
-  readonly secondaryPrefixes?: readonly Nat64Prefix[];
+  readonly prefix?: Nat64DestinationMap;
   readonly pool: readonly IPAddress[];
+  readonly source?: Nat64SourcePool;
   readonly clock: () => number;
   readonly timeouts?: Partial<Nat64Timeouts>;
 }
@@ -69,6 +82,7 @@ export interface Nat64Session {
   readonly v4SourcePort: number;
   readonly v4Destination: string;
   readonly v4DestinationPort: number;
+  readonly via: Nat64DestinationMap;
   readonly createdAt: number;
   lastUsedAt: number;
   tcpState?: Nat64TcpState;
@@ -107,7 +121,7 @@ const V6_UNREACHABLE_TO_V4: Readonly<Record<number, number>> = { 0: 1, 1: 10, 2:
 
 export type Nat64Result<T> = { readonly ok: true; readonly packet: T } | { readonly ok: false; readonly reason: Nat64DropReason };
 
-interface Endpoint { readonly ip: string; readonly port: number }
+type Endpoint = Nat64Endpoint;
 
 function protocolOf(number: number): Nat64Protocol | null {
   if (number === IP_PROTO_TCP) return 'tcp';
@@ -134,17 +148,6 @@ export class Nat64Translator {
     this.timeouts = { ...NAT64_DEFAULT_TIMEOUTS, ...config.timeouts };
   }
 
-  private prefixOf(address: IPv6Address): Nat64Prefix | null {
-    return [this.config.prefix, ...(this.config.secondaryPrefixes ?? [])].find((candidate) => candidate.contains(address)) ?? null;
-  }
-
-  private prefixOfSession(protocol: Nat64Protocol, binding: Nat64Binding, remote: IPAddress): Nat64Prefix {
-    const session = [...this.sessionsFrom4.values()].find((candidate) => candidate.protocol === protocol
-        && candidate.v4Source === binding.v4Address && candidate.v4SourcePort === binding.v4Port
-        && candidate.v4Destination === remote.toString());
-    return (session === undefined ? null : this.prefixOf(new IPv6Address(session.v6Destination))) ?? this.config.prefix;
-  }
-
   ownsPoolAddress(address: IPAddress): boolean {
     return this.config.pool.some((candidate) => candidate.equals(address));
   }
@@ -153,13 +156,12 @@ export class Nat64Translator {
 
   getSessions(): readonly Nat64Session[] { return [...this.sessionsFrom6.values()]; }
 
-  translate6to4(packet: IPv6Packet): Nat64Result<IPv4Packet> {
-    const prefix = this.prefixOf(packet.destinationIP);
-    if (prefix === null) return { ok: false, reason: 'not-in-prefix' };
-    const remote = prefix.extract(packet.destinationIP);
+  translate6to4(packet: IPv6Packet, via: Nat64DestinationMap | undefined = this.config.prefix): Nat64Result<IPv4Packet> {
+    if (via === undefined || !via.contains(packet.destinationIP)) return { ok: false, reason: 'not-in-prefix' };
+    const remote = via.extract(packet.destinationIP);
     if (remote === null) return { ok: false, reason: 'non-global-destination' };
     const fragment = ipv6FragmentOf(packet);
-    if (fragment !== null) return this.translateFragment6to4(packet, fragment, remote);
+    if (fragment !== null) return this.translateFragment6to4(packet, fragment, remote, via);
     const protocol = protocolOf(packet.nextHeader);
     if (protocol === null) return { ok: false, reason: 'unsupported-protocol' };
     const payload = packet.payload as TcpSegment | UDPPacket | ICMPv6Packet;
@@ -167,13 +169,14 @@ export class Nat64Translator {
       return this.translateError6to4(packet, remote, payload);
     }
     const source = this.sourceEndpoint6(packet, payload);
-    const destination = { ip: remote.toString(), port: this.destinationPort6(payload) };
     if (source === null) return { ok: false, reason: 'unsupported-icmp' };
 
     this.purge();
     const binding = this.bindingFor6(protocol, source);
     if (binding === null) return { ok: false, reason: 'pool-exhausted' };
-    const session = this.sessionFor6(protocol, packet, source, destination, binding);
+    const dialled = this.destinationPort6(payload);
+    const destination = { ip: remote.toString(), port: protocol === 'icmp' ? binding.v4Port : via.mappedPort?.(dialled) ?? dialled };
+    const session = this.sessionFor6(protocol, source, { ip: packet.destinationIP.toString(), port: dialled }, destination, binding, via);
     this.advanceTcp(session, payload, 'v6');
 
     const v4Source = new IPAddress(binding.v4Address);
@@ -205,9 +208,9 @@ export class Nat64Translator {
     if (session === null) return { ok: false, reason: 'filtered' };
     this.advanceTcp(session, payload, 'v4');
 
-    const v6Source = this.prefixOf(new IPv6Address(session.v6Destination))!.synthesize(packet.sourceIP);
+    const v6Source = new IPv6Address(session.v6Destination);
     const v6Destination = new IPv6Address(binding.v6Address);
-    const translated = this.translatePayload4to6(payload, remote.port, binding.v6Port);
+    const translated = this.translatePayload4to6(payload, session.v6DestinationPort, binding.v6Port);
     const length = packet.totalLength - packet.ihl * 4;
     const out = createIPv6Packet(v6Source, v6Destination, packet.protocol === IP_PROTO_ICMP ? IP_PROTO_ICMPV6 : packet.protocol,
       packet.ttl, translated, length, { trafficClass: packet.tos });
@@ -245,12 +248,12 @@ export class Nat64Translator {
     return pieces;
   }
 
-  private translateFragment6to4(packet: IPv6Packet, fragment: IPv6FragmentHeader, remote: IPAddress): Nat64Result<IPv4Packet> {
+  private translateFragment6to4(packet: IPv6Packet, fragment: IPv6FragmentHeader, remote: IPAddress, via: Nat64DestinationMap): Nat64Result<IPv4Packet> {
     const key = `${packet.sourceIP}|${packet.destinationIP}|${fragment.identification}`;
     const identification = fragment.identification & 0xffff;
     const flags = fragment.moreFragments ? IPV4_FLAG_MF : 0;
     if (fragment.fragmentOffset === 0) {
-      const head = this.translate6to4(ipv6FirstFragmentView(packet)!);
+      const head = this.translate6to4(ipv6FirstFragmentView(packet)!, via);
       if (head.ok === false) return head;
       const out: IPv4Packet = { ...head.packet, flags, identification, headerChecksum: 0 };
       out.headerChecksum = computeIPv4Checksum(out);
@@ -306,18 +309,35 @@ export class Nat64Translator {
     const now = this.config.clock();
     for (const [key, held] of this.fragments6) if (now - held.createdAt >= FRAGMENT_STATE_MS) this.fragments6.delete(key);
     for (const [key, held] of this.fragments4) if (now - held.createdAt >= FRAGMENT_STATE_MS) this.fragments4.delete(key);
-    for (const [key, session] of this.sessionsFrom6) {
-      if (now - session.lastUsedAt < this.timeoutOf(session)) continue;
-      this.sessionsFrom6.delete(key);
-      this.sessionsFrom4.delete(sessionKey(session.protocol,
-        { ip: session.v4Source, port: session.v4SourcePort }, { ip: session.v4Destination, port: session.v4DestinationPort }));
+    for (const session of this.sessionsFrom6.values()) {
+      if (now - session.lastUsedAt >= this.timeoutOf(session)) this.dropSession(session);
     }
+    this.dropIdleBindings();
+  }
+
+  releaseSession(protocol: Nat64Protocol, local: Nat64Endpoint, remote: Nat64Endpoint): void {
+    const session = this.sessionsFrom4.get(sessionKey(protocol, local, remote));
+    if (session === undefined) return;
+    this.dropSession(session);
+    this.dropIdleBindings();
+  }
+
+  private dropSession(session: Nat64Session): void {
+    this.sessionsFrom6.delete(sessionKey(session.protocol,
+      { ip: session.v6Source, port: session.v6SourcePort }, { ip: session.v6Destination, port: session.v6DestinationPort }));
+    this.sessionsFrom4.delete(sessionKey(session.protocol,
+      { ip: session.v4Source, port: session.v4SourcePort }, { ip: session.v4Destination, port: session.v4DestinationPort }));
+  }
+
+  private dropIdleBindings(): void {
     for (const [key, binding] of this.bindings6) {
       const held = [...this.sessionsFrom6.values()].some((s) => s.protocol === binding.protocol
         && s.v4Source === binding.v4Address && s.v4SourcePort === binding.v4Port);
       if (held) continue;
+      const allocated = { ip: binding.v4Address, port: binding.v4Port };
       this.bindings6.delete(key);
-      this.bindings4.delete(bindingKey4(binding.protocol, { ip: binding.v4Address, port: binding.v4Port }));
+      this.bindings4.delete(bindingKey4(binding.protocol, allocated));
+      this.config.source?.release(binding.protocol, { ip: binding.v6Address, port: binding.v6Port }, allocated);
     }
   }
 
@@ -357,15 +377,19 @@ export class Nat64Translator {
     const key = bindingKey6(protocol, source);
     const existing = this.bindings6.get(key);
     if (existing !== undefined) return existing;
-    const address = this.addressFor(source.ip, protocol, source.port);
-    if (address === null) return null;
-    const port = this.portFor(protocol, address, source.port);
-    if (port === null) return null;
-    const binding: Nat64Binding = { protocol, v6Address: source.ip, v6Port: source.port, v4Address: address, v4Port: port };
+    const allocated = this.config.source === undefined ? this.allocateFromPool(protocol, source) : this.config.source.allocate(protocol, source);
+    if (allocated === null) return null;
+    const binding: Nat64Binding = { protocol, v6Address: source.ip, v6Port: source.port, v4Address: allocated.ip, v4Port: allocated.port };
     this.bindings6.set(key, binding);
-    this.bindings4.set(bindingKey4(protocol, { ip: address, port }), binding);
-    this.pairedAddress.set(source.ip, address);
+    this.bindings4.set(bindingKey4(protocol, allocated), binding);
+    this.pairedAddress.set(source.ip, allocated.ip);
     return binding;
+  }
+
+  private allocateFromPool(protocol: Nat64Protocol, source: Endpoint): Endpoint | null {
+    const ip = this.addressFor(source.ip, protocol, source.port);
+    const port = ip === null ? null : this.portFor(protocol, ip, source.port);
+    return ip === null || port === null ? null : { ip, port };
   }
 
   private addressFor(v6: string, protocol: Nat64Protocol, preferredPort: number): string | null {
@@ -389,21 +413,20 @@ export class Nat64Translator {
   }
 
   private sessionFor6(
-    protocol: Nat64Protocol, packet: IPv6Packet, source: Endpoint, destination: Endpoint, binding: Nat64Binding,
+    protocol: Nat64Protocol, source: Endpoint, dialled: Endpoint, v4Destination: Endpoint, binding: Nat64Binding, via: Nat64DestinationMap,
   ): Nat64Session {
-    const v4Destination = { ip: destination.ip, port: destination.port };
     const v4Source = { ip: binding.v4Address, port: binding.v4Port };
-    const key = sessionKey(protocol, source, { ip: packet.destinationIP.toString(), port: destination.port });
+    const key = sessionKey(protocol, source, dialled);
     const existing = this.sessionsFrom6.get(key);
     if (existing !== undefined) return existing;
     const now = this.config.clock();
     const session: Nat64Session = {
       protocol,
       v6Source: source.ip, v6SourcePort: source.port,
-      v6Destination: packet.destinationIP.toString(), v6DestinationPort: destination.port,
+      v6Destination: dialled.ip, v6DestinationPort: dialled.port,
       v4Source: v4Source.ip, v4SourcePort: v4Source.port,
       v4Destination: v4Destination.ip, v4DestinationPort: v4Destination.port,
-      createdAt: now, lastUsedAt: now,
+      via, createdAt: now, lastUsedAt: now,
       ...(protocol === 'tcp' ? { tcpState: 'v6-init' as const } : {}),
     };
     this.sessionsFrom6.set(key, session);
@@ -422,14 +445,14 @@ export class Nat64Translator {
     if (knowsRemote === undefined) return null;
     if (protocol === 'tcp' && !(payload as TcpSegment).flags.syn) return null;
     const now = this.config.clock();
-    const v6Destination = this.prefixOf(new IPv6Address(knowsRemote.v6Destination))!.synthesize(new IPAddress(remote.ip)).toString();
+    const v6Destination = knowsRemote.v6Destination;
     const session: Nat64Session = {
       protocol,
       v6Source: binding.v6Address, v6SourcePort: binding.v6Port,
       v6Destination, v6DestinationPort: remote.port,
       v4Source: local.ip, v4SourcePort: local.port,
       v4Destination: remote.ip, v4DestinationPort: remote.port,
-      createdAt: now, lastUsedAt: now,
+      via: knowsRemote.via, createdAt: now, lastUsedAt: now,
       ...(protocol === 'tcp' ? { tcpState: 'v4-init' as const } : {}),
     };
     this.sessionsFrom6.set(sessionKey(protocol, { ip: binding.v6Address, port: binding.v6Port }, { ip: v6Destination, port: remote.port }), session);
@@ -475,7 +498,7 @@ export class Nat64Translator {
   private translateError4to6(packet: IPv4Packet, icmp: ICMPPacket): Nat64Result<IPv6Packet> {
     const original = icmp.originalPacket;
     if (original === undefined) return { ok: false, reason: 'unsupported-icmp' };
-    const embedded = this.embedded4to6(original);
+    const embedded = this.embedded4to6(original, packet.sourceIP);
     if (embedded === null) return { ok: false, reason: 'no-binding' };
     const mapped = this.errorToV6(icmp, original.destinationIP, new IPv6Address(embedded.binding.v6Address));
     if (mapped === null) return { ok: false, reason: 'unsupported-icmp' };
@@ -484,7 +507,7 @@ export class Nat64Translator {
       ...(mapped.mtu === undefined ? {} : { mtu: mapped.mtu }),
       ...(mapped.pointer === undefined ? {} : { pointer: mapped.pointer }),
     };
-    const out = createIPv6Packet(embedded.prefix.synthesize(packet.sourceIP), new IPv6Address(embedded.binding.v6Address),
+    const out = createIPv6Packet(embedded.reporter, new IPv6Address(embedded.binding.v6Address),
       IP_PROTO_ICMPV6, packet.ttl, payload, ICMP_ERROR_HEADER_BYTES + IPV6_HEADER_BYTES + embedded.packet.payloadLength,
       { trafficClass: packet.tos });
     return { ok: true, packet: out };
@@ -539,37 +562,46 @@ export class Nat64Translator {
     return MTU_PLATEAUS.find((plateau) => plateau < totalLength && plateau >= IPV6_MINIMUM_MTU) ?? IPV6_MINIMUM_MTU;
   }
 
-  private embedded4to6(original: IPv4Packet): { packet: IPv6Packet; binding: Nat64Binding; prefix: Nat64Prefix } | null {
+  private sessionOfOriginal(original: IPv4Packet): { session: Nat64Session; binding: Nat64Binding } | null {
     const protocol = protocolOf(original.protocol);
     if (protocol === null) return null;
     const inner = original.payload as TcpSegment | UDPPacket | ICMPPacket;
-    const port = inner.type === 'icmp' ? inner.id : inner.sourcePort;
-    const binding = this.bindings4.get(bindingKey4(protocol, { ip: original.sourceIP.toString(), port }));
-    if (binding === undefined) return null;
+    const local = { ip: original.sourceIP.toString(), port: inner.type === 'icmp' ? inner.id : inner.sourcePort };
+    const remote = { ip: original.destinationIP.toString(), port: inner.type === 'icmp' ? inner.id : inner.destinationPort };
+    const binding = this.bindings4.get(bindingKey4(protocol, local));
+    const session = this.sessionsFrom4.get(sessionKey(protocol, local, remote));
+    return binding === undefined || session === undefined ? null : { session, binding };
+  }
+
+  private embedded4to6(original: IPv4Packet, sender: IPAddress): { packet: IPv6Packet; binding: Nat64Binding; reporter: IPv6Address } | null {
+    const held = this.sessionOfOriginal(original);
+    if (held === null) return null;
+    const { session, binding } = held;
+    const inner = original.payload as TcpSegment | UDPPacket | ICMPPacket;
     const payload = inner.type === 'icmp'
       ? { type: 'icmpv6', icmpType: 'echo-request', code: 0, id: binding.v6Port, sequence: inner.sequence, dataSize: inner.dataSize } as ICMPv6Packet
-      : { ...inner, sourcePort: binding.v6Port };
-    const prefix = this.prefixOfSession(protocol, binding, original.destinationIP);
-    const packet = createIPv6Packet(new IPv6Address(binding.v6Address), prefix.synthesize(original.destinationIP),
+      : { ...inner, sourcePort: binding.v6Port, destinationPort: session.v6DestinationPort };
+    const dialled = new IPv6Address(session.v6Destination);
+    const packet = createIPv6Packet(new IPv6Address(binding.v6Address), dialled,
       original.protocol === IP_PROTO_ICMP ? IP_PROTO_ICMPV6 : original.protocol, original.ttl, payload,
       original.totalLength - original.ihl * 4, { trafficClass: original.tos });
     recomputeL4Checksum(packet);
-    return { packet, binding, prefix };
+    return { packet, binding, reporter: session.via.synthesize(sender) ?? dialled };
   }
 
   private embedded6to4(invoking: IPv6Packet): { packet: IPv4Packet; binding: Nat64Binding } | null {
     const protocol = protocolOf(invoking.nextHeader);
-    const prefix = this.prefixOf(invoking.sourceIP);
-    const remote = prefix === null ? null : prefix.extract(invoking.sourceIP);
-    if (protocol === null || remote === null) return null;
+    if (protocol === null) return null;
     const inner = invoking.payload as TcpSegment | UDPPacket | ICMPv6Packet;
-    const port = inner.type === 'icmpv6' ? (inner.id ?? 0) : inner.destinationPort;
-    const binding = this.bindings6.get(bindingKey6(protocol, { ip: invoking.destinationIP.toString(), port }));
-    if (binding === undefined) return null;
+    const local = { ip: invoking.destinationIP.toString(), port: inner.type === 'icmpv6' ? (inner.id ?? 0) : inner.destinationPort };
+    const remote = { ip: invoking.sourceIP.toString(), port: inner.type === 'icmpv6' ? (inner.id ?? 0) : inner.sourcePort };
+    const binding = this.bindings6.get(bindingKey6(protocol, local));
+    const session = this.sessionsFrom6.get(sessionKey(protocol, local, remote));
+    if (binding === undefined || session === undefined) return null;
     const payload = inner.type === 'icmpv6'
       ? { type: 'icmp', icmpType: 'echo-reply', code: 0, id: binding.v4Port, sequence: inner.sequence ?? 0, dataSize: inner.dataSize ?? 56 } as ICMPPacket
-      : { ...inner, destinationPort: binding.v4Port };
-    const packet = createIPv4Packet(remote, new IPAddress(binding.v4Address),
+      : { ...inner, sourcePort: session.v4DestinationPort, destinationPort: binding.v4Port };
+    const packet = createIPv4Packet(new IPAddress(session.v4Destination), new IPAddress(binding.v4Address),
       invoking.nextHeader === IP_PROTO_ICMPV6 ? IP_PROTO_ICMP : invoking.nextHeader, invoking.hopLimit, payload,
       invoking.payloadLength, { tos: invoking.trafficClass, flags: invoking.payloadLength + IPV4_HEADER_BYTES > DF_LENGTH_THRESHOLD ? DF : 0 });
     recomputeL4Checksum(packet);

@@ -170,9 +170,10 @@ export class SsRowPrinter {
 
   private printUsers(view: SsSocketView): void {
     if (!this.request.showUsers) return;
-    const { owner } = view.row;
-    if (owner === null || owner.fd === null || !this.host.canInspectProcessOf(owner.uid)) return;
-    this.table.out(` users:(("${owner.name}",pid=${owner.pid},${this.request.showThreads ? `tid=${owner.pid},` : ''}fd=${owner.fd}))`);
+    const holders = view.row.holders.filter((holder) => holder.fd !== null && this.host.canInspectProcessOf(holder.uid));
+    if (holders.length === 0) return;
+    const entries = holders.map((holder) => `("${holder.name}",pid=${holder.pid},${this.request.showThreads ? `tid=${holder.pid},` : ''}fd=${holder.fd})`);
+    this.table.out(` users:(${entries.join(',')})`);
   }
 
   private printTimer(view: SsSocketView): void {

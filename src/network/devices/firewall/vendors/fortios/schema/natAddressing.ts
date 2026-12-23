@@ -1,5 +1,6 @@
 import { vipQuicSettings } from './firewallVipReference';
 import { IPAddress, IPv6Address } from '../../../../../core/types';
+import { isSubnetRange } from '../../../../../core/SubnetRange';
 import { parseIpv6Prefix } from './system';
 import * as rejections from './rejections';
 import { isValidIPv4 } from '../../../../../core/ip';
@@ -29,6 +30,11 @@ const ipv4Attribute = (name: string, help: string): FortiAttributeSpec => ({
   name, help, quoted: false,
   parts: [{ name, type: 'IP_ADDR', description: 'IPv4 address.' }],
   defaultValue: ['0.0.0.0'],
+});
+
+const ipv4RangeAttribute = (name: string, help: string): FortiAttributeSpec => ({
+  ...ipv4Attribute(name, help),
+  parts: [{ name, type: 'WORD', description: 'IPv4 address or range.' }],
 });
 
 const numeric = (address: string): number => new IPAddress(address).toUint32();
@@ -141,11 +147,6 @@ export const FIREWALL_IPPOOL6: FortiTableSpec = {
   },
 };
 
-function isSubnetRange(low: bigint, high: bigint): boolean {
-  const size = high - low + 1n;
-  return (size & (size - 1n)) === 0n && low % size === 0n;
-}
-
 function expandIpv6(address: string): string {
   const [head, tail = ''] = address.split('::');
   const headGroups = head === '' ? [] : head.split(':');
@@ -154,11 +155,11 @@ function expandIpv6(address: string): string {
   return [...headGroups, ...Array(missing).fill('0'), ...tailGroups].map(group => group.padStart(4, '0')).join('');
 }
 
-const portForwardOf = (object: FortiObjectView): FortiVip6Patch['portForward'] => {
+const portForwardOf = (object: FortiObjectView, mappedPort: 'mappedport' | 'ipv4-mappedport'): FortiVip6Patch['portForward'] => {
   const [externalFrom, externalTo = externalFrom] = (object.effective('extport')[0] ?? '0').split('-').map(Number);
   return {
     protocol: (object.effective('protocol')[0] ?? 'tcp') as 'tcp' | 'udp' | 'sctp',
-    externalFrom, externalTo, mappedFrom: Number((object.effective('mappedport')[0] ?? '0').split('-')[0]),
+    externalFrom, externalTo, mappedFrom: Number((object.effective(mappedPort)[0] ?? '0').split('-')[0]),
   };
 };
 
@@ -209,7 +210,48 @@ const VIP6_REALSERVERS: FortiTableSpec = {
   },
 };
 
+const translates = (family: 'nat64' | 'nat66') => (object: FortiObjectView): boolean => object.effective(family)[0] === 'enable';
+const embedsIpv4 = (object: FortiObjectView): boolean => object.effective('embedded-ipv4-address')[0] === 'enable';
+
+const routesNat64 = (object: FortiObjectView): boolean => object.effective('add-nat64-route')[0] !== 'disable';
+
+const UNSET_IPV4 = '0.0.0.0';
+
 const VIP6_QUIC = vipQuicSettings('vip6', 21.71, { getAfter: 'server-type', getAfterOtherwise: 'color' });
+
+const span = (range: string): number => {
+  const [low, high = low] = range.split('-').map(Number);
+  return high - low + 1;
+};
+
+const badPort = (attribute: string, value: string): string =>
+  `The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for ${attribute} ${value}\nAttribute '${attribute}' value '${value}' checking fail -650\n@end -650`;
+
+function forwardedPortsRefusal(object: FortiObjectView): string | undefined {
+  const external = object.effective('extport')[0] ?? '0';
+  if (rejections.invalidPortRange('extport')(external) !== null) return badPort('extport', external);
+  const attribute = translates('nat64')(object) ? 'ipv4-mappedport' : 'mappedport';
+  const mapped = object.effective(attribute)[0] ?? '0';
+  if (rejections.invalidPortRange(attribute)(mapped) !== null) return badPort(attribute, mapped);
+  if (span(mapped) !== 1 && span(mapped) !== span(external)) return `invalid range for ${attribute}!\nobject check operator error, -651, discard the setting\n@end -651`;
+  return undefined;
+}
+
+function externalRangeIsSubnet(object: FortiObjectView): boolean {
+  const [low, high = low] = (object.effective('extip')[0] ?? '::').split('-').map(address => BigInt(`0x${expandIpv6(address)}`));
+  return isSubnetRange(low, high);
+}
+
+function vip6Refusal(object: FortiObjectView): string | undefined {
+  const mapped = object.effective('mappedip')[0] ?? '::';
+  if (translates('nat66')(object) && mapped === '::') return `start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ${mapped}\nAttribute 'mappedip' value '${mapped}' checking fail -651\n@end -651`;
+  if (!translates('nat66')(object) && !translates('nat64')(object)) return "Cannot disable both 'nat66' and 'nat64'\nobject check operator error, -651, discard the setting\n@end -651";
+  if (translates('nat64')(object) && !embedsIpv4(object) && (object.effective('ipv4-mappedip')[0] ?? UNSET_IPV4) === UNSET_IPV4) return 'IPv4 mapped ip must be specified.\nobject check operator error, -8, discard the setting\n@end -8';
+  if (translates('nat64')(object) && routesNat64(object) && !externalRangeIsSubnet(object)) {
+    return 'extip range must be a subnet in order to add NAT64 route\nobject check operator error, -139, discard the setting\n@end -139';
+  }
+  return forwarding(object) ? forwardedPortsRefusal(object) : undefined;
+}
 
 export const FIREWALL_VIP6: FortiTableSpec = {
   path: ['firewall', 'vip6'],
@@ -233,7 +275,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     ], 'static-nat'),
     { name: 'src-filter', help: 'Source IP6 filter (x:x:x:x:x:x:x:x/x). Separate addresses with spaces.', quoted: true, multiValue: true, parts: [{ name: 'src-filter', type: 'WORD', description: 'IPv6 prefix.' }], rejects: rejections.invalidIpv6SourceFilter },
     ipv6RangeAttribute('extip', 'IPv6 address or address range on the external interface that you want to map to an address or address range on the destination network.', 'start-external-IP'),
-    enable('nat-source-vip', 'Enable to perform SNAT on traffic from mappedip to the extip for all egress interfaces.'),
+    { ...enable('nat-source-vip', 'Enable to perform SNAT on traffic from mappedip to the extip for all egress interfaces.'), availableWhen: (object) => !translates('nat64')(object) },
     enable('ndp-reply', "Enable/disable this FortiGate unit's ability to respond to NDP requests for this virtual IP address (default = enable).", true),
     { ...enable('portforward', 'Enable port forwarding.'), availableWhen: staticNat },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
@@ -244,9 +286,13 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     ], ''), defaultValue: [''], unsetWhenEmpty: true, availableWhen: balanced },
     { ...enable('nat66', 'Enable/disable DNAT66.', true), availableWhen: staticNat },
     enable('nat64', 'Enable/disable DNAT64.'),
-    { ...refList('monitor', "Name of the health check monitor to use when polling to determine a virtual server's connectivity status.", ['firewall ldb-monitor']), availableWhen: balanced },
+    { ...enable('add-nat64-route', 'Enable/disable adding NAT64 route.', true), availableWhen: translates('nat64') },
     { ...count('ssl-client-rekey-count', 'Maximum length of data in MB before triggering a client rekey (0 = disable).', 0, 1048576, 0), availableWhen: staticNat },
-    { ...ipv6RangeAttribute('mappedip', 'Mapped IPv6 address range in the format startIP-endIP.', 'start-mapped-IP'), availableWhen: staticNat },
+    { ...enable('embedded-ipv4-address', 'Enable/disable use of the lower 32 bits of the external IPv6 address as mapped IPv4 address.'), availableWhen: translates('nat64') },
+    { ...ipv4RangeAttribute('ipv4-mappedip', 'Range of mapped IP addresses. Specify the start IP address followed by a space and the end IP address.'), availableWhen: (object) => translates('nat64')(object) && !embedsIpv4(object) },
+    { ...portAttribute('ipv4-mappedport', 'IPv4 port number range on the destination network to which the external port number range is mapped.'), availableWhen: (object) => translates('nat64')(object) && forwarding(object) },
+    { ...refList('monitor', "Name of the health check monitor to use when polling to determine a virtual server's connectivity status.", ['firewall ldb-monitor']), availableWhen: balanced },
+    { ...ipv6RangeAttribute('mappedip', 'Mapped IPv6 address range in the format startIP-endIP.', 'start-mapped-IP'), availableWhen: (object) => staticNat(object) && translates('nat66')(object) },
     {
       ...choice('protocol', 'Protocol to use when forwarding packets.', [
         { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'sctp', description: 'SCTP.' },
@@ -263,7 +309,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
       { keyword: 'first-alive', description: 'Distribute sessions to the first server that is alive.' },
       { keyword: 'http-host', description: 'Distribute sessions to servers based on host field in HTTP header.' },
     ], 'static'), availableWhen: balanced },
-    portAttribute('mappedport', 'Port number range on the destination network to which the external port number range is mapped.'),
+    { ...portAttribute('mappedport', 'Port number range on the destination network to which the external port number range is mapped.'), availableWhen: (object) => forwarding(object) && translates('nat66')(object) },
   ],
   children: [VIP6_QUIC, VIP6_REALSERVERS],
   onCommit(object, context) {
@@ -275,28 +321,23 @@ export const FIREWALL_VIP6: FortiTableSpec = {
       if (rejections.invalidPortRange('extport')(external) !== null) return `The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport ${external}\nAttribute 'extport' value '${external}' checking fail -650\n@end -650`;
       return undefined;
     }
-    const mapped = object.effective('mappedip')[0] ?? '::';
-    if (mapped === '::') return `start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ${mapped}\nAttribute 'mappedip' value '${mapped}' checking fail -651\n@end -651`;
-    if (object.effective('nat66')[0] !== 'enable' && object.effective('nat64')[0] !== 'enable') return "Cannot disable both 'nat66' and 'nat64'\nobject check operator error, -651, discard the setting\n@end -651";
-    if (object.effective('nat64')[0] === 'enable' && !isValidIPv4(mapped.split('-')[0])) return 'IPv4 mapped ip must be specified.\nobject check operator error, -8, discard the setting\n@end -8';
-    if (forwarding(object)) {
-      const external = object.effective('extport')[0] ?? '0';
-      if (rejections.invalidPortRange('extport')(external) !== null) return `The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport ${external}\nAttribute 'extport' value '${external}' checking fail -650\n@end -650`;
-      const mappedPort = object.effective('mappedport')[0] ?? '0';
-      if (rejections.invalidPortRange('mappedport')(mappedPort) !== null) return `The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for mappedport ${mappedPort}\nAttribute 'mappedport' value '${mappedPort}' checking fail -650\n@end -650`;
-      const span = (range: string): number => { const [low, high = low] = range.split('-').map(Number); return high - low + 1; };
-      if (span(mappedPort) !== 1 && span(mappedPort) !== span(external)) return 'invalid range for mappedport!\nobject check operator error, -651, discard the setting\n@end -651';
-    }
-    if (object.effective('nat66')[0] !== 'enable' || (object.effective('type')[0] ?? 'static-nat') !== 'static-nat') {
-      context.device.removeVip6(object.key);
-      return undefined;
-    }
+    const unusable = vip6Refusal(object);
+    if (unusable !== undefined) return unusable;
+    context.device.removeVip6(object.key);
+    if ((object.effective('type')[0] ?? 'static-nat') !== 'static-nat') return undefined;
     const [externalFrom, externalTo = externalFrom] = (object.effective('extip')[0] ?? '::').split('-');
-    context.device.applyVip6({
-      name: object.key, externalFrom, externalTo, mappedFrom: mapped.split('-')[0],
-      sources: [...object.effective('src-filter')],
-      portForward: forwarding(object) ? portForwardOf(object) : undefined,
-    });
+    const shared = { name: object.key, externalFrom, externalTo, sources: [...object.effective('src-filter')] };
+    const mappedFrom = (object.effective('mappedip')[0] ?? '::').split('-')[0];
+    if (translates('nat66')(object)) {
+      context.device.applyVip6({ ...shared, mappedFrom, portForward: forwarding(object) ? portForwardOf(object, 'mappedport') : undefined });
+    }
+    if (translates('nat64')(object)) {
+      context.device.applyNat64Vip({
+        ...shared, addRoute: routesNat64(object), nat66MappedFrom: translates('nat66')(object) ? mappedFrom : undefined,
+        mappedFrom: embedsIpv4(object) ? undefined : (object.effective('ipv4-mappedip')[0] ?? UNSET_IPV4).split('-')[0],
+        portForward: forwarding(object) ? portForwardOf(object, 'ipv4-mappedport') : undefined,
+      });
+    }
     return undefined;
   },
   onDelete(key, context) {

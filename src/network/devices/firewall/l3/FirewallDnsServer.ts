@@ -1,6 +1,6 @@
-import { IPAddress, type IPv4Packet, type UDPPacket } from '../../../core/types';
+import { IPAddress, type IPv4Packet, type IPv6Packet, type UDPPacket } from '../../../core/types';
 import {
-  buildLegacyResponseMessage, legacyRecordToResourceRecord, rrTypeName,
+  buildLegacyResponseMessage, legacyRecordToResourceRecord,
   type DnsRecord,
 } from '../../../dns/compat/DnsWireCompat';
 import { decodeDnsMessage, encodeDnsMessage } from '../../../dns/wire/DnsMessageCodec';
@@ -15,7 +15,11 @@ import { isNotify, makeNotifyAck } from '../../../dns/transfer/NotifyProtocol';
 import {
   ZoneTransferClient, type ZoneTransferTransport,
 } from '../../../dns/transfer/ZoneTransferClient';
-import { DNS_PORT } from './FirewallDnsClient';
+import { DNS_PORT, type DnsAddressFamily } from './FirewallDnsClient';
+import { applyDns64, messageOfResolution, resolutionOfMessage } from '../../../dns/dns64/Dns64';
+import type { ResolutionResult } from '../../../dns/resolver/RecursiveResolver';
+import { RRType } from '../../../dns/wire/RRType';
+import type { Nat64Prefix } from '../../../nat/nat64/Nat64Prefix';
 import { truncateForUdp, negotiatedUdpSize } from '@/network/dns/transport/DnsUdpTransport';
 
 export type DnsZoneEntryType = 'A' | 'AAAA' | 'CNAME';
@@ -47,9 +51,15 @@ export interface DnsServerInterface {
   readonly mode: string;
 }
 
+export interface FirewallDns64Settings {
+  readonly prefix: Nat64Prefix;
+  readonly alwaysSynthesize: boolean;
+}
+
 export interface FirewallDnsServerDeps {
-  resolveExternal(name: string): readonly string[];
+  resolveExternal(name: string, family: DnsAddressFamily): ResolutionResult;
   reply(iface: string, to: string, port: number, payload: Uint8Array): void;
+  dns64On?(iface: string): FirewallDns64Settings | undefined;
   transferTransport?(): ZoneTransferTransport;
 }
 
@@ -58,11 +68,16 @@ export function isSecondary(zone: DnsZone): boolean {
 }
 
 const ZONE_TTL = 86400;
-const FORWARDED_TTL = 3600;
+const FORWARDED_FAMILIES: Readonly<Record<number, DnsAddressFamily>> = { [RRType.A]: 'ipv4', [RRType.AAAA]: 'ipv6' };
 const SOA_REFRESH = 10800;
 const SOA_RETRY = 900;
 const SOA_EXPIRE = 604800;
 const SOA_MINIMUM = 86400;
+
+function shadowAnswer(local: DnsMessage): DnsMessage {
+  const rcode = local.answers.length === 0 ? DnsRcode.NXDOMAIN : local.flags.rcode;
+  return { ...local, flags: { ...local.flags, ra: true, rcode }, authorities: [] };
+}
 
 function buildZone(zone: DnsZone): Zone | null {
   const domain = zone.domain.replace(/\.$/, '');
@@ -159,7 +174,7 @@ export class FirewallDnsServer {
 
   listZones(): readonly DnsZone[] { return Object.freeze([...this.zones.values()]); }
 
-  handleUdp(iface: string, packet: IPv4Packet, udp: UDPPacket): boolean {
+  handleUdp(iface: string, packet: IPv4Packet | IPv6Packet, udp: UDPPacket): boolean {
     if (udp.destinationPort !== DNS_PORT || !this.servesOn(iface)) return false;
     if (!(udp.payload instanceof Uint8Array)) return false;
 
@@ -171,11 +186,34 @@ export class FirewallDnsServer {
     }
     if (query.flags.qr) return false;
 
-    const response = this.reactTo(
-      query, packet.sourceIP.toString(), this.listeners.get(iface)?.mode ?? 'recursive');
-    this.deps.reply(iface, packet.sourceIP.toString(), udp.sourcePort,
-      encodeDnsMessage(truncateForUdp(response, negotiatedUdpSize(query))));
+    const from = packet.sourceIP.toString();
+    const mode = this.listeners.get(iface)?.mode ?? 'recursive';
+    const send = (response: DnsMessage): void => {
+      this.deps.reply(iface, from, udp.sourcePort, encodeDnsMessage(truncateForUdp(response, negotiatedUdpSize(query))));
+    };
+    const response = this.reactTo(query, from, mode);
+    const dns64 = this.deps.dns64On?.(iface);
+    if (dns64 === undefined || query.questions[0]?.qtype !== RRType.AAAA) send(response);
+    else void this.synthesized(query, response, mode, dns64, from).then(send);
     return true;
+  }
+
+  private async synthesized(
+    query: DnsMessage, response: DnsMessage, mode: string, dns64: FirewallDns64Settings, client: string,
+  ): Promise<DnsMessage> {
+    const question = query.questions[0];
+    const native: ResolutionResult = {
+      status: 'NOERROR', fromCache: false,
+      answers: dns64.alwaysSynthesize ? [] : response.answers,
+    };
+    const result = await applyDns64([{
+      prefix: dns64.prefix, clients: () => true, mapped: () => true,
+      exclude: [], recursiveOnly: false, breakDnssec: true, keepsAnswerTtl: true,
+    }], {
+      client, checkingDisabled: query.flags.cd, dnssecOk: false, recursionDesired: query.flags.rd,
+    }, question.qname, native, (qname, qtype) => Promise.resolve(
+      resolutionOfMessage(this.respond({ ...query, questions: [{ ...question, qname, qtype }] }, mode))));
+    return messageOfResolution(response, result);
   }
 
   private reactTo(query: DnsMessage, from: string, mode: string): DnsMessage {
@@ -206,7 +244,7 @@ export class FirewallDnsServer {
     if (zone === undefined) return this.forwarded(query);
     const local = this.localAuthority('shadow').answer(query);
     if (local.flags.rcode === DnsRcode.REFUSED) return this.forwarded(query);
-    if (zone.authoritative) return { ...local, flags: { ...local.flags, ra: true } };
+    if (zone.authoritative) return shadowAnswer(local);
     if (local.answers.length === 0) return this.forwarded(query);
     return { ...local, flags: { ...local.flags, aa: false, ra: true }, authorities: [] };
   }
@@ -225,15 +263,16 @@ export class FirewallDnsServer {
 
   private forwarded(query: DnsMessage): DnsMessage {
     const question = query.questions[0];
-    const answers = question && rrTypeName(Number(question.qtype)) === 'A'
-      ? this.deps.resolveExternal(question.qname.replace(/\.$/, '').toLowerCase())
-        .map<DnsRecord>(address => ({
-          name: question.qname.replace(/\.$/, ''),
-          type: 'A', value: address, ttl: FORWARDED_TTL,
-        }))
-      : [];
-    return buildLegacyResponseMessage(
-      query, answers.length > 0 ? 'NOERROR' : 'NXDOMAIN', answers);
+    const family = question === undefined ? undefined : FORWARDED_FAMILIES[Number(question.qtype)];
+    if (family === undefined) return buildLegacyResponseMessage(query, 'NXDOMAIN', []);
+    const asked = question.qname.replace(/\.$/, '');
+    const resolved = this.deps.resolveExternal(asked.toLowerCase(), family);
+    const response = buildLegacyResponseMessage(query, resolved.status, []);
+    return messageOfResolution(response, {
+      ...resolved,
+      answers: resolved.answers.filter(record => record.data.type === question.qtype)
+        .map(record => ({ ...record, name: question.qname })),
+    });
   }
 
   private localAuthority(view: DnsZoneView): AuthoritativeServer {

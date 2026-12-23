@@ -724,6 +724,8 @@ export function displayCurrentConfig(
     }
   }
 
+  lines.push(...router.localUserInterfaces.console.renderAllHuawei('console'), ...router.localUserInterfaces.aux.renderAllHuawei('aux'));
+
   // user-interface vty <range> blocks — idle-timeout, acl, protocol, …
   const vtyStore = (router as unknown as { _getVtyLineConfig?: () => { renderAllHuawei: () => string[] } })._getVtyLineConfig?.();
   if (vtyStore) {

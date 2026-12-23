@@ -1,3 +1,4 @@
+import { subnetSpanning } from '@/network/core/SubnetRange';
 import * as rejections from './rejections';
 import { forwardsVipPorts, isServerBalancedVip, isStaticNatVip, VIP_REFERENCE_ATTRIBUTES, vipQuicSettings } from './firewallVipReference';
 import { ipToUint32 as ipv4Number } from '../../../../../core/ip';
@@ -128,6 +129,10 @@ function hasExternalPort(object: FortiObjectView): boolean {
   return forwardsVipPorts(object) || isAccessProxyVip(object);
 }
 
+function servesNat64(object: FortiObjectView): boolean {
+  return object.effective('nat64')[0] === 'enable';
+}
+
 function isBlockPool(object: FortiObjectView): boolean {
   return object.effective('type')[0] === 'port-block-allocation';
 }
@@ -135,7 +140,7 @@ function isBlockPool(object: FortiObjectView): boolean {
 function hasSourceRange(object: FortiObjectView): boolean {
   const type = object.effective('type')[0];
   return type === 'fixed-port-range' || type === 'one-to-one'
-    || type === 'port-block-allocation';
+    || (type === 'port-block-allocation' && !servesNat64(object));
 }
 
 function portNumber(raw: string | undefined, fallback: number): number {
@@ -150,6 +155,8 @@ function protocolNumber(name: string | undefined): number {
   if (name === 'icmp') return 1;
   return 0;
 }
+
+const SESSION_QUOTAS = [['tcp-session-quota', 'TCP', 6], ['udp-session-quota', 'UDP', 17], ['icmp-session-quota', 'ICMP', 1]] as const;
 
 export const FIREWALL_IPPOOL: FortiTableSpec = {
   path: ['firewall', 'ippool'],
@@ -183,6 +190,8 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
         '0.0.0.0'),
       availableWhen: hasSourceRange,
     },
+    { ...count('startport', 'First port number (inclusive) in the range for the address pool.', 1024, 65535, 5117), availableWhen: isBlockPool },
+    { ...count('endport', 'Final port number (inclusive) in the range for the address pool.', 1024, 65535, 65533), availableWhen: isBlockPool },
     {
       ...count('block-size', 'Number of addresses in a block.', 64, 4096, 128),
       availableWhen: isBlockPool,
@@ -200,9 +209,18 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
       + 'is added to a policy.', true),
     reference('arp-intf', 'Select an interface from available options that will reply '
       + 'to ARP requests.', INTERFACE_TARGETS),
-    reference('associated-interface', 'Associated interface name.', INTERFACE_TARGETS),
+    { ...reference('associated-interface', 'Associated interface name.', INTERFACE_TARGETS), availableWhen: (object) => !servesNat64(object) },
     text('comments', 'Comment.'),
-    enable('nat64', 'Enable/disable NAT64.'),
+    { ...enable('nat64', 'Enable/disable NAT64.'), availableWhen: (object) => isBlockPool(object) || object.effective('type')[0] === 'overload' },
+    { ...enable('add-nat64-route', 'Enable/disable adding NAT64 route.', true), availableWhen: servesNat64 },
+    ...SESSION_QUOTAS.map(([name, label]) => (
+      { ...count(name, `Maximum number of concurrent ${label} sessions allowed per client.`, 0, 2097000, 0), availableWhen: isBlockPool })),
+    {
+      ...choice('subnet-broadcast-in-ippool', 'Enable/disable inclusion of the subnetwork address and broadcast IP address in the NAT64 IP pool.', [
+        { keyword: 'disable', description: 'Do not include the subnetwork address and broadcast IP address in the NAT64 IP pool.' },
+      ], ''),
+      defaultValue: [''], unsetWhenEmpty: true, availableWhen: servesNat64,
+    },
   ],
   onCommit(object, context) {
     const start = object.effective('startip')[0] ?? '0.0.0.0';
@@ -211,6 +229,9 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
     const end = object.effective('endip')[0] ?? start;
     if (end !== '0.0.0.0' && ipv4Number(end) < ipv4Number(start)) {
       return 'The endip is smaller than the startip\nobject check operator error, -73, discard the setting';
+    }
+    if (servesNat64(object) && subnetSpanning(start, end === '0.0.0.0' ? start : end) === null) {
+      return 'IP range must be a subnet for NAT64\nobject check operator error, -139, discard the setting';
     }
     const ranged = hasSourceRange(object);
     const sourceStart = object.effective('source-startip')[0];
@@ -228,7 +249,12 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
       pbaTimeout: portNumber(object.effective('pba-timeout')[0], 30),
       permitAnyHost: object.effective('permit-any-host')[0] === 'enable',
       arpReply: object.effective('arp-reply')[0] !== 'disable',
-      nat64: object.effective('nat64')[0] === 'enable',
+      nat64: servesNat64(object),
+      excludesSubnetEnds: servesNat64(object) && object.effective('subnet-broadcast-in-ippool')[0] === 'disable',
+      startPort: portNumber(object.effective('startport')[0], 5117),
+      endPort: portNumber(object.effective('endport')[0], 65533),
+      sessionQuotas: new Map(SESSION_QUOTAS.map(([name, , protocol]) => [protocol, portNumber(object.effective(name)[0], 0)])),
+      addNat64Route: object.effective('add-nat64-route')[0] !== 'disable',
       arpInterface: object.effective('arp-intf')[0] || undefined,
       associatedInterface: object.effective('associated-interface')[0] || undefined,
       comment: object.effective('comments')[0] || undefined,
@@ -568,7 +594,9 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
         originalAddresses: [...object.effective('orig-addr6')],
         destinationAddresses: [...object.effective('dst-addr6')],
         protocol: portNumber(object.effective('protocol')[0], 0),
-        pools: [...object.effective('nat-ippool6')],
+        nat64: servesNat64(object),
+        destinationPort: servesNat64(object) ? portNumber(object.effective('dst-port')[0], 0) : 0,
+        pools: [...object.effective(servesNat64(object) ? 'nat-ippool' : 'nat-ippool6')],
       });
       return undefined;
     }

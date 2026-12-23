@@ -58,6 +58,8 @@ export const SERVICE_RUNTIME_ARTIFACTS: Readonly<Record<string, readonly Runtime
   cron: [{ path: '/run/crond.pid', kind: 'pidfile' }],
   atd: [{ path: '/run/atd.pid', kind: 'pidfile' }],
   rsyslog: [{ path: '/run/rsyslogd.pid', kind: 'pidfile' }],
+  nginx: [{ path: '/run/nginx.pid', kind: 'pidfile' }],
+  apache2: [{ path: '/run/apache2/apache2.pid', kind: 'pidfile' }],
   fail2ban: [
     { path: '/run/fail2ban/fail2ban.pid', kind: 'pidfile' },
     { path: '/run/fail2ban/fail2ban.sock', kind: 'socket' },
@@ -94,11 +96,8 @@ export function runtimeDirectoryFor(unit: string): string | null {
 
 /**
  * `PIDFile=` as Debian really writes it, for the units that carry the
- * directive. Only these two do: systemd is told where the pid lives when
- * it cannot follow the fork itself, and a `Type=simple` unit like cron
- * never needs to say, even though cron does write one.
+ * directive.
  */
 export const UNIT_PIDFILE_DIRECTIVE: Readonly<Record<string, string>> = {
-  ssh: '/run/sshd.pid',
   fail2ban: '/run/fail2ban/fail2ban.pid',
 };

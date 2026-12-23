@@ -77,7 +77,7 @@ describe('un démon qui tourne a ses fichiers d\'exécution', () => {
   it('`/run/sshd.pid` existe et nomme le processus que `ps` montre', async () => {
     const srv = box();
 
-    const pid = await pidOf(srv, '/usr/sbin/sshd -D');
+    const pid = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     // Une seule vérité sur le pid : le fichier et `ps` doivent tomber
     // d'accord, sinon le résidu ne se distingue pas d'un fichier normal.
     expect((await srv.executeCommand(`cat ${SSHD_PID}`)).trim()).toBe(pid);
@@ -97,7 +97,7 @@ describe('un démon qui tourne a ses fichiers d\'exécution', () => {
     const srv = await boxWithFail2ban();
 
     const ssh = await srv.executeCommand('cat /usr/lib/systemd/system/ssh.service');
-    expect(ssh).toContain(`PIDFile=${SSHD_PID}`);
+    expect(ssh).not.toContain('PIDFile=');
     // sshd écrit à même /run : rien ne nettoiera derrière lui.
     expect(ssh).toContain('RuntimeDirectory=sshd\n');
     expect(ssh).not.toContain('RuntimeDirectory=sshd.pid');
@@ -139,7 +139,7 @@ describe('un arrêt propre range derrière lui', () => {
 describe('§F5.2 — un `kill -9` ne range rien', () => {
   it('le fichier PID survit au processus et nomme un pid MORT', async () => {
     const srv = box();
-    const pid = await pidOf(srv, '/usr/sbin/sshd -D');
+    const pid = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
 
     await srv.executeCommand(`kill -9 ${pid}`);
 
@@ -156,7 +156,7 @@ describe('§F5.2 — un `kill -9` ne range rien', () => {
     expect(await srv.executeCommand(`ls ${SSHD_PID}`)).toContain('No such file');
 
     await srv.executeCommand('systemctl start ssh');
-    const pid = await pidOf(srv, '/usr/sbin/sshd -D');
+    const pid = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     await srv.executeCommand(`kill -9 ${pid}`);
 
     // Même service, même fichier, deux morts différentes.
@@ -180,7 +180,7 @@ describe('§F5.2 — `RuntimeDirectory=` : systemd nettoie ce que le démon n\'a
 
   it('deux démons, un seul `kill -9`, deux résultats opposés', async () => {
     const srv = await boxWithFail2ban();
-    const sshPid = await pidOf(srv, '/usr/sbin/sshd -D');
+    const sshPid = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     const f2bPid = await pidOf(srv, '/usr/bin/fail2ban-server -xf start');
 
     await srv.executeCommand(`kill -9 ${sshPid}`);
@@ -196,7 +196,7 @@ describe('§F5.2 — `RuntimeDirectory=` : systemd nettoie ce que le démon n\'a
 describe('§F5.2 — un résidu ne bloque rien, et c\'est la leçon', () => {
   it('ssh revient tout seul et réécrit son fichier avec le NOUVEAU pid', async () => {
     const srv = box();
-    const before = await pidOf(srv, '/usr/sbin/sshd -D');
+    const before = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
 
     await srv.executeCommand(`kill -9 ${before}`);
     await wait(400); // RestartSec
@@ -204,7 +204,7 @@ describe('§F5.2 — un résidu ne bloque rien, et c\'est la leçon', () => {
     // Le reliquat n'a rien empêché : sshd le réécrit. Croire l'inverse
     // est l'erreur de diagnostic classique que ce scénario doit lever.
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('active');
-    const after = await pidOf(srv, '/usr/sbin/sshd -D');
+    const after = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     expect(after).not.toBe(before);
     expect((await srv.executeCommand(`cat ${SSHD_PID}`)).trim()).toBe(after);
   });
@@ -219,12 +219,12 @@ describe('§F5.2 — un résidu ne bloque rien, et c\'est la leçon', () => {
     expect(await srv.executeCommand('systemctl start ssh')).toBe('');
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('active');
     expect((await srv.executeCommand(`cat ${SSHD_PID}`)).trim())
-      .toBe(await pidOf(srv, '/usr/sbin/sshd -D'));
+      .toBe(await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups'));
   });
 
   it('le port aussi est rendu : le noyau ferme ce que le processus tenait', async () => {
     const srv = box();
-    const pid = await pidOf(srv, '/usr/sbin/sshd -D');
+    const pid = await pidOf(srv, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
 
     await srv.executeCommand(`kill -9 ${pid}`);
     expect(await srv.executeCommand('ss -ltn')).not.toContain('0.0.0.0:22');
