@@ -17,13 +17,16 @@ import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
+import type { SavedInstanceRecords } from '@/database/oracle/persistence/SavedInstanceRecords';
+import { restoreRmanRepository, savedRmanRepository, type SavedRmanRepository } from '@/terminal/subshells/rman/persistence/savedRepository';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
 import { PasswordFile, passwordEntry, passwordVerifier } from '@/database/oracle/passwordfile/PasswordFile';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
-import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
+import { databaseFilesOf, OracleFilesystemSync, type SavedDatabaseDamage } from '@/adapters/OracleFilesystemSync';
+import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
@@ -613,10 +616,39 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
   });
 }
 
+export interface OracleControlFileState {
+  readonly instance?: SavedInstanceRecords;
+  readonly rman?: SavedRmanRepository;
+  readonly damage?: SavedDatabaseDamage;
+}
+
+export function captureOracleControlFile(deviceId: string): OracleControlFileState | null {
+  const db = getRegisteredOracleDatabase(deviceId);
+  if (!db) return null;
+  const instance = db.instance.savedRecords();
+  const rman = savedRmanRepository(deviceId);
+  const damage = oracleFsSyncs.get(deviceId)?.savedDamage(deviceId) ?? null;
+  if (instance === null && rman === null && damage === null) return null;
+  return { ...(instance === null ? {} : { instance }), ...(rman === null ? {} : { rman }), ...(damage === null ? {} : { damage }) };
+}
+
+export function restoreOracleControlFile(deviceId: string, state: OracleControlFileState): void {
+  const db = getOracleDatabase(deviceId);
+  if (state.instance) db.instance.adoptSavedRecords(state.instance);
+  if (state.rman) restoreRmanRepository(deviceId, state.rman);
+  const sync = oracleFsSyncs.get(deviceId);
+  sync?.materializeRestoredStorage(deviceId);
+  sync?.recordInControlFiles(deviceId, { ...db.instance.controlFileRecords(), backupSets: state.rman?.backupSets ?? [] });
+  if (state.damage) sync?.inflictSavedDamage(deviceId, state.damage);
+}
+
 /** Rebuild the database a topology file describes, accounts first. */
 export function restoreOracleState(deviceId: string, state: OracleTopologyState): void {
-  restoreOracleDelta(getOracleDatabase(deviceId), state);
-  oracleFsSyncs.get(deviceId)?.materializeRestoredStorage(deviceId);
+  const db = getOracleDatabase(deviceId);
+  const sync = oracleFsSyncs.get(deviceId);
+  restoreOracleDelta(db, state);
+  sync?.materializeRestoredStorage(deviceId);
+  sync?.removeFilesTheDatabaseLeft(deviceId, databaseFilesOf(factoryOracleDatabase()));
 }
 
 export function removeOracleDatabase(deviceId: string): void {
@@ -937,7 +969,7 @@ Completed: ALTER DATABASE OPEN
   for (const [path, content] of Object.entries(files)) {
     if (keepsOperatorFile(path)) continue;
     if (install) {
-      if (path === passwordFilePath(sid)) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, 0o640);
+      if (path === passwordFilePath(sid) || path.startsWith(`${oradata}/`)) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: declaredBytesOfImage(content) });
       else if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, undefined, { declaredSizeBytes: declaredBytesOfImage(content) });
       else install(path, content);
     } else {

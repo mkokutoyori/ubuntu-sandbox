@@ -33,7 +33,6 @@ import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { corruptBlockLines, datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
 import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
-import { renderRedoStream } from './storage/RedoStream';
 import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
@@ -41,6 +40,8 @@ import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParame
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
 import type { ControlFileRecords } from './storage/ControlFileImage';
+import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
+import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl } from './listener/ListenerControl';
@@ -1802,6 +1803,46 @@ export class OracleInstance {
 
   getIncarnations(): ReadonlyArray<DatabaseIncarnation> { return this._incarnations; }
 
+  savedRecords(): SavedInstanceRecords | null {
+    const runtime = this.getRuntimeState();
+    const failures = this.failures.save();
+    const untouched = this._redoSequence === 1 && runtime.archivedLogs.length + runtime.backups.length + runtime.rmanStatus.length + this._standbyLogs.length === 0 && failures === undefined;
+    if (untouched) return null;
+    return {
+      redo: {
+        sequence: this._redoSequence,
+        currentGroup: this._currentRedoGroup,
+        groups: this._redoLogGroups.map((group) => ({ ...group, members: [...group.members] })),
+        standbyGroups: this._standbyLogs.map((group) => ({ ...group })),
+        archivedThroughScn: this._archivedThroughScn,
+        stream: renderRedoStream(this._redoBuffer),
+      },
+      archivedLogs: runtime.archivedLogs.map((log) => ({ ...log })),
+      logHistory: runtime.logHistory.map((log) => ({ ...log })),
+      backups: runtime.backups.map((backup) => ({ ...backup })),
+      backupCorruptions: runtime.backupCorruptions.map((corruption) => ({ ...corruption })),
+      rmanStatus: runtime.rmanStatus.map((row) => ({ ...row })),
+      ...(failures === undefined ? {} : { failures }),
+    };
+  }
+
+  adoptSavedRecords(saved: SavedInstanceRecords): void {
+    const runtime = this.getRuntimeState();
+    const refill = <T>(target: T[], source: readonly T[]): void => { target.splice(0, target.length, ...source); };
+    this._redoSequence = saved.redo.sequence;
+    this._currentRedoGroup = saved.redo.currentGroup;
+    this._redoLogGroups = saved.redo.groups.map((group) => ({ ...group, members: [...group.members] }));
+    this._standbyLogs = saved.redo.standbyGroups.map((group) => ({ ...group }));
+    this._archivedThroughScn = saved.redo.archivedThroughScn;
+    this._redoBuffer = parseRedoStream(saved.redo.stream);
+    refill(runtime.archivedLogs, saved.archivedLogs);
+    refill(runtime.logHistory, saved.logHistory);
+    refill(runtime.backups, saved.backups);
+    refill(runtime.backupCorruptions, saved.backupCorruptions);
+    refill(runtime.rmanStatus, saved.rmanStatus);
+    if (saved.failures !== undefined) this.failures.load(saved.failures);
+  }
+
   identity(): DatabaseIdentity {
     return {
       dbid: this.getDbId(),
@@ -1895,6 +1936,14 @@ export class OracleInstance {
     first.status = 'CURRENT';
     first.sequence = 1;
     this.openRedoGroup(first, resetScn, resetAt);
+    this.recreateLostOnlineLogs();
+  }
+
+  private recreateLostOnlineLogs(): void {
+    for (const { group, members, sizeBytes } of this._redoLogGroups) {
+      const lost = members.filter((member) => this.hostFileIsMissing(member));
+      if (lost.length > 0) this.getBus().publish({ topic: 'oracle.redo.online-log-changed', payload: { ...this.ref(), group, members: lost, sizeBytes, dropped: false } });
+    }
   }
 
   shutdown(mode?: 'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT'): string[] {

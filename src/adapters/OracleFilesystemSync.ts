@@ -41,7 +41,7 @@ import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageSto
 import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import {
   controlFileBanner, controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
-  type ControlFileStructure,
+  type ControlFileImage, type ControlFileRecords, type ControlFileStructure,
 } from '@/database/oracle/storage/ControlFileImage';
 
 export interface OracleFilesystemSyncCtx {
@@ -66,6 +66,20 @@ interface FsEquipment {
   deleteFileFromEditor?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
+}
+
+export function databaseFilesOf(db: OracleDatabase): string[] {
+  return [
+    ...db.storage.listDatafiles().map((file) => file.path),
+    ...db.storage.listTempfiles().map((file) => file.path),
+    ...db.instance.getRedoLogGroups().flatMap((group) => group.members),
+    ...db.instance.getControlFilePaths(),
+  ];
+}
+
+export interface SavedDatabaseDamage {
+  readonly lost: readonly string[];
+  readonly overwritten: ReadonlyArray<{ readonly path: string; readonly ranges: readonly ByteRange[] }>;
 }
 
 const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
@@ -263,7 +277,7 @@ export class OracleFilesystemSync {
         this.materializedDatafiles.set(e.payload.deviceId, seen);
         for (const member of e.payload.members) {
           seen.add(member);
-          writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`);
+          writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`, ORACLE_CREATED_FILE_MODE);
         }
         this.refreshControlFiles(e.payload.deviceId);
       }),
@@ -505,6 +519,32 @@ export class OracleFilesystemSync {
     return removed;
   }
 
+  savedDamage(deviceId: string): SavedDatabaseDamage | null {
+    const dev = this.dev(deviceId);
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!dev || !db) return null;
+    const files = databaseFilesOf(db);
+    const lost = files.filter((path) => db.instance.hostFileIsMissing(path));
+    const overwritten = files.flatMap((path) => {
+      const ranges = dev.overwrittenFileRanges?.(path) ?? [];
+      return ranges.length === 0 ? [] : [{ path, ranges }];
+    });
+    return lost.length + overwritten.length === 0 ? null : { lost, overwritten };
+  }
+
+  inflictSavedDamage(deviceId: string, damage: SavedDatabaseDamage): void {
+    const dev = this.dev(deviceId);
+    for (const path of damage.lost) dev?.deleteFileFromEditor?.(path);
+    for (const { path, ranges } of damage.overwritten) dev?.setOverwrittenFileRanges?.(path, ranges);
+  }
+
+  removeFilesTheDatabaseLeft(deviceId: string, seeded: readonly string[]): void {
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!db) return;
+    const kept = new Set(databaseFilesOf(db));
+    for (const path of seeded) if (!kept.has(path)) this.dev(deviceId)?.deleteFileFromEditor?.(path);
+  }
+
   materializeRestoredStorage(deviceId: string): void {
     this.syncDatafiles(deviceId);
     this.writeSegmentImages(deviceId);
@@ -567,7 +607,7 @@ export class OracleFilesystemSync {
         // rewrites the file) are about.
         if (seen.has(df.path)) continue;
         seen.add(df.path);
-        writeAsOracle(dev, df.path, datafileContent(ts, df), undefined, { declaredSizeBytes: datafileBytesOnDisk(df.size) });
+        writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size) });
       }
     }
 
@@ -581,7 +621,7 @@ export class OracleFilesystemSync {
         if (seen.has(member)) continue;
         seen.add(member);
         const sizeMB = Math.round(group.sizeBytes / 1048576);
-        writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${group.group} - ${sizeMB}M]`);
+        writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${group.group} - ${sizeMB}M]`, ORACLE_CREATED_FILE_MODE);
       }
     }
 
@@ -589,7 +629,7 @@ export class OracleFilesystemSync {
     db.instance.getControlFilePaths().forEach((f, i) => {
       if (seen.has(f)) return;
       seen.add(f);
-      writeAsOracle(dev, f, controlFileBody(i, mergeControlFileImage(null, this.controlFileStructure(deviceId))));
+      writeAsOracle(dev, f, controlFileBody(i, mergeControlFileImage(null, this.controlFileStructure(deviceId))), ORACLE_CREATED_FILE_MODE);
     });
     this.refreshControlFiles(deviceId);
   }
@@ -608,7 +648,11 @@ export class OracleFilesystemSync {
     this.linesWritten.set(key, count);
   }
 
-  private refreshControlFiles(deviceId: string): void {
+  recordInControlFiles(deviceId: string, records: ControlFileRecords & Pick<ControlFileImage, 'backupSets'>): void {
+    this.refreshControlFiles(deviceId, records);
+  }
+
+  private refreshControlFiles(deviceId: string, records?: ControlFileRecords & Pick<ControlFileImage, 'backupSets'>): void {
     const dev = this.dev(deviceId);
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
@@ -616,7 +660,7 @@ export class OracleFilesystemSync {
     db.instance.getControlFilePaths().forEach((path, index) => {
       const current = this.readAsOracle(dev, path);
       if (current === null || !current.startsWith(controlFileBanner(index))) return;
-      const merged = mergeControlFileImage(parseControlFileImage(current), structure);
+      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records };
       writeAsOracle(dev, path, controlFileBody(index, merged));
     });
   }
@@ -766,7 +810,7 @@ export class OracleFilesystemSync {
     const ts = storage.getTablespace(tablespaceName);
     if (!ts) return;
     for (const df of ts.datafiles) {
-      writeAsOracle(dev, df.path, datafileContent(ts, df), undefined, { declaredSizeBytes: datafileBytesOnDisk(df.size), keepsOverwrittenRanges: true });
+      writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size), keepsOverwrittenRanges: true });
     }
   }
 }
