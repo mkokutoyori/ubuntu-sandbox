@@ -209,23 +209,22 @@ describe('TP 9 — voir le pare-feu penser avec `debug flow`', () => {
     const { fgt, pcLan } = await laboratoire();
     await armerTrace(fgt, '192.168.20.10');
     await fgt.executeCommand('diagnose debug flow show function-name disable');
-    await fgt.executeCommand('diagnose debug flow show console enable');
     await pcLan.executeCommand('curl -sS --connect-timeout 3 http://192.168.20.10/');
 
     expect(await fgt.executeCommand('diagnose debug enable'))
       .not.toContain('func=');
   });
 
-  it('`show console disable` TAIT la trace, et la trace seule', async () => {
+  it('`show console` n\'existe pas en 7.6 : refuse, et la trace reste armee', async () => {
     const { fgt, pcLan } = await laboratoire();
     await armerTrace(fgt, '192.168.20.10');
-    await fgt.executeCommand('diagnose debug flow show console disable');
+    expect(await fgt.executeCommand('diagnose debug flow show console disable')).toMatch(/parse error/i);
     await pcLan.executeCommand('curl -sS --connect-timeout 3 http://192.168.20.10/');
 
-    expect(await fgt.executeCommand('diagnose debug enable')).toBe('');
+    expect(await fgt.executeCommand('diagnose debug enable')).toMatch(/Allowed by Policy-2/);
   });
 
-  it('`show console` est ACTIVE par defaut — la trace se lit sans la demander', async () => {
+  it('la trace se lit sans demander `show console`', async () => {
     const { fgt, pcLan } = await laboratoire();
     await armerTrace(fgt, '192.168.20.10');
     await pcLan.executeCommand('curl -sS --connect-timeout 3 http://192.168.20.10/');
@@ -234,18 +233,17 @@ describe('TP 9 — voir le pare-feu penser avec `debug flow`', () => {
       .toMatch(/Allowed by Policy-2/);
   });
 
-  it('une option de `show` sans valeur est REFUSEE, pas prise pour un `enable`', async () => {
+  it('une option de `show` sans valeur dit son etat, sans le changer', async () => {
     const { fgt } = await laboratoire();
+    await fgt.executeCommand('diagnose debug flow show function-name disable');
 
-    expect(await fgt.executeCommand('diagnose debug flow show function-name'))
-      .toMatch(/parse error|Command fail/i);
+    expect(await fgt.executeCommand('diagnose debug flow show function-name')).toBe('do not show function name');
+    expect(await fgt.executeCommand('diagnose debug flow show')).toContain('do not show function name');
   });
 
-  it('`show iprope` NOMME la brique absente au lieu d\'etre acceptee sans effet', async () => {
+  it('`show iprope` est accepte et repond comme la 7.6.2', async () => {
     const { fgt } = await laboratoire();
-    const refus = await fgt.executeCommand('diagnose debug flow show iprope enable');
 
-    expect(refus).toMatch(/Command fail/i);
-    expect(refus).toContain('iprope');
+    expect(await fgt.executeCommand('diagnose debug flow show iprope enable')).toBe('show trace messages about iprope');
   });
 });

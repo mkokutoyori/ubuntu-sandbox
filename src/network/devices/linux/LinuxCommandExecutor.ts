@@ -143,6 +143,7 @@ import { runFactor } from './coreutils/FactorCommand';
 import { runTsort } from './coreutils/TsortCommand';
 import { runSync } from './coreutils/SyncCommand';
 import { cmdGzip } from './coreutils/GzipCommand';
+import { cmdZgrep, type ZgrepVariant } from './coreutils/ZgrepCommand';
 import { cmdTar } from './coreutils/TarCommand';
 import { runLsof, type LsofRow } from './process/LsofCommand';
 import { planEnv, runPrintenv } from './coreutils/EnvCommand';
@@ -474,7 +475,7 @@ import { runGetent, runGetentAsync } from './nss/GetentCommand';
 import type { GetentResult } from './nss/GetentCommand';
 import type { NssHostEntry, NssServiceEntry } from './nss/types';
 import { IPAddress } from '../../core/types';
-import { openDescriptors, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
+import { openDescriptors, descriptorLinkMode, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
 import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
 import { parseNanoCommandLine } from './editors/nano/NanoCommandLine';
 import { applyRcfiles, type RcHost } from './editors/nano/NanoRc';
@@ -561,7 +562,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Editors
   'nano', 'vi', 'vim', 
   // Archives / packages
-  'tar', 'gzip', 'gunzip', 'zcat', 'zip', 'unzip', 
+  'tar', 'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'zip', 'unzip', 
   'apt', 'apt-get', 'apt-cache', 'dpkg', 
   'mail', 'mailx', 'sendmail',
   // Cryptographie
@@ -681,7 +682,7 @@ const READ_STDIN_WITHOUT_OPERAND: ReadonlySet<string> = new Set([
   'logger', 'gzip', 'gunzip', 'zcat',
 ]);
 
-const READ_STDIN_WITH_ONE_OPERAND: ReadonlySet<string> = new Set(['grep', 'egrep', 'fgrep', 'sed', 'awk', 'tr']);
+const READ_STDIN_WITH_ONE_OPERAND: ReadonlySet<string> = new Set(['grep', 'egrep', 'fgrep', 'zgrep', 'zegrep', 'zfgrep', 'sed', 'awk', 'tr']);
 
 const NEVER_READ_STDIN: ReadonlySet<string> = new Set([
   'mkdir', 'rmdir', 'ln', 'touch', 'chmod', 'chown', 'chgrp', 'ls', 'stat', 'umask', 'cd', 'pwd', 'sleep', 'id', 'whoami',
@@ -784,7 +785,7 @@ const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['tput', 'dpkg', 'dpkg-
   'du',
   'id', 'printenv',
   'find', 'diff', 'pr', 'join', 'factor', 'tsort', 'strings', 'ptx', 'shuf', 'csplit', 'numfmt', 'base32', 'basenc', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'cut', 'uniq', 'sort', 'basename', 'dirname', 'seq', 'od', 'date', 'split', 'base64', 'cmp', 'cksum', 'fmt', 'readlink', 'realpath', 'rev', 'paste', 'comm', 'fold', 'expand', 'unexpand', 'nl', 'cat', 'head', 'tail', 'tee', 'tr', 'sed', 'awk', 'gawk', 'dd', 'base64', 'rev', 'tac', 'basenc', 'xxd', 'fold',
-  'gzip', 'gunzip', 'zcat', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
+  'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
   'curl', 'wget', 'openssl', 'nc', 'ncat', 'ssh', 'scp', 'sftp', 'telnet',
   'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf', 'rman',
   'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'time', 'stdbuf',
@@ -2462,7 +2463,9 @@ export class LinuxCommandExecutor {
     // que celle que compte `RLIMIT_NOFILE`, donc les deux ne peuvent pas
     // diverger (§F9.3).
     for (const d of openDescriptors(this.descriptorSourcesFor(pid))) {
-      this.vfs.createSymlink(`${fdDir}/${d.fd}`, d.target, p.uid, p.gid, d.writable ? 0o700 : 0o500);
+      const link = `${fdDir}/${d.fd}`;
+      this.vfs.createSymlink(link, d.target, p.uid, p.gid, descriptorLinkMode(d));
+      if (d.file?.description !== undefined) this.vfs.linkToOpenFile(link, d.file.description.inode.id);
     }
   }
 
@@ -2603,18 +2606,15 @@ export class LinuxCommandExecutor {
     // DU PROCESSUS rsyslog. Le puits les y pose, donc `/proc/<pid>/fd`,
     // `lsof` et `RLIMIT_NOFILE` lisent une seule table.
     this.logMgr.attachDescriptorSink({
-      open: (path: string) => {
-        const p = this.rsyslogProcess();
-        if (p && !(p.openFiles ?? []).some((f) => f.path === path)) p.addOpenFile(path, 'a');
-      },
-      close: (path: string) => {
-        const p = this.rsyslogProcess();
-        const held = (p?.openFiles ?? []).find((f) => f.path === path);
-        if (held) p?.closeOpenFile(held.fd);
-      },
-      closeAll: () => {
-        const p = this.rsyslogProcess();
-        for (const f of [...(p?.openFiles ?? [])]) p?.closeOpenFile(f.fd);
+      open: (file) => {
+        const holder = this.rsyslogProcess();
+        const descriptor = holder?.addOpenFile(file.path, 'a', file.description);
+        return {
+          descriptor,
+          close: () => {
+            if (descriptor !== undefined) holder?.closeOpenFile(descriptor);
+          },
+        };
       },
     });
     this.auditDaemon?.dispose();
@@ -9746,6 +9746,7 @@ export class LinuxCommandExecutor {
       case 'gzip': return cmdGzip({ ...this.archiveCtx(), stdin }, args, 'gzip');
       case 'gunzip': return cmdGzip({ ...this.archiveCtx(), stdin }, args, 'gunzip');
       case 'zcat': return cmdGzip({ ...this.archiveCtx(), stdin }, args, 'zcat');
+      case 'zgrep': case 'zegrep': case 'zfgrep': return this.runZgrep(cmd, args, stdin);
       case 'zip': return cmdZip(this.archiveCtx(), args);
       case 'unzip': return cmdUnzip(this.archiveCtx(), args);
       // `scp`/`sftp` ne sont plus ici : ce sont des commandes du registre,
@@ -11958,12 +11959,20 @@ export class LinuxCommandExecutor {
   private lsofRows(): LsofRow[] {
     const rows: LsofRow[] = [];
     const procs = this.processMgr.list();
-    let nodeSeq = 10_000;
     for (const p of procs) {
+      const owner = { command: p.comm, pid: p.pid, uid: p.uid, user: p.user };
       rows.push({
-        command: p.comm, pid: p.pid, uid: p.uid, user: p.user, fd: 'cwd', access: ' ',
-        type: 'DIR', device: '8,1', sizeOff: '4096', node: '2', name: p.cwd ?? '/',
+        ...owner, fd: 'cwd', access: ' ',
+        type: 'DIR', device: '8,1', sizeOff: '4096', node: '2', name: p.cwd ?? '/', links: this.vfs.resolveInode(p.cwd ?? '/')?.linkCount,
       });
+      for (const { fd, file, target } of openDescriptors(this.descriptorSourcesFor(p.pid))) {
+        const inode = file === undefined ? null : file.description?.inode ?? this.vfs.resolveInode(file.path);
+        if (inode?.type !== 'file') continue;
+        rows.push({
+          ...owner, fd: String(fd), access: file?.mode === 'r' ? 'r' : file?.mode === 'rw' ? 'u' : 'w',
+          type: 'REG', device: '8,1', sizeOff: String(inode.size), node: String(inode.id), name: target, links: inode.linkCount,
+        });
+      }
     }
     for (const row of this.kernelSocketRows()) {
       const { entry, owner } = row;
@@ -11983,17 +11992,6 @@ export class LinuxCommandExecutor {
           protocol: entry.protocol === 'udp' ? 'udp' : 'tcp', family: ipv6 ? 6 : 4, localAddress: entry.localAddress, localPort: entry.localPort,
           remoteAddress: entry.remoteAddress, remotePort: entry.remotePort, state: entry.remoteAddress === '*' && entry.protocol === 'tcp' ? 'LISTEN' : row.state,
         },
-      });
-    }
-    const rsyslog = procs.find((p) => /^(rsyslogd?|syslogd)$/.test(p.comm));
-    for (const held of this.logMgr.deletedLogHandles()) {
-      const heldFd = (rsyslog === undefined ? undefined
-        : openDescriptors(this.descriptorSourcesFor(rsyslog.pid))
-          .find((d) => d.target === held.path)?.fd) ?? 7;
-      rows.push({
-        command: 'rsyslogd', pid: rsyslog?.pid ?? 0, uid: rsyslog?.uid ?? 0, user: rsyslog?.user ?? 'root',
-        fd: String(heldFd), access: 'w', type: 'REG', device: '8,1', sizeOff: String(held.lostBytes),
-        node: String(nodeSeq++), name: `${held.path} (deleted)`,
       });
     }
     return rows;
@@ -12299,6 +12297,26 @@ export class LinuxCommandExecutor {
   }
 
   /** Caller-identity seam for the archive coreutils (tar/gzip/zip…). */
+  private runZgrep(variant: ZgrepVariant, args: string[], stdin: string | undefined): ForegroundResult {
+    const archives = this.archiveCtx();
+    const shell = this.ctx();
+    return cmdZgrep(args, {
+      stdin,
+      gzip: (argv, input) => cmdGzip({ ...archives, stdin: input }, argv, 'gzip'),
+      grep: (argv, input) => {
+        const found = cmdGrep(shell, argv, input);
+        const text = found.output === '' ? '' : `${found.output}\n`;
+        return found.exitCode === 2 ? { output: '', stderr: text, exitCode: 2 } : { output: text, exitCode: found.exitCode };
+      },
+      isRegularFile: (path) => this.vfs.resolveInode(this.vfs.normalizePath(path, archives.cwd))?.type === 'file',
+      readFile: (path) => {
+        const absolute = this.vfs.normalizePath(path, archives.cwd);
+        const text = this.vfs.readFile(absolute);
+        return text === null ? { refusal: this.vfs.readRefusal(absolute) ?? 'No such file or directory' } : { text };
+      },
+    }, variant);
+  }
+
   private archiveCtx(): ArchiveCtx {
     // Mid-script `cd` lives in the interpreter's PWD until the script
     // ends; honour it so `cd /x && tar xf …` extracts where bash says.

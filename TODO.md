@@ -3114,19 +3114,6 @@ qui existaient — le point d'accroche unique du DNAT (qui inscrit déjà
 son choix dans la session, donc la persistance était gratuite),
 `FirewallPing` et `dialTcp`.
 
-### [debug] `diagnose debug flow show iprope` est refuse
-Les trois options de `show` sont desormais LUES (`function-name`, `console`,
-`iprope`) au lieu d'etre confondues, mais `iprope` est refuse en nommant ce
-qui manque : un vrai FortiGate ajoute a la trace les lignes de consultation
-de la table `iprope` (le mecanisme noyau de choix de politique), et ce
-simulateur n'en produit aucune.
-**Mesure** : `diagnose debug flow show iprope enable` rend `Command fail`
-avec la raison ; la trace de `diagnose debug enable` ne change pas.
-**Report** : ecrire ces lignes demanderait d'inventer un journal de
-consultation que le moteur de politiques ne tient pas. La politique retenue
-EST deja nommee dans la trace (`Allowed by Policy-2`), donc l'option
-n'apporterait qu'un texte fabrique.
-
 ### [durcissement] `config system replacemsg` ne porte que le groupe `admin`
 Un vrai FortiGate en a une vingtaine (`auth`, `http`, `ftp`, `mail`,
 `spam`, `alertmail`, `sslvpn`, `nac-quar`, `traffic-quota`...).
@@ -5470,10 +5457,6 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
 
-## lsof: an unknown option is ignored
-
-`lsof -q` and `lsof --zorglub` list files. The real lsof (4.95 in the dev container; Ubuntu 22.04 ships 4.93.2) has its own parser: it reports every bad character (`lsof: illegal option character: z`, then `illegal process group ID: lub` for the rest of `--zorglub`, which it reads as `-g lub`), prints a version banner whose text depends on the release, then a usage block, status 1. Faithful refusal needs that whole parser (`+`/`-` options with attached or separate arguments); a table in the style of the GNU guard would give a wrong second line. Not written.
-
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 
 `display acl all zorglub` answers a bare `Error: Too many parameters found at '^' position.`: `normaliserErreurVrp` decorates Incomplete, Unrecognized and Wrong parameter with the typed line and a caret, not this family, because the position of the extra word is known only to the handler. The declared ceiling `allowArgs` + `tropDeParametres` does render it fully but only supports one fixed ceiling per node.
@@ -5694,7 +5677,7 @@ ptx is ported from coreutils 9.4 and measured on 134 cases. Known limits: `-W` w
 
 ## lsof (lot 22)
 
-lsof now parses the lsof 4.95 grammar and selects rows by OR (default) or AND (-a) over -p, -u, -c, -d, -i, -s, +d/+D and file operands, with -t, -F and exit status 1 for an empty selection (probe-linux-lsof-grammar measured on 69 cases against the real lsof; probe-linux-lsof-selection pins the semantics). Still not listed or honoured: the real lsof prints many more rows per process (txt, mem, rtd, 0u...), the simulator lists cwd, sockets and deleted log handles only; `-R`, `-g` (accepted, nothing printed), `-o`, `-r` repeat mode, `-w`, `+L` link counts, `-U` (no Unix sockets are listed), NFS and the hostname/service resolution of `-i @host` beyond IP literals and localhost.
+lsof now parses the lsof 4.95 grammar and selects rows by OR (default) or AND (-a) over -p, -u, -c, -d, -i, -s, +d/+D and file operands, with -t, -F and exit status 1 for an empty selection (probe-linux-lsof-grammar measured on 69 cases against the real lsof; probe-linux-lsof-selection pins the semantics). Still not listed or honoured: the real lsof prints many more rows per process (txt, mem, rtd, 0u...), the simulator lists cwd, the regular files held open and sockets only; `-R`, `-g` (accepted, nothing printed), `-o`, `-r` repeat mode, `-w`, `-U` (no Unix sockets are listed), NFS and the hostname/service resolution of `-i @host` beyond IP literals and localhost.
 
 ## tar (lot 23)
 
@@ -7638,3 +7621,11 @@ Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolut
 source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chronyc refresh` ne relancent la resolution d'un nom deja resolu, et un
 `pool` garde au plus `maxsources` adresses au lieu d'en essayer le double. **Pourquoi ce n'est pas ferme** : `ntp_core.c` decide qu'une source est
 mauvaise d'apres des compteurs que l'agent NTP partage ne tient pas.
+
+### [logrotate] `/etc/cron.daily/logrotate` n'est pas pose
+
+Le paquet jammy (3.19.0-1ubuntu1.1) livre `/etc/cron.daily/logrotate` a cote de `logrotate.timer` (liste de fichiers de
+packages.ubuntu.com). Le minuteur et le service sont poses, avec le texte des `examples/` de logrotate 3.19.0 ; le script de
+cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, et son texte n'a pas pu etre lu
+(archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
+c'est le minuteur qui tourne. A poser des que le texte est lisible.

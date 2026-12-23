@@ -11,6 +11,8 @@
  * right answer is that no connection exists ("> /dev/tcp", "> /dev/tcp/HOST", "[ -e", "$(<", source, dash, a closed port
  * read through && ||) and four witnesses whose error is written where it already was (2> after the failing redirection,
  * "2>err.txt" shown by cat, "2>/nodir/a", 2>&3 and 2>&1 onto a file).
+ * The recording had a name server, this lab has none: the resolver answers EAI_AGAIN and not EAI_NONAME, so the two lines
+ * that name an unknown host read "Temporary failure in name resolution" (getaddrinfo, gai_strerror of glibc).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -49,8 +51,10 @@ async function bash(line: string): Promise<string> {
   return answer;
 }
 
+const withoutNameServer = (output: string): string => output.replace(/(\.invalid): Name or service not known/, '$1: Temporary failure in name resolution');
+
 describe('every recorded line answers as bash 5.2.21', () => {
-  it.each(corpus.map(({ line, output, status }) => [line, `${output}[${status}]`] as const))('%s', async (line, expected) => {
+  it.each(corpus.map(({ line, output, status }) => [line, `${withoutNameServer(output)}[${status}]`] as const))('%s', async (line, expected) => {
     expect(await bash(line)).toBe(expected);
   });
 });

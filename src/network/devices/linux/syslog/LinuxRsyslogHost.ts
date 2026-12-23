@@ -11,8 +11,9 @@ import type {
   LocalStreamBinding, LocalStreamOptions, OpenFileOptions, OpenFileResult, ProcessDetails, ResourceUsage, RsyslogProcess, Resolution, RsyslogHost, SrvRecord, StreamConnection, StreamOptions, TerminalSink,
 } from '@/network/rsyslog/engine/Host';
 import { acceptTlsServer, openTlsClient, tlsMaterialUsable } from '@/network/rsyslog/host/TlsStreams';
-import type { VirtualFileSystem, AppendCreation, AppendDescriptor, AppendFailure, INode } from '../VirtualFileSystem';
+import type { VirtualFileSystem, AppendCreation, AppendFailure, INode } from '../VirtualFileSystem';
 import { SYSLOG_SOCKET_QUEUE_LENGTH, type SyslogForwardSocket } from './SyslogForwardSocket';
+import type { HeldLog } from '../LinuxLogManager';
 import type { LocalDatagramSockets, UnixStreamEnd } from './LocalDatagramSockets';
 import { SuspendableProcess } from './SuspendableProcess';
 import type { ClockTimers } from './ClockTimers';
@@ -55,7 +56,7 @@ export interface LinuxRsyslogPlatform {
   readonly udp: RsyslogUdpEndpoint;
   tcp(): TcpStack;
   readonly http: { readonly net: LinuxNetKernel; readonly trustAnchors: () => readonly X509Certificate[] };
-  holdFile(path: string, creation: AppendCreation): { readonly handle: AppendDescriptor; readonly release: () => void } | AppendFailure;
+  holdFile(path: string, creation: AppendCreation): HeldLog | AppendFailure;
   descriptorLimitReached(): boolean;
   readonly usage: ProcessUsage;
   resourceUsage(): ResourceUsage;
@@ -268,13 +269,16 @@ function enableKeepAlive(socket: TcpSocket, options: KeepAliveOptions): void {
 class HeldHandle implements FileHandle {
   constructor(
     readonly path: string,
-    private readonly descriptor: AppendDescriptor,
-    private readonly release: () => void,
+    private readonly held: HeldLog,
     private readonly account: (path: string, bytes: number, failed: boolean) => void,
   ) {}
 
+  get descriptor(): number | undefined {
+    return this.held.descriptor;
+  }
+
   write(text: string): string | null {
-    const failure = this.descriptor.append(text);
+    const failure = this.held.handle.append(text);
     this.account(this.path, text.length, failure !== null);
     return failure;
   }
@@ -282,7 +286,7 @@ class HeldHandle implements FileHandle {
   flush(): void {}
 
   close(): void {
-    this.release();
+    this.held.release();
   }
 }
 
@@ -409,7 +413,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
         actor: { ...this.credentials, gids: this.credentials.groups },
       });
       if ('error' in held) return held;
-      return { handle: new HeldHandle(path, held.handle, held.release, (target, bytes, failed) => this.accountAppend(target, bytes, failed)), notices: held.handle.notices };
+      return { handle: new HeldHandle(path, held, (target, bytes, failed) => this.accountAppend(target, bytes, failed)), notices: held.handle.notices };
     },
     lstat: (path: string): FileStat | null => this.statOf(this.platform.vfs.resolveInode(path, false)),
     stat: (path: string): FileStat | null => this.statOf(this.platform.vfs.resolveInode(path)),

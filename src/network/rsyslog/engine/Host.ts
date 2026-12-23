@@ -20,6 +20,7 @@ export interface OpenFileOptions {
 
 export interface FileHandle {
   readonly path: string;
+  readonly descriptor?: number;
   write(text: string): string | null;
   flush(): void;
   close(): void;

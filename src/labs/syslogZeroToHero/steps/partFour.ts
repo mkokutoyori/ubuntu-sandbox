@@ -51,6 +51,75 @@ const WEB_JOURNAL = '/var/log/machines/srv-web/messages.log';
 const established = (waiting: string, local: string, localPort: string, remote: string, remotePort: string): RegExp =>
   new RegExp(`^ESTAB +${waiting} +0 +${dotted(local)}:${localPort} +${dotted(remote)}:${remotePort}\\b`, 'm');
 
+const TLS_DIR = '/etc/rsyslog.tls';
+const papers = (host: string): string => [
+  `      tls.caCert="${TLS_DIR}/autorite.crt"`,
+  `      tls.myCert="${TLS_DIR}/${host}.crt"`,
+  `      tls.myPrivKey="${TLS_DIR}/${host}.key"`,
+].join('\n');
+
+const REQUEST = (host: string): string => [
+  `mkdir ${TLS_DIR}`,
+  `cd ${TLS_DIR}`,
+  `openssl req -new -newkey rsa:2048 -nodes -subj "/CN=${host}" -keyout ${host}.key -out ${host}.csr 2> /dev/null`,
+  `chgrp syslog ${host}.key`,
+  `chmod 640 ${host}.key`,
+  'ls -l',
+].join('\n');
+
+const SIGN = (host: string): string =>
+  `openssl x509 -req -days 365 -in /home/user/${host}.csr -CA autorite.crt -CAkey autorite.key -CAcreateserial -out /home/user/${host}.crt`;
+
+const COLLECT = (host: string): string => `sshpass -p admin scp user@pc-admin:${host}.crt user@pc-admin:autorite.crt .`;
+
+const RELP_TLS_INPUT = [
+  "cat > /etc/rsyslog.d/23-relp.conf <<'FIN'",
+  'module(load="imrelp")',
+  'input(type="imrelp" port="2514" tls="on"',
+  papers('srv-logs'),
+  '      tls.authMode="name" tls.permittedPeer=["srv-web", "pc-admin"])',
+  'FIN',
+  'rsyslogd -N1',
+  'systemctl restart rsyslog',
+].join('\n');
+
+const RELP_TLS_FORWARDING = (host: string): string => [
+  "cat > /etc/rsyslog.d/90-centralisation.conf <<'FIN'",
+  'module(load="omrelp")',
+  '*.* action(type="omrelp" target="srv-logs" port="2514" tls="on"',
+  papers(host),
+  '      tls.authMode="name" tls.permittedPeer=["srv-logs"]',
+  '      queue.type="LinkedList" queue.filename="vers-srv-logs"',
+  '      queue.saveOnShutdown="on" action.resumeRetryCount="-1")',
+  'FIN',
+  'rsyslogd -N1',
+  'systemctl restart rsyslog',
+].join('\n');
+
+const LISTING = (name: string, mode: string, group: string): RegExp => new RegExp(`^${mode} 1 root ${group} +\\d+ \\w{3} [ \\d]\\d \\d\\d:\\d\\d ${name}$`, 'm');
+const SIGNED = (host: string): RegExp => new RegExp(`^Certificate request self-signature ok\\nsubject=CN = ${host}$`, 'm');
+const HANDSHAKE_REFUSED = (code: number, words: string): RegExp => new RegExp(`imrelp\\[2514\\]: error 'TLS handshake failed \\[gnutls error -${code}: ${words}\\]'`);
+const DAY_MS = 86_400_000;
+const SIZE = '[\\d.]+[KMG]?';
+const DISK_USE = (percent: string): RegExp => new RegExp(`^/dev/sda1 +48G +${SIZE} +${SIZE} +${percent}% /$`, 'm');
+const ROTATE_MACHINES = [
+  "cat > /etc/logrotate.d/machines <<'FIN'",
+  '/var/log/machines/*/*.log {',
+  '    daily',
+  '    rotate 30',
+  '    dateext',
+  '    compress',
+  '    delaycompress',
+  '    missingok',
+  '    notifempty',
+  '    sharedscripts',
+  '    postrotate',
+  '        /usr/lib/rsyslog/rsyslog-rotate',
+  '    endscript',
+  '}',
+  'FIN',
+].join('\n');
+
 export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch18-etat', 'SRV-LOGS', 'timedatectl', [/^System clock synchronized: no$/m, /^ +NTP service: active$/m, /^ +Time zone: Etc\/UTC \(UTC, \+0000\)$/m]),
   linux('ch18-avance', 'SRV-WEB', "systemctl stop chrony\ndate -s '+7 minutes'", [/ UTC \d{4}$/m]),
@@ -121,4 +190,82 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   ], { advanceMs: 2000, capture: {
     WEBADDR: new RegExp(`:2514 +(${dotted(s.web)}):`), ADMINADDR: new RegExp(`:2514 +(?!${dotted(s.web)})([\\d.]+):`),
   } }),
+  linux('ch20-ecoute', 'SRV-LOGS', 'tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &', [/^\[1\] \d+$/m]),
+  linux('ch20-etourderie', 'PC-ADMIN', 'sshpass -p x ssh -o StrictHostKeyChecking=no Arabica-Moka-1904@srv-web', [/^Permission denied, please try again\.$/m]),
+  linux('ch20-en-clair', 'SRV-LOGS', "kill %1\ngrep -a -o 'Failed password.*' /tmp/ecoute.txt", [
+    new RegExp(`Failed password for invalid user Arabica-Moka-1904 from ${dotted(BRULERIE.offices.admin)} port \\d+ ssh2`),
+  ], { advanceMs: 1000 }),
+  linux('ch20-autorite', 'PC-ADMIN', [
+    'mkdir /root/autorite', 'cd /root/autorite',
+    'openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Autorite de la Brulerie" -keyout autorite.key -out autorite.crt 2> /dev/null',
+    'cp autorite.crt /home/user/', 'ls -l',
+  ].join('\n'), [LISTING('autorite\\.crt', '-rw-r--r--', 'root'), LISTING('autorite\\.key', '-rw-------', 'root')]),
+  linux('ch20-demande', 'SRV-LOGS', REQUEST('srv-logs'), [LISTING('srv-logs\\.csr', '-rw-r--r--', 'root'), LISTING('srv-logs\\.key', '-rw-r-----', 'syslog')]),
+  linux('ch20-depot', 'SRV-LOGS', 'sshpass -p admin scp -o StrictHostKeyChecking=no srv-logs.csr user@pc-admin:', [/^srv-logs\.csr +100%/m]),
+  linux('ch20-signature', 'PC-ADMIN', SIGN('srv-logs'), [SIGNED('srv-logs')]),
+  linux('ch20-retrait', 'SRV-LOGS', `${COLLECT('srv-logs')}\nopenssl x509 -in srv-logs.crt -noout -subject -issuer -dates\nopenssl verify -CAfile autorite.crt srv-logs.crt`, [
+    /^subject=CN = srv-logs\nissuer=CN = Autorite de la Brulerie\nnotBefore=.*\nnotAfter=/m, /^srv-logs\.crt: OK$/m,
+  ], { capture: { EXPIRY: /^notAfter=(.*?) GMT$/m } }),
+  linux('ch20-web-demande', 'SRV-WEB', `${REQUEST('srv-web').replace(/\nls -l$/, '')}\nsshpass -p admin scp -o StrictHostKeyChecking=no srv-web.csr user@pc-admin:`, [/^srv-web\.csr +100%/m]),
+  linux('ch20-web-signature', 'PC-ADMIN', SIGN('srv-web'), [SIGNED('srv-web')]),
+  linux('ch20-web-retrait', 'SRV-WEB', `${COLLECT('srv-web')}\nopenssl verify -CAfile autorite.crt srv-web.crt`, [/^srv-web\.crt: OK$/m]),
+  linux('ch20-serveur', 'SRV-LOGS', RELP_TLS_INPUT, [CONFIG_VALID]),
+  linux('ch20-trop-tard', 'SRV-WEB', 'logger -t brulerie "Encore une carte postale"', [/^$/m], { advanceMs: 1000 }),
+  linux('ch20-refus-clair', 'SRV-LOGS', `grep -c 'carte postale' ${WEB_JOURNAL}\ngrep imrelp /var/log/syslog | tail -n 1`, [
+    /^0$/m, HANDSHAKE_REFUSED(15, 'An unexpected TLS packet was received\\.'),
+  ], { advanceMs: 2000 }),
+  linux('ch20-client', 'SRV-WEB', RELP_TLS_FORWARDING('srv-web'), [CONFIG_VALID]),
+  linux('ch20-rattrape', 'SRV-LOGS', `grep 'carte postale' ${WEB_JOURNAL}`, [/srv-web notice brulerie: Encore une carte postale$/m], { advanceMs: 5000 }),
+  linux('ch20-reecoute', 'SRV-LOGS', 'tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &', [/^\[1\] \d+$/m]),
+  linux('ch20-secret', 'SRV-WEB', 'logger -t brulerie "La recette du melange maison"', [/^$/m], { advanceMs: 1000 }),
+  linux('ch20-sous-enveloppe', 'SRV-LOGS', `kill %1\ngrep -c ' IP ' /tmp/ecoute.txt\ngrep -a -c recette /tmp/ecoute.txt\ngrep recette ${WEB_JOURNAL}`, [
+    /^[1-9]\d*$/m, /^0$/m, /srv-web notice brulerie: La recette du melange maison$/m,
+  ], { advanceMs: 1000 }),
+  linux('ch20-faux', 'PC-ADMIN', [
+    `mkdir ${TLS_DIR}`, `cd ${TLS_DIR}`, 'cp /root/autorite/autorite.crt .',
+    'openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=srv-web" -keyout pc-admin.key -out pc-admin.crt 2> /dev/null',
+    'chgrp syslog pc-admin.key', 'chmod 640 pc-admin.key', 'openssl x509 -in pc-admin.crt -noout -subject -issuer',
+  ].join('\n'), [/^subject=CN = srv-web\nissuer=CN = srv-web$/m]),
+  linux('ch20-faux-client', 'PC-ADMIN', `${RELP_TLS_FORWARDING('pc-admin')}\nlogger -t brulerie "Je suis srv-web, promis"`, [CONFIG_VALID], { advanceMs: 1000 }),
+  linux('ch20-refus-faux', 'SRV-LOGS', "grep -r promis /var/log/machines\ngrep 'imrelp.*certificate validation' /var/log/syslog | tail -n 1", [
+    /imrelp\[2514\]: authentication error 'certificate validation failed', peer is ''/,
+  ], { advanceMs: 2000, forbids: [/Je suis srv-web/] }),
+  linux('ch20-vrais', 'PC-ADMIN', [
+    'openssl req -new -newkey rsa:2048 -nodes -subj "/CN=pc-admin" -keyout pc-admin.key -out /home/user/pc-admin.csr 2> /dev/null',
+    'cd /root/autorite', SIGN('pc-admin'), `cp /home/user/pc-admin.crt ${TLS_DIR}/`, 'systemctl restart rsyslog',
+  ].join('\n'), [SIGNED('pc-admin')]),
+  linux('ch20-admin-arrive', 'SRV-LOGS', 'grep promis /var/log/machines/pc-admin/messages.log', [/pc-admin notice brulerie: Je suis srv-web, promis$/m], { advanceMs: 5000 }),
+  linux('ch20-autre-porte', 'PC-ADMIN', 'logger -n srv-logs -T -P 514 --rfc3164 -t brulerie "Sans enveloppe et sans papiers"', [/^$/m], { advanceMs: 1000 }),
+  linux('ch20-autre-porte-vue', 'SRV-LOGS', 'grep -r papiers /var/log/machines', [/pc-admin notice brulerie: Sans enveloppe et sans papiers$/m], { advanceMs: 1000 }),
+  linux('ch21-place', 'SRV-LOGS', 'cd /var/log/machines\ndf -h /var/log\ndu -sh *', [DISK_USE('1'), /^\d+K\tsrv-web$/m]),
+  linux('ch21-bavard', 'SRV-LOGS', 'fallocate -l 40G srv-web/messages.log\ndf -h /var/log', [DISK_USE('84')]),
+  linux('ch21-efface', 'SRV-LOGS', 'rm srv-web/messages.log\nls -l srv-web\ndf -h /var/log', [/^total 0$/m, DISK_USE('84')]),
+  linux('ch21-tenu', 'SRV-LOGS', 'lsof +L1', [/^rsyslogd +\d+ syslog +\d+w +REG +8,1 42949672960 +0 +\d+ \/var\/log\/machines\/srv-web\/messages\.log \(deleted\)$/m]),
+  linux('ch21-dans-le-vide', 'SRV-WEB', 'logger -t brulerie "Il y a quelqu un ?"', [/^$/m]),
+  linux('ch21-signal', 'SRV-LOGS', 'ls -l srv-web\nsystemctl kill -s HUP rsyslog\ndf -h /var/log', [/^total 0$/m, DISK_USE('1')], { advanceMs: 1000 }),
+  linux('ch21-un-deux', 'SRV-WEB', 'logger -t brulerie "Un, deux, un, deux"', [/^$/m]),
+  linux('ch21-rouvert', 'SRV-LOGS', 'cat srv-web/messages.log', [/srv-web notice brulerie: Un, deux, un, deux$/m], { advanceMs: 1000, forbids: [/quelqu un/] }),
+  linux('ch21-renomme', 'SRV-LOGS', 'mv srv-web/messages.log srv-web/hier.log', [/^$/m]),
+  linux('ch21-ecrit', 'SRV-WEB', 'logger -t brulerie "Dans quel fichier ?"', [/^$/m]),
+  linux('ch21-suit', 'SRV-LOGS', 'ls srv-web\ntail -n 1 srv-web/hier.log\nmv srv-web/hier.log srv-web/messages.log', [
+    /^(\x1b\[[\d;]*m)*hier\.log/m, /srv-web notice brulerie: Dans quel fichier \?$/m,
+  ], { advanceMs: 1000 }),
+  linux('ch21-script', 'SRV-LOGS', 'cat /usr/lib/rsyslog/rsyslog-rotate', [/^ {4}systemctl kill -s HUP rsyslog\.service$/m]),
+  linux('ch21-regle', 'SRV-LOGS', `${ROTATE_MACHINES}\nlogrotate -d /etc/logrotate.d/machines 2>&1 | grep rotations`, [/after 1 days \(30 rotations\)$/m]),
+  linux('ch21-force', 'SRV-LOGS', 'logrotate -f /etc/logrotate.d/machines\nls -l srv-web', [/^-rw-r----- 1 syslog adm +\d+ .* messages\.log-\d{8}$/m], { capture: { ROTATED: /(messages\.log-\d{8})$/m } }),
+  linux('ch21-minuteur', 'SRV-LOGS', 'systemctl list-timers logrotate.timer', [/ logrotate\.timer logrotate\.service$/m]),
+  linux('ch21-deux-nuits', 'SRV-LOGS', "ls -l srv-web\nzgrep -h 'Un, deux' srv-web/*.gz", [
+    / messages\.log$/m, / messages\.log-\d{8}\.gz$/m, / messages\.log-\d{8}$/m, /srv-web notice brulerie: Un, deux, un, deux$/m,
+  ], { advanceMs: 2 * DAY_MS }),
+  linux('ch21-plein', 'SRV-LOGS', 'dd if=/dev/zero of=/var/log/gros.log bs=1M\ndf -h /var/log', [
+    /^dd: error writing '\/var\/log\/gros\.log': No space left on device$/m, DISK_USE('100'),
+  ]),
+  linux('ch21-commande', 'SRV-WEB', 'logger -t brulerie "Commande 1205 payee"', [/^$/m]),
+  linux('ch21-crie', 'SRV-LOGS', 'grep -c 1205 srv-web/messages.log\njournalctl -u rsyslog -n 2 --no-pager', [
+    /^0$/m, /write error - see .* OS error: No space left on device/, /message lost, could not be processed/,
+  ], { advanceMs: 2000 }),
+  linux('ch21-libere', 'SRV-LOGS', 'rm /var/log/gros.log\ndf -h /var/log', [DISK_USE('1')]),
+  linux('ch21-suivante', 'SRV-WEB', 'logger -t brulerie "Commande 1206 payee"', [/^$/m]),
+  linux('ch21-trou', 'SRV-LOGS', 'grep Commande srv-web/messages.log', [/Commande 1206 payee$/m], { advanceMs: 61_000, forbids: [/1205/] }),
+  linux('ch21-copie', 'SRV-WEB', 'grep Commande /var/log/syslog', [/Commande 1205 payee$/m, /Commande 1206 payee$/m]),
 ];

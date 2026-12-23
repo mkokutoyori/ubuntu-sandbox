@@ -23,7 +23,7 @@ Avant de taper la commande, posons un micro sur le câble de `SRV-LOGS`, comme a
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null &
-[1] 61
+[1] 60
 ```
 
 À vous de jouer, sur `R-MIRABELLE` :
@@ -51,12 +51,12 @@ Allons voir ce que le micro a entendu, et ce que `SRV-LOGS` en a fait :
 
 ```console
 root@srv-logs:~# cat /tmp/routeur.txt
-16:36:47.624985 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
+18:33:12.615985 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
 E....3@.@.]...2...2
-.....k..<189>12: 000002: *Dec 23 2026 16:36:47.624 UTC: %SYS-5-CONFIG_I: Configured from console by console
+.....k..<189>12: 000002: *Dec 23 2026 18:33:12.615 UTC: %SYS-5-CONFIG_I: Configured from console by console
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null
 root@srv-logs:~# grep 192.168.50.1 /var/log/syslog
-Dec 23 16:36:47 192.168.50.1 12: 000002: *Dec 23 2026 16:36:47.624 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:12 192.168.50.1 12: 000002: *Dec 23 2026 18:33:12.615 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le message a bien traversé le réseau : un datagramme UDP parti de `192.168.50.1`, l'adresse du routeur sur le réseau des serveurs, vers le port 514 de `SRV-LOGS`. Et `tcpdump` a décodé son PRI : `local7.notice`. C'est la catégorie `local7` que je vous avais annoncée au chapitre 6, la catégorie par défaut des équipements Cisco, avec la gravité `notice` (5) du `CONFIG_I`. Le calcul donne 23 × 8 + 5 = 189, et c'est bien `<189>` qui ouvre le message.
@@ -96,7 +96,7 @@ R-MIRABELLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-MIRABELLE(config)#interface GigabitEthernet0/2
 R-MIRABELLE(config-if)#no shutdown
-000003: *Dec 23 2026 16:36:48.625 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+000003: *Dec 23 2026 18:33:13.616 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 R-MIRABELLE(config-if)#shutdown
 R-MIRABELLE(config-if)#end
 ```
@@ -105,9 +105,9 @@ La console n'affiche que le `LINK-3-UPDOWN` : depuis le chapitre 4, elle ne mont
 
 ```console
 root@srv-logs:~# grep 192.168.50.1 /var/log/syslog | tail -n 3
-Dec 23 16:36:48 192.168.50.1 13: 000003: *Dec 23 2026 16:36:48.625 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
-Dec 23 16:36:48 192.168.50.1 14: 000004: *Dec 23 2026 16:36:48.625 UTC: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
-Dec 23 16:36:48 192.168.50.1 15: 000005: *Dec 23 2026 16:36:48.625 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:13 192.168.50.1 13: 000003: *Dec 23 2026 18:33:13.616 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+Dec 23 18:33:13 192.168.50.1 14: 000004: *Dec 23 2026 18:33:13.616 UTC: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
+Dec 23 18:33:13 192.168.50.1 15: 000005: *Dec 23 2026 18:33:13.616 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Les trois messages sont arrivés : la tentative d'allumer l'interface, son extinction, et la configuration modifiée. Leurs compteurs se suivent, sans trou.
@@ -129,7 +129,7 @@ logging origin-id hostname
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 23 16:36:49 192.168.50.1 16: R-MIRABELLE: 000006: *Dec 23 2026 16:36:49.625 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:14 192.168.50.1 16: R-MIRABELLE: 000006: *Dec 23 2026 18:33:14.616 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le nom `R-MIRABELLE` est maintenant **dans** le message, juste après le compteur. Remarquez qu'il n'apparaît que dans les messages envoyés au serveur : la documentation précise que l'origine n'est jamais ajoutée aux destinations locales (console, moniteur, tampon), où elle ne servirait à rien.
@@ -146,7 +146,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-MIRABELLE(config)#logging trap warnings
 R-MIRABELLE(config)#interface GigabitEthernet0/2
 R-MIRABELLE(config-if)#no shutdown
-000007: *Dec 23 2026 16:36:50.625 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+000007: *Dec 23 2026 18:33:15.616 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 R-MIRABELLE(config-if)#shutdown
 R-MIRABELLE(config-if)#end
 R-MIRABELLE#show logging | include Trap
@@ -155,8 +155,8 @@ R-MIRABELLE#show logging | include Trap
 
 ```console
 root@srv-logs:~# grep R-MIRABELLE /var/log/syslog | tail -n 2
-Dec 23 16:36:49 192.168.50.1 16: R-MIRABELLE: 000006: *Dec 23 2026 16:36:49.625 UTC: %SYS-5-CONFIG_I: Configured from console by console
-Dec 23 16:36:50 192.168.50.1 17: R-MIRABELLE: 000007: *Dec 23 2026 16:36:50.625 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+Dec 23 18:33:14 192.168.50.1 16: R-MIRABELLE: 000006: *Dec 23 2026 18:33:14.616 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:15 192.168.50.1 17: R-MIRABELLE: 000007: *Dec 23 2026 18:33:15.616 UTC: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 ```
 
 Des trois messages de l'interface, un seul est arrivé : le `LINK-3-UPDOWN`, de gravité 3, assez grave pour passer le nouveau seuil. Le `LINK-5-CHANGED` et le `CONFIG_I`, de gravité 5, sont restés dans le tampon du routeur. Et regardez le compteur : il est passé directement au numéro suivant, sans trou. Normal, il ne compte que les messages qui **partent** vers le serveur.
@@ -186,7 +186,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#logging host 192.168.50.10
 SW-BUREAU(config)#logging origin-id hostname
 SW-BUREAU(config)#end
-*Dec 23 16:36:51.625: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 18:33:16.616: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Puis `SW-SERVEURS` :
@@ -197,21 +197,21 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#logging host 192.168.50.10
 SW-SERVEURS(config)#logging origin-id hostname
 SW-SERVEURS(config)#end
-*Dec 23 16:36:51.625: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 18:33:16.616: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Leur console, à eux, n'a pas été calmée : elle affiche encore le `CONFIG_I`. Voyons ce qui est arrivé sur `SRV-LOGS`, et faisons le compte des lignes par machine, comme au chapitre précédent :
 
 ```console
 root@srv-logs:~# grep -E 'SW-(BUREAU|SERVEURS):' /var/log/syslog
-Dec 23 16:36:51 192.168.10.2 15: SW-BUREAU: *Dec 23 16:36:51.625: %SYS-5-CONFIG_I: Configured from console by console
-Dec 23 16:36:51 192.168.50.2 18: SW-SERVEURS: *Dec 23 16:36:51.625: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:16 192.168.10.2 15: SW-BUREAU: *Dec 23 18:33:16.616: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:16 192.168.50.2 18: SW-SERVEURS: *Dec 23 18:33:16.616: %SYS-5-CONFIG_I: Configured from console by console
 root@srv-logs:~# awk '{print $4}' /var/log/syslog | sort | uniq -c
       1 192.168.10.2
       7 192.168.50.1
       1 192.168.50.2
      10 pc-admin
-     90 srv-logs
+     89 srv-logs
      37 srv-web
 ```
 
@@ -270,8 +270,8 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-logs:~# systemctl restart rsyslog
 root@srv-logs:~# ss -ulnp | grep 10514
-UNCONN 0      0            0.0.0.0:10514      0.0.0.0:*    users:(("rsyslogd",pid=62,fd=8))
-UNCONN 0      0               [::]:10514         [::]:*    users:(("rsyslogd",pid=62,fd=9))
+UNCONN 0      0            0.0.0.0:10514      0.0.0.0:*    users:(("rsyslogd",pid=61,fd=8))
+UNCONN 0      0               [::]:10514         [::]:*    users:(("rsyslogd",pid=61,fd=9))
 ```
 
 `rsyslogd` écoute maintenant sur deux ports UDP : le 514 pour tout le monde, le 10514 pour Cisco.
@@ -286,7 +286,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#no logging host 192.168.50.10
 SW-BUREAU(config)#logging host 192.168.50.10 transport udp port 10514
 SW-BUREAU(config)#end
-*Dec 23 16:36:52.625: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 18:33:17.616: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#show logging | include Logging to
         Logging to 192.168.50.10  (udp port 10514, audit disabled,
 ```
@@ -299,15 +299,15 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#no logging host 192.168.50.10
 SW-SERVEURS(config)#logging host 192.168.50.10 transport udp port 10514
 SW-SERVEURS(config)#end
-*Dec 23 16:36:52.625: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 18:33:17.616: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Et sur `SRV-LOGS`, ouvrons le nouveau fichier :
 
 ```console
 root@srv-logs:~# cat /var/log/cisco.log
-Dec 23 16:36:52 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
-Dec 23 16:36:52 SW-SERVEURS %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:17 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:17 SW-SERVEURS %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Comparez avec les lignes de tout à l'heure ! Le nom de la machine est à sa place, l'étiquette est le mnémonique du message, `%SYS-5-CONFIG_I:`, et le compteur a disparu : l'analyseur l'a lu pour le sauter, sans le garder. Quant à l'heure, c'est celle que le commutateur a écrite dans son message, et plus celle de la réception ; l'astérisque a été ignoré au passage. Ces lignes-là ressemblent enfin à celles d'une machine Linux.
@@ -330,10 +330,10 @@ Le `end` a produit son `CONFIG_I`, qui est parti vers le port 10514. Allons le c
 
 ```console
 root@srv-logs:~# cat /var/log/cisco.log
-Dec 23 16:36:52 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
-Dec 23 16:36:52 SW-SERVEURS %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:17 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:17 SW-SERVEURS %SYS-5-CONFIG_I: Configured from console by console
 root@srv-logs:~# grep 'any parser' /var/log/syslog
-Dec 23 16:36:53 srv-logs rsyslogd: Error: one message could not be processed by any parser, message is being discarded (start of raw msg: '<189>19: R-MIRABELLE: 000011: *Dec 23 2026 16:36:53.625 UTC:') [v8.2610.0 try https://www.rsyslog.com/e/2160 ]
+Dec 23 18:33:18 srv-logs rsyslogd: Error: one message could not be processed by any parser, message is being discarded (start of raw msg: '<189>19: R-MIRABELLE: 000011: *Dec 23 2026 18:33:18.616 UTC:') [v8.2610.0 try https://www.rsyslog.com/e/2160 ]
 ```
 
 Le fichier `cisco.log` ne contient que les deux lignes des commutateurs. Le message du routeur n'y est pas ! Heureusement, rsyslog ne l'a pas jeté en silence : il l'a signalé dans son propre journal, et le `grep` sur `any parser` nous a mis dessus. Le message n'a pu être traité par **aucun analyseur** (*could not be processed by any parser*), et il a été abandonné (*is being discarded*). rsyslog nous en montre même le début, et c'est là qu'est la clé :
@@ -377,7 +377,7 @@ R-MIRABELLE(config)#end
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/cisco.log
-Dec 23 16:36:54 192.168.50.1 20: R-MIRABELLE: 000012: *Dec 23 2026 16:36:54.625 UTC: %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:19 192.168.50.1 20: R-MIRABELLE: 000012: *Dec 23 2026 18:33:19.616 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le message n'est plus perdu, il est dans `cisco.log`... mais vous reconnaissez ce découpage : c'est celui du début du chapitre, avec l'adresse IP en guise de nom et le compteur en guise d'étiquette. Le filet a rattrapé le message, sans pouvoir le lire correctement. C'est mieux que rien, et il mérite de rester en place : le jour où un équipement enverra un format inattendu, son message sera mal rangé, mais il sera là.
@@ -398,7 +398,7 @@ service timestamps log datetime msec localtime show-timezone year
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/cisco.log
-Dec 23 16:36:55 R-MIRABELLE %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 18:33:20 R-MIRABELLE %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Cette fois, la ligne du routeur est parfaite : son nom, l'heure de son message, son mnémonique.

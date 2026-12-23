@@ -15,8 +15,8 @@ root@srv-web:~# logger -p user.debug "le four a pris de l'age"
 
 ```console
 root@srv-logs:~# grep 'le four' /var/log/machines/srv-web/messages.log
-Dec 23 17:27:09 srv-web root: le four a pris feu
-Dec 23 17:27:09 srv-web root: le four a pris de l'age
+Dec 23 19:23:34 srv-web root: le four a pris feu
+Dec 23 19:23:34 srv-web root: le four a pris de l'age
 ```
 
 Regardez bien ces deux lignes. Laquelle est la critique ?
@@ -113,12 +113,12 @@ root@pc-admin:~# ip link set eth0 up
 
 ```console
 root@srv-logs:~# cat /var/log/alertes.log
-Dec 23 17:27:10 srv-web root: Le four ne repond plus
-Dec 23 17:27:10 srv-web root: Le four ne repond plus
-Dec 23 17:27:10 srv-web rsyslogd: omfwd: [wrkr 0/139700000000000] remote server closed connection.  Server is srv-logs:514. This can be caused by the remote server or an interim system like a load balancer or firewall. Rsyslog will re-open the connection if configured to do so. [v8.2610.0 try https://www.rsyslog.com/e/2144 ]
-Dec 23 17:27:10 srv-web root: Fumee dans l'atelier
-Dec 23 17:27:15 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Dec 23 17:27:18 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+Dec 23 19:23:35 srv-web root: Le four ne repond plus
+Dec 23 19:23:35 srv-web root: Le four ne repond plus
+Dec 23 19:23:35 srv-web rsyslogd: omfwd: [wrkr 0/139700000000000] remote server closed connection.  Server is srv-logs:514. This can be caused by the remote server or an interim system like a load balancer or firewall. Rsyslog will re-open the connection if configured to do so. [v8.2610.0 try https://www.rsyslog.com/e/2144 ]
+Dec 23 19:23:35 srv-web root: Fumee dans l'atelier
+Dec 23 19:23:40 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
+Dec 23 19:23:43 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```
 
 L'erreur est là, le message critique aussi. Le four « tiède » n'y est pas : `warning` vaut 4. Le port du commutateur y figure également, et vous savez lire pourquoi sans rien demander à personne : dans `%LINK-3-UPDOWN`, le 3 est la gravité. Cisco, lui, a le bon goût de l'écrire dans le message.
@@ -181,7 +181,7 @@ root@srv-web:~# logger -p user.err "Le four est en panne"
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-Dec 23 17:27:23 srv-web root: Le four est en panne
+Dec 23 19:23:48 srv-web root: Le four est en panne
 root@srv-logs:~# wc -l /var/log/alertes.log
 7 /var/log/alertes.log
 ```
@@ -267,7 +267,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#interface FastEthernet0/6
 SW-BUREAU(config-if)#description Balance de l atelier
 SW-BUREAU(config-if)#end
-*Dec 23 17:27:25.843: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 19:23:50.834: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#copy running-config startup-config
 Destination filename [startup-config]?
 Building configuration...
@@ -278,9 +278,9 @@ Laissons passer la tâche planifiée de Windows, et regardons :
 
 ```console
 root@srv-logs:~# cat /var/log/securite.log
-Dec 23 17:27:25 srv-web sshd[105]: Failed password for invalid user stagiaire from 192.168.10.20 port 53460 ssh2
-Dec 23 17:27:25 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
-Dec 23 17:27:25 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5180] Echec de connexion pour Administrator via sshd.exe (evenement 1109)
+Dec 23 19:23:50 srv-web sshd[105]: Failed password for invalid user stagiaire from 192.168.10.20 port 32810 ssh2
+Dec 23 19:23:50 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 19:23:50 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5180] Echec de connexion pour Administrator via sshd.exe (evenement 1109)
 ```
 
 Trois constructeurs, trois façons de parler, un seul fichier. Souvenez-vous du chapitre 12 : pour obtenir ces lignes, nous devions connaître les bons mots, les donner à `grep` et trier le résultat. Maintenant, elles nous attendent.
