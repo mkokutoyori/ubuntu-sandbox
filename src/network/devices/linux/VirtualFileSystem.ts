@@ -154,6 +154,7 @@ export interface INode {
    * deleted target then fails to resolve on its own, as it should.
    */
   targetGenerator?: () => string;
+  openedInode?: INode;
   acl?: ExtendedAcl;
   defaultAcl?: Acl;
 }
@@ -193,11 +194,24 @@ export interface AppendFailure {
 export interface AppendDescriptor {
   readonly path: string;
   readonly notices: readonly AppendNotice[];
-  lostLines: number;
-  lostBytes: number;
   readonly unlinked: boolean;
+  readonly description: OpenDescription;
   append(text: string): string | null;
+  close(): void;
 }
+
+export interface OpenDescription {
+  readonly inode: INode;
+  currentName(): string;
+}
+
+interface HeldInode {
+  readonly inode: INode;
+  path: string;
+  deleted: boolean;
+}
+
+const nameOfHeld = (held: HeldInode): string => (held.deleted ? `${held.path} (deleted)` : held.path);
 
 export interface DirEntry {
   name: string;
@@ -345,8 +359,58 @@ export class VirtualFileSystem {
     if (this.countsAgainstCapacity(inode)) this.bytesInUse -= inode.size;
   }
 
+  linkToOpenFile(path: string, inodeId: number): void {
+    const link = this.resolveInode(path, false);
+    const open = [...this.heldInodes].find((held) => held.inode.id === inodeId);
+    if (link?.type !== 'symlink' || open === undefined) return;
+    link.openedInode = open.inode;
+    link.targetGenerator = () => nameOfHeld(open);
+  }
+
+  private readonly heldInodes = new Set<HeldInode>();
+
+  private isHeld(inode: INode): boolean {
+    for (const held of this.heldInodes) if (held.inode === inode) return true;
+    return false;
+  }
+
+  private hold(inode: INode, path: string): { readonly description: OpenDescription; close(): void } {
+    const held: HeldInode = { inode, path, deleted: false };
+    this.heldInodes.add(held);
+    return {
+      description: { inode, currentName: () => nameOfHeld(held) },
+      close: () => {
+        if (!this.heldInodes.delete(held)) return;
+        if (!this.inodes.has(inode.id) && !this.isHeld(inode)) this.release(inode);
+      },
+    };
+  }
+
+  private forget(inode: INode): void {
+    this.inodes.delete(inode.id);
+    if (!this.isHeld(inode)) this.release(inode);
+  }
+
+  private nameRemoved(inode: INode, path: string): void {
+    if (this.heldInodes.size === 0) return;
+    const name = this.canonicalKey(path);
+    for (const held of this.heldInodes) if (held.inode === inode && held.path === name) held.deleted = true;
+  }
+
+  private nameMoved(from: string, to: string): void {
+    for (const held of this.heldInodes) {
+      if (held.deleted) continue;
+      if (held.path === from) held.path = to;
+      else if (held.path.startsWith(`${from}/`)) held.path = to + held.path.slice(from.length);
+    }
+  }
+
+  private orphans(): INode[] {
+    return [...new Set([...this.heldInodes].map((held) => held.inode))].filter((inode) => !this.inodes.has(inode.id));
+  }
+
   /** Inodes in use — every object, directories included, as on ext4. */
-  usedInodes(): number { return this.inodes.size; }
+  usedInodes(): number { return this.inodes.size + this.orphans().length; }
 
   freeBytes(path = '/'): number {
     const mount = this.capacityMountOf(this.normalizePath(path));
@@ -880,7 +944,8 @@ export class VirtualFileSystem {
       }
       return total;
     };
-    return walk(directory);
+    const orphaned = this.orphans().filter((inode) => [...this.heldInodes].some((held) => held.inode === inode && held.path.startsWith(`${path}/`)));
+    return walk(directory) + orphaned.reduce((total, inode) => total + (this.countsAgainstCapacity(inode) ? inode.size : 0), 0);
   }
 
   private discardTree(directory: INode): void {
@@ -890,10 +955,7 @@ export class VirtualFileSystem {
       if (child === undefined) continue;
       if (child.type === 'directory') this.discardTree(child);
       child.linkCount--;
-      if (child.type === 'directory' || child.linkCount <= 0) {
-        this.release(child);
-        this.inodes.delete(childId);
-      }
+      if (child.type === 'directory' || child.linkCount <= 0) this.forget(child);
     }
   }
 
@@ -1125,6 +1187,7 @@ export class VirtualFileSystem {
       // demande un `lstat` : `followSymlinks` ne parle que du DERNIER
       // composant, comme `lstat(2)`. Sans cela, `ls /lib/modules`
       // echouait parce que `/lib` est un lien vers `usr/lib`.
+      if (current.type === 'symlink' && current.openedInode !== undefined) current = current.openedInode;
       if (current.type === 'symlink') {
         // La cible RELATIVE d'un lien se lit depuis le repertoire qui
         // CONTIENT le lien, pas depuis le lien lui-meme : `current` est
@@ -1153,6 +1216,7 @@ export class VirtualFileSystem {
 
     // Final symlink resolution
     if (current.type === 'symlink' && followSymlinks) {
+      if (current.openedInode !== undefined) return current.openedInode;
       const parentDir = '/' + parts.slice(0, -1).join('/');
       const target = this.normalizePath(this.resolutionTarget(current), parentDir || '/');
       return this.resolveInode(target, true, maxDepth - 1);
@@ -1719,11 +1783,12 @@ export class VirtualFileSystem {
       }
     }
     const held = inode;
-    const descriptor: AppendDescriptor = {
+    const open = this.hold(held, canonical);
+    return {
       path: canonical,
       notices,
-      lostLines: 0,
-      lostBytes: 0,
+      description: open.description,
+      close: () => open.close(),
       get unlinked(): boolean { return held.linkCount <= 0; },
       append: (text: string): string | null => {
         if (held.type === 'chardev') return DEVICES_TAKING_ANY_WRITE.has(held.deviceType) ? null : held.deviceType === 'full' ? 'No space left on device' : 'Invalid argument';
@@ -1733,11 +1798,6 @@ export class VirtualFileSystem {
         }
         if (held.type !== 'file') return 'Invalid argument';
         if (this.isImmutable(held)) return 'Operation not permitted';
-        if (held.linkCount <= 0) {
-          descriptor.lostLines += 1;
-          descriptor.lostBytes += fileTextByteLength(text);
-          return null;
-        }
         const bytes = fileTextByteLength(text);
         if (!this.fitsBytes(bytes, canonical)) return 'No space left on device';
         if (this.isReadOnly(canonical)) return 'Read-only file system';
@@ -1745,11 +1805,10 @@ export class VirtualFileSystem {
         held.content = joinFileText(held.content, text);
         this.resize(held, held.size + bytes);
         this.stampContent(held);
-        this.emitWrite({ path: canonical, previous, current: held.content, created: false, truncated: false }, held.id);
+        if (held.linkCount > 0) this.emitWrite({ path: open.description.currentName(), previous, current: held.content, created: false, truncated: false }, held.id);
         return null;
       },
     };
-    return descriptor;
   }
 
   /**
@@ -1899,10 +1958,8 @@ export class VirtualFileSystem {
 
     child.linkCount--;
     child.ctime = this.nowMs();
-    if (child.linkCount <= 0) {
-      this.release(child);
-      this.inodes.delete(childId);
-    }
+    this.nameRemoved(child, path);
+    if (child.linkCount <= 0) this.forget(child);
     this.emitChange({ kind: 'deleted', path: this.canonicalKey(path), directory: false });
     return true;
   }
@@ -2153,6 +2210,8 @@ export class VirtualFileSystem {
     const [dstParentInode, dstBasename] = dstParent;
     if (this.mayRename(srcPath, finalDst) !== null) return false;
 
+    const from = this.canonicalKey(srcPath);
+
     // Remove from old parent
     srcParentInode.children.delete(srcBasename);
     this.stampContent(srcParentInode);
@@ -2163,16 +2222,16 @@ export class VirtualFileSystem {
       const existing = this.inodes.get(existingId);
       if (existing) {
         existing.linkCount--;
-        if (existing.linkCount <= 0) {
-          this.release(existing);
-          this.inodes.delete(existingId);
-        }
+        this.nameRemoved(existing, finalDst);
+        if (existing.linkCount <= 0) this.forget(existing);
       }
     }
 
     // Add to new parent
     dstParentInode.children.set(dstBasename, srcId);
     this.stampContent(dstParentInode);
+
+    this.nameMoved(from, this.canonicalKey(finalDst));
 
     // Update .. reference if directory
     const srcNode = this.inodes.get(srcId);

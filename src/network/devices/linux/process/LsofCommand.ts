@@ -23,6 +23,7 @@ export interface LsofRow {
   readonly node: string;
   readonly name: string;
   readonly inet?: LsofInet;
+  readonly links?: number;
 }
 
 export interface LsofHost {
@@ -110,6 +111,8 @@ interface Selection {
   files: string[];
   directories: Array<{ path: string; recursive: boolean }>;
   unixOnly: boolean;
+  linkColumn: boolean;
+  linksBelow: number;
   states: { include: Set<string>; exclude: Set<string> } | null;
   errors: string[];
 }
@@ -142,7 +145,7 @@ function parseInet(text: string, shown: string): InetSpec {
 function parseSelection(args: readonly string[], host: LsofHost): Selection {
   const selection: Selection = {
     and: false, terse: false, fields: null, fieldNul: false, pids: new Set(), excludedPids: new Set(), uids: new Set(), excludedUids: new Set(),
-    commands: [], inet: null, fds: [], files: [], directories: [], unixOnly: false, states: null, errors: [],
+    commands: [], inet: null, fds: [], files: [], directories: [], unixOnly: false, linkColumn: false, linksBelow: 0, states: null, errors: [],
   };
   let crossOver = false;
   let optionsEnded = false;
@@ -171,7 +174,20 @@ function parseSelection(args: readonly string[], host: LsofHost): Selection {
         selection.directories.push({ path: value, recursive: letter === 'D' });
         break;
       }
-      if (sign === '+') continue;
+      if (letter === 'L') {
+        const next = attached === '' ? args[index + 1] ?? '' : attached;
+        const digits = /^\d*/.exec(next)?.[0] ?? '';
+        if (digits !== '' && sign === '-') fail('no number may follow -L');
+        selection.linkColumn = sign === '+';
+        selection.linksBelow = Number(digits);
+        if (attached !== '') at += digits.length;
+        else if (digits !== '') {
+          index++;
+          at = token.length;
+        }
+        continue;
+      }
+      if (sign === '+' && letter !== 'a') continue;
       switch (letter) {
         case 'a': selection.and = true; break;
         case 't': selection.terse = true; break;
@@ -285,7 +301,7 @@ function parseSelection(args: readonly string[], host: LsofHost): Selection {
           at += (/^\d*/.exec(attached)?.[0] ?? '').length;
           break;
         }
-        case 'e': case 'T': case 'S': case 'r': case 'L': case 'm': case 'M': case 'f':
+        case 'e': case 'T': case 'S': case 'r': case 'm': case 'M': case 'f':
           if (attached !== '') at = token.length;
           break;
         case 'l': case 'n': case 'P': case 'R': case 'V': case 'w': case 'b': case 'O': case 'Q': case 'N': case 'X': case 'K': case 'v': case 'E': break;
@@ -302,7 +318,7 @@ function parseSelection(args: readonly string[], host: LsofHost): Selection {
 
 function hasSelectors(selection: Selection): boolean {
   return selection.pids.size + selection.excludedPids.size + selection.uids.size + selection.excludedUids.size + selection.commands.length
-    + selection.fds.length + selection.files.length + selection.directories.length > 0 || selection.inet !== null || selection.unixOnly;
+    + selection.fds.length + selection.files.length + selection.directories.length > 0 || selection.inet !== null || selection.unixOnly || selection.linksBelow > 0;
 }
 
 function inetMatches(spec: InetSpec, inet: LsofInet): boolean {
@@ -336,6 +352,7 @@ function selected(selection: Selection, row: LsofRow, host: LsofHost): boolean {
   if (positiveFds.length > 0) tests.push(positiveFds.some((entry) => fdMatches(entry, row)));
   if (selection.inet !== null) tests.push(row.inet !== undefined && selection.inet.some((spec) => inetMatches(spec, row.inet as LsofInet)));
   if (selection.unixOnly) tests.push(row.type === 'unix');
+  if (selection.linksBelow > 0) tests.push(row.links !== undefined && row.links < selection.linksBelow);
   if (selection.files.length > 0) tests.push(selection.files.some((file) => row.name === host.absolute(file) || row.name.startsWith(`${host.absolute(file)} (`)));
   if (selection.directories.length > 0) {
     tests.push(selection.directories.some((entry) => {
@@ -352,7 +369,7 @@ function selected(selection: Selection, row: LsofRow, host: LsofHost): boolean {
   return selection.and ? tests.every(Boolean) : tests.some(Boolean);
 }
 
-function renderTable(rows: readonly LsofRow[]): string {
+function renderTable(rows: readonly LsofRow[], linkColumn: boolean): string {
   const fdWidth = Math.max(2, ...rows.map((r) => r.fd.length + 2));
   const columns: TableColumn<LsofRow>[] = [
     { header: 'COMMAND', value: (r) => r.command.slice(0, COMMAND_WIDTH) },
@@ -362,6 +379,7 @@ function renderTable(rows: readonly LsofRow[]): string {
     { header: 'TYPE', align: 'right', value: (r) => r.type },
     { header: 'DEVICE', align: 'right', value: (r) => r.device },
     { header: 'SIZE/OFF', align: 'right', value: (r) => r.sizeOff },
+    ...(linkColumn ? [{ header: 'NLINK', align: 'right' as const, value: (r: LsofRow) => String(r.links ?? '') }] : []),
     { header: 'NODE', align: 'right', value: (r) => r.node },
     { header: 'NAME', value: (r) => r.name },
   ];
@@ -394,7 +412,7 @@ function renderFields(selection: Selection, rows: readonly LsofRow[]): string {
 }
 
 function hasOtherSelectors(selection: Selection): boolean {
-  return selection.pids.size + selection.uids.size + selection.commands.length + selection.fds.length + selection.directories.length > 0 || selection.inet !== null || selection.unixOnly;
+  return selection.pids.size + selection.uids.size + selection.commands.length + selection.fds.length + selection.directories.length > 0 || selection.inet !== null || selection.unixOnly || selection.linksBelow > 0;
 }
 
 export function runLsof(args: readonly string[], rows: readonly LsofRow[], host: LsofHost): LsofRun {
@@ -415,6 +433,6 @@ export function runLsof(args: readonly string[], rows: readonly LsofRow[], host:
   let stdout: string;
   if (selection.fields !== null) stdout = renderFields(selection, chosen);
   else if (selection.terse) stdout = [...new Set(chosen.map((row) => row.pid))].join('\n');
-  else stdout = renderTable(chosen);
+  else stdout = renderTable(chosen, selection.linkColumn);
   return { stdout, stderr: diagnostics, exitCode: missing.length > 0 ? 1 : 0 };
 }

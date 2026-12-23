@@ -173,8 +173,8 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     if (!o.quiet || code === 1) { if (!o.quiet) lines.push(text); }
     exitCode = Math.max(exitCode, code === 1 && exitCode === 2 ? 2 : code);
   };
-  const failure = (text: string, code = 1): void => {
-    if (!o.quiet) lines.push(text);
+  const failure = (text: string, code = 1, evenWhenQuiet = code === 1): void => {
+    if (!o.quiet || evenWhenQuiet) lines.push(text);
     exitCode = Math.max(exitCode, code);
   };
   const listing: string[] = [];
@@ -239,7 +239,7 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
       if (o.toStdout) { stdout.push(packed); return; }
       const target = `${abs}${o.suffix}`;
       if (ctx.fs.resolveInode(target, false) !== null && !o.force) {
-        failure(`gzip: ${shown}${o.suffix} already exists;\tnot overwritten`, 2);
+        failure(`gzip: ${shown}${o.suffix} already exists;\tnot overwritten`, 2, true);
         return;
       }
       const refused = createRefusal(target);
@@ -276,7 +276,7 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     if (o.restoreName && member.name !== '') outName = `${operand.includes('/') ? operand.replace(/[^/]*$/, '') : ''}${member.name}`;
     const target = ctx.fs.normalizePath(outName, directoryAbs ?? ctx.cwd);
     if (ctx.fs.resolveInode(target, false) !== null && !o.force) {
-      failure(`gzip: ${outName} already exists;\tnot overwritten`, 2);
+      failure(`gzip: ${outName} already exists;\tnot overwritten`, 2, true);
       return;
     }
     const refused = createRefusal(target);
@@ -290,7 +290,10 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
   };
 
   if (o.operands.length === 0) operateOnStdin();
-  else for (const operand of o.operands) operateOnFile(operand, null);
+  else for (const operand of o.operands) {
+    if (operand === '-') operateOnStdin();
+    else operateOnFile(operand, null);
+  }
 
   if (o.list) {
     const header = `${o.verbose ? 'method  crc     date  time  ' : ''}${'compressed'.padStart(19)} ${'uncompressed'.padStart(19)}  ratio uncompressed_name`;
@@ -299,5 +302,6 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     return { output: `${[...lines, ...rows].join('\n')}${rows.length + lines.length > 0 ? '\n' : ''}`, exitCode };
   }
   const messages = lines.map((line) => `${line}\n`).join('');
-  return { output: messages + stdout.join(''), exitCode };
+  const output = stdout.join('');
+  return { output, stderr: messages, exitCode, ...(messages !== '' && output !== '' ? { interleaved: messages + output } : {}) };
 }

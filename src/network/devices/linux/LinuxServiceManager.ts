@@ -234,6 +234,8 @@ interface DefaultTimer {
   serviceDescription: string;
   execStart: string;
   serviceFile?: string;
+  timerFile?: string;
+  runsItsProgram?: true;
 }
 
 const ANACRON_SERVICE = [
@@ -253,6 +255,59 @@ const ANACRON_SERVICE = [
   '',
   '[Install]',
   'WantedBy=multi-user.target',
+  '',
+].join('\n');
+
+const LOGROTATE_SERVICE = [
+  '[Unit]',
+  'Description=Rotate log files',
+  'Documentation=man:logrotate(8) man:logrotate.conf(5)',
+  'RequiresMountsFor=/var/log',
+  'ConditionACPower=true',
+  '',
+  '[Service]',
+  'Type=oneshot',
+  'ExecStart=/usr/sbin/logrotate /etc/logrotate.conf',
+  '',
+  '# performance options',
+  'Nice=19',
+  'IOSchedulingClass=best-effort',
+  'IOSchedulingPriority=7',
+  '',
+  '# hardening options',
+  '#  details: https://www.freedesktop.org/software/systemd/man/systemd.exec.html',
+  '#  no ProtectHome for userdir logs',
+  '#  no PrivateNetwork for mail deliviery',
+  '#  no NoNewPrivileges for third party rotate scripts',
+  '#  no RestrictSUIDSGID for creating setgid directories',
+  'LockPersonality=true',
+  'MemoryDenyWriteExecute=true',
+  'PrivateDevices=true',
+  'PrivateTmp=true',
+  'ProtectClock=true',
+  'ProtectControlGroups=true',
+  'ProtectHostname=true',
+  'ProtectKernelLogs=true',
+  'ProtectKernelModules=true',
+  'ProtectKernelTunables=true',
+  'ProtectSystem=full',
+  'RestrictNamespaces=true',
+  'RestrictRealtime=true',
+  '',
+].join('\n');
+
+const LOGROTATE_TIMER = [
+  '[Unit]',
+  'Description=Daily rotation of log files',
+  'Documentation=man:logrotate(8) man:logrotate.conf(5)',
+  '',
+  '[Timer]',
+  'OnCalendar=daily',
+  'AccuracySec=1h',
+  'Persistent=true',
+  '',
+  '[Install]',
+  'WantedBy=timers.target',
   '',
 ].join('\n');
 
@@ -285,6 +340,16 @@ const DEFAULT_TIMERS: readonly DefaultTimer[] = [
     timerLines: ['OnCalendar=weekly', 'AccuracySec=1h', 'Persistent=true', 'RandomizedDelaySec=100min'],
     serviceDescription: 'Discard unused filesystem blocks on all mounted filesystems',
     execStart: '/usr/sbin/fstrim --listed-in /etc/fstab:/proc/self/mountinfo --verbose --quiet-unsupported',
+  },
+  {
+    name: 'logrotate',
+    description: 'Daily rotation of log files',
+    timerLines: [],
+    timerFile: LOGROTATE_TIMER,
+    serviceDescription: 'Rotate log files',
+    execStart: '/usr/sbin/logrotate /etc/logrotate.conf',
+    serviceFile: LOGROTATE_SERVICE,
+    runsItsProgram: true,
   },
   {
     name: 'motd-news',
@@ -867,7 +932,7 @@ export type ServiceLifecycleListener = (
 ) => void;
 
 
-const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS].map(({ name }) => name));
+const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS.filter((timer) => timer.runsItsProgram !== true)].map(({ name }) => name));
 
 const VENDOR_DAEMONS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS]
   .filter(({ type }) => type !== 'oneshot')
@@ -2580,7 +2645,7 @@ export class LinuxServiceManager {
     for (const t of DEFAULT_TIMERS) {
       const timerPath = `${SYSTEM_UNIT_DIR}/${t.name}.timer`;
       if (!this.vfs.exists(timerPath)) {
-        this.vfs.writeFile(timerPath, [
+        this.vfs.writeFile(timerPath, t.timerFile ?? [
           '[Unit]',
           `Description=${t.description}`,
           '',

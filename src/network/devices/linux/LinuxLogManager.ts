@@ -97,6 +97,16 @@ interface KernelRingEntry {
 
 const PRINTK_TIME = true;
 
+export interface HeldLog {
+  readonly handle: AppendDescriptor;
+  readonly descriptor?: number;
+  release(): void;
+}
+
+export interface LogDescriptorSink {
+  open(file: AppendDescriptor): { readonly descriptor?: number; close(): void };
+}
+
 export class LinuxLogManager {
   private currentJournald: LinuxJournald;
   get journald(): LinuxJournald { return this.currentJournald; }
@@ -758,29 +768,24 @@ export class LinuxLogManager {
     return `${ts} ${entry.hostname} ${entry.tag}${pidPart}: ${entry.message}`;
   }
 
-  private readonly heldFiles = new Set<AppendDescriptor>();
-  private readonly namedDescriptors = new Map<string, AppendDescriptor>();
+  private readonly namedLogs = new Map<string, HeldLog>();
 
-  private descriptorSink?: {
-    open(path: string): void;
-    close(path: string): void;
-    closeAll(): void;
-  };
+  private descriptorSink?: LogDescriptorSink;
 
-  attachDescriptorSink(sink: { open(path: string): void; close(path: string): void; closeAll(): void }): void {
+  attachDescriptorSink(sink: LogDescriptorSink): void {
     this.descriptorSink = sink;
   }
 
-  holdFile(path: string, creation: AppendCreation): { readonly handle: AppendDescriptor; readonly release: () => void } | AppendFailure {
+  holdFile(path: string, creation: AppendCreation): HeldLog | AppendFailure {
     const opened = this.vfs.openAppend(path, creation);
     if ('error' in opened) return opened;
-    this.heldFiles.add(opened);
-    this.descriptorSink?.open(opened.path);
+    const held = this.descriptorSink?.open(opened);
     return {
       handle: opened,
+      descriptor: held?.descriptor,
       release: () => {
-        this.heldFiles.delete(opened);
-        this.descriptorSink?.close(opened.path);
+        opened.close();
+        held?.close();
       },
     };
   }
@@ -790,24 +795,16 @@ export class LinuxLogManager {
   }
 
   openNamedLog(path: string): AppendDescriptor | null {
-    const descriptor = this.namedDescriptors.get(path);
-    if (descriptor !== undefined && !(descriptor.unlinked && this.vfs.exists(path))) return descriptor;
-    if (descriptor !== undefined) this.heldFiles.delete(descriptor);
+    const open = this.namedLogs.get(path);
+    if (open !== undefined && !(open.handle.unlinked && this.vfs.exists(path))) return open.handle;
+    open?.release();
     const held = this.holdFile(path, { mode: 0o640, uid: 0, gid: 4, directoryMode: 0o755, directoryUid: 0, directoryGid: 0, createDirectories: true });
     if ('error' in held) {
-      this.namedDescriptors.delete(path);
+      this.namedLogs.delete(path);
       return null;
     }
-    this.namedDescriptors.set(path, held.handle);
+    this.namedLogs.set(path, held);
     return held.handle;
-  }
-
-  deletedLogHandles(): Array<{ path: string; lostLines: number; lostBytes: number }> {
-    const out: Array<{ path: string; lostLines: number; lostBytes: number }> = [];
-    for (const held of this.heldFiles) {
-      if (held.lostLines > 0 && held.unlinked) out.push({ path: held.path, lostLines: held.lostLines, lostBytes: held.lostBytes });
-    }
-    return out;
   }
 
   private parsePriority(spec: string): { facility: number; priority: number } | null {

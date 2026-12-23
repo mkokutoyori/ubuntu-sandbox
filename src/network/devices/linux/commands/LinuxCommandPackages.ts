@@ -60,7 +60,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   finger: 'finger',
   awk: 'gawk',
   egrep: 'grep', fgrep: 'grep', grep: 'grep', rgrep: 'grep',
-  gunzip: 'gzip', gzip: 'gzip', zcat: 'gzip',
+  gunzip: 'gzip', gzip: 'gzip', zcat: 'gzip', zegrep: 'gzip', zfgrep: 'gzip', zgrep: 'gzip',
   htop: 'htop',
   ifdown: 'ifupdown', ifup: 'ifupdown',
   telnet: 'inetutils-telnet',

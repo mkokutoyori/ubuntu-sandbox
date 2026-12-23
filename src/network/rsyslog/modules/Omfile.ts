@@ -384,12 +384,14 @@ class OmfileInstance implements ActionModuleInstance {
     const needsLf = this.settings.addLf && (text.length === 0 || !text.endsWith('\n'));
     const failure = handle.write(needsLf ? `${text}\n` : text);
     if (failure !== null) {
-      if (handle.lastFailure !== null) return 'fail';
-      this.context.runtime.error(`omfile: write to '${handle.path}' failed: ${failure}`, RS_RET.FILE_OPEN_ERROR);
-      this.closeHandle(handle);
-      return 'suspended';
+      return this.outcomeOfFailure(handle);
     }
     return 'ok';
+  }
+
+  private outcomeOfFailure(handle: OmfileStream): ActionOutcome {
+    if (handle.lastFailure !== 'reopen') return 'fail';
+    return this.settings.dynamic && this.settings.dynafileDoNotSuspend ? 'ok' : 'suspended';
   }
 
   commitTransaction(batch: readonly ActionArguments[]): ActionOutcome {
@@ -401,19 +403,11 @@ class OmfileInstance implements ActionModuleInstance {
       outcome = result;
       if (result === 'fail') this.transactionFailureCode = this.failureCode();
     }
-    if (this.settings.flushOnTxEnd) this.current?.flush();
-    return outcome;
-  }
-
-  private closeHandle(handle: OmfileStream): void {
-    if (this.handle === handle) this.handle = null;
-    if (this.current === handle) this.current = null;
-    const index = this.cache.findIndex((entry) => entry.handle === handle);
-    if (index >= 0) {
-      if (this.currentName === this.cache[index].name) this.currentName = null;
-      this.cache.splice(index, 1);
+    if (this.settings.flushOnTxEnd && this.current !== null && this.current.flush() !== null && outcome === 'ok') {
+      outcome = this.outcomeOfFailure(this.current);
+      if (outcome === 'fail') this.transactionFailureCode = this.failureCode();
     }
-    handle.close();
+    return outcome;
   }
 
   private transactionFailureCode: number | null = null;
@@ -422,6 +416,7 @@ class OmfileInstance implements ActionModuleInstance {
     switch (this.current?.lastFailure) {
       case 'disabled': return RS_RET.STREAM_DISABLED;
       case 'no-size-limit-command': return RS_RET.NON_SIZELIMITCMD;
+      case 'write': return RS_RET.IO_ERROR;
       default: return RS_RET.DATAFAIL;
     }
   }
