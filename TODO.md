@@ -7527,3 +7527,9 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 - `execute vpn certificate local export tftp <nom> p12 ...` est refuse en le disant. L'encodeur existe (`src/network/pki/der/Pkcs12Der.ts`, l'import
   `p12` s'en sert) ; ce qui manque est la source du mot de passe du fichier : ni la reference CLI ni le guide 7.6.2 ne disent s'il est demande a
   l'ecran ou lu dans `config vpn certificate local` / `set password`.
+- [http] HTTPS sur un lien a pertes : `Http1ClientSession` attend l'accuse de reception de sa requete (`whileUnacknowledged`), mais la poignee de main TLS
+  et `TlsClientChannel` sont synchrones : un segment TLS perdu rend encore `curl: (35)` ou `(52)` au lieu d'attendre la retransmission. Fermer cela
+  demande une poignee de main TLS asynchrone de bout en bout (client, serveur, proxy FortiGate). De meme, une REPONSE perdue apres que la requete a ete
+  acquittee n'est pas attendue : un serveur muet et un serveur dont la reponse est perdue sont indistinguables sans le delai de `-m`.
+- [fortios] `diagnose sys ntp status` n'imprime pas les compteurs `S:` et `T:` du vrai boitier : la capture 7.6.2 les montre (`S:0 T:6`), aucune source
+  accessible ne dit ce qu'ils comptent.

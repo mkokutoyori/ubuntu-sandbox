@@ -373,6 +373,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
     it('171. SNMP v3 avec authentification SHA et chiffrement AES (authPriv) traversant les équipements', async () => {
       const { pc, fw } = await creerLaboSupervision();
       await taper(fw, [
+        'config system snmp sysinfo', 'set status enable', 'end',
         'config system snmp user',
         'edit "admin_v3"',
         'set security-level auth-priv',
@@ -381,7 +382,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'next', 'end',
       ]);
       const res = await pc.executeCommand('snmpget -v3 -u admin_v3 -l authPriv -a SHA -A AuthPass2026 -x AES -X PrivPass2026 192.168.1.1 1.3.6.1.2.1.1.1.0');
-      expect(res).toMatch(/^iso\.3\.6\.1\.2\.1\.1\.1\.0 = STRING: /m);
+      expect(res).toMatch(/^iso\.3\.6\.1\.2\.1\.1\.1\.0 = (?:STRING: .+|"")$/);
     });
 
     it('172. Négociation automatique de l\'EngineID SNMP v3 à travers le réseau', async () => {

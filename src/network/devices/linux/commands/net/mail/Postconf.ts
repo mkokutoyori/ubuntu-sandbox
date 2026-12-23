@@ -78,6 +78,6 @@ export const postconfCommand: LinuxCommand = {
     { flag: '-x', description: 'Expand $name in main.cf parameter values.' },
   ],
   run: (ctx, args) => run(ctx, args).output,
-  runWithStatus: (ctx, args) => run(ctx, args),
+  runWithStatusSync: (ctx, args) => run(ctx, args),
   complete: makeArgCompleter({ flags: ['-d', '-e', '-h', '-H', '-n', '-v', '-x'] }),
 };
