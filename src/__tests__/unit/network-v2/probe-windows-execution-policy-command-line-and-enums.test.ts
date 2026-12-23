@@ -38,6 +38,7 @@ beforeEach(async () => {
   pc.setCurrentUser('Administrator');
   const shell = PowerShellSubShell.create(pc).subShell;
   ps = async line => (await shell.processLine(line)).output.join('\n');
+  await ps('Set-ExecutionPolicy Restricted');
   await ps("Set-Content C:\\s.ps1 -Value 'Write-Output ran'");
 });
 
@@ -82,7 +83,7 @@ describe('the execution policies are enums', () => {
       '   UserPolicy       Undefined',
       '      Process       Undefined',
       '  CurrentUser       Undefined',
-      ' LocalMachine       Undefined',
+      ' LocalMachine      Restricted',
       '',
     ].join('\n'));
   });

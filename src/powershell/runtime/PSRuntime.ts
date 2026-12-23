@@ -22,7 +22,7 @@ import { PSLexer }  from '@/powershell/lexer/PSLexer';
 import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
-import { PSEnvironment, PSValue, seedBuiltins } from '@/powershell/runtime/PSEnvironment';
+import { PSEnvironment, PSValue, seedBuiltins, seedProfilePaths } from '@/powershell/runtime/PSEnvironment';
 import { expandString, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { commentBlockBefore } from '@/powershell/help/CommentHelp';
 import {
@@ -731,7 +731,7 @@ export class PSRuntime {
     this.parser    = new PSParser();
     this.global    = globalEnv ?? new PSEnvironment();
     if (!globalEnv) {
-      seedBuiltins(this.global);
+      seedBuiltins(this.global, providers.environment?.get('USERPROFILE'));
       this.global.set('__drives__', {
         c:        { Name: 'C',        Root: 'C:\\', Provider: 'FileSystem' },
         d:        { Name: 'D',        Root: 'D:\\', Provider: 'FileSystem' },
@@ -1077,6 +1077,8 @@ export class PSRuntime {
     return this.outputLines.join('\n');
   }
 
+  shownBeforeFailure(): string { return this.outputLines.join('\n'); }
+
   resumeInteractive(): string {
     const run = this.interactive;
     if (run === null) return '';
@@ -1255,6 +1257,8 @@ export class PSRuntime {
     return this.locationVariable(name) ?? this.global.get(name);
   }
   setVariable(name: string, value: PSValue): void { this.global.set(name, value); }
+
+  adoptUserProfile(path: string): void { seedProfilePaths(this.global, path); }
 
   hasUserPrompt(): boolean {
     return this.functions.has('prompt');

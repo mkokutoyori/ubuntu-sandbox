@@ -166,10 +166,11 @@ import {
 import {
   isScriptBlockLoggingEnabled, isScriptBlockInvocationLoggingEnabled, SCRIPT_BLOCK_INVOCATION_STARTED, SCRIPT_BLOCK_INVOCATION_COMPLETED,
   isTranscriptionEnabled, isInvocationHeaderEnabled, invocationHeader, minimalTranscriptHeader, transcriptEpilogue, transcriptDirectory,
-  transcriptFileName, transcriptHeader, scriptBlockId, type PowerShellPolicySource, type TranscriptHeaderFields,
+  transcriptFileName, transcriptHeader, scriptBlockId, type TranscriptHeaderFields,
   POWERSHELL_OPERATIONAL_LOG, POWERSHELL_PROVIDER, SCRIPT_BLOCK_LOGGED, PIPELINE_EXECUTION_DETAIL,
   loggedModuleNames, moduleIsLogged, pipelineExecutionDetailMessage,
 } from './windows/WinPowerShellLogging';
+import { userConfigPath, type PowerShellPolicySource } from '@/powershell/policySettings';
 import { POWERSHELL_PROCESS_ID, POWERSHELL_HOST_APPLICATION } from '@/powershell/runtime/PSEnvironment';
 import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipelinePropertyParameterNames, canonicalCommandName } from './windows/PowerShellModuleExports';
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
@@ -1140,7 +1141,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const file = this.fs.readFile(path);
         return file.ok && file.content !== undefined ? file.content : null;
       },
-      userConfigPath: `C:\\Users\\${this.userMgr.currentUser}\\Documents\\PowerShell\\powershell.config.json`,
+      userConfigPath: userConfigPath(`C:\\Users\\${this.userMgr.currentUser}`),
     };
   }
 
@@ -3237,7 +3238,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   openElevatedSession(account: string): WindowsShellSession {
-    return this.openShellSession({ user: account, cwd: ELEVATED_START_DIRECTORY, elevated: true, account });
+    const env = new Map(this.getEnvVars());
+    if (account !== this.userMgr.currentUser) for (const [name, value] of this.wellKnownEnv(account)) env.set(name, value);
+    return this.openShellSession({ user: account, cwd: ELEVATED_START_DIRECTORY, env, elevated: true, account });
   }
 
   private currentLogon(): TokenLogon {
@@ -4502,8 +4505,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbios: m.netbiosName, dns: m.dnsName };
   }
 
-  wellKnownEnv(): Map<string, string> {
-    const u = this.userMgr.currentUser || 'User';
+  wellKnownEnv(user = this.userMgr.currentUser): Map<string, string> {
+    const u = user || 'User';
     const host = this.hostname;
     const domain = this.logonDomainNames();
     const out = new Map<string, string>([
