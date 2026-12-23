@@ -60,8 +60,10 @@ export interface FirewallSession {
   parentSessionId?: number;
   algName?: string;
   isPinhole: boolean;
+  refused: boolean;
   closeReason?: SessionCloseReason;
   utmBlockedReason?: VerdictReason;
+  utmAnswered?: boolean;
 }
 
 export interface SessionInstallOptions {
@@ -356,6 +358,7 @@ export class SessionTable {
       timeoutSec: options.timeoutSec,
       expiresAt: createdAt + options.timeoutSec * 1000,
       isPinhole: false,
+      refused: state === 'discard',
     };
 
     this.sessions.set(session.id, session);

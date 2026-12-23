@@ -194,23 +194,24 @@ export function renderHaChecksumCluster(ha: HaAgent): string {
     .slice()
     .sort((left, right) => (left.role === 'master' ? -1 : right.role === 'master' ? 1 : 0))
     .map(member => {
-      const manage = member.serial === ha.serial() && ha.role() === 'master' ? 1 : 0;
+      const primary = member.role === 'master' ? 1 : 0;
       const digest = member.serial === ha.serial()
         ? ha.configurationDigest()
         : ha.knownPeers().find(peer => peer.serial === member.serial)?.configurationDigest ?? '';
       return [
         `================== ${member.serial} ==================`,
-        `is_manage_master()=${manage}, is_root_master()=${manage}`,
+        `is_manage_primary()=${primary}, is_root_primary()=${primary}`,
         'debugzone',
         `global: ${digest}`,
         `root: ${digest}`,
-        '',
+        `all: ${digest}`,
         'checksum',
         `global: ${digest}`,
         `root: ${digest}`,
+        `all: ${digest}`,
       ].join('\n');
     });
-  return blocks.join('\n\n');
+  return blocks.join('\n');
 }
 
 function formatUptime(ms: number): string {

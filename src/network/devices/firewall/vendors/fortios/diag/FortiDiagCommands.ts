@@ -1109,10 +1109,10 @@ function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
     const wanted = rest[3];
     if (wanted === undefined) return FortiMessages.incomplete('a tunnel name');
     if (!tunnels.getPhase1(wanted)) return 'list ipsec tunnel by names in vd 0';
-    return renderVpnTunnelList(tunnels, deps.fw.now(), wanted);
+    return renderVpnTunnelList(tunnels, deps.fw.now(), deps.fw, wanted);
   }
   if (rest[1] === 'list') {
-    return tunnels.all().length === 0 ? 'list all ipsec tunnel in vd 0' : renderVpnTunnelList(tunnels, deps.fw.now());
+    return tunnels.all().length === 0 ? 'list all ipsec tunnel in vd 0' : renderVpnTunnelList(tunnels, deps.fw.now(), deps.fw);
   }
   if (rest[1] === 'down') {
     const name = tunnelNameOf(rest);
