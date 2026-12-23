@@ -1,4 +1,5 @@
 import type { Errno } from '@/network/core/Errno';
+import { rlimitOf } from '../../limits/ResourceLimits';
 import type { LinuxProcess } from '../LinuxProcess';
 
 const HIGHEST_REALTIME_PRIORITY = 99;
@@ -38,6 +39,7 @@ export interface SchedulerRequest {
 }
 
 const isRealtime = (policy: string): boolean => policy === 'SCHED_FIFO' || policy === 'SCHED_RR';
+const mayReachNice = (process: LinuxProcess, nice: number): boolean => 20 - nice <= rlimitOf(process.rlimits, 'nice').soft;
 const owns = (uid: number, process: LinuxProcess): boolean => uid === 0 || process.uid === uid;
 
 function deadlineIsValid({ runtime, deadline, period }: DeadlineParameters): boolean {
@@ -53,9 +55,11 @@ export function setScheduler(uid: number, process: LinuxProcess | undefined, req
   if (policy === 'SCHED_DEADLINE' && !deadlineIsValid(request.deadline)) return 'EINVAL';
   if (isRealtime(policy) !== (priority !== 0)) return 'EINVAL';
   if (uid !== 0) {
-    if (isRealtime(policy) && (policy !== process.schedPolicy || priority > process.rtPriority)) return 'EPERM';
+    const highestPriority = rlimitOf(process.rlimits, 'rtprio').soft;
+    if (isRealtime(policy) && ((policy !== process.schedPolicy && highestPriority === 0)
+      || (priority > process.rtPriority && priority > highestPriority))) return 'EPERM';
     if (policy === 'SCHED_DEADLINE') return 'EPERM';
-    if (process.schedPolicy === 'SCHED_IDLE' && policy !== 'SCHED_IDLE') return 'EPERM';
+    if (process.schedPolicy === 'SCHED_IDLE' && policy !== 'SCHED_IDLE' && !mayReachNice(process, process.nice)) return 'EPERM';
     if (!owns(uid, process)) return 'EPERM';
     if (process.schedResetOnFork && !request.resetOnFork) return 'EPERM';
   }
@@ -94,7 +98,7 @@ export function setNice(uid: number, targets: readonly LinuxProcess[], nice: num
   let failure: Errno | null = targets.length === 0 ? 'ESRCH' : null;
   for (const process of targets) {
     if (!owns(uid, process)) failure = 'EPERM';
-    else if (nice < process.nice && uid !== 0) failure = 'EACCES';
+    else if (nice < process.nice && uid !== 0 && !mayReachNice(process, nice)) failure = 'EACCES';
     else apply(process.pid, nice);
   }
   return failure;

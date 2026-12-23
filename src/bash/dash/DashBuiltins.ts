@@ -1,3 +1,6 @@
+import { strerror } from '@/network/core/Errno';
+import type { ShellLimitsPort } from '@/network/devices/linux/limits/Ulimit';
+import { runDashUlimit } from './DashUlimit';
 import { DASH_PRINTF, formatPrintf } from '../runtime/Printf';
 import { requoteSingle } from './DashQuoting';
 import { dashTestComplaint } from './DashTest';
@@ -45,6 +48,7 @@ export interface DashShell {
   readonly aliases: { get(name: string): { readonly value: string } | undefined; list(): ReadonlyArray<{ readonly name: string; readonly value: string }> };
   readonly positionalCount: number;
   readonly insideFunction: boolean;
+  readonly limits?: ShellLimitsPort;
   isReadonly(name: string): boolean;
   optionEnabled(name: string): boolean;
 }
@@ -55,6 +59,10 @@ export function dashBuiltinKind(name: string): DashBuiltinKind | undefined {
 
 const said = (output: string, exitCode = 0): DashAnswer => ({ output, stderr: '', exitCode });
 const refused = (name: string, message: string, exitCode = 2): DashAnswer => ({ output: '', stderr: `bash: ${name}: ${message}\n`, exitCode });
+const dashLimits = (letters: ReadonlySet<string>, operand: string | undefined, limits: ShellLimitsPort): DashAnswer => {
+  const answer = runDashUlimit(letters, operand, limits);
+  return answer.errno === null ? said(answer.output) : refused('ulimit', `error setting limit (${strerror(answer.errno)})`);
+};
 const illegalNumber = (name: string, word: string): DashAnswer => refused(name, `Illegal number: ${word}`);
 
 interface ParsedOptions {
@@ -173,16 +181,6 @@ function killListing(status: string | undefined): DashAnswer {
   return said(`${dashSignalName(number)}\n`);
 }
 
-const LIMIT_ROWS: ReadonlyArray<readonly [label: string, letter: string]> = [
-  ['time(seconds)', 't'], ['file(blocks)', 'f'], ['data(kbytes)', 'd'], ['stack(kbytes)', 's'], ['coredump(blocks)', 'c'], ['memory(kbytes)', 'm'],
-  ['locked memory(kbytes)', 'l'], ['process', 'u'], ['nofiles', 'n'], ['vmemory(kbytes)', 'v'], ['locks', 'x'], ['rtprio', 'r'],
-];
-
-function limitListing(shared: string): string {
-  const values = new Map([...shared.matchAll(/-(\w)\) (\S+)$/gm)].map(([, letter, value]) => [letter, value]));
-  return LIMIT_ROWS.map(([label, letter]) => `${label.padEnd(20)} ${values.get(letter) ?? 'unlimited'}\n`).join('');
-}
-
 export function dashArguments(name: string, args: readonly string[], valueOf: (variable: string) => string | undefined): string[] {
   if (name === 'trap') {
     const words = args[0] === '--' ? args.slice(1) : args;
@@ -214,7 +212,7 @@ function killComplaint(args: readonly string[]): DashAnswer | null {
 }
 
 export function dashAnswer(name: string, args: readonly string[], shell: DashShell): DashAnswer | null {
-  const { operands, complaint } = dashOptions(name, args);
+  const { letters, operands, complaint } = dashOptions(name, args);
   if (complaint !== undefined) return refused(name, complaint);
   switch (name) {
     case 'echo': return dashEcho(args);
@@ -247,8 +245,10 @@ export function dashAnswer(name: string, args: readonly string[], shell: DashShe
     case 'getopts': return args.length < 2 ? refused(name, 'Usage: getopts optstring var [arg...]') : null;
     case 'umask': return operands[0] !== undefined && /^[0-9]/.test(operands[0]) && !/^[0-7]+$/.test(operands[0]) ? illegalNumber(name, operands[0]) : null;
     case 'ulimit':
-      if (operands.length > 1) return refused(name, 'too many arguments');
-      return operands[0] !== undefined && operands[0] !== 'unlimited' && !NUMBER.test(operands[0]) ? refused(name, 'bad number') : null;
+      if (operands.length > 1 || (operands.length === 1 && letters.has('a'))) return refused(name, 'too many arguments');
+      if (operands[0] !== undefined && operands[0] !== 'unlimited' && !NUMBER.test(operands[0])) return refused(name, 'bad number');
+      if (shell.limits === undefined) return null;
+      return dashLimits(letters, operands[0], shell.limits);
     case 'wait': {
       const wrong = operands.find((word) => !word.startsWith('%') && !NUMBER.test(word));
       return wrong === undefined ? null : illegalNumber(name, wrong);
@@ -261,7 +261,6 @@ const NO_SUCH_JOB = /(?:bash: )?(?:wait|jobs|fg|bg|kill): [`']?(%?[^':]+)'?: (?:
 
 export function dashWording(name: string, args: readonly string[], shared: SharedAnswer): DashAnswer {
   const stderr = shared.stderr ?? '';
-  if (name === 'ulimit' && dashOptions(name, args).letters.has('a')) return said(limitListing(shared.output));
   const { operands } = dashOptions(name, args);
   const plain = { output: shared.output, stderr, exitCode: shared.exitCode };
   switch (name) {

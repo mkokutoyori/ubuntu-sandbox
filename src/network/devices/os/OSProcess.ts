@@ -48,9 +48,6 @@ export interface OSSocketHandle {
   state?: 'LISTEN' | 'ESTABLISHED' | 'CLOSE_WAIT' | 'TIME_WAIT';
 }
 
-/** Per-resource rlimit pair (soft, hard). */
-export interface Rlimit { soft: number; hard: number }
-
 /** Minimal init payload — only what's intrinsically required. */
 export interface OSProcessInit {
   pid: number;
@@ -85,30 +82,6 @@ export interface OSProcessInit {
   suid?: number;
   sgid?: number;
 }
-
-/**
- * Default rlimits matching a typical Ubuntu desktop / server. Values are
- * deliberately the real kernel defaults so scripts that parse them keep
- * working.
- */
-export const DEFAULT_RLIMITS: Readonly<Record<string, Rlimit>> = Object.freeze({
-  AS:         { soft: -1, hard: -1 },        // address space (unlimited)
-  CORE:       { soft: 0, hard: -1 },         // core file size
-  CPU:        { soft: -1, hard: -1 },        // cpu time
-  DATA:       { soft: -1, hard: -1 },        // data segment
-  FSIZE:      { soft: -1, hard: -1 },        // file size
-  LOCKS:      { soft: -1, hard: -1 },        // file locks
-  MEMLOCK:    { soft: 67_108_864, hard: 67_108_864 },
-  MSGQUEUE:   { soft: 819_200, hard: 819_200 },
-  NICE:       { soft: 0, hard: 0 },
-  NOFILE:     { soft: 1024, hard: 1_048_576 },
-  NPROC:      { soft: 31_886, hard: 31_886 },
-  RSS:        { soft: -1, hard: -1 },
-  RTPRIO:     { soft: 0, hard: 0 },
-  RTTIME:     { soft: -1, hard: -1 },
-  SIGPENDING: { soft: 31_886, hard: 31_886 },
-  STACK:      { soft: 8_388_608, hard: -1 },
-});
 
 export class OSProcess {
   // ─── identity ───────────────────────────────────────────────────────
@@ -174,7 +147,6 @@ export class OSProcess {
   cpuAffinity: number[] | undefined;
 
   // ─── isolation / limits ────────────────────────────────────────────
-  rlimits: Record<string, Rlimit>;
   oomScoreAdj = 0;
   oomScoreAdjMin = 0;
   /** cgroup path (Linux); not used on Windows. */
@@ -233,7 +205,6 @@ export class OSProcess {
     this.ioClass = init.ioClass ?? 'best-effort';
     this.ioClassData = init.ioClassData ?? 4;
     this.cpuAffinity = init.cpuAffinity;
-    this.rlimits = { ...DEFAULT_RLIMITS };
     this.openFiles = [];
     this.serviceName = init.serviceName;
   }

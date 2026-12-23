@@ -39,7 +39,7 @@ export function renderProcPidStat(task: ProcessTask, rssPages: number): string {
   return `${fields.join(' ')}\n`;
 }
 
-export function renderProcPidStatus(task: ProcessTask, umask: number): string {
+export function renderProcPidStatus(task: ProcessTask, umask: number, signalLimit: number): string {
   const label = STATE_LABELS[task.state] ?? 'sleeping';
   const lines = [
     `Name:\t${task.cmd}`,
@@ -83,7 +83,7 @@ export function renderProcPidStatus(task: ProcessTask, umask: number): string {
     'CoreDumping:\t0',
     'THP_enabled:\t1',
     `Threads:\t${task.nlwp}`,
-    'SigQ:\t0/31886',
+    `SigQ:\t0/${signalLimit}`,
     `SigPnd:\t${task.sigPending}`,
     'ShdPnd:\t0000000000000000',
     `SigBlk:\t${task.sigBlocked}`,

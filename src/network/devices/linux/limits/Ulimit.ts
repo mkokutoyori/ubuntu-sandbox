@@ -1,39 +1,41 @@
 import { builtinCall } from '@/bash/runtime/BuiltinOptions';
+import { strerror, type Errno } from '@/network/core/Errno';
+import { RLIM_INFINITY, type Rlimit, type RlimitResource } from './ResourceLimits';
 
-interface ResourceLimit {
+interface ShellLimit {
   readonly letter: string;
+  readonly resource: RlimitResource | 'pipe';
+  readonly factor: number;
   readonly description: string;
   readonly units?: string;
 }
 
-const LIMITS: readonly ResourceLimit[] = [
-  { letter: 'R', description: 'real-time non-blocking time', units: 'microseconds' },
-  { letter: 'c', description: 'core file size', units: 'blocks' },
-  { letter: 'd', description: 'data seg size', units: 'kbytes' },
-  { letter: 'e', description: 'scheduling priority' },
-  { letter: 'f', description: 'file size', units: 'blocks' },
-  { letter: 'i', description: 'pending signals' },
-  { letter: 'l', description: 'max locked memory', units: 'kbytes' },
-  { letter: 'm', description: 'max memory size', units: 'kbytes' },
-  { letter: 'n', description: 'open files' },
-  { letter: 'p', description: 'pipe size', units: '512 bytes' },
-  { letter: 'q', description: 'POSIX message queues', units: 'bytes' },
-  { letter: 'r', description: 'real-time priority' },
-  { letter: 's', description: 'stack size', units: 'kbytes' },
-  { letter: 't', description: 'cpu time', units: 'seconds' },
-  { letter: 'u', description: 'max user processes' },
-  { letter: 'v', description: 'virtual memory', units: 'kbytes' },
-  { letter: 'x', description: 'file locks' },
+const LIMITS: readonly ShellLimit[] = [
+  { letter: 'R', resource: 'rttime', factor: 1, description: 'real-time non-blocking time', units: 'microseconds' },
+  { letter: 'c', resource: 'core', factor: 1024, description: 'core file size', units: 'blocks' },
+  { letter: 'd', resource: 'data', factor: 1024, description: 'data seg size', units: 'kbytes' },
+  { letter: 'e', resource: 'nice', factor: 1, description: 'scheduling priority' },
+  { letter: 'f', resource: 'fsize', factor: 1024, description: 'file size', units: 'blocks' },
+  { letter: 'i', resource: 'sigpending', factor: 1, description: 'pending signals' },
+  { letter: 'l', resource: 'memlock', factor: 1024, description: 'max locked memory', units: 'kbytes' },
+  { letter: 'm', resource: 'rss', factor: 1024, description: 'max memory size', units: 'kbytes' },
+  { letter: 'n', resource: 'nofile', factor: 1, description: 'open files' },
+  { letter: 'p', resource: 'pipe', factor: 512, description: 'pipe size', units: '512 bytes' },
+  { letter: 'q', resource: 'msgqueue', factor: 1, description: 'POSIX message queues', units: 'bytes' },
+  { letter: 'r', resource: 'rtprio', factor: 1, description: 'real-time priority' },
+  { letter: 's', resource: 'stack', factor: 1024, description: 'stack size', units: 'kbytes' },
+  { letter: 't', resource: 'cpu', factor: 1, description: 'cpu time', units: 'seconds' },
+  { letter: 'u', resource: 'nproc', factor: 1, description: 'max user processes' },
+  { letter: 'v', resource: 'as', factor: 1024, description: 'virtual memory', units: 'kbytes' },
+  { letter: 'x', resource: 'locks', factor: 1, description: 'file locks' },
 ];
 
-const FIXED_LIMITS: Readonly<Record<string, number>> = {
-  c: 0, e: 0, i: 15730, l: 67108864, p: 8, q: 819200, r: 0, s: 8192,
-};
+const PIPE_BUFFER: Rlimit = { soft: 4096, hard: 4096 };
 
-export interface LimitHost {
+export interface ShellLimitsPort {
   readonly privileged: boolean;
-  read(letter: 'n' | 'u', hard: boolean): number;
-  write(letter: 'n' | 'u', limit: number): void;
+  read(resource: RlimitResource): Rlimit;
+  write(resource: RlimitResource, limit: Rlimit): Errno | null;
 }
 
 export interface UlimitOutcome {
@@ -42,30 +44,43 @@ export interface UlimitOutcome {
   readonly exitCode: number;
 }
 
-const UNLIMITED = Number.MAX_SAFE_INTEGER;
-
-function isEnforced(letter: string): letter is 'n' | 'u' {
-  return letter === 'n' || letter === 'u';
+interface LimitMode {
+  readonly soft: boolean;
+  readonly hard: boolean;
 }
 
-function current(letter: string, hard: boolean, host: LimitHost): number {
-  if (isEnforced(letter)) return host.read(letter, hard);
-  if (letter === 'c' && hard) return UNLIMITED;
-  return FIXED_LIMITS[letter] ?? UNLIMITED;
+const current = ({ resource }: ShellLimit, host: ShellLimitsPort): Rlimit => (resource === 'pipe' ? PIPE_BUFFER : host.read(resource));
+
+export function shownLimit(value: number, factor: number): string {
+  return value === RLIM_INFINITY ? 'unlimited' : String(Math.floor(value / factor));
 }
 
-function shown(limit: ResourceLimit, value: number, described: boolean): string {
-  const text = value >= UNLIMITED ? 'unlimited' : String(value);
-  if (!described) return `${text}\n`;
+function shown(limit: ShellLimit, { soft, hard }: Rlimit, mode: LimitMode, described: boolean): string {
+  const text = `${shownLimit(mode.hard && !mode.soft ? hard : soft, limit.factor)}\n`;
+  if (!described) return text;
   const unit = limit.units === undefined ? `(-${limit.letter}) ` : `(${limit.units}, -${limit.letter}) `;
-  return `${limit.description.padEnd(20)} ${unit.padStart(20)}${text}\n`;
+  return `${limit.description.padEnd(20)} ${unit.padStart(20)}${text}`;
 }
 
-export function runUlimit(args: readonly string[], host: LimitHost): UlimitOutcome {
+function requestedValue(argument: string, { soft, hard }: Rlimit, factor: number): number | null {
+  if (argument === 'hard') return hard;
+  if (argument === 'soft') return soft;
+  if (argument === 'unlimited') return RLIM_INFINITY;
+  return /^\d+$/.test(argument) ? Number(argument) * factor : null;
+}
+
+function change(limit: ShellLimit, before: Rlimit, wanted: number, mode: LimitMode, host: ShellLimitsPort): Errno | null {
+  if (limit.resource === 'pipe') return 'EINVAL';
+  const { soft, hard } = mode.soft || mode.hard ? mode : { soft: true, hard: true };
+  const value = !host.privileged && wanted === RLIM_INFINITY && !hard ? before.hard : wanted;
+  return host.write(limit.resource, { soft: soft ? value : before.soft, hard: hard ? value : before.hard });
+}
+
+export function runUlimit(args: readonly string[], host: ShellLimitsPort): UlimitOutcome {
   const { options, operands, letters } = builtinCall('ulimit', args);
-  const hard = letters.has('H') && !letters.has('S');
+  const mode = { soft: letters.has('S'), hard: letters.has('H') };
   if (letters.has('a')) {
-    return { output: LIMITS.map((limit) => shown(limit, current(limit.letter, hard, host), true)).join(''), stderr: '', exitCode: 0 };
+    return { output: LIMITS.map((limit) => shown(limit, current(limit, host), mode, true)).join(''), stderr: '', exitCode: 0 };
   }
   const requests = options.filter(({ letter }) => !'SH'.includes(letter)).map(({ letter, argument }) => ({ letter, argument }));
   if (requests.length === 0) requests.push({ letter: 'f', argument: null });
@@ -76,16 +91,15 @@ export function runUlimit(args: readonly string[], host: LimitHost): UlimitOutco
   for (const { letter, argument } of requests) {
     const limit = LIMITS.find((candidate) => candidate.letter === letter);
     if (limit === undefined) return { output, stderr: `bash: ulimit: \`${letter}': bad command\n`, exitCode: 2 };
+    const before = current(limit, host);
     if (argument === null) {
-      output += shown(limit, current(letter, hard, host), requests.length > 1);
+      output += shown(limit, before, mode, requests.length > 1);
       continue;
     }
-    const ceiling = current(letter, true, host);
-    const wanted = argument === 'hard' ? ceiling : argument === 'soft' ? current(letter, false, host)
-      : argument === 'unlimited' ? UNLIMITED : /^\d+$/.test(argument) ? Number(argument) : null;
+    const wanted = requestedValue(argument, before, limit.factor);
     if (wanted === null) return refused(`${argument}: invalid number`);
-    if (wanted > ceiling && !host.privileged) return refused(`${limit.description}: cannot modify limit: Operation not permitted`);
-    if (isEnforced(letter)) host.write(letter, wanted);
+    const errno = change(limit, before, wanted, mode, host);
+    if (errno !== null) return refused(`${limit.description}: cannot modify limit: ${strerror(errno)}`);
   }
   return { output, stderr: '', exitCode: 0 };
 }

@@ -265,7 +265,7 @@ import { MACHINE_ID_PATH, parsePlainId128File } from './system/Id128';
 import { cmdIostat } from './system/Iostat';
 import { cmdPidstat } from './system/Pidstat';
 import { parseDstatArgs, DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING } from './system/Dstat';
-import { deviceMajorOf, MountTable, MountEntry } from './MountTable';
+import { MountTable, MountEntry } from './MountTable';
 import { runLogrotate } from './logrotate/Logrotate';
 import { VfsLogrotateSystem } from './logrotate/VfsLogrotateSystem';
 import { gunzipText, gzipText } from './coreutils/ArchiveCommands';
@@ -350,7 +350,7 @@ import type { CompletionSource } from '@/bash/runtime/CompletionBuiltins';
 import { parseServicesRecord } from '@/network/core/ports/IanaServiceRegistry';
 import { producesFileNames } from '@/bash/runtime/CompletionBuiltins';
 import { specFor, typedCommand, type TypedCompletion } from '@/bash/runtime/TypedCompletion';
-import { runUlimit } from './limits/Ulimit';
+import { runUlimit, type ShellLimitsPort } from './limits/Ulimit';
 import { builtinCall } from '@/bash/runtime/BuiltinOptions';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
@@ -421,7 +421,7 @@ import { sshOptionValues, sshReplyWithoutSession } from '../../protocols/ssh/Ssh
 import { OPENSSH_UBUNTU_22_04 } from '../../protocols/ssh/OpenSshRelease';
 import { KERNEL_HOSTNAME_PATH, kernelHostname, staticHostname } from './KernelHostname';
 import { systemdArchitecture } from './systemd/SystemdArchitecture';
-import { defaultRlimits } from './pam/PamRlimitDefaults';
+import { copyRlimits, DEFAULT_TASK_LIMIT, defaultRlimits, renderProcPidLimits, rlimitOf, setRlimit, type ResourceLimits } from './limits/ResourceLimits';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { isOk } from '../../protocols/ssh/Result';
 import type { TcpConnector } from '@/network/tcp/types';
@@ -464,6 +464,8 @@ import { runChrt } from './process/tools/ChrtTool';
 import { runIonice } from './process/tools/IoniceTool';
 import { runTaskset } from './process/tools/TasksetTool';
 import { runChoom } from './process/tools/ChoomTool';
+import { runLslocks, type LslocksHost } from './process/tools/LslocksTool';
+import { runPrlimit } from './process/tools/PrlimitTool';
 import { enterNewSession, planSetsid, type SetsidRequest } from './process/tools/SetsidTool';
 import { FLOCK_EXIT, planFlock, type FlockRequest } from './process/tools/FlockTool';
 import { affinityOf } from './process/tools/CpuSet';
@@ -557,10 +559,10 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
   'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'poweroff', 'halt', 'shutdown',
-  'renice', 'chrt', 'ionice', 'taskset', 'choom', 'setsid', 'flock', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
+  'renice', 'chrt', 'ionice', 'taskset', 'choom', 'prlimit', 'setsid', 'flock', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
   'getconf', 'hwclock', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
   'conntrack',
-  'arch', 'lspci', 'lsusb', 'dmidecode', 'lshw', 'hwinfo', 'lsblk', 'fdisk', 'parted', 'blkid', 'hdparm',
+  'arch', 'lspci', 'lsusb', 'dmidecode', 'lshw', 'hwinfo', 'lsblk', 'fdisk', 'parted', 'blkid', 'hdparm', 'lslocks',
   'mkfs', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.btrfs', 'lvdisplay', 'vgdisplay', 'pvdisplay',
   // Networking
   'ifconfig', 'ip', 'ping', 'ping6', 'traceroute', 'traceroute6', 'tracepath', 'mtr', 'netstat', 'ethtool',
@@ -634,6 +636,7 @@ export interface SudoAdmission {
   readonly refusal: { readonly output: string; readonly stderr: string; readonly exitCode: number } | null;
   readonly close: () => void;
   readonly sessionUmask: number;
+  readonly sessionLimits: ResourceLimits;
   readonly environment: () => readonly string[];
   readonly prompts: string;
   readonly input: string;
@@ -798,7 +801,7 @@ const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['tput', 'dpkg', 'dpkg-
   'gzip', 'gunzip', 'zcat', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
   'curl', 'wget', 'openssl', 'nc', 'ncat', 'ssh', 'scp', 'sftp', 'telnet',
   'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf', 'rman',
-  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'chrt', 'taskset', 'choom', 'setsid', 'flock', 'renice', 'time', 'stdbuf',
+  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'chrt', 'taskset', 'choom', 'prlimit', 'setsid', 'flock', 'renice', 'time', 'stdbuf',
   'command', 'exec', 'eval', 'source', '.', 'watch', 'script', 'busybox', 'su', 'runuser', 'chroot',
 ]);
 
@@ -816,7 +819,7 @@ const OPTIONS_WITH_VALUE: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 const PROCESS_TOOLS: Readonly<Record<string, (args: readonly string[], host: ProcessToolHost) => ToolOutcome>> = {
-  nice: runNice, chrt: runChrt, ionice: runIonice, taskset: runTaskset, choom: runChoom,
+  nice: runNice, chrt: runChrt, ionice: runIonice, taskset: runTaskset, choom: runChoom, prlimit: runPrlimit,
 };
 const TOOLS_WITH_OWN_PROCESS: ReadonlySet<string> = new Set([...Object.keys(PROCESS_TOOLS), 'setsid', 'flock']);
 const EXEC_WRAPPERS: ReadonlySet<string> = new Set(['nohup', 'env', 'stdbuf', 'setsid', ...Object.keys(PROCESS_TOOLS)]);
@@ -1010,7 +1013,7 @@ export interface ForegroundResult {
   interleaved?: string;
 }
 
-const UNIX_FILE_DEVICE_MAJOR = 254;
+const hexByte = (value: number): string => value.toString(16).padStart(2, '0');
 const CLOCK_TICKS_PER_SECOND = 100;
 const COMMAND_LIST_OPERATORS: ReadonlySet<string> = new Set(['|', '|&', '||', '&&', ';', '&']);
 const SSH_CONNECTION_LOST = 255;
@@ -1688,12 +1691,8 @@ export class LinuxCommandExecutor {
           });
         },
       },
-      processLimits: (uid) => new Map([
-        ['nofile', { soft: this.processMgr.nofileLimit(uid), hard: this.processMgr.nofileHardLimit(uid) }],
-        ['nproc', { soft: this.processMgr.nprocLimit(uid), hard: this.processMgr.nprocHardLimit(uid) }],
-      ]),
     });
-    this.sudoPam = new SudoPamSessions(this.pam, () => ({ uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() }), () => this.terminalPath());
+    this.sudoPam = new SudoPamSessions(this.pam, () => ({ uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() }), () => this.terminalPath(), () => this.shellRlimits());
     this.netConfig = new LinuxNetworkConfigManager(this.vfs, this.logMgr, (name) => this.processMgr.pidof(name)[0] ?? 0);
     this.auditLog = new LinuxAuditLog();
     this.auditLog.setClock(this.wallNow);
@@ -2086,7 +2085,7 @@ export class LinuxCommandExecutor {
     return dashedUuid(randomUuidBits(simulatedDigest(entropy)));
   }
 
-  private threadsMax = 2 * defaultRlimits().get('nproc')!.soft;
+  private threadsMax = 2 * DEFAULT_TASK_LIMIT;
 
   private registerKernelProcFiles(): void {
     this.vfs.mkdirp('/proc/sys/kernel', 0o755, 0, 0);
@@ -2312,7 +2311,7 @@ export class LinuxCommandExecutor {
       });
       this.vfs.registerGeneratedFile(`/proc/${pid}/status`, () => {
         const task = this.taskOf(pid);
-        return task === null ? '' : renderProcPidStatus(task, this.umask);
+        return task === null ? '' : renderProcPidStatus(task, this.umask, rlimitOf(this.linuxProcess(pid)?.rlimits ?? defaultRlimits(), 'sigpending').hard);
       });
       this.vfs.registerGeneratedFile(`/proc/${pid}/stat`, () => {
         const task = this.taskOf(pid);
@@ -2347,6 +2346,10 @@ export class LinuxCommandExecutor {
         () => `${this.linuxProcess(pid)?.oomScoreAdj ?? 0}\n`,
         (text) => /^\s*[-+]?\d+\s*$/.test(text) && setOomScoreAdjust(this.userMgr.currentUid, this.linuxProcess(pid), Number(text)) === null,
         0o644, owner?.uid, owner?.gid);
+      this.vfs.registerGeneratedFile(`/proc/${pid}/limits`, () => {
+        const process = this.linuxProcess(pid);
+        return process === undefined ? '' : renderProcPidLimits(process.rlimits);
+      });
       this.vfs.registerGeneratedFile(`/proc/${pid}/sessionid`, () => {
         const a = this.auditAttrs(pid);
         return `${a.sessionid}\n`;
@@ -2552,6 +2555,13 @@ export class LinuxCommandExecutor {
     return info as unknown as import('../os/OSProcess').OSProcess | undefined;
   }
 
+  private reshapeRsyslogFiles(reshape: (daemon: import('../os/OSProcess').OSProcess) => void): void {
+    const daemon = this.rsyslogProcess();
+    if (daemon === undefined) return;
+    reshape(daemon);
+    if (this.materializedProcPids.has(daemon.pid)) this.materializeProcFd(daemon.pid);
+  }
+
   auditAttributesOf(pid: number): { loginuid: number; sessionid: number } {
     return this.auditAttrs(pid);
   }
@@ -2657,19 +2667,16 @@ export class LinuxCommandExecutor {
     // DU PROCESSUS rsyslog. Le puits les y pose, donc `/proc/<pid>/fd`,
     // `lsof` et `RLIMIT_NOFILE` lisent une seule table.
     this.logMgr.attachDescriptorSink({
-      open: (path: string) => {
-        const p = this.rsyslogProcess();
-        if (p && !(p.openFiles ?? []).some((f) => f.path === path)) p.addOpenFile(path, 'a');
-      },
-      close: (path: string) => {
-        const p = this.rsyslogProcess();
-        const held = (p?.openFiles ?? []).find((f) => f.path === path);
-        if (held) p?.closeOpenFile(held.fd);
-      },
-      closeAll: () => {
-        const p = this.rsyslogProcess();
-        for (const f of [...(p?.openFiles ?? [])]) p?.closeOpenFile(f.fd);
-      },
+      open: (path: string) => this.reshapeRsyslogFiles((daemon) => {
+        if (!(daemon.openFiles ?? []).some((file) => file.path === path)) daemon.addOpenFile(path, 'a');
+      }),
+      close: (path: string) => this.reshapeRsyslogFiles((daemon) => {
+        const held = (daemon.openFiles ?? []).find((file) => file.path === path);
+        if (held !== undefined) daemon.closeOpenFile(held.fd);
+      }),
+      closeAll: () => this.reshapeRsyslogFiles((daemon) => {
+        for (const file of [...(daemon.openFiles ?? [])]) daemon.closeOpenFile(file.fd);
+      }),
     });
     this.auditDaemon?.dispose();
     this.auditDaemon = new LinuxAuditDaemon(bus, deviceId, {
@@ -3494,6 +3501,7 @@ export class LinuxCommandExecutor {
     const c = this.ctx();
     return {
       ppid: detached ? 1 : this.currentBashPid(),
+      forkedBy: this.currentBashPid(),
       tty: detached ? '?' : 'pts/0',
       user: this.userMgr.currentUser,
       uid: c.uid,
@@ -3510,6 +3518,7 @@ export class LinuxCommandExecutor {
       uid: placement.uid,
       gid: placement.gid,
       ppid: placement.ppid,
+      forkedBy: placement.forkedBy,
       tty: placement.tty,
       cwd: placement.cwd,
     }).pid;
@@ -4130,7 +4139,7 @@ export class LinuxCommandExecutor {
     const said = { prompts: this.sudoComplaints(), input: standardInput ?? '' };
     const refuse = (stderr: string): SudoAdmission => ({
       refusal: { output: '', stderr: `${said.prompts}${stderr === '' ? '' : `${stderr}\n`}`, exitCode: 1 },
-      close: () => undefined, sessionUmask: SESSION_UMASK, environment: () => [], prompts: '', input: '',
+      close: () => undefined, sessionUmask: SESSION_UMASK, sessionLimits: defaultRlimits(), environment: () => [], prompts: '', input: '',
     });
     if (this.sudoLosesPrivileges()) return refuse(SUDO_NO_NEW_PRIVILEGES);
     const auth = this.authorizeSudo(cmdName, args, runAs);
@@ -4172,9 +4181,9 @@ export class LinuxCommandExecutor {
     if (entry.ok === false) return this.sudoIdentityRefusal(entry, auth, command, argv, refuse);
     this.writeSudoAuditLine('success', auth, command, argv);
     if (!auth.nopasswd && this.userMgr.currentUid !== 0 && (standardInput !== null || identified)) this.grantSudoTicket(user);
-    const sessionUmask = entry.begin(runAs);
+    const { umask: sessionUmask, limits: sessionLimits } = entry.begin(runAs);
     const close = this.enterSudoDirectory(auth, runAs, entry.close);
-    return { refusal: null, close, sessionUmask, environment: entry.environment, prompts: said.prompts, input: said.input };
+    return { refusal: null, close, sessionUmask, sessionLimits, environment: entry.environment, prompts: said.prompts, input: said.input };
   }
 
   sudoChallengeAs(user: string, words: readonly string[]): SudoChallenge | null {
@@ -4438,7 +4447,7 @@ export class LinuxCommandExecutor {
   }
 
   unixFileDevice(path: string): number {
-    return (UNIX_FILE_DEVICE_MAJOR << 8) | Math.max(0, this.mountTable.deviceOf(path) - 1);
+    return this.mountTable.deviceOf(path);
   }
 
   kernelSocketRows(): KernelSocketRow[] {
@@ -4769,6 +4778,20 @@ export class LinuxCommandExecutor {
 
   private readonly holdsLocks = (pid: number): boolean => this.processMgr.get(pid)?.isAlive() ?? false;
 
+  private lslocksHost(): LslocksHost {
+    return {
+      procLocks: () => this.vfs.readFile('/proc/locks') ?? '',
+      commandNameOf: (pid) => this.processMgr.get(pid)?.comm ?? null,
+      fileHeldBy: (pid, inode) => {
+        const directory = `/proc/${pid}/fd`;
+        if (this.readRefusal(directory, this.userMgr.currentUid, this.userMgr.currentGid) !== null) return null;
+        const held = openDescriptors(this.descriptorSourcesFor(pid)).find(({ fd, target }) => fd !== 0 && this.vfs.resolveInode(target)?.id === inode);
+        return held === undefined ? null : { path: held.target, size: this.vfs.resolveInode(held.target)?.size ?? 0 };
+      },
+      mountPointOf: (major, minor) => this.mountTable.mountPointOfDevice({ major, minor }),
+    };
+  }
+
   private lockTarget(target: FlockRequest['target']): { readonly inode: number | null; readonly path: string; readonly owner: object } | string {
     if ('path' in target) {
       const path = this.vfs.normalizePath(target.path, this.cwd);
@@ -4861,9 +4884,10 @@ export class LinuxCommandExecutor {
     const waited = this.machineMs() - began;
     let output = request.verbose ? `flock: getting lock took ${(waited / 1000).toFixed(6)} seconds\n` : '';
     const own = this.toolProcess(['flock', ...args]);
+    if ('path' in request.target) own.process.addOpenFile(target.path, 'r');
+    this.refreshProcDescriptors(own.process.pid);
     if (inode !== null && request.kind !== 'unlock') {
-      const { fstype } = this.mountTable.resolve(target.path) ?? { fstype: '' };
-      locks.acquire({ inode, device: deviceMajorOf({ fstype }), kind: request.kind, owner, pid: own.process.pid, holders: [this.shellMemory.outermostShellHolds(owner) ? this.shellPid : this.lockHolder(own)] }, this.machineMs());
+      locks.acquire({ inode, device: this.mountTable.deviceOf(target.path), kind: request.kind, owner, pid: own.process.pid, holders: [this.shellMemory.outermostShellHolds(owner) ? this.shellPid : this.lockHolder(own)] }, this.machineMs());
     }
     if (request.command === null) {
       this.shellMemory.onFileClosed(owner, () => {
@@ -4908,7 +4932,7 @@ export class LinuxCommandExecutor {
   private renderProcLocks(): string {
     return this.vfs.locks.current(this.machineMs(), this.holdsLocks)
       .map(({ kind, pid, device, inode }, index) =>
-        `${index + 1}: FLOCK  ADVISORY  ${kind === 'exclusive' ? 'WRITE' : 'READ'} ${pid} ${device.toString(16).padStart(2, '0')}:00:${inode} 0 EOF\n`)
+        `${index + 1}: FLOCK  ADVISORY  ${kind === 'exclusive' ? 'WRITE' : 'READ'} ${pid} ${hexByte(device >> 8)}:${hexByte(device & 0xff)}:${inode} 0 EOF\n`)
       .join('');
   }
 
@@ -5033,7 +5057,7 @@ export class LinuxCommandExecutor {
 
   /** Message d'échec de fork si la limite de l'UID courant est atteinte. */
   forkRefusal(): string | null {
-    return this.processMgr.canFork(this.ctx().uid)
+    return this.processMgr.canFork(this.ctx().uid, this.currentBashPid())
       ? null
       : LinuxCommandExecutor.FORK_EAGAIN;
   }
@@ -5061,6 +5085,7 @@ export class LinuxCommandExecutor {
       uid: runAs?.uid ?? c.uid,
       gid: runAs?.gid ?? c.gid,
       ppid: nohup || sessionTerminal !== null ? 1 : this.currentBashPid(),
+      forkedBy: this.currentBashPid(),
       tty: nohup ? '?' : 'pts/0',
       cwd: this.cwd,
       environ: { ...inheritedEnvironment, ...assigned },
@@ -5794,21 +5819,37 @@ export class LinuxCommandExecutor {
   }
 
   private openDaemonSession(daemon: { service: string; tag: string; user: string; tty?: string }): CronSession | null {
-    const pid = this.logMgr.allocatePid();
+    const master = this.linuxProcess(this.serviceMgr.status(daemon.service)?.mainPid ?? 0);
+    const { command, ...image } = master ?? { command: `/usr/sbin/${daemon.service}`, exe: `/usr/sbin/${daemon.service}`, comm: daemon.service, cwd: '/' };
+    const child = this.processMgr.spawn({
+      command: command.replace(daemon.service, daemon.tag), exe: image.exe, comm: image.comm, cwd: image.cwd, user: 'root', uid: 0, gid: 0, ppid: master?.pid,
+    });
+    const { pid } = child;
+    const leave = (): void => {
+      this.processMgr.exit(pid, 0);
+      this.processMgr.reap(pid);
+    };
     const session = new PamServiceSession(
-      this.pam, daemon.service, { caller: { uid: 0, euid: 0, loginName: '' }, identity: { tag: daemon.tag, pid } },
+      this.pam, daemon.service, { limits: child.rlimits, caller: { uid: 0, euid: 0, loginName: '' }, identity: { tag: daemon.tag, pid } },
       { user: daemon.user, ...(daemon.tty === undefined ? {} : { tty: daemon.tty }) },
     );
     const refusal = session.account();
     if (refusal !== PamReturn.SUCCESS) {
       this.logMgr.logDaemon(daemon.tag, pamStrError(refusal), pid, undefined, 'err', 'cron');
       session.end();
+      leave();
       return null;
     }
     session.openSession();
+    child.rlimits = copyRlimits(session.sessionLimits);
     return {
+      pid,
       environment: Object.fromEntries(environmentEntries(session.transaction.handle.environmentList())),
-      close: () => { session.closeSession(); session.end(); },
+      close: () => {
+        session.closeSession();
+        session.end();
+        leave();
+      },
     };
   }
 
@@ -5826,7 +5867,8 @@ export class LinuxCommandExecutor {
   setProgramQueue(queue: <T>(task: () => Promise<T>) => Promise<T>): void { this.inProgramQueue = queue; }
 
   awaitsNetwork(text: string, visited: Set<string> = new Set()): boolean {
-    return (text.match(/[A-Za-z0-9_.+/-]+/g) ?? []).some((word) => {
+    const words: readonly string[] = text.match(/[A-Za-z0-9_.+/-]+/g) ?? [];
+    return words.some((word) => {
       const name = word.slice(word.lastIndexOf('/') + 1);
       const script = word.startsWith('/') ? word : this.pathScript(word);
       if (script === null || this.vfs.getType(script) !== 'file') return this.waitsForReplies(name);
@@ -5983,7 +6025,7 @@ export class LinuxCommandExecutor {
   private runCronJob(command: string, ctx: CronRunContext): Eventual<{ output: string; exitCode: number }> {
     return this.runUnattended({
       argv: [ctx.env.SHELL, '-c', command], environment: ctx.env, user: ctx.user,
-      directory: ctx.env.HOME, input: ctx.input, waitsForWriters: true,
+      directory: ctx.env.HOME, parentPid: ctx.sessionPid, input: ctx.input, waitsForWriters: true,
     });
   }
 
@@ -6010,7 +6052,7 @@ export class LinuxCommandExecutor {
     loadAverage: () => loadSnapshot(this.processMgr).one,
     account: (uid) => this.accountOf(uid),
     openSession: (account) => this.openDaemonSession({ service: 'atd', tag: 'atd', user: account.name }),
-    runScript: (script, account, gid, niceness) => this.runAtScript(script, account, gid, niceness),
+    runScript: (script, account, gid, niceness, sessionPid) => this.runAtScript(script, account, gid, niceness, sessionPid),
     mail: (recipient, message, sender) => this.mailFromDaemon(recipient, message, sender.name),
     log: (message) => this.logMgr.logDaemon('atd', message, this.serviceMgr.status('atd')?.mainPid, undefined, 'err', 'cron'),
   });
@@ -6035,15 +6077,10 @@ export class LinuxCommandExecutor {
     this.fireDueAtJobs();
   }
 
-  private runAtScript(script: string, account: { name: string; uid: number }, gid: number, niceness: number): Eventual<string> {
-    const daemon = this.serviceMgr.status('atd')?.mainPid ?? this.currentBashPid();
-    const inherited = this.processMgr.get(daemon)?.nice ?? 0;
-    if (niceness > 0) this.processMgr.renice(daemon, inherited + niceness);
-    const ran = this.runUnattended({ argv: ['sh'], environment: {}, user: account.name, gid, directory: '/', parentPid: daemon, input: script, waitsForWriters: false });
-    return whenReady(ran, ({ output }) => {
-      if (niceness > 0) this.processMgr.renice(daemon, inherited);
-      return output;
-    });
+  private runAtScript(script: string, account: { name: string; uid: number }, gid: number, niceness: number, sessionPid: number): Eventual<string> {
+    if (niceness > 0) this.processMgr.renice(sessionPid, (this.processMgr.get(sessionPid)?.nice ?? 0) + niceness);
+    const ran = this.runUnattended({ argv: ['sh'], environment: {}, user: account.name, gid, directory: '/', parentPid: sessionPid, input: script, waitsForWriters: false });
+    return whenReady(ran, ({ output }) => output);
   }
 
   private runAtCommand(name: 'at' | 'atq' | 'atrm' | 'batch', args: string[], stdin: string | undefined): AtResult {
@@ -7230,6 +7267,38 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private shellRlimits(): ResourceLimits {
+    return this.linuxProcess(this.currentBashPid())?.rlimits ?? defaultRlimits();
+  }
+
+  private shellLimitsPort(): ShellLimitsPort {
+    const { uid } = this.ctx();
+    return {
+      privileged: uid === 0,
+      read: (resource) => rlimitOf(this.shellRlimits(), resource),
+      write: (resource, limit) => setRlimit(this.shellRlimits(), resource, limit, uid === 0),
+    };
+  }
+
+  private forkShellLimits(session: ResourceLimits = this.shellRlimits()): () => void {
+    const shell = this.linuxProcess(this.currentBashPid());
+    if (shell === undefined) return () => undefined;
+    const own = shell.rlimits;
+    shell.rlimits = copyRlimits(session);
+    return () => { shell.rlimits = own; };
+  }
+
+  private lendShellLimits(session: ResourceLimits): () => void {
+    const own = this.shellRlimits();
+    const lent = [...session].filter(([resource, { soft, hard }]) => {
+      const before = rlimitOf(own, resource);
+      return before.soft !== soft || before.hard !== hard;
+    });
+    const kept = copyRlimits(own);
+    for (const [resource, limit] of lent) own.set(resource, { ...limit });
+    return () => { for (const [resource] of lent) own.set(resource, rlimitOf(kept, resource)); };
+  }
+
   private jobScriptPid: number | null = null;
 
   private adoptedJobScript() {
@@ -7815,7 +7884,11 @@ export class LinuxCommandExecutor {
         interpreterStdin = admission.input;
         cmdArgs.push(admission.input);
       }
-      closeSudo = admission.close;
+      const takeLimitsBack = this.lendShellLimits(admission.sessionLimits);
+      closeSudo = () => {
+        admission.close();
+        takeLimitsBack();
+      };
       sudoSessionUmask = admission.sessionUmask;
       savedUser = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd };
       const targetUserEntry = this.userMgr.getUser(runasUser)!;
@@ -8027,7 +8100,7 @@ export class LinuxCommandExecutor {
     const target = this.userMgr.getUser(runAs)!;
     const startup = this.enterUserShell(target, {
       ...(loginShell ? {} : { environment }), loginShell, shell, interactive: words.length === 0, pamEnvironment: admission.environment(),
-      umask: admission.sessionUmask, close: admission.close,
+      umask: admission.sessionUmask, limits: admission.sessionLimits, close: admission.close,
     });
     if (words.length === 0) return { output: startup.replace(/\n+$/, ''), exitCode: 0 };
     let ran: RanShell;
@@ -8569,6 +8642,8 @@ export class LinuxCommandExecutor {
       tellTestFacts: (facts) => { this.testFacts = facts; },
       openRefusal: (path, access) => {
         const absPath = this.vfs.normalizePath(path, this.cwd);
+        const shell = this.currentBashPid();
+        if (!this.processMgr.canOpenDescriptor(shell, this.descriptorSourcesFor(shell))) return strerror('EMFILE');
         return this.openedByShell(() => {
           if (access === 'read') return this.openForReadingRefusal(absPath);
           const unreadable = access === 'update' && this.vfs.exists(absPath) ? this.openForReadingRefusal(absPath) : null;
@@ -8581,6 +8656,8 @@ export class LinuxCommandExecutor {
       physicalPath: (path: string) => this.vfs.realpath(this.vfs.normalizePath(path, this.cwd)),
       getUmask: () => this.umask,
       setUmask: (mask: number) => { this.umask = mask; },
+      shellLimits: this.shellLimitsPort(),
+      forkLimits: () => this.forkShellLimits(),
       bindBackgroundStderr: (pid: number, path: string, append: boolean) => {
         this.bindBackgroundStderr(pid, this.vfs.normalizePath(path, this.cwd), append);
       },
@@ -9518,13 +9595,7 @@ export class LinuxCommandExecutor {
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.stderr }) };
       }
       case 'ulimit': {
-        const { uid } = this.ctx();
-        const limits = this.processMgr;
-        const result = runUlimit(args, {
-          privileged: uid === 0,
-          read: (letter, hard) => (letter === 'n' ? (hard ? limits.nofileHardLimit(uid) : limits.nofileLimit(uid)) : hard ? limits.nprocHardLimit(uid) : limits.nprocLimit(uid)),
-          write: (letter, limit) => (letter === 'n' ? limits.setNofileLimit(uid, limit) : limits.setNprocLimit(uid, limit)),
-        });
+        const result = runUlimit(args, this.shellLimitsPort());
         return { output: result.output, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr }) };
       }
       case 'test':
@@ -9896,6 +9967,7 @@ export class LinuxCommandExecutor {
       case 'ionice':
       case 'taskset':
       case 'choom':
+      case 'prlimit':
         return this.runProcessTool(cmd, args, stdin, outputPiped);
       case 'renice': return asDispatch(runRenice(args, this.processToolHost(() => this.toolProcess([cmd, ...args]).process)));
       case 'setsid': return this.runSetsid(args, stdin, outputPiped);
@@ -10005,6 +10077,7 @@ export class LinuxCommandExecutor {
       case 'lvdisplay': case 'vgdisplay': case 'pvdisplay':
         return { output: `  No volume groups found`, exitCode: 0 };
       case 'lsof': return this.cmdLsof(args);
+      case 'lslocks': return asDispatch(runLslocks(args, this.lslocksHost()));
       case 'file': return asDispatch(runFile(this.fileHost(), args, stdin));
       case 'diff': {
         const standardInput = { type: 'file' as const, mtimeMs: this.simulatedDate().getTime() };
@@ -10969,7 +11042,7 @@ export class LinuxCommandExecutor {
     const session = new PamServiceSession(
       this.pam,
       loginShell ? `${program}-l` : program,
-      { caller: { uid: previous.uid, euid: 0, loginName: this.loginName() }, identity: { tag: program, pid } },
+      { caller: { uid: previous.uid, euid: 0, loginName: this.loginName() }, identity: { tag: program, pid }, limits: this.shellRlimits() },
       { user: user.username, ruser: previous.user, tty: this.terminalPath() },
     );
     let code: number = program === 'runuser' ? PamReturn.SUCCESS : session.authenticate(typedPassword, true);
@@ -11004,6 +11077,7 @@ export class LinuxCommandExecutor {
       groups: chosenGroups.length === 0 ? undefined : chosenGroups.flatMap((name) => this.userMgr.getGroup(name)?.gid ?? []),
       pamEnvironment: session.transaction.handle.environmentList(),
       umask: session.sessionUmask,
+      limits: session.sessionLimits,
       close: () => {
         session.closeSession();
         session.end();
@@ -11016,7 +11090,7 @@ export class LinuxCommandExecutor {
     user: { readonly username: string; readonly uid: number; readonly gid: number; readonly home: string },
     entry: {
       readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean; readonly ownSession?: boolean;
-      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly close: () => void;
+      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly limits: ResourceLimits; readonly close: () => void;
       readonly environment?: Readonly<Record<string, string>>; readonly keeps?: 'all' | readonly string[]; readonly groups?: readonly number[];
     },
   ): string {
@@ -11027,6 +11101,7 @@ export class LinuxCommandExecutor {
     const exportedByCaller = this.exportedByCaller();
     const previousEnvironment = [...this.env];
     const ownVariables = [...this.shellOnlyVariables];
+    const leaveLimits = this.forkShellLimits(entry.limits);
     const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: entry.shell };
     this.pushSuFrame({
       ...previous,
@@ -11035,6 +11110,7 @@ export class LinuxCommandExecutor {
       release: () => {
         this.env.clear();
         for (const [name, value] of previousEnvironment) this.env.set(name, value);
+        leaveLimits();
         entry.close();
       },
     }, entry.loginShell);
@@ -11362,7 +11438,7 @@ export class LinuxCommandExecutor {
     user: string,
     subject: { rhost?: string; tty?: string; pid?: number },
     loginName: string,
-  ): { greeting: string[]; close(): void } {
+  ): { user: string; limits: ResourceLimits; greeting: string[]; close(): void } {
     const caller = { uid: 0, euid: 0, loginName };
     const pid = subject.pid ?? this.logMgr.allocatePid();
     const session = new PamServiceSession(
@@ -11371,6 +11447,8 @@ export class LinuxCommandExecutor {
     );
     session.openSession();
     return {
+      user,
+      limits: session.sessionLimits,
       greeting: session.sessionMessages,
       close: () => { session.closeSession(); session.end(); },
     };
@@ -12223,27 +12301,13 @@ export class LinuxCommandExecutor {
         const output = this.execute(command);
         return { output, exitCode: this.lastExitCode };
       },
-      deviceOf: (path) => this.deviceOf(path),
+      deviceOf: (path) => this.mountTable.deviceOf(path),
       gzip: {
         compress: (content, name, mtimeMs) => gzipText(content, name, mtimeMs),
         decompress: (content) => gunzipText(content),
       },
     });
     return runLogrotate(system, args);
-  }
-
-  private deviceOf(path: string): number {
-    let best = 0;
-    let bestLength = -1;
-    this.mountTable.list().forEach((entry, index) => {
-      const target = entry.target;
-      const covers = target === '/' || path === target || path.startsWith(`${target}/`);
-      if (covers && target.length > bestLength) {
-        best = index;
-        bestLength = target.length;
-      }
-    });
-    return best;
   }
 
   private lsofRows(): LsofRow[] {
@@ -12407,6 +12471,7 @@ export class LinuxCommandExecutor {
       case 'ionice':
       case 'taskset':
       case 'choom':
+      case 'prlimit':
         return this.networkProcessTool(argv[0], args, (command) => run(command, env, outputPiped));
       case 'setsid': {
         const request = planSetsid(args);

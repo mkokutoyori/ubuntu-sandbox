@@ -145,7 +145,7 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 
 const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/bin': [
-    'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'mknod',
+    'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'lslocks', 'mknod',
     'mktemp', 'more', 'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
     'sync', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
   ],
@@ -161,7 +161,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
     'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',
     'lspci', 'lsusb', 'macchanger', 'mail', 'mailx', 'man', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
     'ncal', 'ncat', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
-    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice', 'setsid',
+    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'prlimit', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice', 'setsid',
     'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
     'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'taskset',

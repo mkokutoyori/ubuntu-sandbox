@@ -78,7 +78,7 @@ describe('`ulimit -u` est une vraie limite, pas un affichage', () => {
 
   it('un utilisateur remonte sa limite souple jusqu\'à la dure', async () => {
     const pc = userBox();
-    await pc.executeCommand('ulimit -u 5');
+    await pc.executeCommand('ulimit -S -u 5');
 
     // C'est la vraie règle POSIX : la souple circule librement sous la
     // dure. La modéliser autrement rendrait la panne irréparable là où
@@ -105,7 +105,7 @@ describe('`ulimit -u` est une vraie limite, pas un affichage', () => {
 describe('§F5.8 — au plafond, le fork échoue vraiment', () => {
   it('`cmd &` répond le transcript de bash et ne lance rien', async () => {
     const pc = userBox();
-    await pc.executeCommand('ulimit -u 1');
+    await pc.executeCommand('ulimit -S -u 1');
 
     const out = await pc.executeCommand('sleep 100 &');
 
@@ -119,7 +119,7 @@ describe('§F5.8 — au plafond, le fork échoue vraiment', () => {
 
   it('le processus refusé n\'apparaît nulle part', async () => {
     const pc = userBox();
-    await pc.executeCommand('ulimit -u 1');
+    await pc.executeCommand('ulimit -S -u 1');
 
     await pc.executeCommand('sleep 12345 &');
 
@@ -128,7 +128,7 @@ describe('§F5.8 — au plafond, le fork échoue vraiment', () => {
 
   it('relever la limite souple remet la machine en état de forker', async () => {
     const pc = userBox();
-    await pc.executeCommand('ulimit -u 1');
+    await pc.executeCommand('ulimit -S -u 1');
     expect(await pc.executeCommand('sleep 100 &')).toContain(EAGAIN);
 
     // La réparation compte autant que la panne (PRD §P4). `ulimit` est un

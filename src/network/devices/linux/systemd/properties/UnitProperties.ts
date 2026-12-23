@@ -2,7 +2,7 @@ import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { FinishedCommand, LinuxService } from '../../service/LinuxService';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
-import { defaultRlimits } from '../../pam/PamRlimitDefaults';
+import { unitLimit } from '../UnitLimits';
 import { normalizeCalendar } from '../CalendarSpec';
 import type { ExecCommand } from '../ExecCommand';
 import { timerSettingsOf, type TimerValueView, type TimerView } from '../TimerUnits';
@@ -60,7 +60,6 @@ const CODE_EXITED = 1;
 const CODE_KILLED = 2;
 const DEFAULT_DIRECTORY_MODE = 0o755;
 const SOMAXCONN = 4096;
-const SERVICE_NOFILE_HARD_LIMIT = 524_288;
 const SECCOMP_ERROR_NUMBER_KILL = 2 ** 31 - 2;
 const DEFAULT_TIMER_SLACK_NSEC = 50_000;
 const DAEMON_FACILITY = 3;
@@ -583,27 +582,8 @@ const READINGS: Readonly<Record<string, Reading>> = {
   Refs: always([]),
 };
 
-const RLIMITS = defaultRlimits(new Map([['nofile', { soft: 1024, hard: SERVICE_NOFILE_HARD_LIMIT }]]));
-
-function resourceLimit(settings: UnitSettingReader, name: string): number {
-  const soft = name.endsWith('Soft');
-  const key = soft ? name.slice(0, -4) : name;
-  const fallback = [...RLIMITS].find(([resource]) => resource === key.slice('Limit'.length).toLowerCase())?.[1] ?? { soft: Infinity, hard: Infinity };
-  if (!settings.has(key)) return soft ? fallback.soft : fallback.hard;
-  const [first, second = first] = settings.text(key).split(':');
-  const value = soft ? first : second;
-  return value === 'infinity' ? Infinity : parseSize(value, 1024) ?? (soft ? fallback.soft : fallback.hard);
-}
-
-export const defaultLimit = (name: string): number => {
-  const soft = name.endsWith('Soft');
-  const resource = (soft ? name.slice(0, -4) : name).slice('DefaultLimit'.length).toLowerCase();
-  const limit = [...RLIMITS].find(([known]) => known === resource)?.[1];
-  return (soft ? limit?.soft : limit?.hard) ?? Infinity;
-};
-
 function genericValue({ name, signature }: PropertyDeclaration, { settings }: UnitFacts): PropertyValue {
-  if (name.startsWith('Limit')) return resourceLimit(settings, name);
+  if (name.startsWith('Limit')) return unitLimit(settings, name);
   switch (signature) {
     case 'b': return settings.boolean(name, TRUE_BY_DEFAULT.has(name));
     case 's': return CHOICES[name] === undefined ? settings.text(name) : settings.choice(name, ...CHOICES[name]);

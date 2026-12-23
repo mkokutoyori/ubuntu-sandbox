@@ -11,9 +11,11 @@ export interface CronRunContext {
   readonly user: string;
   readonly env: Record<string, string>;
   readonly input: string;
+  readonly sessionPid?: number;
 }
 
 export interface CronSession {
+  readonly pid: number;
   readonly environment: Readonly<Record<string, string>>;
   close(): void;
 }
@@ -85,7 +87,7 @@ export class CronEngine {
     const entryEnv = this.entryEnvironment(job);
     this.deps.syslog('CRON', `(${job.user}) CMD (${command})`);
     const env = { ...session?.environment, ...entryEnv };
-    whenReady(this.deps.runner(command, { user: job.user, env, input }), (result) => {
+    whenReady(this.deps.runner(command, { user: job.user, env, input, sessionPid: session?.pid }), (result) => {
       this.maybeMail(job, command, entryEnv, result);
       session?.close();
     });

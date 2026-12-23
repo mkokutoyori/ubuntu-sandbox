@@ -24,7 +24,7 @@ export interface ToolOutcome extends CoreutilsRun {
 }
 
 export interface ParsedToolOptions {
-  readonly options: ReadonlyArray<{ readonly letter: string; readonly argument: string }>;
+  readonly options: ReadonlyArray<{ readonly letter: string; readonly argument: string; readonly given: boolean }>;
   readonly operands: readonly string[];
 }
 
@@ -85,6 +85,28 @@ export class ProcessTool {
     return this.exit(status);
   }
 
+  columns<C extends { readonly name: string }>(list: string, known: readonly C[], already?: readonly C[]): readonly C[] {
+    const adds = already !== undefined && list.startsWith('+');
+    const chosen: C[] = adds ? [...already] : [];
+    let rest = adds ? list.slice(1) : list;
+    if (rest === '') return adds ? chosen : this.exit(EXIT_FAILURE);
+    while (rest !== '') {
+      const comma = rest.indexOf(',');
+      const end = comma < 0 || comma === rest.length - 1 ? rest.length : comma;
+      if (end === 0) return this.exit(EXIT_FAILURE);
+      const column = known.find(({ name }) => name === rest.slice(0, end).toUpperCase());
+      if (column === undefined) return this.errx(`unknown column: ${rest}`);
+      if (chosen.length >= known.length * 2) return this.exit(EXIT_FAILURE);
+      chosen.push(column);
+      rest = rest.slice(end + 1);
+    }
+    return chosen;
+  }
+
+  refuseTogether(group: readonly LongOption[], given: ReadonlySet<string>): void {
+    if (group.every(({ letter }) => given.has(letter))) this.errx(`mutually exclusive arguments:${group.map(({ name }) => ` --${name}`).join('')}`);
+  }
+
   version(): never {
     this.print(`${this.name} from ${UTIL_LINUX}\n`);
     return this.exit(0);
@@ -96,7 +118,7 @@ export class ProcessTool {
   }
 
   options(args: readonly string[], optstring: string, long: readonly LongOption[], usage: string, usageStatus = EXIT_FAILURE): ParsedToolOptions {
-    const options: Array<{ letter: string; argument: string }> = [];
+    const options: Array<{ letter: string; argument: string; given: boolean }> = [];
     const operands: string[] = [];
     for (const item of shortOptions(args, optstring, long)) {
       if (item.kind === 'operand') operands.push(item.value);
@@ -105,7 +127,7 @@ export class ProcessTool {
         this.tryHelp(usageStatus);
       } else if (item.letter === 'h') this.help(usage);
       else if (item.letter === 'V') this.version();
-      else options.push({ letter: item.letter, argument: item.argument ?? '' });
+      else options.push({ letter: item.letter, argument: item.argument ?? '', given: item.argument !== undefined });
     }
     return { options, operands };
   }

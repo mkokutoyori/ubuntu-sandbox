@@ -113,7 +113,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   traceroute: 'traceroute', traceroute6: 'traceroute',
   unzip: 'unzip',
   blkid: 'util-linux', choom: 'util-linux', chrt: 'util-linux', flock: 'util-linux', setsid: 'util-linux', dmesg: 'util-linux', findmnt: 'util-linux', getopt: 'util-linux',
-  ionice: 'util-linux', last: 'util-linux', lastb: 'util-linux', lsblk: 'util-linux', lscpu: 'util-linux',
+  ionice: 'util-linux', last: 'util-linux', lastb: 'util-linux', lsblk: 'util-linux', lscpu: 'util-linux', lslocks: 'util-linux', prlimit: 'util-linux',
   mkfs: 'util-linux', rev: 'util-linux', runuser: 'util-linux', su: 'util-linux', taskset: 'util-linux',
   whereis: 'util-linux',
   vim: 'vim', vimdiff: 'vim',

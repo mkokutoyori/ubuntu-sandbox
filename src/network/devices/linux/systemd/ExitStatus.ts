@@ -40,6 +40,7 @@ export function exitStatusNamed(name: string): number | null {
 
 export const EXIT_CHDIR = 200;
 export const EXIT_EXEC = 203;
+export const EXIT_LIMITS = 205;
 export const EXIT_OOM_ADJUST = 206;
 export const EXIT_IOPRIO = 211;
 export const EXIT_SETSCHEDULER = 214;

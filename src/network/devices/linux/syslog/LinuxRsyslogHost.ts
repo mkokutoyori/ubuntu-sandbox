@@ -61,9 +61,8 @@ export interface LinuxRsyslogPlatform {
   userNameOfUid(uid: number): string | null;
   supplementaryGidsOf(userName: string): number[];
   applyCredentials(uid: number, gid: number): void;
-  restoreProcessLimits(): void;
   runProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): ChildExit;
-  setOpenFilesLimit(uid: number, limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
+  setOpenFilesLimit(limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
   wallMs(): number;
   monotonicMs(): number;
   bootTimeMs(): number;
@@ -291,7 +290,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     userNameOf: (uid) => this.platform.userNameOfUid(uid),
     currentGid: () => this.credentials.gid,
     setUmask: (mask) => { this.credentials.umask = mask & 0o777; },
-    setOpenFilesLimit: (limit) => this.platform.setOpenFilesLimit(this.credentials.uid, limit),
+    setOpenFilesLimit: (limit) => this.platform.setOpenFilesLimit(limit),
     run: (argv) => this.platform.runProgram(argv, this.credentials.uid, this.credentials.gid, this.platform.daemonPid()),
   };
 
@@ -585,7 +584,6 @@ export class LinuxRsyslogHost implements RsyslogHost {
     this.tcpListeners.clear();
     this.openSockets.clear();
     this.credentials = { uid: 0, gid: 0, groups: [0], umask: 0o022 };
-    this.platform.restoreProcessLimits();
   }
 
   boundSockets(): Array<{ port: number; protocol: 'udp' | 'tcp' }> {

@@ -14,6 +14,7 @@
 
 import { strerror } from '@/network/core/Errno';
 import { LinuxProcess } from './process/LinuxProcess';
+import { applyUnitLimits } from './systemd/UnitLimits';
 import { applyUnitScheduling, unitScheduling, type SchedulingRefusal } from './systemd/UnitScheduling';
 import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
@@ -1608,7 +1609,9 @@ export class LinuxServiceManager {
     const unit = this.unitNamed(name);
     const process = this.processMgr.get(pid);
     if (unit === undefined || !(process instanceof LinuxProcess)) return null;
-    return applyUnitScheduling(process, unitScheduling(this.inspector().settingsOf(unit)), this.machine.cpuCount, (id, nice) => this.processMgr.renice(id, nice));
+    const settings = this.inspector().settingsOf(unit);
+    return applyUnitScheduling(process, unitScheduling(settings), this.machine.cpuCount, (id, nice) => this.processMgr.renice(id, nice))
+      ?? applyUnitLimits(process, settings);
   }
 
   private scheduleMainProcess(u: LinuxService): OperationResult | null {

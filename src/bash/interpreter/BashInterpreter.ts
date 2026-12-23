@@ -48,6 +48,7 @@ import { andOrString, commandString, functionDefinition, prettyPrint, wordSource
 import { standardOutputFailure } from './StandardOutputFailure';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
+import type { ShellLimitsPort } from '@/network/devices/linux/limits/Ulimit';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord, singleQuoted } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, KilledSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
@@ -216,6 +217,8 @@ export interface IOContext {
    */
   getUmask?(): number;
   setUmask?(mask: number): void;
+  shellLimits?: ShellLimitsPort;
+  forkLimits?(): () => void;
   bindBackgroundStdout?(pid: number, path: string): void;
   bindBackgroundStderr?(pid: number, path: string, append: boolean): void;
   holdShellDescriptor?(fd: number, path: string, mode: 'r' | 'w' | 'rw' | 'a'): void;
@@ -2729,6 +2732,12 @@ export class BashInterpreter {
       const duplicates = redir.op === '<&' || redir.op === '>&';
       const descriptor = named === undefined ? redir.fd ?? (reads ? 0 : 1)
         : duplicates && target === '-' ? Number(this.env.get(named) ?? NaN) : this.freeDescriptor(plan);
+      const mostDescriptors = this.io?.shellLimits?.read('nofile').soft ?? Infinity;
+      if (descriptor >= mostDescriptors && !(duplicates && target === '-')) {
+        if (named === undefined) return fail(`bash: ${descriptor}: ${BAD_DESCRIPTOR}`);
+        this.complainThrough(plan.sinks.get(2), () => this.log.write(2, `${this.diagnosticPrefix(false)}redirection error: cannot duplicate fd: ${strerror('EINVAL')}\n`, 'never'));
+        return fail(`bash: ${target}: ${strerror('EINVAL')}`);
+      }
       if (named !== undefined && Number.isInteger(descriptor)) {
         plan.kept.add(descriptor);
         if (!duplicates || target !== '-') this.env.set(named, String(descriptor));
@@ -3488,6 +3497,7 @@ export class BashInterpreter {
       aliases: this.aliases,
       positionalCount: this.env.getPositionalArgs().length,
       insideFunction: this.callFrames.length > 0,
+      limits: this.io?.shellLimits,
       isReadonly: (name) => this.env.isReadonly(name),
       optionEnabled: (name) => isShellOptionEnabled(this.env, name),
     };
@@ -3708,6 +3718,7 @@ export class BashInterpreter {
   private forkProcessState(startsJobOfTheShell = false): () => void {
     this.settleExecRedirect();
     const umask = this.io?.getUmask?.();
+    const leaveLimits = this.io?.forkLimits?.();
     const leaveJobs = startsJobOfTheShell ? undefined : this.io?.forkJobs?.();
     const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
     const releaseHeld = this.holdAside([...outputs.values(), ...inputs.values(), stdin, ...lasting.values(), ...(redirect?.targets.values() ?? [])]);
@@ -3715,6 +3726,7 @@ export class BashInterpreter {
       this.settleExecRedirect();
       leaveJobs?.();
       if (umask !== undefined) this.io?.setUmask?.(umask);
+      leaveLimits?.();
       refill(this.fdOutputs, outputs);
       refill(this.fdInputs, inputs);
       this.stdin = stdin;

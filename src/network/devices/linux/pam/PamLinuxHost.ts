@@ -1,3 +1,4 @@
+import type { ResourceLimits } from '../limits/ResourceLimits';
 import type { Errno } from '@/network/core/Errno';
 import type { PamHost } from './PamHandle';
 
@@ -73,20 +74,6 @@ export interface PamCaller {
   readonly loginName: string;
 }
 
-export type PamRlimitResource =
-  | 'cpu' | 'fsize' | 'data' | 'stack' | 'core' | 'rss' | 'nproc' | 'nofile' | 'memlock'
-  | 'as' | 'locks' | 'sigpending' | 'msgqueue' | 'nice' | 'rtprio' | 'rttime';
-
-export const PAM_RLIMIT_RESOURCES: readonly PamRlimitResource[] = [
-  'cpu', 'fsize', 'data', 'stack', 'core', 'rss', 'nproc', 'nofile', 'memlock',
-  'as', 'locks', 'sigpending', 'msgqueue', 'nice', 'rtprio', 'rttime',
-];
-
-export interface PamRlimit {
-  soft: number;
-  hard: number;
-}
-
 export interface PamKeyrings {
   userSessionKeyring(uid: number): number;
   joinAnonymousSession(uid: number, gid: number): number;
@@ -112,6 +99,10 @@ export interface PamCapabilityState {
   keepCaps: boolean;
 }
 
+export function defaultCapabilities(): PamCapabilityState {
+  return { inheritable: new Set(), ambient: new Set(), bounding: new Set(CAPABILITY_NAMES), keepCaps: false };
+}
+
 export interface PamProcessState {
   capabilities: PamCapabilityState;
   supplementaryGroups: number[];
@@ -119,7 +110,7 @@ export interface PamProcessState {
   umask: number;
   priority: number;
   loginUid: number | null;
-  readonly limits: Map<PamRlimitResource, PamRlimit>;
+  readonly limits: ResourceLimits;
 }
 
 export interface PamLoginEntry {

@@ -9,6 +9,7 @@
  */
 
 
+import { copyRlimits } from '@/network/devices/linux/limits/ResourceLimits';
 import type { RequiredAuthentication } from './RequiredAuthentication';
 import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
 import { opensshServerIdentification } from '../serverIdentification';
@@ -927,18 +928,9 @@ export class LinuxSshServerContext implements ISshServerContext {
     const uid = this.userManager.getUser(user)?.uid;
     if (pam === null || this.executor === null || uid === undefined) return;
     const state = pam.openSession(user, { ip: fromIp, port: this.clientPort(fromIp) });
-    const processes = this.executor.processMgr;
-    const nofile = state.limits.get('nofile');
-    const nproc = state.limits.get('nproc');
-    const bounded = (value: number): number => (Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER);
-    if (nofile !== undefined) {
-      processes.setNofileHardLimit(uid, bounded(nofile.hard));
-      processes.setNofileLimit(uid, bounded(nofile.soft));
-    }
-    if (nproc !== undefined) {
-      processes.setNprocHardLimit(uid, bounded(nproc.hard));
-      processes.setNprocLimit(uid, bounded(nproc.soft));
-    }
+    const pid = this.connectionPid(fromIp, this.clientPort(fromIp));
+    const connection = pid === undefined ? undefined : this.executor.processMgr.get(pid);
+    if (connection !== undefined) connection.rlimits = copyRlimits(state.limits);
   }
 
   connectionClosed(user: string, fromIp: string, fromPort?: number): void {

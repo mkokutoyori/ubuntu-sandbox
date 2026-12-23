@@ -12,6 +12,7 @@
 
 import { OSProcess } from '../../os/OSProcess';
 import type { ProcessInfo, ProcessState } from '../LinuxProcessManager';
+import { defaultRlimits, type ResourceLimits } from '../limits/ResourceLimits';
 import { chooseAddressLayout, type AddressLayout } from './AddressSpace';
 
 export class LinuxProcess extends OSProcess implements ProcessInfo {
@@ -20,6 +21,8 @@ export class LinuxProcess extends OSProcess implements ProcessInfo {
   declare state: ProcessState;
 
   addressLayout: AddressLayout = chooseAddressLayout(2);
+
+  rlimits: ResourceLimits = defaultRlimits();
 
   constructor(init: ProcessInfo) {
     super({

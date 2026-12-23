@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { copyRlimits, rlimitOf, setRlimit, type ResourceLimits } from './linux/limits/ResourceLimits';
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
 import { GoogleAuthenticatorEnrolment } from './linux/otp/GoogleAuthenticator';
@@ -394,7 +395,6 @@ const UPSTREAM_TIMEOUT_MS = 2000;
 const STUB_UDP_PAYLOAD_SIZE = 65494;
 const STUB_REFUSED_TYPES: ReadonlySet<number> = new Set([RRType.AXFR, RRType.IXFR, RRType.OPT, RRType.TSIG]);
 
-const RLIMIT_NOFILE_CEILING = 1048576;
 const LOG_DAEMON_INFO = 30;
 
 // ─── Class ─────────────────────────────────────────────────────────────
@@ -2270,10 +2270,6 @@ export abstract class LinuxMachine extends EndHost
     this.rsyslogTimers = timers;
     executor.onClockAdvanced(() => timers.pump());
     const mainPid = (): number => executor.serviceMgr.status('rsyslog')?.mainPid ?? 0;
-    const savedNofile = new Map<number, { soft: number; hard: number }>();
-    const rememberNofile = (uid: number): void => {
-      if (!savedNofile.has(uid)) savedNofile.set(uid, { soft: executor.processMgr.nofileLimit(uid), hard: executor.processMgr.nofileHardLimit(uid) });
-    };
     const pageCache = new IoPageCache();
     const processUsage = new ProcessUsage(pageCache, () => timers.now());
     vfs.onChange((change) => {
@@ -2307,31 +2303,18 @@ export abstract class LinuxMachine extends EndHost
       applyCredentials: (uid, gid) => {
         const record = executor.processMgr.get(mainPid());
         if (record === undefined) return;
-        const limit = executor.processMgr.nofileLimit(record.uid);
-        const hard = executor.processMgr.nofileHardLimit(record.uid);
         record.uid = record.euid = record.suid = record.fsuid = uid;
         record.gid = record.egid = record.sgid = record.fsgid = gid;
         record.user = executor.userMgr.uidToName(uid);
-        rememberNofile(uid);
-        executor.processMgr.setNofileHardLimit(uid, hard);
-        executor.processMgr.setNofileLimit(uid, limit);
       },
-      setOpenFilesLimit: (uid, limit) => {
-        const hard = executor.processMgr.nofileHardLimit(uid);
-        if (limit > RLIMIT_NOFILE_CEILING || (uid !== 0 && limit > hard)) return { errno: 'EPERM', hardLimit: hard };
-        rememberNofile(uid);
-        executor.processMgr.setNofileHardLimit(uid, limit);
-        executor.processMgr.setNofileLimit(uid, limit);
-        return null;
+      setOpenFilesLimit: (limit) => {
+        const record = executor.processMgr.get(mainPid());
+        if (record === undefined) return null;
+        const { hard } = rlimitOf(record.rlimits, 'nofile');
+        const errno = setRlimit(record.rlimits, 'nofile', { soft: limit, hard: limit }, record.uid === 0);
+        return errno === null ? null : { errno, hardLimit: hard };
       },
       runProgram: (argv, uid, gid, parentPid) => this.runDaemonProgram(argv, uid, gid, parentPid),
-      restoreProcessLimits: () => {
-        for (const [uid, saved] of savedNofile) {
-          executor.processMgr.setNofileHardLimit(uid, saved.hard);
-          executor.processMgr.setNofileLimit(uid, saved.soft);
-        }
-        savedNofile.clear();
-      },
       wallMs: () => this.getSystemClockMs(),
       monotonicMs: () => this.getMonotonicClockMs(),
       bootTimeMs: () => executor.lifecycle.bootedAt()?.getTime() ?? this.getSystemClockMs(),
@@ -3171,7 +3154,7 @@ export abstract class LinuxMachine extends EndHost
     return this._telnetContext;
   }
 
-  private readonly telnetPamSessions = new Map<string, { close(): void }>();
+  private readonly telnetPamSessions = new Map<string, ReturnType<LinuxCommandExecutor['openServiceSession']>>();
 
   private telnetHost(): LinuxTelnetHost {
     return {
@@ -3192,7 +3175,8 @@ export abstract class LinuxMachine extends EndHost
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
       openShell: (user) => {
-        const session = this.openShellSession({ user, parentPid: this.telnetdPid() });
+        const limits = [...this.telnetPamSessions.values()].reverse().find((pam) => pam.user === user)?.limits;
+        const session = this.openShellSession({ user, parentPid: this.telnetdPid(), limits });
         return {
           greeting: session.greeting,
           run: (line) => this.executeCommandInSession(line, session),
@@ -4072,7 +4056,7 @@ export abstract class LinuxMachine extends EndHost
     return env;
   }
 
-  private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): ProcessInfo {
+  private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): LinuxProcess {
     return this.executor.processMgr.spawn({
       command: '-bash', exe: STANDARD_BIN_PATHS.bash, user: login.user, uid: login.uid, gid: login.gid, ppid, tty, cwd,
     });
@@ -6973,6 +6957,7 @@ export abstract class LinuxMachine extends EndHost
     environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
     clientIp?: string;
+    limits?: ResourceLimits;
   }): LinuxShellSession {
     const login = this.loginFactsOf(init?.user ?? this.executor.getCurrentUser());
     const cwd = init?.cwd ?? login.home;
@@ -6980,6 +6965,7 @@ export abstract class LinuxMachine extends EndHost
     const tty = this.tty.allocate();
     const ppid = init?.parentPid ?? INIT_PID;
     const proc = this.spawnLoginShell(login, ppid, tty, cwd);
+    if (init?.limits !== undefined) proc.rlimits = copyRlimits(init.limits);
 
     const client = IPAddress.tryParse(init?.clientIp ?? '');
     const session = new LinuxShellSession({
