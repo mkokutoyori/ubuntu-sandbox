@@ -140,7 +140,7 @@ describe('TP 12 — bloquer pour de vrai, sans licence', () => {
     const { fgt, pcLan, srvDmz } = await laboratoire();
     await taper(srvDmz, ['ip addr add 192.168.20.11/24 dev eth0']);
     await taper(fgt, [
-      'config system dns-server', 'edit "port2"', 'set mode forward-only', 'next', 'end',
+      'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "z"', 'set domain "example.com"',
       'set type primary', 'config dns-entry', 'edit 1',
       'set hostname "www"', 'set ip 192.168.20.10', 'next', 'end', 'next', 'end',

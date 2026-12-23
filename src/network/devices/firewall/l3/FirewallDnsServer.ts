@@ -6,7 +6,7 @@ import {
 import { decodeDnsMessage, encodeDnsMessage } from '../../../dns/wire/DnsMessageCodec';
 import type { DnsMessage } from '../../../dns/wire/DnsMessage';
 import { DnsRcode } from '../../../dns/wire/DnsHeaderFlags';
-import { makeARecord, makeSoaRecord } from '../../../dns/wire/ResourceRecord';
+import { makeSoaRecord } from '../../../dns/wire/ResourceRecord';
 import { Zone } from '../../../dns/zone/Zone';
 import { ZoneStore } from '../../../dns/zone/ZoneStore';
 import { AuthoritativeServer } from '../../../dns/resolver/AuthoritativeServer';
@@ -18,8 +18,13 @@ import {
 import { DNS_PORT } from './FirewallDnsClient';
 import { truncateForUdp, negotiatedUdpSize } from '@/network/dns/transport/DnsUdpTransport';
 
+export type DnsZoneEntryType = 'A' | 'AAAA' | 'CNAME';
+
+export type DnsZoneView = 'shadow' | 'public';
+
 export interface DnsZoneEntry {
   readonly hostname: string;
+  readonly type?: DnsZoneEntryType;
   readonly ip: string;
   readonly ttl?: number;
 }
@@ -29,6 +34,8 @@ export interface DnsZone {
   readonly domain: string;
   readonly type: string;
   readonly authoritative: boolean;
+  readonly view?: DnsZoneView;
+  readonly ttl?: number;
   readonly primaryName?: string;
   readonly contact?: string;
   readonly ipPrimary?: string;
@@ -50,7 +57,8 @@ export function isSecondary(zone: DnsZone): boolean {
   return zone.type === 'secondary' && (zone.ipPrimary ?? '').length > 0;
 }
 
-const ZONE_TTL = 3600;
+const ZONE_TTL = 86400;
+const FORWARDED_TTL = 3600;
 const SOA_REFRESH = 10800;
 const SOA_RETRY = 900;
 const SOA_EXPIRE = 604800;
@@ -76,14 +84,9 @@ function buildZone(zone: DnsZone): Zone | null {
     return null;
   }
 
-  for (const entry of zone.entries) {
-    if (entry.hostname.length === 0) continue;
-    const owner = entry.hostname === '@' ? domain : `${entry.hostname}.${domain}`;
-    try {
-      built.addRecord(makeARecord(owner, entry.ttl && entry.ttl > 0 ? entry.ttl : ZONE_TTL, entry.ip));
-    } catch {
-      continue;
-    }
+  for (const record of zoneRecordsOf(zone)) {
+    const converted = legacyRecordToResourceRecord(record);
+    if (converted !== null) built.addRecord(converted);
   }
   return built;
 }
@@ -92,7 +95,7 @@ export class FirewallDnsServer {
   private readonly listeners = new Map<string, DnsServerInterface>();
   private readonly zones = new Map<string, DnsZone>();
   private readonly transfers = new Map<string, ZoneTransferClient>();
-  private authority: AuthoritativeServer | null = null;
+  private readonly authorities = new Map<DnsZoneView, AuthoritativeServer>();
 
   constructor(private readonly deps: FirewallDnsServerDeps) {}
 
@@ -105,7 +108,7 @@ export class FirewallDnsServer {
   applyZone(zone: DnsZone): void {
     const previous = this.zones.get(zone.name);
     this.zones.set(zone.name, zone);
-    this.authority = null;
+    this.authorities.clear();
     if (previous?.domain !== zone.domain || previous?.ipPrimary !== zone.ipPrimary) {
       this.transfers.delete(zone.name);
     }
@@ -115,14 +118,14 @@ export class FirewallDnsServer {
   removeZone(name: string): void {
     this.zones.delete(name);
     this.transfers.delete(name);
-    this.authority = null;
+    this.authorities.clear();
   }
 
   async transferZone(name: string, force = false): Promise<boolean> {
     const client = this.transferClientFor(name);
     if (!client) return false;
     const fetched = await client.refresh(force);
-    if (fetched) this.authority = null;
+    if (fetched) this.authorities.clear();
     return fetched;
   }
 
@@ -168,19 +171,20 @@ export class FirewallDnsServer {
     }
     if (query.flags.qr) return false;
 
-    const response = this.reactTo(query, packet.sourceIP.toString());
+    const response = this.reactTo(
+      query, packet.sourceIP.toString(), this.listeners.get(iface)?.mode ?? 'recursive');
     this.deps.reply(iface, packet.sourceIP.toString(), udp.sourcePort,
       encodeDnsMessage(truncateForUdp(response, negotiatedUdpSize(query))));
     return true;
   }
 
-  private reactTo(query: DnsMessage, from: string): DnsMessage {
+  private reactTo(query: DnsMessage, from: string, mode: string): DnsMessage {
     if (isNotify(query)) {
       this.onNotify(query.questions[0]?.qname ?? '', from);
       return makeNotifyAck(query);
     }
     if (isTransferQuery(query)) return refuseTransfer(query);
-    return this.respond(query);
+    return this.respond(query, mode);
   }
 
   private onNotify(qname: string, from: string): void {
@@ -193,26 +197,30 @@ export class FirewallDnsServer {
     }
   }
 
-  private respond(query: DnsMessage): DnsMessage {
+  private respond(query: DnsMessage, mode: string): DnsMessage {
+    if (mode === 'forward-only') return this.forwarded(query);
+    if (mode === 'non-recursive') return this.localAuthority('public').answer(query);
+
     const question = query.questions[0];
-    if (question) {
-      const local = this.localAuthority().answer(query);
-      if (local.flags.rcode !== DnsRcode.REFUSED
-        && (local.answers.length > 0 || this.answersNegatively(question.qname))) {
-        return local;
-      }
-    }
-    return this.forwarded(query);
+    const zone = question === undefined ? undefined : this.zoneServing(question.qname, 'shadow');
+    if (zone === undefined) return this.forwarded(query);
+    const local = this.localAuthority('shadow').answer(query);
+    if (local.flags.rcode === DnsRcode.REFUSED) return this.forwarded(query);
+    if (zone.authoritative) return { ...local, flags: { ...local.flags, ra: true } };
+    if (local.answers.length === 0) return this.forwarded(query);
+    return { ...local, flags: { ...local.flags, aa: false, ra: true }, authorities: [] };
   }
 
-  private answersNegatively(qname: string): boolean {
+  private zoneServing(qname: string, view: DnsZoneView): DnsZone | undefined {
     const domain = qname.replace(/\.$/, '').toLowerCase();
-    for (const zone of this.zones.values()) {
-      const origin = zone.domain.replace(/\.$/, '').toLowerCase();
-      if (origin.length === 0) continue;
-      if (domain === origin || domain.endsWith(`.${origin}`)) return zone.authoritative;
-    }
-    return false;
+    return this.zonesOf(view)
+      .map(zone => ({ zone, origin: zone.domain.replace(/\.$/, '').toLowerCase() }))
+      .filter(({ origin }) => origin.length > 0 && (domain === origin || domain.endsWith(`.${origin}`)))
+      .sort((left, right) => right.origin.length - left.origin.length)[0]?.zone;
+  }
+
+  private zonesOf(view: DnsZoneView): readonly DnsZone[] {
+    return [...this.zones.values()].filter(zone => (zone.view ?? 'shadow') === view);
   }
 
   private forwarded(query: DnsMessage): DnsMessage {
@@ -221,17 +229,18 @@ export class FirewallDnsServer {
       ? this.deps.resolveExternal(question.qname.replace(/\.$/, '').toLowerCase())
         .map<DnsRecord>(address => ({
           name: question.qname.replace(/\.$/, ''),
-          type: 'A', value: address, ttl: ZONE_TTL,
+          type: 'A', value: address, ttl: FORWARDED_TTL,
         }))
       : [];
     return buildLegacyResponseMessage(
       query, answers.length > 0 ? 'NOERROR' : 'NXDOMAIN', answers);
   }
 
-  private localAuthority(): AuthoritativeServer {
-    if (this.authority) return this.authority;
+  private localAuthority(view: DnsZoneView): AuthoritativeServer {
+    const known = this.authorities.get(view);
+    if (known) return known;
     const store = new ZoneStore();
-    for (const zone of this.zones.values()) {
+    for (const zone of this.zonesOf(view)) {
       const built = isSecondary(zone)
         ? this.transfers.get(zone.name)?.currentZone() ?? null
         : buildZone(zone);
@@ -239,15 +248,17 @@ export class FirewallDnsServer {
       if (store.getZone(built.origin)) continue;
       store.addZone(built);
     }
-    this.authority = new AuthoritativeServer(store);
-    return this.authority;
+    const authority = new AuthoritativeServer(store);
+    this.authorities.set(view, authority);
+    return authority;
   }
 }
 
 export function zoneRecordsOf(zone: DnsZone): readonly DnsRecord[] {
-  return zone.entries.map(entry => ({
-    name: `${entry.hostname}.${zone.domain}`,
-    type: 'A' as const, value: entry.ip, ttl: entry.ttl && entry.ttl > 0 ? entry.ttl : ZONE_TTL,
+  const domain = zone.domain.replace(/\.$/, '');
+  return zone.entries.filter(entry => entry.hostname.length > 0).map(entry => ({
+    name: entry.hostname === '@' ? domain : `${entry.hostname}.${domain}`,
+    type: entry.type ?? 'A', value: entry.ip, ttl: entry.ttl || (zone.ttl ?? ZONE_TTL),
   }));
 }
 
