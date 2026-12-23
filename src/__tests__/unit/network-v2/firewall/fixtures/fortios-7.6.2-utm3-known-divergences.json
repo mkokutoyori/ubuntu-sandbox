@@ -1,8 +1,4 @@
 {
-  "31": {
-    "command": "show",
-    "reason": "real: \"config dlp dictionary\"; simulator: \"config system global\""
-  },
   "59": {
     "command": "edit 1",
     "reason": "real: \"\"; simulator: \"new entry '1' added\""
@@ -10,30 +6,6 @@
   "80": {
     "command": "show full",
     "reason": "real: \"config file-filter profile\"; simulator: \"config file-filter profile\""
-  },
-  "83": {
-    "command": "set replacemsg-group bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'replacemsg-group'\""
-  },
-  "89": {
-    "command": "show full",
-    "reason": "real: \"config rules\"; simulator: \"config rules\""
-  },
-  "91": {
-    "command": "set protocol http ftp",
-    "reason": "real: \"\"; simulator: \"command parse error before 'http'\""
-  },
-  "96": {
-    "command": "set password-protected bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'password-protected'\""
-  },
-  "97": {
-    "command": "set password-protected yes",
-    "reason": "real: \"\"; simulator: \"command parse error before 'password-protected'\""
-  },
-  "98": {
-    "command": "set file-type bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'bogus'\""
   },
   "261": {
     "command": "next",

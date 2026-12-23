@@ -47,10 +47,6 @@
     "command": "next",
     "reason": "real: \"\"; simulator: \"start and end must read hh:mm yyyy/mm/dd, end after start.\""
   },
-  "42": {
-    "command": "show",
-    "reason": "real: \"config firewall shaper traffic-shaper\"; simulator: \"config firewall shaper traffic-shaper\""
-  },
   "94": {
     "command": "next",
     "reason": "the question is the same; it is the last line of the corpus, and the capture files the refusal that followed the end of the session (no y) under the question, where the simulator prints it as the answer to the next line"

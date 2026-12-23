@@ -39,10 +39,6 @@
     "command": "show",
     "reason": "real: \"config system replacemsg-group\"; simulator: \"config system replacemsg-group\""
   },
-  "191": {
-    "command": "set sync-config bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'sync-config'\""
-  },
   "193": {
     "command": "show",
     "reason": "real: \"config system ha\"; simulator: \"config system ha\""

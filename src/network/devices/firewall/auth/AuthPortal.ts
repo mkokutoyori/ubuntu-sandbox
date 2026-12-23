@@ -190,28 +190,32 @@ export class AuthPortal {
     const address = peer?.ip ?? '0.0.0.0';
 
     if (request.kind !== 'request' || request.method === 'GET') {
-      return page(200, 'OK', loginPage());
+      return htmlResponse(200, 'OK', loginPage());
     }
 
-    const submitted = parseForm(bodyText(request));
+    const submitted = submittedForm(request);
     if (submitted.get('action') === 'accept') {
       this.acceptDisclaimer(address);
-      return page(200, 'OK', welcomePage('(disclaimer)'));
+      return htmlResponse(200, 'OK', welcomePage('(disclaimer)'));
     }
     const username = submitted.get('username') ?? '';
     const password = submitted.get('password') ?? '';
     const token = submitted.get('token_code');
     const outcome = await this.authenticate(address, { username, password, ...(token !== undefined ? { token } : {}) });
 
-    if ('reason' in outcome && outcome.reason === 'token-required') return page(200, 'OK', tokenPage(username, password));
-    if (!outcome.ok) return page(401, 'Authorization Required', deniedPage());
-    return page(200, 'OK', welcomePage(outcome.user));
+    if ('reason' in outcome && outcome.reason === 'token-required') return htmlResponse(200, 'OK', tokenPage(username, password));
+    if (!outcome.ok) return htmlResponse(401, 'Authorization Required', deniedPage());
+    return htmlResponse(200, 'OK', welcomePage(outcome.user));
   }
 }
 
 function bodyText(message: HttpMessage): string {
   if (!message.body) return '';
   return Array.from(message.body).map(byte => String.fromCharCode(byte)).join('');
+}
+
+export function submittedForm(request: HttpMessage): Map<string, string> {
+  return parseForm(bodyText(request));
 }
 
 export function parseForm(body: string): Map<string, string> {
@@ -225,7 +229,7 @@ export function parseForm(body: string): Map<string, string> {
   return out;
 }
 
-function page(status: number, reason: string, html: string): HttpMessage {
+export function htmlResponse(status: number, reason: string, html: string): HttpMessage {
   const response = createResponse(status, reason);
   response.headers.set('Content-Type', 'text/html');
   response.headers.set('Content-Length', String(html.length));

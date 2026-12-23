@@ -186,19 +186,25 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#shutdown
-*Dec 23 05:08:20.903: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 23 05:08:20.903: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 23 11:34:51.886: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 23 11:34:51.886: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPB(config-if)#end
-*Dec 23 05:08:20.903: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 11:34:51.886: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```fortios
 FGT-SD # diagnose sys sdwan service4 2
-Service(2): Address Mode(IPV4) flags=0x0
-  Gen(1), TOS(0x0/0x0), Protocol(0), Mode(manual)
+Service(2): Address Mode(IPV4) flags=0x4200 use-shortcut-sla use-shortcut
+ Tie break: cfg
+ Shortcut priority: 2
+  Gen(1), TOS(0x0/0x0), Protocol(0): src(1->65535):dst(1->65535), Mode(manual)
   Members(2):
-    1: Seq_num(2 port4), dead, sla(0x0), gid(0), cfg_order(0), cost(0)
-    2: Seq_num(1 port1), alive, sla(0x0), gid(0), cfg_order(1), cost(0), selected
+    1: Seq_num(2 port4 SDWAN-INTERNET), dead
+    2: Seq_num(1 port1 SDWAN-INTERNET), alive, selected
+  Src address(1):
+	192.168.40.0-192.168.40.255
+  Dst address(1):
+	100.64.0.11-100.64.0.11
 ```
 
 `port4` est `dead`, `port1` est `selected`. La sauvegarde continue :
@@ -226,10 +232,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#no shutdown
-*Dec 23 05:08:51.904: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 23 05:08:51.904: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 23 11:35:22.887: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 23 11:35:22.887: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPB(config-if)#end
-*Dec 23 05:08:51.904: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 11:35:22.887: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -285,9 +291,8 @@ config firewall policy
         set dstintf "port1"
         set srcaddr "all"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action deny
+        set service "ALL"
         set logtraffic all
     next
 end
@@ -300,23 +305,23 @@ FGT-B # diagnose sys ha checksum cluster
 ================== FGVMEV0067247872 ==================
 is_manage_primary()=1, is_root_primary()=1
 debugzone
-global: 5c0c351a
-root: 5c0c351a
-all: 5c0c351a
+global: f9274440
+root: f9274440
+all: f9274440
 checksum
-global: 5c0c351a
-root: 5c0c351a
-all: 5c0c351a
+global: f9274440
+root: f9274440
+all: f9274440
 ================== FGVMEV0067247873 ==================
 is_manage_primary()=0, is_root_primary()=0
 debugzone
-global: 5c0c351a
-root: 5c0c351a
-all: 5c0c351a
+global: f9274440
+root: f9274440
+all: f9274440
 checksum
-global: 5c0c351a
-root: 5c0c351a
-all: 5c0c351a
+global: f9274440
+root: f9274440
+all: f9274440
 ```
 
 Les deux membres donnent la même valeur : leurs configurations sont identiques, ligne à ligne. C'est la meilleure capture à joindre à un dossier d'audit.
@@ -336,7 +341,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/23 06:09:32> FGVMEV0067247873 is selected as the primary because its override priority is larger than peer member FGVMEV0067247872.
+    <2026/12/23 12:36:03> FGVMEV0067247873 is selected as the primary because its override priority is larger than peer member FGVMEV0067247872.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1

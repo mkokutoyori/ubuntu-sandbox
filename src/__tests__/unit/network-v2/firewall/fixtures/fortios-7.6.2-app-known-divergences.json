@@ -15,22 +15,6 @@
     "command": "set signature bogus",
     "reason": "real: \"\"; simulator: \"value parse error before 'bogus'\""
   },
-  "148": {
-    "command": "set severity bogus",
-    "reason": "real: \"user define attr severity parse operator return error bogus\"; simulator: \"\""
-  },
-  "173": {
-    "command": "config ips decoder",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'decoder'\""
-  },
-  "183": {
-    "command": "config ips rule",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
-  },
-  "186": {
-    "command": "config ips rule-settings",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule-settings'\""
-  },
   "235": {
     "command": "set internet-service-id 1",
     "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'internet-service-id'\""

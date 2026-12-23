@@ -54,7 +54,7 @@ export class SdwanService {
   }
 
   probingPeriod(): number | undefined {
-    const checks = this.table.allHealthChecks();
+    const checks = this.table.allHealthChecks().filter(check => check.members.length > 0);
     if (!this.table.isEnabled() || checks.length === 0) return undefined;
     return Math.max(MIN_PROBING_PERIOD_MS, Math.min(...checks.map(check => check.intervalMs)));
   }

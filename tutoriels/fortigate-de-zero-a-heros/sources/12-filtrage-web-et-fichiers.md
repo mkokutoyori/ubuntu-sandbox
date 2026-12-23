@@ -35,11 +35,13 @@ Ensuite, un **profil web** qui utilise cette liste. Notez qu'on la désigne par 
 
 {{step:ch12-profil-web}}
 
+La réponse est bien plus longue que ce que nous avons tapé. C'est normal : FortiOS place d'office dans **tout nouveau profil web** 34 filtres par **catégorie** (`config ftgd-wf`). Nous y revenons dans un instant. Remarquez aussi ce qui *manque* : `feature-set flow`, que nous avons pourtant saisi. C'est la valeur par défaut, et `show` n'affiche que ce qui s'en écarte (`show full-configuration` montre tout).
+
 Enfin, on attache le profil à la politique 1, celle qui laisse sortir le LAN :
 
 {{step:ch12-politique-utm}}
 
-Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
+Deux réglages comptent ici : `utm-status enable` (active l'inspection) et `webfilter-profile "WEB-Agence"` (le profil). Le mode `flow` étant celui par défaut, `show` ne le répète pas. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
 
 Testons. D'abord un site qui n'est pas sur la liste :
 
@@ -59,6 +61,27 @@ Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Mana
 Une subtilité importante : un profil inspecte une conversation depuis son début. Il ne peut pas rattraper une conversation déjà entamée au moment où vous l'activez. Si « rien ne se passe » après un changement, videz les sessions concernées avec `diagnose sys session clear`, après avoir posé un filtre : sans filtre, la commande coupe **toutes** les connexions. C'est un grand classique du dépannage.
 :::
 
+### Filtrer par catégorie
+
+Tenir soi-même la liste de tous les sites de jeux d'argent de la planète est impossible. Fortinet classe donc les sites en **catégories** numérotées (`11` pour les jeux d'argent, `26` pour les sites malveillants, `61` pour l'hameçonnage…), et le pare-feu demande au service **FortiGuard** à quelle catégorie appartient le site visité. Chaque filtre associe une catégorie à une action :
+
+| Action | Ce que vit l'utilisateur |
+|--------|--------------------------|
+| `block` | une page de blocage, sans échappatoire |
+| `warning` | une page d'avertissement avec un bouton **Proceed** : il peut continuer, en connaissance de cause |
+| `authenticate` | la même page, mais il doit s'identifier et appartenir à un groupe autorisé |
+| `monitor` | rien : la visite est seulement journalisée |
+
+Les filtres placés d'office bloquent les catégories dangereuses (26, 61, 86…), avertissent sur les contenus sensibles et sur les sites **non classés** (la catégorie `0`, que `show` n'écrit pas puisque c'est la valeur par défaut). Essayons un site de jeux d'argent, catégorie 11, que nous n'avons mis dans aucune liste :
+
+{{step:ch12-categorie}}
+
+L'adresse derrière **Proceed** appartient au FortiGate (port `8020`) : cliquer dessus ouvre la catégorie à ce poste pendant cinq minutes (`warn-duration`), puis l'avertissement revient.
+
+::: info
+Ce filtrage dépend du service FortiGuard, sous abonnement. Le simulateur, qui ne le joint pas, connaît seulement les catégories de quelques noms d'exemple ; les noms réservés aux laboratoires (`.test`, `.example`) et les adresses privées y sont classés « Information Technology », donc autorisés.
+:::
+
 ### Filtrer des fichiers par leur vrai type
 
 Un fichier se reconnaît à son **extension** (`.jpg`, `.exe`), mais l'extension se change en une seconde. Un malware habile s'appelle `facture.jpg`. Le **filtre de fichiers** (*file filter*) ne se laisse pas tromper : il regarde les **premiers octets** du fichier, la « signature magique » qui identifie vraiment son format. Un exécutable Windows commence toujours par les deux lettres `MZ`.
@@ -71,7 +94,7 @@ Créons le profil de filtrage et attachons-le à la politique :
 
 {{step:ch12-profil-fichiers}}
 
-La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour les téléchargements (`http-get`) et les envois (`http-post`), quelle que soit la direction. Essayons de télécharger la fausse photo :
+La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` transportés par le web (`http`) ou par le transfert de fichiers (`ftp`), à l'envoi comme au téléchargement (`direction any`). Essayons de télécharger la fausse photo :
 
 {{step:ch12-test-piege}}
 
@@ -102,7 +125,7 @@ Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur 
 ::: summary
 - Un **profil de sécurité** décrit ce que l'on cherche dans le contenu ; on l'**attache à une politique** (`utm-status enable` et `set <type>-profile`).
 - Deux modes d'inspection : **flow** (rapide, au fil de l'eau) et **proxy** (complet, plus coûteux).
-- Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
+- Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie, avec quatre actions possibles (`block`, `warning`, `authenticate`, `monitor`) ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
 - Les blocages se retrouvent dans les journaux **UTM** (`execute log filter category 3`).
 - Les profils à signatures (antivirus, IPS, applications) dépendent des bases FortiGuard : leur fraîcheur est un point d'audit.
 - Un profil n'inspecte pas une conversation entamée avant son activation : on vide les sessions concernées.

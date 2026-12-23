@@ -90,7 +90,7 @@ async function profilFichiers(fgt: FortiGate): Promise<string[]> {
     'set feature-set flow',
     'set log enable',
     'config rules', 'edit "Bloquer-Executables"',
-    'set protocol http-get http-post',
+    'set protocol http ftp',
     'set action block',
     'set direction any',
     'set file-type "exe" "msi"',
@@ -204,12 +204,12 @@ describe('TP 12 — bloquer pour de vrai, sans licence', () => {
   it('etape 6 : un profil de filtrage de fichiers se declare', async () => {
     const { fgt } = await laboratoire();
     propre(await profilFichiers(fgt));
-    const conf = await fgt.executeCommand('show file-filter profile FF-Lab');
+    const conf = await fgt.executeCommand('show full-configuration file-filter profile FF-Lab');
     expect(conf).toContain('set feature-set flow');
     expect(conf).toContain('edit "Bloquer-Executables"');
     expect(conf).toContain('set action block');
     expect(conf).toMatch(/set file-type .*exe/);
-    expect(conf).toContain('set protocol http-get http-post');
+    expect(conf).toContain('set protocol http ftp');
   });
 
   it('etape 7 : un executable DEGUISE en image est bloque', async () => {

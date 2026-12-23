@@ -19,6 +19,7 @@ export interface ApiUserDraft {
   readonly apiKey?: string;
   readonly profile: string;
   readonly trustHosts: readonly { index: number; address: string; mask: string }[];
+  readonly schedule?: string;
 }
 
 export interface ApiPrincipal {
@@ -44,11 +45,13 @@ function randomBytes(count: number): Uint8Array {
 
 export function authenticateApiKey(
   users: ReadonlyMap<string, ApiUserDraft>, key: string, source: string,
+  scheduleActive: (name: string) => boolean = () => false,
 ): ApiPrincipal | null {
   if (key === '') return null;
   for (const user of users.values()) {
     if (user.apiKey !== key) continue;
     if (!trustHostAllows(user.trustHosts, source)) return null;
+    if (user.schedule !== undefined && !scheduleActive(user.schedule)) return null;
     return { name: user.name, profile: user.profile };
   }
   return null;

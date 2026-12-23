@@ -402,3 +402,31 @@ export function invalidQuarantineExpiry(value: string): FortiRejection | null {
   return /^(?=\d)(\d+d)?(\d+h)?(\d+m)?$/.test(value) ? null
     : { lines: [`node_check_object fail! for quarantine-expiry ${value}`], code: -61 };
 }
+
+export function invalidDscp(name: string): (value: string) => FortiRejection | null {
+  return value => (/^[01]{6}$/.test(value) ? null
+    : { lines: ['code value out of range!', `node_check_object fail! for ${name} ${value}`], code: -61 });
+}
+
+export function outsideHoldtime(value: string): FortiRejection | null {
+  if (!/^\d+$/.test(value)) return null;
+  const seconds = Number(value);
+  return seconds === 0 || (seconds >= 3 && seconds <= 65535) ? null
+    : { lines: [`The holdtime-timer value ${value} must be in the range of 3-65535 or =0.`], code: -61 };
+}
+
+const INTERFACE_GROUPING_TABLES = [' system.zone:', ' system.sdwan.members:'];
+
+export function interfaceHeldByGroup(value: string, _object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  const holders = environment?.referenceHolders?.(['system', 'interface'], value, ['system zone', 'system sdwan']) ?? [];
+  return holders.some(line => INTERFACE_GROUPING_TABLES.some(table => line.includes(table)))
+    ? { lines: [`node_check_object fail! for name ${value}`], code: -651 } : null;
+}
+
+export function nameAlreadyUsed(path: string): (value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment) => FortiRejection | null {
+  return (value, object, environment) => {
+    const holder = (environment?.keysHolding?.(path, 'name', value) ?? []).find(key => key !== object?.key);
+    return holder === undefined ? null
+      : { lines: [`'${value}' is already used by ${path.split(' ').join('.')} '${holder}'`, `node_check_object fail! for name ${value}`], code: -651 };
+  };
+}

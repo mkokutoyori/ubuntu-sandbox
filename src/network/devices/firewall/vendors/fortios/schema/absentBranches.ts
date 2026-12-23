@@ -843,6 +843,15 @@ export const WEBFILTER_FORTIGUARD_GEN: FortiTableSpec = {
     count("request-packet-size-limit", "Limit size of URL request packets sent to FortiGuard server (0 for default).", 576, 10000, 0),
     enable("embed-image", "Enable/disable embedding images into replacement messages (default = enable).", true),
   ],
+  onCommit(object, context) {
+    context.device.applyWebFilterOverrides({
+      warningPort: Number(object.effective('ovrd-auth-port-warning')[0]),
+      httpPort: Number(object.effective('ovrd-auth-port-http')[0]),
+      httpsPort: Number(object.effective('ovrd-auth-port-https')[0]),
+      secure: object.effective('warn-auth-https')[0] !== 'disable',
+      closed: object.effective('close-ports')[0] === 'enable',
+    });
+  },
 };
 
 export const WEBFILTER_FTGD_LOCAL_RISK_GEN: FortiTableSpec = {
@@ -1957,7 +1966,7 @@ export const SYSTEM_REPLACEMSG_IMAGE_GEN: FortiTableSpec = {
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
     choice("image-type", "Image type.", [{ keyword: "gif", description: "GIF image." },{ keyword: "jpg", description: "JPEG image." },{ keyword: "tiff", description: "TIFF image." },{ keyword: "png", description: "PNG image." }], "png"),
-    { ...text("image-base64", "Image data."), quoted: true, rejects: invalidBase64Data },
+    { ...text("image-base64", "Image data."), quoted: true, showDefault: true, rejects: invalidBase64Data },
   ],
   onCommit(object) {
     if ((object.effective("image-base64")[0] ?? '') === '' && !(object.key in (PREDEFINED_ENTRY_SETTINGS['system replacemsg-image'] ?? {}))) return "Error: No image data!\nobject set operator error, -56 discard the setting";

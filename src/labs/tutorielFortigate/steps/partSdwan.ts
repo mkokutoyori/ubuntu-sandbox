@@ -22,7 +22,7 @@ export const SDWAN_STEPS: readonly TutorialStep[] = [
     'edit 2', 'set interface "port4"', 'set zone "SDWAN-INTERNET"', 'set gateway 198.18.2.1', 'set priority 2', 'next',
     'end', 'end',
     'show system sdwan',
-  ].join('\n'), [/set zone "SDWAN-INTERNET"/, /set gateway 198\.18\.2\.1/], {}, FGT),
+  ].join('\n'), [/set zone "SDWAN-INTERNET"/, /set gateway 198\.18\.2\.1/, /edit "Default_DNS"/], { head: 47, tail: 2 }, FGT),
   fortios('ch18-route-zone', [
     'config router static', 'edit 1', 'set dst 0.0.0.0 0.0.0.0', 'set sdwan-zone "SDWAN-INTERNET"', 'next', 'end',
     'get router info routing-table all',

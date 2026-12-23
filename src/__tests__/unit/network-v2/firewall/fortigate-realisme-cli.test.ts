@@ -966,7 +966,7 @@ describe('12. `config firewall policy`', () => {
       'next', 'end',
     ]);
 
-    expect(await fw.executeCommand('show firewall policy')).toMatch(/set action deny/);
+    expect(await fw.executeCommand('show full-configuration firewall policy')).toMatch(/set action deny/);
   });
 
   it('une action inconnue est refusee', async () => {
@@ -1248,7 +1248,7 @@ describe('18. la journalisation', () => {
     const fw = fortigate();
     await taper(fw, ['config log memory setting', 'set status enable', 'end']);
 
-    expect(await fw.executeCommand('show log memory setting'))
+    expect(await fw.executeCommand('show full-configuration log memory setting'))
       .toMatch(/set status enable/);
   });
 

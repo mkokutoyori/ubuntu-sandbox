@@ -363,7 +363,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
         'set port 10443',
         'end',
       ]);
-      const vpn = await fw.executeCommand('show vpn ssl settings');
+      const vpn = await fw.executeCommand('show full-configuration vpn ssl settings');
       expect(vpn).toContain('10443');
     });
 
@@ -406,7 +406,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       await taper(fw, [
         'config vpn ssl settings', 'set idle-timeout 300', 'end',
       ]);
-      const idle = await fw.executeCommand('show vpn ssl settings');
+      const idle = await fw.executeCommand('show full-configuration vpn ssl settings');
       expect(idle).toContain('idle-timeout 300');
     });
 

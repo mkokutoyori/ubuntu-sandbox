@@ -133,7 +133,7 @@ describe('SD-WAN rules', () => {
     await moveFirst();
     await type(b, ['enable', 'configure terminal', 'interface GigabitEthernet0/1', 'shutdown', 'end']);
     await pass(10);
-    expect(await fw.executeCommand('diagnose sys sdwan service4 2')).toMatch(/port4\), dead[\s\S]*port1\), alive.*selected/);
+    expect(await fw.executeCommand('diagnose sys sdwan service4 2')).toMatch(/port4 WAN\), dead[\s\S]*port1 WAN\), alive.*selected/);
     expect(await path('100.64.0.11')).toMatch(/198\.18\.1\.1 [\s\S]*3 {2}100\.64\.0\.11 /);
   });
 

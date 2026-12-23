@@ -23,14 +23,6 @@
     "command": "show",
     "reason": "real: \"config router ospf\"; simulator: \"config router ospf\""
   },
-  "124": {
-    "command": "set holdtime-timer 2",
-    "reason": "real: \"The holdtime-timer value 2 must be in the range of 3-65535 or =0.\"; simulator: \"command parse error before 'holdtime-timer'\""
-  },
-  "142": {
-    "command": "show",
-    "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
-  },
   "146": {
     "command": "get router info rip database",
     "reason": "real: \"Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\"; simulator: \"command parse error before 'rip'\""

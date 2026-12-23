@@ -28,7 +28,6 @@ export const SYSTEM_HA: FortiTableSpec = {
   scope: 'global',
   accessGroup: 'sysgrp',
   renderOrder: 30,
-  omitDefaultsInShow: true,
   help: 'Configure HA.',
   attributes: [
     { ...text('group-name', 'Cluster group name.'), quoted: true },
@@ -42,6 +41,7 @@ export const SYSTEM_HA: FortiTableSpec = {
     heartbeatDevices(),
     { ...enable('override', 'Enable/disable taking the primary role back.'), showDefault: true },
     count('priority', 'Election priority — the largest wins.', 0, 255, 128),
+    enable('sync-config', 'Enable/disable configuration synchronization.', true),
     enable('session-pickup', 'Enable/disable synchronising the session table.'),
     refList('monitor', 'Interfaces whose failure triggers a failover.',
       ['system interface']),
@@ -88,6 +88,7 @@ export const SYSTEM_HA: FortiTableSpec = {
       priority: Number.parseInt(object.effective('priority')[0] ?? '128', 10),
       override: object.effective('override')[0] === 'enable',
       sessionPickup: object.effective('session-pickup')[0] === 'enable',
+      syncConfiguration: object.effective('sync-config')[0] !== 'disable',
       heartbeatDevices: devices,
       monitored: [...object.effective('monitor')],
       heartbeatIntervalTicks:
