@@ -1,5 +1,6 @@
 import { runPrintf } from './coreutils/PrintfCommand';
-import { authorizedCommand, managerCallsOf, retainedAuthorization, withRefusals, type ManagerCall } from './systemd/ManagerCalls';
+import { grantedToAnyone, policyQuestion, retainedAuthorization } from './polkit/PolkitPolicies';
+import { authorizedCommand, managerCallsOf, withRefusals, type ManagerCall } from './systemd/ManagerCalls';
 import { POLKIT_ADMIN_GROUPS, POLKIT_AGENT_TAG, POLKIT_PAM_SERVICE, type PolkitDecision, type PolkitIdentity } from './polkit/Polkit';
 import type { PolkitChallenge } from './interaction/PolkitInteraction';
 import { EXIT_EXEC } from './systemd/ExitStatus';
@@ -437,6 +438,7 @@ import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
 import { runJournalctl, showJournalByUnit } from './journal/JournalctlTool';
 import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
+import type { ToolOutput } from './kerberos/Krb5ToolOutput';
 import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
 import type { IEventBus } from '@/events/EventBus';
@@ -4893,8 +4895,22 @@ export class LinuxCommandExecutor {
     return this.clockPort.monotonic() - this.bootMonotonicMs;
   }
 
+  private hardwareClockLagMs = 0;
+
+  clockSynchronized(): boolean {
+    return (this.chronyService?.isRunning() ?? false) && (this.ntpAgent?.().isSynced() ?? false);
+  }
+
+  hardwareClockMs(): number {
+    if (this.clockSynchronized()) this.hardwareClockLagMs = 0;
+    return this.wallClockMs() - this.hardwareClockLagMs;
+  }
+
+  syncHardwareClock(): void { this.hardwareClockLagMs = 0; }
+
   setSystemTime(epochMs: number): void {
     const jump = Math.abs(epochMs - this.clockPort.wall());
+    this.hardwareClockLagMs += epochMs - this.clockPort.wall();
     this.clockPort.set(epochMs);
     if (jump >= CLOCK_JUMP_CRON_ADOPTS_MS) this.cronEngine?.alignTo(this.simulatedDate());
     this.notifyClockAdvanced();
@@ -4982,7 +4998,26 @@ export class LinuxCommandExecutor {
     return args.includes('--no-block') ? run() : this.awaitingUnitJobs(run);
   }
 
-  private managerDecisions: PolkitDecision[] = [];
+  private polkitDecisions: PolkitDecision[] = [];
+  private polkitRehearsal: PolkitChallenge['questions'][number][] | null = null;
+
+  get rehearsesPolkit(): boolean { return this.polkitRehearsal !== null; }
+
+  askPolkit(action: string, interactive: boolean): PolkitDecision {
+    if (this.userMgr.currentUid === 0 || grantedToAnyone(action)) return 'granted';
+    if (!interactive) return 'unasked';
+    if (this.polkitRehearsal === null) return this.polkitDecisions.shift() ?? 'unasked';
+    this.polkitRehearsal.push({ ...policyQuestion(action), decisive: true });
+    return 'granted';
+  }
+
+  private polkitQuestionsRaisedBy(run: () => void): PolkitChallenge['questions'] {
+    if (this.userMgr.currentUid === 0) return [];
+    const raised: PolkitChallenge['questions'][number][] = [];
+    this.polkitRehearsal = raised;
+    try { run(); } finally { this.polkitRehearsal = null; }
+    return raised;
+  }
 
   private unprivilegedManagerCalls(args: readonly string[]): ManagerCall[] {
     return this.userMgr.currentUid === 0 ? [] : managerCallsOf(args);
@@ -4998,11 +5033,12 @@ export class LinuxCommandExecutor {
     return (known.length === 0 ? [this.userMgr.getUser('root')!] : known).map(({ username, gecos }) => ({ name: username, gecos }));
   }
 
-  polkitChallengeFor(commands: ReadonlyArray<readonly string[]>): PolkitChallenge | null {
-    this.managerDecisions = [];
+  polkitChallengeFor(commands: ReadonlyArray<readonly string[]>, rehearse: (command: string, args: string[]) => void): PolkitChallenge | null {
+    this.polkitDecisions = [];
     if (!this.hasControllingTty()) return null;
     const questions = commands.flatMap(([command, ...args]) => {
-      if (command !== 'systemctl' && command !== 'service') return [];
+      if (command === 'loginctl') return this.polkitQuestionsRaisedBy(() => this.runLoginctl(args));
+      if (command !== 'systemctl' && command !== 'service') return this.polkitQuestionsRaisedBy(() => rehearse(command, args));
       if (args.includes('--no-ask-password')) return [];
       return this.unprivilegedManagerCalls(command === 'service' ? this.serviceJob(args) : args);
     });
@@ -5016,7 +5052,7 @@ export class LinuxCommandExecutor {
   }
 
   decidePolkitQuestion(decision: PolkitDecision): void {
-    this.managerDecisions.push(decision);
+    this.polkitDecisions.push(decision);
   }
 
   authenticateForPolkit(account: string, password: string): boolean {
@@ -5029,10 +5065,16 @@ export class LinuxCommandExecutor {
     return accepted;
   }
 
+  private runLoginctl(args: readonly string[]): ToolOutput | null {
+    if (this.sessionTable === null) return null;
+    this.sessionTable.ensureConsoleSession(this.userMgr.currentUser, this.userMgr.currentUid);
+    return runLoginctlOn(this, { table: this.sessionTable, utmp: this.utmpSync, action: this.loginctlAction }, args);
+  }
+
   private asManagerClient(args: readonly string[], run: (allowed: string[]) => SysCtlResult): SysCtlResult {
     const calls = this.unprivilegedManagerCalls(args);
     if (calls.length === 0) return run([...args]);
-    const { args: allowed, refusals } = authorizedCommand(args, calls, this.managerDecisions.splice(0, calls.length));
+    const { args: allowed, refusals } = authorizedCommand(args, calls, this.polkitDecisions.splice(0, calls.length));
     return withRefusals(allowed === null ? { output: '', exitCode: 0 } : run(allowed), refusals);
   }
 
@@ -8926,9 +8968,9 @@ export class LinuxCommandExecutor {
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
       case 'loginctl': {
-        if (this.sessionTable) {
-          this.sessionTable.ensureConsoleSession(this.userMgr.currentUser, this.userMgr.currentUid);
-          const result = commandResultOf(runLoginctlOn(this, { table: this.sessionTable, utmp: this.utmpSync, action: this.loginctlAction }, args));
+        const ran = this.runLoginctl(args);
+        if (ran !== null) {
+          const result = commandResultOf(ran);
           return { output: result.output, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
         }
         return { output: 'loginctl: command not found', exitCode: 127 };

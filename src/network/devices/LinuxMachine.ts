@@ -6727,7 +6727,11 @@ export abstract class LinuxMachine extends EndHost
   }
   canSudo(): boolean { return this.executor.canSudo(); }
   sudoChallengeFor(words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeFor(words); }
-  polkitChallengeFor(commands: ReadonlyArray<readonly string[]>): PolkitChallenge | null { return this.executor.polkitChallengeFor(commands); }
+  polkitChallengeFor(commands: ReadonlyArray<readonly string[]>): PolkitChallenge | null { 
+    return this.executor.polkitChallengeFor(commands, (name, args) => {
+      this.commands.get(name)?.rehearseForPolkit?.(this.buildCommandContext(false, name), args);
+    });
+  }
   decidePolkitQuestion(decision: PolkitDecision): void { this.executor.decidePolkitQuestion(decision); }
   authenticateForPolkit(account: string, password: string): boolean { return this.executor.authenticateForPolkit(account, password); }
   sudoChallengeAs(user: string, words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeAs(user, words); }

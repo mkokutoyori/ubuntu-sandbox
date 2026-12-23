@@ -84,7 +84,7 @@ afterEach(() => { vi.useRealTimers(); });
 async function posteA(zone: string): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
   pc.powerOn();
-  await pc.executeCommand(`timedatectl set-timezone ${zone}`);
+  await pc.executeCommand(`sudo timedatectl set-timezone ${zone}`);
   return pc;
 }
 

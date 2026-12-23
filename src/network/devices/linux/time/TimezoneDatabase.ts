@@ -41,6 +41,8 @@ const ZONE_NAMES: ReadonlySet<string> = new Set(
   Object.values(TZDATA_NAMES_BY_ABBREVIATIONS).flatMap((names) => names.trim().split(/\s+/)),
 );
 
+export const isInstalledZone = (name: string): boolean => ZONE_NAMES.has(name);
+
 export function listerTimezones(): string[] {
   return [...ZONE_NAMES].sort();
 }

@@ -110,14 +110,14 @@ async function taper(pc: LinuxPC, commande: string): Promise<string> {
 describe('le fuseau de Linux et celui du pare-feu', () => {
   it('timedatectl nomme la zone configuree', async () => {
     const pc = await poste();
-    await taper(pc, 'timedatectl set-timezone Europe/Paris');
+    await taper(pc, 'sudo timedatectl set-timezone Europe/Paris');
 
     expect(await taper(pc, 'timedatectl')).toContain('Time zone: Europe/Paris');
   }, 20000);
 
   it('en septembre, Paris est a deux heures d_UTC et non une', async () => {
     const pc = await poste();
-    await taper(pc, 'timedatectl set-timezone Europe/Paris');
+    await taper(pc, 'sudo timedatectl set-timezone Europe/Paris');
 
     const vu = await taper(pc, 'timedatectl');
 
@@ -141,15 +141,15 @@ describe('le fuseau de Linux et celui du pare-feu', () => {
   it('une zone que tzdata ignore est refusee', async () => {
     const pc = await poste();
 
-    const refus = await taper(pc, 'timedatectl set-timezone Africa/Yaounde');
+    const refus = await taper(pc, 'sudo timedatectl set-timezone Africa/Yaounde');
 
-    expect(refus).toContain("Invalid time zone 'Africa/Yaounde'");
+    expect(refus).toBe("Failed to set time zone: Invalid or not installed time zone 'Africa/Yaounde'");
   }, 20000);
 
   it('une zone que tzdata connait est acceptee, meme hors table', async () => {
     const pc = await poste();
 
-    expect(await taper(pc, 'timedatectl set-timezone Asia/Bangkok')).toBe('');
+    expect(await taper(pc, 'sudo timedatectl set-timezone Asia/Bangkok')).toBe('');
     expect(await taper(pc, 'timedatectl')).toContain('Asia/Bangkok (+07, +0700)');
   }, 20000);
 
@@ -157,18 +157,20 @@ describe('le fuseau de Linux et celui du pare-feu', () => {
     expect(abreviationA('Africa/Casablanca', JANVIER)).toBe('+01');
   });
 
-  it('etc slash localtime porte le decalage du moment', async () => {
+  it('etc slash localtime est un lien vers la zone', async () => {
     const pc = await poste();
-    await taper(pc, 'timedatectl set-timezone Europe/Paris');
+    await taper(pc, 'sudo timedatectl set-timezone Europe/Paris');
 
-    expect(await taper(pc, 'cat /etc/localtime')).toContain('+0200');
+    expect(await taper(pc, 'readlink /etc/localtime')).toBe('../usr/share/zoneinfo/Europe/Paris');
   }, 20000);
 
-  it('timedatectl show rend le decalage du moment', async () => {
+  it('timedatectl show rend la zone, sans propriete inventee', async () => {
     const pc = await poste();
-    await taper(pc, 'timedatectl set-timezone Europe/Paris');
+    await taper(pc, 'sudo timedatectl set-timezone Europe/Paris');
 
-    expect(await taper(pc, 'timedatectl show')).toContain('TimezoneOffset=120');
+    const vu = await taper(pc, 'timedatectl show');
+    expect(vu).toContain('Timezone=Europe/Paris');
+    expect(vu).not.toContain('TimezoneOffset');
   }, 20000);
 
   it('le decalage normal de Paris reste plus une heure cote Windows', async () => {

@@ -1,23 +1,7 @@
 import type { SysCtlResult } from '../LinuxProcessCommands';
 import { refusalReason, type PolkitDecision, type PolkitQuestion } from '../polkit/Polkit';
+import { MANAGE_UNITS, MANAGE_UNIT_FILES, RELOAD_DAEMON, policyMessage } from '../polkit/PolkitPolicies';
 import { fullUnitName } from './DependencyGraph';
-
-const ACTION_PREFIX = 'org.freedesktop.systemd1';
-const MANAGE_UNITS = `${ACTION_PREFIX}.manage-units`;
-const MANAGE_UNIT_FILES = `${ACTION_PREFIX}.manage-unit-files`;
-const RELOAD_DAEMON = `${ACTION_PREFIX}.reload-daemon`;
-
-const IMPLIED_BY: ReadonlyMap<string, string> = new Map([
-  [RELOAD_DAEMON, MANAGE_UNIT_FILES],
-  [MANAGE_UNITS, MANAGE_UNIT_FILES],
-]);
-
-export const retainedAuthorization = (action: string, granted: ReadonlySet<string>): boolean =>
-  granted.has(action) || granted.has(IMPLIED_BY.get(action) ?? '');
-
-const MANAGE_UNITS_MESSAGE = 'Authentication is required to manage system services or other units.';
-const MANAGE_UNIT_FILES_MESSAGE = 'Authentication is required to manage system service or unit files.';
-const RELOAD_DAEMON_MESSAGE = 'Authentication is required to reload the systemd state.';
 
 export interface ManagerCall extends PolkitQuestion {
   refusal(reason: string): readonly string[];
@@ -77,9 +61,9 @@ export function managerCallsOf(args: readonly string[]): ManagerCall[] {
     if (operandsOf(words).length === 0) return [];
     const now = args.includes('--now') ? JOB_WITH_NOW.get(verb) : undefined;
     return [
-      wholeCommand(MANAGE_UNIT_FILES, MANAGE_UNIT_FILES_MESSAGE, (reason) => `Failed to ${verb} unit: ${reason}`),
+      wholeCommand(MANAGE_UNIT_FILES, policyMessage(MANAGE_UNIT_FILES), (reason) => `Failed to ${verb} unit: ${reason}`),
       ...(args.includes('--no-reload') ? [] : [{
-        ...wholeCommand(RELOAD_DAEMON, RELOAD_DAEMON_MESSAGE, (reason) => `Failed to reload daemon: ${reason}`), withoutIt: [], decisive: false,
+        ...wholeCommand(RELOAD_DAEMON, policyMessage(RELOAD_DAEMON), (reason) => `Failed to reload daemon: ${reason}`), withoutIt: [], decisive: false,
       }]),
       ...(now === undefined ? [] : jobCalls(words, now, now).map((call) => ({ ...call, withoutIt: ['--now'] }))),
     ];
@@ -87,14 +71,14 @@ export function managerCallsOf(args: readonly string[]): ManagerCall[] {
   switch (verb) {
     case 'daemon-reload':
     case 'daemon-reexec':
-      return [wholeCommand(RELOAD_DAEMON, RELOAD_DAEMON_MESSAGE, (reason) => `Failed to reload daemon: ${reason}`)];
+      return [wholeCommand(RELOAD_DAEMON, policyMessage(RELOAD_DAEMON), (reason) => `Failed to reload daemon: ${reason}`)];
     case 'kill':
       return callPerUnit(words, MANAGE_UNITS,
         (unit) => `Authentication is required to send a UNIX signal to the processes of '${unit}'.`,
         (unit, reason) => [`Failed to kill unit ${unit}: ${reason}`]);
     case 'reset-failed':
       return operandsOf(words).length === 0
-        ? [wholeCommand(MANAGE_UNITS, MANAGE_UNITS_MESSAGE, (reason) => `Failed to execute operation: ${reason}`)]
+        ? [wholeCommand(MANAGE_UNITS, policyMessage(MANAGE_UNITS), (reason) => `Failed to execute operation: ${reason}`)]
         : callPerUnit(words, MANAGE_UNITS,
           (unit) => `Authentication is required to reset the "failed" state of '${unit}'.`,
           (unit, reason) => [`Failed to reset failed state of unit ${unit}: ${reason}`]);

@@ -51,6 +51,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
   const sessions = (): LogindSession[] => logindSessions(sources);
   const bootMs = (): number => (executor.lifecycle.bootedAt() ?? executor.simulatedDate()).getTime();
   return {
+    authorize: (action, interactive) => executor.askPolkit(action, interactive),
     zone: executor.localZone(),
     sessions,
     lingering: () => new Set((executor.vfs.listDirectory(LINGER_DIRECTORY) ?? []).map((entry) => entry.name)),
@@ -66,6 +67,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
     bootMs,
     physicalMemoryBytes: () => physicalMemoryBytes(executor.vfs),
     setLinger: (name, enabled) => {
+      if (executor.rehearsesPolkit) return;
       executor.vfs.mkdirp('/var/lib/systemd', 0o755, 0, 0);
       executor.vfs.mkdirp(LINGER_DIRECTORY, 0o755, 0, 0);
       const path = `${LINGER_DIRECTORY}/${name}`;
@@ -73,11 +75,13 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
       else executor.vfs.deleteFile(path);
     },
     endSession: (sessionId) => {
+      if (executor.rehearsesPolkit) return;
       sources.action?.terminate(sessionId);
       lockedSessions.get(executor.machineExecutor)?.delete(sessionId);
     },
     isLocked: (sessionId) => lockedSessions.get(executor.machineExecutor)?.has(sessionId) ?? false,
     setLocked: (sessionIds, locked) => {
+      if (executor.rehearsesPolkit) return;
       const held = lockedSessions.get(executor.machineExecutor) ?? new Set<string>();
       lockedSessions.set(executor.machineExecutor, held);
       for (const id of sessionIds) {
@@ -85,7 +89,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
         else held.delete(id);
       }
     },
-    killSession: (sessionId, who, signal) => sources.action?.kill(sessionId, who, signal),
+    killSession: (sessionId, who, signal) => { if (!executor.rehearsesPolkit) sources.action?.kill(sessionId, who, signal); },
     commOf: (pid) => executor.processMgr.get(pid)?.comm ?? null,
     scopeProcesses: (session) => scopeProcesses(executor, session),
   };

@@ -28,8 +28,8 @@ async function startUnit(pc: LinuxPC, lines: string[]): Promise<void> {
   await pc.executeCommand('sudo chmod +x /usr/local/bin/unit.sh');
   vfsOf(pc).writeFile('/etc/systemd/system/probe.service',
     ['[Unit]', 'Description=Probe', '[Service]', 'ExecStart=/usr/local/bin/unit.sh', ''].join('\n'), 0, 0, 0o644);
-  await pc.executeCommand('systemctl daemon-reload');
-  await pc.executeCommand('systemctl start probe');
+  await pc.executeCommand('sudo systemctl daemon-reload');
+  await pc.executeCommand('sudo systemctl start probe');
   await settle(50);
 }
 

@@ -20,7 +20,7 @@ import type { VirtualFileSystem } from './VirtualFileSystem';
 import type { LinuxProcessManager } from './LinuxProcessManager';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxService } from './service/LinuxService';
-import { DependencyGraph, fullUnitName, explainedFailure, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
+import { DependencyGraph, fullUnitName, unitName, explainedFailure, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
 import { timerShapeRefusal, triggerRefusal } from './systemd/TriggeringUnits';
 import { TimerUnits, timerSettingsOf, type TimerSettings, type TimerView } from './systemd/TimerUnits';
@@ -1932,7 +1932,8 @@ export class LinuxServiceManager {
     }
   }
 
-  private unitNamed(name: string): LinuxService | undefined {
+  private unitNamed(reference: string): LinuxService | undefined {
+    const name = unitName(reference);
     const known = this.units.get(name);
     if (known !== undefined) return known;
     const source = this.unitFileOnDisk(name) ?? this.unitFileOnDisk(templateOf(name) ?? '');

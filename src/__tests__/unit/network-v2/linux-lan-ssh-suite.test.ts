@@ -380,7 +380,7 @@ describe('§5 — SSH refused when remote sshd service is stopped', () => {
   const rows: Row[] = [
     {
       name: 'after `systemctl stop ssh` on the target → Connection refused',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
       contains: [/Connection refused/],
@@ -395,7 +395,7 @@ describe('§5 — SSH refused when remote sshd service is stopped', () => {
     },
     {
       name: 'masking ssh refuses with the same error',
-      setup: (l) => { void l.pc2.executeCommand('systemctl mask ssh'); void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl mask ssh'); void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
       contains: [/Connection refused/],
@@ -403,8 +403,8 @@ describe('§5 — SSH refused when remote sshd service is stopped', () => {
     {
       name: 'after start again, the connection works',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop ssh');
-        await l.pc2.executeCommand('systemctl start ssh');
+        await l.pc2.executeCommand('sudo systemctl stop ssh');
+        await l.pc2.executeCommand('sudo systemctl start ssh');
       },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
@@ -413,14 +413,14 @@ describe('§5 — SSH refused when remote sshd service is stopped', () => {
     },
     {
       name: 'one remote stopped does NOT affect another remote on the LAN',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.3',  // pc3 still up
       contains: ['Welcome to Ubuntu'],
     },
     {
       name: 'sshd stopped is reflected by systemctl is-active locally',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc2,
       cmd: 'systemctl is-active ssh',
       contains: ['inactive'],
@@ -481,7 +481,7 @@ describe('§6 — sshd process killed directly: supervisor brings it back', () =
       name: 'after kill, restarting via systemctl restores service',
       setup: async (l) => {
         await l.pc2.executeCommand('pkill -9 sshd');
-        await l.pc2.executeCommand('systemctl restart ssh');
+        await l.pc2.executeCommand('sudo systemctl restart ssh');
       },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
@@ -776,9 +776,9 @@ describe('§11 — /var/log/auth.log matches SSH activity', () => {
     {
       name: 'refused login (sshd stopped) leaves no "Failed password" line: nothing was listening',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop ssh');
+        await l.pc2.executeCommand('sudo systemctl stop ssh');
         await l.pc1.executeCommand('ssh alice@10.0.0.2', 'admin\n');
-        await l.pc2.executeCommand('systemctl start ssh');
+        await l.pc2.executeCommand('sudo systemctl start ssh');
       },
       on: l => l.pc2,
       cmd: 'cat /var/log/auth.log',
@@ -846,7 +846,7 @@ describe('§12 — auth.log + syslog when logging daemons are stopped', () => {
       name: 'rsyslog stopped → syslog also stops appending kernel/cron events',
       setup: async (l) => {
         await l.pc2.executeCommand(': > /var/log/syslog');
-        await l.pc2.executeCommand('systemctl stop rsyslog');
+        await l.pc2.executeCommand('sudo systemctl stop rsyslog');
         await l.pc2.executeCommand('logger "manual test entry"');
       },
       on: l => l.pc2,
@@ -855,7 +855,7 @@ describe('§12 — auth.log + syslog when logging daemons are stopped', () => {
     },
     {
       name: 'journald stopped → journalctl still reads the journal files',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop systemd-journald'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop systemd-journald'); },
       on: l => l.pc2,
       cmd: 'journalctl -u ssh.service',
       contains: [/sshd|No entries/i],
@@ -863,9 +863,9 @@ describe('§12 — auth.log + syslog when logging daemons are stopped', () => {
     {
       name: 'after rsyslog is started again, new SSH events ARE logged',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop rsyslog');
+        await l.pc2.executeCommand('sudo systemctl stop rsyslog');
         await l.pc1.executeCommand('ssh alice@10.0.0.2', 'admin\n');
-        await l.pc2.executeCommand('systemctl start rsyslog');
+        await l.pc2.executeCommand('sudo systemctl start rsyslog');
         await l.pc1.executeCommand('ssh bob@10.0.0.2', 'admin\n');
       },
       on: l => l.pc2,
@@ -875,7 +875,7 @@ describe('§12 — auth.log + syslog when logging daemons are stopped', () => {
     },
     {
       name: 'systemctl is-active rsyslog reflects the stop',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop rsyslog'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop rsyslog'); },
       on: l => l.pc2,
       cmd: 'systemctl is-active rsyslog',
       contains: ['inactive'],
@@ -986,7 +986,7 @@ describe('§14 — systemctl list-units / status output', () => {
     },
     {
       name: 'systemctl status of a stopped service shows inactive (dead)',
-      setup: (l) => { void l.pc1.executeCommand('systemctl stop cron'); },
+      setup: (l) => { void l.pc1.executeCommand('sudo systemctl stop cron'); },
       on: l => l.pc1,
       cmd: 'systemctl status cron',
       contains: [/Active:.*inactive \(dead\)/],
@@ -1027,7 +1027,7 @@ describe('§15 — service ↔ process table reactive coherence', () => {
   const rows: Row[] = [
     {
       name: 'after `systemctl stop ssh`, no sshd process remains',
-      setup: (l) => { void l.pc1.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'pgrep sshd',
       contains: [''],
@@ -1037,7 +1037,7 @@ describe('§15 — service ↔ process table reactive coherence', () => {
       name: 'after restart, a NEW PID is allocated for sshd',
       setup: async (l) => {
         const before = (await l.pc1.executeCommand('pgrep sshd')).trim();
-        await l.pc1.executeCommand('systemctl restart ssh');
+        await l.pc1.executeCommand('sudo systemctl restart ssh');
         const after = (await l.pc1.executeCommand('pgrep sshd')).trim();
         expect(before).not.toBe(after);
       },
@@ -1047,7 +1047,7 @@ describe('§15 — service ↔ process table reactive coherence', () => {
     },
     {
       name: 'stop cron → ps -C cron is empty',
-      setup: (l) => { void l.pc1.executeCommand('systemctl stop cron'); },
+      setup: (l) => { void l.pc1.executeCommand('sudo systemctl stop cron'); },
       on: l => l.pc1,
       cmd: 'ps -C cron -o pid,comm',
       contains: [/^\s*PID\s+COMMAND\s*$/m],
@@ -1056,8 +1056,8 @@ describe('§15 — service ↔ process table reactive coherence', () => {
     {
       name: 'start a stopped service brings the process back',
       setup: async (l) => {
-        await l.pc1.executeCommand('systemctl stop cron');
-        await l.pc1.executeCommand('systemctl start cron');
+        await l.pc1.executeCommand('sudo systemctl stop cron');
+        await l.pc1.executeCommand('sudo systemctl start cron');
       },
       on: l => l.pc1,
       cmd: 'pgrep cron',
@@ -1080,7 +1080,7 @@ describe('§15 — service ↔ process table reactive coherence', () => {
       setup: async (l) => {
         const pid = (await l.pc1.executeCommand('pgrep sshd')).trim();
         await l.pc1.executeCommand(`kill -9 ${pid}`);
-        await l.pc1.executeCommand('systemctl reset-failed ssh');
+        await l.pc1.executeCommand('sudo systemctl reset-failed ssh');
       },
       on: l => l.pc1,
       cmd: 'systemctl show -p NRestarts ssh',
@@ -1221,7 +1221,7 @@ describe('§18 — scp / sftp / rsync gated on remote sshd', () => {
     },
     {
       name: 'scp refused when remote sshd is stopped',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'scp alice@10.0.0.2:/tmp/file.txt /tmp/local.txt',
       contains: [/Connection refused|lost connection/],
@@ -1234,14 +1234,14 @@ describe('§18 — scp / sftp / rsync gated on remote sshd', () => {
     },
     {
       name: 'sftp refused when sshd is stopped',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'sftp alice@10.0.0.2',
       contains: [/Connection refused/],
     },
     {
       name: 'rsync over ssh refused when sshd is stopped',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'rsync -av /tmp/ alice@10.0.0.2:/tmp/',
       contains: [/Connection refused|connection unexpectedly closed/],
@@ -2019,7 +2019,7 @@ describe('§30 — network monitoring of SSH listener and sessions', () => {
     },
     {
       name: 'after systemctl stop ssh, no listener on port 22',
-      setup: (l) => { void l.pc1.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ss -tln',
       excludes: [/:22\s/],
@@ -2336,7 +2336,7 @@ describe('§35 — exit codes and disconnect semantics', () => {
     },
     {
       name: 'ssh to refused host → 255',
-      setup: (l) => { void l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2 hostname; echo "rc=$?"',
       contains: [/^rc=255\s*$/m],

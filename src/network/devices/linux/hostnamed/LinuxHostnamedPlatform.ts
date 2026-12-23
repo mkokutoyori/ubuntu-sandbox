@@ -11,7 +11,7 @@ const CONTAINER_TECHNOLOGIES = ['openvz', 'lxc', 'lxc-libvirt', 'systemd-nspawn'
 const daemons = new WeakMap<LinuxCommandExecutor, Hostnamed>();
 
 function platformOf(executor: LinuxCommandExecutor): HostnamedPlatform {
-  const { vfs, userMgr, identity } = executor;
+  const { vfs, identity } = executor;
   let daemonPid: number | null = null;
   const hostnamedPid = (): number => (daemonPid ??= executor.logMgr.allocatePid());
   const outcomeOfWrite = (path: string): WriteOutcome => (executor.mountTable.isReadOnly(path) ? 'EROFS' : 'ok');
@@ -20,19 +20,21 @@ function platformOf(executor: LinuxCommandExecutor): HostnamedPlatform {
     writeText: (path, text) => {
       const refused = outcomeOfWrite(path);
       if (refused !== 'ok') return refused;
-      vfs.writeFile(path, text, 0, 0, 0o022);
+      if (!executor.rehearsesPolkit) vfs.writeFile(path, text, 0, 0, 0o022);
       return 'ok';
     },
     remove: (path) => {
       const refused = outcomeOfWrite(path);
       if (refused !== 'ok') return refused;
-      vfs.deleteFile(path);
+      if (!executor.rehearsesPolkit) vfs.deleteFile(path);
       return 'ok';
     },
     kernelHostname: () => kernelHostname(vfs),
-    setKernelHostname: (name) => executor.setKernelHostname(name),
-    privileged: () => userMgr.currentUid === 0,
-    journal: (message) => executor.logMgr.logDaemon('systemd-hostnamed', message, hostnamedPid(), 'systemd-hostnamed'),
+    setKernelHostname: (name) => { if (!executor.rehearsesPolkit) executor.setKernelHostname(name); },
+    authorize: (action, interactive) => executor.askPolkit(action, interactive),
+    journal: (message) => {
+      if (!executor.rehearsesPolkit) executor.logMgr.logDaemon('systemd-hostnamed', message, hostnamedPid(), 'systemd-hostnamed');
+    },
     nowMs: () => executor.wallClockMs(),
     facts: (): HostnamedFacts => ({
       kernelName: identity.kernel.sysname,
@@ -50,6 +52,7 @@ function detectedChassis(virtualization: string, modelled: string): string | nul
 }
 
 export function hostnamedOf({ machineExecutor: executor }: LinuxCommandExecutor): Hostnamed {
+  if (executor.rehearsesPolkit) return new Hostnamed(platformOf(executor));
   let daemon = daemons.get(executor);
   if (daemon === undefined) {
     daemon = new Hostnamed(platformOf(executor));

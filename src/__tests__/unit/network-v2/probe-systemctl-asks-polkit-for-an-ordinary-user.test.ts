@@ -11,8 +11,8 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
-import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import { reinstallDefaultShells } from '@/shell';
+import { ONLY_ADMINISTRATOR_IS_USER, polkitTerminal } from './_helpers/polkitTerminal';
 
 const REQUIRED = 'Interactive authentication required.';
 const DENIED = 'Access denied';
@@ -26,7 +26,7 @@ beforeEach(async () => {
   reinstallDefaultShells();
   pc = new LinuxPC('linux-pc', 'P', 0, 0);
   pc.powerOn();
-  await run('for u in alice bob carl dave; do sudo gpasswd -d $u sudo; done; echo user:Zz9pass-1 | sudo chpasswd');
+  await run(ONLY_ADMINISTRATOR_IS_USER);
 });
 
 describe('without a terminal, the manager refuses', () => {
@@ -54,25 +54,7 @@ describe('without a terminal, the manager refuses', () => {
   });
 });
 
-const key = { key: 'Enter', ctrlKey: false, altKey: false, metaKey: false, shiftKey: false };
-const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-function terminal() {
-  const session = new LinuxTerminalSession('t', pc);
-  const send = async (fill: () => void): Promise<string[]> => {
-    const before = session.lines.length;
-    fill();
-    session.handleKey(key);
-    await settle(200);
-    return session.lines.slice(before).flatMap((line) => line.text.replace(/\x1b\[[\d;]*m/g, '').split('\n'));
-  };
-  return {
-    session,
-    type: async (line: string) => (await send(() => session.setInput(line))).slice(1),
-    choose: (text: string) => send(() => session.setInputBuf(text)),
-    password: (text: string) => send(() => session.setPasswordBuf(text)),
-  };
-}
+const terminal = () => polkitTerminal(pc);
 
 const asking = (action: string, message: string): string[] =>
   [`==== AUTHENTICATING FOR org.freedesktop.systemd1.${action} ===`, message];

@@ -1,6 +1,6 @@
 import { sipHash24 } from '@/crypto/mac';
 import { nextElapseOf, normalizeCalendar } from './CalendarSpec';
-import { parseSec, USEC_PER_SEC } from './SystemdTime';
+import { parseSec, USEC_PER_MSEC, USEC_PER_SEC } from './SystemdTime';
 import type { UnitSettingReader } from './properties/UnitSettingReader';
 
 const MONOTONIC_BASES = ['OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec'] as const;
@@ -12,7 +12,6 @@ const ONE_TIME_BASES: ReadonlySet<TimerBase> = new Set<TimerBase>(['OnActiveSec'
 const RECURRING_BASES: ReadonlySet<TimerBase> = new Set<TimerBase>(['OnUnitActiveSec', 'OnUnitInactiveSec']);
 const FIXED_DELAY_HASH_KEY = Uint8Array.from([0x51, 0x0a, 0xdb, 0x76, 0x29, 0x51, 0x42, 0xc2, 0x80, 0x35, 0xea, 0xe6, 0x8e, 0x3a, 0x37, 0xbd]);
 const STAMP_DIRECTORY = '/var/lib/systemd/timers';
-const USEC_PER_MSEC = 1000;
 const MINUTE_USEC = 60 * USEC_PER_SEC;
 
 export type TimerBase = MonotonicBase | 'OnCalendar';

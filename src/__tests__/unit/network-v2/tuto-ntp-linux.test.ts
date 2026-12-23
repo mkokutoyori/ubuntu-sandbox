@@ -343,7 +343,7 @@ describe('§5.3 — le fuseau horaire', () => {
   it('un fuseau qui n\'existe pas est refuse', async () => {
     const pc = new LinuxPC(`P${++serie}`);
     expect(await pc.executeCommand('sudo timedatectl set-timezone Mars/Olympus'))
-      .toContain('Invalid time zone');
+      .toContain("Invalid or not installed time zone 'Mars/Olympus'");
     expect(await pc.executeCommand('timedatectl')).toContain('Etc/UTC');
   });
 });

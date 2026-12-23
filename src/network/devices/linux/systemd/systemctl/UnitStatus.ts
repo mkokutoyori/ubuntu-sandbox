@@ -4,7 +4,7 @@ import { formatBytes } from '../../journal/JournalText';
 import { exitStatusLabel } from '../ExitStatus';
 import { endsDaemonCleanly } from '../RestartPolicy';
 import { isServiceResult } from '../ServiceRun';
-import { formatTimespan, formatTimestamp, formatTimestampRelative } from '../SystemdTime';
+import { formatTimespan, formatTimestamp, formatTimestampRelative, USEC_PER_MSEC } from '../SystemdTime';
 import { vendorPresetOf } from '../UnitFileList';
 import { statusTimestampUsec } from '../UnitTimestamps';
 import type { ResourceControl } from '../properties/ResourceControl';
@@ -14,7 +14,6 @@ import { controlGroupLines } from './ControlGroupTree';
 import { ANSI_HIGHLIGHT_GREEN, ANSI_HIGHLIGHT_RED, ANSI_NORMAL } from './Highlight';
 
 const TREE_PREFIX = '             ';
-const USEC_PER_MSEC = 1000;
 
 interface Paint {
   readonly on: string;

@@ -31,6 +31,14 @@ async function typeCmd(page: Page, command: string): Promise<void> {
   await page.waitForTimeout(300);
 }
 
+async function typePassword(page: Page, password: string): Promise<void> {
+  const input = page.locator('[data-testid="terminal-modal"] input[type="password"]');
+  await input.focus();
+  await input.fill(password);
+  await input.press('Enter');
+  await page.waitForTimeout(250);
+}
+
 async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
@@ -58,7 +66,8 @@ test.describe('une unite active a un demon qui tourne', () => {
     expect(await modalText(page)).toContain('Reference ID');
 
     await typeCmd(page, 'clear');
-    await typeCmd(page, 'systemctl stop chrony');
+    await typeCmd(page, 'sudo systemctl stop chrony');
+    await typePassword(page, 'admin');
     await typeCmd(page, 'timedatectl');
     expect(await modalText(page)).toContain('NTP service: inactive');
 

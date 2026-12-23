@@ -4,6 +4,7 @@ import { nextCalendarElapse, normalizeCalendar, parseCalendar } from '../../syst
 import { safeAtoi } from '../../systemd/SafeNumbers';
 import {
   formatTimespan, formatTimestamp, formatTimestampRelative, parseSec, parseTimestamp, systemdClock, USEC_PER_SEC, type SystemdClock,
+  USEC_PER_MSEC,
 } from '../../systemd/SystemdTime';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -19,7 +20,6 @@ interface AnalyzeOptions {
 
 type Analysis = { readonly fields: readonly Field[] } | { readonly errors: readonly string[] };
 
-const USEC_PER_MSEC = 1000;
 const USEC_INFINITY_TEXT = '18446744073709551615';
 const NOT_AVAILABLE = 'n/a';
 const INVALID = strerror('EINVAL');

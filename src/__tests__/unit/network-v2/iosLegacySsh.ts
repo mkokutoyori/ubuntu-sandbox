@@ -58,7 +58,7 @@ export function allowLegacyIosSshServer(device: Equipment): void {
     const path = '/etc/ssh/sshd_config';
     const current = vfs.readFile(path) ?? '';
     vfs.writeFile(path, IOS_LEGACY_SSHD_DIRECTIVES + current, 0, 0, 0o022);
-    dev.executeShellCommandSync?.('systemctl reload ssh');
+    dev.executeShellCommandSync?.('sudo systemctl reload ssh');
     return;
   }
   const wfs = dev.getFileSystem?.();

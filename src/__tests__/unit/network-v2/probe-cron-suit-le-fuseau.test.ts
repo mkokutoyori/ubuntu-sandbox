@@ -121,7 +121,7 @@ function laboratoire(): { pc: LinuxPC; tour: (iso: string) => void } {
 
 async function poseA(zone: string, crontab: string[]): Promise<ReturnType<typeof laboratoire>> {
   const lab = laboratoire();
-  await lab.pc.executeCommand(`timedatectl set-timezone ${zone}`);
+  await lab.pc.executeCommand(`sudo timedatectl set-timezone ${zone}`);
   await lab.pc.executeCommand(
     `printf '%s\\n' ${crontab.map((l) => `"${l}"`).join(' ')} | crontab -`);
   return lab;
