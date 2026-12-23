@@ -31,6 +31,7 @@ export interface DuplicationPort {
   readonly auxiliary: IRmanOracleContext;
   readonly channels: number;
   readonly backupSets: readonly BackupSet[];
+  readonly resetlogsIdOf: (log: ArchivedLogRecord) => number | undefined;
   readonly archivedLogs: () => readonly ArchivedLogRecord[];
   readonly untilRefusal: RmanError | null;
   say(line: string): void;
@@ -517,19 +518,21 @@ export class Duplication {
   private sendArchivedLog(log: ArchivedLogRecord, body: string): string {
     return this.send({
       kind: 'ARCHIVEDLOG', fileNo: 0, path: log.path, tablespace: '', tablespaceType: 'ARCHIVELOG', sizeBytes: body.length, body,
-      log: { sequence: log.sequence, firstScn: log.firstScn },
+      log: { sequence: log.sequence, firstScn: log.firstScn, resetlogsId: this.port.resetlogsIdOf(log) },
     });
   }
 
   private logsFromBackups(files: readonly NamedDatafile[], untilScn: number): () => ReceivedLog[] {
     return () => {
-      const startScn = Math.min(...files.map((file) => datafileCheckpointScn(this.auxiliaryDatafile(file)) ?? untilScn));
+      const startScn = Math.min(untilScn, ...files.flatMap((file) => {
+        const checkpoint = datafileCheckpointScn(this.auxiliaryDatafile(file)) ?? untilScn;
+        return file.readOnly === true && file.frozenCheckpointScn !== undefined && checkpoint >= file.frozenCheckpointScn ? [] : [checkpoint];
+      }));
       const wanted = this.port.archivedLogs().filter((log) => log.nextScn > startScn && log.firstScn < untilScn);
-      const visible = wanted.map((log) => ({ log, seen: this.port.auxiliary.readServerFile?.(log.path).ok === true }));
-      visible.filter(({ seen }) => seen).forEach(({ log }) => this.sayOnDisk(log, log.path));
-      const absent = visible.filter(({ seen }) => !seen).map(({ log }) => log);
-      const restored = new Map(absent.map((log) => [log, this.archivedLogFromBackup(log)]));
-      const lost = absent.filter((log) => restored.get(log) === null);
+      const absent = wanted.filter((log) => this.port.auxiliary.readServerFile?.(log.path).ok !== true);
+      wanted.filter((log) => !absent.includes(log)).forEach((log) => this.sayOnDisk(log, log.path));
+      const restored = this.restoreLogsFromBackups(absent);
+      const lost = absent.filter((log) => !restored.has(log));
       if (lost.length > 0) {
         throw this.asScriptFailure([RMAN_ERRORS.RMAN_06053, ...lost.reverse().map((log) => rmanMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn))]);
       }
@@ -537,23 +540,35 @@ export class Duplication {
     };
   }
 
-  private archivedLogFromBackup(log: ArchivedLogRecord): string | null {
-    const [channel] = this.channelNames;
-    const holders = this.port.backupSets.filter((set) => (set.archivedLogs ?? []).some((entry) => entry.sequence === log.sequence && entry.lowScn === log.firstScn));
-    for (const piece of holders.flatMap((set) => set.pieces).filter((candidate) => candidate.status === 'AVAILABLE').reverse()) {
-      const read = this.port.auxiliary.readServerFile?.(piece.path);
-      const body = read?.ok === true ? parseBackupPieceImage(read.value)?.archivedLogs?.[log.path] : undefined;
-      if (body === undefined) continue;
+  private restoreLogsFromBackups(logs: readonly ArchivedLogRecord[]): Map<ArchivedLogRecord, string> {
+    const suppliers = new Map<string, { readonly tag: string; readonly bodies: Map<ArchivedLogRecord, string> }>();
+    for (const log of logs) {
+      const holders = this.port.backupSets.filter((set) => (set.archivedLogs ?? []).some((entry) => entry.sequence === log.sequence && entry.lowScn === log.firstScn));
+      for (const piece of holders.flatMap((set) => set.pieces).filter((candidate) => candidate.status === 'AVAILABLE').reverse()) {
+        const read = this.port.auxiliary.readServerFile?.(piece.path);
+        const body = read?.ok === true ? parseBackupPieceImage(read.value)?.archivedLogs?.[log.path] : undefined;
+        if (body === undefined) continue;
+        const supplier = suppliers.get(piece.path) ?? { tag: piece.tag.label, bodies: new Map() };
+        suppliers.set(piece.path, supplier);
+        supplier.bodies.set(log, body);
+        break;
+      }
+    }
+    const restored = new Map<ArchivedLogRecord, string>();
+    [...suppliers].forEach(([path, { tag, bodies }], index) => {
+      const channel = this.channelNames[index % this.channelNames.length];
       this.port.say(`channel ${channel}: starting archived log restore to default destination`);
-      this.port.say(`channel ${channel}: restoring archived log`);
-      this.port.say(`archived log thread=${log.thread} sequence=${log.sequence}`);
-      this.port.say(`channel ${channel}: reading from backup piece ${piece.path}`);
-      this.port.say(`channel ${channel}: piece handle=${piece.path} tag=${piece.tag.label}`);
+      for (const log of bodies.keys()) {
+        this.port.say(`channel ${channel}: restoring archived log`);
+        this.port.say(`archived log thread=${log.thread} sequence=${log.sequence}`);
+      }
+      this.port.say(`channel ${channel}: reading from backup piece ${path}`);
+      for (const [log, body] of bodies) restored.set(log, this.sendArchivedLog(log, body));
+      this.port.say(`channel ${channel}: piece handle=${path} tag=${tag}`);
       this.port.say(`channel ${channel}: restored backup piece 1`);
       this.port.say(`channel ${channel}: restore complete, elapsed time: ${this.spend(1)}`);
-      return this.sendArchivedLog(log, body);
-    }
-    return null;
+    });
+    return restored;
   }
 
   private sayOnDisk(log: ArchivedLogRecord, path: string): void {

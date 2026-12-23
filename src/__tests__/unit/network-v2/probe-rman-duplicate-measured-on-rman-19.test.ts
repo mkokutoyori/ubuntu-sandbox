@@ -3,7 +3,7 @@
  * The simulator restored the files on an auxiliary that could be OPEN, renamed them after the database name, never changed the auxiliary's own database, accepted and ignored FROM ACTIVE DATABASE,
  * NOFILENAMECHECK, UNTIL and DB_FILE_NAME_CONVERT, and printed a two-line memory script. It now runs every step of the memory scripts on the auxiliary through its Oracle Net session.
  * The missing piece on a second host (RMAN-06026, RMAN-06024) follows the message texts of the error manual: the container has a single host.
- * Discriminated with git stash on src: 12 of the 14 cases fall. The two that pass either way: the witness (no auxiliary connection), and the parallel channels case, a non-regression of this rewrite
+ * Discriminated with git stash on src: 13 of the 15 cases fall. The two that pass either way: the witness (no auxiliary connection), and the parallel channels case, a non-regression of this rewrite
  * (the earlier code allocated ORA_DISK_n once and left the auxiliary's own control files alone).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -163,6 +163,21 @@ describe('DUPLICATE from backups', () => {
     expect(output).toContain('channel ORA_AUX_DISK_1: starting archived log restore to default destination');
     expect(dr('SELECT id FROM clients;')).toMatch(/^\s+7$/m);
     expect(dr('SELECT id FROM clients;')).not.toMatch(/^\s+9$/m);
+  });
+
+  it('a read-only datafile saved long before does not ask for the logs written since its freeze', () => {
+    for (const statement of ["CREATE TABLESPACE vieux DATAFILE '/u01/app/oracle/oradata/ORCL/vieux01.dbf' SIZE 10M;", 'ALTER TABLESPACE vieux READ ONLY;']) prod(statement);
+    rman('backup database plus archivelog;', '');
+    prod('INSERT INTO clients VALUES (8);'); prod('COMMIT;'); prod('ALTER SYSTEM SWITCH LOGFILE;');
+    rman('backup tablespace system, sysaux, undotbs1, users;\nbackup archivelog all;', '');
+    copyBackupsToAuxiliary();
+    auxiliaryNamed('COPIE');
+    const scn = Number(/\d{6,}/.exec(prod('SELECT max(next_change#) FROM v$archived_log;'))?.[0]);
+    const output = rman(`duplicate target database to copie until scn ${scn} nofilenamecheck;`);
+    expect(output).toContain('Finished Duplicate Db at');
+    const applied = [...output.matchAll(/^archived log file name=\S+ thread=1 sequence=(\d+)$/gm)].map((match) => Number(match[1]));
+    expect(applied).toHaveLength(1);
+    expect(dr('SELECT id FROM clients;')).toMatch(/^\s+8$/m);
   });
 });
 

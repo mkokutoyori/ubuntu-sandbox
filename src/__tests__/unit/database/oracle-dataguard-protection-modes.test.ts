@@ -100,6 +100,6 @@ describe('modes de protection Data Guard', () => {
     lab.sql(lab.dr, 'SHUTDOWN ABORT;');
     expect(commitRow(3)).toContain('ORA-03113');
     expect(lab.sh(lab.prod, 'grep -c "MAXIMUM PROTECTION" /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log')).toMatch(/[1-9]/);
-    expect(lab.sql(lab.prod, 'SELECT status FROM v$instance;')).toContain('SHUTDOWN');
+    expect(lab.sql(lab.prod, 'SELECT status FROM v$instance;')).toContain('ORA-01034: ORACLE not available');
   });
 });
