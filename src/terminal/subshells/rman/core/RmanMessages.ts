@@ -73,6 +73,7 @@ export const RMAN_ERRORS = {
   RMAN_03002_RESTORE_FAILURE: 'RMAN-03002: failure of restore command',
   RMAN_06002: 'RMAN-06002: command not allowed when not connected to a recovery catalog',
   RMAN_06004_CATALOG_ERROR: 'RMAN-06004: Oracle error from recovery catalog database: %s',
+  RMAN_06433: 'RMAN-06433: error installing recovery catalog',
   RMAN_20401: 'RMAN-20401: script already exists',
   RMAN_20400: 'RMAN-20400: stored script not found',
   RMAN_03009_SQL: 'RMAN-03009: failure of sql command on default channel at %s',
@@ -277,6 +278,8 @@ export function rmanFailure(template: string, ...values: readonly (string | numb
   const code = rmanErrorCode(text);
   return { code: `RMAN_${String(code).padStart(5, '0')}`, message: text.replace(/^RMAN-\d+: /, '') } as RmanError;
 }
+
+export const CATALOG_INSTALLATION_STEP = 'error creating %s';
 
 export function rmanStack(...lines: readonly string[]): RmanError {
   return { code: 'ERROR_STACK', message: lines.join('\n') };

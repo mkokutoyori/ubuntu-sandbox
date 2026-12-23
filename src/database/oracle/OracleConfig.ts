@@ -341,6 +341,10 @@ export const ORACLE_ERRORS = {
   /** Unable to extend temp segment */
   ORA_01652: 'ORA-01652: unable to extend temp segment by %s in tablespace %s',
   /** Unable to extend table/segment — tablespace full and not (further) autoextensible */
+  ORA_01536: "ORA-01536: space quota exceeded for tablespace '%s'",
+  ORA_01950: "ORA-01950: no privileges on tablespace '%s'",
+  ORA_01931: 'ORA-01931: cannot grant %s to a role',
+  ORA_30041: 'ORA-30041: Cannot grant quota on the tablespace',
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */
   ORA_01489: 'ORA-01489: result of string concatenation is too long',
@@ -427,6 +431,7 @@ export const ORACLE_ERRORS = {
   ORA_02433: 'ORA-02433: cannot disable primary key - primary key not defined for table',
   ORA_02434: 'ORA-02434: cannot enable unique(%s) - unique key not defined for table',
   ORA_02435: 'ORA-02435: cannot disable unique(%s) - unique key not defined for table',
+  ORA_01758: 'ORA-01758: table must be empty to add mandatory (NOT NULL) column',
   ORA_02430: 'ORA-02430: cannot enable constraint (%s) - no such constraint',
   ORA_25129: 'ORA-25129: cannot modify constraint (%s) - no such constraint',
   ORA_02431: 'ORA-02431: cannot disable constraint (%s) - no such constraint',
@@ -624,8 +629,11 @@ export const ORACLE_ERRORS = {
   ORA_29280: 'ORA-29280: invalid directory object',
   ORA_29289: 'ORA-29289: directory access denied',
   ORA_29283: 'ORA-29283: invalid file operation: nonexistent file or path [29434]',
+  ORA_29283_CANNOT_OPEN: 'ORA-29283: invalid file operation: cannot open file [29435]',
   ORA_31619: 'ORA-31619: invalid dump file "%s"',
   ORA_31625: 'ORA-31625: Schema %s is needed to import this object, but is unaccessible',
+  ORA_31626: 'ORA-31626: job does not exist',
+  ORA_31633: 'ORA-31633: unable to create master table "%s"',
   ORA_31631: 'ORA-31631: privileges are required',
   ORA_31693: 'ORA-31693: Table data object %s failed to load/unload and is being skipped due to error:',
   ORA_39034: 'ORA-39034: Table %s does not exist.',

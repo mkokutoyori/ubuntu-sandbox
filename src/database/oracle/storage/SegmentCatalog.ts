@@ -1,6 +1,8 @@
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
+import type { StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import { locatePartition, locateSubpartition } from '../partitioning/PartitionRouter';
+import type { QuotaRecord } from '../security/types';
 import { placeSegments } from './SegmentAllocation';
 
 export interface SegmentDescription {
@@ -56,84 +58,107 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
   return blocks * 8192;
 }
 
+export function keyLengthOf(meta: TableMeta, rows: readonly StorageRow[], columns: readonly string[]): number {
+  const keyIndices = columns.map(c => meta.columns.findIndex(m => m.name.toUpperCase() === c.toUpperCase())).filter(i => i >= 0);
+  return rows.length > 0 ? averageStoredLength(rows, keyIndices, meta.columns.map(c => c.dataType.baseType === 'DATE')) : DEFAULT_KEY_LENGTH;
+}
+
+export function segmentBytes(segment: SegmentDescription): number {
+  return segment.extentBlocks.reduce((sum, blocks) => sum + blocks, 0) * 8192;
+}
+
 export function describeSegments(storage: OracleStorage): SegmentDescription[] {
+  return storage.getAllTables().flatMap(meta => tableSegments(storage, meta));
+}
+
+export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount)): SegmentDescription[] {
   const segments: SegmentDescription[] = [];
-  for (const meta of storage.getAllTables()) {
-    if (meta.segmentCreated !== true && meta.rowCount === 0) continue;
-    const rows = storage.getRows(meta.schema, meta.name);
-    const dateColumns = meta.columns.map(c => c.dataType.baseType === 'DATE');
-    const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
-    const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), dateColumns);
-    const tablespace = storage.tablespaceOf(meta);
-    const partitions = meta.partitioning?.partitions;
-    const perPartition = new Map<number, number>();
-    if (partitions) {
-      for (const row of rows) {
-        const position = locatePartition(meta, row);
-        perPartition.set(position, (perPartition.get(position) ?? 0) + 1);
-      }
+  if (meta.temporary === true || (meta.segmentCreated !== true && meta.rowCount === 0)) return segments;
+  const rows = storage.getRows(meta.schema, meta.name);
+  const dateColumns = meta.columns.map(c => c.dataType.baseType === 'DATE');
+  const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), dateColumns);
+  const tablespace = storage.tablespaceOf(meta);
+  const partitions = meta.partitioning?.partitions;
+  const perPartition = new Map<number, number>();
+  if (partitions) {
+    for (const row of rows) {
+      const position = locatePartition(meta, row);
+      perPartition.set(position, (perPartition.get(position) ?? 0) + 1);
     }
-    if (partitions && meta.partitioning?.subpartitioning) {
-      const perSub = new Map<string, number>();
-      for (const row of rows) {
-        const position = locatePartition(meta, row);
-        const key = `${position}.${locateSubpartition(meta, row, position)}`;
-        perSub.set(key, (perSub.get(key) ?? 0) + 1);
-      }
-      partitions.forEach((partition, position) => {
-        (partition.subpartitions ?? []).forEach((subpartition, subIndex) => {
-          const count = perSub.get(`${position}.${subIndex}`) ?? 0;
-          if (count === 0 && subpartition.segmentCreated !== true) return;
-          const used = tableHighWaterBlocks(count, rowLength);
-          segments.push({
-            owner: meta.schema, name: meta.name, partition: subpartition.name, type: 'TABLE SUBPARTITION',
-            tablespace: subpartition.tablespace ?? partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
-          });
+  }
+  if (partitions && meta.partitioning?.subpartitioning) {
+    const perSub = new Map<string, number>();
+    for (const row of rows) {
+      const position = locatePartition(meta, row);
+      const key = `${position}.${locateSubpartition(meta, row, position)}`;
+      perSub.set(key, (perSub.get(key) ?? 0) + 1);
+    }
+    partitions.forEach((partition, position) => {
+      (partition.subpartitions ?? []).forEach((subpartition, subIndex) => {
+        const count = perSub.get(`${position}.${subIndex}`) ?? 0;
+        if (count === 0 && subpartition.segmentCreated !== true) return;
+        const used = tableHighWaterBlocks(count, rowLength);
+        segments.push({
+          owner: meta.schema, name: meta.name, partition: subpartition.name, type: 'TABLE SUBPARTITION',
+          tablespace: subpartition.tablespace ?? partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
         });
       });
-    } else if (partitions) {
+    });
+  } else if (partitions) {
+    partitions.forEach((partition, position) => {
+      const count = perPartition.get(position) ?? 0;
+      if (count === 0 && partition.segmentCreated !== true) return;
+      const used = tableHighWaterBlocks(count, rowLength);
+      segments.push({
+        owner: meta.schema, name: meta.name, partition: partition.name, type: 'TABLE PARTITION',
+        tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
+      });
+    });
+  } else {
+    const tableBlocks = tableHighWaterBlocks(peak, rowLength);
+    segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, extentBlocks: allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)) });
+  }
+  for (const index of storage.getIndexes(meta.schema)) {
+    if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
+    const keyLength = keyLengthOf(meta, rows, index.columns);
+    if (partitions && index.local) {
       partitions.forEach((partition, position) => {
         const count = perPartition.get(position) ?? 0;
         if (count === 0 && partition.segmentCreated !== true) return;
-        const used = tableHighWaterBlocks(count, rowLength);
+        const used = indexSegmentBlocks(count, keyLength);
         segments.push({
-          owner: meta.schema, name: meta.name, partition: partition.name, type: 'TABLE PARTITION',
-          tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
+          owner: meta.schema, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
+          tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
         });
       });
-    } else {
-      const tableBlocks = tableHighWaterBlocks(peak, rowLength);
-      segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, extentBlocks: allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)) });
+      continue;
     }
-    for (const index of storage.getIndexes(meta.schema)) {
-      if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
-      const keyIndices = index.columns.map(c => meta.columns.findIndex(m => m.name.toUpperCase() === c.toUpperCase())).filter(i => i >= 0);
-      const keyLength = rows.length > 0 ? averageStoredLength(rows, keyIndices, dateColumns) : DEFAULT_KEY_LENGTH;
-      if (partitions && index.local) {
-        partitions.forEach((partition, position) => {
-          const count = perPartition.get(position) ?? 0;
-          if (count === 0 && partition.segmentCreated !== true) return;
-          const used = indexSegmentBlocks(count, keyLength);
-          segments.push({
-            owner: meta.schema, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
-            tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
-          });
-        });
-        continue;
-      }
-      const used = indexSegmentBlocks(peak, keyLength);
-      segments.push({ owner: meta.schema, name: index.name, type: 'INDEX', tablespace, usedBlocks: used, extentBlocks: allocateExtents(used, uniformBlocksOf(storage, tablespace)) });
-    }
+    const used = indexSegmentBlocks(peak, keyLength);
+    const home = index.tablespace?.toUpperCase() ?? tablespace;
+    segments.push({ owner: meta.schema, name: index.name, type: 'INDEX', tablespace: home, usedBlocks: used, extentBlocks: allocateExtents(used, uniformBlocksOf(storage, home)) });
   }
   return segments;
 }
 
-export function quotaBytesUsed(storage: OracleStorage, owner: string, tablespace: string): number {
+export function quotaRows(
+  storage: OracleStorage, quotas: readonly QuotaRecord[], recycled: readonly SegmentDescription[],
+): { readonly username: string; readonly cells: [string, number, number, number, number, string] }[] {
+  const numbers = new Map(storage.getAllTablespaces().map((tablespace, number) => [tablespace.name, number]));
+  return [...quotas].sort((a, b) => (numbers.get(a.tablespace) ?? 0) - (numbers.get(b.tablespace) ?? 0)).map(quota => {
+    const used = quotaBytesUsed(storage, quota.username, quota.tablespace, recycled);
+    return {
+      username: quota.username,
+      cells: [quota.tablespace, used, quota.maxBytes, used / 8192, quota.maxBytes < 0 ? quota.maxBytes : quota.maxBytes / 8192, 'NO'],
+    };
+  });
+}
+
+export function quotaBytesUsed(storage: OracleStorage, owner: string, tablespace: string, recycled: readonly SegmentDescription[] = []): number {
   const ownerName = owner.toUpperCase();
   const tablespaceName = tablespace.toUpperCase();
-  return describeSegments(storage)
+  return [...storage.getAllTables().filter(meta => meta.schema.toUpperCase() === ownerName).flatMap(meta => tableSegments(storage, meta)), ...recycled]
     .filter(segment => segment.owner.toUpperCase() === ownerName && segment.tablespace.toUpperCase() === tablespaceName)
-    .reduce((sum, segment) => sum + segment.extentBlocks.reduce((blocks, extent) => blocks + extent, 0) * 8192, 0);
+    .reduce((sum, segment) => sum + segmentBytes(segment), 0);
 }
 
 export interface SegmentExtent {

@@ -258,7 +258,7 @@ export class DataPumpEngine {
       profile: user.profile,
       sysPrivileges: catalog.getUserPrivileges(schema).map(p => p.privilege),
       roles: catalog.getRoleGrants().filter(g => g.grantee === schema).map(g => ({ role: g.role, adminOption: g.adminOption })),
-      quotas: (engine?.quotas.getUserQuotas(schema) ?? []).map(q => ({ tablespace: q.tablespace, maxBytes: q.maxBytes })),
+      quotas: (engine?.quotas.getUserQuotas(schema) ?? []).filter(q => q.maxBytes !== 0).map(q => ({ tablespace: q.tablespace, maxBytes: q.maxBytes })),
     };
   }
 }

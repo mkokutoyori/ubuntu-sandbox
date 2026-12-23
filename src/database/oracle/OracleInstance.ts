@@ -485,13 +485,19 @@ export class OracleInstance {
    * materialise files on the device VFS so the OS shell sees exactly what
    * PL/SQL wrote — without the database layer importing network/Equipment.
    */
-  private _deviceFileWriter: ((path: string, content: string, mode?: number) => boolean) | null = null;
-  setDeviceFileWriter(fn: (path: string, content: string, mode?: number) => boolean): void {
+  private _deviceFileWriter: ((path: string, content: string, mode?: number) => boolean | Errno) | null = null;
+  setDeviceFileWriter(fn: (path: string, content: string, mode?: number) => boolean | Errno): void {
     this._deviceFileWriter = fn;
   }
   /** Write (create/overwrite) a file on the host device VFS. */
   writeDeviceFile(path: string, content: string, mode?: number): boolean {
-    return this._deviceFileWriter?.(path, content, mode) ?? false;
+    return this.createDeviceFile(path, content, mode) === null;
+  }
+
+  createDeviceFile(path: string, content: string, mode?: number): Errno | null {
+    const outcome = this._deviceFileWriter?.(path, content, mode) ?? false;
+    if (outcome === true) return null;
+    return outcome === false ? 'ENOENT' : outcome;
   }
 
   private _deviceFileRemover: ((path: string) => boolean) | null = null;

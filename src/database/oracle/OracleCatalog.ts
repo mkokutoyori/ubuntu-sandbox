@@ -32,7 +32,8 @@ import { BaseCatalog, type CatalogUser, type CatalogPrivilege } from '../engine/
 import { type ResultSet, queryResult, emptyResult } from '../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/DataType';
 import type { OracleStorage } from './OracleStorage';
-import { quotaBytesUsed } from './storage/SegmentCatalog';
+import { quotaRows, type SegmentDescription } from './storage/SegmentCatalog';
+import { allocateExtents } from './storage/BlockModel';
 import type { OracleInstance } from './OracleInstance';
 import { ORACLE_CONFIG, ORACLE_ERRORS, passwordFilePath } from './OracleConfig';
 import { PasswordFile, isLegacyPasswordFile, passwordEntry, passwordVerifier, type PasswordFileEntry } from './passwordfile/PasswordFile';
@@ -1398,6 +1399,22 @@ export class OracleCatalog extends BaseCatalog {
 
   getRecyclebin(): readonly RecyclebinEntry[] { return this.recyclebin; }
 
+  recycledSegments(): SegmentDescription[] {
+    return this.recyclebin.filter(entry => entry.segmentBlocks !== undefined).map(entry => ({
+      owner: entry.owner, name: entry.objectName, type: entry.type as 'TABLE' | 'INDEX', tablespace: entry.tsName,
+      usedBlocks: entry.segmentBlocks!, extentBlocks: allocateExtents(entry.segmentBlocks!),
+    }));
+  }
+
+  recyclebinReclaim(owner: string, tablespace: string): boolean {
+    const oldest = this.recyclebin.find(entry => entry.owner === owner && entry.tsName === tablespace && entry.parent === undefined);
+    return oldest !== undefined && this.recyclebinRemove(oldest.objectName);
+  }
+
+  isGrantedSystemPrivilege(grantee: string, privilege: string): boolean {
+    return this.sysPrivileges.some(grant => grant.grantee === grantee && grant.privilege === privilege);
+  }
+
   recycledTables(): Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> {
     const tables: Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> = [];
     for (const entry of this.recyclebin) {
@@ -2559,16 +2576,6 @@ export class OracleCatalog extends BaseCatalog {
 
     // Special cases for USER_ views that differ structurally from DBA_ equivalents
     if (viewName === 'USER_TS_QUOTAS') {
-      if (!this.securityEngine) return queryResult([
-        { name: 'TABLESPACE_NAME', dataType: oracleVarchar2(30) },
-        { name: 'BYTES', dataType: oracleNumber(20) },
-        { name: 'MAX_BYTES', dataType: oracleNumber(20) },
-        { name: 'BLOCKS', dataType: oracleNumber(20) },
-        { name: 'MAX_BLOCKS', dataType: oracleNumber(20) },
-        { name: 'DROPPED', dataType: oracleVarchar2(3) },
-      ], []);
-      const quotas = this.securityEngine.quotas.getUserQuotas(currentUser);
-      const blockSize = 8192;
       return queryResult([
         { name: 'TABLESPACE_NAME', dataType: oracleVarchar2(30) },
         { name: 'BYTES', dataType: oracleNumber(20) },
@@ -2576,13 +2583,7 @@ export class OracleCatalog extends BaseCatalog {
         { name: 'BLOCKS', dataType: oracleNumber(20) },
         { name: 'MAX_BLOCKS', dataType: oracleNumber(20) },
         { name: 'DROPPED', dataType: oracleVarchar2(3) },
-      ], quotas.map(q => {
-        const maxBytes = q.maxBytes === -1 ? -1 : q.maxBytes;
-        const used = quotaBytesUsed(this.storage as OracleStorage, currentUser, q.tablespace);
-        return [q.tablespace, used, maxBytes,
-          Math.ceil(used / blockSize),
-          maxBytes === -1 ? -1 : Math.ceil(maxBytes / blockSize), 'NO'];
-      }));
+      ], quotaRows(this.storage as OracleStorage, this.securityEngine?.quotas.getUserQuotas(currentUser) ?? [], this.recycledSegments()).map(row => row.cells));
     }
 
     // USER_ views show objects owned by the current user

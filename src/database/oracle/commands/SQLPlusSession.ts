@@ -649,7 +649,7 @@ export class SQLPlusSession {
     for (const path of profiles) {
       const content = this.readFile(path);
       if (content === null) continue;
-      const ran = this.runScriptLines(content);
+      const ran = this.runScriptLines(content, false);
       output.push(...ran.output);
       if (ran.exit) return { ...ran, output };
     }
@@ -3504,11 +3504,11 @@ export class SQLPlusSession {
     return this.runScriptLines(content);
   }
 
-  private runScriptLines(content: string): SQLPlusResult {
+  private runScriptLines(content: string, echoed = true): SQLPlusResult {
     const output: string[] = [];
     let scriptPrompt = this.getPrompt();
     for (const raw of content.replace(/\n$/, '').split('\n')) {
-      const echo = this.settings.echo && !this.silent ? [`${scriptPrompt}${raw}`] : [];
+      const echo = echoed && this.settings.echo && !this.silent ? [`${scriptPrompt}${raw}`] : [];
       if (this.settings.termout) output.push(...echo);
       this.recordInSpool(echo);
       const inner = this.processLineInner(raw);
