@@ -260,7 +260,7 @@ channel c1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel c1: starting piece 1 at 21-DEC-26
 channel c1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_dtkyqzge_.bkp tag=TAG20261221T171055 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_318foh6s_.bkp tag=TAG20261221T171055 comment=NONE
 channel c1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
