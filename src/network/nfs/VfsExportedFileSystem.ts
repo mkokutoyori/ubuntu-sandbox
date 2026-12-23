@@ -86,7 +86,7 @@ export class VfsExportedFileSystem implements NfsExportedFileSystem {
     const next = new Uint8Array(Math.max(current.length, offset + data.length));
     next.set(current);
     next.set(data, offset);
-    if (next.length - current.length > this.vfs.freeBytes()) return NfsStatus.NFS3ERR_NOSPC;
+    if (next.length - current.length > this.vfs.freeBytes(path)) return NfsStatus.NFS3ERR_NOSPC;
     const text = bytesToFileText(next);
     this.lastEncoded = { text, bytes: next };
     return this.vfs.writeFile(path, text, who.uid, who.gid, this.umask)

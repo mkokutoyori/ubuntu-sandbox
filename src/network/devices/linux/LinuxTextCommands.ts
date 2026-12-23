@@ -1017,7 +1017,7 @@ export function cmdSed(
       },
       isRegularFile: (p) => ctx.vfs.resolveInode(absolute(p), true)?.type === 'file',
       createTemporary: (stem) => createTemporaryFile(ctx.vfs, stem, '', ctx.cwd, actor),
-      freeBytes: () => ctx.vfs.freeBytes(),
+      freeBytes: (path) => ctx.vfs.freeBytes(absolute(path)),
       write: (p, content) => { ctx.vfs.writeFile(absolute(p), content, ctx.uid, ctx.gid, 0); },
       copyAttributes: (from, to) => copyInPlaceAttributes(ctx, actor, absolute(from), absolute(to)),
       rename: (from, to) => {

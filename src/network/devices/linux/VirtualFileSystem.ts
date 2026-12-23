@@ -340,7 +340,11 @@ export class VirtualFileSystem {
   /** Inodes in use — every object, directories included, as on ext4. */
   usedInodes(): number { return this.inodes.size; }
 
-  freeBytes(): number { return Math.max(0, this.capacityBytes - this.usedBytes()); }
+  freeBytes(path = '/'): number {
+    const mount = this.capacityMountOf(this.normalizePath(path));
+    if (mount !== null) return Math.max(0, mount.capacity - this.bytesUnder(mount.path));
+    return Math.max(0, this.capacityBytes - this.usedBytes());
+  }
   freeInodes(): number { return Math.max(0, this.inodeCapacity - this.usedInodes()); }
 
   /**
@@ -667,6 +671,29 @@ export class VirtualFileSystem {
   }
 
   private readonly coveredDirectories = new Map<number, Array<Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount'>>>();
+
+  attachPartition(path: string, capacityBytes: number): void {
+    const key = this.normalizePath(path);
+    this.mkdirp(key, 0o755, 0, 0);
+    this.mountCapacities.set(key, [capacityBytes]);
+  }
+
+  inodesUnder(path: string): number {
+    const directory = this.resolveInode(path);
+    if (directory === null || directory.type !== 'directory') return 0;
+    const seen = new Set<number>([directory.id]);
+    const walk = (node: INode): void => {
+      for (const childId of node.children.values()) {
+        const child = this.inodes.get(childId);
+        if (child === undefined || seen.has(childId)) continue;
+        seen.add(childId);
+        if (child.type === 'directory') walk(child);
+      }
+    };
+    if (directory.children.has('..')) seen.add(directory.children.get('..')!);
+    walk(directory);
+    return seen.size - (directory.children.has('..') ? 1 : 0);
+  }
 
   mountFilesystem(path: string, root: { permissions: number; uid: number; gid: number }, capacityBytes: number | null = null): boolean {
     const directory = this.resolveInode(path);

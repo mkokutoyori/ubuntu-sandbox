@@ -132,25 +132,16 @@ function dfRow(
   const sizeKb = partSizeKb ?? declaredTmpfsKb ?? TMPFS_SIZES_KB[entry.target] ?? 0;
   const tmpfsUsedKb = entry.fstype === 'tmpfs' ? Math.ceil(ctx.vfs.bytesUnder(entry.target) / 4096) * 4 : 0;
   const usedKb = partSizeKb !== undefined
-    ? Math.round(partSizeKb * DEFAULT_PARTITION_USE / 100)
+    ? Math.ceil(ctx.vfs.bytesUnder(entry.target) / 1024)
     : (entry.target === '/run/lock' && sizeKb > 0 ? Math.max(4, tmpfsUsedKb) : tmpfsUsedKb);
   const usePct = sizeKb === 0 ? 0 : Math.min(100, Math.ceil((usedKb / sizeKb) * 100));
   const inodesTotal = inodeCapacityOf(entry.fstype, sizeKb);
   return {
     ...base, sizeKb, usedKb, availKb: Math.max(0, sizeKb - usedKb), usePct,
     inodesTotal,
-    inodesUsed: usedKb === 0 ? 1 : Math.max(1, Math.round(inodesTotal * usePct / 100)),
+    inodesUsed: Math.max(1, ctx.vfs.inodesUnder(entry.target)),
   };
 }
-
-/**
- * L'occupation d'une partition qui n'est pas la racine. Le VFS ne
- * modelise que l'arborescence de la racine, donc `/boot` et un disque de
- * donnees n'ont aucun contenu a mesurer : la part occupee est une
- * ILLUSTRATION, et elle est declaree ici plutot que dispersee en chiffres
- * ecrits a la main.
- */
-const DEFAULT_PARTITION_USE = 16;
 
 function partitionSizesKb(storage: readonly StorageDevice[]): Map<string, number> {
   const byDevice = new Map<string, number>();

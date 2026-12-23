@@ -1500,6 +1500,9 @@ export class LinuxCommandExecutor {
     const rootPartition = this.hardware.storage
       .flatMap((d) => d.partitions).find((p) => p.mountPoint === '/');
     if (rootPartition) this.vfs.setCapacityBytes(rootPartition.sizeBytes);
+    for (const partition of this.hardware.storage.flatMap((disk) => disk.partitions)) {
+      if (partition.mountPoint?.startsWith('/') && partition.mountPoint !== '/') this.vfs.attachPartition(partition.mountPoint, partition.sizeBytes);
+    }
     this.vfs.setReadOnlyResolver((p) => this.mountTable.isReadOnly(p));
     this.seedSetuidBinaries();
     this.userMgr = new LinuxUserManager(this.vfs);
