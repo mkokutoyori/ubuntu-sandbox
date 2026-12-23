@@ -1,5 +1,5 @@
 import { expandSpecifiers, type SpecifierHost } from '../UnitSpecifiers';
-import { absolutePathHandler, type Assignment } from '../ConfigFiles';
+import { LOG_WARNING, absolutePathHandler, type Assignment, type ConfigDiagnostic } from '../ConfigFiles';
 
 const PATH_CONDITIONS = [
   'PathExists', 'PathExistsGlob', 'PathIsDirectory', 'PathIsSymbolicLink', 'PathIsMountPoint', 'PathIsReadWrite', 'PathIsEncrypted',
@@ -84,11 +84,11 @@ export class ConditionReader {
 }
 
 export function conditionsOf(
-  assignments: readonly (Assignment & { readonly path: string })[], unit: string, host: SpecifierHost, report: (problem: string) => void,
+  assignments: readonly (Assignment & { readonly path: string })[], unit: string, host: SpecifierHost, report: (problem: ConfigDiagnostic) => void,
 ): UnitConditions {
   const reader = new ConditionReader(unit, host);
   for (const { section, key, value, path, line } of assignments) {
-    if (section === 'Unit' && !UNKNOWN_IN_UNIT_FILES.has(key)) reader.assign(key, value, (message) => report(`${path}:${line}: ${message}`));
+    if (section === 'Unit' && !UNKNOWN_IN_UNIT_FILES.has(key)) reader.assign(key, value, (message) => report({ priority: LOG_WARNING, file: path, line, message: `${path}:${line}: ${message}` }));
   }
   return reader.read();
 }

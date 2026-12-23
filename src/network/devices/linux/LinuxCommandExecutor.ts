@@ -5236,7 +5236,7 @@ export class LinuxCommandExecutor {
     });
   }
 
-  private unitExecutable(command: string, account: { name: string; uid: number; gid: number }): { path: string } | { error: string } {
+  unitExecutable(command: string, account: { name: string; uid: number; gid: number }): { path: string } | { error: string } {
     const candidates = command.startsWith('/') ? [command] : UNIT_SEARCH_DIRECTORIES.map((directory) => `${directory}/${command}`);
     const path = candidates.find((candidate) => this.vfs.exists(candidate));
     if (path === undefined) return { error: strerror('ENOENT') };

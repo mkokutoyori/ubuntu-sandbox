@@ -49,7 +49,7 @@ export class LinuxServiceJournalProjection {
       bus.subscribe('linux.service.failed', (e) => this.journalFailed(e.payload)),
       bus.subscribe('linux.service.message', (e) => this.journalMessage(e.payload)),
       bus.subscribe('linux.service.unit-file-problem', ({ payload: p }) => {
-        if (p.deviceId === this.deviceId) this.logManager.logSystemd(fullUnitName(p.name), p.text, 'err');
+        if (p.deviceId === this.deviceId) this.logManager.logSystemd(fullUnitName(p.name), p.text, p.priority);
       }),
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
       bus.subscribe('linux.service.control-exited', (e) => this.journalControlExit(e.payload)),

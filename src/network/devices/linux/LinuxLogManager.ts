@@ -503,9 +503,9 @@ export class LinuxLogManager {
     });
   }
 
-  logSystemd(unit: string, message: string, priority = 'info'): void {
+  logSystemd(unit: string, message: string, priority: string | number = 'info'): void {
     this.addEntry({
-      priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
+      priority: typeof priority === 'number' ? priority : PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
       facility: FACILITY_NAMES.daemon,
       unit,
       tag: 'systemd',

@@ -9,6 +9,7 @@
  * root + event publisher).
  */
 
+import type { ConfigDiagnostic } from '../systemd/ConfigFiles';
 import type { UnitConditions } from '../systemd/conditions/UnitCondition';
 import { OSService } from '../../os/OSService';
 import type {
@@ -84,7 +85,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   readonly slice?: string;
   readonly loadSettings?: () => ServiceSettings;
   conditions: UnitConditions = NO_CONDITIONS;
-  conditionProblems: readonly string[] = [];
+  settingProblems: readonly ConfigDiagnostic[] = [];
   conditionCheck?: UnitCheck;
   assertCheck?: UnitCheck;
   private loadedSettings?: ServiceSettings;

@@ -1094,7 +1094,8 @@ Mesure : `systemd-analyze`, `time`, `blame`, `critical-chain` et `plot` reponden
 instants `UserspaceTimestamp`, `FinishTimestamp` et ceux de chaque unite. `calendar`, `timestamp` et `timespan` sont portes.
 **Pourquoi ce n'est pas ferme** : l'amorcage du simulateur est instantane, donc chaque duree vaudrait zero et `blame` serait vide ; il faut
 un demarrage qui dure (le temps de chaque unite, l'ordre des cibles), et aucune capture d'une vraie jammy ne donne ces durees ici.
-`verify`, `dot`, `unit-files` et `dump` (analyze.c, analyze-verify.c, v249) repondent encore `Unknown command verb` ; les autres verbes sont portes.
+`unit-files` (l'ordre de sortie est celui d'une table de hachage) et `dump` (tout l'etat interne du gestionnaire, `unit_dump()`) repondent encore
+`Unknown command verb` ; les autres verbes sont portes.
 
 ### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
 Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de

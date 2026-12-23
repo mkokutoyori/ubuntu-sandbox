@@ -24,17 +24,20 @@ export type ConfigWarn = (text: string, priority?: number, located?: boolean) =>
 
 export type ConfigHandler = (value: string, at: ConfigPosition, warn: ConfigWarn) => void;
 
-export interface ConfigSpec {
-  readonly mainFile: string;
-  readonly dropInName: string;
+export interface ConfigGrammar {
   readonly sections: readonly string[];
   readonly ignoredSections?: readonly string[];
   readonly knownKeys?: ReadonlySet<string>;
   readonly handlers: ReadonlyMap<string, ConfigHandler>;
 }
 
-const LOG_ERR = 3;
-const LOG_WARNING = 4;
+export interface ConfigSpec extends ConfigGrammar {
+  readonly mainFile: string;
+  readonly dropInName: string;
+}
+
+export const LOG_ERR = 3;
+export const LOG_WARNING = 4;
 const DROP_IN_ROOTS = ['/etc/systemd', '/run/systemd', '/usr/local/lib/systemd', '/usr/lib/systemd'] as const;
 const BOOLEAN_TRUE = new Set(['1', 'yes', 'y', 'true', 't', 'on']);
 const BOOLEAN_FALSE = new Set(['0', 'no', 'n', 'false', 'f', 'off']);
@@ -168,7 +171,7 @@ class FileParser {
   private section: string | null = null;
   private sectionIgnored = false;
 
-  constructor(private readonly file: string, private readonly spec: ConfigSpec, private readonly out: ConfigDiagnostic[]) {}
+  constructor(private readonly file: string, private readonly spec: ConfigGrammar, private readonly out: ConfigDiagnostic[]) {}
 
   private diagnostic(line: number, priority: number, message: string, located = true): void {
     this.out.push({ priority, file: this.file, line, message: located ? `${this.file}:${line}: ${message}` : message });
@@ -296,6 +299,12 @@ export function discoverDropIns(source: ConfigSource, directories: readonly stri
     }
   }
   return [...chosen.keys()].sort().map((name) => ({ name, path: chosen.get(name) as string }));
+}
+
+export function configDiagnostics(file: string, text: string, grammar: ConfigGrammar): ConfigDiagnostic[] {
+  const diagnostics: ConfigDiagnostic[] = [];
+  new FileParser(file, grammar, diagnostics).parse(text);
+  return diagnostics;
 }
 
 export function readSystemdConfig(source: ConfigSource, spec: ConfigSpec): ConfigDiagnostic[] {

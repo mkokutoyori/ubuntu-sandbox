@@ -29,7 +29,7 @@ import { timerShapeRefusal, triggerRefusal } from './systemd/TriggeringUnits';
 import { TimerUnits, timerSettingsOf, type TimerSettings, type TimerView } from './systemd/TimerUnits';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { parseSec } from './systemd/SystemdTime';
-import { assignmentsOf, discoverDropIns, parseBoolean, type Assignment } from './systemd/ConfigFiles';
+import { assignmentsOf, discoverDropIns, LOG_ERR, parseBoolean, type Assignment, type ConfigDiagnostic } from './systemd/ConfigFiles';
 import { serviceSettings, type ServiceSettings, type SettingSource } from './systemd/ServiceSettings';
 import type { RunState, ServiceResult } from './systemd/ServiceRun';
 import { startLimitReached, startLimitResult } from './systemd/RestartPolicy';
@@ -39,6 +39,8 @@ import { expandSpecifiers, type SpecifierHost } from './systemd/UnitSpecifiers';
 import { templateOf, unitNameIsValid } from './systemd/UnitName';
 import { controlGroupOfUnit } from './systemd/ControlGroups';
 import { PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR } from './systemd/UnitLookupPaths';
+import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
+import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
 import {
@@ -174,6 +176,13 @@ const UNIT_SEARCH_PATH: readonly string[] = [
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
 const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
 const MASK_TARGET = '/dev/null';
+
+export interface VerifiedUnit {
+  readonly id: string;
+  readonly unit: LinuxService | null;
+  readonly state: UnitLoadState;
+  readonly messages: readonly string[];
+}
 
 const isTemplateName = (name: string): boolean => unitNameIsValid(fullUnitName(name), { template: true });
 
@@ -1050,17 +1059,36 @@ export class LinuxServiceManager {
   }
 
   private reportSettings(u: LinuxService): void {
-    for (const message of u.conditionProblems) this.reportUnitFile(u, message);
-    if (unitSuffix(u.name) === 'service') {
-      if (this.runs === null || this.isModelled(u.name)) return;
-      for (const message of u.settings?.problems ?? []) this.reportUnitFile(u, message);
-    }
-    const refusal = this.shapeRefusal(u);
-    if (refusal) this.reportUnitFile(u, `${fullUnitName(u.name)}: ${refusal}`);
+    for (const { message, priority } of this.unitFileMessages(u)) this.reportUnitFile(u, message, priority);
   }
 
-  private reportUnitFile(u: LinuxService, text: string): void {
-    this.bus?.publish({ topic: 'linux.service.unit-file-problem', payload: { deviceId: this.deviceId, name: u.name, text } });
+  private unitFileMessages(u: LinuxService): ConfigDiagnostic[] {
+    const ownPrograms = unitSuffix(u.name) === 'service' && this.runs !== null && !this.isModelled(u.name);
+    const problems = inFileOrder([...u.settingProblems, ...(ownPrograms ? u.settings?.problems ?? [] : [])], u.fragments);
+    const refusal = this.shapeRefusal(u);
+    return refusal === null ? problems : [...problems, { priority: LOG_ERR, file: '', line: 0, message: `${fullUnitName(u.name)}: ${refusal}` }];
+  }
+
+  loadForVerification(id: string, directories: readonly string[]): VerifiedUnit {
+    const searched = [...new Set([...directories, ...UNIT_SEARCH_PATH])];
+    const name = unitName(id);
+    const absent = { id: fullUnitName(name), unit: null, messages: [] };
+    for (const candidate of [name, templateOf(name)]) {
+      if (candidate === null) continue;
+      for (const directory of searched) {
+        const path = `${directory}/${fullUnitName(candidate)}`;
+        if (this.masksUnit(path)) return { ...absent, state: 'masked' };
+        const file = this.readUnitFile(path);
+        if (file === null) continue;
+        const unit = this.readUnit(name, file, undefined, searched);
+        return { id: absent.id, unit, messages: this.unitFileMessages(unit).map(({ message }) => message), state: this.hasBadSetting(unit) ? 'bad-setting' : 'loaded' };
+      }
+    }
+    return { ...absent, state: 'not-found' };
+  }
+
+  private reportUnitFile(u: LinuxService, text: string, priority = LOG_ERR): void {
+    this.bus?.publish({ topic: 'linux.service.unit-file-problem', payload: { deviceId: this.deviceId, name: u.name, text, priority } });
   }
 
   private configChecks = new Map<string, (job: 'start' | 'reload') => OperationResult>();
@@ -1399,7 +1427,7 @@ export class LinuxServiceManager {
   }
 
   private testConditions(u: LinuxService, list: readonly UnitCondition[]): boolean {
-    return conditionsHold(list, this.conditionHost(), (level, message) => { if (level === 'warning') this.journalUnitMessage(u.name, message, 'warning'); });
+    return this.conditionHost === null || conditionsHold(list, this.conditionHost(), (level, message) => { if (level === 'warning') this.journalUnitMessage(u.name, message, 'warning'); });
   }
 
   private decline(u: LinuxService, unmet: 'condition' | 'assert', outcome: OperationResult): OperationResult {
@@ -1407,7 +1435,7 @@ export class LinuxServiceManager {
     return outcome;
   }
 
-  private conditionHost: () => ConditionHost = () => { throw new Error('conditions need a machine'); };
+  private conditionHost: (() => ConditionHost) | null = null;
 
   setConditionHost(host: () => ConditionHost): void {
     this.conditionHost = host;
@@ -2090,8 +2118,8 @@ export class LinuxServiceManager {
     return unit;
   }
 
-  private readUnit(name: string, src: UnitFileFragment, previous: LinuxService | undefined): LinuxService {
-    const fragments = this.unitFragments(name, src.path);
+  private readUnit(name: string, src: UnitFileFragment, previous: LinuxService | undefined, directories = UNIT_SEARCH_PATH): LinuxService {
+    const fragments = this.unitFragments(name, src.path, directories);
     const assignments = fragments
       .flatMap(({ path, content }): SettingSource[] => assignmentsOf(content).map((assignment) => ({ ...assignment, path })));
     const parsed = parseUnitAssignments(assignments);
@@ -2145,9 +2173,9 @@ export class LinuxServiceManager {
     // Stamp the daemon's well-known listening sockets onto the unit so the
     // model carries them and the port projection can keep them coherent.
     unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
-    const problems: string[] = [];
+    const problems = unitFileProblems(unitSuffix(name), fragments);
     unit.conditions = conditionsOf(assignments, fullUnitName(name), this.specifierHost(), (problem) => problems.push(problem));
-    unit.conditionProblems = problems;
+    unit.settingProblems = problems;
     unit.conditionCheck = previous?.conditionCheck;
     unit.assertCheck = previous?.assertCheck;
     unit.autoRestartPending = previous?.autoRestartPending;
@@ -2190,9 +2218,9 @@ export class LinuxServiceManager {
     return files.length === 0 ? null : { masked: false, files };
   }
 
-  private unitFragments(name: string, loadedFrom: string): UnitFileFragment[] {
+  private unitFragments(name: string, loadedFrom: string, searched = UNIT_SEARCH_PATH): UnitFileFragment[] {
     const fragment = this.readUnitFile(loadedFrom);
-    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : UNIT_SEARCH_PATH.map((dir) => `${dir}/${fullUnitName(unit)}.d`)));
+    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)));
     return [
       ...(fragment === null ? [] : [fragment]),
       ...discoverDropIns(this.vfs, directories).map(({ path }) => this.readUnitFile(path) ?? { path, content: '', mtime: 0 }),

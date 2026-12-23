@@ -7,6 +7,9 @@ import { securityDetails, securityOverview } from '../../systemd/SecurityAnalysi
 import { catConfig } from '../../systemd/analyze/CatConfig';
 import { analyzeHelp } from '../../systemd/analyze/AnalyzeHelp';
 import { listCapabilities, listExitStatuses, listSyscallFilters, listUnitPaths, type AnalyzeOutcome } from '../../systemd/analyze/AnalyzeListings';
+import { dependencyDot, type GraphedDependencies } from '../../systemd/analyze/DependencyDot';
+import { verifyUnits, type VerificationHost } from '../../systemd/analyze/VerifyUnits';
+import { parseBoolean } from '../../systemd/ConfigFiles';
 import { verifyConditions } from '../../systemd/analyze/VerifyConditions';
 import { callerConditionHost } from '../../systemd/conditions/LinuxConditionHost';
 import { unitNameMangle } from '../../systemd/UnitName';
@@ -19,6 +22,13 @@ import { systemdVersionText } from '../../systemd/SystemdVersion';
 import type { LinuxCommand } from '../LinuxCommand';
 
 type Field = readonly [name: string, value: string];
+
+interface AnalyzeSwitches {
+  readonly dependencies: GraphedDependencies;
+  readonly from: readonly string[];
+  readonly to: readonly string[];
+  readonly checksManual: boolean;
+}
 
 interface AnalyzeOptions {
   readonly iterations: number;
@@ -127,12 +137,26 @@ function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { 
   return { output: details + overview, exitCode: errors.length > 0 ? 1 : 0, ...(errors.length === 0 ? {} : { stderr: errors.join('\n') }) };
 }
 
+const VALUED_OPTIONS: ReadonlySet<string> = new Set(['--iterations', '--base-time', '--from-pattern', '--to-pattern']);
+
 const paintsOutput = (ctx: LinuxCommandContext): boolean => ctx.outputPiped !== true;
+
+function verificationHost({ executor }: LinuxCommandContext): VerificationHost {
+  const manager = executor.serviceMgr;
+  const { currentUser, currentUid, currentGid } = executor.userMgr;
+  return {
+    load: (id, directories) => manager.loadForVerification(id, directories),
+    triggeredBy: ({ unit }) => (unit === null ? null : manager.triggeredUnit(unit)),
+    absolute: (path) => executor.vfs.normalizePath(path, executor.getCwd()),
+    executable: (path) => executor.unitExecutable(path, { name: currentUser, uid: currentUid, gid: currentGid }),
+    hasManualPage: (page) => executor.manualPage(page) !== null,
+  };
+}
 
 interface Listing {
   readonly needsArgument?: boolean;
   readonly takesNone?: boolean;
-  readonly show: (ctx: LinuxCommandContext, asked: readonly string[]) => AnalyzeOutcome;
+  readonly show: (ctx: LinuxCommandContext, asked: readonly string[], switches: AnalyzeSwitches) => AnalyzeOutcome;
 }
 
 const LISTINGS: Readonly<Record<string, Listing>> = {
@@ -141,6 +165,14 @@ const LISTINGS: Readonly<Record<string, Listing>> = {
   capability: { show: (_ctx, asked) => listCapabilities(asked) },
   'syscall-filter': { show: (ctx, asked) => listSyscallFilters(asked, (path) => ctx.executor.fileAccess().readFile(path), paintsOutput(ctx)) },
   'cat-config': { needsArgument: true, show: (ctx, asked) => catConfig(ctx.executor.fileAccess(), asked, paintsOutput(ctx)) },
+  verify: { needsArgument: true, show: (ctx, asked, { checksManual }) => verifyUnits(asked, verificationHost(ctx), checksManual) },
+  dot: {
+    show: (ctx, asked, { dependencies, from, to }) => {
+      const manager = ctx.executor.serviceMgr;
+      const units = manager.list().map(({ name }) => fullUnitName(name));
+      return dependencyDot({ patterns: asked, from, to, dependencies, onTerminal: paintsOutput(ctx) }, units, manager.inspector());
+    },
+  },
   condition: { needsArgument: true, show: ({ executor }, asked) => verifyConditions(asked, callerConditionHost(executor), executor.serviceMgr.specifierHost()) },
 };
 
@@ -156,6 +188,10 @@ export const systemdAnalyzeCommand: LinuxCommand = {
     const clock = systemdClock(ctx.executor.localZone() ?? 'UTC');
     const words: string[] = [];
     let iterations = 1;
+    let dependencies: GraphedDependencies = 'all';
+    let checksManual = true;
+    const from: string[] = [];
+    const to: string[] = [];
     let baseUsec = nowUsec;
     for (let index = 0; index < args.length; index++) {
       const [option, inline] = args[index].startsWith('--') && args[index].includes('=') ? [args[index].slice(0, args[index].indexOf('=')), args[index].slice(args[index].indexOf('=') + 1)] : [args[index], undefined];
@@ -165,7 +201,17 @@ export const systemdAnalyzeCommand: LinuxCommand = {
       }
       if (option === '--version') return { output: systemdVersionText(ctx.executor.serviceMgr.installedPackageVersion('systemd')), exitCode: 0 };
       if (option === '--help' || option === '-h') return { output: analyzeHelp(paintsOutput(ctx)), exitCode: 0 };
-      if (option !== '--iterations' && option !== '--base-time') {
+      if (option === '--order' || option === '--require') {
+        dependencies = option === '--order' ? 'order' : 'require';
+        continue;
+      }
+      if (option === '--man' || option === '--generators') {
+        const wanted = inline === undefined ? true : parseBoolean(inline);
+        if (wanted === null) return failure(`Failed to parse boolean argument to ${option}: ${inline}.`);
+        if (option === '--man') checksManual = wanted;
+        continue;
+      }
+      if (!VALUED_OPTIONS.has(option)) {
         if (option === '--no-pager' || option === '--system') continue;
         if (option.startsWith('-') && option !== '-') return failure(`systemd-analyze: unrecognized option '${option}'`);
         words.push(args[index]);
@@ -173,7 +219,9 @@ export const systemdAnalyzeCommand: LinuxCommand = {
       }
       const value = inline ?? args[++index];
       if (value === undefined) return failure(`systemd-analyze: option '${option}' requires an argument`);
-      if (option === '--iterations') {
+      if (option === '--from-pattern') from.push(value);
+      else if (option === '--to-pattern') to.push(value);
+      else if (option === '--iterations') {
         const count = safeAtoi(value);
         if (typeof count !== 'number' || count < 0) return failure(`Failed to parse iterations: ${value}`);
         iterations = count;
@@ -190,7 +238,7 @@ export const systemdAnalyzeCommand: LinuxCommand = {
     if (listing !== undefined) {
       if (listing.needsArgument === true && expressions.length === 0) return failure('Too few arguments.');
       if (listing.takesNone === true && expressions.length > 0) return failure('Too many arguments.');
-      return listing.show(ctx, expressions);
+      return listing.show(ctx, expressions, { dependencies, from, to, checksManual });
     }
     if (!isExpressionKind(verb)) return failure(`Unknown command verb ${verb}.`);
     if (expressions.length === 0) return failure('Too few arguments.');

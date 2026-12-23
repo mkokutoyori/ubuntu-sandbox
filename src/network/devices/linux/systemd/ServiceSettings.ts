@@ -1,6 +1,6 @@
 import type { ExecCommand } from './ExecCommand';
 import { parseExecLine } from './ExecCommand';
-import { firstWordOf, type Assignment } from './ConfigFiles';
+import { firstWordOf, LOG_ERR, LOG_WARNING, type Assignment, type ConfigDiagnostic } from './ConfigFiles';
 import { expandSpecifiers, type SpecifierHost } from './UnitSpecifiers';
 import { parseSec } from './SystemdTime';
 import { signalName } from '@/bash/runtime/Signals';
@@ -66,7 +66,7 @@ export interface ServiceSettings {
   readonly successStatus: ExitStatusSet;
   readonly restartPreventStatus: ExitStatusSet;
   readonly restartForceStatus: ExitStatusSet;
-  readonly problems: readonly string[];
+  readonly problems: readonly ConfigDiagnostic[];
   readonly refusal: string | null;
 }
 
@@ -134,7 +134,7 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
   const successStatus = new ExitStatusList();
   const restartPreventStatus = new ExitStatusList();
   const restartForceStatus = new ExitStatusList();
-  const problems: string[] = [];
+  const problems: ConfigDiagnostic[] = [];
   const directives: Record<string, string[]> = {};
   let badSetting = false;
 
@@ -149,7 +149,7 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
       const parsed = parseExecLine(value, expand);
       commands[phase].push(...parsed.commands);
       if (parsed.problem !== null) {
-        problems.push(`${source}:${line}: ${parsed.problem.message}`);
+        problems.push({ priority: parsed.problem.ignored ? LOG_WARNING : LOG_ERR, file: source, line, message: `${source}:${line}: ${parsed.problem.message}` });
         badSetting ||= !parsed.problem.ignored;
       }
       continue;
