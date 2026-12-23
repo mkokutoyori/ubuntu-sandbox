@@ -144,6 +144,10 @@ Attendons que les 30 secondes soient passées, puis envoyons un message depuis `
 TCP garantit qu'un message envoyé est bien reçu, ou que l'émetteur sait qu'il ne l'a pas été. Il ne garde rien de côté pour plus tard. Pendant que l'action était suspendue, rsyslog n'avait nulle part où mettre les messages à envoyer : il les a abandonnés. Pour les conserver, il faut une **file d'attente**.
 :::
 
+::: info
+Si vous cherchez une trace de ces messages dans `/var/spool/rsyslog`, vous n'y trouverez rien, et c'est normal : ce dossier reste vide tant qu'aucune action n'a de file d'attente. Il va se remplir dans la section suivante.
+:::
+
 ### Une file d'attente pour ne rien perdre
 
 Une file d'attente, c'est une salle d'attente pour messages : ils y patientent jusqu'à ce que l'action puisse les envoyer. Par défaut, une action de rsyslog n'a pas de file à elle. Donnons-lui-en une, avec quatre réglages de plus :
@@ -165,7 +169,7 @@ Et ces fichiers, où rsyslog les range-t-il ? Dans son **répertoire de travail*
 
 {{step:ch09-pannes-2}}
 
-Deux messages en souffrance, et pourtant le répertoire de travail est vide. Normal : la file est en mémoire, et elle a encore beaucoup de place. Elle n'utilise le disque que lorsqu'elle déborde... ou lorsque rsyslog doit s'arrêter. Et c'est bien ce qui menace nos messages : si `SRV-WEB` redémarre avant le retour de `SRV-LOGS`, tout ce qui est en mémoire disparaît. Arrêtons donc rsyslog sur `SRV-WEB`, comme le ferait un redémarrage :
+Deux messages en souffrance, et pourtant le répertoire de travail est vide. Normal : la file est en mémoire, et elle a encore beaucoup de place. Elle n'utilise le disque que lorsqu'elle déborde... ou lorsque rsyslog doit s'arrêter. Car la mémoire d'un programme disparaît avec lui : si rsyslog s'arrêtait sur `SRV-WEB` avant le retour de `SRV-LOGS`, nos deux messages seraient perdus. C'est là qu'intervient `queue.saveOnShutdown`. Vérifions, en arrêtant rsyslog sur `SRV-WEB`, comme le ferait un redémarrage de la machine :
 
 {{step:ch09-arret}}
 
@@ -189,6 +193,10 @@ Fin de la panne. `SRV-LOGS` d'abord, puis `SRV-WEB`, à qui nous faisons écrire
 {{step:ch09-reprise-vu}}
 
 Rien n'a été perdu ! `Panne 3` et `Panne 4` ont attendu sur le disque de `SRV-WEB`, rsyslog les a relus à son redémarrage, et les a envoyés dès que `SRV-LOGS` a répondu, dans l'ordre, avant `Retour 2`.
+
+::: warning
+Tout repose sur un arrêt **propre**. `systemctl stop rsyslog` et `reboot` préviennent rsyslog, qui prend le temps d'écrire sa file. Le bouton d'alimentation du simulateur, lui, revient à arracher la prise : personne n'est prévenu, et ce qui était en mémoire est perdu. Le dossier `/var/spool/rsyslog` sera vide au rallumage. De même, si vous débranchez `SRV-LOGS` au lieu d'arrêter son rsyslog, `SRV-WEB` croit un moment que la connexion tient toujours, et les premiers messages partent dans le vide. Nous verrons dans la partie 4 comment s'en protéger.
+:::
 
 ::: info
 rsyslog préfère un message en double à un message perdu. Si le collecteur tombe au beau milieu d'un envoi, rsyslog ne peut pas savoir si le dernier message est arrivé ; à la reprise, il le renvoie. Ne vous étonnez donc pas de trouver, de temps en temps, une ligne en double sur `SRV-LOGS` juste après une panne.

@@ -10,11 +10,11 @@ Entrez dans la réserve de la Brûlerie. Les sacs de café y sont rangés par or
 
 ```console
 root@srv-logs:~# wc -l /var/log/syslog
-227 /var/log/syslog
+224 /var/log/syslog
 root@srv-logs:~# grep -c srv-web /var/log/syslog
-55
+56
 root@srv-logs:~# grep -c srv-logs /var/log/syslog
-127
+125
 ```
 
 La commande `wc -l` compte les lignes d'un fichier, et `grep -c` compte celles qui contiennent un texte. Voyez comme `srv-web` est noyé dans la masse : la plus grosse part des lignes vient de `srv-logs` lui-même, qui n'a pourtant rien de passionnant à raconter.
@@ -81,13 +81,13 @@ Et sur `SRV-LOGS` :
 ```console
 root@srv-logs:~# ls -l /var/log/machines
 total 8
-drwxr-x--- 2 syslog adm 4096 Dec 23 15:31 pc-admin
-drwxr-x--- 2 syslog adm 4096 Dec 23 15:31 srv-web
+drwxr-x--- 2 syslog adm 4096 Dec 23 16:02 pc-admin
+drwxr-x--- 2 syslog adm 4096 Dec 23 16:02 srv-web
 root@srv-logs:~# grep 'mon tiroir' /var/log/machines/*/messages.log
-/var/log/machines/pc-admin/messages.log:Dec 23 15:31:56 pc-admin root: un message pour mon tiroir
-/var/log/machines/pc-admin/messages.log:Dec 23 15:31:56 pc-admin root: un message pour mon tiroir
-/var/log/machines/srv-web/messages.log:Dec 23 15:31:56 srv-web root: un message pour mon tiroir
-/var/log/machines/srv-web/messages.log:Dec 23 15:31:56 srv-web root: un message pour mon tiroir
+/var/log/machines/pc-admin/messages.log:Dec 23 16:02:01 pc-admin root: un message pour mon tiroir
+/var/log/machines/pc-admin/messages.log:Dec 23 16:02:01 pc-admin root: un message pour mon tiroir
+/var/log/machines/srv-web/messages.log:Dec 23 16:02:01 srv-web root: un message pour mon tiroir
+/var/log/machines/srv-web/messages.log:Dec 23 16:02:01 srv-web root: un message pour mon tiroir
 ```
 
 Magnifique ! Personne n'a créé ces dossiers à la main : rsyslog les a fabriqués en recevant le premier message de chaque machine. Branchez demain une neuvième machine, elle aura son tiroir toute seule.
@@ -105,7 +105,7 @@ root@srv-logs:~# grep -c tiroir /var/log/syslog
 0
 root@srv-logs:~# logger "et moi ?"
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 23 15:31:59 srv-logs root: et moi ?
+Dec 23 16:02:04 srv-logs root: et moi ?
 ```
 
 Zéro : les messages des autres machines n'y entrent plus, grâce à `stop`. Le fichier redevient ce qu'il est sur n'importe quel serveur Ubuntu, le journal de la machine elle-même.
@@ -167,7 +167,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#interface FastEthernet0/5
 SW-BUREAU(config-if)#description Imprimante du bureau
 SW-BUREAU(config-if)#end
-*Dec 23 15:31:59.992: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:02:04.618: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#copy running-config startup-config
 Destination filename [startup-config]?
 Building configuration...
@@ -178,7 +178,7 @@ Building configuration...
 root@srv-logs:~# ls /var/log/machines
 pc-admin  srv-web  SW-BUREAU
 root@srv-logs:~# cat /var/log/machines/SW-BUREAU/messages.log
-Dec 23 15:31:59 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
+Dec 23 16:02:04 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le commutateur a son tiroir, et son nom vient de `logging origin-id hostname`, le réglage du chapitre 10. Nos efforts de l'époque sont récompensés : sans lui, le dossier s'appellerait `192.168.10.2`.
@@ -201,7 +201,7 @@ root@pc-admin:~# echo "<13>1 $(date -Is) ../../../tmp/surprise essai - - - couco
 root@srv-logs:~# ls /tmp/surprise
 ls: cannot access '/tmp/surprise': No such file or directory
 root@srv-logs:~# grep blocked /var/log/syslog
-Dec 23 15:32:00 srv-logs rsyslogd: omfile: dynafile path traversal blocked: '/var/log/machines/../../../tmp/surprise/messages.log' resolves outside base '/var/log/machines' [v8.2610.0 try https://www.rsyslog.com/e/2207 ]
+Dec 23 16:02:05 srv-logs rsyslogd: omfile: dynafile path traversal blocked: '/var/log/machines/../../../tmp/surprise/messages.log' resolves outside base '/var/log/machines' [v8.2610.0 try https://www.rsyslog.com/e/2207 ]
 ```
 
 Ouf ! rsyslog a vu le piège. Il a remarqué que le chemin sortait de `/var/log/machines`, la partie du modèle qui se trouve avant le trou, et il a refusé d'écrire (*path traversal blocked*). Il l'a même signalé dans son journal.
@@ -239,7 +239,7 @@ root@pc-admin:~# echo "<13>1 $(date -Is) .. essai - - - coucou" | nc -u -w1 srv-
 root@srv-logs:~# ls -A /var/log/machines
 _.  .._.._.._tmp_surprise  pc-admin  srv-web  SW-BUREAU
 root@srv-logs:~# cat /var/log/machines/_./messages.log
-Dec 23 15:32:03 .. essai coucou
+Dec 23 16:02:08 .. essai coucou
 ```
 
 Les deux messages sont là, chacun dans un dossier au nom bizarre mais inoffensif. L'option s'occupe aussi des noms `.` et `..`, dont elle remplace le premier point. L'option `-A` de `ls` était nécessaire pour les voir tous : Linux cache les noms qui commencent par un point.
@@ -275,13 +275,13 @@ Attendons le passage de la tâche planifiée de `SRV-FICHIERS`, puis cherchons :
 root@srv-logs:~# ls /var/log/machines
 pc-admin  SRV-FICHIERS.mirabelle.lan  srv-web  SW-BUREAU
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs' /var/log/machines/*/messages.log | sort
-Dec 23 15:32:05 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5176] Echec de connexion pour Administrator via sshd.exe (evenement 1100)
-Dec 23 15:32:05 srv-web sshd[96]: Failed password for invalid user stagiaire from 192.168.10.20 port 59732 ssh2
+Dec 23 16:02:10 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5176] Echec de connexion pour Administrator via sshd.exe (evenement 1100)
+Dec 23 16:02:10 srv-web sshd[97]: Failed password for invalid user stagiaire from 192.168.10.20 port 32940 ssh2
 ```
 
 Le tiroir de `SRV-FICHIERS` est apparu avec son premier message. Et notre méthode du chapitre 12 marche toujours : dans le shell, `*` signifie « tous les dossiers », donc `/var/log/machines/*/messages.log` désigne les journaux de toutes les machines à la fois. Si vous ne vous intéressez qu'à l'une d'elles, vous ouvrez son tiroir. Si vous cherchez une histoire qui en traverse plusieurs, vous les ouvrez toutes. Nous avons gagné sur les deux tableaux.
 
-::: tip
+::: info
 `%HOSTNAME%` n'est pas le seul trou possible. `%PROGRAMNAME%` est le nom du programme : `/var/log/machines/%HOSTNAME:::secpath-replace%/%PROGRAMNAME:::secpath-replace%.log` donnerait un fichier `sshd.log`, un fichier `cron.log`, etc., dans le dossier de chaque machine. `%$YEAR%`, `%$MONTH%` et `%$DAY%` sont la date du jour. Attention seulement à ne pas trop en faire : un placard aux deux cents tiroirs n'est pas mieux rangé qu'une caisse.
 :::
 

@@ -93,6 +93,88 @@ const OUR_RESTARTS = [
 const FAULTY_LINE = (rule: string): string => `echo '${rule}' > /etc/rsyslog.d/24-essai.conf\nrsyslogd -N1`;
 const syntaxError = (token: string): RegExp => new RegExp(`24-essai\\.conf, on or before line 1: syntax error on token '${token}'`);
 
+const LINE_TEMPLATE = [
+  "cat > /etc/rsyslog.d/22-formes.conf <<'FIN'",
+  'template(name="Ligne" type="string"',
+  '         string="%TIMESTAMP:::date-rfc3339% %HOSTNAME% %syslogseverity-text% %syslogtag%%msg:::sp-if-no-1st-sp%%msg:::drop-last-lf%\\n")',
+  'FIN',
+].join('\n');
+
+const ALERT_TEMPLATE = [
+  "cat >> /etc/rsyslog.d/22-formes.conf <<'FIN'",
+  'template(name="Alerte" type="list") {',
+  '    constant(value="ecrit ")',
+  '    property(name="timereported" dateFormat="rfc3339")',
+  '    constant(value=" recu ")',
+  '    property(name="timegenerated" dateFormat="rfc3339")',
+  '    constant(value=" ")',
+  '    property(name="hostname")',
+  '    constant(value=" ")',
+  '    property(name="syslogseverity-text" caseConversion="upper")',
+  '    constant(value=" ")',
+  '    property(name="syslogtag")',
+  '    property(name="msg" spIfNo1stSp="on")',
+  '    property(name="msg" dropLastLf="on")',
+  '    constant(value="\\n")',
+  '}',
+  'FIN',
+].join('\n');
+
+const JSON_TEMPLATE = [
+  "cat >> /etc/rsyslog.d/22-formes.conf <<'FIN'",
+  'template(name="EnJson" type="list" option.jsonf="on") {',
+  '    property(outname="heure" name="timereported" dateFormat="rfc3339" format="jsonf")',
+  '    property(outname="machine" name="hostname" format="jsonf")',
+  '    property(outname="gravite" name="syslogseverity-text" format="jsonf")',
+  '    property(outname="programme" name="programname" format="jsonf")',
+  '    property(outname="message" name="msg" format="jsonf")',
+  '}',
+  'FIN',
+].join('\n');
+
+const ISO_SECONDS = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d';
+const ISO = `${ISO_SECONDS}(?:\\.\\d+)?\\+00:00`;
+const isoLine = (host: string, text: string): RegExp => new RegExp(`^${ISO} ${host} ${text}$`, 'm');
+
+const NGINX_INPUT = [
+  "cat > /etc/rsyslog.d/60-nginx.conf <<'FIN'",
+  'module(load="imfile")',
+  'input(type="imfile" File="/var/log/nginx/access.log"',
+  '      Tag="nginx-acces:" Severity="info" Facility="local6")',
+  'input(type="imfile" File="/var/log/nginx/error.log"',
+  '      Tag="nginx-erreurs:" Severity="warning" Facility="local6")',
+  'FIN',
+].join('\n');
+const SHOP_DRAWER = `${MACHINES}/srv-web/messages.log`;
+const QUIET_VISIT = (page: string): string => `curl -s -o /dev/null http://srv-web/${page}`;
+const NGINX_REQUEST = (page: string, status: number): string => `192\\.168\\.10\\.20 - - \\[\\d\\d/\\w{3}/\\d{4}:\\d\\d:\\d\\d:\\d\\d \\+0000\\] "GET /${page} HTTP/1\\.1" ${status} \\d+ "-" "curl/8\\.5\\.0"`;
+
+const SHOP_RULE = [
+  "cat > /etc/rsyslog.d/27-boutique.conf <<'FIN'",
+  'template(name="Brut" type="string" string="%msg:2:$:drop-last-lf%\\n")',
+  'ruleset(name="boutique") {',
+  '    if $programname == "nginx-acces" then {',
+  '        action(type="omfile" template="Brut" file="/var/log/boutique.log"',
+  '               fileCreateMode="0640" fileGroup="adm")',
+  '    }',
+  '}',
+  'FIN',
+].join('\n');
+
+const CABLE_RULE = [
+  "cat > /etc/rsyslog.d/28-cables.conf <<'FIN'",
+  'template(name="Cable" type="string"',
+  '         string="%TIMESTAMP:::date-rfc3339% %HOSTNAME%%msg:::drop-last-lf%\\n")',
+  'ruleset(name="cables") {',
+  '    if $syslogtag contains "LINK-3-UPDOWN" then {',
+  '        action(type="omfile" template="Cable" file="/var/log/cables.log"',
+  '               fileCreateMode="0640" fileGroup="adm")',
+  '    }',
+  '}',
+  'FIN',
+].join('\n');
+const CALLED_FROM_THE_DRAWERS = (ruleset: string): string => `sed -i '/call securite/a\\    call ${ruleset}' /etc/rsyslog.d/25-machines.conf\n${CHECK_AND_RESTART}`;
+
 export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linux('ch13-grenier', 'SRV-LOGS', 'wc -l /var/log/syslog\ngrep -c srv-web /var/log/syslog\ngrep -c srv-logs /var/log/syslog', [/^\d+ \/var\/log\/syslog$/m]),
   linux('ch13-regle', 'SRV-LOGS', MACHINE_RULE, [CONFIG_VALID]),
@@ -143,4 +225,61 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linux('ch14-faute-egal', 'SRV-LOGS', FAULTY_LINE('if $programname = "sshd" then stop'), [syntaxError('=')]),
   linux('ch14-faute-muette', 'SRV-LOGS', FAULTY_LINE('if $programname == "SSHD" then stop'), [CONFIG_VALID], { forbids: [/error/] }),
   linux('ch14-menage', 'SRV-LOGS', 'rm /etc/rsyslog.d/24-essai.conf\nls /etc/rsyslog.d', [/26-securite\.conf/], { forbids: [/essai/] }),
+  linux('ch15-avril', 'SRV-LOGS', "printf 'Mar 30 08:00:00 srv-web demarrage\\nApr  2 09:00:00 srv-web panne\\n' | sort", [/^Apr  2 09:00:00 srv-web panne\nMar 30 08:00:00 srv-web demarrage$/m]),
+  linux('ch15-coupable', 'SRV-LOGS', 'grep Template /etc/rsyslog.conf', [/^\$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat$/m]),
+  linux('ch15-ligne', 'SRV-LOGS', LINE_TEMPLATE, [/^$/m]),
+  linux('ch15-brancher', 'SRV-LOGS', `cd /etc/rsyslog.d\nsed -i 's/type="omfile"/type="omfile" template="Ligne"/' 25-machines.conf 26-securite.conf\ngrep omfile 25-machines.conf 26-securite.conf\ncd\n${CHECK_AND_RESTART}`, [
+    /^25-machines\.conf: +action\(type="omfile" template="Ligne" dynaFile="ParMachine"$/m, /^26-securite\.conf: +action\(type="omfile" template="Ligne" file=/m, CONFIG_VALID,
+  ], { forbids: [/error/] }),
+  linux('ch15-essai', 'SRV-WEB', 'logger -p user.debug "le four a pris de l\'age"\nlogger -p user.crit "le four a pris feu"', [/^$/m]),
+  ios('ch15-essai-cisco', 'SW-BUREAU', 'configure terminal\ninterface FastEthernet0/6\nno description\nend', [/%SYS-5-CONFIG_I/]),
+  linux('ch15-essai-vu', 'SRV-LOGS', `tail -n 1 ${MACHINES}/srv-web/messages.log\ntail -n 1 /var/log/alertes.log\ntail -n 1 /var/log/securite.log`, [
+    isoLine('srv-web', 'crit root: le four a pris feu'), isoLine('SW-BUREAU', 'notice %SYS-5-CONFIG_I: Configured from console by console'),
+  ], { advanceMs: 2_000 }),
+  linux('ch15-crit', 'SRV-LOGS', `grep -h ' crit ' ${MACHINES}/*/messages.log`, [isoLine('srv-web', 'crit root: le four a pris feu')], { forbids: [/l'age/] }),
+  linux('ch15-alerte', 'SRV-LOGS', ALERT_TEMPLATE, [/^$/m]),
+  linux('ch15-alerte-brancher', 'SRV-LOGS', `sed -i 's/template="Ligne" file=/template="Alerte" file=/' /etc/rsyslog.d/25-machines.conf\ngrep Alerte /etc/rsyslog.d/25-machines.conf\n${CHECK_AND_RESTART}`, [
+    /action\(type="omfile" template="Alerte" file="\/var\/log\/alertes\.log"$/m, CONFIG_VALID,
+  ], { forbids: [/error/] }),
+  linux('ch15-normal', 'PC-ADMIN', 'logger -p user.err "tout est branche"', [/^$/m]),
+  linux('ch15-coupure', 'PC-ADMIN', 'ip link set eth0 down\nlogger -p user.err "je suis debranche"\nsleep 20\nip link set eth0 up', [/^$/m], { advanceMs: 5_000 }),
+  linux('ch15-coupure-vu', 'SRV-LOGS', "grep branche /var/log/alertes.log", [
+    new RegExp(`^ecrit (${ISO_SECONDS})\\+00:00 recu \\1\\.\\d{6}\\+00:00 pc-admin ERR root: tout est branche$`, 'm'),
+    new RegExp(`^ecrit (${ISO_SECONDS})\\+00:00 recu (?!\\1)${ISO} pc-admin ERR root: je suis debranche$`, 'm'),
+  ], { advanceMs: 60_000 }),
+  linux('ch15-json', 'SRV-LOGS', JSON_TEMPLATE, [/^$/m]),
+  linux('ch15-json-brancher', 'SRV-LOGS', `sed -i '/call securite/a\\    action(type="omfile" template="EnJson" file="/var/log/tout.json")' /etc/rsyslog.d/25-machines.conf\n${CHECK_AND_RESTART}`, [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch15-json-essai', 'SRV-WEB', "logger -p user.info 'Le four chauffe'\nlogger -p user.err 'Le four affiche \"E12\" et s arrete'", [/^$/m]),
+  linux('ch15-json-vu', 'SRV-LOGS', 'tail -n 1 /var/log/tout.json', [
+    new RegExp(`^\\{"heure":"${ISO}", "machine":"srv-web", "gravite":"err", "programme":"root", "message":" Le four affiche \\\\"E12\\\\" et s arrete"\\}$`, 'm'),
+  ], { advanceMs: 2_000 }),
+  linux('ch15-json-fin', 'SRV-LOGS', `sed -i '/EnJson/d' /etc/rsyslog.d/25-machines.conf\n${CHECK_AND_RESTART}\nrm /var/log/tout.json`, [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch16-visites', 'PC-ADMIN', `${QUIET_VISIT('')}\n${QUIET_VISIT('admin.php')}`, [/^$/m]),
+  linux('ch16-nginx', 'SRV-WEB', 'ls -l /var/log/nginx\ntail -n 2 /var/log/nginx/access.log', [new RegExp(`^${NGINX_REQUEST('admin\\.php', 404)}$`, 'm')], { capture: { VISITSTAMP: /(\[[^\]]+\]) "GET \/admin\.php/ } }),
+  linux('ch16-rien', 'SRV-LOGS', `grep -c nginx-acces ${SHOP_DRAWER}\ngrep -c admin.php ${SHOP_DRAWER}`, [/^0$/m]),
+  linux('ch16-regle', 'SRV-WEB', `${NGINX_INPUT}\n${CHECK_AND_RESTART}`, [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch16-rattrapage', 'SRV-LOGS', `grep nginx-acces ${SHOP_DRAWER}`, [isoLine('srv-web', `info nginx-acces: ${NGINX_REQUEST('admin\\.php', 404)}`)], { advanceMs: 2_000 }),
+  linux('ch16-visite-prix', 'PC-ADMIN', QUIET_VISIT('prix.html'), [/^$/m]),
+  linux('ch16-direct', 'SRV-LOGS', `grep prix ${SHOP_DRAWER}`, [isoLine('srv-web', `info nginx-acces: ${NGINX_REQUEST('prix\\.html', 404)}`), isoLine('srv-web', 'warning nginx-erreurs: .*prix\\.html.*')], { advanceMs: 2_000 }),
+  linux('ch16-arret', 'SRV-WEB', 'systemctl stop rsyslog\nls /var/spool/rsyslog\ncat /var/spool/rsyslog/imfile-state*', [/^imfile-state/m, /access\.log", .*"curr_offs": \d+/]),
+  linux('ch16-visite-manquee', 'PC-ADMIN', QUIET_VISIT('moulin.html'), [/^$/m]),
+  linux('ch16-relance', 'SRV-WEB', 'systemctl start rsyslog', [/^$/m], { advanceMs: 10_000 }),
+  linux('ch16-reprise', 'SRV-LOGS', `grep nginx-acces ${SHOP_DRAWER} | tail -n 2`, [isoLine('srv-web', `info nginx-acces: ${NGINX_REQUEST('prix\\.html', 404)}`), isoLine('srv-web', `info nginx-acces: ${NGINX_REQUEST('moulin\\.html', 404)}`)], { advanceMs: 5_000 }),
+  linux('ch16-copie', 'SRV-WEB', 'grep -c nginx- /var/log/syslog', [/^[1-9]\d*$/m]),
+  linux('ch16-copie-fin', 'SRV-WEB', `sed -i 's/^\\*\\.\\*;auth,authpriv\\.none/*.*;auth,authpriv,local6.none/' /etc/rsyslog.d/50-default.conf\ngrep local6 /etc/rsyslog.d/50-default.conf\n${CHECK_AND_RESTART}`, [/^\*\.\*;auth,authpriv,local6\.none\t+-\/var\/log\/syslog$/m, CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch16-bilan', 'SRV-LOGS', `grep nginx-acces ${SHOP_DRAWER} | awk '{print $11, $13}' | sort | uniq -c | sort -rn`, [/^ +\d+ \/ 200$/m, /^ +\d+ \/admin\.php 404$/m]),
+  linux('ch17-boutique', 'SRV-LOGS', `${SHOP_RULE}\n${CALLED_FROM_THE_DRAWERS('boutique')}`, [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch17-visites', 'PC-ADMIN', `${QUIET_VISIT('')}\n${QUIET_VISIT('')}\n${QUIET_VISIT('moulin.html')}`, [/^$/m]),
+  linux('ch17-boutique-vu', 'SRV-LOGS', "tail -n 2 /var/log/boutique.log\nawk '{print $7}' /var/log/boutique.log | sort | uniq -c | sort -rn", [
+    new RegExp(`^${NGINX_REQUEST('moulin\\.html', 404)}$`, 'm'), /^ +\d+ \/$/m, /^ +1 \/moulin\.html$/m,
+  ], { advanceMs: 2_000 }),
+  linux('ch17-promo', 'SRV-WEB', "echo 'servre { }' > /etc/nginx/conf.d/promo.conf\nsystemctl restart nginx", [/^Job for nginx\.service failed because the control process exited with error code\.$/m]),
+  linux('ch17-boutique-fermee', 'PC-ADMIN', 'curl http://srv-web/', [/Connection refused|Failed to connect/]),
+  linux('ch17-panne-alerte', 'SRV-LOGS', 'tail -n 1 /var/log/alertes.log', [new RegExp(`^ecrit ${ISO} recu ${ISO} srv-web ERR systemd\\[1\\]: Failed to start A high performance web server`, 'm')], { advanceMs: 2_000 }),
+  linux('ch17-panne-raison', 'SRV-LOGS', `grep nginx ${SHOP_DRAWER} | grep -v nginx-acces | tail -n 5`, [/nginx: \[emerg\] unknown directive "servre" in \/etc\/nginx\/conf\.d\/promo\.conf:1$/m]),
+  linux('ch17-repare', 'SRV-WEB', 'rm /etc/nginx/conf.d/promo.conf\nsystemctl restart nginx\nsystemctl is-active nginx', [/^active$/m]),
+  linux('ch17-cables', 'SRV-LOGS', `${CABLE_RULE}\n${CALLED_FROM_THE_DRAWERS('cables')}`, [CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch17-debranche', 'PC-ADMIN', 'ip link set eth0 down\nsleep 8\nip link set eth0 up', [/^$/m], { advanceMs: 2_000 }),
+  linux('ch17-cables-vu', 'SRV-LOGS', 'cat /var/log/cables.log', [isoLine('SW-BUREAU', 'Interface FastEthernet0/2, changed state to down'), isoLine('SW-BUREAU', 'Interface FastEthernet0/2, changed state to up')], { advanceMs: 5_000 }),
+  linux('ch17-placard', 'SRV-LOGS', 'ls /etc/rsyslog.d\ngrep call /etc/rsyslog.d/25-machines.conf\nls /var/log/*s.log /var/log/securite.log /var/log/boutique.log', [/28-cables\.conf/, /^ {4}call cables$/m, /^ {4}call boutique$/m, /^ {4}call securite$/m, /^ {4}call ranger$/m]),
 ];

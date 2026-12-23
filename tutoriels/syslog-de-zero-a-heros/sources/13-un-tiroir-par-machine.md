@@ -160,7 +160,7 @@ Attendons le passage de la tâche planifiée de `SRV-FICHIERS`, puis cherchons :
 
 Le tiroir de `SRV-FICHIERS` est apparu avec son premier message. Et notre méthode du chapitre 12 marche toujours : dans le shell, `*` signifie « tous les dossiers », donc `/var/log/machines/*/messages.log` désigne les journaux de toutes les machines à la fois. Si vous ne vous intéressez qu'à l'une d'elles, vous ouvrez son tiroir. Si vous cherchez une histoire qui en traverse plusieurs, vous les ouvrez toutes. Nous avons gagné sur les deux tableaux.
 
-::: tip
+::: info
 `%HOSTNAME%` n'est pas le seul trou possible. `%PROGRAMNAME%` est le nom du programme : `/var/log/machines/%HOSTNAME:::secpath-replace%/%PROGRAMNAME:::secpath-replace%.log` donnerait un fichier `sshd.log`, un fichier `cron.log`, etc., dans le dossier de chaque machine. `%$YEAR%`, `%$MONTH%` et `%$DAY%` sont la date du jour. Attention seulement à ne pas trop en faire : un placard aux deux cents tiroirs n'est pas mieux rangé qu'une caisse.
 :::
 
