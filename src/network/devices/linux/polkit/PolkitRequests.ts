@@ -1,4 +1,5 @@
 import { systemctlPolkitRequests } from '../systemd/SystemctlAuthorization';
+import { resolvectlPolkitRequests } from '../commands/net/resolvectl/ResolvectlAuthorization';
 import type { PolkitRequest } from './PolkitAuthority';
 
 interface GuardedVerb {
@@ -33,10 +34,11 @@ const GUARDED: Readonly<Record<string, Readonly<Record<string, GuardedVerb>>>> =
   },
 };
 
-export const POLKIT_CLIENTS: ReadonlySet<string> = new Set(['systemctl', 'service', ...Object.keys(GUARDED)]);
+export const POLKIT_CLIENTS: ReadonlySet<string> = new Set(['systemctl', 'service', 'resolvectl', ...Object.keys(GUARDED)]);
 
 export function polkitRequestsOf(command: string, args: readonly string[]): PolkitRequest[] {
   if (command === 'systemctl') return systemctlPolkitRequests(args);
+  if (command === 'resolvectl') return resolvectlPolkitRequests(args);
   const verb = args.find((word) => !word.startsWith('-')) ?? '';
   const guarded = GUARDED[command]?.[verb];
   return guarded === undefined ? [] : [{

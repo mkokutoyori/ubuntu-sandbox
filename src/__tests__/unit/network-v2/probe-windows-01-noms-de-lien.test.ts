@@ -23,6 +23,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import {
   DNS_CLIENT_POLICY_KEY, ENABLE_MULTICAST_VALUE, ENABLE_MDNS_VALUE,
 } from '@/network/devices/windows/WinDnsClientPolicy';
+import { enableLinkLocalNames } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -60,8 +61,7 @@ async function mixte(): Promise<{ win: Win; lin: Lin }> {
   win.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), MASK);
   lin.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), MASK);
   await lin.executeCommand("sudo sh -c 'printf \"nameserver 127.0.0.53\\n\" > /etc/resolv.conf'");
-  await lin.executeCommand('sudo resolvectl llmnr eth0 yes');
-  await lin.executeCommand('sudo resolvectl mdns eth0 yes');
+  await enableLinkLocalNames(lin);
   const w = win as Win, l = lin as Lin;
   await Promise.all([
     w.getMdnsAgent().whenReady(), w.getLlmnrAgent().whenReady(),
@@ -118,7 +118,7 @@ describe('Scénario 1 — une machine Windows se laisse trouver', () => {
     expect(
       await lin.executeCommand('resolvectl query win10'),
       'un hôte éteint ne peut pas continuer de revendiquer son nom',
-    ).toContain('Name or service not known');
+    ).toContain('win10: resolve call failed');
   }, LONG);
 });
 
@@ -195,7 +195,7 @@ describe('Scénario 3 — la stratégie du registre commande les répondeurs', (
     await win.executeCommand(regAdd(ENABLE_MULTICAST_VALUE, 0));
     await lin.executeCommand('sudo resolvectl flush-caches');
     expect(await lin.executeCommand('resolvectl query win10'))
-      .toContain('Name or service not known');
+      .toContain('win10: resolve call failed');
     expect(
       await lin.executeCommand('resolvectl query win10.local'),
       'éteindre LLMNR ne doit pas emporter mDNS',

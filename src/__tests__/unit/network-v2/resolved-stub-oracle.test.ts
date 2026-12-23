@@ -114,6 +114,7 @@ describe('Oracle - the stub of systemd-resolved 255 against the simulated stub o
 
   it('every step of the recording, replayed on the lab in the same order with the same waits, answers with the same status, flags, EDNS size, records and TTL arithmetic', async () => {
     const lab = await bench();
+    await lab.asked(ASK, 'sh', "sudo sed -i 's/^#Cache=no-negative/Cache=yes/' /etc/systemd/resolved.conf; sudo systemctl restart systemd-resolved");
     await lab.asked(ASK, 'sh', "echo '10.20.20.99 printer.horizon.local printer' | sudo tee -a /etc/hosts");
     const replies = new Map<string, Reply>();
     const differences: string[] = [];

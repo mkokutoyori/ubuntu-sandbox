@@ -136,8 +136,8 @@ Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV
 
 ```console
 root@srv-tilleuls:/srv/dossiers# dmesg | grep -A 1 martian
-[ 7265.175033] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
-[ 7265.175033] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
+[ 7274.925068] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
+[ 7274.925068] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
 ```
 
 Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
@@ -194,7 +194,7 @@ Le deuxième concerne les **liens symboliques** (*symbolic links*), ces raccourc
 ```console
 root@srv-tilleuls:/srv/dossiers# su camille -c "ln -s /etc/shadow /tmp/journal"
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/journal
-lrwxrwxrwx 1 camille camille 11 Dec 23 23:34 /tmp/journal -> /etc/shadow
+lrwxrwxrwx 1 camille camille 11 Dec 24 00:58 /tmp/journal -> /etc/shadow
 root@srv-tilleuls:/srv/dossiers# echo test > /tmp/journal
 bash: /tmp/journal: Permission denied
 root@srv-tilleuls:/srv/dossiers# sysctl fs.protected_symlinks
@@ -208,7 +208,7 @@ Le troisième, `fs.protected_regular`, vise un dernier piège. Imaginons qu'un s
 ```console
 root@srv-tilleuls:/srv/dossiers# su camille -c "echo bonjour > /tmp/rapport"
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/rapport
--rw-rw---- 1 camille camille 8 Dec 23 23:34 /tmp/rapport
+-rw-rw---- 1 camille camille 8 Dec 24 00:58 /tmp/rapport
 root@srv-tilleuls:/srv/dossiers# echo secret > /tmp/rapport
 bash: /tmp/rapport: Permission denied
 root@srv-tilleuls:/srv/dossiers# cat /tmp/rapport
@@ -233,9 +233,9 @@ Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au 
 root@srv-tilleuls:/srv/dossiers# sysctl kernel.randomize_va_space
 kernel.randomize_va_space = 2
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
-7ffd912bf000-7ffd912d4000 rw-p 00000000 00:00 0                          [stack]
+7ffd3cf42000-7ffd3cf57000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
-7ffff66d2000-7ffff66e7000 rw-p 00000000 00:00 0                          [stack]
+7ffd3612c000-7ffd36141000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:/srv/dossiers# sysctl -w kernel.randomize_va_space=0
 kernel.randomize_va_space = 0
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
@@ -252,38 +252,56 @@ Avec la valeur 2 (celle d'Ubuntu), la pile change de place d'un lancement à l'a
 Vous croiserez parfois des tutoriels qui recommandent `kernel.randomize_va_space = 0` pour « faciliter le débogage ». Sur un serveur, ne le faites jamais : vous offririez à un attaquant une carte exacte de la mémoire de tous vos programmes.
 :::
 
-### La porte LLMNR
+### Une porte à garder fermée : LLMNR
 
-Au chapitre 15, en listant les programmes qui écoutent, nous avions repéré `systemd-resolve` sur le port UDP 5355, sur toutes les adresses, et je vous avais promis d'y revenir. Le voici :
+Quittons un instant le noyau pour rendre visite à `systemd-resolve`, le petit résolveur DNS de la machine. Au chapitre 15, nous avons vu qu'il n'écoute que sur `127.0.0.53`, à l'abri du réseau. Il sait pourtant parler un second protocole, qui, lui, se pratique avec tout le voisinage : **LLMNR** (*Link-Local Multicast Name Resolution*). Demandons-lui s'il s'en sert :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ss -ulnp | grep 5355
-UNCONN 0      0            0.0.0.0:5355      0.0.0.0:*    users:(("systemd-resolve",pid=225,fd=5))
-UNCONN 0      0               [::]:5355         [::]:*    users:(("systemd-resolve",pid=225,fd=6))
-root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 3
+root@srv-tilleuls:/srv/dossiers# grep LLMNR /etc/systemd/resolved.conf
+#LLMNR=no
+root@srv-tilleuls:/srv/dossiers# ss -ulnp | grep -c 5355
+0
+root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 2
 Global
-       LLMNR setting: yes
-MulticastDNS setting: no
+       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
 ```
 
-C'est **LLMNR** (*Link-Local Multicast Name Resolution*). Ce protocole permet à une machine de demander à tout le réseau local « qui s'appelle `imprimante` ? » quand le DNS ne sait pas répondre, et à n'importe quelle machine de répondre « c'est moi ». Vous voyez le problème : **n'importe quelle** machine. Un attaquant présent sur le réseau peut répondre le premier à toutes ces questions et attirer vers lui des connexions destinées à d'autres, parfois avec des identifiants en prime. C'est une technique d'attaque très répandue sur les réseaux d'entreprise.
+Ubuntu le livre **désactivé**. Le fichier `/etc/systemd/resolved.conf` est entièrement commenté : ses lignes montrent la valeur par défaut, ici `LLMNR=no`. Aucun programme n'écoute sur le port 5355, celui de LLMNR (`grep -c` compte zéro ligne). Et `resolvectl` résume l'état du résolveur dans la ligne `Protocols` : un `-` devant un nom veut dire « coupé », un `+` veut dire « actif ».
 
-Notre serveur a un vrai DNS et n'a aucune raison de jouer à ce jeu. Le réglage se trouve dans `/etc/systemd/resolved.conf`, où toutes les lignes sont commentées : elles montrent la valeur par défaut. Nous décommentons la ligne `LLMNR` en lui donnant la valeur `no`, puis nous redémarrons le service :
+::: question
+Si c'est déjà coupé, pourquoi en parler ?
+:::
+
+Parce que beaucoup de guides, et quelques autres distributions, l'activent « pour que les machines se trouvent toutes seules ». LLMNR permet en effet à une machine de demander à tout le réseau local « qui s'appelle `imprimante` ? » quand le DNS ne sait pas répondre, et à n'importe quelle machine de répondre « c'est moi ». Vous voyez le problème : **n'importe quelle** machine. Un attaquant présent sur le réseau peut répondre le premier à toutes ces questions et attirer vers lui des connexions destinées à d'autres, parfois avec des identifiants en prime. C'est une technique d'attaque très répandue sur les réseaux d'entreprise.
+
+Regardons ce que changerait cette simple ligne. Nous l'activons, nous redémarrons le service, puis nous observons :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# sed -i "s/^#LLMNR=yes/LLMNR=no/" /etc/systemd/resolved.conf
-root@srv-tilleuls:/srv/dossiers# grep "^LLMNR" /etc/systemd/resolved.conf
-LLMNR=no
+root@srv-tilleuls:/srv/dossiers# sed -i "s/^#LLMNR=no/LLMNR=yes/" /etc/systemd/resolved.conf
+root@srv-tilleuls:/srv/dossiers# systemctl restart systemd-resolved
+root@srv-tilleuls:/srv/dossiers# ss -ulnp | grep 5355
+UNCONN 0      0            0.0.0.0:5355       0.0.0.0:*    users:(("systemd-resolve",pid=256,fd=5))
+UNCONN 0      0               [::]:5355          [::]:*    users:(("systemd-resolve",pid=256,fd=6))
+root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 2
+Global
+       Protocols: +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+```
+
+Une porte de plus, ouverte sur **toutes** les adresses de la machine, et une ligne `Protocols` qui affiche maintenant `+LLMNR`. Notre serveur a un vrai DNS et n'a aucune raison de jouer à ce jeu : remettons la ligne dans son état d'origine et vérifions que la porte est bien refermée.
+
+```console
+root@srv-tilleuls:/srv/dossiers# sed -i "s/^LLMNR=yes/#LLMNR=no/" /etc/systemd/resolved.conf
 root@srv-tilleuls:/srv/dossiers# systemctl restart systemd-resolved
 root@srv-tilleuls:/srv/dossiers# ss -ulnp | grep -c 5355
 0
-root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 3
+root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 2
 Global
-       LLMNR setting: no
-MulticastDNS setting: no
+       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
 ```
 
-Plus aucune ligne pour le port 5355 (`grep -c` compte zéro ligne), et `resolvectl` confirme que LLMNR est désactivé. Une porte de moins.
+::: remember
+Une bonne valeur par défaut se vérifie, elle ne se suppose pas. Sur un serveur que vous n'avez pas installé vous-même, `resolvectl status` et `ss -ulnp` vous diront en deux secondes si quelqu'un a ouvert cette porte avant vous.
+:::
 
 ### Le bilan
 
@@ -304,7 +322,7 @@ root@srv-tilleuls:/srv/dossiers# ss -ulnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
 UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=247,fd=3))
 UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=247,fd=4))
-UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=256,fd=3))
+UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=257,fd=3))
 ```
 
 Le serveur ne route pas, n'accepte ni n'envoie de redirections, filtre les adresses usurpées et note les martiens, résiste aux inondations de demandes de connexion (`tcp_syncookies`, actif par défaut, permet de tenir sous un déluge de demandes de connexion jamais terminées), cache son journal du noyau, brouille la carte mémoire de ses programmes et désamorce les trois pièges de `/tmp`. Et côté UDP, il n'écoute plus que ce qui sert : `chronyd` pour l'heure, et le résolveur DNS sur sa seule adresse locale.
@@ -322,5 +340,5 @@ Vous trouverez sur Internet de longues listes de réglages « de durcissement »
 - Quand UFW est actif, son fichier `/etc/ufw/sysctl.conf` est appliqué après `/etc/sysctl.d` : un réglage qu'il fixe lui aussi (comme `log_martians`) se change dans son fichier.
 - `fs.protected_hardlinks`, `fs.protected_symlinks` et `fs.protected_regular` désamorcent les pièges tendus dans `/tmp` ; dans un script, préférez `mktemp`.
 - `kernel.randomize_va_space = 2` place la mémoire de chaque programme au hasard ; ne le mettez jamais à 0 sur un serveur.
-- LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : on le coupe avec `LLMNR=no` dans `/etc/systemd/resolved.conf`.
+- LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : Ubuntu le laisse coupé (`LLMNR=no` dans `/etc/systemd/resolved.conf`), et `resolvectl status` le confirme par `-LLMNR`.
 :::

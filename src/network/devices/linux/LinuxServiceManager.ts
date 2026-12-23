@@ -1226,10 +1226,17 @@ export class LinuxServiceManager {
       return { ok: true };
     }
     const r = this.activate(u);
-    if (r.ok) {
-      this.emitLifecycle('start', u.name);
+    return r.ok ? this.announceStarted(u) : r;
+  }
+
+  private announceStarted(u: LinuxService): OperationResult {
+    const forkedIsEnough = SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type);
+    if (!forkedIsEnough && this.oomKillIfOverMemoryMax(u, serviceMemoryProfile(u.name).rss)) {
+      return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
     }
-    return r;
+    this.emitLifecycle('start', u.name);
+    if (forkedIsEnough) this.oomKillIfOverMemoryMax(u, serviceMemoryProfile(u.name).rss);
+    return { ok: true };
   }
 
   private programs: UnitProgramHost | null = null;
@@ -1297,9 +1304,9 @@ export class LinuxServiceManager {
       if (!started.ok) return started;
       return whenReady(this.controlCommands(u, 'startPost', patient, programs), (posted) => {
         if (!posted) return whenReady(this.stopOne(u.name, patient), failed);
-        this.emitLifecycle('start', u.name);
-        this.runMainProgram(u, programs);
-        return { ok: true };
+        const announced = this.announceStarted(u);
+        if (u.state === 'active') this.runMainProgram(u, programs);
+        return announced;
       });
     };
     return whenReady(this.controlCommands(u, 'startPre', patient, programs), (prepared) => {
@@ -2330,10 +2337,6 @@ export class LinuxServiceManager {
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
     this.emitStateChanged(u.name, prev, 'active');
-    // §F5.9 — le service démarre, puis le noyau constate qu'il dépasse son
-    // plafond mémoire et le tue. L'ordre compte : sur un vrai système le
-    // processus EXISTE avant d'être tué, ce n'est pas un démarrage refusé.
-    this.oomKillIfOverMemoryMax(u, serviceMemoryProfile(u.name).rss);
     return { ok: true };
   }
 
@@ -2368,24 +2371,22 @@ export class LinuxServiceManager {
    * mot-clé distinct parce que la cause est distincte, et c'est lui qui
    * dit à l'opérateur de regarder la mémoire plutôt que la configuration.
    */
-  private oomKillIfOverMemoryMax(u: LinuxService, rssKib: number): void {
+  private oomKillIfOverMemoryMax(u: LinuxService, rssKib: number): boolean {
     // Lu sur le champ, pas via un accesseur optionnel : `u.getProperty?.()`
     // n'existait pas et l'appel se réduisait silencieusement à `undefined`,
     // donc le contrôle ne s'exécutait jamais.
     const max = parseMemoryMax(u.memoryMax);
-    if (max === null || rssKib <= max) return;
+    if (max === null || rssKib <= max || u.mainPid === undefined) return false;
     const pid = u.mainPid;
-    if (pid === undefined) return;
-    // Le noyau tue par SIGKILL — le processus n'a aucun mot à dire, et
-    // c'est pour ça qu'il ne range rien derrière lui (§F5.2).
-    this.processMgr.kill(pid, 'SIGKILL');
     this.noteMainExited(u.name, {
       signal: 'SIGKILL',
       diagnostic: `Out of memory: Killed process ${pid} (${u.name}) `
         + `total-vm:${rssKib * 3}kB, anon-rss:${rssKib}kB, file-rss:0kB, `
         + 'shmem-rss:0kB, UID:0 pgtables:64kB oom_score_adj:0',
     });
+    this.processMgr.kill(pid, 'SIGKILL');
     this.markFailed(u.name, 'oom-kill');
+    return true;
   }
 
   /**

@@ -55,6 +55,7 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { Equipment } from '@/network/equipment/Equipment';
+import { configureResolved } from '@/__tests__/support/linkLocalResolution';
 
 interface Cmd { executeCommand(cmd: string): Promise<string> }
 
@@ -86,6 +87,8 @@ async function segment() {
     'sudo ip addr add 10.0.0.1/24 dev eth0', 'sudo ip link set eth0 up');
   await taper(windows,
     'netsh interface ip set address "Ethernet0" static 10.0.0.2 255.255.255.0');
+
+  await configureResolved(linux, { LLMNR: 'yes' });
 
   return { linux, windows };
 }
@@ -135,9 +138,9 @@ describe('TEMOINS', () => {
     const { linux, windows } = await segment();
     const nom = (await taper(windows, 'hostname')).trim();
 
-    expect(await taper(linux, 'resolvectl status')).toContain('MulticastDNS setting: no');
+    expect(await taper(linux, 'resolvectl status')).toContain('-mDNS');
     expect(await taper(linux, `resolvectl query ${nom}.local`))
-      .toContain('Name or service not known');
+      .toContain('resolve call failed: No appropriate name servers or networks for name found');
   });
 
   it('`ping` ne resout pas par LLMNR, comme sur un Ubuntu sans nss-resolve', async () => {

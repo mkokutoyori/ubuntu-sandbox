@@ -2028,6 +2028,7 @@ describe('§29 — Hostname resolution under SSH', () => {
     {
       name: 'Windows hosts file entry resolves',
       setup: async (l) => {
+        l.win1.setCurrentUser('Administrator');
         await l.win1.executeCommand('echo 10.0.0.1 linux1 >> %SystemRoot%\\System32\\drivers\\etc\\hosts');
       },
       on: l => l.win1, cmd: 'ssh alice@linux1 hostname',

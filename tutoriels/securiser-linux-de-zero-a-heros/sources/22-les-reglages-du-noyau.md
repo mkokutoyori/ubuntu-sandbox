@@ -134,19 +134,31 @@ Avec la valeur 2 (celle d'Ubuntu), la pile change de place d'un lancement à l'a
 Vous croiserez parfois des tutoriels qui recommandent `kernel.randomize_va_space = 0` pour « faciliter le débogage ». Sur un serveur, ne le faites jamais : vous offririez à un attaquant une carte exacte de la mémoire de tous vos programmes.
 :::
 
-### La porte LLMNR
+### Une porte à garder fermée : LLMNR
 
-Au chapitre 15, en listant les programmes qui écoutent, nous avions repéré `systemd-resolve` sur le port UDP 5355, sur toutes les adresses, et je vous avais promis d'y revenir. Le voici :
+Quittons un instant le noyau pour rendre visite à `systemd-resolve`, le petit résolveur DNS de la machine. Au chapitre 15, nous avons vu qu'il n'écoute que sur `127.0.0.53`, à l'abri du réseau. Il sait pourtant parler un second protocole, qui, lui, se pratique avec tout le voisinage : **LLMNR** (*Link-Local Multicast Name Resolution*). Demandons-lui s'il s'en sert :
 
 {{step:ch22-llmnr}}
 
-C'est **LLMNR** (*Link-Local Multicast Name Resolution*). Ce protocole permet à une machine de demander à tout le réseau local « qui s'appelle `imprimante` ? » quand le DNS ne sait pas répondre, et à n'importe quelle machine de répondre « c'est moi ». Vous voyez le problème : **n'importe quelle** machine. Un attaquant présent sur le réseau peut répondre le premier à toutes ces questions et attirer vers lui des connexions destinées à d'autres, parfois avec des identifiants en prime. C'est une technique d'attaque très répandue sur les réseaux d'entreprise.
+Ubuntu le livre **désactivé**. Le fichier `/etc/systemd/resolved.conf` est entièrement commenté : ses lignes montrent la valeur par défaut, ici `LLMNR=no`. Aucun programme n'écoute sur le port 5355, celui de LLMNR (`grep -c` compte zéro ligne). Et `resolvectl` résume l'état du résolveur dans la ligne `Protocols` : un `-` devant un nom veut dire « coupé », un `+` veut dire « actif ».
 
-Notre serveur a un vrai DNS et n'a aucune raison de jouer à ce jeu. Le réglage se trouve dans `/etc/systemd/resolved.conf`, où toutes les lignes sont commentées : elles montrent la valeur par défaut. Nous décommentons la ligne `LLMNR` en lui donnant la valeur `no`, puis nous redémarrons le service :
+::: question
+Si c'est déjà coupé, pourquoi en parler ?
+:::
+
+Parce que beaucoup de guides, et quelques autres distributions, l'activent « pour que les machines se trouvent toutes seules ». LLMNR permet en effet à une machine de demander à tout le réseau local « qui s'appelle `imprimante` ? » quand le DNS ne sait pas répondre, et à n'importe quelle machine de répondre « c'est moi ». Vous voyez le problème : **n'importe quelle** machine. Un attaquant présent sur le réseau peut répondre le premier à toutes ces questions et attirer vers lui des connexions destinées à d'autres, parfois avec des identifiants en prime. C'est une technique d'attaque très répandue sur les réseaux d'entreprise.
+
+Regardons ce que changerait cette simple ligne. Nous l'activons, nous redémarrons le service, puis nous observons :
+
+{{step:ch22-llmnr-ouvert}}
+
+Une porte de plus, ouverte sur **toutes** les adresses de la machine, et une ligne `Protocols` qui affiche maintenant `+LLMNR`. Notre serveur a un vrai DNS et n'a aucune raison de jouer à ce jeu : remettons la ligne dans son état d'origine et vérifions que la porte est bien refermée.
 
 {{step:ch22-llmnr-coupe}}
 
-Plus aucune ligne pour le port 5355 (`grep -c` compte zéro ligne), et `resolvectl` confirme que LLMNR est désactivé. Une porte de moins.
+::: remember
+Une bonne valeur par défaut se vérifie, elle ne se suppose pas. Sur un serveur que vous n'avez pas installé vous-même, `resolvectl status` et `ss -ulnp` vous diront en deux secondes si quelqu'un a ouvert cette porte avant vous.
+:::
 
 ### Le bilan
 
@@ -167,5 +179,5 @@ Vous trouverez sur Internet de longues listes de réglages « de durcissement »
 - Quand UFW est actif, son fichier `/etc/ufw/sysctl.conf` est appliqué après `/etc/sysctl.d` : un réglage qu'il fixe lui aussi (comme `log_martians`) se change dans son fichier.
 - `fs.protected_hardlinks`, `fs.protected_symlinks` et `fs.protected_regular` désamorcent les pièges tendus dans `/tmp` ; dans un script, préférez `mktemp`.
 - `kernel.randomize_va_space = 2` place la mémoire de chaque programme au hasard ; ne le mettez jamais à 0 sur un serveur.
-- LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : on le coupe avec `LLMNR=no` dans `/etc/systemd/resolved.conf`.
+- LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : Ubuntu le laisse coupé (`LLMNR=no` dans `/etc/systemd/resolved.conf`), et `resolvectl status` le confirme par `-LLMNR`.
 :::

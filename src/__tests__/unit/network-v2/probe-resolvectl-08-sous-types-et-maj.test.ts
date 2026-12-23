@@ -20,6 +20,7 @@ import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { parseDnssdFile } from '@/network/devices/linux/net/DnssdFiles';
 import { subtypeName, parseSubtypeName } from '@/network/dnssd/types';
+import { enableLinkLocalNames } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -56,7 +57,7 @@ async function lab(): Promise<{ a: Pc; b: Pc }> {
   b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), MASK);
   for (const pc of [a, b]) {
     await pc.executeCommand("sudo sh -c 'printf \"nameserver 127.0.0.53\\n\" > /etc/resolv.conf'");
-    await pc.executeCommand('sudo resolvectl mdns eth0 yes');
+    await enableLinkLocalNames(pc);
   }
   return { a: a as Pc, b: b as Pc };
 }
@@ -120,15 +121,16 @@ describe('Scénario 2 — parcourir par sous-type', () => {
     expect(await a.getMdnsAgent().browse('_printer._sub._http._tcp')).toEqual([]);
   }, LONG);
 
-  it('`resolvectl service` accepte un sous-type', async () => {
+  it('`resolvectl` parcourt un sous-type par ses PTR, puis `service` résout l\'instance', async () => {
     const { a, b } = await lab();
     await write(b, 'p.dnssd',
       '[Service]\\nName=Imprimante\\nType=_http._tcp\\nSubType=_printer\\nPort=631\\n');
     await b.getMdnsAgent().whenReady();
 
-    const out = await a.executeCommand('resolvectl service _printer._sub._http._tcp local');
-    expect(out).toContain('Imprimante');
-    expect(out).toContain('bravo.local:631');
+    expect(await a.executeCommand('resolvectl query --type=PTR _printer._sub._http._tcp.local'))
+      .toContain('_printer._sub._http._tcp.local IN PTR Imprimante._http._tcp.local');
+    expect(await a.executeCommand('resolvectl service Imprimante _http._tcp local'))
+      .toContain('Imprimante/_http._tcp/local: bravo.local:631 [priority=0, weight=0]');
   }, LONG);
 
   it('les champs SRV sont ceux de l\'unité, pas des zéros codés en dur', async () => {

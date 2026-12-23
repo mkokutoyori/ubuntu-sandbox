@@ -385,14 +385,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "cat /etc/resolv.conf",
-    "output": "# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\n\nnameserver 127.0.0.53\nsearch horizon.local"
+    "output": "# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\n#\n# This file might be symlinked as /etc/resolv.conf. If you're looking at\n# /etc/resolv.conf and seeing this text, you have followed the symlink.\n#\n# This is a dynamic resolv.conf file for connecting local clients to the\n# internal DNS stub resolver of systemd-resolved. This file lists all\n# configured search domains.\n#\n# Run \"resolvectl status\" to see details about the uplink DNS servers\n# currently in use.\n#\n# Third party programs should typically not access this file directly, but only\n# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a\n# different way, replace this symlink by a static file or a different symlink.\n#\n# See man:systemd-resolved.service(8) for details about the supported modes of\n# operation for /etc/resolv.conf.\n\nnameserver 127.0.0.53\noptions edns0 trust-ad\nsearch horizon.local"
    },
    {
     "id": "5.resolvectl",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "resolvectl status",
-    "output": "Global\n       LLMNR setting: yes\nMulticastDNS setting: no\n  DNSOverTLS setting: no\n      DNSSEC setting: allow-downgrade\nresolv.conf mode: stub\n\nLink 2 (eth0)\n       LLMNR setting: yes\nMulticastDNS setting: no\n  DNSOverTLS setting: no\n      DNSSEC setting: allow-downgrade\n  Current DNS Server: 10.20.20.10\n         DNS Servers: 10.20.20.10 10.20.20.53\n          DNS Domain: horizon.local"
+    "output": "Global\n       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\nresolv.conf mode: stub\n\nLink 2 (eth0)\n    Current Scopes: DNS\n         Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\nCurrent DNS Server: 10.20.20.10\n       DNS Servers: 10.20.20.10 10.20.20.53\n        DNS Domain: horizon.local\n\nLink 3 (eth1)\nCurrent Scopes: none\n     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\n\nLink 4 (eth2)\nCurrent Scopes: none\n     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\n\nLink 5 (eth3)\nCurrent Scopes: none\n     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported"
    },
    {
     "id": "5.getdns",
@@ -583,7 +583,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "ss -ulnp | grep named",
-    "output": "UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:((\"named\",pid=40,fd=3))          \nUNCONN 0      0               [::]:53            [::]:*    users:((\"named\",pid=40,fd=4))          "
+    "output": "UNCONN 0      0            0.0.0.0:53        0.0.0.0:*    users:((\"named\",pid=52,fd=3))     \nUNCONN 0      0               [::]:53           [::]:*    users:((\"named\",pid=52,fd=4))     "
    },
    {
     "id": "g1.typo-type",
@@ -1795,7 +1795,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "resolvectl status | grep 'Current DNS'",
-    "output": "  Current DNS Server: 10.20.20.53"
+    "output": "Current DNS Server: 10.20.20.53"
    },
    {
     "id": "f4.dc1-start",
@@ -1944,7 +1944,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig intranet +noall +comments +question",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 40\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 65494\n;; QUESTION SECTION:\n;intranet.\t\t\tIN\tA"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 377\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 65494\n;; QUESTION SECTION:\n;intranet.\t\t\tIN\tA"
    },
    {
     "id": "m.search",

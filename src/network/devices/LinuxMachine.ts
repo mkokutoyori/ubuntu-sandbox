@@ -243,7 +243,7 @@ const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
 const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
-import { buildLegacyResponseMessage, rrTypeName } from '../dns/compat/DnsWireCompat';
+import { buildLegacyResponseMessage, rrTypeFromName, rrTypeName } from '../dns/compat/DnsWireCompat';
 import { buildRecursiveResponse } from '../dns/resolver/RecursiveResponse';
 import { findOpt, makeOptRecord } from '../dns/wire/EdnsOptRecord';
 import type { DnsQueryOptions } from '../dns/compat/DnsWireCompat';
@@ -269,6 +269,7 @@ import {
   type ResolvedQueryOutcome,
   type UpstreamAnswer,
 } from './linux/net/ResolvedService';
+import { synthesizeAnswer, type HostAddress, type SynthesisHost } from './linux/net/ResolvedSynthesis';
 import { RRType } from '../dns/wire/RRType';
 import { DnsValidator, type DnssecStatus } from '../dns/dnssec/DnsValidator';
 import type { DsRecordData, ResourceRecord, ResourceRecordData } from '../dns/wire/ResourceRecord';
@@ -1603,13 +1604,13 @@ export abstract class LinuxMachine extends EndHost
   }
 
   getLlmnrAgent(): LlmnrAgent {
-    if (!this._llmnrAgent) this._llmnrAgent = new LlmnrAgent(this);
+    if (!this._llmnrAgent) this._llmnrAgent = new LlmnrAgent(this, (source) => this.getResolvedService().linkLocalEnabled('llmnr', ['yes'], this.linkTowards(source)));
     return this._llmnrAgent;
   }
 
   getMdnsAgent(): MdnsAgent {
     if (!this._mdnsAgent) {
-      this._mdnsAgent = new MdnsAgent(this);
+      this._mdnsAgent = new MdnsAgent(this, (source) => this.getResolvedService().linkLocalEnabled('mdns', ['yes'], this.linkTowards(source)));
       this.loadDnssdServices();
     }
     return this._mdnsAgent;
@@ -1667,14 +1668,63 @@ export abstract class LinuxMachine extends EndHost
    */
   syncLinkLocalResponders(): void {
     const svc = this.getResolvedService();
-    // `resolve` autorise à interroger sans répondre : seul `yes` fait
-    // tenir le port. Le répondeur est unique pour l'hôte alors que le
-    // réglage est par lien : la granularité par lien du *répondeur*
-    // n'est donc pas modélisée, celle de la *résolution* l'est.
-    const llmnr = this.getLlmnrAgent();
-    const mdns = this.getMdnsAgent();
-    if (svc.linkLocalEnabled('llmnr', ['yes'])) llmnr.start(); else llmnr.stop();
-    if (svc.linkLocalEnabled('mdns', ['yes'])) mdns.start(); else mdns.stop();
+    const { llmnr, mdns } = svc.getGlobal();
+    if (llmnr === 'no') this.getLlmnrAgent().stop();
+    else if (svc.holdsLinkLocalPort('llmnr')) this.getLlmnrAgent().start();
+    if (mdns === 'no') this.getMdnsAgent().stop();
+    else if (svc.holdsLinkLocalPort('mdns')) this.getMdnsAgent().start();
+  }
+
+  private readonly synthesisHost: SynthesisHost = {
+    hostname: () => this.getHostname(),
+    addresses: () => this.synthesisAddresses(),
+    gateways: () => {
+      const gateway = this.getDefaultGateway();
+      const link = this.defaultRouteLink();
+      return gateway === null || link === null ? [] : [{ address: gateway.toString(), link }];
+    },
+    outbounds: () => {
+      const link = this.defaultRouteLink();
+      return this.synthesisAddresses().filter((own) => own.link === link && !own.address.includes(':'));
+    },
+  };
+
+  private defaultRouteLink(): string | null {
+    return this.getRoutingTable().find((route) => route.type === 'default')?.iface ?? null;
+  }
+
+  private synthesisAddresses(): HostAddress[] {
+    const links = this.nonLoopbackLinks();
+    const global = links.flatMap((link) => {
+      const port = this.ports.get(link)!;
+      const ipv4 = port.getIPAddress();
+      return [
+        ...(ipv4 ? [{ address: ipv4.toString(), link }] : []),
+        ...port.getIPv6Addresses().filter((entry) => !entry.address.isLinkLocal()).map((entry) => ({ address: entry.address.toString(), link })),
+      ];
+    });
+    const local = links.flatMap((link) => this.ports.get(link)!.getIPv6Addresses()
+      .filter((entry) => entry.address.isLinkLocal()).map((entry) => ({ address: entry.address.toString(), link })));
+    return [...global, ...local];
+  }
+
+  private isMulticastRelevant(link: string): boolean {
+    const port = this.ports.get(link);
+    return port !== undefined && port.getIsUp() && (port.isConnected() || port.isCarrierless())
+      && (port.getIPAddress() !== null || port.getIPv6Addresses().length > 0);
+  }
+
+  private linkTowards(source: string): string | null {
+    return this.nonLoopbackLinks().find((link) => {
+      const port = this.ports.get(link)!;
+      const own = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      return !source.includes(':') && own !== null && mask !== null && new IPAddress(source).isInSameSubnet(own, mask);
+    }) ?? null;
+  }
+
+  private nonLoopbackLinks(): string[] {
+    return [...this.ports.keys()].filter((name) => name !== 'lo');
   }
 
   private _resolvedService: ResolvedService | null = null;
@@ -1755,8 +1805,12 @@ export abstract class LinuxMachine extends EndHost
         },
         validate: (records) => this.validateDnssec(records),
         hasTrustAnchors: () => this.dnssecAnchors.length > 0,
-        resolveLlmnr: (name) => this.getLlmnrAgent().resolve(name),
+        resolveLlmnr: (name, qtype) => this.getLlmnrAgent().lookup(name, qtype),
         resolveMdns: (name) => this.getMdnsAgent().resolve(name),
+        queryMdns: (name, qtype) => this.getMdnsAgent().query(name, qtype),
+        interfaces: () => this.nonLoopbackLinks(),
+        relevantInterfaces: () => this.nonLoopbackLinks().filter((link) => this.isMulticastRelevant(link)),
+        synthesize: (name, qtype) => synthesizeAnswer(name, rrTypeFromName(qtype) ?? RRType.A, this.synthesisHost),
       });
       this.loadResolvedConfig();
     }
@@ -4103,6 +4157,11 @@ export abstract class LinuxMachine extends EndHost
     this.syncResolvedLink(iface);
   }
 
+  revertResolverLink(iface: string): void {
+    this.getResolvedService().revertLink(iface);
+    if (this.declaredResolverLinks.has(iface) || this.dhcpResolverEntries.has(iface) || this.dhcpv6ResolverEntries.has(iface)) this.syncResolvedLink(iface);
+  }
+
   private syncResolvedLink(iface: string): void {
     const declared = this.declaredResolverLinks.get(iface);
     const learned = declared?.useDns === false
@@ -5378,9 +5437,9 @@ export abstract class LinuxMachine extends EndHost
             return optionRefusal.output;
           }
           const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([firstCmd, ...cmdArgs], start);
-          if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(), cmdArgs)));
-          if (cmd.runWithStatusSync) return settle(async () => audited(() => cmd.runWithStatusSync!(this.buildCommandContext(), cmdArgs)));
-          return settle(async () => ({ output: await audited(() => cmd.run(this.buildCommandContext(), cmdArgs)), exitCode: 0 }));
+          if (cmd.runWithStatus) return settle(() => audited(() => cmd.runWithStatus!(this.buildCommandContext(false, firstCmd), cmdArgs)));
+          if (cmd.runWithStatusSync) return settle(async () => audited(() => cmd.runWithStatusSync!(this.buildCommandContext(false, firstCmd), cmdArgs)));
+          return settle(async () => ({ output: await audited(() => cmd.run(this.buildCommandContext(false, firstCmd), cmdArgs)), exitCode: 0 }));
         },
       );
     }
@@ -5825,6 +5884,7 @@ export abstract class LinuxMachine extends EndHost
       getResolvedService: () => this.getResolvedService(),
       publishResolvedState: () => this.publishResolvedState(),
       declareResolverLink: (iface, declaration) => this.declareResolverLink(iface, declaration),
+      revertResolverLink: (iface) => this.revertResolverLink(iface),
       syncLinkLocalResponders: () => this.syncLinkLocalResponders(),
       getMdnsAgent: () => this.getMdnsAgent(),
       getLldpNeighbors: (iface?: string) => this.getLldpNeighbors(iface),
