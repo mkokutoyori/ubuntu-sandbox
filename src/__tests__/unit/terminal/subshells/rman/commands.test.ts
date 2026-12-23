@@ -68,7 +68,7 @@ describe('RmanCommandDispatcher — matching', () => {
     const d = new RmanCommandDispatcher();
     const r = d.dispatch('WIBBLE WOBBLE', cmdCtx);
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.message).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "allocate, alter,');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "advise, allocate, alter,');
   });
 
   it('dispatches BACKUP DATABASE to BackupCommand (async, no synchronous output)', () => {

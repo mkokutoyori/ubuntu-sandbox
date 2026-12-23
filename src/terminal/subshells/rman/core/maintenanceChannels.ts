@@ -25,7 +25,7 @@ export class MaintenanceChannels {
 
   private attempts = 0;
 
-  allocate(statement: string, failureTime: string, tnsnamesPath: string): Result<string[], RmanError> {
+  allocate(statement: string, failureTime: string): Result<string[], RmanError> {
     const parsed = ALLOCATION.exec(statement.trim());
     const deviceType = parsed?.[1].toUpperCase() === 'DISK' ? 'DISK' : 'SBT_TAPE';
     const attempt = ++this.attempts;
@@ -39,7 +39,7 @@ export class MaintenanceChannels {
     if (alias !== undefined) {
       return err(rmanStack(
         rmanMessage(RMAN_ERRORS.RMAN_12001, `ORA_MAINT_DISK_${attempt}`), RMAN_ERRORS.RMAN_10008, RMAN_ERRORS.RMAN_10003,
-        oracleError(ORACLE_ERRORS.ORA_12154_ALIAS, alias, tnsnamesPath),
+        ORACLE_ERRORS.ORA_12154,
       ));
     }
     const name = `ORA_MAINT_DISK_${attempt}`;

@@ -44,14 +44,9 @@ export const ARCHIVED_LOG_TIME_PATTERN = `(?:FROM TIME ${QUOTED_TIME}(?: UNTIL T
 
 export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = `(?:${ARCHIVED_LOG_TIME_PATTERN}|LIKE '[^']*')`;
 
-const TIME_DIFFERENCE_HELP: Record<Exclude<ArchivedLogTimeError, 'EMPTY'>, string> = {
-  UNREADABLE: 'Help: https://docs.oracle.com/error-help/db/ora-01858/',
-  FORMAT: 'Help: https://docs.oracle.com/error-help/db/ora-01861/',
-};
-
 export function archivedLogTimeFailure(error: ArchivedLogTimeError): string[] {
   if (error === 'EMPTY') return [RMAN_ERRORS.RMAN_06539];
-  return [error === 'UNREADABLE' ? ORACLE_ERRORS.ORA_01858 : ORACLE_ERRORS.ORA_01861, TIME_DIFFERENCE_HELP[error]];
+  return [error === 'UNREADABLE' ? ORACLE_ERRORS.ORA_01858 : ORACLE_ERRORS.ORA_01861];
 }
 
 function timeLiteralError(raw: string | undefined, nowMs: number, zone?: string): ArchivedLogTimeError | undefined {

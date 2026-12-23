@@ -2211,7 +2211,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       target = { kind: 'SCN', value: log.firstScn };
     } else if (params.flashbackKind === 'TIME') {
       const parsed = parseRmanTime(params.flashbackValue ?? '', rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
-      if (parsed === null || parsed === undefined) return err(rmanStack(ORACLE_ERRORS.ORA_01858, 'Help: https://docs.oracle.com/error-help/db/ora-01858/'));
+      if (parsed === null || parsed === undefined) return err(rmanStack(ORACLE_ERRORS.ORA_01858));
       target = { kind: 'TIMESTAMP', value: parsed };
     } else {
       target = { kind: 'SCN', value: Number(params.flashbackValue) };
