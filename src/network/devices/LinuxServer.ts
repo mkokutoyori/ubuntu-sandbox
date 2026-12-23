@@ -20,7 +20,8 @@ import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
 import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
-import { handleLsnrctl, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
@@ -145,13 +146,9 @@ export class LinuxServer extends LinuxMachine {
         return { output: run.lines.join('\n'), exitCode: run.exitCode };
       }
       if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
-      const handler = cmd === 'expdp' ? handleExpdp
-        : cmd === 'impdp' ? handleImpdp
-        : null;
-      if (!handler) return null;
-      const lines: string[] = [];
-      handler(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
-      return lines.join('\n');
+      if (cmd !== 'expdp' && cmd !== 'impdp') return null;
+      const run = runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
+      return { output: run.lines.map(line => `${line}\n`).join(''), exitCode: run.exitCode };
     };
     this.executor._oracleSqlldr = (args: string[]) => {
       const lines: string[] = [];

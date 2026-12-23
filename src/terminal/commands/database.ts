@@ -148,12 +148,12 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // read the oracle user is not permitted to perform is denied exactly
     // as on a real server. Falls back to the editor path on devices that
     // do not model the oracle OS identity.
-    db.instance.setDeviceFileWriter((path, content) => {
+    db.instance.setDeviceFileWriter((path, content, mode) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
-        writeFileAsOracle?: (p: string, c: string) => boolean;
+        writeFileAsOracle?: (p: string, c: string, size?: number, mode?: number) => boolean;
         writeFileFromEditor?: (p: string, c: string) => boolean;
       } | null;
-      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content);
+      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content, undefined, mode);
       return typeof dev?.writeFileFromEditor === 'function' ? !!dev.writeFileFromEditor(path, content) : false;
     });
     db.instance.setDeviceFileRemover((path) => {

@@ -608,6 +608,41 @@ export const ORACLE_ERRORS = {
   ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
+  ORA_06564: 'ORA-06564: object %s does not exist',
+  ORA_29280: 'ORA-29280: invalid directory object',
+  ORA_29289: 'ORA-29289: directory access denied',
+  ORA_29283: 'ORA-29283: invalid file operation: nonexistent file or path [29434]',
+  ORA_31619: 'ORA-31619: invalid dump file "%s"',
+  ORA_31625: 'ORA-31625: Schema %s is needed to import this object, but is unaccessible',
+  ORA_31631: 'ORA-31631: privileges are required',
+  ORA_31693: 'ORA-31693: Table data object %s failed to load/unload and is being skipped due to error:',
+  ORA_39034: 'ORA-39034: Table %s does not exist.',
+  ORA_27072: 'ORA-27072: File I/O error',
+  ORA_39071: 'ORA-39071: Value for %s is badly formed.',
+  ORA_31640: 'ORA-31640: unable to open dump file "%s" for read',
+  ORA_31641: 'ORA-31641: unable to create dump file "%s"',
+  ORA_31655: 'ORA-31655: no data or metadata objects selected for job',
+  ORA_31684: 'ORA-31684: Object type %s already exists',
+  ORA_39000: 'ORA-39000: bad dump file specification',
+  ORA_39001: 'ORA-39001: invalid argument value',
+  ORA_39002: 'ORA-39002: invalid operation',
+  ORA_39038: 'ORA-39038: Object path "%s" is not supported for %s jobs.',
+  ORA_39070: 'ORA-39070: Unable to open the log file.',
+  ORA_39082: 'ORA-39082: Object type %s created with compilation warnings',
+  ORA_39083: 'ORA-39083: Object type %s failed to create with error:',
+  ORA_39087: 'ORA-39087: directory name %s is invalid',
+  ORA_39109: "ORA-39109: Unprivileged users may not operate upon other users' schemas",
+  ORA_39111: 'ORA-39111: Dependent object type %s skipped, base object type %s already exists',
+  ORA_39112: 'ORA-39112: Dependent object type %s skipped, base object type %s creation failed',
+  ORA_39122: 'ORA-39122: Unprivileged users may not perform %s remappings.',
+  ORA_39145: 'ORA-39145: directory object parameter must be specified and non-null',
+  ORA_39151: 'ORA-39151: Table %s exists. All dependent metadata and data will be skipped due to table_exists_action of skip',
+  ORA_39154: 'ORA-39154: Objects from foreign schemas have been removed from import',
+  ORA_39161: 'ORA-39161: Full database jobs require privileges',
+  ORA_39165: 'ORA-39165: Schema %s was not found.',
+  ORA_39166: 'ORA-39166: Object %s was not found or could not be exported or imported.',
+  ORA_39170: "ORA-39170: Schema expression '%s' does not correspond to any schemas.",
+  ORA_39201: 'ORA-39201: Dump files are not supported for estimate only jobs.',
   ORA_03001: 'ORA-03001: unimplemented feature',
   ORA_21560: 'ORA-21560: argument %s is null, invalid, or out of range',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
@@ -645,6 +680,7 @@ export const ORACLE_ERRORS = {
   ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
+  ORA_28009: 'ORA-28009: connection as SYS should be as SYSDBA or SYSOPER',
   ORA_28001: 'ORA-28001: the password has expired',
   ORA_28007: 'ORA-28007: the password cannot be reused',
 
@@ -984,8 +1020,21 @@ export const DIA_ERRORS = {
 } as const;
 
 export const LRM_ERRORS = {
+  LRM_00101: "LRM-00101: unknown parameter name '%s'",
+  LRM_00104: "LRM-00104: '%s' is not a legal integer for '%s'",
   LRM_00108: "LRM-00108: invalid positional parameter value '%s'",
+  LRM_00113: "LRM-00113: error when processing file '%s'",
   LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
+  LRM_00121: "LRM-00121: '%s' is not an allowable value for '%s'",
+} as const;
+
+export const DATA_PUMP_CLIENT_ERRORS = {
+  LOGON_ATTEMPTS: '%s-00003: all allowable logon attempts failed',
+  UNEXPECTED_EOF: '%s-00005: unexpected End-Of-File encountered while reading input',
+  MULTIPLE_MODES: '%s-00010: multiple job modes requested, %s and %s.',
+  INCOMPATIBLE: '%s-00011: parameter %s is incompatible with parameter %s',
+  INVALID_VALUE: "%s-00014: invalid value for parameter, '%s'",
+  SERVER_ERROR: '%s-%s: operation generated ORACLE error %s',
 } as const;
 
 export const TNS_ERRORS = {

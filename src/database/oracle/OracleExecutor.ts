@@ -9374,6 +9374,11 @@ export class OracleExecutor extends BaseExecutor {
     return ddls.length === 0 ? null : ddls.join('\n');
   }
 
+  assertRowAllowed(schema: string, table: string, meta: TableMeta, row: StorageRow): void {
+    this.constraints.validateConstraints(schema, table, meta, row);
+    this.constraints.validateUniqueIndexes(schema, table, meta, row);
+  }
+
   private getMetadataDDL(args: CellValue[]): CellValue {
     if (args.length < 2) return null;
     const objectType = String(args[0]).toUpperCase().replace(/\s+/g, '_') as MetadataObjectType;

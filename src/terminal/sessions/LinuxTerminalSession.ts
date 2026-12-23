@@ -151,7 +151,9 @@ import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { dataPumpClientOn } from '@/terminal/commands/dataPump';
+import { DataPumpLogonSubShell } from '@/terminal/subshells/DataPumpLogonSubShell';
+import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -987,18 +989,13 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
-      if (parts[0] === 'expdp') {
-        handleExpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      if (parts[0] === 'expdp' || parts[0] === 'impdp') {
+        this.startDataPump(parts[0], words.slice(1));
         this.notify();
         return;
       }
       if (parts[0] === 'sqlldr') {
         handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
-        this.notify();
-        return;
-      }
-      if (parts[0] === 'impdp') {
-        handleImpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
@@ -2115,6 +2112,19 @@ export class LinuxTerminalSession extends TerminalSession {
     this.activeSubShell = shell;
     this._inputBuf = '';
     this.notify();
+  }
+
+  private startDataPump(tool: 'expdp' | 'impdp', args: string[]): void {
+    const client = dataPumpClientOn(tool, this.device, args);
+    const reply = client.start();
+    for (const line of reply.lines) this.addLine(line);
+    if (reply.prompt === null) {
+      if (this.shell) this.shell.lastExitCode = reply.exitCode;
+      return;
+    }
+    this.activeSubShell = new DataPumpLogonSubShell(client, reply.prompt);
+    this.subShellPendingInput = reply.prompt;
+    this._inputBuf = '';
   }
 
   private enterAdrci(): void {

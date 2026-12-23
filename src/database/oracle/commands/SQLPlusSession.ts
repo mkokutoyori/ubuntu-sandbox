@@ -726,6 +726,18 @@ export class SQLPlusSession {
     return true;
   }
 
+  serverDatabase(): OracleDatabase | null {
+    return this.netSession ? null : this.db;
+  }
+
+  instanceDownLines(): readonly string[] {
+    return this.db.instanceDownLines();
+  }
+
+  queryServer(sql: string): ResultSet {
+    return this.executeOnServer(sql);
+  }
+
   private executeOnServer(sql: string): ResultSet {
     return this.netSession ? this.executeOverOracleNet(sql) : this.db.executeSql(this.executor, sql);
   }

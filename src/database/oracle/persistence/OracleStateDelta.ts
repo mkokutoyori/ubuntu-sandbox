@@ -3,18 +3,12 @@ import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/ca
 import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
-import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
+import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { listSchemaObjects, type SchemaObjectKind, type SchemaObjectRef } from '../metadata/SchemaObjects';
+
+export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
-
-export type SchemaObjectKind = Extract<MetadataObjectType,
-  'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
-
-export interface SchemaObjectRef {
-  kind: SchemaObjectKind;
-  owner: string;
-  name: string;
-}
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
@@ -134,25 +128,6 @@ const tables: DeltaSection = {
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
   },
 };
-
-function listSchemaObjects(db: OracleDatabase): SchemaObjectRef[] {
-  const refs: SchemaObjectRef[] = [];
-  for (const v of db.storage.getAllViews()) refs.push({ kind: 'VIEW', owner: v.schema, name: v.name });
-  for (const { schema, sequence } of db.storage.getAllSequences()) refs.push({ kind: 'SEQUENCE', owner: schema, name: sequence.name });
-  for (const schema of db.storage.getSchemas()) {
-    for (const i of db.storage.getIndexes(schema)) refs.push({ kind: 'INDEX', owner: schema, name: i.name });
-  }
-  for (const s of db.storage.getAllSynonyms()) refs.push({ kind: 'SYNONYM', owner: s.owner, name: s.name });
-  for (const t of db.storage.getAllTriggers()) refs.push({ kind: 'TRIGGER', owner: t.schema, name: t.name });
-  for (const t of db.instance.systemTriggers.list()) refs.push({ kind: 'TRIGGER', owner: t.owner, name: t.name });
-  for (const u of db.catalog.getStoredUnits()) {
-    const kind = u.type.toUpperCase().replace(' ', '_');
-    if (kind === 'PROCEDURE' || kind === 'FUNCTION' || kind === 'PACKAGE' || kind === 'PACKAGE_BODY') {
-      refs.push({ kind, owner: u.schema, name: u.name });
-    }
-  }
-  return refs;
-}
 
 function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
   return new MetadataExtractor(db.storage, db.catalog).getDdl(ref.kind, ref.name, ref.owner);

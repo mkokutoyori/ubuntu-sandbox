@@ -135,6 +135,13 @@ export class IndexStatistics {
   ) {}
 }
 
+export interface UnloadedStatistics {
+  readonly table: TableStatistics;
+  readonly columns: readonly ColumnStatistics[];
+  readonly indexes: readonly IndexStatistics[];
+  readonly histograms: readonly HistogramBucket[];
+}
+
 export interface PartitionStatistics {
   readonly owner: string;
   readonly tableName: string;
@@ -374,6 +381,30 @@ export class StatisticsManager {
       const s = this.indexStats.get(k);
       if (s && s.owner === o && s.tableName === t) { this.indexStats.delete(k); this.partitionIndexStats.delete(k); }
     }
+  }
+
+  unloadTableStatistics(ownerIn: string, tableIn: string): UnloadedStatistics | null {
+    const owner = ownerIn.toUpperCase(), table = tableIn.toUpperCase();
+    const own = (entry: { owner: string; tableName: string }): boolean => entry.owner === owner && entry.tableName === table;
+    const tableStatistics = this.getTableStats(owner, table);
+    if (tableStatistics === undefined || this.partitionStats.has(`${owner}.${table}`)) return null;
+    return {
+      table: tableStatistics,
+      columns: this.getAllColumnStats().filter(own),
+      indexes: this.getAllIndexStats().filter(own),
+      histograms: this.histogramBuckets.filter(own),
+    };
+  }
+
+  loadTableStatistics(ownerIn: string, tableIn: string, unloaded: UnloadedStatistics): void {
+    const owner = ownerIn.toUpperCase(), tableName = tableIn.toUpperCase();
+    this.deleteTableStats(owner, tableName);
+    const revive = <T extends object>(prototype: T, raw: T): T =>
+      Object.assign(Object.create(prototype) as T, raw, { owner, tableName }, 'lastAnalyzed' in raw ? { lastAnalyzed: new Date(raw.lastAnalyzed as Date | string) } : {});
+    this.tableStats.set(`${owner}.${tableName}`, revive(TableStatistics.prototype, unloaded.table));
+    for (const column of unloaded.columns) this.columnStats.set(`${owner}.${tableName}.${column.columnName}`, revive(ColumnStatistics.prototype, column));
+    for (const index of unloaded.indexes) this.indexStats.set(`${owner}.${index.indexName}`, revive(IndexStatistics.prototype, index));
+    this.histogramBuckets.push(...unloaded.histograms.map(bucket => revive(HistogramBucket.prototype, bucket)));
   }
 
   /** DBMS_STATS.DELETE_INDEX_STATS — wipe stats for a single index. */

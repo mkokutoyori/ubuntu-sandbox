@@ -473,13 +473,13 @@ export class OracleInstance {
    * materialise files on the device VFS so the OS shell sees exactly what
    * PL/SQL wrote — without the database layer importing network/Equipment.
    */
-  private _deviceFileWriter: ((path: string, content: string) => boolean) | null = null;
-  setDeviceFileWriter(fn: (path: string, content: string) => boolean): void {
+  private _deviceFileWriter: ((path: string, content: string, mode?: number) => boolean) | null = null;
+  setDeviceFileWriter(fn: (path: string, content: string, mode?: number) => boolean): void {
     this._deviceFileWriter = fn;
   }
   /** Write (create/overwrite) a file on the host device VFS. */
-  writeDeviceFile(path: string, content: string): boolean {
-    return this._deviceFileWriter?.(path, content) ?? false;
+  writeDeviceFile(path: string, content: string, mode?: number): boolean {
+    return this._deviceFileWriter?.(path, content, mode) ?? false;
   }
 
   private _deviceFileRemover: ((path: string) => boolean) | null = null;

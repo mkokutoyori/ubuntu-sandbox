@@ -67,7 +67,7 @@ import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, sessionTraceFileName } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -81,6 +81,7 @@ import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer'
 import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator';
 import { MetadataExtractor } from './metadata/MetadataExtractor';
 import { builtinPackageRegistry } from './packages';
+import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -212,6 +213,14 @@ interface UserPackage {
 
 const MAX_TRIGGER_DEPTH = 50;
 
+const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
+const QUOTED_CODE_UNIT_NAME = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?)\s+)((?:[\w$#]+|"[A-Z][A-Z0-9_$#]*")(?:\s*\.\s*(?:[\w$#]+|"[A-Z][A-Z0-9_$#]*"))?)/i;
+
+function withPlainUnitHeader(sql: string): string {
+  return sql.replace(EDITION_CLAUSE_OF_CODE_UNIT, '$1$2').replace(QUOTED_CODE_UNIT_NAME, (_whole, create: string, name: string) => create + (/"[^"]*[a-z][^"]*"/.test(name) ? name : name.replace(/"/g, '')));
+}
+
+const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
 const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
 
 const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
@@ -345,6 +354,7 @@ export class OracleDatabase implements SqlCommandHost {
       globalContexts: this.instance.globalContexts,
       terminateServiceSessions: (service, termination, requesterSid) => this.terminateServiceSessions(service, termination, requesterSid),
       drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
+      runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
@@ -412,6 +422,14 @@ export class OracleDatabase implements SqlCommandHost {
     const target = handlerModule.includes('.') || handlerSchema === '' ? handlerModule : `${handlerSchema}.${handlerModule}`;
     const result = this.executeSql(executor as OracleExecutor, `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`);
     if (!result.isQuery && result.message && /^\s*(ORA-|PLS-)\d/.test(result.message)) throw new Error(result.message);
+  }
+
+  instanceDownLines(): readonly string[] {
+    return INSTANCE_DOWN_LINES;
+  }
+
+  executorWithoutSession(user = 'SYS'): OracleExecutor {
+    return this.auditEvaluator(user);
   }
 
   private auditEvaluator(user: string): OracleExecutor {
@@ -806,7 +824,7 @@ export class OracleDatabase implements SqlCommandHost {
   ): { sid: number; executor: OracleExecutor; previousLogon: string | null } {
     return this.atHostTime(() => {
       if (this.instance.state === 'SHUTDOWN') {
-        throw new Error(ORACLE_ERRORS.ORA_01034);
+        throw new Error([...INSTANCE_DOWN_LINES, ...LOGON_WITHOUT_SESSION].join('\n'));
       }
       if (!this.instance.isOpen) {
         throw new Error([ORACLE_ERRORS.ORA_01033, ...LOGON_WITHOUT_SESSION].join('\n'));
@@ -839,6 +857,7 @@ export class OracleDatabase implements SqlCommandHost {
         });
         throw new Error(message);
       };
+      if (upperUser === 'SYS') failLogon(28009, ORACLE_ERRORS.ORA_28009);
 
       // Dispatch on AUTHENTICATION_TYPE recorded at CREATE USER time.
       if (user?.authenticationType === 'EXTERNAL') {
@@ -1349,9 +1368,10 @@ export class OracleDatabase implements SqlCommandHost {
     );
   }
 
-  private parseAndRun(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
+  private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number): ResultSet {
+    const sql = withPlainUnitHeader(received);
     const original = sql.trim();
-    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
+    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
     const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
     const sent = keepsTerminator ? original : sql.replace(/;\s*$/, '');
@@ -2073,16 +2093,26 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
-    return this.securityEngine.privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
+    const { privileges } = this.securityEngine;
+    return privileges.hasSystemPrivilege(user, 'CREATE ANY DIRECTORY') || privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
+  }
+
+  seesDirectory(user: string, dirName: string): boolean {
+    return this.canAccessDirectory(user, dirName, 'READ') || this.canAccessDirectory(user, dirName, 'WRITE');
+  }
+
+  private requireVisibleDirectory(user: string, dirName: string): void {
+    if (this.catalog.getDirectory(dirName.toUpperCase()) && this.seesDirectory(user, dirName)) return;
+    throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
   }
 
   private makeAuthorizingUtlFile(executor: OracleExecutor): UtlFileApi {
     const engine = this.utlFile;
     const authorize = (dir: string, access: 'READ' | 'WRITE'): void => {
       const user = executor.getContext().currentUser;
-      if (!this.canAccessDirectory(user, dir, access)) {
-        throw new OracleError(29289, 'access denied');
-      }
+      if (this.canAccessDirectory(user, dir, access)) return;
+      const refusal = this.seesDirectory(user, dir) ? ORACLE_ERRORS.ORA_29289 : ORACLE_ERRORS.ORA_29280;
+      throw new OracleError(oracleErrorCode(refusal), refusal);
     };
     const writeMode = (mode: string): 'READ' | 'WRITE' => /^[WA]/i.test(mode.trim()) ? 'WRITE' : 'READ';
     return {
@@ -2516,6 +2546,7 @@ export class OracleDatabase implements SqlCommandHost {
     const defDir = sql.match(/DEFAULT\s+DIRECTORY\s+(\w+)/i);
     const accessParams = sql.match(/ACCESS\s+PARAMETERS\s*\(([\s\S]*?)\)\s*LOCATION/i);
     const locs = sql.match(/LOCATION\s*\(([^)]+)\)/i);
+    if (defDir) this.requireVisibleDirectory(ctx.currentUser, defDir[1]);
 
     // Create the backing storage table by reusing the standard CREATE TABLE
     // path on just the column list (the prefix before ORGANIZATION EXTERNAL).
@@ -2572,6 +2603,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const rows: import('../engine/storage/BaseStorage').CellValue[][] = [];
     for (const loc of locations) {
+      if (requestingUser) this.requireVisibleDirectory(requestingUser, loc.directoryName);
       if (requestingUser && !this.canAccessDirectory(requestingUser, loc.directoryName, 'READ')) {
         throw new OracleError(29913,
           'error in executing ODCIEXTTABLEOPEN callout\nORA-29289: directory access denied');
