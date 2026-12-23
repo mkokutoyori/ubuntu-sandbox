@@ -55,21 +55,21 @@ describe('named en DNS sur TLS et en DNS sur HTTPS', () => {
   it('+tls-ca verifie la chaine et accepte le certificat du serveur par son adresse', async () => {
     const { start, dig } = await lab();
     await start(DOT_AND_DOH);
-    expect(await dig('+tls +tls-ca=/root/ca.pem www.banquehorizon.com +short')).toBe('203.0.113.20');
+    expect(await dig('+tls +tls-ca=/tmp/ca.pem www.banquehorizon.com +short')).toBe('203.0.113.20');
   }, LONG);
 
   it('+tls-hostname verifie le nom presente par le certificat', async () => {
     const { start, dig } = await lab();
     await start(DOT_AND_DOH);
-    expect(await dig(`+tls +tls-ca=/root/ca.pem +tls-hostname=${NAME} www.banquehorizon.com +short`)).toBe('203.0.113.20');
-    expect(await dig('+tls +tls-ca=/root/ca.pem +tls-hostname=other.example www.banquehorizon.com'))
+    expect(await dig(`+tls +tls-ca=/tmp/ca.pem +tls-hostname=${NAME} www.banquehorizon.com +short`)).toBe('203.0.113.20');
+    expect(await dig('+tls +tls-ca=/tmp/ca.pem +tls-hostname=other.example www.banquehorizon.com'))
       .toBe(`;; TLS peer certificate verification for ${SERVER_IP}#853 failed: hostname mismatch`);
   }, LONG);
 
   it('une autorite etrangere est refusee avec la raison d\'openssl', async () => {
     const { start, dig } = await lab();
     await start(DOT_AND_DOH);
-    expect(await dig('+tls +tls-ca=/root/other.pem www.banquehorizon.com'))
+    expect(await dig('+tls +tls-ca=/tmp/other.pem www.banquehorizon.com'))
       .toBe(`;; TLS peer certificate verification for ${SERVER_IP}#853 failed: unable to get local issuer certificate`);
   }, LONG);
 
@@ -83,7 +83,7 @@ describe('named en DNS sur TLS et en DNS sur HTTPS', () => {
   it('un fichier d\'autorite absent ou illisible donne « TLS context cannot be created »', async () => {
     const { start, dig } = await lab();
     await start(DOT_AND_DOH);
-    expect(await dig('+tls +tls-ca=/root/absent.pem www.banquehorizon.com')).toBe(';; TLS context cannot be created');
+    expect(await dig('+tls +tls-ca=/tmp/absent.pem www.banquehorizon.com')).toBe(';; TLS context cannot be created');
   }, LONG);
 
   it('dig +https interroge le 443 et annonce (HTTPS), +https-get annonce (HTTPS-GET)', async () => {
@@ -108,10 +108,10 @@ describe('named en DNS sur TLS et en DNS sur HTTPS', () => {
   it('les memes verifications valent sous HTTPS', async () => {
     const { start, dig } = await lab();
     await start(DOT_AND_DOH);
-    expect(await dig('+https +tls-ca=/root/ca.pem www.banquehorizon.com +short')).toBe('203.0.113.20');
-    expect(await dig('+https +tls-ca=/root/other.pem www.banquehorizon.com'))
+    expect(await dig('+https +tls-ca=/tmp/ca.pem www.banquehorizon.com +short')).toBe('203.0.113.20');
+    expect(await dig('+https +tls-ca=/tmp/other.pem www.banquehorizon.com'))
       .toBe(`;; TLS peer certificate verification for ${SERVER_IP}#443 failed: unable to get local issuer certificate`);
-    expect(await dig('+https +tls-ca=/root/ca.pem +tls-hostname=other.example www.banquehorizon.com'))
+    expect(await dig('+https +tls-ca=/tmp/ca.pem +tls-hostname=other.example www.banquehorizon.com'))
       .toBe(`;; TLS peer certificate verification for ${SERVER_IP}#443 failed: hostname mismatch`);
   }, LONG);
 
@@ -129,7 +129,7 @@ describe('named en DNS sur TLS et en DNS sur HTTPS', () => {
     const { start, dig } = await lab();
     await start('options { listen-on tls ephemeral { any; }; recursion no; };');
     expect(await dig('+tls www.banquehorizon.com +short')).toBe('203.0.113.20');
-    expect(await dig('+tls +tls-ca=/root/ca.pem www.banquehorizon.com'))
+    expect(await dig('+tls +tls-ca=/tmp/ca.pem www.banquehorizon.com'))
       .toBe(`;; TLS peer certificate verification for ${SERVER_IP}#853 failed: self-signed certificate`);
   }, LONG);
 
