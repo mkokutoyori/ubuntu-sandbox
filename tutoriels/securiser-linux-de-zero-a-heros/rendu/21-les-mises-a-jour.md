@@ -11,9 +11,9 @@ Dans ce chapitre, nous allons apprendre à savoir ce qui attend une mise à jour
 Commençons par nous mettre à la place de l'adversaire. Avant même de demander un mot de passe ou une clé, un serveur SSH se présente : la toute première chose qu'il envoie est une ligne de texte, sa **chaîne d'identification**, qui donne la version du protocole et celle du logiciel. Demandons d'abord sa version au client `ssh` de la machine, puis lisons cette fameuse ligne en nous connectant au port 22 avec `nc`, qui affiche ce que le serveur envoie :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ssh -V
+root@srv-tilleuls:~# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.6, OpenSSL 3.0.2 15 Mar 2022
-root@srv-tilleuls:/srv/dossiers# nc -w 2 127.0.0.1 22 </dev/null | head -n 1
+root@srv-tilleuls:~# nc -w 2 127.0.0.1 22 </dev/null | head -n 1
 SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6
 ```
 
@@ -30,7 +30,7 @@ Ce serait soigner le thermomètre au lieu de la fièvre. Le protocole SSH exige 
 Sur Ubuntu, les logiciels arrivent par **paquets**, et les paquets viennent de **dépôts** (*repositories*) : des serveurs qui les mettent à disposition. La liste des dépôts que consulte la machine se trouve dans `/etc/apt/sources.list`. Affichons-la sans ses lignes de commentaires ni ses lignes vides :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# grep -v "^#" /etc/apt/sources.list | grep -v "^$"
+root@srv-tilleuls:~# grep -v "^#" /etc/apt/sources.list | grep -v "^$"
 deb http://archive.ubuntu.com/ubuntu jammy main restricted
 deb http://archive.ubuntu.com/ubuntu jammy-updates main restricted
 deb http://archive.ubuntu.com/ubuntu jammy universe
@@ -61,7 +61,7 @@ N'ajoutez jamais un dépôt trouvé au hasard d'un forum. Un dépôt peut instal
 Le gestionnaire de paquets `apt` ne demande pas en permanence aux dépôts ce qu'ils contiennent : il en garde une copie locale, qu'il faut rafraîchir. C'est le rôle de `apt update`. Cette commande **n'installe rien** : elle met seulement à jour la liste des paquets disponibles.
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt update
+root@srv-tilleuls:~# apt update
 Hit:1 http://archive.ubuntu.com/ubuntu jammy InRelease
 Hit:2 http://archive.ubuntu.com/ubuntu jammy-updates InRelease
 Hit:3 http://archive.ubuntu.com/ubuntu jammy-backports InRelease
@@ -75,7 +75,7 @@ Reading state information... Done
 Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 76 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"
+root@srv-tilleuls:~# apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"
 chrony/jammy-updates 4.2-2ubuntu2.1 amd64 [upgradable from: 4.2-2ubuntu2]
 openssh-server/jammy-updates,jammy-security 1:8.9p1-3ubuntu0.18 amd64 [upgradable from: 1:8.9p1-3ubuntu0.6]
 sudo/jammy-updates,jammy-security 1.9.9-1ubuntu2.8 amd64 [upgradable from: 1.9.9-1ubuntu2.4]
@@ -89,7 +89,7 @@ Chaque ligne se lit ainsi : le nom du paquet, la ou les suites qui proposent la 
 Pour voir le détail d'un paquet, `apt-cache policy` affiche toutes les versions connues, avec leur provenance :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt-cache policy openssh-server
+root@srv-tilleuls:~# apt-cache policy openssh-server
 openssh-server:
   Installed: 1:8.9p1-3ubuntu0.6
   Candidate: 1:8.9p1-3ubuntu0.18
@@ -116,11 +116,11 @@ Plus récent, d'accord, mais comment `apt` sait-il que `0ubuntu0.18` vient aprè
 Les chiffres se comparent comme des nombres, et non caractère par caractère. La commande `dpkg --compare-versions` applique ces règles et répond par son code de retour, ce qui permet de l'utiliser avec `&&` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# dpkg --compare-versions 1:8.9p1-3ubuntu0.18 gt 1:8.9p1-3ubuntu0.6 && echo "0.18 vient après 0.6"
+root@srv-tilleuls:~# dpkg --compare-versions 1:8.9p1-3ubuntu0.18 gt 1:8.9p1-3ubuntu0.6 && echo "0.18 vient après 0.6"
 0.18 vient après 0.6
-root@srv-tilleuls:/srv/dossiers# dpkg --compare-versions 2.0~rc1 lt 2.0 && echo "2.0~rc1 vient avant 2.0"
+root@srv-tilleuls:~# dpkg --compare-versions 2.0~rc1 lt 2.0 && echo "2.0~rc1 vient avant 2.0"
 2.0~rc1 vient avant 2.0
-root@srv-tilleuls:/srv/dossiers# dpkg --compare-versions 1:1.0 gt 9.9 && echo "l'époque l'emporte"
+root@srv-tilleuls:~# dpkg --compare-versions 1:1.0 gt 9.9 && echo "l'époque l'emporte"
 l'époque l'emporte
 ```
 
@@ -131,7 +131,7 @@ La deuxième ligne montre une règle surprenante : le tilde `~` passe **avant** 
 Avant de modifier un serveur de production, on aime savoir ce qui va se passer. L'option `-s` (*simulate*) d'`apt-get` déroule la mise à jour **sans rien toucher**. Chaque paquet donne une ligne `Inst` (installation) et une ligne `Conf` (configuration) ; filtrons celles d'OpenSSH :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt-get -s upgrade | grep -E "^(Inst|Conf) openssh-server"
+root@srv-tilleuls:~# apt-get -s upgrade | grep -E "^(Inst|Conf) openssh-server"
 Inst openssh-server [1:8.9p1-3ubuntu0.6] (1:8.9p1-3ubuntu0.18 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
 Conf openssh-server (1:8.9p1-3ubuntu0.18 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
 ```
@@ -145,10 +145,10 @@ Nous pourrions installer tout cela à la main. Mais soyons réalistes : Camille 
 Ubuntu fournit pour cela le paquet `unattended-upgrades` (« mises à niveau sans surveillance »), installé d'office. Il se règle par deux fichiers du dossier `/etc/apt/apt.conf.d/` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# cat /etc/apt/apt.conf.d/20auto-upgrades
+root@srv-tilleuls:~# cat /etc/apt/apt.conf.d/20auto-upgrades
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
-root@srv-tilleuls:/srv/dossiers# grep -v "^\s*//" /etc/apt/apt.conf.d/50unattended-upgrades | grep -v "^\s*$"
+root@srv-tilleuls:~# grep -v "^\s*//" /etc/apt/apt.conf.d/50unattended-upgrades | grep -v "^\s*$"
 Unattended-Upgrade::Allowed-Origins {
 	"${distro_id}:${distro_codename}";
 	"${distro_id}:${distro_codename}-security";
@@ -167,15 +167,16 @@ Le second, `50unattended-upgrades`, dit **quoi** installer. La liste `Allowed-Or
 Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
-NEXT                          LEFT      LAST                          PASSED    UNIT                    ACTIVATES
-Wed 2026-12-23 18:00:00 UTC   7h        n/a                           n/a       apt-daily.timer         apt-daily.service
-Thu 2026-12-24 06:00:00 UTC   19h       n/a                           n/a       apt-daily-upgrade.timer apt-daily-upgrade.service
+root@srv-tilleuls:~# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
+NEXT                        LEFT     LAST                        PASSED      UNIT                    ACTIVATES
+Wed 2026-12-23 23:26:22 UTC 9h left  Wed 2026-12-23 12:19:35 UTC 2h 0min ago apt-daily.timer         apt-daily.service
+Thu 2026-12-24 06:26:22 UTC 16h left Wed 2026-12-23 12:19:35 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
 
 2 timers listed.
+Pass --all to see loaded but inactive timers, too.
 ```
 
-`apt-daily.timer` rafraîchit la liste des paquets deux fois par jour, et `apt-daily-upgrade.timer` lance chaque matin vers 6 h le programme `unattended-upgrade`, qui applique les règles de `50unattended-upgrades`. Les colonnes `LAST` et `PASSED` sont à `n/a` : notre serveur vient d'être démarré, les minuteurs ne se sont encore jamais déclenchés.
+`apt-daily.timer` rafraîchit la liste des paquets deux fois par jour, et `apt-daily-upgrade.timer` lance chaque matin vers 6 h le programme `unattended-upgrade`, qui applique les règles de `50unattended-upgrades`. « Vers » 6 h, et pas à 6 h pile : la colonne `NEXT` de votre machine montre une heure au hasard entre 6 h et 7 h. Le minuteur contient la ligne `RandomizedDelaySec=60m`, pour que tous les serveurs Ubuntu du monde ne se jettent pas sur les dépôts à la même seconde. Les colonnes `LAST` et `PASSED` sont à `n/a` : notre serveur vient d'être démarré, les minuteurs ne se sont encore jamais déclenchés.
 
 ::: info
 Dans le simulateur, le minuteur démarre bien son service à l'heure dite, mais ce service ne lance pas `unattended-upgrade`. Pour ce chapitre, c'est donc nous qui le lancerons à la main, exactement comme le ferait le minuteur.
@@ -186,7 +187,7 @@ Dans le simulateur, le minuteur démarre bien son service à l'heure dite, mais 
 Le programme `unattended-upgrade` accepte lui aussi une simulation, `--dry-run`. Ajoutons `-v` (*verbose*) pour qu'il raconte ce qu'il fait :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# unattended-upgrade --dry-run -v
+root@srv-tilleuls:~# unattended-upgrade --dry-run -v
 Checking if system is running on battery is skipped. Please install powermgmt-base package to check power status and skip installing updates when the system is running on battery.
 Starting unattended upgrades script
 Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security
@@ -213,12 +214,12 @@ Parmi les paquets de la liste figure `systemd`, le chef d'orchestre de la machin
 Plutôt que de modifier `50unattended-upgrades`, qui appartient au paquet, nous créons notre propre fichier, `51clinique`. `apt` lit tous les fichiers du dossier dans l'ordre alphabétique, et une liste déclarée dans deux fichiers voit ses éléments s'additionner :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# cat > /etc/apt/apt.conf.d/51clinique <<'EOF'
+root@srv-tilleuls:~# cat > /etc/apt/apt.conf.d/51clinique <<'EOF'
 Unattended-Upgrade::Package-Blacklist {
     "systemd";
 };
 EOF
-root@srv-tilleuls:/srv/dossiers# unattended-upgrade --dry-run -v | grep -E "blacklist|will be upgraded"
+root@srv-tilleuls:~# unattended-upgrade --dry-run -v | grep -E "blacklist|will be upgraded"
 Initial blacklist: systemd
 Packages that will be upgraded: apache2 apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync sed smbclient snmp sudo sysstat tar unzip util-linux vim vim-tiny wget xxd zip
 ```
@@ -228,11 +229,11 @@ Packages that will be upgraded: apache2 apt bash bind9-dnsutils bind9-host bind9
 Cette liste ne concerne que `unattended-upgrade` : un `apt upgrade` lancé à la main mettrait `systemd` à jour comme le reste. Pour retenir un paquet **dans tous les cas**, il existe `apt-mark hold` (*hold* : retenir) :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt-mark hold rsyslog
+root@srv-tilleuls:~# apt-mark hold rsyslog
 rsyslog set on hold.
-root@srv-tilleuls:/srv/dossiers# apt-mark showhold
+root@srv-tilleuls:~# apt-mark showhold
 rsyslog
-root@srv-tilleuls:/srv/dossiers# apt-mark unhold rsyslog
+root@srv-tilleuls:~# apt-mark unhold rsyslog
 Canceled hold on rsyslog.
 ```
 
@@ -247,14 +248,14 @@ Ne modifiez pas les fichiers de configuration fournis par un paquet quand vous p
 Lançons maintenant `unattended-upgrade` pour de vrai, sans option, comme le ferait le minuteur :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# unattended-upgrade
-root@srv-tilleuls:/srv/dossiers# echo $?
+root@srv-tilleuls:~# unattended-upgrade
+root@srv-tilleuls:~# echo $?
 0
-root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-23 10:34:35,604 INFO All upgrades installed
-2026-12-23 10:34:35,604 INFO Package systemd is blacklisted.
-2026-12-23 10:34:35,604 INFO Package systemd-sysv is blacklisted.
-root@srv-tilleuls:/srv/dossiers# ssh -V
+root@srv-tilleuls:~# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
+2026-12-23 14:20:13,245 INFO All upgrades installed
+2026-12-23 14:20:13,245 INFO Package systemd is blacklisted.
+2026-12-23 14:20:13,245 INFO Package systemd-sysv is blacklisted.
+root@srv-tilleuls:~# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```
 
@@ -263,9 +264,9 @@ Le programme n'affiche rien : sans `-v`, il travaille en silence, ce qui est la 
 Le journal de `unattended-upgrade` n'est pas le seul témoin. Toute installation faite par `apt` (à la main ou non) est consignée dans `/var/log/apt/history.log`, avec la date, la commande et les versions avant et après :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# grep -c "^Commandline: /usr/bin/unattended-upgrade$" /var/log/apt/history.log
+root@srv-tilleuls:~# grep -c "^Commandline: /usr/bin/unattended-upgrade$" /var/log/apt/history.log
 58
-root@srv-tilleuls:/srv/dossiers# grep "^Upgrade: openssh-server" /var/log/apt/history.log
+root@srv-tilleuls:~# grep "^Upgrade: openssh-server" /var/log/apt/history.log
 Upgrade: openssh-server:amd64 (1:8.9p1-3ubuntu0.6, 1:8.9p1-3ubuntu0.18)
 ```
 
@@ -276,7 +277,7 @@ Upgrade: openssh-server:amd64 (1:8.9p1-3ubuntu0.6, 1:8.9p1-3ubuntu0.18)
 Que reste-t-il à mettre à jour ?
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt list --upgradable 2>/dev/null
+root@srv-tilleuls:~# apt list --upgradable 2>/dev/null
 Listing... Done
 base-files/jammy-updates 12ubuntu4.7 amd64 [upgradable from: 12ubuntu4]
 chrony/jammy-updates 4.2-2ubuntu2.1 amd64 [upgradable from: 4.2-2ubuntu2]
@@ -306,7 +307,7 @@ xfsprogs/jammy-updates 5.13.0-1ubuntu2.2 amd64 [upgradable from: 5.13.0-1ubuntu2
 Les corrections de bogues de `jammy-updates`, qui ne sont pas autorisées à s'installer seules, et nos deux paquets `systemd`, que nous avons exclus. C'est le moment de s'en occuper, en connaissance de cause. La commande `apt upgrade` installe tout ce qui peut l'être ; elle affiche d'abord ce qu'elle va faire, puis **demande confirmation**. Répondez `Y` (ou appuyez simplement sur Entrée, puisque la majuscule désigne la réponse par défaut) :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt upgrade
+root@srv-tilleuls:~# apt upgrade
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
@@ -397,11 +398,11 @@ Vous verrez souvent conseiller `apt upgrade -y`, qui répond « oui » à l'avan
 ### Le bilan
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt list --upgradable
+root@srv-tilleuls:~# apt list --upgradable
 Listing... Done
-root@srv-tilleuls:/srv/dossiers# systemctl --version | head -n 1
+root@srv-tilleuls:~# systemctl --version | head -n 1
 systemd 249 (249.11-0ubuntu3.23)
-root@srv-tilleuls:/srv/dossiers# systemctl is-active chrony nginx ssh
+root@srv-tilleuls:~# systemctl is-active chrony nginx ssh
 active
 active
 active

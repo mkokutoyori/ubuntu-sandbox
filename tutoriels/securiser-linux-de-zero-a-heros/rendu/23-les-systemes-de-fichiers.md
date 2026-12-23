@@ -9,18 +9,18 @@ Dans ce chapitre, nous allons lui retirer ces trois cartes, une à une. Tout se 
 Sous Linux, il n'y a qu'une seule arborescence, qui commence à `/`. Mais elle peut être faite de plusieurs morceaux : un disque, une partition, ou même un espace pris dans la mémoire vive. Chaque morceau est un **système de fichiers**, et on l'accroche à un dossier de l'arborescence, que l'on appelle son **point de montage**. La commande `findmnt` montre ces morceaux, et `df` leur occupation :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# findmnt -t ext4,tmpfs
+root@srv-tilleuls:~# findmnt -t ext4,tmpfs
 TARGET      SOURCE    FSTYPE OPTIONS
 /           /dev/sda1 ext4   rw,relatime,errors=remount-ro
 ├─/boot     /dev/sda2 ext4   rw,relatime
 ├─/dev/shm  tmpfs     tmpfs  rw,nosuid,nodev,inode64
 ├─/run/lock tmpfs     tmpfs  rw,nosuid,nodev,noexec,relatime,size=5120k,inode64
 └─/u01      /dev/sdb1 ext4   rw,relatime
-root@srv-tilleuls:/srv/dossiers# df -h -x tmpfs
+root@srv-tilleuls:~# df -h -x tmpfs
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  8.6M   48G   1% /
-/dev/sda2       2.0G  328M  1.7G  16% /boot
-/dev/sdb1       100G   16G   84G  16% /u01
+/dev/sda1        48G  9.0M   48G   1% /
+/dev/sda2       2.0G     0  2.0G   0% /boot
+/dev/sdb1       100G     0  100G   0% /u01
 ```
 
 On y voit la racine `/` sur la première partition du disque (`/dev/sda1`), une petite partition `/boot` pour le démarrage, et un disque de données monté sur `/u01`. Les deux lignes `tmpfs` sont des systèmes de fichiers un peu spéciaux, rangés en mémoire vive : nous y reviendrons.
@@ -30,7 +30,7 @@ Regardez surtout la colonne `OPTIONS`. Chaque montage a ses propres réglages, e
 Au démarrage, la liste des montages est lue dans le fichier `/etc/fstab` (*file systems table*) :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# grep -v '^#' /etc/fstab
+root@srv-tilleuls:~# grep -v '^#' /etc/fstab
 UUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1
 UUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2
 UUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2
@@ -43,11 +43,11 @@ Une ligne par montage, et six colonnes : ce que l'on monte (ici une partition d�
 Nous l'avons vu au chapitre précédent : tout le monde peut écrire dans `/tmp`. C'est donc l'endroit rêvé pour un attaquant qui vient d'entrer avec un compte ordinaire. Il y dépose un programme, le rend exécutable, et le lance. Faisons l'essai avec un petit script inoffensif :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
-root@srv-tilleuls:/srv/dossiers# chmod +x /tmp/outil.sh
-root@srv-tilleuls:/srv/dossiers# ls -l /tmp/outil.sh
--rwxr-xr-x 1 root root 57 Dec 23 10:34 /tmp/outil.sh
-root@srv-tilleuls:/srv/dossiers# /tmp/outil.sh
+root@srv-tilleuls:~# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
+root@srv-tilleuls:~# chmod +x /tmp/outil.sh
+root@srv-tilleuls:~# ls -l /tmp/outil.sh
+-rwxr-xr-x 1 root root 57 Dec 23 14:20 /tmp/outil.sh
+root@srv-tilleuls:~# /tmp/outil.sh
 Le programme tourne en tant que root
 ```
 
@@ -60,12 +60,12 @@ Rien ne s'y oppose. Or `/tmp` n'a aucune raison d'héberger des programmes : on 
 Pour `/tmp`, le type idéal s'appelle `tmpfs` : un système de fichiers rangé en **mémoire vive**. Il est très rapide, et il est vidé à chaque redémarrage, ce qui est exactement ce que l'on attend d'un dossier temporaire. Nous ajoutons une ligne à `/etc/fstab` (l'option `size=512M` limite sa taille, pour qu'on ne puisse pas remplir toute la mémoire), puis nous demandons à `mount` de monter `/tmp` d'après cette ligne :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# echo 'tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0' >> /etc/fstab
-root@srv-tilleuls:/srv/dossiers# mount /tmp
-root@srv-tilleuls:/srv/dossiers# findmnt /tmp
+root@srv-tilleuls:~# echo 'tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0' >> /etc/fstab
+root@srv-tilleuls:~# mount /tmp
+root@srv-tilleuls:~# findmnt /tmp
 TARGET SOURCE FSTYPE OPTIONS
 /tmp   tmpfs  tmpfs  rw,nosuid,nodev,noexec,relatime,size=524288k,inode64
-root@srv-tilleuls:/srv/dossiers# ls -A /tmp
+root@srv-tilleuls:~# ls -A /tmp
 ```
 
 `findmnt` confirme : `/tmp` est maintenant un `tmpfs`, avec nos trois options. Et `ls -A` (qui montre aussi les fichiers cachés) ne montre plus rien : le nouveau système de fichiers est vide. Les fichiers qui se trouvaient dans l'ancien dossier `/tmp` n'ont pas disparu, ils sont simplement **cachés** sous le montage, et redeviendraient visibles si l'on démontait `/tmp`.
@@ -77,13 +77,13 @@ Sur un serveur en service, montez un nouveau `/tmp` à un moment calme, ou mieux
 Rejouons notre attaque :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
-root@srv-tilleuls:/srv/dossiers# chmod +x /tmp/outil.sh
-root@srv-tilleuls:/srv/dossiers# /tmp/outil.sh
+root@srv-tilleuls:~# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
+root@srv-tilleuls:~# chmod +x /tmp/outil.sh
+root@srv-tilleuls:~# /tmp/outil.sh
 bash: /tmp/outil.sh: Permission denied
-root@srv-tilleuls:/srv/dossiers# echo "code de retour : $?"
+root@srv-tilleuls:~# echo "code de retour : $?"
 code de retour : 126
-root@srv-tilleuls:/srv/dossiers# sh /tmp/outil.sh
+root@srv-tilleuls:~# sh /tmp/outil.sh
 Le programme tourne en tant que root
 ```
 
@@ -92,10 +92,10 @@ Refusé : le code de retour 126 signifie « trouvé, mais impossible à exécute
 Les options d'un montage peuvent être changées à chaud, sans démonter, avec `mount -o remount`. Attention toutefois, cela ne fonctionne que sur un point de montage :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# df -h /tmp
+root@srv-tilleuls:~# df -h /tmp
 Filesystem      Size  Used Avail Use% Mounted on
 tmpfs           512M  4.0K  512M   1% /tmp
-root@srv-tilleuls:/srv/dossiers# mount -o remount,noexec /var/tmp; echo "code de retour : $?"
+root@srv-tilleuls:~# mount -o remount,noexec /var/tmp; echo "code de retour : $?"
 mount: /var/tmp: mount point not mounted or bad option.
 code de retour : 32
 ```
@@ -109,7 +109,7 @@ Ouvrons maintenant la deuxième carte de l'attaquant. Au chapitre 7, nous avons 
 À quoi cela peut-il bien servir ? Prenez `passwd`. Quand Camille change son mot de passe, le programme doit écrire dans `/etc/shadow`, que seul `root` peut modifier. `passwd` appartient donc à `root` et porte le bit SUID : le temps de son exécution, il agit en `root`, et il est écrit pour ne faire qu'une seule chose, changer le mot de passe de la personne qui l'a lancé. Cherchons tous les programmes SUID du serveur avec `find`. L'option `-perm -4000` signifie « dont le bit SUID est allumé », `-xdev` empêche de descendre dans les autres systèmes de fichiers, et `2>/dev/null` fait taire les messages d'erreur :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f 2>/dev/null
+root@srv-tilleuls:~# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/sudo
 /usr/bin/mount
 /usr/bin/umount
@@ -119,8 +119,8 @@ root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/newgrp
 /usr/bin/su
 /usr/bin/passwd
-root@srv-tilleuls:/srv/dossiers# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 10 Dec 23 08:33 /usr/bin/passwd
+root@srv-tilleuls:~# ls -l /usr/bin/passwd
+-rwsr-xr-x 1 root root 10 Dec 23 12:19 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -128,13 +128,13 @@ Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un
 Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe. On le cherche avec `-perm -2000` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root shadow 10 Dec 23 08:33 /usr/bin/chage
--rwxr-sr-x 1 root shadow 10 Dec 23 08:33 /usr/bin/expiry
--rwxr-sr-x 1 root tty 10 Dec 23 08:33 /usr/bin/wall
--rwxr-sr-x 1 root crontab 10 Dec 23 08:33 /usr/bin/crontab
--rwxr-sr-x 1 root shadow 10 Dec 23 08:33 /usr/sbin/unix_chkpwd
--rwxr-sr-x 1 root shadow 10 Dec 23 08:33 /usr/sbin/pam_extrausers_chkpwd
+root@srv-tilleuls:~# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
+-rwxr-sr-x 1 root shadow 10 Dec 23 12:19 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 10 Dec 23 12:19 /usr/bin/expiry
+-rwxr-sr-x 1 root tty 10 Dec 23 12:19 /usr/bin/wall
+-rwxr-sr-x 1 root crontab 10 Dec 23 12:19 /usr/bin/crontab
+-rwxr-sr-x 1 root shadow 10 Dec 23 12:19 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 10 Dec 23 12:19 /usr/sbin/pam_extrausers_chkpwd
 ```
 
 Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin. `expiry` lit lui aussi `/etc/shadow` pour vous dire quand votre mot de passe expire, `wall` appartient au groupe `tty` pour écrire un message sur le terminal de chaque utilisateur connecté, et `unix_chkpwd` est l'aide de PAM qui vérifie le mot de passe d'un programme qui ne tourne pas en `root`, un économiseur d'écran par exemple. Chacun reçoit un seul droit, celui d'un groupe, jamais celui de `root` : c'est la bonne façon de donner un pouvoir.
@@ -142,7 +142,7 @@ Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dat
 Et `ping` ? Il a besoin d'envoyer des paquets ICMP bruts, ce qu'un utilisateur ordinaire n'a pas le droit de faire, et il fut longtemps SUID `root` pour cette seule raison. Ubuntu lui donne aujourd'hui beaucoup moins : une **capacité**, c'est-à-dire un seul des pouvoirs de `root`, ici `cap_net_raw`, le droit d'ouvrir une socket brute. Les capacités ne se voient pas dans `ls -l`, il faut les demander à `getcap` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# getcap -r / 2>/dev/null
+root@srv-tilleuls:~# getcap -r / 2>/dev/null
 /usr/bin/ping cap_net_raw=ep
 /usr/bin/mtr-packet cap_net_raw=ep
 ```
@@ -152,11 +152,11 @@ root@srv-tilleuls:/srv/dossiers# getcap -r / 2>/dev/null
 Pourquoi tant d'attention ? Parce qu'un programme SUID `root` est un **raccourci vers les pleins pouvoirs**. S'il contient une faille, n'importe qui peut l'exploiter pour devenir `root`. Et un attaquant qui a été `root` un instant aime laisser derrière lui une copie de `bash` avec le bit SUID, bien cachée : elle lui rendra les pleins pouvoirs à la prochaine visite. Jouons le rôle de cet attaquant, puis celui de l'administrateur qui fait sa ronde. L'option `-newer /usr/bin/passwd` ne garde que les fichiers modifiés **après** `passwd`, c'est-à-dire après l'installation du système :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# cp /usr/bin/bash /var/tmp/.cache-x
-root@srv-tilleuls:/srv/dossiers# chmod 4755 /var/tmp/.cache-x
-root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f -newer /usr/bin/passwd 2>/dev/null
+root@srv-tilleuls:~# cp /usr/bin/bash /var/tmp/.cache-x
+root@srv-tilleuls:~# chmod 4755 /var/tmp/.cache-x
+root@srv-tilleuls:~# find / -xdev -perm -4000 -type f -newer /usr/bin/passwd 2>/dev/null
 /var/tmp/.cache-x
-root@srv-tilleuls:/srv/dossiers# rm /var/tmp/.cache-x
+root@srv-tilleuls:~# rm /var/tmp/.cache-x
 ```
 
 Le nom commence par un point, pour se cacher dans un `ls` ordinaire, et le dossier `/var/tmp` n'attire pas l'attention. Mais `find` l'a trouvé en une seconde. La bonne pratique est simple : **gardez la liste des programmes SUID et SGID de votre serveur**, et comparez-la régulièrement. Tout nouveau venu doit avoir une explication.
@@ -166,12 +166,12 @@ Le nom commence par un point, pour se cacher dans un `ls` ordinaire, et le dossi
 Troisième carte : un fichier important que n'importe qui peut modifier. L'erreur classique est un script lancé chaque nuit par `root`, et laissé avec les droits `777` (lecture, écriture et exécution pour tout le monde) « parce que ça ne marchait pas ». Il suffit alors d'y ajouter une ligne pour qu'elle soit exécutée en `root` la nuit suivante. Créons ce piège, puis cherchons les fichiers ordinaires modifiables par tous avec `-perm -0002` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\ntar czf /srv/sauvegarde.tgz /srv/dossiers\n' > /usr/local/bin/sauvegarde.sh
-root@srv-tilleuls:/srv/dossiers# chmod 777 /usr/local/bin/sauvegarde.sh
-root@srv-tilleuls:/srv/dossiers# find / -xdev -type f -perm -0002 2>/dev/null
+root@srv-tilleuls:~# printf '#!/bin/sh\ntar czf /srv/sauvegarde.tgz /srv/dossiers\n' > /usr/local/bin/sauvegarde.sh
+root@srv-tilleuls:~# chmod 777 /usr/local/bin/sauvegarde.sh
+root@srv-tilleuls:~# find / -xdev -type f -perm -0002 2>/dev/null
 /usr/local/bin/sauvegarde.sh
-root@srv-tilleuls:/srv/dossiers# chmod 755 /usr/local/bin/sauvegarde.sh
-root@srv-tilleuls:/srv/dossiers# find / -xdev \( -nouser -o -nogroup \) 2>/dev/null | head
+root@srv-tilleuls:~# chmod 755 /usr/local/bin/sauvegarde.sh
+root@srv-tilleuls:~# find / -xdev \( -nouser -o -nogroup \) 2>/dev/null | head
 ```
 
 `find` le désigne aussitôt, et un `chmod 755` remet les choses en ordre : seul `root` peut désormais le modifier. La seconde recherche, avec `-nouser` et `-nogroup`, liste les fichiers dont le propriétaire ou le groupe n'existe plus, souvent les restes d'un compte supprimé : un futur compte qui recevrait le même numéro en hériterait. Ici, la liste est vide, grâce au grand ménage du chapitre 9.
@@ -183,9 +183,9 @@ Un attaquant devenu `root` a une autre idée : au lieu d'ajouter un fichier, il 
 Le gestionnaire de paquets connaît la réponse, car il a installé presque tous les fichiers du système et il en garde la liste. La commande `dpkg -S` (*search*, chercher) dit à quel paquet appartient un fichier :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# dpkg -S /usr/bin/passwd
+root@srv-tilleuls:~# dpkg -S /usr/bin/passwd
 passwd: /usr/bin/passwd
-root@srv-tilleuls:/srv/dossiers# dpkg -S /usr/local/bin/sauvegarde.sh
+root@srv-tilleuls:~# dpkg -S /usr/local/bin/sauvegarde.sh
 dpkg-query: no path found matching pattern /usr/local/bin/sauvegarde.sh
 ```
 
@@ -198,8 +198,8 @@ Un piège, tout de même. Sur Ubuntu, `/bin` n'est plus qu'un raccourci vers `/u
 `dpkg` garde aussi l'**empreinte** de chaque fichier au moment de son installation : un petit nombre calculé à partir du contenu, et qui change du tout au tout si l'on modifie une seule lettre (nous verrons comment au chapitre 24). La commande `dpkg -V` (*verify*, vérifier) recalcule toutes les empreintes et signale les différences. Jouons l'attaquant en ajoutant une ligne à la fin du programme `id` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# echo '# une porte derobee' >> /usr/bin/id
-root@srv-tilleuls:/srv/dossiers# dpkg -V
+root@srv-tilleuls:~# echo '# une porte derobee' >> /usr/bin/id
+root@srv-tilleuls:~# dpkg -V
 ??5?????? c /etc/issue.net
 ??5??????   /usr/bin/id
 ??5?????? c /etc/security/faillock.conf
@@ -216,7 +216,7 @@ Chaque ligne désigne un fichier qui a changé. Le `5` signifie que son empreint
 Inutile de chercher à réparer le programme à la main. `apt install --reinstall` va rechercher le paquet dans le dépôt et remet ses fichiers d'origine, sans toucher à votre configuration :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt install --reinstall coreutils
+root@srv-tilleuls:~# apt install --reinstall coreutils
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
@@ -224,8 +224,8 @@ Reading state information... Done
 Preparing to unpack .../coreutils_8.32-4.1ubuntu1.4_amd64.deb ...
 Unpacking coreutils (8.32-4.1ubuntu1.4) over (8.32-4.1ubuntu1.4) ...
 Setting up coreutils (8.32-4.1ubuntu1.4) ...
-root@srv-tilleuls:/srv/dossiers# dpkg -V coreutils
-root@srv-tilleuls:/srv/dossiers# echo "code de retour : $?"
+root@srv-tilleuls:~# dpkg -V coreutils
+root@srv-tilleuls:~# echo "code de retour : $?"
 code de retour : 0
 ```
 
@@ -240,17 +240,17 @@ code de retour : 0
 Les droits classiques ont une limite : ils ne s'appliquent pas à `root`. Or un attaquant qui est devenu `root` essaiera de modifier les fichiers sensibles, par exemple d'ajouter un compte dans `/etc/passwd`. Les systèmes de fichiers `ext4` proposent pour cela des **attributs**, des réglages supplémentaires que l'on pose avec `chattr` et que l'on lit avec `lsattr`. Le plus connu est l'attribut `i`, pour **immuable** : le fichier ne peut plus être modifié, renommé ni supprimé, **par personne**, `root` compris. Essayons sur `/etc/passwd` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# chattr +i /etc/passwd
-root@srv-tilleuls:/srv/dossiers# lsattr /etc/passwd
+root@srv-tilleuls:~# chattr +i /etc/passwd
+root@srv-tilleuls:~# lsattr /etc/passwd
 ----i---------e------- /etc/passwd
-root@srv-tilleuls:/srv/dossiers# useradd intrus
+root@srv-tilleuls:~# useradd intrus
 useradd: cannot open /etc/passwd
-root@srv-tilleuls:/srv/dossiers# echo 'intrus:x:0:0::/root:/bin/bash' >> /etc/passwd
+root@srv-tilleuls:~# echo 'intrus:x:0:0::/root:/bin/bash' >> /etc/passwd
 bash: /etc/passwd: Operation not permitted
-root@srv-tilleuls:/srv/dossiers# rm -f /etc/passwd
+root@srv-tilleuls:~# rm -f /etc/passwd
 rm: cannot remove '/etc/passwd': Operation not permitted
-root@srv-tilleuls:/srv/dossiers# chattr -i /etc/passwd
-root@srv-tilleuls:/srv/dossiers# lsattr /etc/passwd
+root@srv-tilleuls:~# chattr -i /etc/passwd
+root@srv-tilleuls:~# lsattr /etc/passwd
 --------------e------- /etc/passwd
 ```
 
@@ -261,16 +261,16 @@ Bien sûr, `root` peut retirer l'attribut avec `chattr -i`, comme nous venons de
 Un autre attribut est précieux pour les journaux : `a`, pour **ajout seulement** (*append only*). On peut écrire à la fin du fichier, mais ni effacer ni réécrire ce qui s'y trouve déjà. C'est exactement ce qu'on attend d'un journal, qu'un intrus aimerait bien nettoyer de ses traces. La clinique tient justement, à côté des dossiers des patients, un petit journal des consultations, `/srv/dossiers/acces.log` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# touch /srv/dossiers/acces.log
-root@srv-tilleuls:/srv/dossiers# chattr +a /srv/dossiers/acces.log
-root@srv-tilleuls:/srv/dossiers# echo "$(date +%F) camille a ouvert le dossier 42" >> /srv/dossiers/acces.log
-root@srv-tilleuls:/srv/dossiers# echo efface > /srv/dossiers/acces.log
+root@srv-tilleuls:~# touch /srv/dossiers/acces.log
+root@srv-tilleuls:~# chattr +a /srv/dossiers/acces.log
+root@srv-tilleuls:~# echo "$(date +%F) camille a ouvert le dossier 42" >> /srv/dossiers/acces.log
+root@srv-tilleuls:~# echo efface > /srv/dossiers/acces.log
 bash: /srv/dossiers/acces.log: Operation not permitted
-root@srv-tilleuls:/srv/dossiers# rm -f /srv/dossiers/acces.log
+root@srv-tilleuls:~# rm -f /srv/dossiers/acces.log
 rm: cannot remove '/srv/dossiers/acces.log': Operation not permitted
-root@srv-tilleuls:/srv/dossiers# cat /srv/dossiers/acces.log
+root@srv-tilleuls:~# cat /srv/dossiers/acces.log
 2026-12-23 camille a ouvert le dossier 42
-root@srv-tilleuls:/srv/dossiers# lsattr /srv/dossiers/acces.log
+root@srv-tilleuls:~# lsattr /srv/dossiers/acces.log
 -----a--------e------- /srv/dossiers/acces.log
 ```
 
@@ -283,13 +283,13 @@ Les attributs sont une fonction des systèmes de fichiers `ext2`, `ext3` et `ext
 ### Le bilan
 
 ```console
-root@srv-tilleuls:/srv/dossiers# findmnt -n -o OPTIONS /tmp
+root@srv-tilleuls:~# findmnt -n -o OPTIONS /tmp
 rw,nosuid,nodev,noexec,relatime,size=524288k,inode64
-root@srv-tilleuls:/srv/dossiers# find / -xdev -type f -perm -0002 2>/dev/null | wc -l
+root@srv-tilleuls:~# find / -xdev -type f -perm -0002 2>/dev/null | wc -l
 0
-root@srv-tilleuls:/srv/dossiers# lsattr /srv/dossiers/acces.log
+root@srv-tilleuls:~# lsattr /srv/dossiers/acces.log
 -----a--------e------- /srv/dossiers/acces.log
-root@srv-tilleuls:/srv/dossiers# grep tmpfs /etc/fstab
+root@srv-tilleuls:~# grep tmpfs /etc/fstab
 tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0
 ```
 

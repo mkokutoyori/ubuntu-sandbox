@@ -69,7 +69,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^Unattended-Upgrade::Package-Blacklist \{\n\};$/m,
   ]),
   linux('ch21-minuteries', 'SRV-TILLEULS', 'systemctl list-timers apt-daily.timer apt-daily-upgrade.timer', [
-    /^\w{3} \d{4}-\d\d-\d\d 06:00:00 UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
+    /^\w{3} \d{4}-\d\d-\d\d 06:[0-5]\d:[0-5]\d UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
   ]),
   linux('ch21-a-blanc', 'SRV-TILLEULS', 'unattended-upgrade --dry-run -v', [
     /^Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security$/m,

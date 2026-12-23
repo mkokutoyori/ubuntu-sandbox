@@ -203,6 +203,7 @@ cat > /etc/systemd/system/rappels.service.d/cage.conf <<'FIN'
 ${CAGE_DIRECTIVES}
 FIN
 systemctl daemon-reload
+rm /var/lib/rappels/a-rappeler.txt
 systemctl start rappels
 journalctl -u rappels -n 3 --no-pager
 ls -l /var/lib/rappels

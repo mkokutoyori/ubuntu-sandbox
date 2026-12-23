@@ -11,9 +11,9 @@ Toutes les commandes se tapent sur `SRV-TILLEULS`, en tant que `root`, sauf ment
 UFW est installé d'office sur Ubuntu Server, mais il dort :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw status
+root@srv-tilleuls:~# ufw status
 Status: inactive
-root@srv-tilleuls:/srv/dossiers# ufw --version
+root@srv-tilleuls:~# ufw --version
 ufw 0.36.1
 Copyright 2008-2021 Canonical Ltd.
 ```
@@ -21,7 +21,7 @@ Copyright 2008-2021 Canonical Ltd.
 `inactive` : il n'a rien écrit dans le noyau pour l'instant. Ses réglages de base se trouvent dans le fichier `/etc/default/ufw`. Affichons-le sans ses commentaires :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# grep -v "^#" /etc/default/ufw | grep -v "^$"
+root@srv-tilleuls:~# grep -v "^#" /etc/default/ufw | grep -v "^$"
 IPV6=yes
 DEFAULT_INPUT_POLICY="DROP"
 DEFAULT_OUTPUT_POLICY="ACCEPT"
@@ -43,7 +43,7 @@ Avant de confier le pare-feu à UFW, il faut retirer ce que nous avons installé
 3. redémarrer Fail2ban, qui avait placé un renvoi vers sa chaîne `f2b-sshd` dans INPUT et que nous venons d'effacer.
 
 ```console
-root@srv-tilleuls:/srv/dossiers# apt purge -y iptables-persistent netfilter-persistent
+root@srv-tilleuls:~# apt purge -y iptables-persistent netfilter-persistent
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
@@ -54,12 +54,12 @@ Removing iptables-persistent (1.0.16) ...
 Purging configuration files for iptables-persistent (1.0.16) ...
 Removing netfilter-persistent (1.0.16) ...
 Purging configuration files for netfilter-persistent (1.0.16) ...
-root@srv-tilleuls:/srv/dossiers# iptables -P INPUT ACCEPT
-root@srv-tilleuls:/srv/dossiers# iptables -F INPUT
-root@srv-tilleuls:/srv/dossiers# ip6tables -P INPUT ACCEPT
-root@srv-tilleuls:/srv/dossiers# ip6tables -F INPUT
-root@srv-tilleuls:/srv/dossiers# systemctl restart fail2ban
-root@srv-tilleuls:/srv/dossiers# iptables -S INPUT
+root@srv-tilleuls:~# iptables -P INPUT ACCEPT
+root@srv-tilleuls:~# iptables -F INPUT
+root@srv-tilleuls:~# ip6tables -P INPUT ACCEPT
+root@srv-tilleuls:~# ip6tables -F INPUT
+root@srv-tilleuls:~# systemctl restart fail2ban
+root@srv-tilleuls:~# iptables -S INPUT
 -P INPUT ACCEPT
 ```
 
@@ -74,10 +74,10 @@ Vous remarquez que la chaîne INPUT ne contient pas le renvoi vers `f2b-sshd`, a
 Première décision, la même qu'au chapitre précédent : que faire d'un paquet qu'aucune règle n'a prévu ?
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw default deny incoming
+root@srv-tilleuls:~# ufw default deny incoming
 Default incoming policy changed to 'deny'
 (be sure to update your rules accordingly)
-root@srv-tilleuls:/srv/dossiers# ufw default allow outgoing
+root@srv-tilleuls:~# ufw default allow outgoing
 Default outgoing policy changed to 'allow'
 (be sure to update your rules accordingly)
 ```
@@ -91,12 +91,12 @@ Ces deux valeurs sont d'ailleurs celles qu'UFW utilise déjà par défaut. Les t
 Notre liste n'a pas changé depuis le chapitre 15 : SSH depuis le réseau de l'administration seulement, et le Web pour tout le monde. La syntaxe d'UFW se lit comme une phrase :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw allow from 192.168.10.0/24 to any port 22 proto tcp
+root@srv-tilleuls:~# ufw allow from 192.168.10.0/24 to any port 22 proto tcp
 Rules updated
-root@srv-tilleuls:/srv/dossiers# ufw allow http
+root@srv-tilleuls:~# ufw allow http
 Rules updated
 Rules updated (v6)
-root@srv-tilleuls:/srv/dossiers# ufw show added
+root@srv-tilleuls:~# ufw show added
 Added user rules (see 'ufw status' for running firewall):
 ufw allow from 192.168.10.0/24 to any port 22 proto tcp
 ufw allow 80/tcp
@@ -114,9 +114,9 @@ La première règle se lit « autorise, depuis 192.168.10.0/24, vers n'importe q
 Le moment est venu :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw enable
+root@srv-tilleuls:~# ufw enable
 Firewall is active and enabled on system startup
-root@srv-tilleuls:/srv/dossiers# ufw status verbose
+root@srv-tilleuls:~# ufw status verbose
 Status: active
 Logging: on (low)
 Default: deny (incoming), allow (outgoing), disabled (routed)
@@ -150,7 +150,7 @@ Command may disrupt existing ssh connections. Proceed with operation (y|n)?
 UFW a écrit des règles `iptables`. Allons voir lesquelles :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# iptables -S INPUT
+root@srv-tilleuls:~# iptables -S INPUT
 -P INPUT DROP
 -A INPUT -j ufw-before-logging-input
 -A INPUT -j ufw-before-input
@@ -158,11 +158,11 @@ root@srv-tilleuls:/srv/dossiers# iptables -S INPUT
 -A INPUT -j ufw-after-logging-input
 -A INPUT -j ufw-reject-input
 -A INPUT -j ufw-track-input
-root@srv-tilleuls:/srv/dossiers# iptables -S ufw-user-input
+root@srv-tilleuls:~# iptables -S ufw-user-input
 -N ufw-user-input
 -A ufw-user-input -s 192.168.10.0/24 -p tcp -m tcp --dport 22 -j ACCEPT
 -A ufw-user-input -p tcp -m tcp --dport 80 -j ACCEPT
-root@srv-tilleuls:/srv/dossiers# grep "echo-request" /etc/ufw/before.rules
+root@srv-tilleuls:~# grep "echo-request" /etc/ufw/before.rules
 -A ufw-before-input -p icmp --icmp-type echo-request -j ACCEPT
 -A ufw-before-forward -p icmp --icmp-type echo-request -j ACCEPT
 ```
@@ -225,9 +225,9 @@ La connexion SSH fonctionne toujours. Notre règle laisse entrer ce réseau-là,
 La tentative de `PC-PIRATE` sur le port 22 a été refusée, et UFW l'a noté. Ses traces arrivent dans un fichier qui lui est réservé, `/var/log/ufw.log` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# tail -n 1 /var/log/ufw.log
-Dec 23 10:34:24 srv-tilleuls kernel: [ 7256.393528] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63522 DF PROTO=TCP SPT=45462 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
-root@srv-tilleuls:/srv/dossiers# cat /etc/rsyslog.d/20-ufw.conf
+root@srv-tilleuls:~# tail -n 1 /var/log/ufw.log
+Dec 23 14:19:56 srv-tilleuls kernel: [    4.000402] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63522 DF PROTO=TCP SPT=35114 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+root@srv-tilleuls:~# cat /etc/rsyslog.d/20-ufw.conf
 # Log kernel generated UFW log messages to file
 :msg,contains,"[UFW " /var/log/ufw.log
 
@@ -250,9 +250,9 @@ Le niveau de journalisation se règle avec `ufw logging`, suivi de `low`, `mediu
 UFW sait faire une chose que nous n'avions pas faite à la main : **limiter** le nombre de connexions. Avec `limit` au lieu de `allow`, une même adresse qui tente d'ouvrir 6 connexions ou plus en 30 secondes voit les suivantes refusées, tant qu'elle insiste. C'est un petit frère de Fail2ban, qui agit dans le noyau, sans lire les journaux. Appliquons-le à notre règle SSH :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw limit from 192.168.10.0/24 to any port 22 proto tcp
+root@srv-tilleuls:~# ufw limit from 192.168.10.0/24 to any port 22 proto tcp
 Rule updated
-root@srv-tilleuls:/srv/dossiers# ufw status numbered
+root@srv-tilleuls:~# ufw status numbered
 Status: active
 
      To                         Action      From
@@ -271,10 +271,10 @@ Status: active
 Imaginons qu'on vous demande d'ouvrir le FTP « pour un essai ». Vous ajoutez la règle :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw allow 21/tcp
+root@srv-tilleuls:~# ufw allow 21/tcp
 Rule added
 Rule added (v6)
-root@srv-tilleuls:/srv/dossiers# ufw status numbered
+root@srv-tilleuls:~# ufw status numbered
 Status: active
 
      To                         Action      From
@@ -289,12 +289,12 @@ Status: active
 Remarquez l'ordre des numéros : les règles IPv4 d'abord, puis les règles IPv6. L'essai terminé, on supprime la règle par son numéro. UFW demande confirmation en affichant la règle concernée :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw delete 3
+root@srv-tilleuls:~# ufw delete 3
 Deleting:
  allow 21/tcp
 Proceed with operation (y|n)? y
 Rule deleted
-root@srv-tilleuls:/srv/dossiers# ufw status numbered
+root@srv-tilleuls:~# ufw status numbered
 Status: active
 
      To                         Action      From
@@ -310,10 +310,10 @@ UFW a supprimé la règle numéro 3, et **seulement elle** : la règle `21/tcp (
 Pour supprimer une règle dans ses deux versions d'un coup, on la désigne par son texte, en faisant précéder la règle d'origine du mot `delete` :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# ufw delete allow 21/tcp
+root@srv-tilleuls:~# ufw delete allow 21/tcp
 Could not delete non-existent rule
 Rule deleted (v6)
-root@srv-tilleuls:/srv/dossiers# ufw status
+root@srv-tilleuls:~# ufw status
 Status: active
 
 To                         Action      From
@@ -334,10 +334,10 @@ Après chaque suppression par numéro, réaffichez `ufw status numbered` avant d
 UFW a noté dans `/etc/ufw/ufw.conf` qu'il doit démarrer avec la machine. Vérifions-le pour de bon :
 
 ```console
-root@srv-tilleuls:/srv/dossiers# grep ^ENABLED /etc/ufw/ufw.conf
+root@srv-tilleuls:~# grep ^ENABLED /etc/ufw/ufw.conf
 ENABLED=yes
-root@srv-tilleuls:/srv/dossiers# reboot
-root@srv-tilleuls:/srv/dossiers# ufw status
+root@srv-tilleuls:~# reboot
+root@srv-tilleuls:~# ufw status
 Status: active
 
 To                         Action      From
@@ -345,7 +345,7 @@ To                         Action      From
 22/tcp                     LIMIT       192.168.10.0/24
 80/tcp                     ALLOW       Anywhere
 80/tcp (v6)                ALLOW       Anywhere (v6)
-root@srv-tilleuls:/srv/dossiers# iptables -S INPUT
+root@srv-tilleuls:~# iptables -S INPUT
 -P INPUT DROP
 -A INPUT -j ufw-before-logging-input
 -A INPUT -j ufw-before-input

@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-23T08:28:54.806Z",
+  "exportedAt": "2026-12-23T12:10:27.041Z",
   "devices": [
     {
-      "id": "1798014530598-1",
+      "id": "1798027824054-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 08:28:50 UTC Wed Dec 23 2026 by console\n! NVRAM config last updated at 08:28:50 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 08:28:50 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 12:10:24 UTC Wed Dec 23 2026 by console\n! NVRAM config last updated at 12:10:24 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 12:10:24 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
     },
     {
-      "id": "1798014530598-2",
+      "id": "1798027824054-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1798014530598-3",
+      "id": "1798027824054-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1798014530598-4",
+      "id": "1798027824054-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -393,6 +393,20 @@
           "mode": 420
         },
         {
+          "path": "/etc/subuid",
+          "content": "user:100000:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "user:100000:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/passwd",
           "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
@@ -415,24 +429,10 @@
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\nsyslog:!::\ncrontab:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::user,syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::user\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nuser:!::\nsyslog:!::\ncrontab:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
-        },
-        {
-          "path": "/etc/subuid",
-          "content": "user:100000:65536\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
-        },
-        {
-          "path": "/etc/subgid",
-          "content": "user:100000:65536\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
         },
         {
           "path": "/etc/fstab",
@@ -464,10 +464,24 @@
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user,dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::user,syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::user,dave\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -793,7 +807,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2361,14 +2375,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.list",
-          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n",
+          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n/usr/sbin\n/usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2519,7 +2533,7 @@
       ]
     },
     {
-      "id": "1798014530598-5",
+      "id": "1798027824054-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -2583,7 +2597,7 @@
       }
     },
     {
-      "id": "1798014530598-6",
+      "id": "1798027824054-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -2676,6 +2690,20 @@
           "mode": 420
         },
         {
+          "path": "/etc/subuid",
+          "content": "camille:100000:65536\njulien:165536:65536\nstagiaire:231072:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "camille:100000:65536\njulien:165536:65536\nstagiaire:231072:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/passwd",
           "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\nftp:x:101:103:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin\ncamille:x:1000:1001:Camille Roussel:/home/camille:/bin/bash\njulien:x:1001:1002:Julien Mercier:/home/julien:/bin/bash\nstagiaire:x:1002:1003:Stagiaire ete 2023:/home/stagiaire:/bin/bash\n",
           "uid": 0,
@@ -2684,7 +2712,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Pd0S7Y1yu2iA0YCE$LTUMSARe1OjqqTwUwSfThpeUiKypxUrd1dpDa4RSZzmrH8vK8uiktpMKu0pB.Z8W5F7epmyCMwLTX6h5nIUQ30:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$8KNC9bkxcx5eYRHL$2a0v3B658wS4HGfsxzIr0oSzXR8bdkY2oVmrL8cjp5X8w.jzBGWOpo71FFZu1HXq3oAw.C5OYUnEUznkhVDmO/:20810:0:99999:7:::\njulien:$6$K44aXgs01I3lil56$b.72Uu/8Zuv9irSUP74sy/tG/hZY.ERCshhWcGDGxrOOzSC3UcTVp2ai2.j3sfhWnYhp3UOz5Si0jKXEOVuye1:20810:0:99999:7:::\nstagiaire:$6$5rpn5QkLt9gb75AE$TxS7LJWzycV4P0xEV3WKRVMgShB3JF6bcNnX8wogsLBb38WUERbTAs1ony7USHhbKPG2qd5pgdc/r.w57Encn/:20810:0:99999:7:::\n",
+          "content": "root:$6$YhIvasjGQOM53B4z$Bt/O4ni7v3l5GFx0ZmomFiXTyPfuNRQw3Yy7caOsGESOg2fcWcgpXYDAwx3KeGhH1UxMpVB4ktLTxjgbQmEXq.:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$nPtFlZHGYVTyDbSF$gbAOdee.4c1Ly/HVKakB2qOyjf8j1qboERMYRGEQvTjTsS87dmGjTdgr4YK8OLX3yu2SEAB0q1euT3FSQEaaW.:20810:0:99999:7:::\njulien:$6$yrC0nYEhPSskTiOb$tfiX0NFA8wWqwVy..pt7kxLNILsvxoOMzrhfoWQ4I2P74X02/jvgat1Yck3PQzapeZiOnq7E8d1oAUFfm1/GR.:20810:0:99999:7:::\nstagiaire:$6$OZb2.7my.ZPMhrI1$foGNjmIhNG8hAHqbJ1EqJ.Y7Uu5ZD43wmkMEG0Uome/wWCDG1RJWKDM3L7bH8TiVurI3ooZGm7fNksjIhPFma0:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -2698,24 +2726,10 @@
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::camille\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\ncrontab:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::camille\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nsyslog:!::\ncrontab:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
-        },
-        {
-          "path": "/etc/subuid",
-          "content": "camille:100000:65536\njulien:165536:65536\nstagiaire:231072:65536\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
-        },
-        {
-          "path": "/etc/subgid",
-          "content": "camille:100000:65536\njulien:165536:65536\nstagiaire:231072:65536\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
         },
         {
           "path": "/etc/fstab",
@@ -2733,7 +2747,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$8KNC9bkxcx5eYRHL$2a0v3B658wS4HGfsxzIr0oSzXR8bdkY2oVmrL8cjp5X8w.jzBGWOpo71FFZu1HXq3oAw.C5OYUnEUznkhVDmO/:20810:0:99999:7:::\njulien:$6$K44aXgs01I3lil56$b.72Uu/8Zuv9irSUP74sy/tG/hZY.ERCshhWcGDGxrOOzSC3UcTVp2ai2.j3sfhWnYhp3UOz5Si0jKXEOVuye1:20810:0:99999:7:::\nstagiaire:$6$5rpn5QkLt9gb75AE$TxS7LJWzycV4P0xEV3WKRVMgShB3JF6bcNnX8wogsLBb38WUERbTAs1ony7USHhbKPG2qd5pgdc/r.w57Encn/:20810:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$nPtFlZHGYVTyDbSF$gbAOdee.4c1Ly/HVKakB2qOyjf8j1qboERMYRGEQvTjTsS87dmGjTdgr4YK8OLX3yu2SEAB0q1euT3FSQEaaW.:20810:0:99999:7:::\njulien:$6$yrC0nYEhPSskTiOb$tfiX0NFA8wWqwVy..pt7kxLNILsvxoOMzrhfoWQ4I2P74X02/jvgat1Yck3PQzapeZiOnq7E8d1oAUFfm1/GR.:20810:0:99999:7:::\nstagiaire:$6$OZb2.7my.ZPMhrI1$foGNjmIhNG8hAHqbJ1EqJ.Y7Uu5ZD43wmkMEG0Uome/wWCDG1RJWKDM3L7bH8TiVurI3ooZGm7fNksjIhPFma0:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -2747,10 +2761,24 @@
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::camille\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\ncrontab:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::camille\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nsyslog:!::\ncrontab:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "camille:100000:65536\njulien:165536:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "camille:100000:65536\njulien:165536:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -3181,7 +3209,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -4826,14 +4854,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.list",
-          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n",
+          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n/usr/sbin\n/usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -5100,7 +5128,7 @@
       ]
     },
     {
-      "id": "1798014530598-7",
+      "id": "1798027824054-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -5179,6 +5207,20 @@
           "mode": 420
         },
         {
+          "path": "/etc/subuid",
+          "content": "",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/passwd",
           "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
@@ -5201,24 +5243,10 @@
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\ncrontab:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nsyslog:!::\ncrontab:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
-        },
-        {
-          "path": "/etc/subuid",
-          "content": "",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
-        },
-        {
-          "path": "/etc/subgid",
-          "content": "",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
         },
         {
           "path": "/etc/fstab",
@@ -5250,10 +5278,24 @@
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::dave\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "dave:296608:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "dave:296608:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -5607,7 +5649,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7252,14 +7294,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.list",
-          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n",
+          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n/usr/sbin\n/usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7424,7 +7466,7 @@
       ]
     },
     {
-      "id": "1798014530598-8",
+      "id": "1798027824054-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -7496,6 +7538,20 @@
           "mode": 384
         },
         {
+          "path": "/etc/subuid",
+          "content": "user:100000:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "user:100000:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/passwd",
           "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
@@ -7518,24 +7574,10 @@
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\nsyslog:!::\ncrontab:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::user,syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::user\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nuser:!::\nsyslog:!::\ncrontab:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
-        },
-        {
-          "path": "/etc/subuid",
-          "content": "user:100000:65536\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
-        },
-        {
-          "path": "/etc/subgid",
-          "content": "user:100000:65536\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
         },
         {
           "path": "/etc/fstab",
@@ -7567,10 +7609,24 @@
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user,dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
+          "content": "root:*::\ndaemon:*::\nbin:*::\nsys:*::\nadm:*::user,syslog\ntty:*::\ndisk:*::\nlp:*::\nmail:*::\nnews:*::\nuucp:*::\nman:*::\nproxy:*::\nkmem:*::\ndialout:*::\nfax:*::\nvoice:*::\ncdrom:*::\nfloppy:*::\ntape:*::\nsudo:*::user,dave\naudio:*::\ndip:*::\nwww-data:*::\nbackup:*::\noperator:*::\nlist:*::\nirc:*::\nsrc:*::\ngnats:*::\nshadow:*::\nutmp:*::\nvideo:*::\nsasl:*::\nplugdev:*::\nstaff:*::\ngames:*::\nusers:*::\nnogroup:*::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -7896,7 +7952,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9464,14 +9520,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.list",
-          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n",
+          "content": "/.\n/bin\n/bin/dmesg\n/bin/findmnt\n/bin/lsblk\n/bin/more\n/bin/su\n/etc\n/etc/pam.d\n/etc/pam.d/runuser\n/etc/pam.d/runuser-l\n/etc/pam.d/su\n/etc/pam.d/su-l\n/lib\n/lib/systemd\n/lib/systemd/system\n/lib/systemd/system/fstrim.service\n/lib/systemd/system/fstrim.timer\n/sbin\n/sbin/blkid\n/sbin/fstrim\n/sbin/mkfs\n/sbin/mkswap\n/sbin/runuser\n/usr\n/usr/bin\n/usr/bin/chrt\n/usr/bin/fallocate\n/usr/bin/ionice\n/usr/bin/last\n/usr/bin/lastb\n/usr/bin/lscpu\n/usr/bin/rev\n/usr/bin/taskset\n/usr/bin/whereis\n/usr/sbin\n/usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/util-linux.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/dmesg\n3e2b31c72181b87149ff995e7202c0e3  bin/findmnt\n3e2b31c72181b87149ff995e7202c0e3  bin/lsblk\n3e2b31c72181b87149ff995e7202c0e3  bin/more\n3e2b31c72181b87149ff995e7202c0e3  bin/su\n6e76e2bf47295edf320ae1adb8e9b21b  lib/systemd/system/fstrim.service\n99ce71556167731bc1a8825730af0df2  lib/systemd/system/fstrim.timer\n3e2b31c72181b87149ff995e7202c0e3  sbin/blkid\n3e2b31c72181b87149ff995e7202c0e3  sbin/fstrim\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkfs\n3e2b31c72181b87149ff995e7202c0e3  sbin/mkswap\n3e2b31c72181b87149ff995e7202c0e3  sbin/runuser\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chrt\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/fallocate\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/ionice\nffda77ead789b31c8dde5975dee23660  usr/bin/last\n7d2f8135bb21ccc540bb072ecbde6e42  usr/bin/lastb\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/lscpu\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rev\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/taskset\n52b602554689e967cd018e43fb14b7df  usr/bin/whereis\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/hwclock\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9624,51 +9680,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798014530598-1",
+      "sourceDeviceId": "1798027824054-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1798014530598-2",
+      "targetDeviceId": "1798027824054-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798014530598-1",
+      "sourceDeviceId": "1798027824054-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1798014530598-3",
+      "targetDeviceId": "1798027824054-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798014530598-1",
+      "sourceDeviceId": "1798027824054-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1798014530598-8",
+      "targetDeviceId": "1798027824054-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798014530598-4",
+      "sourceDeviceId": "1798027824054-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798014530598-2",
+      "targetDeviceId": "1798027824054-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798014530598-5",
+      "sourceDeviceId": "1798027824054-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798014530598-2",
+      "targetDeviceId": "1798027824054-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798014530598-6",
+      "sourceDeviceId": "1798027824054-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798014530598-3",
+      "targetDeviceId": "1798027824054-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798014530598-7",
+      "sourceDeviceId": "1798027824054-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798014530598-3",
+      "targetDeviceId": "1798027824054-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

@@ -96,11 +96,11 @@ Un programme qui attend des connexions venant du réseau « écoute » sur un **
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=47,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=52,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=59,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=60,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=47,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=42,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=47,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=54,fd=3))
+LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=55,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=42,fd=4))
 ```
 
 La colonne qui compte, c'est `Local Address:Port`. On y lit :
@@ -219,7 +219,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 08:34 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 12:19 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)

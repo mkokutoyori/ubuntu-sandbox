@@ -253,6 +253,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   const loggedOn = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
+  const loginShells = new WeakMap<LinuxShellSession, number | null>();
   for (const step of steps) {
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
@@ -305,8 +306,13 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const atTheDesktop = machine instanceof LinuxMachine && user === machine.getCurrentUser();
         const loginThroughSu = machine instanceof LinuxMachine && !atTheDesktop && user !== 'root' && device.executeCommandInSession !== undefined;
         const session = device.openShellSession({ user: loginThroughSu ? 'root' : user, onDesktop: atTheDesktop });
-        if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
+        if (loginThroughSu && session instanceof LinuxShellSession) loginShells.set(session, null);
         sessions.set(key, session);
+      }
+      const reopened = sessions.get(key);
+      if (reopened instanceof LinuxShellSession && loginShells.has(reopened) && loginShells.get(reopened) !== reopened.shellPid) {
+        loginShells.set(reopened, reopened.shellPid);
+        await settle(device.executeCommandInSession!(`su - ${user}`, reopened));
       }
       const consoleTap = step.kind === 'ios' ? tapConsole(device) : null;
       for (const single of commands) {
