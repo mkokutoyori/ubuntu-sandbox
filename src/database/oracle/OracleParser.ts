@@ -513,12 +513,20 @@ export class OracleParser extends BaseParser {
       this.advance(); this.advance();
       const name = this.expectIdentifier();
       let guarantee = false;
-      if (this.matchWord('GUARANTEE')) {
+      let asOf: { kind: 'SCN' | 'TIMESTAMP'; expr: Expression } | undefined;
+      if (this.matchKeyword('AS') || this.matchWord('AS')) {
+        this.expectWord('OF');
+        const kind = this.matchKeyword('TIMESTAMP') || this.matchWord('TIMESTAMP') ? 'TIMESTAMP' : 'SCN';
+        if (kind === 'SCN' && !this.matchKeyword('SCN')) this.expectWord('SCN');
+        asOf = { kind, expr: this.parseExpression() };
+      }
+      const preserve = this.matchWord('PRESERVE');
+      if (!preserve && this.matchWord('GUARANTEE')) {
         this.expectWord('FLASHBACK');
         this.expectWord('DATABASE');
         guarantee = true;
       }
-      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee };
+      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee, preserve, asOf };
     }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');

@@ -2161,10 +2161,17 @@ export class OracleCatalog extends BaseCatalog {
     return times;
   }
 
+  private readonly ddlScns = new Map<string, number>();
+
+  lastDdlScnOf(type: string, owner: string, name: string): number {
+    return this.ddlScns.get(`${type}:${owner}.${name}`.toUpperCase()) ?? 0;
+  }
+
   stampObjectDdl(action: string, owner: string, name: string, replacing = false): void {
     const [verb, ...rest] = action.split(' ');
     const type = rest.join(' ');
     if (type === '') return;
+    if (verb === 'CREATE' || verb === 'ALTER' || verb === 'TRUNCATE') this.ddlScns.set(`${type}:${owner}.${name}`.toUpperCase(), this.instance.advanceScn());
     const key = `${type}:${owner}.${name}`.toUpperCase();
     const now = hostNowDate();
     if (verb === 'CREATE' && replacing && this.objectTimes.has(key)) this.objectTimes.get(key)!.lastDdl = now;

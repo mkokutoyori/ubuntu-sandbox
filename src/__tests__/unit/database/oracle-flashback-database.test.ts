@@ -78,11 +78,11 @@ describe('flashback database', () => {
     expect(prod('SELECT flashback_on FROM v$database;')).toMatch(/YES/);
   });
 
-  it('every commit writes a flashback log file in the recovery area and V$FLASHBACK_DATABASE_LOG counts them', () => {
+  it('the commits share one preallocated flashback log file, counted by V$FLASHBACK_DATABASE_LOG (19.3)', () => {
     flashbackWorld();
-    expect(lab.sh(lab.prod, 'ls /u01/app/oracle/fast_recovery_area/ORCL/flashback | wc -l')).toMatch(/[4-9]|\d{2}/);
+    expect(lab.sh(lab.prod, 'ls /u01/app/oracle/fast_recovery_area/ORCL/flashback | wc -l').trim()).toBe('1');
     const view = prod('SELECT oldest_flashback_scn, retention_target, flashback_size FROM v$flashback_database_log;');
-    expect(view).toMatch(/\d{4,}\s+1440\s+[1-9]\d*/);
+    expect(view).toMatch(/\d{4,}\s+1440\s+209715200/);
   });
 
   it('FLASHBACK DATABASE TO SCN returns the data to that point', () => {
@@ -120,10 +120,10 @@ describe('flashback database', () => {
     expect(prod(`FLASHBACK DATABASE TO SCN ${target};`)).toContain('ORA-38757');
   });
 
-  it('with flashback OFF there is nothing to flash back to: ORA-38729', () => {
+  it('with flashback OFF the logging is not on: ORA-38726', () => {
     archivelog();
     prod('CREATE TABLE orders (id NUMBER);');
-    expect(mountedFlashback('FLASHBACK DATABASE TO SCN 1;')).toContain('ORA-38729');
+    expect(mountedFlashback('FLASHBACK DATABASE TO SCN 1;')).toContain('ORA-38726');
   });
 
   it('FLASHBACK OFF deletes the logs', () => {

@@ -15,7 +15,8 @@ registerView({
     const usage = recoveryAreaUsage(
       instance.getParameter('db_recovery_file_dest') ?? '',
       instance.getParameter('db_recovery_file_dest_size'),
-      runtime);
+      runtime,
+      instance.getFlashbackLogFiles().length);
     const total = Math.max(1, usage.limitBytes);
     return queryResult(
       [
@@ -30,7 +31,7 @@ registerView({
         ['ARCHIVED LOG', (usage.archivedLogBytes / total) * 100, 0, usage.archivedLogCount],
         ['BACKUP PIECE', (usage.backupPieceBytes / total) * 100, (reclaimable / total) * 100, usage.backupPieceCount],
         ['IMAGE COPY', 0, 0, 0],
-        ['FLASHBACK LOG', 0, 0, usage.flashbackLogCount],
+        ['FLASHBACK LOG', (usage.flashbackLogBytes / total) * 100, 0, usage.flashbackLogCount],
         ['FOREIGN ARCHIVED LOG', 0, 0, 0],
         ['AUXILIARY DATAFILE COPY', 0, 0, 0],
       ]

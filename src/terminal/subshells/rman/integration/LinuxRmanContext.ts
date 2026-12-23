@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import { segmentAt } from '@/database/oracle/storage/SegmentCatalog';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
@@ -264,6 +265,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     state.entry.restoredCheckpoint = needsRecovery ? restoredCheckpoint : undefined;
   }
 
+  recoveredToTheEnd(): void { this._oracle?.instance.recoveredToTheEnd(); }
+
   getOnlineRedo(): ReadonlyArray<OnlineRedoLog> {
     return this._oracle?.instance.getOnlineRedo() ?? [];
   }
@@ -310,8 +313,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return { on: instance?.flashbackOn === true, oldestScn: first?.scn, oldestTimeMs: first?.timeMs };
   }
 
-  flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string {
-    return this._oracle?.instance.flashbackDatabase({ kind: target.kind === 'TIME' ? 'TIMESTAMP' : 'SCN', value: target.value, before: target.before }) ?? ORACLE_ERRORS.ORA_01034;
+  flashbackDatabase(target: FlashbackTarget): string {
+    return this._oracle?.instance.flashbackDatabase(target) ?? ORACLE_ERRORS.ORA_01034;
   }
 
   getRestorePoints() {
@@ -773,7 +776,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return recoveryAreaUsage(
       oracle.instance.getParameter('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA,
       oracle.instance.getParameter('db_recovery_file_dest_size'),
-      oracle.instance.getRuntimeState()).usedBytes;
+      oracle.instance.getRuntimeState(),
+      oracle.instance.getFlashbackLogFiles().length).usedBytes;
   }
 
   getSpfileParam(name: string): string | undefined {

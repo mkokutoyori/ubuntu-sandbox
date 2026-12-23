@@ -15,6 +15,7 @@ export interface TranscriptOptions {
   readonly fromFile: boolean;
   readonly asInclude: boolean;
   readonly closing: boolean;
+  readonly typedAtKeyboard?: boolean;
   readonly fileName?: string;
   readonly checkSyntaxOnly?: boolean;
   readonly readScript: (path: string) => string | null;
@@ -130,7 +131,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     else {
       for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
       rightAfterInclude = false;
-      out.push(`${prompt}${echoing ? echoedCommand(line, res.output) : ''}`);
+      out.push(`${prompt}${options.typedAtKeyboard === true ? line.trim() : echoing ? echoedCommand(line, res.output) : ''}`);
     }
     previousSilent = !fromFile && res.output.every(entry => entry === '');
     while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);

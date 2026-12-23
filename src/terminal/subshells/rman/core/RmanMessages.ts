@@ -128,6 +128,7 @@ export const RMAN_ERRORS = {
   RMAN_05060: 'RMAN-05060: block specifier must be specified to recover block',
   RMAN_06588: 'RMAN-06588: number of patterns (%s) to DB_FILE_NAME_CONVERT should be even',
   RMAN_06039: 'RMAN-06039: SET NEWNAME command has not been issued for datafile %s',
+  RMAN_06796: 'RMAN-06796: Not enough flashback database log data to do FLASHBACK.',
   RMAN_06756: 'RMAN-06756: cannot flashback database to non-guaranteed restore point %s when flashback is off',
   RMAN_20206: 'RMAN-20206: log sequence not found in the repository',
   RMAN_06143: 'RMAN-06143: LIKE may only be specified with COPY',
@@ -300,6 +301,12 @@ export function rmanStack(...lines: readonly string[]): RmanError {
 
 export function rmanStackAfter(preamble: readonly string[], ...lines: readonly string[]): RmanError {
   return { code: 'ERROR_STACK', message: lines.join('\n'), preamble };
+}
+
+export const RETENTION_POLICY_APPLIED = 'RMAN retention policy will be applied to the command';
+
+export function retentionPolicyLines(description: string): string[] {
+  return [RETENTION_POLICY_APPLIED, `RMAN retention policy is set to ${description.toLowerCase()}`];
 }
 
 export function rmanInstanceDown(withChannelFailure: boolean): RmanError {

@@ -15,7 +15,7 @@ import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
 import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
-import { omfChangeTrackingPath } from './storage/OracleManagedFiles';
+import { omfChangeTrackingPath, omfFlashbackLogPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
 import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
@@ -80,6 +80,8 @@ import { DataGuardConfiguration, type ProtectionMode } from './dataguard/DataGua
 import { readArchiveDestinations } from './dataguard/ArchiveDestination';
 import type { SynchronousRedoPort, CommitSynchronization } from './dataguard/SynchronousRedoPort';
 import { ReplicationManager } from './replication/Replication';
+import { FLASHBACK_LOG_BYTES, FlashbackLogs, type DiscardedFlashbackLogs, type FlashbackLogEntry, type FlashbackLogFile, type RestorePoint } from './storage/FlashbackLogs';
+import { IncarnationLineage } from './storage/IncarnationLineage';
 import { FlashbackArchiveManager } from './flashback/FlashbackArchive';
 import { ResultCacheManager } from './resultcache/ResultCache';
 import { InMemoryManager } from './resultcache/InMemoryManager';
@@ -129,6 +131,7 @@ export interface OpenableDatafile {
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 const CHANGE_TRACKING_WRITER = 'CTWR';
+const RECOVERY_WRITER = 'RVWR';
 
 function changeTrackingCreationFailure(path: string, errno: Errno): string {
   const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
@@ -188,15 +191,18 @@ export interface RedoLogGroup {
   nextTime?: number;
 }
 
-export interface FlashbackLogEntry {
-  seq: number;
-  scn: number;
-  timeMs: number;
-  bytes: number;
-  file: string;
-}
+export type FlashbackTarget =
+  | { readonly kind: 'SCN' | 'TIMESTAMP'; readonly value: number; readonly before: boolean }
+  | { readonly kind: 'RESTORE_POINT'; readonly name: string; readonly before: boolean }
+  | { readonly kind: 'RESETLOGS' };
 
-export type FlashbackTarget = { kind: 'SCN' | 'TIMESTAMP'; value: number; before: boolean };
+export type RemovedTablespace = { readonly name: string; readonly type: 'PERMANENT' | 'TEMPORARY' | 'UNDO'; readonly datafiles: string[] };
+
+export type RestorePointOptions = {
+  readonly guarantee: boolean;
+  readonly preserve?: boolean;
+  readonly asOf?: { readonly kind: 'SCN' | 'TIMESTAMP'; readonly value: number };
+};
 
 export interface StandbyLogGroup {
   group: number;
@@ -705,7 +711,7 @@ export class OracleInstance {
       this.logAlert(`Errors in file dbw0 trace: ${oracleError(ORACLE_ERRORS.ORA_01157, missing.fileNo).split(' - ')[0]}`);
       return datafileFailure(ORACLE_ERRORS.ORA_01157, missing);
     }
-    const staleFiles = required.filter((file) => file.needsRecovery === true && !(resetlogs && this.reachedTheEndOfRedo(file)));
+    const staleFiles = required.filter((file) => file.needsRecovery === true && !(this.flashedBack && file.restoredCheckpointScn === this._flashedBackToScn) && !(resetlogs && this.reachedTheEndOfRedo(file)));
     this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
     const stale = staleFiles[0];
     return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
@@ -1101,7 +1107,7 @@ export class OracleInstance {
   private _openReadOnly = false;
   private _appliedSequence = 0;
 
-  get openReadOnly(): boolean { return this._openReadOnly; }
+  get openReadOnly(): boolean { return this._openReadOnly && this._state === 'OPEN'; }
 
   get managedRecoveryActive(): boolean { return this._managedRecovery; }
   get appliedSequence(): number { return this._appliedSequence; }
@@ -1711,8 +1717,8 @@ export class OracleInstance {
       if (resetlogs === 'RESETLOGS' && !this.resetlogsRequired) {
         throw new OracleError(1139, 'RESETLOGS option only valid after an incomplete database recovery');
       }
-      if (readOnly && this.resetlogsRequired) throw oracleFailure(ORACLE_ERRORS.ORA_16005);
-      if (resetlogs === undefined && this.resetlogsRequired) {
+      if (readOnly && this.resetlogsRequired && !this.flashedBack) throw oracleFailure(ORACLE_ERRORS.ORA_16005);
+      if (resetlogs === undefined && this.resetlogsRequired && !readOnly) {
         throw oracleFailure(ORACLE_ERRORS.ORA_01589);
       }
       if (resetlogs === 'NORESETLOGS' && this.resetlogsRequired) {
@@ -1726,6 +1732,7 @@ export class OracleInstance {
   readonly controlFile = new MountedControlFile();
 
   get openResetlogsState(): 'NOT ALLOWED' | 'ALLOWED' | 'REQUIRED' {
+    if (this.flashedBack) return 'ALLOWED';
     if (this.controlFile.origin === 'BACKUP') return this._recoveredThroughScn === undefined ? 'ALLOWED' : 'REQUIRED';
     return this.resetlogsRequired ? 'REQUIRED' : 'NOT ALLOWED';
   }
@@ -1779,7 +1786,9 @@ export class OracleInstance {
 
   markIncompleteRecovery(throughScn?: number): void {
     this._resetlogsRequired = true;
-    if (throughScn !== undefined) this._recoveredThroughScn = throughScn;
+    if (throughScn === undefined) return;
+    this._recoveredThroughScn = throughScn;
+    this._flashedBackToScn = undefined;
   }
 
   get resetlogsRequired(): boolean { return this._resetlogsRequired || this.getCurrentIncarnation() !== this.lastOpenedIncarnation(); }
@@ -1910,10 +1919,17 @@ export class OracleInstance {
     return members.length > 0 && members.every((member) => this.hostFileIsMissing(member));
   }
 
+  private incarnationHolding(scn: number): DatabaseIncarnation {
+    const current = this.getCurrentIncarnation();
+    if (this._flashedBackToScn === undefined) return current;
+    const lineage = new IncarnationLineage(this);
+    return this._incarnations.filter(incarnation => incarnation.resetScn <= scn && lineage.ceilingOf(incarnation.key) !== null).at(-1) ?? current;
+  }
+
   private registerIncarnation(): void {
     if (this._recoveredThroughScn !== undefined) this._datafileSettler?.(this._recoveredThroughScn);
     const opened = this.lastOpenedIncarnation();
-    const previous = this._recoveredThroughScn === undefined ? opened : this.getCurrentIncarnation();
+    const previous = this._recoveredThroughScn === undefined ? opened : this.incarnationHolding(this._recoveredThroughScn);
     const closingScn = this.advanceScn(2);
     const resetScn = Math.min(closingScn, (this._recoveredThroughScn ?? closingScn) + 2);
     const resetAt = this._hostClock.nowMs();
@@ -1923,6 +1939,8 @@ export class OracleInstance {
     this._incarnations.push({ key: opened.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT', priorKey: previous.key });
     this.targetIncarnation(opened.key + 1);
     this._resetlogsRequired = false;
+    if (this._flashedBackToScn !== undefined) this.dropTablespacesCreatedAfter(this._flashedBackToScn);
+    this._flashedBackToScn = undefined;
     this.controlFile.openedWithResetlogs();
     this._recoveredThroughScn = undefined;
     this._crashed = false;
@@ -2761,32 +2779,53 @@ export class OracleInstance {
     this._supplementalLog = { ...this._supplementalLog, ...patch };
   }
   setForceLogging(on: boolean): void { this._forceLogging = on; }
-  setFlashbackOn(on: boolean): void { this._flashbackOn = on; }
+  get flashbackMode(): 'YES' | 'NO' | 'RESTORE POINT ONLY' {
+    return this._flashbackOn ? 'YES' : this.guaranteedRestorePoints().length > 0 ? 'RESTORE POINT ONLY' : 'NO';
+  }
 
-  private _flashbackLogs: FlashbackLogEntry[] = [];
-  private _flashbackSeq = 0;
+  private readonly _flashbackLogs = new FlashbackLogs();
 
-  getFlashbackLogs(): readonly FlashbackLogEntry[] { return this._flashbackLogs; }
+  getFlashbackLogs(): readonly FlashbackLogEntry[] { return this._flashbackLogs.held(this._incarnations); }
 
-  nextFlashbackSeq(): number { return ++this._flashbackSeq; }
+  getFlashbackLogFiles(): readonly FlashbackLogFile[] { return this._flashbackLogs.allocated; }
 
-  dropFlashbackLogs(): void { this._flashbackLogs = []; }
+  noteFlashbackImage(bytes: number): { readonly entry: FlashbackLogEntry; readonly created: FlashbackLogFile | null } {
+    const moment = { scn: this._currentScn, timeMs: hostNowMs(), bytes, incarnation: this.getCurrentIncarnation().key };
+    const recorded = this._flashbackLogs.record(moment, () =>
+      omfFlashbackLogPath(this.getParameter('db_recovery_file_dest') ?? '', this.getParameter('db_unique_name') ?? this.config.sid));
+    this.releaseFlashbackLogs();
+    return recorded;
+  }
 
-  noteFlashbackLog(entry: FlashbackLogEntry): FlashbackLogEntry[] {
-    this._flashbackLogs.push(entry);
+  private guaranteedRestorePoints(): RestorePoint[] { return this._restorePoints.filter(point => point.guarantee); }
+
+  private releaseFlashbackLogs(): void {
     const retentionMs = Number(this.getParameter('db_flashback_retention_target') ?? '1440') * 60_000;
-    const kept = this._flashbackLogs.filter((log, index) => index === this._flashbackLogs.length - 1 || entry.timeMs - log.timeMs <= retentionMs);
-    const dropped = this._flashbackLogs.filter((log) => !kept.includes(log));
-    this._flashbackLogs = kept;
-    return dropped;
+    const discarded: DiscardedFlashbackLogs = this._flashbackLogs.discardBefore(this._flashbackOn ? hostNowMs() - retentionMs : null, this.guaranteedRestorePoints());
+    if (discarded.entries.length === 0) return;
+    for (const file of discarded.files) this.logAlert(`Deleted Oracle managed file ${file.path}`);
+    this.getBus().publish({
+      topic: 'oracle.flashback.logs-discarded',
+      payload: { ...this.ref(), images: discarded.entries.map(entry => entry.seq), files: discarded.files.map(file => file.path) },
+    });
+  }
+
+  private syncRecoveryWriter(): void {
+    if (this.flashbackMode === 'NO') this.stopOptionalBackgroundProcess(RECOVERY_WRITER);
+    else this.startOptionalBackgroundProcess(RECOVERY_WRITER);
   }
 
   setFlashbackMode(on: boolean): string {
-    if (on && !this._archiveLogMode) return `${ORACLE_ERRORS.ORA_38707}`;
+    const refused = (reason: string): string => `${ORACLE_ERRORS.ORA_38706}\n${reason}`;
+    if (on && !this._archiveLogMode) return refused(ORACLE_ERRORS.ORA_38707);
+    if (on && !this.getParameter('db_recovery_file_dest')) return refused(ORACLE_ERRORS.ORA_38709);
+    if (on && this._flashbackOn) return refused(ORACLE_ERRORS.ORA_38713);
     if (this._flashbackOn === on) return 'Database altered.';
     this._flashbackOn = on;
-    this.logAlert(on ? 'Flashback Database Enabled at SCN ' + this._currentScn : 'Flashback Database Disabled');
-    this.getBus().publish({ topic: 'oracle.flashback.mode-changed', payload: { ...this.ref(), on } });
+    this.syncRecoveryWriter();
+    if (on) this.getBus().publish({ topic: 'oracle.flashback.image-requested', payload: this.ref() });
+    else this.releaseFlashbackLogs();
+    this.logAlert(on ? `Flashback Database Enabled at SCN ${this._currentScn}` : 'Flashback Database Disabled');
     return 'Database altered.';
   }
 
@@ -2857,21 +2896,48 @@ export class OracleInstance {
   convertToPhysicalStandby(): string {
     if (this._state !== 'MOUNT') return ORACLE_ERRORS.ORA_01126;
     this.setDatabaseRole('PHYSICAL STANDBY');
+    if (this._flashedBackToScn !== undefined) {
+      this._currentScn = this._flashedBackToScn;
+      this._datafileSettler?.(this._flashedBackToScn);
+    }
+    this._flashedBackToScn = undefined;
     this._resetlogsRequired = false;
     this.logAlert('ALTER DATABASE CONVERT TO PHYSICAL STANDBY');
     return 'Database altered.';
   }
 
-  private _restorePoints: { name: string; scn: number; time: Date; guarantee: boolean; incarnation: number }[] = [];
+  private _restorePoints: RestorePoint[] = [];
 
-  getRestorePoints(): readonly { name: string; scn: number; time: Date; guarantee: boolean; incarnation: number }[] {
-    return this._restorePoints;
+  getRestorePoints(): readonly RestorePoint[] {
+    return [...this._restorePoints.filter(point => point.preserved), ...this._restorePoints.filter(point => !point.preserved)];
   }
 
-  createRestorePoint(name: string, guarantee: boolean): string {
+  restorePointStorageBytes(point: RestorePoint): number {
+    const pin = point.guarantee ? this._flashbackLogs.pinOf(point) : undefined;
+    const files = this.getFlashbackLogFiles();
+    return pin === undefined ? 0 : files.slice(files.findIndex(file => file.path === pin.file)).length * FLASHBACK_LOG_BYTES;
+  }
+
+  createRestorePoint(name: string, options: RestorePointOptions): string {
     const upper = name.toUpperCase();
     if (this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38778, upper);
-    this._restorePoints.push({ name: upper, scn: this.advanceScn(), time: hostNowDate(), guarantee, incarnation: this.getCurrentIncarnation().key });
+    const refused = (reason: string): string => `${oracleError(ORACLE_ERRORS.ORA_38784, upper)}\n${reason}`;
+    const { asOf, guarantee } = options;
+    if (asOf !== undefined && guarantee) return ORACLE_ERRORS.ORA_38864;
+    const asked = asOf === undefined ? undefined : asOf.kind === 'SCN' ? asOf.value : asOf.value > this._hostClock.nowMs() ? Number.POSITIVE_INFINITY : this.scnAt(asOf.value) ?? 0;
+    if (asked !== undefined && asked > this._currentScn) return refused(ORACLE_ERRORS.ORA_38865);
+    if (asked !== undefined && asked < this.getCurrentIncarnation().resetScn) return refused(ORACLE_ERRORS.ORA_38866);
+    if (guarantee && !this._archiveLogMode) return refused(ORACLE_ERRORS.ORA_38785);
+    if (guarantee && !this.getParameter('db_recovery_file_dest')) return refused(ORACLE_ERRORS.ORA_38786);
+    this._restorePoints.push({
+      name: upper, scn: asked ?? this.advanceScn(), time: hostNowDate(), guarantee, preserved: guarantee || options.preserve === true,
+      incarnation: this.getCurrentIncarnation().key,
+      ...(asOf?.kind === 'TIMESTAMP' ? { restorePointTime: new Date(asOf.value) } : {}),
+    });
+    if (guarantee) {
+      this.syncRecoveryWriter();
+      this.getBus().publish({ topic: 'oracle.flashback.image-requested', payload: this.ref() });
+    }
     this.logAlert(`Created ${guarantee ? 'guaranteed ' : ''}restore point ${upper}`);
     return 'Restore point created.';
   }
@@ -2880,26 +2946,66 @@ export class OracleInstance {
     const upper = name.toUpperCase();
     if (!this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38780, upper);
     this._restorePoints = this._restorePoints.filter(p => p.name !== upper);
+    this.releaseFlashbackLogs();
+    this.syncRecoveryWriter();
+    this.logAlert(`Drop restore point ${upper}`);
     return 'Restore point dropped.';
   }
 
+  private _flashedBackToScn: number | undefined;
+  private _datafileRewinder: ((checkpoint: { readonly scn: number; readonly timeMs: number }) => void) | null = null;
+  setDatafileRewinder(rewinder: (checkpoint: { readonly scn: number; readonly timeMs: number }) => void): void { this._datafileRewinder = rewinder; }
+
+  get flashedBack(): boolean { return this._flashedBackToScn !== undefined; }
+
+  private _laterTablespaceRemover: ((scn: number) => readonly RemovedTablespace[]) | null = null;
+  setLaterTablespaceRemover(remover: (scn: number) => readonly RemovedTablespace[]): void { this._laterTablespaceRemover = remover; }
+
+  private dropTablespacesCreatedAfter(scn: number): void {
+    for (const removed of this._laterTablespaceRemover?.(scn) ?? []) {
+      this.getBus().publish({ topic: 'oracle.storage.tablespace-dropped', payload: { ...this.ref(), ...removed, removeDatafiles: true } });
+    }
+  }
+
+  recoveredToTheEnd(): void {
+    if (this._flashedBackToScn === undefined) return;
+    this._flashedBackToScn = undefined;
+    this._recoveredThroughScn = undefined;
+    this._resetlogsRequired = false;
+  }
+
+  private flashbackScnOf(target: FlashbackTarget): number | string {
+    if (target.kind === 'RESTORE_POINT') {
+      const point = this._restorePoints.find(candidate => candidate.name === target.name);
+      if (point === undefined) return oracleError(ORACLE_ERRORS.ORA_38780, target.name);
+      if (!this._flashbackOn && !point.guarantee) return oracleError(ORACLE_ERRORS.ORA_38782, target.name);
+      return target.before ? point.scn - 1 : point.scn;
+    }
+    const pinned = target.kind === 'SCN' && !target.before && this.guaranteedRestorePoints().some(point => point.scn === target.value);
+    if (!this._flashbackOn && !pinned) return ORACLE_ERRORS.ORA_38726;
+    if (target.kind === 'RESETLOGS') return this.getCurrentIncarnation().resetScn - 2;
+    if (target.kind === 'SCN') return target.before ? target.value - 1 : target.value;
+    const instant = target.before ? target.value - 1 : target.value;
+    return Math.max(this.scnAt(instant) ?? 0, this.getFlashbackLogs().filter(log => log.timeMs <= instant).at(-1)?.scn ?? 0);
+  }
+
   flashbackDatabase(target: FlashbackTarget): string {
-    if (this._state !== 'MOUNT') return `${ORACLE_ERRORS.ORA_38757}`;
-    if (!this._archiveLogMode) return `${ORACLE_ERRORS.ORA_38707}`;
-    const field = target.kind === 'SCN' ? 'scn' : 'timeMs';
-    const candidates = this._flashbackLogs.filter((log) => (target.before ? log[field] < target.value : log[field] <= target.value));
-    const entry = candidates[candidates.length - 1];
-    if (!this._flashbackOn || entry === undefined) return `${ORACLE_ERRORS.ORA_38729}`;
+    if (this._state !== 'MOUNT') return ORACLE_ERRORS.ORA_38757;
+    const wanted = this.flashbackScnOf(target);
+    if (typeof wanted === 'string') return wanted;
+    const through = Math.min(wanted, this._currentScn);
+    const entry = this.getFlashbackLogs().filter(log => log.scn <= through).at(-1);
+    if (entry === undefined) return ORACLE_ERRORS.ORA_38729;
     let restored = false;
     this.getBus().publish({
       topic: 'oracle.flashback.restore-requested',
-      payload: { ...this.ref(), file: entry.file, accept: (ok: boolean) => { restored = ok; } },
+      payload: { ...this.ref(), image: entry.seq, file: entry.file, accept: (ok: boolean) => { restored = ok; } },
     });
-    if (!restored) return `${ORACLE_ERRORS.ORA_38754}`;
-    this._flashbackLogs = this._flashbackLogs.filter((log) => log.seq <= entry.seq);
-    this._currentScn = entry.scn;
-    this.markIncompleteRecovery(entry.scn);
-    this.logAlert(`FLASHBACK DATABASE TO SCN ${entry.scn}`);
+    if (!restored) return ORACLE_ERRORS.ORA_38754;
+    this.markIncompleteRecovery(through);
+    this._flashedBackToScn = through;
+    this._datafileRewinder?.({ scn: through, timeMs: this.timeOfScn(through) ?? entry.timeMs });
+    this.logAlert(`FLASHBACK DATABASE TO SCN ${through}`);
     return 'Flashback complete.';
   }
 
@@ -2908,6 +3014,8 @@ export class OracleInstance {
       if (this._state !== 'MOUNT') {
         return ORACLE_ERRORS.ORA_01126;
       }
+      if (!enabled && this._flashbackOn) return ORACLE_ERRORS.ORA_38774;
+      if (!enabled && this.guaranteedRestorePoints().length > 0) return ORACLE_ERRORS.ORA_38781;
       this._archiveLogMode = enabled;
       this.logAlert(`Archive log mode ${enabled ? 'enabled' : 'disabled'}`);
       return 'Database altered.';

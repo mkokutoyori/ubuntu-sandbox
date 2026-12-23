@@ -1,3 +1,4 @@
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
   MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
@@ -77,8 +78,9 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   defaultSpfilePath(): string { return this._current.defaultSpfilePath(); }
   startupWithoutParameterFile(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[] { return this._current.startupWithoutParameterFile(mode); }
   mountedControlFile(): MountedControlFilePort | undefined { return this._current.mountedControlFile(); }
+  recoveredToTheEnd(): void { this._current.recoveredToTheEnd?.(); }
   getFlashbackState() { return this._current.getFlashbackState?.() ?? { on: false }; }
-  flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string { return this._current.flashbackDatabase?.(target) ?? ''; }
+  flashbackDatabase(target: FlashbackTarget): string { return this._current.flashbackDatabase?.(target) ?? ''; }
   getRestorePoints() { return this._current.getRestorePoints?.() ?? []; }
   getIncarnations() { return this._current.getIncarnations(); }
   runSqlStatement(statement: string): SqlStatementOutcome {

@@ -2110,31 +2110,18 @@ export class OracleExecutor extends BaseExecutor {
       case 'FlashbackStatement': {
         const s = statement as import('../engine/parser/ASTNode').FlashbackStatement;
         if (s.target === 'DATABASE') return this.instanceAdmin.executeFlashbackDatabase(s);
-        // Only FLASHBACK TABLE … TO BEFORE DROP is plumbed against
-        // real state (the recyclebin). DATABASE / TO TIMESTAMP / SCN
-        // are accepted but logical no-ops — the simulator has no
-        // undo/redo time machine.
-        if (s.target === 'TABLE' && s.toKind === 'RESTORE_POINT') {
-          const point = this.instance.getRestorePoints().find(p => p.name === s.restorePoint);
-          if (!point) throw new OracleError(38780, `Restore point '${s.restorePoint}' does not exist.`);
-          const owner = this.resolveSchema(s.schema);
-          const name = s.name!.toUpperCase();
-          this.requireTableMeta(owner, name);
-          const past = this.flashbackRowsAt(owner, name, { kind: 'SCN', expr: { type: 'Literal', dataType: 'number', value: point.scn } as unknown as Expression });
-          if (past) {
-            this.captureFlashbackImage(owner, name);
-            this.storage.deleteRows(owner, name, () => true);
-            for (const row of past) this.storage.insertRow(owner, name, row);
-          }
-          return emptyResult('Flashback complete.');
-        }
-        if (s.target === 'TABLE' && (s.toKind === 'SCN' || s.toKind === 'TIMESTAMP') && s.toExpr) {
+        if (s.target === 'TABLE' && (s.toKind === 'RESTORE_POINT' || ((s.toKind === 'SCN' || s.toKind === 'TIMESTAMP') && s.toExpr))) {
+          const point = s.toKind === 'RESTORE_POINT' ? this.instance.getRestorePoints().find(p => p.name === s.restorePoint) : undefined;
+          if (s.toKind === 'RESTORE_POINT' && !point) throw oracleFailure(ORACLE_ERRORS.ORA_38780, s.restorePoint ?? '');
+          const asOf = point !== undefined
+            ? { kind: 'SCN' as const, expr: { type: 'Literal', dataType: 'number', value: point.scn } as unknown as Expression }
+            : { kind: s.toKind as 'SCN' | 'TIMESTAMP', expr: s.toExpr as Expression };
           const owner = this.resolveSchema(s.schema);
           const name = s.name!.toUpperCase();
           const flashbackMeta = this.requireTableMeta(owner, name);
           const nameOffset = /^\s*flashback\s+table\s+(?:[\w$#"]+\s*\.\s*)?/i.exec((statement as unknown as { sourceText?: string }).sourceText ?? '')?.[0].length;
           if (flashbackMeta.rowMovement !== true) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08189, nameOffset);
-          const past = this.flashbackRowsAt(owner, name, { kind: s.toKind, expr: s.toExpr }, nameOffset);
+          const past = this.flashbackRowsAt(owner, name, asOf, nameOffset);
           if (past) {
             this.captureFlashbackImage(owner, name);
             this.storage.deleteRows(owner, name, () => true);
@@ -2452,6 +2439,7 @@ export class OracleExecutor extends BaseExecutor {
       if (!Number.isFinite(scn) || scn < this.instance.getInitialScn() || scn > this.instance.getCurrentScn()) {
         throw this.flashbackFailure(ORACLE_ERRORS.ORA_08181, offset);
       }
+      if (scn < (this.catalog as OracleCatalog).lastDdlScnOf('TABLE', schema, table)) throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
       return history.stateAtScn(schema, table, scn);
     }
     const ms = instantMsOf(value, this.serverZone());
