@@ -116,7 +116,7 @@ export class LinuxServiceJournalProjection {
     if (p.deviceId !== this.deviceId) return;
     const unit = fullUnitName(p.name);
     const pid = this.logManager.allocatePid();
-    for (const line of p.output) this.logManager.logDaemon(p.tag, line, pid, unit, 'err');
+    for (const line of p.output) this.logManager.logDaemon(p.tag, line, pid, unit);
     this.logManager.logSystemd(unit,
       `${unit}: Control process exited, code=exited, status=${journalledExitStatus(p.exitCode)}`, 'notice');
     if (p.job === 'reload') this.journalJob(p, 'Reload failed for %s.', 'err');
