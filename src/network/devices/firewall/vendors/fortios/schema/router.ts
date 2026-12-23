@@ -1,3 +1,4 @@
+import { BLACKHOLE_INTERFACE } from '../../../l3/RouteTable';
 import * as rejections from './rejections';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
@@ -60,8 +61,9 @@ export const ROUTER_STATIC6: FortiTableSpec = {
       destination: destination.address,
       prefixLength: destination.prefixLength,
       gateway: object.effective('gateway')[0] ?? '::',
-      iface: object.effective('device')[0] ?? '',
+      iface: object.effective('blackhole')[0] === 'enable' ? BLACKHOLE_INTERFACE : object.effective('device')[0] ?? '',
       distance: Number.parseInt(object.effective('distance')[0] ?? '10', 10) || 10,
+      priority: Number.parseInt(object.effective('priority')[0] ?? '1024', 10),
       enabled: object.effective('status')[0] !== 'disable',
     });
   },

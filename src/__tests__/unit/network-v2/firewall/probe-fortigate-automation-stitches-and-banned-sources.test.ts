@@ -1,3 +1,11 @@
+/*
+ * Probe: an automation stitch really runs. Its trigger reads the logs the FortiGate writes, its actions send a mail over SMTP, post a
+ * webhook over HTTP, run a CLI script under an access profile or ban a source address; a banned source (`diagnose user banned-ip`,
+ * IPS quarantine, antivirus quarantine) loses every packet. Authority: FortiOS 7.6.2 administration guide (automation stitches,
+ * quarantine), 7.6.7 CLI reference (system automation-trigger, -action, -stitch), 7.6.2 log message reference for the event numbers.
+ *
+ * Discriminated on e75895920 with this file copied: 10 of 11 fall. The one that passes either way is the WITNESS, a disabled stitch.
+ */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxServer } from '@/network/devices/LinuxServer';

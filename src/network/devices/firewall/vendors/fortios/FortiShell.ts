@@ -42,7 +42,7 @@ import {
   FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
-import { renderNestedConfig, renderPath, renderWholeConfig } from './render/showRenderer';
+import { renderNestedConfig, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
@@ -73,7 +73,7 @@ import { renderVpnTunnelList, renderVpnTunnelSummary } from './diag/vpnTunnelRen
 import {
   renderArpTable, renderInterfaceSummary, renderInterfacePhysical, renderPerformanceStatus,
   type InterfaceStatusFacts,
-  renderBgpAdvertisedRoutes, renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
+  renderBgpNeighbors, renderBgpPaths, renderBgpPrefix, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
   renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
   type SystemClusterFacts,
@@ -90,6 +90,7 @@ import type { SslVpnSessionMode } from '../../vpn/SslVpnSessionTable';
 import { PkiKeyPair } from '../../../../pki/PkiKeyPair';
 import { buildCertificateRequest } from '../../../../pki/CertificateSigningRequest';
 import { certToPem, csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
+import type { BgpPathRow } from '../../../../bgp/BGPEngine';
 import { decodePkcs12 } from '../../../../pki/der/Pkcs12Der';
 import { privateKeyPairsWith } from '../../../../pki/keyPairing';
 import { binaryStringToBytes } from '@/crypto/encoding';
@@ -211,6 +212,11 @@ function distinguishedName(fields: {
 
 const PROMPT_LABEL_LIMIT = 20;
 
+function listedPath(path: BgpPathRow) {
+  const internal = path.source === 'ibgp';
+  return { ...path, localPref: internal ? path.localPref : undefined, internal };
+}
+
 const HA_FAILOVER_OPERATIONS: readonly string[] = ['set', 'unset', 'status'];
 const ONLY_VIRTUAL_CLUSTER = '1';
 
@@ -220,6 +226,10 @@ function haFailoverCaution(verb: 'set' | 'unset'): string[] {
     'It is intended for testing purposes.',
   ];
 }
+
+const INTERFACE_TABLE = 'system interface';
+const ASSIGNED_VDOM_TABLES: ReadonlySet<string> = new Set([INTERFACE_TABLE, 'vdom']);
+const ENTRY_VERBS: ReadonlySet<string> = new Set(['edit', 'delete', 'rename', 'clone', 'move', 'purge', 'show', 'get']);
 
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
@@ -343,10 +353,12 @@ export class FortiShell {
       runExecute: (rest) => this.executeVerb(rest),
       leaveCli: () => '',
       enterGlobal: () => this.enterGlobal(),
+      runInScope: (scope, command) => this.runInScope(scope, command),
       globalScope: () => this.globalScope,
       authorize: (spec, intent) => this.authorizeSpec(spec, intent),
       principal: () => this.adminName ?? '',
-      vdomNames: () => this.fw.vdomNames(),
+      vdomNames: () => this.assignedVdoms() ?? this.fw.vdomNames(),
+      mayLeaveVdom: () => this.assignedVdoms() === null,
       eraseableDisks: () => {
         const disk = this.fw.getProfile().logDisk;
         return disk === undefined ? [] : [disk.label];
@@ -670,6 +682,9 @@ export class FortiShell {
       return this.show(tokenize(line, FORTI_TOKENS).slice(2), true);
     }
 
+    const unassigned = this.assignmentRefusal(line);
+    if (unassigned !== null) return unassigned;
+
     const plan = answersQuestions ? this.interactionPlanFor(line) : null;
     if (plan !== null) return this.playPlan(plan.steps, new Map());
     const outcome = this.socle.execute(line);
@@ -718,13 +733,50 @@ export class FortiShell {
 
   setAdminIdentity(name: string | null): void {
     this.adminName = name;
+    const home = this.assignedVdoms()?.[0];
+    if (home !== undefined) this.enterVdom(home);
+  }
+
+  private assignedVdoms(): readonly string[] | null {
+    return this.adminName === null ? null : this.fw.vdomsAssignedTo(this.adminName);
+  }
+
+  private outsideAssignedVdoms(vdom: string): boolean {
+    return this.assignedVdoms()?.includes(vdom) === false;
+  }
+
+  private ownsEntry(spec: FortiTableSpec, key: string): boolean {
+    if (this.assignedVdoms() === null) return true;
+    const path = spec.path.join(' ');
+    if (path === 'vdom') return !this.outsideAssignedVdoms(key);
+    if (path === INTERFACE_TABLE) return this.fw.getInterfaceTable().get(key) !== undefined && this.fw.vdomOfInterface(key) === this.vdom;
+    return true;
+  }
+
+  private assignmentRefusal(line: string): string | null {
+    if (this.assignedVdoms() === null) return null;
+    const [verb, name = ''] = tokenize(line, FORTI_TOKENS);
+    const table = this.nav.currentTable();
+    if (table !== undefined && ENTRY_VERBS.has(verb)) {
+      const refused = !this.ownsEntry(table.spec, unquote(name)) || (table.spec.path.join(' ') === 'vdom' && verb !== 'edit');
+      return refused ? FortiMessages.noPermission(line.trim()) : null;
+    }
+    const edited = this.nav.currentObject()?.spec.path.join(' ');
+    return edited === INTERFACE_TABLE && name === 'vdom' ? FortiMessages.noPermission(line.trim()) : null;
   }
 
   getAdminIdentity(): string | null { return this.adminName; }
 
   actAsAccessProfile(profile: string): void { this.scriptProfile = profile === SUPER_ADMIN ? null : profile; }
 
+  private viewOptions(full: boolean): ShowOptions {
+    return { full, visible: (spec) => this.sees(spec), keeps: (spec, key) => this.ownsEntry(spec, key) };
+  }
+
+  private sees(spec: FortiTableSpec): boolean { return this.authorizeSpec(spec, 'read') !== 'absent'; }
+
   private authorizeSpec(spec: FortiTableSpec, intent: AccessIntent): AccessVerdict {
+    if (this.assignedVdoms() !== null && spec.scope === 'global' && !ASSIGNED_VDOM_TABLES.has(spec.path.join(' '))) return 'absent';
     if (this.scriptProfile !== null) {
       return this.fw.getAccessMatrix().authorize(
         this.scriptProfile, spec.accessGroup, intent, accessAreaOf(spec.accessGroup, spec.path));
@@ -760,6 +812,7 @@ export class FortiShell {
   }
 
   private enterGlobal(): string {
+    if (this.assignedVdoms() !== null) return FortiMessages.noPermission('config global');
     if (!this.fw.multiVdomEnabled()) {
       return FortiMessages.commandFail(
         '`config global` only exists once `set vdom-mode multi-vdom` is applied.');
@@ -769,6 +822,25 @@ export class FortiShell {
     this.globalScope = true;
     this.fw.setActiveVdom('root');
     return '';
+  }
+
+  private runInScope(scope: string, command: string): string {
+    if (this.outsideAssignedVdoms(scope)) return FortiMessages.noPermission(`sudo ${scope}`);
+    if (scope !== 'global' && !this.fw.getVdomRegistry().has(scope)) return FortiMessages.parseError(scope);
+    const [entered, wasGlobal] = [this.enteredVdom, this.globalScope];
+    const resume = this.nav.suspend();
+    this.enteredVdom = scope === 'global' ? 'root' : scope;
+    this.globalScope = scope === 'global';
+    this.syncActiveVdom();
+    try {
+      return this.runLine(command, false);
+    } finally {
+      this.nav.abort();
+      resume();
+      this.enteredVdom = entered;
+      this.globalScope = wasGlobal;
+      this.syncActiveVdom();
+    }
   }
 
   private syncActiveVdom(): void {
@@ -969,7 +1041,7 @@ export class FortiShell {
   private show(rest: readonly string[], full: boolean): string {
     const asksFull = rest[0] === 'full' || rest[0] === 'full-configuration';
     const typed = asksFull ? rest.slice(1) : rest;
-    const options = { full: full || asksFull };
+    const options = this.viewOptions(full || asksFull);
 
     const resolution = resolvePathWords(typed, (prefix) => this.tree.branchNames(prefix));
     if (resolution.ambiguous) {
@@ -978,7 +1050,7 @@ export class FortiShell {
     }
     const words = resolution.words;
 
-    if (words.length > 0 && this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+    if (words.length > 0 && this.editsInnerObject()) return FortiMessages.parseError(typed[0]);
 
     if (words.length === 0) {
       this.nav.settlePendingKey();
@@ -995,7 +1067,8 @@ export class FortiShell {
 
     for (let take = Math.min(words.length, 4); take >= 1; take--) {
       const path = words.slice(0, take);
-      if (!this.tree.spec(path)) continue;
+      const named = this.tree.spec(path);
+      if (!named || !this.sees(named)) continue;
       const key = words[take] === undefined ? undefined : unquote(words[take]);
       const lines = renderPath(this.tree, path, options, key);
       if (lines === null) return FortiMessages.entryNotInTable(key ?? '');
@@ -1004,17 +1077,22 @@ export class FortiShell {
     return FortiMessages.unknownPath(words.join(' '), 'show', firstUnknownWord(words, (prefix) => this.tree.branchNames(prefix)));
   }
 
+  private editsInnerObject(): boolean {
+    const object = this.nav.currentObject();
+    return object !== undefined && object.spec.path.join(' ') !== 'vdom';
+  }
+
   private get(typed: readonly string[]): string {
     if (typed.length === 0) {
       const object = this.nav.currentObject();
       if (object && object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
       if (object) return renderGet(this.tree, object.spec.path, object.key)?.join('\n') ?? '';
       const table = this.nav.currentTable();
-      if (table) return renderGet(this.tree, table.spec.path)?.join('\n') ?? '';
+      if (table) return renderGet(this.tree, table.spec.path, undefined, this.viewOptions(false))?.join('\n') ?? '';
       return FortiMessages.incomplete('a path');
     }
 
-    if (this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+    if (this.editsInnerObject()) return FortiMessages.parseError(typed[0]);
 
     const scopedTable = this.nav.currentTable();
     if (scopedTable && typed.length === 1) {
@@ -1040,7 +1118,8 @@ export class FortiShell {
 
     for (let take = Math.min(rest.length, 4); take >= 1; take--) {
       const path = rest.slice(0, take);
-      if (!this.tree.spec(path)) continue;
+      const named = this.tree.spec(path);
+      if (!named || !this.sees(named)) continue;
       const key = rest[take] === undefined ? undefined : unquote(rest[take]);
       if (key !== undefined && this.tree.spec(path)?.kind === 'table') return FortiMessages.parseError(rest[take]);
       if (key !== undefined && this.tree.spec(path)?.kind === 'object') {
@@ -1052,7 +1131,7 @@ export class FortiShell {
         }
         if (rest[at] !== undefined) return FortiMessages.parseError(rest[at]);
       }
-      const lines = renderGet(this.tree, path, key);
+      const lines = renderGet(this.tree, path, key, this.viewOptions(false));
       if (lines === null) return FortiMessages.unknownKey(key ?? '');
       return lines.join('\n');
     }
@@ -1139,7 +1218,7 @@ export class FortiShell {
       return renderFortiguardServiceStatus();
     }
     if (path === 'system arp') {
-      return renderArpTable(this.fw.getArpService(), this.fw.now());
+      return renderArpTable(this.fw.getArpService(), this.fw.now(), this.vdom);
     }
     if (path === 'system session status') {
       return renderSessionCount(this.fw.getSessionTable().view().find(session => sessionFamily(session) === 'ipv4').length);
@@ -1217,7 +1296,7 @@ export class FortiShell {
       return renderRoutingTable(this.fw.getRouteTable(), view, this.fw.getMonotonicClockMs());
     }
     if (path === 'router info6 routing-table') {
-      return renderIpv6RoutingTable(this.fw.getIpv6().dataPlane().getRoutingTable());
+      return this.ipv6RoutingTableView();
     }
     if (path === 'router info bgp summary') {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1227,11 +1306,10 @@ export class FortiShell {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
       return facts.neighbours.length === 0 ? '% No neighbor exist' : renderBgpNeighbors(facts);
     }
-    const advertised = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) advertised-routes$/.exec(path);
-    if (advertised) {
-      const facts = this.fw.getRouting().getBgp().advertisedRoutes(advertised[1]);
-      return facts === null ? '% No such neighbor or address family' : renderBgpAdvertisedRoutes(facts);
-    }
+    const table = /^router info bgp network(?: (\d{1,3}(?:\.\d{1,3}){3})(?:\/(\d{1,2}))?)?$/.exec(path);
+    if (table) return this.bgpNetworkView(table[1], table[2] === undefined ? undefined : Number(table[2]));
+    const exchanged = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) (advertised-routes|received-routes|routes)$/.exec(path);
+    if (exchanged) return this.bgpExchangeView(exchanged[1], exchanged[2]);
     const single = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3})$/.exec(path);
     if (single) {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1239,6 +1317,47 @@ export class FortiShell {
       return renderBgpNeighbors({ ...facts, neighbours: facts.neighbours.filter(peer => peer.address === single[1]) });
     }
     return null;
+  }
+
+  private ipv6RoutingTableView(): string {
+    const engine = this.fw.getIpv6().dataPlane();
+    const vdom = this.vdom;
+    const usable = engine.getRoutingTable().filter(route =>
+      this.fw.getPort(route.iface)?.getIsUp() !== false && this.fw.getVdomRegistry().vdomOfInterface(route.iface) === vdom);
+    const now = engine.neighborCacheNow();
+    return renderIpv6RoutingTable(usable, now, vdom, now - this.fw.getUptimeMs());
+  }
+
+  private bgpNetworkView(network: string | undefined, prefixLength: number | undefined): string {
+    const bgp = this.fw.getRouting().getBgp();
+    if (!bgp.getConfig().enabled) return '';
+    const paths = bgp.pathTable();
+    if (network === undefined) {
+      return paths.length === 0 ? '' : renderBgpPaths(bgp.routerId(), bgp.tableVersion(), paths.map(path => listedPath(path)));
+    }
+    const wanted = paths.filter(path => path.network === network && (prefixLength === undefined || path.prefixLength === prefixLength));
+    if (wanted.length === 0) return '% Network not in table';
+    return renderBgpPrefix(wanted, bgp.peersReceiving(wanted[0].network, wanted[0].prefixLength), bgp.routerId());
+  }
+
+  private bgpExchangeView(peer: string, view: string): string {
+    const bgp = this.fw.getRouting().getBgp();
+    const internal = bgp.getConfig().neighbours.find(candidate => candidate.ip === peer)?.remoteAs === bgp.getConfig().asn;
+    if (view === 'advertised-routes') {
+      const facts = bgp.advertisedRoutes(peer);
+      if (facts === null) return '% No such neighbor or address family';
+      if (facts.routes.length === 0) return `% No prefix for neighbor ${peer}`;
+      return renderBgpPaths(facts.routerId, facts.tableVersion, facts.routes.map(({ nlri, attrs }) => ({
+        ...nlri, nextHop: attrs.nextHop, med: attrs.med, localPref: attrs.localPref, weight: 0, asPath: attrs.asPath, origin: attrs.origin, best: true, internal,
+      })));
+    }
+    if (view === 'received-routes' && !bgp.keepsReceived(peer)) {
+      return bgp.pathsFrom(peer, 'received') === null ? '% No such neighbor or address family' : '% Inbound soft reconfiguration not enabled';
+    }
+    const paths = bgp.pathsFrom(peer, view === 'routes' ? 'accepted' : 'received');
+    if (paths === null) return '% No such neighbor or address family';
+    if (paths.length === 0) return `% No prefix for neighbor ${peer}`;
+    return renderBgpPaths(bgp.routerId(), bgp.tableVersion(), paths.map(path => listedPath(path)));
   }
 
   private ospfInterfaceView(name: string): string | null {
@@ -1257,7 +1376,9 @@ export class FortiShell {
   }
 
   private interfaceStatusFacts(): InterfaceStatusFacts[] {
-    return this.fw.listL3Interfaces().map((iface) => {
+    return this.fw.listL3Interfaces()
+      .filter((iface) => this.assignedVdoms() === null || this.fw.vdomOfInterface(iface.name) === this.vdom)
+      .map((iface) => {
       const port = this.fw.getPort(iface.name);
       const linked = port !== undefined && port.isConnected() && port.isOperationallyUp();
       return {
@@ -1332,8 +1453,8 @@ export class FortiShell {
       operationMode: settings === 'transparent' ? 'Transparent' : 'NAT',
       vdom: this.vdom,
       maxVdoms: this.fw.maxVdoms(),
-      vdomsInNat: settings === 'transparent' ? 0 : 1,
-      vdomsInTransparent: settings === 'transparent' ? 1 : 0,
+      vdomsInNat: this.fw.vdomNames().filter(name => this.fw.operationMode(name) !== 'transparent').length,
+      vdomsInTransparent: this.fw.vdomNames().filter(name => this.fw.operationMode(name) === 'transparent').length,
       vdomConfiguration: vdomMode === 'no-vdom' ? 'disable' : 'enable',
       haMode: this.haModeText(),
       cluster: this.clusterFacts(),
@@ -2157,7 +2278,7 @@ export class FortiShell {
 
   private enterVdom(name: string): string {
     if (name === '') return `current vdom=${this.vdom}`;
-    if (!this.fw.getVdomRegistry().has(name)) {
+    if (!this.fw.getVdomRegistry().has(name) || this.outsideAssignedVdoms(name)) {
       return 'Invalid vdom name';
     }
     this.globalScope = false;

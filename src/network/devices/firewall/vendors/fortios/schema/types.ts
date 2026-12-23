@@ -520,7 +520,7 @@ export interface FortiCommitDevice {
   applyIpv6AllowAccess(iface: string, services: readonly string[]): void;
   applyIpv6StaticRoute(route: {
     id: string; destination: string; prefixLength: number;
-    gateway: string; iface: string; distance: number; enabled: boolean;
+    gateway: string; iface: string; distance: number; priority: number; enabled: boolean;
   }): void;
   removeIpv6StaticRoute(id: string): void;
   removeLdbMonitor(name: string): void;
@@ -667,6 +667,7 @@ export interface FortiCommitDevice {
   removeDhcpScope(id: string): void;
   applyIpv6RouterAdvertisement(iface: string, options: {
     send: boolean; managed: boolean; other: boolean;
+    prefixes: readonly import('../../../l3/FirewallIpv6').AdvertisedPrefix[];
   }): void;
   applyDhcp6Scope(scope: Dhcp6Scope): void;
   removeDhcp6Scope(id: string): void;

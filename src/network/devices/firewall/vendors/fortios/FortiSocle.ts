@@ -120,10 +120,12 @@ export interface SocleDeps {
   readonly haClustered?: () => boolean;
   readonly leaveCli: () => string;
   readonly enterGlobal: () => string;
+  readonly runInScope?: (scope: string, command: string) => string;
   readonly globalScope?: () => boolean;
   readonly authorize?: (spec: FortiTableSpec, intent: AccessIntent) => AccessVerdict;
   readonly principal?: () => string;
   readonly vdomNames?: () => readonly string[];
+  readonly mayLeaveVdom?: () => boolean;
   readonly eraseableDisks?: () => readonly string[];
   readonly enterVdom?: (name: string) => string;
   readonly adminSessions?: () => readonly {
@@ -336,15 +338,23 @@ export class FortiSocle {
 
   private rootSpecs(): CommandSpec[] {
     const out: CommandSpec[] = [
-      this.plain('config global', ['config', 'global'],
+      { ...this.plain('config global', ['config', 'global'],
         'Enter the global configuration scope.',
         () => this.deps.enterGlobal()),
-      this.plain('config vdom', ['config', 'vdom'],
+      reachableWhen: () => this.deps.mayLeaveVdom?.() !== false },
+      { ...this.plain('config vdom', ['config', 'vdom'],
         'Configure virtual domain.',
         () => this.deps.nav.descend(['vdom'])),
+      reachableWhen: () => this.deps.mayLeaveVdom?.() !== false || (this.deps.vdomNames?.() ?? []).length > 1 },
       this.plain('fnsysctl ifconfig', ['fnsysctl', 'ifconfig'],
         'Show the kernel interface table.',
         () => this.deps.fnsysctl(['ifconfig'])),
+      { ...this.withArgument('sudo', ['sudo',
+        { name: 'scope', type: 'WORD', description: 'Scope of the command.', alternatives: this.sudoScopes() },
+        { name: 'command', type: 'REST', description: 'Command to execute.' }],
+        'Execute a command in the global scope or in a virtual domain.',
+        (_session, args) => this.deps.runInScope?.(unquote(args.scope ?? ''), args.command ?? '') ?? ''),
+      reachableWhen: () => (this.deps.vdomNames?.() ?? []).length > 1 },
       this.plain('exit', ['exit'], 'Exit the CLI.', () => this.deps.leaveCli()),
       this.plain('quit', ['quit'], 'Exit the CLI.', () => this.deps.leaveCli()),
     ];
@@ -352,6 +362,11 @@ export class FortiSocle {
     out.push(...this.viewSpecs());
     out.push(...this.operationSpecs());
     return out;
+  }
+
+  private sudoScopes(): readonly { readonly keyword: string; readonly description: string }[] {
+    return [...(this.deps.mayLeaveVdom?.() === false ? [] : [{ keyword: 'global', description: 'Global scope.' }]),
+      ...(this.deps.vdomNames?.() ?? []).map(name => ({ keyword: name, description: 'Virtual domain.' }))];
   }
 
   private operationSpecs(): CommandSpec[] {

@@ -55,7 +55,7 @@ export interface FirewallRoutingDeps {
   readonly replaceRoute: (route: LearnedRoute) => void;
   readonly withdrawRoute: (source: RoutingSource, network: string, mask: string) => void;
   readonly removeRoutes: (source: RoutingSource) => void;
-  readonly resolvedMac: (ip: string) => MACAddress | undefined;
+  readonly resolvedMac: (ip: string, iface: string) => MACAddress | undefined;
   readonly tcp: () => TcpStack;
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
   readonly listenBgp: (accept: (socket: TcpSocket) => void) => void;
@@ -113,7 +113,7 @@ export class FirewallRouting {
       egressToward: deps.egressToward,
       ports: deps.ports,
       connectedRoutes: deps.connectedRoutes,
-      staticRoutes: () => deps.selectedRoutes().filter(route => route.kind === 'static' || route.kind === 'default'),
+      selectedRoutes: deps.selectedRoutes,
       replaceRoutes: (routes) => {
         deps.replaceRoutes('bgp', routes.map((route) => ({ ...route, source: 'bgp' as const })));
       },
@@ -511,7 +511,7 @@ export class FirewallRouting {
 
     this.deps.sendFrame(iface, {
       srcMAC: port.mac,
-      dstMAC: multicastOrResolved(destIP, this.deps.resolvedMac(destIP)),
+      dstMAC: multicastOrResolved(destIP, this.deps.resolvedMac(destIP, iface)),
       etherType: ETHERTYPE_IPV4,
       payload: ipPacket,
     });

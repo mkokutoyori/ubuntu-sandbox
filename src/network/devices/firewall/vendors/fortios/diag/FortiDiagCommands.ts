@@ -453,8 +453,8 @@ function diagnoseBannedIp(rest: readonly string[], deps: FortiDiagDeps): string 
   const [verb, family, address, expiry = '0', cause = 'administrative'] = rest;
   const bans = deps.fw.getBannedSources();
   if (verb === 'list') {
-    if (family !== undefined && family !== 'src4' && family !== 'src6' && family !== 'all') return FortiMessages.parseError(family);
-    return renderBannedSources(deps, family ?? 'src4');
+    const wanted = (['src4', 'src6', 'all'] as const).find(candidate => candidate === (family ?? 'src4'));
+    return wanted === undefined ? FortiMessages.parseError(family ?? '') : renderBannedSources(deps, wanted);
   }
   if (verb === 'clear') { bans.clear(); return ''; }
   if (verb !== 'add' && verb !== 'delete') return verb === undefined ? FortiMessages.noAttributeInput() : FortiMessages.parseError(verb);
@@ -508,12 +508,22 @@ function diagnoseSnmp(rest: readonly string[], deps: FortiDiagDeps): string {
   return renderIpFrags(deps.fw.getFragmentReassembly().counters());
 }
 
+function kernelIndex(deps: FortiDiagDeps, name: string): number {
+  const interfaces = deps.fw.getInterfaceTable().names();
+  return interfaces.includes(name) ? deps.fw.interfaceIndex(name) : interfaces.length + 1 + deps.fw.vdomKernelIndex(name);
+}
+
 function diagnoseIpv6(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'address' && rest[1] === 'list') {
-    return renderIpv6AddressList(deps.fw.getPorts());
+    return renderIpv6AddressList({
+      indexOf: (iface) => kernelIndex(deps, iface),
+      ports: deps.fw.getPorts().filter(port => deps.fw.vdomOfInterface(port.getName()) === deps.vdom()), routes: deps.fw.getIpv6().dataPlane().getRoutingTable(),
+      bootMs: deps.fw.getIpv6().dataPlane().neighborCacheNow() - deps.fw.getUptimeMs(), vdom: deps.vdom(),
+    });
   }
   if (rest[0] === 'neighbor-cache' && rest[1] === 'list') {
-    return renderIpv6NeighborCache(deps.fw.getIpv6().dataPlane().getNeighborCache());
+    return renderIpv6NeighborCache(new Map([...deps.fw.getIpv6().dataPlane().getNeighborCache()]
+      .filter(([, entry]) => deps.fw.vdomOfInterface(entry.iface) === deps.vdom())));
   }
   return FortiMessages.unknownPath(`ipv6 ${rest.join(' ')}`);
 }
@@ -521,7 +531,7 @@ function diagnoseIpv6(rest: readonly string[], deps: FortiDiagDeps): string {
 function diagnoseIp(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'arp' && rest[1] === 'list') {
     return renderArpKernelList(
-      deps.fw.getArpService(), (iface) => deps.fw.interfaceIndex(iface));
+      deps.fw.getArpService(), (iface) => deps.fw.interfaceIndex(iface), deps.vdom());
   }
   if (rest[0] !== 'address' || rest[1] !== 'list') {
     return FortiMessages.unknownPath(`ip ${rest.join(' ')}`);
@@ -736,7 +746,7 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
     now: () => deps.fw.now(),
     interfaces: deps.fw.getInterfaceTable(),
     routes: deps.fw.getRouteTable(),
-    vdom: 0,
+    vdom: deps.fw.vdomKernelIndex(deps.vdom()),
     family,
     nextHop6: (destination) => nextHopIpv6(deps, destination),
     interfaceIp6: (iface) => deps.fw.getPort(iface)?.getGlobalIPv6()?.toString() ?? null,

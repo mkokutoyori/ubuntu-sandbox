@@ -1,3 +1,11 @@
+/*
+ * Probe: static routes of one distance share the routing table (`[priority/weight]` at the end of the line, one continuation line per
+ * extra next hop), a static route through an SD-WAN zone takes distance 1, and `execute ha failover set|unset|status` moves the
+ * primary role after a confirmation. Authority: FortiOS 7.6.2 administration guide (static routing, SD-WAN, HA failover pages).
+ *
+ * Discriminated on e75895920 with this file copied: 10 of 13 fall. The 3 that pass either way: the WITNESS (a farther distance stays
+ * out of the table), and two non-regressions (the distance an administrator chose is kept; without override the new primary stays).
+ */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { FortiShell } from '@/network/devices/firewall/vendors/fortios/FortiShell';

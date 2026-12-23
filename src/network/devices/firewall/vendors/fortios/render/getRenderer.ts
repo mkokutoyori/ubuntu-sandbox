@@ -1,3 +1,4 @@
+import type { ViewAccess } from './showRenderer';
 import { renderTable, FIXED_TABLE } from '../../../../shells/cli/TextTable';
 import { isQuoted, type FortiAttributeSpec, type FortiTableSpec } from '../schema/types';
 import type { FortiConfigTree } from '../runtime/FortiConfigTree';
@@ -72,9 +73,10 @@ export function renderObjectFields(object: FortiObject): string[] {
   return [...out, ...trailing];
 }
 
-export function renderTableKeys(table: FortiTable): string[] {
+export function renderTableKeys(table: FortiTable, access: ViewAccess = {}): string[] {
   const out: string[] = [];
   for (const object of table.all()) {
+    if (access.keeps?.(table.spec, object.key) === false) continue;
     out.push(`== [ ${object.key} ]`);
     const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
     const label = keyAttribute?.name ?? (table.spec.keyType === 'integer' ? 'policyid' : 'name');
@@ -87,15 +89,16 @@ export function renderTableKeys(table: FortiTable): string[] {
 }
 
 export function renderGet(
-  tree: FortiConfigTree, path: readonly string[], key?: string,
+  tree: FortiConfigTree, path: readonly string[], key?: string, access: ViewAccess = {},
 ): string[] | null {
   const spec = tree.spec(path);
   if (!spec) return null;
+  if (key !== undefined && access.keeps?.(spec, key) === false) return null;
 
   if (spec.kind === 'object') return renderObjectFields(tree.singleton(spec));
 
   const table = tree.table(spec);
-  if (key === undefined) return renderTableKeys(table);
+  if (key === undefined) return renderTableKeys(table, access);
 
   const object = table.get(key);
   return object ? renderObjectFields(object) : null;

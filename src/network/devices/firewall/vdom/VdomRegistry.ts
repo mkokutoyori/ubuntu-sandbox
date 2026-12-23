@@ -86,6 +86,7 @@ export const ROOT_VDOM = 'root';
 export interface VdomRegistryDeps {
   readonly now: () => number;
   readonly monotonicNow: () => number;
+  readonly onRoutesChanged?: (vdom: string, source: string | undefined) => void;
   readonly scheduler?: () => IScheduler;
   readonly timezone: () => TimeZone;
   readonly deviceId: string;
@@ -233,6 +234,7 @@ export class VdomRegistry {
 
     const routes = new RouteTable({
       now: () => deps.monotonicNow(),
+      onChanged: (source) => deps.onRoutesChanged?.(name, source),
       connectedRoutes: () => deps.connectedRoutes(name),
       interfaceForDestination: (address) => deps.interfaceForDestination(name, address),
       isInterfaceUp: (iface) => deps.isInterfaceUp(iface),

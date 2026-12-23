@@ -63,6 +63,7 @@ export interface ManagementHost {
   sshHostKeyAlgorithm(): SshKeyAlgorithm;
   createManagementCli(user: string, origin: string): ManagementCli | null;
   authenticateAdmin(user: string, password: string, source: string): boolean;
+  adminReaches(user: string, localAddress: string): boolean;
   adminAcceptsPublicKey(user: string, material: string, source: string): boolean;
   leaveCluster(iface: string, ip: string, mask: string): string;
   setDevicePriority(priority: number): string;
@@ -185,6 +186,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
       host.authenticateAdmin(user, password, source),
     acceptsPublicKey: (user, material, source) =>
       host.adminAcceptsPublicKey(user, material, source),
+    adminReaches: (user, localAddress) => host.adminReaches(user, localAddress),
     knownAdmin: (user) => host.knownAdmin(user),
     refuseSource: (source) => host.refuseManagementSource(source),
     idleTimeoutMs: () => host.managementIdleTimeoutMs(),

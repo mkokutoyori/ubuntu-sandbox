@@ -67,6 +67,11 @@ export class FortiNavigator {
     return this.stack.length;
   }
 
+  suspend(): () => void {
+    const held = this.stack.splice(0);
+    return () => { this.stack.push(...held); };
+  }
+
   frames(): readonly FortiFrame[] {
     return [...this.stack];
   }

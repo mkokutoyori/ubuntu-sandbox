@@ -142,12 +142,12 @@ export class InterfaceTable {
       .map(name => Object.freeze({ ...(this.read(name) as InterfaceRecord) })));
   }
 
-  owningInterface(address: string): string | undefined {
+  owningInterface(address: string, among: (iface: string) => boolean = () => true): string | undefined {
     const value = tryIpToUint32(address);
     if (value === null) return undefined;
 
     for (const iface of this.records()) {
-      if (iface.ip !== undefined && tryIpToUint32(iface.ip) === value) return iface.name;
+      if (iface.ip !== undefined && tryIpToUint32(iface.ip) === value && among(iface.name)) return iface.name;
     }
     return undefined;
   }

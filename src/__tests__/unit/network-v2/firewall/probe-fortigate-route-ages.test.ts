@@ -87,7 +87,7 @@ const table = (fw: FortiGate) => fw.executeCommand('get router info routing-tabl
 
 function ageOf(output: string, code: string, prefix: string): string | null {
   const line = output.split('\n').find((candidate) => candidate.startsWith(code) && candidate.includes(` ${prefix} `));
-  return line?.match(/, ([0-9dhmw:]+)$/)?.[1] ?? null;
+  return line?.match(/, ([0-9dhmw:]+)(?:, \[\d+\/\d+\])?$/)?.[1] ?? null;
 }
 
 function seconds(age: string): number {

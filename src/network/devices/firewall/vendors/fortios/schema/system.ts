@@ -14,6 +14,8 @@ import {
   MANAGEMENT_SERVICES, type ManagementService,
 } from '../../../mgmt/ManagementAccess';
 import { resolveFortiTimezone, unimplementedFortiIndexes } from './timezones';
+import type { EmailSecurity } from '../../../mgmt/EmailService';
+import type { AdvertisedPrefix } from '../../../l3/FirewallIpv6';
 import { parseIpv6Prefix } from '../../../../../core/Ipv6Arithmetic';
 import { CONSOLE_BAUD_RATES } from '../../../mgmt/ConsoleSettings';
 import { ADMIN_DISCLAIMER_MESSAGES } from '../../../mgmt/LoginBanners';
@@ -600,7 +602,41 @@ const SYSTEM_INTERFACE_IPV6: FortiTableSpec = {
       'Enable/disable the managed address configuration flag.'),
     enable('ip6-other-flag', 'Enable/disable the other configuration flag.'),
   ],
+  children: [{
+    path: ['ip6-prefix-list'],
+    kind: 'table',
+    keyType: 'name',
+    keyRejects: invalidIpv6PrefixKey,
+    quotedKey: false,
+    ordered: false,
+    scope: 'global',
+    accessGroup: 'netgrp',
+    renderOrder: 41.1,
+    help: 'Advertised prefix list.',
+    attributes: [
+      { ...word('prefix', 'IPv6 prefix.'), readOnly: true },
+      enable('autonomous-flag', 'Enable/disable the autonomous flag.', true),
+      enable('onlink-flag', 'Enable/disable the onlink flag.', true),
+      count('valid-life-time', 'Valid life time (sec).', 0, 4294967295, 2592000),
+      count('preferred-life-time', 'Preferred life time (sec).', 0, 4294967295, 604800),
+    ],
+  }],
 };
+
+function invalidIpv6PrefixKey(key: string): FortiRejection | null {
+  return parseIpv6Prefix(key) === null ? { lines: [`Invalid IPv6 prefix ${key}`], code: -61 } : null;
+}
+
+function advertisedPrefixes(object: FortiObjectView): AdvertisedPrefix[] {
+  return (object.childGroup('ipv6')?.childEntries('ip6-prefix-list') ?? []).flatMap(entry => {
+    const prefix = parseIpv6Prefix(entry.key);
+    return prefix === null ? [] : [{
+      address: prefix.address, prefixLength: prefix.prefixLength,
+      onLink: entry.effective('onlink-flag')[0] !== 'disable', autonomous: entry.effective('autonomous-flag')[0] !== 'disable',
+      validLifetimeSec: Number(entry.effective('valid-life-time')[0]), preferredLifetimeSec: Number(entry.effective('preferred-life-time')[0]),
+    }];
+  });
+}
 
 export const SYSTEM_INTERFACE: FortiTableSpec = {
   path: ['system', 'interface'],
@@ -884,6 +920,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       send: object.childSetting('ipv6', 'ip6-send-adv')[0] === 'enable',
       managed: object.childSetting('ipv6', 'ip6-manage-flag')[0] === 'enable',
       other: object.childSetting('ipv6', 'ip6-other-flag')[0] === 'enable',
+      prefixes: advertisedPrefixes(object),
     });
   },
   onDelete(key, context) {

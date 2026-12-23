@@ -5805,7 +5805,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - **dnsfilter `block-action redirect` without `redirect-portal`.** The reference gives the default `0.0.0.0` and says nothing of the address the unit then answers with (the built-in FortiGuard SDNS portal). The simulator keeps dropping such a query in silence rather than invent an address; setting `redirect-portal` (or `block-action block` / `block-sevrfail`) makes the firewall answer. Seen with battery 06 test 274. Closing it needs the portal address from a captured transcript or a vendor page.
 - **dnsfilter `block-botnet`.** Refused, naming the missing brick: no FortiGuard botnet C&C domain feed exists here.
 
-- **`get router info bgp neighbors <ip> advertised-routes|routes|received-routes`.** Refused as an unknown path (the plain `neighbors` view and `neighbors <ip>` are built, from the ntc-templates capture). The engine holds what the three route views print (Adj-RIB-Out per peer, Adj-RIB-In, the routes kept stale or dampened), but no capture or reference page gives their column layout, and CLAUDE.md rule 8 forbids inventing it. Seen with battery 06 test 266. Closing it needs a captured FortiOS output for each view.
 
 - **SSH wire completion on a Cisco router does not follow the session mode.** `src/__tests__/unit/network-v2/ssh-wire-completion.test.ts` › "the router completion follows the CLI mode" is red on `mandeng` before and after the command-table and journal memory work (checked with `git stash push -- src/network src/cli`): after `enable` over an SSH shell channel, `complete('conf')` offers nothing starting with `configure`. Not investigated here; the cause is in the SSH completion path, not in `CommandTable`.
 
@@ -7527,16 +7526,16 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 (`acregmin=3`, `acdirmin=30`, `lookupcache=all`, nfs(5)) and revalidates at open() (close-to-open). The missing brick is that cache in
 `src/network/nfs/NfsMountedFileSystem.ts`, with the machine's clock for the ages. Next in line, not blocked.
 
-## [FortiGate / SD-WAN et HA] Trois affichages que la documentation Fortinet doit trancher
+## [FortiGate] Restes de la preparation des chapitres 18 a 29 du livre
 
-- **Constat** : (1) deux routes statiques de même distance et de priorités différentes : `get router info routing-table` n'en montre
-  qu'une ; (2) une route `set sdwan-zone` s'affiche avec la distance 10 ; (3) `execute ha failover unset` et `status` n'existent pas, et
-  `set` n'est pas tenu dans la durée.
-- **Mesure** : lu dans les chapitres 18 et 19 du livre FortiGate, relecture du 22 décembre 2026.
-- **Bloqué par** : `docs.fortinet.com` et `community.fortinet.com` ne sont pas joignables d'ici, aucune capture du dépôt n'a deux
-  routes par défaut ni de grappe, et la référence CLI du dépôt ne couvre que `config`. Le rendu exact ne se devine pas (règle 8).
-- Même famille : `router static6` / `set sdwan-zone` est rangé et rendu sans installer de route ; les membres SD-WAN n'ont pas encore
-  de plan de données IPv6 à qui le confier.
+- `router static6` / `set sdwan-zone` est range et rendu sans installer de route : les membres SD-WAN n'ont pas de plan de donnees IPv6 a qui le confier
+  (chantier de la taille d'un sous-systeme).
+- Partage de charge entre routes statiques de meme distance et de meme priorite (`v4-ecmp-mode`) : les deux routes sont dans la table, la premiere
+  porte tout le trafic. Bloque par la regle 8 : aucune page Fortinet ne donne la fonction de hachage qui repartit les adresses source.
+- `config system automation-action` : les types qui parlent a un service absent du simulateur (FortiAnalyzer, FortiClient EMS, fonctions des
+  nuages publics, Slack, Teams) et le declencheur `incoming-webhook` (API REST du pare-feu) sont ranges et rendus comme sur la vraie machine,
+  sans effet.
+- `set ebgp-multipath` : une seule route apprise par prefixe est gardee par `RouteTable`, donc l'attribut est refuse et non range.
 
 ## [FortiGate] Trois restes de la preparation des chapitres 20 a 25 du livre
 

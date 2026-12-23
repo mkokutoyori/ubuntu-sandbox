@@ -149,7 +149,7 @@ import { dhcpServerId, type FirewallDhcp } from './l3/FirewallDhcp';
 import { DeviceInventory, observationOf, type DetectedDevice } from './identity/DeviceInventory';
 import type { TcpSocket, TcpStack } from '../../tcp/TcpStack';
 import { buildFirewallAgents } from './FirewallAgents';
-import { AccessMatrix } from './authz/AccessMatrix';
+import { AccessMatrix, SUPER_ADMIN } from './authz/AccessMatrix';
 import { AuthPortal, type RemoteAuthOutcome } from './auth/AuthPortal';
 import type { FirewallPortals, PortalPorts } from './auth/FirewallPortals';
 import {
@@ -312,6 +312,7 @@ function frameBytes(frame: EthernetFrame): number {
 const ICMP_ERROR_TTL = 64;
 const ROUTING_VRFS: readonly number[] = Object.freeze([0]);
 const UNSPECIFIED_IPV4 = '0.0.0.0';
+const UNSPECIFIED_IPV6 = '::';
 const DEFAULT_INTERFACE_MTU = 1500;
 
 export type RebootReason = 'power cycle' | 'warm reboot';
@@ -603,6 +604,9 @@ export class Firewall extends Equipment {
     this.vdoms = new VdomRegistry({
       now,
       monotonicNow: () => this.getMonotonicClockMs(),
+      onRoutesChanged: (vdom, source) => {
+        if (source !== 'bgp') this.l3?.routingOf(vdom).getBgp().scheduleReadvertisement();
+      },
       scheduler: () => getDefaultScheduler(),
       timezone: () => this.getTimeZone(),
       deviceId: this.id,
@@ -687,6 +691,7 @@ export class Firewall extends Equipment {
     this.arp = new ArpService({
       interfaces: this.interfaces,
       macOf: (iface) => this.portMac(iface),
+      scopeOf: (iface) => this.vdoms.vdomOfInterface(iface),
       now,
       onRequestNeeded: (request, iface) => this.emitArp(request, iface),
       onDuplicateAddress: (report) => { this.ipConflicts.report(report); },
@@ -751,8 +756,8 @@ export class Firewall extends Equipment {
         this.sendIpv4FrameArpAware(p, packet, nextHop),
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
       sourceAddressFor: (destination) => this.sourceAddressFor(destination),
-      resolveRoute: (target) => {
-        const egress = this.localEgress(target, {});
+      resolveRoute: (target, source) => {
+        const egress = this.localEgress(target, { source });
         return egress === undefined ? null : { iface: egress.iface, nextHopIp: egress.nextHop ?? target };
       },
       virtualInterface: (name) => {
@@ -826,6 +831,7 @@ export class Firewall extends Equipment {
         && this.management.login(user, password, source),
       adminAcceptsPublicKey: (user, material, source) =>
         this.management.acceptsPublicKey(user, material, source),
+      adminReaches: (user, localAddress) => this.adminReaches(user, localAddress),
       knownAdmin: (user) => this.access.getAdmin(user) !== undefined,
       refuseManagementSource: (source) => this.management.refusesSource(source),
       managementIdleTimeoutMs: () => this.management.idleTimeoutMs(),
@@ -885,7 +891,7 @@ export class Firewall extends Equipment {
       routesOf: (iface) => this.getVdom(this.vdomOfLocalTraffic({ iface })).routes,
       interfaces: () => this.interfaces,
       port: (iface) => this.getPort(iface),
-      resolvedMac: (ip) => this.arp.resolved(ip) ?? undefined,
+      resolvedMac: (ip, iface) => this.arp.resolved(ip, iface),
       emitFrame: (iface, frame) => {
         this.capture.record({ at: this.services.now(), iface, direction: 'out', frame });
         this.sendFrame(iface, frame);
@@ -2274,6 +2280,18 @@ export class Firewall extends Equipment {
     return this.management.isLockedOut(name);
   }
 
+  vdomsAssignedTo(admin: string): readonly string[] | null {
+    const account = this.access.getAdmin(admin);
+    if (!this.multiVdom || account === undefined || account.profile === SUPER_ADMIN) return null;
+    return account.vdoms.length === 0 ? [this.managementVdom()] : account.vdoms;
+  }
+
+  adminReaches(admin: string, localAddress: string): boolean {
+    const assigned = this.vdomsAssignedTo(admin);
+    return assigned === null
+      || this.interfaces.owningInterface(localAddress, (iface) => assigned.includes(this.vdoms.vdomOfInterface(iface))) !== undefined;
+  }
+
   adminTrustsSource(name: string, source: string): boolean {
     return this.management.trustsSource(name, source);
   }
@@ -2294,6 +2312,10 @@ export class Firewall extends Equipment {
     port.onLinkChange((state) => {
       this.snmpService?.raise({ kind: 'link', port: port.getName(), up: state === 'up' });
       this.logInterfaceStatus(port.getName(), state === 'up');
+      for (const routing of this.l3.routings()) {
+        if (state === 'up') routing.getBgp().scheduleReadvertisement();
+        else routing.getBgp().interfaceWentDown(port.getName());
+      }
     });
   }
 
@@ -2541,7 +2563,10 @@ export class Firewall extends Equipment {
   }
   setMultiVdom(enabled: boolean): void { this.multiVdom = enabled; }
   multiVdomEnabled(): boolean { return this.multiVdom; }
-  assignInterfaceToVdom(i: string, v: string): void { this.vdoms.assignInterface(i, v); }
+  assignInterfaceToVdom(iface: string, vdom: string): void {
+    if (this.vdoms.vdomOfInterface(iface) !== vdom) this.arp.clearInterface(iface);
+    this.vdoms.assignInterface(iface, vdom);
+  }
   vdomOfInterface(i: string): string { return this.vdoms.vdomOfInterface(i); }
   createVdomLink(n: string): readonly string[] { return this.vdomLinks.create(n); }
   removeVdomLink(n: string): boolean { return this.vdomLinks.remove(n); }
@@ -2729,18 +2754,18 @@ export class Firewall extends Equipment {
     this.proxyArp.clear(proxyOwnerKey('ippool', name));
   }
 
-  private readonly staticArpOwners = new Map<string, string>();
+  private readonly staticArpOwners = new Map<string, { readonly address: string; readonly iface: string }>();
 
   bindStaticArp(owner: string, address: string, mac: string, iface: string): void {
     this.unbindStaticArp(owner);
     this.arp.setStatic(address, new MACAddress(mac), iface);
-    this.staticArpOwners.set(owner, address);
+    this.staticArpOwners.set(owner, { address, iface });
   }
 
   unbindStaticArp(owner: string): void {
     const held = this.staticArpOwners.get(owner);
     if (held === undefined) return;
-    this.arp.removeStatic(held);
+    this.arp.removeStatic(held.address, held.iface);
     this.staticArpOwners.delete(owner);
   }
 
@@ -3626,15 +3651,14 @@ export class Firewall extends Equipment {
 
   getIpv6(): FirewallIpv6 { return this.ipv6; }
 
-  applyIpv6RouterAdvertisement(iface: string, options: {
-    send: boolean; managed: boolean; other: boolean;
-  }): void {
+  applyIpv6RouterAdvertisement(iface: string, options: Parameters<FirewallIpv6['setRouterAdvertisement']>[1]): void {
     this.ipv6.setRouterAdvertisement(iface, options);
   }
 
   getIpv6Counters(): Ipv6Counters { return this.ipv6.counterView(); }
 
   configureIpv6Interface(iface: string, address: string, prefixLength: number): boolean {
+    if (address === UNSPECIFIED_IPV6) return false;
     return this.ipv6.dataPlane()
       .configureInterface(iface, new IPv6Address(address), prefixLength);
   }
@@ -3658,14 +3682,16 @@ export class Firewall extends Equipment {
 
   applyIpv6StaticRoute(route: {
     id: string; destination: string; prefixLength: number;
-    gateway: string; iface: string; distance: number; enabled: boolean;
+    gateway: string; iface: string; distance: number; priority: number; enabled: boolean;
   }): void {
     this.removeIpv6StaticRoute(route.id);
     if (!route.enabled) return;
     this.ipv6Routes.set(route.id, route.destination);
-    this.ipv6.dataPlane().addStaticRoute(
+    const entry = this.ipv6.dataPlane().addStaticRoute(
       new IPv6Address(route.destination), route.prefixLength,
-      new IPv6Address(route.gateway), route.iface, route.distance);
+      new IPv6Address(route.gateway), route.iface);
+    entry.ad = route.distance;
+    entry.priority = route.priority;
   }
 
   removeIpv6StaticRoute(id: string): void {
@@ -4220,7 +4246,9 @@ export class Firewall extends Equipment {
   }
 
   private servingInterface(ingress: string, packet: IPv4Packet): string {
-    return this.interfaces.owningInterface(packet.destinationIP.toString()) ?? ingress;
+    const vdom = this.vdoms.vdomOfInterface(ingress);
+    return this.interfaces.owningInterface(packet.destinationIP.toString(),
+      (iface) => this.vdoms.vdomOfInterface(iface) === vdom) ?? ingress;
   }
 
   localInVerdict(iface: string, packet: IPv4Packet): LocalInVerdict {
@@ -4335,11 +4363,11 @@ export class Firewall extends Equipment {
   }
 
   private probeAddressOnLink(iface: string, address: string): boolean {
-    this.arp.forget(address);
+    this.arp.forget(address, iface);
     const request = this.arp.buildRequest(address, iface);
     if (request === undefined) return false;
     this.emitArp(request, iface);
-    return this.arp.resolved(address) !== undefined;
+    return this.arp.resolved(address, iface) !== undefined;
   }
 
   private portMac(iface: string) {
@@ -4349,7 +4377,7 @@ export class Firewall extends Equipment {
   private egressDeps(): EgressDeps {
     return egressDepsOf({
       nextHopFor: (i, to) => this.vdoms.contextOfInterface(i).routes.resolveNextHop(to)?.nextHop,
-      resolvedMac: (ip) => this.arp.resolved(ip),
+      resolvedMac: (ip, iface) => this.arp.resolved(ip, iface),
       buildRequest: (ip, i) => this.arp.buildRequest(ip, i),
       portMac: (i) => this.portMac(i),
       sendFrame: (i, frame) => { this.sendFrame(i, frame); },

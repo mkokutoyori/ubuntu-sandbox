@@ -435,6 +435,7 @@ describe('execute ha', () => {
     battre(labo);
 
     labo.a.sh.execute('execute ha failover set');
+    labo.a.sh.execute('y');
     battre(labo);
 
     expect(role(labo.b)).toBe('master');

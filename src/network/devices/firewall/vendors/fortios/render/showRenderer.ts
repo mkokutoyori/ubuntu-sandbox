@@ -9,7 +9,12 @@ import type { FortiTable } from '../runtime/FortiTable';
 
 const STEP = '    ';
 
-export interface ShowOptions {
+export interface ViewAccess {
+  readonly visible?: (spec: FortiTableSpec) => boolean;
+  readonly keeps?: (spec: FortiTableSpec, key: string) => boolean;
+}
+
+export interface ShowOptions extends ViewAccess {
   readonly full: boolean;
   readonly exported?: boolean;
 }
@@ -121,6 +126,7 @@ function tableBody(
   const out: string[] = [];
   for (const object of table.all()) {
     if (only !== undefined && object.key !== only) continue;
+    if (options.keeps?.(table.spec, object.key) === false) continue;
     out.push(`${indent}edit ${renderKey(table.spec, object.key)}`);
     out.push(...objectLines(object, options, indent + STEP));
     out.push(`${indent}next`);
@@ -167,7 +173,7 @@ export function renderPath(
 
   if (spec.kind === 'table') {
     const table = tree.table(spec);
-    if (key !== undefined && !table.has(key)) return null;
+    if (key !== undefined && (!table.has(key) || options.keeps?.(spec, key) === false)) return null;
     return renderTableConfig(table, options, key);
   }
   if (key !== undefined) return null;
@@ -185,6 +191,7 @@ export function renderNestedConfig(object: FortiObject, options: ShowOptions): s
 export function renderWholeConfig(tree: FortiConfigTree, options: ShowOptions): string[] {
   const out: string[] = [];
   for (const spec of tree.populatedPaths()) {
+    if (options.visible?.(spec) === false) continue;
     out.push(...(renderPath(tree, spec.path, options) ?? []));
   }
   return out;

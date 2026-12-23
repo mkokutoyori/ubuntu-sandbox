@@ -1,7 +1,7 @@
 import type { Port } from '../../../hardware/Port';
 import {
   IP_PROTO_ICMPV6,
-  type EthernetFrame, type ICMPv6Type, type IPv6Address, type IPv6Packet,
+  type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet,
 } from '../../../core/types';
 import type { PolicyProbe } from '../policy/PolicyProbe';
 import type { LocalInTraffic, LocalInVerdict } from '../policy/LocalInPolicy';
@@ -51,6 +51,15 @@ function idleCounters(): RouterCounters {
   } as RouterCounters;
 }
 
+export interface AdvertisedPrefix {
+  readonly address: string;
+  readonly prefixLength: number;
+  readonly onLink: boolean;
+  readonly autonomous: boolean;
+  readonly validLifetimeSec: number;
+  readonly preferredLifetimeSec: number;
+}
+
 export class FirewallIpv6 {
   private readonly engine: IPv6DataPlane;
   private readonly counters = idleCounters();
@@ -74,9 +83,14 @@ export class FirewallIpv6 {
   }
 
   setRouterAdvertisement(iface: string, options: {
-    send: boolean; managed: boolean; other: boolean;
+    send: boolean; managed: boolean; other: boolean; prefixes: readonly AdvertisedPrefix[];
   }): void {
     this.engine.configureRA(iface, {
+      declaredPrefixesOnly: true,
+      prefixes: options.prefixes.map(entry => ({
+        prefix: new IPv6Address(entry.address), prefixLength: entry.prefixLength, onLink: entry.onLink, autonomous: entry.autonomous,
+        validLifetime: entry.validLifetimeSec, preferredLifetime: entry.preferredLifetimeSec,
+      })),
       enabled: options.send,
       suppressAll: !options.send,
       managedFlag: options.managed,

@@ -77,6 +77,7 @@ export interface RouteTableDeps {
   connectedRoutes: () => readonly ConnectedRoute[];
   interfaceForDestination?: (address: string) => string | undefined;
   isInterfaceUp?: (iface: string) => boolean;
+  readonly onChanged?: (source: string | undefined) => void;
 }
 
 interface StaticRecord {
@@ -172,6 +173,12 @@ export class RouteTable {
       installedAt: this.deps.now(),
       blackhole: options.blackhole === true,
     });
+    this.changed(options.id);
+  }
+
+  private changed(id: string | undefined): void {
+    const separator = id?.indexOf(':') ?? -1;
+    this.deps.onChanged?.(separator < 0 ? undefined : id!.slice(0, separator));
   }
 
   addDefault(nextHop?: string, options: StaticRouteOptions = {}): void {
@@ -184,7 +191,8 @@ export class RouteTable {
       && (nextHop === undefined || route.nextHop === nextHop));
     if (index < 0) return false;
 
-    this.statics.splice(index, 1);
+    const [removed] = this.statics.splice(index, 1);
+    this.changed(removed.id);
     return true;
   }
 
@@ -220,6 +228,7 @@ export class RouteTable {
     for (let index = this.statics.length - 1; index >= 0; index--) {
       if (this.statics[index].id?.startsWith(prefix)) this.statics.splice(index, 1);
     }
+    if (this.statics.length !== before) this.changed(prefix);
     return before - this.statics.length;
   }
 
@@ -227,12 +236,14 @@ export class RouteTable {
     const index = this.statics.findIndex(route => route.id === id);
     if (index < 0) return false;
 
-    this.statics.splice(index, 1);
+    const [removed] = this.statics.splice(index, 1);
+    this.changed(removed.id);
     return true;
   }
 
   clearStatics(): void {
     this.statics.length = 0;
+    this.changed(undefined);
   }
 
   lookup(destination: string, vrf = 0): FirewallRoute | undefined {
