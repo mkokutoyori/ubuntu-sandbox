@@ -983,15 +983,6 @@ ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme l
 les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
 encore le `case 'cd'` (hors interpreteur) avant de le retirer.
 
-### [mail] deux ecritures de la boite aux lettres, et deux formats de ligne `From `
-`LinuxMachine.deliverCronMail` ecrit lui-meme dans `/var/mail/<user>` une ligne `From cron@<hote>  <ctime>` (deux espaces, format
-asctime, fins de ligne LF, ce qu'ecrit postfix `src/global/mail_copy.c`), tandis que `deliverLocalMessage`
-(`src/network/smtp/localDelivery.ts`, utilise par `mail`, `sendmail`, `at` et le cron de l'executeur) ecrit
-`From <expediteur> <Date.toUTCString()>` et des fins de ligne CRLF, celles du fil SMTP. Les deux partagent desormais la creation de la
-boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Pourquoi ce n'est pas ferme** : fusionner les deux
-ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
-reprendre les tests qui epinglent chacun des deux formats.
-
 ### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
 Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
 root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
@@ -2270,7 +2261,7 @@ machine prend, ce qui est pire que l'inverse. Il faudrait la liste
 attestee des types que CE simulateur sait emettre — `getEnabledTraps`
 en connait trois.
 
-### [snmp] SNMPv3 (USM) et les formes VRP qui restent inertes
+### [snmp] Les formes SNMPv3 de VRP et d'IOS qui restent inertes
 Depuis le lot « une vue MIB filtre vraiment », `mib-view` est EVALUE :
 la vue nommee par une communaute decide, OID par OID, de ce qu'elle
 peut lire, selon la regle du sous-arbre le plus long (RFC 3415).
@@ -2281,14 +2272,12 @@ pas honorer : `group v3`, `usm-user v3`, `packet max-size`,
 `target-host trap-hostname` / `trap-paramsname`. Elles vont dans
 `SnmpService.recordVrpLine`, sont rendues telles qu'ecrites, et rien ne
 les lit.
-**Mesure** : un `usm-user v3` declare ne permet aucune requete v3,
-`SnmpAgent` n'ayant ni USM ni v3 du tout.
+**Mesure** : un `usm-user v3` (VRP) ou un `snmp-server user ... v3` (IOS) declare ne permet aucune requete v3. Le modele USM existe
+(`src/network/snmp/v3/`, `SnmpAgent.setSecurity`) et sert le FortiGate et le `snmpd` de Linux ; `SnmpService` des routeurs ne lui passe pas encore ses utilisateurs.
 **Pourquoi ce n'est pas ferme** : les refuser casserait le rejeu d'une
 configuration reelle et les ferait disparaitre a l'import d'une
 topologie — le meme raisonnement que pour `ip ssh server algorithm`.
-Les evaluer demande deux chantiers distincts : un modele USM/v3
-(authentification et chiffrement des PDU, moteur d'horloge et de
-compteur de boots), et une interface d'ecoute par laquelle l'agent
+Les evaluer demande encore : traduire groupes, vues et utilisateurs de chaque plate-forme en `UsmAgentUser`, et une interface d'ecoute par laquelle l'agent
 repondrait, qui n'existe pas — il repond sur le port qui a recu.
 **Limite connue de la vue** : le `mask` de la RFC 3415, que VRP accepte
 derriere le sous-arbre, n'est pas modelise ; une entree en porte un est
@@ -5510,14 +5499,6 @@ cp, mv, ln, rm, rmdir, mkdir, chmod, cat, basename, dirname, seq, echo and print
 
 od is compared with GNU coreutils 9.4 (see probe-linux-od-evalue-ses-options). Still approximate: `-w0` aborts in the real command and prints the dump with the minimum width here; in `--traditional` mode an offset operand ending in `.` (decimal) is refused as an extra operand, as the real command does, but the label form is only checked against one file; `-S` does not quote non-printing bytes inside a string; reading a directory reports "Is a directory" and prints the final address like the real command, but a read error on a file that opened is not distinguishable here.
 
-### [smtp] ce que Postfix smtpd journalise et que le serveur SMTP n'ecrit pas
-
-`connect from`, `disconnect from <compteurs>`, `NOQUEUE: lost connection after <commande> from ...` et `NOQUEUE: timeout after <commande> from ...` sont
-ecrits (facility mail, etiquette `postfix/smtpd`, sonde `probe-smtp-journal-connexion`, smtpd.c lignes 5888-5895, 6300-6315 et `smtpd_format_cmd_stats`).
-Restent : la meme ligne quand une transaction est ouverte (Postfix y met l'identifiant de file au lieu de `NOQUEUE`, et `after DATA (N bytes)`), les lignes de
-transaction (`<queueid>: client=`, `message-id=`, `from=<...>, size=, nrcpt=`) et `warning:` / `reject:` ; elles relevent de qmgr / cleanup / smtpd et
-demandent d'abord une file d'attente postfix avec ses identifiants, qui n'existe pas. Aucun identifiant n'est invente en attendant.
-
 ### [ftp] ce que le serveur FTP journalise a l'acceptation d'une connexion n'est pas verifie
 L'etiquette `ftpd` que le journal employait ne correspond a aucun demon ; vsftpd
 et proftpd n'ont pas pu etre clones ici, donc leurs lignes de connexion (vsftpd :
@@ -5805,7 +5786,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - **dnsfilter `block-action redirect` without `redirect-portal`.** The reference gives the default `0.0.0.0` and says nothing of the address the unit then answers with (the built-in FortiGuard SDNS portal). The simulator keeps dropping such a query in silence rather than invent an address; setting `redirect-portal` (or `block-action block` / `block-sevrfail`) makes the firewall answer. Seen with battery 06 test 274. Closing it needs the portal address from a captured transcript or a vendor page.
 - **dnsfilter `block-botnet`.** Refused, naming the missing brick: no FortiGuard botnet C&C domain feed exists here.
 
-- **`get router info bgp neighbors <ip> advertised-routes|routes|received-routes`.** Refused as an unknown path (the plain `neighbors` view and `neighbors <ip>` are built, from the ntc-templates capture). The engine holds what the three route views print (Adj-RIB-Out per peer, Adj-RIB-In, the routes kept stale or dampened), but no capture or reference page gives their column layout, and CLAUDE.md rule 8 forbids inventing it. Seen with battery 06 test 266. Closing it needs a captured FortiOS output for each view.
 
 - **SSH wire completion on a Cisco router does not follow the session mode.** `src/__tests__/unit/network-v2/ssh-wire-completion.test.ts` › "the router completion follows the CLI mode" is red on `mandeng` before and after the command-table and journal memory work (checked with `git stash push -- src/network src/cli`): after `enable` over an SSH shell channel, `complete('conf')` offers nothing starting with `configure`. Not investigated here; the cause is in the SSH completion path, not in `CommandTable`.
 
@@ -6029,11 +6009,11 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 
 ### [snmpd] ce que l'agent Linux ne modelise pas encore
 **Mesure** (source net-snmp v5.9.1 : `agent/snmpd.c`, `agent/mibgroup/mibII/system_mib.c`, `agent/mibgroup/ucd-snmp/loadave.c`, `agent/mibgroup/ucd-snmp/memory.c`, `agent/mibgroup/mibII/vacm_conf.c`, `dist/snmpd.service`) : `snmpd` existe (`devices/linux/snmp/LinuxSnmpdService.ts`, unite `snmpd` = `snmpd -f`, agent `SnmpAgent` reutilise). Repond en UDP IPv4 (161 par defaut, `agentAddress`), `rocommunity`/`rwcommunity` avec source, OID ou `-V` + `view` (avec masque), `sysLocation`, `sysContact`, `sysName`, `sysServices`, sysDescr = uname, sysObjectID net-snmp Linux, ifTable, laTable (UCD), memoire UCD, hrSystemUptime ; SIGHUP recharge ; `systemctl reload` est refuse comme pour l'unite amont (pas d'`ExecReload`).
-**Reste** : (1) SNMPv3 (`rouser`, `rwuser`, `createUser`, `engineID`) est accepte puis ignore (`v3UsersIgnored`) : aucune requete v3 n'existe cote client non plus ; (2) `com2sec`/`group`/`access`/`rwuser` et les directives `proc`, `disk`, `exec`, `pass`, `extend`, `trapsink`, `informsink`, `trap2sink`, `monitor` donnent un `Unknown token` alors que le vrai agent les accepte ; (3) MIB absentes : ip/tcp/udp/icmp, hrStorage/hrDevice/hrSWRun, ssCpu*, dskTable, laLoadFloat (Opaque), ifXTable, SNMPv2-MIB snmp counters ; (4) SET et GETBULK existent (sysContact/sysName/sysLocation, laConfig) mais aucun autre objet n'est inscriptible ; (5) le `snmpd.conf` du paquet Debian/Ubuntu et ses options de ligne de commande (`-LOw -u Debian-snmp ...`) ne sont pas atteignables : aucun fichier n'est livre, un hote neuf ne repond a personne ; (6) le chemin de recherche des configurations de `-h` est suppose (`/etc/snmp:/usr/share/snmp:/usr/lib/x86_64-linux-gnu/snmp:/var/lib/snmp`), non verifie ; (7) une seule instance, `-f` rend la main, AgentX, `-u`/`-g` : voir `[snmptrapd]`.
+**Reste** : (1) SNMPv3 : `createUser`, `rouser`, `rwuser` et `engineID` sont evalues ; `engineIDType`, `engineIDNic`, les cles `-l`/`-m`, `usmUser` et le fichier persistant `/var/lib/snmp/snmpd.conf` ne le sont pas, et cote client `-e`, `-Z`, `-3` et l'envoi par `snmptrap -v3` sont refuses ; (2) `com2sec`/`group`/`access`/`rwuser` et les directives `proc`, `disk`, `exec`, `pass`, `extend`, `trapsink`, `informsink`, `trap2sink`, `monitor` donnent un `Unknown token` alors que le vrai agent les accepte ; (3) MIB absentes : ip/tcp/udp/icmp, hrStorage/hrDevice/hrSWRun, ssCpu*, dskTable, laLoadFloat (Opaque), ifXTable, SNMPv2-MIB snmp counters ; (4) SET et GETBULK existent (sysContact/sysName/sysLocation, laConfig) mais aucun autre objet n'est inscriptible ; (5) le `snmpd.conf` du paquet Debian/Ubuntu et ses options de ligne de commande (`-LOw -u Debian-snmp ...`) ne sont pas atteignables : aucun fichier n'est livre, un hote neuf ne repond a personne ; (6) le chemin de recherche des configurations de `-h` est suppose (`/etc/snmp:/usr/share/snmp:/usr/lib/x86_64-linux-gnu/snmp:/var/lib/snmp`), non verifie ; (7) une seule instance, `-f` rend la main, AgentX, `-u`/`-g` : voir `[snmptrapd]`.
 
 ### [snmptrapd] ce que le demon ne modelise pas encore
 **Mesure** (source net-snmp v5.9.1 : `apps/snmptrapd.c`, `snmptrapd_handlers.c`, `snmptrapd_auth.c`, `snmptrapd_log.c`, `snmplib/vacm_conf.c`, `snmplib/snmp_logging.c`, `snmplib/read_config.c`) : `snmptrapd` existe (`src/network/snmp/trapd/`, adaptateur `devices/linux/snmp/LinuxSnmptrapdService.ts`, unite `snmptrapd` executant `snmptrapd -f` comme `dist/snmptrapd.service`). Journalisation syslog par defaut, `-L` e/o/f/F/s/S/n avec priorites, `-A`, `-t`, `-n`, `-F`, formats `%a %A %b %B %N %P %q %t %T %v %V %w %W %y %m %l %h %j %k` avec largeur, precision et `#`, `authCommunity` (type, `-v`, source, OID, `-V` + `view`), `disableAuthorization`, `traphandle` (OID exact, `OID*`, `default`, `-F`), `forward` et `addForwarderInfo` (type `net`), `format`/`format1`/`format2`, `snmpTrapdAddr`, `pidFile`, `logOption`, `outputOption`, `doNotLogTraps`, `ignoreAuthFailure`, INFORM acquitte apres les gestionnaires, v1 converti en v2 comme `convert_v1pdu_to_v2`.
-**Reste** : (1) SNMPv3 (`authUser`, `createUser`, `authGroup`, moteurs d'identifiants) ; (2) `forward ... agentx`, `-x`/`-X`, le gestionnaire SQL, Perl embarque ; (3) `-d`, `-D`, `-I`, `-m`, `-M`, `-u`, `-g`, `agentuser`, `agentgroup` sont acceptes sans effet (pas de MIB chargee, pas de changement d'identite) ; (4) transports TCP, UDP/IPv6, unix, DTLS refuses avec `errno 93` (seul `udp:` IPv4 existe) ; (5) `-f` rend la main au lieu de tenir le terminal : `-Lo`/`-Le` n'affichent donc rien (aucun plan de flux) ; (6) une seule instance par machine ; (7) le `/etc/snmp/snmptrapd.conf` du paquet Debian/Ubuntu n'est pas atteignable : aucun fichier n'est livre, la machine rejette donc tout trap tant qu'une regle d'acces n'est pas ecrite ; (8) `-H` n'affiche pas la liste des directives.
+**Reste** : (1) SNMPv3 : `createUser -e` et `authUser` sont evalues pour les traps ; restent `authGroup`/`authAccess`, les INFORM v3 et la retransmission (`forward`) d'une notification v3 ; (2) `forward ... agentx`, `-x`/`-X`, le gestionnaire SQL, Perl embarque ; (3) `-d`, `-D`, `-I`, `-m`, `-M`, `-u`, `-g`, `agentuser`, `agentgroup` sont acceptes sans effet (pas de MIB chargee, pas de changement d'identite) ; (4) transports TCP, UDP/IPv6, unix, DTLS refuses avec `errno 93` (seul `udp:` IPv4 existe) ; (5) `-f` rend la main au lieu de tenir le terminal : `-Lo`/`-Le` n'affichent donc rien (aucun plan de flux) ; (6) une seule instance par machine ; (7) le `/etc/snmp/snmptrapd.conf` du paquet Debian/Ubuntu n'est pas atteignable : aucun fichier n'est livre, la machine rejette donc tout trap tant qu'une regle d'acces n'est pas ecrite ; (8) `-H` n'affiche pas la liste des directives.
 **Pourquoi pas ferme** : chaque point demande une brique absente (USM, AgentX, MIB, plan de flux de terminal) qui n'est pas propre a `snmptrapd`.
 
 ### [cisco-switch-snmp] ce que l'agent SNMP du `CiscoSwitch` ne couvre pas
@@ -7530,16 +7510,16 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 (`acregmin=3`, `acdirmin=30`, `lookupcache=all`, nfs(5)) and revalidates at open() (close-to-open). The missing brick is that cache in
 `src/network/nfs/NfsMountedFileSystem.ts`, with the machine's clock for the ages. Next in line, not blocked.
 
-## [FortiGate / SD-WAN et HA] Trois affichages que la documentation Fortinet doit trancher
+## [FortiGate] Restes de la preparation des chapitres 18 a 29 du livre
 
-- **Constat** : (1) deux routes statiques de même distance et de priorités différentes : `get router info routing-table` n'en montre
-  qu'une ; (2) une route `set sdwan-zone` s'affiche avec la distance 10 ; (3) `execute ha failover unset` et `status` n'existent pas, et
-  `set` n'est pas tenu dans la durée.
-- **Mesure** : lu dans les chapitres 18 et 19 du livre FortiGate, relecture du 22 décembre 2026.
-- **Bloqué par** : `docs.fortinet.com` et `community.fortinet.com` ne sont pas joignables d'ici, aucune capture du dépôt n'a deux
-  routes par défaut ni de grappe, et la référence CLI du dépôt ne couvre que `config`. Le rendu exact ne se devine pas (règle 8).
-- Même famille : `router static6` / `set sdwan-zone` est rangé et rendu sans installer de route ; les membres SD-WAN n'ont pas encore
-  de plan de données IPv6 à qui le confier.
+- `router static6` / `set sdwan-zone` est range et rendu sans installer de route : les membres SD-WAN n'ont pas de plan de donnees IPv6 a qui le confier
+  (chantier de la taille d'un sous-systeme).
+- Partage de charge entre routes statiques de meme distance et de meme priorite (`v4-ecmp-mode`) : les deux routes sont dans la table, la premiere
+  porte tout le trafic. Bloque par la regle 8 : aucune page Fortinet ne donne la fonction de hachage qui repartit les adresses source.
+- `config system automation-action` : les types qui parlent a un service absent du simulateur (FortiAnalyzer, FortiClient EMS, fonctions des
+  nuages publics, Slack, Teams) et le declencheur `incoming-webhook` (API REST du pare-feu) sont ranges et rendus comme sur la vraie machine,
+  sans effet.
+- `set ebgp-multipath` : une seule route apprise par prefixe est gardee par `RouteTable`, donc l'attribut est refuse et non range.
 
 ## [FortiGate] Trois restes de la preparation des chapitres 20 a 25 du livre
 
@@ -7550,6 +7530,13 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 - `execute vpn certificate local export tftp <nom> p12 ...` est refuse en le disant. L'encodeur existe (`src/network/pki/der/Pkcs12Der.ts`, l'import
   `p12` s'en sert) ; ce qui manque est la source du mot de passe du fichier : ni la reference CLI ni le guide 7.6.2 ne disent s'il est demande a
   l'ecran ou lu dans `config vpn certificate local` / `set password`.
+- [http] HTTPS sur un lien a pertes : `Http1ClientSession` attend l'accuse de reception de sa requete (`whileUnacknowledged`), mais la poignee de main TLS
+  et `TlsClientChannel` sont synchrones : un segment TLS perdu rend encore `curl: (35)` ou `(52)` au lieu d'attendre la retransmission. Fermer cela
+  demande une poignee de main TLS asynchrone de bout en bout (client, serveur, proxy FortiGate). De meme, une REPONSE perdue apres que la requete a ete
+  acquittee n'est pas attendue : un serveur muet et un serveur dont la reponse est perdue sont indistinguables sans le delai de `-m`.
+  L'attente s'arrete a cinq retransmissions (environ six secondes sur un LAN Linux) la ou un vrai noyau insiste un quart d'heure.
+- [fortios] `diagnose sys ntp status` n'imprime pas les compteurs `S:` et `T:` du vrai boitier : la capture 7.6.2 les montre (`S:0 T:6`), aucune source
+  accessible ne dit ce qu'ils comptent.
 
 ### [windows] Defender : ce que l'antivirus stocke sans l'evaluer, et ce que `MpCmdRun` n'imprime pas
 

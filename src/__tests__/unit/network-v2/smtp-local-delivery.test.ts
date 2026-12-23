@@ -51,11 +51,9 @@ describe('localDelivery.ts mbox formatting (§2.1.11)', () => {
     expect(mboxFromLine('', 0)).toContain('From MAILER-DAEMON ');
   });
 
-  it('formats a full mbox entry with the From line, message, and trailing blank line', () => {
-    const entry = formatMboxEntry({ envelopeFrom: 'alice@example.org', receivedAt: 0, rawMessage: 'Subject: hi\r\n\r\nBody' });
-    expect(entry).toContain('From alice@example.org ');
-    expect(entry).toContain('Subject: hi\r\n\r\nBody');
-    expect(entry.endsWith('\r\n\r\n')).toBe(true);
+  it('formats a full mbox entry the way mail_copy.c does', () => {
+    const entry = formatMboxEntry({ envelopeFrom: 'alice@example.org', receivedAt: 0, rawMessage: 'Subject: hi\r\n\r\nFrom me\r\nBody' });
+    expect(entry).toBe('From alice@example.org  Thu Jan  1 00:00:00 1970\nReturn-Path: <alice@example.org>\nSubject: hi\n\n>From me\nBody\n\n');
   });
 });
 

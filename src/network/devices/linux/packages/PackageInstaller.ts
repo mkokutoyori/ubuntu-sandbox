@@ -1,3 +1,5 @@
+import { kernelHostname } from '../KernelHostname';
+import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
@@ -142,6 +144,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   bind9: provisionBind9,
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
+  postfix: (host) => provisionPostfix(host, kernelHostname(host.vfs)),
   'tftpd-hpa': provisionTftpd,
   auditd: (host) => provisionAuditPackageFiles(host.vfs),
   'unattended-upgrades': (host) => provisionUnattendedUpgrades(host.vfs),

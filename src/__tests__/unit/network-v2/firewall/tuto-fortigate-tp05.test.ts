@@ -198,8 +198,9 @@ describe('TP 5 — router, casser, observer', () => {
     ]));
 
     const table = await fgt.executeCommand('get router info routing-table all');
-    expect(table).toContain('via 192.168.100.1');
-    expect(table).not.toContain('via 192.168.10.254');
+    expect(table).toMatch(/S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 192\.168\.100\.1, port1, \[5\/0\]/);
+    expect(table).toMatch(/^\s+\[10\/0\] via 192\.168\.10\.254, port2, \[30\/0\]$/m);
+    expect(fgt.getRouteTable().lookup('8.8.8.8')?.nextHop).toBe('192.168.100.1');
   });
 
   it('etape 4 : `execute traceroute` existe', async () => {

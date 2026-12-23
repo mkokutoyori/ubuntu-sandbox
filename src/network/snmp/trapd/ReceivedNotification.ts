@@ -1,3 +1,4 @@
+import type { UsmSecurityLevel } from '../v3/SnmpV3Message';
 import { IPAddress } from '../../core/types';
 import { OID_SYS_UPTIME, v, vb, type SnmpMessage, type SnmpVarBinding } from '../types';
 import { OID_SNMP_TRAP_OID, OID_SNMP_TRAPS } from '../SnmpNotification';
@@ -10,9 +11,16 @@ export const TRAP_ENTERPRISE_SPECIFIC = 6;
 
 export type NotificationCommand = 'trap' | 'trap2' | 'inform';
 
+export interface NotificationPrincipal {
+  readonly user: string;
+  readonly level: UsmSecurityLevel;
+  readonly contextName: string;
+}
+
 export interface ReceivedNotification {
   readonly command: NotificationCommand;
-  readonly version: 'v1' | 'v2c';
+  readonly version: 'v1' | 'v2c' | 'v3';
+  readonly principal?: NotificationPrincipal;
   readonly community: string;
   readonly variables: readonly SnmpVarBinding[];
   readonly trapType: number;
@@ -37,7 +45,9 @@ export interface NotificationEndpoints {
 
 const UNSPECIFIED = new IPAddress('0.0.0.0');
 
-export function receivedNotification(message: SnmpMessage, endpoints: NotificationEndpoints): ReceivedNotification | null {
+export function receivedNotification(
+  message: SnmpMessage, endpoints: NotificationEndpoints, principal?: NotificationPrincipal,
+): ReceivedNotification | null {
   if (message.pduType === 'trap-v1') {
     return {
       command: 'trap', version: 'v1', community: message.community, variables: message.varBindings,
@@ -47,7 +57,8 @@ export function receivedNotification(message: SnmpMessage, endpoints: Notificati
   }
   if (message.pduType !== 'trap-v2' && message.pduType !== 'inform-request') return null;
   return {
-    command: message.pduType === 'trap-v2' ? 'trap2' : 'inform', version: message.version,
+    command: message.pduType === 'trap-v2' ? 'trap2' : 'inform', version: principal === undefined ? message.version : 'v3',
+    ...(principal === undefined ? {} : { principal }),
     community: message.community, variables: message.varBindings,
     trapType: 0, specificType: 0, enterprise: '', agentAddress: UNSPECIFIED, time: 0,
     requestId: message.requestId, original: message, ...endpoints,

@@ -1,5 +1,6 @@
 import type { Firewall } from '../../../Firewall';
 import { prefixLength } from './getViews';
+import { samePrefix, type FirewallRoute } from '../../../l3/RouteTable';
 import type { IpsecTunnelTable } from '../../../vpn/IpsecTunnelTable';
 
 const MAIN_TABLE = 254;
@@ -15,14 +16,20 @@ function protocolNumber(kind: string, protocol: string | undefined): number {
 }
 
 export function renderKernelRoutes(fw: Firewall): string {
-  return fw.getRouteTable().selected().map((route) => {
+  const selected = fw.getRouteTable().selected();
+  const balanced = (route: FirewallRoute): readonly FirewallRoute[] =>
+    selected.filter(path => path.kind !== 'connected' && samePrefix(path, route) && path.priority === route.priority);
+  return selected.filter(route => (balanced(route)[0] ?? route) === route).map((route) => {
     const connected = route.kind === 'connected';
     const gateway = route.nextHop !== undefined && route.nextHop.length > 0 && !connected ? route.nextHop : '0.0.0.0';
     const source = connected ? fw.listL3Interfaces().find((entry) => entry.name === route.iface)?.ip ?? '0.0.0.0' : '0.0.0.0';
+    const paths = balanced(route);
+    const reached = paths.length > 1
+      ? paths.map(path => `\n        gwy=${path.nextHop ?? '0.0.0.0'} flag=04 hops=0 oif=${fw.interfaceIndex(path.iface)}(${path.iface})`).join('')
+      : ` gwy=${gateway} dev=${fw.interfaceIndex(route.iface)}(${route.iface})`;
     return `tab=${MAIN_TABLE} vf=0 scope=${connected ? SCOPE_LINK : SCOPE_UNIVERSE} type=1 `
       + `proto=${protocolNumber(route.kind, route.protocol)} prio=${route.priority} `
-      + `0.0.0.0/0->${route.network}/${prefixLength(route.mask)} pref=${source} gwy=${gateway} `
-      + `dev=${fw.interfaceIndex(route.iface)}(${route.iface})`;
+      + `0.0.0.0/0->${route.network}/${prefixLength(route.mask)} pref=${source}${reached}`;
   }).join('\n');
 }
 

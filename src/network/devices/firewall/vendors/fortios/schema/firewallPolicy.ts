@@ -244,8 +244,8 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       name: name === '' ? undefined : name,
       from: listOrAny(object.effective('srcintf')),
       to: listOrAny(object.effective('dstintf')),
-      source: normaliseAny(object.effective('srcaddr')),
-      destination: normaliseAny(object.effective('dstaddr')),
+      source: ipv4AddressesOf(object, 'srcaddr'),
+      destination: ipv4AddressesOf(object, 'dstaddr'),
       source6: [...object.effective('srcaddr6')],
       destination6: [...object.effective('dstaddr6')],
       service: normaliseAny(object.effective('service')),
@@ -329,6 +329,11 @@ function profileModeMismatch(
 
 function listOrAny(values: readonly string[]): string[] {
   return values.length === 0 ? ['any'] : [...values];
+}
+
+function ipv4AddressesOf(object: FortiObjectView, attribute: 'srcaddr' | 'dstaddr'): string[] {
+  const names = object.effective(attribute);
+  return names.length === 0 && isIpv6Policy(object) ? [] : normaliseAny(names);
 }
 
 function normaliseAny(values: readonly string[]): string[] {

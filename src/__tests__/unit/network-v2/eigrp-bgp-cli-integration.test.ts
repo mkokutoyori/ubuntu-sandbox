@@ -119,7 +119,7 @@ describe('BGP via CLI — real RIB integration', () => {
 
     const sum = await r1.executeCommand('show ip bgp summary');
     expect(sum).toMatch(/local AS number 65001/);
-    expect(sum).toMatch(/10\.0\.0\.2.*Established/);
+    expect(sum).toMatch(/10\.0\.0\.2.* \d\d:\d\d:\d\d \d+$/m);
     expect(await r1.executeCommand('show ip bgp neighbors'))
       .toMatch(/BGP state = Established/);
   });

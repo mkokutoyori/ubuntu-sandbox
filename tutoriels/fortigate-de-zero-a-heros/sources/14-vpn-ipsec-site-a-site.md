@@ -113,6 +113,12 @@ Enfin, la preuve que les données sont bien chiffrées : un sniffer sur l'interf
 
 `ip-proto-50` est ESP. L'opérateur voit passer des paquets entre `203.0.113.2` et `203.0.113.6`, sans rien pouvoir lire de leur contenu.
 
+### Exercices
+
+1. Les deux agences ont pour réseau local `192.168.10.0/24`. Le tunnel peut-il fonctionner ? Que proposez-vous ?
+2. `get vpn ipsec tunnel summary` affiche `selectors(total,up): 1/0`. La phase 1 est montée. Où cherchez-vous l'erreur ?
+3. Le tunnel est monté, `selectors(total,up): 1/1`, mais aucun ping ne passe. Citez les deux oublis classiques.
+
 ::: summary
 - Un **VPN IPsec** construit un tunnel chiffré entre deux équipements à travers Internet.
 - La **phase 1** (IKE) authentifie les pairs par un secret partagé ou des certificats ; la **phase 2** décrit les réseaux protégés (**sélecteurs**) et crée le tunnel.

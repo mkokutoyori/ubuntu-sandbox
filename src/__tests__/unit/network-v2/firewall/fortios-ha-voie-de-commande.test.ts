@@ -46,6 +46,9 @@
  * commande ne repond plus » passait avec `/fail/`, parce que le mot de
  * passe tape en clair etait alors une commande inconnue — donc
  * « Command fail ». Il exige desormais le message exact.
+ *
+ * Les comptes d'administration sont synchronises par la grappe : le mot
+ * de passe propre au distant est donc pose APRES les battements.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -109,6 +112,7 @@ function laboratoire(): Labo {
     a.fw.getHa().tick();
     b.fw.getHa().tick();
   }
+  run(b.sh, 'config system admin', 'edit "admin"', `set password "${MOT_DE_PASSE_B}"`, 'next', 'end');
   return { a, b, coeur };
 }
 

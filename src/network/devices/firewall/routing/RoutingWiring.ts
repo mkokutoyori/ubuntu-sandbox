@@ -18,7 +18,7 @@ export interface RoutingWiringHost {
   routes(): RouteTable;
   connectedRoutes(): readonly ConnectedRoute[];
   interfaceAddresses(): readonly RoutingPortFacts[];
-  resolvedMac(ip: string): MACAddress | undefined;
+  resolvedMac(ip: string, iface: string): MACAddress | undefined;
   emitFrame(iface: string, frame: EthernetFrame): void;
   emitArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
   tcp(): TcpStack;
@@ -60,7 +60,7 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
     },
     withdrawRoute: (source, network, mask) => { host.routes().withdrawLearned(source, network, mask); },
     removeRoutes: (source) => { host.routes().removeStaticsBySource(source); },
-    resolvedMac: (ip) => host.resolvedMac(ip),
+    resolvedMac: (ip, iface) => host.resolvedMac(ip, iface),
     tcp: () => host.tcp(),
     egressToward: host.egressToward === undefined ? undefined : (ip) => host.egressToward!(ip),
     listenBgp: (accept) => { host.listenBgp(accept); },

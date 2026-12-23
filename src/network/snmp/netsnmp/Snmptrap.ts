@@ -5,7 +5,7 @@ import { netSnmpMibSearchPath, parseObjectIdentifier } from './NetSnmpOid';
 import {
   netSnmpUsage, parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome,
 } from './NetSnmpArguments';
-import { connectPeer, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
+import { connectPeer, exchangeFailureText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
 import { parseVariable } from './NetSnmpVariable';
 
 const DEFAULT_ENTERPRISE = '1.3.6.1.4.1.3.1.1';
@@ -63,6 +63,10 @@ export async function runSnmptrap(
     return outcome(1);
   };
 
+  if (options.version === 'v3') {
+    stderr.push(`${name}: sending an SNMPv3 notification from this command is not simulated; use -v 1 or -v 2c`);
+    return outcome(1);
+  }
   const connection = await connectPeer(host, name, options, peername,
     { error: (line) => stderr.push(line), log }, { defaultPort: UDP_PORT_SNMP_TRAP, hostDiagnostic: 'snmptrap' });
   if (connection === null) return outcome(1);
@@ -150,7 +154,7 @@ export async function runSnmptrap(
     if (inform) {
       const answer = await exchangeWith(connection, options, 'inform-request', [], bindings);
       if (answer.kind === 'response') return outcome(0);
-      stderr.push(answer.kind === 'timeout' ? 'snmpinform: Timeout' : 'snmpinform: Failure in sendto (Network is unreachable)');
+      stderr.push(`snmpinform: ${exchangeFailureText(answer)}`);
       return outcome(1);
     }
 

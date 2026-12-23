@@ -84,3 +84,33 @@ export const AUDIT_STEPS: readonly TutorialStep[] = [
   host('ch23-vpn-trafic', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/received, 0% packet loss/]),
   fortios('ch23-vpn', 'get vpn ipsec tunnel summary', [/VPN-Valmont.*selectors\(total,up\): 1\/1/]),
 ];
+
+const AUDITOR_SSH = 'sshpass -e ssh -p 2222 -o StrictHostKeyChecking=accept-new auditeur@192.168.10.1';
+
+export const AUDIT_FILE_STEPS: readonly TutorialStep[] = [
+  host('ch36-lecture-seule', 'PC-ADMIN', `export SSHPASS='AuditeurBrumevent#2026'\n${AUDITOR_SSH} "get system status" | grep ^Version\n${AUDITOR_SSH} "config system global"`, [/Version: FortiGate-VM64-KVM/]),
+  host('ch36-collecte', 'PC-ADMIN', `mkdir -p /root/audit/preuves
+cd /root/audit/preuves
+cat > ../collecte.sh <<'FIN'
+while read -r numero commande; do
+  fichier="$numero-$(echo "$commande" | tr ' ' '-').txt"
+  echo "# $(date '+%F %T') - $commande" > "$fichier"
+  ${AUDITOR_SSH} "$commande" < /dev/null >> "$fichier"
+done <<'LISTE'
+01 get system status
+02 show system admin
+03 show system interface
+04 show system password-policy
+05 show firewall policy
+07 diagnose sys ntp status
+08 show log syslogd setting
+09 show vpn ipsec phase1-interface
+LISTE
+FIN
+bash ../collecte.sh
+ls`, [/01-get-system-status\.txt/, /09-show-vpn-ipsec-phase1-interface\.txt/]),
+  host('ch36-apercu', 'PC-ADMIN', 'cd /root/audit/preuves\nhead -n 4 05-show-firewall-policy.txt\ngrep -c "set name" 05-show-firewall-policy.txt', [/# \d{4}-\d\d-\d\d .* - show firewall policy/, /^[1-9]\d*$/m]),
+  host('ch36-empreintes', 'PC-ADMIN', 'cd /root/audit\nsha256sum preuves/*.txt > empreintes.sha256\nhead -n 2 empreintes.sha256\nsha256sum -c empreintes.sha256', [/05-show-firewall-policy\.txt: OK/]),
+  host('ch36-alteration', 'PC-ADMIN', 'cd /root/audit\ncp preuves/05-show-firewall-policy.txt /tmp/original.txt\nsed -i \'s/"ALL"/"HTTPS"/\' preuves/05-show-firewall-policy.txt\nsha256sum -c empreintes.sha256 | grep -v ": OK"\ncp /tmp/original.txt preuves/05-show-firewall-policy.txt\nsha256sum -c --quiet empreintes.sha256 && echo "dossier intact"', [/05-show-firewall-policy\.txt: FAILED/, /^dossier intact$/m]),
+  host('ch36-constat', 'PC-ADMIN', 'cd /root/audit/preuves\nawk \'/^    edit/ {p=$2} /set service "ALL"/ {print "politique " p ": tous les services"}\' 05-show-firewall-policy.txt', [/politique 1: tous les services/]),
+];

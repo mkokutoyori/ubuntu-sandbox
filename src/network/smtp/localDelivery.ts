@@ -1,10 +1,14 @@
 import type { IEventBus } from '@/events/EventBus';
+import { formatCtime } from '@/network/devices/linux/time/ctime';
 import { parseAliasesFile, expandAlias } from '@/network/devices/linux/nss/aliasesFile';
 
 export interface MboxEntry {
   readonly envelopeFrom: string;
   readonly receivedAt: number;
   readonly rawMessage: string;
+  readonly zone?: string;
+  readonly originalRecipient?: string;
+  readonly deliveredTo?: string;
 }
 
 export interface MailDropFileSystem {
@@ -23,8 +27,6 @@ export function createMailbox(fs: MailDropFileSystem, path: string, owner: { uid
   fs.chmod(path, mail === null ? 0o600 : 0o660);
   return true;
 }
-
-const CRLF = '\r\n';
 
 export function splitAddress(address: string): readonly [string, string] {
   const at = address.indexOf('@');
@@ -51,13 +53,23 @@ export function mailboxPathFor(address: string): string {
   return `/var/mail/${resolveLocalPart(address)}`;
 }
 
-export function mboxFromLine(envelopeFrom: string, receivedAt: number): string {
-  const from = envelopeFrom === '' ? 'MAILER-DAEMON' : envelopeFrom;
-  return `From ${from} ${new Date(receivedAt).toUTCString()}`;
+const MAILER_DAEMON = 'MAILER-DAEMON';
+
+export function mboxFromLine(envelopeFrom: string, receivedAt: number, zone?: string): string {
+  return `From ${envelopeFrom === '' ? MAILER_DAEMON : envelopeFrom}  ${formatCtime(new Date(receivedAt), zone)}`;
 }
 
 export function formatMboxEntry(entry: MboxEntry): string {
-  return `${mboxFromLine(entry.envelopeFrom, entry.receivedAt)}${CRLF}${entry.rawMessage}${CRLF}${CRLF}`;
+  const lines = entry.rawMessage.split(/\r?\n/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return [
+    mboxFromLine(entry.envelopeFrom, entry.receivedAt, entry.zone),
+    `Return-Path: <${entry.envelopeFrom}>`,
+    ...(entry.originalRecipient === undefined ? [] : [`X-Original-To: ${entry.originalRecipient}`]),
+    ...(entry.deliveredTo === undefined ? [] : [`Delivered-To: ${entry.deliveredTo}`]),
+    ...lines.map(line => (line.startsWith('From ') ? `>${line}` : line)),
+    '', '',
+  ].join('\n');
 }
 
 /**

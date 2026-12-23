@@ -66,6 +66,10 @@ export interface BgpNeighbour {
   readonly weight?: number;
   readonly shutdown?: boolean;
   readonly bfd?: boolean;
+  readonly description?: string;
+  readonly holdTimeSec?: number;
+  readonly keepaliveSec?: number;
+  readonly softReconfiguration?: boolean;
   readonly prefixListIn?: string;
   readonly prefixListOut?: string;
   readonly routeMapIn?: string;
@@ -102,6 +106,10 @@ export interface RouteMapPatch {
   readonly rules: readonly RouteMapRulePatch[];
 }
 
+export interface BgpNetwork extends DynamicNetwork {
+  readonly importCheck: boolean;
+}
+
 export interface BgpConfiguration {
   readonly dampening?: {
     readonly suppressLimit: number;
@@ -112,11 +120,13 @@ export interface BgpConfiguration {
   };
   readonly gracefulRestart?: { readonly restartTimeSec: number; readonly stalePathTimeSec: number; readonly endOnTimerOnly: boolean };
   readonly defaultLocalPreference?: number;
+  readonly logsNeighborChanges?: boolean;
   readonly enabled: boolean;
   readonly asn: number;
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
-  readonly networks: readonly DynamicNetwork[];
+  readonly fastExternalFailover: boolean;
+  readonly networks: readonly BgpNetwork[];
   readonly redistribute: readonly { readonly source: string; readonly routeMap?: string }[];
 }
 
@@ -125,6 +135,7 @@ export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
   asn: 0,
   routerId: '',
   neighbours: Object.freeze([]),
+  fastExternalFailover: true,
   networks: Object.freeze([]),
   redistribute: Object.freeze([]),
 });
@@ -170,6 +181,7 @@ export interface BgpPeerSummary {
   readonly prefixesAnnounced?: number;
   readonly prefixesInRib?: number;
   readonly routeMapIn?: string;
+  readonly description?: string;
   readonly holdTimeSec?: number;
   readonly keepaliveSec?: number;
 }
@@ -262,6 +274,7 @@ export interface OspfInterfaceFacts {
 
 export interface BgpAdvertisedRoutes {
   readonly routerId: string;
+  readonly tableVersion: number;
   readonly routes: ReadonlyArray<{
     readonly nlri: { readonly network: string; readonly prefixLength: number };
     readonly attrs: {

@@ -5,7 +5,7 @@ import { netSnmpMibSearchPath, parseObjectIdentifier } from './NetSnmpOid';
 import {
   netSnmpUsage, parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome,
 } from './NetSnmpArguments';
-import { connectPeer, errorStatusText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
+import { connectPeer, errorStatusText, exchangeFailureText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
 
 const SNMP_MAX_CMDLINE_OIDS = 128;
 
@@ -90,7 +90,7 @@ async function runRequest(flavour: RequestFlavour, host: NetSnmpHost, argv: read
         return outcome(1);
       }
       if (answer.kind !== 'response') {
-        log(`${flavour.name}: Failure in sendto (Network is unreachable)`);
+        log(`${flavour.name}: ${exchangeFailureText(answer)}`);
         return outcome(1);
       }
       const packet: SnmpPacket = answer.packet;

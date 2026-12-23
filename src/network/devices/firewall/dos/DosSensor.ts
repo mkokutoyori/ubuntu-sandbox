@@ -11,6 +11,7 @@ export interface AnomalySetting {
   readonly log: boolean;
   readonly action: AnomalyAction;
   readonly threshold: number;
+  readonly quarantineSec?: number;
 }
 
 export interface DosSubject {
@@ -26,6 +27,7 @@ export interface DosFinding {
   readonly log: boolean;
   readonly observed: number;
   readonly threshold: number;
+  readonly quarantineSec?: number;
 }
 
 export interface DosSensorDeps {
@@ -66,7 +68,7 @@ export class DosSensor {
     if (observed <= setting.threshold) return null;
     return Object.freeze({
       anomaly: spec.name, action: setting.action, log: setting.log,
-      observed, threshold: setting.threshold,
+      observed, threshold: setting.threshold, quarantineSec: setting.quarantineSec,
     });
   }
 

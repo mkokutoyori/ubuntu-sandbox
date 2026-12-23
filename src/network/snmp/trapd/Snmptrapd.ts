@@ -3,9 +3,12 @@ import { oidStartsWith, UDP_PORT_SNMP_TRAP, v, vb, type SnmpMessage, type SnmpPa
 import { OID_SNMP_TRAP_OID } from '../SnmpNotification';
 import { oidInMibView } from '../mibView';
 import { routeLog } from '../LogRouter';
+import type { SnmpV3Message } from '../v3/SnmpV3Message';
+import { levelReaches } from '../v3/UsmEngine';
+import { UsmReceiver } from '../v3/UsmReceiver';
 import {
   asVersion2, dispatchTrapOid, receivedNotification,
-  type NotificationEndpoints, type ReceivedNotification,
+  type NotificationEndpoints, type NotificationPrincipal, type ReceivedNotification,
 } from './ReceivedNotification';
 import {
   formatPlainTrap, formatTrap, type CalendarFields, type TrapFormatContext,
@@ -57,14 +60,23 @@ function matchesHandle(handle: TrapHandle, trapOid: string): boolean {
 }
 
 export class SnmptrapdEngine {
+  private readonly receiver: UsmReceiver;
+
   constructor(
     private readonly config: TrapdConfig,
     private readonly host: TrapdHost,
     private readonly behaviour: TrapdBehaviour,
-  ) {}
+  ) {
+    this.receiver = new UsmReceiver(config.users);
+  }
 
-  receive(message: SnmpMessage, endpoints: NotificationEndpoints): TrapdOutcome {
-    const notification = receivedNotification(message, endpoints);
+  receiveSecured(message: SnmpV3Message, endpoints: NotificationEndpoints): TrapdOutcome {
+    const opened = this.receiver.open(message);
+    return opened === null ? { response: null } : this.receive(opened.pdu, endpoints, opened.principal);
+  }
+
+  receive(message: SnmpMessage, endpoints: NotificationEndpoints, principal?: NotificationPrincipal): TrapdOutcome {
+    const notification = receivedNotification(message, endpoints, principal);
     if (notification === null) return { response: null };
     const rights = this.authorize(notification);
     if (rights === null) return { response: null };
@@ -79,7 +91,7 @@ export class SnmptrapdEngine {
 
   private authorize(notification: ReceivedNotification): Rights | null {
     if (this.config.authorizationDisabled) return EVERYTHING;
-    if (this.config.authRules.length === 0) {
+    if (this.config.authRules.length === 0 && this.config.authUserRules.length === 0) {
       this.emit(LOG_PRIORITY.warning, 'No access configuration - dropping trap.\n');
       return null;
     }
@@ -92,9 +104,16 @@ export class SnmptrapdEngine {
     const trapOid = arcsOf(String(identifier.value.value));
     const granted = new Set<AuthType>();
     for (const rule of this.config.authRules) {
+      if (notification.principal !== undefined) break;
       if (rule.version !== 'any' && rule.version !== notification.version) continue;
       if (rule.community !== notification.community) continue;
       if (((notification.source.toUint32() & rule.source.mask) >>> 0) !== rule.source.network) continue;
+      if (!this.viewContains(rule.view, trapOid)) continue;
+      for (const type of rule.types) granted.add(type);
+    }
+    const { principal } = notification;
+    for (const rule of principal === undefined ? [] : this.config.authUserRules) {
+      if (rule.user !== principal?.user || !levelReaches(principal.level, rule.minimumLevel)) continue;
       if (!this.viewContains(rule.view, trapOid)) continue;
       for (const type of rule.types) granted.add(type);
     }
@@ -153,7 +172,7 @@ export class SnmptrapdEngine {
       : this.config.handlesSpecific.filter((handle) => handle.oid === first.oid);
     for (const handle of handles) {
       if (handle.kind === 'forward') {
-        if (rights.has('net')) this.forward(handle, notification);
+        if (rights.has('net') && notification.principal === undefined) this.forward(handle, notification);
       } else if (rights.has('execute')) this.execute(handle, notification);
     }
   }

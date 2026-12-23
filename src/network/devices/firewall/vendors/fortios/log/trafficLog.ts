@@ -1,3 +1,4 @@
+import { IP_PROTO_ICMP, IP_PROTO_ICMPV6 } from '../../../../../core/types';
 import type { AdminAccessKind } from '../../../mgmt/FirewallCliServer';
 import type { FirewallLogDraft } from '../../../logging/FirewallLogStore';
 import type { FirewallSession, SessionCloseReason } from '../../../session/SessionTable';
@@ -168,7 +169,8 @@ const NAMED_PORTS: ReadonlyMap<string, string> = new Map(PREDEFINED_SERVICES.fla
     : [])));
 
 export function serviceLabel(protocol: number, port: number): string {
-  if (protocol === 1) return 'PING';
+  if (protocol === IP_PROTO_ICMP) return 'PING';
+  if (protocol === IP_PROTO_ICMPV6) return 'PING6';
   const transport = TRANSPORT_NAMES[protocol];
   if (transport === undefined) return `ip/${protocol}`;
   return NAMED_PORTS.get(`${transport}/${port}`) ?? `${transport}/${port}`;

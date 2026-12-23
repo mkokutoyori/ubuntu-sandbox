@@ -3264,7 +3264,7 @@ export class LinuxCommandExecutor {
 
   private finishSshClientResult(
     result: SshClientResult, onWire = false,
-  ): { output: string; exitCode: number; stderr?: string } {
+  ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
     if (result.connection && !onWire) {
       const entry = this.socketTable?.connect(
         'tcp', result.connection.localIp, 0,
@@ -3288,7 +3288,11 @@ export class LinuxCommandExecutor {
         { ip: result.droppedSyn.peerIp, port: result.droppedSyn.peerPort },
       );
     }
-    return { output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr }) };
+    return {
+      output: result.output, exitCode: result.exitCode,
+      ...(result.stderr === undefined ? {} : { stderr: result.stderr }),
+      ...(result.interleaved === undefined ? {} : { interleaved: result.interleaved }),
+    };
   }
 
   /**

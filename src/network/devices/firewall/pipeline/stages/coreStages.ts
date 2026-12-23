@@ -4,7 +4,7 @@ import { Continue, Drop, type FilterVerdict } from '../../../../core/FilterChain
 import { decrementForForwarding } from '../../../../layers/internet/InternetLayer';
 import { getPacketDstPort, getPacketSrcPort, rewriteSrcIP } from '../../../../nat/rewrite';
 import {
-  IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP,
+  IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP,
   type ICMPPacket, type IPv4Packet, type MACAddress,
 } from '../../../../core/types';
 import { IPV4_FLAG_DF } from '../../../../core/Ipv4Fragmentation';
@@ -67,6 +67,7 @@ export interface VdomServices {
   policyRoutes?: PolicyRouteTable;
   sessionTtl?: SessionTtlTable;
   tcpSessionWithoutSyn?: boolean;
+  strictSourceCheck?: boolean;
   asymmetricRouting?: { tcp: boolean; icmp: boolean };
   utm?: UtmProfileStore;
   identities?: IdentityTable;
@@ -112,6 +113,7 @@ export interface FirewallServices {
   onInspection?: () => void;
   onUtmVerdict?: (verdict: UtmVerdict, context: PacketContext) => void;
   onOversize?: (blocked: boolean, context: PacketContext) => void;
+  isBannedSource?: (address: string) => boolean;
   onDosAnomaly?: (finding: DosFinding, iface: string, traffic: DosTraffic) => void;
   ingressOptions?: IngressInterfaceOptionsReader;
 }
@@ -132,8 +134,9 @@ export interface NatOrder {
 
 const DEFAULT_TIMEOUT_SEC = 3600;
 
-function sessionTimeoutFor(
-  services: FirewallServices, ttl: SessionTtlTable | undefined, packet: IPv4Packet,
+export function sessionTimeoutFor(
+  services: Pick<FirewallServices, 'sessionTimeouts' | 'defaultTimeoutSec'>, ttl: SessionTtlTable | undefined,
+  flow: { readonly protocol: number; readonly destPort: number },
   policy?: SecurityRule, service?: ServiceObject,
 ): number {
   if (service?.sessionTtlSec !== undefined && service.sessionTtlSec > 0) {
@@ -143,17 +146,17 @@ function sessionTimeoutFor(
   const override = policy?.sessionTimeoutOverrideSec;
   if (override !== undefined && override > 0) return override;
 
-  const configured = ttl?.timeoutFor(packet.protocol, getPacketDstPort(packet));
+  const configured = ttl?.timeoutFor(flow.protocol, flow.destPort);
   if (configured !== undefined) return configured;
 
   const profile = services.sessionTimeouts;
   if (!profile) return services.defaultTimeoutSec ?? DEFAULT_TIMEOUT_SEC;
 
-  if (protocolUsesSessionTtlDefault(packet.protocol)) {
+  if (protocolUsesSessionTtlDefault(flow.protocol)) {
     return ttl?.getDefault() ?? profile.tcpEstablished;
   }
-  if (packet.protocol === IP_PROTO_UDP) return profile.udp;
-  if (packet.protocol === IP_PROTO_ICMP) return profile.icmp;
+  if (flow.protocol === IP_PROTO_UDP) return profile.udp;
+  if (flow.protocol === IP_PROTO_ICMP || flow.protocol === IP_PROTO_ICMPV6) return profile.icmp;
   return profile.other;
 }
 
@@ -225,6 +228,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     vdomBindStage(services),
     switchBridgeStage(services),
     ingressZoneStage(services),
+    bannedSourceStage(services),
     dosPolicyStage(services),
     srcCheckStage(services),
     sessionLookupStage(services),
@@ -530,6 +534,17 @@ function ingressZoneStage(services: FirewallServices): PipelineStage {
   };
 }
 
+function bannedSourceStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'banned-source',
+    apply(context) {
+      const source = ipv4(context)?.sourceIP.toString();
+      if (source === undefined || services.isBannedSource?.(source) !== true) return proceed(context, 'banned-source', 'not-banned');
+      return deny(context, 'banned-source', 'banned-source');
+    },
+  };
+}
+
 function dosPolicyStage(services: FirewallServices): PipelineStage {
   return {
     name: 'dos-policy',
@@ -569,13 +584,14 @@ function srcCheckStage(services: FirewallServices): PipelineStage {
         return proceed(context, 'src-check', 'disabled');
       }
 
-      const reverse = vdom(services, context).routes
-        .resolveNextHop(packet.sourceIP.toString(), services.interfaces.vrfOf(context.ingressPort));
-      if (!reverse) return deny(context, 'src-check', 'reverse-path-failed');
-      if (reverse.iface !== context.ingressPort) {
-        return deny(context, 'src-check', 'reverse-path-failed');
-      }
-      return proceed(context, 'src-check', reverse.iface);
+      const scope = vdom(services, context);
+      const source = packet.sourceIP.toString();
+      const vrf = services.interfaces.vrfOf(context.ingressPort);
+      const legitimate = scope.strictSourceCheck === true
+        ? scope.routes.resolveNextHop(source, vrf)?.iface === context.ingressPort
+        : scope.routes.reaches(source, context.ingressPort, vrf);
+      if (!legitimate) return deny(context, 'src-check', 'reverse-path-failed');
+      return proceed(context, 'src-check', context.ingressPort);
     },
   };
 }
@@ -665,6 +681,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       context.egressPort = found.direction === 'c2s'
         ? found.session.egressInterface
         : found.session.ingressInterface;
+      context.policyRouteGateway = found.direction === 'c2s' ? found.session.steeredGateway : undefined;
       context.egressZone = found.direction === 'c2s'
         ? found.session.egressZone
         : found.session.ingressZone;
@@ -732,10 +749,9 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
   };
 }
 
-function tcpTimeoutsFor(
-  services: FirewallServices, ttl: SessionTtlTable | undefined,
+export function tcpTimeoutsFor(
+  profile: FirewallServices['sessionTimeouts'], ttl: SessionTtlTable | undefined,
 ): TcpTimeouts | undefined {
-  const profile = services.sessionTimeouts;
   if (!profile) return undefined;
 
   return {
@@ -760,7 +776,7 @@ function tcpStateCheckStage(services: FirewallServices): PipelineStage {
       if (!packet || !flags) return proceed(context, 'tcp-state-check', 'not-tcp');
 
       const machine = new TcpStateMachine({
-        timeouts: tcpTimeoutsFor(services, vdom(services, context).sessionTtl),
+        timeouts: tcpTimeoutsFor(services.sessionTimeouts, vdom(services, context).sessionTtl),
         synCheck: vdom(services, context).tcpSessionWithoutSyn !== true,
       });
       const verdict = machine.onFirstPacket(flags);
@@ -1268,8 +1284,10 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         egressZone: context.egressZone ?? '',
         ingressInterface: context.ingressPort,
         egressInterface: context.egressPort ?? '',
+        steeredGateway: context.policyRouteGateway,
         timeoutSec: sessionTimeoutFor(
-          services, vdom(services, context).sessionTtl, arrived,
+          services, vdom(services, context).sessionTtl,
+          { protocol: arrived.protocol, destPort: getPacketDstPort(arrived) },
           context.matchedPolicy, matchedServices.get(context)),
         policyId: context.matchedPolicy?.id,
         tcpState: tcpMachines.get(context)?.state,

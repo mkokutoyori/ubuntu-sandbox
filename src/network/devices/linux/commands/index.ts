@@ -23,6 +23,7 @@ import { ifconfigCommand } from './net/Ifconfig';
 import { pingCommand, ping6Command } from './net/Ping';
 import { tracerouteCommand, traceroute6Command } from './net/Traceroute';
 import { radvdCommand } from './net/Radvd';
+import { postconfCommand } from './net/mail/Postconf';
 import { ethtoolCommand } from './net/Ethtool';
 import { routeCommand } from './net/Route';
 import { digCommand } from './dns/Dig';
@@ -200,6 +201,7 @@ export {
   tracerouteCommand,
   traceroute6Command,
   radvdCommand,
+  postconfCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -412,6 +414,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   tracerouteCommand,
   traceroute6Command,
   radvdCommand,
+  postconfCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,

@@ -179,6 +179,12 @@ La CLI de FortiOS applique chaque `end` **immédiatement** : il n'y a ni « vali
 C'est à la fois une chance et un risque. Chance : pas d'attente. Risque : si vous changez l'adresse de l'interface par laquelle vous êtes connecté, vous coupez la branche sur laquelle vous êtes assis. Sur un boîtier distant, gardez toujours une seconde voie d'accès (console, ou un autre port) quand vous modifiez ce qui vous relie à lui.
 :::
 
+### Exercices
+
+1. Vous êtes dans `config firewall address`, vous avez tapé trois `set` dans `edit "SERVEUR"` et vous réalisez que vous vous êtes trompé d'objet. Comment sortir sans rien enregistrer ? Et si vous aviez déjà tapé `next` ?
+2. Quelle différence entre `show system interface port1` et `show full-configuration system interface port1` ? Laquelle donnez-vous à un auditeur qui veut connaître la valeur d'un réglage que personne n'a jamais touché ?
+3. Sans quitter ce livre des yeux : par lequel des quatre verbes `show`, `get`, `execute`, `diagnose` commence la commande qui vide une table de sessions ? Qui envoie un ping ? Qui affiche la table de routage ?
+
 ::: summary
 - On configure FortiOS avec cinq mots : `config`, `edit`, `set`, `next`, `end`.
 - L'**invite** indique où l'on est : `FGT-01 #` au niveau principal, `FGT-01 (interface) #` dans une table, `FGT-01 (wan1) #` dans une entrée.

@@ -7,6 +7,7 @@ import {
 } from '../../../model/AddressObject';
 
 const OPTIONS = { predefined: true };
+const ICMPV6_ECHO_REQUEST = 128;
 
 function predefine(service: ServiceObject): ServiceObject {
   return makeService(service.name, service.entries, OPTIONS);
@@ -18,6 +19,8 @@ export const PREDEFINED_SERVICES: readonly ServiceObject[] = Object.freeze([
   predefine(udpService('ALL_UDP', { from: 1, to: 65535 })),
   predefine(icmpService('ALL_ICMP')),
   predefine(icmpService('PING', 8)),
+  predefine(makeService('ALL_ICMP6', [{ protocol: 'icmp6' }])),
+  predefine(makeService('PING6', [{ protocol: 'icmp6', icmpType: ICMPV6_ECHO_REQUEST }])),
   predefine(tcpService('HTTP', 80)),
   predefine(tcpService('HTTPS', 443)),
   predefine(tcpService('SSH', 22)),
