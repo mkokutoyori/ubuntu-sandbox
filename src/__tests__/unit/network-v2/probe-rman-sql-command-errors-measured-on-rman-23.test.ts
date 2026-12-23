@@ -4,6 +4,7 @@
  * (while the statement is still echoed as `sql statement: `). The simulator used to print the parser's own sentence (`Unexpected token: foo`, `Expected identifier`) in place of the ORA error, no Help line, and accepted the empty statement.
  * The `RMAN Command Id` lines of the real client are not reproduced: they repeat on every command of a piped session.
  * Discriminated with git stash on src/terminal and src/database: 5 of the 6 cases fall; the one that passes either way is the witness that a valid statement is still processed.
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -26,7 +27,7 @@ function failure(statement: string): string {
 
 function expected(statement: string, message: string, code: string): RegExp {
   const escaped = statement.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`sql statement: ${escaped}\\nRMAN-00571[^\\n]*\\nRMAN-00569[^\\n]*\\nRMAN-00571[^\\n]*\\nRMAN-03009: failure of sql command on default channel at \\S+ \\S+\\nRMAN-11003: failure during parse/execution of SQL statement: ${escaped}\\n${message}\\nHelp: https://docs.oracle.com/error-help/db/ora-${code}/$`);
+  return new RegExp(`sql statement: ${escaped}\\nRMAN-00571[^\\n]*\\nRMAN-00569[^\\n]*\\nRMAN-00571[^\\n]*\\nRMAN-03009: failure of sql command on default channel at \\S+ \\S+\\nRMAN-11003: failure during parse/execution of SQL statement: ${escaped}\\n${message}\$`);
 }
 
 describe('SQL statement failures', () => {
@@ -49,7 +50,7 @@ describe('SQL statement failures', () => {
   });
 
   it('a missing table is ORA-00942 with its Help line', () => {
-    expect(failure('select * from nosuchtab')).toMatch(/ORA-00942: table or view does not exist\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-00942\/$/);
+    expect(failure('select * from nosuchtab')).toMatch(/ORA-00942: table or view does not exist$/);
   });
 
   it('an empty statement is ORA-24373', () => {
