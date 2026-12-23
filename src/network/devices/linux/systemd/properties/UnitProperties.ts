@@ -1,3 +1,4 @@
+import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { FinishedCommand, LinuxService } from '../../service/LinuxService';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
@@ -467,12 +468,12 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExtensionImages: ({ settings }) => text(settings.words('ExtensionImages').join(' ')),
   MountImages: ({ settings }) => text(settings.words('MountImages').join(' ')),
   CoredumpFilter: ({ settings }) => text(`0x${(settings.has('CoredumpFilter') ? parseInt(settings.text('CoredumpFilter'), 16) || DEFAULT_COREDUMP_FILTER : DEFAULT_COREDUMP_FILTER).toString(16)}`),
-  IOSchedulingClass: ({ settings }) => {
-    const named = settings.text('IOSchedulingClass');
-    const index = /^[0-3]$/.test(named) ? Number(named) : ['none', 'realtime', 'best-effort', 'idle'].indexOf(named);
-    return index >= 0 ? index : settings.has('IOSchedulingPriority') ? 2 : 0;
-  },
-  CPUSchedulingPolicy: ({ settings }) => Math.max(0, ['other', 'fifo', 'rr', 'batch', '', 'idle'].indexOf(settings.text('CPUSchedulingPolicy', 'other'))),
+  Nice: ({ settings }) => unitScheduling(settings).nice ?? 0,
+  OOMScoreAdjust: ({ settings }) => unitScheduling(settings).oomScoreAdjust ?? 0,
+  IOSchedulingClass: ({ settings }) => unitScheduling(settings).io?.ioClass ?? 0,
+  IOSchedulingPriority: ({ settings }) => unitScheduling(settings).io?.data ?? 0,
+  CPUSchedulingPolicy: ({ settings }) => unitScheduling(settings).cpu?.policy ?? 0,
+  CPUSchedulingPriority: ({ settings }) => unitScheduling(settings).cpu?.priority ?? 0,
   CPUAffinity: ({ settings }) => text(settings.text('CPUAffinity') === 'numa' ? '' : settings.cpuSet('CPUAffinity')),
   CPUAffinityFromNUMA: ({ settings }) => settings.text('CPUAffinity') === 'numa',
   NUMAPolicy: ({ settings }) => text(settings.text('NUMAPolicy', 'n/a')),

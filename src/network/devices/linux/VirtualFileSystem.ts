@@ -1,3 +1,4 @@
+import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
 import { grantedBits, inheritedAcl, ordered, storedForm, type Acl, type ExtendedAcl } from './acl/PosixAcl';
 import {
@@ -235,7 +236,10 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
+const PROCESS_TREE = '/proc';
+
 export class VirtualFileSystem {
+  readonly locks = new FileLockTable();
   private nowMs: () => number = simulationNowMs;
 
   setClock(now: () => number): void { this.nowMs = () => Math.floor(now()); }
@@ -473,6 +477,7 @@ export class VirtualFileSystem {
     }
     this.chmod('/tmp',     0o1777);
     this.chmod('/var/tmp', 0o1777);
+    this.chmod('/run/lock', 0o1777);
 
     // Modern Linux root symlinks (bin -> usr/bin, etc.)
     this.createSymlink('/bin', 'usr/bin', 0, 0);
@@ -512,6 +517,7 @@ export class VirtualFileSystem {
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
     // always-present cloning device real Linux seeds at boot.
     this.mkdirp('/dev/pts', 0o755, 0, 0);
+    this.mkdirp('/dev/shm', 0o1777, 0, 0);
     this.createCharDev('/dev/pts/ptmx', 'ptmx', 5, 2);
     // The local console VT is a static device node present from boot,
     // unlike pty slaves which come and go with sessions.
@@ -1105,6 +1111,8 @@ export class VirtualFileSystem {
     return '/' + out.join('/');
   }
 
+  refreshProcesses: (() => void) | null = null;
+
   /**
    * Resolve a path to its inode, following symlinks.
    * Returns null if path doesn't exist.
@@ -1115,6 +1123,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) return this.remoteInode(remote, path);
 
+    if (path.startsWith(PROCESS_TREE)) this.refreshProcesses?.();
     const parts = path.split('/').filter(Boolean);
     let currentId = 1; // root inode
     let current = this.inodes.get(currentId)!;

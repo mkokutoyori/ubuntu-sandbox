@@ -164,12 +164,30 @@ const KERNEL_THREADS: ReadonlyArray<{ comm: string; state: ProcessState }> = [
   { comm: '[jbd2/sda1-8]', state: 'S' },
 ];
 
+function inheritScheduling(child: LinuxProcess, parent: LinuxProcess): void {
+  child.cpuAffinity = parent.cpuAffinity;
+  child.ioClass = parent.ioClass;
+  child.ioClassData = parent.ioClassData;
+  child.oomScoreAdj = parent.oomScoreAdj;
+  child.oomScoreAdjMin = parent.oomScoreAdjMin;
+  if (parent.schedResetOnFork) {
+    if (child.nice < 0) {
+      child.nice = 0;
+      child.priority = 20;
+    }
+    return;
+  }
+  child.schedPolicy = parent.schedPolicy;
+  child.rtPriority = parent.rtPriority;
+}
+
 export class LinuxProcessManager {
   private nowMs: () => number = simulationNowMs;
 
   setClock(now: () => number): void { this.nowMs = now; }
 
   private processes = new Map<number, LinuxProcess>();
+  tableVersion = 0;
   private nextPid = 2;
   private pidMaxValue = PID_MAX;
   /** Reactive sink — null until a device attaches its bus. */
@@ -239,14 +257,16 @@ export class LinuxProcessManager {
       // que `nice -n 19 sleep 300 &` laisse le `sleep` a 19, et que
       // `nice -n 3 nice -n 4 nice` rend 7 et non 4.
       nice: opts.nice ?? parent?.nice ?? 0,
-      priority: 20 + (opts.nice ?? 0),
+      priority: 20 + (opts.nice ?? parent?.nice ?? 0),
       cwd: opts.cwd ?? '/',
       exe,
       serviceName: opts.serviceName,
     });
+    if (parent !== undefined) inheritScheduling(proc, parent);
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
     proc.addressLayout = this.addressLayoutChooser();
     this.processes.set(pid, proc);
+    this.tableVersion++;
     this.publish({
       topic: 'linux.process.spawned',
       payload: {
@@ -733,6 +753,7 @@ export class LinuxProcessManager {
     const p = this.processes.get(pid);
     if (!p || p.state !== 'Z') return false;
     this.processes.delete(pid);
+    this.tableVersion++;
     this.publish({
       topic: 'linux.process.reaped',
       payload: { deviceId: this.deviceId, pid, comm: p.comm },
@@ -800,6 +821,7 @@ export class LinuxProcessManager {
     });
     init.environ = { ...INIT_ENVIRON };
     this.processes.set(INIT_PID, init);
+    this.tableVersion++;
 
     const kthreadd = new LinuxProcess({
       pid: KTHREADD_PID,
@@ -825,6 +847,7 @@ export class LinuxProcessManager {
       numThreads: 1,
     });
     this.processes.set(KTHREADD_PID, kthreadd);
+    this.tableVersion++;
 
     for (const kt of KERNEL_THREADS) {
       const pid = this.reservePid();
@@ -852,6 +875,7 @@ export class LinuxProcessManager {
         numThreads: 1,
       });
       this.processes.set(pid, proc);
+      this.tableVersion++;
     }
   }
 
@@ -896,6 +920,7 @@ export class LinuxProcessManager {
       }
     }
     this.processes.delete(pid);
+    this.tableVersion++;
     return reparented;
   }
 }

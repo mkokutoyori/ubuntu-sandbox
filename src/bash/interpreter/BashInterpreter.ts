@@ -328,6 +328,7 @@ export interface InterpreterOptions {
   prettyPrint?: boolean;
   completing?: TypedCompletion;
   memory?: ShellMemory;
+  childMemory?: ShellMemory;
 }
 
 export interface InterruptToken {
@@ -471,7 +472,7 @@ export class BashInterpreter {
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     this.readsTerminal = options.memory !== undefined;
-    this.memory = options.memory ?? new ShellMemory(options.login === true);
+    this.memory = options.memory ?? options.childMemory ?? new ShellMemory(options.login === true);
     this.fdOutputs = this.memory.descriptorOutputs;
     this.fdInputs = this.memory.descriptorInputs;
     if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
@@ -1820,7 +1821,7 @@ export class BashInterpreter {
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       this.redirectionRefused();
       return;
     }
@@ -1850,7 +1851,7 @@ export class BashInterpreter {
   private *runBareRedirections(redirections: Redirection[]): Effects<void> {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       if (plan.failed) {
         this.redirectionRefused();
         return;
@@ -2667,20 +2668,22 @@ export class BashInterpreter {
     this.descriptorsHeldAside.push(held);
     return () => {
       this.descriptorsHeldAside.splice(this.descriptorsHeldAside.indexOf(held), 1);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
     };
   }
 
-  private closeUnheldConnections(): void {
-    if (this.memory.connections.size === 0) return;
-    const held = new Set<ShellConnection>();
+  private closeUnheldDescriptions(): void {
+    if (this.memory.connections.size === 0 && !this.memory.awaitsFileClosings) return;
+    const held = new Set<object>();
     for (const holder of [
       ...this.fdOutputs.values(), ...this.fdInputs.values(), this.stdin, ...this.memory.outputs.values(),
       ...(this.execRedirect?.targets.values() ?? []), ...this.descriptorsHeldAside.flat(),
     ]) {
       if (holder instanceof ConnectionSource) held.add(holder.connection);
       else if (holder && 'kind' in holder && holder.kind === 'connection') held.add(holder.connection);
+      else if (holder) held.add(holder);
     }
+    this.memory.closeFilesExcept(held);
     for (const connection of [...this.memory.connections]) {
       if (held.has(connection)) continue;
       this.memory.connections.delete(connection);
@@ -3013,7 +3016,7 @@ export class BashInterpreter {
   private *keepRedirections(redirections: Redirection[]): Effects<boolean> {
     const plan = yield* this.openRedirections(redirections, (stream) => this.shellTarget(stream));
     if (!plan.failed) this.keepDescriptors(plan);
-    this.closeUnheldConnections();
+    this.closeUnheldDescriptions();
     if (!plan.failed) return true;
     this.redirectionRefused();
     if (this.dashDiagnostics) throw new ExitSignal(2);

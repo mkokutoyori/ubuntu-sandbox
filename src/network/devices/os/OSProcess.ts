@@ -167,14 +167,16 @@ export class OSProcess {
   priority: number;
   schedPolicy: string;
   rtPriority: number;
+  schedResetOnFork = false;
+  schedDeadline: { readonly runtime: number; readonly deadline: number; readonly period: number } | null = null;
   ioClass: string;
   ioClassData: number;
-  cpuAffinity: number[];
+  cpuAffinity: number[] | undefined;
 
   // ─── isolation / limits ────────────────────────────────────────────
   rlimits: Record<string, Rlimit>;
-  oomScore = 0;
   oomScoreAdj = 0;
+  oomScoreAdjMin = 0;
   /** cgroup path (Linux); not used on Windows. */
   cgroup = '/';
   /** Namespace identity (pid/net/mnt/uts/ipc/user). */
@@ -230,7 +232,7 @@ export class OSProcess {
     this.rtPriority = init.rtPriority ?? 0;
     this.ioClass = init.ioClass ?? 'best-effort';
     this.ioClassData = init.ioClassData ?? 4;
-    this.cpuAffinity = init.cpuAffinity ?? [0];
+    this.cpuAffinity = init.cpuAffinity;
     this.rlimits = { ...DEFAULT_RLIMITS };
     this.openFiles = [];
     this.serviceName = init.serviceName;

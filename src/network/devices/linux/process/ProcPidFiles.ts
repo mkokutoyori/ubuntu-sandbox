@@ -1,3 +1,4 @@
+import { kernelListText, kernelMaskText } from './tools/CpuSet';
 import type { ProcessTask } from './ProcessTask';
 
 const STATE_LABELS: Readonly<Record<string, string>> = {
@@ -97,8 +98,8 @@ export function renderProcPidStatus(task: ProcessTask, umask: number): string {
     'Seccomp:\t0',
     'Seccomp_filters:\t0',
     'Speculation_Store_Bypass:\tthread vulnerable',
-    'Cpus_allowed:\tf',
-    'Cpus_allowed_list:\t0-3',
+    `Cpus_allowed:\t${kernelMaskText(task.allowedCpus, task.cpuCount)}`,
+    `Cpus_allowed_list:\t${kernelListText(task.allowedCpus)}`,
     'Mems_allowed:\t00000001',
     'Mems_allowed_list:\t0',
     'voluntary_ctxt_switches:\t0',

@@ -8,6 +8,8 @@ import { parseEnvironmentFile } from './EnvironmentFile';
 import type { ServiceSettings, ServiceStream } from './ServiceSettings';
 import { missingPathOf, type OwnedDirectory, type UnitConfinement } from './UnitConfinement';
 import type { UnitProcess } from './ServiceRun';
+import type { SchedulingRefusal } from './UnitScheduling';
+import { strerror } from '@/network/core/Errno';
 import type { ProcessAccount, UnitProcesses } from './UnitProcesses';
 
 export interface UnitIdentity {
@@ -39,6 +41,7 @@ export interface UnitProgramsHost {
   journal(unit: string, identifier: string, line: string, pid: number, priority: number): void;
   report(unit: string, message: string): void;
   complain(unit: string, path: string, pid: number, message: string): void;
+  schedule(unit: string, pid: number): SchedulingRefusal | null;
 }
 
 const MANAGER_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin';
@@ -121,7 +124,7 @@ export class UnitPrograms {
     return {
       pid: process.pid,
       begin: () => {
-        const refusal = this.refusal(unit, settings, command, confinement, { identity: identity !== null, groups: group !== null && !supplementary.includes(null), directory: directoryIsThere }, located);
+        const refusal = this.refusal(unit, settings, command, confinement, { identity: identity !== null, groups: group !== null && !supplementary.includes(null), directory: directoryIsThere }, located, process.pid);
         if (refusal === null) {
           process.begin(null);
           return;
@@ -200,11 +203,16 @@ export class UnitPrograms {
 
   private refusal(
     unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand, confinement: UnitConfinement | null,
-    found: { readonly identity: boolean; readonly groups: boolean; readonly directory: boolean }, located: { readonly path: string } | { readonly error: string },
+    found: { readonly identity: boolean; readonly groups: boolean; readonly directory: boolean }, located: { readonly path: string } | { readonly error: string }, pid: number,
   ): StepRefusal | null {
     const absent = 'No such file or directory';
     if (!found.identity) return { step: EXIT_USER, reason: 'No such process', explanation: 'Failed to determine user credentials: No such process' };
     if (!found.groups) return { step: EXIT_GROUP, reason: 'No such process', explanation: 'Failed to determine group credentials: No such process' };
+    const unscheduled = this.host.schedule(unit.id, pid);
+    if (unscheduled !== null) {
+      const reason = strerror(unscheduled.errno);
+      return { step: unscheduled.step, reason, explanation: `${unscheduled.explanation}: ${reason}` };
+    }
     const missing = confinement === null ? null : missingPathOf(confinement, (path) => this.host.vfs.exists(path));
     if (missing !== null) return { step: EXIT_NAMESPACE, reason: absent, explanation: `Failed to set up mount namespacing: ${missing}: ${absent}` };
     if ('error' in located) return { step: EXIT_EXEC, reason: located.error, explanation: `Failed to locate executable ${command.path}: ${located.error}` };

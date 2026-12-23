@@ -295,12 +295,17 @@ export class MountTable {
     let id = 20;
     return this.entries
       .map((e) => {
-        const major = e.fstype === 'tmpfs' || e.fstype === 'proc' || e.fstype === 'sysfs' ? '0' : '8';
         const roRw = e.readOnly ? 'ro' : 'rw';
-        return `${id++} 1 ${major}:0 / ${e.target} ${roRw},relatime shared:1 - ${e.fstype} ${e.source} ${e.optionString()}`;
+        return `${id++} 1 ${deviceMajorOf(e)}:0 / ${e.target} ${roRw},relatime shared:1 - ${e.fstype} ${e.source} ${e.optionString()}`;
       })
       .join('\n') + '\n';
   }
+}
+
+const MEMORY_FILESYSTEMS: ReadonlySet<string> = new Set(['tmpfs', 'devtmpfs', 'proc', 'sysfs']);
+
+export function deviceMajorOf(entry: Pick<MountEntry, 'fstype'>): number {
+  return MEMORY_FILESYSTEMS.has(entry.fstype) ? 0 : 8;
 }
 
 function normalizeTarget(path: string): string {
