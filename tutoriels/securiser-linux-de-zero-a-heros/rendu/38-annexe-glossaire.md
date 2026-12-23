@@ -44,6 +44,8 @@
 
 **phrase secrète** : le mot de passe d'une clé.
 
+**polkit** : l'arbitre qui décide si un utilisateur ordinaire peut demander une action d'administrateur à un service du système, comme arrêter un démon avec `systemctl`. En cas de doute, il réclame le mot de passe d'un administrateur.
+
 **porte** ou **port** : le numéro qui désigne un service sur une machine (22 pour SSH, 443 pour HTTPS).
 
 **porte dérobée** (*backdoor*) : l'accès discret que l'intrus se laisse pour revenir.

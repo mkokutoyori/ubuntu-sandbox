@@ -35,6 +35,7 @@ export interface UnitProgramHost {
   within<T>(confinement: UnitConfinement | null, task: () => T): T;
   forget(unit: string): void;
   readFile(path: string): string | null;
+  managerEnvironment(): Readonly<Record<string, string>>;
   account(user: string): { readonly uid: number; readonly gid: number; readonly home: string; readonly shell: string } | null;
   run(process: UnitProcess, patient: boolean): Eventual<ProgramOutcome>;
   loops(path: string, argv: readonly string[]): boolean;
@@ -47,7 +48,6 @@ export interface SpawnFailure {
   readonly lines: readonly string[];
 }
 
-const SYSTEMD_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 const NEVER_ENDING: Readonly<Record<string, (args: readonly string[]) => boolean>> = {
   tail: (args) => args.some((word) => /^-[A-Za-z]*[fF]|^--follow/.test(word)),
   nc: (args) => args.some((word) => /^-[A-Za-z]*l/.test(word)),
@@ -67,7 +67,7 @@ function environmentFileEntries(text: string): [string, string][] {
 }
 
 export function unitEnvironment(u: LinuxService, host: UnitProgramHost, extra: Readonly<Record<string, string>>): Record<string, string> {
-  const environment: Record<string, string> = { LANG: 'C.UTF-8', PATH: SYSTEMD_PATH };
+  const environment: Record<string, string> = { ...host.managerEnvironment() };
   if ((u.settings.User ?? []).length > 0) {
     const account = host.account(u.user);
     Object.assign(environment, { USER: u.user, LOGNAME: u.user, HOME: account?.home ?? '/', SHELL: account?.shell ?? '/bin/sh' });

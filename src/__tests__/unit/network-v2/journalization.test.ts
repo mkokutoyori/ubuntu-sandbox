@@ -1334,6 +1334,7 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
       const pc = setupLinuxHost();
       await pc.executeCommand('logger "SIGTERM sequence received"');
       await pc.executeCommand('shutdown -h now');
+      pc.powerOn();
       const syslog = await pc.executeCommand('cat /var/log/syslog');
       expect(syslog).toContain('SIGTERM sequence received');
     });

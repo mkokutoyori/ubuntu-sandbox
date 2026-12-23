@@ -170,7 +170,7 @@ describe('SSH terminal — device.executeCommand stubs', () => {
   });
 
   it('refuses when the remote sshd service has been stopped', async () => {
-    lan.pc2.executeCommand('systemctl stop ssh');
+    lan.pc2.executeCommand('sudo systemctl stop ssh');
     const out = await lan.pc1.executeCommand(`ssh -o StrictHostKeyChecking=accept-new alice@${PC2_IP} hostname`, 'admin\n');
     expect(out).toMatch(/Connection refused/);
   });
@@ -184,7 +184,7 @@ describe('SSH terminal — device.executeCommand stubs', () => {
     const out = await lan.pc1.executeCommand(`sshpass -p admin sftp user@${PC2_IP}`);
     expect(out).toMatch(/Connected to|sftp>/);
     // Stopping ssh on the remote makes it refuse.
-    await lan.pc2.executeCommand('systemctl stop ssh');
+    await lan.pc2.executeCommand('sudo systemctl stop ssh');
     const refused = await lan.pc1.executeCommand(`sshpass -p admin sftp user@${PC2_IP}`);
     expect(refused).toMatch(/Connection refused/);
   });

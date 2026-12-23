@@ -294,7 +294,7 @@ describe('§1 — Windows → Linux interactive SSH (regression for the reported
   });
 
   test('Connection refused when sshd is stopped on the target', async () => {
-    await lan.linuxA.executeCommand('systemctl stop ssh');
+    await lan.linuxA.executeCommand('sudo systemctl stop ssh');
     await type(term, 'ssh user@10.0.0.1');
     expectContains(term, /Connection refused/);
     expect(term.getPrompt()).toMatch(/^[A-Z]:\\/);

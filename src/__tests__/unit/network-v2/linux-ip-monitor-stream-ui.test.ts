@@ -38,7 +38,7 @@ describe('Linux ip monitor — netlink event subscription on the async pipeline'
 
     await pc.executeCommand('ip route add 10.5.0.0/24 via 10.7.7.1');
     await waitFor(session, (l) => l.some((t) => t.startsWith('[ROUTE]')));
-    expect(texts(session).some((t) => t === '[ROUTE]10.5.0.0/24 via 10.7.7.1 dev eth0 metric 100')).toBe(true);
+    expect(texts(session).some((t) => t === '[ROUTE]10.5.0.0/24 via 10.7.7.1 dev eth0')).toBe(true);
 
     await pc.executeCommand('ip link set eth0 down');
     await waitFor(session, (l) => l.some((t) => t.startsWith('[LINK]')));

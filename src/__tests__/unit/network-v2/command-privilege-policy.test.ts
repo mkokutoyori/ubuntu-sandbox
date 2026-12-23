@@ -109,9 +109,9 @@ describe('the Linux executor consults the declarative privilege policy', () => {
     expect(out).not.toContain('no such user');
   });
 
-  it('refuses reboot for the unprivileged user', async () => {
-    const out = await buildPc().executeCommand('reboot');
-    expect(out).toContain('reboot: Permission denied');
+  it('refuses halt for the unprivileged user, in the words of logind', async () => {
+    const out = await buildPc().executeCommand('halt');
+    expect(out).toContain('Failed to halt system via logind: Interactive authentication required.');
   });
 
   it('refuses passwd against another account with the passwd wording', async () => {

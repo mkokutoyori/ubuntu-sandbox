@@ -32,6 +32,7 @@ export function loadSysctlFile(vfs: SysctlFiles, file: string, options: { readon
 }
 
 interface SysctlOptions {
+  unprivileged?: boolean;
   all: boolean;
   write: boolean;
   valuesOnly: boolean;
@@ -163,6 +164,11 @@ function writeKey(vfs: SysctlFiles, opts: SysctlOptions, key: string, value: str
     return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Is a directory` };
   }
 
+  if (opts.unprivileged === true) {
+    const refusal = `sysctl: permission denied on key "${key}"`;
+    return opts.ignoreErrors ? { output: '', exitCode: 0, stderr: `${refusal}, ignoring` } : { output: '', exitCode: 1, stderr: refusal };
+  }
+
   const hasWriter = vfs.hasWriter(path);
   const written = vfs.writeFile(path, `${value}\n`, 0, 0, 0o022);
   if (hasWriter && !written) {
@@ -253,7 +259,7 @@ function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
 
 function execute(ctx: LinuxCommandContext, args: string[]): SysctlResult {
   const vfs = ctx.executor.vfs;
-  const opts = parseArgs(args);
+  const opts = { ...parseArgs(args), unprivileged: ctx.executor.userMgr.currentUid !== 0 };
   if (opts.system) return preloadSystem(vfs, opts);
   if (opts.load !== null) return preload(vfs, opts, opts.load);
   if (opts.all) return displayTree(vfs, opts, PROC_SYS);

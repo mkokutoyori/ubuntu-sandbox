@@ -30,9 +30,9 @@ root@srv-tilleuls:~# systemctl start rappels
 root@srv-tilleuls:~# cat /var/lib/rappels/a-rappeler.txt
 Moka;Louise Bernard;06 12 34 56 78
 root@srv-tilleuls:~# journalctl -u rappels -n 3 --no-pager
-Dec 23 11:59:05 srv-tilleuls rappels[99]: 1 rappel a faire
-Dec 23 11:59:05 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
-Dec 23 11:59:05 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
+Dec 23 14:48:05 srv-tilleuls rappels[99]: 1 rappel a faire
+Dec 23 14:48:05 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
+Dec 23 14:48:05 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
 ```
 
 Trois sections dans la vie d'une *unité* ; ici, deux suffisent. `Type=oneshot` dit que le programme fait son travail et s'arrête. `StateDirectory=rappels` demande à `systemd` de créer `/var/lib/rappels`, le dossier où il range ses affaires. `ExecStart` donne la commande.
@@ -93,17 +93,17 @@ FIN
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start cobaye
 root@srv-tilleuls:~# journalctl -u cobaye -n 14 --no-pager
-Dec 23 11:59:05 srv-tilleuls systemd[1]: Starting Cobaye...
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: uid=0(root) gid=0(root) groups=0(root)
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: root:!$6$Pd0S7Y1yu2iA0YCE$LTUMSARe1OjqqTwUwSfThpeUiKypxUrd1dpDa4RSZzmrH8vK8uiktpMKu0pB.Z8W5F7epmyCMwLTX6h5nIUQ30:20810:0:99999:7:::
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: piege pose dans /etc/cron.d
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: ac.crt
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: srv-tilleuls.crt
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: srv-tilleuls.csr
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
-Dec 23 11:59:05 srv-tilleuls cobaye[100]: le coffre repond
-Dec 23 11:59:05 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
-Dec 23 11:59:05 srv-tilleuls systemd[1]: Finished Cobaye.
+Dec 23 14:48:05 srv-tilleuls systemd[1]: Starting Cobaye...
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: uid=0(root) gid=0(root) groups=0(root)
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: root:!$6$n5t9OnizeTSQpvcw$BoiKK3j6T2gcZwZGCZJgmGl0.1BRdTLaEs8IPjBOvZNvT1wTUnw7GJEjyZy4owoF3U0BcR36/mttY61oDc1Hs1:20810:0:99999:7:::
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: piege pose dans /etc/cron.d
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: ac.crt
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: srv-tilleuls.crt
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: srv-tilleuls.csr
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
+Dec 23 14:48:05 srv-tilleuls cobaye[100]: le coffre repond
+Dec 23 14:48:05 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
+Dec 23 14:48:05 srv-tilleuls systemd[1]: Finished Cobaye.
 root@srv-tilleuls:~# rm -f /etc/cron.d/porte-derobee
 ```
 
@@ -153,12 +153,12 @@ FIN
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start rappels
 root@srv-tilleuls:~# journalctl -u rappels -n 3 --no-pager
-Dec 23 11:59:05 srv-tilleuls rappels[103]: 1 rappel a faire
-Dec 23 11:59:05 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
-Dec 23 11:59:05 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
+Dec 23 14:48:05 srv-tilleuls rappels[103]: 1 rappel a faire
+Dec 23 14:48:05 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
+Dec 23 14:48:05 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
 root@srv-tilleuls:~# ls -l /var/lib/rappels
 total 4
--rw-r----- 1 rappels rappels 35 Dec 23 11:59 a-rappeler.txt
+-rw-r----- 1 rappels rappels 35 Dec 23 14:48 a-rappeler.txt
 root@srv-tilleuls:~# systemd-analyze security rappels.service --no-pager | tail -n 1
 → Overall exposure level for rappels.service: 1.3 OK 🙂
 ```
@@ -186,13 +186,13 @@ root@srv-tilleuls:~# cp /etc/systemd/system/rappels.service.d/cage.conf /etc/sys
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start cobaye
 root@srv-tilleuls:~# journalctl -u cobaye -n 7 --no-pager
-Dec 23 11:59:05 srv-tilleuls systemd[1]: Starting Cobaye...
-Dec 23 11:59:06 srv-tilleuls cobaye[104]: uid=999(rappels) gid=999(rappels) groups=999(rappels),1000(veto)
-Dec 23 11:59:06 srv-tilleuls cobaye[104]: head: cannot open '/etc/shadow' for reading: Permission denied
-Dec 23 11:59:06 srv-tilleuls cobaye[104]: touch: cannot touch '/etc/cron.d/porte-derobee': Read-only file system
-Dec 23 11:59:06 srv-tilleuls cobaye[104]: ls: cannot access '/home/camille': Permission denied
-Dec 23 11:59:06 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
-Dec 23 11:59:06 srv-tilleuls systemd[1]: Finished Cobaye.
+Dec 23 14:48:05 srv-tilleuls systemd[1]: Starting Cobaye...
+Dec 23 14:48:06 srv-tilleuls cobaye[104]: uid=999(rappels) gid=999(rappels) groups=999(rappels),1000(veto)
+Dec 23 14:48:06 srv-tilleuls cobaye[104]: head: cannot open '/etc/shadow' for reading: Permission denied
+Dec 23 14:48:06 srv-tilleuls cobaye[104]: touch: cannot touch '/etc/cron.d/porte-derobee': Read-only file system
+Dec 23 14:48:06 srv-tilleuls cobaye[104]: ls: cannot access '/home/camille': Permission denied
+Dec 23 14:48:06 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
+Dec 23 14:48:06 srv-tilleuls systemd[1]: Finished Cobaye.
 root@srv-tilleuls:~# ls /etc/cron.d
 rapport-securite  sauvegarde  sentinelle
 ```
@@ -217,7 +217,7 @@ root@srv-tilleuls:~# systemctl status rappels --no-pager | head -n 8
      Loaded: loaded (/etc/systemd/system/rappels.service; static)
     Drop-In: /etc/systemd/system/rappels.service.d
              └─cage.conf
-     Active: failed (Result: exit-code) since Wed 2026-12-23 11:59:06 UTC; now
+     Active: failed (Result: exit-code) since Wed 2026-12-23 14:48:06 UTC; now
     Process: 105 ExecStart=/home/camille/rappels (code=exited, status=203/EXEC)
    Main PID: 105 (code=exited, status=203/EXEC)
 ```

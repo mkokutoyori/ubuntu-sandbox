@@ -339,6 +339,7 @@ blockquote {
 hr { border: none; border-top: 0.6pt solid #c9ced4; margin: 5mm 0; }
 
 .summary-title {
+  break-after: avoid;
   font-family: "Liberation Serif", serif;
   font-style: italic;
   font-weight: bold;

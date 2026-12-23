@@ -241,7 +241,7 @@ export interface SynonymMeta {
 
 export abstract class BaseStorage {
   protected tables: Map<string, Map<string, { meta: TableMeta; rows: StorageRow[]; epoch: number }>> = new Map();
-  private static epochSource = 1;
+  protected static epochSource = 1;
   /** Active row-change listener for transactional undo (see UndoSink). */
   private undoSink: UndoSink | null = null;
   private readonly rowIndexes = new RowIndexCache(this.indexValueSemantics());

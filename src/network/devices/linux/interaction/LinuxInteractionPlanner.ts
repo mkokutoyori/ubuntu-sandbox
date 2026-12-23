@@ -30,6 +30,9 @@ import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthen
 import { sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
+import { polkitSteps, type PolkitDialogue } from './PolkitInteraction';
+import type { PolkitRequest } from '../polkit/PolkitAuthority';
+import { POLKIT_CLIENTS } from '../polkit/PolkitRequests';
 import type { PamDialogue } from '../pam/PamDialogue';
 import { PamReturn, pamStrError } from '../pam/PamReturnCode';
 
@@ -67,6 +70,7 @@ export interface LinuxPlannerDevice {
   rmQuestions?(args: string[], answers: readonly string[]): RmDryRun | null;
   typeAheadOnTerminal?(lines: readonly string[]): void;
   beginOtpEnrolment?(args: readonly string[]): EnrolmentDialogue;
+  polkitChallenge?(words: readonly string[]): { readonly requests: readonly PolkitRequest[]; readonly dialogue: PolkitDialogue } | null;
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
 }
 
@@ -452,6 +456,13 @@ export function buildLinuxInteractionPlan(
   if (parts[0] !== 'sudo' && !isRoot) {
     const piped = pipelinedSudoPlan(device, trimmed, ctx.currentUser);
     if (piped) return piped;
+  }
+
+  if (POLKIT_CLIENTS.has(parts[0]) && !isRoot && !/[;&|<>`$()]/.test(trimmed)) {
+    const challenge = device.polkitChallenge?.(tokenize(trimmed)) ?? null;
+    return challenge === null || challenge.requests.length === 0
+      ? null
+      : { steps: [...polkitSteps(challenge.requests, challenge.dialogue), executeCommandStep(trimmed)] };
   }
 
   if (parts[0] === 'su' && !isRoot) {
