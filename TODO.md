@@ -505,27 +505,18 @@ a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
 recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
 concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
 
-### [persistance] RMAN : la configuration (`CONFIGURE`) et le referentiel des sauvegardes ne survivent pas a la reouverture
-**Mesure** (lab refuge.json du livre RMAN, SRV-ORA) : apres `CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/sauvegardes/%d_%U.bkp';`
-et un `BACKUP DATAFILE 4;` dont la piece est bien ecrite sur le partage NFS, un export puis un import donnent
-`SHOW CHANNEL;` → `RMAN configuration has no stored or default parameters` et `LIST BACKUP SUMMARY;` →
-`specification does not match any backup in the repository` ; le `BACKUP DATAFILE 4;` suivant ecrit sa piece dans la zone de
-recuperation rapide. Sur une vraie base, les deux vivent dans le fichier de controle (V$RMAN_CONFIGURATION, V$BACKUP_SET,
-V$BACKUP_PIECE) et survivent a l'arret de l'instance.
-**Pourquoi ce n'est pas ferme** : `RmanConfig` (DeviceConfigRegistry) et le catalogue (DeviceCatalogRegistry) sont des registres de
-processus par equipement que l'export ne lit pas. Rejouer la configuration par `ConfigureCommand` demande un `RmanCommandContext`
-(contexte de session, bus, horloge) qu'aucun chemin hors terminal ne construit ; l'ecrire comme un instantane demande un codec pour
-chaque champ de `RmanConfigSnapshot` (politique de retention comprise) et pour les jeux de sauvegarde du catalogue. Depuis, la
-configuration a sa forme de fichier de controle : `RmanConfig.recordSlots()` et `storedConfigurationRecords` donnent les
-enregistrements (CONF#, NAME, VALUE) que V$RMAN_CONFIGURATION affiche, chacun rejouable en `CONFIGURE <NAME> <VALUE>;` ; reste a
-les ecrire dans l'export et a les rejouer a l'import. Releve en
-re-implantant les correctifs du lab Oracle de reference, dont il ne faisait pas partie.
-**Le meme fait est ecrit deux fois** : chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
+### [oracle] Une piece de sauvegarde est ecrite deux fois : catalogue RMAN et enregistrements de l'instance
+Chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
 dans les enregistrements de l'instance (`OracleRuntimeState.backups`, que lisent V$BACKUP_PIECE, V$BACKUP_SET, V$BACKUP_DATAFILE et la
 zone de recuperation). Les deux ne restent d'accord que par des signaux poses a la main : `oracle.backup.recorded`, `oracle.backup.deleted`
-et, depuis le chapitre 13 du livre RMAN, `oracle.backup.expired`, ce que CROSSCHECK decide. Un changement d'etat qui oublie son signal les
-fait diverger : c'est ainsi que V$BACKUP_PIECE disait `A` d'une piece que LIST marquait `X`. La fermeture naturelle est celle de cette
-entree : faire des enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture.
+et `oracle.backup.expired`. Un changement d'etat qui oublie son signal les fait diverger. La fermeture naturelle : faire des
+enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture. Les deux sont
+desormais exportes et relus ensemble (`oracleControlFile`), ce qui ne ferme pas la duplication. Chantier de sous-systeme.
+
+### [persistance] Oracle : ce qu'un lab rouvert ne retrouve pas encore
+Mesure (livre RMAN rejoue puis rouvert) : le journal d'alerte et les traces (`diag/`) repartent de zero ; les journaux flashback ne sont
+pas exportes (`fast_recovery_area/*/flashback`), donc `FLASHBACK DATABASE` ne remonte pas avant la reouverture ; une base arretee ou
+seulement montee revient ouverte. Releves en fermant la persistance du referentiel RMAN ; chacun demande sa propre forme d'export.
 
 ### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
 **Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session

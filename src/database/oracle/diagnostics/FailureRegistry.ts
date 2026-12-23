@@ -44,6 +44,13 @@ export interface RecordedAdvice {
 
 export type AdviceContent = Pick<RecordedAdvice, 'actions'> & { readonly repair?: Omit<AdvisedRepair, 'id'> };
 
+export interface SavedFailures {
+  readonly open: readonly DatabaseFailure[];
+  readonly closed: readonly DatabaseFailure[];
+  readonly advices: readonly RecordedAdvice[];
+  readonly nextId: number;
+}
+
 const FIRST_FAILURE_ID = 142;
 const FAILURE_ID_STEP = 3;
 
@@ -70,6 +77,19 @@ export class FailureRegistry {
       const kept = this.records.get(finding.key)?.children.filter(child => !present.has(child.key)) ?? [];
       this.record({ ...finding, children: [...kept, ...finding.children] }, now);
     }
+  }
+
+  save(): SavedFailures | undefined {
+    if (this.nextId === FIRST_FAILURE_ID) return undefined;
+    return { open: [...this.records.values()], closed: [...this.closed], advices: [...this.advices], nextId: this.nextId };
+  }
+
+  load(saved: SavedFailures): void {
+    this.records.clear();
+    for (const record of saved.open) this.records.set(record.key, record);
+    this.closed.splice(0, this.closed.length, ...saved.closed);
+    this.advices.splice(0, this.advices.length, ...saved.advices);
+    this.nextId = saved.nextId;
   }
 
   history(): readonly DatabaseFailure[] {

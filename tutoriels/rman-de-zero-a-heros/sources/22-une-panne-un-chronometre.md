@@ -16,7 +16,7 @@ Ce chapitre vous met dans cette situation. Trois appels, du plus simple au plus 
 Et si je m'enfonce ? Si je casse tout en essayant de réparer ?
 :::
 
-Alors vous aurez appris quelque chose, et sans rien coûter au Refuge. Allez voir la solution, comprenez où votre chemin s'est écarté du sien, et reprenez. C'est le grand luxe d'un simulateur : ici, on a le droit de se tromper. Profitez-en.
+Alors vous aurez appris quelque chose, et sans rien coûter au Refuge. Allez voir la solution, comprenez où votre chemin s'est écarté du sien, et reprenez. Mieux encore : cliquez sur **Enregistrer** (chapitre 2) **avant** chaque appel, et vous pourrez rejouer la panne autant de fois que vous voudrez. C'est le grand luxe d'un simulateur : ici, on a le droit de se tromper. Profitez-en.
 
 ### Cinq questions avant de toucher au clavier
 

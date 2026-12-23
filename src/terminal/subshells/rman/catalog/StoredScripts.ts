@@ -56,9 +56,23 @@ export class StoredScripts {
     ));
   }
 
+  save(): SavedScripts | undefined {
+    const saved = { local: this.list('local'), global: this.list('global') };
+    return saved.local.length + saved.global.length === 0 ? undefined : saved;
+  }
+
+  load(saved: SavedScripts): void {
+    for (const scope of SCOPE_ORDER) for (const script of saved[scope]) this.replace(script, scope);
+  }
+
   list(scope: ScriptScope = 'local'): StoredScript[] {
     return [...this._scripts[scope].values()].sort((a, b) => a.name.localeCompare(b.name));
   }
+}
+
+export interface SavedScripts {
+  readonly local: readonly StoredScript[];
+  readonly global: readonly StoredScript[];
 }
 
 function scopesOf(scope: ScriptScope | 'any'): readonly ScriptScope[] {

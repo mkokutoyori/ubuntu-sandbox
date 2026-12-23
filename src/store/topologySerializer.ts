@@ -50,8 +50,8 @@ import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/Window
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
 import {
-  captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, initOracleFilesystem, restoreOracleState,
-  type OracleIdentityState, type OracleTopologyState,
+  captureOracleControlFile, captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, initOracleFilesystem, restoreOracleControlFile, restoreOracleState,
+  type OracleControlFileState, type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
 import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
@@ -321,6 +321,8 @@ interface TopologyDeviceExport {
   oracle?: OracleTopologyState;
   oracleInstalled?: true;
   oracleIdentity?: OracleIdentityState;
+  oracleControlFile?: OracleControlFileState;
+  clockOffsetMs?: number;
   /**
    * A Windows host's local SAM.
    *
@@ -412,7 +414,7 @@ const VFS_SKIP_PREFIXES = ['/proc', '/sys', '/dev', '/run', '/var/run', LOG_ROOT
 const WINDOWS_RUNTIME_PREFIXES = ['C:\\Windows\\System32\\winevt'];
 
 const ORACLE_INSTANCE_ARTEFACT = new RegExp([
-  '^/u01/app/oracle/(oradata|admin|diag|fast_recovery_area|cfgtoollogs)/',
+  '^/u01/app/oracle/(oradata|admin|diag|fast_recovery_area/[^/]+/flashback|cfgtoollogs)/',
   '^/u01/app/oracle/product/[^/]+/[^/]+/bin/dbstart$',
   '^/etc/systemd/system/(multi-user\\.target\\.wants/)?oracle-(database|listener)-[^/]+\\.service$',
 ].join('|'));
@@ -1439,6 +1441,7 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   else if (getRegisteredOracleDatabase(device.getId())) entry.oracleInstalled = true;
   const oracleIdentity = captureOracleIdentity(device.getId());
   if (oracleIdentity) entry.oracleIdentity = oracleIdentity;
+  if (device.getSystemClock().isSetManually()) entry.clockOffsetMs = device.getSystemClock().offsetFromSource();
   if (device instanceof WindowsPC && twin instanceof WindowsPC) {
     if (device instanceof WindowsServer && twin instanceof WindowsServer) {
       const features = captureWindowsFeatures(device, twin);
@@ -1516,7 +1519,9 @@ export function exportTopology(
   const devices: TopologyDeviceExport[] = [];
 
   deviceInstances.forEach((device) => {
-    devices.push(withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances, options.moment === true)));
+    const oracleControlFile = captureOracleControlFile(device.getId());
+    const entry = withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances, options.moment === true));
+    devices.push(oracleControlFile ? { ...entry, oracleControlFile } : entry);
   });
 
   const conns: TopologyConnectionExport[] = connections.map((c) => {
@@ -1768,6 +1773,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
     if (device instanceof Router || device instanceof Switch) device.beginStartup();
+    if (devData.clockOffsetMs !== undefined) device._setSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
     if (devData.oracleIdentity) expectOracleIdentity(device.getId(), devData.oracleIdentity);
   }
 
@@ -1908,6 +1914,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     }
     if (devData.oracle) restoreOracleState(device.getId(), devData.oracle);
     else if (devData.oracleInstalled) getOracleDatabase(device.getId());
+    if (devData.oracleControlFile) restoreOracleControlFile(device.getId(), devData.oracleControlFile);
     if (device instanceof WindowsPC) {
       if (devData.windowsFeatures && device instanceof WindowsServer) restoreWindowsFeatures(device, devData.windowsFeatures);
       if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
