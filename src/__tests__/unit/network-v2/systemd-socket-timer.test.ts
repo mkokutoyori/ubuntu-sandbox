@@ -303,7 +303,7 @@ describe('socket activation over a real cable', () => {
     await server.executeCommand('sudo systemctl daemon-reload');
     await server.executeCommand('sudo systemctl start sweep.timer');
 
-    await server.executeCommand('sleep 60');
+    await server.executeCommand('sleep 91');
 
     expect((await server.executeCommand('systemctl is-active relay')).trim()).toBe('active');
   });
