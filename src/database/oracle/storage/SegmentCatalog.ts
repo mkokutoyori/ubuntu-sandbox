@@ -143,8 +143,8 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
 export function quotaRows(
   storage: OracleStorage, quotas: readonly QuotaRecord[], recycled: readonly SegmentDescription[],
 ): { readonly username: string; readonly cells: [string, number, number, number, number, string] }[] {
-  const numbers = new Map(storage.getAllTablespaces().map((tablespace, number) => [tablespace.name, number]));
-  return [...quotas].sort((a, b) => (numbers.get(a.tablespace) ?? 0) - (numbers.get(b.tablespace) ?? 0)).map(quota => {
+  const numberOf = (name: string): number => storage.getTablespace(name)?.number ?? 0;
+  return [...quotas].sort((a, b) => numberOf(a.tablespace) - numberOf(b.tablespace)).map(quota => {
     const used = quotaBytesUsed(storage, quota.username, quota.tablespace, recycled);
     return {
       username: quota.username,

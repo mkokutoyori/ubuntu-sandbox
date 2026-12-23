@@ -1,8 +1,10 @@
+import { accessAclOf, type Acl, type ExtendedAcl } from '@/network/devices/linux/acl/PosixAcl';
 import type { INode, VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import type { FileCapabilitySet } from '@/network/devices/linux/security/FileCapabilities';
 
 export interface SavedExtendedAttributes {
-  readonly acl?: { readonly users: Array<[string, number]>; readonly groups: Array<[string, number]> };
+  readonly acl?: ExtendedAcl;
+  readonly defaultAcl?: Acl;
   readonly capabilities?: { readonly permitted: string; readonly inheritable: string; readonly effective: boolean };
 }
 
@@ -15,10 +17,9 @@ function savedCapabilities(set: FileCapabilitySet): NonNullable<SavedExtendedAtt
 }
 
 export function extendedAttributesOf(inode: INode): SavedExtendedAttributes {
-  const users = [...(inode.aclUsers ?? [])];
-  const groups = [...(inode.aclGroups ?? [])];
   return {
-    ...(users.length + groups.length === 0 ? {} : { acl: { users, groups } }),
+    ...(inode.acl === undefined ? {} : { acl: inode.acl }),
+    ...(inode.defaultAcl === undefined ? {} : { defaultAcl: inode.defaultAcl }),
     ...(inode.fileCapabilities === undefined ? {} : { capabilities: savedCapabilities(inode.fileCapabilities) }),
   };
 }
@@ -30,10 +31,8 @@ export function sameExtendedAttributes(a: INode, b: INode): boolean {
 export function restoreExtendedAttributes(vfs: VirtualFileSystem, path: string, saved: SavedExtendedAttributes): void {
   const inode = vfs.resolveInode(path);
   if (inode === null) return;
-  for (const [user] of vfs.getAcls(path)?.users ?? []) if (saved.acl?.users.every(([kept]) => kept !== user) ?? true) vfs.removeUserAcl(path, user);
-  for (const [group] of vfs.getAcls(path)?.groups ?? []) if (saved.acl?.groups.every(([kept]) => kept !== group) ?? true) vfs.removeGroupAcl(path, group);
-  for (const [user, permissions] of saved.acl?.users ?? []) vfs.setUserAcl(path, user, permissions);
-  for (const [group, permissions] of saved.acl?.groups ?? []) vfs.setGroupAcl(path, group, permissions);
+  if (saved.acl !== undefined || inode.acl !== undefined) vfs.setAcl(path, 'access', accessAclOf({ ...inode, acl: saved.acl }));
+  if (saved.defaultAcl !== undefined || inode.defaultAcl !== undefined) vfs.setAcl(path, 'default', saved.defaultAcl ?? []);
   if (saved.capabilities !== undefined) {
     const { permitted, inheritable, effective } = saved.capabilities;
     vfs.setFileCapabilities(path, { permitted: BigInt(`0x${permitted}`), inheritable: BigInt(`0x${inheritable}`), effective });

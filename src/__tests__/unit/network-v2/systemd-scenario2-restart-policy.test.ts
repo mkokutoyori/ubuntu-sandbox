@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { EventBus } from '@/events/EventBus';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
+import { installDaemon } from './_installed-daemon';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -12,6 +13,7 @@ function writeUnit(
   serviceLines: string[],
   unitLines: string[] = [],
 ): void {
+  installDaemon(exec, name);
   const unit = [
     '[Unit]',
     `Description=${name} daemon`,
@@ -76,7 +78,7 @@ describe('Scénario 2 — politiques de redémarrage automatique', () => {
 
     expect(exec.serviceMgr.status('killd')!.state).toBe('active');
     expect(exec.serviceMgr.status('killd')!.mainPid).not.toBe(pid);
-    expect(exec.execute('journalctl -u killd')).toContain('code=killed, signal=KILL');
+    expect(exec.execute('journalctl -u killd')).toContain('code=killed, status=9/KILL');
   });
 
   it('Restart=always redémarre même après une sortie propre', async () => {
@@ -163,7 +165,7 @@ describe('Scénario 2 — politiques de redémarrage automatique', () => {
     await sleep(250);
 
     const journal = exec.execute('journalctl -u traced');
-    expect(journal).toContain('code=killed, signal=KILL');
+    expect(journal).toContain('code=killed, status=9/KILL');
     expect(journal).toContain('code=exited, status=2');
     expect(journal).toContain('restart counter is at 2');
   });

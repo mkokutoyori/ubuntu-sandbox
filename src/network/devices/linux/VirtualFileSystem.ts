@@ -1,3 +1,5 @@
+import { strerror } from '@/network/core/Errno';
+import { grantedBits, inheritedAcl, ordered, storedForm, type Acl, type ExtendedAcl } from './acl/PosixAcl';
 import {
   JAMMY_OPENSSL_CONFIG, OPENSSL_CONFIG_FILE, OPENSSL_DEFAULT_CONFIG, OPENSSL_DIRECTORY,
 } from '@/network/crypto/openssl/OpenSslConfigFile';
@@ -150,10 +152,8 @@ export interface INode {
    * deleted target then fails to resolve on its own, as it should.
    */
   targetGenerator?: () => string;
-  /** Per-user POSIX ACLs (`setfacl -m u:name:rwx`). Empty / absent = no ACL. */
-  aclUsers?: Map<string, number>;
-  /** Per-group POSIX ACLs (`setfacl -m g:name:rwx`). */
-  aclGroups?: Map<string, number>;
+  acl?: ExtendedAcl;
+  defaultAcl?: Acl;
 }
 
 export interface AppendActor {
@@ -685,10 +685,30 @@ export class VirtualFileSystem {
       : this.allocInode(type, type === 'directory' ? permissions | 0o2000 : permissions, uid, parent.gid);
     const inherited = initialInodeFlags(type, this.inodeFlags(parent));
     if (inherited !== this.inodeFlags(child)) child.attributeFlags = inherited;
+    if (parent.defaultAcl !== undefined && type !== 'symlink') this.inheritAcl(child, parent.defaultAcl);
     return child;
   }
 
-  private readonly coveredDirectories = new Map<number, Array<Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount'>>>();
+  private requestedMode: number | null = null;
+
+  private creatingWith<T>(mode: number, create: () => T): T {
+    const outer = this.requestedMode;
+    this.requestedMode = mode;
+    try {
+      return create();
+    } finally {
+      this.requestedMode = outer;
+    }
+  }
+
+  private inheritAcl(child: INode, defaults: Acl): void {
+    const { mode, acl } = storedForm(inheritedAcl(defaults, this.requestedMode ?? child.permissions));
+    child.permissions = (child.permissions & 0o7000) | mode;
+    if (acl !== undefined) child.acl = acl;
+    if (child.type === 'directory') child.defaultAcl = defaults;
+  }
+
+  private readonly coveredDirectories = new Map<number, Array<Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount' | 'acl' | 'defaultAcl'>>>();
 
   attachPartition(path: string, capacityBytes: number): void {
     const key = this.normalizePath(path);
@@ -727,7 +747,10 @@ export class VirtualFileSystem {
     this.coveredDirectories.set(directory.id, [...(this.coveredDirectories.get(directory.id) ?? []), {
       children: directory.children, permissions: directory.permissions, uid: directory.uid,
       gid: directory.gid, attributeFlags: directory.attributeFlags, linkCount: directory.linkCount,
+      acl: directory.acl, defaultAcl: directory.defaultAcl,
     }]);
+    delete directory.acl;
+    delete directory.defaultAcl;
     directory.children = new Map([['.', directory.id], ['..', parentId]]);
     directory.permissions = root.permissions;
     directory.uid = root.uid;
@@ -1332,7 +1355,7 @@ export class VirtualFileSystem {
     }
     if (this.isVirtualTree(path)) return false;
     const perms = 0o666 & ~umask;
-    return this.createFileAt(path, '', perms, uid, gid, gids) !== null;
+    return this.creatingWith(0o666, () => this.createFileAt(path, '', perms, uid, gid, gids)) !== null;
   }
 
   readFile(path: string, updatesAccessTime = true): string | null {
@@ -1435,11 +1458,13 @@ export class VirtualFileSystem {
   ): boolean {
     if (uid === 0) return true;
     if (mode === 'w' && inode.generator && inode.writer === undefined) return true;
-    const perms = inode.permissions & 0o777;
     const bit = mode === 'r' ? 4 : mode === 'w' ? 2 : 1;
-    if (inode.uid === uid) return ((perms >> 6) & bit) !== 0;
-    if (inode.gid === gid || gids.includes(inode.gid)) return ((perms >> 3) & bit) !== 0;
-    return (perms & bit) !== 0;
+    return grantedBits(inode, uid, new Set([gid, ...gids])).some((granted) => (granted & bit) !== 0);
+  }
+
+  permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
+    const inode = this.resolveInode(path);
+    return inode === null ? null : this.checkAccess(inode, mode, uid, gid, [...gids]);
   }
 
   private canWriteFile(inode: INode, uid: number, gid: number, gids: readonly number[] = []): boolean {
@@ -1568,7 +1593,7 @@ export class VirtualFileSystem {
       const occupied = declaredSizeBytes ?? fileTextByteLength(content);
       if (!this.fitsBytes(occupied, path)) return false; // ENOSPC
       const perms = 0o666 & ~umask;
-      const newInode = this.createFileAt(path, content, perms, uid, gid, gids, occupied);
+      const newInode = this.creatingWith(0o666, () => this.createFileAt(path, content, perms, uid, gid, gids, occupied));
       if (newInode !== null) {
         this.emitWrite({
           path: this.canonicalKey(path),
@@ -1641,7 +1666,7 @@ export class VirtualFileSystem {
         return { error: 'Permission denied', notices };
       }
       if (!this.fitsInode()) return { error: 'No space left on device', notices };
-      inode = this.createFileAt(canonical, '', creation.mode & ~actor.umask & 0o7777, 0, 0);
+      inode = this.creatingWith(creation.mode, () => this.createFileAt(canonical, '', creation.mode & ~actor.umask & 0o7777, 0, 0));
       if (inode === null) return { error: 'Permission denied', notices };
       inode.uid = actor.uid;
       inode.gid = actor.gid;
@@ -1867,7 +1892,8 @@ export class VirtualFileSystem {
     if (this.mayCreate(path) !== null) return false;
     if (!this.fitsInode()) return false; // ENOSPC — a directory is an inode too
 
-    const dirInode = this.allocChild(parentInode, 'directory', permissions, uid, gid);
+    const requested = (permissions & 0o700) === 0o700 && (permissions & 0o077) !== 0 ? 0o777 : permissions;
+    const dirInode = this.creatingWith(requested, () => this.allocChild(parentInode, 'directory', permissions, uid, gid));
     const parentPath = path.split('/').filter(Boolean);
     parentPath.pop();
     dirInode.children.set('.', dirInode.id);
@@ -2014,82 +2040,23 @@ export class VirtualFileSystem {
     return true;
   }
 
-  /** Add or replace a per-user ACL entry; perms is the 3-bit rwx mask. */
-  setUserAcl(path: string, user: string, perms: number): boolean {
+  setAcl(path: string, kind: 'access' | 'default', acl: Acl): string | null {
     const inode = this.resolveInode(path);
-    if (!inode) return false;
-    if (!inode.aclUsers) inode.aclUsers = new Map();
-    inode.aclUsers.set(user, perms & 0o7);
+    if (inode === null) return strerror('ENOENT');
+    const refused = this.maySetattr(path, 'attributes');
+    if (refused !== null) return strerror(refused);
+    if (kind === 'access') {
+      const stored = storedForm(acl);
+      inode.permissions = (inode.permissions & 0o7000) | stored.mode;
+      if (stored.acl === undefined) delete inode.acl;
+      else inode.acl = stored.acl;
+    } else if (acl.length === 0) {
+      delete inode.defaultAcl;
+    } else {
+      inode.defaultAcl = ordered(acl);
+    }
     inode.ctime = this.nowMs();
     this.emitDirectoryEvent(path, 'attrib');
-    return true;
-  }
-
-  /** Add or replace a per-group ACL entry. */
-  setGroupAcl(path: string, group: string, perms: number): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode) return false;
-    if (!inode.aclGroups) inode.aclGroups = new Map();
-    inode.aclGroups.set(group, perms & 0o7);
-    inode.ctime = this.nowMs();
-    this.emitDirectoryEvent(path, 'attrib');
-    return true;
-  }
-
-  /** Drop a per-user ACL entry. */
-  removeUserAcl(path: string, user: string): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode?.aclUsers) return false;
-    const had = inode.aclUsers.delete(user);
-    if (had) {
-      inode.ctime = this.nowMs();
-      this.emitDirectoryEvent(path, 'attrib');
-    }
-    return had;
-  }
-
-  /** Drop a per-group ACL entry. */
-  removeGroupAcl(path: string, group: string): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode?.aclGroups) return false;
-    const had = inode.aclGroups.delete(group);
-    if (had) {
-      inode.ctime = this.nowMs();
-      this.emitDirectoryEvent(path, 'attrib');
-    }
-    return had;
-  }
-
-  /** Read all ACL entries on `path` as plain records (or null for missing inode). */
-  getAcls(path: string): { users: Array<[string, number]>; groups: Array<[string, number]> } | null {
-    const inode = this.resolveInode(path);
-    if (!inode) return null;
-    return {
-      users: inode.aclUsers ? [...inode.aclUsers.entries()] : [],
-      groups: inode.aclGroups ? [...inode.aclGroups.entries()] : [],
-    };
-  }
-
-  /** True if `path` carries any extended ACL entry. */
-  hasAcl(path: string): boolean {
-    const inode = this.resolveInode(path);
-    return !!inode && ((inode.aclUsers?.size ?? 0) > 0 || (inode.aclGroups?.size ?? 0) > 0);
-  }
-
-  /** ACL-aware permission check; returns null when no ACL applies (caller falls back to mode bits). */
-  checkAclAccess(path: string, user: string, groups: readonly string[], need: number): boolean | null {
-    const inode = this.resolveInode(path);
-    if (!inode) return null;
-    if (inode.aclUsers?.has(user)) {
-      const perms = inode.aclUsers.get(user)!;
-      return (perms & need) === need;
-    }
-    for (const g of groups) {
-      if (inode.aclGroups?.has(g)) {
-        const perms = inode.aclGroups.get(g)!;
-        return (perms & need) === need;
-      }
-    }
     return null;
   }
 
