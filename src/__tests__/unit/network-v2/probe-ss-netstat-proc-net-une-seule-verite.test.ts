@@ -313,9 +313,9 @@ describe('who owns a socket, as an operator sees it', () => {
     expect(await b.executeCommand('sudo netstat -tlnp')).toContain(`${pid}/systemd-resolved `);
   });
 
-  it('/proc/<pid>/cmdline starts with argv[0], which is what netstat -p reads', async () => {
+  it('/proc/<pid>/cmdline starts with argv[0], the title sshd gives itself, which is what netstat -p reads', async () => {
     const { b } = lab();
-    expect(await b.executeCommand("sudo cat /proc/22/cmdline | tr '\\0' ' '")).toMatch(/^\/usr\/sbin\/sshd /);
+    expect(await b.executeCommand("sudo cat /proc/22/cmdline | tr '\\0' ' '")).toMatch(/^sshd: \/usr\/sbin\/sshd /);
   });
 });
 

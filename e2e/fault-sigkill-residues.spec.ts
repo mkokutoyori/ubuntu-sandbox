@@ -78,7 +78,7 @@ test.describe('§F5.2 — résidus après un kill -9', () => {
   });
 
   test('le fichier PID nomme le processus que `ps` montre', async ({ page }) => {
-    const pid = await pidOf(page, '/usr/sbin/sshd -D');
+    const pid = await pidOf(page, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     await typeCmd(page, `cat ${SSHD_PID}`);
     expect(await lastLines(page)).toContain(pid);
   });
@@ -91,7 +91,7 @@ test.describe('§F5.2 — résidus après un kill -9', () => {
     await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
 
     await typeCmd(page, `cat ${SSHD_PID}`);
-    expect(await lastLines(page)).toContain(await pidOf(page, '/usr/sbin/sshd -D'));
+    expect(await lastLines(page)).toContain(await pidOf(page, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups'));
   });
 
   test('fail2ban a bien une RuntimeDirectory, et elle vit avec le service', async ({ page }) => {
@@ -113,13 +113,13 @@ test.describe('§F5.2 — résidus après un kill -9', () => {
   });
 
   test('le résidu ne bloque rien : ssh revient avec un nouveau pid', async ({ page }) => {
-    const before = await pidOf(page, '/usr/sbin/sshd -D');
+    const before = await pidOf(page, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     await typeCmd(page, `kill -9 ${before}`);
     await page.waitForTimeout(600); // RestartSec
 
     await typeCmd(page, 'systemctl is-active ssh');
     expect(await lastLines(page)).toContain('active');
-    const after = await pidOf(page, '/usr/sbin/sshd -D');
+    const after = await pidOf(page, 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups');
     expect(after).not.toBe(before);
     // Le fichier a été réécrit : le reliquat n'a rien empêché.
     await typeCmd(page, `cat ${SSHD_PID}`);

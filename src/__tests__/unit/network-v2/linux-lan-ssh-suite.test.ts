@@ -456,15 +456,15 @@ describe('§6 — sshd process killed directly: supervisor brings it back', () =
       excludes: [/Connection refused/],
     },
     {
-      name: 'pkill -f sshd — same supervisor-driven recovery',
+      name: 'pkill -f sshd — a SIGTERM is a clean end for systemd: Restart=on-failure leaves it down',
       setup: async (l) => {
         await l.pc2.executeCommand('pkill -f sshd');
         await waitForRestartSec();
       },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2',
-      contains: ['Welcome to Ubuntu'],
-      excludes: [/Connection refused/],
+      contains: ['Connection refused'],
+      excludes: [/Welcome to Ubuntu/],
     },
     {
       name: 'after pkill, systemctl status reports active (running) again',

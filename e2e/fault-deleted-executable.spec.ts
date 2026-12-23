@@ -55,7 +55,7 @@ async function sshdPid(page: Page): Promise<string> {
   // précédentes : seule une VRAIE ligne de `ps` a un pid numérique en
   // deuxième colonne et la commande complète en fin de ligne.
   const line = text.split('\n')
-    .filter((l) => l.trimEnd().endsWith('/usr/sbin/sshd -D'))
+    .filter((l) => l.trimEnd().endsWith('sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups'))
     .find((l) => /^\S+\s+\d+\s/.test(l.trim()));
   expect(line, 'aucune ligne sshd dans ps aux').toBeTruthy();
   return line!.trim().split(/\s+/)[1];

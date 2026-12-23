@@ -143,7 +143,7 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
     expect(await lastLines(page, 8)).toContain('HTTP/1.1 304 Not Modified');
 
     await typeCmd(page, `curl -s -i -H 'Range: bytes=2-5' http://${SRV}/digits.txt`);
-    const partial = await lastLines(page, 10);
+    const partial = await lastLines(page, 14);
     expect(partial).toContain('HTTP/1.1 206 Partial Content');
     expect(partial).toContain('Content-Range: bytes 2-5/10');
     expect(partial).toContain('2345');
