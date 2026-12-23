@@ -243,6 +243,7 @@ const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
 const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
+import { normalizeDnsName } from '../dns/wire/DnsName';
 import { buildLegacyResponseMessage, rrTypeName } from '../dns/compat/DnsWireCompat';
 import { buildRecursiveResponse } from '../dns/resolver/RecursiveResponse';
 import { findOpt, makeOptRecord } from '../dns/wire/EdnsOptRecord';
@@ -1667,6 +1668,26 @@ export abstract class LinuxMachine extends EndHost
     }, UPSTREAM_TIMEOUT_MS);
   }
 
+  private readonly resolvedTransactions = new Map<number, string>();
+
+  private openResolvedExchange(server: IPAddress, name: string, qtype: string): DnsExchange | null {
+    let transaction: number | null = null;
+    const forget = (): void => { if (transaction !== null) this.resolvedTransactions.delete(transaction); };
+    const exchange = this.openDnsExchange(server, name, qtype, {
+      onTransaction: (id) => { transaction = id; this.resolvedTransactions.set(id, name); },
+    });
+    if (exchange === null) {
+      forget();
+      return null;
+    }
+    return { ...exchange, close: () => { forget(); exchange.close(); } };
+  }
+
+  private isOwnResolvedTransaction(query: DnsMessage): boolean {
+    const asked = this.resolvedTransactions.get(query.id);
+    return asked !== undefined && query.questions[0] !== undefined && normalizeDnsName(asked) === normalizeDnsName(query.questions[0].qname);
+  }
+
   private takePendingUpstream(server: IPAddress, name: string, qtype: string): DnsExchange | undefined {
     const key = this.pendingUpstreamKey(server, name, qtype);
     const held = this.pendingUpstream.get(key);
@@ -1698,12 +1719,15 @@ export abstract class LinuxMachine extends EndHost
             adopted.close();
             return readUpstreamAnswer(late);
           }
+          let transaction: number | null = null;
           const reply = await this.queryDnsServer(
             serverIP, name, qtype, UPSTREAM_TIMEOUT_MS, {
               dnssecOk, tls: encrypted,
+              onTransaction: (id) => { transaction = id; this.resolvedTransactions.set(id, name); },
               ...(word.port !== 0 ? { port: word.port } : {}),
               ...(word.serverName !== null ? { serverName: word.serverName } : {}),
             });
+          if (transaction !== null) this.resolvedTransactions.delete(transaction);
           return readUpstreamAnswer(reply);
         },
         queryUpstreamSync: (server, name, qtype) => {
@@ -1711,7 +1735,7 @@ export abstract class LinuxMachine extends EndHost
           if (word === null) return null;
           let serverIP: IPAddress;
           try { serverIP = new IPAddress(word.address); } catch { return null; }
-          const exchange = this.openDnsExchange(serverIP, name, qtype);
+          const exchange = this.openResolvedExchange(serverIP, name, qtype);
           if (exchange === null) return null;
           const reply = exchange.immediate();
           if (reply !== null) {
@@ -1841,6 +1865,7 @@ export abstract class LinuxMachine extends EndHost
     this.closeResolvedStubEndpoints();
     const global = this.getResolvedService().getGlobal();
     const handler = (query: DnsMessage): DnsMessage | null | Promise<DnsMessage | null> => {
+      if (this.isOwnResolvedTransaction(query)) return null;
       const immediate = this.answerResolvedQuerySync(query);
       return immediate ?? this.answerResolvedQuery(query);
     };

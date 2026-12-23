@@ -4944,6 +4944,7 @@ export abstract class EndHost extends Equipment {
     }
     const wire = this.encodeDnsQuery(name, qtype, options);
     if (!wire) return null;
+    options.onTransaction?.(wire.id);
 
     return new Promise<DnsMessage | null>((resolve) => {
       let timer: symbol | null = null;
@@ -4988,9 +4989,11 @@ export abstract class EndHost extends Equipment {
     serverIP: IPAddress | IPv6Address,
     name: string,
     qtype: string,
+    options: Pick<DnsQueryOptions, 'onTransaction'> = {},
   ): DnsExchange | null {
     const wire = this.encodeDnsQuery(name, qtype);
     if (!wire) return null;
+    options.onTransaction?.(wire.id);
     let sourcePort: number;
     try {
       sourcePort = this.socketTable.allocateEphemeralPort();
