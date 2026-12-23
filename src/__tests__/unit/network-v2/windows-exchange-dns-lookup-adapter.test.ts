@@ -7,7 +7,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
-import { createDnsLookupAdapter } from '@/network/devices/windows/server/exchange/DnsLookupAdapter';
+import { createDnsLookupAdapter } from '@/network/smtp/DnsLookupAdapter';
 
 beforeEach(() => {
   resetCounters();

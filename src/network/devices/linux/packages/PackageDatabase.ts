@@ -153,7 +153,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'tftpd-hpa', version: '5.2+20150808-1ubuntu7', arch: 'amd64',
     summary: 'HPA\'s tftp server', units: ['tftpd-hpa'], programFiles: ['/usr/sbin/in.tftpd'], files: ['/etc/default/tftpd-hpa'] },
   { name: 'postfix', version: '3.6.4-1ubuntu1.3', arch: 'amd64',
-    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'] },
+    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'] },
   { name: 'ntpsec', version: '1.2.1+dfsg1-4', arch: 'amd64',
     summary: 'Network Time Protocol daemon and utility programs', },
   { name: 'inetutils-telnet', version: '2:2.2-2', arch: 'amd64',

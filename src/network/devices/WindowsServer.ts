@@ -52,7 +52,7 @@ import { buildGlobalAddressList, resolveGalRecipient, type GalEntry } from './wi
 import { parseBinding, ipAllowedByRanges, selectSendConnector, type ReceiveConnectorDef, type SendConnectorDef } from './windows/server/exchange/TransportConnector';
 import { MessageTrackingLog, type TrackingFileSink, type TrackingEntry, type TrackingFilter, type TrackingSource } from './windows/server/exchange/MessageTrackingLog';
 import { TransportRuleStore, evaluateTransportRules, type TransportRule, type EvaluatedMessage, type TransportRuleOutcome } from './windows/server/exchange/TransportRuleEngine';
-import { createDnsLookupAdapter } from './windows/server/exchange/DnsLookupAdapter';
+import { createDnsLookupAdapter } from '@/network/smtp/DnsLookupAdapter';
 import { parseAutodiscoverRequestXml, renderAutodiscoverSuccessXml, renderAutodiscoverErrorXml, type AutodiscoverResponse } from './windows/server/exchange/Autodiscover';
 import { DatabaseAvailabilityGroup, type MailboxDatabaseCopy } from './windows/server/exchange/DatabaseAvailabilityGroup';
 import { SmtpServer, type SmtpAcceptedMessage } from '@/network/smtp/SmtpServer';

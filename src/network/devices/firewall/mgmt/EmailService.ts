@@ -55,6 +55,7 @@ export class EmailService {
     try {
       return this.greet(session, settings) && this.submit(session, settings, email);
     } finally {
+      session.sendCommand({ verb: 'QUIT' });
       session.close();
     }
   }

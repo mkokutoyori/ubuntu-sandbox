@@ -983,15 +983,6 @@ ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme l
 les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
 encore le `case 'cd'` (hors interpreteur) avant de le retirer.
 
-### [mail] deux ecritures de la boite aux lettres, et deux formats de ligne `From `
-`LinuxMachine.deliverCronMail` ecrit lui-meme dans `/var/mail/<user>` une ligne `From cron@<hote>  <ctime>` (deux espaces, format
-asctime, fins de ligne LF, ce qu'ecrit postfix `src/global/mail_copy.c`), tandis que `deliverLocalMessage`
-(`src/network/smtp/localDelivery.ts`, utilise par `mail`, `sendmail`, `at` et le cron de l'executeur) ecrit
-`From <expediteur> <Date.toUTCString()>` et des fins de ligne CRLF, celles du fil SMTP. Les deux partagent desormais la creation de la
-boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Pourquoi ce n'est pas ferme** : fusionner les deux
-ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
-reprendre les tests qui epinglent chacun des deux formats.
-
 ### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
 Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
 root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
@@ -5507,14 +5498,6 @@ cp, mv, ln, rm, rmdir, mkdir, chmod, cat, basename, dirname, seq, echo and print
 ## od: what is still approximate
 
 od is compared with GNU coreutils 9.4 (see probe-linux-od-evalue-ses-options). Still approximate: `-w0` aborts in the real command and prints the dump with the minimum width here; in `--traditional` mode an offset operand ending in `.` (decimal) is refused as an extra operand, as the real command does, but the label form is only checked against one file; `-S` does not quote non-printing bytes inside a string; reading a directory reports "Is a directory" and prints the final address like the real command, but a read error on a file that opened is not distinguishable here.
-
-### [smtp] ce que Postfix smtpd journalise et que le serveur SMTP n'ecrit pas
-
-`connect from`, `disconnect from <compteurs>`, `NOQUEUE: lost connection after <commande> from ...` et `NOQUEUE: timeout after <commande> from ...` sont
-ecrits (facility mail, etiquette `postfix/smtpd`, sonde `probe-smtp-journal-connexion`, smtpd.c lignes 5888-5895, 6300-6315 et `smtpd_format_cmd_stats`).
-Restent : la meme ligne quand une transaction est ouverte (Postfix y met l'identifiant de file au lieu de `NOQUEUE`, et `after DATA (N bytes)`), les lignes de
-transaction (`<queueid>: client=`, `message-id=`, `from=<...>, size=, nrcpt=`) et `warning:` / `reject:` ; elles relevent de qmgr / cleanup / smtpd et
-demandent d'abord une file d'attente postfix avec ses identifiants, qui n'existe pas. Aucun identifiant n'est invente en attendant.
 
 ### [ftp] ce que le serveur FTP journalise a l'acceptation d'une connexion n'est pas verifie
 L'etiquette `ftpd` que le journal employait ne correspond a aucun demon ; vsftpd
