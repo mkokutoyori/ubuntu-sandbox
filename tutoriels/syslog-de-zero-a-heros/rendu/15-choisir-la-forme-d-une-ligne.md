@@ -101,16 +101,16 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#interface FastEthernet0/6
 SW-BUREAU(config-if)#no description
 SW-BUREAU(config-if)#end
-*Dec 23 16:47:35.341: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 17:32:55.853: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/machines/srv-web/messages.log
-2026-12-23T16:47:35+00:00 srv-web crit root: le four a pris feu
+2026-12-23T17:32:55+00:00 srv-web crit root: le four a pris feu
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-2026-12-23T16:47:35+00:00 srv-web crit root: le four a pris feu
+2026-12-23T17:32:55+00:00 srv-web crit root: le four a pris feu
 root@srv-logs:~# tail -n 1 /var/log/securite.log
-2026-12-23T16:47:35.341+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
+2026-12-23T17:32:55.853+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Voilà des lignes qui se suffisent à elles-mêmes ! L'année, le fuseau, la gravité, tout y est. Remarquez l'heure de `SW-BUREAU`, avec ses millièmes de seconde : c'est son réglage d'usine, `datetime msec`, que nous avions croisé au chapitre 4. `rfc3339` garde la précision que l'expéditeur a donnée, sans en inventer.
@@ -119,7 +119,7 @@ Et la question restée sans réponse au début du chapitre 14, « laquelle de ce
 
 ```console
 root@srv-logs:~# grep -h ' crit ' /var/log/machines/*/messages.log
-2026-12-23T16:47:35+00:00 srv-web crit root: le four a pris feu
+2026-12-23T17:32:55+00:00 srv-web crit root: le four a pris feu
 ```
 
 ::: info
@@ -186,9 +186,9 @@ Laissons-lui une minute pour se remettre, et comparons :
 
 ```console
 root@srv-logs:~# grep branche /var/log/alertes.log
-ecrit 2026-12-23T16:47:37+00:00 recu 2026-12-23T16:47:37.341552+00:00 pc-admin ERR root: tout est branche
-ecrit 2026-12-23T16:47:37+00:00 recu 2026-12-23T16:47:37.341619+00:00 pc-admin ERR root: tout est branche
-ecrit 2026-12-23T16:47:42+00:00 recu 2026-12-23T16:48:12.343909+00:00 pc-admin ERR root: je suis debranche
+ecrit 2026-12-23T17:32:57+00:00 recu 2026-12-23T17:32:57.853774+00:00 pc-admin ERR root: tout est branche
+ecrit 2026-12-23T17:32:57+00:00 recu 2026-12-23T17:32:57.853841+00:00 pc-admin ERR root: tout est branche
+ecrit 2026-12-23T17:33:02+00:00 recu 2026-12-23T17:33:32.856131+00:00 pc-admin ERR root: je suis debranche
 ```
 
 Pour le premier message, les deux heures se confondent. (Il est en double, vous savez pourquoi.) Pour le second, il s'est écoulé **trente secondes** entre l'écriture et la réception. Le message attendait dans la file de `PC-ADMIN`, que nous avons installée au chapitre 9.
@@ -238,7 +238,7 @@ root@srv-web:~# logger -p user.err 'Le four affiche "E12" et s arrete'
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/tout.json
-{"heure":"2026-12-23T16:49:02+00:00", "machine":"srv-web", "gravite":"err", "programme":"root", "message":" Le four affiche \"E12\" et s arrete"}
+{"heure":"2026-12-23T17:34:22+00:00", "machine":"srv-web", "gravite":"err", "programme":"root", "message":" Le four affiche \"E12\" et s arrete"}
 ```
 
 Cinq étiquettes, cinq informations. Les guillemets **du message** sont précédés d'une barre oblique inverse, `\"`, pour qu'on ne les confonde pas avec ceux du JSON. C'est le genre de détail qui rend fou quand on l'écrit à la main ; `jsonf` y pense pour nous.
