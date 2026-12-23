@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-23T18:53:54.033Z",
+  "exportedAt": "2026-12-23T21:10:00.326Z",
   "devices": [
     {
-      "id": "1798052030227-1",
+      "id": "1798060196474-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 18:53:50 UTC Wed Dec 23 2026 by console\n! NVRAM config last updated at 18:53:50 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 18:53:50 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 21:09:56 UTC Wed Dec 23 2026 by console\n! NVRAM config last updated at 21:09:56 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 21:09:56 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
     },
     {
-      "id": "1798052030227-2",
+      "id": "1798060196474-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1798052030227-3",
+      "id": "1798060196474-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1798052030227-4",
+      "id": "1798060196474-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -562,7 +562,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/at.md5sums",
-          "content": "79412692ab36b8bb3de983c14637d9a3  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
+          "content": "0404067698eba717d94301af4164b5ad  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -751,7 +751,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/chrony.md5sums",
-          "content": "f83d8728f2a6a1d9a21e82e62f1e7b5c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
+          "content": "7db7bbd46c4d921c063752880e33a20c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -793,7 +793,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -1899,7 +1899,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/openssh-server.md5sums",
-          "content": "a09e084bf8e66589f53c018cd34d80fd  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
+          "content": "3841c38ccbff81c6bcab65bfd307c41c  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2053,7 +2053,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/rsyslog.md5sums",
-          "content": "1a1c0c129694255411aa8d1e6cb30904  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
+          "content": "be5a4c304a8d4eef1c7a3bc3dbec0fbe  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2193,7 +2193,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/systemd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n6aea31bf417de0281162f46b581cb57e  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nb4de9ccc44a4b485e487d73ae19fb53c  lib/systemd/system/systemd-journald.service\na55caf573a42d4b4d39a802fb3389a6d  lib/systemd/system/systemd-logind.service\n1587eee069e715d8827531a2fe060a74  lib/systemd/system/systemd-networkd.service\n951ffa61c4c6778f5683566fe0bf294e  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n8c706a963cdd053050834b60499a7ef6  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nd6a7a5ea7f9c44360cdd2e78f24220bb  lib/systemd/system/systemd-journald.service\n625c6939e1e85f4b6ab31b3bc2876851  lib/systemd/system/systemd-logind.service\n7d55e91510273aed3b3978039080ec43  lib/systemd/system/systemd-networkd.service\nb60a15c1dc7101f973d7826ceba744e3  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2298,7 +2298,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/ufw.md5sums",
-          "content": "8abfd72b0abed26b286b567522c3f8ca  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
+          "content": "c876393f4263295a7de8e5a0e8d5885b  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2519,7 +2519,7 @@
       ]
     },
     {
-      "id": "1798052030227-5",
+      "id": "1798060196474-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -2583,7 +2583,7 @@
       }
     },
     {
-      "id": "1798052030227-6",
+      "id": "1798060196474-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -2684,7 +2684,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$WVF0/MRJXiCziaE4$jPCujc5/2Z9Qpzm9MSxYr1fS8/uO3SWS8CD1FZGdWh5vn8.BE62h6hGowyH6CGT3mw0ShpIl6xQrGP.fXz.3G/:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$O1QQ7wdW1cnQQSvW$8AuhWKu22NF/AVsjTvsVv.USjQ0rDADB1yUbB4kz9ruLE5gSF0pdn89xv0kRpEEPHrOazEqQvUdcn6WDSmdQb0:20810:0:99999:7:::\njulien:$6$tRtY3W5I4VAL3b2w$5SZrBfeBZ3VqNQ5T2nA.tb8j0LxLGu2q4FdTeeo15HUXDvyVX6t3J9IiNW0ltAktcsETsfiDcBA9K1VURSM2M.:20810:0:99999:7:::\nstagiaire:$6$Xv922UYLh0AE4XjU$9SEK2h2XAaeDY83IYho30aMngvKl3TUTWAm3Dolz2YYZWh7zhWBY0QwBdL3Nq1W9RTzqDPqNd5xGiwcyf94fA/:20810:0:99999:7:::\n",
+          "content": "root:$6$t41tDireib25Q7Cu$FqOef.FkR7mxxdrhwPHUSiTUWa6URHtlQvxLcsQcIG7ZQTsGxxephhuZyEgjLZ5xtm5wT3Qn8j3uuyP0vvpZQ.:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$3tE.eWYbeDk3m4Ij$/7V3VYpELZH/U/Szv0ZI6Z2S0qNHiCXVP2QxpDh.c2XagCVAYhxEF..1zBax5/3XdTl0OeKZ6PUa3oPGVStmg1:20810:0:99999:7:::\njulien:$6$xqqg7bjI.iOeJpCZ$CnvmvAM1lmPWsdanIn3Qlmy2eHMcP2xgtogoYXLsrLtBbDdixmNZ/FxQpady8mBqHMzZAckGR8eayTdJKr.7O1:20810:0:99999:7:::\nstagiaire:$6$FjtV4HKHbhBbH0Zh$s7r1aU10LhCAnv8I15lcTLpWOv6ZUFNnLRqicyYIG5ayr6IbOktFwlVy3OujJgYjc.7080/cEa/yRqlG25Tj21:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -2733,7 +2733,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$O1QQ7wdW1cnQQSvW$8AuhWKu22NF/AVsjTvsVv.USjQ0rDADB1yUbB4kz9ruLE5gSF0pdn89xv0kRpEEPHrOazEqQvUdcn6WDSmdQb0:20810:0:99999:7:::\njulien:$6$tRtY3W5I4VAL3b2w$5SZrBfeBZ3VqNQ5T2nA.tb8j0LxLGu2q4FdTeeo15HUXDvyVX6t3J9IiNW0ltAktcsETsfiDcBA9K1VURSM2M.:20810:0:99999:7:::\nstagiaire:$6$Xv922UYLh0AE4XjU$9SEK2h2XAaeDY83IYho30aMngvKl3TUTWAm3Dolz2YYZWh7zhWBY0QwBdL3Nq1W9RTzqDPqNd5xGiwcyf94fA/:20810:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$3tE.eWYbeDk3m4Ij$/7V3VYpELZH/U/Szv0ZI6Z2S0qNHiCXVP2QxpDh.c2XagCVAYhxEF..1zBax5/3XdTl0OeKZ6PUa3oPGVStmg1:20810:0:99999:7:::\njulien:$6$xqqg7bjI.iOeJpCZ$CnvmvAM1lmPWsdanIn3Qlmy2eHMcP2xgtogoYXLsrLtBbDdixmNZ/FxQpady8mBqHMzZAckGR8eayTdJKr.7O1:20810:0:99999:7:::\nstagiaire:$6$FjtV4HKHbhBbH0Zh$s7r1aU10LhCAnv8I15lcTLpWOv6ZUFNnLRqicyYIG5ayr6IbOktFwlVy3OujJgYjc.7080/cEa/yRqlG25Tj21:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -2950,7 +2950,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/at.md5sums",
-          "content": "79412692ab36b8bb3de983c14637d9a3  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
+          "content": "0404067698eba717d94301af4164b5ad  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -3139,7 +3139,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/chrony.md5sums",
-          "content": "f83d8728f2a6a1d9a21e82e62f1e7b5c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
+          "content": "7db7bbd46c4d921c063752880e33a20c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -3181,7 +3181,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -3398,7 +3398,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/freeradius.md5sums",
-          "content": "f35fc04078fa1d7764ebd7283f0fdb14  lib/systemd/system/freeradius.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/freeradius\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/radmin\n",
+          "content": "2abd48de25a4f7e6196f772d8894a6cd  lib/systemd/system/freeradius.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/freeradius\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/radmin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -4343,7 +4343,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/openssh-server.md5sums",
-          "content": "a09e084bf8e66589f53c018cd34d80fd  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
+          "content": "3841c38ccbff81c6bcab65bfd307c41c  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -4518,7 +4518,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/rsyslog.md5sums",
-          "content": "1a1c0c129694255411aa8d1e6cb30904  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
+          "content": "be5a4c304a8d4eef1c7a3bc3dbec0fbe  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -4658,7 +4658,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/systemd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n6aea31bf417de0281162f46b581cb57e  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nb4de9ccc44a4b485e487d73ae19fb53c  lib/systemd/system/systemd-journald.service\na55caf573a42d4b4d39a802fb3389a6d  lib/systemd/system/systemd-logind.service\n1587eee069e715d8827531a2fe060a74  lib/systemd/system/systemd-networkd.service\n951ffa61c4c6778f5683566fe0bf294e  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n8c706a963cdd053050834b60499a7ef6  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nd6a7a5ea7f9c44360cdd2e78f24220bb  lib/systemd/system/systemd-journald.service\n625c6939e1e85f4b6ab31b3bc2876851  lib/systemd/system/systemd-logind.service\n7d55e91510273aed3b3978039080ec43  lib/systemd/system/systemd-networkd.service\nb60a15c1dc7101f973d7826ceba744e3  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -4763,7 +4763,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/ufw.md5sums",
-          "content": "8abfd72b0abed26b286b567522c3f8ca  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
+          "content": "c876393f4263295a7de8e5a0e8d5885b  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -5100,7 +5100,7 @@
       ]
     },
     {
-      "id": "1798052030227-7",
+      "id": "1798060196474-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -5376,7 +5376,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/at.md5sums",
-          "content": "79412692ab36b8bb3de983c14637d9a3  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
+          "content": "0404067698eba717d94301af4164b5ad  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -5565,7 +5565,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/chrony.md5sums",
-          "content": "f83d8728f2a6a1d9a21e82e62f1e7b5c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
+          "content": "7db7bbd46c4d921c063752880e33a20c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -5607,7 +5607,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -5824,7 +5824,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/freeradius.md5sums",
-          "content": "f35fc04078fa1d7764ebd7283f0fdb14  lib/systemd/system/freeradius.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/freeradius\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/radmin\n",
+          "content": "2abd48de25a4f7e6196f772d8894a6cd  lib/systemd/system/freeradius.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/freeradius\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/radmin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -6769,7 +6769,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/openssh-server.md5sums",
-          "content": "a09e084bf8e66589f53c018cd34d80fd  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
+          "content": "3841c38ccbff81c6bcab65bfd307c41c  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -6944,7 +6944,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/rsyslog.md5sums",
-          "content": "1a1c0c129694255411aa8d1e6cb30904  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
+          "content": "be5a4c304a8d4eef1c7a3bc3dbec0fbe  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7084,7 +7084,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/systemd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n6aea31bf417de0281162f46b581cb57e  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nb4de9ccc44a4b485e487d73ae19fb53c  lib/systemd/system/systemd-journald.service\na55caf573a42d4b4d39a802fb3389a6d  lib/systemd/system/systemd-logind.service\n1587eee069e715d8827531a2fe060a74  lib/systemd/system/systemd-networkd.service\n951ffa61c4c6778f5683566fe0bf294e  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n8c706a963cdd053050834b60499a7ef6  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nd6a7a5ea7f9c44360cdd2e78f24220bb  lib/systemd/system/systemd-journald.service\n625c6939e1e85f4b6ab31b3bc2876851  lib/systemd/system/systemd-logind.service\n7d55e91510273aed3b3978039080ec43  lib/systemd/system/systemd-networkd.service\nb60a15c1dc7101f973d7826ceba744e3  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7189,7 +7189,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/ufw.md5sums",
-          "content": "8abfd72b0abed26b286b567522c3f8ca  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
+          "content": "c876393f4263295a7de8e5a0e8d5885b  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7424,7 +7424,7 @@
       ]
     },
     {
-      "id": "1798052030227-8",
+      "id": "1798060196474-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -7665,7 +7665,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/at.md5sums",
-          "content": "79412692ab36b8bb3de983c14637d9a3  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
+          "content": "0404067698eba717d94301af4164b5ad  lib/systemd/system/atd.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/at\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atq\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/atrm\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/batch\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/atd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7854,7 +7854,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/chrony.md5sums",
-          "content": "f83d8728f2a6a1d9a21e82e62f1e7b5c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
+          "content": "7db7bbd46c4d921c063752880e33a20c  lib/systemd/system/chrony.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chronyc\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chronyd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7896,7 +7896,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/cron.md5sums",
-          "content": "c34d549bf1e091c2aac65780eb4a3ead  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
+          "content": "558ccb712123cb63e478468578fde4eb  lib/systemd/system/cron.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/crontab\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/cron\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9002,7 +9002,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/openssh-server.md5sums",
-          "content": "a09e084bf8e66589f53c018cd34d80fd  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
+          "content": "3841c38ccbff81c6bcab65bfd307c41c  lib/systemd/system/ssh.service\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/sshd\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9156,7 +9156,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/rsyslog.md5sums",
-          "content": "1a1c0c129694255411aa8d1e6cb30904  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
+          "content": "be5a4c304a8d4eef1c7a3bc3dbec0fbe  lib/systemd/system/rsyslog.service\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/rscryutil\n07f8784242260ea76e35096bc809f83c  usr/lib/rsyslog/rsyslog-rotate\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imfile.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imklog.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/immark.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/impstats.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imptcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imtcp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imudp.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/imuxsock.so\nd41d8cd98f00b204e9800998ecf8427e  usr/lib/x86_64-linux-gnu/rsyslog/pmciscoios.so\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/rsyslogd\n1b03acc84964cf70b8a584870bcdf9b3  usr/share/rsyslog/50-default.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9296,7 +9296,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/systemd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n6aea31bf417de0281162f46b581cb57e  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nb4de9ccc44a4b485e487d73ae19fb53c  lib/systemd/system/systemd-journald.service\na55caf573a42d4b4d39a802fb3389a6d  lib/systemd/system/systemd-logind.service\n1587eee069e715d8827531a2fe060a74  lib/systemd/system/systemd-networkd.service\n951ffa61c4c6778f5683566fe0bf294e  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  bin/journalctl\n3e2b31c72181b87149ff995e7202c0e3  bin/loginctl\n3e2b31c72181b87149ff995e7202c0e3  bin/networkctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemctl\n3e2b31c72181b87149ff995e7202c0e3  bin/systemd-tmpfiles\n8c706a963cdd053050834b60499a7ef6  lib/systemd/system/basic.target\n959959328519223a3f78e90bef297996  lib/systemd/system/graphical.target\n43083953cbe6fba64de5019761d4f3b4  lib/systemd/system/halt.target\nd16b51f613f58efccd48ddd3f7ba8128  lib/systemd/system/local-fs.target\nea2ddf96a542c7d795142c65896876e1  lib/systemd/system/multi-user.target\n38334adbcbd47f6a82d8326327e43414  lib/systemd/system/network-pre.target\n950b97c7b496fc8cb525d158a39914c6  lib/systemd/system/network.target\neea7808a82e26fb0002139eee8252bb1  lib/systemd/system/poweroff.target\nda5e11339d3b2458c862273a430da2c0  lib/systemd/system/remote-fs.target\nd6f1c4b55e0829140724f29ce96074f2  lib/systemd/system/rescue.target\ncdbeadc16d11889dec9623c63104ffd0  lib/systemd/system/sysinit.target\nd6a7a5ea7f9c44360cdd2e78f24220bb  lib/systemd/system/systemd-journald.service\n625c6939e1e85f4b6ab31b3bc2876851  lib/systemd/system/systemd-logind.service\n7d55e91510273aed3b3978039080ec43  lib/systemd/system/systemd-networkd.service\nb60a15c1dc7101f973d7826ceba744e3  lib/systemd/system/systemd-resolved.service\nd0a6826753e5a4e5e9e0366615e9d25c  lib/systemd/system/systemd-tmpfiles-clean.service\n9556afbb52e0a8e4c2c1b105a6fe0829  lib/systemd/system/systemd-tmpfiles-clean.timer\ne787d80fa4d4f28f5ecd5ff3c3a6176c  lib/systemd/system/timers.target\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-journald\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-logind\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-networkd\n3e2b31c72181b87149ff995e7202c0e3  lib/systemd/systemd-resolved\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/hostnamectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/localectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/resolvectl\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-analyze\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/systemd-id128\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/timedatectl\na84a8ce510db5f347602699fa2fdb9b9  usr/lib/sysctl.d/50-pid-max.conf\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9401,7 +9401,7 @@
         },
         {
           "path": "/var/lib/dpkg/info/ufw.md5sums",
-          "content": "8abfd72b0abed26b286b567522c3f8ca  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
+          "content": "c876393f4263295a7de8e5a0e8d5885b  lib/systemd/system/ufw.service\n3e2b31c72181b87149ff995e7202c0e3  lib/ufw/ufw-init\nf7cb318218bdf93de1db43a742a1047b  usr/sbin/ufw\n53e906b055d9145d03b6a2fadeca20f1  usr/share/ufw/iptables/after.rules\nc70580b5cabf73080989400422349ab2  usr/share/ufw/iptables/after6.rules\n554ea6948500e76ce5c1610b9c108bbf  usr/share/ufw/iptables/before.rules\n601f530a9e5862345da525ec98f5a317  usr/share/ufw/iptables/before6.rules\na3fbaef910466dcc137f9037106c78f7  usr/share/ufw/iptables/user.rules\n9d2810d270f5e8db6c6110f3f7fafa2a  usr/share/ufw/iptables/user6.rules\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9624,51 +9624,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798052030227-1",
+      "sourceDeviceId": "1798060196474-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1798052030227-2",
+      "targetDeviceId": "1798060196474-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798052030227-1",
+      "sourceDeviceId": "1798060196474-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1798052030227-3",
+      "targetDeviceId": "1798060196474-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798052030227-1",
+      "sourceDeviceId": "1798060196474-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1798052030227-8",
+      "targetDeviceId": "1798060196474-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798052030227-4",
+      "sourceDeviceId": "1798060196474-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798052030227-2",
+      "targetDeviceId": "1798060196474-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798052030227-5",
+      "sourceDeviceId": "1798060196474-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798052030227-2",
+      "targetDeviceId": "1798060196474-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798052030227-6",
+      "sourceDeviceId": "1798060196474-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798052030227-3",
+      "targetDeviceId": "1798060196474-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798052030227-7",
+      "sourceDeviceId": "1798060196474-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798052030227-3",
+      "targetDeviceId": "1798060196474-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

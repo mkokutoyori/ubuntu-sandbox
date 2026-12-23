@@ -80,7 +80,7 @@ import { findHostByAddress } from './linux/network/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
-import { apacheProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
+import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -1405,16 +1405,16 @@ export abstract class LinuxMachine extends EndHost
 
   private openActivationSocket(name: string): void {
     if (this.activationSockets.has(name)) return;
-    const entry = this.executor.serviceMgr.socketEntries().find((s) => s.unit === name);
-    if (!entry) return;
+    const port = this.executor.serviceMgr.activationPortOf(name);
+    if (port === undefined) return;
     try {
-      this.getTcpStack().listen(entry.port, {
+      this.getTcpStack().listen(port, {
         onAccept: () => { this.executor.serviceMgr.triggerSocket(name); },
       });
     } catch {
       return;
     }
-    this.activationSockets.set(name, entry.port);
+    this.activationSockets.set(name, port);
   }
 
   private closeActivationSocket(name: string): void {
@@ -2217,6 +2217,7 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'nginx') return;
       if (event === 'start') this.trapDaemonSignals('nginx', { reload: ['SIGHUP'], quit: ['SIGTERM', 'SIGINT', 'SIGQUIT'] });

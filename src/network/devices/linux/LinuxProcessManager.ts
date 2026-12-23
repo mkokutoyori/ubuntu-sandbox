@@ -288,6 +288,14 @@ export class LinuxProcessManager {
     if (process instanceof LinuxProcess) Object.assign(process, { user, uid, gid, euid: uid, suid: uid, fsuid: uid, egid: gid, sgid: gid, fsgid: gid });
   }
 
+  setCommand(pid: number, command: string, comm?: string): void {
+    const process = this.processes.get(pid);
+    if (!(process instanceof LinuxProcess) || process.titled !== null) return;
+    process.command = command;
+    process.args = tokenizeCommand(command).slice(1);
+    if (comm !== undefined) process.comm = comm;
+  }
+
   setTitle(pid: number, title: string, original: readonly string[]): void {
     const process = this.processes.get(pid);
     if (!(process instanceof LinuxProcess)) return;
