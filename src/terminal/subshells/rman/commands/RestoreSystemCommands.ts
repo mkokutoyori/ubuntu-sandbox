@@ -12,6 +12,7 @@
  * sub-shell le rende correctement.
  */
 
+import { dbUniqueNameOf } from '../core/databaseRole';
 import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall, rmanWallDay } from '../core/pureUtils';
@@ -142,7 +143,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
       const logs = spfile ? [] : (ctx.getArchivedLogs?.() ?? []).filter(log => log.nextScn > checkpoint).sort((a, b) => a.sequence - b.sequence);
       return ok([
         ...started, ...backupSetLines([holder], ctx),
-        ...(logs.length > 0 ? archivedLogLines(logs, ctx.dbName, ctx).slice(0, -1) : []),
+        ...(logs.length > 0 ? archivedLogLines(logs, dbUniqueNameOf(ctx), ctx).slice(0, -1) : []),
         ...(spfile ? [] : [`recovery will be done up to SCN ${checkpoint}`, `Media recovery start SCN is ${checkpoint}`, `Recovery must be done beyond SCN ${checkpoint} to clear datafile fuzziness`]),
         ...finished]);
     }

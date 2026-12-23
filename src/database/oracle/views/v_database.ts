@@ -99,7 +99,7 @@ registerView({
         supp.min, yesNo(supp.pk), yesNo(supp.ui),
         yesNo(instance.forceLogging), 13, 'Linux x86 64-bit', incarnation.key, incarnation.key,
         openMode === 'MOUNTED' && instance.databaseRole === 'PRIMARY' ? 0 : instance.scnForQuery(), instance.flashbackMode,
-        yesNo(supp.fk), yesNo(supp.all), instance.getParameter('db_unique_name') ?? instance.databaseName, 0,
+        yesNo(supp.fk), yesNo(supp.all), instance.getParameter('db_unique_name') ?? instance.databaseName, instance.becamePrimaryScn,
         'DISABLED', 'DISABLED', null, 0, null, null, 'NO', null, 'NO', null,
         'YES', 0, 'NOT APPLICABLE', dbid, 'NO', 'NO', 'DISABLED',
       ]]

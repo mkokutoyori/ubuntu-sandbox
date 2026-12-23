@@ -39,6 +39,9 @@
  *    fallu le REDUIRE : ma premiere redaction lui faisait verifier
  *    d'abord l'etat de la standby, donc il tombait avant le correctif,
  *    et un temoin qui tombe ne temoigne de rien.
+ *
+ * Corrigee sur une capture 19.3 : le MRP ne demarre que sur une base
+ * standby (ORA-01665 sur une primaire), `dr` le devient donc par CONVERT.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { LinuxServer } from '@/network/devices/LinuxServer';
@@ -66,12 +69,17 @@ const compte = (srv: LinuxServer): number => {
   return m ? Number(m[1]) : -1;
 };
 
+const becomeStandby = (srv: LinuxServer): void => {
+  for (const statement of ['SHUTDOWN IMMEDIATE;', 'STARTUP MOUNT;', 'ALTER DATABASE CONVERT TO PHYSICAL STANDBY;', 'ALTER DATABASE OPEN;']) lab.sql(srv, statement);
+};
+
 function paire(avecMrp: boolean): { prod: LinuxServer; dr: LinuxServer } {
   const { prod, dr } = lab;
   for (const s of [prod, dr]) {
     const db = getOracleDatabase(s.getId());
     (db.instance as unknown as { _archiveLogMode: boolean })._archiveLogMode = true;
   }
+  becomeStandby(dr);
   lab.sql(prod,
     `ALTER SYSTEM SET LOG_ARCHIVE_DEST_2 = 'SERVICE=${lab.drIp}:1521/ORCL ASYNC DB_UNIQUE_NAME=DR';`);
   lab.sql(prod, 'ALTER SYSTEM SET LOG_ARCHIVE_DEST_STATE_2 = ENABLE;');
