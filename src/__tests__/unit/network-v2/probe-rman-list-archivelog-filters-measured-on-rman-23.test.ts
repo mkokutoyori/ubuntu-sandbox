@@ -6,6 +6,7 @@
  * The simulator answered `unknown command` for completed and tag, and the no-match message for like. `recoverable` stays in TODO.md (on the container it equals ALL, no discriminating case).
  * Also measured: an unreadable time is RMAN-03002 + ORA-01858 + Help line (the simulator said `RMAN-01009 ... invalid date` for LIST BACKUP and `unknown command` for LIST ARCHIVELOG), a bare `completed` expects `after, before, between` and a bare `tag` `like, double-quoted-string, identifier, single-quoted-string, ` at the semicolon.
  * Discriminated with git stash on src/terminal: 6 of the 7 cases fall; the witness (a sequence range with no match keeps its message) passes either way.
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -58,7 +59,7 @@ describe('LIST ARCHIVELOG ALL filters', () => {
       const out = rman(line);
       expect(out).toContain('RMAN-03002: failure of list command at');
       expect(out).toContain('ORA-01858');
-      expect(out).toContain('Help: https://docs.oracle.com/error-help/db/ora-01858/');
+      expect(out).not.toContain('Help: ');
     }
   });
 
