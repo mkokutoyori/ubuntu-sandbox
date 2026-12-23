@@ -30,8 +30,8 @@ async function lab() {
   for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.0.1.1 255.255.255.0', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ip address 10.0.2.1 255.255.255.0', 'no shutdown', 'exit',
     'ip access-list extended ONLY-ICMP', 'permit icmp any any', 'exit', 'end']) await run(r1, c);
-  await run(a, 'ip addr add 10.0.1.10/24 dev eth0'); await run(a, 'ip link set eth0 up'); await run(a, 'ip route add default via 10.0.1.1');
-  await run(b, 'ip addr add 10.0.2.10/24 dev eth0'); await run(b, 'ip link set eth0 up'); await run(b, 'ip route add default via 10.0.2.1');
+  await run(a, 'sudo ip addr add 10.0.1.10/24 dev eth0'); await run(a, 'sudo ip link set eth0 up'); await run(a, 'sudo ip route add default via 10.0.1.1');
+  await run(b, 'sudo ip addr add 10.0.2.10/24 dev eth0'); await run(b, 'sudo ip link set eth0 up'); await run(b, 'sudo ip route add default via 10.0.2.1');
   return { r1, a, b };
 }
 

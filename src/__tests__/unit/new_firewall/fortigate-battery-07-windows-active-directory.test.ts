@@ -99,17 +99,17 @@ async function creerLaboHybride(): Promise<LaboHybride> {
   // Configuration IP Postes Clients LAN
   await cmd(winPc, 'netsh interface ip set address "Ethernet0" static 192.168.1.20 255.255.255.0 192.168.1.1');
   await taper(linuxPc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Configuration IP Serveurs DMZ
   await cmd(winDc, 'netsh interface ip set address "Ethernet0" static 10.10.10.10 255.255.255.0 10.10.10.1');
   await taper(linuxSrv as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 10.10.10.20/24 dev eth0',
-    'ip route add default via 10.10.10.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.10.10.20/24 dev eth0',
+    'sudo ip route add default via 10.10.10.1',
   ]);
 
   return { winPc, linuxPc, swLan, fw, swDmz, winDc, linuxSrv };
@@ -505,8 +505,8 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
       await pwsh(winDc)('Add-DhcpServerv4Scope -Name "LAN" -StartRange 192.168.1.100 -EndRange 192.168.1.200 -SubnetMask 255.255.255.0');
       await pwsh(winDc)('Set-DhcpServerv4OptionValue -ScopeId 192.168.1.0 -Router 192.168.1.1 -DnsServer 10.10.10.10 -DnsDomain corp.local');
       await taper(fw, ['config system interface', 'edit port1', 'set dhcp-relay-service enable', 'set dhcp-relay-ip "10.10.10.10"', 'next', 'end']);
-      await linuxPc.executeCommand('ip addr flush dev eth0');
-      await linuxPc.executeCommand('dhclient eth0');
+      await linuxPc.executeCommand('sudo ip addr flush dev eth0');
+      await linuxPc.executeCommand('sudo dhclient eth0');
       const resolv = await linuxPc.executeCommand('cat /etc/resolv.conf');
       expect(resolv).toMatch(/search corp\.local/);
       expect(resolv).toMatch(/nameserver 10\.10\.10\.10/);

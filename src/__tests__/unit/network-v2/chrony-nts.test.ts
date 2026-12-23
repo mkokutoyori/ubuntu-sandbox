@@ -54,8 +54,8 @@ async function lab(serverConf: string, clientConf: string, trust = true): Promis
   const server = new LinuxPC(`S${tag}`);
   const client = new LinuxPC(`C${tag}`);
   new Cable(`n${tag}`).connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ip addr add 10.0.1.1/24 dev eth0');
-  await client.executeCommand('ip addr add 10.0.1.2/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 10.0.1.1/24 dev eth0');
+  await client.executeCommand('sudo ip addr add 10.0.1.2/24 dev eth0');
   const now = simulationNowMs();
   const ca = CertificateAuthority.generate('CN=ntp-lab-ca', { now: now - 1000 });
   const issued = ca.issueCertificate({

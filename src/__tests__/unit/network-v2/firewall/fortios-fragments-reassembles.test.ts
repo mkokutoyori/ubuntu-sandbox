@@ -132,10 +132,10 @@ async function laboratoire() {
     'set dst 203.0.113.0 255.255.255.0',
     'set gateway 198.51.100.1', 'set device "port2"', 'next', 'end');
 
-  await runOn(client, ['ip link set eth0 up', `ip addr add ${CLIENT}/24 dev eth0`,
-    'ip route add default via 203.0.113.1']);
-  await runOn(serveur, ['ip link set eth0 up', `ip addr add ${SERVEUR}/24 dev eth0`,
-    'ip route add default via 192.168.1.1']);
+  await runOn(client, ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT}/24 dev eth0`,
+    'sudo ip route add default via 203.0.113.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', `sudo ip addr add ${SERVEUR}/24 dev eth0`,
+    'sudo ip route add default via 192.168.1.1']);
 
   return { fw, sh, r1, client, serveur };
 }

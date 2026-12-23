@@ -157,16 +157,16 @@ async function creerLaboTls(): Promise<LaboTls> {
   // Clients
   await cmd(winPc, 'netsh interface ip set address "Ethernet0" static 192.168.1.20 255.255.255.0 192.168.1.1');
   await taper(linuxPc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Serveurs
   await taper(srvNginx as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.10.10.10/24 dev eth0', 'ip route add default via 10.10.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.10.10.10/24 dev eth0', 'sudo ip route add default via 10.10.10.1',
   ]);
   await cmd(srvWinIis, 'netsh interface ip set address "Ethernet0" static 10.10.10.15 255.255.255.0 10.10.10.1');
   await taper(srvPki as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.10.10.50/24 dev eth0', 'ip route add default via 10.10.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.10.10.50/24 dev eth0', 'sudo ip route add default via 10.10.10.1',
   ]);
 
   return { winPc, linuxPc, swAccess, fw, swCore, srvNginx, srvWinIis, srvPki };

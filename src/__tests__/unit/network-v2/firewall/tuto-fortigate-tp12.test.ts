@@ -36,14 +36,14 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
-  await srvDmz.executeCommand('systemctl start nginx');
+  await srvDmz.executeCommand('sudo systemctl start nginx');
 
   await taper(fgt, [
     'config system interface',
@@ -138,7 +138,7 @@ describe('TP 12 — bloquer pour de vrai, sans licence', () => {
 
   it('etape 4 : une URL de la liste est REELLEMENT bloquee', async () => {
     const { fgt, pcLan, srvDmz } = await laboratoire();
-    await taper(srvDmz, ['ip addr add 192.168.20.11/24 dev eth0']);
+    await taper(srvDmz, ['sudo ip addr add 192.168.20.11/24 dev eth0']);
     await taper(fgt, [
       'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "z"', 'set domain "example.com"',

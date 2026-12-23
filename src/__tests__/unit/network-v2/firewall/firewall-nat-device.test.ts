@@ -63,10 +63,10 @@ async function buildLab() {
     predefined: false, tags: [],
   });
 
-  await run(client, ['ip link set eth0 up', 'ip addr add 198.51.100.7/24 dev eth0',
-    'ip route add default via 198.51.100.1']);
-  await run(server, ['ip link set eth0 up', 'ip addr add 192.168.50.10/24 dev eth0',
-    'ip route add default via 192.168.50.1']);
+  await run(client, ['sudo ip link set eth0 up', 'sudo ip addr add 198.51.100.7/24 dev eth0',
+    'sudo ip route add default via 198.51.100.1']);
+  await run(server, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.50.10/24 dev eth0',
+    'sudo ip route add default via 192.168.50.1']);
 
   return { fw, client, server };
 }

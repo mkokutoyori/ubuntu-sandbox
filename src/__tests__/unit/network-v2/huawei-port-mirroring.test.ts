@@ -40,8 +40,8 @@ describe('Huawei port-mirroring — observe-port + mirror to observe-port', () =
 
   it('inbound mirror copies ingress frames onto the observe-port', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     for (const c of [
       'system-view',
       'observe-port 1 interface GigabitEthernet0/0/8',
@@ -58,8 +58,8 @@ describe('Huawei port-mirroring — observe-port + mirror to observe-port', () =
 
   it('outbound mirror copies egress frames sent out the source port', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     for (const c of [
       'system-view',
       'observe-port 1 interface GigabitEthernet0/0/8',
@@ -75,8 +75,8 @@ describe('Huawei port-mirroring — observe-port + mirror to observe-port', () =
 
   it('both direction captures both directions on the mirrored port', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     for (const c of [
       'system-view',
       'observe-port 2 interface GigabitEthernet0/0/8',
@@ -95,8 +95,8 @@ describe('Huawei port-mirroring — observe-port + mirror to observe-port', () =
 
   it('undo port-mirroring removes the source — mirror stream stops', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     for (const c of [
       'system-view',
       'observe-port 3 interface GigabitEthernet0/0/8',

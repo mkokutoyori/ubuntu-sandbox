@@ -39,8 +39,8 @@ async function capturedHandshake(): Promise<string> {
   const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
   pc.powerOn();
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await run(pc, 'ip link set eth0 up');
-  await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
+  await run(pc, 'sudo ip link set eth0 up');
+  await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
   for (const line of ['config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping http', 'next', 'end']) await run(fgt, line);
   await run(pc, 'curl -s -o /dev/null --connect-timeout 3 http://192.168.10.1/');

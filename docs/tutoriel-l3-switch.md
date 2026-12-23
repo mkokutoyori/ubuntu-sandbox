@@ -185,7 +185,7 @@ Le switch est déjà routeur. Maintenant on lui demande aussi de **distribuer de
 Maintenant, sur PC1 :
 
 ```
-$ dhclient -v eth0
+$ sudo dhclient -v eth0
 ```
 
 ![dhclient -v eth0 sur PC1 : DORA complet servi par le switch](images/l3-switch/04-pc1-dhclient.png)

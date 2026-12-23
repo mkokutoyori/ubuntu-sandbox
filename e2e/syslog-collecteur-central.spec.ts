@@ -57,7 +57,7 @@ async function buildLab(page: Page): Promise<Lab> {
     const srv = store.getState().deviceInstances.get(collecteur.id) as Record<string, unknown>;
     const exec = srv.executeCommand as (c: string) => Promise<string>;
     return Promise.resolve()
-      .then(() => exec.call(srv, 'ip addr add 192.168.100.50/24 dev eth0'))
+      .then(() => exec.call(srv, 'sudo ip addr add 192.168.100.50/24 dev eth0'))
       .then(() => ({ routeur: routeur.id, collecteur: collecteur.id }));
   });
 }
@@ -77,7 +77,7 @@ test.describe('Syslog — le collecteur central, depuis l\'interface', () => {
     await typeCmd(page, "sed -i 's/^#input(type=\"imudp\" port=\"514\")/input(type=\"imudp\" port=\"514\")/' /etc/rsyslog.conf");
     await typeCmd(page, 'rsyslogd -N1');
     await waitForText(page, 'End of config validation run');
-    await typeCmd(page, 'systemctl restart rsyslog');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart rsyslog');
     await typeCmd(page, 'ss -ulnp | grep 514');
     await waitForText(page, '514');
     await closeTerminal(page);

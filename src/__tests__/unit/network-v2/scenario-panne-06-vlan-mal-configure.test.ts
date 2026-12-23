@@ -204,7 +204,7 @@ chmod +x /tmp/diag-couche2.sh`);
       await setAccessVlan('FastEthernet0/3', 20);
       await setAccessVlan('FastEthernet0/3', 10);
 
-      await run('ip neigh flush all');
+      await run('sudo ip neigh flush all');
       await run('ping -c 1 192.168.10.101');
       const voisins = await run('ip neigh show');
       expect(voisins).toContain('192.168.10.101');

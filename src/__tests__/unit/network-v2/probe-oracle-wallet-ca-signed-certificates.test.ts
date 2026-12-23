@@ -38,10 +38,10 @@ async function signedLab(trustCa: boolean) {
   const client = new LinuxPC('linux-pc', 'PC', 0, 0);
   server.powerOn(); client.powerOn();
   new Cable('c').connect(client.getPort('eth0')!, server.getPort('eth0')!);
-  await client.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 10.10.10.20/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await server.executeCommand('ip addr add 10.10.10.10/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 10.10.10.20/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 10.10.10.10/24 dev eth0');
   await client.executeCommand(`orapki wallet create -wallet ${CA_WALLET} -pwd CaPasswd1234`);
   await client.executeCommand(`orapki wallet add -wallet ${CA_WALLET} -dn "CN=Corp Root CA" -keysize 2048 -self_signed -validity 3650 -pwd CaPasswd1234`);
   await client.executeCommand(`orapki wallet export -wallet ${CA_WALLET} -dn "CN=Corp Root CA" -cert /tmp/ca.crt -pwd CaPasswd1234`);

@@ -188,8 +188,8 @@ describe('named dns64', () => {
 
     async function labV6(clients: string, extra = '') {
       const { pc, ns1 } = await buildLab(`${BASE}${extra}\n  dns64 64:ff9b::/96 { clients { ${clients} }; };`);
-      await ns1.executeCommand(`ip -6 addr add ${V6_SERVER}/64 dev eth0`);
-      await pc.executeCommand(`ip -6 addr add ${V6_CLIENT}/64 dev eth0`);
+      await ns1.executeCommand(`sudo ip -6 addr add ${V6_SERVER}/64 dev eth0`);
+      await pc.executeCommand(`sudo ip -6 addr add ${V6_CLIENT}/64 dev eth0`);
       return pc;
     }
 

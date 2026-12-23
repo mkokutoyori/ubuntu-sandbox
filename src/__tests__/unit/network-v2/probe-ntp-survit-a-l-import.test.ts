@@ -69,9 +69,9 @@ async function build(): Promise<Lab> {
     buildConnection(server, 'eth0', linux, 'eth0', 'ethernet'),
     buildConnection(server, 'eth1', windows, windows.getPorts()[0].getName(), 'ethernet'),
   ].filter((c): c is Connection => c !== null);
-  await server.executeCommand('ip addr add 192.168.100.5/24 dev eth0');
-  await server.executeCommand('ip addr add 192.168.101.5/24 dev eth1');
-  await linux.executeCommand('ip addr add 192.168.100.9/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 192.168.100.5/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 192.168.101.5/24 dev eth1');
+  await linux.executeCommand('sudo ip addr add 192.168.100.9/24 dev eth0');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 192.168.101.9 255.255.255.0');
   await server.executeCommand(tee(SERVER_CONF));
   await server.executeCommand('sudo systemctl restart chrony');

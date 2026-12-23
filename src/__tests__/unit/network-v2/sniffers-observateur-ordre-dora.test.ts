@@ -60,7 +60,7 @@ describe('Cisco : debug ip packet', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 192.168.1.250 255.255.255.0', 'no shutdown', 'end', 'debug ip packet']) await router.executeCommand(c);
     const lines: string[] = [];
     collecteDebug(router.getDebugService(), lines);
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(lines.filter(line => /d=255\.255\.255\.255/.test(line)).length).toBeGreaterThanOrEqual(4);
   });
@@ -73,7 +73,7 @@ describe('Cisco : debug ip packet', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 192.168.1.250 255.255.255.0', 'no shutdown', 'end', 'debug ip packet']) await router.executeCommand(c);
     const lines: string[] = [];
     collecteDebug(router.getDebugService(), lines);
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
     await new Promise(resolve => setTimeout(resolve, 20));
     const sources = lines.filter(line => /d=255\.255\.255\.255/.test(line) && /rcvd/.test(line))
       .map(line => /s=(\d+\.\d+\.\d+\.\d+)/.exec(line)![1]);
@@ -93,7 +93,7 @@ describe('FortiGate : diagnose sniffer packet', () => {
     console.setInput("diagnose sniffer packet port2 'udp port 67 or udp port 68' 4 l");
     console.handleKey(key('Enter'));
     for (let i = 0; i < 10; i++) await tick();
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
     for (let i = 0; i < 40; i++) await tick();
     return seen(console);
   }

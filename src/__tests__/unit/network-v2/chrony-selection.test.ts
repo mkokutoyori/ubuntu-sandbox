@@ -75,7 +75,7 @@ async function lab(servers: readonly ServerSpec[], conf: (ips: string[]) => stri
     ips.push(ip);
     routers.push(router);
   }
-  await pc.executeCommand('ip addr add 10.0.0.100/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.100/24 dev eth0');
   await write(pc, '/etc/chrony/chrony.conf', conf(ips));
   await pc.executeCommand('sudo systemctl restart chrony');
   converge(clock, run);

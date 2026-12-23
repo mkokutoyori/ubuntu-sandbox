@@ -35,7 +35,7 @@ async function bothCaptures(): Promise<{ client: Seen[]; server: Seen[]; skewed:
   const srv = new LinuxServer('linux-server', 'SRV', 100, 0);
   new Cable('c1').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
   await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await srv.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await pc.executeCommand('sudo tcpdump -nn -w /tmp/one.pcap &');
   await srv.executeCommand('tcpdump -nn -w /tmp/two.pcap &');
   await pc.executeCommand('ping -c 3 10.0.0.2');
@@ -72,7 +72,7 @@ describe('two machines capturing the same packet read one clock', () => {
     const srv = new LinuxServer('linux-server', 'SRV', 100, 0);
     new Cable('c1').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
     await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await srv.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await srv.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     await srv.executeCommand('date -s "2030-01-01 00:00:00" >/dev/null');
     await pc.executeCommand('sudo tcpdump -nn -w /tmp/one.pcap &');
     await srv.executeCommand('tcpdump -nn -w /tmp/two.pcap &');

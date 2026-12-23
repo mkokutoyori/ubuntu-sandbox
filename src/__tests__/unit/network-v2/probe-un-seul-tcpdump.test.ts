@@ -75,8 +75,8 @@ async function segment() {
   a.powerOn(); b.powerOn();
   new Cable('c1').connect(a.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(b.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  await taper(a, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await taper(b, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+  await taper(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await taper(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
   return { a, b };
 }
 

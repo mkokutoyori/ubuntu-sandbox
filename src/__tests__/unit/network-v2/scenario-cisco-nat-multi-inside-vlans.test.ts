@@ -48,7 +48,7 @@ async function buildLab(): Promise<Lab> {
   new Cable('c').connect(h99.getPort('eth0')!, sw.getPort('FastEthernet0/5')!);
   new Cable('wan').connect(router.getPort('GigabitEthernet0/1')!, outside.getPort('eth0')!);
 
-  await run(outside, [`ip addr add ${OUTSIDE_IP}/30 dev eth0`, `ip route add default via ${GW_OUTSIDE}`]);
+  await run(outside, [`sudo ip addr add ${OUTSIDE_IP}/30 dev eth0`, `sudo ip route add default via ${GW_OUTSIDE}`]);
 
   await run(sw, ['enable', 'configure terminal',
     'vlan 10', 'exit', 'vlan 20', 'exit', 'vlan 99', 'exit',
@@ -73,9 +73,9 @@ async function buildLab(): Promise<Lab> {
     'ip route 0.0.0.0 0.0.0.0 GigabitEthernet0/1',
     'end']);
 
-  await run(h10, ['ip link set eth0 up', 'ip addr add 192.168.10.101/24 dev eth0', 'ip route add default via 192.168.10.254']);
-  await run(h20, ['ip link set eth0 up', 'ip addr add 192.168.20.101/24 dev eth0', 'ip route add default via 192.168.20.254']);
-  await run(h99, ['ip link set eth0 up', 'ip addr add 192.168.99.10/24 dev eth0', 'ip route add default via 192.168.99.254']);
+  await run(h10, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.101/24 dev eth0', 'sudo ip route add default via 192.168.10.254']);
+  await run(h20, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.101/24 dev eth0', 'sudo ip route add default via 192.168.20.254']);
+  await run(h99, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.99.10/24 dev eth0', 'sudo ip route add default via 192.168.99.254']);
 
   return { h10, h20, h99, router };
 }

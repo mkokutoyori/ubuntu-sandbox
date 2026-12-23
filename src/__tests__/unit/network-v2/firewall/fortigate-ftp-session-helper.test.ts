@@ -53,9 +53,9 @@ async function buildLab(service: string): Promise<{ pc: LinuxPC; srv: LinuxServe
     `set service "${service}"`, 'set nat enable', 'next',
     'end',
   ]);
-  await type(pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']);
+  await type(pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']);
   await type(srv, [
-    'ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
     'apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd", 'echo FTP_DATA > /srv/ftp/test.txt',
   ]);
   return { pc, srv };

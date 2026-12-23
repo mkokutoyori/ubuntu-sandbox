@@ -35,8 +35,8 @@ async function lab() {
   for (const c of ['system-view', `interface ${ports[0]}`, 'ip address 10.0.1.1 255.255.255.0', 'quit',
     `interface ${ports[1]}`, 'ip address 10.0.2.1 255.255.255.0', 'quit',
     'acl number 3000', 'rule permit icmp', 'quit', 'return']) await run(r1, c);
-  await run(a, 'ip addr add 10.0.1.10/24 dev eth0'); await run(a, 'ip link set eth0 up'); await run(a, 'ip route add default via 10.0.1.1');
-  await run(b, 'ip addr add 10.0.2.10/24 dev eth0'); await run(b, 'ip link set eth0 up'); await run(b, 'ip route add default via 10.0.2.1');
+  await run(a, 'sudo ip addr add 10.0.1.10/24 dev eth0'); await run(a, 'sudo ip link set eth0 up'); await run(a, 'sudo ip route add default via 10.0.1.1');
+  await run(b, 'sudo ip addr add 10.0.2.10/24 dev eth0'); await run(b, 'sudo ip link set eth0 up'); await run(b, 'sudo ip route add default via 10.0.2.1');
   const manager = new TerminalManager();
   const session = manager.getSession(manager.openTerminal(r1)!) as HuaweiTerminalSession;
   for (let i = 0; i < 30 && session.isBooting; i++) await new Promise((r) => setTimeout(r, 50));

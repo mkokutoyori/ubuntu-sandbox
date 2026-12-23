@@ -40,8 +40,8 @@ async function lab(...sniffer: string[]) {
   new Cable('a').connect(pc.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('b').connect(srv.getPort('eth0')!, hub.getPort('eth1')!);
   new Cable('c').connect(fgt.getPort('port3')!, hub.getPort('eth2')!);
-  await type(pc, ['ip addr add 10.9.0.10/24 dev eth0', 'ip link set eth0 up']);
-  await type(srv, ['ip addr add 10.9.0.20/24 dev eth0', 'ip link set eth0 up', 'systemctl start nginx',
+  await type(pc, ['sudo ip addr add 10.9.0.10/24 dev eth0', 'sudo ip link set eth0 up']);
+  await type(srv, ['sudo ip addr add 10.9.0.20/24 dev eth0', 'sudo ip link set eth0 up', 'systemctl start nginx',
     `sh -c 'printf "${SITE}" > /etc/nginx/sites-available/default'`, 'systemctl restart nginx']);
   const replies = await type(fgt, [
     'config webfilter urlfilter', 'edit 1', 'set name "BLOCKED"', 'config entries', 'edit 1', 'set url "*gambling.example*"', 'set type wildcard',

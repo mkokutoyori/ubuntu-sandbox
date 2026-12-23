@@ -173,8 +173,8 @@ async function laboratoireSsh() {
     'config system admin', 'edit "admin"',
     'set password "Secret123"', 'set accprofile "super_admin"', 'next', 'end');
 
-  await poste.executeCommand('ip link set eth0 up');
-  await poste.executeCommand('ip addr add 192.168.1.10/24 dev eth0');
+  await poste.executeCommand('sudo ip link set eth0 up');
+  await poste.executeCommand('sudo ip addr add 192.168.1.10/24 dev eth0');
 
   const host = new LinuxTerminalSession('h', poste);
   await host.init?.();

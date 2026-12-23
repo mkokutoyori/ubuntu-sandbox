@@ -30,8 +30,8 @@ async function lab() {
     'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
     'set action accept', 'set service "ALL"', 'next', 'end',
   ]);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 192.168.7.10/24 dev eth0', 'ip route add default via 192.168.7.1']);
-  await taper(radius as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.7.0.50/24 dev eth0', 'ip route add default via 10.7.0.1']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.7.10/24 dev eth0', 'sudo ip route add default via 192.168.7.1']);
+  await taper(radius as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.7.0.50/24 dev eth0', 'sudo ip route add default via 10.7.0.1']);
   await radius.executeCommand('printf \'client lab {\\n\\tipaddr = 192.168.7.0/24\\n\\tsecret = S3cret\\n}\\n\' > /etc/freeradius/3.0/clients.conf');
   await radius.executeCommand('printf \'bob Cleartext-Password := "BobPassword"\\n\' > /etc/freeradius/3.0/users');
   await radius.executeCommand('systemctl restart freeradius');

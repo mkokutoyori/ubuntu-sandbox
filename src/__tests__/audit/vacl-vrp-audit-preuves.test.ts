@@ -83,8 +83,8 @@ async function labo() {
   const b = new LinuxPC('linux-pc', 'PC-B', 0, 0);
   new Cable('ca').connect(a.getPort('eth0')!, sw.getPort('GigabitEthernet0/0/1')!);
   new Cable('cb').connect(b.getPort('eth0')!, sw.getPort('GigabitEthernet0/0/2')!);
-  await a.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-  await b.executeCommand('ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
+  await a.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+  await b.executeCommand('sudo ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
   return { sw, a, b };
 }
 

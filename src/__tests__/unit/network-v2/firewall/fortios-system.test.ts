@@ -74,10 +74,10 @@ async function laboratoireL1() {
     'set allowaccess ping',
     'next', 'end');
 
-  await runOn(lan, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(wan, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(lan, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(wan, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, lan, wan };
 }

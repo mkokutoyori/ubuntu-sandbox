@@ -82,10 +82,10 @@ describe('a wrapper finds its program in the PATH, as execvp does', () => {
     expect(await pc.executeCommand('nice nosuch; echo rc=$?')).toBe('nice: ‘nosuch’: No such file or directory\nrc=127');
   });
 
-  it('ip netns exec reports the program it could not run', async () => {
+  it('sudo ip netns exec reports the program it could not run', async () => {
     const pc = await machineWithScripts();
-    await pc.executeCommand('ip netns add ns1');
-    expect(await pc.executeCommand('ip netns exec ns1 nosuch; echo rc=$?')).toBe('exec of "nosuch" failed: No such file or directory\nrc=1');
+    await pc.executeCommand('sudo ip netns add ns1');
+    expect(await pc.executeCommand('sudo ip netns exec ns1 nosuch; echo rc=$?')).toBe('exec of "nosuch" failed: No such file or directory\nrc=1');
   });
 
   it('stdbuf does not take the failure of its child for its own', async () => {

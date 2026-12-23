@@ -85,14 +85,14 @@ async function laboratoire() {
   const serveurDns = new AuthoritativeServer(store);
   bindDnsUdpServer(dns, (query) => serveurDns.answer(query));
 
-  await runOn(dns, ['ip link set eth0 up', `ip addr add ${RESOLVEUR}/24 dev eth0`,
-    'ip route add default via 192.168.1.1']);
-  await runOn(web, ['ip link set eth0 up', `ip addr add ${SERVEUR_WEB}/24 dev eth0`,
-    'ip route add default via 192.168.1.1', 'systemctl start nginx']);
-  await runOn(autre, ['ip link set eth0 up', `ip addr add ${AUTRE_WEB}/24 dev eth0`,
-    'ip route add default via 192.168.1.1', 'systemctl start nginx']);
-  await runOn(client, ['ip link set eth0 up', `ip addr add ${CLIENT}/24 dev eth0`,
-    'ip route add default via 203.0.113.1']);
+  await runOn(dns, ['sudo ip link set eth0 up', `sudo ip addr add ${RESOLVEUR}/24 dev eth0`,
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(web, ['sudo ip link set eth0 up', `sudo ip addr add ${SERVEUR_WEB}/24 dev eth0`,
+    'sudo ip route add default via 192.168.1.1', 'systemctl start nginx']);
+  await runOn(autre, ['sudo ip link set eth0 up', `sudo ip addr add ${AUTRE_WEB}/24 dev eth0`,
+    'sudo ip route add default via 192.168.1.1', 'systemctl start nginx']);
+  await runOn(client, ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT}/24 dev eth0`,
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, client, zone };
 }

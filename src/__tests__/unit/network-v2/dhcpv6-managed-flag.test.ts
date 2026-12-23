@@ -94,8 +94,8 @@ describe('the request is not repeated', () => {
     // An advertisement arrives on every solicitation and every link-up:
     // without a guard the host would ask again each time.
     const { h } = await lab({ managed: true });
-    await h.executeCommand('ip link set eth0 down');
-    await h.executeCommand('ip link set eth0 up');
+    await h.executeCommand('sudo ip link set eth0 down');
+    await h.executeCommand('sudo ip link set eth0 up');
     const leases = (await globalAddresses(h))
       .filter((a) => /^2001:db8:aa::\d+\/64$/.test(a));
     expect(leases).toEqual(['2001:db8:aa::2/64']);
@@ -105,7 +105,7 @@ describe('the request is not repeated', () => {
 describe('the client still answers the command', () => {
   it('dhclient -6 still works and returns its transcript', async () => {
     const { h } = await lab({ managed: false });
-    const output = await h.executeCommand('dhclient -6 -v eth0');
+    const output = await h.executeCommand('sudo dhclient -6 -v eth0');
     expect(output).toContain('DHCPv6 SOLICIT');
     expect(output).toContain('DHCPv6 REPLY of 2001:db8:aa::2');
   });

@@ -67,7 +67,7 @@ async function lab(): Promise<Lab> {
   windows.powerOn();
   windows.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
-  await linux.executeCommand('ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
   const closes = new Map<TcpSocket, string[]>();
   return {

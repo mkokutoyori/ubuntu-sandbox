@@ -164,8 +164,8 @@ async function lan(kind: ServerKind): Promise<Lan> {
   new Cable('linux').connect(linux.getPort('eth0')!, hub.getPorts()[1]);
   new Cable('sniffer').connect(sniffer.getPort('eth0')!, hub.getPorts()[2]);
   new Cable('windows').connect(windows.getPorts()[0], hub.getPorts()[3]);
-  await type(linux, ['ip link set eth0 up']);
-  await type(sniffer, ['ip link set eth0 up', 'ip addr add 10.0.0.50/24 dev eth0']);
+  await type(linux, ['sudo ip link set eth0 up']);
+  await type(sniffer, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.50/24 dev eth0']);
   const onWire = record(sniffer.getPort('eth0')!);
   const shell = PowerShellSubShell.create(windows).subShell;
   return { linux, windows, sniffer, onWire, powershell: async line => (await shell.processLine(line)).output.join('\n') };
@@ -185,7 +185,7 @@ describe.each(SERVERS)('a Linux and a Windows client facing a %s', kind => {
   it('gives both clients an address, and the sniffer sees the whole exchange', async () => {
     const { linux, windows, onWire, powershell } = await lan(kind);
 
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
     await powershell('ipconfig /renew');
 
     expect((await linux.executeCommand('ip -4 addr show eth0'))).toMatch(/inet 10\.0\.0\.\d+\/24/);
@@ -199,7 +199,7 @@ describe.each(SERVERS)('a Linux and a Windows client facing a %s', kind => {
   it('puts the client identifier on every Linux and every Windows request', async () => {
     const { linux, windows, onWire, powershell } = await lan(kind);
 
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
     await powershell('ipconfig /renew');
 
     for (const host of [linux, windows]) {
@@ -214,7 +214,7 @@ describe.each(SERVERS)('a Linux and a Windows client facing a %s', kind => {
   it('asks like dhclient: 13 options, no FQDN, the hostname', async () => {
     const { linux, onWire } = await lan(kind);
 
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
 
     for (const entry of requestsOf(onWire, macOf(linux))) {
       expect(entry.packet.getOption(55)).toEqual([1, 28, 2, 3, 15, 6, 119, 12, 44, 47, 26, 121, 42]);
@@ -243,7 +243,7 @@ describe.each(SERVERS)('a Linux and a Windows client facing a %s', kind => {
     const { linux, sniffer, powershell } = await lan(kind);
     await sniffer.executeCommand('sudo tcpdump -i eth0 -nn -vv -w /tmp/dhcp.pcap udp port 67 or udp port 68 &');
 
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
     await powershell('ipconfig /renew');
     await sniffer.executeCommand('kill %1');
     const dump = await sniffer.executeCommand('sudo tcpdump -nn -vv -r /tmp/dhcp.pcap');
@@ -258,7 +258,7 @@ describe.each(SERVERS)('a Linux and a Windows client facing a %s', kind => {
   it('stamps each sender with the TTL of its own system and clears DF', async () => {
     const { linux, windows, onWire, powershell } = await lan(kind);
 
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
     await powershell('ipconfig /renew');
 
     for (const entry of requestsOf(onWire, macOf(linux))) {
@@ -274,10 +274,10 @@ describe.each(SERVERS)('a Linux and a Windows client facing a %s', kind => {
 
   it('releases with the client identifier, in unicast to the server', async () => {
     const { linux, windows, onWire, powershell } = await lan(kind);
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
     await powershell('ipconfig /renew');
 
-    await linux.executeCommand('dhclient -r eth0');
+    await linux.executeCommand('sudo dhclient -r eth0');
     await powershell('ipconfig /release');
 
     for (const host of [linux, windows]) {
@@ -340,7 +340,7 @@ describe('Windows renews in unicast, and says only what ipconfig says', () => {
 describe('the Linux side says what dhclient and the kernel say', () => {
   it('writes no metric on the connected route', async () => {
     const { linux } = await lan('Cisco router');
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
 
     const routes = await linux.executeCommand('ip route');
 
@@ -351,7 +351,7 @@ describe('the Linux side says what dhclient and the kernel say', () => {
   it('prints the dhclient 4.4.1 transcript with -v', async () => {
     const { linux } = await lan('Cisco router');
 
-    const out = await linux.executeCommand('dhclient -v eth0');
+    const out = await linux.executeCommand('sudo dhclient -v eth0');
 
     expect(out.split('\n').slice(0, 5)).toEqual([
       'Internet Systems Consortium DHCP Client 4.4.1',
@@ -370,11 +370,11 @@ describe('the Linux side says what dhclient and the kernel say', () => {
 
   it('is silent without -v, on release as on acquisition, and prints DHCPRELEASE with it', async () => {
     const { linux } = await lan('Cisco router');
-    expect(await linux.executeCommand('dhclient eth0')).toBe('');
+    expect(await linux.executeCommand('sudo dhclient eth0')).toBe('');
 
-    expect(await linux.executeCommand('dhclient -r eth0')).toBe('');
-    await linux.executeCommand('dhclient eth0');
-    expect(await linux.executeCommand('dhclient -v -r eth0'))
+    expect(await linux.executeCommand('sudo dhclient -r eth0')).toBe('');
+    await linux.executeCommand('sudo dhclient eth0');
+    expect(await linux.executeCommand('sudo dhclient -v -r eth0'))
       .toMatch(/DHCPRELEASE of 10\.0\.0\.\d+ on eth0 to 10\.0\.0\.1 port 67 \(xid=0x[0-9a-f]+\)$/);
   });
 });
@@ -383,7 +383,7 @@ describe('a Windows Server scope without a duration', () => {
   it('offers eight days', async () => {
     const { linux, onWire } = await lan('Windows Server');
 
-    await linux.executeCommand('dhclient eth0');
+    await linux.executeCommand('sudo dhclient eth0');
 
     const [offer] = from(onWire, macOf(linux), 'DHCPOFFER');
     expect(offer.packet.getOption(51)).toBe(8 * 86400);

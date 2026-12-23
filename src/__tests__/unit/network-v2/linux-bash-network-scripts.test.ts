@@ -17,8 +17,8 @@ describe('Bash shell constructs + network commands coexist', () => {
     [pc, srv, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc.executeCommand('ifconfig eth0 192.168.1.1');
-    await srv.executeCommand('ifconfig eth0 192.168.1.2');
+    await pc.executeCommand('sudo ifconfig eth0 192.168.1.1');
+    await srv.executeCommand('sudo ifconfig eth0 192.168.1.2');
   });
 
   it('for-loop with $var inside ping argument runs without parser error', async () => {

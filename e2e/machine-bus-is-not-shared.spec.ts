@@ -19,7 +19,7 @@ test.describe('the canvas follows autonomous changes without a shared bus', () =
         .__networkStore.getState().revision);
 
     await openTerminal(page, lab.linux1);
-    await typeCommand(page, 'ip link set eth0 down');
+    await typeCommand(page, 'echo admin | sudo -S ip link set eth0 down');
 
     await expect.poll(async () => page.evaluate(() =>
       (window as unknown as { __networkStore: { getState(): { revision: number } } })

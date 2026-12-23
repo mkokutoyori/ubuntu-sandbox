@@ -117,7 +117,7 @@ test.describe('F7.1 — /etc/ssh/sshd_config supprimé (UI réelle)', () => {
     await openTerminal(page, srv);
 
     await typeCmd(page, 'sudo rm /etc/ssh/sshd_config');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     const out = await outputSince(page, 'sudo systemctl restart ssh');
     expect(out).toContain('/etc/ssh/sshd_config');
@@ -132,7 +132,7 @@ test.describe('F7.1 — /etc/ssh/sshd_config supprimé (UI réelle)', () => {
 
     await openTerminal(page, srv);
     await typeCmd(page, 'sudo rm /etc/ssh/sshd_config');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     await closeTerminal(page);
 
     // C'est l'assertion qui compte : la fonctionnalité a disparu, elle
@@ -148,7 +148,7 @@ test.describe('F7.1 — /etc/ssh/sshd_config supprimé (UI réelle)', () => {
     await openTerminal(page, srv);
 
     await typeCmd(page, 'sudo truncate -s 0 /etc/ssh/sshd_config');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     await typeCmd(page, 'systemctl is-active ssh');
 
     expect(await outputSince(page, 'systemctl is-active ssh')).toContain('active');
@@ -159,12 +159,12 @@ test.describe('F7.1 — /etc/ssh/sshd_config supprimé (UI réelle)', () => {
     await openTerminal(page, srv);
 
     await typeCmd(page, 'sudo rm /etc/ssh/sshd_config');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     await typeCmd(page, 'systemctl is-active ssh');
     expect(await outputSince(page, 'systemctl is-active ssh')).not.toContain('active');
 
     await typeCmd(page, "sudo sh -c 'echo Port 22 > /etc/ssh/sshd_config'");
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     await typeCmd(page, 'systemctl is-active ssh');
     expect(await outputSince(page, 'systemctl is-active ssh')).toContain('active');
     await closeTerminal(page);
@@ -181,7 +181,7 @@ test.describe('F7.2 — clés d\'hôte supprimées (UI réelle)', () => {
     await openTerminal(page, srv);
 
     await typeCmd(page, 'sudo rm -f /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_rsa_key /etc/ssh/ssh_host_ecdsa_key');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     expect(await outputSince(page, 'sudo systemctl restart ssh'))
       .toContain('sshd: no hostkeys available -- exiting.');
@@ -196,7 +196,7 @@ test.describe('F7.2 — clés d\'hôte supprimées (UI réelle)', () => {
 
     await typeCmd(page, "sudo sh -c 'echo stub > /etc/ssh/ssh_host_rsa_key'");
     await typeCmd(page, 'sudo rm -f /etc/ssh/ssh_host_ed25519_key');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
     await typeCmd(page, 'systemctl is-active ssh');
 
     expect(await outputSince(page, 'systemctl is-active ssh')).toContain('active');
@@ -208,7 +208,7 @@ test.describe('F7.2 — clés d\'hôte supprimées (UI réelle)', () => {
 
     await typeCmd(page, 'sudo rm /etc/ssh/sshd_config');
     await typeCmd(page, 'sudo rm -f /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_rsa_key /etc/ssh/ssh_host_ecdsa_key');
-    await typeCmd(page, 'sudo systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     const out = await outputSince(page, 'sudo systemctl restart ssh');
     expect(out).toContain('sshd_config');

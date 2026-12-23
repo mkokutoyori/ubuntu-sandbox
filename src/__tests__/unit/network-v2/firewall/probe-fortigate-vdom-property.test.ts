@@ -147,8 +147,8 @@ describe('system vdom-property', () => {
         'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"',
         'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end',
         ...(limited ? ['config system vdom-property', 'edit root', 'set session 1', 'next', 'end'] : []));
-      for (const c of ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']) await pc.executeCommand(c);
-      for (const c of ['ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1', 'systemctl start nginx']) await web.executeCommand(c);
+      for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']) await pc.executeCommand(c);
+      for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1', 'systemctl start nginx']) await web.executeCommand(c);
       return { pc };
     }
 

@@ -52,9 +52,9 @@ async function lab(serverConf: string) {
     'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'exit', 'ntp master 2', 'end']) {
     await router.executeCommand(command);
   }
-  await server.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-  await server.executeCommand('ip addr add 10.0.1.1/24 dev eth1');
-  await client.executeCommand('ip addr add 10.0.1.2/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 10.0.1.1/24 dev eth1');
+  await client.executeCommand('sudo ip addr add 10.0.1.2/24 dev eth0');
   await write(server, '/etc/chrony/chrony.conf', serverConf);
   await server.executeCommand('sudo systemctl restart chrony');
   converge(clock, 200_000);

@@ -52,8 +52,8 @@ describe('second passage — les controles non attaques appliquent-ils ?', () =>
 
     await cli(rt, ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'end']);
-    await pc.executeCommand('ip addr add 10.0.0.10/24 dev eth0');
-    await pc.executeCommand('ip link set eth0 up');
+    await pc.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
+    await pc.executeCommand('sudo ip link set eth0 up');
 
     note(`[uRPF-T] TEMOIN avant durcissement : ${await perte(pc, '10.0.0.1')}`);
 
@@ -92,10 +92,10 @@ describe('second passage — les controles non attaques appliquent-ils ?', () =>
     sw.powerOn(); a.powerOn(); b.powerOn();
     new Cable('c1').connect(a.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(b.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await a.executeCommand('ip addr add 10.0.0.10/24 dev eth0');
-    await a.executeCommand('ip link set eth0 up');
-    await b.executeCommand('ip addr add 10.0.0.11/24 dev eth0');
-    await b.executeCommand('ip link set eth0 up');
+    await a.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
+    await a.executeCommand('sudo ip link set eth0 up');
+    await b.executeCommand('sudo ip addr add 10.0.0.11/24 dev eth0');
+    await b.executeCommand('sudo ip link set eth0 up');
 
     const pose = await cli(sw, ['enable', 'configure terminal',
       'interface FastEthernet0/1',
@@ -246,10 +246,10 @@ describe('second passage — les controles non attaques appliquent-ils ?', () =>
     sw.powerOn(); victime.powerOn(); pirate.powerOn();
     new Cable('v').connect(victime.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('p').connect(pirate.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await victime.executeCommand('ip addr add 10.0.0.10/24 dev eth0');
-    await victime.executeCommand('ip link set eth0 up');
-    await pirate.executeCommand('ip addr add 10.0.0.66/24 dev eth0');
-    await pirate.executeCommand('ip link set eth0 up');
+    await victime.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
+    await victime.executeCommand('sudo ip link set eth0 up');
+    await pirate.executeCommand('sudo ip addr add 10.0.0.66/24 dev eth0');
+    await pirate.executeCommand('sudo ip link set eth0 up');
 
     const pose = await cli(sw, ['enable', 'configure terminal',
       'ip arp inspection vlan 1', 'end']);
@@ -453,8 +453,8 @@ describe('second passage — les controles non attaques appliquent-ils ?', () =>
       rt.powerOn(); pc.powerOn();
       new Cable(`a${String(methodes).length}`).connect(
         pc.getPort('eth0')!, rt.getPort('GigabitEthernet0/0')!);
-      await pc.executeCommand('ip addr add 10.0.0.10/24 dev eth0');
-      await pc.executeCommand('ip link set eth0 up');
+      await pc.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
+      await pc.executeCommand('sudo ip link set eth0 up');
       await cli(rt, ['enable', 'configure terminal',
         'interface GigabitEthernet0/0', 'ip address 10.0.0.1 255.255.255.0',
         'no shutdown', 'exit',

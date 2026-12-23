@@ -40,10 +40,10 @@ async function buildRoutedTopo(serverSideMtu: number) {
   const c2 = new Cable('c2'); c2.setEventBus(bus);
   c2.connect(r1.getPort('GigabitEthernet0/1')!, srv.getPort('eth0')!);
 
-  await cli.executeCommand('ifconfig eth0 10.0.1.10 netmask 255.255.255.0');
-  await cli.executeCommand('ip route add default via 10.0.1.1');
-  await srv.executeCommand('ifconfig eth0 10.0.2.10 netmask 255.255.255.0');
-  await srv.executeCommand('ip route add default via 10.0.2.1');
+  await cli.executeCommand('sudo ifconfig eth0 10.0.1.10 netmask 255.255.255.0');
+  await cli.executeCommand('sudo ip route add default via 10.0.1.1');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.2.10 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ip route add default via 10.0.2.1');
 
   await r1.executeCommand('enable');
   await r1.executeCommand('configure terminal');

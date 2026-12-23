@@ -37,8 +37,8 @@ async function lab() {
   const manager = new LinuxPC('linux-pc', 'PC1');
   new Cable('c1').connect(manager.getPort('eth0')!, server.getPort('eth0')!);
   await manager.executeCommand('sudo su -');
-  await manager.executeCommand('ip addr add 10.0.9.1/24 dev eth0');
-  await manager.executeCommand('ip link set eth0 up');
+  await manager.executeCommand('sudo ip addr add 10.0.9.1/24 dev eth0');
+  await manager.executeCommand('sudo ip link set eth0 up');
   await server.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.9.2 255.255.255.0');
   return { server, manager, ps: powershell(server) };
 }

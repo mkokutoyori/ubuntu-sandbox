@@ -30,7 +30,7 @@ import type { IRmanCatalogRepository } from '../catalog/IRmanCatalogRepository';
 import { catalogRecoveryAreaFiles, rememberUncataloged } from '../commands/CatalogCommand';
 import { IMPLICIT_CROSSCHECK_STEP } from '../core/automaticChannelSession';
 import type {
-  IRmanOracleContext, ArchivedLogRecord, BlockCorruptionType, DatafileInfo, ShippedDatafile,
+  IRmanOracleContext, ArchivedLogRecord, BlockCorruptionType, DatafileInfo,
 } from '../integration/IRmanOracleContext';
 import {
   bannerIsIntact, restoreFailureLines, validateBackupPiece, checkBackupPieceHeader, damagedDatafileBlocks, datafileFault, setValidationLines, type PieceVerdict,
@@ -72,6 +72,7 @@ import { binaryCompressedBytes } from '../policy/binaryCompression';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { JobBuilder } from './JobBuilder';
+import { Duplication, type DuplicationRequest } from './Duplication';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, currentIncarnationScn, inCurrentIncarnation, isBackupOf, redoOrder, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
@@ -324,7 +325,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       case 'RESTORE_ARCHIVELOG': return this._doRestoreArchivelog(job);
       case 'RECOVER_DATABASE':   return this._doRecover(job);
       case 'FLASHBACK_DATABASE': return this._doFlashback(job);
-      case 'DUPLICATE_DATABASE': return this._doDuplicate(job, channelId);
+      case 'DUPLICATE_DATABASE': return this._doDuplicate(job);
       case 'CROSSCHECK':         return this._doCrosscheck(job);
       case 'DELETE_EXPIRED':     return this._doDeleteExpired(job);
       case 'DELETE_OBSOLETE':    return this._doDeleteObsolete(job);
@@ -2119,145 +2120,28 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._auxiliaryContext = ctx;
   }
 
-  private _doDuplicate(job: RmanJob, channelId: string): Result<void, RmanError> {
-    if (job.params?.forStandby === 'true') return this._doDuplicateForStandby(job, channelId);
-    const aux = (job.params?.auxiliary ?? 'AUX').toUpperCase();
-    const snap = this._catalog.listAll();
-    if (snap.ok === false) return snap;
-    if (snap.value.sets.length === 0) {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06023_NO_DUPLICATE_BACKUP));
-    }
-    const images = this._newestImages(snap.value.sets);
-    const target = this._auxiliaryContext ?? this._ctx;
-    const auxnames = new Map((job.params?.auxnames ?? '').split('\n').filter(Boolean).map((entry): [number, string] => [Number(entry.slice(0, entry.indexOf('='))), entry.slice(entry.indexOf('=') + 1)]));
-    for (const df of this._ctx.getDatafiles()) {
-      const dest = auxnames.get(df.fileNo) ?? df.path.replace(this._ctx.dbName.toUpperCase(), aux);
-      this._bus.emit({
-        type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
-        fileNo: df.fileNo, to: dest,
-      });
-      target.vfs.ensureDirectory?.(dest.slice(0, dest.lastIndexOf('/')));
-      const body = images[df.path];
-      const written = target.vfs.writeFile(
-        dest, new TextEncoder().encode(body ?? `[ORACLE DATAFILE - ${aux} duplicate]`));
-      if (written.ok === false) return written;
-      const restoreMs = simulateBackupElapsedMs(df.sizeBytes);
-      this._ctx.spendHostTime?.(restoreMs);
-      this._bus.emit({
-        type: 'RESTORE_DATAFILE_COMPLETED', jobId: job.id,
-        fileNo: df.fileNo, elapsedMs: restoreMs,
-      });
-    }
-    return ok(undefined);
-  }
-
-  private _standbyRefusal(reason: string): RmanError {
-    return rmanStack(RMAN_ERRORS.RMAN_05501, reason);
-  }
-
-  private _doDuplicateForStandby(job: RmanJob, channelId: string): Result<void, RmanError> {
-    const params = job.params ?? {};
-    const aux = this._auxiliaryContext;
-    if (!aux) {
-      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06174));
-    }
-    const auxState = aux.getInstanceState?.() ?? 'NOMOUNT';
-    if (auxState === 'MOUNT' || auxState === 'OPEN') {
-      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_05500));
-    }
-    const fromActive = params.fromActive === 'true';
-    let images: Record<string, string> = {};
-    if (!fromActive) {
-      const snap = this._catalog.listAll();
-      if (snap.ok === false) return snap;
-      if (snap.value.sets.length === 0) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_06023_NO_DUPLICATE_BACKUP));
-      }
-      images = this._newestImages(snap.value.sets);
-    } else {
-      this._ctx.checkpointDatafiles?.();
-    }
-    const datafiles = this._ctx.getDatafiles();
-    if (params.noFilenameCheck !== 'true') {
-      const shared = datafiles[0];
-      if (shared) {
-        return err(this._standbyRefusal(rmanMessage(RMAN_ERRORS.RMAN_05001, shared.path)));
-      }
-    }
-    const dbUniqueName = this._ctx.getSpfileParam('db_unique_name') ?? this._ctx.dbName;
-    for (const path of this._controlFilePaths()) {
-      const body = this._localFileBody(path);
-      if (body === null) continue;
-      const sent = this._sendToAuxiliary(aux, {
-        fileNo: 0, path, tablespace: '', tablespaceType: 'CONTROLFILE',
-        sizeBytes: body.length, body, fromDbUniqueName: dbUniqueName, kind: 'CONTROLFILE',
-      });
-      if (sent.ok === false) return sent;
-    }
-    for (const df of datafiles) {
-      const body = fromActive ? this._localFileBody(df.path) : (images[df.path] ?? null);
-      if (body === null) {
-        return err(this._standbyRefusal(oracleError(ORACLE_ERRORS.ORA_01110, df.fileNo, df.path)));
-      }
-      this._bus.emit({
-        type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
-        fileNo: df.fileNo, to: df.path,
-      });
-      const sent = this._sendToAuxiliary(aux, {
-        fileNo: df.fileNo, path: df.path, tablespace: df.tablespace,
-        tablespaceType: 'PERMANENT', sizeBytes: df.sizeBytes, body,
-        fromDbUniqueName: dbUniqueName, kind: 'DATAFILE',
-      });
-      if (sent.ok === false) return sent;
-      const restoreMs = simulateBackupElapsedMs(df.sizeBytes);
-      this._ctx.spendHostTime?.(restoreMs);
-      this._bus.emit({
-        type: 'RESTORE_DATAFILE_COMPLETED', jobId: job.id,
-        fileNo: df.fileNo, elapsedMs: restoreMs,
-      });
-    }
-    const mounted = aux.runSqlStatement?.('ALTER DATABASE MOUNT STANDBY DATABASE');
-    if (!mounted) {
-      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06174));
-    }
-    if (mounted.ok === false) {
-      return err(this._standbyRefusal(mounted.error));
-    }
-    this._bus.emit({
-      type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'mount_standby', pct: 80,
-      message: 'sql statement: alter database mount standby database',
-    });
-    if (params.doRecover === 'true') {
-      aux.runSqlStatement?.('ALTER DATABASE RECOVER MANAGED STANDBY DATABASE');
-      aux.runSqlStatement?.('ALTER DATABASE RECOVER MANAGED STANDBY DATABASE CANCEL');
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'recover_standby', pct: 90,
-        message: 'recover clone database',
-      });
-    }
-    return ok(undefined);
-  }
-
-  private _controlFilePaths(): ReadonlyArray<string> {
-    const declared = this._ctx.getControlFilePaths?.();
-    if (declared && declared.length > 0) return declared;
-    const single = this._ctx.getControlFilePath?.();
-    return single ? [single] : [];
-  }
-
-  private _localFileBody(path: string): string | null {
-    const read = this._ctx.vfs.readFile(path);
-    if (read.ok === false) return null;
-    const body = new TextDecoder().decode(read.value);
-    return body.length === 0 ? null : body;
-  }
-
-  private _sendToAuxiliary(
-    aux: IRmanOracleContext, file: ShippedDatafile,
-  ): Result<void, RmanError> {
-    if (aux.receiveDatafile) return aux.receiveDatafile(file);
-    aux.vfs.ensureDirectory?.(file.path.slice(0, file.path.lastIndexOf('/')));
-    return aux.vfs.writeFile(file.path, new TextEncoder().encode(file.body), file.sizeBytes);
+  private _doDuplicate(job: RmanJob): Result<void, RmanError> {
+    const auxiliary = this._auxiliaryContext;
+    if (auxiliary === null) return err(rmanStack(RMAN_ERRORS.RMAN_05501, RMAN_ERRORS.RMAN_06174));
+    const resolved = this._withRestorePointScn(job.params ?? {});
+    if (resolved.ok === false) return resolved;
+    const params = resolved.value;
+    const untilRefusal = this._untilBeforeResetlogs(params);
+    const bound = this._recoveryBound(params, () => this._archivedRedo(this._archivedLogs()));
+    const snapshot = this._catalog.listAll();
+    return new Duplication(
+      {
+        ...(JSON.parse(params.request ?? '{}') as Omit<DuplicationRequest, 'newNames' | 'untilScn'>),
+        newNames: new Map(JSON.parse(params.newNames ?? '[]') as [number, string][]),
+        ...(Number.isFinite(bound) ? { untilScn: bound + 1 } : {}),
+      },
+      {
+        target: this._ctx, auxiliary, channels: this._channels().length, untilRefusal,
+        backupSets: snapshot.ok ? snapshot.value.sets : [],
+        archivedLogs: () => this._archivedLogsOfRepository().filter(log => this._lineage().holdsRedo(log)),
+        say: line => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'duplicate', pct: 50, message: line }); },
+      },
+    ).run();
   }
 
   private _untilBeforeCheckpoint(params: Readonly<Record<string, string>>): RmanError | null {

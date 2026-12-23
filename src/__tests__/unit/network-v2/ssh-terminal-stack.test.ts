@@ -60,10 +60,10 @@ async function buildLan(): Promise<Lan> {
   new Cable('c3').connect(pc3.getPort('eth0')!, sw.getPort('eth2')!);
   new Cable('c4').connect(pc4.getPort('eth0')!, sw.getPort('eth3')!);
 
-  await pc1.executeCommand(`ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
-  await pc2.executeCommand(`ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
-  await pc3.executeCommand(`ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
-  await pc4.executeCommand(`ifconfig eth0 ${PC4_IP} netmask ${NETMASK}`);
+  await pc1.executeCommand(`sudo ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
+  await pc2.executeCommand(`sudo ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
+  await pc3.executeCommand(`sudo ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
+  await pc4.executeCommand(`sudo ifconfig eth0 ${PC4_IP} netmask ${NETMASK}`);
 
   // Prime ARP across all pairs so the very first TCP handshake doesn't drop.
   const ips = [PC1_IP, PC2_IP, PC3_IP, PC4_IP];

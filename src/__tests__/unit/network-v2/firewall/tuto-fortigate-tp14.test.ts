@@ -43,19 +43,19 @@ async function laboratoire() {
   new Cable('wan').connect(fgt.getPort('port1')!, externe.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   await taper(externe, [
-    'ip addr add 203.0.113.50/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 203.0.113.1',
+    'sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 203.0.113.1',
   ]);
-  await srvDmz.executeCommand('systemctl start nginx');
-  await externe.executeCommand('systemctl start nginx');
+  await srvDmz.executeCommand('sudo systemctl start nginx');
+  await externe.executeCommand('sudo systemctl start nginx');
 
   await taper(fgt, [
     'config system interface',
@@ -105,7 +105,7 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
       `printf "server {\\n listen ${port};\\n}\\n" > /etc/nginx/sites-available/p${port}.conf`);
     await taper(srvDmz, [
       `ln -s /etc/nginx/sites-available/p${port}.conf /etc/nginx/sites-enabled/p${port}.conf`,
-      'systemctl reload nginx',
+      'sudo systemctl reload nginx',
     ]);
   }
 
@@ -259,13 +259,13 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
         'ip access-group ANTI-BRUIT in', 'exit', 'end',
       ]);
       await taper(interne, [
-        'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-        'ip route add default via 192.168.10.1',
+        'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+        'sudo ip route add default via 192.168.10.1',
       ]);
       await taper(dehors, [
-        'ip addr add 203.0.113.50/24 dev eth0', 'ip link set eth0 up',
-        'ip addr add 192.168.10.99/24 dev eth0',
-        'ip route add default via 203.0.113.1',
+        'sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip link set eth0 up',
+        'sudo ip addr add 192.168.10.99/24 dev eth0',
+        'sudo ip route add default via 203.0.113.1',
       ]);
 
       const usurpe = createIPv4Packet(

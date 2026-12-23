@@ -49,8 +49,8 @@ async function lab(): Promise<LinuxPC> {
   }
   await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
   await pc.executeCommand('sudo ip route add default via 10.0.0.254');
-  await srv.executeCommand('ifconfig eth0 10.0.1.2 netmask 255.255.255.0');
-  await srv.executeCommand('ip route add default via 10.0.1.254');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.1.2 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ip route add default via 10.0.1.254');
   return pc;
 }
 

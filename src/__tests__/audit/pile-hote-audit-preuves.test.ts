@@ -211,8 +211,8 @@ describe('H-04 / H-05 — le pare-feu a etats', () => {
     const serveur = new LinuxServer('linux-server', 'SERVEUR', 150, 0);
     client.powerOn(); serveur.powerOn();
     new Cable('lan').connect(client.getPort('eth0')!, serveur.getPort('eth0')!);
-    await sh(client, ['ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up']);
-    await sh(serveur, ['ip addr add 10.0.0.20/24 dev eth0', 'ip link set eth0 up']);
+    await sh(client, ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up']);
+    await sh(serveur, ['sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip link set eth0 up']);
     if (avecRegleEtat) {
       await sh(client, ['sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT']);
     }
@@ -241,8 +241,8 @@ describe('H-04 / H-05 — le pare-feu a etats', () => {
     const serveur = new LinuxServer('linux-server', 'SERVEUR', 150, 0);
     client.powerOn(); serveur.powerOn();
     new Cable('lan2').connect(client.getPort('eth0')!, serveur.getPort('eth0')!);
-    await sh(client, ['ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up']);
-    await sh(serveur, ['ip addr add 10.0.0.20/24 dev eth0', 'ip link set eth0 up']);
+    await sh(client, ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up']);
+    await sh(serveur, ['sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip link set eth0 up']);
     await sh(client, ['sudo iptables -A INPUT -p icmp -j ACCEPT']);
     expect(await perte(serveur as unknown as LinuxPC, '10.0.0.10')).toBe(0);
 
@@ -259,8 +259,8 @@ describe('H-04 / H-05 — le pare-feu a etats', () => {
     const serveur = new LinuxServer('linux-server', 'SERVEUR', 150, 0);
     client.powerOn(); serveur.powerOn();
     new Cable('lan3').connect(client.getPort('eth0')!, serveur.getPort('eth0')!);
-    await sh(client, ['ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up']);
-    await sh(serveur, ['ip addr add 10.0.0.20/24 dev eth0', 'ip link set eth0 up']);
+    await sh(client, ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up']);
+    await sh(serveur, ['sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip link set eth0 up']);
     expect(await perte(client, '10.0.0.20')).toBe(0);
     expect(await perte(serveur as unknown as LinuxPC, '10.0.0.10')).toBe(0);
   }, 30000);
@@ -270,8 +270,8 @@ describe('H-04 / H-05 — le pare-feu a etats', () => {
     const serveur = new LinuxServer('linux-server', 'SERVEUR', 150, 0);
     client.powerOn(); serveur.powerOn();
     new Cable('lan4').connect(client.getPort('eth0')!, serveur.getPort('eth0')!);
-    await sh(client, ['ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up']);
-    await sh(serveur, ['ip addr add 10.0.0.20/24 dev eth0', 'ip link set eth0 up',
+    await sh(client, ['sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up']);
+    await sh(serveur, ['sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip link set eth0 up',
       'systemctl start ssh', 'systemctl start nginx',
       'iptables -A INPUT -p tcp --dport 22 -j ACCEPT', 'iptables -P INPUT DROP']);
     expect(await client.executeCommand('nc -zv 10.0.0.20 22')).toMatch(/succeeded/);

@@ -1047,8 +1047,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should allow ping when firewall is disabled', async () => {
       const { pc1, pc2 } = connectTwoPCs();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       const result = await pc1.executeCommand('ping -c 1 10.0.0.2');
       expect(result).toContain('1 received');
@@ -1057,8 +1057,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('lets the ping through, as before.rules accepts echo-request, and drops a new TCP connection under default deny incoming', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       await srv.executeCommand('ufw enable');
 
@@ -1068,8 +1068,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should allow ping after adding allow rule for source IP', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Enable firewall and allow traffic from 10.0.0.1
       await srv.executeCommand('ufw allow from 10.0.0.1');
@@ -1082,8 +1082,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should drop a TCP connection from a non-whitelisted IP', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.99');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.99');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       await srv.executeCommand('ufw allow from 10.0.0.1');
       await srv.executeCommand('ufw enable');
@@ -1093,8 +1093,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should stop blocking after disabling the firewall', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       await srv.executeCommand('ufw enable');
       expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/\n1$/);
@@ -1105,8 +1105,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should drop a TCP connection to a LinuxPC with ufw deny incoming', async () => {
       const { pc1, pc2 } = connectTwoPCs();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       await pc2.executeCommand('sudo ufw enable');
 
@@ -1115,8 +1115,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should allow CIDR-based source filtering', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.50');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.50');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Allow entire 10.0.0.0/24 subnet
       await srv.executeCommand('ufw allow from 10.0.0.0/24');
@@ -1129,8 +1129,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should block when source IP is outside allowed CIDR', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 192.168.1.50');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 192.168.1.50');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Allow only 10.0.0.0/24 — PC is on 192.168.1.0/24
       await srv.executeCommand('ufw allow from 10.0.0.0/24');
@@ -1144,8 +1144,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should respect first-match wins: deny before allow', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       await srv.executeCommand('ufw deny from 10.0.0.1');
       await srv.executeCommand('ufw allow from 10.0.0.0/24');
@@ -1156,8 +1156,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should allow after reset clears all rules', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       await srv.executeCommand('ufw enable');
       expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/\n1$/);
@@ -1168,8 +1168,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should block outgoing ping when ufw default deny outgoing', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Allow incoming (so reply could come back), deny outgoing (blocks sent pings)
       await pc.executeCommand('sudo ufw default allow incoming');
@@ -1184,8 +1184,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should allow outgoing ping when outgoing rule allows it', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Deny outgoing by default, but allow to 10.0.0.2, and allow incoming for replies
       await pc.executeCommand('sudo ufw default allow incoming');
@@ -1200,8 +1200,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('a default reject policy answers a TCP connection at once, and before.rules still answers the ping', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Set default incoming to reject (sends ICMP error back instead of silent drop)
       await srv.executeCommand('ufw default reject incoming');
@@ -1213,8 +1213,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('a reject rule for a source with no protocol rejects with the ICMP default', async () => {
       const { pc, srv } = connectPCtoServer();
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
 
       // Reject traffic from 10.0.0.1 specifically
       await srv.executeCommand('ufw reject from 10.0.0.1');

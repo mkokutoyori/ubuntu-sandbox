@@ -272,7 +272,7 @@ describe('§5.4 — `chronyc makestep` force le saut', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 10.0.3.1 255.255.255.0', 'no shutdown', 'exit',
       'ntp master 2', 'end']) await srv.executeCommand(c);
-    await pc.executeCommand('ip addr add 10.0.3.2/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 10.0.3.2/24 dev eth0');
     await pc.executeCommand(
       "printf 'server 10.0.3.1 iburst\\nmakestep 1.0 3\\n' | sudo tee /etc/chrony/chrony.conf");
     await pc.executeCommand('sudo systemctl restart chrony');

@@ -118,7 +118,7 @@ async function routerLab(...extra: string[]): Promise<Lab> {
     'interface GigabitEthernet 0/0/0', 'ip address 10.0.0.1 24', 'undo shutdown', 'quit',
     ...BASE, ...extra, 'return',
   ]) await device.executeCommand(c);
-  await host.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await host.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await settle();
   return { device, host, ip: '10.0.0.1' };
 }

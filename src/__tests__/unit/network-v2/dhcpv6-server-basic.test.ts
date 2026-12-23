@@ -53,7 +53,7 @@ async function buildLab() {
 describe('DHCPv6 — real server-side SOLICIT/ADVERTISE/REQUEST/REPLY', () => {
   it('a directly-attached client obtains a real address from the configured prefix', async () => {
     const { h1 } = await buildLab();
-    const out = await h1.executeCommand('dhclient -6 -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -6 -v eth0');
     expect(out).toContain('DHCPv6 REPLY');
 
     const port = h1.getPort('eth0')!;
@@ -64,7 +64,7 @@ describe('DHCPv6 — real server-side SOLICIT/ADVERTISE/REQUEST/REPLY', () => {
 
   it('the router binding table reflects the lease', async () => {
     const { h1, r1 } = await buildLab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
 
     const bindings = r1._getDHCPv6ServerInternal().getBindings();
     expect(bindings.length).toBe(1);
@@ -82,8 +82,8 @@ describe('DHCPv6 — real server-side SOLICIT/ADVERTISE/REQUEST/REPLY', () => {
       'end',
     ]);
 
-    await h1.executeCommand('dhclient -6 eth0');
-    await h2.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
+    await h2.executeCommand('sudo dhclient -6 eth0');
 
     const a1 = h1.getPort('eth0')!.getIPv6Addresses().find(a => a.origin === 'dhcpv6')!.address.toString();
     const a2 = h2.getPort('eth0')!.getIPv6Addresses().find(a => a.origin === 'dhcpv6')!.address.toString();

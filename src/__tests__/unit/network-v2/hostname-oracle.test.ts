@@ -105,12 +105,12 @@ async function build(setup: Setup): Promise<LinuxPC> {
   pc.setHostname(setup.hostname);
   for (const [index, entry] of setup.interfaces.entries()) {
     const name = `eth${index}`;
-    for (const cidr of entry.addrs) await pc.executeCommand(`ip addr add ${cidr} dev ${name}`);
-    await pc.executeCommand(`ip link set ${name} ${entry.up ? 'up' : 'down'}`);
+    for (const cidr of entry.addrs) await pc.executeCommand(`sudo ip addr add ${cidr} dev ${name}`);
+    await pc.executeCommand(`sudo ip link set ${name} ${entry.up ? 'up' : 'down'}`);
   }
   if (setup.host_conf === null) await executor.runAsUser('root', () => pc.executeCommand('rm /etc/host.conf'));
   else if (setup.host_conf !== undefined) vfs.writeFile('/etc/host.conf', `${setup.host_conf.join('\n')}\n`, 0, 0, 0o022);
-  for (const route of setup.routes ?? []) await pc.executeCommand(`ip route add default via ${route[2]}`);
+  for (const route of setup.routes ?? []) await pc.executeCommand(`sudo ip route add default via ${route[2]}`);
   vfs.writeFile('/etc/hosts', `${setup.hosts.join('\n')}\n`, 0, 0, 0o022);
   const switchText = vfs.readFile('/etc/nsswitch.conf') ?? '';
   vfs.writeFile('/etc/nsswitch.conf', switchText.replace(/^hosts:.*$/m, setup.nsswitch), 0, 0, 0o022);

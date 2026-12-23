@@ -1,4 +1,5 @@
 import type { AdministrativeRole } from '@/database/oracle/security/OracleSession';
+import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { OracleNetSession } from './OracleNetClient';
 import {
   OracleNetCallId, OracleNetCallStatus, encodeRequest, decodeResponse,
@@ -84,25 +85,10 @@ export function shipRedoOverOracleNet(
   });
 }
 
-export function shipDatafileOverOracleNet(
-  session: OracleNetSession | null,
-  datafile: {
-    kind: 'DATAFILE' | 'CONTROLFILE';
-    fileNo: number; path: string; tablespace: string; tablespaceType: string;
-    sizeBytes: number; body: string; fromDbUniqueName: string;
-  },
-): OracleNetResponse {
-  return callOverOracleNet(session, {
-    call: OracleNetCallId.ShipDatafile,
-    body: {
-      kind: datafile.kind,
-      fileNo: datafile.fileNo,
-      path: datafile.path,
-      tablespace: datafile.tablespace,
-      tablespaceType: datafile.tablespaceType,
-      sizeBytes: datafile.sizeBytes,
-      body: datafile.body,
-      fromDbUniqueName: datafile.fromDbUniqueName,
-    },
-  });
+export function shipDatafileOverOracleNet(session: OracleNetSession | null, file: ShippedDatabaseFile): OracleNetResponse {
+  return callOverOracleNet(session, { call: OracleNetCallId.ShipDatafile, body: file });
+}
+
+export function databaseFileOverOracleNet(session: OracleNetSession | null, request: DatabaseFileRequest): OracleNetResponse {
+  return callOverOracleNet(session, { call: OracleNetCallId.DatabaseFile, body: request });
 }

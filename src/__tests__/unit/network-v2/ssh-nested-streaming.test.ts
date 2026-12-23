@@ -62,7 +62,7 @@ describe('SSH Windows -> Linux is a transparent transport for behaviour', () => 
     new Cable('c1').connect(win.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(linux.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
     await win.executeCommand('netsh interface ip set address "Ethernet0" static 192.168.1.10 255.255.255.0');
-    await linux.executeCommand('ifconfig eth0 192.168.1.20');
+    await linux.executeCommand('sudo ifconfig eth0 192.168.1.20');
     await linux.executeCommand('sudo sysctl -w kernel.dmesg_restrict=0');
     host = new WindowsTerminalSession('term-1', win);
     await host.init?.();
@@ -172,7 +172,7 @@ describe('SSH Windows -> Linux is a transparent transport for behaviour', () => 
     await sshLogin(host, 'ssh user@192.168.1.20', 'admin');
     runOnForeground(host, 'ip monitor address');
     await tick();
-    await linuxHost.executeCommand('ip addr add 10.9.9.9/24 dev eth0');
+    await linuxHost.executeCommand('sudo ip addr add 10.9.9.9/24 dev eth0');
     await waitFor(host, (l) => l.some((t) => /10\.9\.9\.9/.test(t)));
     expect(texts(host).some((t) => /10\.9\.9\.9/.test(t))).toBe(true);
     host.handleKey(key('c', { ctrlKey: true }));

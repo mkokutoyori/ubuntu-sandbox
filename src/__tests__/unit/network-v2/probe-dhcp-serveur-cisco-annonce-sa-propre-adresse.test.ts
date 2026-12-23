@@ -222,7 +222,7 @@ describe('a Linux server, for comparison — WITNESS', () => {
     new Cable('lan').connect(pc.getPort('eth0')!, server.getPort('eth0')!);
     const seen = recordDhcp(server.getPort('eth0')!);
     await type(server, [
-      'ip addr add 10.0.0.1/24 dev eth0', 'ip link set eth0 up',
+      'sudo ip addr add 10.0.0.1/24 dev eth0', 'sudo ip link set eth0 up',
       "printf 'subnet 10.0.0.0 netmask 255.255.255.0 {\\n  range 10.0.0.100 10.0.0.110;\\n}\\n' > /etc/dhcp/dhcpd.conf",
       'systemctl restart isc-dhcp-server',
     ]);

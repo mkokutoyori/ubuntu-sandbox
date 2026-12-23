@@ -69,7 +69,7 @@ async function runIncident(lab: Lab, captureFlags: string): Promise<void> {
       `ssh -o ConnectTimeout=2 -o StrictHostKeyChecking=no mauvais_user@${TARGET_IP}`,
     );
   }
-  await lab.target.executeCommand('ip addr add 192.168.10.200/24 dev eth0');
+  await lab.target.executeCommand('sudo ip addr add 192.168.10.200/24 dev eth0');
   await lab.target.executeCommand('iptables -A INPUT -p tcp --dport 8080 -j ACCEPT');
 
   await new Promise((r) => setTimeout(r, 40));

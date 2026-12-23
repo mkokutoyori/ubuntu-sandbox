@@ -43,7 +43,7 @@ describe('Huawei DHCPv6 — real server-side SOLICIT/ADVERTISE/REQUEST/REPLY', (
       'quit',
     ]);
 
-    const out = await h1.executeCommand('dhclient -6 -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -6 -v eth0');
     expect(out).toContain('DHCPv6 REPLY');
 
     const addrs = h1.getPort('eth0')!.getIPv6Addresses().filter(a => a.origin === 'dhcpv6');

@@ -32,7 +32,7 @@ beforeAll(async () => {
   new Cable('b').connect(server.getPort('eth0')!, lan.getPort('FastEthernet0/2')!);
   new Cable('c').connect(windows.getPort('eth0')!, lan.getPort('FastEthernet0/3')!);
   await client.executeCommand('sudo ifconfig eth0 10.0.0.1');
-  await server.executeCommand('ifconfig eth0 10.0.0.2');
+  await server.executeCommand('sudo ifconfig eth0 10.0.0.2');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.3 255.0.0.0');
   await server.executeCommand('useradd -m -s /bin/bash -G sudo bob; echo bob:Moka-12-chats | chpasswd');
 });

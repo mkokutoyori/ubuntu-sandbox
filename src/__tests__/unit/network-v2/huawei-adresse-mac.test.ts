@@ -45,7 +45,7 @@ async function routeurAvecArp() {
   for (const c of ['system-view', 'interface GigabitEthernet0/0/0',
     'ip address 10.0.12.1 255.255.255.0', 'undo shutdown', 'quit',
     'arp static 192.168.1.50 aaaa-bbbb-cccc', 'quit']) await r.executeCommand(c);
-  await pc.executeCommand('ip addr add 10.0.12.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.12.2/24 dev eth0');
   await pc.executeCommand('ping -c 1 10.0.12.1');
   return r;
 }
@@ -60,7 +60,7 @@ async function switchAvecMac() {
     'interface Vlanif 10', 'ip address 10.0.10.1 255.255.255.0', 'quit', 'quit']) {
     await s.executeCommand(c);
   }
-  await pc.executeCommand('ip addr add 10.0.10.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.10.2/24 dev eth0');
   await pc.executeCommand('ping -c 1 10.0.10.1');
   return s;
 }

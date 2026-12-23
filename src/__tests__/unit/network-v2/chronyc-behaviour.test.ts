@@ -65,7 +65,7 @@ async function lab(chronyConf: string, routerExtra: string[] = []) {
     'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'exit', 'ntp master 2', ...routerExtra, 'end']) {
     await router.executeCommand(command);
   }
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await write(pc, '/etc/chrony/chrony.conf', chronyConf);
   await pc.executeCommand('sudo systemctl restart chrony');
   converge(clock, 300_000);

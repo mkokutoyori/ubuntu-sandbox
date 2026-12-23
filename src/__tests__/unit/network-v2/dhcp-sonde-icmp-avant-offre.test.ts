@@ -94,8 +94,8 @@ describe('avant d offrir, le serveur envoie un ICMP Echo', () => {
   it('le bail offert saute l adresse squattee', async () => {
     const { routeur, client } = await laboratoire();
     void routeur;
-    await run(client, 'ip link set eth0 up');
-    await run(client, 'dhclient eth0');
+    await run(client, 'sudo ip link set eth0 up');
+    await run(client, 'sudo dhclient eth0');
     const vu = await run(client, 'ip addr show eth0');
     expect(vu).not.toContain('10.0.0.10/');
   });

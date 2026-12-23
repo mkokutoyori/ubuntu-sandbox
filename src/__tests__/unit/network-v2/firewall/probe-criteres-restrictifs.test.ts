@@ -109,10 +109,10 @@ async function laboratoire(exclusion: readonly string[] = []) {
     'set srcaddr "AUTORISES"', 'set dstaddr "all"',
     'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end');
 
-  await runOn(a, 'ip link set eth0 up', 'ip addr add 10.1.1.10/24 dev eth0',
-    'ip route add default via 10.1.1.1');
-  await runOn(b, 'ip link set eth0 up', 'ip addr add 10.2.2.10/24 dev eth0',
-    'ip route add default via 10.2.2.1');
+  await runOn(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0',
+    'sudo ip route add default via 10.1.1.1');
+  await runOn(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.2.10/24 dev eth0',
+    'sudo ip route add default via 10.2.2.1');
 
   return { fw, sh, a, b };
 }

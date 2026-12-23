@@ -52,10 +52,10 @@ async function lab(zoneMembers: string): Promise<Lab> {
   const port = (name: string) => fw.getPorts().find(p => p.getName() === name)!;
   new Cable('lan').connect(port('port1'), lan.getPort('eth0')!);
   new Cable('dmz').connect(port('port2'), dmz.getPort('eth0')!);
-  await lan.executeCommand('ifconfig eth0 192.168.1.2');
-  await lan.executeCommand('ip route add default via 192.168.1.99');
-  await dmz.executeCommand('ifconfig eth0 192.168.20.2');
-  await dmz.executeCommand('ip route add default via 192.168.20.1');
+  await lan.executeCommand('sudo ifconfig eth0 192.168.1.2');
+  await lan.executeCommand('sudo ip route add default via 192.168.1.99');
+  await dmz.executeCommand('sudo ifconfig eth0 192.168.20.2');
+  await dmz.executeCommand('sudo ip route add default via 192.168.20.1');
   for (const line of [
     'config system interface',
     'edit port1', 'set ip 192.168.1.99 255.255.255.0', 'next',

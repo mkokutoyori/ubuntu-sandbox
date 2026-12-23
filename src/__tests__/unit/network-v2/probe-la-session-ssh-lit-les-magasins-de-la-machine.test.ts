@@ -111,7 +111,7 @@ async function laboratoire(): Promise<{ r1: CiscoRouter; poste: LinuxPC }> {
     'end',
   ]) await r1.executeCommand(c);
 
-  await poste.executeCommand(`ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
+  await poste.executeCommand(`sudo ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
   allowLegacyIosSsh(poste);
   return { r1, poste };
 }

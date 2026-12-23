@@ -4,6 +4,7 @@ const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECO
 const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|REPAIR|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
 export const IMPLICIT_CROSSCHECK_STEP = 'implicit_crosscheck';
 const DATABASE_MOUNTED = 'database mounted';
+const DUPLICATE_COMMAND = /^DUPLICATE\b/i;
 const INSTANCE_COMMAND = /^(?:STARTUP|SHUTDOWN)\b/;
 export const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
 const ALLOCATED = 'allocated channel: ORA_DISK_1';
@@ -26,7 +27,7 @@ export class AutomaticChannelSession {
   reset(): void { this.open = false; this.maintenance = false; }
 
   apply(command: string, channels: number, lines: readonly string[]): string[] {
-    return this.widened(this.sequenced(command, lines), channels);
+    return DUPLICATE_COMMAND.test(command) ? [...lines] : this.widened(this.sequenced(command, lines), channels);
   }
 
   private widened(lines: readonly string[], channels: number): string[] {

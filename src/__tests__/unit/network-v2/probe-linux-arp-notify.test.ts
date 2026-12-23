@@ -46,8 +46,8 @@ const neighbours = (): Promise<string> => run(a, 'ip neigh show');
 describe('arp_notify', () => {
   it('WITNESS — the default is 0 and an interface coming up announces nothing', async () => {
     expect(await run(b, 'cat /proc/sys/net/ipv4/conf/eth0/arp_notify')).toBe('0');
-    await run(b, 'ip link set eth0 down');
-    await run(b, 'ip link set eth0 up');
+    await run(b, 'sudo ip link set eth0 down');
+    await run(b, 'sudo ip link set eth0 up');
     expect(await neighbours()).not.toContain('10.0.0.2');
   });
 
@@ -58,28 +58,28 @@ describe('arp_notify', () => {
 
   it('an interface coming up announces its primary address', async () => {
     await run(b, 'sysctl -w net.ipv4.conf.eth0.arp_notify=1');
-    await run(b, 'ip link set eth0 down');
-    await run(b, 'ip link set eth0 up');
+    await run(b, 'sudo ip link set eth0 down');
+    await run(b, 'sudo ip link set eth0 up');
     expect(await neighbours()).toContain('10.0.0.2');
   });
 
   it('every address of the interface is announced, secondaries included', async () => {
     await run(b, 'sysctl -w net.ipv4.conf.eth0.arp_notify=1');
-    await run(b, 'ip link set eth0 down');
-    await run(b, 'ip link set eth0 up');
+    await run(b, 'sudo ip link set eth0 down');
+    await run(b, 'sudo ip link set eth0 up');
     expect(await neighbours()).toContain('10.0.0.3');
   });
 
   it('the maximum of all and the interface is used', async () => {
     await run(b, 'sysctl -w net.ipv4.conf.all.arp_notify=1');
-    await run(b, 'ip link set eth0 down');
-    await run(b, 'ip link set eth0 up');
+    await run(b, 'sudo ip link set eth0 down');
+    await run(b, 'sudo ip link set eth0 up');
     expect(await neighbours()).toContain('10.0.0.2');
   });
 
   it('a new hardware address is announced', async () => {
     await run(b, 'sysctl -w net.ipv4.conf.eth0.arp_notify=1');
-    await run(b, 'ip link set eth0 address 02:00:00:00:00:99');
+    await run(b, 'sudo ip link set eth0 address 02:00:00:00:00:99');
     expect(await neighbours()).toContain('02:00:00:00:00:99');
   });
 });

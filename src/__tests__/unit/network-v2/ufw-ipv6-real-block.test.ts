@@ -33,8 +33,8 @@ describe('ufw really blocks real IPv6 traffic (not just a cosmetic (v6) tag)', (
     new Cable('c1').connect(server.getPort('eth0')!, p[0]);
     new Cable('c2').connect(client.getPort('eth0')!, p[1]);
 
-    await server.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
-    await client.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
+    await server.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
+    await client.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
   });
 
   it('ufw deny 22 blocks an IPv6 client, not just IPv4 (default-deny incoming policy)', async () => {

@@ -69,8 +69,8 @@ async function lab(): Promise<Lab> {
   new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('eth0')!);
   new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('eth1')!);
   new Cable('c3').connect(win.getPort('eth0')!, sw.getPort('eth2')!);
-  await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await win.executeCommand('netsh interface ip set address "Ethernet 0" static 10.0.0.3 255.255.255.0');
   return {
     pc1, win,

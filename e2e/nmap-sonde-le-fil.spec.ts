@@ -114,13 +114,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await typeCmd(page, 'sudo tcpdump -i eth0 -w /tmp/scan.pcap &');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `nmap -Pn -sV -p 22 ${CIBLE}`);
     const rapport = await lastLines(page, 12);
     expect(rapport).toMatch(/22\/tcp\s+open\s+ssh/);
@@ -146,11 +146,11 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, `nmap -sn ${CIBLE}`);
     expect(await lastLines(page, 8)).toContain('Host is up');
@@ -175,13 +175,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
     await typeCmd(page, 'sudo iptables -A INPUT -p icmp -j DROP');
     await typeCmd(page, 'sudo iptables -A INPUT -p tcp -j DROP');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, 'sudo tcpdump -i eth0 -w /tmp/arp.pcap &');
     await typeCmd(page, `sudo nmap -sn --reason ${CIBLE}`);
 
@@ -206,11 +206,11 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `sudo sh -c 'echo "${CIBLE} cible.lab" >> /etc/hosts'`);
 
     await typeCmd(page, `nmap -sn ${CIBLE}`);
@@ -232,12 +232,12 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `sudo nmap -v -sT -p 22 ${CIBLE}`);
 
     const sortie = await lastLines(page, 16);
@@ -255,7 +255,7 @@ test.describe('nmap sonde le fil', () => {
     const scannerId = await addDevice(page, 'linux-pc', 600, 550);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, `nmap --zorglub ${CIBLE}`);
     const inconnue = await lastLines(page, 6);
@@ -279,12 +279,12 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     // Le meme segment que `-sF`, lu comme un `-sS` : le port ouvert
     // ressort `filtered` la ou `-sF` rendrait `open|filtered`.
@@ -323,14 +323,14 @@ test.describe('nmap sonde le fil', () => {
     await closeTerminal(page);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, 'ip addr add 10.73.1.10/24 dev eth0');
-    await typeCmd(page, 'ip route add default via 10.73.1.1');
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.73.1.10/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip route add default via 10.73.1.1');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
-    await typeCmd(page, 'ip route add default via 10.73.0.1');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S ip route add default via 10.73.0.1');
     await typeCmd(page, 'sudo nmap --traceroute -n -p 22 10.73.1.10');
     const trace = await lastLines(page, 16);
     expect(trace).not.toContain('not implemented');
@@ -343,7 +343,7 @@ test.describe('nmap sonde le fil', () => {
     // sonde n'est emise et l'en-tete ne nomme aucun protocole.
     await cableAt(page, voisinId, 0, commutateurId, 2);
     await openTerminal(page, voisinId);
-    await typeCmd(page, 'ip addr add 10.73.0.30/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.73.0.30/24 dev eth0');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
@@ -364,12 +364,12 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, `sudo nmap -Pn -sS --packet-trace -p 22 ${CIBLE}`);
     const demiOuvert = await lastLines(page, 20);
@@ -395,12 +395,12 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, `nmap -Pn -oA balayage -p 22 ${CIBLE}`);
     await typeCmd(page, 'ls');
@@ -428,12 +428,12 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, `sudo nmap -Pn -sS -p 22 ${CIBLE}`);
     const temoin = await lastLines(page, 8);
@@ -467,13 +467,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await typeCmd(page, 'tcpdump -nn -i eth0 -w frag.pcap &');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `sudo nmap -Pn -sS -f -p 22 ${CIBLE}`);
     const rapport = await lastLines(page, 8);
     expect(rapport).not.toContain('not implemented');
@@ -498,13 +498,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await typeCmd(page, 'tcpdump -nn -i eth0 -w leurres.pcap &');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `sudo nmap -Pn -sS -D 10.0.0.31,ME,10.0.0.32 -p 22 ${CIBLE}`);
     const rapport = await lastLines(page, 8);
     expect(rapport).not.toContain('not implemented');
@@ -535,11 +535,11 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, 'nmap -sn 10.73.0.9-11');
     const plage = await lastLines(page, 8);
@@ -569,13 +569,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await typeCmd(page, 'tcpdump -nn -i eth0 tcp port 22 -w charge.pcap &');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `sudo nmap -Pn -sS --data-string SALUTLABO -p 22 ${CIBLE}`);
     const rapport = await lastLines(page, 8);
     expect(rapport).not.toContain('not implemented');
@@ -600,13 +600,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start nginx');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'tcpdump -nn -i eth0 tcp port 80 -w sv.pcap &');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
     await typeCmd(page, `nmap -Pn -sV -p 80 ${CIBLE}`);
     const rapport = await lastLines(page, 8);
     expect(rapport).toMatch(/80\/tcp\s+open\s+http\s+nginx 1\.24\.0/);
@@ -629,12 +629,12 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, 'nmap --iflist');
     const iflist = await lastLines(page, 20);
@@ -663,13 +663,13 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, scannerId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
-    await typeCmd(page, 'sudo systemctl start nginx');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await closeTerminal(page);
 
     await openTerminal(page, scannerId);
-    await typeCmd(page, `ip addr add ${SCANNER}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SCANNER}/24 dev eth0`);
 
     await typeCmd(page, `nmap -Pn -p 22,80 ${CIBLE}`);
     const complet = await lastLines(page, 8);
@@ -693,8 +693,8 @@ test.describe('nmap sonde le fil', () => {
     await cable(page, cibleId, winId);
 
     await openTerminal(page, cibleId);
-    await typeCmd(page, `ip addr add ${CIBLE}/24 dev eth0`);
-    await typeCmd(page, 'sudo systemctl start ssh');
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CIBLE}/24 dev eth0`);
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
     await closeTerminal(page);
 
     await openTerminal(page, winId);

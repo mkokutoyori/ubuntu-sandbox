@@ -39,9 +39,9 @@ function buildSwitchLab(): SwitchLab {
 }
 
 async function configureSwitchPcs(pcA: LinuxPC, pcB: LinuxPC, pcC: LinuxPC): Promise<void> {
-  await pcA.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-  await pcB.executeCommand('ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
-  await pcC.executeCommand('ifconfig eth0 192.168.1.30 netmask 255.255.255.0');
+  await pcA.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+  await pcB.executeCommand('sudo ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
+  await pcC.executeCommand('sudo ifconfig eth0 192.168.1.30 netmask 255.255.255.0');
 }
 
 interface RouterLab { ar1: HuaweiRouter; pc1: LinuxPC; srv: LinuxPC }
@@ -67,10 +67,10 @@ async function configureRouterLab(ar1: HuaweiRouter, pc1: LinuxPC, srv: LinuxPC)
   await ar1.executeCommand('quit');
   await ar1.executeCommand('return');
 
-  await pc1.executeCommand('ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
-  await pc1.executeCommand('ip route add default via 192.168.10.254');
-  await srv.executeCommand('ifconfig eth0 192.168.20.101 netmask 255.255.255.0');
-  await srv.executeCommand('ip route add default via 192.168.20.254');
+  await pc1.executeCommand('sudo ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ip route add default via 192.168.10.254');
+  await srv.executeCommand('sudo ifconfig eth0 192.168.20.101 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ip route add default via 192.168.20.254');
 }
 
 describe('Scénario 5 — ACL sur switch et routeur Huawei', () => {

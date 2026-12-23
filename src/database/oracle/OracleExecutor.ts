@@ -2174,6 +2174,7 @@ export class OracleExecutor extends BaseExecutor {
         }
         return emptyResult('Recyclebin purged.');
       }
+      case 'CreateControlFileStatement': return this.instanceAdmin.executeCreateControlFile(statement);
       case 'CreatePfileSpfileStatement': return this.instanceAdmin.executeCreatePfileSpfile(statement);
       case 'CreateDiskgroupStatement': return this.instanceAdmin.executeCreateDiskgroup(statement);
       case 'DropDiskgroupStatement': return this.instanceAdmin.executeDropDiskgroup(statement);

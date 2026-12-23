@@ -131,7 +131,7 @@ describe('dhcpc et dhcprelay', () => {
     const srv = new LinuxServer('linux-server', 'DHCP', 0, 0);
     new Cable('c').connect(fw.getPort('wan1')!, srv.getPort('eth0')!);
     await type(srv, [
-      'ip link set eth0 up', 'ip addr add 172.16.0.1/24 dev eth0',
+      'sudo ip link set eth0 up', 'sudo ip addr add 172.16.0.1/24 dev eth0',
       `printf 'authoritative;\\ndefault-lease-time 3600;\\nmax-lease-time 7200;\\nsubnet 172.16.0.0 netmask 255.255.255.0 {\\n  range 172.16.0.100 172.16.0.110;\\n}\\n' > /etc/dhcp/dhcpd.conf`,
       'systemctl start isc-dhcp-server',
     ]);
@@ -156,11 +156,11 @@ describe('dhcpc et dhcprelay', () => {
       'set dhcp-relay-service enable', 'set dhcp-relay-ip "203.0.113.9"', 'next',
       'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end']);
     await type(srv, [
-      'ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1',
+      'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
       `printf 'authoritative;\\nsubnet 192.168.1.0 netmask 255.255.255.0 {\\n  range 192.168.1.100 192.168.1.110;\\n}\\nsubnet 203.0.113.0 netmask 255.255.255.0 {\\n}\\n' > /etc/dhcp/dhcpd.conf`,
       'systemctl start isc-dhcp-server',
     ]);
-    await type(pc, ['ip link set eth0 up', 'dhclient eth0']);
+    await type(pc, ['sudo ip link set eth0 up', 'sudo dhclient eth0']);
     expect(trace(fw)).toContain('[note]Forwarded BOOTREQUEST for');
     expect(trace(fw)).toContain('to 203.0.113.9');
     expect(trace(fw)).toMatch(/\[note\]Forwarded BOOTREPLY for \S+ to 192\.168\.1\.1\d\d/);

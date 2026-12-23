@@ -3,6 +3,8 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type { OracleBlockCorruptionType } from '@/database/oracle/events';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
@@ -75,17 +77,6 @@ export interface ArchivedLogRecord {
 }
 
 export type ArchivedLogKeys = (logs: ReadonlyArray<ArchivedLogRecord>) => ReadonlyArray<ArchivedLogRecord>;
-
-export interface ShippedDatafile {
-  readonly fileNo:         number;
-  readonly path:           string;
-  readonly tablespace:     string;
-  readonly tablespaceType: string;
-  readonly sizeBytes:      number;
-  readonly body:           string;
-  readonly fromDbUniqueName: string;
-  readonly kind:           'DATAFILE' | 'CONTROLFILE';
-}
 
 export type WriteDisposition = 'replace' | 'create-new';
 
@@ -183,8 +174,13 @@ export interface IRmanOracleContext {
    */
   connectTarget?(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome;
   connectPeer?(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome;
+  connectLocalPeer?(): IRmanOracleContext;
   disconnect?(): void;
-  receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
+  receiveDatafile?(file: ShippedDatabaseFile): Result<string, RmanError>;
+  describeMountedDatabase?(): MountedDatabaseDescription | null;
+  readServerFile?(path: string): Result<string, RmanError>;
+  removeServerFile?(path: string): void;
+  netServiceName?(): string | undefined;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
   getCheckpointScn?(): number;

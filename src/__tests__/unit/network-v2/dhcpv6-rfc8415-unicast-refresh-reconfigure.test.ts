@@ -86,7 +86,7 @@ const ia = (iaid: number, address?: string) => ({
 describe('temoin', () => {
   it('un client sans option particuliere obtient son bail comme avant', async () => {
     const { h1, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(server.getBindings().length).toBe(1);
     expect(h1.getDhcpv6Lease('eth0')).toMatchObject({ serverUnicast: null, reconfigureKey: null });
   });
@@ -141,7 +141,7 @@ describe('Server Unicast (§21.12, §18.4)', () => {
   it('sur le fil : le client renouvelle en unicast vers l adresse annoncee', async () => {
     const { h1, server } = await lab();
     server.configurePoolServerUnicast('POOL1', '2001:db8:1::1');
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(h1.getDhcpv6Lease('eth0')?.serverUnicast).toBe('2001:db8:1::1');
     const destinations: string[] = [];
     h1.getPort('eth0')!.attachTap(({ frame, direction }) => {
@@ -155,7 +155,7 @@ describe('Server Unicast (§21.12, §18.4)', () => {
 
   it('sans Server Unicast, le renouvellement part en multicast', async () => {
     const { h1 } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     const destinations: string[] = [];
     h1.getPort('eth0')!.attachTap(({ frame, direction }) => {
       const ip = frame.payload as { destinationIP?: { toString(): string }; payload?: { payload?: unknown } };
@@ -314,7 +314,7 @@ describe('Reconfigure sur le fil', () => {
   async function enrolled() {
     const l = await lab();
     l.server.configurePoolReconfigure('POOL1', true);
-    await l.h1.executeCommand('dhclient -6 eth0');
+    await l.h1.executeCommand('sudo dhclient -6 eth0');
     return l;
   }
 
@@ -367,7 +367,7 @@ describe('Reconfigure sur le fil', () => {
 
   it('serveur non configure pour Reconfigure : aucune emission', async () => {
     const { h1, r1, server } = await lab();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(r1.sendDhcpv6Reconfigure(server.getBindings()[0].clientDuid, 'RENEW')).toBe(false);
   });
 
@@ -400,7 +400,7 @@ describe('Server Unicast et Information Refresh sur les serveurs d hote', () => 
     await srv.executeCommand(`printf '%b' ${JSON.stringify(conf)} > /etc/dhcp/dhcpd6.conf`);
     await srv.executeCommand('printf \'INTERFACESv6="eth0"\\n\' > /etc/default/isc-dhcp-server');
     await srv.executeCommand('systemctl start isc-dhcp-server6');
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')?.serverUnicast).toBe('2001:db8:1::1');
     c1.requestDhcpv6Information('eth0');
     expect(c1.getDhcpv6Information('eth0')?.refreshSeconds).toBe(1800);
@@ -422,7 +422,7 @@ describe('Server Unicast et Information Refresh sur les serveurs d hote', () => 
     await ps('Set-DhcpServerv6OptionValue -Prefix 2001:db8:1:: -OptionId 12 -Value 2001:db8:1::10');
     await ps('Set-DhcpServerv6OptionValue -Prefix 2001:db8:1:: -OptionId 32 -Value 900');
     expect(await ps('Set-DhcpServerv6OptionValue -OptionId 32 -Value soon')).toMatch(/number of seconds/i);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')?.serverUnicast).toBe('2001:db8:1::10');
     c1.requestDhcpv6Information('eth0');
     expect(c1.getDhcpv6Information('eth0')?.refreshSeconds).toBe(900);

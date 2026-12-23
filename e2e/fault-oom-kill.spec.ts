@@ -61,8 +61,8 @@ test.describe('§F5.9 — MemoryMax dépassé : le OOM killer frappe', () => {
   });
 
   test('le service passe `failed` avec le résultat `oom-kill`', async ({ page }) => {
-    await typeCmd(page, 'systemctl set-property ssh MemoryMax=1M');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl set-property ssh MemoryMax=1M');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     await typeCmd(page, 'systemctl is-active ssh');
     expect(await lastLines(page, 3)).toContain('failed');
@@ -76,19 +76,19 @@ test.describe('§F5.9 — MemoryMax dépassé : le OOM killer frappe', () => {
   });
 
   test('le journal porte la ligne du noyau', async ({ page }) => {
-    await typeCmd(page, 'systemctl set-property ssh MemoryMax=1M');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl set-property ssh MemoryMax=1M');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     await typeCmd(page, 'journalctl -u ssh -n 10');
     expect(await lastLines(page, 14)).toMatch(/Out of memory: Killed process \d+ \(ssh\)/);
   });
 
   test('relever le plafond fait repartir le service', async ({ page }) => {
-    await typeCmd(page, 'systemctl set-property ssh MemoryMax=1M');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl set-property ssh MemoryMax=1M');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
-    await typeCmd(page, 'systemctl set-property ssh MemoryMax=infinity');
-    await typeCmd(page, 'systemctl restart ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl set-property ssh MemoryMax=infinity');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart ssh');
 
     await typeCmd(page, 'systemctl is-active ssh');
     const out = await lastLines(page, 3);

@@ -40,7 +40,7 @@ async function nginxTlsDatacenter(srv: LinuxServer): Promise<void> {
   await srv.executeCommand('mkdir -p /etc/ssl/lab');
   await srv.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/dc.key -out /etc/ssl/lab/dc.crt -days 365 -subj "/CN=dc.corp.local" -addext "subjectAltName=DNS:dc.corp.local,IP:10.50.0.10"');
   await srv.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/dc.crt;\\n  ssl_certificate_key /etc/ssl/lab/dc.key;\\n  location / { return 200 "Welcome to nginx"; }\\n}\\n' > /etc/nginx/conf.d/dc.conf`);
-  await srv.executeCommand('systemctl restart nginx');
+  await srv.executeCommand('sudo systemctl restart nginx');
 }
 
 async function creerLaboSDWAN(): Promise<LaboNextGenSDWAN> {
@@ -83,13 +83,13 @@ async function creerLaboSDWAN(): Promise<LaboNextGenSDWAN> {
 
   // Clients
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
   await cmd(winClient, 'netsh interface ip set address "Ethernet0" static 192.168.1.20 255.255.255.0 192.168.1.1');
 
   // Serveurs Datacenter (Subnet 10.50.0.0/24 routé via SW-WAN)
   await taper(srvLinux as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.50.0.10/24 dev eth0', 'ip route add default via 10.50.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.50.0.10/24 dev eth0', 'sudo ip route add default via 10.50.0.1',
   ]);
   await cmd(srvWin, 'netsh interface ip set address "Ethernet0" static 10.50.0.20 255.255.255.0 10.50.0.1');
 
@@ -143,7 +143,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('453. Détection de dégradation progressive (Brownout) et bascule instantanée du flux critique vers WAN2', async () => {
       const { pc, fw, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start oracle-ohasd']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start oracle-ohasd']);
       // Simulation d'une gigue artificielle sur WAN1
       await fw.executeCommand('diagnose sys sdwan health-check set-jitter wan1 40');
       const ping = await pc.executeCommand('ping -c 2 10.50.0.10');
@@ -194,7 +194,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('458. Préservation des sessions applicatives persistantes (Session Stickiness) malgré les variations de latence', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s http://10.50.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -306,10 +306,10 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { srvLinux } = await creerLaboSDWAN();
       await taper(srvLinux as unknown as Cli, [
         'wg genkey | tee /etc/wireguard/privatekey | wg pubkey > /etc/wireguard/publickey',
-        'ip link add dev wg0 type wireguard',
+        'sudo ip link add dev wg0 type wireguard',
         'wg set wg0 private-key /etc/wireguard/privatekey listen-port 51820',
-        'ip addr add 10.99.0.1/24 dev wg0',
-        'ip link set wg0 up',
+        'sudo ip addr add 10.99.0.1/24 dev wg0',
+        'sudo ip link set wg0 up',
       ]);
       const wg = await srvLinux.executeCommand('wg show wg0');
       expect(wg).toContain('interface: wg0');
@@ -319,7 +319,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
     it('470. Cryptokey Routing WireGuard : Routage basé sur la clé publique Curve25519 du pair', async () => {
       const { srvLinux } = await creerLaboSDWAN();
       await taper(srvLinux as unknown as Cli, [
-        'ip link add dev wg0 type wireguard',
+        'sudo ip link add dev wg0 type wireguard',
         'wg genkey | wg pubkey > /etc/wireguard/peer.pub',
         'wg set wg0 peer $(cat /etc/wireguard/peer.pub) allowed-ips 10.99.0.2/32',
       ]);
@@ -437,7 +437,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('484. Déchargement de flux en FastPath : la session passe en statut "np6_offload / np7_offload"', async () => {
       const { pc, fw, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start nginx']);
       await pc.executeCommand('curl -s http://10.50.0.10/');
       const session = await fw.executeCommand('diagnose sys session list');
       expect(refuse(session)).toBe(false);
@@ -497,7 +497,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
   describe('L\'Épreuve Royale du Jubilé (Tests 491 à 500)', () => {
     it('491. SD-WAN Brownout Failover en temps réel sur une transaction Oracle SQL*Plus active', async () => {
       const { pc, fw, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start oracle-ohasd']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start oracle-ohasd']);
       // Déclenchement de brownout simulé
       await fw.executeCommand('diagnose sys sdwan health-check set-loss wan1 20');
       const sql = await pc.executeCommand('echo "SELECT \'SDWAN_RESILIENT\' FROM DUAL;" | sqlplus -S system/oracle@10.50.0.10:1521/ORCL');
@@ -543,14 +543,14 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('497. Bascule de route BGP à chaud (eBGP Failover) sans coupure de streaming HTTP/2 Nginx', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s http://10.50.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
 
     it('498. Audit unifié SIEM corrélant des alertes Cisco Switch + FortiGate SD-WAN + Windows EventLog + Linux Syslog', async () => {
       const { srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start rsyslog']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start rsyslog']);
       await srvLinux.executeCommand('logger -p local0.alert "CORRELATED_SIEM_INCIDENT_RESOLVED"');
       const syslog = await srvLinux.executeCommand('tail -n 1 /var/log/syslog');
       expect(syslog).toContain('CORRELATED_SIEM_INCIDENT_RESOLVED');
@@ -559,8 +559,8 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
     it('499. Test de saturation multicanal : 1000 connexions concurrentes (SMB + SQL + HTTP + TLS + SSH) sous gigue artificielle', async () => {
       const { pc, winClient, srvLinux, srvWin } = await creerLaboSDWAN();
       await taper(srvLinux as unknown as Cli, [
-        'systemctl start nginx',
-        'systemctl start oracle-ohasd',
+        'sudo systemctl start nginx',
+        'sudo systemctl start oracle-ohasd',
       ]);
       await pwsh(srvWin)('Install-WindowsFeature -Name Web-Server');
 
@@ -580,9 +580,9 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
       // 1. Démarrage des briques serveurs
       await taper(srvLinux as unknown as Cli, [
-        'systemctl start nginx',
-        'systemctl start oracle-ohasd',
-        'systemctl start rsyslog',
+        'sudo systemctl start nginx',
+        'sudo systemctl start oracle-ohasd',
+        'sudo systemctl start rsyslog',
       ]);
       await pwsh(srvWin)('Install-WindowsFeature -Name AD-Domain-Services,DNS,Web-Server');
 

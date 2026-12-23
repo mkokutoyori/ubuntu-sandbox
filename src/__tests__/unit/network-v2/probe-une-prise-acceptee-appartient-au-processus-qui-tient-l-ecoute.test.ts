@@ -61,8 +61,8 @@ async function lab(withPid = true): Promise<Lab> {
   server.powerOn();
   client.powerOn();
   new Cable('c1').connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ifconfig eth0 10.0.0.1');
-  await client.executeCommand('ifconfig eth0 10.0.0.2');
+  await server.executeCommand('sudo ifconfig eth0 10.0.0.1');
+  await client.executeCommand('sudo ifconfig eth0 10.0.0.2');
   const daemonPid = spawnSocketOwner(server, 'daemon');
   const accepted: TcpSocket[] = [];
   server.getTcpStack().listen(7000, {
@@ -119,7 +119,7 @@ describe('the connection a listener accepts belongs to the process that holds th
     client.powerOn();
     windows.powerOn();
     new Cable('c1').connect(client.getPort('eth0')!, windows.getPort('eth0')!);
-    await client.executeCommand('ifconfig eth0 10.0.0.3');
+    await client.executeCommand('sudo ifconfig eth0 10.0.0.3');
     await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
     client.getTcpStack().connect('10.0.0.7', 22, {});
     await settle();

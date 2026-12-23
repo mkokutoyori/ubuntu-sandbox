@@ -353,7 +353,7 @@ describe('L2-10 — table NAT/PAT comme table d\'état', () => {
 
     dedans.configureInterface('eth0', new IPAddress('192.168.1.10'), new SubnetMask('255.255.255.0'));
     dehors.configureInterface('eth0', new IPAddress('203.0.113.9'), new SubnetMask('255.255.255.0'));
-    await run(dedans, 'ip route add default via 192.168.1.1');
+    await run(dedans, 'sudo ip route add default via 192.168.1.1');
     expect(await run(dedans, 'ping -c 2 203.0.113.9')).toMatch(/, 0% packet loss/);
 
     const t = await run(r, 'show ip nat translations');

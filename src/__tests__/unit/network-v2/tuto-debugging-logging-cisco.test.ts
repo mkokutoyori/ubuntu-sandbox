@@ -259,7 +259,7 @@ describe('Partie 5 — le scalpel', () => {
     await config(r, 'logging buffered 64000 debugging',
       'interface GigabitEthernet0/0', 'ip address 10.0.0.1 255.255.255.0', 'no shutdown');
     new Cable('l1').connect(r.getPort('GigabitEthernet0/0')!, [...pc.getPorts().values()][0]);
-    await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
     await r.executeCommand('debug ip icmp');
     await r.executeCommand('clear logging');
     await r.executeCommand('ping 10.0.0.2');
@@ -339,7 +339,7 @@ describe('Partie 6 — le debug chirurgical', () => {
       'interface GigabitEthernet0/0', 'ip address 10.0.0.1 255.255.255.0', 'no shutdown');
     await config(r, 'ip access-list extended AUTRE_HOTE', 'permit ip host 10.0.0.99 any');
     new Cable('l2').connect(r.getPort('GigabitEthernet0/0')!, [...pc.getPorts().values()][0]);
-    await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
     await r.executeCommand('debug ip icmp');
 
     // Témoin : sans condition, le ping vers .2 écrit.
@@ -439,7 +439,7 @@ describe('Partie 7 — les scénarios de diagnostic', () => {
     await config(r, 'logging buffered 64000 debugging',
       'interface GigabitEthernet0/0', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown');
     new Cable('l4').connect(r.getPort('GigabitEthernet0/0')!, [...pc.getPorts().values()][0]);
-    await pc.executeCommand('ip addr add 192.168.10.2/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 192.168.10.2/24 dev eth0');
     await r.executeCommand('debug arp');
     await r.executeCommand('clear logging');
     // .55 n'existe pas : le routeur cherche et ne trouve personne.

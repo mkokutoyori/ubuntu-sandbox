@@ -29,7 +29,7 @@ async function capture(): Promise<string> {
   new Cable('b').connect(router.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c').connect(sniffer.getPort('eth0')!, hub.getPort('eth2')!);
   client.getPort('eth0')!.configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
-  await sniffer.executeCommand('ifconfig eth0 10.0.0.9 netmask 255.255.255.0');
+  await sniffer.executeCommand('sudo ifconfig eth0 10.0.0.9 netmask 255.255.255.0');
   for (const line of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown', 'exit', 'line vty 0 4', 'password cisco', 'login', 'end']) {
     await router.executeCommand(line);
   }

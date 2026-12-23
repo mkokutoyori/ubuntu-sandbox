@@ -86,10 +86,10 @@ async function laboratoire() {
     'no shutdown', 'exit', 'end',
   ]);
 
-  await runOn(lan, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(distant, ['ip link set eth0 up', 'ip addr add 172.16.0.10/24 dev eth0',
-    'ip route add default via 172.16.0.1']);
+  await runOn(lan, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(distant, ['sudo ip link set eth0 up', 'sudo ip addr add 172.16.0.10/24 dev eth0',
+    'sudo ip route add default via 172.16.0.1']);
 
   return { fw, sh, voisin, lan, distant, horloge };
 }

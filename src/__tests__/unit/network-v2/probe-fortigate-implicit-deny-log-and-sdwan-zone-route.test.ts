@@ -27,8 +27,8 @@ async function refusedConversation(...settings: string[]): Promise<{ log: string
   const outside = new LinuxPC('linux-pc', 'OUT', 0, 0);
   new Cable('a').connect(inside.getPort('eth0')!, fgt.getPort('port1')!);
   new Cable('b').connect(outside.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(inside, ['ip addr add 10.0.1.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.0.1.1']);
-  await type(outside, ['ip addr add 10.0.2.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.0.2.1']);
+  await type(inside, ['sudo ip addr add 10.0.1.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.0.1.1']);
+  await type(outside, ['sudo ip addr add 10.0.2.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.0.2.1']);
   await type(fgt, [
     'config system interface', 'edit port1', 'set mode static', 'set ip 10.0.1.1 255.255.255.0', 'next',
     'edit port2', 'set mode static', 'set ip 10.0.2.1 255.255.255.0', 'next', 'end', ...settings,
@@ -47,8 +47,8 @@ async function sdwanTable(zone: string): Promise<{ routes: string; shown: string
     new Cable(port).connect(peer.getPort('eth0')!, fgt.getPort(port)!);
     return peer;
   });
-  await type(peers[0], ['ip link set eth0 up']);
-  await type(peers[1], ['ip link set eth0 up']);
+  await type(peers[0], ['sudo ip link set eth0 up']);
+  await type(peers[1], ['sudo ip link set eth0 up']);
   await type(fgt, [
     'config system interface', 'edit port1', 'set mode static', 'set ip 198.18.1.2 255.255.255.252', 'next',
     'edit port4', 'set mode static', 'set ip 198.18.2.2 255.255.255.252', 'next', 'end',

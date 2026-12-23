@@ -49,7 +49,9 @@
  *    commande etait refusee) comme apres (le transport echoue), donc il
  *    ne prouve rien seul ; ce qu'il garde, c'est la DIFFERENCE avec le
  *    cas pare-feu ouvert, qui lui tombe avant.
- *  - « TEMOIN — la forme clone DUPLICATE ... TO AUX » : non-regression.
+ *  - « la forme clone sur une base auxiliaire OUVERTE » : ancien temoin, corrige apres mesure sur
+ *    RMAN 19.3 ; une auxiliaire ouverte est refusee (RMAN-05500), et le conflit de noms est
+ *    signale une fois l'auxiliaire montee.
  *  - « TEMOIN — LIST BACKUP rend toujours sa table » : non-regression du
  *    rendu extrait en commun avec PREVIEW.
  *
@@ -162,7 +164,7 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     expect(out).toContain('RMAN-05501: aborting duplication of target database');
     expect(out).toContain(`RMAN-05001: auxiliary file name ${ORADATA}/system01.dbf`
       + ' conflicts with a file used by the target database');
-    expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('STARTED');
+    expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('MOUNTED');
   });
 
   it('sans session AUXILIARY, la duplication est refusee (RMAN-06174)', () => {
@@ -194,12 +196,10 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('STARTED');
   });
 
-  it('TEMOIN — la forme clone DUPLICATE ... TO AUX reste servie', () => {
+  it('la forme clone sur une base auxiliaire OUVERTE est refusee (RMAN-05500)', () => {
     primaryWithOneRow();
-    rman(lab.prod, ['BACKUP DATABASE;', 'EXIT;']);
     const out = rman(lab.prod, ['CONNECT AUXILIARY /;', 'DUPLICATE TARGET DATABASE TO AUX;', 'EXIT;']);
-    expect(out).toContain('Finished Duplicate Db at');
-    expect(out).toContain('restore clone database');
+    expect(out).toContain('RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command');
   });
 });
 

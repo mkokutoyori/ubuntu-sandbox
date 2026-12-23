@@ -32,8 +32,8 @@ async function lab() {
   const manager = new LinuxPC('linux-pc', 'PC1');
   const agent = new LinuxPC('linux-pc', 'PC2');
   new Cable('c1').connect(manager.getPort('eth0')!, agent.getPort('eth0')!);
-  await run(manager, 'sudo su -', 'ip addr add 10.0.9.1/24 dev eth0', 'ip link set eth0 up');
-  await run(agent, 'sudo su -', 'ip addr add 10.0.9.2/24 dev eth0', 'ip link set eth0 up', 'mkdir -p /etc/snmp',
+  await run(manager, 'sudo su -', 'sudo ip addr add 10.0.9.1/24 dev eth0', 'sudo ip link set eth0 up');
+  await run(agent, 'sudo su -', 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up', 'mkdir -p /etc/snmp',
     "printf 'rocommunity public\\n' > /etc/snmp/snmpd.conf", 'systemctl start snmpd');
   expect(await manager.executeCommand('snmpget -v2c -c public 10.0.9.2 1.3.6.1.2.1.1.5.0')).toContain('PC2');
   return { manager, agent };

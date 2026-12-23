@@ -145,7 +145,7 @@ describe('faults that END the session', () => {
   it('the remote interface is shut down administratively', async () => {
     const { srv, t } = await connectedLab();
 
-    await srv.executeCommand('ip link set eth0 down');
+    await srv.executeCommand('sudo ip link set eth0 down');
     await type(t, 'hostname');
 
     expect(screen(t)).toContain('Broken pipe');

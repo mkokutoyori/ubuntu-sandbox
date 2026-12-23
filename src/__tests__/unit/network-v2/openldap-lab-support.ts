@@ -17,8 +17,8 @@ export async function buildLab(): Promise<{ workstation: LinuxPC; controller: Wi
   controller.powerOn();
   new Cable('c-pc').connect(workstation.getPort('eth0') as never, hub.getPorts()[0]);
   new Cable('c-dc').connect(controller.getPort('eth0') as never, hub.getPorts()[1]);
-  await workstation.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-  await workstation.executeCommand('ip link set eth0 up');
+  await workstation.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+  await workstation.executeCommand('sudo ip link set eth0 up');
   await controller.executeCommand(`netsh interface ip set address "Ethernet0" static ${DC_ADDRESS} 255.255.255.0`);
   const shell = PowerShellSubShell.create(controller as never).subShell;
   await shell.processLine('Install-WindowsFeature -Name AD-Domain-Services');
