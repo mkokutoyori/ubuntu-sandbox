@@ -173,6 +173,7 @@ export function buildIpCtx(
         isUp: port.getIsUp(),
         isConnected: port.hasCarrier(),
         isDHCP: net.isDHCPConfigured(name),
+        leaseRemainingSec: net.dhcpLeaseRemainingSec(name),
         carrierless: port.isCarrierless(),
         txQueueLen: port.getTxQueueLen(),
         qdisc: defaultQdisc(),

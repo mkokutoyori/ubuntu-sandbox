@@ -55,8 +55,8 @@ Le simulateur reproduit le comportement de FortiOS 7.6 aussi fidèlement que pos
 Le cours est découpé en huit parties, qu'il vaut mieux lire dans l'ordre :
 
 1. **Les fondations.** À quoi sert un pare-feu, ce qu'est un FortiGate, comment on lui parle, et comment on lui donne une première connectivité.
-2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses, services réseau et outils d'observation.
-3. **Au-delà du filtrage.** L'inspection du contenu : web, virus, applications, intrusions.
+2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses et outils d'observation.
+3. **Au-delà du filtrage.** Les services rendus au réseau (adresses, noms, heure) et les premiers filtres de contenu : sites web et types de fichiers.
 4. **Relier les sites et les personnes.** Les VPN IPsec, entre deux agences et depuis chez soi.
 5. **Continuité et routage avancé.** Routage dynamique, plusieurs liens Internet, haute disponibilité.
 6. **Au plus près des usages.** VLAN et zones, authentification des personnes, publication de services, inspection du trafic chiffré, attaques et applications.

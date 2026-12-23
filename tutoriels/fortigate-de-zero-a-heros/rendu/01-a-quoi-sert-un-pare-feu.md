@@ -61,7 +61,7 @@ Les pare-feu dits **de nouvelle génération** (NGFW, *Next-Generation Firewall*
 | **Prévention d'intrusion (IPS)** | détecte les attaques connues par leur signature |
 | **Inspection SSL** | déchiffre le trafic chiffré pour pouvoir l'analyser |
 
-Le **FortiGate** est un pare-feu de cette catégorie. Nous construirons ses fonctions de base dans les parties 1 et 2, puis l'inspection dans la partie 3.
+Le **FortiGate** est un pare-feu de cette catégorie. Nous construirons ses fonctions de base dans les parties 1 et 2, puis l'inspection du contenu dans les parties 3 et 6.
 
 ### Zones de confiance : LAN, DMZ, Internet
 

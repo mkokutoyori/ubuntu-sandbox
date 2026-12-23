@@ -18,7 +18,7 @@ Un FortiGate produit trois grandes familles de journaux :
 |---------|-----------|---------|---------|
 | **Trafic** | `0` | une ligne par session qui traverse | « 192.168.10.10 a joint 198.51.100.10:80, politique 1 » |
 | **Événements** | `1` | ce qui se passe sur le pare-feu lui-même | connexion d'un administrateur, changement de configuration, VPN monté |
-| **UTM** | `3` | ce qui est détecté par les profils de sécurité | une URL bloquée, un fichier refusé |
+| **UTM** | une par profil : `2` virus, `3` web, `4` intrusions, `10` applications… | ce qui est détecté par les profils de sécurité | une URL bloquée, un fichier refusé |
 
 Les journaux de **trafic** et **UTM** se règlent au niveau de la politique (`logtraffic`) ; les journaux d'**événements** sont ceux que l'auditeur lit en premier, parce qu'ils répondent à « qui a modifié la configuration, quand, et quoi ? ».
 
@@ -91,7 +91,7 @@ root@pc-admin:~# curl -s -m 5 http://198.51.100.10/
 
 ```console
 root@pc-admin:~# sudo grep -a "type=\"traffic\"" /var/log/syslog | tail -n 1
-Dec 23 01:10:16 192.168.10.1 date=2026-12-23 time=02:10:16 eventtime=1797988216595583200 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=50546 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="HTTP" trandisp="snat" transip=203.0.113.2 transport=50546 action="close" duration=1 sentbyte=396 rcvdbyte=562 sentpkt=6 rcvdpkt=5
+Dec 23 05:27:57 192.168.10.1 date=2026-12-23 time=06:27:57 eventtime=1798003677445558500 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=59318 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="HTTP" trandisp="snat" transip=203.0.113.2 transport=59318 action="close" duration=1 sentbyte=396 rcvdbyte=562 sentpkt=6 rcvdpkt=5
 ```
 
 La ligne est arrivée sur le poste : l'adresse du FortiGate (`192.168.10.1`) la précède, suivie du journal complet. Même si le pare-feu était détruit demain, cette trace subsisterait.
@@ -130,7 +130,7 @@ FGT-01 # execute log display
 3 logs found.
 3 logs returned.
 [... 4 lignes omises ...]
-3: date=2026-12-23 time=02:10:33 eventtime=1797988233595618300 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.20.10 srcport=41712 srcintf="port2" dstip=192.168.10.10 dstport=80 dstintf="port1" proto=6 action="deny" policyid=0 service="HTTP" sentbyte=0 rcvdbyte=0
+3: date=2026-12-23 time=06:28:14 eventtime=1798003694445593900 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.20.10 srcport=53062 srcintf="port2" dstip=192.168.10.10 dstport=80 dstintf="port1" proto=6 action="deny" policyid=0 service="HTTP" sentbyte=0 rcvdbyte=0
 ```
 
 Cette fois, tout y est : `srcip` (le serveur web), `dstip` (le poste d'administration), `action="deny"` et `policyid=0`.
@@ -151,8 +151,8 @@ FGT-01 # execute log filter reset
 FGT-01 # execute log filter category 1
 FGT-01 # execute log display
 [... 76 lignes omises ...]
-73: date=2026-12-23 time=02:10:30 eventtime=1797988230595594500 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=69 cfgpath="log.setting" cfgattr="fwpolicy-implicit-log" msg="Edit log.setting"
-74: date=2026-12-23 time=02:10:33 eventtime=1797988233595625000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=70 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
+73: date=2026-12-23 time=06:28:11 eventtime=1798003691445569800 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=69 cfgpath="log.setting" cfgattr="fwpolicy-implicit-log" msg="Edit log.setting"
+74: date=2026-12-23 time=06:28:14 eventtime=1798003694445600000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=70 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
 ```
 
 Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.
@@ -168,7 +168,7 @@ Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**a
 3. Pourquoi journaliser les refus, alors que rien n'est passé ?
 
 ::: summary
-- Trois familles de journaux : **trafic** (catégorie 0), **événements** (1) et **UTM** (3).
+- Trois familles de journaux : **trafic** (catégorie 0), **événements** (1) et **UTM** (une catégorie par profil : 2 virus, 3 web, 4 intrusions, 10 applications).
 - Les journaux se stockent sur **disque** avec une rétention qui répond à l'obligation de conservation, et s'envoient en temps réel à un serveur **syslog** distinct.
 - `config log syslogd setting` et `config log syslogd filter` règlent la destination et ce qu'on envoie.
 - Le **journal d'événements** garde la piste d'audit des changements de configuration : qui, quand, par quel canal, quel chemin et quel attribut.

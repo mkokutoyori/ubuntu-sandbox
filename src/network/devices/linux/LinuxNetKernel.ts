@@ -101,6 +101,7 @@ export interface LinuxNetKernel {
 
   /** True if this interface was configured via DHCP (dynamic). */
   isDHCPConfigured(name: string): boolean;
+  dhcpLeaseRemainingSec(name: string): number | null;
 
   /** Configure an IPv6 address on an interface, inserting its connected route. */
   configureIPv6Interface(name: string, address: IPv6Address, prefixLength: number): boolean;

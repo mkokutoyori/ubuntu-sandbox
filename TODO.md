@@ -7535,6 +7535,9 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
   demande une poignee de main TLS asynchrone de bout en bout (client, serveur, proxy FortiGate). De meme, une REPONSE perdue apres que la requete a ete
   acquittee n'est pas attendue : un serveur muet et un serveur dont la reponse est perdue sont indistinguables sans le delai de `-m`.
   L'attente s'arrete a cinq retransmissions (environ six secondes sur un LAN Linux) la ou un vrai noyau insiste un quart d'heure.
+- [fortios] `config system dns-database` : une entree `MX`, `NS`, `PTR` ou `PTR_V6` est acceptee mais n'est pas servie. Ni la reference 7.6.7 ni le guide
+  7.6.2 ne disent lequel de `hostname` et `canonical-name` porte le nom publie, ni quel nom possede l'enregistrement ; `A`, `AAAA` et `CNAME` sont servis.
+  Bloque par l'autorite. `set mode resolver` (present en 7.6.7, resolution depuis les serveurs racine) n'est pas offert : la version annoncee est la 7.6.2.
 - [fortios] `diagnose sys ntp status` n'imprime pas les compteurs `S:` et `T:` du vrai boitier : la capture 7.6.2 les montre (`S:0 T:6`), aucune source
   accessible ne dit ce qu'ils comptent.
 

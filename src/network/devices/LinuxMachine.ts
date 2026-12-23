@@ -5566,6 +5566,7 @@ export abstract class LinuxMachine extends EndHost
       isDHCPConfigured: (name: string): boolean => {
         return this.isDHCPConfigured(name);
       },
+      dhcpLeaseRemainingSec: (name: string): number | null => this.dhcpLeaseRemainingSec(name),
       getRoutingTable: (): HostRouteEntry[] => {
         return this.getRoutingTable();
       },

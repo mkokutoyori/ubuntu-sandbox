@@ -83,7 +83,7 @@ curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
 [code=28]
 ```
 
-Le silence complet : la requête a été jetée au milieu de la conversation. Le site répond-il toujours aux gens bien élevés ?
+Le silence complet : la requête a été jetée au milieu de la conversation. Aucune page d'explication, cette fois : on n'en doit pas à un attaquant. Le site répond-il toujours aux gens bien élevés ?
 
 ```console
 root@sites:~# curl -sS -m 5 http://192.0.2.9/
@@ -100,7 +100,7 @@ FGT-CLV # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:54:35 eventtime=1797987275073009200 logid="0419016384" type="utm" subtype="ips" level="alert" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=10 sessionid=10 srcip=198.51.100.20 srcport=52314 srcintf="wan1" dstip=192.0.2.9 dstport=80 dstintf="port2" proto=6 service="HTTP" profile="IPS-Publication" action="dropped" direction="outgoing" attack="Clairval.Lecture.Passwd" severity="high" msg="Clairval.Lecture.Passwd"
+1: date=2026-12-23 time=06:12:15 eventtime=1798002735922947800 logid="0419016384" type="utm" subtype="ips" level="alert" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=10 sessionid=10 srcip=198.51.100.20 srcport=45002 srcintf="wan1" dstip=192.0.2.9 dstport=80 dstintf="port2" proto=6 service="HTTP" profile="IPS-Publication" action="dropped" direction="outgoing" attack="Clairval.Lecture.Passwd" severity="high" msg="Clairval.Lecture.Passwd"
 ```
 
 L'adresse de l'attaquant, la cible, le nom de l'attaque, sa gravité, et surtout `action="dropped"` : elle a été **arrêtée**. Avec `detected`, elle aurait seulement été remarquée.
@@ -198,8 +198,8 @@ FGT-CLV # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:54:40 eventtime=1797987280073443300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=13 srcip=10.60.10.10 srcport=57734 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=22 dstintf="wan1" proto=6 service="SSH" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
-2: date=2026-12-23 time=01:54:40 eventtime=1797987280073515300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=14 srcip=10.60.10.10 srcport=33312 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=8443 dstintf="wan1" proto=6 service="tcp/8443" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
+1: date=2026-12-23 time=06:12:20 eventtime=1798002740923384800 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=13 srcip=10.60.10.10 srcport=50960 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=22 dstintf="wan1" proto=6 service="SSH" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
+2: date=2026-12-23 time=06:12:20 eventtime=1798002740923456300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=14 srcip=10.60.10.10 srcport=53544 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=8443 dstintf="wan1" proto=6 service="tcp/8443" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
 ```
 
 La seconde ligne est la plus parlante : `dstport=8443`, `service="tcp/8443"`, un port sans nom… et pourtant `app="SSH"`. Le port avait menti, l'application a été reconnue.

@@ -90,7 +90,7 @@ Cette règle invisible ne journalise rien par défaut : un refus implicite passe
 
 ### Accepter ou refuser ?
 
-Deux actions principales : `accept` et `deny`. Il en existe une troisième, `ipsec`, pour d'anciens types de VPN (en partie 4, nos tunnels seront de simples interfaces, et `accept` suffira) : ces deux-là font 99 % du travail. Un refus explicite (`deny`) sert à *interdire une exception* à une règle plus large, ou à *journaliser* un refus précis.
+Deux actions font tout le travail : `accept` et `deny`. Il en existe une troisième, `ipsec`, réservée à d'anciens types de VPN ; en partie 4, nos tunnels seront de simples interfaces, et `accept` suffira. Un refus explicite (`deny`) sert à *interdire une exception* à une règle plus large, ou à *journaliser* un refus précis.
 
 ### Exercices
 

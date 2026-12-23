@@ -199,7 +199,7 @@ Lisez-la à voix haute : « Quand survient l'événement 32002, envoie un courri
 Où trouve-t-on ces numéros ?
 :::
 
-Dans vos propres journaux ! Provoquez l'événement une fois, lisez son `logid` : `0100032002`. Les quatre premiers chiffres donnent la catégorie, les six derniers le numéro de l'événement.
+Dans vos propres journaux ! Provoquez l'événement une fois, lisez son `logid` : `0100032002`. Les quatre premiers chiffres (`0100`) donnent la famille du journal, les six derniers (`032002`) le numéro de l'événement, que l'on écrit sans le zéro de tête.
 
 ### L'épreuve de vérité
 
@@ -215,26 +215,26 @@ Et ouvrons la boîte de la sécurité :
 
 ```console
 root@srv-sup:~# cat /var/mail/securite
-From securite@brumevent.example  Wed Dec 23 01:06:39 2026
+From securite@brumevent.example  Wed Dec 23 05:24:20 2026
 Return-Path: <securite@brumevent.example>
 X-Original-To: securite@brumevent.example
 Delivered-To: securite@brumevent.example
 Received: from FGT-SRG (unknown [10.70.10.1])
-	by srv-sup.brumevent.example (Postfix) with ESMTP id 900B040001
-	for <securite@brumevent.example>; Wed, 23 Dec 2026 01:06:39 +0000 (UTC)
+	by srv-sup.brumevent.example (Postfix) with ESMTP id 6B6C040001
+	for <securite@brumevent.example>; Wed, 23 Dec 2026 05:24:20 +0000 (UTC)
 From: fgt-srg@brumevent.example
 To: securite@brumevent.example
 Reply-To: DoNotReply@fortinet-notifications.com
 Subject: Connexion refusee sur FGT-SRG
 
-date=2026-12-23 time=02:06:39 eventtime=1797987999590030000 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
+date=2026-12-23 time=06:24:20 eventtime=1798003460440005400 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
 ```
 
 Tout y est : quel compte (`user="admin"`), d'où (`srcip`), par quel moyen (`method="ssh"`), et pourquoi (`passwd_invalid`). La même ligne attend sur le collecteur :
 
 ```console
 root@srv-sup:~# grep "Admin login failed" /var/log/fortigate.log
-Dec 23 01:06:39 10.70.10.1 date=2026-12-23 time=02:06:39 eventtime=1797987999590030000 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
+Dec 23 05:24:20 10.70.10.1 date=2026-12-23 time=06:24:20 eventtime=1798003460440005400 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
 ```
 
 Enfin, le pare-feu tient le compte de ses automatismes :
@@ -242,22 +242,18 @@ Enfin, le pare-feu tient le compte de ses automatismes :
 ```fortios
 FGT-SRG # config global
 FGT-SRG (global) # diagnose test application autod 3
-stitch: Firmware upgrade notification
-	local hit: 0 relayed to: 0 relayed from: 0
-	last trigger:
-	last relay:
-	actions:
-		Email Notification:
-			done: 0 relayed to: 0 relayed from: 0
-			last trigger:
-			last relay:
-
+[... 10 lignes omises ...]
 stitch: ALERTE-CONNEXION
-[... 63 lignes omises ...]
+	local hit: 1 relayed to: 0 relayed from: 0
+[... 4 lignes omises ...]
+			done: 1 relayed to: 0 relayed from: 0
+[... 8 lignes omises ...]
+id:32002  local hit: 1 relayed to: 0 relayed from: 0
+[... 48 lignes omises ...]
 FGT-SRG (global) # end
 ```
 
-`local hit: 1`, `done: 1` : déclenché une fois, exécuté une fois. Un écart entre les deux nombres signifierait que des alertes se perdent.
+Pour notre couture, `local hit: 1` et `done: 1` : déclenchée une fois, exécutée une fois. Un écart entre les deux nombres signifierait que des alertes se perdent.
 
 ### N'alerter que sur l'essentiel
 

@@ -112,6 +112,8 @@ export interface FirewallServices {
   assembleStream?: StreamJoiner;
   onInspection?: () => void;
   onUtmVerdict?: (verdict: UtmVerdict, context: PacketContext) => void;
+  onFlowBlocked?: (verdict: UtmVerdict, context: PacketContext) => void;
+  onBlockedSessionPacket?: (context: PacketContext) => void;
   onOversize?: (blocked: boolean, context: PacketContext) => void;
   isBannedSource?: (address: string) => boolean;
   onDosAnomaly?: (finding: DosFinding, iface: string, traffic: DosTraffic) => void;
@@ -356,6 +358,7 @@ function inspectUtm(
   services.onUtmVerdict?.(verdict, context);
   if (!verdict.blocked) return proceed(context, stage, `monitor:${verdict.detail}`);
   if (context.session !== undefined) context.session.utmBlockedReason = UTM_REASON[verdict.kind];
+  if (rule.inspectionMode !== 'proxy' && flow.protocol === 'http') services.onFlowBlocked?.(verdict, context);
   return deny(context, stage, UTM_REASON[verdict.kind], rule.id);
 }
 
@@ -719,6 +722,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       trackTcpSequence(vdom(services, context).sessions, found.session, found.direction, packet);
 
       if (found.session.utmBlockedReason !== undefined) {
+        services.onBlockedSessionPacket?.(context);
         return deny(context, 'session-lookup', found.session.utmBlockedReason, found.session.policyId);
       }
       const carried = sessionPolicy(services, context, found.session);

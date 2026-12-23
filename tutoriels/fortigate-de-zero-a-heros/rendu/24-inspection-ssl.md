@@ -35,7 +35,7 @@ FGT-CLV (1) # next
 FGT-CLV (policy) # end
 ```
 
-Nous passons cette fois la politique en mode **proxy** (chapitre 12) : le FortiGate reçoit la réponse en entier avant de la transmettre, et peut donc présenter une page d'explication quand il bloque. Premier essai, en HTTP :
+Nous passons cette fois la politique en mode **proxy** (chapitre 12) : le FortiGate reçoit la réponse en entier avant de la transmettre : pas un morceau du fichier n'atteint le poste avant le verdict. Premier essai, en HTTP :
 
 ```console
 root@pc-guichet:~# curl -sS -m 5 http://actualites.example.com/facture.txt
@@ -80,9 +80,9 @@ Excellente remarque. Souvenez-vous du chapitre 16 : un certificat est une carte 
 
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://actualites.example.com/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
-<html><body><h1>Le Journal du Port</h1></body></html>
 *  subject: CN=actualites.example.com
 *  issuer: CN=Autorite Publique de Test
+<html><body><h1>Le Journal du Port</h1></body></html>
 ```
 
 Émetteur (*issuer*) : `Autorite Publique de Test`, une autorité que nos postes connaissent. En inspection profonde, le FortiGate fabriquera à la volée un certificat au même nom, signé par **sa propre** autorité. Pour que tout se passe bien, deux conditions :
@@ -115,7 +115,7 @@ FGT-CLV # show vpn certificate ca
 config vpn certificate ca
     edit "CA_Cert_1"
         set ca "-----BEGIN CERTIFICATE-----
-MIIDKTCCAhGgAwIBAgIUKA/GvoJghfJyBYO57yEHfdr2ZbEwDQYJKoZIhvcNAQEL
+MIIDKTCCAhGgAwIBAgIUAYgCrfo8QVimv+WlKAwol4SzfXYwDQYJKoZIhvcNAQEL
 [... 16 lignes omises ...]
 -----END CERTIFICATE-----
 "
@@ -208,9 +208,9 @@ Nouvel essai :
 
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://actualites.example.com/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
-<html><body><h1>Le Journal du Port</h1></body></html>
 *  subject: CN=actualites.example.com
 *  issuer: C=US,ST=California,L=Sunnyvale,O=Fortinet,OU=Certificate Authority,CN=FortiGate CA
+<html><body><h1>Le Journal du Port</h1></body></html>
 ```
 
 Plus d'alerte. Mais lisez la ligne `issuer` : le journal est maintenant signé `FortiGate CA`. C'est la **signature visible** d'une inspection SSL. Retenez l'astuce : pour savoir si votre propre navigation est inspectée, il suffit d'afficher le certificat d'un site connu.
@@ -232,8 +232,8 @@ FGT-CLV # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:54:35 eventtime=1797987275068821800 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=1 srcip=10.60.10.10 srcport=43762 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 service="HTTP" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
-2: date=2026-12-23 time=01:54:35 eventtime=1797987275071480300 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=6 srcip=10.60.10.10 srcport=46452 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=443 dstintf="wan1" proto=6 service="HTTPS" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
+1: date=2026-12-23 time=06:12:15 eventtime=1798002735918760700 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=1 srcip=10.60.10.10 srcport=40138 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 service="HTTP" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
+2: date=2026-12-23 time=06:12:15 eventtime=1798002735921419000 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=6 srcip=10.60.10.10 srcport=36916 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=443 dstintf="wan1" proto=6 service="HTTPS" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
 ```
 
 Deux lignes pour le même virus : la première fois en `service="HTTP"`, la seconde en `service="HTTPS"`, avec le poste, le site, le profil et le verdict.
@@ -244,9 +244,9 @@ Nous avons maintenant un pouvoir considérable. Regardez ce que voit le FortiGat
 
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://banque.example.net/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
-<html><body><h1>Banque en ligne - espace client</h1></body></html>
 *  subject: CN=banque.example.net
 *  issuer: C=US,ST=California,L=Sunnyvale,O=Fortinet,OU=Certificate Authority,CN=FortiGate CA
+<html><body><h1>Banque en ligne - espace client</h1></body></html>
 ```
 
 `issuer: … FortiGate CA`. Son mot de passe bancaire, son solde, ses virements sont passés **en clair** dans la mémoire de notre pare-feu. Nous n'avons aucune raison de voir cela, et dans la plupart des pays, aucun droit.
@@ -292,18 +292,18 @@ end
 
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://banque.example.net/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
-<html><body><h1>Banque en ligne - espace client</h1></body></html>
 *  subject: CN=banque.example.net
 *  issuer: CN=Autorite Publique de Test
+<html><body><h1>Banque en ligne - espace client</h1></body></html>
 ```
 
 L'émetteur est redevenu l'autorité d'origine : la conversation avec la banque traverse le pare-feu sans être ouverte. Vérifions, comme toujours, que nous n'avons pas tout désactivé au passage :
 
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://actualites.example.com/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
-<html><body><h1>Le Journal du Port</h1></body></html>
 *  subject: CN=actualites.example.com
 *  issuer: C=US,ST=California,L=Sunnyvale,O=Fortinet,OU=Certificate Authority,CN=FortiGate CA
+<html><body><h1>Le Journal du Port</h1></body></html>
 ```
 
 Le journal, lui, est toujours inspecté.

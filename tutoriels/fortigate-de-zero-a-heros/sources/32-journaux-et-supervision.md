@@ -18,7 +18,7 @@ Un FortiGate produit trois grandes familles de journaux :
 |---------|-----------|---------|---------|
 | **Trafic** | `0` | une ligne par session qui traverse | « 192.168.10.10 a joint 198.51.100.10:80, politique 1 » |
 | **Événements** | `1` | ce qui se passe sur le pare-feu lui-même | connexion d'un administrateur, changement de configuration, VPN monté |
-| **UTM** | `3` | ce qui est détecté par les profils de sécurité | une URL bloquée, un fichier refusé |
+| **UTM** | une par profil : `2` virus, `3` web, `4` intrusions, `10` applications… | ce qui est détecté par les profils de sécurité | une URL bloquée, un fichier refusé |
 
 Les journaux de **trafic** et **UTM** se règlent au niveau de la politique (`logtraffic`) ; les journaux d'**événements** sont ceux que l'auditeur lit en premier, parce qu'ils répondent à « qui a modifié la configuration, quand, et quoi ? ».
 
@@ -97,7 +97,7 @@ Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**a
 3. Pourquoi journaliser les refus, alors que rien n'est passé ?
 
 ::: summary
-- Trois familles de journaux : **trafic** (catégorie 0), **événements** (1) et **UTM** (3).
+- Trois familles de journaux : **trafic** (catégorie 0), **événements** (1) et **UTM** (une catégorie par profil : 2 virus, 3 web, 4 intrusions, 10 applications).
 - Les journaux se stockent sur **disque** avec une rétention qui répond à l'obligation de conservation, et s'envoient en temps réel à un serveur **syslog** distinct.
 - `config log syslogd setting` et `config log syslogd filter` règlent la destination et ce qu'on envoie.
 - Le **journal d'événements** garde la piste d'audit des changements de configuration : qui, quand, par quel canal, quel chemin et quel attribut.

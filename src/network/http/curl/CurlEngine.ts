@@ -10,6 +10,12 @@ export interface CurlRun {
   readonly output: string;
   readonly exitCode: number;
   readonly stderr: string;
+  readonly chunks?: readonly CurlChunk[];
+}
+
+export interface CurlChunk {
+  readonly fd: 1 | 2;
+  readonly text: string;
 }
 
 export const CURL_FLAGS: readonly string[] = [
@@ -159,6 +165,26 @@ function bareMessage(message: string): string {
   return message.replace(/^curl: \(\d+\) /, '');
 }
 
+function chunksOfStreams(run: CurlRun): readonly CurlChunk[] {
+  return [
+    ...(run.output === '' ? [] : [{ fd: 1 as const, text: run.output }]),
+    ...(run.stderr === '' ? [] : [{ fd: 2 as const, text: `${run.stderr}\n` }]),
+  ];
+}
+
+function orderedChunks(trace: readonly string[], stdout: string, stderrLines: readonly string[]): readonly CurlChunk[] | undefined {
+  if (trace.length === 0 || stdout === '') return undefined;
+  const closing = trace[trace.length - 1].startsWith('* Connection #') ? 1 : 0;
+  const announced = stderrLines.indexOf(trace[0]) + trace.length - closing;
+  const text = (lines: readonly string[]): string => lines.map(line => `${line}\n`).join('');
+  const chunks: readonly CurlChunk[] = [
+    { fd: 2, text: text(stderrLines.slice(0, announced)) },
+    { fd: 1, text: stdout },
+    { fd: 2, text: text(stderrLines.slice(announced)) },
+  ];
+  return chunks.filter(chunk => chunk.text !== '');
+}
+
 async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum: number): Promise<CurlRun> {
   const stderrLines: string[] = [];
   const stdoutParts: string[] = [];
@@ -263,7 +289,9 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     flushWriteOut(host, applyWriteOut(opts.writeOut, facts), stdoutParts, stderrLines);
   }
 
-  return { output: stdoutParts.join(''), exitCode, stderr: stderrLines.join('\n') };
+  const output = stdoutParts.join('');
+  const chunks = opts.verbose ? orderedChunks(outcome.trace, output, stderrLines) : undefined;
+  return { output, exitCode, stderr: stderrLines.join('\n'), chunks };
 }
 
 /**
@@ -295,14 +323,19 @@ export async function runCurl(host: CurlHost, args: readonly string[]): Promise<
   if (opts.version) return { output: `${versionBanner()}\n`, exitCode: 0, stderr: '' };
   const stdout: string[] = [];
   const stderr: string[] = [];
+  const chunks: CurlChunk[] = [];
   let exitCode = 0;
 
   for (const [urlNum, raw] of opts.urls.entries()) {
     const run = await runOneUrl(host, opts, raw, urlNum);
     if (run.output) stdout.push(run.output);
     if (run.stderr) stderr.push(run.stderr);
+    chunks.push(...run.chunks ?? chunksOfStreams(run));
     if (run.exitCode !== 0) exitCode = run.exitCode;
   }
 
-  return { output: stdout.join(''), exitCode, stderr: stderr.join('\n') };
+  return {
+    output: stdout.join(''), exitCode, stderr: stderr.join('\n'),
+    ...(opts.verbose ? { chunks } : {}),
+  };
 }
