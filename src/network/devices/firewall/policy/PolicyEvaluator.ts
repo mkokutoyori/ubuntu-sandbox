@@ -165,7 +165,8 @@ export class PolicyEvaluator {
   }
 
   private matchesEverythingButIdentity(rule: SecurityRule, probe: PolicyProbe): boolean {
-    return this.matchesTranslatedDestination(rule, probe)
+    return (rule.nat64Enabled === true) === (probe.nat64 === true)
+      && this.matchesTranslatedDestination(rule, probe)
       && this.matchesEndpoints(rule, probe)
       && this.matchesAddresses(rule, probe)
       && this.matchesService(rule, probe)
@@ -214,7 +215,7 @@ export class PolicyEvaluator {
     const vipRule = probe.destinationNatRuleId;
     if (vipRule !== undefined && vipRule.startsWith(VIP_RULE_PREFIX)
       && !catchesVipWithoutNaming(rule)) {
-      return this.objects.namesVipRule(rule.destination, vipRule, [probe.ingressInterface, probe.ingressZone]);
+      return this.objects.namesVipRule(addressListFor(rule, probe.destIP, 'destination'), vipRule, [probe.ingressInterface, probe.ingressZone]);
     }
     const destinations = addressListFor(rule, probe.destIP, 'destination');
     if (destinations.length === 0) return false;

@@ -1067,11 +1067,15 @@ export const SYSTEM_DNS64_GEN: FortiTableSpec = {
   help: "system dns64",
   attributes: [
     enable("status", "Enable/disable DNS64 (default = disable)."),
-    { ...text("dns64-prefix", "DNS64 prefix must be ::/96 (default = 64:ff9b::/96)."), quoted: true, defaultValue: ["64:ff9b::/96"] },
+    { ...text("dns64-prefix", "DNS64 prefix must be ::/96 (default = 64:ff9b::/96)."), quoted: false, rejects: invalidIpv6Prefix, defaultValue: ["64:ff9b::/96"] },
     enable("always-synthesize-aaaa-record", "Enable/disable AAAA record synthesis (default = enable).", true),
   ],
-  onCommit(object) {
-    if ((object.effective("dns64-prefix")[0] ?? '') === '') return "Attribute 'dns64-prefix' MUST be set.";
+  onCommit(object, context) {
+    const prefix = object.effective("dns64-prefix")[0] ?? '';
+    if (prefix === '') return "Attribute 'dns64-prefix' MUST be set.";
+    if (!prefix.endsWith('/96')) return 'DNS64 prefix must be ::/96\nobject set operator error, -89 discard the setting\n@end -89';
+    context.device.applyDns64(object.effective('status')[0] !== 'enable' ? undefined
+      : { prefix, alwaysSynthesize: object.effective('always-synthesize-aaaa-record')[0] !== 'disable' });
     return undefined;
   },
 };
@@ -1520,9 +1524,14 @@ export const FIREWALL_VIPGRP6_GEN: FortiTableSpec = {
     { ...text("comments", "Comment."), quoted: true },
     { ...refList("member", "Member VIP objects of the group (Separate multiple objects with a space).", ["firewall vip6"]), datasourceReference: true },
   ],
-  onCommit(object) {
+  onCommit(object, context) {
     if ((object.effective("member")[0] ?? '') === '') return "Attribute 'member' MUST be set.";
+    context.objects.removeAddressGroup(object.key);
+    context.objects.addAddressGroup(object.key, object.effective("member"), object.effective("comments")[0] || undefined);
     return undefined;
+  },
+  onDelete(key, context) {
+    context.objects.removeAddressGroup(key);
   },
 };
 

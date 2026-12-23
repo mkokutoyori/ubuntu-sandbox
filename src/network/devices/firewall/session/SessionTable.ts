@@ -32,6 +32,12 @@ export interface SessionTranslation {
   readonly translatedDestPort: number;
 }
 
+export interface CrossFamilyLeg {
+  readonly leg: 1 | 2;
+  readonly peer: FirewallSession;
+  readonly pool: string;
+}
+
 export interface FirewallSession {
   readonly id: number;
   readonly createdAt: number;
@@ -64,6 +70,7 @@ export interface FirewallSession {
   closeReason?: SessionCloseReason;
   utmBlockedReason?: VerdictReason;
   utmAnswered?: boolean;
+  crossFamily?: CrossFamilyLeg;
 }
 
 export interface SessionInstallOptions {

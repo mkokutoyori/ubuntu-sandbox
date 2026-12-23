@@ -1,3 +1,4 @@
+import { blockPoolsOf, isIppoolListView, renderAllPools, renderBlockPools } from './ippoolRenderer';
 import { LOG_FILTER_FIELDS } from '../log/logFilterFields';
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
@@ -1037,6 +1038,12 @@ function diagnoseIprope(rest: readonly string[], deps: FortiDiagDeps): string {
       }
     }
     return FortiMessages.unknownPath(`firewall ${rest.join(' ')}`);
+  }
+  if (rest[0] === 'ippool-all' && rest[1] === 'list') return renderAllPools(deps.fw.getIpPools().all(), deps.vdom());
+  if (rest[0] === 'ippool') {
+    const view = rest[2] ?? 'summary';
+    if (rest[1] !== 'list' || !isIppoolListView(view)) return FortiMessages.unknownPath(`firewall ${rest.join(' ')}`);
+    return renderBlockPools(view, blockPoolsOf(deps.fw.getIpPools()), deps.vdom());
   }
   if (rest[0] === 'fqdn') {
     if (rest[1] !== 'list') return FortiMessages.unknownPath(`firewall ${rest.join(' ')}`);

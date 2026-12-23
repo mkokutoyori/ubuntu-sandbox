@@ -183,13 +183,13 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('258. NAT64 / DNS64 : client IPv6 pur accédant à un serveur IPv4 exclusif via préfixe Well-Known 64:ff9b::/96', async () => {
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
-        'config system nat64',
-        'set nat64-prefix 64:ff9b::/96',
+        'config system dns64',
+        'set status enable',
         'end',
       ]);
-      const nat64 = await fw.executeCommand('show full-configuration system nat64');
-      expect(refuse(nat64)).toBe(false);
-      expect(nat64).toContain('64:ff9b::/96');
+      const dns64 = await fw.executeCommand('show full-configuration system dns64');
+      expect(refuse(dns64)).toBe(false);
+      expect(dns64).toContain('64:ff9b::/96');
     });
 
     it('259. Path MTU Discovery IPv6 : gestion du paquet ICMPv6 Type 2 "Packet Too Big" (MTU 1280 min)', async () => {
