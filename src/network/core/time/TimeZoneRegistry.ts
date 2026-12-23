@@ -33,6 +33,8 @@ function formatterFor(zone: TimeZone): Intl.DateTimeFormat {
 const lastParts = new Map<string, { second: number; parts: LocalParts }>();
 
 export function partsAt(zone: TimeZone, atMs: number): LocalParts {
+  if (zone.rule !== null) return partsAt(TimeZone.UTC, atMs + zone.rule.offsetSecondsAt(atMs) * 1000);
+
   const second = Math.floor(atMs / 1000);
   const remembered = lastParts.get(zone.name);
   if (remembered && remembered.second === second) return remembered.parts;
@@ -91,6 +93,7 @@ export function standardOffsetMinutes(zone: TimeZone, atMs: number): number {
 }
 
 export function isDaylightSavingAt(zone: TimeZone, atMs: number): boolean {
+  if (zone.rule !== null) return zone.rule.isSummerAt(atMs);
   return offsetMinutesAt(zone, atMs) > standardOffsetMinutes(zone, atMs);
 }
 

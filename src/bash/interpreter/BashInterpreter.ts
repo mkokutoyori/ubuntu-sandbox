@@ -179,6 +179,13 @@ function terminalText(output: string, lineOriented: boolean | undefined): string
 
 export type FileAccess = 'read' | 'write' | 'append' | 'update';
 
+export interface TestFacts {
+  readonly terminalDescriptors: ReadonlySet<number>;
+  readonly setVariables: ReadonlySet<string>;
+  readonly references: ReadonlySet<string>;
+  readonly enabledOptions: ReadonlySet<string>;
+}
+
 /** IO context for file redirections. */
 export interface IOContext {
   writeFile(path: string, content: string, append: boolean): void;
@@ -187,7 +194,7 @@ export interface IOContext {
   resolvePath(path: string, cwd?: string): string;
   physicalPath?(path: string): string | null;
   openRefusal?(path: string, access: FileAccess): string | null;
-  tellTerminalDescriptors?(descriptors: ReadonlySet<number>): void;
+  tellTestFacts?(facts: TestFacts): void;
   /** Check if a path exists and its type. Returns null if not found. */
   stat?(path: string): { type: 'file' | 'directory'; executable?: boolean; regular?: boolean } | null;
   /**
@@ -199,7 +206,7 @@ export interface IOContext {
   globExpand?(pattern: string, cwd: string, options?: { dotglob?: boolean; nocaseglob?: boolean; globstar?: boolean; extglob?: boolean }): string[] | null;
   /** Resolve the home directory of `user`; `null` means the user is unknown. */
   homeFor?(user: string): string | null;
-  wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number): string };
+  wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number, zone?: string): string };
   /**
    * A backgrounded command keeps writing to its stdout after the shell has
    * moved on (`nc -l > file &` receives data minutes later): the shell binds
@@ -1551,13 +1558,11 @@ export class BashInterpreter {
   }
 
   private *visitPlainCommand(node: SimpleCommand): Effects<void> {
-    const restorePrefixAssignments = this.capturePrefixAssignments(node);
     const outerLastArgument = this.lastArgument;
     this.lastArgument = undefined;
     try {
       yield* this.runSimpleCommand(node);
     } finally {
-      restorePrefixAssignments();
       const lastArgument = this.lastArgument;
       this.lastArgument = outerLastArgument;
       if (lastArgument !== undefined) this.bindLastArgument(lastArgument);
@@ -1621,19 +1626,8 @@ export class BashInterpreter {
     return `/tmp/.psub-${fd}`;
   }
 
-  /**
-   * L'environnement que recoit un processus enfant : les variables
-   * EXPORTEES, plus les affectations `VAR=val` posees devant la
-   * commande — que bash exporte pour cette commande-la seulement. La
-   * table complete du shell (`$UID`, `$HOSTNAME`, les parametres
-   * positionnels) n'en fait pas partie.
-   */
-  private childEnvironment(prefixAssigned: string[]): Record<string, string> {
+  private childEnvironment(): Record<string, string> {
     const env = this.env.getExported();
-    for (const name of prefixAssigned) {
-      const value = this.env.get(name);
-      if (value !== undefined) env[name] = value;
-    }
     if (this.dashDiagnostics) return inDashTableOrder(env);
     return withParentShellOptions(env, this.env.get('SHELLOPTS'));
   }
@@ -1676,28 +1670,39 @@ export class BashInterpreter {
     }
   }
 
-  private capturePrefixAssignments(node: SimpleCommand): () => void {
-    if (node.words.length === 0 || declarationCommand(literalHeadName(node)) !== null) return () => {};
-    const previous = node.assignments
-      .filter((assign) => assign.arrayElements === undefined && assign.subscript === undefined)
-      .map((assign) => ({ name: assign.name, value: this.env.get(assign.name) }));
-    if (previous.length === 0) return () => {};
-    return () => {
-      for (const { name, value } of previous.reverse()) {
-        if (this.env.isReadonly(name)) continue;
-        if (value === undefined) this.env.withdrawScalar(name);
-        else this.env.set(name, value);
+  private *temporaryValues(prefixes: readonly Assignment[]): Effects<ReadonlyMap<string, string> | null> {
+    const names = new Set<string>();
+    const undo: Array<() => void> = [];
+    try {
+      for (const assign of prefixes) {
+        const lends = assign.arrayElements === undefined && assign.subscript === undefined && !this.env.isReadonly(assign.name);
+        if (lends) undo.push(this.env.lend(assign.name, this.env.get(assign.name), this.env.isExported(assign.name)));
+        if ((yield* this.applyCommandAssignments([assign], null, true)) === 'failed') return null;
+        if (!lends) continue;
+        names.add(assign.name);
+        if (!this.dashDiagnostics) this.env.export(assign.name);
       }
-    };
+      return new Map([...names].map((name) => [name, this.env.get(name) ?? '']));
+    } finally {
+      for (const restore of undo.reverse()) restore();
+    }
+  }
+
+  private keepsItsAssignments(name: string): boolean {
+    if (!this.dashDiagnostics) return name === 'exit';
+    return !this.functions.has(name) && dashBuiltinKind(name) === 'special';
   }
 
   private *applyCommandAssignments(
-    node: SimpleCommand,
+    assignments: readonly Assignment[],
     declaration: DeclarationCommand | null,
+    runsCommand: boolean,
+    words: readonly Word[] = [],
   ): Effects<'applied' | 'refused' | 'failed'> {
-    const flags = declaration === null ? null : parseDeclarationFlags(node.words.slice(1).map(literalText), declaration);
+    const flags = declaration === null ? null : parseDeclarationFlags(words.slice(1).map(literalText), declaration);
+    const scope = flags?.global === true ? this.env.globalScope() : this.env;
     let refused = false;
-    for (const assign of node.assignments) {
+    for (const assign of assignments) {
       try {
         if (declaration !== null && flags !== null) {
           const inFunction = this.env.getParent() !== null;
@@ -1706,20 +1711,20 @@ export class BashInterpreter {
           const attributes = { ...flags.set, ...flags.clear };
           delete attributes.readonly;
           const kind = flags.kind ?? (assign.arrayElements !== undefined && assign.subscript !== undefined ? 'associative' : undefined);
-          this.env.declare(assign.name, kind, attributes, local);
+          scope.declare(assign.name, kind, attributes, local);
           if (flags.nameref && assign.value) {
             const refTarget = yield* this.expandWordG(assign.value);
             if (refTarget) {
-              this.env.declareNameref(assign.name, refTarget);
+              scope.declareNameref(assign.name, refTarget);
               continue;
             }
           }
         }
-        yield* this.applyAssignment(assign, declaration !== null);
-        if (flags?.set.readonly) this.env.declare(assign.name, undefined, { readonly: true }, false);
+        yield* this.applyAssignment(assign, declaration !== null, scope);
+        if (flags?.set.readonly) scope.declare(assign.name, undefined, { readonly: true }, false);
       } catch (e) {
         if (this.dashDiagnostics && isReadonlyFailure(e)) throw e;
-        if (isReadonlyFailure(e) && (declaration !== null || node.words.length > 0)) {
+        if (isReadonlyFailure(e) && (declaration !== null || runsCommand)) {
           const named = declaration === 'declare' || declaration === 'typeset' || declaration === 'local';
           this.emitError(named ? e.message.replace(/^bash: /, `bash: ${declaration}: `) : e.message);
           refused = true;
@@ -1750,18 +1755,26 @@ export class BashInterpreter {
     // local first.
     const named = declarationCommand(literalHeadName(node));
     const declaration = this.dashDiagnostics && named !== null && dashBuiltinKind(named) === undefined ? null : named;
-    const absorbedDecl = node.assignments.length > 0 && declaration !== null;
+    const prefixes = declaration === null ? node.assignments : node.assignments.filter((assign) => assign.operand !== true);
+    const operands = declaration === null ? [] : node.assignments.filter((assign) => assign.operand === true);
+    const absorbedDecl = operands.length > 0;
     const assignmentsFirst = node.words.length === 0 || declaration !== null;
 
     let refused = false;
+    if (this.dashDiagnostics && absorbedDecl) {
+      const literals = node.words.filter((word) => word.type === 'LiteralWord').map(literalText);
+      if (yield* this.answeredByDash([...literals, ...operands.map((assign) => `${assign.name}=`)], true)) return;
+    }
     if (assignmentsFirst) {
-      const outcome = yield* this.applyCommandAssignments(node, declaration);
+      const outcome = yield* this.applyCommandAssignments(declaration === null ? prefixes : operands, declaration, node.words.length > 0, node.words);
       if (outcome === 'failed') {
         if (node.words.length === 0) throw new ExitSignal(1);
         return;
       }
       refused = outcome === 'refused';
       if (absorbedDecl && declaration !== null && parseDeclarationFlags(node.words.slice(1).map(literalText), declaration).names.length === 0) {
+        const dropped = yield* this.temporaryValues(prefixes);
+        if (dropped !== null && this.dashDiagnostics) for (const [name, value] of dropped) this.env.set(name, value);
         yield* this.traceCommand(yield* this.expandWordsG(node.words), node, declaration);
         this.env.lastExitCode = refused ? 1 : 0;
         return;
@@ -1778,18 +1791,17 @@ export class BashInterpreter {
     const args = typed[1] === 'exec' && (typed[0] === 'command' || typed[0] === 'builtin') ? typed.slice(1) : typed;
     if (args.length === 0) {
       this.lastArgument = '';
-      if (!assignmentsFirst) yield* this.applyCommandAssignments(node, null);
+      if (!assignmentsFirst) yield* this.applyCommandAssignments(prefixes, null, true);
       yield* this.runBareRedirections(node.redirections);
       return;
     }
     const cmdName = args[0];
     this.lastArgument = args[args.length - 1];
-    const prefixed = !assignmentsFirst && node.assignments.length > 0;
-    const outerValues = this.capturePrefixAssignments(node);
-    if (prefixed && (yield* this.applyCommandAssignments(node, null)) === 'failed') return;
-    yield* this.traceCommand(typed, node, prefixed ? null : declaration);
-    const commandValues = this.capturePrefixAssignments(node);
-    if (prefixed) outerValues();
+    const temporaries = yield* this.temporaryValues(prefixes);
+    if (temporaries === null) return;
+    yield* this.traceCommand(typed, node, declaration);
+    const kept = this.keepsItsAssignments(cmdName);
+    if (kept) for (const [name, value] of temporaries) this.env.set(name, value);
 
     // `exec >> file 2>> errfile` (no command, only redirections) rewires
     // the shell's own stdout/stderr for the rest of the script.
@@ -1805,9 +1817,14 @@ export class BashInterpreter {
       this.redirectionRefused();
       return;
     }
-    if (prefixed) commandValues();
-
-    const backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan));
+    const received = !this.dashDiagnostics && this.functions.has(cmdName);
+    const lent = kept || received ? [] : [...temporaries].map(([name, value]) => this.env.lend(name, value, true, declaration === null));
+    let backgroundedPid: number | undefined;
+    try {
+      backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan, received ? temporaries : undefined));
+    } finally {
+      for (const restore of lent.reverse()) restore(declaration !== null);
+    }
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
       this.io?.labelBackgroundJob?.(backgroundedPid, this.pipelineLabel ?? commandString(node));
@@ -1835,7 +1852,7 @@ export class BashInterpreter {
     this.env.lastExitCode = this.lastSubstitutionStatus ?? 0;
   }
 
-  private *dispatchCommand(args: string[], node: SimpleCommand, plan: RedirectPlan): Effects<number | undefined> {
+  private *dispatchCommand(args: string[], node: SimpleCommand, plan: RedirectPlan, temporaries?: ReadonlyMap<string, string>): Effects<number | undefined> {
     const cmdName = args[0];
     const previousBuiltin = this.memory.lastBuiltin;
     this.memory.lastBuiltin = isShellBuiltinName(cmdName) ? cmdName : null;
@@ -1844,7 +1861,7 @@ export class BashInterpreter {
 
     const fn = this.functions.get(cmdName);
     if (fn) {
-      yield* this.callFunction(fn, args.slice(1), cmdName);
+      yield* this.callFunction(fn, args.slice(1), cmdName, temporaries);
       return undefined;
     }
     if (this.refusesOptions(cmdName, args.slice(1))) return undefined;
@@ -1914,7 +1931,7 @@ export class BashInterpreter {
       const stdinText = ignoresInput ? undefined : this.stdin?.readRest();
       const fullArgs = stdinText ? [...words, stdinText] : words;
       this.pendingBackground = false;
-      const envSnapshot = this.externalEnvironment(cmdName, this.childEnvironment(node.assignments.map(a => a.name)), {
+      const envSnapshot = this.externalEnvironment(cmdName, this.childEnvironment(), {
         dropsShellLevel: (background === true || this.takesShellPlace(node)) && !this.pipelineStage, namesCommand: true,
       });
       // Stdout specifically (not a `2>`-only redirect, which leaves fd 1
@@ -1925,7 +1942,7 @@ export class BashInterpreter {
       if (cmdName === 'type') {
         this.io?.presentShell?.({ isDisabled: (name) => this.env.isBuiltinDisabled(name), hashedPath: (name) => this.memory.hashed.under(this.env).use(name) });
       }
-      if (cmdName === 'test' || cmdName === '[') this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
+      if (cmdName === 'test' || cmdName === '[') this.io?.tellTestFacts?.(this.testFacts(args));
       let result = normalizeResult(yield {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
@@ -2170,7 +2187,7 @@ export class BashInterpreter {
     if (!this.tracing) return;
     const shown = this.dashDiagnostics ? (word: string): string => word : tracedWord;
     const before = this.dashAssignments.splice(0);
-    const absorbed = declaration === null ? [] : node.assignments;
+    const absorbed = declaration === null ? [] : node.assignments.filter((assign) => assign.operand === true);
     if (absorbed.length === 0) {
       yield* this.trace(() => [...before, ...args.map(shown)].join(' '));
       return;
@@ -2183,7 +2200,7 @@ export class BashInterpreter {
         text: assign.arrayElements !== undefined ? assign.name : shown(this.declaredOperand(assign)),
       })),
     ].sort((left, right) => left.at - right.at);
-    yield* this.trace(() => words.map((word) => word.text).join(' '));
+    yield* this.trace(() => [...before, ...words.map((word) => word.text)].join(' '));
     if (this.dashDiagnostics || (declaration !== 'export' && declaration !== 'readonly')) return;
     for (const assign of absorbed) {
       const text = this.declaredValues.get(assign);
@@ -2209,7 +2226,8 @@ export class BashInterpreter {
   private promptSource(): PromptSource | undefined {
     const io = this.io;
     if (io?.promptFacts === undefined || io.wallClock === undefined) return undefined;
-    const clock = io.wallClock();
+    const wall = io.wallClock();
+    const clock = { nowMs: () => wall.nowMs(), format: (pattern: string, epochMs: number) => wall.format(pattern, epochMs, this.env.getExported().TZ) };
     return { facts: () => io.promptFacts!(), clock };
   }
 
@@ -2270,28 +2288,28 @@ export class BashInterpreter {
    * `arr+=(d e)`. The append variants concatenate strings / extend
    * arrays rather than replacing them.
    */
-  private *applyAssignment(assign: Assignment, declared: boolean): Effects<void> {
+  private *applyAssignment(assign: Assignment, declared: boolean, scope: Environment = this.env): Effects<void> {
     const { name } = assign;
     if (assign.arrayElements !== undefined) {
       const elements = yield* this.expandWordsG(assign.arrayElements);
       yield* this.trace(() => tracedList(assign, declared ? elements : null));
       const explicit = elements.map((element) => /^\[([^\]]*)\]=(.*)$/s.exec(element));
-      const associative = this.env.isAssoc(name) || (elements.length > 0 && explicit.every((match) => match !== null) && !this.env.getArray(name) && assign.subscript !== undefined);
-      if (this.env.isAssoc(name) || associative) {
-        if (!this.env.isAssoc(name)) this.env.declareAssoc(name);
-        if (!assign.append) this.env.clearAssoc(name);
-        for (const match of explicit) if (match !== null) this.env.setAssocElement(name, match[1], match[2]);
+      const associative = scope.isAssoc(name) || (elements.length > 0 && explicit.every((match) => match !== null) && !scope.getArray(name) && assign.subscript !== undefined);
+      if (scope.isAssoc(name) || associative) {
+        if (!scope.isAssoc(name)) scope.declareAssoc(name);
+        if (!assign.append) scope.clearAssoc(name);
+        for (const match of explicit) if (match !== null) scope.setAssocElement(name, match[1], match[2]);
         return;
       }
-      if (!assign.append) this.env.setArray(name, []);
-      let next = this.env.getArrayIndices(name).reduce((largest, index) => Math.max(largest, index + 1), 0);
+      if (!assign.append) scope.setArray(name, []);
+      let next = scope.getArrayIndices(name).reduce((largest, index) => Math.max(largest, index + 1), 0);
       elements.forEach((element, position) => {
         const match = explicit[position];
         if (match !== null) {
           next = Number(evaluateArithmetic(match[1], this.env));
-          this.env.setArrayElement(name, next, match[2]);
+          scope.setArrayElement(name, next, match[2]);
         } else {
-          this.env.setArrayElement(name, next, element);
+          scope.setArrayElement(name, next, element);
         }
         next++;
       });
@@ -2301,18 +2319,18 @@ export class BashInterpreter {
     yield* this.traceAssignment(assign, value, declared);
     if (assign.subscript !== undefined) {
       const subscript = yield* this.expandTextG(assign.subscript);
-      if (this.env.isAssoc(name)) {
-        this.env.setAssocElement(name, subscript, assign.append ? (this.env.getAssocElement(name, subscript) ?? '') + value : value);
+      if (scope.isAssoc(name)) {
+        scope.setAssocElement(name, subscript, assign.append ? (scope.getAssocElement(name, subscript) ?? '') + value : value);
         return;
       }
       const index = Number(evaluateArithmetic(subscript, this.env));
-      const previous = assign.append ? (this.env.getArrayElement(name, index) ?? '') : '';
-      this.env.setArrayElement(name, index, previous + value);
+      const previous = assign.append ? (scope.getArrayElement(name, index) ?? '') : '';
+      scope.setArrayElement(name, index, previous + value);
       return;
     }
-    if (assign.append) this.env.appendScalar(name, value);
-    else this.env.set(name, value);
-    if (isShellOptionEnabled(this.env, 'allexport')) this.env.export(name);
+    if (assign.append) scope.appendScalar(name, value);
+    else scope.set(name, value);
+    if (isShellOptionEnabled(this.env, 'allexport')) scope.export(name);
   }
 
   /**
@@ -2360,7 +2378,7 @@ export class BashInterpreter {
       this.refuseRestricted(restrictedCommandName(name));
       return;
     }
-    yield* this.runFile(target, this.externalEnvironment(name, this.childEnvironment([]), {
+    yield* this.runFile(target, this.externalEnvironment(name, this.childEnvironment(), {
       dropsShellLevel: inPlace, namesCommand: true, searchPath: defaultPath ? CONFSTR_CS_PATH : undefined,
     }));
   }
@@ -2431,7 +2449,7 @@ export class BashInterpreter {
     }
     const cleanEnvironment = parsed.options.some((option) => option.letter === 'c');
     this.execImage = [...command];
-    const status = yield* this.runFile(command, cleanEnvironment ? {} : this.externalEnvironment(name, this.childEnvironment([]), {
+    const status = yield* this.runFile(command, cleanEnvironment ? {} : this.externalEnvironment(name, this.childEnvironment(), {
       dropsShellLevel: this.parenSubshellDepth === 0, namesCommand: false,
     }));
     this.env.clearTrap('EXIT');
@@ -3266,12 +3284,13 @@ export class BashInterpreter {
     this.env.lastExitCode = 0;
   }
 
-  private *callFunction(body: Command, args: string[], name: string): Effects<void> {
+  private *callFunction(body: Command, args: string[], name: string, temporaries?: ReadonlyMap<string, string>): Effects<void> {
     // Create a child environment for function scope (supports `local`)
     const savedEnv = this.env;
     this.callFrames.unshift({ name, source: this.functionSources.get(name) ?? '', line: this.currentLine, isFunction: true });
     this.publishCallFrames(savedEnv);
     const childEnv = this.env.createChild();
+    if (temporaries !== undefined) childEnv.receive(temporaries);
     this.env = childEnv;
     this.env.setPositionalArgs(args);
     const callerBase = this.functionBase;
@@ -3291,6 +3310,7 @@ export class BashInterpreter {
       this.functionBase = callerBase;
       this.currentLine = callerLine;
       savedEnv.lastExitCode = this.env.lastExitCode;
+      childEnv.giveBack();
       this.env = savedEnv;
       this.callFrames.shift();
       this.publishCallFrames(savedEnv);
@@ -3317,11 +3337,11 @@ export class BashInterpreter {
     if (yield* this.runHeldBuiltin(name, words)) return;
     if (this.leavesShell(name)) yield* this.leaveWith(name, words, null);
     else if (this.builtinActive(name)) yield* this.runBuiltin(name, words);
-    else yield* this.runFile([name, ...words], this.childEnvironment([]));
+    else yield* this.runFile([name, ...words], this.childEnvironment());
   }
 
   private *runHeldBuiltin(name: string, words: string[]): Effects<boolean> {
-    if (this.dashDiagnostics) return false;
+    if (this.dashDiagnostics && name !== 'eval' && name !== '.' && name !== 'command') return false;
     if (name === 'eval') yield* this.evaluateWords(words);
     else if (name === 'source' || name === '.') yield* this.sourceWords(name, words);
     else if (name === 'command') yield* this.runCommandWord(words);
@@ -3826,17 +3846,29 @@ export class BashInterpreter {
       case '-n': return v.length > 0;
       case '-z': return v.length === 0;
       case '-v': return this.variableIsSet(v);
+      case '-R': return this.env.describe(v)?.nameref !== undefined;
       case '-o': return isShellOptionEnabled(this.env, v);
     }
-    this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
-    const result = normalizeResult(yield { argv: ['test', op, v], env: this.childEnvironment([]) });
+    this.io?.tellTestFacts?.(this.testFacts([]));
+    const result = normalizeResult(yield { argv: ['test', op, v], env: this.childEnvironment() });
     return result.exitCode === 0;
+  }
+
+  private testFacts(args: readonly string[]): TestFacts {
+    const operandsOf = (operator: string): string[] => args.slice(1).filter((_, index) => index > 0 && args[index] === operator);
+    return {
+      terminalDescriptors: this.terminalDescriptors(),
+      setVariables: new Set(operandsOf('-v').filter((reference) => this.variableIsSet(reference))),
+      references: new Set(operandsOf('-R').filter((name) => this.env.describe(name)?.nameref !== undefined)),
+      enabledOptions: new Set(operandsOf('-o').filter((name) => isShellOptionEnabled(this.env, name))),
+    };
   }
 
   private variableIsSet(reference: string): boolean {
     const element = /^([A-Za-z_][A-Za-z0-9_]*)\[(.+)\]$/.exec(reference);
-    if (element === null) return this.env.isSet(reference);
+    if (element === null) return /^\w+$/.test(reference) && this.env.get(reference) !== undefined;
     const [, name, subscript] = element;
+    if (subscript === '@' || subscript === '*') return this.env.isSet(name);
     if (this.env.isAssoc(name)) return this.env.getAssocElement(name, subscript) !== undefined;
     return this.env.getArrayElement(name, Number(evaluateArithmetic(subscript, this.env))) !== undefined;
   }
@@ -3864,7 +3896,7 @@ export class BashInterpreter {
         }
       }
     }
-    const result = normalizeResult(yield { argv: ['test', lhs, op, rhs], env: this.childEnvironment([]) });
+    const result = normalizeResult(yield { argv: ['test', lhs, op, rhs], env: this.childEnvironment() });
     return result.exitCode === 0;
   }
 

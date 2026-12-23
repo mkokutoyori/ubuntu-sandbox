@@ -60,7 +60,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
   });
   return {
     nowMicros: () => simulationNowMs() * 1000,
-    clock: hostClock(executor.identity.timezone || 'UTC'),
+    clock: hostClock(executor.localZone()),
     hostname: () => {
       const name = kernelHostname(vfs);
       return name.length > 255 ? null : name;

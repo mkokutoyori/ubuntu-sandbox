@@ -59,6 +59,7 @@ import type { Errno } from '@/network/core/Errno';
 
 import type { LinuxPam } from './linux/pam/LinuxPam';
 import { PathClock } from '../core/time/PathClock';
+import { TimeZone } from '../core/time/TimeZone';
 import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
@@ -7021,8 +7022,10 @@ export abstract class LinuxMachine extends EndHost
     const actor = this.executor.pathActorOf(asUser ?? this.executor.userMgr.currentUser)
       ?? { uid: this.executor.userMgr.currentUid, gid: this.executor.userMgr.currentGid };
     const umask = this.executor.getUmask();
+    const zone = TimeZone.parse(this.executor.localZone()) ?? TimeZone.UTC;
     return {
       capturePermitted: holdsCapability(actor, 'CAP_NET_RAW'),
+      zone: () => zone,
       interfaceNames: (): string[] => {
         return ['lo', ...[...this.ports.keys()].filter((name) => name !== 'lo')];
       },
@@ -7119,7 +7122,7 @@ export abstract class LinuxMachine extends EndHost
       nowMicros: (): number => Math.round((this.executor.simulatedDate().getTime() + horizonFraction()) * 1000),
       sleepMicros: (micros: number): void => PathClock.wait(micros / 1000),
       formatTime: (micros: number): string => {
-        const wall = formatLocalTime('%Y-%m-%d %H:%M:%S', Math.floor(micros / 1000), this.executor.identity.timezone);
+        const wall = formatLocalTime('%Y-%m-%d %H:%M:%S', Math.floor(micros / 1000), this.executor.localZone());
         return `${wall}.${String(micros % 1_000_000).padStart(6, '0')}`;
       },
       stat: (path: string) => {
@@ -7138,7 +7141,7 @@ export abstract class LinuxMachine extends EndHost
       writeFile: (path: string, content: string): void => {
         vfs.writeFile(vfs.normalizePath(path, cwd), content, actor.uid, actor.gid, this.executor.getUmask());
       },
-      savedAtText: (): string => formatLocalTime('%a %b %e %H:%M:%S %Y', this.executor.simulatedDate().getTime(), this.executor.identity.timezone),
+      savedAtText: (): string => formatLocalTime('%a %b %e %H:%M:%S %Y', this.executor.simulatedDate().getTime(), this.executor.localZone()),
       walk: (directory: string): string[] => {
         const base = directory.endsWith('/') ? directory : `${directory}/`;
         const files: string[] = [];

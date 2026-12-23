@@ -20,7 +20,7 @@ export function lastHost(executor: LinuxCommandExecutor): LastHost {
     },
     nowSec: () => Math.floor(executor.simulatedDate().getTime() / 1000),
     bootTimeSec: () => Math.floor((executor.lifecycle.bootedAt()?.getTime() ?? executor.simulatedDate().getTime()) / 1000),
-    clock: hostClock(executor.identity.timezone || 'UTC'),
+    clock: hostClock(executor.localZone()),
     userExists: (name) => {
       const user = userMgr.getUser(name);
       return user ? { uid: user.uid } : null;

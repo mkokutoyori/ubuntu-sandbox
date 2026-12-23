@@ -40,6 +40,7 @@ export class CaptureFileWriter {
     private readonly header: CaptureFileHeader,
     private readonly write: (path: string, content: string) => boolean,
     private readonly now: () => Date,
+    private readonly zoneName: string,
   ) {
     this.buffer = new CaptureFileBuffer(header);
     this.width = suffixWidth(policy.fileCount);
@@ -96,7 +97,7 @@ export class CaptureFileWriter {
 
   private nameFor(count: number, width: number): string {
     const base = this.policy.rotateSeconds !== null && this.policy.rotateSeconds > 0
-      ? formatLocalTime(this.template, this.openedAt.getTime())
+      ? formatLocalTime(this.template, this.openedAt.getTime(), this.zoneName)
       : this.template;
     if (count === 0 && width === 0) return base;
     return `${base}${String(count).padStart(width, '0')}`;

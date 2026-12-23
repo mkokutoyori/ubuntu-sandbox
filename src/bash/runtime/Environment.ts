@@ -104,6 +104,7 @@ export interface VariableDescription {
   readonly nameref: string | undefined;
   readonly value: string | undefined;
   readonly assigned: boolean;
+  readonly listed: boolean;
   readonly indexed: ReadonlyArray<readonly [number, string]>;
   readonly associative: ReadonlyArray<readonly [string, string]>;
 }
@@ -116,6 +117,8 @@ interface Variable {
   associative: BucketTable<string>;
   attributes: VariableAttributes;
   nameref: string | undefined;
+  temporary?: 'unlisted' | 'confined' | 'adopted';
+  shadowedExport?: string;
 }
 
 function freshAttributes(): VariableAttributes {
@@ -140,6 +143,7 @@ function cloneVariable(source: Variable): Variable {
     associative: new BucketTable(ASSOCIATIVE_ARRAY_BUCKETS, source.associative),
     attributes: { ...source.attributes },
     nameref: source.nameref,
+    temporary: source.temporary,
   };
 }
 
@@ -378,6 +382,47 @@ export class Environment implements ArithmeticScope {
     return found;
   }
 
+  globalScope(): Environment { return this.root(); }
+
+  lend(name: string, value: string | undefined, exported: boolean, listed = true): (keepsAdopted?: boolean) => void {
+    name = this.resolveName(name);
+    if (name === 'PATH') this.root().pathAssignments++;
+    const scope = this.find(name)?.scope ?? this.root();
+    const held = scope.variables.get(name);
+    const lent = freshVariable();
+    lent.value = value;
+    lent.attributes.exported = exported;
+    lent.temporary = listed ? 'confined' : 'unlisted';
+    scope.variables.set(name, lent);
+    return (keepsAdopted = false) => {
+      if (name === 'PATH') this.root().pathAssignments++;
+      if (keepsAdopted && lent.temporary === 'adopted') lent.temporary = undefined;
+      else if (held === undefined) scope.variables.delete(name);
+      else scope.variables.set(name, held);
+    };
+  }
+
+  receive(values: ReadonlyMap<string, string>): void {
+    for (const [name, value] of values) {
+      if (name === 'PATH') this.root().pathAssignments++;
+      const variable = freshVariable();
+      variable.value = value;
+      variable.attributes.exported = true;
+      variable.temporary = 'confined';
+      this.variables.set(name, variable);
+    }
+  }
+
+  giveBack(): void {
+    for (const [name, variable] of this.variables) {
+      if (variable.temporary === undefined) continue;
+      if (name === 'PATH') this.root().pathAssignments++;
+      if (variable.temporary !== 'adopted') continue;
+      const scope = this.parent?.find(name)?.scope ?? this.root();
+      scope.variables.set(name, { ...variable, temporary: undefined });
+    }
+  }
+
   adoptProcess(pid: number): void { this.root().processId = pid; }
 
   processOf(reserve: () => number | undefined): number {
@@ -422,7 +467,7 @@ export class Environment implements ArithmeticScope {
         const inherited = this.find(name)?.variable;
         if (inherited?.attributes.readonly) throw new Error(READONLY_MESSAGE(name));
         const variable = freshVariable(kind ?? 'scalar');
-        if (inherited !== undefined && inherited.attributes.exported && attributes.exported === undefined) variable.attributes.exported = false;
+        variable.attributes.exported = inherited?.attributes.exported === true;
         this.variables.set(name, variable);
       }
     } else {
@@ -441,6 +486,7 @@ export class Environment implements ArithmeticScope {
       variable.kind = kind;
       variable.value = undefined;
     }
+    if (variable.temporary !== undefined && (attributes.exported === true || attributes.readonly === true)) variable.temporary = 'adopted';
     for (const [attribute, on] of Object.entries(attributes) as Array<[keyof VariableAttributes, boolean]>) {
       if (attribute === 'readonly' && !on && variable.attributes.readonly) continue;
       if (attribute === 'lowercase' && on) variable.attributes.uppercase = false;
@@ -459,6 +505,7 @@ export class Environment implements ArithmeticScope {
       attributes: variable.attributes,
       nameref: variable.nameref,
       assigned: variable.assigned,
+      listed: variable.temporary !== 'unlisted',
       value: variable.value,
       indexed: [...variable.indexed.entries()].sort((a, b) => a[0] - b[0]),
       associative: [...variable.associative.entries()],
@@ -517,6 +564,10 @@ export class Environment implements ArithmeticScope {
     this.declare(name, undefined, { readonly: true }, false);
   }
 
+  isExported(name: string): boolean {
+    return this.find(this.resolveName(name))?.variable.attributes.exported === true;
+  }
+
   isReadonly(name: string): boolean {
     return this.find(this.resolveName(name))?.variable.attributes.readonly === true;
   }
@@ -526,19 +577,14 @@ export class Environment implements ArithmeticScope {
     const found = this.find(name);
     if (found === undefined) return;
     if (found.variable.attributes.readonly) throw new Error(`bash: unset: ${name}: cannot unset: readonly variable`);
-    found.scope.variables.delete(name);
+    const leavesTrace = this.program === 'dash' ? found.scope.parent !== null : found.scope === this && this.parent !== null && found.variable.temporary === undefined;
+    if (leavesTrace) found.scope.variables.set(name, freshVariable());
+    else found.scope.variables.delete(name);
   }
 
   unsetReference(name: string): void {
     const found = this.find(name);
     if (found?.variable.nameref !== undefined) found.scope.variables.delete(name);
-  }
-
-  withdrawScalar(name: string): void {
-    name = this.resolveName(name);
-    const found = this.find(name);
-    if (found === undefined) return;
-    if (found.variable.kind === 'scalar') found.scope.variables.delete(name);
   }
 
   isSet(name: string): boolean {
@@ -698,12 +744,23 @@ export class Environment implements ArithmeticScope {
     if (found !== undefined) found.variable.attributes.exported = false;
   }
 
+  private exportedValue(name: string): string | undefined {
+    if (this.find(name)?.variable.attributes.exported === true) {
+      const value = this.get(name);
+      if (value !== undefined) return value;
+    }
+    if (this.program === 'dash') return undefined;
+    for (let scope = this.parent; scope !== null; scope = scope.parent) {
+      const variable = scope.variables.get(name);
+      if (variable?.attributes.exported === true && variable.value !== undefined) return variable.value;
+    }
+    return this.find(name)?.variable.shadowedExport;
+  }
+
   getExported(): Record<string, string> {
     const result: Record<string, string> = {};
     for (const name of this.storedNames()) {
-      const found = this.find(name);
-      if (found === undefined || !found.variable.attributes.exported) continue;
-      const value = this.get(name);
+      const value = this.exportedValue(name);
       if (value !== undefined) result[name] = value;
     }
     return result;
@@ -735,7 +792,11 @@ export class Environment implements ArithmeticScope {
     sub.variables.clear();
     for (const name of this.storedNames()) {
       const found = this.find(name);
-      if (found !== undefined) sub.variables.set(name, cloneVariable(found.variable));
+      if (found === undefined) continue;
+      const variable = cloneVariable(found.variable);
+      variable.temporary = undefined;
+      variable.shadowedExport = this.exportedValue(name);
+      sub.variables.set(name, variable);
     }
     sub.positional = [...this.positionalList()];
     for (const name of this.listDisabledBuiltins()) sub.disabledBuiltins.add(name);

@@ -37,7 +37,7 @@ import { restrictedBuiltin } from './RestrictedShell';
 export interface BuiltinIO {
   resolvePath(path: string, cwd?: string): string;
   physicalPath?(path: string): string | null;
-  wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number): string };
+  wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number, zone?: string): string };
   historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
   stat?(path: string): { type: 'file' | 'directory'; searchable?: boolean } | null;
 }
@@ -185,7 +185,7 @@ function builtinPrintf(args: string[], env: Environment, io?: BuiltinIO): Builti
   if (format === undefined) return fail(`printf: usage: ${builtinUsage('printf')}`, 2);
   const clock = io?.wallClock === undefined ? undefined : {
     nowMs: () => io.wallClock!().nowMs(),
-    format: (pattern: string, epochMs: number) => io.wallClock!().format(pattern, epochMs),
+    format: (pattern: string, epochMs: number) => io.wallClock!().format(pattern, epochMs, env.getExported().TZ),
   };
   const result = formatPrintf(format, values, clock);
   const errors = result.errors.map((message) => `bash: printf: ${message}\n`).join('');

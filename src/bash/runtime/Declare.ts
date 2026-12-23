@@ -120,7 +120,7 @@ function listVariables(env: Environment, flags: DeclarationFlags, style: 'declar
   const lines: string[] = [];
   for (const name of names) {
     const description = env.describe(name);
-    if (description === undefined) continue;
+    if (description === undefined || !description.listed) continue;
     if (description.value === undefined && description.kind === 'scalar' && description.nameref === undefined && !hasAttributes(description) && style === 'set') continue;
     if (!selected(description, flags)) continue;
     lines.push(style === 'declare' ? declarationLine(description) : setStyle(description));
@@ -235,17 +235,18 @@ export function runDeclaration(
       const readonlyNow = attributes.readonly === true;
       const deferred = readonlyNow && separator >= 0;
       if (deferred) delete attributes.readonly;
-      env.declare(base[1], flags.kind, attributes, local);
+      const scope = flags.global ? env.globalScope() : env;
+      scope.declare(base[1], flags.kind, attributes, local);
       if (flags.nameref && separator >= 0) {
-        env.declareNameref(base[1], argument.slice(separator + 1));
+        scope.declareNameref(base[1], argument.slice(separator + 1));
         continue;
       }
       if (separator >= 0) {
         const value = argument.slice(separator + 1);
-        if (append) env.appendScalar(base[1], value);
-        else env.set(base[1], value);
+        if (append) scope.appendScalar(base[1], value);
+        else scope.set(base[1], value);
       }
-      if (deferred) env.declare(base[1], undefined, { readonly: true }, false);
+      if (deferred) scope.declare(base[1], undefined, { readonly: true }, false);
     } catch (e) {
       stderr += `${e instanceof Error ? e.message.replace(/^bash: /, `${prefix}: `) : String(e)}\n`;
       exitCode = 1;

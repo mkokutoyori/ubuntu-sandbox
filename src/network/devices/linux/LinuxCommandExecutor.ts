@@ -150,6 +150,7 @@ import { ShutdownScheduler, type PowerAction, type PowerChange } from './power/S
 import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type PowerCommandHost } from './power/PowerCommands';
 import { BootImage, REBOOT_PARAMETER_PATH, shutdownTargetLines, USERSPACE_READY_MS, type PowerSupply } from './power/BootImage';
 import { PathClock } from '../../core/time/PathClock';
+import { zoneNamedByEnvironment } from './time/TimezoneDatabase';
 import { KTHREADD_PID } from './LinuxProcessManager';
 import { bootIdFor } from '../host/hardware/HardwareIdentity';
 import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
@@ -214,7 +215,7 @@ import { ForegroundInterrupt } from './ForegroundInterrupt';
 import { mentionsNetworkPath, type ShellNetwork } from '@/bash/runtime/ShellConnection';
 import { splitAtHistoryNumber } from '@/bash/runtime/BuiltinOptions';
 import { ANYTHING, EVERYTHING, type InputNeeds } from '@/bash/runtime/InputNeeds';
-import type { BackgroundOutputs, ExternalCommandResult, ExternalRequest, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
+import type { TestFacts, BackgroundOutputs, ExternalCommandResult, ExternalRequest, PresentedShell, ShellJobs } from '@/bash/interpreter/BashInterpreter';
 import { execveScript, openScript, runScript, runScriptAsync, runScriptContent, runScriptContentAsync, scriptPreflight, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly, shellOnlyNames } from '@/bash/runtime/Environment';
 import { shownOnTerminal, withTrailingNewline } from '@/bash/runtime/OutputLog';
@@ -1303,7 +1304,7 @@ export class LinuxCommandExecutor {
         if (created.error !== null) return null;
         return this.vfs.writeFile(created.path, content, this.userMgr.currentUid, this.userMgr.currentGid, HISTORY_FILE_UMASK) ? created.path : null;
       },
-      formatTime: (pattern, epochMs) => formatLocalTime(pattern, epochMs, this.identity.timezone),
+      formatTime: (pattern, epochMs) => formatLocalTime(pattern, epochMs, this.zoneCalled(variable('TZ'))),
       remembers: !this.childShellRunning && this.shellMemory.keepsHistory && this.liveShellOptions({ SHELLOPTS: variable('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS }).includes('history'),
       appendsAtExit: (variable('BASHOPTS') ?? '').split(':').includes('histappend'),
       files: {
@@ -2795,7 +2796,7 @@ export class LinuxCommandExecutor {
       sshPrograms: ['ssh', '/usr/bin/ssh'],
       interactive: false,
       stderrIsTerminal: false,
-      timeZoneOffsetMinutes: (atMs) => ZonedDate.in(atMs, this.identity.timezone).offsetMinutes(),
+      timeZoneOffsetMinutes: (atMs) => ZonedDate.in(atMs, this.localZone()).offsetMinutes(),
       listCommand: (rest) => (rest === '' ? 'ls' : `ls ${rest}`),
       runShell: async (command) => {
         const callerDirectory = this.cwd;
@@ -3658,7 +3659,7 @@ export class LinuxCommandExecutor {
       sshDir: `${this.sshHomeDir()}/.ssh`,
       cwd: this.cwd,
       release: OPENSSH_UBUNTU_22_04,
-      zoneOffsetMinutes: (atMs) => ZonedDate.in(atMs, this.identity.timezone).offsetMinutes(),
+      zoneOffsetMinutes: (atMs) => ZonedDate.in(atMs, this.localZone()).offsetMinutes(),
       nowSeconds: () => Math.floor(this.simulatedDate().getTime() / 1000),
       agent: keygenAgentOf(this.agentPort()),
     });
@@ -5423,11 +5424,12 @@ export class LinuxCommandExecutor {
     if (inode && inode.type === 'directory') this.cwd = pwd;
   }
 
-  localZone(): string | undefined {
-    const raw = this.commandEnvironment().TZ;
-    if (raw === undefined) return this.identity.timezone;
-    const name = raw.replace(/^:/, '');
-    return name !== '' && TimeZone.parse(name) !== null ? name : undefined;
+  localZone(): string {
+    return this.zoneCalled(this.commandEnvironment().TZ);
+  }
+
+  private zoneCalled(named: string | undefined): string {
+    return named === undefined ? this.identity.timezone || 'UTC' : zoneNamedByEnvironment(named);
   }
 
   splitHost(): SplitHost {
@@ -7497,7 +7499,7 @@ export class LinuxCommandExecutor {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         return this.vfs.readFile(absPath);
       },
-      tellTerminalDescriptors: (descriptors) => { this.terminalDescriptors = descriptors; },
+      tellTestFacts: (facts) => { this.testFacts = facts; },
       openRefusal: (path, access) => {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         return this.openedByShell(() => {
@@ -7614,7 +7616,7 @@ export class LinuxCommandExecutor {
       },
       wallClock: () => ({
         nowMs: () => this.simulatedDate().getTime(),
-        format: (pattern: string, epochMs: number) => formatLocalTime(pattern, epochMs, this.identity.timezone),
+        format: (pattern: string, epochMs: number, zone?: string) => formatLocalTime(pattern, epochMs, this.zoneCalled(zone)),
       }),
     };
   }
@@ -8071,7 +8073,7 @@ export class LinuxCommandExecutor {
   }
 
   private auditStateTime(seconds: number): string {
-    const local = hostClock(this.identity.timezone || 'UTC').localTime(seconds);
+    const local = hostClock(this.localZone()).localTime(seconds);
     const two = (value: number): string => String(value).padStart(2, '0');
     return `${two(local.mon + 1)}/${two(local.mday)}/${two(local.year % 100)} ${two(local.hour)}:${two(local.min)}:${two(local.sec)}`;
   }
@@ -8910,7 +8912,7 @@ export class LinuxCommandExecutor {
         linkTarget: (p) => { const node = this.vfs.lstat(p); return node && node.type === 'symlink' ? this.vfs.linkTarget(node) : null; },
         now: () => this.simulatedDate().getTime(),
         list: (p) => this.vfs.listDirectory(p)?.map((entry) => entry.name) ?? null,
-        formatTime: (ms) => formatStatTime(ms, this.identity.timezone),
+        formatTime: (ms) => formatStatTime(ms, this.localZone()),
       }, this.cwd, args);
         return compared.exitCode === 2 ? { output: '', stderr: compared.output, exitCode: 2 } : { ...compared, stderr: '' };
       }
@@ -9218,7 +9220,7 @@ export class LinuxCommandExecutor {
     const staged = createTemporaryFile(this.vfs, `${CRONTABS_DIRECTORY}/tmp.XXXXXX`, '', '/', { uid: 0, gid: spoolGroup });
     if (staged.error !== null) return `${CRONTABS_DIRECTORY}/: mkstemp: ${staged.error}`;
     const tab = `${CRONTABS_DIRECTORY}/${user}`;
-    const installedOn = formatCtime(this.simulatedDate(), this.identity.timezone);
+    const installedOn = formatCtime(this.simulatedDate(), this.localZone());
     const header = `# DO NOT EDIT THIS FILE - edit the master and reinstall.\n# (${source} installed on ${installedOn})\n# (Cron version -- ${CRONTAB_RCSID})\n`;
     if (!this.vfs.writeFile(staged.path, header + (content.endsWith('\n') ? content : content + '\n'), 0, spoolGroup, 0o077)) {
       this.vfs.deleteFile(staged.path);
@@ -10307,7 +10309,7 @@ export class LinuxCommandExecutor {
   dateClock(): { nowMs(): number; zone(): TimeZone | null } {
     return {
       nowMs: () => this.simulatedDate().getTime(),
-      zone: () => TimeZone.parse(this.localZone() ?? this.identity.timezone),
+      zone: () => TimeZone.parse(this.localZone()),
     };
   }
 
@@ -10845,7 +10847,9 @@ export class LinuxCommandExecutor {
     return { output: out.join('\n'), exitCode, ...(errors.length === 0 ? {} : { stderr: `${errors.join('\n')}\n` }) };
   }
 
-  private terminalDescriptors: ReadonlySet<number> = new Set([0, 1, 2]);
+  private static readonly STANDARD_DESCRIPTORS: ReadonlySet<number> = new Set([0, 1, 2]);
+
+  private testFacts: Partial<TestFacts> = {};
 
   private handleTest(cmd: string, args: string[]): { output: string; exitCode: number; stderr?: string } {
     const fs: TestFs = {
@@ -10858,11 +10862,15 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       cwd: this.cwd,
-      isatty: (fd) => this.terminalDescriptors.has(fd)
+      isSet: this.testFacts.setVariables && ((name) => this.testFacts.setVariables!.has(name)),
+      isReference: this.testFacts.references && ((name) => this.testFacts.references!.has(name)),
+      isEnabled: (option) => this.testFacts.enabledOptions?.has(option) === true,
+      isatty: (fd) => (this.testFacts.terminalDescriptors ?? LinuxCommandExecutor.STANDARD_DESCRIPTORS).has(fd)
         ? this._cmdEnv?.['SSH_NO_TTY'] !== '1' && this.env.get('SSH_NO_TTY') !== '1'
         : false,
     };
     const r = runTest(fs, env, args, cmd === '[');
+    this.testFacts = {};
     return r.stderr === '' ? { output: '', exitCode: r.exitCode } : { output: '', stderr: `${r.stderr}\n`, exitCode: r.exitCode };
   }
 
@@ -10885,7 +10893,7 @@ export class LinuxCommandExecutor {
     const r = runWatch(args, {
       hostname,
       now: () => {
-        return formatLocalTime('%a %b %e %H:%M:%S %Y', this.wallNow(), this.identity.timezone);
+        return formatLocalTime('%a %b %e %H:%M:%S %Y', this.wallNow(), this.localZone());
       },
       run: (cmdline) => this.dispatchFromInterpreter(cmdline, this._cmdEnv),
     });
@@ -11093,7 +11101,7 @@ export class LinuxCommandExecutor {
       gid: () => this.userMgr.currentGid,
       pid: () => this.currentBashPid(),
       nowMs: () => this.wallNow(),
-      zone: () => this.identity.timezone,
+      zone: () => this.localZone(),
       lookupUser: (name) => this.userMgr.getUser(name)?.uid ?? null,
       lookupGroup: (name) => this.userMgr.getGroup(name)?.gid ?? null,
       userExists: (uid) => this.userMgr.getUserByUid(uid) !== undefined,
@@ -11784,7 +11792,7 @@ function inputNeedsOf(argv: readonly string[]): InputNeeds {
 }
 
 function timeoutNotice(invocation: TimeoutInvocation, signal: Signal): string {
-  return `timeout: sending signal ${signal.replace(/^SIG/, '')} to command '${invocation.command[0]}'`;
+  return `timeout: sending signal ${signal.replace(/^SIG/, '')} to command ${quoteLocale(invocation.command[0])}`;
 }
 
 function timedOutStatus(invocation: TimeoutInvocation, killedBy: Signal, commandStatus: number): number {

@@ -123,7 +123,7 @@ async function runRadsniff(ctx: LinuxCommandContext, args: string[]): Promise<{ 
   if (!Number.isInteger(port) || port < 1 || port > 65535 || (count !== Infinity && !Number.isInteger(count))) return { output: USAGE, exitCode: 1 };
   if (verbosity > 3) return { output: 'radsniff: more than -xx (a hexadecimal dump of every packet) is not implemented in this simulator.', exitCode: 1 };
   if (files.length === 0) return { output: 'radsniff: a live capture is not implemented in this simulator: write one with tcpdump -w and read it back with radsniff -- file.', exitCode: 1 };
-  const zone = ctx.executor.identity.timezone;
+  const zone = ctx.executor.localZone();
   const ports = new Set([port, port + 1, 3799]);
   const lines: string[] = [];
   let number = 0;

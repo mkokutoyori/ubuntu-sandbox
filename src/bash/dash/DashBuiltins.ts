@@ -24,7 +24,7 @@ const OPTION_STRINGS: Readonly<Record<string, string>> = {
   alias: '', unalias: 'a', cd: 'LP', chdir: 'LP', pwd: 'LP', hash: 'r', command: 'pvV', jobs: 'lp', fg: '', bg: '', wait: '', read: 'p:r',
   umask: 'S', ulimit: 'HSatfdscmlpnvwr', export: 'p', readonly: 'p', local: '', unset: 'vf', printf: '', trap: '', '.': '',
 };
-const PARSES_NO_OPTIONS: ReadonlySet<string> = new Set(['alias']);
+const PARSES_NO_OPTIONS: ReadonlySet<string> = new Set(['alias', 'local']);
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const NUMBER = /^[0-9]+$/;
 
@@ -38,6 +38,7 @@ export interface SharedAnswer {
   readonly output: string;
   readonly stderr?: string;
   readonly exitCode: number;
+  readonly chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
 }
 
 export interface DashShell {
@@ -272,7 +273,7 @@ export function dashWording(name: string, args: readonly string[], shared: Share
     case 'getopts':
       return {
         ...plain,
-        stderr: stderr.replace(/^.*illegal option -- (.)$/gm, 'Illegal option -$1').replace(/^.*option requires an argument -- (.)$/gm, 'No arg for -$1 option'),
+        stderr: `${(shared.chunks ?? []).map(({ text }) => text).join('')}${stderr}`.replace(/^.*illegal option -- (.)$/gm, 'Illegal option -$1').replace(/^.*option requires an argument -- (.)$/gm, 'No arg for -$1 option'),
       };
     case 'export': case 'readonly': case 'set': return { ...plain, output: listingAsAssignments(name, shared.output) };
     case 'kill': return { ...plain, stderr: stderr.replace(/^.*(No such process|Operation not permitted)$/gm, 'bash: kill: $1\n') };

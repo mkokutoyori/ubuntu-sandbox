@@ -1,3 +1,5 @@
+import { TimeZone } from '@/network/core/time/TimeZone';
+import { formatLocalTime } from '../../system/SystemInfo';
 import { bootpPadding, bootpText, decodeBootpBytes } from './TcpdumpBootp';
 import { ntpText } from './TcpdumpNtp';
 import {
@@ -157,6 +159,7 @@ export class TcpdumpRenderState {
   count = 0;
   readonly slip = new SlipHistory();
   smb = new SmbState();
+  zone: TimeZone = TimeZone.UTC;
   nestedLink: ((linkType: string, bytes: readonly number[], originalLength: number) => CaptureFrame | null) | null = null;
 
   constructor(
@@ -173,6 +176,7 @@ export class TcpdumpRenderState {
     const state = new TcpdumpRenderState(this.names, null, null, this.conversations, this.nfsXids, this.isakmpCookies, this.rxCache);
     state.nestedLink = this.nestedLink;
     state.smb = this.smb;
+    state.zone = this.zone;
     return state;
   }
 
@@ -180,7 +184,12 @@ export class TcpdumpRenderState {
     const state = new TcpdumpRenderState(this.names, cookedInterfacesOf(linkType, []), isBsdLink(linkType) ? linkType : null, this.conversations, this.nfsXids, this.isakmpCookies, this.rxCache);
     state.nestedLink = this.nestedLink;
     state.smb = this.smb;
+    state.zone = this.zone;
     return state;
+  }
+
+  localTime(format: string, epochMs: number): string {
+    return formatLocalTime(format, epochMs, this.zone.name);
   }
 
   host(ip: string): string {
@@ -263,22 +272,18 @@ export function footer(captured: number, received: number): string[] {
   ];
 }
 
-function microsOf(frame: CaptureFrame): number {
+function microsOf(frame: Stamped): number {
   return frame.atMicros ?? frame.at.getTime() * 1000;
 }
 
-function fraction(frame: CaptureFrame, nano: boolean): string {
+function fraction(frame: Stamped, nano: boolean): string {
   const us = frame.subsecondMicros !== undefined
     ? String(frame.subsecondMicros).padStart(6, '0')
     : String(microsOf(frame) % 1_000_000).padStart(6, '0');
   return nano ? `${us}${String(frame.atSubMicroNanos ?? 0).padStart(3, '0')}` : us;
 }
 
-function clockOf(frame: CaptureFrame, nano: boolean): string {
-  return frame.at.toTimeString().slice(0, 8) + '.' + fraction(frame, nano);
-}
-
-function deltaNanos(frame: CaptureFrame, reference: CaptureFrame, nano: boolean): number {
+function deltaNanos(frame: Stamped, reference: Stamped, nano: boolean): number {
   const micros = microsOf(frame) - microsOf(reference);
   return micros * 1000 + (nano ? (frame.atSubMicroNanos ?? 0) - (reference.atSubMicroNanos ?? 0) : 0);
 }
@@ -294,11 +299,13 @@ function elapsed(signedNanos: number, nano: boolean): string {
   return `${signedNanos < 0 ? '-' : ' '}${hh}:${mm}:${ss}.${digits} `;
 }
 
-function unconvertibleSeconds(frame: CaptureFrame): boolean {
+function unconvertibleSeconds(frame: Stamped): boolean {
   return ((Math.floor(frame.at.getTime() / 1000) % 0x100000000) + 0x100000000) % 0x100000000 >= 0x80000000;
 }
 
-function timestamp(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+type Stamped = Pick<CaptureFrame, 'at' | 'atMicros' | 'subsecondMicros' | 'atSubMicroNanos'>;
+
+function timestamp(frame: Stamped, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const nano = opt.nanoPrecision;
   const wallClock = opt.tsMode === 'epoch' || opt.tsMode === 'datetime' || opt.tsMode === 'time';
   if (wallClock && unconvertibleSeconds(frame)) return '[Error converting time] ';
@@ -315,13 +322,10 @@ function timestamp(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
       const reference = state.first ?? frame;
       return elapsed(deltaNanos(frame, reference, nano), nano);
     }
-    case 'datetime': {
-      const d = frame.at;
-      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      return `${date} ${clockOf(frame, nano)} `;
-    }
+    case 'datetime':
+      return `${state.localTime('%Y-%m-%d %H:%M:%S', frame.at.getTime())}.${fraction(frame, nano)} `;
     default:
-      return `${clockOf(frame, nano)} `;
+      return `${state.localTime('%H:%M:%S', frame.at.getTime())}.${fraction(frame, nano)} `;
   }
 }
 
@@ -418,7 +422,7 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'vxlan': return vxlanText(payload, length, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state));
     case 'snmp': return snmpText(payload, length, opt.verbose, opt.numeric);
     case 'tftp': return tftpText(payload, length);
-    case 'radius': return radiusText(payload, length, opt.verbose, name);
+    case 'radius': return radiusText(payload, length, opt.verbose, name, (format, epochMs) => state.localTime(format, epochMs));
     case 'ptp': return ptpText(payload, length);
     case 'someip': return someipText(payload, length);
     case 'rpc': return `UDP, length ${length}`;
@@ -441,6 +445,7 @@ function rxContext(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const word = (at: number): number => ((frame.raw[at] << 24) | (frame.raw[at + 1] << 16) | (frame.raw[at + 2] << 8) | frame.raw[at + 3]) >>> 0;
   return {
     verbose: opt.verbose, source: word(frame.rawLinkOffset + 12), destination: word(frame.rawLinkOffset + 16), cache: state.rxCache,
+    localTime: (format, epochMs) => state.localTime(format, epochMs),
     intoa: (address) => `${address >>> 24}.${(address >>> 16) & 255}.${(address >>> 8) & 255}.${address & 255}`,
   };
 }
@@ -707,7 +712,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const nfs = nfsTcpText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, nfsContext(frame, opt, state));
       if (nfs !== null) return base + nfs;
     }
-    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, ''), (packet, packetLength) => openflowText(packet, packetLength, openflowContext(opt, state)), (kind, packet, packetLength) => (kind === 'nbt' ? nbtTcpText : smbTcpText)(packet, packetLength, { verbose: opt.verbose, state: state.smb })) ?? '');
+    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, ''), (packet, packetLength) => openflowText(packet, packetLength, openflowContext(opt, state)), (kind, packet, packetLength) => (kind === 'nbt' ? nbtTcpText : smbTcpText)(packet, packetLength, { verbose: opt.verbose, state: state.smb, zone: state.zone })) ?? '');
   }
   if (frame.l4 === 'udp' && opt.packetType !== null) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
@@ -784,7 +789,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (tcpdumpBuild.smb && !opt.quiet && appPayload && eitherPort((port) => port === 137 || port === 138)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       const text = eitherPort((port) => port === 137) ? nbtUdp137Text : nbtUdp138Text;
-      return `${cksum}${text(appPayload, datagramDataLength(frame), { verbose: opt.verbose, state: state.smb })}`;
+      return `${cksum}${text(appPayload, datagramDataLength(frame), { verbose: opt.verbose, state: state.smb, zone: state.zone })}`;
     }
     if (!opt.quiet && appPayload && eitherPort((port) => port === ZEPHYR_SERVER_PORT || port === ZEPHYR_CLIENT_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
@@ -832,7 +837,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     }
     if (!opt.quiet && appPayload && [frame.srcPort, frame.dstPort].some((port) => port !== undefined && RADIUS_PORTS.includes(port))) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${radiusText(appPayload, datagramDataLength(frame), opt.verbose, (address) => state.host(address))}`;
+      return `${cksum}${radiusText(appPayload, datagramDataLength(frame), opt.verbose, (address) => state.host(address), (format, epochMs) => state.localTime(format, epochMs))}`;
     }
     if (!opt.quiet && appPayload && (frame.srcPort === HSRP_PORT || frame.dstPort === HSRP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
@@ -1614,7 +1619,7 @@ function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type
 function ipxContextOf(opt: TcpdumpOptions, state: TcpdumpRenderState): IpxContext {
   return {
     linkLevel: opt.linkLevel, verbose: opt.verbose, numeric: opt.numeric, host: (address: string) => state.host(address),
-    netbios: tcpdumpBuild.smb ? (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb }) : undefined,
+    netbios: tcpdumpBuild.smb ? (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb, zone: state.zone }) : undefined,
   };
 }
 
@@ -1629,7 +1634,7 @@ function llcContext(opt: TcpdumpOptions, state: TcpdumpRenderState, source: stri
     stp: (bytes, length) => stpText(bytes, length, opt.verbose),
     ipx: (bytes) => ipxText(bytes, ipxContext),
     iso: (bytes, length) => isoclnsText(bytes, length, iso),
-    netbeui: (control, bytes, length) => netbeuiText(control, bytes, length, { verbose: opt.verbose, state: state.smb }),
+    netbeui: (control, bytes, length) => netbeuiText(control, bytes, length, { verbose: opt.verbose, state: state.smb, zone: state.zone }),
     cisco: (pid, bytes, length) => {
       if (pid === 0x2000) return cdpText(bytes, length, opt.verbose, (address) => state.host(address));
       if (pid === 0x2004) return dtpText(bytes, length, opt.verbose, (mac) => state.ether(mac));
@@ -1657,7 +1662,7 @@ function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrCo
     },
     snap: (bytes, length) => snapText(bytes, length, llc),
     defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
-    timestamp: (seconds, microseconds) => `${new Date(seconds * 1000).toISOString().slice(11, 19)}.${String(microseconds).padStart(6, '0')} `,
+    timestamp: (seconds, microseconds) => timestamp({ at: new Date(seconds * 1000), atMicros: seconds * 1_000_000 + microseconds }, opt, state),
   };
 }
 

@@ -11,7 +11,7 @@ export function lastlogHost(executor: LinuxCommandExecutor): LastlogHost {
   const inRoot = (path: string): string => `${root}${path}`;
   return {
     nowSec: () => Math.floor(executor.simulatedDate().getTime() / 1000),
-    clock: hostClock(executor.identity.timezone || 'UTC'),
+    clock: hostClock(executor.localZone()),
     passwd: () => {
       if (root === '') return userMgr.getAllUsers().map((user) => ({ name: user.username, uid: user.uid }));
       const text = vfs.readFile(inRoot('/etc/passwd')) ?? '';

@@ -107,7 +107,7 @@ describe('a Linux machine prints its own time zone, not the one of the process',
     expect((await server.executeCommand('TZ=America/New_York date +%Z')).trim()).toBe('EDT');
     await server.executeCommand('export TZ=Asia/Tokyo');
     expect((await server.executeCommand('date +%Z')).trim()).toBe('JST');
-    expect((await server.executeCommand('TZ=Nowhere/Land date +%Z')).trim()).toBe('UTC');
+    expect((await server.executeCommand("TZ=Nowhere/Land date '+%Z %z'")).trim()).toBe('Nowhere +0000');
   });
 
   it('schedules at midnight at the next midnight of the machine zone', async () => {

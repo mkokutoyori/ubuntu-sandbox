@@ -166,7 +166,7 @@ export const systemdAnalyzeCommand: LinuxCommand = {
     const blocs: string[][] = [];
     let echec = false;
     for (const expression of reste) {
-      const bloc = analyseCalendar(expression, base, iterations, ctx.executor.identity.timezone);
+      const bloc = analyseCalendar(expression, base, iterations, ctx.executor.localZone());
       if (bloc[0].startsWith('Failed')) echec = true;
       blocs.push(bloc);
     }

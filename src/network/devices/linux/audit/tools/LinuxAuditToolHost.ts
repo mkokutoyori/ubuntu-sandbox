@@ -17,7 +17,7 @@ function dateStyleFor(lang: string): DateStyle {
 
 export function auditToolHost(executor: LinuxCommandExecutor): AuditSearchHost {
   const { vfs, userMgr } = executor;
-  const clock = hostClock(executor.identity.timezone || 'UTC');
+  const clock = hostClock(executor.localZone());
   const lang = executor.identity.locale || 'C';
   return {
     readFile: (path) => vfs.readFile(path),

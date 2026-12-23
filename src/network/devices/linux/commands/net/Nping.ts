@@ -13,7 +13,7 @@ function npingHost(ctx: LinuxCommandContext): NpingHost {
   return {
     device: localDeviceOf(ctx),
     privileged: ctx.executor.holdsCapability('CAP_NET_RAW'),
-    localTime: (format, atMs) => formatLocalTime(format, atMs, ctx.executor.identity.timezone),
+    localTime: (format, atMs) => formatLocalTime(format, atMs, ctx.executor.localZone()),
     nowMs: () => ctx.executor.simulatedDate().getTime(),
     resolveName: (name) => forwardAddressOfAsync(ctx.executor.nss, name),
     tcpConnect: (ip, port, sourcePort) =>
