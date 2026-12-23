@@ -107,6 +107,7 @@ import { environmentEntries } from './pam/PamEnvironmentList';
 import { createTemporaryFile, fillTemplate } from './TemporaryFile';
 import { SystemCron } from './cron/SystemCron';
 import { deliverLocalMessage } from '@/network/smtp/localDelivery';
+import { runSendmail, type MailSubmissionService } from './mail/Sendmail';
 import { parseMailArgs, sendMail, parseMailbox, formatMailboxSummary, type MailCommandDeps } from './commands/net/mail/MailCommand';
 import { LinuxIptablesManager } from './LinuxIptablesManager';
 import { IpsetManager } from './ipset/IpsetManager';
@@ -564,7 +565,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Archives / packages
   'tar', 'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'zip', 'unzip', 
   'apt', 'apt-get', 'apt-cache', 'dpkg', 
-  'mail', 'mailx', 'sendmail',
+  'mail', 'mailx', 'sendmail', 'mailq', 'newaliases',
   // Cryptographie
   'openssl',
 ];
@@ -673,7 +674,7 @@ function sudoNotInSudoers(user: string): string {
 
 const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set([
   'tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus', 'chpasswd', 'iptables-restore', 'ip6tables-restore',
-  'mail', 'mailx', 'sendmail',
+  'mail', 'mailx', 'sendmail', 'mailq', 'newaliases',
 ]);
 
 const READ_STDIN_WITHOUT_OPERAND: ReadonlySet<string> = new Set([
@@ -1525,6 +1526,7 @@ export class LinuxCommandExecutor {
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
   /** Optional Oracle listener hook — backs `lsnrctl`. */
   _oracleListener: ((args: string[]) => string) | null = null;
+  mailSubmission: MailSubmissionService | null = null;
   /** Optional Oracle TNS hook — backs `tnsping`. */
   _oracleTnsping: ((args: string[]) => string) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
@@ -5554,6 +5556,10 @@ export class LinuxCommandExecutor {
   }
 
   private mailFromDaemon(recipient: string, message: string, sender: string): void {
+    if (this.mailSubmission?.isRunning() === true) {
+      this.mailSubmission.submit(0, { sender, fullName: '', recipients: [recipient], lines: message.replace(/\n$/, '').split('\n') });
+      return;
+    }
     const entry = this.userMgr.getUser(recipient);
     deliverLocalMessage(
       this.vfs, recipient,
@@ -9494,8 +9500,10 @@ export class LinuxCommandExecutor {
       // Crontab
       case 'crontab': return this.handleCrontab(args, stdin);
       case 'mail':
-      case 'mailx':
-      case 'sendmail': return this.handleMail(args, stdin);
+      case 'mailx': return this.handleMail(args, stdin);
+      case 'sendmail':
+      case 'mailq':
+      case 'newaliases': return this.handleSendmail(cmd, args, stdin);
       case 'run-parts': return this.handleRunParts(args);
 
       // Script execution
@@ -10090,6 +10098,16 @@ export class LinuxCommandExecutor {
     this.vfs.deleteFile(`${CRONTABS_DIRECTORY}/${user}`);
   }
 
+  private handleSendmail(program: string, args: string[], stdin?: string): { output: string; stderr?: string; exitCode: number } {
+    if (this.mailSubmission === null) return this.handleMail(args, stdin);
+    const { currentUser: name, currentUid: uid } = this.userMgr;
+    return runSendmail(program, args, stdin ?? '', { name, uid, fullName: this.fullNameOf(uid) }, this.mailSubmission);
+  }
+
+  private fullNameOf(uid: number): string {
+    return (this.userMgr.getUserByUid(uid)?.gecos ?? '').split(',')[0];
+  }
+
   handleMail(args: string[], stdin?: string): { output: string; exitCode: number } {
     const parsed = parseMailArgs(args);
     const hostname = kernelHostname(this.vfs);
@@ -10114,6 +10132,14 @@ export class LinuxCommandExecutor {
       },
     };
     const body = stdin !== undefined ? stdin.replace(/\r?\n$/, '') : '';
+    if (this.mailSubmission?.isRunning() === true) {
+      const { currentUser: sender, currentUid: uid } = this.userMgr;
+      this.mailSubmission.submit(uid, {
+        sender, fullName: this.fullNameOf(uid), recipients: parsed.recipients,
+        lines: [`To: ${parsed.recipients.join(', ')}`, ...(parsed.subject === undefined ? [] : [`Subject: ${parsed.subject}`]), '', ...body.split('\n')],
+      });
+      return { output: '', exitCode: 0 };
+    }
     sendMail(deps, parsed.recipients, parsed.subject, body);
     return { output: '', exitCode: 0 };
   }

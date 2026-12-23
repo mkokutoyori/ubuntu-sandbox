@@ -7629,3 +7629,18 @@ packages.ubuntu.com). Le minuteur et le service sont poses, avec le texte des `e
 cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, et son texte n'a pas pu etre lu
 (archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
 c'est le minuteur qui tourne. A poser des que le texte est lisible.
+
+### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+
+`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
+visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
+`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
+`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
+la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+
+### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+
+`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
+identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
+`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
+instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.

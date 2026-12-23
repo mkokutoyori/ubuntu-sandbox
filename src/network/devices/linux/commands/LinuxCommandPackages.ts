@@ -94,7 +94,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   chage: 'passwd', chfn: 'passwd', chpasswd: 'passwd', chsh: 'passwd', expiry: 'passwd', gpasswd: 'passwd',
   groupadd: 'passwd', groupdel: 'passwd', groupmod: 'passwd', grpck: 'passwd', passwd: 'passwd', pwck: 'passwd',
   useradd: 'passwd', userdel: 'passwd', usermod: 'passwd', vipw: 'passwd',
-  sendmail: 'postfix',
+  mailq: 'postfix', newaliases: 'postfix', sendmail: 'postfix',
   free: 'procps', kill: 'procps', pgrep: 'procps', pkill: 'procps', pmap: 'procps', slabtop: 'procps',
   sysctl: 'procps', tload: 'procps', top: 'procps', uptime: 'procps', vmstat: 'procps', w: 'procps', watch: 'procps',
   fuser: 'psmisc', killall: 'psmisc', pstree: 'psmisc',

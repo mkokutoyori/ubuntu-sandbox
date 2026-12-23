@@ -1999,7 +1999,7 @@ export abstract class LinuxMachine extends EndHost
     else manager.markFailed('anacron', 'exit-code');
   }
 
-  private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
+  private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number, stdin?: string): { pid: number; exitCode: number; output: string } {
     const um = this.executor.userMgr;
     const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.executor.getCwd() };
     const user = um.getUserByUid(uid)?.username ?? 'root';
@@ -2012,7 +2012,7 @@ export abstract class LinuxMachine extends EndHost
     let output = '';
     try {
       const quoted = argv.map((argument) => `'${argument.replace(/'/g, `'\\''`)}'`).join(' ');
-      const result = this.executor.withProcessIdentity(child.pid, () => this.executor.runNonInteractive(() => this.executor.executeChild(quoted)));
+      const result = this.executor.withProcessIdentity(child.pid, () => this.executor.runNonInteractive(() => this.executor.executeChild(quoted, stdin)));
       exitCode = result.status;
       output = result.output;
     } catch {
@@ -2325,7 +2325,7 @@ export abstract class LinuxMachine extends EndHost
         executor.processMgr.setNofileLimit(uid, limit);
         return null;
       },
-      runProgram: (argv, uid, gid, parentPid) => this.runDaemonProgram(argv, uid, gid, parentPid),
+      runProgram: (argv, uid, gid, parentPid, stdin) => this.runDaemonProgram(argv, uid, gid, parentPid, stdin),
       restoreProcessLimits: () => {
         for (const [uid, saved] of savedNofile) {
           executor.processMgr.setNofileHardLimit(uid, saved.hard);

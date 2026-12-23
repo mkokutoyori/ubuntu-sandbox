@@ -386,6 +386,7 @@ export class ConfigLoader implements ConfigSink {
         internal: (level, code, text) => this.runtimeSink.internal(level, code, text),
         nowSeconds: () => Math.floor(host.clock.wallMs() / 1000),
         shared, registry: this.config.rateLimits,
+        submitParsed: (message) => this.options.submitter.submitParsed(message),
       }),
     };
   }

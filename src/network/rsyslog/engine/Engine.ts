@@ -43,9 +43,8 @@ export class RsyslogEngine implements InputSubmitter {
   private readonly actions = new Map<number, ActionRuntime>();
   private readonly actionQueues = new Map<number, WorkerQueue<RsyslogMessage>>();
   private readonly rulesetQueues = new Map<string, WorkerQueue<RsyslogMessage>>();
-  private readonly limiters = new Map<string, RateLimiter>();
+  private vanishing = false;
   private readonly globalVariables: { [key: string]: import('../Message').JsonValue } = {};
-  private readonly defaultLimiter: RateLimiter;
   private readonly internalLimiter: RateLimiter;
   private readonly script = new ScriptState();
   private started = false;
@@ -74,7 +73,6 @@ export class RsyslogEngine implements InputSubmitter {
     this.runtimeLog = runtimeLog;
     config.bindRuntime(runtimeLog);
     config.rateLimits.bindRenderer((template, message) => renderTemplate(template, message, this.renderContext()));
-    this.defaultLimiter = this.newLimiter('rsyslogd', 0, 10000, 0);
     this.internalLimiter = this.newLimiter(
       'rsyslogd[internal_messages]', config.settings.internalMessages.rateInterval, config.settings.internalMessages.rateBurst, 0,
     );
@@ -326,16 +324,6 @@ export class RsyslogEngine implements InputSubmitter {
     });
   }
 
-  limiterFor(name: string, interval: number, burst: number, severity = 0): RateLimiter {
-    const key = `${name}:${interval}:${burst}:${severity}`;
-    let limiter = this.limiters.get(key);
-    if (limiter === undefined) {
-      limiter = this.newLimiter(name, interval, burst, severity);
-      this.limiters.set(key, limiter);
-    }
-    return limiter;
-  }
-
   private timeAt(epochMs: number): SyslogTime {
     return this.config.localClock.at(epochMs);
   }
@@ -493,12 +481,15 @@ export class RsyslogEngine implements InputSubmitter {
     const message = build(raw);
     if (message === null) return false;
     if (info.frameOversize === true) this.writeOversizeLog(message);
-    const limiter = info.limiter ?? this.defaultLimiter;
-    const decision = limiter.decide(message);
+    const decision = info.limiter?.decide(message) ?? { deliver: message, repeated: null };
     if (decision.repeated !== null) this.enqueue(decision.repeated);
     if (decision.deliver === null) return false;
     this.admit(decision.deliver, build);
     return true;
+  }
+
+  submitParsed(message: RsyslogMessage): void {
+    if (this.started && !this.vanishing) this.enqueue(message);
   }
 
   private buildMessage(
@@ -818,6 +809,7 @@ export class RsyslogEngine implements InputSubmitter {
 
   vanish(): void {
     if (!this.started) return;
+    this.vanishing = true;
     for (const record of this.config.inputs) record.instance.stop();
     this.release();
   }
@@ -836,6 +828,7 @@ export class RsyslogEngine implements InputSubmitter {
     this.oversizeLog?.close();
     this.oversizeLog = null;
     this.started = false;
+    this.vanishing = false;
   }
 
   private drainQueues(): void {

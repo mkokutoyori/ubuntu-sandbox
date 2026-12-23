@@ -64,7 +64,7 @@ export interface LinuxRsyslogPlatform {
   supplementaryGidsOf(userName: string): number[];
   applyCredentials(uid: number, gid: number): void;
   restoreProcessLimits(): void;
-  runProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): ChildExit;
+  runProgram(argv: readonly string[], uid: number, gid: number, parentPid: number, stdin?: string): ChildExit;
   setOpenFilesLimit(uid: number, limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
   wallMs(): number;
   monotonicMs(): number;
@@ -335,7 +335,11 @@ export class LinuxRsyslogHost implements RsyslogHost {
     currentGid: () => this.credentials.gid,
     setUmask: (mask) => { this.credentials.umask = mask & 0o777; },
     setOpenFilesLimit: (limit) => this.platform.setOpenFilesLimit(this.credentials.uid, limit),
-    run: (argv) => this.platform.runProgram(argv, this.credentials.uid, this.credentials.gid, this.platform.daemonPid()),
+    run: (argv, stdin) => this.platform.runProgram(argv, this.credentials.uid, this.credentials.gid, this.platform.daemonPid(), stdin),
+    executableError: (path) => {
+      const allowed = this.platform.vfs.permits(path, 'x', this.credentials.uid, this.credentials.gid, this.credentials.groups);
+      return allowed === null ? 'ENOENT' : allowed ? null : 'EACCES';
+    },
   };
 
   readonly execution = new SuspendableProcess();
