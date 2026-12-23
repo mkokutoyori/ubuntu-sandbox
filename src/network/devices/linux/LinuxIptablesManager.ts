@@ -19,6 +19,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
 import { parseStateList } from './netfilter/ConntrackStates';
 import { rtListing, rtProblem } from './netfilter/Ip6tRt';
+import { applyConnmarkTarget, applyMarkTarget, isMarkMatch, isMarkTarget, markMatchText, markTargetListing, markTargetSave } from './netfilter/XtMark';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
@@ -67,6 +68,7 @@ export interface PacketInfo {
   dstAddrType?: string;
   addressTypeOf?: (ip: string) => string;
   related?: ConnectionTuple;
+  mark?: number;
 }
 
 export type PacketFacts = Omit<PacketInfo, 'direction' | 'iface' | 'outIface'>;
@@ -151,6 +153,7 @@ const DECIDED_MODULE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   comment: ['--comment'],
   addrtype: ['--src-type', '--dst-type'],
   mark: ['--mark'],
+  connmark: ['--mark'],
   pkttype: ['--pkt-type'],
   set: ['--match-set'],
   hashlimit: [
@@ -332,6 +335,7 @@ const TARGET_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   REDIRECT: ['--to-ports', '--random'],
   SET: ['--add-set', '--del-set', '--exist', '--timeout'],
   MARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark'],
+  CONNMARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark', '--save-mark', '--restore-mark', '--nfmask', '--ctmask', '--mask'],
 };
 
 // ─── Internal types ──────────────────────────────────────────────────
@@ -440,36 +444,11 @@ function pkttypeOf(name: string): 'unicast' | 'broadcast' | 'multicast' | null {
   return PKTTYPE_NAMES[name.toLowerCase()] ?? null;
 }
 
-function applyMarkTarget(mark: number, options: Readonly<Record<string, string>>): number {
-  const number = (text: string): number => Number(text) >>> 0;
-  for (const [option, value] of Object.entries(options)) {
-    const [first, second] = value.split('/');
-    if (option === '--set-mark') {
-      const mask = second === undefined ? 0xffffffff : number(second);
-      return (((mark & ~mask) | (number(first) & mask)) >>> 0);
-    }
-    if (option === '--set-xmark') {
-      const mask = second === undefined ? 0xffffffff : number(second);
-      return (((mark & ~mask) ^ number(first)) >>> 0);
-    }
-    if (option === '--and-mark') return (mark & number(first)) >>> 0;
-    if (option === '--or-mark') return (mark | number(first)) >>> 0;
-    if (option === '--xor-mark') return (mark ^ number(first)) >>> 0;
-  }
-  return mark;
-}
-
-function markListing(option: string, value: string): string {
-  const [markText, maskText] = value.split('/');
-  const hex = (text: string): string => `0x${(Number(text) >>> 0).toString(16)}`;
-  switch (option) {
-    case '--or-mark': return `MARK or ${hex(markText)}`;
-    case '--and-mark': return `MARK and ${hex(markText)}`;
-    case '--xor-mark': return `MARK xor ${hex(markText)}`;
-    case '--set-xmark': return maskText === undefined ? `MARK set ${hex(markText)}` : `MARK xset ${hex(markText)}/${hex(maskText)}`;
-    default: return `MARK set ${hex(markText)}`;
-  }
-}
+const HOOKS_BEFORE_FILTER: Readonly<Record<PacketInfo['direction'], readonly (readonly ['raw' | 'mangle', string])[]>> = {
+  in: [['raw', 'PREROUTING'], ['mangle', 'PREROUTING'], ['mangle', 'INPUT']],
+  forward: [['raw', 'PREROUTING'], ['mangle', 'PREROUTING'], ['mangle', 'FORWARD']],
+  out: [['raw', 'OUTPUT'], ['mangle', 'OUTPUT']],
+};
 
 function abbreviateCounter(n: number): string {
   if (n <= 99999) return String(n);
@@ -511,7 +490,7 @@ export type NatHookOutcome =
   | { readonly kind: 'accept'; readonly translation: NatTranslation | null; readonly error: ErrorTranslation | null };
 
 const TARGET_FLAG_OPTIONS: ReadonlySet<string> = new Set([
-  '--exist', '--random', '--random-fully', '--persistent', ...LOG_FLAG_OPTIONS,
+  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', ...LOG_FLAG_OPTIONS,
 ]);
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
@@ -532,7 +511,7 @@ function protocolNumberOf(text: string): number | null {
   return null;
 }
 const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
-const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'NOTRACK', 'SET']);
+const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
 
 // Real netfilter's xt_nat hook mask (verified against a real `iptables`
 // binary, not assumed): DNAT/REDIRECT only take effect before a routing
@@ -682,7 +661,7 @@ export class LinuxIptablesManager {
   filterPacket(pkt: PacketInfo, subject?: object): FirewallVerdict {
     this.lastRejectWith = null;
     this.lastMark = null;
-    this.packetMark = 0;
+    this.packetMark = pkt.mark ?? 0;
     const entry = subject === undefined ? this.connections.enter(pkt) : this.track(pkt, subject);
     const filterTable = this.tables.get('filter')!;
     const chainName = pkt.direction === 'in' ? 'INPUT'
@@ -690,11 +669,28 @@ export class LinuxIptablesManager {
                     : 'FORWARD';
     const chain = filterTable.chains.get(chainName)!;
     this.evaluatedSubject = subject;
-    const outcome = this.evaluateChain(filterTable, chain, pkt, 0, entry.state);
+    this.evaluatedEntry = entry;
+    const outcome = this.traverse(HOOKS_BEFORE_FILTER[pkt.direction], pkt, entry) ?? this.evaluateChain(filterTable, chain, pkt, 0, entry.state);
+    const passed = typeof outcome === 'string' ? outcome : 'drop';
+    const verdict = passed === 'accept' && pkt.direction !== 'in' ? this.traverse([['mangle', 'POSTROUTING']], pkt, entry) ?? passed : passed;
     this.evaluatedSubject = undefined;
-    const verdict = typeof outcome === 'string' ? outcome : 'drop';
+    this.evaluatedEntry = null;
     if (verdict === 'accept' && pkt.direction !== 'forward' && !this.connections.confirm(entry)) return 'drop';
     return verdict;
+  }
+
+  private evaluatedEntry: TrackedEntry | null = null;
+
+  private traverse(hooks: readonly (readonly ['raw' | 'mangle', string])[], pkt: PacketInfo, entry: TrackedEntry): 'drop' | null {
+    for (const [tableName, chainName] of hooks) {
+      const table = this.tables.get(tableName)!;
+      const chain = table.chains.get(chainName)!;
+      if (chain.rules.length === 0 && chain.policy !== 'DROP') continue;
+      const seen: PacketInfo = chainName === 'PREROUTING' ? { ...pkt, outIface: undefined }
+        : chainName === 'POSTROUTING' && pkt.direction === 'forward' ? { ...pkt, direction: 'out', iface: pkt.outIface ?? pkt.iface } : pkt;
+      if (this.evaluateChain(table, chain, seen, 0, entry.state) !== 'accept') return 'drop';
+    }
+    return null;
   }
 
   track(pkt: PacketInfo, subject: object): TrackedEntry {
@@ -721,7 +717,7 @@ export class LinuxIptablesManager {
 
   needsConnectionTracking(): boolean {
     return [...this.tables.values()].some((table) => [...table.chains.values()].some((chain) =>
-      chain.rules.some((rule) => NAT_TARGETS.has(rule.target)
+      chain.rules.some((rule) => NAT_TARGETS.has(rule.target) || rule.target === 'CONNMARK'
         || rule.matches.some((match) => CONNECTION_TRACKING_MODULES.has(match.module)))));
   }
 
@@ -862,6 +858,12 @@ export class LinuxIptablesManager {
             this.packetMark = applyMarkTarget(this.packetMark, rule.targetOptions);
             this.lastMark = rule.targetOptions['--set-mark'] ?? rule.targetOptions['--set-xmark'] ?? this.lastMark;
             continue;
+          case 'CONNMARK': {
+            const marks = applyConnmarkTarget({ packet: this.packetMark, connection: this.connections.markOf(this.evaluatedEntry) }, rule.targetOptions);
+            this.packetMark = marks.packet;
+            this.connections.setMark(this.evaluatedEntry, marks.connection);
+            continue;
+          }
           case 'SET':
             this.applySetTarget(rule.targetOptions, pkt);
             continue;
@@ -969,10 +971,11 @@ export class LinuxIptablesManager {
         const action = RECENT_ACTIONS.find((name) => m.options.has(name)) ?? '--rcheck';
         if (this.matchRecent(pkt, m) === inverted(action)) return false;
       }
-      if (m.module === 'mark') {
+      if (m.module === 'mark' || m.module === 'connmark') {
         const [valueText, maskText] = (m.options.get('--mark') ?? '0').split('/');
         const mask = maskText === undefined ? 0xffffffff : Number(maskText);
-        if (((this.packetMark & mask) >>> 0 === Number(valueText) >>> 0) === inverted('--mark')) return false;
+        const mark = m.module === 'mark' ? this.packetMark : this.connections.markOf(this.evaluatedEntry);
+        if (((mark & mask) >>> 0 === Number(valueText) >>> 0) === inverted('--mark')) return false;
       }
       if (m.module === 'set') {
         if (this.setHolds(m.options.get('--match-set') ?? '', pkt) === inverted('--match-set')) return false;
@@ -1561,6 +1564,7 @@ export class LinuxIptablesManager {
       if (s) parts.push(s);
     }
     const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
+      : isMarkTarget(r.target) ? markTargetListing(r.target, r.targetOptions)
       : r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
     if (t) parts.push(t);
     return parts.length > 0 ? ' ' + parts.join(' ') : '';
@@ -1667,11 +1671,8 @@ export class LinuxIptablesManager {
         const [option, sign] = modes.find(([name]) => o.has(name)) ?? ['--ttl-eq', '=='];
         return `TTL match TTL ${inverts(m, option) ? '!=' : sign} ${o.get(option) ?? ''}`;
       }
-      case 'mark': {
-        const [mark, mask] = (o.get('--mark') ?? '0').split('/');
-        const hex = (text: string): string => `0x${(Number(text) >>> 0).toString(16)}`;
-        return `mark match${inverts(m, '--mark') ? ' !' : ''} ${hex(mark)}${mask === undefined ? '' : `/${hex(mask)}`}`;
-      }
+      case 'mark': return `mark match${inverts(m, '--mark') ? ' !' : ''} ${markMatchText(o.get('--mark') ?? '0')}`;
+      case 'connmark': return `connmark match ${inverts(m, '--mark') ? '!' : ''} ${markMatchText(o.get('--mark') ?? '0')}`;
       case 'pkttype': return `PKTTYPE ${inverts(m, '--pkt-type') ? '!' : ''}= ${pkttypeOf(o.get('--pkt-type') ?? '') ?? o.get('--pkt-type') ?? ''}`;
       case 'iprange': {
         const ranges: string[] = [];
@@ -1729,9 +1730,6 @@ export class LinuxIptablesManager {
         case '--to-destination': case '--to-source': parts.push(`to:${v}`); break;
         case '--to-ports':       parts.push(`redir ports ${v}`); break;
         case '--reject-with':    parts.push(`reject-with ${v}`); break;
-        case '--set-mark': case '--or-mark': case '--and-mark': case '--xor-mark': case '--set-xmark':
-          parts.push(markListing(k, v));
-          break;
         default:                 parts.push(v ? `${k.replace(/^--/, '')} ${v}` : k.replace(/^--/, '')); break;
       }
     }
@@ -1797,13 +1795,15 @@ export class LinuxIptablesManager {
     for (const m of rule.matches) {
       p.push(`-m ${m.module}`);
       for (const [opt, val] of m.options) {
-        p.push(`${inverts(m, opt) ? '! ' : ''}${val === '' ? opt : `${opt} ${m.module === 'set' ? val : this.quote(val)}`}`);
+        p.push(`${inverts(m, opt) ? '! ' : ''}${val === '' ? opt : `${opt} ${m.module === 'set' ? val : isMarkMatch(m.module) ? markMatchText(val) : this.quote(val)}`}`);
       }
     }
     if (rule.target) {
       p.push(`${rule.goto ? '-g' : '-j'} ${rule.target}`);
       if (rule.target === 'LOG') {
         p.push(...xtLogSave(xtLogInfo(rule.targetOptions), (value) => this.quote(value)));
+      } else if (isMarkTarget(rule.target)) {
+        p.push(markTargetSave(rule.targetOptions));
       } else if (rule.natRange === null) {
         for (const [opt, val] of Object.entries(rule.targetOptions)) {
           p.push(val === '' && TARGET_FLAG_OPTIONS.has(opt) ? opt : `${opt} ${opt === '--add-set' || opt === '--del-set' ? val : this.quote(val)}`);
@@ -2145,6 +2145,10 @@ export class LinuxIptablesManager {
     return this.family === 6 ? 'ip6tables-restore' : 'iptables-restore';
   }
 
+  private restoreCommand(table: TableName, line: string): { output: string; exitCode: number } {
+    return this.execute(['-t', table, ...this.tokenize(line)]);
+  }
+
   private restoreFailure(problem: string, lineNumber: number): { output: string; exitCode: number } {
     const program = this.restoreProgram();
     const lead = `${this.banner}: `;
@@ -2191,11 +2195,8 @@ export class LinuxIptablesManager {
         continue;
       }
 
-      if (line.startsWith('-A ')) {
-        const ruleArgs = this.tokenize(line.slice(3));
-        const res = this.cmdAppend(curTable, ruleArgs);
-        if (res.exitCode !== 0) return this.restoreFailure(res.output, lineNumber);
-      }
+      const res = line.startsWith('-A ') ? this.cmdAppend(curTable, this.tokenize(line.slice(3))) : this.restoreCommand(curTable.name, line);
+      if (res.exitCode !== 0) return this.restoreFailure(res.output, lineNumber);
     }
     if (curTable !== null) return { output: `${this.restoreProgram()}: COMMIT expected at line ${lines.length + (input.endsWith('\n') ? 0 : 1)}`, exitCode: 1 };
     return { output: '', exitCode: 0 };
@@ -2751,20 +2752,7 @@ export class LinuxIptablesManager {
   // ─── Helpers ──────────────────────────────────────────────────
 
   private rulesEqual(a: IptablesRule, b: IptablesRule): boolean {
-    return a.protocol === b.protocol && a.source === b.source && a.destination === b.destination &&
-      a.inInterface === b.inInterface && a.outInterface === b.outInterface &&
-      a.sport === b.sport && a.dport === b.dport && a.target === b.target &&
-      a.negSport === b.negSport && a.negDport === b.negDport && a.fragment === b.fragment && a.goto === b.goto &&
-      JSON.stringify(a.tcpFlags) === JSON.stringify(b.tcpFlags) && JSON.stringify(a.tcpOption) === JSON.stringify(b.tcpOption) &&
-      JSON.stringify(a.icmpType) === JSON.stringify(b.icmpType) &&
-      a.negSource === b.negSource && a.negDestination === b.negDestination &&
-      a.negProtocol === b.negProtocol && a.negInInterface === b.negInInterface &&
-      a.negOutInterface === b.negOutInterface &&
-      a.matches.length === b.matches.length &&
-      a.matches.every((m, i) => m.module === b.matches[i].module &&
-        m.options.size === b.matches[i].options.size &&
-        [...m.options].every(([k, v]) => b.matches[i].options.get(k) === v &&
-          inverts(m, k) === inverts(b.matches[i], k)));
+    return this.fmtRuleCmd('A', '', a) === this.fmtRuleCmd('A', '', b);
   }
 
   private tokenize(line: string): string[] {
