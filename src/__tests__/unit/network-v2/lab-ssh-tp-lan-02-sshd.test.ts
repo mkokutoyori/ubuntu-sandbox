@@ -425,7 +425,7 @@ describe('sshd on Windows: the service', () => {
   it('net stop closes the port and net start reopens it', async () => {
     await lan.asWindowsAdministrator('PC10', ['net stop sshd']);
     expect(await lan.run('PC10', 'sc query sshd')).toContain('STOPPED');
-    expect(await login('PC2', 'alice', 'PC10')).toContain('Connection refused');
+    expect(await login('PC2', 'alice', 'PC10')).toContain('Connection timed out');
     await lan.asWindowsAdministrator('PC10', ['net start sshd']);
     expect(lastLine((await login('PC2', 'alice', 'PC10')))).toBe('PC10');
   });
@@ -499,13 +499,13 @@ describe('sshd on Windows: who may log in', () => {
     await restore();
   });
 
-  it('Port moves the listener: the old port is refused, the new one answers', async () => {
+  it('Port moves the listener: the old port falls silent (stealth mode), the new one answers', async () => {
     const restore = await lan.editWindowsSshd('PC10', 'Port 2022');
     const moved = await login('PC2', 'alice', 'PC10', 'hostname', '-p 2022');
     const old = await login('PC2', 'alice', 'PC10');
     await restore();
     expect(lastLine(moved)).toBe('PC10');
-    expect(old).toContain('Connection refused');
+    expect(old).toContain('Connection timed out');
   });
 
   it('ForceCommand replaces what the client asked for', async () => {
