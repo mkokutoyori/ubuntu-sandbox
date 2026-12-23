@@ -27,12 +27,13 @@ import type { RedoRecord, SegmentRedo } from './storage/RedoStream';
 import type { SegmentPlacements } from './storage/SegmentRedo';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
-import { datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
+import { corruptBlockLines, datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
+import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
 import { renderRedoStream } from './storage/RedoStream';
 import { FailureRegistry } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
@@ -218,6 +219,15 @@ export interface StartupOptions {
   readonly restrict?: boolean;
   readonly pfile?: string;
   readonly withoutParameterFile?: boolean;
+}
+
+const RELATIVE_FILE_STRIDE = 4194304;
+
+export interface CorruptBlockRead {
+  readonly file: { readonly fileNo: number; readonly path: string };
+  readonly damage: DamagedBlock;
+  readonly processId: number;
+  readonly segment: { readonly owner: string; readonly name: string; readonly kind: 'Table' | 'Index'; readonly objectId: number; readonly tablespace: string; readonly tablespaceNo: number };
 }
 
 export class OracleInstance {
@@ -660,6 +670,40 @@ export class OracleInstance {
     this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
     const stale = staleFiles[0];
     return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
+  }
+
+  private _damagedBlockProbe: ((path: string) => readonly DamagedBlock[]) | null = null;
+  setDamagedBlockProbe(probe: (path: string) => readonly DamagedBlock[]): void { this._damagedBlockProbe = probe; }
+
+  damagedBlocksOf(path: string): readonly DamagedBlock[] { return this._damagedBlockProbe?.(path) ?? []; }
+
+  sessionTracePath(processId: number): string { return `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.config.sid, processId)}`; }
+
+  reportCorruptBlock(read: CorruptBlockRead): void {
+    const { file, damage, segment } = read;
+    const known = this.getRuntimeState().blockCorruptions.some((entry) => entry.fileNo === file.fileNo && entry.block === damage.block);
+    const address = file.fileNo * RELATIVE_FILE_STRIDE + damage.block;
+    const place = `(file ${file.fileNo}, block ${damage.block})`;
+    const trace = this.sessionTracePath(read.processId);
+    const now = new Date(this._hostClock.nowMs());
+    const two = (value: number): string => String(value).padStart(2, '0');
+    this.logAlertEvent([
+      `Hex dump of ${place} in trace file ${trace}`,
+      `Reading datafile '${file.path}' for corrupt data at rdba: 0x${address.toString(16).padStart(8, '0')} ${place}`,
+      `Reread ${place} found same corrupt data (no logical check)`,
+    ].join('\n'));
+    this.logAlertEvent([
+      'Corrupt Block Found',
+      `         TIME STAMP (GMT) = ${two(now.getUTCMonth() + 1)}/${two(now.getUTCDate())}/${now.getUTCFullYear()} ${two(now.getUTCHours())}:${two(now.getUTCMinutes())}:${two(now.getUTCSeconds())}`,
+      `         CONT = 0, TSN = ${segment.tablespaceNo}, TSNAME = ${segment.tablespace}`,
+      `         RFN = ${file.fileNo}, BLK = ${damage.block}, RDBA = ${address}`,
+      `         OBJN = ${segment.objectId}, OBJD = ${segment.objectId}, OBJECT = ${segment.name}, SUBOBJECT = `,
+      `         SEGMENT OWNER = ${segment.owner}, SEGMENT TYPE = ${segment.kind} Segment`,
+      `Errors in file ${trace}:`, ...corruptBlockLines(file, damage.block),
+    ].join('\n'));
+    if (known) return;
+    this.getBus().publish({ topic: 'oracle.block-corruption.found', payload: { ...this.ref(), fileNo: file.fileNo, block: damage.block, blocks: 1, type: damage.type } });
+    this.logAlertEvent('Checker run found 1 new persistent data failures');
   }
 
   hostFileIsMissing(path: string): boolean { return this._hostFileProbe?.(path) === false; }

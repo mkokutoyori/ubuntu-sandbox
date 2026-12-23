@@ -47,6 +47,7 @@ export interface ValidatedFile {
   readonly thread?:        number;
   readonly dataBlocks?:    number;
   readonly indexBlocks?:   number;
+  readonly failingBlocks?: number;
 }
 
 export interface BackupPieceInfo {

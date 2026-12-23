@@ -215,6 +215,7 @@ interface OpenedOutput {
   readonly content: Uint8Array;
   readonly size: number;
   readonly zerosBeyondContent: boolean;
+  readonly standsForLargerFile?: boolean;
 }
 
 function openedOutput(exec: LinuxCommandExecutor, abs: string, mode: 'keep' | 'empty' | 'cut', offset: number): OpenedOutput {
@@ -222,7 +223,7 @@ function openedOutput(exec: LinuxCommandExecutor, abs: string, mode: 'keep' | 'e
   const content = fileTextToBytes(exec.vfs.readFile(abs) ?? '');
   const size = Math.max(exec.vfs.resolveInode(abs)?.size ?? 0, content.length);
   const materialised = size <= content.length;
-  if (mode === 'keep') return { content, size, zerosBeyondContent: materialised };
+  if (mode === 'keep') return { content, size, zerosBeyondContent: materialised, standsForLargerFile: !materialised && content.length > 0 && size > MATERIALIZED_FILE_LIMIT };
   if (offset <= content.length) return { content: content.subarray(0, offset), size: offset, zerosBeyondContent: true };
   return { content, size: offset, zerosBeyondContent: materialised };
 }
@@ -290,6 +291,15 @@ function runDdMerged(
   const opened = openedOutput(exec, abs, o.notrunc ? 'keep' : seekRecords === 0 ? 'empty' : 'cut', offset);
   const end = offset + wanted;
   const size = Math.max(opened.size, end);
+  if (opened.standsForLargerFile === true && offset > 0) {
+    exec.publishAuditFsAccess(abs, 'w', 'dd');
+    exec.publishAuditSyscall('write', abs);
+    const zeros = o.input === '/dev/zero' || (source !== null && source.subarray(skipOffset, skipOffset + wanted).every((byte) => byte === 0));
+    const ranges = [...exec.vfs.overwrittenRanges(abs), ...(wanted > 0 ? [{ offset, length: wanted, ...(zeros ? { zeros } : {}) }] : [])];
+    exec.vfs.writeFile(abs, bytesToFileText(opened.content), exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(), false, size);
+    exec.vfs.setOverwrittenRanges(abs, ranges);
+    return { output: report(o, full, partial, wanted, startMs), exitCode: 0 };
+  }
   const payload = (length: number): Uint8Array => source === null
     ? fileTextToBytes(exec.vfs.readFileBytes(o.input, length))
     : source.subarray(skipOffset, skipOffset + wanted);

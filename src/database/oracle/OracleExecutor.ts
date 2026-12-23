@@ -11,7 +11,7 @@ import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
+import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
 import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
@@ -93,8 +93,9 @@ import { defaultErrorLogTableName, errorLogRow } from './executor/ErrorLogging';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
 import { collationFor, type Collation } from './nls/Collation';
-import { serialOf } from '../engine/storage/RowIdentity';
-import { encodeRowid } from './executor/RowId';
+import { rowAddresses } from './storage/RowLocator';
+import { usedBlocksOf } from './storage/SegmentCatalog';
+import { composeExtendedRowid } from './executor/RowId';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -1076,6 +1077,62 @@ export class OracleExecutor extends BaseExecutor {
       this.noteLogicalReads(rowCount);
       this.noteSegmentRead(schema, name, rowCount, indexedRows === null);
     }
+  }
+
+  private requireReadableTables(stmt: SelectStatement, indexedRows: StorageRow[] | null): void {
+    const references = [...(stmt.from ?? []), ...(stmt.joins ?? []).map(join => join.table)];
+    for (const reference of references) {
+      if (reference.type !== 'TableRef' || reference.dbLink) continue;
+      const { schema, name } = this.resolveTableTarget(reference.schema, reference.name);
+      const meta = this.storage.getViewMeta(schema, name) ? undefined : this.storage.getTableMeta(schema, name);
+      if (!meta) continue;
+      this.requireReadableBlocks(schema, name, indexedRows, () => (references.length === 1
+        ? this.indexCovering(meta, this.touchedColumns(collectSelectColumnUsage(stmt), reference, name, meta)) : undefined));
+    }
+  }
+
+  private indexCovering(meta: TableMeta, touched: ReadonlySet<string>): string | undefined {
+    const mandatory = (column: string): boolean => meta.columns.some(c => c.name.toUpperCase() === column.toUpperCase() && c.dataType.nullable === false)
+      || meta.constraints.some(c => c.type === 'PRIMARY_KEY' && c.columns.some(key => key.toUpperCase() === column.toUpperCase()));
+    return this.storage.getIndexes(meta.schema, meta.name).find(index => {
+      if (index.unusable || index.expressions?.some(expression => expression != null)) return false;
+      const columns = new Set(index.columns.map(column => column.toUpperCase()));
+      return [...touched].every(column => columns.has(column)) && index.columns.some(mandatory);
+    })?.name;
+  }
+
+  private requireReadableBlocks(
+    schema: string, table: string, rows: readonly StorageRow[] | null, coveringIndex: () => string | undefined = () => undefined,
+  ): void {
+    const cache = this.instance.bufferCache;
+    const segmentKey = `${schema}.${table}`.toUpperCase();
+    const files = new Map(this.storage.datafilesOfTable(schema, table).map(file => [file.fileNo, file]));
+    const damaged = [...files.values()].flatMap(file => this.instance.damagedBlocksOf(file.path).map(damage => ({ file, damage })));
+    if (damaged.length === 0) {
+      if (rows === null) cache.keepWhole(segmentKey);
+      return;
+    }
+    if (cache.keepsWhole(segmentKey)) return;
+    const meta = this.storage.getTableMeta(schema, table);
+    if (!meta) return;
+    const index = rows === null ? coveringIndex() : undefined;
+    const read = rows === null
+      ? usedBlocksOf(this.storage, schema, index ?? table, index === undefined ? 'TABLE' : 'INDEX')
+      : rowAddresses(this.storage, meta, rows);
+    const touched = new Set(read.map(({ fileNo, block }) => `${fileNo}:${block}`));
+    const hit = damaged.find(({ file, damage }) => touched.has(`${file.fileNo}:${damage.block}`));
+    if (hit !== undefined) {
+      const tablespace = this.storage.tablespaceOf(meta);
+      this.instance.reportCorruptBlock({
+        ...hit, processId: this.instance.getServerProcess(this.boundSid)?.pid ?? 0,
+        segment: {
+          owner: schema, name: index ?? table, kind: index === undefined ? 'Table' : 'Index', objectId: (this.catalog as OracleCatalog).objectIdOf(schema, index ?? table) ?? 0,
+          tablespace, tablespaceNo: this.storage.getAllTablespaces().findIndex(ts => ts.name.toUpperCase() === tablespace),
+        },
+      });
+      throw corruptBlockFailure(hit.file, hit.damage.block);
+    }
+    if (rows === null && index === undefined) cache.keepWhole(segmentKey);
   }
 
   private noteSort(rowCount: number): void {
@@ -2604,6 +2661,7 @@ export class OracleExecutor extends BaseExecutor {
         indexed = true;
       }
     }
+    this.requireReadableTables(stmt, indexed ? rows : null);
     this.noteTableAccesses(stmt, indexed ? rows.length : null);
     if (rows.length === 0 && columns.length > 0) {
       const probed: Expression[] = [];
@@ -3040,27 +3098,32 @@ export class OracleExecutor extends BaseExecutor {
       if (!meta) continue;
 
       usage ??= collectSelectColumnUsage(stmt);
-      const tableColumns = meta.columns.map(c => c.name.toUpperCase());
-      const qualifiers = new Set<string>([tableName]);
-      if (ref.alias) qualifiers.add(ref.alias.toUpperCase());
-
-      const touched = new Set<string>();
-      for (const [qualifier, cols] of usage.qualified) {
-        if (qualifiers.has(qualifier)) for (const col of cols) touched.add(col);
-      }
-      for (const col of usage.unqualified) {
-        if (tableColumns.includes(col)) touched.add(col);
-      }
-      for (const star of usage.stars) {
-        if (star === BARE_STAR || qualifiers.has(star)) {
-          for (const col of tableColumns) touched.add(col);
-        }
-      }
+      const touched = this.touchedColumns(usage, ref, tableName, meta);
       this.selectColumnScope.set(ref, touched);
       if (granted !== null) {
         this.privileges.requireColumnAccess(schema, tableName, 'SELECT', touched);
       }
     }
+  }
+
+  private touchedColumns(usage: SelectColumnUsage, ref: import('../engine/parser/ASTNode').TableRef, tableName: string, meta: TableMeta): Set<string> {
+    const tableColumns = meta.columns.map(c => c.name.toUpperCase());
+    const qualifiers = new Set<string>([tableName]);
+    if (ref.alias) qualifiers.add(ref.alias.toUpperCase());
+
+    const touched = new Set<string>();
+    for (const [qualifier, cols] of usage.qualified) {
+      if (qualifiers.has(qualifier)) for (const col of cols) touched.add(col);
+    }
+    for (const col of usage.unqualified) {
+      if (tableColumns.includes(col)) touched.add(col);
+    }
+    for (const star of usage.stars) {
+      if (star === BARE_STAR || qualifiers.has(star)) {
+        for (const col of tableColumns) touched.add(col);
+      }
+    }
+    return touched;
   }
 
   /** True when some policy on the object only arms for certain columns. */
@@ -3319,10 +3382,9 @@ export class OracleExecutor extends BaseExecutor {
     };
     let shown = rows;
     if (this.rowidWanted && rows.length === storageRows.length) {
-      const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(schema, tableName) ?? 0;
-      const tableKey = `${schema}.${tableName}`;
+      const rowids = this.rowidsOf(schema, tableName, meta, storageRows);
       pseudoColumn('ROWID', 'ROWID');
-      shown = shown.map((row, index) => [...row, encodeRowid(dataObjectId, serialOf(tableKey, storageRows[index]))] as StorageRow);
+      shown = shown.map((row, index) => [...row, rowids[index]] as StorageRow);
     }
     if (this.rowScnWanted) {
       const scn = this.instance.lastChangeScn(schema, tableName);
@@ -3379,8 +3441,14 @@ export class OracleExecutor extends BaseExecutor {
   private rowidOfTarget(row: StorageRow): string | null {
     const target = this.rowidTarget;
     if (target === null) return null;
-    const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(target.schema, target.table) ?? 0;
-    return encodeRowid(dataObjectId, serialOf(`${target.schema}.${target.table}`, row));
+    const meta = this.storage.getTableMeta(target.schema, target.table);
+    return meta ? this.rowidsOf(target.schema, target.table, meta, [row])[0] : null;
+  }
+
+  private rowidsOf(schema: string, table: string, meta: TableMeta, rows: readonly StorageRow[]): string[] {
+    const objectId = (this.catalog as OracleCatalog).objectIdOf(schema, table) ?? 0;
+    return rowAddresses(this.storage, meta, rows).map(({ fileNo, block, slot }) =>
+      composeExtendedRowid({ objectId, fileNumber: fileNo, blockNumber: block, rowNumber: slot }));
   }
 
   private withRowidTarget<T>(schema: string, table: string, run: () => T): T {
@@ -5562,6 +5630,7 @@ export class OracleExecutor extends BaseExecutor {
   private requireTablespaceWritable(schema: string, tableName: string): void {
     this.requireTablespaceOnline(schema, tableName);
     this.requireDatafilePresent(schema, tableName, true);
+    if (this.storage.getRows(schema, tableName).length === 0) this.instance.bufferCache.keepWhole(`${schema}.${tableName}`.toUpperCase());
     const readOnly = this.storage.firstReadOnlyDatafile(schema, tableName);
     if (readOnly !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00372, readOnly);
   }
@@ -6111,6 +6180,7 @@ export class OracleExecutor extends BaseExecutor {
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
     this.noteLogicalReads(candidates);
+    this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
     this.noteSegmentRead(schema, tableName, candidates, indexed === null);
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
     const returned: StorageRow[] = [];
@@ -6240,6 +6310,7 @@ export class OracleExecutor extends BaseExecutor {
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
     this.noteLogicalReads(candidates);
+    this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
     this.noteSegmentRead(schema, tableName, candidates, indexed === null);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;

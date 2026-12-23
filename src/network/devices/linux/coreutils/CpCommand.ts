@@ -295,7 +295,9 @@ class Copier {
     if (!keepContent) {
       const content = request.attributesOnly ? '' : ctx.vfs.readFile(source);
       if (content === null) { this.fail(`cannot open ${quoteShell(sourceName)} for reading: Permission denied`); return; }
-      const created = ctx.vfs.createFileAt(target, content, inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+      const declaredBytes = request.attributesOnly || inode.generator !== undefined || inode.size <= content.length ? undefined : inode.size;
+      const created = ctx.vfs.createFileAt(target, content, inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid, [], declaredBytes);
+      if (created !== null && !request.attributesOnly && (inode.overwrittenRanges ?? []).length > 0) ctx.vfs.setOverwrittenRanges(target, inode.overwrittenRanges ?? []);
       if (created === null && !ctx.vfs.hasRoomFor(target, content, false)) {
         ctx.vfs.createFileAt(target, '', inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
         this.fail(`error writing ${quoteShell(targetName)}: ${strerror('ENOSPC')}`);

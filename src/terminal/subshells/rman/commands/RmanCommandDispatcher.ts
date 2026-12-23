@@ -405,6 +405,7 @@ export class RmanCommandDispatcher {
       { pattern: /^(VALIDATE (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST))$/i, command: new ValidateCommand('RECOVERY_AREA') },
       { pattern: /^(VALIDATE RECOVERY FILES)$/i,          command: new ValidateCommand('RECOVERY_FILES') },
       { pattern: /^VALIDATE TABLESPACE (\S+)$/i,          command: new ValidateCommand('TABLESPACE') },
+      { pattern: /^VALIDATE DATAFILE (\d+) BLOCK (\d+(?:\s*,\s*\d+)*)$/i, command: new ValidateCommand('DATAFILE_BLOCK') },
       { pattern: /^VALIDATE DATAFILE (\d+)$/i,            command: new ValidateCommand('DATAFILE') },
       { pattern: /^VALIDATE DATAFILE (\d+) SECTION SIZE (\d+(?:\s*[KMG])?)$/i, command: new ValidateCommand('DATAFILE') },
       { pattern: /^VALIDATE BACKUPSET (\d+)$/i,           command: new ValidateCommand('BACKUPSET') },

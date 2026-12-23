@@ -81,6 +81,11 @@ function corruptBlocks(ctx: IRmanOracleContext, missing: readonly DatafileInfo[]
   return (ctx.getBlockCorruptions?.() ?? []).filter(entry => !lost.has(entry.fileNo)).map(entry => ({ fileNo: entry.fileNo, block: entry.block ?? 1 }));
 }
 
+function objectImpact(ctx: IRmanOracleContext, entry: CorruptBlock): string {
+  const segment = ctx.getSegmentAt?.(entry.fileNo, entry.block);
+  return `Object ${segment?.name ?? ' '} owned by ${segment?.owner ?? ' '} might be unavailable`;
+}
+
 function datafileFindings(files: readonly DatafileInfo[], kind: string, state: string, grouped: string): FailureFinding[] {
   const system = files.filter(isSystem).map((file): FailureFinding => ({
     key: `${kind}:${file.fileNo}`, priority: 'CRITICAL', summary: `System datafile ${file.fileNo}: '${file.path}' ${state}`, impact: 'Database cannot be opened', children: [],
@@ -110,7 +115,7 @@ export function databaseFindings(ctx: IRmanOracleContext): FailureFinding[] {
       key: `corrupt:${file.fileNo}`, priority: 'HIGH', summary: `Datafile ${file.fileNo}: '${file.path}' contains one or more corrupt blocks`, impact: unavailableObjects(file.tablespace),
       children: blocks.filter(entry => entry.fileNo === file.fileNo).map((entry): FailureFinding => ({
         key: `corrupt:${file.fileNo}:${entry.block}`, priority: 'HIGH', summary: `Block ${entry.block} in datafile ${file.fileNo}: '${file.path}' is media corrupt`,
-        impact: 'Object   owned by   might be unavailable', children: [],
+        impact: objectImpact(ctx, entry), children: [],
       })),
     })),
   ];

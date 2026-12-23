@@ -26,13 +26,13 @@ export class BlockRecoverCommand implements IRmanCommand<void> {
       return engine.run(JobBuilder.blockRecover({ scope: 'DATAFILE', fileNo: Number(args[0]) }));
     }
     if (this.mode === 'BY_BLOCK') {
-      const groups = [...(args[0] ?? '').matchAll(/DATAFILE\s+(\d+)\s+BLOCK\s+(\d+)/gi)];
+      const groups = [...(args[0] ?? '').matchAll(/DATAFILE\s+(\d+)\s+BLOCK\s+(\d+(?:\s*,\s*\d+)*)/gi)];
       const untilClause = args.slice(1).find(arg => /^(?:TIME|SCN|SEQUENCE)\s/i.test(arg));
       const sourceClause = args.slice(1).find(arg => arg !== untilClause);
       const source = sourceClause === undefined ? undefined : /^TAG\s/i.test(sourceClause) ? 'TAG' : sourceClause.toUpperCase();
       const tag = source === 'TAG' ? sourceClause!.replace(/^TAG\s+/i, '').replace(/^['"]|['"]$/g, '').toUpperCase() : undefined;
       return engine.run(JobBuilder.blockRecover({
-        scope: 'DATAFILE', fileNo: Number(groups[0][1]), fileNos: [...new Set(groups.map(group => Number(group[1])))], block: Number(groups[0][2]),
+        scope: 'DATAFILE', fileNo: Number(groups[0][1]), blocks: groups.flatMap(group => group[2].split(',').map(block => ({ fileNo: Number(group[1]), block: Number(block) }))),
         tag, source: source === 'BACKUPSET' || source === 'DATAFILECOPY' ? source : undefined,
         until: untilClause === undefined ? undefined : untilOf(untilClause),
       }));
