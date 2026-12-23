@@ -46,7 +46,7 @@ registerView({
         const referenced = referencedKeyOf(c, parent);
         const enabled = c.enabled !== false;
         const indexName = c.indexName ?? c.name;
-        const backedByIndex = enabled && (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && storage.getIndexes(t.schema).some(i => i.name === indexName);
+        const backedByIndex = enabled && (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && storage.getIndexes(t.schema, t.name).some(i => i.name === indexName);
         rows.push([
           t.schema, c.name, typeCodeOf(c), t.name, searchCondition, searchCondition,
           referenced && parent ? parent.schema : null, referenced?.name ?? null,
@@ -56,12 +56,12 @@ registerView({
           enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
           null, null, null, c.lastChange ?? hostNowDate(),
-          backedByIndex ? t.schema : null, backedByIndex ? indexName : null, null, null, null,
+          backedByIndex ? c.indexOwner ?? t.schema : null, backedByIndex ? indexName : null, null, null, null,
         ]);
       }
     }
     for (const dropped of (catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: TableMeta; constraintNames: Map<ConstraintMeta, string> }> }).recycledTables()) {
-      for (const c of dropped.meta.constraints) {
+      for (const c of dropped.constraintNames.keys()) {
         const searchCondition = searchConditionOf(c);
         const enabled = c.enabled !== false;
         rows.push([

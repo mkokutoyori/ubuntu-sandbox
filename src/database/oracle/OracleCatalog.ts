@@ -1,3 +1,4 @@
+import { recycledConstraintNames } from './metadata/RecycledTable';
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
@@ -339,7 +340,7 @@ export interface RecyclebinEntry {
   /** Object kind — TABLE, INDEX, TRIGGER, …. */
   type: string;
   /** Tablespace containing the object's segments. */
-  tsName: string;
+  tsName: string | null;
   /** Approximate space in 512-byte blocks. */
   space: number;
   /** Drop timestamp. */
@@ -1453,7 +1454,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const entry of this.recyclebin) {
       const payload = entry.payload as { meta?: import('../engine/storage/BaseStorage').TableMeta } | null | undefined;
       if (entry.type !== 'TABLE' || payload?.meta === undefined) continue;
-      const constraintNames = new Map(payload.meta.constraints.map((constraint, position) => [constraint, entry.objectName.replace(/^(BIN\$.{6}).(.*)$/, (_, head: string, tail: string) => `${head}${position + 3}${tail}`)] as const));
+      const constraintNames = recycledConstraintNames(entry, payload.meta);
       tables.push({ owner: entry.owner, name: entry.objectName, meta: payload.meta, constraintNames });
     }
     return tables;
@@ -2508,8 +2509,9 @@ export class OracleCatalog extends BaseCatalog {
   private visibleToUser(result: ResultSet, currentUser: string): ResultSet {
     const upper = currentUser.toUpperCase();
     if (this.canAccessDictionaryViews(upper)) return result;
-    const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER');
-    if (ownerIdx < 0) return result;
+    const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'INDEX_OWNER');
+    const tableOwnerIdx = result.columns.findIndex(c => c.name === 'TABLE_OWNER');
+    if (ownerIdx < 0 && tableOwnerIdx < 0) return result;
     const nameIdx = result.columns.findIndex(
       c => c.name === 'TABLE_NAME' || c.name === 'OBJECT_NAME' || c.name === 'VIEW_NAME');
     const engine = this.getSecurityEngine();
@@ -2519,8 +2521,9 @@ export class OracleCatalog extends BaseCatalog {
         priv => engine.privileges.hasObjectPrivilege(upper, priv, owner, object));
     };
     const kept = result.rows.filter(row => {
-      const owner = String(row[ownerIdx]).toUpperCase();
-      if (owner === upper || owner === 'SYS' || owner === 'PUBLIC') return true;
+      const holder = String(row[ownerIdx < 0 ? tableOwnerIdx : ownerIdx]).toUpperCase();
+      const owner = String((tableOwnerIdx < 0 ? null : row[tableOwnerIdx]) ?? holder).toUpperCase();
+      if ([holder, owner].some(schema => schema === upper || schema === 'SYS' || schema === 'PUBLIC')) return true;
       return granted(owner, nameIdx < 0 ? '' : String(row[nameIdx]).toUpperCase());
     });
     return queryResult(result.columns, kept);
@@ -2559,6 +2562,8 @@ export class OracleCatalog extends BaseCatalog {
     USER_TAB_COLS: ['SENSITIVE_COLUMN'],
     USER_TAB_COLUMNS: ['SENSITIVE_COLUMN'],
   };
+
+  private static readonly USER_VIEWS_OF_EITHER_OWNER: ReadonlySet<string> = new Set(['USER_IND_COLUMNS', 'USER_IND_EXPRESSIONS']);
 
   private queryUSER(viewName: string, currentUser: string): ResultSet | null {
     const upper = currentUser.toUpperCase();
@@ -2614,7 +2619,8 @@ export class OracleCatalog extends BaseCatalog {
     const droppedOwner = OracleCatalog.USER_VIEW_DROPPED_COLUMNS[viewName]?.find(name => name.endsWith('_OWNER'));
     const droppedOwnerIdx = droppedOwner === undefined ? -1 : result.columns.findIndex(c => c.name === droppedOwner);
     if (ownerIdx < 0 && droppedOwnerIdx >= 0) {
-      result.rows = result.rows.filter(r => String(r[droppedOwnerIdx]).toUpperCase() === currentUser.toUpperCase());
+      const tableOwnerIdx = OracleCatalog.USER_VIEWS_OF_EITHER_OWNER.has(viewName) ? result.columns.findIndex(c => c.name === 'TABLE_OWNER') : droppedOwnerIdx;
+      result.rows = result.rows.filter(r => [r[droppedOwnerIdx], r[tableOwnerIdx]].some(owner => String(owner).toUpperCase() === upper));
     }
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());

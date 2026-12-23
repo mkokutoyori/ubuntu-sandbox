@@ -161,9 +161,27 @@ export class PrivilegeEnforcer {
     return engine.privileges.hasObjectPrivilege(user, 'EXECUTE', 'SYS', packageName.toUpperCase(), this.enabledRoles);
   }
 
-  requireIndexCreation(schema: string, table: string): void {
-    if (this.currentUser === 'SYS') this.noteAdministrativeUse('CREATE ANY INDEX');
-    else this.requireTableOperation(schema, table, 'CREATE ANY INDEX', ['INDEX']);
+  requireIndexCreation(indexSchema: string, schema: string, table: string): void {
+    if (this.currentUser === 'SYS') { this.noteAdministrativeUse('CREATE ANY INDEX'); return; }
+    this.requireTableOperation(schema, table, 'CREATE ANY INDEX', ['INDEX']);
+    if (indexSchema !== this.currentUser && !this.holdsAnyPrivilege(indexSchema, 'CREATE ANY INDEX')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
+  requireIndexOperation(indexSchema: string, anyPrivilege: string): void {
+    if (this.currentUser === 'SYS') {
+      if (indexSchema !== 'SYS') this.noteAdministrativeUse(anyPrivilege);
+      return;
+    }
+    if (indexSchema === this.currentUser || this.holdsAnyPrivilege(indexSchema, anyPrivilege)) return;
+    const visible = anyPrivilege === 'DROP ANY INDEX' && this.holdsAnyPrivilege(indexSchema, 'CREATE ANY INDEX');
+    throw oracleFailure(visible ? ORACLE_ERRORS.ORA_01031 : ORACLE_ERRORS.ORA_01418);
+  }
+
+  private holdsAnyPrivilege(schema: string, anyPrivilege: string): boolean {
+    const engine = this.catalog.getSecurityEngine();
+    if (engine && !engine.privileges.anyPrivilegeCovers(this.currentUser, anyPrivilege, schema, this.enabledRoles)) return false;
+    this.noteUsed(anyPrivilege);
+    return true;
   }
 
   requireTableOperation(targetSchema: string, tableName: string, anyPrivilege: string, objectPrivileges: readonly string[]): void {

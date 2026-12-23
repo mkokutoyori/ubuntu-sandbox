@@ -2,6 +2,7 @@
  * DBA_INDEXES — indexes, from real storage.
  */
 
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
@@ -23,7 +24,7 @@ registerView({
     const rows: (string | number | null)[][] = [];
     const analyzed = new Map((instance.statistics?.getAllIndexStats() ?? []).map(s => [`${s.owner}.${s.indexName}`, s]));
     for (const schema of storage.getSchemas()) {
-      const keyIndexes = new Set(storage.getAllTables().filter(t => t.schema === schema).flatMap(t => t.constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.indexName ?? c.name)));
+      const keyIndexes = new Set(storage.getAllTables().flatMap(t => t.constraints.filter(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && (c.indexOwner ?? t.schema) === schema).map(c => c.indexName ?? c.name)));
       const lobIndexes: IndexMeta[] = [];
       for (const table of storage.getAllTables().filter(t => t.schema === schema)) {
         table.columns.forEach((column, position) => {
@@ -34,12 +35,13 @@ registerView({
         });
       }
       for (const idx of [...storage.getIndexes(schema), ...lobIndexes]) {
-        const table = storage.getTableMeta(schema, idx.tableName);
+        const tableOwner = indexedTableSchemaOf(idx, schema);
+        const table = storage.getTableMeta(tableOwner, idx.tableName);
         const s = analyzed.get(`${schema}.${idx.name}`);
         const allocated = table?.segmentCreated !== false;
         const generated = lobIndexNames.has(idx.name) || (keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name));
         rows.push([
-          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, schema, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
+          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, tableOwner, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
           idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.tablespace ?? table?.tablespace ?? 'USERS',
           idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, null, null, idx.pctFree ?? 10,
           idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? (lobIndexNames.has(idx.name) ? 0 : null), s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,

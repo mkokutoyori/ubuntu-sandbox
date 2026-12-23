@@ -9,7 +9,7 @@ import { restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
-  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
+  BaseStorage, indexOwnerOf, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
@@ -519,10 +519,11 @@ export class OracleStorage extends BaseStorage {
 
   private restoreIndexes(schema: string, table: string, restored: readonly IndexMeta[] | undefined): void {
     if (restored === undefined) return;
-    const kept = new Set(restored.map((index) => index.name.toUpperCase()));
-    for (const index of this.getIndexes(schema, table)) if (!kept.has(index.name.toUpperCase())) this.dropIndex(schema, index.name);
-    const present = new Set(this.getIndexes(schema, table).map((index) => index.name.toUpperCase()));
-    for (const index of restored) if (!present.has(index.name.toUpperCase())) this.createIndex(schema, { ...index });
+    const keyOf = (index: IndexMeta): string => `${indexOwnerOf(index, schema)}.${index.name.toUpperCase()}`;
+    const kept = new Set(restored.map(keyOf));
+    for (const index of this.getIndexes(schema, table)) if (!kept.has(keyOf(index))) this.dropIndex(indexOwnerOf(index, schema), index.name);
+    const present = new Set(this.getIndexes(schema, table).map(keyOf));
+    for (const index of restored) if (!present.has(keyOf(index))) this.createIndex(indexOwnerOf(index, schema), { ...index });
   }
 
   loadTablespace(payload: TablespacePayload): number {

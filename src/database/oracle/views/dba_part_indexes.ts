@@ -1,3 +1,4 @@
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
@@ -19,7 +20,7 @@ registerView({
     for (const schema of storage.getSchemas()) {
       for (const index of storage.getIndexes(schema)) {
         if (!index.local) continue;
-        const table = storage.getTableMeta(schema, index.tableName);
+        const table = storage.getTableMeta(indexedTableSchemaOf(index, schema), index.tableName);
         const partitioning = table?.partitioning;
         if (!table || !partitioning) continue;
         const interval = partitioning.type === 'RANGE' && partitioning.interval ? partitioning.interval.replace(/\s+/g, '').toUpperCase() : null;
