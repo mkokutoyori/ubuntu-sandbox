@@ -233,7 +233,7 @@ export interface NmapReport {
   listScan: boolean;
 }
 
-const COLLAPSE_THRESHOLD = 24;
+const PORTS_SHOWN_PER_STATE = 25;
 
 function versionScanAllowed(options: NmapOptions, port: number): boolean {
   return options.allPorts || !versionScanExcludes(port);
@@ -360,15 +360,20 @@ function isSilentRawProbe(options: NmapOptions, probes: HostProbes, probed: Prob
   return statelessKindOf(options.scanType) !== null && probes.statelessOutcome !== undefined;
 }
 
+function isIgnoredState(options: NmapOptions, state: PortState, count: number): boolean {
+  if (options.debugLevel > 2 || state === 'open') return false;
+  if (state === 'open|filtered' && options.verbosity > 2) return false;
+  if (options.openOnly && state !== 'open|filtered' && state !== 'unfiltered') return true;
+  return count > PORTS_SHOWN_PER_STATE * (options.verbosity + 1 + 20 * options.debugLevel);
+}
+
 function partition(options: NmapOptions, all: PortResult[]): Pick<HostReport, 'ports' | 'notShown'> {
-  const shownStates = new Set<PortState>(options.openOnly ? ['open'] : ['open', 'open|filtered']);
   const byState = new Map<PortState, number>();
   for (const p of all) byState.set(p.state, (byState.get(p.state) ?? 0) + 1);
 
   const collapsed = new Set<PortState>();
   for (const [state, count] of byState) {
-    if (shownStates.has(state)) continue;
-    if (options.openOnly || count > COLLAPSE_THRESHOLD) collapsed.add(state);
+    if (isIgnoredState(options, state, count)) collapsed.add(state);
   }
 
   const ports = all.filter((p) => !collapsed.has(p.state));

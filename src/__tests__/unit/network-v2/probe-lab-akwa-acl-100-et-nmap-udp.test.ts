@@ -89,8 +89,7 @@ describe('MAIN_RT_AKWA, ACL 100 in on GigabitEthernet0/0.99, nmap -sU from PC7',
     expect(await pc7('ping -n 1 192.168.60.2'), 'witness: reachable before the ACL').toContain('Received = 1');
 
     const before = await pc7('nmap -sU 192.168.60.2');
-    expect(before, 'nmap -sU before the ACL').toContain('Not shown: 996 closed udp ports (port-unreach)');
-    expect(before).toMatch(/53\/udp\s+open\|filtered\s+domain/);
+    expect(before, 'nmap -sU before the ACL: Windows stays silent on every port').toContain('Not shown: 1000 open|filtered udp ports (no-response)');
 
     const router = machine('MAIN_RT_AKWA');
     await router.executeCommand('enable');
@@ -110,9 +109,8 @@ describe('MAIN_RT_AKWA, ACL 100 in on GigabitEthernet0/0.99, nmap -sU from PC7',
     expect(config).toContain('access-list 100 deny tcp host 192.168.10.4 host 192.168.60.2 eq 22 log');
 
     const after = await pc7('nmap -sU 192.168.60.2');
-    expect(after, 'nmap -sU after the ACL: same states').toContain('Not shown: 996 closed udp ports (port-unreach)');
-    expect(after).toMatch(/123\/udp\s+open\|filtered\s+ntp/);
-    expect(await akwa('show access-lists'), 'one match per probed port, two for the four silent ones').toMatch(/30 permit udp host 192\.168\.10\.4 host 192\.168\.60\.2 log \(1004 matches\)/);
+    expect(after, 'nmap -sU after the ACL: same states').toContain('Not shown: 1000 open|filtered udp ports (no-response)');
+    expect(await akwa('show access-lists'), 'two matches per silent port').toMatch(/30 permit udp host 192\.168\.10\.4 host 192\.168\.60\.2 log \(2000 matches\)/);
     expect(await akwa('show access-lists'), 'echo and timestamp of the discovery').toMatch(/20 permit icmp any any \(2 matches\)/);
     expect(await akwa('show logging'), 'IOS log format').toMatch(/%SEC-6-IPACCESSLOGP: list 100 permitted udp 192\.168\.10\.4\(\d+\) -> 192\.168\.60\.2\(\d+\), 1 packet/);
 
@@ -123,7 +121,7 @@ describe('MAIN_RT_AKWA, ACL 100 in on GigabitEthernet0/0.99, nmap -sU from PC7',
 
     const other = await machine('PC4').executeCmdCommand('nmap -sU -p 9999 192.168.60.2');
     expect(other, 'another host is refused').toMatch(/9999\/udp\s+open\|filtered/);
-    expect(await akwa('show access-lists'), 'no counter moves for the refused host').toMatch(/30 permit udp host 192\.168\.10\.4 host 192\.168\.60\.2 log \(1004 matches\)/);
+    expect(await akwa('show access-lists'), 'no counter moves for the refused host').toMatch(/30 permit udp host 192\.168\.10\.4 host 192\.168\.60\.2 log \(2000 matches\)/);
 
     expect(await akwa('show ip ospf neighbor'), 'adjacency before the dead interval').toContain('FULL');
     await getSimulationClock()!.advance(120_000);
