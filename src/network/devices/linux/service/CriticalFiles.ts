@@ -230,7 +230,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // commande, sinon la machine se contredit sur l'emplacement.
   lsmod: '/sbin/lsmod', modinfo: '/sbin/modinfo',
   modprobe: '/sbin/modprobe',
-  swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
+  hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',

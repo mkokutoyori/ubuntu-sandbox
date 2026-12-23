@@ -1,6 +1,7 @@
 import { SET_LOCAL_RTC, SET_NTP, SET_TIME, SET_TIMEZONE } from '../polkit/PolkitPolicies';
 import { busError, invalidArgument, polkitRefusal, type Authorizer, type BusError } from '../systemd/BusError';
 import { formatTimestamp, systemdClock, USEC_PER_MSEC } from '../systemd/SystemdTime';
+import { rtcRunsOnLocalTime } from '../hwclock/Adjtime';
 import { abreviationA, decalageA, isInstalledZone, trouverTimezone } from '../time/TimezoneDatabase';
 
 export interface NtpUnit {
@@ -16,7 +17,7 @@ export interface TimedatedPlatform {
   setZone(zone: string): void;
   systemClockMs(): number;
   setSystemClockMs(epochMs: number): void;
-  hardwareClockMs(): number;
+  hardwareClockFieldsMs(): number;
   syncHardwareClock(): void;
   clockSynchronized(): boolean;
   readAdjtime(): string | null;
@@ -58,7 +59,6 @@ export class Timedated {
     const units = this.platform.ntpUnits();
     const timezone = this.platform.zone();
     const localRtc = this.localRtc();
-    const hardware = this.platform.hardwareClockMs();
     return {
       timezone,
       localRtc,
@@ -66,12 +66,12 @@ export class Timedated {
       ntp: units.some((unit) => unit.active),
       ntpSynchronized: this.platform.clockSynchronized(),
       timeMs: this.platform.systemClockMs(),
-      rtcTimeMs: hardware + (localRtc ? decalageA(timezone, hardware) * MS_PER_MINUTE : 0),
+      rtcTimeMs: this.platform.hardwareClockFieldsMs(),
     };
   }
 
   private localRtc(): boolean {
-    return (this.platform.readAdjtime() ?? '').split('\n')[2] === 'LOCAL';
+    return rtcRunsOnLocalTime(this.platform.readAdjtime());
   }
 
   setTimezone(zone: string, interactive: boolean): BusError | null {

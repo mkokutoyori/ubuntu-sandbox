@@ -161,6 +161,7 @@ import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
 import { systemdId128Command } from './system/SystemdId128';
+import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
 import { localectlCommand } from './system/Localectl';
 import { chronycCommand } from './system/Chronyc';
@@ -364,6 +365,7 @@ export {
   hostnamectlCommand,
   systemdId128Command,
   timedatectlCommand,
+  hwclockCommand,
   localectlCommand,
   chronycCommand,
   ntpqCommand,
@@ -580,6 +582,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   hostnamectlCommand,
   systemdId128Command,
   timedatectlCommand,
+  hwclockCommand,
   localectlCommand,
   chronycCommand,
   ntpqCommand,

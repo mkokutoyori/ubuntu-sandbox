@@ -1,10 +1,10 @@
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { OperationResult } from '../LinuxServiceManager';
 import { decalageA, formatOffset } from '../time/TimezoneDatabase';
+import { ADJTIME_PATH } from '../hwclock/Adjtime';
 import { Timedated, type NtpUnit } from './Timedated';
 
 const NTP_UNITS = ['chrony.service', 'systemd-timesyncd.service'];
-const ADJTIME = '/etc/adjtime';
 
 const failureOf = (result: OperationResult): string | null => (result.ok ? null : result.error ?? 'Operation failed');
 
@@ -33,13 +33,13 @@ export function timedatedOf({ machineExecutor: executor }: LinuxCommandExecutor)
     }),
     systemClockMs: () => executor.wallClockMs(),
     setSystemClockMs: effect((epochMs: number) => executor.setSystemTime(epochMs)),
-    hardwareClockMs: () => executor.hardwareClockMs(),
+    hardwareClockFieldsMs: () => executor.realTimeClock.readMs(),
     syncHardwareClock: effect(() => executor.syncHardwareClock()),
     clockSynchronized: () => executor.clockSynchronized(),
-    readAdjtime: () => vfs.readFile(ADJTIME),
+    readAdjtime: () => vfs.readFile(ADJTIME_PATH),
     writeAdjtime: effect((text: string | null) => {
-      if (text === null) vfs.deleteFile(ADJTIME);
-      else vfs.writeFile(ADJTIME, text, 0, 0, 0o022);
+      if (text === null) vfs.deleteFile(ADJTIME_PATH);
+      else vfs.writeFile(ADJTIME_PATH, text, 0, 0, 0o022);
     }),
     ntpUnits: () => NTP_UNITS.flatMap((name): NtpUnit[] => {
       const unit = serviceMgr.status(name);

@@ -17,6 +17,7 @@ const CHASSIS_CODE: Record<ChassisType, string> = {
 
 export interface SysfsHooks {
   liveMac?: (iface: string) => string | null;
+  rtcSeconds?: () => number;
   /** Interfaces the machine really carries — `/sys/class/net` lists them all. */
   liveInterfaces?: () => string[];
   /** MTU actually in force on the interface. */
@@ -72,6 +73,21 @@ export class SysfsTree {
       ...this.cpu(),
       ...this.block(),
       ...this.net(),
+      ...this.rtc(),
+    ];
+  }
+
+  private rtc(): SysfsLeaf[] {
+    const base = '/sys/class/rtc/rtc0';
+    const seconds = this.hooks.rtcSeconds;
+    if (seconds === undefined) return [];
+    const fields = () => new Date(seconds() * 1000).toISOString();
+    return [
+      { path: `${base}/name`, read: () => 'rtc_cmos rtc_cmos\n' },
+      { path: `${base}/date`, read: () => `${fields().slice(0, 10)}\n` },
+      { path: `${base}/time`, read: () => `${fields().slice(11, 19)}\n` },
+      { path: `${base}/since_epoch`, read: () => `${seconds()}\n` },
+      { path: `${base}/hctosys`, read: () => '1\n' },
     ];
   }
 

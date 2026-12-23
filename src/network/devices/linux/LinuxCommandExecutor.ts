@@ -51,6 +51,8 @@ import { dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
 import { TimeZone } from '@/network/core/time/TimeZone';
+import { utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
+import { decalageA } from './time/TimezoneDatabase';
 import type { InteractiveHandoff } from './InteractiveHandoff';
 import { simulationDate } from '@/network/core/SystemClock';
 import { runAusearch } from './audit/tools/AusearchTool';
@@ -288,7 +290,9 @@ import { LinuxAuditLog } from './audit/LinuxAuditLog';
 import { AuditTrailProjection } from './audit/AuditTrailProjection';
 import type { PamAuditEvent } from './pam/PamHandle';
 import type { PamAuditOrigin } from './pam/LinuxPam';
-import { AUDIT_UNSET, acctMessageFields, userCommandBody, userMessageFields, type AcctMessage, type AuditSender } from './audit/AuditUserMessage';
+import { RealTimeClock } from './hwclock/RealTimeClock';
+import { ADJTIME_PATH, rtcRunsOnLocalTime } from './hwclock/Adjtime';
+import { AUDIT_UNSET, acctMessageFields, operationBody, userCommandBody, userMessageFields, type AcctMessage, type AuditSender } from './audit/AuditUserMessage';
 import { pamAuditRecord } from './audit/PamAuditRecord';
 import { FileSystemAuditProjection } from './audit/FileSystemAuditProjection';
 import { LinuxAuditDaemon } from './audit/LinuxAuditDaemon';
@@ -541,7 +545,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
   'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'poweroff', 'halt', 'shutdown',
   'renice', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
-  'getconf', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
+  'getconf', 'hwclock', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
   'conntrack',
   'arch', 'lspci', 'lsusb', 'dmidecode', 'lshw', 'hwinfo', 'lsblk', 'fdisk', 'parted', 'blkid', 'hdparm',
   'mkfs', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.btrfs', 'lvdisplay', 'vgdisplay', 'pvdisplay',
@@ -1495,6 +1499,8 @@ export class LinuxCommandExecutor {
   private jobTable = new LinuxJobTable();
   private clockPort: HostClockPort = defaultHostClockPort();
   private bootMonotonicMs = this.clockPort.monotonic();
+  private readonly waitScopes: number[] = [];
+  private rtc = this.rtcSetToSystemTime();
   private readonly wallNow = (): number => this.clockPort.wall();
   private cronEngine?: CronEngine;
   /** Per-shell command aliases — `alias` / `unalias`, shared with the interpreter. */
@@ -1950,6 +1956,7 @@ export class LinuxCommandExecutor {
   }
 
   loseMemory(): void {
+    this.followSynchronizedClock();
     this.pendingPowerChange = null;
     this.shutdownScheduler.forgetEverything();
     this.logMgr.whileSilent(() => {
@@ -1969,6 +1976,7 @@ export class LinuxCommandExecutor {
   }
 
   boot(): void {
+    this.readRtcAtBoot();
     if (this.powerSupply === null) this.lifecycle.reboot();
     const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
     this.setUpMachineId();
@@ -2063,6 +2071,7 @@ export class LinuxCommandExecutor {
 
   private registerSysfsFiles(): void {
     const tree = new SysfsTree(() => this.hardware, {
+      rtcSeconds: () => this.realTimeClock.readSeconds(),
       liveMac: (iface) => this.ipNetworkCtx?.getInterfaceInfo(iface)?.mac ?? null,
       liveInterfaces: () => this.ipNetworkCtx?.getInterfaceNames() ?? [],
       liveMtu: (iface) => this.ipNetworkCtx?.getInterfaceInfo(iface)?.mtu ?? null,
@@ -4933,33 +4942,72 @@ export class LinuxCommandExecutor {
 
   bindClock(port: HostClockPort): void {
     this.clockPort = port;
+    this.rtc = this.rtcSetToSystemTime();
     this.bootMonotonicMs = port.monotonic();
   }
 
   private currentTime(): number {
-    return this.logicalNow() + this.waitScopes.reduce((total, seconds) => total + seconds, 0) * 1000;
+    return this.logicalNow() + this.pendingWaitMs();
   }
 
   private logicalNow(): number {
     return this.clockPort.monotonic() - this.bootMonotonicMs;
   }
 
-  private hardwareClockLagMs = 0;
+  get realTimeClock(): RealTimeClock {
+    this.followSynchronizedClock();
+    return this.rtc;
+  }
+
+  private followSynchronizedClock(): void {
+    if (this.clockSynchronized()) this.rtc.setMs(this.systemTimeOnRtcScale());
+  }
+
+  private rtcSetToSystemTime(): RealTimeClock {
+    return new RealTimeClock(() => this.clockPort.monotonic() + this.pendingWaitMs(), this.clockPort.wall());
+  }
+
+  private systemTimeOnRtcScale(): number {
+    const now = this.commandClockMs();
+    return rtcRunsOnLocalTime(this.vfs.readFile(ADJTIME_PATH)) ? now + decalageA(this.identity.timezone, now) * MINUTE_MS : now;
+  }
+
+  private readRtcAtBoot(): void {
+    const raw = this.realTimeClock.readMs();
+    const zone = TimeZone.parse(this.identity.timezone);
+    const kept = rtcRunsOnLocalTime(this.vfs.readFile(ADJTIME_PATH)) && zone !== null ? utcMsForLocal(zone, raw) : raw;
+    if (Math.abs(kept - this.wallClockMs()) >= RTC_RESOLUTION_MS) this.clockPort.set(kept);
+  }
+
+  private pendingWaitMs(): number {
+    return this.waitScopes.reduce((total, seconds) => total + seconds, 0) * 1000;
+  }
+
+  commandClockMs(): number { return this.wallClockMs() + this.pendingWaitMs(); }
+
+  waitInCommand(seconds: number): void { this.spendSeconds(seconds); }
+
+  replaceFileAsCurrentUser(absPath: string, content: string): string | null {
+    const refusal = this.openRefusal(absPath);
+    if (refusal !== null) return refusal;
+    const { uid, gid } = this.currentPathActor();
+    return this.vfs.writeFile(absPath, content, uid, gid, this.umask) ? null : strerror('ENOSPC');
+  }
+
+  pathAsCurrentUser(file: string): import('./VfsPath').VfsPath { return this.path(file); }
+
+  recordAuditOperation(type: string, op: string, exe: string, success: boolean): void {
+    this.auditLog.record(type, userMessageFields(this.auditSender(), operationBody({ op, exe, tty: this.terminalName(), success })));
+  }
 
   clockSynchronized(): boolean {
     return (this.chronyService?.isRunning() ?? false) && (this.ntpAgent?.().isSynced() ?? false);
   }
 
-  hardwareClockMs(): number {
-    if (this.clockSynchronized()) this.hardwareClockLagMs = 0;
-    return this.wallClockMs() - this.hardwareClockLagMs;
-  }
-
-  syncHardwareClock(): void { this.hardwareClockLagMs = 0; }
+  syncHardwareClock(): void { this.realTimeClock.setMs(this.systemTimeOnRtcScale()); }
 
   setSystemTime(epochMs: number): void {
     const jump = Math.abs(epochMs - this.clockPort.wall());
-    this.hardwareClockLagMs += epochMs - this.clockPort.wall();
     this.clockPort.set(epochMs);
     if (jump >= CLOCK_JUMP_CRON_ADOPTS_MS) this.cronEngine?.alignTo(this.simulatedDate());
     this.notifyClockAdvanced();
@@ -5350,8 +5398,6 @@ export class LinuxCommandExecutor {
   private notifyClockAdvanced(): void {
     for (const listener of this.clockListeners) listener();
   }
-
-  private readonly waitScopes: number[] = [];
 
   private spendSeconds(seconds: number): void {
     if (this.waitScopes.length > 0) this.waitScopes[this.waitScopes.length - 1] += seconds;
@@ -12336,6 +12382,7 @@ function quoteShellWord(word: string): string {
 
 const CLOCK_TICK_MS = 0.001;
 const MINUTE_MS = 60_000;
+const RTC_RESOLUTION_MS = 1000;
 const CLOCK_JUMP_CRON_ADOPTS_MS = 180 * MINUTE_MS;
 const MOST_MINUTES_WATCHED = 20_000;
 

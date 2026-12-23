@@ -505,6 +505,8 @@ export class VirtualFileSystem {
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
     this.createSymlink('/dev/fd', OPEN_DESCRIPTORS, 0, 0);
     STANDARD_DESCRIPTORS.forEach((name, fd) => this.createSymlink(`/dev/${name}`, `${OPEN_DESCRIPTORS}/${fd}`, 0, 0));
+    this.createCharDev('/dev/rtc0', 'rtc', 249, 0, 0o600);
+    this.createSymlink('/dev/rtc', 'rtc0', 0, 0);
 
     // devpts — /dev/pts/N slave nodes are materialised per-session by
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
@@ -1007,8 +1009,8 @@ export class VirtualFileSystem {
     return inode;
   }
 
-  private createCharDev(path: string, deviceType: string, major: number, minor: number): void {
-    const inode = this.createFileAt(path, '', 0o666, 0, 0);
+  private createCharDev(path: string, deviceType: string, major: number, minor: number, mode = 0o666): void {
+    const inode = this.createFileAt(path, '', mode, 0, 0);
     if (inode) {
       inode.type = 'chardev';
       inode.deviceType = deviceType;

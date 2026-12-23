@@ -7563,8 +7563,9 @@ et que tous les laboratoires livres soient repris. C'est un chantier, pas une co
   de plusieurs centaines de fichiers binaires a produire depuis la base IANA.
 - **Le nom du fichier `ntp-units.d` du paquet chrony** n'est pas connu ici ; la liste des unites NTP est
   dans `LinuxTimedatedPlatform.ts` (`NTP_UNITS`).
-- **Au demarrage, l'horloge systeme n'est pas relue de l'horloge materielle** : un `date -s` sans
-  `hwclock --systohc` survit au redemarrage, et la commande `hwclock` n'existe pas.
+- **`hwclock --directisa`** est accepte et passe par `/dev/rtc0`, comme sur une machine ou le bus ISA
+  n'est pas accessible ; le numero PNP du pilote dans `/sys/class/rtc/rtc0/name` et le numero majeur de
+  `/dev/rtc0` (attribue dynamiquement par le noyau) ne viennent pas d'une capture.
 - **polkit** : les lignes que polkitd ecrit lui-meme au journal manquent ; un `systemctl` lance par un
   script sur un terminal recoit le refus au lieu de la question ; dans `a; b`, une question refusee pour
   `a` saute celles de `b` ; `enable --now a b` accorde pour une partie des unites abandonne tout le
