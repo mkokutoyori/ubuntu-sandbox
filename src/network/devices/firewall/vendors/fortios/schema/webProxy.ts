@@ -63,8 +63,8 @@ export const FIREWALL_PROXY_POLICY: FortiTableSpec = {
         'access-proxy': NO_OTHER_PROXY, 'ztna-proxy': NO_OTHER_PROXY, wanopt: NO_OTHER_PROXY,
       },
     },
-    refList('srcintf', 'Source interface names.', INTERFACE_TARGETS),
-    refList('dstintf', 'Destination interface names.', INTERFACE_TARGETS),
+    { ...refList('srcintf', 'Source interface names.', INTERFACE_TARGETS), datasourceReference: true, availableWhen: (object: FortiObjectView) => object.effective('proxy')[0] !== 'explicit-web' },
+    { ...refList('dstintf', 'Destination interface names.', INTERFACE_TARGETS), datasourceReference: true },
     refList('srcaddr', 'Source address objects.', ADDRESS_TARGETS),
     refList('dstaddr', 'Destination address objects.', [...ADDRESS_TARGETS, 'firewall proxy-address']),
     {

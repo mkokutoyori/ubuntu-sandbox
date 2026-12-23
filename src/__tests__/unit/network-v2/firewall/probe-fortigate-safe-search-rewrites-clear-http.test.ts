@@ -71,9 +71,9 @@ describe('safe search rewrites clear HTTP through the terminating proxy', () => 
     expect(await search(pc)).toContain('uri=/search?q=cats&safe=active');
   });
 
-  it('header mode inserts the engine string as a header', async () => {
+  it('safesearch-str does not exist in header mode, as on the box, so nothing is inserted', async () => {
     const { pc } = await lab(['header'], ENGINE('header', 'X-Safe-Flag: on'));
-    expect(await search(pc)).toContain('flag=on');
+    expect(await search(pc)).toMatch(/flag=$/m);
   });
 
   it('a request that does not carry the query code is left alone', async () => {

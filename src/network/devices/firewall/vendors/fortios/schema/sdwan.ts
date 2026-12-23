@@ -46,6 +46,7 @@ function balancesBy(mode: string): (object: FortiObjectView) => boolean {
 
 const SDWAN_MEMBER: FortiTableSpec = {
   path: ['system', 'sdwan', 'members'],
+  getRowLine: entry => `seq-num:     ${entry.key}       interface: ${entry.effective('interface')[0] ?? ''}            zone: ${entry.effective('zone')[0] ?? ''}`,
   kind: 'table',
   keyType: 'integer',
   ordered: true,
@@ -218,6 +219,7 @@ const SDWAN_SERVICE_SLA: FortiTableSpec = {
 
 const SDWAN_SERVICE: FortiTableSpec = {
   path: ['system', 'sdwan', 'service'],
+  getRowLine: entry => `id:     ${entry.key}       name: ${entry.effective('name')[0] ?? ''}`.trimEnd(),
   kind: 'table',
   keyType: 'integer',
   ordered: true,
@@ -258,6 +260,38 @@ function watchedMembers(check: FortiObjectView, sdwan: FortiObjectView): number[
   return watched.map(value => Number.parseInt(value, 10)).filter(Number.isFinite);
 }
 
+const SDWAN_NEIGHBOR: FortiTableSpec = {
+  path: ['system', 'sdwan', 'neighbor'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 4.5,
+  help: 'Create SD-WAN neighbor from BGP neighbor table to control route advertisements according to SLA status.',
+  attributes: [
+    { ...word('ip', 'IP/IPv6 address of neighbor or neighbor-group name.'), readOnly: true },
+    { ...refList('member', 'Member sequence number list.', ['system sdwan members']), quoted: false },
+    count('minimum-sla-meet-members', 'Minimum number of members which meet SLA when the neighbor is preferred.', 1, 255, 1),
+    choice('mode', 'What metric to select the neighbor.', [
+      { keyword: 'sla', description: 'Select neighbor based on SLA link quality.' },
+      { keyword: 'speedtest', description: 'Select neighbor based on the speedtest status.' },
+    ], 'sla'),
+    choice('role', 'Role of neighbor.', [
+      { keyword: 'standalone', description: 'Standalone neighbor.' },
+      { keyword: 'primary', description: 'Primary neighbor.' },
+      { keyword: 'secondary', description: 'Secondary neighbor.' },
+    ], 'standalone'),
+    choice('route-metric', 'Route-metric of neighbor.', [
+      { keyword: 'preferable', description: 'Select neighbor based on its hc to match bgp preferable/unpreferable route_map.' },
+      { keyword: 'priority', description: "Select neighbor based on its members' priority-in-sla/priority-out-sla value." },
+    ], 'preferable'),
+    reference('health-check', 'SD-WAN health-check name.', ['system sdwan health-check'], ''),
+    count('sla-id', 'SLA ID.', 0, 4294967295, 0),
+    count('service-id', 'SD-WAN service ID to work with the neighbor.', 0, 4294967295, 0),
+  ],
+};
+
 export const SYSTEM_SDWAN: FortiTableSpec = {
   path: ['system', 'sdwan'],
   kind: 'object',
@@ -286,7 +320,7 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
     count('neighbor-hold-boot-time', 'Waiting period in seconds when switching from the primary neighbor to the secondary neighbor from the neighbor start. (0 - 10000000, default = 0).', 0, 10000000, 0),
     enable('fail-detect', 'Enable/disable SD-WAN Internet connection status checking (failure detection).'),
   ],
-  children: [SDWAN_ZONE, SDWAN_MEMBER, SDWAN_HEALTH_CHECK, SDWAN_SERVICE, SDWAN_DUPLICATION],
+  children: [SDWAN_ZONE, SDWAN_MEMBER, SDWAN_HEALTH_CHECK, SDWAN_SERVICE, SDWAN_NEIGHBOR, SDWAN_DUPLICATION],
   onCommit(object, context) {
     for (const member of object.childEntries('members')) {
       const refusal = context.device.refuseBoundInterface(

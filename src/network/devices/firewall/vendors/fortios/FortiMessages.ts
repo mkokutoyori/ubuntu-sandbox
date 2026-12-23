@@ -4,7 +4,7 @@ const VALUE_ECHO_WIDTH = 37;
 const DATASOURCE_INTERFACE_REFERENCES: readonly string[] = ['interface', 'associated-interface', 'extintf'];
 export const FORTI_INCOMPLETE_RETURN = -160;
 export const FORTI_CONFIG_RETURN = 1;
-const END_CODE_MARKER = /\n@end -\d+/;
+const END_CODE_MARKER = /\n@end -?\d+/;
 
 export function commandFailCode(code: number): string {
   return `Command fail. Return code ${code}`;
@@ -18,6 +18,7 @@ export const FORTI_RENAME_OVERWRITE = 'There already exists an entry with the sa
 export const FORTI_CONFIRM = 'Do you want to continue? (y/n)';
 
 export const HINT_PREFIX = 'NOTE:';
+export const COMMIT_HINT_MARKER = '\n@hint ';
 
 export interface FortiFailure {
   readonly text: string;
@@ -76,6 +77,7 @@ export const FortiMessages = {
   },
 
   rejection(lines: readonly string[], token: string, code: number, compact = false, bare = false, inline = false): string {
+    if (code === 0) return fail(lines.join('\n'));
     if (inline) return fail(`${lines.join('\n')}${commandFailCode(code)}`);
     if (bare) return fail(`${lines.join('\n')}\n${commandFailCode(code)}`);
     if (compact) return fail(`${lines.join('\n')}\nvalue parse error before '${token}'\n${commandFailCode(code)}`);
@@ -296,12 +298,15 @@ export const FortiMessages = {
   },
 
   commitFailed(refusal: string): string {
-    return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(FORTI_CONFIG_RETURN)}`);
+    const [answer, hint] = refusal.split(COMMIT_HINT_MARKER);
+    if (/\n@end \d+$/.test(answer)) return fail(answer.replace(END_CODE_MARKER, ''), hint);
+    return fail(`${answer.replace(END_CODE_MARKER, '')}\n${commandFailCode(FORTI_CONFIG_RETURN)}`, hint);
   },
 
   endRefused(refusal: string): string {
-    const code = /\n@end (-\d+)/.exec(refusal)?.[1] ?? /operator error, (-?\d+)/.exec(refusal)?.[1] ?? '-56';
-    return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(Number(code))}`);
+    const [answer, hint] = refusal.split(COMMIT_HINT_MARKER);
+    const code = /\n@end (-?\d+)/.exec(answer)?.[1] ?? /operator error, (-?\d+)/.exec(answer)?.[1] ?? '-56';
+    return fail(`${answer.replace(END_CODE_MARKER, '')}\n${commandFailCode(Number(code))}`, hint);
   },
 
   entryNotInTable(key: string): string {

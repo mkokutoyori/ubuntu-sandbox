@@ -948,13 +948,17 @@
    "index": 157,
    "command": "set mtu 68",
    "prompt": "vr-fortinet (port1) #",
-   "output": "MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\nnode_check_object fail! for mtu 68\n\nvalue parse error before '68'\nCommand fail. Return code -2"
+   "output": null,
+   "captured": "MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\nnode_check_object fail! for mtu 68\n\nvalue parse error before '68'\nCommand fail. Return code -2",
+   "excluded": "port1 of the box is a DHCP client"
   },
   {
    "index": 158,
    "command": "set mtu 67",
    "prompt": "vr-fortinet (port1) #",
-   "output": "MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\nnode_check_object fail! for mtu 67\n\nvalue parse error before '67'\nCommand fail. Return code -2"
+   "output": null,
+   "captured": "MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\nnode_check_object fail! for mtu 67\n\nvalue parse error before '67'\nCommand fail. Return code -2",
+   "excluded": "port1 of the box is a DHCP client"
   },
   {
    "index": 159,

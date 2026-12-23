@@ -122,7 +122,7 @@ describe('les queues de `diagnose` annoncent leurs mots-cles', () => {
     ['diagnose sys session6 filter ', ['clear', 'dst', 'src']],
     ['diagnose debug flow filter ', ['addr', 'clear', 'daddr', 'dport', 'port', 'proto', 'saddr', 'sport', 'vd']],
     ['diagnose debug flow trace ', ['start', 'stop']],
-    ['diagnose debug flow show ', ['console', 'function-name', 'iprope']],
+    ['diagnose debug flow show ', ['function-name', 'iprope']],
     ['diagnose debug console ', ['timestamp']],
     ['diagnose debug application ', ['dhcpc', 'dhcprelay', 'dhcps', 'ike']],
     ['diagnose firewall auth filter ', ['clear', 'group', 'policy', 'user']],

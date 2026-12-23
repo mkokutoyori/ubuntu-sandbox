@@ -49,32 +49,52 @@ function holdsDefault(spec: FortiAttributeSpec, values: readonly string[]): bool
   return fallback.length === values.length && fallback.every((value, index) => value === values[index]);
 }
 
+function shownAttributes(spec: FortiTableSpec, full: boolean): readonly FortiAttributeSpec[] {
+  const order = spec.showOrder;
+  if (order === undefined || full) return spec.attributes;
+  const listed = order.flatMap(name => spec.attributes.filter(attribute => attribute.name === name));
+  return [...listed, ...spec.attributes.filter(attribute => !order.includes(attribute.name))];
+}
+
+function anchorIndex(spec: FortiTableSpec, full: boolean, name: string, seen: readonly string[] = []): number {
+  const anchor = spec.children?.find(child => child.path[child.path.length - 1] === name)?.getAfter;
+  if (anchor === undefined || seen.includes(anchor)) return -1;
+  const index = shownAttributes(spec, full).findIndex(attribute => attribute.name === anchor);
+  return index >= 0 ? index : anchorIndex(spec, full, anchor, [...seen, name]);
+}
+
 function attributeLines(
   object: FortiObject, options: ShowOptions, indent: string,
 ): { line: string; order: number }[] {
   const out: { line: string; order: number }[] = [];
   const key = keyAttributeName(object.spec);
-  for (const [order, spec] of object.spec.attributes.entries()) {
+  for (const [order, spec] of shownAttributes(object.spec, options.full).entries()) {
     if (spec.name === key) continue;
     if (!object.isAvailable(spec)) continue;
-    if (spec.unimplemented) continue;
+    if (spec.unimplemented && (spec.showInGet !== true || !(options.full || (object.isExplicit(spec.name) && !holdsDefault(spec, object.effective(spec.name)))))) continue;
+    if (spec.showInGet === false && !object.isExplicit(spec.name)) continue;
     if (spec.hidden === true && options.exported !== true) continue;
-    const alwaysShown = spec.showDefault === true;
+    const alwaysShown = spec.showDefault === true || object.spec.shownAtCreation?.includes(spec.name) === true;
     if (!options.full && !object.isExplicit(spec.name) && !alwaysShown) continue;
 
     const values = object.effective(spec.name);
-    if (spec.unsetWhenEmpty === true && (options.full || alwaysShown) && values.every(value => value === '')) {
+    if (spec.omittedAt !== undefined && options.exported !== true && values[0] === spec.omittedAt && (!options.full || values[0] === '')) continue;
+    if (spec.unsetWhenEmpty === true && (options.full || alwaysShown) && values.every(value => value === '' || value === spec.unsetAt)) {
       out.push({ order, line: `${indent}unset ${spec.name}` });
       continue;
     }
     if (values.length === 0) {
+      if (options.full && spec.secret === true) {
+        out.push({ order, line: `${indent}set ${spec.name} ${renderValue(spec, values)}` });
+        continue;
+      }
       if (options.full && object.spec.fullShowsEmpty === true && spec.omittedWhenEmpty !== true) out.push({ order, line: spec.multiValue === true ? `${indent}unset ${spec.name}` : `${indent}set ${spec.name} ''` });
       continue;
     }
     if (!options.full && options.exported !== true && !alwaysShown && object.spec.creationDefaults?.[spec.name] === undefined
       && holdsDefault(spec, values)) continue;
     const rendered = renderValue(spec, values);
-    out.push({ order, line: `${indent}set ${spec.name} ${rendered === '' || values.every(value => value === '') ? "''" : rendered}` });
+    out.push({ order, line: `${indent}set ${spec.name} ${rendered === '' || (spec.secret !== true && values.every(value => value === '')) ? "''" : rendered}` });
   }
   return out;
 }
@@ -102,8 +122,7 @@ function childLines(object: FortiObject, options: ShowOptions, indent: string): 
       if (body.length === 0 && single.spec.showWhenEmpty !== true) continue;
       lines.push(`${indent}config ${name}`, ...body, `${indent}end`);
     }
-    const anchor = object.spec.children?.find(child => child.path[child.path.length - 1] === name)?.getAfter;
-    const index = anchor === undefined ? -1 : object.spec.attributes.findIndex(attribute => attribute.name === anchor);
+    const index = anchorIndex(object.spec, options.full, name);
     out.push({ lines, after: index >= 0 ? index : undefined });
   }
   return out;

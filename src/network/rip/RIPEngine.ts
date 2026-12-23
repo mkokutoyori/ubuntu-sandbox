@@ -466,13 +466,14 @@ export class RIPEngine implements IProtocolEngine {
   }
 
   /** Get route states for debugging/display */
-  getRoutes(): Map<string, { metric: number; learnedFrom: string; age: number; garbageCollect: boolean }> {
+  getRoutes(): Map<string, { metric: number; learnedFrom: string; iface: string; age: number; garbageCollect: boolean }> {
     this.clockBinding.follow();
-    const result = new Map<string, { metric: number; learnedFrom: string; age: number; garbageCollect: boolean }>();
+    const result = new Map<string, { metric: number; learnedFrom: string; iface: string; age: number; garbageCollect: boolean }>();
     for (const [key, state] of this.routes) {
       result.set(key, {
         metric: state.route.metric,
         learnedFrom: state.learnedFrom,
+        iface: state.learnedOnIface,
         age: Math.floor((this.clock() - state.lastUpdate) / 1000),
         garbageCollect: state.garbageCollect,
       });

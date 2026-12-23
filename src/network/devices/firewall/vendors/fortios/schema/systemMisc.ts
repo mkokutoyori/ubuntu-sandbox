@@ -26,11 +26,11 @@ function fortiguardAttributes(): FortiAttributeSpec[] {
     ], '443'),
     count('load-balance-servers', 'Number of servers to alternate between as first FortiGuard option.', 1, 266, 1),
     enable('auto-join-forticloud', 'Automatically connect to and login to FortiCloud.'),
-    choice('update-server-location', 'Location from which to receive FortiGuard updates.', [
+    { ...choice('update-server-location', 'Location from which to receive FortiGuard updates.', [
       { keyword: 'automatic', description: 'Automatically select the nearest server.' },
       { keyword: 'usa', description: 'FortiGuard servers in the USA.' },
       { keyword: 'eu', description: 'FortiGuard servers in the EU.' },
-    ], 'usa'),
+    ], 'usa'), showDefault: true },
     {
       ...text('sandbox-region', 'FortiCloud Sandbox region.'),
       quoted: true,
@@ -64,7 +64,7 @@ function fortiguardAttributes(): FortiAttributeSpec[] {
     enable('webfilter-cache', 'Enable/disable FortiGuard web filter caching.', true),
     count('webfilter-cache-ttl', 'Time-to-live for web filter cache entries in seconds (300 - 86400).', 300, 86400, 3600),
     timeout('webfilter-timeout', 'Web filter query time out (1 - 30 sec, default = 15).', 15),
-    address('sdns-server-ip', 'IP address of the FortiGuard DNS rating server.', '208.91.112.220'),
+    { ...address('sdns-server-ip', 'IP address of the FortiGuard DNS rating server.', '208.91.112.220'), quoted: true, showDefault: true },
     count('sdns-server-port', 'Port to connect to on the FortiGuard DNS rating server.', 1, 65535, 53),
     { ...address('source-ip', 'Source IPv4 address used to communicate with FortiGuard.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     { ...text('source-ip6', 'Source IPv6 address used to communicate with FortiGuard.'), quoted: false, defaultValue: ['::'] },
@@ -106,6 +106,7 @@ export const SYSTEM_CENTRAL_MANAGEMENT: FortiTableSpec = {
       { keyword: 'fortiguard', description: 'Central management of this FortiGate using FortiCloud.' },
       { keyword: 'none', description: 'No central management.' },
     ], 'none'),
+    { ...text('fmg', 'IP address or FQDN of the FortiManager.'), hiddenErrorAt: 'value', availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'fortimanager' },
     enable('schedule-config-restore', 'Enable/disable allowing the central management server to restore the configuration of this FortiGate.', true),
     enable('schedule-script-restore', 'Enable/disable allowing the central management server to restore the scripts stored on this FortiGate.', true),
     enable('allow-push-configuration', 'Enable/disable allowing the central management server to push configuration changes to this FortiGate.', true),
@@ -137,7 +138,7 @@ export const SYSTEM_REPLACEMSG_GROUP: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Group name.'), readOnly: true },
     { ...text('comment', 'Comment.'), quoted: true },
-    choice('group-type', 'Group type.', [
+    { ...choice('group-type', 'Group type.', [
       { keyword: 'auth', description: 'Authentication.' }, { keyword: 'mail', description: 'Mail.' },
       { keyword: 'http', description: 'HTTP.' }, { keyword: 'ftp', description: 'FTP.' },
       { keyword: 'nntp', description: 'NNTP.' }, { keyword: 'fortiguard-wf', description: 'FortiGuard web filter.' },
@@ -145,7 +146,7 @@ export const SYSTEM_REPLACEMSG_GROUP: FortiTableSpec = {
       { keyword: 'admin', description: 'Admin.' }, { keyword: 'sslvpn', description: 'SSL VPN.' },
       { keyword: 'traffic-quota', description: 'Traffic quota.' }, { keyword: 'utm', description: 'UTM.' },
       { keyword: 'icap', description: 'ICAP.' }, { keyword: 'automation', description: 'Automation.' },
-    ], 'auth'),
+    ], 'auth'), showDefault: true },
   ],
   onCommit() {},
 };

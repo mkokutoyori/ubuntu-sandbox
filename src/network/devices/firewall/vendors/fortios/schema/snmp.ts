@@ -262,7 +262,7 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
   attributes: [
     { ...word('id', 'Community ID.'), readOnly: true },
     reference('mib-view', 'SNMP access control MIB view.', ['system snmp mib-view']),
-    { ...word('name', 'Community name.'), rejects: rejections.emptyCommunityName },
+    { ...word('name', 'Community name.'), rejects: rejections.unusableCommunityName },
     count('query-v1-port', 'SNMP v1 query port (default = 161).', 1, 65535, 161),
     enable('query-v1-status', 'Enable/disable SNMP v1 queries.', true),
     count('query-v2c-port', 'SNMP v2c query port (default = 161).', 0, 65535, 161),

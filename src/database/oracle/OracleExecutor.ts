@@ -362,6 +362,12 @@ function isNullLiteralItem(query: SelectStatement, index: number): boolean {
   return expression?.type === 'Literal' && expression.dataType === 'null';
 }
 
+function settledLiteral(value: CellValue | undefined, position: Expression['position']): Expression {
+  if (value === null || value === undefined) return { type: 'Literal', position, dataType: 'null', value: null };
+  const dataType = value instanceof Date ? 'date' : typeof value;
+  return { type: 'Literal', position, dataType: dataType as LiteralExpr['dataType'], value };
+}
+
 function typeFamily(type: ColumnDataType): 'CHAR' | 'NUMBER' | null {
   if (isCharacterType(type)) return 'CHAR';
   return ['NUMERIC', 'DECIMAL', 'INTEGER', 'SMALLINT', 'BIGINT'].includes(type.baseType) ? 'NUMBER' : null;
@@ -4493,38 +4499,25 @@ export class OracleExecutor extends BaseExecutor {
       if (Array.isArray(node)) return node.map(walk);
       if (node === null || typeof node !== 'object') return node;
       const index = calls.indexOf(node as FunctionCallExpr);
-      if (index >= 0) {
-        const value = values[index];
-        const position = (node as Expression).position;
-        if (value === null) return { type: 'Literal', position, dataType: 'null', value: null };
-        if (typeof value === 'number') return { type: 'Literal', position, dataType: 'number', value };
-        if (typeof value === 'string') return { type: 'Literal', position, dataType: 'string', value };
-        return node;
-      }
-      if ((node as Expression).type === 'SubqueryExpr') return node;
+      if (index >= 0) return settledLiteral(values[index], (node as Expression).position);
+      if ((node as Expression).type === 'SubqueryExpr' || (node as Expression).type === 'Literal') return node;
       return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]));
     };
     return walk(expr) as Expression;
   }
 
   private groundGrouped(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): Expression {
-    const literalOf = (value: CellValue, position: Expression['position']): Expression | null => {
-      if (value === null) return { type: 'Literal', position, dataType: 'null', value: null } as Expression;
-      if (typeof value === 'number') return { type: 'Literal', position, dataType: 'number', value } as Expression;
-      if (typeof value === 'string') return { type: 'Literal', position, dataType: 'string', value } as Expression;
-      return null;
-    };
     const walk = (node: unknown): unknown => {
       if (Array.isArray(node)) return node.map(walk);
       if (node === null || typeof node !== 'object') return node;
       const candidate = node as Expression & { over?: unknown };
       if (typeof candidate.type === 'string') {
         if (candidate.type === 'SubqueryExpr' || candidate.type === 'Literal') return node;
-        if (this.nulledGroupingKeys?.has(this.normalizeExprKey(candidate))) return literalOf(null, candidate.position);
+        if (this.nulledGroupingKeys?.has(this.normalizeExprKey(candidate))) return settledLiteral(null, candidate.position);
         if (candidate.type === 'FunctionCall' && candidate.over === undefined) {
           const name = candidate.name.toUpperCase();
           if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name) || isHypotheticalAggregate(candidate)) {
-            return literalOf(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position) ?? node;
+            return settledLiteral(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position);
           }
         }
       }
@@ -6162,13 +6155,9 @@ export class OracleExecutor extends BaseExecutor {
     const source = this.executeSelect(multi.query);
     const columns: StorageColMeta[] = source.columns.map((c, i) => ({ name: c.name, dataType: c.dataType, ordinalPosition: i } as StorageColMeta));
     let created = 0;
-    const literal = (value: CellValue): Expression => (value === null || value === undefined
-      ? { type: 'Literal', dataType: 'null', value: null, position: stmt.position }
-      : typeof value === 'number' ? { type: 'Literal', dataType: 'number', value, position: stmt.position }
-        : { type: 'Literal', dataType: 'string', value: value instanceof Date ? value.toISOString() : String(value), position: stmt.position }) as Expression;
     const insertInto = (target: import('../engine/parser/ASTNode').MultiInsertTarget, row: StorageRow): void => {
       const values = target.values ?? source.columns.map((_, index) => ({ type: 'Identifier', name: columns[index].name, position: stmt.position } as Expression));
-      this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, ...(target.columnTargets === undefined ? {} : { columnTargets: target.columnTargets }), values: [values.map(v => literal(this.evaluateExpression(v, row, columns)))] });
+      this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, ...(target.columnTargets === undefined ? {} : { columnTargets: target.columnTargets }), values: [values.map(v => settledLiteral(this.evaluateExpression(v, row, columns), stmt.position))] });
       created++;
     };
     for (const row of source.rows) {
@@ -9129,6 +9118,7 @@ export class OracleExecutor extends BaseExecutor {
     switch (expr.type) {
       case 'Literal':
         if (expr.dataType === 'null') return null;
+        if (expr.value instanceof Date) return expr.value;
         if (expr.binaryFloating !== undefined && !Number.isFinite(Number(expr.value))) throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
         if (expr.dataType === 'number') {
           const literal = Number(expr.value);

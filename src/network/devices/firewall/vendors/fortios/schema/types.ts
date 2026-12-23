@@ -65,6 +65,7 @@ export interface FortiSchemaEnvironment {
   setting(path: string, attribute: string): readonly string[];
   isPhysicalPort?(name: string): boolean;
   interfaceAddresses?(): readonly string[];
+  interfaceIndex?(name: string): number;
   referenceHolders?(target: readonly string[], key: string, holders?: readonly string[]): readonly string[];
   keysHolding?(path: string, attribute: string, value: string): readonly string[];
 }
@@ -79,6 +80,7 @@ export interface FortiRejection {
   readonly compact?: boolean;
   readonly bare?: boolean;
   readonly inline?: boolean;
+  readonly token?: string;
 }
 
 export interface FortiAttributeSpec {
@@ -103,9 +105,22 @@ export interface FortiAttributeSpec {
   readonly showDefault?: boolean;
   readonly showInGet?: boolean;
   readonly getDisplay?: (value: string) => string;
+  readonly getDisplayAll?: (values: readonly string[]) => string;
   readonly canonical?: (value: string) => string;
   readonly unsetWhenEmpty?: boolean;
+  readonly unsetAt?: string;
+  readonly omittedAt?: string;
+  readonly getEmpty?: string;
+  readonly liveValue?: (key: string, environment: FortiSchemaEnvironment) => readonly string[];
+  readonly readsValues?: (values: readonly string[]) => readonly string[] | FortiRejection;
+  readonly unknownReference?: FortiRejection;
+  readonly unsetRefusal?: (object: FortiObjectView) => FortiRejection | null;
+  readonly namesHost?: boolean;
+  readonly noticeOnSet?: (values: readonly string[], object: FortiObjectView) => string | null;
+  readonly replacesOnSet?: Readonly<Record<string, readonly string[] | null>>;
+  readonly impliesOnSet?: (values: readonly string[], object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
   readonly omittedWhenEmpty?: boolean;
+  readonly absentFromGetWhenEmpty?: boolean;
   readonly acceptsEmptyValue?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
@@ -493,6 +508,7 @@ export interface FortiCommitDevice {
   applyFragmentMemoryThreshold(megabytes: number): void;
   refusePasswordReuse(admin: string, secret: string): string | null;
   refuseReuseLimit(limit: number): string | null;
+  localStamp(): readonly string[];
   refuseBoundInterface(iface: string, excludingTables: readonly string[]): string | null;
   applyIpv6Address(iface: string, address: string, prefixLength: number): boolean;
   applyIpv6AllowAccess(iface: string, services: readonly string[]): void;
@@ -984,6 +1000,7 @@ export interface FortiCommitContext {
   readonly device: FortiCommitDevice;
   readonly vdom: string;
   readonly position: number;
+  readonly restoring: boolean;
 }
 
 export interface FortiLeaveChange {
@@ -995,6 +1012,8 @@ export interface FortiDerivedEntry {
   readonly path: readonly string[];
   readonly key: string;
   readonly values: Readonly<Record<string, readonly string[]>>;
+  readonly inCurrentVdom?: boolean;
+  readonly followsOwner?: boolean;
 }
 
 export interface FortiTableSpec {
@@ -1023,12 +1042,16 @@ export interface FortiTableSpec {
   readonly requiresMultiVdom?: boolean;
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
+  readonly getAfterOtherwise?: string;
   readonly getListColumns?: readonly string[];
   readonly getListExtras?: (object: FortiObjectView, position: number) => readonly string[];
   readonly getRowLine?: (entry: FortiObjectView) => string;
   readonly fullShowsEmpty?: boolean;
   readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
   readonly showWhenEmpty?: boolean;
+  readonly getTrailer?: (object: FortiObjectView) => string | null;
+  readonly shownAtCreation?: readonly string[];
+  readonly showOrder?: readonly string[];
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly commitDefaultsFrom?: (object: FortiObjectView, context: FortiCommitContext) => Readonly<Record<string, readonly string[]>>;
   readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
