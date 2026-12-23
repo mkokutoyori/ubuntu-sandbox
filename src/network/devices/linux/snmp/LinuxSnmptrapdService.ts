@@ -1,3 +1,4 @@
+import { isSnmpDatagram } from '../../../snmp/SnmpDatagram';
 import { IPAddress } from '../../../core/types';
 import type { TimeZone } from '../../../core/time/TimeZone';
 import { partsAt } from '../../../core/time/TimeZoneRegistry';
@@ -166,11 +167,10 @@ export class LinuxSnmptrapdService {
 
   private receive(engine: SnmptrapdEngine, localPort: number, datagram: ListenDatagram): void {
     if (this.engine !== engine) return;
-    const message = datagram.payload as SnmpMessage;
-    if (message === null || typeof message !== 'object' || (message as { type?: string }).type !== 'snmp') return;
-    const outcome = engine.receive(message, {
-      source: datagram.sourceIP, sourcePort: datagram.sourcePort, local: datagram.destinationIP, localPort,
-    });
+    const message = datagram.payload;
+    if (!isSnmpDatagram(message)) return;
+    const endpoints = { source: datagram.sourceIP, sourcePort: datagram.sourcePort, local: datagram.destinationIP, localPort };
+    const outcome = message.type === 'snmp-v3' ? engine.receiveSecured(message, endpoints) : engine.receive(message, endpoints);
     if (outcome.response !== null) {
       this.platform.send(datagram.sourceIP, datagram.sourcePort, datagram.destinationIP, localPort, outcome.response);
     }

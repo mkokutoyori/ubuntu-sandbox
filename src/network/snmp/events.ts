@@ -1,3 +1,4 @@
+import type { UsmFault } from './v3/UsmEngine';
 import type { SnmpPduType, SnmpErrorStatus } from './types';
 
 export interface SnmpDeviceRef {
@@ -30,7 +31,7 @@ export interface SnmpRequestServedPayload extends SnmpDeviceRef {
 export interface SnmpAuthRejectedPayload extends SnmpDeviceRef {
   fromIp: string;
   community: string;
-  reason: 'unknown-community' | 'read-only-access' | 'acl-denied';
+  reason: 'unknown-community' | 'read-only-access' | 'acl-denied' | UsmFault;
 }
 
 export interface SnmpTrapSentPayload extends SnmpDeviceRef {

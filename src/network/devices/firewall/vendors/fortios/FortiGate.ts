@@ -67,6 +67,8 @@ export class FortiGate extends Firewall {
         buildDate: FORTI_FIRMWARE.buildDate,
         versionSuffix: fortiVersionSuffix(FORTI_FIRMWARE),
       }),
+      serialNumber: () => this.serialNumber(),
+      hardwareAddress: () => this.getPorts()[0].getMAC(),
       managementVdomIndex: () => this.vdomIndex(this.managementVdom()),
       cpuUsagePercent: () => this.getSystemLoad().cpuUsagePercent(),
       memory: () => this.getSystemLoad().memory(),

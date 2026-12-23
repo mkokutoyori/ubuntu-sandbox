@@ -78,14 +78,14 @@ describe('bgp graceful restart', () => {
   it('a dropped session keeps the learned route as stale while the restart time runs', async () => {
     const { a, b } = await pair(true);
     await cutA(a);
-    clock.advance(200_000);
+    clock.advance(60_000);
     expect(holds(b)).toBe(true);
   });
 
   it('the restart timer purges the stale route when the peer never returns', async () => {
     const { a, b } = await pair(true);
     await cutA(a);
-    clock.advance(200_000);
+    clock.advance(60_000);
     expect(holds(b)).toBe(true);
     clock.advance(400_000);
     expect(holds(b)).toBe(false);
@@ -94,7 +94,7 @@ describe('bgp graceful restart', () => {
   it('a peer that comes back re-announces and End-of-RIB leaves nothing stale', async () => {
     const { a, b } = await pair(true);
     await cutA(a);
-    clock.advance(200_000);
+    clock.advance(60_000);
     expect(holds(b)).toBe(true);
     await type(a, ['config router bgp', 'config network', 'delete 1', 'end', 'end']);
     await restoreA(a);
@@ -105,7 +105,7 @@ describe('bgp graceful restart', () => {
   it('graceful-end-on-timer ignores End-of-RIB: the stale route stays until the stale-path timer', async () => {
     const { a, b } = await pair(true, ['set graceful-end-on-timer enable', 'set graceful-stalepath-time 300']);
     await cutA(a);
-    clock.advance(200_000);
+    clock.advance(60_000);
     await type(a, ['config router bgp', 'config network', 'delete 1', 'end', 'end']);
     await restoreA(a);
     clock.advance(120_000);

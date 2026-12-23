@@ -193,7 +193,8 @@ export class FirewallBgp {
   interfaceWentDown(iface: string): void {
     this.scheduleReadvertisement();
     if (!this.config.fastExternalFailover) return;
-    this.reset((ip, remoteAs) => remoteAs !== this.config.asn && this.connectedPortToward(ip)?.name === iface);
+    const lost = this.engine?.losePeers((ip, cfg) => cfg.remoteAs !== this.config.asn && this.connectedPortToward(ip)?.name === iface) ?? [];
+    if (lost.length > 0) this.installRoutes();
   }
 
   scheduleReadvertisement(): void {

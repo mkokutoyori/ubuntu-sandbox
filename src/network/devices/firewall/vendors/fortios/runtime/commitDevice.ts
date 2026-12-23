@@ -198,6 +198,12 @@ export function buildCommitDevice(
       removeSnmpCommunity(id) {
         fw.getSnmp().removeCommunity(id);
       },
+      applySnmpUser(settings) {
+        fw.getSnmp().applyUser(settings);
+      },
+      removeSnmpUser(name) {
+        fw.getSnmp().removeUser(name);
+      },
       applySnmpMibView(view) {
         fw.getSnmp().applyMibView(view);
       },

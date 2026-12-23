@@ -141,6 +141,10 @@ export class BgpSession {
     this.teardown();
   }
 
+  abandon(): void {
+    if (this._state !== 'Idle') this.teardown();
+  }
+
   private emit(msg: BgpMessage): void {
     this.messagesOut++;
     if (msg.message === 'notification') {

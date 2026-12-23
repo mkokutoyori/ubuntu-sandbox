@@ -228,8 +228,8 @@ function haFailoverCaution(verb: 'set' | 'unset'): string[] {
 }
 
 const INTERFACE_TABLE = 'system interface';
-const ASSIGNED_VDOM_TABLES: ReadonlySet<string> = new Set([INTERFACE_TABLE, 'vdom']);
-const ENTRY_VERBS: ReadonlySet<string> = new Set(['edit', 'delete', 'rename', 'clone', 'move', 'purge', 'show', 'get']);
+const ASSIGNED_VDOM_TABLES: readonly string[] = Object.freeze([INTERFACE_TABLE, 'vdom']);
+const ENTRY_VERBS: readonly string[] = Object.freeze(['edit', 'delete', 'rename', 'clone', 'move', 'purge', 'show', 'get']);
 
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
@@ -757,7 +757,7 @@ export class FortiShell {
     if (this.assignedVdoms() === null) return null;
     const [verb, name = ''] = tokenize(line, FORTI_TOKENS);
     const table = this.nav.currentTable();
-    if (table !== undefined && ENTRY_VERBS.has(verb)) {
+    if (table !== undefined && ENTRY_VERBS.includes(verb)) {
       const refused = !this.ownsEntry(table.spec, unquote(name)) || (table.spec.path.join(' ') === 'vdom' && verb !== 'edit');
       return refused ? FortiMessages.noPermission(line.trim()) : null;
     }
@@ -776,7 +776,7 @@ export class FortiShell {
   private sees(spec: FortiTableSpec): boolean { return this.authorizeSpec(spec, 'read') !== 'absent'; }
 
   private authorizeSpec(spec: FortiTableSpec, intent: AccessIntent): AccessVerdict {
-    if (this.assignedVdoms() !== null && spec.scope === 'global' && !ASSIGNED_VDOM_TABLES.has(spec.path.join(' '))) return 'absent';
+    if (this.assignedVdoms() !== null && spec.scope === 'global' && !ASSIGNED_VDOM_TABLES.includes(spec.path.join(' '))) return 'absent';
     if (this.scriptProfile !== null) {
       return this.fw.getAccessMatrix().authorize(
         this.scriptProfile, spec.accessGroup, intent, accessAreaOf(spec.accessGroup, spec.path));

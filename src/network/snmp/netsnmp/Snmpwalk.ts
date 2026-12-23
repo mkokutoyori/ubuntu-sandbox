@@ -5,7 +5,7 @@ import { netSnmpMibSearchPath, parseObjectIdentifier } from './NetSnmpOid';
 import {
   parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome,
 } from './NetSnmpArguments';
-import { connectPeer, errorStatusText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
+import { connectPeer, errorStatusText, exchangeFailureText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
 
 export type { NetSnmpHost } from './NetSnmpClient';
 
@@ -139,7 +139,7 @@ export async function runSnmpwalk(host: NetSnmpHost, argv: readonly string[]): P
         break;
       }
       if (answer.kind !== 'response') {
-        log('snmpwalk: Failure in sendto (Network is unreachable)');
+        log(`snmpwalk: ${exchangeFailureText(answer)}`);
         exitCode = 1;
         break;
       }

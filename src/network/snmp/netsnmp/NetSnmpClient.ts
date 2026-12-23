@@ -3,6 +3,7 @@ import { PortNumber } from '../../core/ports/PortNumber';
 import type { SnmpClientSession } from '../SnmpClientSession';
 import type { SnmpExchange, SnmpQuery, SnmpQueryPdu } from '../SnmpManager';
 import { SNMP_ERROR_STATUS, UDP_PORT_SNMP, type SnmpErrorStatus, type SnmpVarBinding } from '../types';
+import type { UsmFault } from '../v3/UsmEngine';
 import type { NetSnmpSessionOptions } from './NetSnmpArguments';
 
 export interface NetSnmpHost {
@@ -80,10 +81,6 @@ export async function connectPeer(
   say: { readonly error: (line: string) => void; readonly log: (line: string) => void },
   where: { readonly defaultPort?: number; readonly hostDiagnostic?: string } = {},
 ): Promise<PeerConnection | null> {
-  if (options.version === 'v3') {
-    say.error(`${application}: SNMPv3 is not simulated (no USM security model, no engine ID discovery); use -v 1 or -v 2c`);
-    return null;
-  }
   const peer = parsePeer(peername, where.defaultPort);
   if (peer.kind === 'refused') {
     say.error(`${application}: ${peer.reason}`);
@@ -107,6 +104,21 @@ export function exchangeWith(
     version: options.version === 'v1' ? 'v1' : 'v2c', pduType, oids,
     ...(varBindings === undefined ? {} : { varBindings }),
     ...(bulk === undefined ? {} : bulk),
+    ...(options.security === undefined ? {} : { security: options.security }),
   };
   return connection.session.exchange(query, { timeoutMs: options.timeoutMs, retries: options.retries });
+}
+
+const USM_FAULT_TEXT: Readonly<Record<UsmFault, string>> = Object.freeze({
+  'unsupported-security-level': 'Unsupported security level',
+  'not-in-time-window': 'Not in time window',
+  'unknown-user-name': 'Unknown user name',
+  'unknown-engine-id': 'Unknown engine ID',
+  'wrong-digest': 'Authentication failure (incorrect password, community or key)',
+  'decryption-error': 'Decryption error',
+});
+
+export function exchangeFailureText(answer: Exclude<SnmpExchange, { kind: 'response' }>): string {
+  if (answer.kind === 'refused') return answer.fault === null ? 'Unknown Report message' : USM_FAULT_TEXT[answer.fault];
+  return answer.kind === 'engine-unreachable' || answer.kind === 'timeout' ? 'Timeout' : 'Failure in sendto (Network is unreachable)';
 }

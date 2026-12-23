@@ -1,3 +1,6 @@
+import type { UsmSecurityLevel } from '../../../snmp/v3/SnmpV3Message';
+import { UsmEngine, type UsmAgentUser } from '../../../snmp/v3/UsmEngine';
+import type { UsmCredentials } from '../../../snmp/v3/UsmKeys';
 import { SnmpAgent } from '../../../snmp/SnmpAgent';
 import type { MibViewEntry } from '../../../snmp/mibView';
 import type { SnmpNotification } from '../../../snmp/SnmpNotification';
@@ -5,7 +8,7 @@ import type { BgpPeerTransition } from '../../../snmp/Bgp4MibNotifications';
 import type { OspfNeighborTransition } from '../../../snmp/OspfTrapMibNotifications';
 import type { SnmpCommunityAcl, SnmpValue, SnmpVersion } from '../../../snmp/types';
 import {
-  IPAddress, IP_PROTO_UDP, type EthernetFrame, type IPv4Packet, type MACAddress, type SubnetMask, type UDPPacket,
+  IPAddress, IP_PROTO_UDP, type EthernetFrame, type IPv4Packet, type MACAddress, SubnetMask, type UDPPacket,
 } from '../../../core/types';
 import type { PortNumber } from '../../../core/ports/PortNumber';
 import type { Port } from '../../../hardware/Port';
@@ -34,16 +37,20 @@ export interface SnmpTrapThresholds {
   readonly lowMemoryPercent: number;
 }
 
+export type SnmpEngineIdType = 'text' | 'hex' | 'mac';
+
 export interface SnmpSysinfoSettings {
   readonly enabled: boolean;
   readonly description: string;
   readonly contactInfo: string;
   readonly location: string;
+  readonly engineIdType: SnmpEngineIdType;
+  readonly engineId: string;
   readonly thresholds: SnmpTrapThresholds;
 }
 
 export const SNMP_SYSINFO_DEFAULTS: SnmpSysinfoSettings = Object.freeze({
-  enabled: false, description: '', contactInfo: '', location: '',
+  enabled: false, description: '', contactInfo: '', location: '', engineIdType: 'text', engineId: '',
   thresholds: Object.freeze({
     freeMemoryPercent: 5, freeableMemoryPercent: 60, highCpuPercent: 80,
     logFullPercent: 90, lowMemoryPercent: 80,
@@ -89,6 +96,24 @@ export interface SnmpCommunitySettings {
   readonly events: readonly SnmpTrapEvent[];
   readonly trapV1: SnmpTrapChannel;
   readonly trapV2c: SnmpTrapChannel;
+}
+
+export interface SnmpUserSettings {
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly level: UsmSecurityLevel;
+  readonly credentials: UsmCredentials;
+  readonly queries: SnmpQueryAccess;
+  readonly traps: SnmpTrapChannel;
+  readonly notifyHosts: readonly IPAddress[];
+  readonly source: IPAddress | null;
+  readonly haDirect: boolean;
+  readonly interfaceSelectMethod: SnmpInterfaceSelectMethod;
+  readonly iface: string | null;
+  readonly vrf: number;
+  readonly mibView: string;
+  readonly vdoms: readonly string[];
+  readonly events: readonly SnmpTrapEvent[];
 }
 
 export interface SnmpMibViewSettings {
@@ -148,6 +173,7 @@ export interface FirewallTrapContext {
 }
 
 export interface FirewallSnmpIdentity {
+  engineId(sysinfo: SnmpSysinfoSettings): Uint8Array;
   readonly sysObjectId: string;
   readonly objects: ReadonlyMap<string, () => SnmpValue>;
   tables(): ReadonlyMap<string, () => SnmpValue>;
@@ -182,7 +208,11 @@ export interface FirewallSnmpHost {
 }
 
 const COMMUNITY_ACL_PREFIX = 'community:';
+const USER_VIEW_PREFIX = 'user:';
 const SINGLE_HOST_PREFIX_LENGTH = 32;
+const SINGLE_HOST_MASK = SubnetMask.fromCIDR(SINGLE_HOST_PREFIX_LENGTH);
+const ENGINE_BOOTS = 1;
+const TICKS_PER_SECOND = 100;
 const LOAD_EVENTS: readonly SnmpTrapEvent[] = Object.freeze(['cpu-high', 'mem-low', 'log-full']);
 
 interface TrapEgress {
@@ -194,6 +224,8 @@ export class FirewallSnmp {
   private readonly agent: SnmpAgent;
   private sysinfo: SnmpSysinfoSettings = SNMP_SYSINFO_DEFAULTS;
   private readonly communities = new Map<string, SnmpCommunitySettings>();
+  private readonly users = new Map<string, SnmpUserSettings>();
+  private readonly engine: UsmEngine;
   private readonly views = new Map<string, SnmpMibViewSettings>();
   private readonly raisedConditions = new Set<string>();
 
@@ -216,6 +248,11 @@ export class FirewallSnmp {
     }, () => host.bus(), () => host.scheduler());
     for (const [oid, read] of host.identity().objects) this.agent.registerMib(oid, read);
     this.agent.registerSubtree(() => host.identity().tables());
+    this.engine = new UsmEngine({
+      engineId: () => host.identity().engineId(this.sysinfo),
+      clock: () => ({ boots: ENGINE_BOOTS, time: Math.floor(this.agent.uptimeTicks() / TICKS_PER_SECOND) }),
+    });
+    this.agent.setSecurity(this.engine, () => this.agentUsers(), (port) => this.agentUsers().some((user) => user.queryPort.equals(port)));
     this.agent.start();
     this.project();
   }
@@ -244,6 +281,45 @@ export class FirewallSnmp {
     this.project();
   }
 
+  applyUser(settings: SnmpUserSettings): void {
+    this.users.set(settings.name, settings);
+    this.project();
+  }
+
+  removeUser(name: string): void {
+    this.users.delete(name);
+    this.project();
+  }
+
+  engineId(): Uint8Array { return this.engine.engineId(); }
+
+  private agentUsers(): UsmAgentUser[] {
+    return [...this.users.values()].filter((user) => user.enabled && user.queries.enabled).map((user) => ({
+      name: user.name, credentials: user.credentials, minimumLevel: user.level, queryPort: user.queries.port,
+      access: {
+        community: user.name, access: 'ro',
+        ...(user.mibView === '' ? {} : { viewName: `${USER_VIEW_PREFIX}${user.name}` }),
+        ...(user.vdoms.length === 0 ? {} : { interfaceNames: this.interfacesOf(user.vdoms) }),
+      },
+    }));
+  }
+
+  private notifyUsers(event: SnmpTrapEvent | null, notification: SnmpNotification): void {
+    for (const user of this.users.values()) {
+      if (!user.enabled || !user.traps.enabled || (event !== null && !user.events.includes(event))) continue;
+      for (const address of user.notifyHosts) {
+        const egress = this.trapEgress({
+          id: user.name, address, mask: SINGLE_HOST_MASK, hostType: 'trap', haDirect: user.haDirect, source: user.source,
+          interfaceSelectMethod: user.interfaceSelectMethod, iface: user.iface, vrf: user.vrf,
+        }, user.traps);
+        if (egress === null) continue;
+        this.agent.notifySecured(user, user.level, {
+          destination: address, destinationPort: user.traps.remotePort, sourcePort: user.traps.localPort, ...egress,
+        }, notification);
+      }
+    }
+  }
+
   removeMibView(name: string): void {
     this.views.delete(name);
     this.project();
@@ -253,6 +329,7 @@ export class FirewallSnmp {
     if (!this.sysinfo.enabled || packet.protocol !== IP_PROTO_UDP) return false;
     const udp = packet.payload as UDPPacket | undefined;
     if (udp?.type !== 'udp') return false;
+    if (this.agentUsers().some((user) => user.queryPort.value === udp.destinationPort)) return true;
     return [...this.communities.values()].some((community) => community.enabled
       && ((community.queryV1.enabled && community.queryV1.port.value === udp.destinationPort)
         || (community.queryV2c.enabled && community.queryV2c.port.value === udp.destinationPort)));
@@ -275,9 +352,11 @@ export class FirewallSnmp {
   }
 
   watchesLoad(): boolean {
-    return this.sysinfo.enabled && [...this.communities.values()].some((community) => community.enabled
+    const watched = [...this.users.values()].some((user) => user.enabled && user.traps.enabled
+      && user.notifyHosts.length > 0 && user.events.some((event) => LOAD_EVENTS.includes(event)));
+    return this.sysinfo.enabled && (watched || [...this.communities.values()].some((community) => community.enabled
       && (community.trapV1.enabled || community.trapV2c.enabled)
-      && community.events.some((event) => LOAD_EVENTS.includes(event)));
+      && community.events.some((event) => LOAD_EVENTS.includes(event))));
   }
 
   observeLoad(sample: FirewallLoadSample): void {
@@ -306,6 +385,7 @@ export class FirewallSnmp {
 
   private notify(event: SnmpTrapEvent | null, notification: SnmpNotification): void {
     const stamped: SnmpNotification = { ...notification, v1Enterprise: this.host.identity().sysObjectId };
+    this.notifyUsers(event, notification);
     for (const community of this.communities.values()) {
       if (!community.enabled || (event !== null && !community.events.includes(event))) continue;
       for (const manager of community.hosts) {
@@ -352,7 +432,7 @@ export class FirewallSnmp {
     for (const community of this.communities.values()) {
       if (!community.enabled) continue;
       const aclName = `${COMMUNITY_ACL_PREFIX}${community.id}`;
-      const view = this.communityView(community);
+      const view = this.configuredView(community.mibView);
       if (view) this.agent.setMibView(aclName, view);
       const queryPorts: Partial<Record<SnmpVersion, PortNumber>> = {};
       if (community.queryV1.enabled) queryPorts.v1 = community.queryV1.port;
@@ -364,12 +444,16 @@ export class FirewallSnmp {
         queryPorts,
       });
     }
+    for (const user of this.users.values()) {
+      const view = this.configuredView(user.mibView);
+      if (view) this.agent.setMibView(`${USER_VIEW_PREFIX}${user.name}`, view);
+    }
     this.agent.replaceCommunities(entries);
   }
 
-  private communityView(community: SnmpCommunitySettings): MibViewEntry[] | null {
-    if (community.mibView === '') return null;
-    const configured = this.views.get(community.mibView);
+  private configuredView(name: string): MibViewEntry[] | null {
+    if (name === '') return null;
+    const configured = this.views.get(name);
     if (!configured) return [];
     return [
       ...configured.include.map((oid) => ({ oid, type: 'included' as const })),

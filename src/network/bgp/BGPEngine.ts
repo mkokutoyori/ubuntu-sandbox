@@ -1031,6 +1031,18 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   /** Re-advertise to every Established peer except the change's source. */
+  losePeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
+    const lost = [...this.peers].filter(([ip]) => {
+      const cfg = this.config.neighbors.get(ip);
+      return cfg !== undefined && matches(ip, cfg);
+    });
+    for (const [ip, ps] of lost) {
+      this.onPeerClosed(ip);
+      ps.session.abandon();
+    }
+    return lost.map(([ip]) => ip);
+  }
+
   readvertise(): void {
     if (this.isEnabled()) this.propagate();
   }
@@ -1187,7 +1199,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private closeAndAnnounce(ip: string, ps: { session: BgpSession }, ceaseSubcode: number): void {
     const previous = this.neighbors.view().find((n) => n.id === ip)?.state;
     ps.session.close(ceaseSubcode);
-    this.publishNeighborState(ip, previous, 'Idle', this.config.neighbors.get(ip)?.remoteAs);
+    const current = this.neighbors.view().find((n) => n.id === ip)?.state;
+    if (current === undefined || current === previous) this.publishNeighborState(ip, previous, 'Idle', this.config.neighbors.get(ip)?.remoteAs);
   }
 
   private publishNeighborState(

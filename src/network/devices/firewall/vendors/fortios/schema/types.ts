@@ -34,7 +34,7 @@ import type {
 } from '../../../logging/SyslogCollectors';
 import type { NtpSettings } from '../../../mgmt/FirewallNtp';
 import type {
-  SnmpCommunitySettings, SnmpMibViewSettings, SnmpSysinfoSettings,
+  SnmpCommunitySettings, SnmpMibViewSettings, SnmpSysinfoSettings, SnmpUserSettings,
 } from '../../../mgmt/FirewallSnmp';
 import type { FirewallDnsSettings } from '../../../l3/FirewallDnsClient';
 import type { DnsServerInterface } from '../../../l3/FirewallDnsServer';
@@ -682,6 +682,8 @@ export interface FortiCommitDevice {
   applySnmpSysinfo(settings: SnmpSysinfoSettings): void;
   applySnmpCommunity(settings: SnmpCommunitySettings): void;
   removeSnmpCommunity(id: string): void;
+  applySnmpUser(settings: SnmpUserSettings): void;
+  removeSnmpUser(name: string): void;
   applySnmpMibView(view: SnmpMibViewSettings): void;
   removeSnmpMibView(name: string): void;
   hasInterface(name: string): boolean;

@@ -121,6 +121,9 @@ function printableCommunity(community: string): string {
 
 export function wrapperText(notification: ReceivedNotification): string {
   const command = notification.command === 'trap' ? 'TRAP' : notification.command === 'trap2' ? 'TRAP2' : 'INFORM';
+  if (notification.principal !== undefined) {
+    return `${command}, SNMP v3, user ${notification.principal.user}, context ${printableCommunity(notification.principal.contextName)}`;
+  }
   const version = notification.version === 'v1' ? ', SNMP v1' : ', SNMP v2c';
   return `${command}${version}, community ${printableCommunity(notification.community)}`;
 }

@@ -1,3 +1,4 @@
+import { concatBytes, equalBytes } from '@/crypto/encoding';
 import { blake2s, hmacBlake2s, Blake2s } from '@/crypto/hash/blake2s';
 import { chacha20Poly1305Decrypt, chacha20Poly1305Encrypt } from '@/crypto/cipher/chacha20Poly1305';
 import { clampScalar, isAllZero, x25519, x25519Base } from '@/crypto/ecc/x25519';
@@ -25,19 +26,12 @@ const MAC1_LABEL = new TextEncoder().encode('mac1----');
 const INITIAL_CHAINING_KEY = blake2s(HANDSHAKE_NAME);
 const INITIAL_HASH = new Blake2s().update(INITIAL_CHAINING_KEY).update(IDENTIFIER_NAME).digest();
 
+export { equalBytes };
+
 export function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
+  return concatBytes(parts);
 }
 
-export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let index = 0; index < a.length; index++) diff |= a[index] ^ b[index];
-  return diff === 0;
-}
 
 export function generatePrivateKey(random: RandomSource = systemRandom): Uint8Array {
   return clampScalar(random(KEY_LEN));

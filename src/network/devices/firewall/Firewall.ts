@@ -1357,7 +1357,7 @@ export class Firewall extends Equipment {
   }
 
   protected snmpIdentity(): FirewallSnmpIdentity {
-    return { sysObjectId: '0.0', objects: new Map(), tables: () => new Map(), traps: () => [] };
+    return { engineId: () => new Uint8Array(0), sysObjectId: '0.0', objects: new Map(), tables: () => new Map(), traps: () => [] };
   }
 
   private announceTakeover(transition: HaTransition): void {

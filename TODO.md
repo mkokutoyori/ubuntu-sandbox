@@ -2270,7 +2270,7 @@ machine prend, ce qui est pire que l'inverse. Il faudrait la liste
 attestee des types que CE simulateur sait emettre — `getEnabledTraps`
 en connait trois.
 
-### [snmp] SNMPv3 (USM) et les formes VRP qui restent inertes
+### [snmp] Les formes SNMPv3 de VRP et d'IOS qui restent inertes
 Depuis le lot « une vue MIB filtre vraiment », `mib-view` est EVALUE :
 la vue nommee par une communaute decide, OID par OID, de ce qu'elle
 peut lire, selon la regle du sous-arbre le plus long (RFC 3415).
@@ -2281,14 +2281,12 @@ pas honorer : `group v3`, `usm-user v3`, `packet max-size`,
 `target-host trap-hostname` / `trap-paramsname`. Elles vont dans
 `SnmpService.recordVrpLine`, sont rendues telles qu'ecrites, et rien ne
 les lit.
-**Mesure** : un `usm-user v3` declare ne permet aucune requete v3,
-`SnmpAgent` n'ayant ni USM ni v3 du tout.
+**Mesure** : un `usm-user v3` (VRP) ou un `snmp-server user ... v3` (IOS) declare ne permet aucune requete v3. Le modele USM existe
+(`src/network/snmp/v3/`, `SnmpAgent.setSecurity`) et sert le FortiGate et le `snmpd` de Linux ; `SnmpService` des routeurs ne lui passe pas encore ses utilisateurs.
 **Pourquoi ce n'est pas ferme** : les refuser casserait le rejeu d'une
 configuration reelle et les ferait disparaitre a l'import d'une
 topologie — le meme raisonnement que pour `ip ssh server algorithm`.
-Les evaluer demande deux chantiers distincts : un modele USM/v3
-(authentification et chiffrement des PDU, moteur d'horloge et de
-compteur de boots), et une interface d'ecoute par laquelle l'agent
+Les evaluer demande encore : traduire groupes, vues et utilisateurs de chaque plate-forme en `UsmAgentUser`, et une interface d'ecoute par laquelle l'agent
 repondrait, qui n'existe pas — il repond sur le port qui a recu.
 **Limite connue de la vue** : le `mask` de la RFC 3415, que VRP accepte
 derriere le sous-arbre, n'est pas modelise ; une entree en porte un est
@@ -6028,11 +6026,11 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 
 ### [snmpd] ce que l'agent Linux ne modelise pas encore
 **Mesure** (source net-snmp v5.9.1 : `agent/snmpd.c`, `agent/mibgroup/mibII/system_mib.c`, `agent/mibgroup/ucd-snmp/loadave.c`, `agent/mibgroup/ucd-snmp/memory.c`, `agent/mibgroup/mibII/vacm_conf.c`, `dist/snmpd.service`) : `snmpd` existe (`devices/linux/snmp/LinuxSnmpdService.ts`, unite `snmpd` = `snmpd -f`, agent `SnmpAgent` reutilise). Repond en UDP IPv4 (161 par defaut, `agentAddress`), `rocommunity`/`rwcommunity` avec source, OID ou `-V` + `view` (avec masque), `sysLocation`, `sysContact`, `sysName`, `sysServices`, sysDescr = uname, sysObjectID net-snmp Linux, ifTable, laTable (UCD), memoire UCD, hrSystemUptime ; SIGHUP recharge ; `systemctl reload` est refuse comme pour l'unite amont (pas d'`ExecReload`).
-**Reste** : (1) SNMPv3 (`rouser`, `rwuser`, `createUser`, `engineID`) est accepte puis ignore (`v3UsersIgnored`) : aucune requete v3 n'existe cote client non plus ; (2) `com2sec`/`group`/`access`/`rwuser` et les directives `proc`, `disk`, `exec`, `pass`, `extend`, `trapsink`, `informsink`, `trap2sink`, `monitor` donnent un `Unknown token` alors que le vrai agent les accepte ; (3) MIB absentes : ip/tcp/udp/icmp, hrStorage/hrDevice/hrSWRun, ssCpu*, dskTable, laLoadFloat (Opaque), ifXTable, SNMPv2-MIB snmp counters ; (4) SET et GETBULK existent (sysContact/sysName/sysLocation, laConfig) mais aucun autre objet n'est inscriptible ; (5) le `snmpd.conf` du paquet Debian/Ubuntu et ses options de ligne de commande (`-LOw -u Debian-snmp ...`) ne sont pas atteignables : aucun fichier n'est livre, un hote neuf ne repond a personne ; (6) le chemin de recherche des configurations de `-h` est suppose (`/etc/snmp:/usr/share/snmp:/usr/lib/x86_64-linux-gnu/snmp:/var/lib/snmp`), non verifie ; (7) une seule instance, `-f` rend la main, AgentX, `-u`/`-g` : voir `[snmptrapd]`.
+**Reste** : (1) SNMPv3 : `createUser`, `rouser`, `rwuser` et `engineID` sont evalues ; `engineIDType`, `engineIDNic`, les cles `-l`/`-m`, `usmUser` et le fichier persistant `/var/lib/snmp/snmpd.conf` ne le sont pas, et cote client `-e`, `-Z`, `-3` et l'envoi par `snmptrap -v3` sont refuses ; (2) `com2sec`/`group`/`access`/`rwuser` et les directives `proc`, `disk`, `exec`, `pass`, `extend`, `trapsink`, `informsink`, `trap2sink`, `monitor` donnent un `Unknown token` alors que le vrai agent les accepte ; (3) MIB absentes : ip/tcp/udp/icmp, hrStorage/hrDevice/hrSWRun, ssCpu*, dskTable, laLoadFloat (Opaque), ifXTable, SNMPv2-MIB snmp counters ; (4) SET et GETBULK existent (sysContact/sysName/sysLocation, laConfig) mais aucun autre objet n'est inscriptible ; (5) le `snmpd.conf` du paquet Debian/Ubuntu et ses options de ligne de commande (`-LOw -u Debian-snmp ...`) ne sont pas atteignables : aucun fichier n'est livre, un hote neuf ne repond a personne ; (6) le chemin de recherche des configurations de `-h` est suppose (`/etc/snmp:/usr/share/snmp:/usr/lib/x86_64-linux-gnu/snmp:/var/lib/snmp`), non verifie ; (7) une seule instance, `-f` rend la main, AgentX, `-u`/`-g` : voir `[snmptrapd]`.
 
 ### [snmptrapd] ce que le demon ne modelise pas encore
 **Mesure** (source net-snmp v5.9.1 : `apps/snmptrapd.c`, `snmptrapd_handlers.c`, `snmptrapd_auth.c`, `snmptrapd_log.c`, `snmplib/vacm_conf.c`, `snmplib/snmp_logging.c`, `snmplib/read_config.c`) : `snmptrapd` existe (`src/network/snmp/trapd/`, adaptateur `devices/linux/snmp/LinuxSnmptrapdService.ts`, unite `snmptrapd` executant `snmptrapd -f` comme `dist/snmptrapd.service`). Journalisation syslog par defaut, `-L` e/o/f/F/s/S/n avec priorites, `-A`, `-t`, `-n`, `-F`, formats `%a %A %b %B %N %P %q %t %T %v %V %w %W %y %m %l %h %j %k` avec largeur, precision et `#`, `authCommunity` (type, `-v`, source, OID, `-V` + `view`), `disableAuthorization`, `traphandle` (OID exact, `OID*`, `default`, `-F`), `forward` et `addForwarderInfo` (type `net`), `format`/`format1`/`format2`, `snmpTrapdAddr`, `pidFile`, `logOption`, `outputOption`, `doNotLogTraps`, `ignoreAuthFailure`, INFORM acquitte apres les gestionnaires, v1 converti en v2 comme `convert_v1pdu_to_v2`.
-**Reste** : (1) SNMPv3 (`authUser`, `createUser`, `authGroup`, moteurs d'identifiants) ; (2) `forward ... agentx`, `-x`/`-X`, le gestionnaire SQL, Perl embarque ; (3) `-d`, `-D`, `-I`, `-m`, `-M`, `-u`, `-g`, `agentuser`, `agentgroup` sont acceptes sans effet (pas de MIB chargee, pas de changement d'identite) ; (4) transports TCP, UDP/IPv6, unix, DTLS refuses avec `errno 93` (seul `udp:` IPv4 existe) ; (5) `-f` rend la main au lieu de tenir le terminal : `-Lo`/`-Le` n'affichent donc rien (aucun plan de flux) ; (6) une seule instance par machine ; (7) le `/etc/snmp/snmptrapd.conf` du paquet Debian/Ubuntu n'est pas atteignable : aucun fichier n'est livre, la machine rejette donc tout trap tant qu'une regle d'acces n'est pas ecrite ; (8) `-H` n'affiche pas la liste des directives.
+**Reste** : (1) SNMPv3 : `createUser -e` et `authUser` sont evalues pour les traps ; restent `authGroup`/`authAccess`, les INFORM v3 et la retransmission (`forward`) d'une notification v3 ; (2) `forward ... agentx`, `-x`/`-X`, le gestionnaire SQL, Perl embarque ; (3) `-d`, `-D`, `-I`, `-m`, `-M`, `-u`, `-g`, `agentuser`, `agentgroup` sont acceptes sans effet (pas de MIB chargee, pas de changement d'identite) ; (4) transports TCP, UDP/IPv6, unix, DTLS refuses avec `errno 93` (seul `udp:` IPv4 existe) ; (5) `-f` rend la main au lieu de tenir le terminal : `-Lo`/`-Le` n'affichent donc rien (aucun plan de flux) ; (6) une seule instance par machine ; (7) le `/etc/snmp/snmptrapd.conf` du paquet Debian/Ubuntu n'est pas atteignable : aucun fichier n'est livre, la machine rejette donc tout trap tant qu'une regle d'acces n'est pas ecrite ; (8) `-H` n'affiche pas la liste des directives.
 **Pourquoi pas ferme** : chaque point demande une brique absente (USM, AgentX, MIB, plan de flux de terminal) qui n'est pas propre a `snmptrapd`.
 
 ### [cisco-switch-snmp] ce que l'agent SNMP du `CiscoSwitch` ne couvre pas
