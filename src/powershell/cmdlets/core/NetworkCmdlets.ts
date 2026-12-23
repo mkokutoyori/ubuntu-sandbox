@@ -739,11 +739,18 @@ function thumbprintOf(raw: PSValue): string {
   return psValueToString(value);
 }
 
+function powerShellUserAgent(env: CmdletContext['env']): string {
+  const table = env.get('PSVersionTable') as Record<string, PSValue>;
+  const os = psValueToString(table['OS']);
+  const [major, minor] = (/\d+(\.\d+)+/.exec(os)?.[0] ?? '').split('.');
+  return `Mozilla/5.0 (Windows NT ${major}.${minor}; ${os}; ${psValueToString(env.get('PSCulture') as PSValue)}) PowerShell/${psValueToString(table['PSVersion'])}`;
+}
+
 export class InvokeWebRequestCmdlet implements ICmdlet {
   readonly name = 'invoke-webrequest';
   readonly displayName = 'Invoke-WebRequest';
   readonly aliases = ['iwr'] as const;
-  readonly parameters = ['Uri', 'Method', 'Headers', 'Body', 'SkipCertificateCheck', 'UseBasicParsing', 'Certificate', 'OutFile', 'PassThru'] as const;
+  readonly parameters = ['Uri', 'Method', 'Headers', 'Body', 'SkipCertificateCheck', 'UseBasicParsing', 'Certificate', 'OutFile', 'PassThru', 'UserAgent'] as const;
   readonly parameterValues = { OutFile: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -757,6 +764,7 @@ export class InvokeWebRequestCmdlet implements ICmdlet {
       for (const [key, value] of Object.entries(rawHeaders as Record<string, PSValue>)) headers[key] = psValueToString(value);
     }
     const res = net.invokeWebRequest(url, {
+      userAgent: ctx.named['useragent'] === undefined ? powerShellUserAgent(ctx.env) : psValueToString(ctx.named['useragent']),
       ...(ctx.named['method'] === undefined ? {} : { method: psValueToString(ctx.named['method']).toUpperCase() }),
       ...(Object.keys(headers).length === 0 ? {} : { headers }),
       ...(ctx.named['body'] === undefined ? {} : { body: psValueToString(ctx.named['body']) }),

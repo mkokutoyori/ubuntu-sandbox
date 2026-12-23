@@ -2988,6 +2988,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       return { ok: false, error: 'Invoke-WebRequest : The certificate has no private key available in the machine store.' };
     }
     if (credential !== null) args.push('--cert', CLIENT_CERTIFICATE_PATH);
+    if (options.userAgent !== undefined) args.push('-A', options.userAgent);
     if (options.method !== undefined) args.push('-X', options.method);
     for (const [name, value] of Object.entries(options.headers ?? {})) args.push('-H', `${name}: ${value}`);
     if (options.body !== undefined) args.push('--data-raw', options.body);
