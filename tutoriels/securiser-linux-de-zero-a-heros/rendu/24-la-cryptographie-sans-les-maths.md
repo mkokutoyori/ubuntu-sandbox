@@ -87,11 +87,11 @@ L'empreinte détecte, elle ne cache rien. Pour cacher, il faut **chiffrer** : tr
 root@srv-tilleuls:/srv/dossiers# cd /root
 root@srv-tilleuls:~# openssl enc -aes-256-cbc -pbkdf2 -pass pass:Moka-dort-au-soleil -in /srv/dossiers/patients.csv -out patients.enc
 root@srv-tilleuls:~# ls -l patients.enc
--rw-r--r-- 1 root root 240 Dec 23 08:26 patients.enc
+-rw-r--r-- 1 root root 240 Dec 23 09:00 patients.enc
 root@srv-tilleuls:~# head -c 48 patients.enc | xxd
-00000000: 5361 6c74 6564 5f5f 59f2 18c6 bb47 0fd5  Salted__Y....G..
-00000010: fc76 2e01 58cc e598 2f38 b3c4 dc71 bdfb  .v..X.../8...q..
-00000020: e095 3d3b 9de3 9912 62a4 ea23 f8e5 f628  ..=;....b..#...(
+00000000: 5361 6c74 6564 5f5f dfab 9d94 2133 cae9  Salted__....!3..
+00000010: 0549 3e83 7571 645f e412 1bc2 8b50 a1e4  .I>.uqd_.....P..
+00000020: 3899 d9cb 750a b207 a3ac b28b b429 c9be  8...u........)..
 ```
 
 La commande est longue, décortiquons-la :
@@ -113,7 +113,7 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage
 root@srv-tilleuls:~# openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:moka-dort-au-soleil -in patients.enc -out rate.csv
 bad decrypt
-4097348EC27F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
+40071E86867F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
 root@srv-tilleuls:~# echo "code de retour : $?"
 code de retour : 1
 ```
@@ -142,19 +142,19 @@ root@srv-sauvegarde:~# cd /root
 root@srv-sauvegarde:~# openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -quiet -out clinique.key
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -pubout -out clinique.pub
 root@srv-sauvegarde:~# ls -l clinique.key clinique.pub
--rw------- 1 root root 2484 Dec 23 08:26 clinique.key
--rw-r--r-- 1 root root  625 Dec 23 08:26 clinique.pub
+-rw------- 1 root root 2484 Dec 23 09:00 clinique.key
+-rw-r--r-- 1 root root  625 Dec 23 09:00 clinique.pub
 root@srv-sauvegarde:~# cat clinique.pub
 -----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAnDSY+soRS8VBQeEa3ejy
-z0JXN8M9Fb56toS2cV+BAskdkeZ/bjQFalst2yelcNdu0ratM1gBJU8NG/215Fs9
-ZMvm+PnLSiTGKRT1Up9ZMJSvz7q/c9klxCD30r9pwZ7XZCXIGLnHUvE4rmCY81o2
-a1irHKZMMqcR7BMB/Ks4mYezd/7NP3lkM2+6NSAzbNKHOzz8zldzo75LNKDL/t31
-bVTrEImrtEN7xcCU2bzE0BSmM/1FrK58tS63qUnfBvL5zx+zI1KxI2csv9unnyKy
-DGTOSo+xM8LCfdmJQloELecvAyn9wtHksR47umXX3YIM3Dsu6DCxXS7XNWAulRgd
-zJqLwik4jGpwVGumoC1d/zwgfT0K6tNUVYx+QlTJZFyzju7fQme9TFqNfkhIfDmr
-DvY/TixNai8aK6S4+OtVRMYmv3pSbrbjnPwXwMCGDoA9WBl30VxEoiqhgS4ZdKAx
-QjDhNf5jXy3/I4Hx8gfZ/EtW4BbAcGi1/fhTHhQyh+nLAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA1s4XJ9lfQxFS/rJnQ2CN
+8xt3Q4SxRFncOBkmqC2UIkRDEi4uNoBfEpVK6LYeqIXihIlwZvH04hr4nlaIQaTW
+ZyC2yHCZsR8uAyuJ32uFaL0QLphcan40CcsSd1jxLVgM438tXtp4S76acJw8ch1r
+AuN9RJDxmq2R0m1uptqI0GWet21awWANu3khZiUW/oHROGiXwnJ2RT0/enNDlzpj
+dF8z8VBTUkARO7ye4ZFzYXfjCrpIv8dPrxWVlqUCk88j72TsN5zfnsr+WxXARogS
+skYssp0y3VUmblXZPfy+9+/cZkjjaKXjZWPlKSBw91O1YsS/OjX6KBDdQp/RH5fj
+ktAsMfyt/zdVNbLZ2VQQbeDL+RK50jZuq7ZMYiP5DtuUmcg8nWjCcwNdKZparMrN
+E7fgFAhSXvaCR/ZI4TckDgfo8Orz61qN2COfZ7oDhQwYdtx9YhF+OGqWRw01k0KE
+4OA/bYpu2F1MKx+olO7CbjCED1svUqH/QOaO0yxneIUXAgMBAAE=
 -----END PUBLIC KEY-----
 ```
 
@@ -167,8 +167,8 @@ Key is valid
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -noout -text_pub | head -n 4
 Public-Key: (3072 bit)
 Modulus:
-    00:9c:34:98:fa:ca:11:4b:c5:41:41:e1:1a:dd:e8:
-    f2:cf:42:57:37:c3:3d:15:be:7a:b6:84:b6:71:5f:
+    00:d6:ce:17:27:d9:5f:43:11:52:fe:b2:67:43:60:
+    8d:f3:1b:77:43:84:b1:44:59:dc:38:19:26:a8:2d:
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -noout -text_pub | tail -n 1
 Exponent: 65537 (0x10001)
 ```
@@ -183,7 +183,7 @@ root@srv-sauvegarde:~# echo "depot:Sept-souris-grises-42" | chpasswd
 root@srv-sauvegarde:~# cp /root/clinique.pub /home/depot/
 root@srv-sauvegarde:~# ls -l /home/depot
 total 4
--rw-r--r-- 1 root root 625 Dec 23 08:26 clinique.pub
+-rw-r--r-- 1 root root 625 Dec 23 09:00 clinique.pub
 ```
 
 Puis, depuis `SRV-TILLEULS`, allons la chercher avec `scp`, la copie de fichiers à travers SSH (répondez `yes` si SSH vous demande de confirmer l'empreinte du serveur, puis donnez le mot de passe de `depot`) :
@@ -194,7 +194,7 @@ root@srv-tilleuls:~# scp depot@192.168.20.20:clinique.pub .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
 clinique.pub                            100%   625     625B/s   00:00
 root@srv-tilleuls:~# ls -l clinique.pub
--rw-r--r-- 1 root root 625 Dec 23 08:26 clinique.pub
+-rw-r--r-- 1 root root 625 Dec 23 09:00 clinique.pub
 ```
 
 `SRV-TILLEULS` possède maintenant le cadenas de `SRV-SAUVEGARDE`. Fermons-le sur un petit message, avec `pkeyutl` (*public key utility*) :
@@ -204,8 +204,8 @@ root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# echo "Le code du coffre est 4807" > message.txt
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in message.txt -out message.enc
 root@srv-tilleuls:~# ls -l message.txt message.enc
--rw-r--r-- 1 root root 384 Dec 23 08:26 message.enc
--rw-r--r-- 1 root root  27 Dec 23 08:26 message.txt
+-rw-r--r-- 1 root root 384 Dec 23 09:00 message.enc
+-rw-r--r-- 1 root root  27 Dec 23 09:00 message.txt
 root@srv-tilleuls:~# openssl pkeyutl -decrypt -pubin -inkey clinique.pub -in message.enc
 A private key is needed for this operation
 pkeyutl: Error initializing context
@@ -221,10 +221,10 @@ Chiffrons donc toute la sauvegarde de cette façon ! Préparons une archive avec
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# tar czf dossiers.tgz -C /srv dossiers
 root@srv-tilleuls:~# ls -l dossiers.tgz
--rw-r--r-- 1 root root 485 Dec 23 08:26 dossiers.tgz
+-rw-r--r-- 1 root root 484 Dec 23 09:00 dossiers.tgz
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in dossiers.tgz -out dossiers.enc
 Public Key operation error
-407787FDCF7F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
+40C7E05C647F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
 ```
 
 *Data too large for key size* : les données sont trop grosses pour la clé. Le chiffrement asymétrique ne traite que de petits messages, quelques centaines d'octets, et il est des centaines de fois plus lent qu'AES. Il a résolu notre problème de transmission, mais il ne sait pas porter de poids.
@@ -242,13 +242,13 @@ Résumons : AES porte des fichiers énormes, mais on ne sait pas transmettre sa 
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# openssl rand -hex 32 > session.key
 root@srv-tilleuls:~# cat session.key
-9bd8954539690d5bd6ce245238d5a06503c42ee4fb8248e7323fb6ece731fa84
+79e94d465e674efbb39089ad7970566b0c95d23be2a6da0bef7613036f8a2e2e
 root@srv-tilleuls:~# openssl enc -aes-256-cbc -pbkdf2 -pass file:session.key -in dossiers.tgz -out dossiers.tgz.enc
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in session.key -out session.key.enc
 root@srv-tilleuls:~# shred -u session.key
 root@srv-tilleuls:~# ls -l dossiers.tgz.enc session.key*
--rw-r--r-- 1 root root 512 Dec 23 08:26 dossiers.tgz.enc
--rw-r--r-- 1 root root 384 Dec 23 08:26 session.key.enc
+-rw-r--r-- 1 root root 512 Dec 23 09:00 dossiers.tgz.enc
+-rw-r--r-- 1 root root 384 Dec 23 09:00 session.key.enc
 ```
 
 `openssl rand` tire 32 octets au hasard et les affiche en hexadécimal. `shred -u` écrase le fichier avant de l'effacer, pour que la clé ne traîne pas sur le disque. Il ne reste que deux fichiers, illisibles l'un comme l'autre pour `SRV-TILLEULS` lui-même. Si un pirate s'empare un jour de ce serveur, il n'y trouvera rien pour lire les sauvegardes passées.
@@ -269,12 +269,12 @@ root@srv-tilleuls:~# openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-
 root@srv-tilleuls:~# openssl pkey -in tilleuls.key -pubout -out tilleuls.pub
 root@srv-tilleuls:~# openssl dgst -sha256 -sign tilleuls.key -out dossiers.sig dossiers.tgz.enc
 root@srv-tilleuls:~# ls -l tilleuls.key dossiers.sig
--rw-r--r-- 1 root root  72 Dec 23 08:26 dossiers.sig
--rw------- 1 root root 258 Dec 23 08:26 tilleuls.key
+-rw-r--r-- 1 root root  71 Dec 23 09:00 dossiers.sig
+-rw------- 1 root root 258 Dec 23 09:00 tilleuls.key
 root@srv-tilleuls:~# cat tilleuls.pub
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeigq6fxH2csGn6ALAqqGVwAqZCvy
-Uwwui7pzNLrT5DigEleh5asm+tkr22um3wGf5Xb08bV0ZStYj4zGEF4IEQ==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA2crIB/OIXKCT/zjno95WrywymDm
+TVwDm6vGpz+O4zxk/WgjjNB1hiPrsFPTeyWvrf7J0svHSSCPOb5RNO63bw==
 -----END PUBLIC KEY-----
 ```
 
@@ -285,7 +285,7 @@ root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# scp dossiers.tgz.enc session.key.enc dossiers.sig tilleuls.pub depot@192.168.20.20:
 dossiers.tgz.enc                        100%   512     512B/s   00:00
 session.key.enc                         100%   384     384B/s   00:00
-dossiers.sig                            100%    72     72B/s   00:00
+dossiers.sig                            100%    71     71B/s   00:00
 tilleuls.pub                            100%   178     178B/s   00:00
 ```
 

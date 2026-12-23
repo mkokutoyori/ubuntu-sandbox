@@ -46,7 +46,7 @@ Nous l'avons vu au chapitre précédent : tout le monde peut écrire dans `/tmp`
 root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# chmod +x /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/outil.sh
--rwxr-xr-x 1 root root 57 Dec 23 08:26 /tmp/outil.sh
+-rwxr-xr-x 1 root root 57 Dec 23 09:00 /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# /tmp/outil.sh
 Le programme tourne en tant que root
 ```
@@ -120,7 +120,7 @@ root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/su
 /usr/bin/passwd
 root@srv-tilleuls:/srv/dossiers# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 10 Dec 23 06:25 /usr/bin/passwd
+-rwsr-xr-x 1 root root 10 Dec 23 07:00 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -129,12 +129,12 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 ```console
 root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root shadow 10 Dec 23 06:25 /usr/bin/chage
--rwxr-sr-x 1 root shadow 10 Dec 23 06:25 /usr/bin/expiry
--rwxr-sr-x 1 root tty 10 Dec 23 06:25 /usr/bin/wall
--rwxr-sr-x 1 root crontab 10 Dec 23 06:25 /usr/bin/crontab
--rwxr-sr-x 1 root shadow 10 Dec 23 06:25 /usr/sbin/unix_chkpwd
--rwxr-sr-x 1 root shadow 10 Dec 23 06:25 /usr/sbin/pam_extrausers_chkpwd
+-rwxr-sr-x 1 root shadow 10 Dec 23 07:00 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 10 Dec 23 07:00 /usr/bin/expiry
+-rwxr-sr-x 1 root tty 10 Dec 23 07:00 /usr/bin/wall
+-rwxr-sr-x 1 root crontab 10 Dec 23 07:00 /usr/bin/crontab
+-rwxr-sr-x 1 root shadow 10 Dec 23 07:00 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 10 Dec 23 07:00 /usr/sbin/pam_extrausers_chkpwd
 ```
 
 Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin. `expiry` lit lui aussi `/etc/shadow` pour vous dire quand votre mot de passe expire, `wall` appartient au groupe `tty` pour écrire un message sur le terminal de chaque utilisateur connecté, et `unix_chkpwd` est l'aide de PAM qui vérifie le mot de passe d'un programme qui ne tourne pas en `root`, un économiseur d'écran par exemple. Chacun reçoit un seul droit, celui d'un groupe, jamais celui de `root` : c'est la bonne façon de donner un pouvoir.

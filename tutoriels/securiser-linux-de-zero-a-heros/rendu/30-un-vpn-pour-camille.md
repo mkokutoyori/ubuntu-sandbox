@@ -78,10 +78,10 @@ root@srv-tilleuls:/etc/wireguard# wg genkey > serveur.key
 root@srv-tilleuls:/etc/wireguard# wg pubkey < serveur.key > serveur.pub
 root@srv-tilleuls:/etc/wireguard# ls -l
 total 8
--rw------- 1 root root 45 Dec 23 09:43 serveur.key
--rw------- 1 root root 45 Dec 23 09:43 serveur.pub
+-rw------- 1 root root 45 Dec 23 10:24 serveur.key
+-rw------- 1 root root 45 Dec 23 10:24 serveur.pub
 root@srv-tilleuls:/etc/wireguard# cat serveur.pub
-pOserDfcUya1PtrM13QXuqV6/Xa12xh5tL0g0gqcKns=
+8j3NJINYvFE7krYxO71keSPh8lGoHJgMeyV9f8k1xQQ=
 ```
 
 Prenons les lignes dans l'ordre. `umask 077`, vu au chapitre 7, retire tous les droits au groupe et aux autres : les fichiers créés ensuite ne seront lisibles que par `root`. `wg genkey` tire une clé privée au hasard. `wg pubkey` lit une clé privée et en déduit la publique : c'est à sens unique, comme toujours en cryptographie asymétrique. Une clé tient en 44 caractères, assez peu pour être dictée au téléphone.
@@ -94,7 +94,7 @@ root@portable-camille:/etc/wireguard# umask 077
 root@portable-camille:/etc/wireguard# wg genkey > portable.key
 root@portable-camille:/etc/wireguard# wg pubkey < portable.key > portable.pub
 root@portable-camille:/etc/wireguard# cat portable.pub
-MPT57+fO/+9UAqYpX+JZUnP8ysy8n4txtaXLc8Nc814=
+lkPStN61ohlvkmHBusK+bjB/+IAh9+dRhJNVMFm4HXs=
 ```
 
 ::: info
@@ -114,11 +114,11 @@ PrivateKey = $(cat serveur.key)
 
 [Peer]
 # Portable de Camille
-PublicKey = MPT57+fO/+9UAqYpX+JZUnP8ysy8n4txtaXLc8Nc814=
+PublicKey = lkPStN61ohlvkmHBusK+bjB/+IAh9+dRhJNVMFm4HXs=
 AllowedIPs = 10.8.0.2/32
 FIN
 root@srv-tilleuls:/etc/wireguard# ls -l wg0.conf
--rw------- 1 root root 223 Dec 23 09:43 wg0.conf
+-rw------- 1 root root 223 Dec 23 10:24 wg0.conf
 ```
 
 `$(cat serveur.key)` est remplacé par la clé privée du serveur au moment d'écrire le fichier. Il y a deux sortes de sections :
@@ -145,11 +145,11 @@ root@srv-tilleuls:/etc/wireguard# ip -br address show wg0
 wg0              UNKNOWN        10.8.0.1/24
 root@srv-tilleuls:/etc/wireguard# wg
 interface: wg0
-  public key: pOserDfcUya1PtrM13QXuqV6/Xa12xh5tL0g0gqcKns=
+  public key: 8j3NJINYvFE7krYxO71keSPh8lGoHJgMeyV9f8k1xQQ=
   private key: (hidden)
   listening port: 51820
 
-peer: MPT57+fO/+9UAqYpX+JZUnP8ysy8n4txtaXLc8Nc814=
+peer: lkPStN61ohlvkmHBusK+bjB/+IAh9+dRhJNVMFm4HXs=
   allowed ips: 10.8.0.2/32
 ```
 
@@ -191,7 +191,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-TILLEULS(config)#ip access-list extended DEPUIS-INTERNET
 R-TILLEULS(config-ext-nacl)#27 permit udp any host 192.168.20.10 eq 51820
 R-TILLEULS(config-ext-nacl)#end
-*Dec 23 09:43:18.709: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 10:24:19.360: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -222,7 +222,7 @@ PrivateKey = $(cat portable.key)
 
 [Peer]
 # Clinique des Tilleuls
-PublicKey = pOserDfcUya1PtrM13QXuqV6/Xa12xh5tL0g0gqcKns=
+PublicKey = 8j3NJINYvFE7krYxO71keSPh8lGoHJgMeyV9f8k1xQQ=
 Endpoint = 192.168.20.10:51820
 AllowedIPs = 10.8.0.0/24
 FIN
@@ -251,11 +251,11 @@ PING 10.8.0.1 (10.8.0.1) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.117/0.154/0.228/0.052 ms
 root@portable-camille:/etc/wireguard# wg
 interface: wg0
-  public key: MPT57+fO/+9UAqYpX+JZUnP8ysy8n4txtaXLc8Nc814=
+  public key: lkPStN61ohlvkmHBusK+bjB/+IAh9+dRhJNVMFm4HXs=
   private key: (hidden)
-  listening port: 40439
+  listening port: 40745
 
-peer: pOserDfcUya1PtrM13QXuqV6/Xa12xh5tL0g0gqcKns=
+peer: 8j3NJINYvFE7krYxO71keSPh8lGoHJgMeyV9f8k1xQQ=
   endpoint: 192.168.20.10:51820
   allowed ips: 10.8.0.0/24
   latest handshake: 2 seconds ago
@@ -293,10 +293,10 @@ root@srv-tilleuls:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -nn -r /root/tunnel.pcap
 reading from file /root/tunnel.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:43:20.710287 IP 203.0.113.50.40439 > 192.168.20.10.51820: UDP, length 128
-09:43:20.710287 IP 192.168.20.10.51820 > 203.0.113.50.40439: UDP, length 128
-09:43:21.710404 IP 203.0.113.50.40439 > 192.168.20.10.51820: UDP, length 128
-09:43:21.710404 IP 192.168.20.10.51820 > 203.0.113.50.40439: UDP, length 128
+10:24:21.360600 IP 203.0.113.50.40745 > 192.168.20.10.51820: UDP, length 128
+10:24:21.360600 IP 192.168.20.10.51820 > 203.0.113.50.40745: UDP, length 128
+10:24:22.360716 IP 203.0.113.50.40745 > 192.168.20.10.51820: UDP, length 128
+10:24:22.360716 IP 192.168.20.10.51820 > 203.0.113.50.40745: UDP, length 128
 [1]+  Done                    tcpdump -nn -i eth0 udp port 51820 -c 4 -w /root/tunnel.pcap
 root@srv-tilleuls:~# tcpdump -nn -X -r /root/tunnel.pcap | grep -c Moka
 reading from file /root/tunnel.pcap, link-type EN10MB (Ethernet), snapshot length 262144
@@ -310,7 +310,7 @@ Et le pirate, que voit-il s'il frappe à la porte ?
 
 ```console
 root@pc-pirate:~# nmap -sU -p 51820 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 09:43 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 10:24 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000093s latency).
 PORT      STATE         SERVICE
@@ -334,33 +334,33 @@ Enter same passphrase again:
 Your identification has been saved in /home/user/.ssh/id_ed25519
 Your public key has been saved in /home/user/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:6F8wItg0iihhljZVJwmu371aQkf82/HFnyhsNBDZcDw camille@portable
+SHA256:MffiKgMdWagT6oTA67NWYSnharEPkWwuKEs+CqWc2ME camille@portable
 The key's randomart image is:
 +--[ED25519 256]--+
-|   ooo.. o=.     |
-|  +  .+  .oE     |
-|.* .o  o .  .    |
-|=oo= .... .   .  |
-|+.o o.o.S. +   o |
-|. . ooo. o= + o o|
-|   . o.o ..= o ..|
-|      o.... .    |
-|     ....        |
+|.      .         |
+|.o  . . .        |
+|+.+..o oo .      |
+|.@o+o o  + .     |
+|*oE .o .S . .    |
+|B%oo. .  . .     |
+|X+B  .    .      |
+|o= .  o  .       |
+|+ .    o.        |
 +----[SHA256]-----+
 user@portable-camille:~$ cat ~/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7zKW3oH2z5nP3HxCbX50T8SS2ZEn9m5H+4xJqj3p0L camille@portable
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIfFfkDj+M9grnAd2c8nI8JmLRH+eW67SJ7idkdzWvoj camille@portable
 ```
 
 Camille l'autorise depuis son poste de la clinique, où elle a déjà accès :
 
 ```console
-user@pc-admin:~$ ssh camille@srv-tilleuls "echo 'from=\"10.8.0.2\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7zKW3oH2z5nP3HxCbX50T8SS2ZEn9m5H+4xJqj3p0L camille@portable' >> .ssh/authorized_keys; cut -c 1-60 .ssh/authorized_keys"
+user@pc-admin:~$ ssh camille@srv-tilleuls "echo 'from=\"10.8.0.2\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIfFfkDj+M9grnAd2c8nI8JmLRH+eW67SJ7idkdzWvoj camille@portable' >> .ssh/authorized_keys; cut -c 1-60 .ssh/authorized_keys"
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 Enter passphrase for key '/home/user/.ssh/id_ed25519':
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF6X+zeWBK3H1pJ12wtZeVF2
-from="10.8.0.2" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7zKW3o
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINeGE9wzdJtyBhmtYhFAtMKK
+from="10.8.0.2" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIfFfkDj
 ```
 
 Voici où sert l'idée de tout à l'heure. Le mot `from="10.8.0.2"`, devant la clé, ajoute une condition : cette clé n'est acceptée que si l'on arrive de l'adresse `10.8.0.2`. Or cette adresse ne s'obtient qu'avec la clé WireGuard. Voler la clé SSH ne suffit plus : il faut aussi le tunnel.
@@ -385,7 +385,7 @@ Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 Enter passphrase for key '/home/user/.ssh/id_ed25519':
 srv-tilleuls
-10.8.0.2 44142 10.8.0.1 22
+10.8.0.2 32960 10.8.0.1 22
 ```
 
 Camille est entrée. La variable `SSH_CONNECTION` raconte le voyage : de `10.8.0.2` vers `10.8.0.1`, par le tunnel. Et par la grande porte ?
