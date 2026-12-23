@@ -86,6 +86,12 @@ Ce que le pare-feu fait d'un paquet suit un ordre précis, que l'on retrouvera d
 
 Cet ordre explique la plupart des mystères de NAT : « pourquoi ma règle ne correspond pas ? » Parce que le paquet a déjà changé d'adresse avant d'arriver à elle.
 
+### Exercices
+
+1. Le serveur web doit maintenant répondre aussi en HTTPS, sur la même adresse publique. Que faut-il ajouter ? Écrivez-le.
+2. `PC-ADMIN` et un second poste sortent au même instant vers le même serveur, avec le même port source `50000`. Comment le FortiGate distingue-t-il les réponses ?
+3. Dans la politique qui publie le serveur, un collègue remplace la destination `VIP-WEB` par l'adresse privée `192.168.20.10`. Que se passe-t-il ?
+
 ::: summary
 - Le **NAT** remplace des adresses dans les paquets. **SNAT** traduit la source (sortir sur Internet), **DNAT** traduit la destination (publier un serveur).
 - Le SNAT s'active par `set nat enable` dans la politique ; plusieurs machines partagent une adresse grâce aux ports (**PAT**). Un **IP pool** permet de choisir d'autres adresses de sortie.

@@ -6,30 +6,7 @@ Un pare-feu est l'équipement de sécurité de l'entreprise… et lui-même une 
 
 Le premier contrôle est celui de l'**accès d'administration** : sur quelles interfaces le pare-feu répond-il à `https` et `ssh` ? Relisons notre WAN et notre LAN :
 
-```fortios
-FGT-01 # show system interface wan1
-config system interface
-    edit "wan1"
-        set vdom "root"
-        set alias "INTERNET"
-        set role wan
-        set mode static
-        set ip 203.0.113.2 255.255.255.252
-        set allowaccess ping
-    next
-end
-FGT-01 # show system interface port1
-config system interface
-    edit "port1"
-        set vdom "root"
-        set alias "LAN"
-        set role lan
-        set mode static
-        set ip 192.168.10.1 255.255.255.0
-        set allowaccess ping https ssh
-    next
-end
-```
+{{step:ch22-audit-acces}}
 
 Le WAN n'accepte que `ping` : personne d'Internet ne peut tenter de se connecter à l'administration. Le LAN accepte `https` et `ssh`, c'est le minimum utile. Aucun `http` (en clair) ni `telnet` (en clair, obsolète) n'est ouvert nulle part : un mot de passe d'administrateur ne doit jamais transiter en clair.
 
@@ -41,40 +18,11 @@ La règle : on n'ouvre `https`/`ssh` que sur une interface **interne**, et idéa
 
 Par défaut, un compte administrateur peut avoir un mot de passe d'un seul caractère. La **politique de mots de passe** met fin à cela :
 
-```fortios
-FGT-01 # config system password-policy
-FGT-01 (password-policy) # set status enable
-FGT-01 (password-policy) # set apply-to admin-password
-FGT-01 (password-policy) # set minimum-length 12
-FGT-01 (password-policy) # set min-lower-case-letter 1
-FGT-01 (password-policy) # set min-upper-case-letter 1
-FGT-01 (password-policy) # set min-non-alphanumeric 1
-FGT-01 (password-policy) # set min-number 1
-FGT-01 (password-policy) # end
-FGT-01 # show system password-policy
-config system password-policy
-    set status enable
-    set apply-to admin-password
-    set minimum-length 12
-    set min-lower-case-letter 1
-    set min-upper-case-letter 1
-    set min-non-alphanumeric 1
-    set min-number 1
-end
-```
+{{step:ch22-mots-de-passe}}
 
 Elle exige douze caractères au minimum, avec minuscule, majuscule, chiffre et caractère spécial. Vérifions qu'elle est réellement appliquée : on tente de créer un compte avec le mot de passe `1234` :
 
-```fortios
-FGT-01 # config system admin
-FGT-01 (admin) # edit "stagiaire"
-new entry 'stagiaire' added
-FGT-01 (stagiaire) # set password "1234"
-value parse error before '1234'
-Command fail. Return code -61
-NOTE: the password policy asks for at least 12 characters.
-FGT-01 (stagiaire) # abort
-```
+{{step:ch22-mot-de-passe-faible}}
 
 Le pare-feu **refuse** (`the password policy asks for at least 12 characters`), et la commande `abort` annule la création du compte `stagiaire`. Le contrôle fait ce qu'il annonce ; un contrôle qu'on n'a pas testé n'est qu'une promesse.
 
@@ -82,39 +30,7 @@ Le pare-feu **refuse** (`the password policy asks for at least 12 characters`), 
 
 Le compte `admin` d'usine a **tous les droits**. Donner ce compte à tout le monde, c'est comme donner le passe-partout de l'immeuble à chaque locataire. On crée donc des comptes **nominatifs**, avec un **profil** qui limite ce qu'ils peuvent faire. Voici un profil en **lecture seule**, et un compte pour l'auditeur, utilisable **uniquement depuis un poste précis** (`trusthost1`) :
 
-```fortios
-FGT-01 # config system accprofile
-FGT-01 (accprofile) # edit "lecture-seule"
-new entry 'lecture-seule' added
-FGT-01 (lecture-seule) # set secfabgrp read
-FGT-01 (lecture-seule) # set ftviewgrp read
-FGT-01 (lecture-seule) # set authgrp read
-FGT-01 (lecture-seule) # set sysgrp read
-FGT-01 (lecture-seule) # set netgrp read
-FGT-01 (lecture-seule) # set loggrp read
-FGT-01 (lecture-seule) # set fwgrp read
-FGT-01 (lecture-seule) # set vpngrp read
-FGT-01 (lecture-seule) # set utmgrp read
-FGT-01 (lecture-seule) # set wifi read
-FGT-01 (lecture-seule) # next
-FGT-01 (accprofile) # end
-FGT-01 # config system admin
-FGT-01 (admin) # edit "auditeur"
-new entry 'auditeur' added
-FGT-01 (auditeur) # set accprofile "lecture-seule"
-FGT-01 (auditeur) # set password "AuditeurBrumevent#2026"
-FGT-01 (auditeur) # set trusthost1 192.168.10.10 255.255.255.255
-FGT-01 (auditeur) # next
-FGT-01 (admin) # end
-FGT-01 # show system admin auditeur
-config system admin
-    edit "auditeur"
-        set password ENC BxoWHR0qJl8xGxgYCRcRCxAOQVVRRA==
-        set accprofile "lecture-seule"
-        set trusthost1 192.168.10.10 255.255.255.255
-    next
-end
-```
+{{step:ch22-profil}}
 
 Le mot de passe est stocké chiffré (`ENC`). `accprofile "lecture-seule"` : l'auditeur peut tout **lire**, rien **modifier**. `trusthost1 192.168.10.10 255.255.255.255` : même avec le bon mot de passe, il ne peut se connecter que depuis cette adresse. Deux protections de plus qui valent mieux qu'un mot de passe seul.
 
@@ -126,31 +42,13 @@ Le principe du **moindre privilège** : chacun reçoit les droits strictement n�
 
 Un attaquant qui essaie des mots de passe en boucle (attaque par force brute) doit être arrêté. On verrouille le compte après trois échecs, pendant cinq minutes. On peut aussi déplacer les ports d'administration, un petit obstacle qui écarte les scans automatiques les plus paresseux (ce n'est **pas** une vraie protection, juste du bruit en moins dans les journaux) :
 
-```fortios
-FGT-01 # config system global
-FGT-01 (global) # set admin-lockout-threshold 3
-FGT-01 (global) # set admin-lockout-duration 300
-FGT-01 (global) # set admin-sport 8443
-FGT-01 (global) # set admin-ssh-port 2222
-FGT-01 (global) # end
-FGT-01 # show full-configuration system global
-[... 55 lignes omises ...]
-```
+{{step:ch22-verrouillage}}
 
 ### 5. Une bannière légale
 
 Avant même de demander un mot de passe, le pare-feu peut afficher un avertissement. Cela n'arrête aucun pirate, mais c'est **juridiquement utile** : un intrus ne pourra pas prétendre qu'il ignorait que l'accès était réservé, et vos administrateurs savent que leurs actions sont journalisées. Faites valider le texte par votre service juridique.
 
-```fortios
-FGT-01 # config system global
-FGT-01 (global) # set pre-login-banner enable
-FGT-01 (global) # end
-FGT-01 # config system replacemsg admin "pre_admin-disclaimer-text"
-new entry 'pre_admin-disclaimer-text' added
-FGT-01 (pre_admin-discla~ext) # set buffer "ACCES RESERVE AUX PERSONNES AUTORISEES. TOUTE ACTION EST JOURNALISEE."
-FGT-01 (pre_admin-discla~ext) # next
-FGT-01 (admin) # end
-```
+{{step:ch22-banniere}}
 
 ### 6. Sauvegarder
 
@@ -162,28 +60,21 @@ TFTP n'authentifie personne : n'importe qui sur le réseau d'administration peut
 
 Le pare-feu envoie sa sauvegarde. La dernière valeur de la commande est le **mot de passe de chiffrement** du fichier : sans lui, la restauration est impossible. On le conserve ailleurs que dans le fichier lui-même, dans un coffre.
 
-```fortios
-FGT-01 # execute backup config tftp brumevent-durci.conf 192.168.10.10 MotDePasseSauvegarde2026
-```
+{{step:ch22-sauvegarde}}
 
 Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisible sans le mot de passe :
 
-```console
-root@pc-admin:~# ls -l /srv/tftp
-total 104
--rw-r--r-- 1 root root  1269 Dec 22 20:39 brumevent-ca.crt
--rw-r--r-- 1 tftp tftp 92445 Dec 22 20:40 brumevent-durci.conf
--rw-r--r-- 1 root root  1229 Dec 22 20:39 FGT-VPN.crt
--rw-r--r-- 1 tftp tftp  1050 Dec 22 20:39 FGT-VPN.csr
-root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
-#FGTCONFIG-ENCRYPTED-AES256-GCM
-faUPx3uKSgBoGmy8vRBTkvS7mZMpQr+xc2+TEpeWIcnNO3iKsyuP8DtrK4V4vr7Z
-6fdVwd6k93tFcTsoExKHkFC
-```
+{{step:ch22-fichier}}
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).
 
 Une bonne politique de sauvegarde, c'est : une sauvegarde **avant chaque changement important**, une sauvegarde **quotidienne automatique**, plusieurs **versions conservées** (on compare une version à la précédente pour retrouver « qui a changé quoi », en complément du journal d'événements), un **test de restauration** régulier, et une copie **hors site**.
+
+### Exercices
+
+1. Rosalie Ménard doit pouvoir remplacer l'administrateur en son absence. Créez son compte, utilisable depuis `PC-ADMIN` seulement. Pourquoi ne pas lui donner le mot de passe de `admin` ?
+2. Vos sauvegardes sont faites chaque nuit, chiffrées, sur le poste de l'administrateur. Citez deux faiblesses.
+3. Un attaquant tente mille mots de passe par heure contre le compte `admin`. Quelles mesures de ce chapitre le gênent ?
 
 ::: summary
 - Le durcissement réduit la surface d'attaque : administration seulement sur des interfaces internes, jamais `http` ni `telnet`.

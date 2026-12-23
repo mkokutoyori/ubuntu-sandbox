@@ -105,7 +105,7 @@ SW-CLV(config-if)#switchport trunk encapsulation dot1q
 SW-CLV(config-if)#switchport mode trunk
 SW-CLV(config-if)#switchport trunk allowed vlan 10,20,30,40
 SW-CLV(config-if)#end
-*Dec 22 20:34:14.807: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 00:34:00.748: %SYS-5-CONFIG_I: Configured from console by console
 SW-CLV#write memory
 Building configuration...
 [OK]

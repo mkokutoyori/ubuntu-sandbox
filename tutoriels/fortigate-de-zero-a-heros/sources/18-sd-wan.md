@@ -94,6 +94,12 @@ Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :
 
 À ce stade, le laboratoire est dans l'état du point de contrôle `06-sdwan.json`.
 
+### Exercices
+
+1. Le lien A répond, mais sa latence passe de 10 à 400 millisecondes. Une simple route statique de secours aurait-elle basculé ? Et notre règle ?
+2. Votre sonde interroge l'adresse du routeur de l'opérateur, juste au bout du câble. En quoi est-ce insuffisant ?
+3. Pendant la bascule, les téléchargements en cours sont coupés, alors que les nouvelles pages s'affichent. Pourquoi ?
+
 ::: summary
 - Le **SD-WAN** réunit plusieurs liens en une **zone** et choisit le meilleur chemin selon la qualité mesurée.
 - Une interface ne rejoint un SD-WAN que si plus rien ne la référence ; on remplace partout l'interface par la zone.

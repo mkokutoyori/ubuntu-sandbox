@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-22T20:28:50.637Z",
+  "exportedAt": "2026-12-23T00:23:40.552Z",
   "devices": [
     {
-      "id": "1797971329265-1",
+      "id": "1797985419233-1",
       "type": "firewall-fortinet",
       "name": "FGT-A",
       "x": 400,
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "1797971329265-2",
+      "id": "1797985419233-2",
       "type": "firewall-fortinet",
       "name": "FGT-B",
       "x": 400,
@@ -108,7 +108,7 @@
       ]
     },
     {
-      "id": "1797971329265-3",
+      "id": "1797985419233-3",
       "type": "switch-generic",
       "name": "SW-HA-LAN",
       "x": 200,
@@ -214,7 +214,7 @@
       ]
     },
     {
-      "id": "1797971329265-4",
+      "id": "1797985419233-4",
       "type": "switch-generic",
       "name": "SW-HA-DMZ",
       "x": 600,
@@ -320,7 +320,7 @@
       ]
     },
     {
-      "id": "1797971329265-5",
+      "id": "1797985419233-5",
       "type": "linux-pc",
       "name": "PC-HA",
       "x": 40,
@@ -425,7 +425,7 @@
       ]
     },
     {
-      "id": "1797971329265-6",
+      "id": "1797985419233-6",
       "type": "linux-server",
       "name": "SRV-HA",
       "x": 780,
@@ -523,6 +523,13 @@
           "uid": 0,
           "gid": 0,
           "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         }
       ],
       "removedPaths": [
@@ -532,58 +539,58 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797971329265-1",
+      "sourceDeviceId": "1797985419233-1",
       "sourceInterfaceId": "port5",
-      "targetDeviceId": "1797971329265-2",
+      "targetDeviceId": "1797985419233-2",
       "targetInterfaceId": "port5",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-1",
+      "sourceDeviceId": "1797985419233-1",
       "sourceInterfaceId": "port6",
-      "targetDeviceId": "1797971329265-2",
+      "targetDeviceId": "1797985419233-2",
       "targetInterfaceId": "port6",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-1",
+      "sourceDeviceId": "1797985419233-1",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797971329265-3",
+      "targetDeviceId": "1797985419233-3",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-2",
+      "sourceDeviceId": "1797985419233-2",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797971329265-3",
+      "targetDeviceId": "1797985419233-3",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-1",
+      "sourceDeviceId": "1797985419233-1",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797971329265-4",
+      "targetDeviceId": "1797985419233-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-2",
+      "sourceDeviceId": "1797985419233-2",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797971329265-4",
+      "targetDeviceId": "1797985419233-4",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-5",
+      "sourceDeviceId": "1797985419233-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797971329265-3",
+      "targetDeviceId": "1797985419233-3",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971329265-6",
+      "sourceDeviceId": "1797985419233-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797971329265-4",
+      "targetDeviceId": "1797985419233-4",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }

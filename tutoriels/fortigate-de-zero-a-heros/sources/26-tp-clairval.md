@@ -13,7 +13,7 @@ Repartez du point de contrôle `15-clairval-inspection.json`. Quelques indices s
 
 - la zone `AGENTS` contient les guichets **et** les conseillers : l'interface ne suffira pas à les distinguer ;
 - vous avez déjà créé tous les profils nécessaires ;
-- relisez la question 3 du chapitre 23.
+- relisez la question 3 du chapitre 24.
 
 Je vous laisse chercher. Vraiment !
 

@@ -1,4 +1,4 @@
-# Partie 7 : Exploiter, durcir, auditer {.part}
+# Partie 8 : Exploiter, durcir, auditer {.part}
 
 ::: part-intro
 Un pare-feu en production, ce n'est plus un projet : c'est un équipement qui doit être surveillé, compris quand il se comporte mal, et prouvé conforme quand on vous le demande. Dans cette dernière partie, nous allons voir comment les **journaux** racontent l'histoire du pare-feu, comment **dépanner** avec méthode, comment le **durcir**, et enfin comment un auditeur en juge la configuration.
@@ -87,8 +87,14 @@ Le journal d'événements garde la trace de **chaque modification de configurati
 Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.
 
 ::: info
-Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**attribut**, mais pas son ancienne et sa nouvelle valeur. Pour reconstituer ce qui a changé, on compare des **sauvegardes** successives de la configuration, ce que nous verrons au chapitre 28. Ce couple (journal d'événements + sauvegardes datées) permet de répondre à « qui a changé quoi, quand ».
+Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**attribut**, mais pas son ancienne et sa nouvelle valeur. Pour reconstituer ce qui a changé, on compare des **sauvegardes** successives de la configuration, ce que nous verrons au chapitre 34. Ce couple (journal d'événements + sauvegardes datées) permet de répondre à « qui a changé quoi, quand ».
 :::
+
+### Exercices
+
+1. Quelle commande tapez-vous pour savoir qui a modifié une politique, et par quel canal ?
+2. Votre obligation de conservation est d'un an ; le disque du pare-feu est plein au bout de six semaines. Que se passe-t-il pour les journaux les plus anciens ? Que proposez-vous ?
+3. Pourquoi journaliser les refus, alors que rien n'est passé ?
 
 ::: summary
 - Trois familles de journaux : **trafic** (catégorie 0), **événements** (1) et **UTM** (3).

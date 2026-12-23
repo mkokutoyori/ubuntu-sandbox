@@ -1,0 +1,1291 @@
+{
+  "version": 1,
+  "projectName": "FortiGate de zero a heros - Campus",
+  "exportedAt": "2026-12-23T00:25:00.729Z",
+  "devices": [
+    {
+      "id": "1797986904280-1",
+      "type": "firewall-fortinet",
+      "name": "FGT-SRG",
+      "x": 420,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:01",
+          "ipAddress": "10.70.10.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:02",
+          "ipAddress": "203.0.113.1",
+          "subnetMask": "255.255.255.128"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:03",
+          "ipAddress": "10.80.10.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:04"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:08",
+          "ipAddress": "198.18.10.2",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:09",
+          "ipAddress": "198.18.20.2",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:0a"
+        },
+        {
+          "name": "VL-FIL0",
+          "mac": "02:00:00:00:01:05",
+          "ipAddress": "10.255.0.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "VL-FIL1",
+          "mac": "02:00:00:00:01:06",
+          "ipAddress": "10.255.0.2",
+          "subnetMask": "255.255.255.252"
+        }
+      ],
+      "runningConfigText": "#config-version=FGVMK6-7.6.2-FW-build3462-250127:opmode=0:vdom=1:user=admin\nconfig vdom\n    edit \"root\"\n    next\n    edit \"FILIALE\"\n    next\nend\nconfig global\nconfig system global\n    set hostname \"FGT-SRG\"\n    set vdom-mode multi-vdom\nend\nconfig system vdom-property\n    edit \"root\"\n    next\n    edit \"FILIALE\"\n        set session 200\n        set firewall-policy 20\n    next\nend\nconfig system vdom-link\n    edit \"VL-FIL\"\n    next\nend\nconfig system email-server\n    set server \"10.70.10.20\"\n    set port 25\n    set security none\nend\nconfig system interface\n    edit \"port1\"\n        set vdom \"root\"\n        set role lan\n        set mode static\n        set ip 10.70.10.1 255.255.255.0\n        set allowaccess ping https ssh snmp\n        config ipv6\n            set ip6-address 2001:db8:70:10::1/64\n            set ip6-allowaccess ping\n            set ip6-send-adv enable\n            config ip6-prefix-list\n                edit 2001:db8:70:10::/64\n                next\n            end\n        end\n    next\n    edit \"port2\"\n        set vdom \"root\"\n        set role lan\n        set mode static\n        set ip 203.0.113.1 255.255.255.128\n        set allowaccess ping\n        config ipv6\n            set ip6-address 2001:db8:70:20::1/64\n            set ip6-allowaccess ping\n        end\n    next\n    edit \"port3\"\n        set vdom \"FILIALE\"\n        set role lan\n        set mode static\n        set ip 10.80.10.1 255.255.255.0\n        set allowaccess ping ssh\n    next\n    edit \"port4\"\n        set vdom \"root\"\n        set role lan\n    next\n    edit \"port5\"\n        set vdom \"root\"\n        set role lan\n    next\n    edit \"port6\"\n        set vdom \"root\"\n        set role lan\n    next\n    edit \"port7\"\n        set vdom \"root\"\n        set role lan\n    next\n    edit \"wan1\"\n        set vdom \"root\"\n        set role wan\n        set mode static\n        set ip 198.18.10.2 255.255.255.252\n        set allowaccess ping\n        config ipv6\n            set ip6-address 2001:db8:f1::2/64\n            set ip6-allowaccess ping\n        end\n    next\n    edit \"wan2\"\n        set vdom \"root\"\n        set role wan\n        set mode static\n        set ip 198.18.20.2 255.255.255.252\n        set allowaccess ping\n        set status up\n    next\n    edit \"dmz\"\n        set vdom \"root\"\n        set role dmz\n    next\n    edit \"VL-FIL0\"\n        set vdom \"root\"\n        set ip 10.255.0.1 255.255.255.252\n        set allowaccess ping\n    next\n    edit \"VL-FIL1\"\n        set vdom \"FILIALE\"\n        set ip 10.255.0.2 255.255.255.252\n        set allowaccess ping\n    next\nend\nconfig system ntp\n    set ntpsync enable\n    set server-mode enable\nend\nconfig system session-helper\n    edit 1\n        set name pptp\n        set protocol 6\n        set port 1723\n    next\n    edit 2\n        set name h323\n        set protocol 6\n        set port 1720\n    next\n    edit 3\n        set name ras\n        set protocol 17\n        set port 1719\n    next\n    edit 4\n        set name tns\n        set protocol 6\n        set port 1521\n    next\n    edit 5\n        set name tftp\n        set protocol 17\n        set port 69\n    next\n    edit 6\n        set name rtsp\n        set protocol 6\n        set port 554\n    next\n    edit 7\n        set name rtsp\n        set protocol 6\n        set port 7070\n    next\n    edit 8\n        set name rtsp\n        set protocol 6\n        set port 8554\n    next\n    edit 9\n        set name ftp\n        set protocol 6\n        set port 21\n    next\n    edit 10\n        set name mms\n        set protocol 6\n        set port 1863\n    next\n    edit 11\n        set name pmap\n        set protocol 6\n        set port 111\n    next\n    edit 12\n        set name pmap\n        set protocol 17\n        set port 111\n    next\n    edit 13\n        set name sip\n        set protocol 17\n        set port 5060\n    next\n    edit 14\n        set name dns-udp\n        set protocol 17\n        set port 53\n    next\n    edit 15\n        set name rsh\n        set protocol 6\n        set port 514\n    next\n    edit 16\n        set name rsh\n        set protocol 6\n        set port 512\n    next\n    edit 17\n        set name dcerpc\n        set protocol 6\n        set port 135\n    next\n    edit 18\n        set name dcerpc\n        set protocol 17\n        set port 135\n    next\n    edit 19\n        set name mgcp\n        set protocol 17\n        set port 2427\n    next\n    edit 20\n        set name mgcp\n        set protocol 17\n        set port 2727\n    next\nend\nconfig system snmp sysinfo\n    set status enable\n    set description \"Pare-feu du siege\"\n    set contact-info \"securite@brumevent.example\"\n    set location \"Port-Aurel, salle B\"\nend\nconfig system snmp user\n    edit \"superviseur\"\n        set queries enable\n        set notify-hosts 10.70.10.20\n        set security-level auth-priv\n        set auth-proto sha256\n        set auth-pwd ENC BB0HGQw5NkMHRCwAGAlZV1I=\n        set priv-proto aes256\n        set priv-pwd ENC BB0HGQw5NkMHRD0HBRdZV1I=\n    next\nend\nconfig system object-tagging\n    edit \"default\"\n    next\nend\nconfig firewall multicast-address6\n    edit \"all\"\n        set ip6 \"ff00::/8\"\n    next\nend\nconfig system custom-language\n    edit \"en\"\n        set filename \"en\"\n    next\n    edit \"fr\"\n        set filename \"fr\"\n    next\n    edit \"sp\"\n        set filename \"sp\"\n    next\n    edit \"pg\"\n        set filename \"pg\"\n    next\n    edit \"x-sjis\"\n        set filename \"x-sjis\"\n    next\n    edit \"big5\"\n        set filename \"big5\"\n    next\n    edit \"GB2312\"\n        set filename \"GB2312\"\n    next\n    edit \"euc-kr\"\n        set filename \"euc-kr\"\n    next\nend\nconfig system storage\n    edit \"Virtual-Disk\"\n        set status enable\n        set usage log\n    next\nend\nconfig webfilter ftgd-local-cat\n    edit \"custom1\"\n        set status enable\n        set id 140\n    next\n    edit \"custom2\"\n        set status enable\n        set id 141\n    next\nend\nconfig webfilter ftgd-risk-level\n    edit \"high\"\n        set high 100\n        set low 91\n    next\n    edit \"suspicious\"\n        set high 90\n        set low 71\n    next\n    edit \"moderate\"\n        set high 70\n        set low 51\n    next\n    edit \"low\"\n        set high 50\n        set low 21\n    next\n    edit \"trustworthy\"\n        set high 20\n        set low 1\n    next\n    edit \"unrated\"\n    next\nend\nconfig system health-check-fortiguard\n    edit \"Fortinet\"\n        set server \"www.fortinet.com\"\n        set protocol http\n    next\nend\nconfig system replacemsg-image\n    edit \"logo_fnet\"\n        set image-base64 ''\n    next\n    edit \"logo_fguard_wf\"\n        set image-base64 ''\n    next\n    edit \"logo_v3_fguard_app\"\n        set image-base64 ''\n    next\nend\nconfig system accprofile\n    edit \"prof_admin\"\n        set secfabgrp read-write\n        set ftviewgrp read-write\n        set authgrp read-write\n        set sysgrp read-write\n        set netgrp read-write\n        set loggrp read-write\n        set fwgrp read-write\n        set vpngrp read-write\n        set utmgrp read-write\n        set wanoptgrp read-write\n        set wifi read-write\n    next\nend\nconfig system admin\n    edit \"admin\"\n        set accprofile \"super_admin\"\n    next\n    edit \"admin.filiale\"\n        set password ENC AAYeHQgjNgBBWV9DTQ==\n        set accprofile \"prof_admin\"\n        set vdom \"FILIALE\"\n    next\nend\nend\nconfig vdom\nedit root\nconfig firewall address\n    edit \"none\"\n        set uuid 0210369a-f22d-51f1-9af3-edecf89ac87d\n        set type ipmask\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 255.255.255.255\n    next\n    edit \"login.microsoftonline.com\"\n        set uuid 021124e2-f22d-51f1-4d33-02d5ea40a1e1\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"login.microsoftonline.com\"\n        set cache-ttl 0\n    next\n    edit \"login.microsoft.com\"\n        set uuid 02119706-f22d-51f1-0ae1-89b32fbc863d\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"login.microsoft.com\"\n        set cache-ttl 0\n    next\n    edit \"login.windows.net\"\n        set uuid 0211d860-f22d-51f1-8960-82633743415d\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"login.windows.net\"\n        set cache-ttl 0\n    next\n    edit \"gmail.com\"\n        set uuid 02121a8c-f22d-51f1-cb79-bb8d0a1db728\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"gmail.com\"\n        set cache-ttl 0\n    next\n    edit \"wildcard.google.com\"\n        set uuid 02126dca-f22d-51f1-0139-d4286cb54649\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"*.google.com\"\n        set cache-ttl 0\n    next\n    edit \"wildcard.dropbox.com\"\n        set uuid 0212b014-f22d-51f1-6314-7fe552de4174\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"*.dropbox.com\"\n        set cache-ttl 0\n    next\n    edit \"all\"\n        set uuid 05223bc6-f22d-51f1-9657-98075cb31a07\n        set type ipmask\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 0.0.0.0\n    next\n    edit \"FIREWALL_AUTH_PORTAL_ADDRESS\"\n        set uuid 052256a6-f22d-51f1-8983-836e74b5f159\n        set type ipmask\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 0.0.0.0\n    next\n    edit \"FABRIC_DEVICE\"\n        set uuid 052266e6-f22d-51f1-470f-e0c0de391a77\n        set type ipmask\n        set comment \"IPv4 addresses of Fabric Devices.\"\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 0.0.0.0\n    next\n    edit \"SSLVPN_TUNNEL_ADDR1\"\n        set uuid 053026a0-f22d-51f1-05fe-ebf5b6823bab\n        set type iprange\n        set comment ''\n        set color 0\n        set start-ip 10.212.134.200\n        set end-ip 10.212.134.210\n    next\n    edit \"LAN-SIEGE\"\n        set uuid e5d89842-069f-d99d-8e17-e297fc8c9849\n        set subnet 10.70.10.0 255.255.255.0\n    next\n    edit \"SRV-PUBLIC\"\n        set uuid d5c79750-7592-b653-835a-03fc40fcb083\n        set subnet 203.0.113.10 255.255.255.255\n    next\n    edit \"NET-FILIALE\"\n        set uuid 9db42b77-1d11-b475-8a4c-f31dbd6341f0\n        set subnet 10.80.10.0 255.255.255.0\n    next\nend\nconfig firewall address6\n    edit \"SSLVPN_TUNNEL_IPv6_ADDR1\"\n        set uuid 0530437e-f22d-51f1-d7d3-2addea1fc1c7\n        set type ipprefix\n        set ip6 fdff:ffff::/120\n        set comment ''\n    next\n    edit \"all\"\n        set uuid 0214dae2-f22d-51f1-da53-52dd8f263b38\n        set type ipprefix\n        set ip6 ::/0\n        set comment ''\n    next\n    edit \"none\"\n        set uuid 02154fae-f22d-51f1-47ce-cde2fca67481\n        set type ipprefix\n        set ip6 ::/128\n        set comment ''\n    next\n    edit \"all6\"\n        set uuid 33e21ba2-cb36-0bf5-2b01-6bc87185b486\n        set type ipprefix\n        set ip6 ::/0\n    next\n    edit \"LAN-SIEGE-V6\"\n        set uuid 6c234ab9-2505-481d-003b-1d6365f65a24\n        set ip6 2001:db8:70:10::/64\n    next\n    edit \"SRV-PUBLIC-V6\"\n        set uuid c859a5bb-82e2-a051-d699-555d6e7ec2ab\n        set ip6 2001:db8:70:20::10/128\n    next\nend\nconfig firewall addrgrp\n    edit \"G Suite\"\n        set uuid 02131b94-f22d-51f1-77b1-260b6f72eed2\n        set member \"gmail.com\" \"wildcard.google.com\"\n        set exclude disable\n        set comment ''\n    next\n    edit \"Microsoft Office 365\"\n        set uuid 02142d68-f22d-51f1-9c33-a0281b9ac080\n        set member \"login.microsoftonline.com\" \"login.microsoft.com\" \"login.windows.net\"\n        set exclude disable\n        set comment ''\n    next\nend\nconfig firewall wildcard-fqdn custom\n    edit \"adobe\"\n        set uuid 0262a600-f22d-51f1-011c-8a7d6a64733a\n        set wildcard-fqdn \"*.adobe.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"Adobe Login\"\n        set uuid 0262da12-f22d-51f1-4911-21e577a01c34\n        set wildcard-fqdn \"*.adobelogin.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"android\"\n        set uuid 0262e700-f22d-51f1-8a20-e4bf84f7a7b9\n        set wildcard-fqdn \"*.android.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"apple\"\n        set uuid 0262ee94-f22d-51f1-6657-1aedccb5ee9a\n        set wildcard-fqdn \"*.apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"appstore\"\n        set uuid 0262f772-f22d-51f1-a126-f0b7e5521aee\n        set wildcard-fqdn \"*.appstore.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"auth.gfx.ms\"\n        set uuid 0262fcfe-f22d-51f1-f45a-5cb70a92135e\n        set wildcard-fqdn \"*.auth.gfx.ms\"\n        set color 0\n        set comment ''\n    next\n    edit \"citrix\"\n        set uuid 02630262-f22d-51f1-5d63-f79bdcef17e8\n        set wildcard-fqdn \"*.citrixonline.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"dropbox.com\"\n        set uuid 02630b9a-f22d-51f1-212c-412a39e7f1f8\n        set wildcard-fqdn \"*.dropbox.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"eease\"\n        set uuid 02631428-f22d-51f1-732a-2b01b9136568\n        set wildcard-fqdn \"*.eease.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"firefox update server\"\n        set uuid 026319be-f22d-51f1-2cfb-52c9e2c68274\n        set wildcard-fqdn \"aus*.mozilla.org\"\n        set color 0\n        set comment ''\n    next\n    edit \"fortinet\"\n        set uuid 02631ef0-f22d-51f1-005b-b5793b47313e\n        set wildcard-fqdn \"*.fortinet.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"googleapis.com\"\n        set uuid 02632652-f22d-51f1-c082-3f862442c719\n        set wildcard-fqdn \"*.googleapis.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-drive\"\n        set uuid 02632ba2-f22d-51f1-04f4-b275ee7f51bd\n        set wildcard-fqdn \"*drive.google.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-play2\"\n        set uuid 02635942-f22d-51f1-e4c3-4822bb709bd7\n        set wildcard-fqdn \"*.ggpht.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-play3\"\n        set uuid 02636b12-f22d-51f1-f14d-83cb31e0a460\n        set wildcard-fqdn \"*.books.google.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"Gotomeeting\"\n        set uuid 026375b2-f22d-51f1-6c0b-30f17009d95b\n        set wildcard-fqdn \"*.gotomeeting.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"icloud\"\n        set uuid 026390c4-f22d-51f1-e75a-d4b8a716a165\n        set wildcard-fqdn \"*.icloud.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"itunes\"\n        set uuid 0263c576-f22d-51f1-5d53-15d92d411374\n        set wildcard-fqdn \"*itunes.apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"microsoft\"\n        set uuid 0263d2d2-f22d-51f1-f0be-f6ec4bcab636\n        set wildcard-fqdn \"*.microsoft.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"skype\"\n        set uuid 0263d98a-f22d-51f1-f1ec-92f20801d9e1\n        set wildcard-fqdn \"*.messenger.live.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"softwareupdate.vmware.com\"\n        set uuid 0263e088-f22d-51f1-09dc-0ccdad600405\n        set wildcard-fqdn \"*.softwareupdate.vmware.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"verisign\"\n        set uuid 0263e902-f22d-51f1-2497-de3a6f498875\n        set wildcard-fqdn \"*.verisign.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"Windows update 2\"\n        set uuid 0263eec0-f22d-51f1-2297-624e5ae9d987\n        set wildcard-fqdn \"*.windowsupdate.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"live.com\"\n        set uuid 0263f690-f22d-51f1-9804-3230b36ca17b\n        set wildcard-fqdn \"*.live.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-play\"\n        set uuid 0263fdb6-f22d-51f1-cf33-f2bae71cabc1\n        set wildcard-fqdn \"*play.google.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"update.microsoft.com\"\n        set uuid 02640536-f22d-51f1-fe7c-7d0180e34c29\n        set wildcard-fqdn \"*update.microsoft.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"swscan.apple.com\"\n        set uuid 02640d1a-f22d-51f1-00f6-758f542e045b\n        set wildcard-fqdn \"*swscan.apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"autoupdate.opera.com\"\n        set uuid 026413fa-f22d-51f1-6051-87febb4dfc00\n        set wildcard-fqdn \"*autoupdate.opera.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"cdn-apple\"\n        set uuid 02641abc-f22d-51f1-6827-ae451d632a98\n        set wildcard-fqdn \"*.cdn-apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"mzstatic-apple\"\n        set uuid 026423cc-f22d-51f1-dbc8-51314324c4e0\n        set wildcard-fqdn \"*.mzstatic.com\"\n        set color 0\n        set comment ''\n    next\nend\nconfig firewall multicast-address\n    edit \"all\"\n        set start-ip 224.0.0.0\n        set end-ip 239.255.255.255\n    next\n    edit \"all_hosts\"\n        set start-ip 224.0.0.1\n        set end-ip 224.0.0.1\n    next\n    edit \"all_routers\"\n        set start-ip 224.0.0.2\n        set end-ip 224.0.0.2\n    next\n    edit \"Bonjour\"\n        set start-ip 224.0.0.251\n        set end-ip 224.0.0.251\n    next\n    edit \"EIGRP\"\n        set start-ip 224.0.0.10\n        set end-ip 224.0.0.10\n    next\n    edit \"OSPF\"\n        set start-ip 224.0.0.5\n        set end-ip 224.0.0.6\n    next\nend\nconfig firewall service custom\n    edit \"ALL\"\n        set uuid 2344a46c-139f-4067-7ec1-cc8763aee67d\n        set protocol IP\n        set protocol-number 0\n    next\n    edit \"ALL_TCP\"\n        set uuid 73ab82f4-015a-6e97-a426-6aeaac7bb2be\n        set tcp-portrange 1-65535\n    next\n    edit \"ALL_UDP\"\n        set uuid eec222e0-ee17-0d0f-2ace-ab1354ac3b38\n        set udp-portrange 1-65535\n    next\n    edit \"ALL_ICMP\"\n        set uuid 012fac64-e027-d84d-c697-37e3963297a6\n        set protocol ICMP\n    next\n    edit \"PING\"\n        set uuid ee26ac41-5252-adcd-3874-3bab784fb654\n        set protocol ICMP\n        set icmptype 8\n    next\n    edit \"ALL_ICMP6\"\n        set uuid 300c4516-32df-ead7-d437-520881ea5b7a\n    next\n    edit \"PING6\"\n        set uuid 5de17f55-7f24-6665-a906-174aac54823b\n    next\n    edit \"HTTP\"\n        set uuid 160cb0ad-a01f-7c75-8d70-7dde5de820f0\n        set tcp-portrange 80\n    next\n    edit \"HTTPS\"\n        set uuid b3fa9fda-4ecd-e4bf-ecfa-455f9c1c96e0\n        set tcp-portrange 443\n    next\n    edit \"SSH\"\n        set uuid 50c21289-62c5-27c5-2641-d9bdbbacedb8\n        set tcp-portrange 22\n    next\n    edit \"TELNET\"\n        set uuid 8e480255-4a10-6d45-5d5d-db47f45f94cb\n        set tcp-portrange 23\n    next\n    edit \"FTP\"\n        set uuid d884edad-7875-ce15-d389-d9a2e35435c4\n        set tcp-portrange 21\n    next\n    edit \"TFTP\"\n        set uuid 432a422b-65a8-0b91-e42b-f042cae26202\n        set udp-portrange 69\n    next\n    edit \"DNS\"\n        set uuid fcb511b4-00b3-740b-7eae-298915c788af\n        set tcp-portrange 53\n        set udp-portrange 53\n    next\n    edit \"DHCP\"\n        set uuid ef1f3cea-7efb-aeb9-0be7-ff6ee2a0d562\n        set udp-portrange 67-68\n    next\n    edit \"NTP\"\n        set uuid 61501cd5-6b1b-0ee5-c007-b67071a93c64\n        set udp-portrange 123\n    next\n    edit \"SMTP\"\n        set uuid 853f6c09-3e03-2f9d-9d2f-e94eabf13c20\n        set tcp-portrange 25\n    next\n    edit \"POP3\"\n        set uuid abb7b621-a700-d2a5-8a2b-236310b2fcfa\n        set tcp-portrange 110\n    next\n    edit \"IMAP\"\n        set uuid 80f314c2-c7f0-3d39-2242-401c37d46052\n        set tcp-portrange 143\n    next\n    edit \"SNMP\"\n        set uuid 3f8f54d9-9eb2-70fd-7f6f-dd1bab2175d4\n        set udp-portrange 161-162\n    next\n    edit \"SYSLOG\"\n        set uuid 4e5696c4-0431-01a1-7fdc-50b23817acf2\n        set udp-portrange 514\n    next\n    edit \"LDAP\"\n        set uuid 3488e974-47b0-241d-0c5d-e3caa6f93e6c\n        set tcp-portrange 389\n    next\n    edit \"RADIUS\"\n        set uuid 3ea15edb-8a3e-8e35-ccde-d8b42ec39e98\n        set udp-portrange 1812-1813\n    next\n    edit \"TACACS+\"\n        set uuid e80b3861-ee2b-334d-c4ea-6d9f20e2cbe8\n        set tcp-portrange 49\n    next\n    edit \"SMB\"\n        set uuid 2e94bd65-6c4e-eec5-972e-fba7bb65434b\n        set tcp-portrange 445\n    next\n    edit \"RDP\"\n        set uuid b579a371-3b38-1c7d-d192-7beb34d08404\n        set tcp-portrange 3389\n    next\n    edit \"MYSQL\"\n        set uuid 4f7cf095-92bb-3985-1da5-74c4c14079c2\n        set tcp-portrange 3306\n    next\n    edit \"SQL\"\n        set uuid 30c65d57-e8ef-49bd-03ba-11b8d5115161\n        set tcp-portrange 1433\n    next\n    edit \"ORACLE\"\n        set uuid 9ba4924f-3173-1ff1-9500-3e8bbf87b03b\n        set tcp-portrange 1521\n    next\n    edit \"IKE\"\n        set uuid d4f8bad0-47c7-1ecf-2b00-635cd03ad1e8\n        set udp-portrange 500 4500\n    next\n    edit \"ESP\"\n        set uuid 770c5763-7d0a-a235-f4e9-0c100aff8be8\n        set protocol IP\n        set protocol-number 50\n    next\n    edit \"AH\"\n        set uuid 280c4374-4008-bfa5-ace0-5d12955b4ce2\n        set protocol IP\n        set protocol-number 51\n    next\n    edit \"GRE\"\n        set uuid 22900783-7684-5551-8470-adc14672d6a6\n        set protocol IP\n        set protocol-number 47\n    next\n    edit \"L2TP\"\n        set uuid 90001b7f-ee9b-2a79-a07f-5aed02a1cd1a\n        set udp-portrange 1701\n    next\n    edit \"PPTP\"\n        set uuid 049946a9-2aca-8805-dc93-7550753cecc7\n        set tcp-portrange 1723\n    next\n    edit \"SIP\"\n        set uuid 048b80eb-6ab6-e4bd-1565-0bb4169937e2\n        set tcp-portrange 5060\n        set udp-portrange 5060\n    next\n    edit \"TRACEROUTE\"\n        set uuid d4071daf-8f8f-747d-9f56-1642403de2b1\n        set udp-portrange 33434-33534\n    next\nend\nconfig vpn certificate local\n    edit \"Fortinet_CA_SSL\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICljCCAf+gAwIBAgICEO8wDQYJKoZIhvcNAQELBQAwgYAxCzAJBgNVBAYTAlVT\nMRMwEQYDVQQIDApDYWxpZm9ybmlhMRIwEAYDVQQHDAlTdW5ueXZhbGUxETAPBgNV\nBAoMCEZvcnRpbmV0MR4wHAYDVQQLDBVDZXJ0aWZpY2F0ZSBBdXRob3JpdHkxFTAT\nBgNVBAMMDEZvcnRpR2F0ZSBDQTAeFw0yNjEyMjMwMDM2MzNaFw0zNjEyMjAwMDM2\nMzNaMIGAMQswCQYDVQQGEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTESMBAGA1UE\nBwwJU3Vubnl2YWxlMREwDwYDVQQKDAhGb3J0aW5ldDEeMBwGA1UECwwVQ2VydGlm\naWNhdGUgQXV0aG9yaXR5MRUwEwYDVQQDDAxGb3J0aUdhdGUgQ0EwgZ8wDQYJKoZI\nhvcNAQEBBQADgY0AMIGJAoGBANqYqpgdtwUTFsvtS+tKztOhycadYPlW6mg/VSax\nWAPzSAuqIouYMjlW82XiK4m3USbbaUeAjm0FylNAcGoTWxhad1NBTjZPJauEcpQk\nCu+9JUMtdQCRqM9F4Dw/GNo1tUhsi+qTPUE28/LYmgaVd4po2y3S5N49NbPpHhwJ\n6o71AgMBAAGjHTAbMAwGA1UdEwQFMAMBAf8wCwYDVR0PBAQDAgEGMA0GCSqGSIb3\nDQEBCwUAA4GBACk+8dF5lTRbMfUJhcue8WfHAf1hE5fTATKTGrNwAMhvBKKVvZJ2\ntH54UF493s8gfB3P1Lvlk5xLxYMa0WAENJqoqBQn4K8k2GmNtvX2X4J/9ltkYlku\nSw5oLEhUM8T0grig5xPWs4juaQzcjWJESlTKhMM/SrH3InZm1OqMxzRu\n-----END CERTIFICATE-----\n\"\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICeAIBADANBgkqhkiG9w0BAQEFAASCAmIwggJeAgEAAoGBANqYqpgdtwUTFsvt\nS+tKztOhycadYPlW6mg/VSaxWAPzSAuqIouYMjlW82XiK4m3USbbaUeAjm0FylNA\ncGoTWxhad1NBTjZPJauEcpQkCu+9JUMtdQCRqM9F4Dw/GNo1tUhsi+qTPUE28/LY\nmgaVd4po2y3S5N49NbPpHhwJ6o71AgMBAAECgYEA0CPBe+n/VIOilzYxra6jVPue\nJtG/fmr186EqMRd32PsSxJiRIB4g5FwYkhBSqGS2jqsoiX6tHr3+slqPL1GSz9EA\n1o/OKIj8aCY0BO0epEQRnB1DQTd+S5OP8tAT9zf6bLsGgP3IGrcoBsPmUJ00pXpa\nDm6ULKPE50ogAHAtbMECQQDupPcU25PstepER38uInuKwsql3xIE3csqDsT4BWd+\nMjy7W60M/pbE8Ed8nTSHXPiUyQ8qAm7yIeqcJyHcXlUNAkEA6n5zX9T33cbDSHAn\nbNCQWERbs83lL2YoTyImqivPrZ5IbUN0wAsnU5I8yFx4glhbkMbBPqU6ymLHRyzO\nm/53iQJAHK3uk68fw97I3JPLEPxL5I0sVWrNe5A8Dj3gJf5gRaY77jhCP8GI1Pob\nXTp3SZ0+soLHM8E/HBI/Y6zAQP+FMQJBAI/Gvoj4tI2XjC8DDTlL2+Uy7KMfUDGy\nym5SuzBFso16amAMJy6E6DT2iiwzfnQ1Jtdq9huqBZUH4bXDRF8jNDkCQQCtG6xy\nOSIivFE2tchgB8Tz46wuLMQi0uU084qWRnAPM7fL8CsTYxDZUwg+Q5sv+YfQDooo\nFcEbE1f0mk9ZWUrA\n-----END PRIVATE KEY-----\n\"\n        set source factory\n    next\n    edit \"Fortinet_CA_Untrusted\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICqjCCAhOgAwIBAgICEPAwDQYJKoZIhvcNAQELBQAwgYoxCzAJBgNVBAYTAlVT\nMRMwEQYDVQQIDApDYWxpZm9ybmlhMRIwEAYDVQQHDAlTdW5ueXZhbGUxETAPBgNV\nBAoMCEZvcnRpbmV0MR4wHAYDVQQLDBVDZXJ0aWZpY2F0ZSBBdXRob3JpdHkxHzAd\nBgNVBAMMFkZvcnRpR2F0ZSBVbnRydXN0ZWQgQ0EwHhcNMjYxMjIzMDAzNjMzWhcN\nMzYxMjIwMDAzNjMzWjCBijELMAkGA1UEBhMCVVMxEzARBgNVBAgMCkNhbGlmb3Ju\naWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8GA1UECgwIRm9ydGluZXQxHjAcBgNV\nBAsMFUNlcnRpZmljYXRlIEF1dGhvcml0eTEfMB0GA1UEAwwWRm9ydGlHYXRlIFVu\ndHJ1c3RlZCBDQTCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEA3PAabMlAtclJ\nZ5BjmO2zAeF3pZrd8dFoOPdzW7HnxC8Q6abaLunZupv7JkGzjxwP/CJW7o8aVPSJ\nqPeRkYmUxTSx5cRPQxBjfoNszb6BrMREbhO74ABKOcEKrAh9XojS85zTf+7Z27zP\nUVUIbRooYzr6p70jXtZvZwmzwJUF/JUCAwEAAaMdMBswDAYDVR0TBAUwAwEB/zAL\nBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQELBQADgYEAHQbf3COol058zvRzXz8UObGk\n5XVrzy3TXVnFgE9tvnuuB43Kh5gD/GwuJBysZKEOFtn0jxhc2gSoN6x9DBqSh/hq\nieD49BnIRP0nLyPB7i9tkMG+55FS8Usa0fULnJn0SlO/3dX94BYWEpakxJ39c99i\niIw2fZcDM4zcgWYZLxg=\n-----END CERTIFICATE-----\n\"\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBANzwGmzJQLXJSWeQ\nY5jtswHhd6Wa3fHRaDj3c1ux58QvEOmm2i7p2bqb+yZBs48cD/wiVu6PGlT0iaj3\nkZGJlMU0seXET0MQY36DbM2+gazERG4Tu+AASjnBCqwIfV6I0vOc03/u2du8z1FV\nCG0aKGM6+qe9I17Wb2cJs8CVBfyVAgMBAAECgYB2zCf5TLGdzbDJngrfxRgWr8xs\n4HvsteOrleqSaHOtun0GlbAFv7pSK+L8bCGHlthFg5Voysum2KJYl13PesHh0/83\nSDhKOHtdPGjH57nHmX191n9wjB7gobpMCYdIga0EWpiFqMFAK0GpmFP6yGknU0OJ\nwkuGe4+QMwHhuU1O4QJBAPejx+qgieZaXJpaBgysGERiOMRO69z3VQFVMWLstB4O\nZS1S9EpIbBjYYp2U7LrzrEhiYTzHbR0y521z7hATg/0CQQDkZY1f3xpUt/sVFwU1\nUeuBsvpqY9ujLdaV6mz/Z7FRnRoJU0jg4U/RSGoI2uCEX1pbNQorYdSKbf6V5GI/\n6SJ5AkEA0whOcILYoWY17g9zgk8R6wytBZWf6FEZrqYUDRJcOBTaYfKEXd0zyUR1\nXYaw6myHT7QO20WzlaNwltSpdie7XQJABC98PMKI5/6LImLOnKCIsVLHVgXIc6AW\na57lKnULAdTgMkWNc1mNrecm0ky4ipR4wm0hZ5QeYf8MCFEsH8G0+QJAfGrzrGwH\nZEHxGxC6DVigZc8jbW6SwFK58vAkgwwKQbmRo/GfcjKOt+DVNPH04eqyKwTyAQeg\n7afEAuExpnQIhw==\n-----END PRIVATE KEY-----\n\"\n        set source factory\n    next\n    edit \"Fortinet_Factory\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICejCCAeOgAwIBAgICEPEwDQYJKoZIhvcNAQELBQAwczELMAkGA1UEBhMCVVMx\nEzARBgNVBAgMCkNhbGlmb3JuaWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8GA1UE\nCgwIRm9ydGluZXQxEjAQBgNVBAsMCUZvcnRpR2F0ZTEUMBIGA1UEAwwLRkdULWZh\nY3RvcnkwHhcNMjYxMjIzMDAzNjMzWhcNMzYxMjIwMDAzNjMzWjBzMQswCQYDVQQG\nEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTESMBAGA1UEBwwJU3Vubnl2YWxlMREw\nDwYDVQQKDAhGb3J0aW5ldDESMBAGA1UECwwJRm9ydGlHYXRlMRQwEgYDVQQDDAtG\nR1QtZmFjdG9yeTCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEA3GJu6FPta2tV\nUymwaUpMKjinZvhsoLvSTDee0kBEqKnjHfgEenAFu+897norA7ogJhh+PTWlzJqB\nloTkDbCRhQvXBIr2es3A0F/pJ7jMwV0+4NDWweYYzC6iKaR0nirMYWNttMYtiC2z\nZnaSKP4JvUqFLV7Hj0PQMX7JRyeqtbcCAwEAAaMdMBswDAYDVR0TBAUwAwEB/zAL\nBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQELBQADgYEAChdT+SJ8UHxuHRU8EFjom81K\nocR+FiZxnaUzLa4d0+NFFrnfSwje/U7oECRkHAFRuSMCdhBao420tP6oSKX0sLcC\niGBBuRN3rFRQL06vXCQTCXsCI7mp7z8KQyxydtj6huMbrh8TX8nK4PTI218MO1Cq\nEzaYuD68Zg6v1CPyxcM=\n-----END CERTIFICATE-----\n\"\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBANxibuhT7WtrVVMp\nsGlKTCo4p2b4bKC70kw3ntJARKip4x34BHpwBbvvPe56KwO6ICYYfj01pcyagZaE\n5A2wkYUL1wSK9nrNwNBf6Se4zMFdPuDQ1sHmGMwuoimkdJ4qzGFjbbTGLYgts2Z2\nkij+Cb1KhS1ex49D0DF+yUcnqrW3AgMBAAECgYB3/VfpQpjHnZ7NMquMCBnD+yiZ\n1bQ/J0Pun3Hng3peYnD3xiuaBhf5JN8RUo7M7q/GThudc/IbnhvkOeJ42aPAS5n7\nvgWvaFM7tjNYcy3rZ32qzfNXF4wWXwh36Gi4SYBII4A8t8VL461b2P4LZsOPgVwQ\nfgS2cW+lDWss52hjsQJBAPph4N2FD2+N3FGMemuGuCYgluJ1ULwMMcOvATuBc+u7\ncjvgwbOrEwSXKFZHqN4zXRQanoozJPuijKXPARe8bBMCQQDhVEGYVv4hEVy1C+M4\ntXdGsZCEOdTXFuCtOMIJwRiyK2Vy7/hd9NXzpsVkMO2D3xzHt446JcCpZFa1tMss\nZ3xNAkEApf7oLtS9hA6/50zECK+bPKPUhLSUXueSwpIutf3AFaQDOxFqOiyMAjoY\nowMFQLM63U48l5EKzs1Yg8D2j377AwJANr8U7OF9/yTLxIUt4NJeN4Pe2/F9IAFD\n93JJ2rrauDdI/8MEMjfRX9CONwiYPKkRwgh7+u6/P6jMVHunvZMrJQJBAPaS9zeU\nGqqBJT2FKoyK+nb1S3iHthjdjtz8atiZbXZ70tQIzu9oOZS7NtLAIn6iTW6sCuQ+\nY/bX6dFTtXIm9G4=\n-----END PRIVATE KEY-----\n\"\n        set source factory\n    next\n    edit \"self-sign\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICdjCCAd+gAwIBAgICEPIwDQYJKoZIhvcNAQELBQAwcTELMAkGA1UEBhMCVVMx\nEzARBgNVBAgMCkNhbGlmb3JuaWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8GA1UE\nCgwIRm9ydGluZXQxEjAQBgNVBAsMCUZvcnRpR2F0ZTESMBAGA1UEAwwJRm9ydGlH\nYXRlMB4XDTI2MTIyMzAwMzYzM1oXDTM2MTIyMDAwMzYzM1owcTELMAkGA1UEBhMC\nVVMxEzARBgNVBAgMCkNhbGlmb3JuaWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8G\nA1UECgwIRm9ydGluZXQxEjAQBgNVBAsMCUZvcnRpR2F0ZTESMBAGA1UEAwwJRm9y\ndGlHYXRlMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDRIM/UPQAZimHnmeaJ\nbtrnt9vo43zoLmIu8Y/LWSWTrEZ2CYS7D4tjLUn76RwAShLGp92FJSXzrn8MxKbN\nP5dF8hTkrtp0uYVXg2g8ZwmrJLv6qcb2s0Y5OZWJeWh7UsK4t2NkHqeub+azfWFB\nT8Wn75i+e9zQRu3DK0mvKZ2ULQIDAQABox0wGzAMBgNVHRMEBTADAQH/MAsGA1Ud\nDwQEAwIBBjANBgkqhkiG9w0BAQsFAAOBgQCVRNhNx9PSaJQGupC5Dbql5mfHXi6n\nGFrVmxf3YjgjH6C2Xfo70xEszwADoCdFUKo4mzVrK14kxeuJAD2AXiG3Zf/qnB93\nuK5/MM9xj/93/xlMYHw4tVSd1bfR2GPVUa/7xfjBwxUeEZ/XmqLDoVYnAFR33Qw6\nqlViUnOm0eLbLg==\n-----END CERTIFICATE-----\n\"\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBANEgz9Q9ABmKYeeZ\n5olu2ue32+jjfOguYi7xj8tZJZOsRnYJhLsPi2MtSfvpHABKEsan3YUlJfOufwzE\nps0/l0XyFOSu2nS5hVeDaDxnCasku/qpxvazRjk5lYl5aHtSwri3Y2Qep65v5rN9\nYUFPxafvmL573NBG7cMrSa8pnZQtAgMBAAECgYEAycn0X+GgaAScJcLdrTz3IuHI\n4zYmv06KVKunyVoypQR1VM4oces03zTDD7zF1Q2kgmVVnXTT4wc79pEGNkQm7It8\nV8giPFvUOJuInJv6KfgbeBJyEJ3oF0zzSit4Sao2cEE+wZ7uM9rQwREklMdimUw6\nFmvUsXcvnXQU/Mj14u0CQQDnuWpUzKxnThHtB4CtGqfgrxcxpIe8qa+Lxy37lLfq\nIVAX6eVMUtQGmh8znhu0ziRkhL7q755aIbLY/LYM8vMHAkEA5wlk7z2Hnx5QASyY\nW7kv8Px/FK8v76AXYlgVNel5PhU1FO1Ck53R5tyUmrRmPnyfO+3RBxIRxzmREdJ8\nP2CuKwJBAKl5Lu5EHtcS/wNHGHIB68Pk6maxOWDfDXeCPfwgoX3HzWcf9kai0VTe\nxXEf8o2CspUdjPAQPdUXjlEqSg8gZGMCQDPOv3uGaKsduQMKZP/sfvujIzwYLL+n\nPpcm+VqliDKLvuN6cLt5YGBMhmZKncLVXz+pDH5xZtst5YIBmSr9GxECQHcT/sAz\nVWzthVF2aMB8PaPuZsZ4LCYFmbAE1l8TV0RqrINMHMDUXItKMFsCOBzPtGiOzvwg\nipoUGPh89qEkCXo=\n-----END PRIVATE KEY-----\n\"\n        set source factory\n    next\nend\nconfig user local\n    edit \"guest\"\n        set type password\n        set passwd ENC AyExVD96HkU6IC5NGQkQUyAGKg5bJjI5ADoFM1sAZhwHUTReWTU8Fyt5QwgHADIkdT9ZP15/I3tAWhlHKC0jViFBEAAnAR0NN1g2Ilx3IkoKXhQFWBcDLwp3OVQyIy8gcBw7Q0IKZxw/Wj4GOQseVj17QhwPABYTChkELi47akYVJiwWAlgmAlNVXBARSwQicxg3OSYKYUYwD1kERyZMAwZ6JwQ3CAETf1hZNwoGY1gQIlwbFlAaMTNsGlUOGSdMESddAgIKGhQXWAEYIQstVgBGJSQ=\n        set status enable\n        set authtimeout 0\n        set auth-concurrent-override disable\n        set two-factor disable\n    next\nend\nconfig user group\n    edit \"SSO_Guest_Users\"\n    next\n    edit \"Guest-group\"\n        set member \"guest\"\n    next\nend\nconfig firewall ippool\n    edit \"SORTIE-SIEGE\"\n        set startip 203.0.113.200\n        set endip 203.0.113.200\n    next\nend\nconfig router static\n    edit 1\n        set dst 203.0.113.0 255.255.255.0\n        set distance 254\n        set blackhole enable\n    next\n    edit 2\n        set dst 10.80.10.0 255.255.255.0\n        set gateway 10.255.0.2\n        set device \"VL-FIL0\"\n    next\nend\nconfig router static6\n    edit 1\n        set gateway 2001:db8:f1::1\n        set device \"wan1\"\n    next\nend\nconfig router prefix-list\n    edit \"NOS-PREFIXES\"\n        config rule\n            edit 1\n                set prefix 203.0.113.0 255.255.255.0\n            next\n        end\n    next\nend\nconfig router route-map\n    edit \"PREFERE\"\n        config rule\n            edit 1\n                set set-local-preference 200\n            next\n        end\n    next\n    edit \"ALLONGE\"\n        config rule\n            edit 1\n                set set-aspath \"64500 64500 64500\"\n            next\n        end\n    next\nend\nconfig router bgp\n    set as 64500\n    set router-id 198.18.10.2\n    set keepalive-timer 10\n    set holdtime-timer 30\n    config neighbor\n        edit \"198.18.10.1\"\n            set remote-as 64501\n            set description \"Operateur-Nord\"\n            set prefix-list-out \"NOS-PREFIXES\"\n            set route-map-out \"ALLONGE\"\n        next\n        edit \"198.18.20.1\"\n            set remote-as 64502\n            set description \"Operateur-Sud\"\n            set prefix-list-out \"NOS-PREFIXES\"\n            set route-map-in \"PREFERE\"\n        next\n    end\n    config network\n        edit 1\n            set prefix 203.0.113.0 255.255.255.0\n        next\n    end\n    config redistribute \"connected\"\n    end\n    config redistribute \"rip\"\n    end\n    config redistribute \"ospf\"\n    end\n    config redistribute \"static\"\n    end\n    config redistribute \"isis\"\n    end\n    config redistribute6 \"connected\"\n    end\n    config redistribute6 \"rip\"\n    end\n    config redistribute6 \"ospf\"\n    end\n    config redistribute6 \"static\"\n    end\n    config redistribute6 \"isis\"\n    end\nend\nconfig log syslogd setting\n    set status enable\n    set server \"10.70.10.20\"\n    set facility local7\nend\nconfig log syslogd filter\n    set severity information\n    set forward-traffic enable\nend\nconfig antivirus profile\n    edit \"default\"\n        set comment \"Scan files and block viruses.\"\n        set replacemsg-group ''\n        set feature-set flow\n        set mobile-malware-db enable\n        set outbreak-prevention-archive-scan enable\n        set external-blocklist-enable-all disable\n        set av-virus-log enable\n        set extended-log disable\n        config http\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config ftp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config smtp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config nac-quar\n            set infected none\n            set log disable\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Scan files and monitor viruses.\"\n        set replacemsg-group ''\n        set feature-set flow\n        set mobile-malware-db enable\n        set outbreak-prevention-archive-scan enable\n        set external-blocklist-enable-all disable\n        set av-virus-log enable\n        set extended-log disable\n        config http\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config ftp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config smtp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config nac-quar\n            set infected none\n            set log disable\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set replacemsg-group ''\n        set feature-set flow\n        set mobile-malware-db enable\n        set outbreak-prevention-archive-scan enable\n        set external-blocklist-enable-all disable\n        set av-virus-log enable\n        set extended-log disable\n        config http\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config ftp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config smtp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config nac-quar\n            set infected none\n            set log disable\n        end\n    next\nend\nconfig webfilter search-engine\n    edit \"google\"\n        set hostname \".*\\\\.google\\\\..*\"\n        set url \"^\\\\/((custom|search|images|videosearch|webhp)\\\\?)\"\n        set query \"q=\"\n        set safesearch url\n        set safesearch-str \"&safe=active\"\n    next\n    edit \"yahoo\"\n        set hostname \".*\\\\.yahoo\\\\..*\"\n        set url \"^\\\\/search(\\\\/video|\\\\/images){0,1}(\\\\?|;)\"\n        set query \"p=\"\n        set safesearch url\n        set safesearch-str \"&vm=r\"\n    next\n    edit \"bing\"\n        set hostname \".*\\\\.bing\\\\..*\"\n        set url \"^(\\\\/images|\\\\/videos)?(\\\\/search|\\\\/async|\\\\/asyncv2)\\\\?\"\n        set query \"q=\"\n        set safesearch header\n    next\n    edit \"yandex\"\n        set hostname \"yandex\\\\..*\"\n        set url \"^\\\\/((|yand|images\\\\/|video\\\\/)(search)|search\\\\/)\\\\?\"\n        set query \"text=\"\n        set safesearch url\n        set safesearch-str \"&family=yes\"\n    next\n    edit \"youtube\"\n        set hostname \".*youtube.*\"\n        set safesearch header\n    next\n    edit \"baidu\"\n        set hostname \".*\\\\.baidu\\\\.com\"\n        set url \"^\\\\/s?\\\\?\"\n        set query \"wd=\"\n    next\n    edit \"baidu2\"\n        set hostname \".*\\\\.baidu\\\\.com\"\n        set url \"^\\\\/(ns|q|m|i|v)\\\\?\"\n        set query \"word=\"\n    next\n    edit \"baidu3\"\n        set hostname \"tieba\\\\.baidu\\\\.com\"\n        set url \"^\\\\/f\\\\?\"\n        set query \"kw=\"\n    next\n    edit \"vimeo\"\n        set hostname \".*vimeo.*\"\n        set url \"^\\\\/search\\\\?\"\n        set query \"q=\"\n        set safesearch header\n    next\n    edit \"yt-scan-1\"\n        set url \"www.youtube.com/user/\"\n        set safesearch yt-scan\n    next\n    edit \"yt-scan-2\"\n        set url \"www.youtube.com/youtubei/v1/browse\"\n        set safesearch yt-scan\n    next\n    edit \"yt-scan-3\"\n        set url \"www.youtube.com/youtubei/v1/player\"\n        set safesearch yt-scan\n    next\n    edit \"yt-scan-4\"\n        set url \"www.youtube.com/youtubei/v1/navigator\"\n        set safesearch yt-scan\n    next\n    edit \"yt-channel\"\n        set url \"www.youtube.com/channel\"\n        set safesearch yt-channel\n    next\n    edit \"yt-pattern\"\n        set url \"youtube.com/channel/\"\n        set safesearch yt-pattern\n    next\n    edit \"twitter\"\n        set hostname \"twitter\\\\.com\"\n        set url \"^\\\\/i\\\\/api\\\\/graphql\\\\/.*\\\\/UserByScreenName\"\n        set query \"variables=\"\n        set safesearch translate\n        set safesearch-str \"regex::%22screen_name%22:%22([A-Za-z0-9_]{4,15})%22::twitter.com/\\\\1\"\n    next\n    edit \"google-translate-1\"\n        set hostname \"translate\\\\.google\\\\..*\"\n        set url \"^\\\\/translate\"\n        set query \"u=\"\n        set safesearch translate\n        set safesearch-str \"regex::(?:\\\\?|&)u=([^&]+)::\\\\1\"\n    next\n    edit \"google-translate-2\"\n        set hostname \".*\\\\.translate\\\\.goog\"\n        set url \"^\\\\/\"\n        set safesearch translate\n        set safesearch-str \"case::google-translate\"\n    next\nend\nconfig webfilter profile\n    edit \"default\"\n        set comment \"Default web filtering.\"\n        set feature-set flow\n        set log-all-url disable\n        set replacemsg-group ''\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        set wisp disable\n        set web-content-log enable\n        set web-filter-command-block-log enable\n        set web-filter-cookie-log enable\n        set web-url-log enable\n        set web-invalid-domain-log enable\n        set web-ftgd-err-log enable\n        set extended-log disable\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n    next\n    edit \"monitor-all\"\n        set comment \"Monitor and log all visited URLs, flow-based.\"\n        set feature-set flow\n        set log-all-url enable\n        set replacemsg-group ''\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        set wisp disable\n        set web-content-log disable\n        set web-filter-command-block-log disable\n        set web-filter-cookie-log disable\n        set web-url-log disable\n        set web-invalid-domain-log disable\n        set web-ftgd-err-log disable\n        set extended-log disable\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Monitor web traffic.\"\n        set feature-set flow\n        set log-all-url disable\n        set replacemsg-group ''\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        set wisp disable\n        set web-content-log enable\n        set web-filter-command-block-log enable\n        set web-filter-cookie-log enable\n        set web-url-log enable\n        set web-invalid-domain-log enable\n        set web-ftgd-err-log enable\n        set extended-log disable\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set feature-set flow\n        set log-all-url disable\n        set replacemsg-group ''\n        set options block-invalid-url\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        set wisp disable\n        set web-content-log enable\n        set web-filter-command-block-log enable\n        set web-filter-cookie-log enable\n        set web-url-log enable\n        set web-invalid-domain-log enable\n        set web-ftgd-err-log enable\n        set extended-log disable\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n    next\nend\nconfig dnsfilter profile\n    edit \"default\"\n        set comment \"Default dns filtering.\"\n        set log-all-domain disable\n        set block-action redirect\n        set redirect-portal 0.0.0.0\n        set redirect-portal6 ::\n        set sdns-ftgd-err-log enable\n        set sdns-domain-log enable\n        set safe-search disable\n        set strip-ech enable\n    next\nend\nconfig file-filter profile\n    edit \"default\"\n        set comment \"File type inspection.\"\n    next\n    edit \"sniffer-profile\"\n        set comment \"File type inspection.\"\n    next\nend\nconfig firewall ssl-ssh-profile\n    edit \"deep-inspection\"\n        set comment \"Read-only deep inspection profile.\"\n        set server-cert-mode re-sign\n        set caname \"Fortinet_CA_SSL\"\n        set untrusted-caname \"Fortinet_CA_Untrusted\"\n        config ssl-exempt\n            edit 1\n            next\n            edit 2\n            next\n            edit 3\n            next\n            edit 4\n            next\n            edit 5\n            next\n            edit 6\n            next\n            edit 7\n            next\n            edit 8\n            next\n            edit 9\n            next\n            edit 10\n            next\n            edit 11\n            next\n            edit 12\n            next\n            edit 13\n            next\n            edit 14\n            next\n            edit 15\n            next\n            edit 16\n            next\n            edit 17\n            next\n            edit 18\n            next\n            edit 19\n            next\n            edit 20\n            next\n            edit 21\n            next\n            edit 22\n            next\n            edit 23\n            next\n            edit 24\n            next\n            edit 25\n            next\n            edit 26\n            next\n            edit 27\n            next\n            edit 28\n            next\n            edit 29\n            next\n            edit 30\n            next\n            edit 31\n            next\n            edit 32\n            next\n        end\n        config https\n            set ports 443\n            set status deep-inspection\n            set min-allowed-ssl-version tls-1.1\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\n    edit \"custom-deep-inspection\"\n        set comment \"Customizable deep inspection profile.\"\n        set server-cert-mode re-sign\n        set caname \"Fortinet_CA_SSL\"\n        set untrusted-caname \"Fortinet_CA_Untrusted\"\n        config ssl-exempt\n            edit 1\n            next\n            edit 2\n            next\n            edit 3\n            next\n            edit 4\n            next\n            edit 5\n            next\n            edit 6\n            next\n            edit 7\n            next\n            edit 8\n            next\n            edit 9\n            next\n            edit 10\n            next\n            edit 11\n            next\n            edit 12\n            next\n            edit 13\n            next\n            edit 14\n            next\n            edit 15\n            next\n            edit 16\n            next\n            edit 17\n            next\n            edit 18\n            next\n            edit 19\n            next\n            edit 20\n            next\n            edit 21\n            next\n            edit 22\n            next\n            edit 23\n            next\n            edit 24\n            next\n            edit 25\n            next\n            edit 26\n            next\n            edit 27\n            next\n            edit 28\n            next\n            edit 29\n            next\n            edit 30\n            next\n            edit 31\n            next\n            edit 32\n            next\n        end\n        config https\n            set ports 443\n            set status deep-inspection\n            set min-allowed-ssl-version tls-1.1\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\n    edit \"no-inspection\"\n        set comment \"Read-only profile that does no inspection.\"\n        set caname \"Fortinet_CA_SSL\"\n        config https\n            set status disable\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\n    edit \"certificate-inspection\"\n        set comment \"Read-only SSL handshake inspection profile.\"\n        set caname \"Fortinet_CA_SSL\"\n        config https\n            set ports 443\n            set status certificate-inspection\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\nend\nconfig firewall profile-protocol-options\n    edit \"default\"\n        set comment \"All default services.\"\n        config http\n            set ports 80\n            set status enable\n            set oversize-limit 10\n        end\n        config ftp\n            set ports 21\n            set status enable\n            set oversize-limit 10\n            set options splice\n        end\n        config dns\n            set ports 53\n            set status enable\n        end\n    next\nend\nconfig application list\n    edit \"default\"\n        set comment \"Monitor all applications.\"\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection enable\n        set options allow-dns\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Monitor all applications.\"\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection enable\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection disable\n        set options allow-dns\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"block-high-risk\"\n        set comment ''\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection enable\n        set options allow-dns\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n            edit 2\n            next\n        end\n    next\nend\nconfig icap profile\n    edit \"default\"\n        config icap-headers\n            edit 1\n                set name \"X-Authenticated-User\"\n                set content \"$auth_user_uri\"\n                set base64-encoding enable\n            next\n            edit 2\n                set name \"X-Authenticated-Groups\"\n                set content \"$auth_group_uri\"\n                set base64-encoding enable\n            next\n        end\n    next\nend\nconfig ips sensor\n    edit \"default\"\n        set comment \"Prevent critical attacks.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Monitor IPS attacks.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"all_default\"\n        set comment \"All predefined signatures with default setting.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"all_default_pass\"\n        set comment \"All predefined signatures with PASS action.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"protect_http_server\"\n        set comment \"Protect against HTTP server-side vulnerabilities.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"protect_email_server\"\n        set comment \"Protect against email server-side vulnerabilities.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"protect_client\"\n        set comment \"Protect against client-side vulnerabilities.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"high_security\"\n        set comment \"Blocks all Critical/High/Medium and some Low severity vulnerabilities\"\n        set replacemsg-group ''\n        set block-malicious-url enable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n            edit 2\n            next\n        end\n    next\nend\nconfig casb profile\n    edit \"default\"\n    next\nend\nconfig endpoint-control fctems\n    edit 1\n    next\n    edit 2\n    next\n    edit 3\n    next\n    edit 4\n    next\n    edit 5\n    next\n    edit 6\n    next\n    edit 7\n    next\nend\nconfig emailfilter profile\n    edit \"sniffer-profile\"\n        set comment \"Malware and phishing URL monitoring.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\n    edit \"default\"\n        set comment \"Malware and phishing URL filtering.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\nend\nconfig switch-controller remote-log\n    edit \"syslogd\"\n    next\n    edit \"syslogd2\"\n    next\nend\nconfig switch-controller auto-config policy\n    edit \"pse\"\n    next\n    edit \"default\"\n    next\n    edit \"default-icl\"\n        set poe-status disable\n        set igmp-flood-report enable\n        set igmp-flood-traffic enable\n    next\nend\nconfig switch-controller initial-config template\n    edit \"_default\"\n        set vlanid 1\n    next\n    edit \"quarantine\"\n        set vlanid 4093\n        set dhcp-server enable\n    next\n    edit \"rspan\"\n        set vlanid 4092\n        set dhcp-server enable\n    next\n    edit \"voice\"\n        set vlanid 4091\n    next\n    edit \"video\"\n        set vlanid 4090\n    next\n    edit \"onboarding\"\n        set vlanid 4089\n    next\n    edit \"nac_segment\"\n        set vlanid 4088\n        set dhcp-server enable\n    next\nend\nconfig switch-controller ptp interface-policy\n    edit \"default\"\n    next\nend\nconfig switch-controller ptp profile\n    edit \"default\"\n    next\nend\nconfig switch-controller qos dot1p-map\n    edit \"voice-dot1p\"\n        set priority-0 queue-4\n        set priority-1 queue-4\n        set priority-2 queue-3\n        set priority-3 queue-2\n        set priority-4 queue-3\n        set priority-5 queue-1\n        set priority-6 queue-2\n        set priority-7 queue-2\n    next\nend\nconfig switch-controller qos ip-dscp-map\n    edit \"voice-dscp\"\n        config map\n            edit \"1\"\n                set cos-queue 1\n                set value 46\n            next\n            edit \"2\"\n                set cos-queue 2\n                set value 24,26,48,56\n            next\n            edit \"5\"\n                set cos-queue 3\n                set value 34\n            next\n        end\n    next\nend\nconfig switch-controller qos qos-policy\n    edit \"default\"\n    next\n    edit \"voice-qos\"\n        set trust-dot1p-map \"voice-dot1p\"\n        set trust-ip-dscp-map \"voice-dscp\"\n        set queue-policy \"voice-egress\"\n    next\nend\nconfig switch-controller qos queue-policy\n    edit \"default\"\n        config cos-queue\n            edit \"queue-0\"\n            next\n            edit \"queue-1\"\n            next\n            edit \"queue-2\"\n            next\n            edit \"queue-3\"\n            next\n            edit \"queue-4\"\n            next\n            edit \"queue-5\"\n            next\n            edit \"queue-6\"\n            next\n            edit \"queue-7\"\n            next\n        end\n    next\n    edit \"voice-egress\"\n        set schedule weighted\n        config cos-queue\n            edit \"queue-0\"\n            next\n            edit \"queue-1\"\n                set weight 0\n            next\n            edit \"queue-2\"\n                set weight 6\n            next\n            edit \"queue-3\"\n                set weight 37\n            next\n            edit \"queue-4\"\n                set weight 12\n            next\n            edit \"queue-5\"\n            next\n            edit \"queue-6\"\n            next\n            edit \"queue-7\"\n            next\n        end\n    next\nend\nconfig switch-controller security-policy 802-1X\n    edit \"802-1X-policy-default\"\n        set user-group \"SSO_Guest_Users\"\n    next\nend\nconfig switch-controller security-policy local-access\n    edit \"default\"\n    next\nend\nconfig switch-controller storm-control-policy\n    edit \"default\"\n        set description \"default storm control on all port\"\n    next\n    edit \"auto-config\"\n        set description \"storm control policy for fortilink-isl-icl port\"\n        set storm-control-mode disabled\n    next\nend\nconfig system automation-trigger\n    edit \"Network Down\"\n        set description \"A network connection is down.\"\n        set event-type event-log\n        set logid 20099\n        config fields\n            edit 1\n                set name \"status\"\n                set value \"DOWN\"\n            next\n        end\n    next\n    edit \"HA Failover\"\n        set description \"A HA failover has occurred.\"\n        set event-type ha-failover\n    next\n    edit \"Reboot\"\n        set description \"A FortiGate is rebooted.\"\n        set event-type reboot\n    next\n    edit \"FortiAnalyzer Connection Down\"\n        set description \"A FortiAnalyzer connection is down.\"\n        set event-type event-log\n        set logid 22902\n    next\n    edit \"License Expiry\"\n        set description \"A FortiGate license is near expiration.\"\n        set event-type license-near-expiry\n    next\n    edit \"Compromised Host\"\n        set description \"An incident of compromise has been detected on a host endpoint.\"\n    next\n    edit \"Incoming Webhook Call\"\n        set description \"An incoming webhook call is received\"\n        set event-type incoming-webhook\n    next\n    edit \"Any Security Rating Notification\"\n        set description \"A security rating summary report has been generated.\"\n        set event-type security-rating-summary\n    next\n    edit \"Auto Firmware upgrade\"\n        set description \"Automatic firmware upgrade.\"\n        set event-type event-log\n        set logid 22094 22095 32263\n    next\n    edit \"Anomaly Logs\"\n        set event-type anomaly-logs\n    next\n    edit \"IPS Logs\"\n        set event-type ips-logs\n    next\n    edit \"SSH Logs\"\n        set event-type ssh-logs\n    next\n    edit \"Traffic Violation\"\n        set event-type traffic-violation\n    next\n    edit \"Virus Logs\"\n        set event-type virus-logs\n    next\n    edit \"Webfilter Violation\"\n        set event-type webfilter-violation\n    next\n    edit \"ECHEC-CONNEXION\"\n        set event-type event-log\n        set logid 32002\n    next\nend\nconfig system automation-action\n    edit \"Access Layer Quarantine\"\n        set description \"Quarantine the MAC address on access layer devices (FortiSwitch and FortiAP).\"\n        set action-type quarantine\n    next\n    edit \"FortiClient Quarantine\"\n        set description \"Use FortiClient EMS to quarantine the endpoint device.\"\n        set action-type quarantine-forticlient\n    next\n    edit \"FortiNAC Quarantine\"\n        set action-type quarantine-fortinac\n    next\n    edit \"IP Ban\"\n        set action-type ban-ip\n    next\n    edit \"FortiExplorer Notification\"\n        set action-type fortiexplorer-notification\n    next\n    edit \"Email Notification\"\n        set description \"Send a custom email to the specified recipient(s).\"\n        set action-type email\n        set email-subject \"%%log.logdesc%%\"\n    next\n    edit \"CLI Script - System Status\"\n        set action-type cli-script\n    next\n    edit \"Reboot FortiGate\"\n        set description \"Reboot this FortiGate unit.\"\n        set action-type system-actions\n        set system-action reboot\n        set minimum-interval 300\n    next\n    edit \"Shutdown FortiGate\"\n        set action-type system-actions\n        set system-action shutdown\n    next\n    edit \"Backup Config Disk\"\n        set description \"Backup the configuration on disk.\"\n        set action-type system-actions\n        set system-action backup-config\n    next\n    edit \"PREVENIR-SECURITE\"\n        set action-type email\n        set email-to \"securite@brumevent.example\"\n        set email-from \"fgt-srg@brumevent.example\"\n        set email-subject \"Connexion refusee sur FGT-SRG\"\n        set message \"%%log%%\"\n    next\nend\nconfig system automation-stitch\n    edit \"Network Down\"\n        set description \"Send an email when a network goes down.\"\n        set status disable\n        set trigger \"Network Down\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"HA Failover\"\n        set description \"Send an email when a HA failover is detected.\"\n        set status disable\n        set trigger \"HA Failover\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"Reboot\"\n        set description \"Send an email when a FortiGate is rebooted.\"\n        set status disable\n        set trigger \"Reboot\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"FortiAnalyzer Connection Down\"\n        set description \"Send a email notification when the connection to FortiAnalyzer is lost.\"\n        set status disable\n        set trigger \"FortiAnalyzer Connection Down\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"License Expired Notification\"\n        set description \"Send a email notification when a license is near expiration.\"\n        set status disable\n        set trigger \"License Expiry\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"Compromised Host Quarantine\"\n        set description \"Quarantine a compromised host on FortiAPs, FortiSwitches, and FortiClient EMS.\"\n        set status disable\n        set trigger \"Compromised Host\"\n        config actions\n            edit 1\n                set action \"Access Layer Quarantine\"\n            next\n            edit 2\n                set action \"FortiClient Quarantine\"\n            next\n        end\n    next\n    edit \"Incoming Webhook Quarantine\"\n        set description \"Quarantine a provided MAC address on FortiAPs, FortiSwitches, and FortiClient EMS using an Incoming Webhook.\"\n        set status disable\n        set trigger \"Incoming Webhook Call\"\n        config actions\n            edit 1\n                set action \"Access Layer Quarantine\"\n            next\n            edit 2\n                set action \"FortiClient Quarantine\"\n            next\n        end\n    next\n    edit \"Security Rating Notification\"\n        set description \"Send a email notification when a new Security Rating report is available.\"\n        set status disable\n        set trigger \"Any Security Rating Notification\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"Firmware upgrade notification\"\n        set description \"Automatic firmware upgrade notification.\"\n        set trigger \"Auto Firmware upgrade\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"ALERTE-CONNEXION\"\n        set trigger \"ECHEC-CONNEXION\"\n        config actions\n            edit 1\n                set action \"PREVENIR-SECURITE\"\n                set required enable\n            next\n        end\n    next\nend\nconfig vpn ssl web portal\n    edit \"full-access\"\n        set tunnel-mode enable\n        set ipv6-tunnel-mode enable\n        set web-mode enable\n        set ip-pools \"SSLVPN_TUNNEL_ADDR1\"\n        set ipv6-pools \"SSLVPN_TUNNEL_IPv6_ADDR1\"\n    next\nend\nconfig firewall proxy-address\n    edit \"IPv4-address\"\n        set uuid 8e8c1bbc-a7a5-a15b-4ddb-41fcb28e0b63\n        set type host-regex\n        set host-regex \"^([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(\\\\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])){3}$\"\n    next\n    edit \"IPv6-address\"\n        set uuid 76031742-7093-cc43-d1d5-bcc1a211fe40\n        set type host-regex\n        set host-regex \"^\\\\[(([0-9a-f]{0,4}:){1,7}[0-9a-f]{1,4})\\\\]$\"\n    next\nend\nconfig firewall policy\n    edit 1\n        set name \"Siege-vers-Internet-v6\"\n        set uuid 425951d8-8f9d-7513-924b-f97c3c22a186\n        set srcintf \"port1\"\n        set dstintf \"wan1\"\n        set srcaddr6 \"LAN-SIEGE-V6\"\n        set dstaddr6 \"all\"\n        set service \"HTTP\" \"HTTPS\" \"DNS\" \"PING6\"\n        set schedule \"always\"\n        set action accept\n        set logtraffic all\n    next\n    edit 2\n        set name \"Internet-vers-Public-v6\"\n        set uuid 45595691-89ee-97dd-1dc5-4ed4f70ef0b3\n        set srcintf \"wan1\"\n        set dstintf \"port2\"\n        set srcaddr6 \"all\"\n        set dstaddr6 \"SRV-PUBLIC-V6\"\n        set service \"HTTP\" \"HTTPS\"\n        set schedule \"always\"\n        set action accept\n        set logtraffic all\n    next\n    edit 10\n        set name \"Siege-vers-Internet\"\n        set uuid 5a9bf038-abf1-d979-6474-ae0fcafcbcfa\n        set srcintf \"port1\"\n        set dstintf \"wan1\" \"wan2\"\n        set srcaddr \"LAN-SIEGE\"\n        set dstaddr \"all\"\n        set service \"HTTP\" \"HTTPS\" \"DNS\" \"PING\"\n        set schedule \"always\"\n        set action accept\n        set nat enable\n        set ippool enable\n        set poolname \"SORTIE-SIEGE\"\n        set logtraffic all\n    next\n    edit 11\n        set name \"Internet-vers-Public\"\n        set uuid 5b9bf1cb-2f01-1791-12a7-0242978d1350\n        set srcintf \"wan1\" \"wan2\"\n        set dstintf \"port2\"\n        set srcaddr \"all\"\n        set dstaddr \"SRV-PUBLIC\"\n        set service \"HTTP\" \"HTTPS\"\n        set schedule \"always\"\n        set action accept\n        set logtraffic all\n    next\n    edit 20\n        set name \"Filiale-vers-Internet\"\n        set uuid cca35f73-9c5f-85bd-808e-9bcc6396242b\n        set srcintf \"VL-FIL0\"\n        set dstintf \"wan1\" \"wan2\"\n        set srcaddr \"NET-FILIALE\"\n        set dstaddr \"all\"\n        set service \"HTTP\" \"HTTPS\" \"DNS\" \"PING\"\n        set schedule \"always\"\n        set action accept\n        set nat enable\n        set ippool enable\n        set poolname \"SORTIE-SIEGE\"\n        set logtraffic all\n    next\nend\nend\nconfig vdom\nedit FILIALE\nconfig router static\n    edit 1\n        set gateway 10.255.0.1\n        set device \"VL-FIL1\"\n    next\nend\nconfig firewall policy\n    edit 1\n        set name \"Filiale-vers-Siege\"\n        set uuid 425951d8-8f9d-7513-924b-f97c3c22a186\n        set srcintf \"port3\"\n        set dstintf \"VL-FIL1\"\n        set srcaddr \"all\"\n        set dstaddr \"all\"\n        set service \"HTTP\" \"HTTPS\" \"DNS\" \"PING\"\n        set schedule \"always\"\n        set action accept\n        set logtraffic all\n    next\nend\nend"
+    },
+    {
+      "id": "1797986904280-2",
+      "type": "router-cisco",
+      "name": "R-OPN",
+      "x": 620,
+      "y": 100,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:0b",
+          "ipAddress": "198.18.10.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:0c",
+          "ipAddress": "198.51.100.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:0d",
+          "isUp": false
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 845 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPN\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.10.1 255.255.255.252\n ipv6 address 2001:db8:f1::1/64\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n ipv6 address 2001:db8:cafe::1/64\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64501\n bgp router-id 198.51.100.1\n neighbor 198.18.10.2 remote-as 64500\n neighbor 198.51.100.2 remote-as 64502\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nipv6 route 2001:db8:70::/48 2001:db8:f1::2\nipv6 unicast-routing\n!\nend"
+    },
+    {
+      "id": "1797986904280-3",
+      "type": "router-cisco",
+      "name": "R-OPS",
+      "x": 620,
+      "y": 380,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:0e",
+          "ipAddress": "198.18.20.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:0f",
+          "ipAddress": "198.51.100.2",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:10",
+          "isUp": false
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 713 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPS\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.20.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64502\n bgp router-id 198.51.100.2\n neighbor 198.18.20.2 remote-as 64500\n neighbor 198.51.100.1 remote-as 64501\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nend"
+    },
+    {
+      "id": "1797986904280-4",
+      "type": "switch-generic",
+      "name": "SW-ECH",
+      "x": 800,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:11"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:12"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:13"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:14"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:15"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:16"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:18"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:19"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:1d"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:1f"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:21"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:25"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:28"
+        }
+      ]
+    },
+    {
+      "id": "1797986904280-5",
+      "type": "linux-server",
+      "name": "EXTERNE",
+      "x": 980,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:29",
+          "ipAddress": "198.51.100.50",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:2a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:2b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:2c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "externe",
+      "defaultGateway": "198.51.100.1",
+      "ipv6": {
+        "addresses": [
+          {
+            "iface": "eth0",
+            "address": "2001:db8:cafe::50",
+            "prefixLength": 64
+          }
+        ],
+        "gateway": "2001:db8:cafe::1"
+      },
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "externe\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\texterne\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [198.51.100.50/24]\n      routes:\n        - to: default\n          via: 198.51.100.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "Package: acl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3.1-1\nDescription: access control list - utilities\n\nPackage: anacron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3-31ubuntu2\nDescription: cron-like program that does not go by time\n\nPackage: apache2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.4.52-1ubuntu4\nDescription: Apache HTTP Server\n\nPackage: at\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.2.5-1ubuntu1\nDescription: Delayed job execution and batch processing\n\nPackage: auditd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.0.7-1build1\nDescription: User space tools for security auditing\n\nPackage: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.1-6ubuntu1\nDescription: GNU Bourne Again SHell\n\nPackage: bsdutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.37.2-4ubuntu3\nDescription: basic utilities from 4.4BSD-Lite\n\nPackage: ca-certificates\nStatus: install ok installed\nArchitecture: amd64\nVersion: 20230311ubuntu0.22.04.1\nDescription: Common CA certificates\n\nPackage: chrony\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.2-2ubuntu2\nDescription: Versatile implementation of the Network Time Protocol\n\nPackage: conntrack\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:1.4.6-2build2\nDescription: Program to modify the conntrack tables\n\nPackage: coreutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.32-4.1ubuntu1\nDescription: GNU core utilities\n\nPackage: cron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0pl1-137ubuntu3\nDescription: process scheduling daemon\n\nPackage: curl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.5.0-2ubuntu10.6\nDescription: command line tool for transferring data with URL syntax\n\nPackage: debianutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.5-1ubuntu2\nDescription: Miscellaneous utilities specific to Debian\n\nPackage: dnsutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:9.18.12-0ubuntu0.22.04.1\nDescription: Clients provided with BIND 9\n\nPackage: dpkg\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.1ubuntu2\nDescription: Debian package management system\n\nPackage: e2fsprogs\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.46.5-2ubuntu1.1\nDescription: ext2/ext3/ext4 file system utilities\n\nPackage: findutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8.0-1ubuntu3\nDescription: utilities for finding files\n\nPackage: gawk\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.1.0-1ubuntu0.1\nDescription: GNU awk, a pattern scanning and processing language\n\nPackage: grep\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.7-1build1\nDescription: GNU grep, egrep and fgrep\n\nPackage: gzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.10-4ubuntu4.1\nDescription: GNU compression utilities\n\nPackage: iproute2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.1.0-1ubuntu6\nDescription: networking and traffic control tools\n\nPackage: iptables\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.8.7-1ubuntu5\nDescription: administration tools for packet filtering and NAT\n\nPackage: ipset\nStatus: install ok installed\nArchitecture: amd64\nVersion: 7.15-1build1\nDescription: administration tool for kernel IP sets\n\nPackage: iputils-ping\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3:20211215-1\nDescription: Tools to test the reachability of network hosts\n\nPackage: hping3\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.a2.ds2-10\nDescription: Active Network Smashing Tool\n\nPackage: isc-dhcp-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.4.1-2.3ubuntu2.4\nDescription: ISC DHCP server for automatic IP address assignment\n\nPackage: kmod\nStatus: install ok installed\nArchitecture: amd64\nVersion: 29-1ubuntu1\nDescription: tools for managing Linux kernel modules\n\nPackage: krb5-user\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.19.2-2ubuntu0.4\nDescription: basic programs to authenticate using MIT Kerberos\n\nPackage: ldap-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.5.18+dfsg-0ubuntu0.22.04.2\nDescription: OpenLDAP utilities\n\nPackage: less\nStatus: install ok installed\nArchitecture: amd64\nVersion: 590-1ubuntu0.22.04.3\nDescription: pager program similar to more\n\nPackage: libuser\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:0.63~dfsg-4build1\nDescription: user and group account administration library\n\nPackage: libcap2-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.44-1build3\nDescription: POSIX 1003.1e capabilities (utilities)\n\nPackage: libpam-modules-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.4.0-11ubuntu2\nDescription: Pluggable Authentication Modules for PAM - helper binaries\n\nPackage: lldpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.16-1\nDescription: implementation of IEEE 802.1ab (LLDP)\n\nPackage: logrotate\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.19.0-1ubuntu1.1\nDescription: Log rotation utility\n\nPackage: lsof\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.93.2+dfsg-1.1build2\nDescription: Utility to list open files\n\nPackage: mtr-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.95-1\nDescription: Full screen ncurses traceroute tool\n\nPackage: ncal\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.1.7+nmu3ubuntu2\nDescription: Unix calendar and calculator utility\n\nPackage: net-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10-0.1ubuntu4\nDescription: NET-3 networking toolkit\n\nPackage: nginx\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.24.0-1~jammy\nDescription: small, powerful, scalable web/proxy server\n\nPackage: postfix\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.6.4-1ubuntu1.3\nDescription: High-performance mail transport agent\n\nPackage: ntpsec\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.2.1+dfsg1-4\nDescription: Network Time Protocol daemon and utility programs\n\nPackage: inetutils-telnet\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:2.2-2\nDescription: telnet client\n\nPackage: openssh-client\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) client, for secure access to remote machines\n\nPackage: openssh-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) server, for secure access from remote machines\n\nPackage: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.2-0ubuntu1\nDescription: Secure Sockets Layer toolkit - cryptographic utility\n\nPackage: passwd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:4.8.1-2ubuntu2.1\nDescription: change and administer password and group data\n\nPackage: pciutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.7.0-6\nDescription: PCI utilities\n\nPackage: procps\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:3.3.17-6ubuntu2\nDescription: /proc file system utilities\n\nPackage: psmisc\nStatus: install ok installed\nArchitecture: amd64\nVersion: 23.7-1build1\nDescription: utilities that use the proc file system\n\nPackage: rsyslog\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.2610.0-1ubuntu1\nDescription: reliable system and kernel logging daemon\n\nPackage: macchanger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.7.0-5.4build1\nDescription: utility for manipulating the MAC address of network interfaces\n\nPackage: wireguard-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.20210914-1ubuntu4\nDescription: fast, modern, secure kernel VPN tunnel (userspace tools)\n\nPackage: sed\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8-1ubuntu2\nDescription: GNU stream editor for filtering/transforming text\n\nPackage: snmp\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) applications\n\nPackage: snmpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) agents\n\nPackage: snmptrapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP trap daemon\n\nPackage: sshpass\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.09-1\nDescription: Non-interactive ssh password authentication\n\nPackage: sudo\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.9.9-1ubuntu2.4\nDescription: Provide limited super user privileges to specific users\n\nPackage: systemd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager\n\nPackage: systemd-sysv\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager - SysV links\n\nPackage: tar\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.34+dfsg-1ubuntu0.1.22.04.2\nDescription: GNU version of the tar archiving utility\n\nPackage: tcpdump\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.99.1-3build2\nDescription: command-line network traffic analyzer\n\nPackage: traceroute\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.1.0-2\nDescription: Traces the route taken by packets over an IPv4/IPv6 network\n\nPackage: tree\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.0.2-1\nDescription: displays an indented directory tree, in color\n\nPackage: ufw\nStatus: install ok installed\nArchitecture: all\nVersion: 0.36.1-4ubuntu0.1\nDescription: program for managing a Netfilter firewall\n\nPackage: unattended-upgrades\nStatus: install ok installed\nArchitecture: all\nVersion: 2.8ubuntu1\nDescription: automatic installation of security upgrades\n\nPackage: util-linux\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.37.2-4ubuntu3\nDescription: miscellaneous system utilities\n\nPackage: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor\n\nPackage: vim-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor - compact version\n\nPackage: wget\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.2-2ubuntu1\nDescription: retrieves files from the web\n\nPackage: dstat\nStatus: install ok installed\nArchitecture: all\nVersion: 0.7.4-6.1\nDescription: versatile resource statistics tool\n\nPackage: file\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.41-3\nDescription: Recognize the type of data in a file using \"magic\" numbers\n\nPackage: htop\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.5-7build2\nDescription: interactive processes viewer\n\nPackage: mailutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.14-1\nDescription: GNU mailutils utilities for handling mail\n\nPackage: man-db\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10.2-1\nDescription: tools for reading manual pages\n\nPackage: finger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.17-17\nDescription: user information lookup program\n\nPackage: libc-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.35-0ubuntu3\nDescription: GNU C Library: Binaries\n\nPackage: nfs-common\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: NFS support files common to client and server\n\nPackage: nfs-kernel-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: support for NFS kernel server\n\nPackage: ncurses-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.3-2\nDescription: terminal-related programs and man pages\n\nPackage: sysvinit-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.01-1ubuntu1\nDescription: System-V-like utilities\n\nPackage: unzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.0-26ubuntu3\nDescription: De-archiver for .zip files\n\nPackage: zip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0-12build2\nDescription: Archiver for .zip files\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Un site sur Internet</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nginx.service",
+          "target": "/lib/systemd/system/nginx.service",
+          "uid": 0,
+          "gid": 0
+        },
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default",
+        "/var/log/journal/4da182e3dba0949daa439af857fd9c13"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1797986904280-6",
+      "type": "switch-cisco",
+      "name": "SW-SRG",
+      "x": 240,
+      "y": 160,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "FastEthernet0/1",
+          "mac": "02:00:00:00:00:2d",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/2",
+          "mac": "02:00:00:00:00:2e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/3",
+          "mac": "02:00:00:00:00:2f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/4",
+          "mac": "02:00:00:00:00:30",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/5",
+          "mac": "02:00:00:00:00:31",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/6",
+          "mac": "02:00:00:00:00:32",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/7",
+          "mac": "02:00:00:00:00:33",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/8",
+          "mac": "02:00:00:00:00:34",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/9",
+          "mac": "02:00:00:00:00:35",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/10",
+          "mac": "02:00:00:00:00:36",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/11",
+          "mac": "02:00:00:00:00:37",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/12",
+          "mac": "02:00:00:00:00:38",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/13",
+          "mac": "02:00:00:00:00:39",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/14",
+          "mac": "02:00:00:00:00:3a",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/15",
+          "mac": "02:00:00:00:00:3b",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/16",
+          "mac": "02:00:00:00:00:3c",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/17",
+          "mac": "02:00:00:00:00:3d",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/18",
+          "mac": "02:00:00:00:00:3e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/19",
+          "mac": "02:00:00:00:00:3f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/20",
+          "mac": "02:00:00:00:00:40",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/21",
+          "mac": "02:00:00:00:00:41",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/22",
+          "mac": "02:00:00:00:00:42",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/23",
+          "mac": "02:00:00:00:00:43",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/24",
+          "mac": "02:00:00:00:00:44",
+          "speed": 100
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:45"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:46"
+        }
+      ]
+    },
+    {
+      "id": "1797986904280-7",
+      "type": "linux-pc",
+      "name": "PC-SRG",
+      "x": 80,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:47",
+          "ipAddress": "10.70.10.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:48"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:49"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4a"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-srg",
+      "defaultGateway": "10.70.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-srg\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-srg\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.70.10.10/24]\n      routes:\n        - to: default\n          via: 10.70.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/root/.ssh/known_hosts",
+          "content": "|1|M1E7ZlEMkPoHr0nH3T1l7Tpc6P4=|wUCgxHYQzI2aK/7nra6Gz7C2wts= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG2RDzLp94nENC3ttK1r7pyofVGW+maeW/hESL1hq3Dt\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/root/.ssh",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/6f21a2b04e2d9d931b6febcb98d5bc46"
+      ]
+    },
+    {
+      "id": "1797986904280-8",
+      "type": "linux-server",
+      "name": "SRV-SUP",
+      "x": 80,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:4b",
+          "ipAddress": "10.70.10.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:4c"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:4d"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4e"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-sup",
+      "defaultGateway": "10.70.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-sup\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxHJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvxQ= root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQo1x2Ml1/52OkcRyX3bWhsflDraDGM\n21xg9tyk43+fkPJsW+m9MAGqk1dcUYC1auwtk1aJNJMthp0V5xHXM78UAAAAqHIWPYJyFj\n2CAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxH\nJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvx\nQAAAAgVxLIPE5IIIA18M/wAO9yxNqQAy8XpDymSh460q8S4NYAAAAMcm9vdEBTZXJ2ZXIy\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQAAAJCbB1TImwdU\nyAAAAAtzc2gtZWQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQ\nAAAEBl7U/mDljBkzS0avph0LtvoLAnCKaKwtdYfUKrwiFh2pHg2kw3iLl7c5YncpyDUjyi\ntN7LFGK+7eewD8TkKgEJAAAADHJvb3RAU2VydmVyMgE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tsrv-sup\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/rsyslog.d/10-fortigate.conf",
+          "content": "module(load=\"imudp\")\ninput(type=\"imudp\" port=\"514\")\nlocal7.*  /var/log/fortigate.log\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/passwd",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\nsecurite:x:1004:1004::/home/securite:/bin/sh\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/shadow",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20810:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20810:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20810:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\nsecurite:!:20810:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/group",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:alice,bob,carl,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nsyslog:x:101:\ncrontab:x:102:\nsecurite:x:1004:\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::alice,bob,carl,dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nsyslog:!::\ncrontab:!::\nsecurite:!::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\nsecurite:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\nsecurite:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=8f8ad5e2-0728-23db-64bc-fd6afb174273 / ext4 relatime,errors=remount-ro 0 1\nUUID=8e8ad44f-4c54-e565-4126-faebae2fa35b /boot ext4 defaults 0 2\nUUID=978d2111-5065-04e5-3383-4529c35b2854 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/group-",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:alice,bob,carl,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nsyslog:x:101:\ncrontab:x:102:\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow-",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::alice,bob,carl,dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nsyslog:!::\ncrontab:!::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "652e12553b2815658e9b84f655c15e13\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.70.10.20/24]\n      routes:\n        - to: default\n          via: 10.70.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = srv-sup.brumevent.example\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = brumevent.example, localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/home/securite/.bash_logout",
+          "content": "# ~/.bash_logout: executed by bash(1) when login shell exits.\n\n# when leaving the console clear the screen to increase privacy\n\nif [ \"$SHLVL\" = 1 ]; then\n    [ -x /usr/bin/clear_console ] && /usr/bin/clear_console -q\nfi\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 420
+        },
+        {
+          "path": "/home/securite/.bashrc",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n# see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)\n# for examples\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\n# See bash(1) for more options\nHISTCONTROL=ignoreboth\n\n# append to the history file, don't overwrite it\nshopt -s histappend\n\n# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)\nHISTSIZE=1000\nHISTFILESIZE=2000\n\n# check the window size after each command and, if necessary,\n# update the values of LINES and COLUMNS.\nshopt -s checkwinsize\n\n# If set, the pattern \"**\" used in a pathname expansion context will\n# match all files and zero or more directories and subdirectories.\n#shopt -s globstar\n\n# make less more friendly for non-text input files, see lesspipe(1)\n[ -x /usr/bin/lesspipe ] && eval \"$(SHELL=/bin/sh lesspipe)\"\n\n# set variable identifying the chroot you work in (used in the prompt below)\nif [ -z \"${debian_chroot:-}\" ] && [ -r /etc/debian_chroot ]; then\n    debian_chroot=$(cat /etc/debian_chroot)\nfi\n\n# set a fancy prompt (non-color, unless we know we \"want\" color)\ncase \"$TERM\" in\n    xterm-color|*-256color) color_prompt=yes;;\nesac\n\n# uncomment for a colored prompt, if the terminal has the capability; turned\n# off by default to not distract the user: the focus in a terminal window\n# should be on the output of commands, not on the prompt\n#force_color_prompt=yes\n\nif [ -n \"$force_color_prompt\" ]; then\n    if [ -x /usr/bin/tput ] && tput setaf 1 >&/dev/null; then\n\t# We have color support; assume it's compliant with Ecma-48\n\t# (ISO/IEC-6429). (Lack of such support is extremely rare, and such\n\t# a case would tend to support setf rather than setaf.)\n\tcolor_prompt=yes\n    else\n\tcolor_prompt=\n    fi\nfi\n\nif [ \"$color_prompt\" = yes ]; then\n    PS1='${debian_chroot:+($debian_chroot)}\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:\\[\\033[01;34m\\]\\w\\[\\033[00m\\]\\$ '\nelse\n    PS1='${debian_chroot:+($debian_chroot)}\\u@\\h:\\w\\$ '\nfi\nunset color_prompt force_color_prompt\n\n# If this is an xterm set the title to user@host:dir\ncase \"$TERM\" in\nxterm*|rxvt*)\n    PS1=\"\\[\\e]0;${debian_chroot:+($debian_chroot)}\\u@\\h: \\w\\a\\]$PS1\"\n    ;;\n*)\n    ;;\nesac\n\n# enable color support of ls and also add handy aliases\nif [ -x /usr/bin/dircolors ]; then\n    test -r ~/.dircolors && eval \"$(dircolors -b ~/.dircolors)\" || eval \"$(dircolors -b)\"\n    alias ls='ls --color=auto'\n    #alias dir='dir --color=auto'\n    #alias vdir='vdir --color=auto'\n\n    alias grep='grep --color=auto'\n    alias fgrep='fgrep --color=auto'\n    alias egrep='egrep --color=auto'\nfi\n\n# colored GCC warnings and errors\n#export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'\n\n# some more ls aliases\nalias ll='ls -alF'\nalias la='ls -A'\nalias l='ls -CF'\n\n# Add an \"alert\" alias for long running commands.  Use like so:\n#   sleep 10; alert\nalias alert='notify-send --urgency=low -i \"$([ $? = 0 ] && echo terminal || echo error)\" \"$(history|tail -n1|sed -e '\\''s/^\\s*[0-9]\\+\\s*//;s/[;&|]\\s*alert$//'\\'')\"'\n\n# Alias definitions.\n# You may want to put all your additions into a separate file like\n# ~/.bash_aliases, instead of adding them here directly.\n# See /usr/share/doc/bash-doc/examples in the bash-doc package.\n\nif [ -f ~/.bash_aliases ]; then\n    . ~/.bash_aliases\nfi\n\n# enable programmable completion features (you don't need to enable\n# this, if it's already enabled in /etc/bash.bashrc and /etc/profile\n# sources /etc/bash.bashrc).\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  elif [ -f /etc/bash_completion ]; then\n    . /etc/bash_completion\n  fi\nfi\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 420
+        },
+        {
+          "path": "/home/securite/.profile",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n# This file is not read by bash(1), if ~/.bash_profile or ~/.bash_login\n# exists.\n# see /usr/share/doc/bash/examples/startup-files for examples.\n# the files are located in the bash-doc package.\n\n# the default umask is set in /etc/profile; for setting the umask\n# for ssh logins, install and configure the libpam-umask package.\n#umask 022\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/.local/bin\" ] ; then\n    PATH=\"$HOME/.local/bin:$PATH\"\nfi\n",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/mail/securite",
+          "content": "From securite@brumevent.example  Wed Dec 23 00:48:28 2026\nReturn-Path: <securite@brumevent.example>\nX-Original-To: securite@brumevent.example\nDelivered-To: securite@brumevent.example\nReceived: from FGT-SRG (unknown [10.70.10.1])\n\tby srv-sup.brumevent.example (Postfix) with ESMTP id 4517840001\n\tfor <securite@brumevent.example>; Wed, 23 Dec 2026 00:48:28 +0000 (UTC)\nFrom: fgt-srg@brumevent.example\nTo: securite@brumevent.example\nReply-To: DoNotReply@fortinet-notifications.com\nSubject: Connexion refusee sur FGT-SRG\n\ndate=2026-12-23 time=01:48:28 eventtime=1797986908283327200 logid=\"0100032002\" type=\"event\" subtype=\"system\" level=\"alert\" vd=\"root\" devname=\"FGT-SRG\" devid=\"FGVMEV0025224903\" logdesc=\"Admin login failed\" user=\"admin\" ui=\"ssh(10.70.10.10)\" method=\"ssh\" srcip=10.70.10.10 dstip=10.70.10.1 action=\"login\" status=\"failed\" reason=\"passwd_invalid\" msg=\"Administrator admin login failed from ssh(10.70.10.10) because of invalid password\"\n\n",
+          "uid": 1004,
+          "gid": 8,
+          "mode": 432
+        }
+      ],
+      "directories": [
+        {
+          "path": "/home/securite",
+          "uid": 1004,
+          "gid": 1004,
+          "mode": 488
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/4667bc2ab621166513c27c39151f91e8"
+      ],
+      "linuxServices": [
+        {
+          "name": "postfix",
+          "enabled": "disabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1797986904280-9",
+      "type": "linux-server",
+      "name": "SRV-PUB",
+      "x": 420,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:4f",
+          "ipAddress": "203.0.113.10",
+          "subnetMask": "255.255.255.128"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:50"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:51"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:52"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-pub",
+      "defaultGateway": "203.0.113.1",
+      "ipv6": {
+        "addresses": [
+          {
+            "iface": "eth0",
+            "address": "2001:db8:70:20::10",
+            "prefixLength": 64
+          }
+        ],
+        "gateway": "2001:db8:70:20::1"
+      },
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-pub\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+JxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6Nc= root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTzsqi5FpRc18TLvicWnA1hJoI32jyi\nRh1BMgkPO7D9tBqozdv4FcTAGCfrU3WCGzQSbpzuKBDUJiD9vpFTFejXAAAAqGAxsIBgMb\nCAAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+\nJxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6N\ncAAAAgfhdi3yodxHSvCLLpgZ71odKHSx4SloCsZ6q6uWPrwZgAAAAMcm9vdEBTZXJ2ZXIz\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx5O1Uo8GuSQ1igUhhUkXTqiHEb7PIrOh9fJt+zQRA8 root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPAAAAJD2ZXyl9mV8\npQAAAAtzc2gtZWQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPA\nAAAEAOzJOKtz8r0c8SlWM/mWKc7q8WyUYz0pKts3AGwvkCk2x5O1Uo8GuSQ1igUhhUkXTq\niHEb7PIrOh9fJt+zQRA8AAAADHJvb3RAU2VydmVyMwE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tsrv-pub\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=caa78953-d0f4-6429-a163-c3edd3e3d948 / ext4 relatime,errors=remount-ro 0 1\nUUID=cba78ae6-7633-8923-28c3-8dba2b8e34f0 /boot ext4 defaults 0 2\nUUID=5aaf27c8-6cc1-3efb-c9d3-dc1c120667a1 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "642e10c217ceef25f5f3329440b82481\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [203.0.113.10/25]\n      routes:\n        - to: default\n          via: 203.0.113.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server3\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server3, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "Package: acl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3.1-1\nDescription: access control list - utilities\n\nPackage: anacron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3-31ubuntu2\nDescription: cron-like program that does not go by time\n\nPackage: apache2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.4.52-1ubuntu4\nDescription: Apache HTTP Server\n\nPackage: at\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.2.5-1ubuntu1\nDescription: Delayed job execution and batch processing\n\nPackage: auditd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.0.7-1build1\nDescription: User space tools for security auditing\n\nPackage: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.1-6ubuntu1\nDescription: GNU Bourne Again SHell\n\nPackage: bsdutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.37.2-4ubuntu3\nDescription: basic utilities from 4.4BSD-Lite\n\nPackage: ca-certificates\nStatus: install ok installed\nArchitecture: amd64\nVersion: 20230311ubuntu0.22.04.1\nDescription: Common CA certificates\n\nPackage: chrony\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.2-2ubuntu2\nDescription: Versatile implementation of the Network Time Protocol\n\nPackage: conntrack\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:1.4.6-2build2\nDescription: Program to modify the conntrack tables\n\nPackage: coreutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.32-4.1ubuntu1\nDescription: GNU core utilities\n\nPackage: cron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0pl1-137ubuntu3\nDescription: process scheduling daemon\n\nPackage: curl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.5.0-2ubuntu10.6\nDescription: command line tool for transferring data with URL syntax\n\nPackage: debianutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.5-1ubuntu2\nDescription: Miscellaneous utilities specific to Debian\n\nPackage: dnsutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:9.18.12-0ubuntu0.22.04.1\nDescription: Clients provided with BIND 9\n\nPackage: dpkg\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.1ubuntu2\nDescription: Debian package management system\n\nPackage: e2fsprogs\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.46.5-2ubuntu1.1\nDescription: ext2/ext3/ext4 file system utilities\n\nPackage: findutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8.0-1ubuntu3\nDescription: utilities for finding files\n\nPackage: gawk\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.1.0-1ubuntu0.1\nDescription: GNU awk, a pattern scanning and processing language\n\nPackage: grep\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.7-1build1\nDescription: GNU grep, egrep and fgrep\n\nPackage: gzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.10-4ubuntu4.1\nDescription: GNU compression utilities\n\nPackage: iproute2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.1.0-1ubuntu6\nDescription: networking and traffic control tools\n\nPackage: iptables\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.8.7-1ubuntu5\nDescription: administration tools for packet filtering and NAT\n\nPackage: ipset\nStatus: install ok installed\nArchitecture: amd64\nVersion: 7.15-1build1\nDescription: administration tool for kernel IP sets\n\nPackage: iputils-ping\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3:20211215-1\nDescription: Tools to test the reachability of network hosts\n\nPackage: hping3\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.a2.ds2-10\nDescription: Active Network Smashing Tool\n\nPackage: isc-dhcp-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.4.1-2.3ubuntu2.4\nDescription: ISC DHCP server for automatic IP address assignment\n\nPackage: kmod\nStatus: install ok installed\nArchitecture: amd64\nVersion: 29-1ubuntu1\nDescription: tools for managing Linux kernel modules\n\nPackage: krb5-user\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.19.2-2ubuntu0.4\nDescription: basic programs to authenticate using MIT Kerberos\n\nPackage: ldap-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.5.18+dfsg-0ubuntu0.22.04.2\nDescription: OpenLDAP utilities\n\nPackage: less\nStatus: install ok installed\nArchitecture: amd64\nVersion: 590-1ubuntu0.22.04.3\nDescription: pager program similar to more\n\nPackage: libuser\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:0.63~dfsg-4build1\nDescription: user and group account administration library\n\nPackage: libcap2-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.44-1build3\nDescription: POSIX 1003.1e capabilities (utilities)\n\nPackage: libpam-modules-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.4.0-11ubuntu2\nDescription: Pluggable Authentication Modules for PAM - helper binaries\n\nPackage: lldpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.16-1\nDescription: implementation of IEEE 802.1ab (LLDP)\n\nPackage: logrotate\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.19.0-1ubuntu1.1\nDescription: Log rotation utility\n\nPackage: lsof\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.93.2+dfsg-1.1build2\nDescription: Utility to list open files\n\nPackage: mtr-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.95-1\nDescription: Full screen ncurses traceroute tool\n\nPackage: ncal\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.1.7+nmu3ubuntu2\nDescription: Unix calendar and calculator utility\n\nPackage: net-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10-0.1ubuntu4\nDescription: NET-3 networking toolkit\n\nPackage: nginx\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.24.0-1~jammy\nDescription: small, powerful, scalable web/proxy server\n\nPackage: postfix\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.6.4-1ubuntu1.3\nDescription: High-performance mail transport agent\n\nPackage: ntpsec\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.2.1+dfsg1-4\nDescription: Network Time Protocol daemon and utility programs\n\nPackage: inetutils-telnet\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:2.2-2\nDescription: telnet client\n\nPackage: openssh-client\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) client, for secure access to remote machines\n\nPackage: openssh-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) server, for secure access from remote machines\n\nPackage: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.2-0ubuntu1\nDescription: Secure Sockets Layer toolkit - cryptographic utility\n\nPackage: passwd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:4.8.1-2ubuntu2.1\nDescription: change and administer password and group data\n\nPackage: pciutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.7.0-6\nDescription: PCI utilities\n\nPackage: procps\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:3.3.17-6ubuntu2\nDescription: /proc file system utilities\n\nPackage: psmisc\nStatus: install ok installed\nArchitecture: amd64\nVersion: 23.7-1build1\nDescription: utilities that use the proc file system\n\nPackage: rsyslog\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.2610.0-1ubuntu1\nDescription: reliable system and kernel logging daemon\n\nPackage: macchanger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.7.0-5.4build1\nDescription: utility for manipulating the MAC address of network interfaces\n\nPackage: wireguard-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.20210914-1ubuntu4\nDescription: fast, modern, secure kernel VPN tunnel (userspace tools)\n\nPackage: sed\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8-1ubuntu2\nDescription: GNU stream editor for filtering/transforming text\n\nPackage: snmp\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) applications\n\nPackage: snmpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) agents\n\nPackage: snmptrapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP trap daemon\n\nPackage: sshpass\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.09-1\nDescription: Non-interactive ssh password authentication\n\nPackage: sudo\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.9.9-1ubuntu2.4\nDescription: Provide limited super user privileges to specific users\n\nPackage: systemd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager\n\nPackage: systemd-sysv\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager - SysV links\n\nPackage: tar\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.34+dfsg-1ubuntu0.1.22.04.2\nDescription: GNU version of the tar archiving utility\n\nPackage: tcpdump\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.99.1-3build2\nDescription: command-line network traffic analyzer\n\nPackage: traceroute\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.1.0-2\nDescription: Traces the route taken by packets over an IPv4/IPv6 network\n\nPackage: tree\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.0.2-1\nDescription: displays an indented directory tree, in color\n\nPackage: ufw\nStatus: install ok installed\nArchitecture: all\nVersion: 0.36.1-4ubuntu0.1\nDescription: program for managing a Netfilter firewall\n\nPackage: unattended-upgrades\nStatus: install ok installed\nArchitecture: all\nVersion: 2.8ubuntu1\nDescription: automatic installation of security upgrades\n\nPackage: util-linux\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.37.2-4ubuntu3\nDescription: miscellaneous system utilities\n\nPackage: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor\n\nPackage: vim-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor - compact version\n\nPackage: wget\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.2-2ubuntu1\nDescription: retrieves files from the web\n\nPackage: dstat\nStatus: install ok installed\nArchitecture: all\nVersion: 0.7.4-6.1\nDescription: versatile resource statistics tool\n\nPackage: file\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.41-3\nDescription: Recognize the type of data in a file using \"magic\" numbers\n\nPackage: htop\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.5-7build2\nDescription: interactive processes viewer\n\nPackage: mailutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.14-1\nDescription: GNU mailutils utilities for handling mail\n\nPackage: man-db\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10.2-1\nDescription: tools for reading manual pages\n\nPackage: finger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.17-17\nDescription: user information lookup program\n\nPackage: libc-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.35-0ubuntu3\nDescription: GNU C Library: Binaries\n\nPackage: nfs-common\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: NFS support files common to client and server\n\nPackage: nfs-kernel-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: support for NFS kernel server\n\nPackage: ncurses-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.3-2\nDescription: terminal-related programs and man pages\n\nPackage: sysvinit-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.01-1ubuntu1\nDescription: System-V-like utilities\n\nPackage: unzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.0-26ubuntu3\nDescription: De-archiver for .zip files\n\nPackage: zip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0-12build2\nDescription: Archiver for .zip files\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Caisse de Brumevent - site public</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nginx.service",
+          "target": "/lib/systemd/system/nginx.service",
+          "uid": 0,
+          "gid": 0
+        },
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default",
+        "/var/log/journal/93668a65cb235d052d5d13d64fc8f1e1"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1797986904280-a",
+      "type": "linux-pc",
+      "name": "PC-FILIALE",
+      "x": 200,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:53",
+          "ipAddress": "10.80.10.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:54"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:55"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:56"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-filiale",
+      "defaultGateway": "10.80.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-filiale\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= root@PC2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQJZNaR8iV/qOM79iqZGXLMk8sMFUEx\nOkdrveguR2l6DtXkfkdgQTP1fXkTxbI6NTSDzXXkCfS+TJyJDjkdJb3+AAAAqPc8CWP3PA\nljAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2\nKpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf\n4AAAAhAL4hfV7dNF+TYagdt8XTSLNX7QgVeOK6xpxHHgdxDGC1AAAACHJvb3RAUEMyAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ root@PC2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/gAAAJB4VIh7eFSI\newAAAAtzc2gtZWQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/g\nAAAECNWf0gmh6iu9785IL6P6+5Q5Dfe+bnsXhJ8aYvNFEdZyz6hpO6JcCBL6eIVD4kAtaU\nw3A90KMKS7jPZJbD5dH+AAAACHJvb3RAUEMyAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-filiale\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=26162e9c-d81d-bb37-b675-5e475627dd80 / ext4 relatime,errors=remount-ro 0 1\nUUID=29163355-7f07-b845-4e9b-0b20a476f9a6 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "58f6ead7ce254a6dd4421661f97b0b27\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.80.10.10/24]\n      routes:\n        - to: default\n          via: 10.80.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/root/.ssh/known_hosts",
+          "content": "|1|rYCj2bqBFVP01hoEsddBmERFfQY=|mJ0CW0KrAkWenWCPG3v1wYoisKA= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG2RDzLp94nENC3ttK1r7pyofVGW+maeW/hESL1hq3Dt\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/root/.ssh",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/ff909c145a8382175edc5ef61655d4b2"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1797986904280-7",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797986904280-6",
+      "targetInterfaceId": "FastEthernet0/1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-8",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797986904280-6",
+      "targetInterfaceId": "FastEthernet0/2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-6",
+      "sourceInterfaceId": "FastEthernet0/24",
+      "targetDeviceId": "1797986904280-1",
+      "targetInterfaceId": "port1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-9",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797986904280-1",
+      "targetInterfaceId": "port2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-a",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797986904280-1",
+      "targetInterfaceId": "port3",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-1",
+      "sourceInterfaceId": "wan1",
+      "targetDeviceId": "1797986904280-2",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-1",
+      "sourceInterfaceId": "wan2",
+      "targetDeviceId": "1797986904280-3",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-2",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797986904280-4",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-3",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797986904280-4",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797986904280-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797986904280-4",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    }
+  ]
+}

@@ -65,7 +65,7 @@ FGT-01 # execute log filter field action "blocked"
 FGT-01 # execute log display
 2 logs found.
 [... 4 lignes omises ...]
-2: date=2026-12-22 time=21:29:21 eventtime=1797971361703634200 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=5 srcip=192.168.10.10 srcport=39526 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+2: date=2026-12-23 time=01:24:13 eventtime=1797985453142559200 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=5 srcip=192.168.10.10 srcport=51236 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée, nominative, qui dit **qui** a essayé d'aller **où**, et **quelle règle** l'a arrêté.

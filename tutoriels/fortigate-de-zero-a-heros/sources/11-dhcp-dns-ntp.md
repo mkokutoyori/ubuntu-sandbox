@@ -98,6 +98,12 @@ L'heure est une donnée de sécurité. Sans heure fiable, impossible de corréle
 Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice ou en audit. Vérifier la synchronisation NTP des équipements de sécurité fait partie de toute revue sérieuse.
 :::
 
+### Exercices
+
+1. Une imprimante de la salle de réunion, d'adresse MAC `02:00:00:aa:bb:cc`, doit toujours recevoir `192.168.30.60`. Écrivez la réservation. L'adresse est hors de la plage distribuée : est-ce gênant ?
+2. Un poste obtient bien une adresse, mais n'affiche aucun site ; `ping 198.51.100.10` répond. Quel service soupçonnez-vous, et comment le confirmez-vous ?
+3. Deux équipements ont quatre minutes d'écart. Racontez en deux phrases pourquoi l'enquête sur un incident devient impossible.
+
 ::: summary
 - Le FortiGate peut être **serveur DHCP** (`config system dhcp server`), avec plage, passerelle, durée de bail et réservations par adresse MAC.
 - Le dialogue DHCP s'appelle **DORA** : Discover, Offer, Request, Acknowledge.

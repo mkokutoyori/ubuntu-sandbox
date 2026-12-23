@@ -126,6 +126,12 @@ Un cluster HA est un **contrôle de continuité d'activité**. L'auditeur vérif
 
 À ce stade, le laboratoire est dans l'état du point de contrôle `07-ha.json`.
 
+### Exercices
+
+1. Les deux câbles de battement de cœur sont débranchés par erreur. Que fait chaque FortiGate ? Comment appelle-t-on cette situation, et comment s'en protège-t-on ?
+2. Vous modifiez une politique sur le membre secondaire. Bonne idée ?
+3. Votre cluster protège des pannes de matériel. Citez deux sinistres dont il ne protège pas.
+
 ::: summary
 - Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.
 - Les membres partagent un **nom de groupe** et un **mot de passe**, échangent un **battement de cœur** sur des liens dédiés, et synchronisent configuration et sessions.

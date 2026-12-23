@@ -1,0 +1,1054 @@
+{
+  "version": 1,
+  "projectName": "FortiGate de zero a heros - Campus",
+  "exportedAt": "2026-12-23T00:23:46.138Z",
+  "devices": [
+    {
+      "id": "1797985424495-1",
+      "type": "firewall-fortinet",
+      "name": "FGT-SRG",
+      "x": 420,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:01",
+          "ipAddress": "192.168.1.99",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:02"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:03"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:04"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:08"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:09"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:0a"
+        }
+      ]
+    },
+    {
+      "id": "1797985424495-2",
+      "type": "router-cisco",
+      "name": "R-OPN",
+      "x": 620,
+      "y": 100,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:0b",
+          "ipAddress": "198.18.10.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:0c",
+          "ipAddress": "198.51.100.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:0d",
+          "isUp": false
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 918 bytes\n!\n! Last configuration change at 00:23:44 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPN\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.10.1 255.255.255.252\n ipv6 address 2001:db8:f1::1/64\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n ipv6 address 2001:db8:cafe::1/64\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64501\n bgp router-id 198.51.100.1\n neighbor 198.18.10.2 remote-as 64500\n neighbor 198.51.100.2 remote-as 64502\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nipv6 route 2001:db8:70::/48 2001:db8:f1::2\nipv6 unicast-routing\n!\nend"
+    },
+    {
+      "id": "1797985424495-3",
+      "type": "router-cisco",
+      "name": "R-OPS",
+      "x": 620,
+      "y": 380,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:0e",
+          "ipAddress": "198.18.20.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:0f",
+          "ipAddress": "198.51.100.2",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:10",
+          "isUp": false
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 786 bytes\n!\n! Last configuration change at 00:23:44 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPS\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.20.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64502\n bgp router-id 198.51.100.2\n neighbor 198.18.20.2 remote-as 64500\n neighbor 198.51.100.1 remote-as 64501\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nend"
+    },
+    {
+      "id": "1797985424495-4",
+      "type": "switch-generic",
+      "name": "SW-ECH",
+      "x": 800,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:11"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:12"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:13"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:14"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:15"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:16"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:18"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:19"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:1d"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:1f"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:21"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:25"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:28"
+        }
+      ]
+    },
+    {
+      "id": "1797985424495-5",
+      "type": "linux-server",
+      "name": "EXTERNE",
+      "x": 980,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:29",
+          "ipAddress": "198.51.100.50",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:2a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:2b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:2c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "externe",
+      "defaultGateway": "198.51.100.1",
+      "ipv6": {
+        "addresses": [
+          {
+            "iface": "eth0",
+            "address": "2001:db8:cafe::50",
+            "prefixLength": 64
+          }
+        ],
+        "gateway": "2001:db8:cafe::1"
+      },
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "externe\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [198.51.100.50/24]\n      routes:\n        - to: default\n          via: 198.51.100.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "Package: acl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3.1-1\nDescription: access control list - utilities\n\nPackage: anacron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3-31ubuntu2\nDescription: cron-like program that does not go by time\n\nPackage: apache2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.4.52-1ubuntu4\nDescription: Apache HTTP Server\n\nPackage: at\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.2.5-1ubuntu1\nDescription: Delayed job execution and batch processing\n\nPackage: auditd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.0.7-1build1\nDescription: User space tools for security auditing\n\nPackage: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.1-6ubuntu1\nDescription: GNU Bourne Again SHell\n\nPackage: bsdutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.37.2-4ubuntu3\nDescription: basic utilities from 4.4BSD-Lite\n\nPackage: ca-certificates\nStatus: install ok installed\nArchitecture: amd64\nVersion: 20230311ubuntu0.22.04.1\nDescription: Common CA certificates\n\nPackage: chrony\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.2-2ubuntu2\nDescription: Versatile implementation of the Network Time Protocol\n\nPackage: conntrack\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:1.4.6-2build2\nDescription: Program to modify the conntrack tables\n\nPackage: coreutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.32-4.1ubuntu1\nDescription: GNU core utilities\n\nPackage: cron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0pl1-137ubuntu3\nDescription: process scheduling daemon\n\nPackage: curl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.5.0-2ubuntu10.6\nDescription: command line tool for transferring data with URL syntax\n\nPackage: debianutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.5-1ubuntu2\nDescription: Miscellaneous utilities specific to Debian\n\nPackage: dnsutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:9.18.12-0ubuntu0.22.04.1\nDescription: Clients provided with BIND 9\n\nPackage: dpkg\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.1ubuntu2\nDescription: Debian package management system\n\nPackage: e2fsprogs\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.46.5-2ubuntu1.1\nDescription: ext2/ext3/ext4 file system utilities\n\nPackage: findutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8.0-1ubuntu3\nDescription: utilities for finding files\n\nPackage: gawk\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.1.0-1ubuntu0.1\nDescription: GNU awk, a pattern scanning and processing language\n\nPackage: grep\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.7-1build1\nDescription: GNU grep, egrep and fgrep\n\nPackage: gzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.10-4ubuntu4.1\nDescription: GNU compression utilities\n\nPackage: iproute2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.1.0-1ubuntu6\nDescription: networking and traffic control tools\n\nPackage: iptables\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.8.7-1ubuntu5\nDescription: administration tools for packet filtering and NAT\n\nPackage: ipset\nStatus: install ok installed\nArchitecture: amd64\nVersion: 7.15-1build1\nDescription: administration tool for kernel IP sets\n\nPackage: iputils-ping\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3:20211215-1\nDescription: Tools to test the reachability of network hosts\n\nPackage: hping3\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.a2.ds2-10\nDescription: Active Network Smashing Tool\n\nPackage: isc-dhcp-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.4.1-2.3ubuntu2.4\nDescription: ISC DHCP server for automatic IP address assignment\n\nPackage: kmod\nStatus: install ok installed\nArchitecture: amd64\nVersion: 29-1ubuntu1\nDescription: tools for managing Linux kernel modules\n\nPackage: krb5-user\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.19.2-2ubuntu0.4\nDescription: basic programs to authenticate using MIT Kerberos\n\nPackage: ldap-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.5.18+dfsg-0ubuntu0.22.04.2\nDescription: OpenLDAP utilities\n\nPackage: less\nStatus: install ok installed\nArchitecture: amd64\nVersion: 590-1ubuntu0.22.04.3\nDescription: pager program similar to more\n\nPackage: libuser\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:0.63~dfsg-4build1\nDescription: user and group account administration library\n\nPackage: libcap2-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.44-1build3\nDescription: POSIX 1003.1e capabilities (utilities)\n\nPackage: libpam-modules-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.4.0-11ubuntu2\nDescription: Pluggable Authentication Modules for PAM - helper binaries\n\nPackage: lldpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.16-1\nDescription: implementation of IEEE 802.1ab (LLDP)\n\nPackage: logrotate\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.19.0-1ubuntu1.1\nDescription: Log rotation utility\n\nPackage: lsof\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.93.2+dfsg-1.1build2\nDescription: Utility to list open files\n\nPackage: mtr-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.95-1\nDescription: Full screen ncurses traceroute tool\n\nPackage: ncal\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.1.7+nmu3ubuntu2\nDescription: Unix calendar and calculator utility\n\nPackage: net-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10-0.1ubuntu4\nDescription: NET-3 networking toolkit\n\nPackage: nginx\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.24.0-1~jammy\nDescription: small, powerful, scalable web/proxy server\n\nPackage: postfix\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.6.4-1ubuntu1.3\nDescription: High-performance mail transport agent\n\nPackage: ntpsec\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.2.1+dfsg1-4\nDescription: Network Time Protocol daemon and utility programs\n\nPackage: inetutils-telnet\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:2.2-2\nDescription: telnet client\n\nPackage: openssh-client\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) client, for secure access to remote machines\n\nPackage: openssh-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) server, for secure access from remote machines\n\nPackage: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.2-0ubuntu1\nDescription: Secure Sockets Layer toolkit - cryptographic utility\n\nPackage: passwd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:4.8.1-2ubuntu2.1\nDescription: change and administer password and group data\n\nPackage: pciutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.7.0-6\nDescription: PCI utilities\n\nPackage: procps\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:3.3.17-6ubuntu2\nDescription: /proc file system utilities\n\nPackage: psmisc\nStatus: install ok installed\nArchitecture: amd64\nVersion: 23.7-1build1\nDescription: utilities that use the proc file system\n\nPackage: rsyslog\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.2610.0-1ubuntu1\nDescription: reliable system and kernel logging daemon\n\nPackage: macchanger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.7.0-5.4build1\nDescription: utility for manipulating the MAC address of network interfaces\n\nPackage: wireguard-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.20210914-1ubuntu4\nDescription: fast, modern, secure kernel VPN tunnel (userspace tools)\n\nPackage: sed\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8-1ubuntu2\nDescription: GNU stream editor for filtering/transforming text\n\nPackage: snmp\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) applications\n\nPackage: snmpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) agents\n\nPackage: snmptrapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP trap daemon\n\nPackage: sshpass\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.09-1\nDescription: Non-interactive ssh password authentication\n\nPackage: sudo\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.9.9-1ubuntu2.4\nDescription: Provide limited super user privileges to specific users\n\nPackage: systemd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager\n\nPackage: systemd-sysv\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager - SysV links\n\nPackage: tar\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.34+dfsg-1ubuntu0.1.22.04.2\nDescription: GNU version of the tar archiving utility\n\nPackage: tcpdump\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.99.1-3build2\nDescription: command-line network traffic analyzer\n\nPackage: traceroute\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.1.0-2\nDescription: Traces the route taken by packets over an IPv4/IPv6 network\n\nPackage: tree\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.0.2-1\nDescription: displays an indented directory tree, in color\n\nPackage: ufw\nStatus: install ok installed\nArchitecture: all\nVersion: 0.36.1-4ubuntu0.1\nDescription: program for managing a Netfilter firewall\n\nPackage: unattended-upgrades\nStatus: install ok installed\nArchitecture: all\nVersion: 2.8ubuntu1\nDescription: automatic installation of security upgrades\n\nPackage: util-linux\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.37.2-4ubuntu3\nDescription: miscellaneous system utilities\n\nPackage: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor\n\nPackage: vim-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor - compact version\n\nPackage: wget\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.2-2ubuntu1\nDescription: retrieves files from the web\n\nPackage: dstat\nStatus: install ok installed\nArchitecture: all\nVersion: 0.7.4-6.1\nDescription: versatile resource statistics tool\n\nPackage: file\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.41-3\nDescription: Recognize the type of data in a file using \"magic\" numbers\n\nPackage: htop\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.5-7build2\nDescription: interactive processes viewer\n\nPackage: mailutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.14-1\nDescription: GNU mailutils utilities for handling mail\n\nPackage: man-db\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10.2-1\nDescription: tools for reading manual pages\n\nPackage: finger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.17-17\nDescription: user information lookup program\n\nPackage: libc-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.35-0ubuntu3\nDescription: GNU C Library: Binaries\n\nPackage: nfs-common\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: NFS support files common to client and server\n\nPackage: nfs-kernel-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: support for NFS kernel server\n\nPackage: ncurses-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.3-2\nDescription: terminal-related programs and man pages\n\nPackage: sysvinit-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.01-1ubuntu1\nDescription: System-V-like utilities\n\nPackage: unzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.0-26ubuntu3\nDescription: De-archiver for .zip files\n\nPackage: zip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0-12build2\nDescription: Archiver for .zip files\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Un site sur Internet</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nginx.service",
+          "target": "/lib/systemd/system/nginx.service",
+          "uid": 0,
+          "gid": 0
+        },
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default",
+        "/var/log/journal/4da182e3dba0949daa439af857fd9c13"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1797985424495-6",
+      "type": "switch-cisco",
+      "name": "SW-SRG",
+      "x": 240,
+      "y": 160,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "FastEthernet0/1",
+          "mac": "02:00:00:00:00:2d",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/2",
+          "mac": "02:00:00:00:00:2e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/3",
+          "mac": "02:00:00:00:00:2f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/4",
+          "mac": "02:00:00:00:00:30",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/5",
+          "mac": "02:00:00:00:00:31",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/6",
+          "mac": "02:00:00:00:00:32",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/7",
+          "mac": "02:00:00:00:00:33",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/8",
+          "mac": "02:00:00:00:00:34",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/9",
+          "mac": "02:00:00:00:00:35",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/10",
+          "mac": "02:00:00:00:00:36",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/11",
+          "mac": "02:00:00:00:00:37",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/12",
+          "mac": "02:00:00:00:00:38",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/13",
+          "mac": "02:00:00:00:00:39",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/14",
+          "mac": "02:00:00:00:00:3a",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/15",
+          "mac": "02:00:00:00:00:3b",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/16",
+          "mac": "02:00:00:00:00:3c",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/17",
+          "mac": "02:00:00:00:00:3d",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/18",
+          "mac": "02:00:00:00:00:3e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/19",
+          "mac": "02:00:00:00:00:3f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/20",
+          "mac": "02:00:00:00:00:40",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/21",
+          "mac": "02:00:00:00:00:41",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/22",
+          "mac": "02:00:00:00:00:42",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/23",
+          "mac": "02:00:00:00:00:43",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/24",
+          "mac": "02:00:00:00:00:44",
+          "speed": 100
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:45"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:46"
+        }
+      ]
+    },
+    {
+      "id": "1797985424495-7",
+      "type": "linux-pc",
+      "name": "PC-SRG",
+      "x": 80,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:47",
+          "ipAddress": "10.70.10.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:48"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:49"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4a"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-srg",
+      "defaultGateway": "10.70.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-srg\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.70.10.10/24]\n      routes:\n        - to: default\n          via: 10.70.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/6f21a2b04e2d9d931b6febcb98d5bc46"
+      ]
+    },
+    {
+      "id": "1797985424495-8",
+      "type": "linux-server",
+      "name": "SRV-SUP",
+      "x": 80,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:4b",
+          "ipAddress": "10.70.10.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:4c"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:4d"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4e"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-sup",
+      "defaultGateway": "10.70.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-sup\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxHJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvxQ= root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQo1x2Ml1/52OkcRyX3bWhsflDraDGM\n21xg9tyk43+fkPJsW+m9MAGqk1dcUYC1auwtk1aJNJMthp0V5xHXM78UAAAAqHIWPYJyFj\n2CAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxH\nJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvx\nQAAAAgVxLIPE5IIIA18M/wAO9yxNqQAy8XpDymSh460q8S4NYAAAAMcm9vdEBTZXJ2ZXIy\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQAAAJCbB1TImwdU\nyAAAAAtzc2gtZWQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQ\nAAAEBl7U/mDljBkzS0avph0LtvoLAnCKaKwtdYfUKrwiFh2pHg2kw3iLl7c5YncpyDUjyi\ntN7LFGK+7eewD8TkKgEJAAAADHJvb3RAU2VydmVyMgE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=8f8ad5e2-0728-23db-64bc-fd6afb174273 / ext4 relatime,errors=remount-ro 0 1\nUUID=8e8ad44f-4c54-e565-4126-faebae2fa35b /boot ext4 defaults 0 2\nUUID=978d2111-5065-04e5-3383-4529c35b2854 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "652e12553b2815658e9b84f655c15e13\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.70.10.20/24]\n      routes:\n        - to: default\n          via: 10.70.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server2\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server2, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/4667bc2ab621166513c27c39151f91e8"
+      ]
+    },
+    {
+      "id": "1797985424495-9",
+      "type": "linux-server",
+      "name": "SRV-PUB",
+      "x": 420,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:4f",
+          "ipAddress": "203.0.113.10",
+          "subnetMask": "255.255.255.128"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:50"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:51"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:52"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-pub",
+      "defaultGateway": "203.0.113.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-pub\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+JxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6Nc= root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTzsqi5FpRc18TLvicWnA1hJoI32jyi\nRh1BMgkPO7D9tBqozdv4FcTAGCfrU3WCGzQSbpzuKBDUJiD9vpFTFejXAAAAqGAxsIBgMb\nCAAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+\nJxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6N\ncAAAAgfhdi3yodxHSvCLLpgZ71odKHSx4SloCsZ6q6uWPrwZgAAAAMcm9vdEBTZXJ2ZXIz\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx5O1Uo8GuSQ1igUhhUkXTqiHEb7PIrOh9fJt+zQRA8 root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPAAAAJD2ZXyl9mV8\npQAAAAtzc2gtZWQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPA\nAAAEAOzJOKtz8r0c8SlWM/mWKc7q8WyUYz0pKts3AGwvkCk2x5O1Uo8GuSQ1igUhhUkXTq\niHEb7PIrOh9fJt+zQRA8AAAADHJvb3RAU2VydmVyMwE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=caa78953-d0f4-6429-a163-c3edd3e3d948 / ext4 relatime,errors=remount-ro 0 1\nUUID=cba78ae6-7633-8923-28c3-8dba2b8e34f0 /boot ext4 defaults 0 2\nUUID=5aaf27c8-6cc1-3efb-c9d3-dc1c120667a1 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "642e10c217ceef25f5f3329440b82481\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [203.0.113.10/25]\n      routes:\n        - to: default\n          via: 203.0.113.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server3\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server3, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "Package: acl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3.1-1\nDescription: access control list - utilities\n\nPackage: anacron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.3-31ubuntu2\nDescription: cron-like program that does not go by time\n\nPackage: apache2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.4.52-1ubuntu4\nDescription: Apache HTTP Server\n\nPackage: at\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.2.5-1ubuntu1\nDescription: Delayed job execution and batch processing\n\nPackage: auditd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.0.7-1build1\nDescription: User space tools for security auditing\n\nPackage: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.1-6ubuntu1\nDescription: GNU Bourne Again SHell\n\nPackage: bsdutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.37.2-4ubuntu3\nDescription: basic utilities from 4.4BSD-Lite\n\nPackage: ca-certificates\nStatus: install ok installed\nArchitecture: amd64\nVersion: 20230311ubuntu0.22.04.1\nDescription: Common CA certificates\n\nPackage: chrony\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.2-2ubuntu2\nDescription: Versatile implementation of the Network Time Protocol\n\nPackage: conntrack\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:1.4.6-2build2\nDescription: Program to modify the conntrack tables\n\nPackage: coreutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.32-4.1ubuntu1\nDescription: GNU core utilities\n\nPackage: cron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0pl1-137ubuntu3\nDescription: process scheduling daemon\n\nPackage: curl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.5.0-2ubuntu10.6\nDescription: command line tool for transferring data with URL syntax\n\nPackage: debianutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.5-1ubuntu2\nDescription: Miscellaneous utilities specific to Debian\n\nPackage: dnsutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:9.18.12-0ubuntu0.22.04.1\nDescription: Clients provided with BIND 9\n\nPackage: dpkg\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.1ubuntu2\nDescription: Debian package management system\n\nPackage: e2fsprogs\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.46.5-2ubuntu1.1\nDescription: ext2/ext3/ext4 file system utilities\n\nPackage: findutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8.0-1ubuntu3\nDescription: utilities for finding files\n\nPackage: gawk\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.1.0-1ubuntu0.1\nDescription: GNU awk, a pattern scanning and processing language\n\nPackage: grep\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.7-1build1\nDescription: GNU grep, egrep and fgrep\n\nPackage: gzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.10-4ubuntu4.1\nDescription: GNU compression utilities\n\nPackage: iproute2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.1.0-1ubuntu6\nDescription: networking and traffic control tools\n\nPackage: iptables\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.8.7-1ubuntu5\nDescription: administration tools for packet filtering and NAT\n\nPackage: ipset\nStatus: install ok installed\nArchitecture: amd64\nVersion: 7.15-1build1\nDescription: administration tool for kernel IP sets\n\nPackage: iputils-ping\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3:20211215-1\nDescription: Tools to test the reachability of network hosts\n\nPackage: hping3\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.a2.ds2-10\nDescription: Active Network Smashing Tool\n\nPackage: isc-dhcp-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.4.1-2.3ubuntu2.4\nDescription: ISC DHCP server for automatic IP address assignment\n\nPackage: kmod\nStatus: install ok installed\nArchitecture: amd64\nVersion: 29-1ubuntu1\nDescription: tools for managing Linux kernel modules\n\nPackage: krb5-user\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.19.2-2ubuntu0.4\nDescription: basic programs to authenticate using MIT Kerberos\n\nPackage: ldap-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.5.18+dfsg-0ubuntu0.22.04.2\nDescription: OpenLDAP utilities\n\nPackage: less\nStatus: install ok installed\nArchitecture: amd64\nVersion: 590-1ubuntu0.22.04.3\nDescription: pager program similar to more\n\nPackage: libuser\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:0.63~dfsg-4build1\nDescription: user and group account administration library\n\nPackage: libcap2-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.44-1build3\nDescription: POSIX 1003.1e capabilities (utilities)\n\nPackage: libpam-modules-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.4.0-11ubuntu2\nDescription: Pluggable Authentication Modules for PAM - helper binaries\n\nPackage: lldpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.16-1\nDescription: implementation of IEEE 802.1ab (LLDP)\n\nPackage: logrotate\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.19.0-1ubuntu1.1\nDescription: Log rotation utility\n\nPackage: lsof\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.93.2+dfsg-1.1build2\nDescription: Utility to list open files\n\nPackage: mtr-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.95-1\nDescription: Full screen ncurses traceroute tool\n\nPackage: ncal\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.1.7+nmu3ubuntu2\nDescription: Unix calendar and calculator utility\n\nPackage: net-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10-0.1ubuntu4\nDescription: NET-3 networking toolkit\n\nPackage: nginx\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.24.0-1~jammy\nDescription: small, powerful, scalable web/proxy server\n\nPackage: postfix\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.6.4-1ubuntu1.3\nDescription: High-performance mail transport agent\n\nPackage: ntpsec\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.2.1+dfsg1-4\nDescription: Network Time Protocol daemon and utility programs\n\nPackage: inetutils-telnet\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:2.2-2\nDescription: telnet client\n\nPackage: openssh-client\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) client, for secure access to remote machines\n\nPackage: openssh-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.6\nDescription: secure shell (SSH) server, for secure access from remote machines\n\nPackage: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.2-0ubuntu1\nDescription: Secure Sockets Layer toolkit - cryptographic utility\n\nPackage: passwd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:4.8.1-2ubuntu2.1\nDescription: change and administer password and group data\n\nPackage: pciutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.7.0-6\nDescription: PCI utilities\n\nPackage: procps\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:3.3.17-6ubuntu2\nDescription: /proc file system utilities\n\nPackage: psmisc\nStatus: install ok installed\nArchitecture: amd64\nVersion: 23.7-1build1\nDescription: utilities that use the proc file system\n\nPackage: rsyslog\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.2610.0-1ubuntu1\nDescription: reliable system and kernel logging daemon\n\nPackage: macchanger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.7.0-5.4build1\nDescription: utility for manipulating the MAC address of network interfaces\n\nPackage: wireguard-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.20210914-1ubuntu4\nDescription: fast, modern, secure kernel VPN tunnel (userspace tools)\n\nPackage: sed\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8-1ubuntu2\nDescription: GNU stream editor for filtering/transforming text\n\nPackage: snmp\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) applications\n\nPackage: snmpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) agents\n\nPackage: snmptrapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP trap daemon\n\nPackage: sshpass\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.09-1\nDescription: Non-interactive ssh password authentication\n\nPackage: sudo\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.9.9-1ubuntu2.4\nDescription: Provide limited super user privileges to specific users\n\nPackage: systemd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager\n\nPackage: systemd-sysv\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager - SysV links\n\nPackage: tar\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.34+dfsg-1ubuntu0.1.22.04.2\nDescription: GNU version of the tar archiving utility\n\nPackage: tcpdump\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.99.1-3build2\nDescription: command-line network traffic analyzer\n\nPackage: traceroute\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.1.0-2\nDescription: Traces the route taken by packets over an IPv4/IPv6 network\n\nPackage: tree\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.0.2-1\nDescription: displays an indented directory tree, in color\n\nPackage: ufw\nStatus: install ok installed\nArchitecture: all\nVersion: 0.36.1-4ubuntu0.1\nDescription: program for managing a Netfilter firewall\n\nPackage: unattended-upgrades\nStatus: install ok installed\nArchitecture: all\nVersion: 2.8ubuntu1\nDescription: automatic installation of security upgrades\n\nPackage: util-linux\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.37.2-4ubuntu3\nDescription: miscellaneous system utilities\n\nPackage: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor\n\nPackage: vim-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor - compact version\n\nPackage: wget\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.2-2ubuntu1\nDescription: retrieves files from the web\n\nPackage: dstat\nStatus: install ok installed\nArchitecture: all\nVersion: 0.7.4-6.1\nDescription: versatile resource statistics tool\n\nPackage: file\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.41-3\nDescription: Recognize the type of data in a file using \"magic\" numbers\n\nPackage: htop\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.5-7build2\nDescription: interactive processes viewer\n\nPackage: mailutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.14-1\nDescription: GNU mailutils utilities for handling mail\n\nPackage: man-db\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10.2-1\nDescription: tools for reading manual pages\n\nPackage: finger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.17-17\nDescription: user information lookup program\n\nPackage: libc-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.35-0ubuntu3\nDescription: GNU C Library: Binaries\n\nPackage: nfs-common\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: NFS support files common to client and server\n\nPackage: nfs-kernel-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.6.1-1ubuntu1\nDescription: support for NFS kernel server\n\nPackage: ncurses-bin\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.3-2\nDescription: terminal-related programs and man pages\n\nPackage: sysvinit-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.01-1ubuntu1\nDescription: System-V-like utilities\n\nPackage: unzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.0-26ubuntu3\nDescription: De-archiver for .zip files\n\nPackage: zip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0-12build2\nDescription: Archiver for .zip files\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Caisse de Brumevent - site public</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nginx.service",
+          "target": "/lib/systemd/system/nginx.service",
+          "uid": 0,
+          "gid": 0
+        },
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default",
+        "/var/log/journal/93668a65cb235d052d5d13d64fc8f1e1"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "enabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1797985424495-a",
+      "type": "linux-pc",
+      "name": "PC-FILIALE",
+      "x": 200,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:53",
+          "ipAddress": "10.80.10.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:54"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:55"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:56"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-filiale",
+      "defaultGateway": "10.80.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-filiale\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= root@PC2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQJZNaR8iV/qOM79iqZGXLMk8sMFUEx\nOkdrveguR2l6DtXkfkdgQTP1fXkTxbI6NTSDzXXkCfS+TJyJDjkdJb3+AAAAqPc8CWP3PA\nljAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2\nKpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf\n4AAAAhAL4hfV7dNF+TYagdt8XTSLNX7QgVeOK6xpxHHgdxDGC1AAAACHJvb3RAUEMyAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ root@PC2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/gAAAJB4VIh7eFSI\newAAAAtzc2gtZWQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/g\nAAAECNWf0gmh6iu9785IL6P6+5Q5Dfe+bnsXhJ8aYvNFEdZyz6hpO6JcCBL6eIVD4kAtaU\nw3A90KMKS7jPZJbD5dH+AAAACHJvb3RAUEMyAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=26162e9c-d81d-bb37-b675-5e475627dd80 / ext4 relatime,errors=remount-ro 0 1\nUUID=29163355-7f07-b845-4e9b-0b20a476f9a6 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "58f6ead7ce254a6dd4421661f97b0b27\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [10.80.10.10/24]\n      routes:\n        - to: default\n          via: 10.80.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/ff909c145a8382175edc5ef61655d4b2"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1797985424495-7",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797985424495-6",
+      "targetInterfaceId": "FastEthernet0/1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-8",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797985424495-6",
+      "targetInterfaceId": "FastEthernet0/2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-6",
+      "sourceInterfaceId": "FastEthernet0/24",
+      "targetDeviceId": "1797985424495-1",
+      "targetInterfaceId": "port1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-9",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797985424495-1",
+      "targetInterfaceId": "port2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-a",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797985424495-1",
+      "targetInterfaceId": "port3",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-1",
+      "sourceInterfaceId": "wan1",
+      "targetDeviceId": "1797985424495-2",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-1",
+      "sourceInterfaceId": "wan2",
+      "targetDeviceId": "1797985424495-3",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-2",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797985424495-4",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-3",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797985424495-4",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797985424495-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797985424495-4",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    }
+  ]
+}

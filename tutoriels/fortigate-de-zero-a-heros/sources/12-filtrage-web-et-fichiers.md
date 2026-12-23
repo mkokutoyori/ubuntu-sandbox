@@ -93,6 +93,12 @@ Dans le simulateur, les bases sont à leur version d'origine (`Version: 1.00000`
 Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur des signatures non mises à jour ne protège plus de rien. On vérifie toujours la **date de mise à jour** des bases et l'**expiration** du contrat.
 :::
 
+### Exercices
+
+1. Bloquez tous les sous-domaines de `jeux.example`. Pourquoi `set type simple` avec `jeux.example` ne suffit-il pas ?
+2. Un employé renomme `outil.exe` en `outil.txt`, le place dans une archive chiffrée et l'envoie. Que verra le filtre de fichiers ?
+3. Vous venez d'attacher un profil à une politique, et un téléchargement interdit aboutit encore. Citez deux explications avant d'accuser le profil.
+
 ::: summary
 - Un **profil de sécurité** décrit ce que l'on cherche dans le contenu ; on l'**attache à une politique** (`utm-status enable` et `set <type>-profile`).
 - Deux modes d'inspection : **flow** (rapide, au fil de l'eau) et **proxy** (complet, plus coûteux).

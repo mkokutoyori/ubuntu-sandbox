@@ -97,10 +97,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x3a9201f)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xa374d214)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x3a9201f)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x3a9201f)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xa374d214)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xa374d214)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -155,12 +155,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xa7d1147b)
-DHCPNAK from 192.168.30.1 (xid=0xa7d1147b)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x5d52b5f1)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x9b1af8ef)
+DHCPNAK from 192.168.30.1 (xid=0x9b1af8ef)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x46fa68fc)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x5d52b5f1)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x5d52b5f1)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x46fa68fc)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x46fa68fc)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -240,7 +240,7 @@ root@PC-SALLE:~# dig @192.168.30.1 srv-web.brumevent.local
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 266
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 296
 ;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
@@ -254,7 +254,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Tue Dec 22 20:29:11 UTC 2026
+;; WHEN: Wed Dec 23 00:24:03 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 
@@ -280,10 +280,10 @@ FGT-01 (1) # next
 FGT-01 (ntpserver) # end
 FGT-01 (ntp) # end
 FGT-01 # diagnose sys ntp status
-synchronized: no, ntpsync: enabled, server-mode: disabled
+synchronized: no, ntpsync: enabled, server-mode: enabled
 
-ipv4 server(198.51.100.10) -- Unreachable
-server-version=4, stratum=16
+ipv4 server(198.51.100.10) 198.51.100.10 -- unreachable(0x0)
+	 no data
 ```
 
 `synchronized: no` : normal, car notre serveur « Internet » ne fournit pas de service de temps (`Unreachable`, `stratum=16`). Sur un vrai réseau, on pointerait vers des serveurs de temps publics ou internes.
@@ -291,6 +291,12 @@ server-version=4, stratum=16
 ::: warning
 Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice ou en audit. Vérifier la synchronisation NTP des équipements de sécurité fait partie de toute revue sérieuse.
 :::
+
+### Exercices
+
+1. Une imprimante de la salle de réunion, d'adresse MAC `02:00:00:aa:bb:cc`, doit toujours recevoir `192.168.30.60`. Écrivez la réservation. L'adresse est hors de la plage distribuée : est-ce gênant ?
+2. Un poste obtient bien une adresse, mais n'affiche aucun site ; `ping 198.51.100.10` répond. Quel service soupçonnez-vous, et comment le confirmez-vous ?
+3. Deux équipements ont quatre minutes d'écart. Racontez en deux phrases pourquoi l'enquête sur un incident devient impossible.
 
 ::: summary
 - Le FortiGate peut être **serveur DHCP** (`config system dhcp server`), avec plage, passerelle, durée de bail et réservations par adresse MAC.

@@ -314,6 +314,12 @@ Côté FortiGate, l'adresse de Paul est rendue à la plage et l'utilisateur disp
 
 À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`.
 
+### Exercices
+
+1. Marie quitte l'entreprise ce soir. Que faites-vous sur le FortiGate ? Et si son accès reposait uniquement sur la clé partagée du groupe ?
+2. La direction hésite entre le tunnel complet et le *split tunneling*. Donnez un argument pour chacun.
+3. Windows affiche l'erreur 13801. Sur quelle machine corrigez-vous, et quoi ?
+
 ::: summary
 - Un **accès distant** (dial-up) se monte avec `type dynamic` : le FortiGate attend des clients dont il ne connaît pas l'adresse.
 - Le **mode config** attribue une adresse au client ; l'**XAuth** authentifie la personne (identifiant, mot de passe, appartenance à un groupe).
