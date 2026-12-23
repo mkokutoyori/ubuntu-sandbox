@@ -4906,7 +4906,8 @@ export class LinuxCommandExecutor {
   setProgramQueue(queue: <T>(task: () => Promise<T>) => Promise<T>): void { this.inProgramQueue = queue; }
 
   awaitsNetwork(text: string, visited: Set<string> = new Set()): boolean {
-    return (text.match(/[A-Za-z0-9_.+/-]+/g) ?? []).some((word) => {
+    const words: readonly string[] = text.match(/[A-Za-z0-9_.+/-]+/g) ?? [];
+    return words.some((word) => {
       const name = word.slice(word.lastIndexOf('/') + 1);
       const script = word.startsWith('/') ? word : this.pathScript(word);
       if (script === null || this.vfs.getType(script) !== 'file') return this.isNetworkCommandName(name);

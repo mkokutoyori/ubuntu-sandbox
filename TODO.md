@@ -4841,6 +4841,13 @@ couple, ce qui est un lot en soi — et il ne bloque aucun autre travail
 tant qu'il est nomme ici.
 
 
+### [huawei] la ligne console n'est pas gardee a l'ouverture du terminal
+`user-interface console 0` (`authentication-mode password`, `set authentication password`) est range, rendu et sauvegarde sur le routeur et le
+commutateur, mais `HuaweiTerminalSession` ouvre la console sans rien demander. Cote Cisco la porte existe (`CiscoTerminalSession.maybeStartConsoleLogin`).
+**Bloque** : l'enchainement exact affiche par VRP a l'ouverture de la console (banniere, nombre d'essais, texte du refus) n'est dans aucune page
+d'`official_docs`. `super password` et `command-privilege` manquent pour la meme raison.
+
+
 ### [nat64] ce qui reste
 `Nat64Translator` (RFC 6146/7915) tourne sur le plan de donnees d'un `Router` (API `enableNat64`) et sur le FortiGate a la maniere de FortiOS 7.6 :
 VIP `vip6` (`embedded-ipv4-address` ou `ipv4-mappedip`), pool `nat64` et sa route vers `naf.<vdom>`, politique `nat64`, `config system dns64`.
