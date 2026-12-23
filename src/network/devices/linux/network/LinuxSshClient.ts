@@ -64,6 +64,7 @@ import { SshConnectionRequest } from '../../../protocols/ssh/server/SshConnectio
 import { authorizedKeyAdmits, parseAuthorizedKeysLine, sshWildcardMatches, type AuthorizedKey } from '../../../protocols/ssh/SshPureUtils';
 import { proxyJumpRoute } from '../../../protocols/ssh/client/ProxyJumpRoute';
 import type { SshClientSettings } from '../../../protocols/ssh/client/SshClientSettings';
+import type { WrittenChunk } from '@/bash/runtime/OutputLog';
 import type { JumpHop } from './SshProxyJump';
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '../../../protocols/ssh/ForwardOpening';
 
@@ -74,9 +75,25 @@ export interface SshConnectionTuple {
   peerPort: number;
 }
 
+export interface SshClientOutcome {
+  output: string;
+  stderr?: string;
+  interleaved?: string;
+  chunks?: readonly WrittenChunk[];
+  exitCode: number;
+}
+
+export interface RelayedCommand {
+  readonly output: string;
+  readonly stderr?: string;
+  readonly chunks?: readonly WrittenChunk[];
+  readonly exitCode: number;
+}
+
 export interface SshClientResult {
   output: string;
   stderr?: string;
+  chunks?: readonly WrittenChunk[];
   exitCode: number;
   /**
    * Set once the TCP handshake reached a live sshd. Lets the caller
@@ -540,7 +557,7 @@ export interface WireSshSuccess {
   readonly peerIdentification?: string | null;
   readonly user?: string;
   readonly command: string;
-  readonly settled: { readonly output: string; readonly exitCode: number } | null;
+  readonly settled: RelayedCommand | null;
   readonly onTerminal?: boolean;
   readonly shell: { readonly output: string; readonly exitCode: number } | null;
   readonly notices: readonly string[];
@@ -590,11 +607,13 @@ export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], succe
   const header = notices + verboseHeader + forwardingError;
   const quiet = flags.some((a) => a === '-q' || a === '-Q');
   if (success.settled !== null) {
-    const output = success.settled.output;
+    const said = success.settled.chunks ?? [{ fd: 1 as const, text: success.settled.output }];
+    const closing = success.onTerminal === true && !quiet ? `${connectionClosedLine(success.host)}\n` : '';
     return {
-      output: header + (output && !output.endsWith('\n') ? `${output}\n` : output),
+      output: success.settled.output,
       exitCode: success.settled.exitCode,
-      ...(success.onTerminal === true && !quiet ? { stderr: `${connectionClosedLine(success.host)}\n` } : {}),
+      stderr: `${header}${success.settled.stderr ?? ''}${closing}`,
+      chunks: [{ fd: 2 as const, text: header }, ...said, { fd: 2 as const, text: closing }].filter(({ text }) => text !== ''),
     };
   }
   if (quiet) return { output: header, exitCode: 0 };

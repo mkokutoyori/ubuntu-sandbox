@@ -310,7 +310,7 @@ import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events
 import { LinuxJobTable } from './jobs/LinuxJobTable';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
-  execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, verboseTranscript as sshVerboseTranscript, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
+  execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, type RelayedCommand, type SshClientOutcome, verboseTranscript as sshVerboseTranscript, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
   wireExecTarget, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
@@ -560,6 +560,8 @@ function warnedFirst(warnings: readonly string[], ran: ReturnType<typeof shellOu
   };
 }
 
+const STANDARD_INPUT_NAMES: ReadonlySet<string> = new Set(['/dev/stdin', '/dev/fd/0', '/proc/self/fd/0']);
+
 export interface SudoChallenge {
   readonly account: string;
   readonly prompt: string;
@@ -653,6 +655,7 @@ function namesStandardInput(argument: string): boolean {
 }
 
 function ignoresStandardInput(argv: readonly string[]): boolean {
+  if (argv.some((word) => STANDARD_INPUT_NAMES.has(word))) return false;
   const command = (argv[0] ?? '').split('/').pop() ?? '';
   const namespaced = command === 'ip' ? netnsExecRequest(argv.slice(1)) : null;
   if (namespaced !== null) return ignoresStandardInput(namespaced.command);
@@ -2098,6 +2101,7 @@ export class LinuxCommandExecutor {
         const task = this.taskOf(pid);
         return task === null ? '' : renderProcPidStatm(task, PAGE_SIZE_BYTES / 1024);
       });
+      this.vfs.registerGeneratedFile(`/proc/${pid}/mounts`, () => this.mountTable.toProcMounts());
       this.vfs.registerGeneratedFile(`/proc/${pid}/environ`, () => {
         const p = this.processMgr.get(pid);
         return p === undefined || !this.environReadableBy(p) ? '' : environText(p.environ, '\0', '\0');
@@ -2372,8 +2376,8 @@ export class LinuxCommandExecutor {
     this.vfs.registerGeneratedFile('/proc/cpuinfo', () => this.hardware.cpu.toProcCpuinfo());
     this.vfs.registerGeneratedFile('/proc/meminfo', () => this.hardware.memory.toProcMeminfo());
     this.vfs.registerGeneratedFile('/proc/swaps', () => renderProcSwaps(this.hardware.memory));
-    this.vfs.registerGeneratedFile('/proc/mounts', () => this.mountTable.toProcMounts());
-    this.vfs.registerGeneratedFile('/etc/mtab', () => this.mountTable.toProcMounts());
+    this.vfs.createSymlink('/proc/mounts', 'self/mounts', 0, 0);
+    this.vfs.createSymlink('/etc/mtab', '../proc/self/mounts', 0, 0);
     this.vfs.registerGeneratedFile('/proc/uptime', () => {
       const up = this.lifecycle.uptimeSeconds();
       return `${up}.00 ${up}.00\n`;
@@ -2975,17 +2979,21 @@ export class LinuxCommandExecutor {
 
   private async relayOverWire(
     session: SshSession, command: string, options?: ExecChannelOptions,
-  ): Promise<{ output: string; exitCode: number } | null> {
+  ): Promise<RelayedCommand | null> {
     const channel = session.openExecChannel(command, options);
     if (!isOk(channel)) return null;
     const result = await channel.value.execute();
     channel.value.close();
-    return { output: `${result.clientNotices ?? ''}${result.stdout}`, exitCode: result.exitCode };
+    const notices = result.clientNotices ?? '';
+    return {
+      output: result.stdout, stderr: `${notices}${result.stderr}`, exitCode: result.exitCode,
+      chunks: [...(notices === '' ? [] : [{ fd: 2 as const, text: notices }]), ...(result.written ?? [])],
+    };
   }
 
   async runSshExecAsync(
     rawArgs: string[], offeredPassword?: string, passwordDriver?: SshPasswordDriver, standardInput?: string,
-  ): Promise<{ output: string; exitCode: number }> {
+  ): Promise<SshClientOutcome> {
     const backgroundPid = this.takeBackgroundJobPid();
     const args = rawArgs.map(word => this.expandTilde(word));
     const answered = (offeredPassword ?? this._scenarioStdin ?? '').split('\n');
@@ -3179,7 +3187,7 @@ export class LinuxCommandExecutor {
     backgroundPid: number | null,
     typedAhead: readonly string[],
     standardInput?: string,
-  ): Promise<{ output: string; exitCode: number }> {
+  ): Promise<SshClientOutcome> {
     const forwardedAgent = target.forwardAgent ? this.agentPort() : undefined;
     if (forwardedAgent !== undefined) session.forwardAgent(forwardedAgent);
     const joined = joinRemoteCommand(target.commandWords);
@@ -3331,7 +3339,7 @@ export class LinuxCommandExecutor {
 
   private finishSshClientResult(
     result: SshClientResult, onWire = false,
-  ): { output: string; exitCode: number; stderr?: string } {
+  ): SshClientOutcome {
     if (result.connection && !onWire) {
       const entry = this.socketTable?.connect(
         'tcp', result.connection.localIp, 0,
@@ -3355,7 +3363,10 @@ export class LinuxCommandExecutor {
         { ip: result.droppedSyn.peerIp, port: result.droppedSyn.peerPort },
       );
     }
-    return { output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr }) };
+    return {
+      output: result.output, exitCode: result.exitCode, ...(result.stderr === undefined ? {} : { stderr: result.stderr }),
+      ...(result.chunks === undefined ? {} : { chunks: result.chunks, interleaved: result.chunks.map(({ text }) => text).join('') }),
+    };
   }
 
   /**
@@ -5500,6 +5511,11 @@ export class LinuxCommandExecutor {
     return this.ranShell(text);
   }
 
+  async runAsCommandString(run: () => Promise<string>): Promise<RanShell> {
+    this.lastRan = null;
+    return this.ranShell(await this.inCommandStringShell(run));
+  }
+
   private ranShell(text: string): RanShell {
     const ran = this.lastRan as RanScript | null;
     if (ran === null) return { output: text, status: this.lastExitCode };
@@ -6602,7 +6618,7 @@ export class LinuxCommandExecutor {
     this.stdoutCaptured = outerCapture || outputPiped === true;
     let ran: ReturnType<LinuxCommandExecutor['dispatchResolved']>;
     try {
-      ran = this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin);
+      ran = this.readingStandardInputByName(argv, interpreterStdin, () => this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin));
     } finally {
       this.stdoutCaptured = outerCapture;
     }
@@ -6612,6 +6628,16 @@ export class LinuxCommandExecutor {
     useLocaleQuotes(callerLocale);
     const innerLineOriented = (result as { lineOriented?: boolean }).lineOriented === true;
     return { ...result, lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
+  }
+
+  private readingStandardInputByName<T>(argv: readonly string[], stdin: string | undefined, run: () => T): T {
+    if (stdin === undefined || !argv.some((word) => STANDARD_INPUT_NAMES.has(word))) return run();
+    const close = this.vfs.openDescriptor(0, stdin, this.ctx().uid, this.ctx().gid);
+    try {
+      return run();
+    } finally {
+      close?.();
+    }
   }
 
   private dispatchResolved(
@@ -7449,6 +7475,7 @@ export class LinuxCommandExecutor {
         if (!written && !room) throw new RedirectWriteError(strerror('ENOSPC'));
         this.auditRules.onAccessIndirect(absPath, 'w', 'openat', this.openedByShell(() => this.snapshotActor()));
       },
+      openPipe: (fd: number, content: string) => this.vfs.openDescriptor(fd, content, this.ctx().uid, this.ctx().gid),
       readFile: (path: string) => this.readForUser(path),
       tellTerminalDescriptors: (descriptors) => { this.terminalDescriptors = descriptors; },
       openRefusal: (path, access) => {

@@ -1,3 +1,4 @@
+import type { WrittenChunk } from '@/bash/runtime/OutputLog';
 import type { RequiredAuthentication } from './RequiredAuthentication';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -47,6 +48,7 @@ export interface ILinuxShell {
     stdout: string;
     stderr: string;
     exitCode: number;
+    chunks?: readonly WrittenChunk[];
     /**
      * The remote asked for the screen to be wiped (`cls` on cmd, `clear`
      * on a POSIX shell). Clearing is the client's job, so the intent has

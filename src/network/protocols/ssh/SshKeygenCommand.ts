@@ -89,11 +89,10 @@ export function runSshKeygenCommand(
       else standardOutput += `${step.value.line}\n`;
       continue;
     }
-    transcript += step.value.prompt;
-    standardOutput += step.value.prompt;
+    const shown = step.value.hidden || typed === null ? `${step.value.prompt}\n` : step.value.prompt;
+    transcript += shown;
+    standardOutput += shown;
     if (typed === null) {
-      transcript += '\n';
-      standardOutput += '\n';
       answer = '';
       continue;
     }

@@ -1467,25 +1467,29 @@ export class LinuxFirewallManager {
 
   // ─── VFS persistence ─────────────────────────────────────────────
 
+  private saveWhenChanged(path: string, text: string): void {
+    if (this.vfs.readFile(path) !== text) this.vfs.writeFile(path, text, 0, 0, 0o022);
+  }
+
   private syncToVfs(): void {
     if (!this.vfs) return;
     this.syncConfToVfs();
     const v4Rules = this.rules.filter(r => !r.v6);
-    this.vfs.writeFile('/etc/ufw/user.rules', this.generateIptablesRules(v4Rules, false), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/ufw/user.rules', this.generateIptablesRules(v4Rules, false));
     const v6Rules = this.rules.filter(r => r.v6);
-    this.vfs.writeFile('/etc/ufw/user6.rules', this.generateIptablesRules(v6Rules, true), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/ufw/user6.rules', this.generateIptablesRules(v6Rules, true));
   }
 
   private syncConfToVfs(): void {
     if (!this.vfs) return;
     const policy = this.policies();
     const conf = [['ENABLED', this.enabled ? 'yes' : 'no'], ['LOGLEVEL', this.logLevel()]] as const;
-    this.vfs.writeFile('/etc/ufw/ufw.conf', conf.reduce((text, [key, value]) => setUfwDefault(text, key, value), this.vfs.readFile('/etc/ufw/ufw.conf') ?? ''), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/ufw/ufw.conf', conf.reduce((text, [key, value]) => setUfwDefault(text, key, value), this.vfs.readFile('/etc/ufw/ufw.conf') ?? ''));
     const defaults = [
       ['DEFAULT_INPUT_POLICY', policy.input], ['DEFAULT_OUTPUT_POLICY', policy.output], ['DEFAULT_FORWARD_POLICY', policy.forward],
       ['DEFAULT_APPLICATION_POLICY', this.defaultApplication.toUpperCase()],
     ] as const;
-    this.vfs.writeFile('/etc/default/ufw', defaults.reduce((text, [key, value]) => setUfwDefault(text, key, `"${value}"`), this.vfs.readFile('/etc/default/ufw') ?? ''), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/default/ufw', defaults.reduce((text, [key, value]) => setUfwDefault(text, key, `"${value}"`), this.vfs.readFile('/etc/default/ufw') ?? ''));
   }
 
   private generateIptablesRules(rules: UfwRule[], ipv6: boolean): string {

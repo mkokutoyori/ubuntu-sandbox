@@ -2,7 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
 import { sshOptionCompletionWords } from '@/network/protocols/ssh/SshClientOptions';
-import type { SshPasswordDriver } from '../../network/LinuxSshClient';
+import type { SshClientOutcome, SshPasswordDriver } from '../../network/LinuxSshClient';
 import { OPENSSH_UBUNTU_22_04 } from '@/network/protocols/ssh/OpenSshRelease';
 
 export const sshCommand: LinuxCommand = {
@@ -40,6 +40,6 @@ export const sshCommand: LinuxCommand = {
 
 export async function runSsh(
   ctx: LinuxCommandContext, args: string[], stdin?: string, offeredPassword?: string, passwordDriver?: SshPasswordDriver,
-): Promise<{ output: string; exitCode: number }> {
+): Promise<SshClientOutcome> {
   return ctx.executor.runSshExecAsync(args, offeredPassword, passwordDriver, stdin);
 }

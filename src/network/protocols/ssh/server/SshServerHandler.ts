@@ -45,7 +45,7 @@ import { certificateKeyEvidence, certificateOfMaterial } from './UserCertificate
 import {
   keygenBlobDigest, keygenKeyFacts, keygenPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob,
 } from '@/network/devices/linux/network/SshKeygenMaterial';
-import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import {
   SshTransport, transportLink, type SshServerHostKey, type SshTransportConfig,
 } from '../transport/SshTransport';
@@ -111,7 +111,7 @@ function decodeStdin(chunks: readonly Uint8Array[]): string {
   const merged = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
   let at = 0;
   for (const chunk of chunks) { merged.set(chunk, at); at += chunk.length; }
-  return new TextDecoder().decode(merged);
+  return bytesToFileText(merged);
 }
 
 const PREAUTH_COUNT = new WeakMap<object, { value: number }>();
@@ -230,8 +230,8 @@ export class SshServerHandler {
   private finishWith(
     channel: ConnectionChannel, result: { readonly stdout: string; readonly stderr: string; readonly exitCode: number },
   ): void {
-    if (result.stderr !== '') channel.writeExtended(SSH_EXTENDED_DATA_STDERR, new TextEncoder().encode(result.stderr));
-    if (result.stdout !== '') channel.write(new TextEncoder().encode(result.stdout));
+    if (result.stderr !== '') channel.writeExtended(SSH_EXTENDED_DATA_STDERR, fileTextToBytes(result.stderr));
+    if (result.stdout !== '') channel.write(fileTextToBytes(result.stdout));
     void channel.request('exit-status', encodeExitStatus(result.exitCode));
     channel.eof();
     channel.close();
@@ -513,8 +513,10 @@ export class SshServerHandler {
           void shell.execute(command, undefined, stdin).then((started) => this.converse(channel, info, shell, stdin, started)).then((result) => {
             const held = shell.takeSessionHold?.() ?? 0;
             if (held > 0) this.ctx.holdSession?.(user, clientIp, held);
-            channel.write(endedLine(result.stdout));
-            channel.writeExtended(SSH_EXTENDED_DATA_STDERR, endedLine(result.stderr));
+            for (const { fd, text } of result.chunks ?? [{ fd: 1, text: result.stdout }, { fd: 2, text: result.stderr }]) {
+              if (fd === 1) channel.write(text);
+              else channel.writeExtended(SSH_EXTENDED_DATA_STDERR, text);
+            }
             void channel.request('exit-status', encodeExitStatus(result.exitCode));
             channel.eof();
             channel.close();

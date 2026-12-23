@@ -12,6 +12,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  */
 
 import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
 import { ubuntuOpenSshRelease } from '@/network/protocols/ssh/OpenSshRelease';
 import { SCREEN_REPAINT_MARK } from '@/network/protocols/ssh/server/SshScreenRepaint';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
@@ -2372,16 +2373,11 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       const exec = await channelResult.value.execute();
-      const unshown = (exec.unshownStdout ?? exec.stdout).replace(exec.unshownStdout === undefined ? '' : /^\n/, '');
-      if (unshown) {
-        for (const line of unshown.replace(/\n$/, '').split('\n')) {
-          this.addLine(line);
-        }
-      }
-      if (exec.stderr) {
-        for (const line of exec.stderr.replace(/\n$/, '').split('\n')) {
-          this.addLine(line, 'error');
-        }
+      const shown = exec.unshownStdout === undefined && exec.written !== undefined
+        ? exec.written : [{ fd: 1 as const, text: execTerminalText(exec) }];
+      for (const { fd, text } of shown) {
+        if (text === '') continue;
+        for (const line of text.replace(/\n$/, '').split('\n')) this.addLine(line, fd === 1 ? undefined : 'error');
       }
       if (onTerminal && !meta.quiet) this.addLine(connectionClosedLine(host));
       channelResult.value.close();

@@ -29,6 +29,7 @@ import { INTERNATIONAL_KEY, regionalFormatsFrom } from './windows/WindowsRegiona
 import { ScriptedTerminalIO } from '@/network/protocols/ssh/session/ScriptedTerminalIO';
 import type { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import type { TcpConnector } from '@/network/tcp/types';
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
 import { proxyJumpRoute } from '@/network/protocols/ssh/client/ProxyJumpRoute';
 import { PROXY_CLOSED, tunnelThrough } from './linux/network/SshProxyJump';
 import { WindowsSftpFSAdapter } from '@/network/protocols/ssh/sftp/WindowsSftpFSAdapter';
@@ -4155,8 +4156,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (!isOk(channel)) return '';
         const result = await channel.value.execute();
         channel.value.close();
-        this.commandExitStatus = result?.exitCode ?? 0;
-        const body = `${result?.clientNotices ?? ''}${result?.stdout ?? ''}`;
+        this.commandExitStatus = result.exitCode;
+        const body = `${result.clientNotices ?? ''}${execTerminalText({ ...result, unshownStdout: undefined })}`;
         const closing = onTerminal && !parsed.quiet ? `${connectionClosedLine(typedHost)}\n` : '';
         return dialogue + (body && !body.endsWith('\n') ? `${body}\n` : body) + closing;
       }

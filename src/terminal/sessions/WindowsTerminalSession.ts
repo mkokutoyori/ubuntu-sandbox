@@ -15,6 +15,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { SCREEN_REPAINT_MARK } from '@/network/protocols/ssh/server/SshScreenRepaint';
 import { Equipment } from '@/network';
 import { primaryShellKindFor } from '@/shell/shellKind';
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
 import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/keygen/KeygenTypes';
@@ -978,8 +979,7 @@ export class WindowsTerminalSession extends TerminalSession {
       if (!isOk(channel)) return;
       const result = await channel.value.execute();
       channel.value.close();
-      const unshown = result.unshownStdout === undefined ? result.stdout : result.unshownStdout.replace(/^\n/, '');
-      for (const outputLine of unshown.replace(/\n+$/, '').split('\n')) {
+      for (const outputLine of execTerminalText(result).replace(/\n+$/, '').split('\n')) {
         if (outputLine.length > 0) this.addLine(outputLine);
       }
     } finally {

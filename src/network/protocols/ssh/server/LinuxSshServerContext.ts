@@ -75,6 +75,7 @@ import { openFullScreenProgram } from '@/network/devices/linux/editors/FullScree
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import { SSHD_LISTEN_BACKLOG } from '@/network/devices/linux/ports/ListenBacklogs';
 import { formatLoginDate } from '../loginBanner';
+import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import { installDefaultShells } from '@/shell/registerDefaults';
 
 interface AccountTokens { readonly name: string; readonly uid: number; readonly home: string }
@@ -382,7 +383,8 @@ export class LinuxSshServerContext implements ISshServerContext {
       if (entry.toLowerCase() === 'none') continue;
       const expanded = expandAccountTokens(entry, { name: user, uid: account.uid, home: account.home });
       const path = expanded.startsWith('/') ? expanded : `${account.home.replace(/\/$/, '')}/${expanded}`;
-      if (this.vfs.resolveInode(path, true) === null) continue;
+      const read = guarded.readFile(path);
+      if (!isOk(read)) continue;
       const refusal = this.sshdConfig.strictModes ? this.unsafeKeyPath(path, account) : null;
       if (refusal !== null) {
         if (source.ip !== '') {
@@ -390,8 +392,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         }
         continue;
       }
-      const read = guarded.readFile(path);
-      if (isOk(read)) files.push({ path, text: read.value });
+      files.push({ path, text: read.value });
     }
     return files;
   }
@@ -749,7 +750,11 @@ export class LinuxSshServerContext implements ISshServerContext {
               return settledDialogue(await dialogue.execute(asks));
             }
           }
-          const stdout = await runLine(line, stdin);
+          if (opts?.exec !== undefined && !onTerminal) {
+            const ran = await device.runRemoteCommandInSession(line, session, stdin);
+            return { ...ran, ...(session.exitStatus === null ? {} : { sessionEnded: true }) };
+          }
+          const stdout = opts?.exec === undefined ? await runLine(line, stdin) : withTrailingNewline(await runLine(line, stdin));
           // The shell session's own `$?`, captured by the command pipeline.
           // Guessing it from the output text used to report success for
           // anything the pattern missed — `false`, a failing grep, a

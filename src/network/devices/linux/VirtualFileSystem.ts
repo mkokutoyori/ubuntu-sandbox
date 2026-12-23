@@ -223,6 +223,9 @@ export type VfsChange =
 
 export type DirectoryCover = { readonly path: string; readonly permissions: number } | { readonly path: string; readonly source: string };
 
+const OPEN_DESCRIPTORS = '/proc/self/fd';
+const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
+
 export class VirtualFileSystem {
   private nowMs: () => number = simulationNowMs;
 
@@ -419,8 +422,8 @@ export class VirtualFileSystem {
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
       '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron', '/var/spool/anacron',
-      '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
-      '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
+      '/var/local', '/var/opt', '/var/backups', '/var/spool/cron/crontabs',
+      '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/run/lock', '/mnt', '/media',
       '/boot', '/srv',
     ];
     for (const dir of dirs) {
@@ -433,6 +436,8 @@ export class VirtualFileSystem {
     this.createSymlink('/bin', 'usr/bin', 0, 0);
     this.createSymlink('/sbin', 'usr/sbin', 0, 0);
     this.createSymlink('/lib', 'usr/lib', 0, 0);
+    this.createSymlink('/var/run', '/run', 0, 0);
+    this.createSymlink('/var/lock', '/run/lock', 0, 0);
     this.createSymlink('/lib64', 'usr/lib64', 0, 0);
     this.createSymlink('/usr/local/man', 'share/man', 0, 0);
 
@@ -456,6 +461,8 @@ export class VirtualFileSystem {
     this.createCharDev('/dev/full', 'full', 1, 7);
     this.createCharDev('/dev/random', 'random', 1, 8);
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
+    this.createSymlink('/dev/fd', OPEN_DESCRIPTORS, 0, 0);
+    STANDARD_DESCRIPTORS.forEach((name, fd) => this.createSymlink(`/dev/${name}`, `${OPEN_DESCRIPTORS}/${fd}`, 0, 0));
 
     // devpts — /dev/pts/N slave nodes are materialised per-session by
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
@@ -694,6 +701,54 @@ export class VirtualFileSystem {
         this.discardTree(cover);
         this.inodes.delete(id);
       }
+    };
+  }
+
+  renumberInodes(wanted: ReadonlyMap<INode, number>): void {
+    const taken = new Set(wanted.values());
+    const numbers = new Map<number, number>();
+    let last = Math.max(this.nextInodeId - 1, ...taken);
+    for (const [id, inode] of this.inodes) {
+      const number = wanted.get(inode) ?? (taken.has(id) ? ++last : id);
+      if (number !== id) numbers.set(id, number);
+    }
+    if (numbers.size === 0) return;
+    const numberOf = (id: number): number => numbers.get(id) ?? id;
+    const renumbered = (children: Map<string, number>): Map<string, number> =>
+      new Map([...children].map(([name, id]) => [name, numberOf(id)]));
+    const inodes = [...this.inodes.values()];
+    this.inodes.clear();
+    for (const inode of inodes) {
+      inode.id = numberOf(inode.id);
+      if (inode.children.size > 0) inode.children = renumbered(inode.children);
+      this.inodes.set(inode.id, inode);
+    }
+    const covered = [...this.coveredDirectories];
+    this.coveredDirectories.clear();
+    for (const [id, layers] of covered) {
+      this.coveredDirectories.set(numberOf(id), layers.map((layer) => ({ ...layer, children: renumbered(layer.children) })));
+    }
+    const listeners = [...this.directoryListeners];
+    this.directoryListeners.clear();
+    for (const [id, set] of listeners) this.directoryListeners.set(numberOf(id), set);
+    this.nextInodeId = last + 1;
+  }
+
+  openDescriptor(fd: number, content: string, uid: number, gid: number): (() => void) | null {
+    const directory = this.resolveInode(OPEN_DESCRIPTORS);
+    if (directory === null || directory.type !== 'directory') return null;
+    const name = String(fd);
+    const held = directory.children.get(name);
+    const pipe = this.allocInode('file', 0o600, uid, gid);
+    this.resize(pipe, fileTextByteLength(content));
+    pipe.content = content;
+    directory.children.set(name, pipe.id);
+    return () => {
+      if (directory.children.get(name) !== pipe.id) return;
+      if (held === undefined) directory.children.delete(name);
+      else directory.children.set(name, held);
+      this.release(pipe);
+      this.inodes.delete(pipe.id);
     };
   }
 

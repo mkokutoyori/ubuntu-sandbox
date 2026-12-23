@@ -332,7 +332,7 @@ import { LogindStateSync } from './linux/network/LogindStateSync';
 import { runTcpdump, type TcpdumpDeps } from './linux/network/tcpdump/TcpdumpRunner';
 import type { TcpreplayDeps } from './linux/network/tcpreplay/TcpreplayRunner';
 import { formatLocalTime } from './linux/system/SystemInfo';
-import { shownOnTerminal } from '@/bash/runtime/OutputLog';
+import { shownOnTerminal, withTrailingNewline, type WrittenChunk } from '@/bash/runtime/OutputLog';
 import { decodeEthernetBytes } from '@/network/capture/wire/WireDecoder';
 import { attachWireImage } from '@/network/core/WireImage';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
@@ -5126,6 +5126,7 @@ export abstract class LinuxMachine extends EndHost
     }
 
     // Single command: strip sudo, try network dispatch.
+    if (this.streamsAreSeparate) return this.executor.executeAsync(trimmed);
     const networkResult = await this.executor.runSingleCommandLine(() => this.tryNetworkCommand(trimmed));
     if (networkResult !== null) return networkResult;
 
@@ -5328,7 +5329,6 @@ export abstract class LinuxMachine extends EndHost
           ? await this.executor.runForegroundCommand([firstCmd, ...cmdArgs], start)
           : await start();
         this.executor.lastExitCode = result.exitCode;
-        if (result.interleaved !== undefined) return result.interleaved;
         const text = shownOnTerminal(result);
         return cmd.runWithStatusSync === undefined ? text.replace(/\n$/, '') : text;
       };
@@ -6974,6 +6974,34 @@ export abstract class LinuxMachine extends EndHost
    * context (e.g. one-shot `ssh host cmd` exec, which has no pty and so
    * real coreutils auto-detect no-tty and disable color).
    */
+  private streamsAreSeparate = false;
+
+  runRemoteCommandInSession(
+    command: string, session: LinuxShellSession, stdin?: string,
+  ): Promise<{ stdout: string; stderr: string; exitCode: number; chunks?: readonly WrittenChunk[] }> {
+    return this.sessionQueue.run(async () => {
+      if (!this.isPoweredOn || session.disposed) return { stdout: '', stderr: '', exitCode: 255 };
+      this.foregroundSession = session;
+      try {
+        return await this.sessionSwap.within(session, async () => {
+          this.executor.setExecInput(stdin);
+          this.streamsAreSeparate = true;
+          try {
+            const ran = await this.executor.runAsCommandString(() => this.executeCommand(command));
+            return ran.stdout === undefined
+              ? { stdout: withTrailingNewline(ran.output), stderr: '', exitCode: ran.status }
+              : { stdout: ran.stdout, stderr: ran.stderr ?? '', exitCode: ran.status, chunks: ran.chunks };
+          } finally {
+            this.streamsAreSeparate = false;
+            this.executor.setExecInput(undefined);
+          }
+        });
+      } finally {
+        this.foregroundSession = null;
+      }
+    });
+  }
+
   executeCommandInSession(command: string, session: LinuxShellSession, opts?: { color?: boolean; stdin?: string; typed?: string }): Promise<string> {
     // Chain on the per-device queue: subsequent commands wait their turn.
     return this.sessionQueue.run(async () => {
