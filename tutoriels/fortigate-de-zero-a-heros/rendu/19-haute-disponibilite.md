@@ -173,10 +173,10 @@ Group Name: CLUSTER-BRUMEVENT
 Group ID: 0
 Debug: 0
 Cluster Uptime: 0 days 0h:0m:20s
-Cluster state change time: 2026-12-23 06:03:56
+Cluster state change time: 2026-12-23 12:30:27
 Primary selected using:
-    <2026/12/23 06:03:56> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
-    <2026/12/23 06:03:56> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
+    <2026/12/23 12:30:27> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
+    <2026/12/23 12:30:27> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -229,23 +229,23 @@ FGT-A # diagnose sys ha checksum cluster
 ================== FGVMEV0067247872 ==================
 is_manage_primary()=1, is_root_primary()=1
 debugzone
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: 5ac0bcb6
+root: 5ac0bcb6
+all: 5ac0bcb6
 checksum
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: 5ac0bcb6
+root: 5ac0bcb6
+all: 5ac0bcb6
 ================== FGVMEV0067247873 ==================
 is_manage_primary()=0, is_root_primary()=0
 debugzone
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: 5ac0bcb6
+root: 5ac0bcb6
+all: 5ac0bcb6
 checksum
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: 5ac0bcb6
+root: 5ac0bcb6
+all: 5ac0bcb6
 ```
 
 Et le trafic passe, bien sûr, par le primaire :
@@ -281,7 +281,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/23 06:04:37> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
+    <2026/12/23 12:31:08> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1

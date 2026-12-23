@@ -24,7 +24,7 @@ Les journaux de **trafic** et **UTM** se règlent au niveau de la politique (`lo
 
 ### Où stocker ?
 
-Un FortiGate peut garder ses journaux en mémoire (très limité, perdus au redémarrage) ou sur son **disque**. Activons le disque, avec une rétention d'un an :
+Un FortiGate peut garder ses journaux en mémoire (très limité, perdus au redémarrage) ou sur son **disque**. Sur notre modèle, le disque est actif d'origine ; vérifions-le, puis réglons une rétention d'un an :
 
 {{step:ch20-disque}}
 

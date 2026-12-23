@@ -78,8 +78,8 @@ FGT-01 (addrgrp) # end
 FGT-01 # show firewall addrgrp "POSTES-SENSIBLES"
 config firewall addrgrp
     edit "POSTES-SENSIBLES"
-        set uuid 12cb15f8-8615-8b0f-1fb9-3ad6e1cf4080
         set member "PC-COMPTA" "PC-ADMIN"
+        set uuid 12cb15f8-8615-8b0f-1fb9-3ad6e1cf4080
     next
 end
 ```
@@ -154,11 +154,24 @@ FGT-01 (HEURES-BUREAU) # next
 FGT-01 (recurring) # end
 FGT-01 # show firewall schedule recurring
 config firewall schedule recurring
+    edit "always"
+        set uuid b37a4b0c-5a19-88e5-3b1d-ff1d17b4e966
+        set day sunday monday tuesday wednesday thursday friday saturday
+    next
+    edit "none"
+        set uuid a88b0773-4958-4e0d-84fb-3480b48006a8
+    next
+    edit "default-darrp-optimize"
+        set uuid bfed821e-da66-23e5-c26a-07dc23f4d475
+        set start 01:00
+        set end 01:30
+        set day sunday monday tuesday wednesday thursday friday saturday
+    next
     edit "HEURES-BUREAU"
         set uuid d969468e-b697-f0d7-4070-bad96b2e3f2b
-        set day monday tuesday wednesday thursday friday
         set start 08:00
         set end 18:00
+        set day monday tuesday wednesday thursday friday
     next
 end
 ```

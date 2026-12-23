@@ -13,7 +13,6 @@ config system interface
         set vdom "root"
         set alias "INTERNET"
         set role wan
-        set mode static
         set ip 203.0.113.2 255.255.255.252
         set allowaccess ping
     next
@@ -24,7 +23,6 @@ config system interface
         set vdom "root"
         set alias "LAN"
         set role lan
-        set mode static
         set ip 192.168.10.1 255.255.255.0
         set allowaccess ping https ssh
     next
@@ -54,7 +52,6 @@ FGT-01 (password-policy) # end
 FGT-01 # show system password-policy
 config system password-policy
     set status enable
-    set apply-to admin-password
     set minimum-length 12
     set min-lower-case-letter 1
     set min-upper-case-letter 1
@@ -176,15 +173,15 @@ Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisibl
 
 ```console
 root@pc-admin:~# ls -l /srv/tftp
-total 112
--rw-r--r-- 1 root root   1269 Dec 23 05:29 brumevent-ca.crt
--rw-r--r-- 1 tftp tftp 101651 Dec 23 05:30 brumevent-durci.conf
--rw-r--r-- 1 root root   1229 Dec 23 05:29 FGT-VPN.crt
--rw-r--r-- 1 tftp tftp   1050 Dec 23 05:29 FGT-VPN.csr
+total 104
+-rw-r--r-- 1 root root  1269 Dec 23 11:56 brumevent-ca.crt
+-rw-r--r-- 1 tftp tftp 90678 Dec 23 11:57 brumevent-durci.conf
+-rw-r--r-- 1 root root  1229 Dec 23 11:56 FGT-VPN.crt
+-rw-r--r-- 1 tftp tftp  1050 Dec 23 11:56 FGT-VPN.csr
 root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-bwKz1Jgv3DB32LXExa/bZK4d89HGonMBG8YM1fxFyGUD5J/5907XNziXX5L3Y0dh
-jxTjBdbqCtSgDdLL5fqyrZW
+TlqRT4CglG6M5gl0EdRpmBRXMgOK4/BSgmI0ot8AOHM7mRdxBi2JaWjSD3lKDk2g
+xGV5LG664yuv33x3o5hfMYu
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).

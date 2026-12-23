@@ -83,27 +83,31 @@ FGT-SD # show system sdwan
 config system sdwan
     set status enable
     config zone
+        edit "virtual-wan-link"
+        next
         edit "SDWAN-INTERNET"
         next
     end
     config members
         edit 1
             set interface "port1"
-            set gateway 198.18.1.1
-            set priority 1
             set zone "SDWAN-INTERNET"
+            set gateway 198.18.1.1
         next
         edit 2
             set interface "port4"
+            set zone "SDWAN-INTERNET"
             set gateway 198.18.2.1
             set priority 2
-            set zone "SDWAN-INTERNET"
         next
+    end
+    config health-check
+[... 68 lignes omises ...]
     end
 end
 ```
 
-Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré). Ensuite, la route par défaut ne désigne plus une interface (`device`), mais la **zone** (`sdwan-zone`). Elle n'a pas de passerelle : chaque membre apporte la sienne.
+Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré ; c'est la valeur par défaut, que `show` n'écrit pas). La configuration affichée contient aussi des éléments d'usine que nous n'avons pas créés : une zone `virtual-wan-link`, où tombe tout membre auquel on n'indique pas de zone, et cinq sondes toutes prêtes (`Default_DNS`, `Default_Gmail`…) qui ne surveillent rien tant qu'on ne leur donne pas de membre. Ensuite, la route par défaut ne désigne plus une interface (`device`), mais la **zone** (`sdwan-zone`). Elle n'a pas de passerelle : chaque membre apporte la sienne.
 
 ```fortios
 FGT-SD # config router static
@@ -112,10 +116,10 @@ new entry '1' added
 FGT-SD (1) # set dst 0.0.0.0 0.0.0.0
 FGT-SD (1) # set sdwan-zone "SDWAN-INTERNET"
 FGT-SD (1) # next
+The destination is set to 0.0.0.0/0 which means all IP addresses.
 FGT-SD (static) # end
 FGT-SD # get router info routing-table all
-Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP
-[... 17 lignes omises ...]
+[... 18 lignes omises ...]
 C       192.168.40.0/24 is directly connected, port2
 
 C       198.18.2.0/30 is directly connected, port4
@@ -195,11 +199,11 @@ La sonde envoie un ping toutes les 500 ms ; elle déclare un lien mort après 5 
 ```fortios
 FGT-SD # diagnose sys sdwan health-check
 Health Check(Qualite):
-Seq(1 port1): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
-Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
+Seq(1 port1): state(alive), packet-loss(0.000%), latency(0.005), jitter(0.000), mos(4.404), bandwidth-up(999947), bandwidth-dw(999947), bandwidth-bi(1999894), sla_map=0x1
+Seq(2 port4): state(alive), packet-loss(0.000%), latency(0.005), jitter(0.000), mos(4.404), bandwidth-up(999951), bandwidth-dw(999951), bandwidth-bi(1999902), sla_map=0x1
 ```
 
-`state(alive)` : le lien répond. Les mesures (`packet-loss`, `latency`, `jitter`) sont celles de la sonde, et `sla_map=0x1` signifie que le contrat est tenu : le bit de la règle SLA 1 est levé. Un lien dont le `sla_map` tombe à `0x0` est vivant mais **hors contrat**.
+`state(alive)` : le lien répond. Les mesures (`packet-loss`, `latency`, `jitter`, en millisecondes) sont celles de la sonde ; dans notre laboratoire les câbles sont courts, la latence se compte en millièmes de milliseconde. `mos` (*mean opinion score*) les résume en une note de 1 à 4,4, celle qu'un auditeur humain donnerait à une conversation téléphonique passée sur ce lien. Les trois `bandwidth` donnent le débit encore disponible en envoi, en réception et au total, en kbit/s. Enfin, `sla_map=0x1` signifie que le contrat est tenu : le bit de la règle SLA 1 est levé. Un lien dont le `sla_map` tombe à `0x0` est vivant mais **hors contrat**.
 
 ::: info
 Dans un vrai boîtier, la sonde fonctionne en continu et la vue affiche l'état courant. Dans le simulateur, qui n'a pas de tâche de fond, les sondes dues depuis la configuration sont rejouées au moment où vous lisez la vue (jusqu'à douze tours). Le résultat est le même : il faut simplement avoir laissé s'écouler un peu de temps depuis la configuration.
@@ -242,10 +246,10 @@ R-OPA#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPA(config)#interface GigabitEthernet0/1
 R-OPA(config-if)#shutdown
-*Dec 23 05:02:55.401: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 23 05:02:55.401: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 23 11:29:26.384: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 23 11:29:26.384: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPA(config-if)#end
-*Dec 23 05:02:55.401: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 11:29:26.384: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Laissons passer quelques secondes, puis regardons ce que le FortiGate en a compris :
@@ -253,8 +257,8 @@ Laissons passer quelques secondes, puis regardons ce que le FortiGate en a compr
 ```fortios
 FGT-SD # diagnose sys sdwan health-check
 Health Check(Qualite):
-Seq(1 port1): state(dead), packet-loss(100.000%) sla_map=0x0
-Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
+Seq(1 port1): state(dead), packet-loss(100.000%), sla_map=0x0
+Seq(2 port4): state(alive), packet-loss(0.000%), latency(0.005), jitter(0.000), mos(4.404), bandwidth-up(999952), bandwidth-dw(999951), bandwidth-bi(1999903), sla_map=0x1
 FGT-SD # get router info routing-table static
 Routing table for VRF=0
 
@@ -285,10 +289,10 @@ R-OPA#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPA(config)#interface GigabitEthernet0/1
 R-OPA(config-if)#no shutdown
-*Dec 23 05:03:26.401: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 23 05:03:26.401: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 23 11:29:57.384: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 23 11:29:57.384: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPA(config-if)#end
-*Dec 23 05:03:26.401: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 11:29:57.384: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :
@@ -296,8 +300,8 @@ Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :
 ```fortios
 FGT-SD # diagnose sys sdwan health-check
 Health Check(Qualite):
-Seq(1 port1): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
-Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sla_map=0x1
+Seq(1 port1): state(alive), packet-loss(0.000%), latency(0.005), jitter(0.000), mos(4.404), bandwidth-up(999854), bandwidth-dw(999950), bandwidth-bi(1999804), sla_map=0x1
+Seq(2 port4): state(alive), packet-loss(0.000%), latency(0.005), jitter(0.000), mos(4.404), bandwidth-up(999901), bandwidth-dw(999900), bandwidth-bi(1999801), sla_map=0x1
 FGT-SD # get router info routing-table static
 Routing table for VRF=0
 
