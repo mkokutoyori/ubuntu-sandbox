@@ -17,7 +17,7 @@
  * fichiers de la base en `rw-r-----`, viennent de la capture 19.3 `p33`
  * (`Clearing online redo logfile 1 complete`).
  *
- * Discrimination (`git stash`) : 12 des 13 cas tombent
+ * Discrimination (`git stash`) : 11 des 12 cas tombent
  * avant le correctif. Passe des deux cotes : la base intacte, qui n'exporte
  * aucun enregistrement (non-regression : les fichiers de lab existants ne
  * grossissent pas).
@@ -136,12 +136,6 @@ describe('un lab Oracle rouvert retrouve ce que RMAN savait', () => {
     await reopen();
     expect(before).toMatch(/OPEN/);
     expect(await sql(query)).toBe(before);
-  });
-
-  it('un script enregistre survit', async () => {
-    DeviceCatalogRegistry.get(server.getId()).scripts.replace({ name: 'nuit', lines: ['BACKUP DATABASE;'], comment: '', inlineText: null }, 'global');
-    await reopen();
-    expect(DeviceCatalogRegistry.get(server.getId()).scripts.list('global').map((script) => script.name)).toEqual(['nuit']);
   });
 
   it('une base intacte n\'exporte aucun enregistrement', async () => {

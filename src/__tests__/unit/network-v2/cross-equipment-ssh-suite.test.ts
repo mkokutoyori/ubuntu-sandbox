@@ -157,6 +157,7 @@ interface Row {
   /** Device executing the command under test. */
   on: (lan: XLan) => AnyDev;
   /** The command line typed at the device prompt. */
+  answers?: readonly string[];
   cmd: string;
   /** Substrings or regexes the output must contain. */
   contains?: (string | RegExp)[];
@@ -198,7 +199,7 @@ async function runRow(lan: XLan, row: Row): Promise<string> {
   if (row.setup) await row.setup(lan);
   const client = row.on(lan);
   const cible = client as { executeCommand: (c: string, a?: unknown) => Promise<string> };
-  const secret = motDePasseTape(row.cmd);
+  const secret = row.answers?.map((destination) => secretOf(` ${destination}`) ?? '').join('') ?? motDePasseTape(row.cmd);
   if (secret === undefined) return cible.executeCommand(row.cmd);
   // Une CLI constructeur repond a l'invite du client `ssh` par une
   // reponse de plan ; un shell Linux ou Windows la lit sur son entree.
@@ -1029,7 +1030,7 @@ describe('§13 — ProxyJump across heterogeneous hops', () => {
         await l.linux1.executeCommand('mkdir -p ~/.ssh');
         await l.linux1.executeCommand("cat > ~/.ssh/config <<'EOF'\nHost jump\n  HostName 10.0.0.2\n  User alice\nHost target\n  HostName 10.0.0.3\n  User alice\n  ProxyJump jump\nEOF");
       },
-      on: l => l.linux1, cmd: 'ssh target hostname',
+      on: l => l.linux1, cmd: 'ssh target hostname', answers: ['alice@10.0.0.2', 'alice@10.0.0.3'],
       contains: [/^lxsrv1$/m],
     },
   ];

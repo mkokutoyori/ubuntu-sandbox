@@ -5,6 +5,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 8.
  */
 
+import type { RequiredAuthentication } from './RequiredAuthentication';
 import { createOpenSshDirectories, insecureKeyFile } from '@/network/devices/windows/WindowsOpenSshFiles';
 import { guardedFileSystem, principalOf } from '@/network/devices/windows/WindowsFsAccess';
 import { WINDOWS_OPENSSH_SSHD_CONFIG } from './WindowsSshdConfigFile';
@@ -86,6 +87,7 @@ export interface WindowsShellExecutor {
   bindForwardedAgent?(user: string, agent: AgentPort): { readonly path: string; release(): void };
   /** Le port source TCP de la connexion acceptée depuis cette adresse. */
   clientPort?(fromIp: string): number | undefined;
+  serverEndpoint?(fromIp: string): { readonly address: string; readonly port: number } | null;
   sshdProcessId?(): number | null;
   defaultShell?(): WindowsDefaultShell;
   sidOf?(principal: string): string;
@@ -143,7 +145,7 @@ export class WindowsSshServerContext implements ISshServerContext {
     private readonly wfs: WindowsFileSystem,
     private readonly userManager: WindowsUserManager,
     private readonly hostname: string,
-    config: Partial<SshServerConfig> = {},
+    private readonly overrides: Partial<SshServerConfig> = {},
     private readonly shellExecutor: WindowsShellExecutor | null = null,
     private readonly reportLogon: WindowsSshLogonReporter | null = null,
     private readonly reportLogoff: WindowsSshLogoffReporter | null = null,
@@ -161,12 +163,13 @@ export class WindowsSshServerContext implements ISshServerContext {
     }, SSHD_CONFIG_PATH);
     this.policy = SshdAccessPolicy.forText(
       this.rawConfig, (user) => this.userManager.getGroupsForUser(user).map((group) => group.name), true,
+      (from) => this.shellExecutor?.serverEndpoint?.(from) ?? null,
     );
     this.sshdConfig = this.policy.config;
     this.config = Object.freeze({
       ...DEFAULT_SSH_SERVER_CONFIG,
       ...handlerConfigOf(this.sshdConfig),
-      ...config,
+      ...overrides,
     });
     this.auth = this.buildAuthContext();
     if (this.operationalLog !== null) {
@@ -225,6 +228,10 @@ export class WindowsSshServerContext implements ISshServerContext {
     return this.shellExecutor?.defaultShell?.().kind ?? 'cmd';
   }
 
+  requiredAuthentication(user: string, clientIp: string): RequiredAuthentication {
+    return this.policy.requiredAuthentication(user, clientIp);
+  }
+
   maxAuthTriesFor(user: string, clientIp: string): number {
     return this.policy.maxAuthTries(user, clientIp);
   }
@@ -235,7 +242,7 @@ export class WindowsSshServerContext implements ISshServerContext {
 
   availableMethodsFor(user: string, clientIp: string): readonly AuthMethodType[] {
     return this.policy.availableMethods(user, clientIp, {
-      publickey: this.config.pubkeyAuthentication, password: this.config.passwordAuthentication, keyboardInteractive: false,
+      publickey: true, password: true, keyboardInteractive: false,
     });
   }
 
@@ -293,7 +300,7 @@ export class WindowsSshServerContext implements ISshServerContext {
 
   admittedKey(user: string, publicKey: string, source: KeySource): AuthorizedKey | null {
     if (this.policy.refusal(user, source.ip) !== null) return null;
-    if (!this.config.pubkeyAuthentication || !this.policy.methodEnabled(user, source.ip, 'publickey')) return null;
+    if (!this.policy.methodEnabled(user, source.ip, 'publickey')) return null;
     if (!this.userManager.getUser(user)) return null;
     const home = `C:\\Users\\${user}`;
     const certificate = certificateOfMaterial(publicKey);
@@ -337,7 +344,7 @@ export class WindowsSshServerContext implements ISshServerContext {
   private certificates(): SshdCertificateService {
     this.certificateService ??= new SshdCertificateService({
       config: () => this.policy.config,
-      groupsOf: (user) => this.userManager.getGroupsForUser(user).map((group) => group.name),
+      viewOf: (user, address) => this.policy.view(user, address),
       readFile: (path) => {
         const result = this.wfs.readFile(windowsPathOf(path));
         return result.ok ? result.content ?? '' : null;
@@ -573,7 +580,6 @@ export class WindowsSshServerContext implements ISshServerContext {
       checkPassword: (user, password) => {
         attemptsLeft = Math.max(0, attemptsLeft - 1);
         if (!this.userAllowed(user)) return false;
-        if (!this.config.passwordAuthentication) return false;
         // logonType 10 (RemoteInteractive) — checkPassword itself now
         // publishes the one and only windows.account.logon for this
         // attempt (PRD-Winlogon.md §1.2 point 1); no separate
@@ -584,7 +590,7 @@ export class WindowsSshServerContext implements ISshServerContext {
       // authorized_keys per-user under C:\Users\<user>\.ssh\. Each line is
       // `<algorithm> <material> [<comment>]`. We accept a successful match
       // when both algorithm and material agree.
-      checkPublicKey: (user, publicKey) => this.admittedKey(user, publicKey, { ip: '' }) !== null,
+      checkPublicKey: (user, publicKey) => this.overrides.pubkeyAuthentication !== false && this.admittedKey(user, publicKey, { ip: '' }) !== null,
       checkAccountLifecycle: (user) => {
         const refusal = this.userManager.logonRefusal(user);
         if (refusal === null) return { ok: true };

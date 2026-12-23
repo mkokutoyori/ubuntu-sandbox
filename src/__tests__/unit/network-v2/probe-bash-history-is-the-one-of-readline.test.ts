@@ -12,6 +12,8 @@
  * Discriminated against the parent commit: 49 of the 55 cases fall on the parent commit. The six that pass either way: the witnesses `"a!"` and `set +H`,
  * `:p` (its command was not run because it did not exist), a quoted newline (already one entry), `history -d x` (already
  * refused in these words) and `history -w` followed by `-r` (the file named on the line was already honoured).
+ *
+ * The two here-document cases came later, measured on the same bash: its body was expanded like a command line, and both fell.
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -175,5 +177,17 @@ describe('$LINENO at the prompt', () => {
     expect(await run('echo $LINENO')).toBe('1');
     await run('g() {\n\necho $LINENO\n}');
     expect(await run('echo $LINENO; g; echo $LINENO')).toBe('6\n3\n6');
+  });
+});
+
+describe('a here-document is text, not a command', () => {
+  it('keeps its exclamation marks, quoted delimiter or not', async () => {
+    expect(await lastOutput("cat <<'FIN'\n!/srv/dossiers/\na !! b\nFIN")).toBe('!/srv/dossiers/\na !! b');
+    expect(await lastOutput('cat <<FIN\n!/x\nFIN')).toBe('!/x');
+  });
+
+  it('while the line that opens it is still expanded', async () => {
+    expect(await lastOutput('cat <<FIN && echo "!/y"\nz\nFIN')).toBe('bash: !/y: event not found');
+    expect(await lastOutput('echo un', '!! <<FIN\n!/x\nFIN')).toBe('echo un <<FIN\n!/x\nFIN\nun');
   });
 });

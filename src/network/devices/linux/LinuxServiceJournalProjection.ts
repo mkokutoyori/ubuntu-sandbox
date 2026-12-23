@@ -9,9 +9,10 @@
  * line, attributed to the unit so the `-u` filter finds it.
  */
 
+import { SIGNAL_NUMBERS, type Signal } from './LinuxProcessManager';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { LinuxLogManager } from './LinuxLogManager';
-import { exitStatusLabel } from './systemd/ExitStatus';
+import { journalledExitStatus } from './systemd/ExitStatus';
 import type {
   ServiceLifecyclePayload,
   ServiceControlExitedPayload,
@@ -99,7 +100,7 @@ export class LinuxServiceJournalProjection {
     const pid = this.logManager.allocatePid();
     for (const line of p.output) this.logManager.logDaemon(p.tag, line, pid, unit, 'err');
     this.logManager.logSystemd(unit,
-      `${unit}: Control process exited, code=exited, status=${p.exitCode}/${exitStatusLabel(p.exitCode)}`, 'notice');
+      `${unit}: Control process exited, code=exited, status=${journalledExitStatus(p.exitCode)}`, 'notice');
     if (p.job === 'reload') this.journalJob(p, 'Reload failed for %s.', 'err');
   }
 
@@ -110,7 +111,7 @@ export class LinuxServiceJournalProjection {
     if (p.signal !== undefined) {
       const short = p.signal.replace(/^SIG/, '');
       this.logManager.logSystemd(unit,
-        `${unit}: Main process exited, code=killed, signal=${short}`);
+        `${unit}: Main process exited, code=killed, status=${SIGNAL_NUMBERS[p.signal as Signal]}/${short}`);
       return;
     }
     const code = p.exitCode ?? 0;
@@ -118,7 +119,7 @@ export class LinuxServiceJournalProjection {
       this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
     } else {
       this.logManager.logSystemd(unit,
-        `${unit}: Main process exited, code=exited, status=${code}/${exitStatusLabel(code)}`);
+        `${unit}: Main process exited, code=exited, status=${journalledExitStatus(code)}`);
     }
   }
 

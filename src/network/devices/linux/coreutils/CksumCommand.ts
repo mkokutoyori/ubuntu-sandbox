@@ -1,5 +1,5 @@
 import { bytesToHex } from '@/crypto/encoding';
-import { blake2b, md5, sha1, sha224, sha256, sha384, sha512, sm3 } from '@/crypto/hash';
+import { blake2b, crc32MostSignificantFirst, md5, sha1, sha224, sha256, sha384, sha512, sm3 } from '@/crypto/hash';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { argumentFailure, matchArgument } from './BackupControl';
 import { InputQueue, Streams, docsResult, fromBytes, quoteLocale, quotef, readFailureText, toBytes, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
@@ -36,25 +36,14 @@ const TAGS: Readonly<Record<Algorithm, string>> = {
   sha384: 'SHA384', sha512: 'SHA512', blake2b: 'BLAKE2b', sm3: 'SM3',
 };
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let index = 0; index < 256; index++) {
-    let value = index << 24;
-    for (let bit = 0; bit < 8; bit++) value = (value & 0x80000000) !== 0 ? ((value << 1) ^ 0x04c11db7) >>> 0 : (value << 1) >>> 0;
-    table[index] = value >>> 0;
-  }
-  return table;
-})();
+function lengthOctets(length: number): number[] {
+  const octets: number[] = [];
+  for (let rest = length; rest > 0; rest = Math.floor(rest / 256)) octets.push(rest & 0xff);
+  return octets;
+}
 
 function posixCrc(bytes: Uint8Array): number {
-  let crc = 0;
-  for (const byte of bytes) crc = ((crc << 8) ^ CRC_TABLE[((crc >>> 24) ^ byte) & 0xff]) >>> 0;
-  let length = bytes.length;
-  while (length > 0) {
-    crc = ((crc << 8) ^ CRC_TABLE[((crc >>> 24) ^ (length & 0xff)) & 0xff]) >>> 0;
-    length = Math.floor(length / 256);
-  }
-  return (~crc) >>> 0;
+  return ~crc32MostSignificantFirst(lengthOctets(bytes.length), crc32MostSignificantFirst(bytes, 0)) >>> 0;
 }
 
 function bsdSum(bytes: Uint8Array): number {

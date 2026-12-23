@@ -13,7 +13,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 export interface CertificateServiceHost {
   readonly config: () => SshdServerConfig;
-  readonly groupsOf: (user: string) => readonly string[];
+  readonly viewOf: (user: string, address: string) => SshdEffectiveView;
   readonly readFile: (path: string) => string | null;
   readonly emit: (event: SshServerEvent) => void;
   readonly nowMs?: () => number;
@@ -38,7 +38,7 @@ export class SshdCertificateService {
   }
 
   private viewOf(user: string, source: KeySource): SshdEffectiveView {
-    return this.host.config().effectiveFor({ user, groups: [...this.host.groupsOf(user)], address: source.ip });
+    return this.host.viewOf(user, source.ip);
   }
 
   admit(

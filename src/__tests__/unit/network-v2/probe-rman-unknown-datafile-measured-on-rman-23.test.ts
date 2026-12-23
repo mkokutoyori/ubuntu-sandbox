@@ -23,9 +23,10 @@ beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SELECT 1 FROM dual;');
-  lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman;');
+  lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman QUOTA UNLIMITED ON users;');
   lab.sql(lab.dr, 'GRANT RECOVERY_CATALOG_OWNER TO rman;');
   lab.sql(lab.dr, 'GRANT CONNECT, RESOURCE TO rman;');
+  lab.rman(lab.prod, `CONNECT TARGET /;\nCONNECT CATALOG rman/rman@${lab.drIp}:1521/ORCL;\nCREATE CATALOG;\nREGISTER DATABASE;`);
 });
 
 const withCatalog = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT TARGET /;', `CONNECT CATALOG rman/rman@${lab.drIp}:1521/ORCL;`, ...lines].join('\n'));

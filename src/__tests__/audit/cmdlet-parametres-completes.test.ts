@@ -45,6 +45,7 @@ const HONOURED_ALIASES: Record<string, Record<string, string | null>> = {
   'format-wide': { columns: 'Column' },
   'add-localgroupmember': { members: 'Member' },
   'remove-localgroupmember': { members: 'Member' },
+  'get-hotfix': { hfid: 'Id', cn: 'ComputerName' },
   'join-string': { op: 'OutputPrefix', os: 'OutputSuffix' },
 };
 

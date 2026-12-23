@@ -148,6 +148,10 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
     const actor = actorOf(ctx);
     const target = ctx.vfs.path(path, '/', actor);
     const flagged = existed ? ctx.vfs.maySetattr(path, stampMs === null ? 'touch' : 'attributes') : ctx.vfs.mayCreate(path);
+    if (flagged === 'EROFS') {
+      errors.push(`touch: cannot touch '${arg}': ${strerror(flagged)}`);
+      continue;
+    }
     if (flagged !== null) {
       errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : 'No such file or directory'}`);
       continue;

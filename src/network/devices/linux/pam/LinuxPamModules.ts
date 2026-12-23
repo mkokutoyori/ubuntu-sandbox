@@ -6,6 +6,7 @@ import { pamEnvModule } from './modules/PamEnvModule';
 import { pamFaillockModule } from './modules/PamFaillockModule';
 import { pamLimitsModule } from './modules/PamLimitsModule';
 import { pamListfileModule, pamSucceedIfModule, pamWheelModule } from './modules/PamAccessControlModules';
+import { pamGoogleAuthenticatorModule } from './modules/PamGoogleAuthenticatorModule';
 import { pamGroupModule } from './modules/PamGroupModule';
 import { pamKeyinitModule } from './modules/PamKeyinitModule';
 import { pamLastlogModule } from './modules/PamLastlogModule';
@@ -43,5 +44,6 @@ export function createLinuxPamModules(): PamModuleRegistry<LinuxPamHost> {
     .register('pam_umask', pamUmaskModule)
     .register('pam_loginuid', pamLoginuidModule)
     .register('pam_shells', pamShellsModule)
-    .register('pam_faildelay', pamFaildelayModule);
+    .register('pam_faildelay', pamFaildelayModule)
+    .register('pam_google_authenticator', pamGoogleAuthenticatorModule);
 }

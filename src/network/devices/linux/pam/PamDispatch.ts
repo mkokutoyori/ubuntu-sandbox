@@ -1,6 +1,6 @@
 import { PamAction } from './PamControl';
 import type { PamChoice, PamConversationFlow, PamHandle, PamHost } from './PamHandle';
-import type { PamModuleFunction, PamModuleImplementation, PamModuleRegistry } from './PamModule';
+import type { PamModuleFunction, PamModuleImplementation } from './PamModule';
 import { PAM_RETURN_VALUES, PamReturn } from './PamReturnCode';
 import { PAM_INVALID_RETVAL, type PamHandler } from './PamStackConfig';
 
@@ -42,7 +42,7 @@ function grant<H extends PamHost>(pamh: PamHandle<H>, handler: PamHandler): void
 
 export function* dispatchChain<H extends PamHost>(
   pamh: PamHandle<H>,
-  registry: PamModuleRegistry<H>,
+  moduleNamed: (name: string) => PamModuleImplementation<H> | undefined,
   handlers: readonly PamHandler[],
   choice: PamChoice,
   flags: number,
@@ -72,7 +72,7 @@ export function* dispatchChain<H extends PamHost>(
     } else if (handler.kind === 'substack') {
       continue;
     } else {
-      const fn = moduleFunction(handler.module === null ? undefined : registry.get(handler.module), choice);
+      const fn = moduleFunction(handler.module === null ? undefined : moduleNamed(handler.module), choice);
       if (fn === undefined) {
         retval = PamReturn.MODULE_UNKNOWN;
       } else {

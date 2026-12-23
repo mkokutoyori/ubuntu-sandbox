@@ -255,14 +255,18 @@ export class LinuxServer extends LinuxMachine {
       return { output: banner.join('\n'), exitCode: 1 };
     }
     const out = [...banner];
-    yield* scriptTranscript(subShell, fileLines(source), out, {
-      fromFile: invocation.commandFile !== null,
-      fileName: invocation.commandFile ?? undefined,
-      checkSyntaxOnly: rmanChecksSyntaxOnly(args),
-      asInclude: false,
-      closing: true,
-      readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
-    });
+    if (invocation.catalogScript !== undefined) {
+      out.push(...subShell.processLine(`run { execute script '${invocation.catalogScript}'; }`).output, ...(out.at(-1) === '' ? [] : ['']), 'Recovery Manager complete.');
+    } else {
+      yield* scriptTranscript(subShell, fileLines(source), out, {
+        fromFile: invocation.commandFile !== null,
+        fileName: invocation.commandFile ?? undefined,
+        checkSyntaxOnly: rmanChecksSyntaxOnly(args),
+        asInclude: false,
+        closing: true,
+        readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
+      });
+    }
     subShell.dispose();
     const output = out.join('\n');
     const exitCode = /RMAN-00571|ORA-\d/.test(output) ? 1 : 0;

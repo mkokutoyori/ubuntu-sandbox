@@ -1420,10 +1420,16 @@ export class LinuxUserManager {
    * Responsibility): the manager reasons about identities, not file formats.
    */
   syncToFilesystem(): void {
-    this.iamFs.writeAccountDatabase(
-      [...this.users.values()],
-      [...this.groups.values()],
-    );
+    const alreadyBusy = this.reloading;
+    this.reloading = true;
+    try {
+      this.iamFs.writeAccountDatabase(
+        [...this.users.values()],
+        [...this.groups.values()],
+      );
+    } finally {
+      this.reloading = alreadyBusy;
+    }
     // Record what we just wrote, so the next read does not mistake our own
     // projection for an operator's edit and re-parse it needlessly.
     this.lastKnownStamp = this.currentStamp();

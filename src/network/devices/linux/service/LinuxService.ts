@@ -13,10 +13,11 @@
 
 import { OSService } from '../../os/OSService';
 import type {
-  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy,
+  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitCommands, UnitInstall, UnitSettings,
 } from '../LinuxServiceManager';
 import type { UnitTimestamps } from '../systemd/UnitTimestamps';
-import { unitSuffix } from '../systemd/DependencyGraph';
+import { fullUnitName, unitSuffix } from '../systemd/DependencyGraph';
+import { unitResult } from './UnitResult';
 
 const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffix>, 'service'>, string> = {
   target: 'active',
@@ -28,6 +29,13 @@ const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
   'always', 'on-failure', 'on-abnormal',
 ]);
 
+export interface ExitedCommand {
+  readonly directive: string;
+  readonly argv: readonly string[];
+  readonly pid: number;
+  readonly exitCode: number;
+}
+
 export class LinuxService extends OSService implements ServiceUnit {
   // Re-declare with the Linux-specific narrowed types from the legacy
   // ServiceUnit interface, so existing consumers stay type-safe.
@@ -38,6 +46,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   declare restart: RestartPolicy;
   dynamicUser: boolean;
   allowIsolate?: boolean;
+  defaultDependencies: boolean;
   restartSec?: number;
   startLimitBurst?: number;
   startLimitIntervalSec?: number;
@@ -59,6 +68,11 @@ export class LinuxService extends OSService implements ServiceUnit {
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
+  exited: ExitedCommand[] = [];
+  exec: UnitCommands;
+  settings: UnitSettings;
+  install: UnitInstall;
+  dropIns: readonly string[];
 
   constructor(init: ServiceUnit) {
     super({
@@ -87,8 +101,13 @@ export class LinuxService extends OSService implements ServiceUnit {
     if (init.mainPid !== undefined) this.mainPid = init.mainPid;
     this.timestamps = { ...init.timestamps };
     this.documentation = [...(init.documentation ?? [])];
+    this.exec = init.exec ?? {};
+    this.settings = init.settings ?? {};
+    this.install = init.install ?? {};
+    this.dropIns = init.dropIns ?? [];
     this.dynamicUser = init.dynamicUser ?? false;
     this.remainAfterExit = init.remainAfterExit ?? false;
+    this.defaultDependencies = init.defaultDependencies ?? true;
     this.allowIsolate = init.allowIsolate;
     this.restartSec = init.restartSec;
     this.startLimitBurst = init.startLimitBurst;
@@ -134,6 +153,20 @@ export class LinuxService extends OSService implements ServiceUnit {
    */
   override setProperty(key: string, value: string): void {
     super.setProperty(key, value);
+  }
+
+  override effectiveProp(key: string): string {
+    switch (key) {
+      case 'Id':
+      case 'Names': return this.props[key] ?? fullUnitName(this.name);
+      case 'Result': return unitResult(this);
+      case 'ExecMainPID': return String(this.lastExit?.pid ?? this.mainPid ?? 0);
+      case 'ExecMainStatus': return String(this.lastExit?.code ?? 0);
+      default: {
+        const derived = super.effectiveProp(key);
+        return derived !== '' ? derived : (this.settings[key] ?? []).join(' ');
+      }
+    }
   }
 
   /** Plain ServiceUnit-shaped snapshot for telemetry / UI projections. */

@@ -14,6 +14,7 @@ export const IPV4_DEVICE_CONF_KNOBS: readonly DeviceConfKnob[] = [
   { name: 'rp_filter', initial: 2 },
   { name: 'accept_source_route', initial: 1, initialEverywhere: 0 },
   { name: 'log_martians', initial: 0 },
+  { name: 'src_valid_mark', initial: 0 },
 ];
 
 export class Ipv4DeviceConf extends DeviceConfScopes implements RedirectPolicy {
@@ -35,6 +36,10 @@ export class Ipv4DeviceConf extends DeviceConfScopes implements RedirectPolicy {
 
   maximum(iface: string, knob: string): number {
     return Math.max(this.get(ALL_SCOPE, knob), this.scoped(iface, knob));
+  }
+
+  usesMarkForSource(iface: string): boolean {
+    return this.either(iface, 'src_valid_mark');
   }
 
   logsMartians(iface: string): boolean {

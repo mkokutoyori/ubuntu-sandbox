@@ -23,6 +23,7 @@ export interface IRmanSession {
   recordPrompt?(blankLines: number): void;
   recordCommandFile?(lines: readonly string[]): void;
   launchTarget?(target: string): string;
+  takeResyncNotice?(): readonly string[];
   takeSuspendedDeletion?(): DeletionPreview | null;
   getBanner(): string[];
   dispose(): void;

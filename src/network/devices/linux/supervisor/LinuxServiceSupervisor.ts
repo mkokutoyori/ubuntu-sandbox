@@ -27,13 +27,6 @@ function shouldRestart(policy: string, exit: MainExit): boolean {
   }
 }
 
-function exitDescription(exit: MainExit): string {
-  if (exit.signal !== undefined) {
-    return `killed by ${exit.signal}`;
-  }
-  return `exited with status ${exit.code ?? 0}`;
-}
-
 export class LinuxServiceSupervisor {
   private readonly off: Unsubscribe;
   private readonly pendingTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -66,7 +59,7 @@ export class LinuxServiceSupervisor {
       if (isCleanExit(exit)) {
         this.services.deactivateAfterExit(unit.name);
       } else {
-        this.services.markFailed(unit.name, `main process ${exitDescription(exit)}`);
+        this.services.markFailed(unit.name, exit.signal === undefined ? 'exit-code' : 'signal');
       }
       return;
     }

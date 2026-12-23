@@ -22,7 +22,7 @@ import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
   IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
-  SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership, ShippedDatafile,
+  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership, ShippedDatafile,
 } from './IRmanOracleContext';
 import type { HostCapableDevice } from '@/network';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
@@ -68,6 +68,13 @@ interface FsCapableEquipment {
   makeDirectoryAsOracle?(path: string): boolean;
   overwrittenFileRanges?(path: string): readonly ByteRange[];
   setOverwrittenFileRanges?(path: string, ranges: readonly ByteRange[]): void;
+}
+
+interface SqlAnswer {
+  readonly columns?: ReadonlyArray<{ readonly name: string }>;
+  readonly rows?: ReadonlyArray<ReadonlyArray<unknown>>;
+  readonly message?: string;
+  readonly report?: readonly string[];
 }
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
@@ -140,6 +147,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
       dbId: peer.dbId.value,
       remote: resolved.remote,
       runSql: (statement: string) => peer.runSqlStatement(statement),
+      querySql: (statement: string) => peer.querySqlStatement(statement),
       context: peer,
     };
   }
@@ -399,16 +407,27 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   runSqlStatement(statement: string): SqlStatementOutcome {
-    if (this._netSession) return this.runSqlOverOracleNet(statement);
+    const executed = this._executeSql(statement);
+    if (executed.ok === false) return executed;
+    const { result } = executed;
+    const lines: string[] = [...(result.report ?? [])];
+    if (result.message) lines.push(...result.message.split('\n'));
+    for (const row of result.rows ?? []) lines.push(row.map(String).join(' '));
+    return { ok: true, lines: lines.map(l => l.trim()).filter(Boolean) };
+  }
+
+  querySqlStatement(statement: string): SqlQueryOutcome {
+    const executed = this._executeSql(statement);
+    if (executed.ok === false) return executed;
+    return { ok: true, columns: (executed.result.columns ?? []).map(column => column.name), rows: executed.result.rows ?? [] };
+  }
+
+  private _executeSql(statement: string): { readonly ok: true; readonly result: SqlAnswer } | { readonly ok: false; readonly error: string } {
+    if (this._netSession) return this._executeOverOracleNet(statement);
     const oracle = this._oracle;
     if (!oracle) return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
     try {
-      const executor = this._rmanExecutor(oracle);
-      const result = oracle.executeSql(executor, statement.replace(/;$/, ''));
-      const lines: string[] = [...(result.report ?? [])];
-      if (result.message) lines.push(...result.message.split('\n'));
-      for (const row of result.rows ?? []) lines.push(row.map(String).join(' '));
-      return { ok: true, lines: lines.map(l => l.trim()).filter(Boolean) };
+      return { ok: true, result: oracle.executeSql(this._rmanExecutor(oracle), statement.replace(/;$/, '')) };
     } catch (e) {
       if (e instanceof ParserError) {
         const lines = statement.replace(/;$/, '').split('\n');
@@ -425,19 +444,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
    * `sqlplus` utilise ; RMAN la jetait et interrogeait la base du pair
    * en memoire, si bien qu'aucune trame ne portait ses commandes.
    */
-  private runSqlOverOracleNet(statement: string): SqlStatementOutcome {
+  private _executeOverOracleNet(statement: string): { readonly ok: true; readonly result: SqlAnswer } | { readonly ok: false; readonly error: string } {
     const answer = executeOverOracleNet(this._netSession, statement.replace(/;$/, ''));
-    if (answer.status === OracleNetCallStatus.Error) {
-      return { ok: false, error: answer.error };
-    }
-    const result = answer.result;
-    if (!result) {
-      return { ok: false, error: ORACLE_ERRORS.ORA_03113 };
-    }
-    const lines: string[] = [...(result.report ?? [])];
-    if (result.message) lines.push(...result.message.split('\n'));
-    for (const row of result.rows ?? []) lines.push(row.map(String).join(' '));
-    return { ok: true, lines: lines.map((l) => l.trim()).filter(Boolean) };
+    if (answer.status === OracleNetCallStatus.Error) return { ok: false, error: answer.error };
+    return answer.result ? { ok: true, result: answer.result } : { ok: false, error: ORACLE_ERRORS.ORA_03113 };
   }
 
   /**
@@ -609,6 +619,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         tag:         piece.tag,
         incrementalLevel: piece.incrementalLevel,
         controlfileIncluded: piece.controlfileIncluded,
+        controlfileCheckpointScn: piece.controlfileCheckpointScn,
         ...(piece.spfileIncluded === true ? { spfileModifiedAt: oracle.instance.spfileModifiedAt } : {}),
         datafiles:   piece.datafiles,
         archivedLogs: piece.archivedLogs,

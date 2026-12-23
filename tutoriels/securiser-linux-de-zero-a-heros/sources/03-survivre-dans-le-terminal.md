@@ -95,7 +95,7 @@ Pour un gros fichier, `cat` déverse tout d'un coup, ce qui n'est pas très prat
 
 {{step:ch03-tail}}
 
-C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la dernière partie ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.
+C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la partie 7 ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.
 
 ::: info
 Sur un vrai serveur, vous utiliserez aussi `less` pour parcourir un long fichier page par page (flèches pour se déplacer, `/` pour chercher un mot, `q` pour quitter), et `tail -f` pour regarder un journal se remplir en direct (`Ctrl+C` pour arrêter). Ce sont des commandes **interactives**, qui attendent vos touches : je ne les utiliserai donc pas dans les exemples du livre, mais n'hésitez pas à les essayer dans le laboratoire.

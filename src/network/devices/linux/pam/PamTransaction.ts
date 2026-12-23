@@ -64,15 +64,32 @@ export class PamTransaction<H extends PamHost = PamHost> {
       for (const message of this.loaded.diagnostics) {
         this.host.log({ priority: 'err', module: PAM_LIBRARY_NAME, service: this.service, choice: null, message });
       }
+      this.reportFaultyModules(this.loaded);
     }
     return this.loaded;
+  }
+
+  private isInstalled(module: string): boolean {
+    const file = this.registry.get(module)?.packagedFile;
+    return file === undefined || this.files.readFile(file) !== null;
+  }
+
+  private reportFaultyModules(loaded: LoadedPamStacks): void {
+    const missing = Object.values(loaded.stacks).flat()
+      .filter((handler) => handler.kind === 'module' && handler.module !== null && !this.isInstalled(handler.module));
+    for (const name of new Set(missing.map((handler) => handler.module))) {
+      for (const message of [
+        `unable to dlopen(${name}.so): /lib/security/${name}.so: cannot open shared object file: No such file or directory`,
+        `adding faulty module: ${name}.so`,
+      ]) this.host.log({ priority: 'err', module: PAM_LIBRARY_NAME, service: this.service, choice: null, message });
+    }
   }
 
   private *dispatch(choice: PamChoice, type: PamModuleType, flags: number): PamConversationFlow<number> {
     const loaded = this.stacks();
     this.handle.moduleResults.length = 0;
     this.handle.grantors.length = 0;
-    const code = yield* dispatchChain(this.handle, this.registry, loaded.stacks[type], choice, flags);
+    const code = yield* dispatchChain(this.handle, (name) => (this.isInstalled(name) ? this.registry.get(name) : undefined), loaded.stacks[type], choice, flags);
     if (choice !== 'chauthtok' || (flags & PamFlag.UPDATE_AUTHTOK) !== 0 || code !== PamReturn.SUCCESS) {
       const { user, rhost, tty } = this.handle;
       this.host.audit?.({ choice, flags, code, grantors: code === PamReturn.SUCCESS ? [...this.handle.grantors] : [], user, rhost, tty });

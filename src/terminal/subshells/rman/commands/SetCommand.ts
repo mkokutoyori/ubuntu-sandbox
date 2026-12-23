@@ -13,6 +13,7 @@
  * the same RUN block inherit the PITR cutoff without repeating it.
  */
 
+import { databaseIdentity } from './RecoveryCatalogCommands';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -71,12 +72,13 @@ export class SetCommand implements IRmanCommand<string[]> {
       if (!Number.isInteger(value) || value <= 0) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_DBID));
       }
-      if (cmdCtx.ctx.getInstanceState?.() === 'MOUNT' || cmdCtx.ctx.getInstanceState?.() === 'OPEN') {
+      if (cmdCtx.targetConnected !== false && (cmdCtx.ctx.getInstanceState?.() === 'MOUNT' || cmdCtx.ctx.getInstanceState?.() === 'OPEN')) {
         return err(rmanStackAfter(['executing command: SET DBID'],
           rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'set', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06188));
       }
       if (cmdCtx.setDbid) cmdCtx.setDbid.value = value;
-      return ok(['executing command: SET DBID']);
+      const cataloged = cmdCtx.recoveryCatalog?.databaseWithId(value);
+      return ok(['executing command: SET DBID', ...(cataloged === undefined ? [] : [databaseIdentity(cataloged.name, value)])]);
     }
     if (this.mode === 'AUTOBACKUP_FORMAT') {
       const format = (args[0] ?? '').replace(/^'|'$/g, '');

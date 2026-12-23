@@ -23,7 +23,7 @@ beforeAll(async () => { lab = await buildMatrixLab(['linux-pc', 'linux-server'])
 
 describe('rebond SSH vers une adresse sans machine', () => {
   it('temoin : un hote present repond a travers le rebond', async () => {
-    expect(await pc().executeCommand(jump(server().ip))).toContain('lsrv');
+    expect(await pc().executeCommand(jump('127.0.0.1'))).toContain('lsrv');
   });
 
   it('un port ferme sur un hote present reste « Connection refused »', async () => {

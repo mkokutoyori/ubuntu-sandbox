@@ -1,3 +1,4 @@
+import { hasKeepAttributes, keepOptions } from '../catalog/keep';
 import type { BackupSet } from '../catalog/types';
 import { formatOracleDate, formatSize, formatElapsed, rmanWall } from './pureUtils';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
@@ -85,6 +86,7 @@ interface ArchivedLogRow {
   readonly nextScn: number;
   readonly firstTime?: number;
   readonly recid?: number;
+  readonly key?: number;
   readonly expired?: boolean;
   readonly unavailable?: boolean;
 }
@@ -144,14 +146,14 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
         piece.compressed ? 'YES' : 'NO'}${piece.encrypted ? '  Encrypted: YES' : ''}  Tag: ${piece.tag.label}`);
       lines.push(`        Piece Name: ${piece.path}`);
     }
-    if (set.keepUntilMs !== undefined && set.keepUntilMs > 0) {
-      lines.push(`        Keep: ${(set.keepLogs === false ? 'NOLOGS' : 'BACKUP_LOGS').padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
+    if (hasKeepAttributes(set)) {
+      lines.push(`        Keep: ${(keepOptions(set) ?? '').padEnd(19)}Until: ${(set.keepUntilMs === undefined ? 'FOREVER' : formatOracleDate(wall(set.keepUntilMs))).padEnd(15)}`);
     }
     const controlfileLines = set.type === 'CONTROLFILE' && focus !== 'spfile'
       ? [`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: ${formatOracleDate(wall(set.completionTime))}`]
       : [];
     const spfileLines = (set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true)) && focus !== 'controlfile'
-      ? [`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`, `  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`]
+      ? [`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`, `  SPFILE db_unique_name: ${set.spfileDbUniqueName ?? ctx?.dbName ?? ''}`]
       : [];
     lines.push(...(set.autobackup === true ? [...spfileLines, ...controlfileLines] : [...controlfileLines, ...spfileLines]));
     if (set.archivedLogs !== undefined && set.archivedLogs.length > 0) {
@@ -218,7 +220,7 @@ function duplexedSetLines(set: BackupSet, wall: WallOf): string[] {
 }
 
 const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow; wall: WallOf }>> = [
-  { header: 'Key',      width: 7,  value: ({ row }) => String(row.recid ?? row.sequence) },
+  { header: 'Key',      width: 7,  value: ({ row }) => String(row.key ?? row.recid ?? row.sequence) },
   { header: 'Thrd',     width: 4,  value: ({ row }) => String(row.thread) },
   { header: 'Seq',      width: 7,  value: ({ row }) => String(row.sequence) },
   { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : row.unavailable ? 'U' : 'A') },

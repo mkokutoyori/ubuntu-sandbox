@@ -1,6 +1,7 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { backupSetKeepsOf, type BackupSetKeep } from './DatafileCopySource';
 import type { RuntimeBackupRecord } from './OracleRuntimeState';
 
 export function backupSetTypeCode(type: string): 'D' | 'I' | 'L' {
@@ -13,10 +14,16 @@ export function backupSets(backups: readonly RuntimeBackupRecord[]): RuntimeBack
   return [...bySet.values()];
 }
 
+function keepColumns(keep: BackupSetKeep | undefined): [string, string | null, string | null] {
+  if (keep === undefined) return ['NO', null, null];
+  return ['YES', keep.until === null ? null : new Date(keep.until).toISOString(), keep.options];
+}
+
 registerView({
   name: 'V$BACKUP_SET',
   comment: 'RMAN backup sets',
   query({ instance, runtime }) {
+    const keeps = backupSetKeepsOf(instance.deviceId);
     return queryResult(
       [
         col.num('RECID'),
@@ -52,7 +59,7 @@ registerView({
         new Date(b.completedAt).toISOString(),
         Math.max(1, Math.round((b.completedAt - b.startedAt) / 1000)),
         b.type === 'ARCHIVELOG' ? 512 : b.controlfileIncluded ? 16384 : 8192,
-        'NO', 'NO', null, 'NOKEEP', b.sectionBlocks > 0 ? 'YES' : 'NO', 'NO', 'YES', 'NO', null, 0,
+        'NO', ...keepColumns(keeps.get(b.setId)), b.sectionBlocks > 0 ? 'YES' : 'NO', 'NO', 'YES', 'NO', null, 0,
       ]),
     );
   },
