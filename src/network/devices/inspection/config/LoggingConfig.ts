@@ -730,7 +730,7 @@ export class LoggingConfig {
     const mois = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
     const pad = (n: number) => String(n).padStart(2, '0');
-    const marque = (this.clock?.authoritative() ?? false) ? ' ' : '*';
+    const marque = (this.clock?.authoritative() ?? false) ? '' : '*';
     const annee = spec.year ? ` ${d.getUTCFullYear()}` : '';
     let stamp = `${marque}${mois} ${padToWidth(String(d.getUTCDate()), 2, 'right')}${annee} `
       + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;

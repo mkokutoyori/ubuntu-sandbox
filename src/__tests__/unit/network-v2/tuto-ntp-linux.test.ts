@@ -286,7 +286,7 @@ describe('§5.3 — `timedatectl` dit ce qu\'il sait', () => {
   it('une fois synchronise, les deux disent oui', async () => {
     const srv = await serveur();
     const pc = await poste(srv);
-    await ecrireConf(pc, CONF_TUTO);
+    await ecrireConf(pc, `${CONF_TUTO}\nrtcsync\n`);
     await pc.executeCommand('sudo systemctl restart chrony');
     converge(clock);
     const t = await pc.executeCommand('timedatectl');

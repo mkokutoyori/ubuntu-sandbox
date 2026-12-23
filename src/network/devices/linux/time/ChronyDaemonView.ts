@@ -156,7 +156,7 @@ function wholeSecondsSince(sampleTime: number, nowSeconds: number): number {
 export type ChronyViewPort = Pick<ChronyDaemonView,
   'activity' | 'authData' | 'clearClients' | 'clients' | 'findSource' | 'matching' | 'ntpData' | 'reselect' | 'resetSources'
   | 'selectData' | 'serverStats' | 'setCriteria' | 'setMaxUpdateSkew' | 'setOnline' | 'setReselectDistance' | 'smoothTime'
-  | 'smoothingReport' | 'sources' | 'sourcestats' | 'startBurst' | 'tracking'>;
+  | 'smoothingReport' | 'sourceName' | 'sources' | 'sourcestats' | 'startBurst' | 'tracking'>;
 
 export class ChronyDaemonView {
   constructor(
@@ -165,6 +165,8 @@ export class ChronyDaemonView {
   ) {}
 
   private nowSeconds(): number { return simulationNowMs() / 1000; }
+
+  sourceName(address: string): string { return this.service.sourceName(address); }
 
   private associations(): NtpAssociation[] {
     return [...this.agent.getConfig().associations.values()].filter((a) => !a.ephemeral);
@@ -464,7 +466,7 @@ export class ChronyDaemonView {
       offline: all.filter((a) => !a.online && a.burst === 0).length,
       burstOnline: all.filter((a) => a.online && a.burst > 0).length,
       burstOffline: all.filter((a) => !a.online && a.burst > 0).length,
-      unresolved: this.service.getConf().sources.filter((s) => !isValidIPv4(s.hote)).length,
+      unresolved: this.service.unresolvedSources(),
     };
   }
 }

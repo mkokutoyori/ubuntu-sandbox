@@ -81,10 +81,7 @@ export class DnsNssSource implements INssSource {
       }
       return last;
     }
-    // With no nameserver configured there is no answer. Reading every
-    // device in the simulation to match a hostname was the old fallback
-    // (docs/PRD-Frame-Only-Refactor.md P6).
-    return NOTFOUND();
+    return { status: 'TRYAGAIN' };
   }
 
   gethostbyname3(name: string, family: 2 | 10): NssResult<NssHostent> {
@@ -105,7 +102,7 @@ export class DnsNssSource implements INssSource {
 
   async gethostbynameAsync(name: string, family?: 2 | 10): Promise<NssResult<NssHostEntry[]>> {
     const servers = this.wire?.nameservers() ?? [];
-    if (!this.wire || servers.length === 0) return NOTFOUND();
+    if (!this.wire || servers.length === 0) return { status: 'TRYAGAIN' };
     const search = this.wire.searchDomains?.() ?? [];
     const ndots = this.wire.ndots?.() ?? 1;
     let last: NssResult<NssHostEntry[]> = NOTFOUND();

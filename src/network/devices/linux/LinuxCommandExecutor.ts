@@ -5007,9 +5007,12 @@ export class LinuxCommandExecutor {
     this.auditLog.record(type, userMessageFields(this.auditSender(), operationBody({ op, exe, tty: this.terminalName(), success })));
   }
 
-  clockSynchronized(): boolean {
-    return (this.chronyService?.isRunning() ?? false) && (this.ntpAgent?.().isSynced() ?? false);
+  kernelClockMaxErrorMicros(): number | null {
+    if (!this.chronyService?.isRunning() || !this.chronyService.getConf().rtcsync) return null;
+    return this.ntpAgent?.().kernelMaxErrorMicros() ?? null;
   }
+
+  clockSynchronized(): boolean { return this.kernelClockMaxErrorMicros() !== null; }
 
   syncHardwareClock(): void { this.realTimeClock.setMs(this.systemTimeOnRtcScale()); }
 

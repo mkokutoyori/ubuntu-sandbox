@@ -80,6 +80,7 @@ import { ipv6PacketBytes } from '../layers/internet/Ipv6Ingress';
 import type { UserAccountHost, ShellIdentityHost, FileEditorHost } from '../equipment/HostCapabilities';
 import type { PathActor } from './linux/VfsPath';
 import { findHostByAddress } from './linux/network/HostLookup';
+import { getAddrInfo } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService } from './linux/http/nginx/LinuxNginxService';
@@ -2783,6 +2784,14 @@ export abstract class LinuxMachine extends EndHost
         this.udpClose(port);
       },
       daemonExited: (reason) => this.executor.serviceMgr.markFailed('chrony', reason),
+      resolver: {
+        addressInfo: (name) => getAddrInfo(this.executor.nss, name, { port: this.destinationSelectionPort(), policy: this.destinationPolicy() }),
+        schedule: (callback, delayMs) => {
+          const scheduler = this.getScheduler();
+          const handle = scheduler.setTimeout(callback, delayMs);
+          return () => scheduler.clear(handle);
+        },
+      },
       bindCommandAddress: (address, port, listener) => {
         if (address === '0.0.0.0') return this.udpBind(port, listener, 'chronyd') !== false;
         this.udpBindAddress(address, port, listener, 'chronyd');

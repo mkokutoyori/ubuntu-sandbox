@@ -38,6 +38,7 @@ export type LoggerOpen = { connection: LoggerConnection; type: number } | { erro
 
 export interface LoggerHost {
   nowMicros(): number;
+  clockMaxErrorMicros(): number | null;
   clock: HostClock;
   hostname(): string | null;
   pid(): number;
@@ -343,7 +344,9 @@ export function runLogger(host: LoggerHost, argv: string[], program = 'logger'):
     if (ctl.rfc5424Tq && !hasStructuredId(ctl.reservedSds, 'timeQuality')) {
       addStructuredId(ctl.reservedSds, 'timeQuality');
       addStructuredParam(ctl.reservedSds, 'tzKnown="1"');
-      addStructuredParam(ctl.reservedSds, 'isSynced="0"');
+      const accuracy = host.clockMaxErrorMicros();
+      addStructuredParam(ctl.reservedSds, accuracy === null ? 'isSynced="0"' : 'isSynced="1"');
+      if (accuracy !== null) addStructuredParam(ctl.reservedSds, `syncAccuracy="${accuracy}"`);
     }
     const reserved = ctl.reservedSds.length > 0 ? structuredText(ctl.reservedSds) : null;
     const user = ctl.userSds.length > 0 ? structuredText(ctl.userSds) : null;
