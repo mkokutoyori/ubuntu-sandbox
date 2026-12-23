@@ -4,7 +4,7 @@ import { Continue, Drop, type FilterVerdict } from '../../../../core/FilterChain
 import { decrementForForwarding } from '../../../../layers/internet/InternetLayer';
 import { getPacketDstPort, getPacketSrcPort, rewriteSrcIP } from '../../../../nat/rewrite';
 import {
-  IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP,
+  IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP,
   type ICMPPacket, type IPv4Packet, type MACAddress,
 } from '../../../../core/types';
 import { IPV4_FLAG_DF } from '../../../../core/Ipv4Fragmentation';
@@ -133,8 +133,9 @@ export interface NatOrder {
 
 const DEFAULT_TIMEOUT_SEC = 3600;
 
-function sessionTimeoutFor(
-  services: FirewallServices, ttl: SessionTtlTable | undefined, packet: IPv4Packet,
+export function sessionTimeoutFor(
+  services: Pick<FirewallServices, 'sessionTimeouts' | 'defaultTimeoutSec'>, ttl: SessionTtlTable | undefined,
+  flow: { readonly protocol: number; readonly destPort: number },
   policy?: SecurityRule, service?: ServiceObject,
 ): number {
   if (service?.sessionTtlSec !== undefined && service.sessionTtlSec > 0) {
@@ -144,17 +145,17 @@ function sessionTimeoutFor(
   const override = policy?.sessionTimeoutOverrideSec;
   if (override !== undefined && override > 0) return override;
 
-  const configured = ttl?.timeoutFor(packet.protocol, getPacketDstPort(packet));
+  const configured = ttl?.timeoutFor(flow.protocol, flow.destPort);
   if (configured !== undefined) return configured;
 
   const profile = services.sessionTimeouts;
   if (!profile) return services.defaultTimeoutSec ?? DEFAULT_TIMEOUT_SEC;
 
-  if (protocolUsesSessionTtlDefault(packet.protocol)) {
+  if (protocolUsesSessionTtlDefault(flow.protocol)) {
     return ttl?.getDefault() ?? profile.tcpEstablished;
   }
-  if (packet.protocol === IP_PROTO_UDP) return profile.udp;
-  if (packet.protocol === IP_PROTO_ICMP) return profile.icmp;
+  if (flow.protocol === IP_PROTO_UDP) return profile.udp;
+  if (flow.protocol === IP_PROTO_ICMP || flow.protocol === IP_PROTO_ICMPV6) return profile.icmp;
   return profile.other;
 }
 
@@ -745,10 +746,9 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
   };
 }
 
-function tcpTimeoutsFor(
-  services: FirewallServices, ttl: SessionTtlTable | undefined,
+export function tcpTimeoutsFor(
+  profile: FirewallServices['sessionTimeouts'], ttl: SessionTtlTable | undefined,
 ): TcpTimeouts | undefined {
-  const profile = services.sessionTimeouts;
   if (!profile) return undefined;
 
   return {
@@ -773,7 +773,7 @@ function tcpStateCheckStage(services: FirewallServices): PipelineStage {
       if (!packet || !flags) return proceed(context, 'tcp-state-check', 'not-tcp');
 
       const machine = new TcpStateMachine({
-        timeouts: tcpTimeoutsFor(services, vdom(services, context).sessionTtl),
+        timeouts: tcpTimeoutsFor(services.sessionTimeouts, vdom(services, context).sessionTtl),
         synCheck: vdom(services, context).tcpSessionWithoutSyn !== true,
       });
       const verdict = machine.onFirstPacket(flags);
@@ -1282,7 +1282,8 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         ingressInterface: context.ingressPort,
         egressInterface: context.egressPort ?? '',
         timeoutSec: sessionTimeoutFor(
-          services, vdom(services, context).sessionTtl, arrived,
+          services, vdom(services, context).sessionTtl,
+          { protocol: arrived.protocol, destPort: getPacketDstPort(arrived) },
           context.matchedPolicy, matchedServices.get(context)),
         policyId: context.matchedPolicy?.id,
         tcpState: tcpMachines.get(context)?.state,

@@ -116,7 +116,7 @@ import type { UtmVerdict } from './inspection/ContentInspector';
 import { ProxiedSessions } from './session/ProxiedSessions';
 import { answersProxiedConnection, upstreamLegOf, type UpstreamLeg } from './inspection/TcpInterceptor';
 import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf } from './pipeline/stages/coreStages';
+import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf, sessionTimeoutFor, tcpTimeoutsFor } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -162,7 +162,6 @@ import { FirewallNat66 } from './nat/FirewallNat66';
 import type { PolicyDecision } from './policy/PolicyEvaluator';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
-import { isDenyAction } from './model/SecurityRule';
 import { FirewallPing6 } from './diag/FirewallPing6';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
 import type { IEventBus } from '@/events/EventBus';
@@ -288,6 +287,7 @@ export interface TrafficLogger {
   onSessionOpened(session: FirewallSession, rule?: SecurityRule): void;
   onSessionClosed(session: FirewallSession, reason: SessionCloseReason): void;
   onDenied(context: PacketContext): void;
+  onTransitDenied6?(probe: PolicyProbe, rule: SecurityRule): void;
   onDosAnomaly?(finding: DosFinding, iface: string, traffic: DosTraffic): void;
   onLocalTraffic?(facts: LocalTrafficFacts): void;
   onInspected?(context: PacketContext, verdict: UtmVerdict): void;
@@ -386,7 +386,13 @@ export class Firewall extends Equipment {
     onEchoFailed: (payload) => {
       if (payload.reason === 'ttl-exceeded') this.traceroute6.observeHopExpiry(payload.fromIp);
     },
-    transitPermitted: (probe) => this.ipv6TransitPermitted(probe),
+    transitDecision: (probe) => this.ipv6Decision(probe),
+    acceptsWithoutSyn: (iface) => this.vdoms.contextOfInterface(iface).settings.tcpSessionWithoutSyn,
+    idleTimeout: (iface, flow, rule) => sessionTimeoutFor(
+      { sessionTimeouts: this.sessionTimers }, this.vdoms.contextOfInterface(iface).sessionTtl, flow, rule),
+    tcpTimeouts: (iface) => tcpTimeoutsFor(this.sessionTimers, this.vdoms.contextOfInterface(iface).sessionTtl),
+    onSessionOpened: (session, rule) => { this.trafficLogger?.onSessionOpened(session, rule); },
+    onTransitDenied: (probe, decision) => { this.trafficLogger?.onTransitDenied6?.(probe, decision.rule); },
     observeForwarded: (packet) => { this.dnsObservations.observe(packet, this.services.now()); },
     localInVerdict: (iface, traffic) => this.localInVerdict6(iface, traffic),
     dosVerdict: (iface, traffic) => this.dosVerdict6(iface, traffic),
@@ -3672,10 +3678,6 @@ export class Firewall extends Equipment {
   private ipv6Decision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
     return vdom.evaluator.evaluate(vdom.policy.ordered(), probe);
-  }
-
-  private ipv6TransitPermitted(probe: PolicyProbe): boolean {
-    return !isDenyAction(this.ipv6Decision(probe).action);
   }
 
   getNat66(): FirewallNat66 { return this.nat66; }

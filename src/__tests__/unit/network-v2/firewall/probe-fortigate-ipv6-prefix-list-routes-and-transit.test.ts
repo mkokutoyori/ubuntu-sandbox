@@ -5,7 +5,10 @@
  * Authority: FortiOS 7.6.2 administration guide (IPv6 address assignment, IPv6 routing pages, whose captures give the layouts of
  * `get router info6 routing-table` and `diagnose ipv6 address list`) and 7.6.7 CLI reference (system interface, config ipv6).
  *
- * Discriminated on e75895920 with this file copied: 7 of 11 fall. The 4 that pass either way: the witness (echo to the neighbour),
+ * A forwarded IPv6 flow had neither policy, byte count nor TCP state in its session, no traffic log was written for it, and the
+ * services PING6 and ALL_ICMP6 did not exist.
+ *
+ * Discriminated on e75895920 with this file copied: 10 of 14 fall. The 4 that pass either way: the witness (echo to the neighbour),
  * the refusal of a malformed prefix (the whole table was refused), the transit of a station to a directly connected network, and the
  * neighbour cache, whose zone only shows for a link-local neighbour.
  */
@@ -137,5 +140,38 @@ describe('IPv6 on a FortiGate interface', () => {
     const view = await type(fw, ['diagnose ipv6 neighbor-cache list']);
     expect(view).toContain('2001:db8:70:10:');
     expect(view).not.toContain('%');
+  });
+
+  it('`PING6` and `ALL_ICMP6` are factory services, and PING6 allows the echo only', async () => {
+    const { fw, inside } = await lab();
+    await type(fw, ['config firewall policy', 'edit 1', 'set service HTTP', 'next', 'end']);
+    expect(await whileClockRuns(type(inside, ['ping -c 2 2001:db8:f1::1']))).toContain('0 received');
+    expect(await type(fw, ['config firewall policy', 'edit 1', 'set service PING6'])).toBe('');
+    await type(fw, ['next', 'end']);
+    expect(await whileClockRuns(type(inside, ['ping -c 2 2001:db8:f1::1']))).toMatch(/2 packets transmitted, [12] received/);
+  });
+
+  it('a session names its policy, counts its bytes and is logged with them when it ends', async () => {
+    const { fw, inside } = await lab();
+    await type(fw, ['config firewall policy', 'edit 1', 'set name OUT-V6', 'set logtraffic all', 'next', 'end']);
+    await whileClockRuns(type(inside, ['ping -c 2 2001:db8:f1::1']));
+    const session = await type(fw, ['diagnose sys session6 list']);
+    expect(session).toMatch(/policy_id=1 /);
+    expect(session).toMatch(/org=\d{3}\/[12]\/1 reply=\d{3}\/[12]\/1/);
+    clock.advance(400_000);
+    const log = await type(fw, ['execute log filter category traffic', 'execute log display']);
+    expect(log).toMatch(/srcip=2001:db8:70:10:\S+ .*dstip=2001:db8:f1::1 .*policyid=1 policyname="OUT-V6" service="PING6".*sentbyte=[1-9]/);
+  });
+
+  it('a refusal by the implicit rule is logged once `fwpolicy6-implicit-log` is set, and not before', async () => {
+    const { fw, inside, outside } = await lab();
+    await type(inside, ['ip addr add 2001:db8:70:10::99/64 dev eth0']);
+    const denied = async (): Promise<string> => {
+      await whileClockRuns(type(outside, ['ping -c 1 2001:db8:70:10::99']));
+      return type(fw, ['execute log filter category traffic', 'execute log display']);
+    };
+    expect(await denied()).not.toContain('action="deny"');
+    await type(fw, ['config log setting', 'set fwpolicy6-implicit-log enable', 'end']);
+    expect(await denied()).toMatch(/srcip=2001:db8:f1::1 .*dstip=2001:db8:70:10::99 .*action="deny" policyid=0 service="PING6"/);
   });
 });

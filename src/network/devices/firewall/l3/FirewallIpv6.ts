@@ -8,9 +8,13 @@ import type { LocalInTraffic, LocalInVerdict } from '../policy/LocalInPolicy';
 import type { DosTraffic } from '../dos/DosGate';
 import type { AnomalyAction } from '../dos/DosSensor';
 import { icmpv6TypeNumber, makeFlowKey } from '../session/FlowKey';
-import type { SessionTable } from '../session/SessionTable';
+import type { FirewallSession, SessionLookup, SessionTable } from '../session/SessionTable';
+import { TcpStateMachine, type ObservedTcpFlags, type TcpTimeouts } from '../session/TcpStateMachine';
+import type { PolicyDecision } from '../policy/PolicyEvaluator';
+import { isDenyAction, type SecurityRule } from '../model/SecurityRule';
+import type { TcpSegment } from '../../../tcp/types';
 
-export const IPV6_SESSION_TIMEOUT_SEC = 300;
+const IPV6_HEADER_LENGTH = 40;
 import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler } from '@/events/Scheduler';
 import type { DHCPv6Server } from '../../../dhcpv6/DHCPv6Server';
@@ -31,7 +35,12 @@ export interface FirewallIpv6Deps {
     fromIp: string; toIp: string; id: number; seq: number; hopLimit: number;
   }): void;
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
-  transitPermitted(probe: PolicyProbe): boolean;
+  transitDecision(probe: PolicyProbe): PolicyDecision;
+  acceptsWithoutSyn(iface: string): boolean;
+  idleTimeout(iface: string, flow: { readonly protocol: number; readonly destPort: number }, rule: SecurityRule): number;
+  tcpTimeouts(iface: string): TcpTimeouts | undefined;
+  onSessionOpened?(session: FirewallSession, rule: SecurityRule): void;
+  onTransitDenied?(probe: PolicyProbe, decision: PolicyDecision): void;
   localInVerdict?(iface: string, traffic: LocalInTraffic): LocalInVerdict;
   dosVerdict?(iface: string, traffic: DosTraffic): AnomalyAction | 'none';
   sessions(iface: string): SessionTable;
@@ -148,27 +157,47 @@ export class FirewallIpv6 {
   ): boolean {
     this.deps.observeForwarded?.(packet);
     const probe = probeOf(egress, packet, ingress);
-    const protocol = probe.protocol;
-    const ports = { sourcePort: probe.sourcePort, destPort: probe.destPort };
-    const source = probe.sourceIP;
-    const destination = probe.destIP;
-
-    const key = makeFlowKey(source, ports.sourcePort ?? 0,
-      destination, ports.destPort ?? 0, protocol);
     const sessions = this.deps.sessions(ingress ?? egress);
-    if (sessions.lookup(key)) return true;
+    const key = makeFlowKey(probe.sourceIP, probe.sourcePort ?? 0, probe.destIP, probe.destPort ?? 0, probe.protocol);
+    const flags = tcpFlagsOf(packet);
+    const bytes = IPV6_HEADER_LENGTH + packet.payloadLength;
 
-    const permitted = this.deps.transitPermitted(probe);
-    if (!permitted) return false;
+    const found = sessions.lookup(key);
+    if (found) return this.carry(sessions, found, flags, bytes);
 
-    sessions.install(key, {
-      ingressZone: '', egressZone: '',
-      ingressInterface: ingress ?? '',
-      egressInterface: egress,
-      timeoutSec: IPV6_SESSION_TIMEOUT_SEC,
-      replyKey: makeFlowKey(destination, ports.destPort ?? 0,
-        source, ports.sourcePort ?? 0, protocol),
+    const decision = this.deps.transitDecision(probe);
+    if (isDenyAction(decision.action)) {
+      this.deps.onTransitDenied?.(probe, decision);
+      return false;
+    }
+    const machine = flags === undefined ? undefined
+      : new TcpStateMachine({ timeouts: this.deps.tcpTimeouts(probe.ingressInterface), synCheck: !this.deps.acceptsWithoutSyn(probe.ingressInterface) });
+    if (flags !== undefined && machine?.onFirstPacket(flags).accepted === false) return false;
+
+    const session = sessions.install(key, {
+      ingressZone: '', egressZone: '', ingressInterface: probe.ingressInterface, egressInterface: egress,
+      timeoutSec: machine?.timeoutSec
+        ?? this.deps.idleTimeout(probe.ingressInterface, { protocol: probe.protocol, destPort: probe.destPort ?? 0 }, decision.rule), policyId: decision.rule.id, tcpState: machine?.state,
+      replyKey: makeFlowKey(probe.destIP, probe.destPort ?? 0, probe.sourceIP, probe.sourcePort ?? 0, probe.protocol),
     });
+    session.tcpMachine = machine;
+    sessions.recordTraffic(session, 'c2s', bytes);
+    this.deps.onSessionOpened?.(session, decision.rule);
+    return true;
+  }
+
+  private carry(sessions: SessionTable, found: SessionLookup, flags: ObservedTcpFlags | undefined, bytes: number): boolean {
+    const { session, direction } = found;
+    const machine = session.tcpMachine;
+    if (flags === undefined || machine === undefined) {
+      sessions.recordTraffic(session, direction, bytes);
+      return true;
+    }
+    if (!machine.onPacket(flags, direction).accepted) return false;
+    session.tcpState = machine.state;
+    sessions.recordTraffic(session, direction, bytes);
+    if (machine.state === 'closed' && machine.timeoutSec === 0) sessions.close(session, flags.rst ? 'tcp-rst' : 'tcp-fin');
+    else sessions.setTimeout(session, machine.timeoutSec);
     return true;
   }
 
@@ -201,8 +230,20 @@ function probeOf(egress: string, packet: IPv6Packet, ingress: string | undefined
     destIP: packet.destinationIP.toString(),
     protocol: protocolOf(packet),
     tos: packet.trafficClass,
+    ...icmpOf(packet),
     ...transportPortsOf(packet),
   };
+}
+
+function icmpOf(packet: IPv6Packet): { icmpType?: number; icmpCode?: number } {
+  if (protocolOf(packet) !== IP_PROTO_ICMPV6) return {};
+  const payload = packet.payload as { icmpType?: ICMPv6Type; code?: number } | undefined;
+  return { icmpType: icmpv6TypeNumber(payload?.icmpType), icmpCode: payload?.code };
+}
+
+function tcpFlagsOf(packet: IPv6Packet): ObservedTcpFlags | undefined {
+  const payload = packet.payload as TcpSegment | undefined;
+  return payload?.type === 'tcp' ? payload.flags : undefined;
 }
 
 function protocolOf(packet: IPv6Packet): number {
@@ -215,15 +256,13 @@ function dosTrafficOf(packet: IPv6Packet): DosTraffic {
 }
 
 function localInTrafficOf(packet: IPv6Packet): LocalInTraffic {
-  const payload = packet.payload as { icmpType?: ICMPv6Type; code?: number } | undefined;
-  const icmp = protocolOf(packet) === IP_PROTO_ICMPV6;
   return {
     sourceIP: packet.sourceIP.toString(),
     destIP: packet.destinationIP.toString(),
     protocol: protocolOf(packet),
     bytes: packet.payloadLength,
     ...transportPortsOf(packet),
-    ...(icmp ? { icmpType: icmpv6TypeNumber(payload?.icmpType), icmpCode: payload?.code } : {}),
+    ...icmpOf(packet),
   };
 }
 

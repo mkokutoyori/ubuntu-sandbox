@@ -98,8 +98,9 @@ import { renderHaChecksum, renderHaStatus, ROLE_LABEL } from './diag/haRenderer'
 import { collectorFormat, formatLogRecord, type FortiLogFormat } from './log/fortiLogFormat';
 import {
   configChangeLog,
-  shouldLogTraffic, shouldLogTrafficStart, trafficCloseLog, trafficStartLog,
+  shouldLogTraffic, shouldLogTrafficStart, trafficCloseLog, trafficDenyLog, trafficStartLog,
 } from './log/trafficLog';
+import type { SecurityRule } from '../../model/SecurityRule';
 import { localTrafficLog } from './log/localTrafficLog';
 import { anomalyLog, utmLog } from './log/utmLog';
 import {
@@ -387,19 +388,21 @@ export class FortiShell {
     this.fw.setTrafficLogger({
       onSessionOpened: (session, rule) => {
         if (!shouldLogTrafficStart(rule)) return;
-        this.fw.getLogStore().append(trafficStartLog({
+        const vdom = this.fw.vdomOfInterface(session.ingressInterface);
+        this.fw.getLogStore(vdom).append(trafficStartLog({
           session, rule, now: this.fw.now(),
-          identity: this.loggedIdentity(session.c2s.sourceIP),
+          identity: this.loggedIdentity(session.c2s.sourceIP, vdom),
         }));
       },
       onSessionClosed: (session, reason) => {
+        const vdom = this.fw.vdomOfInterface(session.ingressInterface);
         const rule = session.policyId === undefined
           ? undefined
-          : this.fw.getPolicyStore().byId(session.policyId);
+          : this.fw.getPolicyStore(vdom).byId(session.policyId);
         if (!shouldLogTraffic(rule)) return;
-        this.fw.getLogStore().append(trafficCloseLog({
+        this.fw.getLogStore(vdom).append(trafficCloseLog({
           session, rule, now: this.fw.now(),
-          identity: this.loggedIdentity(session.c2s.sourceIP),
+          identity: this.loggedIdentity(session.c2s.sourceIP, vdom),
         }, reason));
       },
       onLocalTraffic: (facts) => {
@@ -407,25 +410,34 @@ export class FortiShell {
           facts, this.fw.now(), this.nextLocalSessionId++));
       },
       onDosAnomaly: (finding, iface, packet) => {
-        this.fw.getLogStore().append(
+        this.fw.getLogStore(this.fw.vdomOfInterface(iface)).append(
           anomalyLog(finding, iface, packet, this.fw.now()));
       },
       onInspected: (context, verdict) => {
         const draft = utmLog(context, verdict, this.fw.now());
-        if (draft) this.fw.getLogStore().append(draft);
+        if (draft) this.fw.getLogStore(this.fw.vdomOfInterface(context.ingressPort)).append(draft);
       },
       onDenied: (context) => {
+        const vdom = this.fw.vdomOfInterface(context.ingressPort);
+        const logs = this.fw.getLogStore(vdom);
         const utm = context.utmVerdict === undefined
           ? undefined : utmLog(context, context.utmVerdict, this.fw.now());
-        if (utm) { this.fw.getLogStore().append(utm); return; }
-        const rule = context.matchedPolicy;
-        if ((rule === undefined || rule.implicit === true) && !this.logsImplicitDeny()) return;
-        if (rule?.implicit === false
-          && !shouldLogTraffic(rule)) return;
-        this.fw.getLogStore().append(deniedLog(
+        if (utm) { logs.append(utm); return; }
+        if (!this.logsDenial(context.matchedPolicy, 'fwpolicy-implicit-log')) return;
+        logs.append(deniedLog(
           context, this.fw.now(),
           this.loggedIdentity((context.originalPacket as { sourceIP: { toString(): string } })
-            .sourceIP.toString())));
+            .sourceIP.toString(), vdom)));
+      },
+      onTransitDenied6: (probe, rule) => {
+        if (!this.logsDenial(rule, 'fwpolicy6-implicit-log')) return;
+        this.fw.getLogStore(this.fw.vdomOfInterface(probe.ingressInterface)).append(trafficDenyLog({
+          now: this.fw.now(),
+          sourceIP: probe.sourceIP, sourcePort: probe.sourcePort ?? 0,
+          destIP: probe.destIP, destPort: probe.destPort ?? 0, protocol: probe.protocol,
+          ingressInterface: probe.ingressInterface, egressInterface: probe.egressInterface,
+          policyId: rule.implicit ? '0' : rule.id,
+        }));
       },
     });
     this.seedChassisInterfaces();
@@ -456,8 +468,8 @@ export class FortiShell {
     }
   }
 
-  private loggedIdentity(address: string) {
-    const identity = this.fw.getIdentityTable().lookup(address);
+  private loggedIdentity(address: string, vdom: string) {
+    const identity = this.fw.getIdentityTable(vdom).lookup(address);
     if (!identity) return undefined;
     return {
       user: identity.user,
@@ -2698,8 +2710,9 @@ export class FortiShell {
 
   private configTransactionId = 0;
 
-  private logsImplicitDeny(): boolean {
-    return this.tree.setting('log setting', 'fwpolicy-implicit-log')[0] === 'enable';
+  private logsDenial(rule: SecurityRule | undefined, implicitLog: 'fwpolicy-implicit-log' | 'fwpolicy6-implicit-log'): boolean {
+    if (rule?.implicit === false) return shouldLogTraffic(rule);
+    return this.tree.setting('log setting', implicitLog)[0] === 'enable';
   }
 
   private logFormat(): FortiLogFormat {

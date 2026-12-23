@@ -281,7 +281,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
         'end',
       ]);
       const advertised = await fw.executeCommand('get router info bgp neighbors 203.0.113.2 advertised-routes');
-      expect(advertised).toMatch(/\*> 192\.168\.1\.0(?:\/24)?\s+203\.0\.113\.1\s+0\s+0 65001 i/);
+      expect(advertised).toMatch(/\*> 192\.168\.1\.0(?:\/24)?\s+203\.0\.113\.1\s+0\s+0\s+0 65001 i/);
       expect(advertised).toContain('Total number of prefixes 1');
     });
 
