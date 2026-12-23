@@ -356,7 +356,7 @@ export class LinuxSshServerContext implements ISshServerContext {
 
   admittedKey(user: string, publicKey: string, source: KeySource): AuthorizedKey | null {
     if (this.accessPolicy().refusal(user, source.ip) !== null) return null;
-    if (!this.config.pubkeyAuthentication) return null;
+    if (!this.authMethodEnabled(user, source.ip, 'publickey')) return null;
     const userEntry = this.userManager.getUser(user);
     if (!userEntry) return null;
     const files = this.trustedKeyFiles(user, userEntry, source);
@@ -590,11 +590,7 @@ export class LinuxSshServerContext implements ISshServerContext {
   }
 
   availableMethodsFor(user: string, clientIp: string): readonly AuthMethodType[] {
-    return this.accessPolicy().availableMethods(user, clientIp, {
-      publickey: this.config.pubkeyAuthentication,
-      password: this.config.passwordAuthentication,
-      keyboardInteractive: this.config.kbdInteractiveAuthentication,
-    });
+    return this.accessPolicy().availableMethods(user, clientIp, { publickey: true, password: true, keyboardInteractive: true });
   }
 
   userPolicyRefusal(user: string, address: string): string | null {
@@ -1047,7 +1043,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     const passwordAttempt = (user: string, password: string, peer: SshPeer | undefined): boolean => {
       attemptsLeft = Math.max(0, attemptsLeft - 1);
       if (!this.userAllowed(user, peer?.ip)) return false;
-      if (!this.config.passwordAuthentication || !this.authMethodEnabled(user, peer?.ip ?? '', 'password')) return false;
+      if (!this.authMethodEnabled(user, peer?.ip ?? '', 'password')) return false;
       const pam = this.sshdPam();
       if (pam === null) return this.userManager.passwordMatches(user, password);
       if (!pam.isPasswordAuthenticationOpen(peer)) return false;
@@ -1058,7 +1054,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       checkPasswordAsync: async (user, password, peer) => passwordAttempt(user, password, peer),
       refuseThroughPam: async (user, password, peer) => {
         const pam = this.sshdPam();
-        if (pam !== null && this.config.passwordAuthentication && pam.isPasswordAuthenticationOpen(peer)) {
+        if (pam !== null && this.authMethodEnabled(user, peer?.ip ?? '', 'password') && pam.isPasswordAuthenticationOpen(peer)) {
           pam.refuseThroughPam(user, password, peer);
         }
       },
@@ -1073,7 +1069,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         return methods;
       },
       keyboardInteractive: (peer) => {
-        if (!this.config.kbdInteractiveAuthentication || !this.effectiveSshdServerConfig().usePam) return null;
+        if (!this.effectiveSshdServerConfig().usePam) return null;
         const pam = this.sshdPam();
         if (pam !== null) return pam.challenge(peer, (user) => this.userAllowed(user, peer.ip));
         return {

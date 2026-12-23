@@ -16,7 +16,8 @@ import type {
   ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitCommands, UnitInstall, UnitSettings,
 } from '../LinuxServiceManager';
 import type { UnitTimestamps } from '../systemd/UnitTimestamps';
-import { unitSuffix } from '../systemd/DependencyGraph';
+import { fullUnitName, unitSuffix } from '../systemd/DependencyGraph';
+import { unitResult } from './UnitResult';
 
 const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffix>, 'service'>, string> = {
   target: 'active',
@@ -152,6 +153,20 @@ export class LinuxService extends OSService implements ServiceUnit {
    */
   override setProperty(key: string, value: string): void {
     super.setProperty(key, value);
+  }
+
+  override effectiveProp(key: string): string {
+    switch (key) {
+      case 'Id':
+      case 'Names': return this.props[key] ?? fullUnitName(this.name);
+      case 'Result': return unitResult(this);
+      case 'ExecMainPID': return String(this.lastExit?.pid ?? this.mainPid ?? 0);
+      case 'ExecMainStatus': return String(this.lastExit?.code ?? 0);
+      default: {
+        const derived = super.effectiveProp(key);
+        return derived !== '' ? derived : (this.settings[key] ?? []).join(' ');
+      }
+    }
   }
 
   /** Plain ServiceUnit-shaped snapshot for telemetry / UI projections. */

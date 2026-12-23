@@ -820,6 +820,7 @@ export class BashLexer {
     let exhausted: number | null = null;
     for (const h of pending) {
       const openedOn = exhausted ?? h.line;
+      const start = this.pos;
       const bodyLines: string[] = [];
       let closed = false;
       while (!this.isAtEnd()) {
@@ -844,6 +845,8 @@ export class BashLexer {
         quoted: h.bodyToken.type === TokenType.SINGLE_QUOTED,
         stripTabs: h.stripTabs,
         body: bodyLines.map((line) => `${line}\n`).join(''),
+        start,
+        end: this.pos,
       };
     }
   }

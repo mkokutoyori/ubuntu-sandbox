@@ -240,7 +240,7 @@ export class WindowsSshServerContext implements ISshServerContext {
 
   availableMethodsFor(user: string, clientIp: string): readonly AuthMethodType[] {
     return this.policy.availableMethods(user, clientIp, {
-      publickey: this.config.pubkeyAuthentication, password: this.config.passwordAuthentication, keyboardInteractive: false,
+      publickey: true, password: true, keyboardInteractive: false,
     });
   }
 
@@ -298,7 +298,7 @@ export class WindowsSshServerContext implements ISshServerContext {
 
   admittedKey(user: string, publicKey: string, source: KeySource): AuthorizedKey | null {
     if (this.policy.refusal(user, source.ip) !== null) return null;
-    if (!this.config.pubkeyAuthentication || !this.policy.methodEnabled(user, source.ip, 'publickey')) return null;
+    if (!this.policy.methodEnabled(user, source.ip, 'publickey')) return null;
     if (!this.userManager.getUser(user)) return null;
     const home = `C:\\Users\\${user}`;
     const certificate = certificateOfMaterial(publicKey);
@@ -578,7 +578,6 @@ export class WindowsSshServerContext implements ISshServerContext {
       checkPassword: (user, password) => {
         attemptsLeft = Math.max(0, attemptsLeft - 1);
         if (!this.userAllowed(user)) return false;
-        if (!this.config.passwordAuthentication) return false;
         // logonType 10 (RemoteInteractive) — checkPassword itself now
         // publishes the one and only windows.account.logon for this
         // attempt (PRD-Winlogon.md §1.2 point 1); no separate

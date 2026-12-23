@@ -1,10 +1,11 @@
 /*
  * sshd_config directives of the Linux server that were accepted, shown by `sshd -T`, and ignored: AuthorizedKeysFile (the server
  * always read ~/.ssh/authorized_keys), the %h %u %U tokens, the Address criterion and the lists of groups in front of
- * ChrootDirectory, the arguments after ForceCommand internal-sftp, and the order of Match blocks (the last one won).
+ * ChrootDirectory, the arguments after ForceCommand internal-sftp, and Match blocks
+ * (the last one won, and none could allow a method that the global section refuses).
  * Authority: OpenSSH 8.9p1, auth.c (expand_authorized_keys, auth_openkeyfile), misc.c (safe_path), servconf.c (match_cfg_line,
  * copy_set_server_options: the first value obtained is used), session.c (safely_chroot, IS_INTERNAL_SFTP).
- * Before the change 7 of the 8 cases fail. Passing either way: the key of the home directory (witness).
+ * Before the change 8 of the 9 cases fail. Passing either way: the key of the home directory (witness).
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -69,6 +70,12 @@ describe('Match and ChrootDirectory', () => {
       'Match Address 10.0.0.0/24', 'ForceCommand echo second',
     ]);
     expect(await pc.executeCommand(LOGIN)).toMatch(/^premier$/m);
+  });
+
+  it('a block may open again what the global section closes', async () => {
+    const { pc, srv } = await lab(['PasswordAuthentication no', 'Match Address 10.0.0.0/24', 'PasswordAuthentication yes']);
+    await srv.executeCommand(`sh -c 'echo "alice:secret" | chpasswd'`);
+    expect(await pc.executeCommand(`sshpass -p secret ${LOGIN}`)).toMatch(/^alice$/m);
   });
 
   it('a chroot reserved to an address does not hold the others', async () => {

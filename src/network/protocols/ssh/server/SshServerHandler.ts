@@ -128,7 +128,7 @@ export class SshServerHandler {
     const global = method === 'password' ? this.ctx.config.passwordAuthentication
       : method === 'publickey' ? this.ctx.config.pubkeyAuthentication
         : this.ctx.config.kbdInteractiveAuthentication;
-    return global && (this.ctx.authMethodEnabled?.(user, clientIp, method) ?? true);
+    return this.ctx.authMethodEnabled?.(user, clientIp, method) ?? global === true;
   }
 
 

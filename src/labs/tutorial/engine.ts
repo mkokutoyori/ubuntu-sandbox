@@ -264,6 +264,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     }
     const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
+    const typed = step.typed === undefined ? undefined : substituteVariables(step.typed, variables);
     const commands = commandsOf(step, variables);
     const parts: TutorialPart[] = [];
     if (step.kind === 'sql') {
@@ -291,9 +292,9 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       const keyboard = device as unknown as { setTypedInput?(text: string | undefined): void };
       for (const single of commands) {
         const prompt = runner.prompt();
-        keyboard.setTypedInput?.(step.typed);
+        keyboard.setTypedInput?.(typed);
         try {
-          parts.push({ command: single, prompt, output: await settle(runner.run(single, step.typed)) });
+          parts.push({ command: single, prompt, output: await settle(runner.run(single, typed)) });
         } finally {
           keyboard.setTypedInput?.(undefined);
         }
@@ -312,13 +313,13 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         const machine = devices.get(step.device);
         const shellSession = sessions.get(key);
-        const played = machine instanceof LinuxMachine && shellSession !== undefined && step.typed !== undefined
-          ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, step.typed))
+        const played = machine instanceof LinuxMachine && shellSession !== undefined && typed !== undefined
+          ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, typed))
           : null;
         const answer = played ?? await settle(device.executeCommandInSession !== undefined
-          ? device.executeCommandInSession(single, shellSession, step.typed === undefined ? undefined : { typed: step.typed })
-          : step.kind === 'ios' && step.typed !== undefined
-            ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
+          ? device.executeCommandInSession(single, shellSession, typed === undefined ? undefined : { typed: typed })
+          : step.kind === 'ios' && typed !== undefined
+            ? device.executeCommand(single, { passwordInput: typed, textInput: typed })
             : device.executeCommand(single));
         const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
         if (shellSession instanceof LinuxShellSession && shellSession.exitStatus !== null) sessions.delete(key);

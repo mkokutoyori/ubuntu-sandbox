@@ -1220,7 +1220,11 @@ export class LinuxServiceManager {
     for (const { path, permissions } of ownedDirectoriesOf(u)) {
       if (this.vfs.exists(path)) this.vfs.chmod(path, permissions);
       else this.vfs.mkdirp(path, permissions, 0, 0);
-      this.vfs.chown(path, account?.uid ?? 0, account?.gid ?? 0);
+      const uid = account?.uid ?? 0;
+      const gid = account?.gid ?? 0;
+      const directory = this.vfs.resolveInode(path);
+      if (directory !== null && directory.uid === uid && directory.gid === gid) continue;
+      this.vfs.chownRecursive(path, uid, gid);
     }
   }
 

@@ -16,6 +16,8 @@ export interface UnitProcess {
   readonly pid: number;
   readonly confinement: UnitConfinement | null;
   readonly holdsNobody?: boolean;
+  readonly group: string | null;
+  readonly supplementaryGroups: readonly string[];
 }
 
 export interface ProgramOutcome {
@@ -99,6 +101,8 @@ export function processOf(u: LinuxService, command: ExecCommand, host: UnitProgr
   return {
     argv: argvWithEnvironment(command, environment), environment,
     user: command.fullyPrivileged || command.keepsUser ? 'root' : u.user,
+    group: command.fullyPrivileged || command.keepsUser ? null : lastOf(u.settings.Group) ?? null,
+    supplementaryGroups: command.fullyPrivileged || command.keepsUser ? [] : (u.settings.SupplementaryGroups ?? []).flatMap((value) => value.split(/\s+/)).filter((word) => word !== ''),
     directory: directoryOf(u, host), umask: umask === undefined ? null : parseInt(umask, 8), pid,
     confinement: confinementFor(u, command),
   };

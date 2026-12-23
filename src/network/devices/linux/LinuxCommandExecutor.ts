@@ -12,7 +12,7 @@ import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
 import { CommandHistory } from '@/bash/history/CommandHistory';
 import { runFixCommand, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
-import { historyEntryOf, type TypedLine } from '@/bash/history/TypedCommand';
+import { expandTypedCommand, historyEntryOf, type TypedLine } from '@/bash/history/TypedCommand';
 import { defaultShellOptionNames } from '@/bash/runtime/ShellOptions';
 import { UBUNTU_SYSTEM_BASHRC } from './iam/fs/UbuntuAccountFiles';
 import { sudoEnvironment } from './iam/SudoEnvironment';
@@ -596,6 +596,8 @@ export interface UnattendedProcess {
   readonly waitsForWriters?: boolean;
   readonly confinement?: UnitConfinement | null;
   readonly holdsNobody?: boolean;
+  readonly group?: string | null;
+  readonly supplementaryGroups?: readonly string[];
 }
 
 export interface UnattendedOutcome {
@@ -1335,7 +1337,7 @@ export class LinuxCommandExecutor {
     const host = this.historyHost();
     const shopt = new Set((this.env.get('BASHOPTS') ?? '').split(':'));
     const outcome = this.liveShellOptions(this.buildEnvVars()).includes('histexpand')
-      ? history.expand(typed, { extendedGlob: shopt.has('extglob') }) : { kind: 'unchanged' as const, line: typed };
+      ? expandTypedCommand(typed, (text) => history.expand(text, { extendedGlob: shopt.has('extglob') })) : { kind: 'unchanged' as const, line: typed };
     if (outcome.kind === 'error') return { kind: 'stop', output: `bash: ${outcome.message}\n` };
     if (outcome.kind === 'print') {
       history.remember(outcome.line, host);
@@ -4880,14 +4882,17 @@ export class LinuxCommandExecutor {
     const um = this.userMgr;
     const saved = {
       user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.getCwd(), exit: this.lastExitCode, commandEnv: this._cmdEnv,
-      jobs: this.jobTable, umask: this.umask,
+      jobs: this.jobTable, umask: this.umask, supplementaryGids: um.supplementaryGids,
     };
     const entry = um.getUser(process.user);
     const unconfine = this.confine(process.confinement ?? null);
     if (entry) {
       um.currentUser = process.user;
       um.currentUid = entry.uid;
-      um.currentGid = entry.gid;
+      const gidOf = (group: string): number | undefined => (/^\d+$/.test(group) ? Number(group) : um.getGroup(group)?.gid);
+      um.currentGid = (process.group ? gidOf(process.group) : undefined) ?? entry.gid;
+      const added = (process.supplementaryGroups ?? []).flatMap((group) => gidOf(group) ?? []);
+      um.supplementaryGids = added.length === 0 ? null : [...new Set([...um.getUserGroups(process.user).map((group) => group.gid), ...added])];
     }
     this.setCwd(this.vfs.getType(process.directory) === 'directory' ? process.directory : '/');
     this.jobTable = new LinuxJobTable();
@@ -4902,6 +4907,7 @@ export class LinuxCommandExecutor {
       um.currentUser = saved.user;
       um.currentUid = saved.uid;
       um.currentGid = saved.gid;
+      um.supplementaryGids = saved.supplementaryGids;
       this.jobTable = saved.jobs;
       this.umask = saved.umask;
       this.setCwd(saved.cwd);
