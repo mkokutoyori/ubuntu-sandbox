@@ -9,14 +9,15 @@ export const PREAMBLE = [READING_LISTS, 'Building dependency tree... Done', 'Rea
 
 export const SIMULATION_FLAGS = new Set(['-s', '--simulate', '--just-print', '--dry-run', '--recon', '--no-act', '-h', '--help', '-v', '--version']);
 
-export function summary(installed: number, removed: number, upgraded = 0): string {
-  return `${upgraded} upgraded, ${installed} newly installed, ${removed} to remove and 0 not upgraded.`;
+export function summary(installed: number, removed: number, upgraded = 0, kept = 0): string {
+  return `${upgraded} upgraded, ${installed} newly installed, ${removed} to remove and ${kept} not upgraded.`;
 }
 
 export function aptHostOf(executor: LinuxCommandExecutor): PackageHost {
   const { vfs, serviceMgr, userMgr } = executor;
   return {
     vfs, serviceMgr, userMgr,
+    shippedFile: (path) => executor.shippedFile(path),
     adduser: (args) => executor.handleAdduser([...args]),
     runMaintainerScript: (script) => executor.executeChild(script),
   };
@@ -59,10 +60,18 @@ export function pendingUpgrades(host: PackageHost): Upgrade[] {
     .sort((a, b) => (a.record.entry.name < b.record.entry.name ? -1 : 1));
 }
 
-export function upgradeHead(upgrades: readonly Upgrade[]): string[] {
+export function withoutHeld(upgrades: readonly Upgrade[]): { chosen: Upgrade[]; held: Upgrade[] } {
+  return {
+    chosen: upgrades.filter((upgrade) => upgrade.record.want !== 'hold'),
+    held: upgrades.filter((upgrade) => upgrade.record.want === 'hold'),
+  };
+}
+
+export function upgradeHead(upgrades: readonly Upgrade[], held: readonly Upgrade[] = []): string[] {
   const lines = [...PREAMBLE, 'Calculating upgrade... Done'];
+  if (held.length > 0) lines.push(...showList('The following packages have been kept back:', held.map((u) => u.record.entry.name)));
   if (upgrades.length > 0) lines.push(...showList('The following packages will be upgraded:', upgrades.map((u) => u.record.entry.name)));
-  lines.push(summary(0, 0, upgrades.length));
+  lines.push(summary(0, 0, upgrades.length, held.length));
   return lines;
 }
 
@@ -74,9 +83,9 @@ export function aptConfirmationPrompt(executor: LinuxCommandExecutor, args: read
   const operands = args.filter((a) => !a.startsWith('-'));
   if (!UPGRADE_VERBS.has(operands[0] ?? '') || executor.userMgr.currentUid !== 0) return null;
   if (args.some((a) => ASSUME_YES.has(a) || SIMULATION_FLAGS.has(a))) return null;
-  const upgrades = pendingUpgrades(aptHostOf(executor));
-  if (upgrades.length === 0) return null;
-  return [...upgradeHead(upgrades), CONTINUE_QUESTION].join('\n');
+  const { chosen, held } = withoutHeld(pendingUpgrades(aptHostOf(executor)));
+  if (chosen.length === 0) return null;
+  return [...upgradeHead(chosen, held), CONTINUE_QUESTION].join('\n');
 }
 
 export function aptAnswerIsYes(answer: string): boolean {

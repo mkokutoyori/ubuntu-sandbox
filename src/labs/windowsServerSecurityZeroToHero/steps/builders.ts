@@ -13,4 +13,7 @@ export const serverAs = (id: string, user: string, input: string, expects: reado
 export const attacker = (id: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   linux(id, 'PC-PIRATE', input, expects, extra);
 
+export const attackerAs = (id: string, user: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
+  ({ id, device: 'PC-PIRATE', user, kind: 'shell', input, expects, ...extra });
+
 export const dotted = (address: string): string => address.replace(/\./g, '\\.');

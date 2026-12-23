@@ -69,6 +69,7 @@ export const SysteminfoCmdlet = new NativeShim('systeminfo');
 export const TasklistCmdlet  = new NativeShim('tasklist');
 export const TaskkillCmdlet  = new NativeShim('taskkill');
 export const SchtasksCmdlet  = new NativeShim('schtasks');
+export const ShutdownCmdlet  = new NativeShim('shutdown');
 export const VerCmdlet       = new NativeShim('ver');
 export const WhoamiCmdlet    = new NativeShim('whoami');
 export const NslookupCmdlet  = new NativeShim('nslookup');
@@ -81,6 +82,11 @@ export const EventcreateCmdlet = new NativeShim('eventcreate');
 // cmd↔PS coherence (same as `net` / `netsh`). `sc.exe` is the
 // always-correct explicit form.
 export const ScCmdlet        = new NativeShim('sc');
+class PathOnlyShim extends NativeShim {
+  readonly outsideSearchPath = true as const;
+}
+
+export const MpCmdRunCmdlet  = new PathOnlyShim('mpcmdrun');
 export const SshKeygenCmdlet  = new NativeShim('ssh-keygen');
 export const SshAgentCmdlet   = new NativeShim('ssh-agent');
 export const SshAddCmdlet     = new NativeShim('ssh-add');

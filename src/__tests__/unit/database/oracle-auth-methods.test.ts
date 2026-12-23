@@ -152,7 +152,7 @@ describe('SYSDBA requires OS dba group membership', () => {
       osUser: 'webuser', osGroup: 'www-data', isDbaGroup: false,
       hostname: 'h', terminal: 'pts/0', program: 'sqlplus',
     };
-    expect(() => db.connectAsSysdba(ctx)).toThrow(/ORA-01031/);
+    expect(() => db.connectAsSysdba(ctx)).toThrow(/ORA-01017/);
   });
 
   it('SYSOPER also requires dba group membership', () => {
@@ -160,6 +160,6 @@ describe('SYSDBA requires OS dba group membership', () => {
       osUser: 'webuser', osGroup: 'www-data', isDbaGroup: false,
       hostname: 'h', terminal: 'pts/0', program: 'sqlplus',
     };
-    expect(() => db.connectAsSysoper(ctx)).toThrow(/ORA-01031/);
+    expect(() => db.connectAsSysoper(ctx)).toThrow(/ORA-01017/);
   });
 });

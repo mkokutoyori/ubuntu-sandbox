@@ -19,6 +19,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { EventBus, __setDefaultEventBus } from '@/events/EventBus';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 beforeEach(() => {
   resetCounters();
@@ -51,6 +52,7 @@ async function buildLan(): Promise<{ dc: WindowsServer; member: WindowsServer; c
 
   member.setCurrentUser('Administrator');
   client.setCurrentUser('Administrator');
+  trustEveryRemoteHost(client);
   return { dc, member, client };
 }
 
@@ -83,7 +85,7 @@ describe('Domain join/logon over real Kerberos (§5 P24)', () => {
   it('a domain logon performs a genuine AS+TGS exchange for the logging-on user', async () => {
     const { dc, member, client } = await buildLan();
     await run(ps(member), 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.41.10');
-    await member.executeCmdCommand('winrm quickconfig');
+    await member.executeCmdCommand('net localgroup Administrators LAB\\alice /add');
     client.addHostsEntry('192.168.41.20', 'SRV1');
 
     const before = dc.getKerberosSignals().stats.get();

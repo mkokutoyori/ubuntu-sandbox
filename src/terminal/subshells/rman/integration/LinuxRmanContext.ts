@@ -12,13 +12,17 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import { segmentAt } from '@/database/oracle/storage/SegmentCatalog';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
-  IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, RecordedBackupPiece,
-  SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, ShippedDatafile,
+  IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
+  SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership, ShippedDatafile,
 } from './IRmanOracleContext';
 import type { HostCapableDevice } from '@/network';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
@@ -27,9 +31,11 @@ import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
 import type { Errno } from '@/network/core/Errno';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
-import type { OsSecurityContext } from '@/database/oracle/security/types';
+import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
@@ -43,9 +49,9 @@ import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/orac
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
-  logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
+  callOverOracleNet, logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
 } from '@/network/oracle-net/OracleNetSqlClient';
-import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
+import { OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
 
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
@@ -56,15 +62,18 @@ interface FsCapableEquipment {
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
+  editorPathKind?(path: string): string;
   deleteFileFromEditor?(path: string): boolean;
   deleteFile?(path: string): boolean;
   makeDirectoryAsOracle?(path: string): boolean;
+  overwrittenFileRanges?(path: string): readonly ByteRange[];
+  setOverwrittenFileRanges?(path: string, ranges: readonly ByteRange[]): void;
 }
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
-function rmanProgramOn(hostname: string): string {
-  return `rman@${hostname} (TNS V1-V3)`;
+function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
+  return (device as HostCapableDevice).oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
 }
 
 export class LinuxRmanContext implements IRmanOracleContext {
@@ -79,6 +88,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     private readonly _device: Equipment,
     private readonly _oracle: OracleDatabase | null,
     private readonly _netSession: OracleNetSession | null = null,
+    private readonly _launchingUser?: string,
   ) {
     const sid = _oracle?.instance.config.sid ?? 'ORCL';
     // Live instances expose their real DBID (same value V$DATABASE
@@ -121,7 +131,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._device, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._device, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     const peer = resolved.ctx;
     return {
@@ -138,6 +148,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     localDevice: Equipment,
     identifier: string,
     credentials?: RmanCredentials,
+    launchingUser?: string,
   ): { ok: true; ctx: LinuxRmanContext; deviceId: string; remote: boolean }
      | { ok: false; error: string } {
     const resolved = resolveOracleConnectTarget(
@@ -148,7 +159,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const targetDevice = EquipmentRegistry.getInstance().getById(deviceId) ?? localDevice;
     const session = resolved.session ?? null;
     if (session) {
-      const refus = LinuxRmanContext.logonOn(session, localDevice, credentials);
+      const refus = LinuxRmanContext.logonOn(session, localDevice, credentials, launchingUser);
       if (refus !== null) {
         session.close();
         return { ok: false, error: refus };
@@ -156,7 +167,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     return {
       ok: true,
-      ctx: new LinuxRmanContext(targetDevice, resolved.db, session),
+      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser),
       deviceId,
       remote: resolved.remote,
     };
@@ -169,30 +180,29 @@ export class LinuxRmanContext implements IRmanOracleContext {
    * une session que le serveur n'a jamais authentifiee.
    */
   private static logonOn(
-    session: OracleNetSession, localDevice: Equipment, credentials?: RmanCredentials,
+    session: OracleNetSession, localDevice: Equipment, credentials?: RmanCredentials, launchingUser?: string,
   ): string | null {
-    const hote = localDevice as unknown as { getHostname?: () => string };
     const answer = logonOverOracleNet(session, {
       username: credentials?.username || 'SYS',
       password: credentials?.password ?? '',
-      asSysdba: credentials?.asSysdba ?? true,
-      identity: {
-        osUser: 'oracle',
-        osGroup: 'dba',
-        hostname: hote.getHostname?.() ?? 'unknown',
-        terminal: 'pts/0',
-        program: rmanProgramOn(hote.getHostname?.() ?? 'unknown'),
-      },
+      privilege: credentials?.asSysdba ?? true ? 'SYSDBA' : undefined,
+      identity: oracleNetClientIdentity(rmanCallerOn(localDevice, launchingUser)),
     });
     return answer.status === OracleNetCallStatus.Error ? answer.error : null;
   }
 
-  static forDevice(device: Equipment): LinuxRmanContext {
+  disconnect(): void {
+    if (this._netSession === null || !this._netSession.isOpen()) return;
+    callOverOracleNet(this._netSession, { call: OracleNetCallId.Logoff, body: {} });
+    this._netSession.close();
+  }
+
+  static forDevice(device: Equipment, launchingUser?: string): LinuxRmanContext {
     const oracle = (() => {
       try { return getOracleDatabase((device as { id?: string }).id ?? ''); }
       catch { return null; }
     })();
-    return new LinuxRmanContext(device, oracle);
+    return new LinuxRmanContext(device, oracle, null, launchingUser);
   }
 
   /** Test-only: build a context with an explicit Oracle (skips the registry lookup). */
@@ -234,18 +244,56 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
   }
 
-  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void {
+  setDatafileCopyTag(fileNo: number, tag: string): void {
     const state = this._oracle?.storage.datafileState(fileNo);
-    if (state) state.entry.needsRecovery = needsRecovery;
+    if (state) state.entry.copyTag = tag;
   }
 
-  markIncompleteRecovery(): void {
-    this._oracle?.instance.markIncompleteRecovery();
+  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void {
+    const state = this._oracle?.storage.datafileState(fileNo);
+    if (!state) return;
+    state.entry.needsRecovery = needsRecovery;
+    state.entry.restoredCheckpoint = needsRecovery ? restoredCheckpoint : undefined;
+  }
+
+  getOnlineRedo(): ReadonlyArray<OnlineRedoLog> {
+    return this._oracle?.instance.getOnlineRedo() ?? [];
+  }
+
+  markIncompleteRecovery(throughScn?: number): void {
+    this._oracle?.instance.markIncompleteRecovery(throughScn);
+  }
+
+  resetToIncarnation(key: number): string | null {
+    return this._oracle?.instance.resetToIncarnation(key) ?? null;
   }
 
   readSpfile(): string | null {
-    const read = this.vfs.readFile(parameterFilePath('spfile', this.dbName));
+    const read = this.vfs.readFile(this.spfileInUse() ?? this.defaultSpfilePath());
     return read.ok ? new TextDecoder().decode(read.value) : null;
+  }
+
+  spfileInUse(): string | null { return this._oracle?.instance.spfileInUse ?? null; }
+
+  defaultSpfilePath(): string { return parameterFilePath('spfile', this._oracle?.instance.config.sid ?? this.dbName); }
+
+  startupWithoutParameterFile(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[] {
+    return this._oracle?.instance.startup(mode, { withoutParameterFile: true }) ?? [];
+  }
+
+  mountedControlFile(): MountedControlFilePort | undefined {
+    const instance = this._netSession ? undefined : this._oracle?.instance;
+    if (instance === undefined) return undefined;
+    return {
+      origin: instance.controlFile.origin,
+      behindDatafiles: instance.controlFile.behindDatafiles,
+      records: () => instance.controlFileRecords(),
+      adopt: (image, keepsBackup) => instance.adoptBackupControlFile(image, keepsBackup),
+      takeImplicitCrosscheck: () => instance.controlFile.takeImplicitCrosscheck(),
+      databaseRecovered: () => instance.controlFile.databaseRecovered(),
+      recordLogsLeftOnDisk: (fromScn) => instance.recordLogsLeftOnDisk(fromScn),
+      recallBackup: (handle, setId, pieceId) => instance.recallBackup(handle, setId, pieceId),
+    };
   }
 
   getFlashbackState() {
@@ -443,7 +491,25 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }));
   }
 
-  recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
+  getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined {
+    if (this._netSession) {
+      const result = this.askRemote(`SELECT OWNER, SEGMENT_NAME, SEGMENT_TYPE FROM DBA_EXTENTS WHERE FILE_ID = ${fileNo} AND ${block} BETWEEN BLOCK_ID AND BLOCK_ID + BLOCKS - 1`);
+      const row = result?.rows[0];
+      return row === undefined ? undefined : { owner: String(row[0]), name: String(row[1]), type: String(row[2]) };
+    }
+    return this._oracle === null || this._oracle === undefined ? undefined : segmentAt(this._oracle.storage as import('@/database/oracle/OracleStorage').OracleStorage, fileNo, block);
+  }
+
+  getSessionTracePath(): string | undefined {
+    const sid = this.attachRmanSession();
+    return sid === null || !this._oracle ? undefined : this._oracle.instance.sessionTracePath(this._oracle.instance.getServerProcess(sid)?.pid ?? 0);
+  }
+
+  recordBlockMediaRecovery(): void {
+    for (const entry of ['Started Block Media Recovery', 'Completed Block Media Recovery']) this._oracle?.instance.logAlertEvent(entry);
+  }
+
+  recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType, found: { block?: number; seenByBackup?: boolean } = {}): void {
     const oracle = this._oracle;
     if (!oracle) return;
     oracle.instance.getBus().publish({
@@ -451,17 +517,25 @@ export class LinuxRmanContext implements IRmanOracleContext {
       payload: {
         deviceId: (this._device as { id?: string }).id ?? '',
         sid: oracle.instance.config.sid,
-        fileNo, blocks, type,
+        fileNo, blocks, type, ...found,
       },
     });
   }
 
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number }> {
-    const enregistres = this._oracle?.instance.getRuntimeState().blockCorruptions ?? [];
-    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks }));
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this._oracle?.instance.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
   }
 
-  clearBlockCorruption(fileNo: number): void {
+  getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._oracle?.instance.datafilesRefusedAtOpen ?? new Set(); }
+
+  getFailureRegistry(): FailureRegistry | undefined { return this._oracle?.instance.failures; }
+
+  getBlockCorruptions(): ReadonlyArray<KnownBlockCorruption> {
+    const enregistres = this._oracle?.instance.getRuntimeState().blockCorruptions ?? [];
+    return enregistres.map(c => ({ fileNo: c.fileNo, blocks: c.blocks, block: c.block, seenByBackup: c.seenByBackup }));
+  }
+
+  clearBlockCorruption(fileNo: number, block?: number): void {
     const oracle = this._oracle;
     if (!oracle) return;
     oracle.instance.getBus().publish({
@@ -469,7 +543,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
       payload: {
         deviceId: (this._device as { id?: string }).id ?? '',
         sid: oracle.instance.config.sid,
-        fileNo,
+        fileNo, ...(block === undefined ? {} : { block }),
       },
     });
   }
@@ -522,6 +596,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
         sid:         oracle.instance.config.sid,
         setId:       piece.setId,
         pieceId:     piece.pieceId,
+        setCount:    piece.setCount,
+        pieceNo:     piece.pieceNo,
+        sectionBlocks: piece.sectionBlocks,
         copyNo:      piece.copyNo,
         type:        piece.type,
         handle:      piece.handle,
@@ -532,10 +609,24 @@ export class LinuxRmanContext implements IRmanOracleContext {
         tag:         piece.tag,
         incrementalLevel: piece.incrementalLevel,
         controlfileIncluded: piece.controlfileIncluded,
+        ...(piece.spfileIncluded === true ? { spfileModifiedAt: oracle.instance.spfileModifiedAt } : {}),
         datafiles:   piece.datafiles,
         archivedLogs: piece.archivedLogs,
         inputBytes:  piece.inputBytes,
         rmanStatus:  this._rmanStatusRow ?? undefined,
+      },
+    });
+  }
+
+  recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void {
+    const oracle = this._oracle;
+    const session = oracle?.getConnections().find(connection => connection.sid === this._rmanSid);
+    if (!oracle || session === undefined) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.session.longops',
+      payload: {
+        deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, session: { sid: session.sid, serial: session.serial, username: session.username },
+        opname: 'RMAN: aggregate input', target: '37', targetDesc: 'backup', sofar: blocks, totalwork: blocks, units: 'Blocks', context: 3, startedAt, updatedAt,
       },
     });
   }
@@ -550,7 +641,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const oracle = this._oracle;
     if (!oracle || oracle.instance.state === 'SHUTDOWN') return null;
     try {
-      const connection = oracle.connectAsSysdba(this._rmanOsContext());
+      const connection = oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser));
       this._sysdbaExecutor = connection.executor;
       this._rmanSid = connection.sid;
     } catch {
@@ -606,12 +697,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   private _rmanExecutor(oracle: OracleDatabase): import('@/database/oracle/OracleExecutor').OracleExecutor {
     if (this._sysdbaExecutor === null) this.attachRmanSession();
-    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(this._rmanOsContext()).executor);
-  }
-
-  private _rmanOsContext(): OsSecurityContext {
-    const hostname = (this._device as unknown as { getHostname?: () => string }).getHostname?.() ?? 'localhost';
-    return { osUser: 'oracle', osGroup: 'dba', isDbaGroup: true, hostname, terminal: 'pts/0', program: rmanProgramOn(hostname) };
+    return this._sysdbaExecutor ?? (this._sysdbaExecutor = oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser)).executor);
   }
 
   recordAudit(record: RmanAuditRecord): void {
@@ -686,6 +772,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (distant !== null && String(distant) !== '') return String(distant);
     const live = this._oracle?.instance.getParameter(key);
     if (live !== undefined && live !== '') return live;
+    if (this._oracle?.instance.state === 'NOMOUNT') return undefined;
     const sid = this.dbName;
     const map: Record<string, string> = {
       db_name:               sid,
@@ -774,10 +861,12 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     const tousEnregistres = this._oracle?.instance.getRuntimeState().archivedLogs ?? [];
     const enregistres = tousEnregistres.filter(l => !l.deleted);
-    if (tousEnregistres.length > 0) {
+    const instance = this._oracle?.instance;
+    if (instance !== undefined && tousEnregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
         firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,
+        incarnation: l.resetlogsId === undefined ? undefined : instance.incarnationOfResetlogsId(l.resetlogsId).key,
       }));
     }
     if (this._oracle) return [];
@@ -794,10 +883,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
       writeFile: (path, data, declaredSizeBytes, disposition): Result<void, RmanError> => {
         const exclusive = disposition === 'create-new';
         try {
-          const size = declaredSizeBytes ?? data.length;
-          const body = data.length > 0
-            ? new TextDecoder().decode(data)
-            : `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`;
+          const text = data.length > 0 ? new TextDecoder().decode(data) : null;
+          const size = declaredSizeBytes ?? (text === null ? undefined : declaredBytesOfImage(text)) ?? data.length;
+          const body = text ?? `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`;
           if (dev.createFileAsOracle) {
             const outcome = dev.createFileAsOracle(path, body, { declaredSizeBytes: size, mode: ORACLE_CREATED_FILE_MODE, exclusive });
             if (outcome === 'written') return ok(undefined);
@@ -812,14 +900,17 @@ export class LinuxRmanContext implements IRmanOracleContext {
       },
       readFile: (path): Result<Uint8Array, RmanError> => {
         try {
-          return ok(new TextEncoder().encode(read(path) ?? ''));
+          const text = read(path);
+          return text === null
+            ? err({ code: 'VFS_READ_ERROR', message: ORACLE_ERRORS.ORA_27037, path })
+            : ok(new TextEncoder().encode(text));
         } catch (e) {
           return err({ code: 'VFS_READ_ERROR', message: String(e), path });
         }
       },
       fileExists: (path) => {
         try {
-          return read(path) !== null;
+          return dev.editorPathKind ? dev.editorPathKind(path) === 'file' : read(path) !== null;
         } catch { return false; }
       },
       deleteFile: (path): Result<void, RmanError> => {
@@ -831,6 +922,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
           return err({ code: 'VFS_WRITE_ERROR', message: String(e), path });
         }
       },
+      overwrittenRanges: (path) => dev.overwrittenFileRanges?.(path) ?? [],
+      setOverwrittenRanges: (path, ranges) => dev.setOverwrittenFileRanges?.(path, ranges),
       availableBytes: () => dev.freeDiskBytes?.() ?? 10_737_418_240,
       listFilesRecursively: (dir): ReadonlyArray<string> => {
         const lister = dev as unknown as {

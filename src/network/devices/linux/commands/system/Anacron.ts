@@ -48,6 +48,7 @@ const ANACRON_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-n', dest: 'now', description: 'Run jobs now, ignoring the delay parameters' },
   { flag: '-d', dest: 'foreground', description: 'Stay in foreground and report to standard error' },
   { flag: '-T', dest: 'test', description: 'Test the anacrontab and exit' },
+  { flag: '-q', dest: 'quiet', description: 'Suppress stderr messages, only when used with -d' },
   { flag: '-s', dest: 'serialize', description: 'Serialize execution of jobs' },
   { flag: '-t', dest: 'tabfile', takesArg: true, argName: 'file', description: 'Use this anacrontab instead of /etc/anacrontab' },
   { flag: '-S', dest: 'spooldir', takesArg: true, argName: 'dir', description: 'Use this spool directory for timestamps' },
@@ -141,7 +142,7 @@ export const anacronCommand: LinuxCommand = {
   name: 'anacron',
   package: 'anacron',
   needsNetworkContext: true,
-  usage: 'anacron [-fudnT] [-s] [-t anacrontab] [-S spooldir] [job] ...',
+  usage: 'anacron [-fudnqT] [-s] [-t anacrontab] [-S spooldir] [job] ...',
   options: ANACRON_OPTIONS,
   manSection: 8,
   help: 'Runs commands periodically, catching up on the periods the machine spent switched off.',
@@ -172,13 +173,22 @@ export const anacronCommand: LinuxCommand = {
     if (flag('-T')) return { output: out.join('\n'), exitCode: 0 };
 
     const now = ctx.executor.simulatedDate();
-    const bavard = flag('-d');
+    const foreground = flag('-d');
+    const bavard = foreground && !flag('-q');
     if (bavard) out.push(`Anacron 2.3 started on ${now.getFullYear()}-`
       + `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
 
     const retenues = tab.entries.filter((e) => nommees.length === 0 || nommees.includes(e.jobId));
     const stamp = anacronStamp(now);
     let lancees = 0;
+
+    for (const { jobId } of retenues) {
+      const refusal = timestampRefusal(ctx, `${spoolDir}/${jobId}`);
+      if (refusal === null) continue;
+      if (!foreground) return { output: out.join('\n'), exitCode: 0 };
+      out.push(`anacron: Can't open timestamp file for job ${jobId}: ${refusal}`, 'anacron: Aborted');
+      return { output: out.join('\n'), exitCode: 1 };
+    }
 
     // `-u` réécrit les horodatages sans rien exécuter : la façon
     // documentée de dire « considère tout comme fait ».
@@ -210,6 +220,11 @@ export const anacronCommand: LinuxCommand = {
   },
   run: (ctx, args) => (anacronCommand.runWithStatusSync!(ctx, args)).output,
 };
+
+function timestampRefusal(ctx: Parameters<NonNullable<LinuxCommand['runWithStatusSync']>>[0], path: string): string | null {
+  if (ctx.executor.userMgr.currentUid === 0) return null;
+  return ctx.executor.writeRefusal(path, true);
+}
 
 function ecrireStamp(
   ctx: Parameters<NonNullable<LinuxCommand['runWithStatusSync']>>[0],

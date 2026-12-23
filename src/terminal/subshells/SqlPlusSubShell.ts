@@ -12,7 +12,8 @@ import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/S
 import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, type SqlPlusRun, type SqlPlusSessionOptions } from '@/terminal/commands/database';
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/OracleConfig';
+import { clientNlsOf, type ClientNlsOutcome } from '@/database/oracle/nls/ClientNls';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import { INVALID_LOGON, SqlPlusLoginDialog } from '@/database/oracle/commands/SqlPlusLoginDialog';
@@ -20,7 +21,7 @@ import { parseRestrictLevel } from '@/database/oracle/commands/SqlPlusRestrictio
 import { asksForUsage, asksForVersion, SQLPLUS_USAGE, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
-import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
+import { wireSqlPlusSession } from '@/terminal/commands/sqlPlusWiring';
 
 /**
  * Snapshot the launching shell's OS identity — like a real sqlplus
@@ -30,25 +31,6 @@ import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/termi
  * trail. Returns undefined on devices without a POSIX identity surface,
  * letting the engine fall back to its default context.
  */
-function captureOsContext(device: Equipment, host: SyncShellHost | null, launchingUser?: string): OsSecurityContext | undefined {
-  const capable = device as HostCapableDevice;
-  const osUser = launchingUser
-    ?? capable.getCurrentUser?.()
-    ?? host?.executeShellCommandSync('whoami').trim();
-  if (!osUser) return undefined;
-
-  const groups = (host?.executeShellCommandSync(`id -Gn ${osUser}`) ?? '')
-    .trim().split(/\s+/).filter(Boolean);
-  const hostname = (host?.executeShellCommandSync('hostname') ?? '').trim() || 'localhost';
-  return {
-    osUser,
-    osGroup: groups[0] ?? osUser,
-    isDbaGroup: groups.includes('dba'),
-    hostname,
-    terminal: 'pts/0',
-    program: `sqlplus@${hostname} (TNS V1-V3)`,
-  };
-}
 
 const SQL_SLICE_MS = 12;
 
@@ -63,6 +45,27 @@ interface SqlPlusLaunch {
 const SQLPLUS_USAGE_STATUS = 0;
 const SQLPLUS_LOGON_EXHAUSTED = 1;
 const SQLPLUS_LOGON_REFUSED = 1;
+const SQLPLUS_STARTUP_FAILED = 1;
+const LX_INVALID_CHARACTER_SET = 19;
+const SQLPLUS_NLS_DATE_STATE = 2021;
+const MESSAGE_NOT_FOUND_CODE = -1;
+
+function sqlPlusStartupFailure(outcome: ClientNlsOutcome, silent: boolean): string[] | null {
+  switch (outcome.kind) {
+    case 'unsupported-character-set':
+      return [oracleError(ORACLE_ERRORS.SQLPLUS_INITIALIZATION_ERROR, LX_INVALID_CHARACTER_SET), ORACLE_ERRORS.SQLPLUS_INVALID_CLIENT_CHARACTER_SET];
+    case 'invalid-date-format':
+      return [
+        oracleError(ORACLE_ERRORS.SP2_0642, SQLPLUS_NLS_DATE_STATE, 1, oracleErrorCode(ORACLE_ERRORS.ORA_01821), 0), ORACLE_ERRORS.SQLPLUS_UNSAFE_TO_PROCEED,
+        'ERROR:', oracleError(ORACLE_ERRORS.MESSAGE_NOT_FOUND, `-${String(-MESSAGE_NOT_FOUND_CODE).padStart(4, '0')}`, MESSAGE_NOT_FOUND_CODE),
+        '', '', ...(silent ? [] : ['']), ORACLE_ERRORS.SP2_0152,
+      ];
+    case 'invalid-time-format':
+      return ['ERROR:', ORACLE_ERRORS.ORA_01821, '', '', ORACLE_ERRORS.SP2_0152];
+    default:
+      return null;
+  }
+}
 
 function terminalText(bytes: string): string {
   return bytes.endsWith('\n') && !bytes.endsWith('\n\n') ? bytes.slice(0, -1) : bytes;
@@ -114,6 +117,11 @@ export class SqlPlusSubShell implements ISubShell {
     if (informative !== null) {
       const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
       return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: [...informative], exited: true, exitCode: SQLPLUS_USAGE_STATUS };
+    }
+    const startupFailure = sqlPlusStartupFailure(clientNlsOf(launchOptions.environment ?? (() => undefined)), launchOptions.silent === true);
+    if (startupFailure !== null) {
+      const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
+      return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: startupFailure, exited: true, exitCode: SQLPLUS_STARTUP_FAILED };
     }
     const args = restrictAt === -1 ? launchArgs : [...launchArgs.slice(0, restrictAt), ...launchArgs.slice(restrictAt + 2)];
     const options: SqlPlusSessionOptions = { ...launchOptions, restrictLevel };
@@ -215,7 +223,7 @@ export class SqlPlusSubShell implements ISubShell {
 
   static create(device: Equipment, args: string[], launchingUser?: string, environment?: (name: string) => string | undefined): SqlPlusLaunch {
     initOracleFilesystem(device);
-    const osCtx = captureOsContext(device, syncShellHostOf(device), launchingUser);
+    const osCtx = (device as HostCapableDevice).oracleCaller?.('sqlplus', launchingUser);
     const paths = (prefix: string): readonly string[] => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? [];
     return SqlPlusSubShell.launch(device, args, paths, (bound) => wireSqlPlusSession(device, bound, launchingUser), osCtx, { silent: isSilentSqlPlus(args), ...(environment === undefined ? {} : { environment }) });
   }

@@ -15,6 +15,7 @@
  *    exemption) and recurses into the bare command's own flow.
  */
 
+import { parseSuCommandLine, type SuRequest } from '../iam/SuCommandLine';
 import type {
   CommandInteractionPlan,
   InteractionRuntime,
@@ -36,10 +37,21 @@ const MAX_SUDO_ATTEMPTS = 3;
  * The device surface the planner needs. LinuxMachine satisfies this
  * structurally; tests may pass a mock.
  */
+export interface SudoPasswordChallenge {
+  readonly account: string;
+  readonly prompt: string;
+  readonly tries: number;
+  readonly wrong: string;
+}
+
 export interface LinuxPlannerDevice {
   canSudo(): boolean;
   checkPassword?(user: string, password: string): boolean;
   authenticateSudo?(user: string, password: string): boolean;
+  sudoRemembers?(user: string): boolean;
+  sudoChallengeFor?(words: readonly string[]): SudoPasswordChallenge | null;
+  sudoChallengeAs?(user: string, words: readonly string[]): SudoPasswordChallenge | null;
+  authenticateSudoAs?(user: string, account: string, password: string): boolean;
   abandonSudoAuthentication?(attempts: number, commandLine: string): void;
   beginPasswordChange?(target: string, invoker: PasswordInvoker): PamDialogue;
   setUserGecos?(
@@ -96,33 +108,36 @@ function suExecuteStep(command: string): InteractionStep {
   };
 }
 
-function sudoPasswordStep(device: LinuxPlannerDevice, currentUser: string, commandLine: string): InteractionStep {
+function sudoPasswordStep(device: LinuxPlannerDevice, challenge: SudoPasswordChallenge, commandLine: string, invoker: string | null = null): InteractionStep {
   let attempts = 0;
   return {
     kind: 'password',
-    prompt: `[sudo] password for ${currentUser}:`,
+    prompt: challenge.prompt.trimEnd(),
     storeAs: 'sudo_password',
     validate: (pwd) => {
-      const valid = device.authenticateSudo?.(currentUser, pwd) ?? false;
+      const valid = (invoker === null ? device.authenticateSudo?.(challenge.account, pwd) : device.authenticateSudoAs?.(invoker, challenge.account, pwd)) ?? false;
       if (valid) return { valid };
       attempts += 1;
-      const exhausted = attempts >= MAX_SUDO_ATTEMPTS;
+      const exhausted = attempts >= challenge.tries;
       if (exhausted) device.abandonSudoAuthentication?.(attempts, commandLine);
       return {
         valid,
-        errorMessage: exhausted ? `sudo: ${attempts} incorrect password attempts` : 'Sorry, try again.',
-        maxRetries: MAX_SUDO_ATTEMPTS - 1,
+        errorMessage: exhausted ? `sudo: ${attempts} incorrect password attempt${attempts === 1 ? '' : 's'}` : challenge.wrong,
+        maxRetries: challenge.tries - 1,
       };
     },
   };
 }
 
-function suPasswordStep(): InteractionStep {
+function suPasswordStep(typed: (password: string) => void = () => undefined): InteractionStep {
   return {
     kind: 'password',
     prompt: 'Password:',
     storeAs: 'su_password',
-    validate: () => ({ valid: true }),
+    validate: (password) => {
+      typed(password);
+      return { valid: true };
+    },
   };
 }
 
@@ -227,6 +242,8 @@ function userCreationTail(
 
 const PLANNER_COLUMNS = 80;
 
+const PASSWORD_ASKING_MODES: ReadonlySet<SudoInvocation['mode']> = new Set(['run', 'validate', 'list', 'check']);
+
 function sudoInvocationOf(words: readonly string[]): SudoInvocation | null {
   const parsed = parseSudoCommandLine(words, PLANNER_COLUMNS);
   return parsed.ok ? parsed.invocation : null;
@@ -234,8 +251,16 @@ function sudoInvocationOf(words: readonly string[]): SudoInvocation | null {
 
 function sudoAsksForPassword(invocation: SudoInvocation | null): boolean {
   if (invocation === null) return false;
-  if (invocation.mode !== 'run' && invocation.mode !== 'validate') return false;
+  if (!PASSWORD_ASKING_MODES.has(invocation.mode)) return false;
   return !invocation.flags.has('implied-shell') && !invocation.flags.has('non-interactive') && !invocation.settings.stdinPassword;
+}
+
+function challengeOf(
+  device: LinuxPlannerDevice, words: readonly string[], invocation: SudoInvocation, currentUser: string,
+): SudoPasswordChallenge | null {
+  if (device.sudoChallengeFor !== undefined) return device.sudoChallengeFor(words);
+  if (!invocation.settings.ignoreTicket && device.sudoRemembers?.(currentUser) === true) return null;
+  return { account: currentUser, prompt: `[sudo] password for ${currentUser}: `, tries: MAX_SUDO_ATTEMPTS, wrong: 'Sorry, try again.' };
 }
 
 function sudoPlan(
@@ -243,27 +268,26 @@ function sudoPlan(
   fullCommand: string,
   currentUser: string,
 ): CommandInteractionPlan | null {
-  if (!device.canSudo()) return null;
-
   const words = tokenize(fullCommand).slice(1);
+  if (device.sudoChallengeFor === undefined && !device.canSudo()) return null;
   const invocation = sudoInvocationOf(words);
-  if (invocation === null || (invocation.mode !== 'run' && invocation.mode !== 'validate')) return null;
-  if (invocation.flags.has('implied-shell')) return null;
+  if (invocation === null || !sudoAsksForPassword(invocation)) return null;
 
-  const sudoStep = sudoPasswordStep(device, currentUser, fullCommand);
+  const challenge = challengeOf(device, words, invocation, currentUser);
+  const asked = challenge === null ? [] : [sudoPasswordStep(device, challenge, fullCommand)];
   if (invocation.mode !== 'run' || invocation.settings.runasUser !== null || invocation.flags.has('shell')) {
-    return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+    return { steps: [...asked, executeCommandStep(fullCommand)] };
   }
   const subParts = invocation.command;
   const subCmd = subParts[0];
 
   // sudo passwd with flags (e.g. -l, -u, -S) → authenticate, run as-is.
   if (subCmd === 'passwd' && subParts.length >= 2 && subParts[1].startsWith('-')) {
-    return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+    return { steps: [...asked, executeCommandStep(fullCommand)] };
   }
 
   if (subCmd === 'passwd' && subParts.length === 1) {
-    return { steps: [sudoStep, ...passwordChangeSteps(device, 'root', { uid: 0, name: currentUser })] };
+    return { steps: [...asked, ...passwordChangeSteps(device, 'root', { uid: 0, name: currentUser })] };
   }
 
   // sudo passwd <user> — change another user's password.
@@ -271,7 +295,7 @@ function sudoPlan(
     const targetUser = subParts[subParts.length - 1];
     return {
       steps: [
-        sudoStep,
+        ...asked,
         ...passwordChangeSteps(device, targetUser, { uid: 0, name: currentUser }),
       ],
     };
@@ -286,14 +310,14 @@ function sudoPlan(
       && !(device.userExists?.(req.name) ?? false);
 
     if (!interactive) {
-      return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+      return { steps: [...asked, executeCommandStep(fullCommand)] };
     }
 
     const withPassword = !req.disabledPassword;
     const withGecos = req.gecos === undefined;
     return {
       steps: [
-        sudoStep,
+        ...asked,
         executeCommandStep(fullCommand),
         ...userCreationTail(device, req.name!, withPassword, withGecos, { uid: 0, name: currentUser }),
       ],
@@ -302,23 +326,40 @@ function sudoPlan(
 
   if (subCmd === 'ufw') {
     const confirmation = ufwConfirmationSteps(fullCommand, tokenize(fullCommand), device);
-    if (confirmation !== null) return { steps: [sudoStep, ...confirmation] };
+    if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
 
   if (subCmd === 'apt' || subCmd === 'apt-get') {
     const confirmation = aptConfirmationSteps(fullCommand, tokenize(fullCommand), subCmd, device);
-    if (confirmation !== null) return { steps: [sudoStep, ...confirmation] };
+    if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
 
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
-  return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+  return { steps: [...asked, executeCommandStep(fullCommand)] };
 }
 
-function suPlan(parts: string[]): CommandInteractionPlan {
+const RUN_SU = 'run-su';
+
+function sudoAtTheKeyboardOfSu(device: LinuxPlannerDevice, request: SuRequest): SudoPasswordChallenge | null {
+  const words = request.command === null ? [] : tokenize(request.command);
+  if (words[0] !== 'sudo' || sudoInvocationOf(words.slice(1))?.settings.stdinPassword !== true) return null;
+  return device.sudoChallengeAs?.(request.targetUser, words.slice(1)) ?? null;
+}
+
+function suPlan(device: LinuxPlannerDevice, commandLine: string): CommandInteractionPlan | null {
+  const parsed = parseSuCommandLine('su', tokenize(commandLine).slice(1));
+  if (parsed.kind !== 'request') return null;
+  const { request } = parsed;
+  const challenge = sudoAtTheKeyboardOfSu(device, request);
+  if (challenge === null) return { steps: [suPasswordStep(), suExecuteStep(commandLine)] };
+  let password = '';
   return {
     steps: [
-      suPasswordStep(),
-      suExecuteStep(parts.join(' ')),
+      suPasswordStep((typed) => { password = typed; }),
+      { kind: 'branch', to: () => (device.checkPassword?.(request.targetUser, password) === true ? null : RUN_SU) },
+      sudoPasswordStep(device, challenge, request.command!, request.targetUser),
+      { kind: 'label', name: RUN_SU },
+      suExecuteStep(commandLine),
     ],
   };
 }
@@ -365,15 +406,17 @@ function pipelinedSudoPlan(
   fullCommand: string,
   currentUser: string,
 ): CommandInteractionPlan | null {
-  if (!device.canSudo()) return null;
+  if (device.sudoChallengeFor === undefined && !device.canSudo()) return null;
   const unquoted = fullCommand.replace(/'[^']*'|"[^"]*"/g, "''");
   const segments = unquoted.split(/\|\||&&|[|;&]/).map((segment) => segment.trim());
-  const asksForPassword = segments.some((segment) => {
+  const challenges = segments.map((segment) => {
     const words = segment.split(/\s+/);
-    return words[0] === 'sudo' && sudoAsksForPassword(sudoInvocationOf(words.slice(1)));
+    const invocation = words[0] === 'sudo' ? sudoInvocationOf(words.slice(1)) : null;
+    return invocation !== null && sudoAsksForPassword(invocation) ? challengeOf(device, words.slice(1), invocation, currentUser) : null;
   });
-  if (!asksForPassword) return null;
-  return { steps: [sudoPasswordStep(device, currentUser, fullCommand), executeCommandStep(fullCommand)] };
+  const challenge = challenges.find((candidate) => candidate !== null) ?? null;
+  if (challenge === null) return null;
+  return { steps: [sudoPasswordStep(device, challenge, fullCommand), executeCommandStep(fullCommand)] };
 }
 
 // ─── Entry point ────────────────────────────────────────────────────
@@ -408,7 +451,7 @@ export function buildLinuxInteractionPlan(
   }
 
   if (parts[0] === 'su' && !isRoot) {
-    return suPlan(parts);
+    return suPlan(device, trimmed);
   }
 
   if (parts[0] === 'passwd') {

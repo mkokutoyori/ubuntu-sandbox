@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { allowLegacyIosSsh } from '@/__tests__/unit/network-v2/iosLegacySsh';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -29,8 +30,8 @@ async function buildLan() {
   reinstallDefaultShells();
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
   const linuxSrv = new LinuxServer('linux-server', 'linuxSrv', 0, 0);
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   const cisco = new CiscoRouter('cisco', 0, 0);
   const huawei = new HuaweiRouter('huawei', 0, 0);
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
@@ -416,6 +417,7 @@ describe('SSH vendor commands + operator flows', () => {
 
   test('§V30 — Windows→Linux: tail -n 5 /var/log/syslog has system-level entries', async () => {
     const { winA, linuxSrv } = await buildLan();
+    await linuxSrv.executeCommand('usermod -aG adm alice');
     await linuxSrv.executeCommand('logger -t test "syslog-line-marker"');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();

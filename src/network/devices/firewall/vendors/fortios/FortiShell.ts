@@ -25,7 +25,7 @@ import { schemaIndex } from './schema';
 import type {
   FortiCommitContext, FortiCommitDevice, FortiTableSpec,
 } from './schema/types';
-import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
+import { SUPER_ADMIN, type AccessIntent, type AccessVerdict } from '../../authz/AccessMatrix';
 import { accessAreaOf } from '../../authz/AccessAreas';
 import { FortiConfigTree } from './runtime/FortiConfigTree';
 import {
@@ -42,7 +42,7 @@ import {
   FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
-import { renderNestedConfig, renderPath, renderWholeConfig } from './render/showRenderer';
+import { renderMultiVdomConfig, renderNestedConfig, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
@@ -66,14 +66,14 @@ import type {
 } from '../../inspection/UtmProfiles';
 import { FortiDiagnostics } from './diag/FortiDiagnostics';
 import {
-  deniedLog, listPolicyRoutes, runDiagnose, runExecuteLog, runFnsysctl, runSessionFilter,
+  deniedLog, diagnoseAuthserver, listPolicyRoutes, runDiagnose, runExecuteLog, runFnsysctl, runSessionFilter, type DiagnosticAnswer,
   parseSnifferPlan, SNIFFER_SCOPE, type SnifferPlan,
 } from './diag/FortiDiagCommands';
 import { renderVpnTunnelList, renderVpnTunnelSummary } from './diag/vpnTunnelRenderer';
 import {
   renderArpTable, renderInterfaceSummary, renderInterfacePhysical, renderPerformanceStatus,
   type InterfaceStatusFacts,
-  renderBgpAdvertisedRoutes, renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
+  renderBgpNeighbors, renderBgpPaths, renderBgpPrefix, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
   renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
   type SystemClusterFacts,
@@ -89,19 +89,24 @@ import { renderIpsecTunnelStats } from './view/ipsecStats';
 import type { SslVpnSessionMode } from '../../vpn/SslVpnSessionTable';
 import { PkiKeyPair } from '../../../../pki/PkiKeyPair';
 import { buildCertificateRequest } from '../../../../pki/CertificateSigningRequest';
-import { csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
+import { certToPem, csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
+import type { BgpPathRow } from '../../../../bgp/BGPEngine';
+import { decodePkcs12 } from '../../../../pki/der/Pkcs12Der';
+import { privateKeyPairsWith } from '../../../../pki/keyPairing';
+import { binaryStringToBytes } from '@/crypto/encoding';
 import { renderHaChecksum, renderHaStatus, ROLE_LABEL } from './diag/haRenderer';
 import { collectorFormat, formatLogRecord, type FortiLogFormat } from './log/fortiLogFormat';
 import {
   configChangeLog,
-  shouldLogTraffic, shouldLogTrafficStart, trafficCloseLog, trafficStartLog,
+  shouldLogTraffic, shouldLogTrafficStart, trafficCloseLog, trafficDenyLog, trafficStartLog,
 } from './log/trafficLog';
+import type { SecurityRule } from '../../model/SecurityRule';
 import { localTrafficLog } from './log/localTrafficLog';
 import { anomalyLog, utmLog } from './log/utmLog';
 import {
   renderFortiguardServiceStatus, renderFortiguardStatusLines,
 } from './diag/fortiguardRenderer';
-import { FORTI_FIRMWARE, fortiVersionSuffix } from './FortiFirmware';
+import { configLinesToReplay, FORTI_FIRMWARE, fortiVersionSuffix, multiVdomConfigHeader } from './FortiFirmware';
 import type { FortiGuardFamily } from '../../mgmt/FortiGuardDatabases';
 import { TftpClientSession } from '@/network/tftp/TftpSession';
 import { IPAddress } from '@/network/core/types';
@@ -208,6 +213,25 @@ function distinguishedName(fields: {
 
 const PROMPT_LABEL_LIMIT = 20;
 
+function listedPath(path: BgpPathRow) {
+  const internal = path.source === 'ibgp';
+  return { ...path, localPref: internal || path.localPrefSet ? path.localPref : undefined, internal };
+}
+
+const HA_FAILOVER_OPERATIONS: readonly string[] = ['set', 'unset', 'status'];
+const ONLY_VIRTUAL_CLUSTER = '1';
+
+function haFailoverCaution(verb: 'set' | 'unset'): string[] {
+  return [
+    `Caution: This command ${verb === 'set' ? 'will' : 'may'} trigger an HA failover.`,
+    'It is intended for testing purposes.',
+  ];
+}
+
+const INTERFACE_TABLE = 'system interface';
+const ASSIGNED_VDOM_TABLES: readonly string[] = Object.freeze([INTERFACE_TABLE, 'vdom']);
+const ENTRY_VERBS: readonly string[] = Object.freeze(['edit', 'delete', 'rename', 'clone', 'move', 'purge', 'show', 'get']);
+
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
 
@@ -284,6 +308,7 @@ export class FortiShell {
 
   private vdom = 'root';
   private adminName: string | null = null;
+  private scriptProfile: string | null = null;
   private globalScope = false;
   private enteredVdom = 'root';
   private haRemote: HaRemoteSession | null = null;
@@ -329,10 +354,12 @@ export class FortiShell {
       runExecute: (rest) => this.executeVerb(rest),
       leaveCli: () => '',
       enterGlobal: () => this.enterGlobal(),
+      runInScope: (scope, command) => this.runInScope(scope, command),
       globalScope: () => this.globalScope,
       authorize: (spec, intent) => this.authorizeSpec(spec, intent),
       principal: () => this.adminName ?? '',
-      vdomNames: () => this.fw.vdomNames(),
+      vdomNames: () => this.assignedVdoms() ?? this.fw.vdomNames(),
+      mayLeaveVdom: () => this.assignedVdoms() === null,
       eraseableDisks: () => {
         const disk = this.fw.getProfile().logDisk;
         return disk === undefined ? [] : [disk.label];
@@ -345,6 +372,7 @@ export class FortiShell {
       this.fw.getSyslogCollectors().forwardRecord(record, (format, facility) =>
         formatLogRecord(record, collectorFormat(format), { ...this.logContext(), facility }));
     });
+    this.fw.bindLogText((record) => formatLogRecord(record, 'default', this.logContext()));
     this.fw.bindIngressInterfaceOptions((iface) => ({
       srcCheck: this.interfaceSetting(iface, 'src-check') !== 'disable'
         && !this.fw.concentratorDisablesSrcCheck(iface),
@@ -360,19 +388,21 @@ export class FortiShell {
     this.fw.setTrafficLogger({
       onSessionOpened: (session, rule) => {
         if (!shouldLogTrafficStart(rule)) return;
-        this.fw.getLogStore().append(trafficStartLog({
+        const vdom = this.fw.vdomOfInterface(session.ingressInterface);
+        this.fw.getLogStore(vdom).append(trafficStartLog({
           session, rule, now: this.fw.now(),
-          identity: this.loggedIdentity(session.c2s.sourceIP),
+          identity: this.loggedIdentity(session.c2s.sourceIP, vdom),
         }));
       },
       onSessionClosed: (session, reason) => {
+        const vdom = this.fw.vdomOfInterface(session.ingressInterface);
         const rule = session.policyId === undefined
           ? undefined
-          : this.fw.getPolicyStore().byId(session.policyId);
+          : this.fw.getPolicyStore(vdom).byId(session.policyId);
         if (!shouldLogTraffic(rule)) return;
-        this.fw.getLogStore().append(trafficCloseLog({
+        this.fw.getLogStore(vdom).append(trafficCloseLog({
           session, rule, now: this.fw.now(),
-          identity: this.loggedIdentity(session.c2s.sourceIP),
+          identity: this.loggedIdentity(session.c2s.sourceIP, vdom),
         }, reason));
       },
       onLocalTraffic: (facts) => {
@@ -380,28 +410,45 @@ export class FortiShell {
           facts, this.fw.now(), this.nextLocalSessionId++));
       },
       onDosAnomaly: (finding, iface, packet) => {
-        this.fw.getLogStore().append(
+        this.fw.getLogStore(this.fw.vdomOfInterface(iface)).append(
           anomalyLog(finding, iface, packet, this.fw.now()));
       },
-      onSniffed: (context, verdict) => {
+      onInspected: (context, verdict) => {
         const draft = utmLog(context, verdict, this.fw.now());
-        if (draft) this.fw.getLogStore().append(draft);
+        if (draft) this.fw.getLogStore(this.fw.vdomOfInterface(context.ingressPort)).append(draft);
       },
       onDenied: (context) => {
+        const vdom = this.fw.vdomOfInterface(context.ingressPort);
+        const logs = this.fw.getLogStore(vdom);
         const utm = context.utmVerdict === undefined
           ? undefined : utmLog(context, context.utmVerdict, this.fw.now());
-        if (utm) { this.fw.getLogStore().append(utm); return; }
-        const rule = context.matchedPolicy;
-        if (rule?.implicit === true && !this.logsImplicitDeny()) return;
-        if (rule !== undefined && rule.implicit === false
-          && !shouldLogTraffic(rule)) return;
-        this.fw.getLogStore().append(deniedLog(
+        if (utm) { logs.append(utm); return; }
+        if (!this.logsDenial(context.matchedPolicy, 'fwpolicy-implicit-log')) return;
+        logs.append(deniedLog(
           context, this.fw.now(),
           this.loggedIdentity((context.originalPacket as { sourceIP: { toString(): string } })
-            .sourceIP.toString())));
+            .sourceIP.toString(), vdom)));
+      },
+      onTransitDenied6: (probe, rule) => {
+        if (!this.logsDenial(rule, 'fwpolicy6-implicit-log')) return;
+        this.fw.getLogStore(this.fw.vdomOfInterface(probe.ingressInterface)).append(trafficDenyLog({
+          now: this.fw.now(),
+          sourceIP: probe.sourceIP, sourcePort: probe.sourcePort ?? 0,
+          destIP: probe.destIP, destPort: probe.destPort ?? 0, protocol: probe.protocol,
+          ingressInterface: probe.ingressInterface, egressInterface: probe.egressInterface,
+          policyId: rule.implicit ? '0' : rule.id,
+        }));
       },
     });
     this.seedChassisInterfaces();
+    this.commitFactoryAutomation();
+  }
+
+  private commitFactoryAutomation(): void {
+    for (const table of ['automation-trigger', 'automation-action', 'automation-stitch']) {
+      const spec = this.tree.spec(['system', table]);
+      if (spec) this.nav.commitEntries(spec);
+    }
   }
 
   private seedChassisInterfaces(): void {
@@ -421,8 +468,8 @@ export class FortiShell {
     }
   }
 
-  private loggedIdentity(address: string) {
-    const identity = this.fw.getIdentityTable().lookup(address);
+  private loggedIdentity(address: string, vdom: string) {
+    const identity = this.fw.getIdentityTable(vdom).lookup(address);
     if (!identity) return undefined;
     return {
       user: identity.user,
@@ -433,7 +480,23 @@ export class FortiShell {
   }
 
   exportedConfiguration(): string {
-    return renderWholeConfig(this.tree, { full: false, exported: true }).join('\n');
+    return this.wholeConfiguration({ full: false, exported: true }).join('\n');
+  }
+
+  private wholeConfiguration(options: ShowOptions): string[] {
+    return this.fw.multiVdomEnabled()
+      ? renderMultiVdomConfig(this.tree, multiVdomConfigHeader({
+        version: FORTIOS_PROFILE.defaultVersion, ...FORTI_FIRMWARE, versionSuffix: fortiVersionSuffix(FORTI_FIRMWARE),
+      }), this.fw.vdomNames(), options)
+      : renderWholeConfig(this.tree, options);
+  }
+
+  private configurationInSight(options: ShowOptions): string[] {
+    if (!this.fw.multiVdomEnabled()) return renderWholeConfig(this.tree, options);
+    if (this.globalScope) return renderWholeConfig(this.tree, { ...options, visible: (spec) => this.sees(spec) && spec.scope !== 'vdom' });
+    const atTheTop = this.nav.frames().length === 0 && this.vdom === 'root' && this.assignedVdoms() === null;
+    if (atTheTop) return this.wholeConfiguration(options);
+    return renderWholeConfig(this.tree, { ...options, visible: (spec) => this.sees(spec) && spec.scope === 'vdom' });
   }
 
   private clusterConfigurationText(): string {
@@ -442,7 +505,7 @@ export class FortiShell {
     let insideLocalCertificates = false;
     let entry: string[] | null = null;
 
-    for (const line of renderWholeConfig(this.tree, { full: false })) {
+    for (const line of this.wholeConfiguration({ full: false })) {
       const trimmed = line.trim();
       if (trimmed === 'config system ha') { insideHa = true; continue; }
       if (insideHa) { if (trimmed === 'end') insideHa = false; continue; }
@@ -471,12 +534,7 @@ export class FortiShell {
   }
 
   private absorbClusterConfiguration(text: string): void {
-    if (text.length === 0) return;
-    for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      if (trimmed.length === 0) continue;
-      this.socle.execute(trimmed);
-    }
+    for (const line of configLinesToReplay(text)) this.execute(line, false);
   }
 
   getPrompt(): string {
@@ -647,6 +705,9 @@ export class FortiShell {
       return this.show(tokenize(line, FORTI_TOKENS).slice(2), true);
     }
 
+    const unassigned = this.assignmentRefusal(line);
+    if (unassigned !== null) return unassigned;
+
     const plan = answersQuestions ? this.interactionPlanFor(line) : null;
     if (plan !== null) return this.playPlan(plan.steps, new Map());
     const outcome = this.socle.execute(line);
@@ -695,11 +756,54 @@ export class FortiShell {
 
   setAdminIdentity(name: string | null): void {
     this.adminName = name;
+    const home = this.assignedVdoms()?.[0];
+    if (home !== undefined) this.enterVdom(home);
+  }
+
+  private assignedVdoms(): readonly string[] | null {
+    return this.adminName === null ? null : this.fw.vdomsAssignedTo(this.adminName);
+  }
+
+  private outsideAssignedVdoms(vdom: string): boolean {
+    return this.assignedVdoms()?.includes(vdom) === false;
+  }
+
+  private ownsEntry(spec: FortiTableSpec, key: string): boolean {
+    if (this.assignedVdoms() === null) return true;
+    const path = spec.path.join(' ');
+    if (path === 'vdom') return !this.outsideAssignedVdoms(key);
+    if (path === INTERFACE_TABLE) return this.fw.getInterfaceTable().get(key) !== undefined && this.fw.vdomOfInterface(key) === this.vdom;
+    return true;
+  }
+
+  private assignmentRefusal(line: string): string | null {
+    if (this.assignedVdoms() === null) return null;
+    const [verb, name = ''] = tokenize(line, FORTI_TOKENS);
+    const table = this.nav.currentTable();
+    if (table !== undefined && ENTRY_VERBS.includes(verb)) {
+      const refused = !this.ownsEntry(table.spec, unquote(name)) || (table.spec.path.join(' ') === 'vdom' && verb !== 'edit');
+      return refused ? FortiMessages.noPermission(line.trim()) : null;
+    }
+    const edited = this.nav.currentObject()?.spec.path.join(' ');
+    return edited === INTERFACE_TABLE && name === 'vdom' ? FortiMessages.noPermission(line.trim()) : null;
   }
 
   getAdminIdentity(): string | null { return this.adminName; }
 
+  actAsAccessProfile(profile: string): void { this.scriptProfile = profile === SUPER_ADMIN ? null : profile; }
+
+  private viewOptions(full: boolean): ShowOptions {
+    return { full, visible: (spec) => this.sees(spec), keeps: (spec, key) => this.ownsEntry(spec, key) };
+  }
+
+  private sees(spec: FortiTableSpec): boolean { return this.authorizeSpec(spec, 'read') !== 'absent'; }
+
   private authorizeSpec(spec: FortiTableSpec, intent: AccessIntent): AccessVerdict {
+    if (this.assignedVdoms() !== null && spec.scope === 'global' && !ASSIGNED_VDOM_TABLES.includes(spec.path.join(' '))) return 'absent';
+    if (this.scriptProfile !== null) {
+      return this.fw.getAccessMatrix().authorize(
+        this.scriptProfile, spec.accessGroup, intent, accessAreaOf(spec.accessGroup, spec.path));
+    }
     if (this.adminName === null) return 'run';
 
     const admin = this.fw.getAccessMatrix().getAdmin(this.adminName);
@@ -731,6 +835,7 @@ export class FortiShell {
   }
 
   private enterGlobal(): string {
+    if (this.assignedVdoms() !== null) return FortiMessages.noPermission('config global');
     if (!this.fw.multiVdomEnabled()) {
       return FortiMessages.commandFail(
         '`config global` only exists once `set vdom-mode multi-vdom` is applied.');
@@ -740,6 +845,25 @@ export class FortiShell {
     this.globalScope = true;
     this.fw.setActiveVdom('root');
     return '';
+  }
+
+  private runInScope(scope: string, command: string): string {
+    if (this.outsideAssignedVdoms(scope)) return FortiMessages.noPermission(`sudo ${scope}`);
+    if (scope !== 'global' && !this.fw.getVdomRegistry().has(scope)) return FortiMessages.parseError(scope);
+    const [entered, wasGlobal] = [this.enteredVdom, this.globalScope];
+    const resume = this.nav.suspend();
+    this.enteredVdom = scope === 'global' ? 'root' : scope;
+    this.globalScope = scope === 'global';
+    this.syncActiveVdom();
+    try {
+      return this.runLine(command, false);
+    } finally {
+      this.nav.abort();
+      resume();
+      this.enteredVdom = entered;
+      this.globalScope = wasGlobal;
+      this.syncActiveVdom();
+    }
   }
 
   private syncActiveVdom(): void {
@@ -940,7 +1064,7 @@ export class FortiShell {
   private show(rest: readonly string[], full: boolean): string {
     const asksFull = rest[0] === 'full' || rest[0] === 'full-configuration';
     const typed = asksFull ? rest.slice(1) : rest;
-    const options = { full: full || asksFull };
+    const options = this.viewOptions(full || asksFull);
 
     const resolution = resolvePathWords(typed, (prefix) => this.tree.branchNames(prefix));
     if (resolution.ambiguous) {
@@ -949,24 +1073,25 @@ export class FortiShell {
     }
     const words = resolution.words;
 
-    if (words.length > 0 && this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+    if (words.length > 0 && this.editsInnerObject()) return FortiMessages.parseError(typed[0]);
 
     if (words.length === 0) {
       this.nav.settlePendingKey();
       const object = this.nav.currentObject();
-      if (object) {
+      if (object && object.spec.path.join(' ') !== 'vdom') {
         const only = object.spec.kind === 'table' ? object.key : undefined;
         if (this.tree.spec(object.spec.path) === undefined) return renderNestedConfig(object, options).join('\n');
         return (renderPath(this.tree, object.spec.path, options, only) ?? []).join('\n');
       }
-      const table = this.nav.currentTable();
+      const table = object ? null : this.nav.currentTable();
       if (table) return (renderPath(this.tree, table.spec.path, options) ?? []).join('\n');
-      return renderWholeConfig(this.tree, options).join('\n');
+      return this.configurationInSight(options).join('\n');
     }
 
     for (let take = Math.min(words.length, 4); take >= 1; take--) {
       const path = words.slice(0, take);
-      if (!this.tree.spec(path)) continue;
+      const named = this.tree.spec(path);
+      if (!named || !this.sees(named)) continue;
       const key = words[take] === undefined ? undefined : unquote(words[take]);
       const lines = renderPath(this.tree, path, options, key);
       if (lines === null) return FortiMessages.entryNotInTable(key ?? '');
@@ -975,17 +1100,22 @@ export class FortiShell {
     return FortiMessages.unknownPath(words.join(' '), 'show', firstUnknownWord(words, (prefix) => this.tree.branchNames(prefix)));
   }
 
+  private editsInnerObject(): boolean {
+    const object = this.nav.currentObject();
+    return object !== undefined && object.spec.path.join(' ') !== 'vdom';
+  }
+
   private get(typed: readonly string[]): string {
     if (typed.length === 0) {
       const object = this.nav.currentObject();
       if (object && object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
       if (object) return renderGet(this.tree, object.spec.path, object.key)?.join('\n') ?? '';
       const table = this.nav.currentTable();
-      if (table) return renderGet(this.tree, table.spec.path)?.join('\n') ?? '';
+      if (table) return renderGet(this.tree, table.spec.path, undefined, this.viewOptions(false))?.join('\n') ?? '';
       return FortiMessages.incomplete('a path');
     }
 
-    if (this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+    if (this.editsInnerObject()) return FortiMessages.parseError(typed[0]);
 
     const scopedTable = this.nav.currentTable();
     if (scopedTable && typed.length === 1) {
@@ -1011,7 +1141,8 @@ export class FortiShell {
 
     for (let take = Math.min(rest.length, 4); take >= 1; take--) {
       const path = rest.slice(0, take);
-      if (!this.tree.spec(path)) continue;
+      const named = this.tree.spec(path);
+      if (!named || !this.sees(named)) continue;
       const key = rest[take] === undefined ? undefined : unquote(rest[take]);
       if (key !== undefined && this.tree.spec(path)?.kind === 'table') return FortiMessages.parseError(rest[take]);
       if (key !== undefined && this.tree.spec(path)?.kind === 'object') {
@@ -1023,7 +1154,7 @@ export class FortiShell {
         }
         if (rest[at] !== undefined) return FortiMessages.parseError(rest[at]);
       }
-      const lines = renderGet(this.tree, path, key);
+      const lines = renderGet(this.tree, path, key, this.viewOptions(false));
       if (lines === null) return FortiMessages.unknownKey(key ?? '');
       return lines.join('\n');
     }
@@ -1110,7 +1241,7 @@ export class FortiShell {
       return renderFortiguardServiceStatus();
     }
     if (path === 'system arp') {
-      return renderArpTable(this.fw.getArpService(), this.fw.now());
+      return renderArpTable(this.fw.getArpService(), this.fw.now(), this.vdom);
     }
     if (path === 'system session status') {
       return renderSessionCount(this.fw.getSessionTable().view().find(session => sessionFamily(session) === 'ipv4').length);
@@ -1188,7 +1319,7 @@ export class FortiShell {
       return renderRoutingTable(this.fw.getRouteTable(), view, this.fw.getMonotonicClockMs());
     }
     if (path === 'router info6 routing-table') {
-      return renderIpv6RoutingTable(this.fw.getIpv6().dataPlane().getRoutingTable());
+      return this.ipv6RoutingTableView();
     }
     if (path === 'router info bgp summary') {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1198,11 +1329,10 @@ export class FortiShell {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
       return facts.neighbours.length === 0 ? '% No neighbor exist' : renderBgpNeighbors(facts);
     }
-    const advertised = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) advertised-routes$/.exec(path);
-    if (advertised) {
-      const facts = this.fw.getRouting().getBgp().advertisedRoutes(advertised[1]);
-      return facts === null ? '% No such neighbor or address family' : renderBgpAdvertisedRoutes(facts);
-    }
+    const table = /^router info bgp network(?: (\d{1,3}(?:\.\d{1,3}){3})(?:\/(\d{1,2}))?)?$/.exec(path);
+    if (table) return this.bgpNetworkView(table[1], table[2] === undefined ? undefined : Number(table[2]));
+    const exchanged = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) (advertised-routes|received-routes|routes)$/.exec(path);
+    if (exchanged) return this.bgpExchangeView(exchanged[1], exchanged[2]);
     const single = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3})$/.exec(path);
     if (single) {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1210,6 +1340,47 @@ export class FortiShell {
       return renderBgpNeighbors({ ...facts, neighbours: facts.neighbours.filter(peer => peer.address === single[1]) });
     }
     return null;
+  }
+
+  private ipv6RoutingTableView(): string {
+    const engine = this.fw.getIpv6().dataPlane();
+    const vdom = this.vdom;
+    const usable = engine.getRoutingTable().filter(route =>
+      this.fw.getPort(route.iface)?.getIsUp() !== false && this.fw.getVdomRegistry().vdomOfInterface(route.iface) === vdom);
+    const now = engine.neighborCacheNow();
+    return renderIpv6RoutingTable(usable, now, vdom, now - this.fw.getUptimeMs());
+  }
+
+  private bgpNetworkView(network: string | undefined, prefixLength: number | undefined): string {
+    const bgp = this.fw.getRouting().getBgp();
+    if (!bgp.getConfig().enabled) return '';
+    const paths = bgp.pathTable();
+    if (network === undefined) {
+      return paths.length === 0 ? '' : renderBgpPaths(bgp.routerId(), bgp.tableVersion(), paths.map(path => listedPath(path)));
+    }
+    const wanted = paths.filter(path => path.network === network && (prefixLength === undefined || path.prefixLength === prefixLength));
+    if (wanted.length === 0) return '% Network not in table';
+    return renderBgpPrefix(wanted, bgp.peersReceiving(wanted[0].network, wanted[0].prefixLength), bgp.routerId());
+  }
+
+  private bgpExchangeView(peer: string, view: string): string {
+    const bgp = this.fw.getRouting().getBgp();
+    const internal = bgp.getConfig().neighbours.find(candidate => candidate.ip === peer)?.remoteAs === bgp.getConfig().asn;
+    if (view === 'advertised-routes') {
+      const facts = bgp.advertisedRoutes(peer);
+      if (facts === null) return '% No such neighbor or address family';
+      if (facts.routes.length === 0) return `% No prefix for neighbor ${peer}`;
+      return renderBgpPaths(facts.routerId, facts.tableVersion, facts.routes.map(({ nlri, attrs }) => ({
+        ...nlri, nextHop: attrs.nextHop, med: attrs.med, localPref: attrs.localPref, weight: 0, asPath: attrs.asPath, origin: attrs.origin, best: true, internal,
+      })));
+    }
+    if (view === 'received-routes' && !bgp.keepsReceived(peer)) {
+      return bgp.pathsFrom(peer, 'received') === null ? '% No such neighbor or address family' : '% Inbound soft reconfiguration not enabled';
+    }
+    const paths = bgp.pathsFrom(peer, view === 'routes' ? 'accepted' : 'received');
+    if (paths === null) return '% No such neighbor or address family';
+    if (paths.length === 0) return `% No prefix for neighbor ${peer}`;
+    return renderBgpPaths(bgp.routerId(), bgp.tableVersion(), paths.map(path => listedPath(path)));
   }
 
   private ospfInterfaceView(name: string): string | null {
@@ -1228,7 +1399,9 @@ export class FortiShell {
   }
 
   private interfaceStatusFacts(): InterfaceStatusFacts[] {
-    return this.fw.listL3Interfaces().map((iface) => {
+    return this.fw.listL3Interfaces()
+      .filter((iface) => this.assignedVdoms() === null || this.fw.vdomOfInterface(iface.name) === this.vdom)
+      .map((iface) => {
       const port = this.fw.getPort(iface.name);
       const linked = port !== undefined && port.isConnected() && port.isOperationallyUp();
       return {
@@ -1303,8 +1476,8 @@ export class FortiShell {
       operationMode: settings === 'transparent' ? 'Transparent' : 'NAT',
       vdom: this.vdom,
       maxVdoms: this.fw.maxVdoms(),
-      vdomsInNat: settings === 'transparent' ? 0 : 1,
-      vdomsInTransparent: settings === 'transparent' ? 1 : 0,
+      vdomsInNat: this.fw.vdomNames().filter(name => this.fw.operationMode(name) !== 'transparent').length,
+      vdomsInTransparent: this.fw.vdomNames().filter(name => this.fw.operationMode(name) === 'transparent').length,
       vdomConfiguration: vdomMode === 'no-vdom' ? 'disable' : 'enable',
       haMode: this.haModeText(),
       cluster: this.clusterFacts(),
@@ -1337,7 +1510,14 @@ export class FortiShell {
       this.pendingAsync = this.fw.catchUpSdwanProbing().then(() => runDiagnose(rest, this.diagDeps()));
       return '';
     }
+    if (rest[0] === 'test' && rest[1] === 'authserver') return this.answerNowOrLater(diagnoseAuthserver(rest.slice(2), this.diagDeps()));
     return runDiagnose(rest, this.diagDeps());
+  }
+
+  private answerNowOrLater(answer: DiagnosticAnswer): string {
+    if (typeof answer === 'string') return answer;
+    this.pendingAsync = answer.awaiting;
+    return '';
   }
 
   private tftpTarget(
@@ -1370,7 +1550,7 @@ export class FortiShell {
         : FortiMessages.unknownAction(`backup ${rest[0]}`);
     }
     if (rest[1] === 'flash') {
-      const text = renderWholeConfig(this.tree, { full: rest[0] === 'full-config' }).join('\n');
+      const text = this.wholeConfiguration({ full: rest[0] === 'full-config' }).join('\n');
       this.fw.recordConfigRevision(this.fw.getAdminSessions().newest()?.username ?? 'admin', rest.slice(2).join(' '), text);
       return '';
     }
@@ -1380,7 +1560,7 @@ export class FortiShell {
     if (typeof address === 'string') return address;
     if (file === undefined) return FortiMessages.incomplete('a file name');
 
-    const clear = renderWholeConfig(this.tree, { full: rest[0] === 'full-config' }).join('\n');
+    const clear = this.wholeConfiguration({ full: rest[0] === 'full-config' }).join('\n');
     const text = password === undefined ? clear : encryptConfig(clear, password);
     this.pendingAsync = this.tftpClient(address).put(file, text).then(result => (
       result.ok ? '' : FortiMessages.commandFail(
@@ -1501,6 +1681,7 @@ export class FortiShell {
     this.seedChassisInterfaces();
     const interfaces = this.tree.spec(['system', 'interface']);
     if (interfaces) this.nav.commitEntries(interfaces);
+    this.commitFactoryAutomation();
   }
 
   private batchControlWords(line: string): readonly string[] | null {
@@ -1680,7 +1861,7 @@ export class FortiShell {
   }
 
   private executeCertificateImport(rest: readonly string[], kind: 'local' | 'ca'): string {
-    const [destination, file, server, format] = rest;
+    const [destination, file, server, format, ...passphrase] = rest;
     if (destination !== 'tftp') {
       return destination === undefined
         ? FortiMessages.incompleteSubcommand('`tftp`')
@@ -1691,10 +1872,8 @@ export class FortiShell {
     if (file === undefined || server === undefined) {
       return FortiMessages.incomplete('a file name and a TFTP server address');
     }
-    if (kind === 'local' && format !== undefined && format !== 'cer') {
-      return FortiMessages.unimplementedAction(
-        `vpn certificate local import tftp ${file} ${server} ${format}`,
-        'this build has no PKCS#12 reader; export the certificate as PEM.');
+    if (kind === 'local' && format !== undefined && format !== 'cer' && format !== 'p12') {
+      return FortiMessages.valueError(format, 'the file type is `cer` or `p12`.');
     }
 
     const client = this.tftpClientFor(server);
@@ -1706,6 +1885,7 @@ export class FortiShell {
           `the TFTP server at ${server} did not give "${file}" `
           + `(${result.error ?? 'Timed out'}).`);
       }
+      if (format === 'p12') return this.adoptPkcs12(file, result.content, unquote(passphrase[0] ?? ''));
       return kind === 'local'
         ? this.adoptSignedCertificate(result.content)
         : this.adoptAuthority(result.content);
@@ -1739,6 +1919,24 @@ export class FortiShell {
     return '';
   }
 
+  private adoptPkcs12(file: string, content: string, password: string): string {
+    const opened = decodePkcs12(binaryStringToBytes(content), password);
+    if ('error' in opened) {
+      return FortiMessages.commandFail(opened.error === 'bad-password'
+        ? 'the password does not open this PKCS #12 file.' : 'the file is not a PKCS #12 file.');
+    }
+    const { key, certificates } = opened.contents;
+    const certificate = certificates.find(candidate => key !== undefined && privateKeyPairsWith(candidate.publicKey, key));
+    if (key === undefined || certificate === undefined) return FortiMessages.commandFail('the file holds no certificate with its private key.');
+
+    const name = file.replace(/^.*\//, '').replace(/\.[^.]*$/, '');
+    const certificatePem = certToPem(certificate);
+    const privateKeyPem = privateKeyToPem(key);
+    this.fw.getCertificateStore().setLocal({ name, certificate, privateKey: key, certificatePem, privateKeyPem, source: 'user' });
+    this.declareLocalCertificate(name, certificatePem, privateKeyPem, 'user');
+    return '';
+  }
+
   private adoptAuthority(pem: string): string {
     const certificate = pemToCert(pem);
     if (!certificate) return FortiMessages.commandFail('the file is not a certificate.');
@@ -1765,14 +1963,20 @@ export class FortiShell {
         ? FortiMessages.incompleteSubcommand('a certificate operation')
         : FortiMessages.parseError(offending);
     }
-    const [destination, name, file, server] = rest.slice(2);
+    const [destination, name, ...target] = rest.slice(2);
+    const fileType = rest[0] === 'local' ? target.shift() : 'cer';
+    if (fileType === 'p12') {
+      return FortiMessages.commandFail('the documentation does not say where the password of the PKCS #12 file comes from, so none is written; export the certificate with `cer`.');
+    }
+    if (fileType !== undefined && fileType !== 'cer' && fileType !== 'csr') return FortiMessages.valueError(fileType, 'the file type is `cer`, `p12` or `csr`.');
+    const [file, server] = target;
     if (!destination || !name || !file) {
       return FortiMessages.incomplete('a destination, a certificate name and a file name');
     }
     const store = this.fw.getCertificateStore();
     const material = rest[0] === 'ca'
       ? store.authority(name)?.certificatePem
-      : store.local(name)?.certificatePem ?? store.request(name)?.csrPem;
+      : fileType === 'csr' ? store.request(name)?.csrPem : store.local(name)?.certificatePem;
     if (material === undefined) {
       return FortiMessages.commandFail(`certificate "${name}" does not exist.`);
     }
@@ -1869,6 +2073,7 @@ export class FortiShell {
     if (words.length === 1 && (words[0] === 'end' || words[0] === 'next')) return this.leaveInteraction(words[0]);
     if (resolvePrefix(words[0], ['execute', 'exit']).name !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
+    if (resolved.name === 'ha') return this.haFailoverInteraction(words.slice(2));
     const plan = this.planDestructif(resolved.name, words.slice(2));
     if (plan === null) return null;
 
@@ -2096,7 +2301,7 @@ export class FortiShell {
 
   private enterVdom(name: string): string {
     if (name === '') return `current vdom=${this.vdom}`;
-    if (!this.fw.getVdomRegistry().has(name)) {
+    if (!this.fw.getVdomRegistry().has(name) || this.outsideAssignedVdoms(name)) {
       return 'Invalid vdom name';
     }
     this.globalScope = false;
@@ -2349,6 +2554,40 @@ export class FortiShell {
     return CHOICE_PING_OPTIONS.includes(rest[0]) ? FORTI_COMMAND_FAIL : `Value out of range.\n${FORTI_COMMAND_FAIL}`;
   }
 
+  private executeHaFailover([operation, cluster, ...extra]: readonly string[]): string {
+    if (operation === undefined) return FortiMessages.incompleteSubcommand('`set`, `unset` or `status`');
+    const verb = resolvePrefix(operation, HA_FAILOVER_OPERATIONS).name;
+    if (verb === undefined) return FortiMessages.parseError(operation);
+    if (extra.length > 0) return FortiMessages.parseError(extra[0]);
+    if (cluster !== undefined && cluster !== ONLY_VIRTUAL_CLUSTER) {
+      return FortiMessages.valueError(cluster, 'the cluster ID is 1 when virtual clustering is off.');
+    }
+    if (verb !== 'set' && verb !== 'unset') return `failover status: ${this.fw.getHa().isFailoverForced() ? 'set' : 'unset'}`;
+    this.fw.getHa().setForcedFailover(verb === 'set');
+    return haFailoverCaution(verb).join('\n');
+  }
+
+  private haFailoverInteraction(rest: readonly string[]): CommandInteractionPlan | null {
+    const [area, operation, cluster, ...extra] = rest;
+    if (this.fw.getHa().getConfiguration().mode === 'standalone' || extra.length > 0) return null;
+    if (resolvePrefix(area ?? '', executeOptionNames('ha')).name !== 'failover') return null;
+    const verb = resolvePrefix(operation ?? '', HA_FAILOVER_OPERATIONS).name;
+    if (verb !== 'set' && verb !== 'unset') return null;
+    if (cluster !== undefined && cluster !== ONLY_VIRTUAL_CLUSTER) return null;
+    return {
+      steps: [
+        { kind: 'output', lines: haFailoverCaution(verb) },
+        { kind: 'confirmation', prompt: FORTI_CONFIRM, storeAs: 'forti_failover_confirm' },
+        {
+          kind: 'run',
+          run: async (runtime) => {
+            if ((runtime.values.get('forti_failover_confirm') ?? '') === 'yes') this.fw.getHa().setForcedFailover(verb === 'set');
+          },
+        },
+      ],
+    };
+  }
+
   private executeHa(rest: readonly string[]): string {
     const ha = this.fw.getHa();
     if (ha.getConfiguration().mode === 'standalone') {
@@ -2356,7 +2595,7 @@ export class FortiShell {
       return FortiMessages.parseError(rest[0]);
     }
 
-    if (rest[0] === 'failover' && rest[1] === 'set') { ha.forceFailover(); return ''; }
+    if (rest[0] === 'failover') return this.executeHaFailover(rest.slice(1));
     if (rest[0] === 'manage') {
       const index = Number.parseInt(rest[1] ?? '', 10);
       const peers = ha.knownPeers();
@@ -2482,8 +2721,9 @@ export class FortiShell {
 
   private configTransactionId = 0;
 
-  private logsImplicitDeny(): boolean {
-    return this.tree.setting('log setting', 'fwpolicy-implicit-log')[0] === 'enable';
+  private logsDenial(rule: SecurityRule | undefined, implicitLog: 'fwpolicy-implicit-log' | 'fwpolicy6-implicit-log'): boolean {
+    if (rule?.implicit === false) return shouldLogTraffic(rule);
+    return this.tree.setting('log setting', implicitLog)[0] === 'enable';
   }
 
   private logFormat(): FortiLogFormat {

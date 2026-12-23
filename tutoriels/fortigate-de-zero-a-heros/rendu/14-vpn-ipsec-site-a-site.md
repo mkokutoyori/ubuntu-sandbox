@@ -1,7 +1,7 @@
 # Partie 4 : Relier les sites et les personnes {.part}
 
 ::: part-intro
-La Caisse de Brumevent ouvre une petite agence à Valmont. Il faut que les deux sites se parlent comme s'ils étaient dans le même bâtiment, sans que rien de ce qu'ils s'échangent ne soit lisible sur Internet. Dans cette partie, nous allons construire un **tunnel chiffré** entre deux FortiGate, puis apprendre à le dépanner.
+La Caisse de Brumevent ouvre une petite agence à Valmont. Il faut que les deux sites se parlent comme s'ils étaient dans le même bâtiment, sans que rien de ce qu'ils s'échangent ne soit lisible sur Internet. Dans cette partie, nous allons construire un **tunnel chiffré** entre deux FortiGate, apprendre à le dépanner, puis ouvrir l'accès à deux télétravailleurs, l'une sous Linux, l'autre sous Windows.
 :::
 
 ## Le VPN IPsec entre deux sites
@@ -12,7 +12,7 @@ Un **VPN** (*Virtual Private Network*) est cette mallette : un **tunnel chiffré
 
 ### Notre nouvelle agence
 
-Le laboratoire contient maintenant l'agence de Valmont : un second FortiGate, `FGT-02`, relié à l'opérateur, et un poste `PC-VALMONT` (`10.50.0.10`) dans le réseau `10.50.0.0/24`. Ce FortiGate est neuf : il faut d'abord lui donner le minimum, comme nous l'avons fait pour `FGT-01` :
+Vous l'aviez aperçue au chapitre 2 : le laboratoire contient aussi l'agence de Valmont, un second FortiGate, `FGT-02`, relié à l'opérateur, et un poste `PC-VALMONT` (`10.50.0.10`) dans le réseau `10.50.0.0/24`. Ce FortiGate est neuf : il faut d'abord lui donner le minimum, comme nous l'avons fait pour `FGT-01` :
 
 ```fortios
 FGT-02 # config system global
@@ -55,7 +55,7 @@ round-trip min/avg/max = 0.0/0.0/0.0 ms
 Et les deux réseaux privés, eux, ne se voient pas. Essayons depuis le poste d'administration :
 
 ```console
-[root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
+root@pc-admin:~# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 From 203.0.113.1 icmp_seq=1 Destination Net Unreachable
 From 203.0.113.1 icmp_seq=2 Destination Net Unreachable
@@ -314,7 +314,7 @@ FGT-02 (policy) # end
 Depuis le poste d'administration de Brumevent, un ping vers le poste de Valmont :
 
 ```console
-[root@pc-admin ~]# ping -c 3 -W 1 10.50.0.10
+root@pc-admin:~# ping -c 3 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
 64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
@@ -325,7 +325,7 @@ PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 ```
 
-Ça passe ! Remarquez le `ttl=62` : le paquet a traversé deux FortiGate. Le tunnel s'est monté tout seul, parce que nous avons activé `auto-negotiate`, au premier paquet qui en avait besoin. Vérifions l'état :
+Ça passe ! Remarquez le `ttl=62` : le paquet a traversé deux FortiGate. Le tunnel s'est monté tout seul : avec `auto-negotiate`, le FortiGate négocie la phase 2 de lui-même. Sans cette option, il attend le premier paquet à envoyer dans le tunnel. Vérifions l'état :
 
 ```fortios
 FGT-01 # get vpn ipsec tunnel summary
@@ -368,6 +368,12 @@ filters=[udp port 4500 or esp]
 ```
 
 `ip-proto-50` est ESP. L'opérateur voit passer des paquets entre `203.0.113.2` et `203.0.113.6`, sans rien pouvoir lire de leur contenu.
+
+### Exercices
+
+1. Les deux agences ont pour réseau local `192.168.10.0/24`. Le tunnel peut-il fonctionner ? Que proposez-vous ?
+2. `get vpn ipsec tunnel summary` affiche `selectors(total,up): 1/0`. La phase 1 est montée. Où cherchez-vous l'erreur ?
+3. Le tunnel est monté, `selectors(total,up): 1/1`, mais aucun ping ne passe. Citez les deux oublis classiques.
 
 ::: summary
 - Un **VPN IPsec** construit un tunnel chiffré entre deux équipements à travers Internet.

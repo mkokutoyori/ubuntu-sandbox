@@ -18,6 +18,13 @@
  * is replayed. Each unique occurrence executes exactly once.
  */
 
+import type { ShellProgram } from '@/bash/runtime/ShellInvocation';
+import {
+  dashAnswer, dashArguments, dashBuiltinKind, dashChunks, dashDiagnostic, dashExecOperands, dashFailure, dashOptions, dashWording, describeForDash,
+  type DashAnswer, type DashShell,
+} from '@/bash/dash/DashBuiltins';
+import { inDashTableOrder } from '@/bash/dash/DashVariableTable';
+import { exportFunction, importFunctions, isFunctionExported } from '@/bash/runtime/ExportedFunctions';
 import type {
   Program, CommandList, AndOrList, Pipeline, Command,
   SimpleCommand, IfClause, ForClause, WhileClause, UntilClause,
@@ -26,36 +33,49 @@ import type {
   Word, Assignment, Redirection,
 } from '@/bash/parser/ASTNode';
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
-import { parseScript } from '@/bash/parser/ParseScript';
-import { Environment, withParentShellOptions } from '@/bash/runtime/Environment';
+import { parseScript, tokensBeforeStray } from '@/bash/parser/ParseScript';
+import { Environment, withParentShellOptions, type PromptSource } from '@/bash/runtime/Environment';
+import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { initializeShellOptions, isShellOptionEnabled, optionFlags, setShellOption, type CommandSource } from '@/bash/runtime/ShellOptions';
 import { InputLines } from '@/bash/interpreter/InputLines';
 import { restrictedBuiltin, restrictedCommandName, restrictedOperand, restrictedRedirection } from '@/bash/runtime/RestrictedShell';
 import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
-import { expandWord, expandWords, expandPattern, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
+import { expandWord, expandWords, expandPattern, expandPrompt, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
 import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
-import { commandString, functionDefinition, prettyPrint } from './Unparse';
+import { andOrString, commandString, functionDefinition, prettyPrint, wordSource } from './Unparse';
+import { standardOutputFailure } from './StandardOutputFailure';
+import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
+import { strerror } from '@/network/core/Errno';
+import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord } from './CommandTrace';
 import {
-  ArithmeticError, ExitSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
+  ArithmeticError, ExitSignal, InterruptSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
 } from '@/bash/errors/BashError';
 import { yieldToEventLoop, yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Builtins';
 import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
-
-import { OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
+import {
+  EXEC_OPTIONS, fullPathname, lastUnitTail, loneInputFile, soleCommandTail, subshellTail, TRAPS_KEEPING_EXEC_IN_PLACE, withoutOperands, type InPlaceTail,
+} from './ExecInPlace';
+import { internalGetopt } from '@/bash/runtime/InternalGetopt';
+import { helpOptionAnswer, usageFailure } from '@/bash/runtime/HelpBuiltin';
+import { runFixCommand, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
+import { requestedStatus } from '@/bash/runtime/ExitStatus';
+import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
+import { shellLevel } from '@/bash/runtime/ShellInvocation';
+import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
+import { chunkText, OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { Newline } from '@/bash/runtime/OutputLog';
 import { StdinSource } from '@/bash/runtime/StdinSource';
 import { fnmatch } from '@/network/devices/linux/fs/Glob';
-import { AliasTable } from '@/bash/runtime/AliasTable';
+import { AliasTable, type ShellAlias } from '@/bash/runtime/AliasTable';
 import { BashLexer } from '@/bash/lexer/BashLexer';
 import { BashParser } from '@/bash/parser/BashParser';
 import { LexerError } from '@/bash/lexer/LexerError';
 import { ParserError } from '@/bash/parser/ParserError';
 
-const STANDARD_OUTPUT_WRITERS: ReadonlySet<string> = new Set(['head', 'tail']);
 
 /** Result from executing an external command. */
 export interface ExternalCommandResult {
@@ -69,7 +89,8 @@ export interface ExternalCommandResult {
    */
   stderr?: string;
   interleaved?: string;
-  chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
+  prompts?: string;
+  chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>;
   backgroundPid?: number;
   lineOriented?: boolean;
 }
@@ -125,6 +146,11 @@ export interface ExternalRequest {
 type Effects<T> = Generator<ExternalRequest, T, ExternalCommandResult>;
 
 /** Normalize an external command result to the standard format. */
+function refill<K, V>(table: Map<K, V>, entries: ReadonlyMap<K, V>): void {
+  table.clear();
+  for (const [key, value] of entries) table.set(key, value);
+}
+
 function normalizeResult(result: ExternalCommandResult | string): ExternalCommandResult {
   if (typeof result === 'string') return { output: result, exitCode: 0 };
   return result;
@@ -134,14 +160,19 @@ function terminalText(output: string, lineOriented: boolean | undefined): string
   return lineOriented === false ? output : withTrailingNewline(output);
 }
 
+export type FileAccess = 'read' | 'write' | 'append' | 'update';
+
 /** IO context for file redirections. */
 export interface IOContext {
   writeFile(path: string, content: string, append: boolean): void;
   readFile(path: string): string | null;
   /** Resolve a path relative to cwd. */
   resolvePath(path: string, cwd?: string): string;
+  openRefusal?(path: string, access: FileAccess): string | null;
+  tellTerminalDescriptors?(descriptors: ReadonlySet<number>): void;
   /** Check if a path exists and its type. Returns null if not found. */
-  stat?(path: string): { type: 'file' | 'directory' } | null;
+  stat?(path: string): { type: 'file' | 'directory'; executable?: boolean; regular?: boolean } | null;
+  absenceOf?(path: string): string;
   /**
    * Expand a shell glob (`*`, `?`, `[…]`) against the live filesystem.
    * Returns the matched paths, or `null` to indicate the host could not
@@ -165,20 +196,47 @@ export interface IOContext {
   releaseShellDescriptor?(fd: number): void;
   holdBackgroundStdin?(pid: number, path: string): void;
   beginBackgroundSubshell?(label: string): number;
-  endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean }): void;
+  endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: readonly BackgroundChunk[]; exitCode: number; parked: boolean }): void;
+  elapsedClock?(): number;
+  awaitBackground?(pid: number): number | undefined;
+  backgroundOutput?: BackgroundOutputPort;
   backgroundAnnouncement?(pid: number): string | null;
+  endedJobNotices?(): string;
+  forkJobs?(): () => void;
   labelBackgroundJob?(pid: number, command: string): void;
   ignoresStdin?(argv: readonly string[]): boolean;
+  executablePath?(name: string, searchPath: string): string | null;
+  shellJobs?(): ShellJobs;
+  tracksJobs?(operands: readonly string[]): boolean;
+  redirectNextBackgroundJob?(outputs: BackgroundOutputs): void;
+  promptFacts?(): PromptFacts;
+  historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
 }
 
-type Sink =
-  | { readonly kind: 'out' }
-  | { readonly kind: 'err' }
-  | { readonly kind: 'closed' }
-  | { readonly kind: 'file'; readonly path: string };
+interface ExecRedirect {
+  readonly log: OutputLog;
+  readonly from: number;
+  readonly targets: ReadonlyMap<1 | 2, Sink>;
+  readonly pipe?: string;
+  readonly pipedStreams: ReadonlySet<1 | 2>;
+}
+
+export interface BackgroundOutputs {
+  readonly stdout: string | null;
+  readonly stderr: string | null;
+}
+
+export interface ShellJobs {
+  readonly stopped: boolean;
+  readonly running: boolean;
+  listing(): string;
+}
 
 interface RedirectPlan {
-  stdin?: string;
+  stdin?: StdinSource;
+  stdinPath?: string;
+  readonly inputs: Map<number, StdinSource | null>;
+  readonly kept: Set<number>;
   readonly sinks: Map<number, Sink>;
   failed: boolean;
   stdoutRedirected: boolean;
@@ -210,6 +268,7 @@ export interface InterpreterOptions {
   /** True for a backgrounded job — makes unconditional loops (`while
    *  true`) run their body once, then park via {@link DaemonParkSignal}. */
   daemonMode?: boolean;
+  asyncJob?: boolean;
   stdin?: string;
   /** True for a shell reading commands from a terminal (aliases expand). */
   interactive?: boolean;
@@ -220,12 +279,41 @@ export interface InterpreterOptions {
   login?: boolean;
   commandString?: boolean;
   prettyPrint?: boolean;
+  memory?: ShellMemory;
 }
 
 export interface InterruptToken {
   requested: boolean;
 }
 
+export interface BackgroundChunk {
+  readonly fd: 1 | 2;
+  readonly text: string;
+  readonly at: number;
+}
+
+export interface BackgroundOutputPort {
+  before(writers?: ReadonlySet<number>): readonly BackgroundWrite[];
+  upToNow(writers?: ReadonlySet<number>): readonly BackgroundWrite[];
+  allOf(writers: ReadonlySet<number>): readonly BackgroundWrite[];
+  orphan(writers: ReadonlySet<number>): void;
+}
+
+export interface BackgroundWrite {
+  readonly pid: number;
+  readonly fd: 1 | 2;
+  readonly text: string;
+}
+
+export interface ProgramOutcome {
+  readonly chunks: readonly BackgroundChunk[];
+  readonly output: string;
+  readonly exitCode: number;
+  readonly stderr: string;
+  readonly exited: boolean;
+}
+
+const EXITING_AT_ONCE: ReadonlySet<string> = new Set(['exit', 'logout', 'jobs']);
 const LOOP_CHECKPOINT_INTERVAL = 256;
 const SYNCHRONOUS_LOOP_CAP = 10000;
 const SYNCHRONOUS_ARITHMETIC_LOOP_CAP = 100_000;
@@ -247,21 +335,26 @@ class NeedSubcommand {
  * per-replay occurrence counters so `$(cmd)` appearing twice in one word
  * gets two independent evaluations, in order.
  */
+interface Substituted {
+  readonly output: string;
+  readonly status: number;
+}
+
 class SubstitutionMemo {
-  private readonly results = new Map<string, string[]>();
+  private readonly results = new Map<string, Substituted[]>();
   private counters = new Map<string, number>();
 
   beginReplay(): void {
     this.counters = new Map();
   }
 
-  lookup(command: string): string | undefined {
+  lookup(command: string): Substituted | undefined {
     const occurrence = this.counters.get(command) ?? 0;
     this.counters.set(command, occurrence + 1);
     return this.results.get(command)?.[occurrence];
   }
 
-  store(command: string, value: string): void {
+  store(command: string, value: Substituted): void {
     const list = this.results.get(command);
     if (list) list.push(value);
     else this.results.set(command, [value]);
@@ -274,30 +367,37 @@ export class BashInterpreter {
   private io: IOContext | null;
   private log = new OutputLog();
   /** Set by a bare `exec >> file 2>> errfile` — see runProgram. */
-  private execRedirect: { stdout?: { path: string; append: boolean; pipe?: string }; stderr?: { path: string; append: boolean }; mergeStderr?: boolean; from: number } | null = null;
+  private execRedirect: ExecRedirect | null = null;
   private stdin: StdinSource | null = null;
-  private readonly fdOutputs = new Map<number, Sink>();
-  private readonly fdInputs = new Map<number, StdinSource>();
+  private awayFromTerminal: ReadonlySet<number> = new Set();
+  private readonly fdOutputs: Map<number, Sink>;
+  private readonly fdInputs: Map<number, StdinSource>;
   private lastSubstitutionStatus: number | null = null;
   private currentLine = 1;
+  private functionBase = 0;
   private statusFromGuard = false;
-  /**
-   * True while running any stage of a pipeline *except the last* — see
-   * `runPipelineStages`: its stdout feeds a pipe, not the terminal.
-   */
-  private nonLastPipelineStage = false;
   private functions: Map<string, Command>;
   /** Command aliases — shared with the owning shell when one is passed. */
   readonly aliases: AliasTable;
   private readonly daemonMode: boolean;
+  private readonly asyncJob: boolean;
   private readonly interactive: boolean;
   private readonly interrupt: InterruptToken | undefined;
+  private readonly readsTerminal: boolean;
+  private readonly memory: ShellMemory;
+  private exitTrapStatus: number | null = null;
+  private loggedOut = false;
   private synchronousDepth = 0;
   private callFrames: Array<{ name: string; source: string; line: number; isFunction: boolean }> = [];
   private readonly functionSources = new Map<string, string>();
+  private readonly failurePrefixes = new WeakMap<Error, string>();
   private runningSource: string | null = null;
   private readonly fromStandardInput: boolean;
   private readonly dashDiagnostics: boolean;
+  private get dialect(): ShellProgram {
+    return this.dashDiagnostics ? 'dash' : 'bash';
+  }
+
   private readonly prettyPrint: boolean;
   private readonly commandSource: CommandSource;
   private readonly jobs = new Map<string, number>();
@@ -309,22 +409,30 @@ export class BashInterpreter {
     this.aliases = options.aliases ?? new AliasTable();
     this.functions = options.functions ?? new Map();
     this.daemonMode = options.daemonMode ?? false;
+    this.asyncJob = options.asyncJob ?? false;
     this.interactive = options.interactive ?? false;
     this.fromStandardInput = options.fromStandardInput ?? false;
     this.dashDiagnostics = options.dashDiagnostics ?? false;
     this.prettyPrint = options.prettyPrint ?? false;
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
+    this.readsTerminal = options.memory !== undefined;
+    this.memory = options.memory ?? new ShellMemory(options.login === true);
+    this.fdOutputs = this.memory.descriptorOutputs;
+    this.fdInputs = this.memory.descriptorInputs;
+    if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
     const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
-    const startedAt = now();
+    const startedAt = this.memory.startedAt ??= now();
     this.env = new Environment({
+      program: this.dialect,
+      prompt: this.promptSource(),
       dynamicVariables: {
         RANDOM: () => String(Math.floor(Math.random() * 32768)),
         SECONDS: () => String(Math.floor((now() - startedAt) / 1000)),
         EPOCHSECONDS: () => String(Math.floor(now() / 1000)),
         EPOCHREALTIME: () => (now() / 1000).toFixed(6),
-        LINENO: () => String(this.currentLine),
+        LINENO: () => String(this.currentLine - this.functionBase),
         '-': () => optionFlags(this.env, this.interactive, this.commandSource),
       },
       variables: options.variables,
@@ -333,16 +441,21 @@ export class BashInterpreter {
       pid: options.pid,
       ppid: options.ppid,
       initialExitCode: options.initialExitCode,
+      traps: this.memory.traps,
+      carried: this.memory.variables,
+      disabledBuiltins: this.memory.disabledBuiltins,
+      readonlyFunctions: this.memory.readonlyFunctions,
     });
     initializeShellOptions(this.env, this.interactive);
     if (options.restricted === true) this.env.restrict(true);
-    if (options.login === true) this.env.markLoginShell();
+    if (this.memory.login) this.env.markLoginShell();
     this.publishCallFrames(this.env);
   }
 
   private publishCallFrames(target: Environment): void {
+    if (this.dashDiagnostics) return;
     const script = this.env.get('0') ?? 'bash';
-    const scriptMode = script !== 'bash';
+    const scriptMode = this.commandSource === 'file' && script !== 'bash';
     const frames = this.callFrames;
     if (!frames.some((frame) => frame.isFunction)) {
       target.unset('FUNCNAME');
@@ -360,7 +473,7 @@ export class BashInterpreter {
   // ─── Public API ───────────────────────────────────────────────
 
   /** Execute a Program AST synchronously. External commands must be sync. */
-  execute(program: Program): { output: string; exitCode: number; stderr: string } {
+  execute(program: Program): ProgramOutcome {
     return this.driveSync(this.runProgram(program));
   }
 
@@ -368,7 +481,7 @@ export class BashInterpreter {
    * Execute a Program AST, awaiting Promise-returning external commands.
    * Semantically identical to {@link execute} for synchronous externals.
    */
-  executeAsync(program: Program): Promise<{ output: string; exitCode: number; stderr: string }> {
+  executeAsync(program: Program): Promise<ProgramOutcome> {
     return this.driveAsync(this.runProgram(program));
   }
 
@@ -466,7 +579,7 @@ export class BashInterpreter {
           step.value.argv, step.value.env, step.value.background, step.value.outputPiped,
           step.value.stdin));
         await yieldWhenSliceIsSpent();
-        if (this.interrupt?.requested === true && feed.exitCode === INTERRUPTED_EXIT_CODE) throw new ExitSignal(INTERRUPTED_EXIT_CODE);
+        if (this.interrupt?.requested === true && feed.exitCode === INTERRUPTED_EXIT_CODE) throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
       } catch (e) {
         if (e instanceof ExitSignal || e instanceof DaemonParkSignal) {
           step = gen.throw(e);
@@ -479,56 +592,58 @@ export class BashInterpreter {
     return step.value;
   }
 
-  private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string }> {
-    this.log = new OutputLog();
+  private *runProgram(program: Program): Effects<ProgramOutcome> {
+    this.log = new OutputLog(() => this.io?.elapsedClock?.() ?? 0);
+    this.memory.console.log = this.log;
+    if (this.memory.outputs.size > 0) this.execRedirect = { log: this.log, from: 0, targets: this.memory.outputs, pipedStreams: new Set() };
+    let exited = false;
     if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
       const fromString = this.commandSource === 'command';
       let input = InputLines.of(program);
+      this.inPlaceTail = this.programTail(program, fromString);
       yield* this.visitTopLevel(program.body, program.warnings, input, fromString);
       const last = yield* this.resumeUnderExtglob(program, (next) => {
         input = InputLines.of(next);
+        this.inPlaceTail = this.programTail(next, fromString);
         return this.visitTopLevel(next.body, next.warnings, input, fromString);
       });
       this.echoInput(input, last.syntaxFailure?.line ?? Infinity, fromString);
-      if (last.syntaxFailure !== undefined) this.reportSyntaxFailure(last.syntaxFailure, this.syntaxLabel());
+      if (last.syntaxFailure !== undefined) {
+        this.reportSyntaxFailure(last.syntaxFailure, this.syntaxLabel());
+        if (last.syntaxFailure.inSubstitution && fromString) this.env.lastExitCode = 127;
+      }
     } catch (e) {
       if (e instanceof ExitSignal) {
         this.env.lastExitCode = e.exitCode;
+        exited = !(e instanceof InterruptSignal);
       } else if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
-        this.emitError(`bash: ${e.message}`);
-        this.env.lastExitCode = 1;
+        this.emitFailure(e);
+        this.env.lastExitCode = this.dashDiagnostics ? 2 : this.fatalStatus(e);
+      } else if (this.dashDiagnostics && isReadonlyFailure(e)) {
+        this.emitFailure(e);
+        this.env.lastExitCode = 2;
       } else if (e instanceof DaemonParkSignal) {
         throw e; // parked, not exiting — no EXIT trap
       } else {
-        yield* this.fireExitTrap();
+        if (!this.readsTerminal) yield* this.fireExitTrap();
         throw e;
       }
     }
-    yield* this.fireExitTrap();
-    const stderr = this.log.stream(2);
-    if (this.execRedirect && this.io) {
-      const { before, after } = this.log.split(this.execRedirect.from);
-      const excluded = new Set<1 | 2>();
-      let piped = '';
-      if (this.execRedirect.stdout) {
-        const { path, append, pipe } = this.execRedirect.stdout;
-        const written = this.execRedirect.mergeStderr
-          ? after.entries().map((chunk) => (chunk.newline === 'never' ? chunk.text : withTrailingNewline(chunk.text))).join('')
-          : after.stream(1);
-        this.io.writeFile(path, written, append);
-        excluded.add(1);
-        if (this.execRedirect.mergeStderr) excluded.add(2);
-        if (pipe !== undefined) piped = yield* this.subcommandG(`${pipe} < ${path}`);
-      }
-      if (this.execRedirect.stderr) {
-        this.io.writeFile(this.execRedirect.stderr.path, after.stream(2), this.execRedirect.stderr.append);
-        excluded.add(2);
-      }
-      const remaining = excluded.has(2) ? before.stream(2) : stderr;
-      return { output: before.terminal() + after.terminal(excluded) + piped, exitCode: this.env.lastExitCode, stderr: remaining };
+    if (exited || !this.readsTerminal) yield* this.fireExitTrap();
+    this.showChildrenAwaited();
+    if (!this.readsTerminal) this.io?.backgroundOutput?.orphan(new Set(this.backgroundLogs.keys()));
+    this.settleExecRedirect();
+    const redirect = this.execRedirect;
+    if (redirect?.pipe !== undefined && this.io) {
+      const piped = this.log.takeFrom(redirect.from, redirect.pipedStreams);
+      const path = this.allocateProcSubPath();
+      this.io.writeFile(path, piped.terminal(), false);
+      const stderr = this.log.stream(2);
+      const output = this.log.terminal() + (yield* this.subcommandG(`${redirect.pipe} < ${path}`));
+      return { output, exitCode: this.env.lastExitCode, stderr, exited, chunks: [{ fd: 1, text: output, at: this.io.elapsedClock?.() ?? 0 }] };
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited, chunks: timedChunks(this.log) };
   }
 
   // ─── Expansion bridge (replay with memoization) ───────────────
@@ -538,15 +653,19 @@ export class BashInterpreter {
     const cmdExec = (cmd: string): string => {
       const hit = memo.lookup(cmd);
       if (hit === undefined) throw new NeedSubcommand(cmd);
-      return hit;
+      this.env.lastExitCode = hit.status;
+      return hit.output;
     };
+    const statusBefore = this.env.lastExitCode;
     for (;;) {
       memo.beginReplay();
+      this.env.lastExitCode = statusBefore;
       try {
         return run(cmdExec);
       } catch (e) {
         if (!(e instanceof NeedSubcommand)) throw e;
-        memo.store(e.command, yield* this.subcommandG(e.command));
+        const output = yield* this.subcommandG(e.command);
+        memo.store(e.command, { output, status: this.lastSubstitutionStatus ?? 0 });
       }
     }
   }
@@ -565,7 +684,7 @@ export class BashInterpreter {
 
   private *expandPatternG(word: Word): Effects<string> {
     return yield* this.withSubstitutions(
-      (cmdExec) => expandPattern(word, this.env, cmdExec, this.homeFor()),
+      (cmdExec) => expandPattern(word, this.env, cmdExec, this.homeFor(), this.tracing),
     );
   }
 
@@ -576,57 +695,82 @@ export class BashInterpreter {
   }
 
   private *subcommandG(cmd: string): Effects<string> {
-    const fileOnly = cmd.trim().match(/^<\s*(\S+)$/);
-    if (fileOnly && this.io) {
-      const path = this.absolutePath(fileOnly[1]);
-      const content = this.io.readFile(path);
-      if (content !== null) {
-        this.lastSubstitutionStatus = 0;
-        return content;
-      }
-      this.emitError(`bash: ${fileOnly[1]}: No such file or directory`);
-      this.lastSubstitutionStatus = 1;
-      return '';
-    }
     const outer = this.log;
     const inner = new OutputLog();
     const savedEnv = this.env;
-    const savedUmask = this.captureUmask();
+    const endProcess = this.forkProcessState();
+    const savedTail = this.inPlaceTail;
+    const savedAway = this.awayFromTerminal;
     let status = 0;
     try {
-      const lexer = new BashLexer();
-      const parser = new BashParser();
-      const tokens = lexer.tokenize(cmd, true, this.currentLine);
-      const ast = parser.parse(tokens);
+      const ast = this.parseSubstitution(cmd);
       this.log = inner;
       this.env = savedEnv.createSubshell();
       setShellOption(this.env, 'SHELLOPTS', 'verbose', false);
+      this.inPlaceTail = this.dashDiagnostics ? null : lastUnitTail(ast.body, true);
+      this.substitutionDepth++;
+      this.awayFromTerminal = new Set([...savedAway, 1]);
+      const readFile = this.dashDiagnostics ? null : loneInputFile(ast.body);
       try {
-        yield* this.visitCommandList(ast.body);
+        if (readFile === null) yield* this.visitCommandList(ast.body);
+        else {
+          const plan = yield* this.openRedirections([readFile]);
+          if (plan.failed) this.redirectionRefused();
+          else {
+            inner.write(1, plan.stdin?.readRest() ?? '', 'never');
+            this.env.lastExitCode = 0;
+          }
+        }
+        if (ast.syntaxFailure !== undefined) {
+          this.reportSubstitutionFailure(ast.syntaxFailure, inner);
+          this.env.lastExitCode = 2;
+        }
         status = this.env.lastExitCode;
       } catch (e) {
         if (!(e instanceof ExitSignal)) throw e;
         status = e.exitCode;
+      } finally {
+        this.substitutionDepth--;
       }
     } catch (e) {
-      if (e instanceof BashRuntimeError || e instanceof ArithmeticError) {
-        inner.write(2, `bash: ${e.message}\n`);
-        status = 1;
+      if (e instanceof BashRuntimeError || e instanceof ArithmeticError || (this.dashDiagnostics && isReadonlyFailure(e))) {
+        inner.write(2, this.prefixDiagnostics(`bash: ${this.failureText(e)}\n`));
+        status = this.dashDiagnostics ? 2 : 1;
       } else if (e instanceof LexerError || e instanceof ParserError) {
-        const result = normalizeResult(yield { argv: cmd.split(/\s+/) });
-        inner.write(1, result.output);
-        status = result.exitCode;
+        this.reportSubstitutionFailure(parseScript(cmd, this.currentLine, 'always', this.dialect).syntaxFailure, inner);
+        status = 2;
       } else {
         throw e;
       }
     } finally {
+      this.settleBackground(inner);
       this.env = savedEnv;
       this.log = outer;
-      this.restoreUmask(savedUmask);
+      endProcess();
+      this.inPlaceTail = savedTail;
     }
     this.forward(inner, outer, false);
     this.lastSubstitutionStatus = status;
     return inner.stream(1);
+  }
+
+  private parseSubstitution(cmd: string): Program {
+    const tokens = new BashLexer(this.dialect).tokenize(cmd, true, this.currentLine);
+    try {
+      return new BashParser(this.dialect).parse(tokens);
+    } catch (error) {
+      if (!this.dashDiagnostics) return parseScript(cmd, this.currentLine + (cmd.match(/\n/g)?.length ?? 0));
+      const readable = error instanceof ParserError ? tokensBeforeStray(tokens, error) : null;
+      if (readable === null) throw error;
+      return new BashParser(this.dialect).parse([...readable]);
+    }
+  }
+
+  private reportSubstitutionFailure(failure: SyntaxFailure | undefined, log: OutputLog): void {
+    const name = this.env.get('0') ?? 'bash';
+    for (const { line, text, dash } of failure?.diagnostics ?? []) {
+      log.write(2, this.dashDiagnostics ? `${name}: ${dash ?? `${line}: Syntax error: ${text}`}\n` : `${name}: command substitution: line ${line}: ${text}\n`, 'never');
+    }
   }
 
   private forward(from: OutputLog, to: OutputLog, includeStdout: boolean): void {
@@ -660,9 +804,12 @@ export class BashInterpreter {
     if (!handler) return;
     this.env.clearTrap('EXIT');                              // prevent re-entry
     const savedExit = this.env.lastExitCode;
+    this.exitTrapStatus = savedExit;
     try { yield* this.executeEvalG(handler, false, this.currentLine); }
     catch (e) {
       if (e instanceof ExitSignal) { this.env.lastExitCode = e.exitCode; return; }
+    } finally {
+      this.exitTrapStatus = null;
     }
     this.env.lastExitCode = savedExit;
   }
@@ -714,25 +861,29 @@ export class BashInterpreter {
 
   private syntaxLabel(): string {
     const name = this.env.get('0');
+    if (this.commandSource === 'command' && !this.dashDiagnostics) return `${name}: -c`;
     if (name === 'bash') return this.fromStandardInput ? 'bash' : 'bash: -c';
     return name ?? 'bash';
   }
 
-  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string } {
+  private prettyPrintProgram(program: Program): ProgramOutcome {
     this.log.write(1, prettyPrint(program), 'never');
     this.env.lastExitCode = 0;
     if (program.syntaxFailure !== undefined) {
       this.reportSyntaxFailure(program.syntaxFailure, this.syntaxLabel());
       this.env.lastExitCode = 1;
     }
-    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2) };
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited: false, chunks: timedChunks(this.log) };
   }
 
   private reportSyntaxFailure(failure: SyntaxFailure, label: string): void {
     const dashed = this.dashDiagnostics ? failure.diagnostics[0]?.dash : undefined;
     if (dashed !== undefined) {
-      this.log.write(2, `${label}: ${dashed}\n`, 'never');
+      const evaluated = label.endsWith(': eval');
+      const command = this.dashCommandName;
+      this.log.write(2, `${command !== null ? `${this.env.get('0')}: ${evaluated ? this.currentLine : Number.parseInt(dashed, 10)}: ${command}: ${dashed.replace(/^\d+: /, '')}` : `${label}: ${dashed}`}\n`, 'never');
       this.env.lastExitCode = 2;
+      if (evaluated && !this.interactive) throw new ExitSignal(2);
       return;
     }
     for (const diagnostic of failure.diagnostics) {
@@ -741,14 +892,24 @@ export class BashInterpreter {
     this.env.lastExitCode = 2;
   }
 
-  private isolatedStatus(e: unknown): number {
+  private isolatedStatus(e: unknown, simpleCommand = false): number {
     if (e instanceof ExitSignal) return e.exitCode;
-    if (!this.isLineAbort(e)) throw e;
-    this.emitError(`bash: ${e.message.replace(/^bash: /, '')}`);
-    return 1;
+    if (!(e instanceof BashRuntimeError || e instanceof ArithmeticError || isReadonlyFailure(e))) throw e;
+    this.emitFailure(e);
+    if (this.dashDiagnostics) return 2;
+    return simpleCommand ? this.fatalStatus(e) : 1;
+  }
+
+  private fatalStatus(e: Error): number {
+    return e instanceof BashRuntimeError && e.fatal && this.commandSource === 'command' && !this.interactive ? 127 : 1;
+  }
+
+  private failureText(e: Error): string {
+    return this.dashDiagnostics ? dashFailure(e) : e.message.replace(/^bash: /, '');
   }
 
   private isLineAbort(e: unknown): e is Error {
+    if (this.dashDiagnostics && !this.interactive) return false;
     if (e instanceof BashRuntimeError) return !e.fatal;
     if (e instanceof ArithmeticError) return true;
     return isReadonlyFailure(e);
@@ -757,7 +918,7 @@ export class BashInterpreter {
   private *resumeUnderExtglob(program: Program, run: (next: Program) => Effects<void>): Effects<Program> {
     let current = program;
     while (current.syntaxFailure !== undefined && current.resume !== undefined && isShellOptionEnabled(this.env, 'extglob')) {
-      current = parseScript(current.resume.source, current.resume.line, 'always');
+      current = parseScript(current.resume.source, current.resume.line, 'always', this.dialect);
       yield* run(current);
     }
     return current;
@@ -783,7 +944,7 @@ export class BashInterpreter {
       const nextStart = node.commands[index + 1]?.position?.line ?? Infinity;
       for (const warning of warnings) {
         if (warning.line >= (andOr.position?.line ?? 0) && warning.line < nextStart) {
-          this.log.write(2, `${this.syntaxLabel()}: line ${warning.reportedLine}: ${warning.text}\n`, 'never');
+          this.log.write(2, `${this.env.get('0') ?? 'bash'}: line ${warning.reportedLine}: ${warning.text}\n`, 'never');
         }
       }
       if ((andOr.position?.line ?? Infinity) <= abortedLine) continue;
@@ -791,17 +952,67 @@ export class BashInterpreter {
         yield* this.visitCommandList({ ...node, commands: [andOr] });
       } catch (e) {
         if (!this.isLineAbort(e)) throw e;
-        this.emitError(`bash: ${e.message.replace(/^bash: /, '')}`);
-        this.env.lastExitCode = 1;
+        this.emitFailure(e);
+        this.env.lastExitCode = this.dashDiagnostics ? 2 : 1;
         abortedLine = this.currentLine;
       }
     }
+  }
+
+  private runsInsideTheShell(command: SimpleCommand): boolean {
+    if (this.io?.beginBackgroundSubshell === undefined) return false;
+    if (command.words.length === 0) return true;
+    const name = literalHeadName(command);
+    return this.functions.has(name) || (this.builtinActive(name) && name !== 'exec');
+  }
+
+  private readonly backgroundLogs = new Map<number, OutputLog>();
+  private readonly backgroundLines = new Map<number, number>();
+
+  private launchedInto(pid: number): void {
+    this.backgroundLogs.set(pid, this.log);
+  }
+
+  private listenedChildren(): ReadonlySet<number> | undefined {
+    return this.readsTerminal ? undefined : new Set(this.backgroundLogs.keys());
+  }
+
+  private showChildrenAwaited(): void {
+    this.showBackgroundWrites(this.io?.backgroundOutput?.upToNow(this.listenedChildren()));
+  }
+
+  private showBackgroundWrites(writes: readonly BackgroundWrite[] | undefined): void {
+    for (const { pid, fd, text } of writes ?? []) {
+      const line = this.backgroundLines.get(pid);
+      (this.backgroundLogs.get(pid) ?? this.log).write(fd, fd === 2 && line !== undefined ? this.saidAtLine(line, text) : text, 'never');
+    }
+  }
+
+  private saidAtLine(line: number, text: string): string {
+    const current = this.currentLine;
+    this.currentLine = line;
+    try {
+      return this.prefixDiagnostics(text);
+    } finally {
+      this.currentLine = current;
+    }
+  }
+
+  private childrenWritingTo(log: OutputLog): ReadonlySet<number> {
+    return new Set([...this.backgroundLogs].filter(([, target]) => target === log).map(([pid]) => pid));
+  }
+
+  private settleBackground(log: OutputLog): void {
+    const writers = this.childrenWritingTo(log);
+    this.showBackgroundWrites(this.io?.backgroundOutput?.allOf(writers));
+    for (const pid of writers) this.backgroundLogs.delete(pid);
   }
 
   private *visitCommandList(node: CommandList): Effects<void> {
     for (const andOr of node.commands) {
       this.statusFromGuard = false;
       yield* this.visitAndOrList(andOr);
+      this.showBackgroundWrites(this.io?.backgroundOutput?.before(this.listenedChildren()));
       if (this.errexitSuppress === 0 && this.isErrExit() && this.env.lastExitCode !== 0
           && !this.lastPipelineNegated && !this.statusFromGuard) {
         throw new ExitSignal(this.env.lastExitCode);
@@ -814,32 +1025,38 @@ export class BashInterpreter {
   private loopDepth = 0;
   private sourceDepth = 0;
 
-  private exitArgumentsValid(operands: string[]): boolean {
-    if (!/^[+-]?\d+$/.test(operands[0])) {
-      this.emitError(`bash: exit: ${operands[0]}: numeric argument required`);
-      throw new ExitSignal(2);
-    }
-    if (operands.length > 1) {
-      this.emitError('bash: exit: too many arguments');
-      this.env.lastExitCode = 1;
-      return false;
-    }
-    return true;
-  }
-
   private lastLineOriented: boolean | undefined = undefined;
   private pendingBackground = false;
   private backgroundLastStage = false;
+  private pipelineLabel: string | null = null;
+  private inPlaceTail: InPlaceTail | null = null;
+  private pipelineStage = false;
+  private parenSubshellDepth = 0;
+  private substitutionDepth = 0;
   private execImage: string[] | null = null;
   private daemonDepth = 0;
 
+  private announcesJobs = true;
+
   private *visitAndOrList(node: AndOrList): Effects<void> {
+    const outer = this.announcesJobs;
+    this.announcesJobs = !this.env.isSubshell();
+    try {
+      yield* this.runAndOrList(node);
+    } finally {
+      this.announcesJobs = outer;
+    }
+  }
+
+  private *runAndOrList(node: AndOrList): Effects<void> {
     if (node.background && node.rest.length === 0
         && node.first.commands.length === 1 && !node.first.negated
-        && node.first.commands[0].type === 'SimpleCommand') {
+        && node.first.commands[0].type === 'SimpleCommand' && !this.runsInsideTheShell(node.first.commands[0])) {
       this.pendingBackground = true;
       try {
         yield* this.visitPipeline(node.first);
+      } catch (e) {
+        this.recordFinishedJob(this.isolatedStatus(e, true));
       } finally {
         this.pendingBackground = false;
       }
@@ -857,19 +1074,26 @@ export class BashInterpreter {
     if (node.background && node.rest.length === 0 && !node.first.negated
         && node.first.commands.length === 1 && isLoopCommand(node.first.commands[0])
         && this.io?.beginBackgroundSubshell !== undefined) {
-      yield* this.runBackgroundGroup(loopAsGroup(node, node.first.commands[0]), commandString(node.first.commands[0]));
+      yield* this.runBackgroundGroup(foregroundGroup(node), commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
     if (node.background && node.rest.length === 0 && !node.first.negated
         && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')) {
       this.backgroundLastStage = true;
+      this.pipelineLabel = andOrString(node);
       try {
         yield* this.visitPipeline(node.first);
       } finally {
+        this.pipelineLabel = null;
         this.backgroundLastStage = false;
         this.pendingBackground = false;
       }
+      this.env.lastExitCode = 0;
+      return;
+    }
+    if (node.background && this.io?.beginBackgroundSubshell !== undefined) {
+      yield* this.runBackgroundGroup(foregroundGroup(node), andOrString({ ...node, background: false }), isLoneSimpleCommand(node));
       this.env.lastExitCode = 0;
       return;
     }
@@ -901,33 +1125,46 @@ export class BashInterpreter {
   }
 
   private *runAsJob(node: AndOrList): Effects<void> {
-    this.jobCounter++;
-    const pid = String(Number(this.env.get('$')) + this.jobCounter);
     const jobEnv = this.env.createSubshell();
     const shellEnv = this.env;
+    const endProcess = this.forkProcessState();
     this.env = jobEnv;
     let status = 0;
     try {
       yield* this.visitAndOrList(node);
       status = this.env.lastExitCode;
     } catch (e) {
-      status = this.isolatedStatus(e);
+      status = this.isolatedStatus(e, isLoneSimpleCommand(node));
     } finally {
       this.env = shellEnv;
+      endProcess();
     }
-    this.jobs.set(pid, status);
-    this.env.recordBackgroundPid(pid);
+    this.recordFinishedJob(status);
     this.env.lastExitCode = 0;
   }
 
+  private recordFinishedJob(status: number): void {
+    this.jobCounter++;
+    const pid = String(Number(this.env.get('$')) + this.jobCounter);
+    this.jobs.set(pid, status);
+    this.env.recordBackgroundPid(pid);
+  }
+
   private waitForJobs(operands: string[]): boolean {
+    this.waitedForeground = true;
+    for (const pid of operands.length === 0 ? [...this.jobs.keys()] : operands.filter((operand) => this.jobs.has(operand))) {
+      const killedWith = this.io?.awaitBackground?.(Number(pid));
+      if (killedWith !== undefined) this.jobs.set(pid, killedWith);
+    }
+    this.showChildrenAwaited();
     if (operands.length === 0) {
       this.jobs.clear();
       this.env.lastExitCode = 0;
-      if (this.externalChildren.size === 0) return true;
+      const elsewhere = this.externalChildren.size > 0 || this.io?.tracksJobs?.(operands) === true;
       this.externalChildren.clear();
-      return false;
+      return !elsewhere;
     }
+    if (!operands.some((operand) => this.jobs.has(operand)) && this.io?.tracksJobs?.(operands) === true) return false;
     if (operands.every((operand) => this.externalChildren.has(operand))) return false;
     let status = 0;
     for (const operand of operands) {
@@ -936,11 +1173,11 @@ export class BashInterpreter {
         status = known;
         this.jobs.delete(operand);
       } else if (/^\d+$/.test(operand)) {
-        this.emitError(`bash: wait: pid ${operand} is not a child of this shell`);
+        if (!this.dashDiagnostics) this.emitError(`bash: wait: pid ${operand} is not a child of this shell`);
         status = 127;
       } else {
-        this.emitError(`bash: wait: \`${operand}': not a pid or valid job spec`);
-        status = 127;
+        this.emitError(this.dashDiagnostics ? `bash: wait: No such job: ${operand}` : `bash: wait: \`${operand}': not a pid or valid job spec`);
+        status = this.dashDiagnostics ? 2 : 127;
       }
     }
     this.env.lastExitCode = status;
@@ -950,11 +1187,27 @@ export class BashInterpreter {
   private *visitPipeline(node: Pipeline): Effects<void> {
     this.lastPipelineNegated = node.negated === true;
     if (node.negated) this.errexitSuppress++;
+    const waitedBefore = this.waitedForeground;
+    const inBackground = this.backgroundLastStage || this.pendingBackground;
+    const outerStage = this.pipelineStage;
+    if (node.commands.length > 1) this.pipelineStage = true;
     try {
       yield* this.runPipelineStages(node);
     } finally {
       if (node.negated) this.errexitSuppress--;
+      this.pipelineStage = outerStage;
     }
+    if (inBackground) this.waitedForeground = waitedBefore;
+    this.showEndedJobs();
+  }
+
+  private waitedForeground = false;
+
+  private showEndedJobs(): void {
+    if (!this.waitedForeground || !this.interactive || this.env.isSubshell()) return;
+    this.waitedForeground = false;
+    const notices = this.io?.endedJobNotices?.() ?? '';
+    if (notices !== '') this.log.write(1, notices, 'never');
   }
 
   private *runPipelineStages(node: Pipeline): Effects<void> {
@@ -972,7 +1225,6 @@ export class BashInterpreter {
     let pipeInput = '';
     const outer = this.log;
     const outerStdin = this.stdin;
-    const deferredErrors = new OutputLog();
     for (let i = 0; i < node.commands.length; i++) {
       const cmd = node.commands[i];
       const stage = new OutputLog();
@@ -988,34 +1240,35 @@ export class BashInterpreter {
         this.pendingBackground = true;
       }
       if (!isLast) this.errexitSuppress++;
-      const savedNonLastStage = this.nonLastPipelineStage;
-      if (!isLast) this.nonLastPipelineStage = true;
+      const savedAway = this.awayFromTerminal;
+      if (!isLast) this.awayFromTerminal = new Set([...savedAway, 1]);
       const shellEnv = this.env;
       const runsInSubshell = !(isLast && isShellOptionEnabled(shellEnv, 'lastpipe'));
       if (runsInSubshell) this.env = shellEnv.createSubshell();
-      const savedUmask = runsInSubshell ? this.captureUmask() : undefined;
+      const endProcess = runsInSubshell ? this.forkProcessState(this.pendingBackground) : undefined;
       let stageStatus = 0;
       try {
         yield* this.visitCommand(cmd);
         stageStatus = this.env.lastExitCode;
       } catch (e) {
-        stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e);
+        stageStatus = e instanceof ReturnSignal ? e.exitCode : this.isolatedStatus(e, cmd.type === 'SimpleCommand');
       } finally {
         const stageBackground = this.env.get('!') ?? '';
         this.env = shellEnv;
         if (runsInSubshell && stageBackground !== '' && stageBackground !== shellEnv.get('!')) shellEnv.recordBackgroundPid(stageBackground);
-        this.nonLastPipelineStage = savedNonLastStage;
+        this.awayFromTerminal = savedAway;
         if (!isLast) this.errexitSuppress--;
+        endProcess?.();
+        if (!isLast) this.settleBackground(stage);
+        for (const pid of this.childrenWritingTo(stage)) this.backgroundLogs.set(pid, outer);
         this.log = outer;
         this.stdin = outerStdin;
-        this.restoreUmask(savedUmask);
       }
       this.env.lastExitCode = stageStatus;
       stageCodes.push(stageStatus);
-      this.forward(stage, isLast ? outer : deferredErrors, isLast);
+      this.forward(stage, outer, isLast);
       pipeInput = stage.stream(1);
     }
-    this.forward(deferredErrors, outer, false);
     this.env.setArray('PIPESTATUS', stageCodes.map(String));
     if (this.isPipefail()) {
       const nonZero = stageCodes.filter(c => c !== 0);
@@ -1025,6 +1278,7 @@ export class BashInterpreter {
   }
 
   private *visitCommand(node: Command): Effects<void> {
+    if ((node.type === 'DoubleBracket' || node.type === 'ArithmeticCommand') && node.position !== undefined) this.currentLine = node.position.line;
     switch (node.type) {
       case 'SimpleCommand': yield* this.visitSimpleCommand(node); break;
       case 'IfClause': yield* this.withRedirections(node.redirections, () => this.visitIf(node)); break;
@@ -1044,12 +1298,44 @@ export class BashInterpreter {
   // ─── Simple Command ───────────────────────────────────────────
 
   private *visitSimpleCommand(node: SimpleCommand): Effects<void> {
+    const alias = this.aliasSubstitution(node);
+    if (alias === null) {
+      yield* this.visitPlainCommand(node);
+      return;
+    }
+    const outer = this.aliasesInFlight;
+    this.aliasesInFlight = alias.names;
+    try {
+      const unit = alias.body.commands.at(0);
+      const alone = unit !== undefined && alias.body.commands.length === 1 && unit.rest.length === 0 && unit.background !== true
+        && unit.first.commands.length === 1 && unit.first.negated !== true ? unit.first.commands[0] : null;
+      if (alone?.type === 'SimpleCommand') yield* this.visitSimpleCommand(alone);
+      else yield* this.visitCommandList(alias.body);
+    } finally {
+      this.aliasesInFlight = outer;
+    }
+  }
+
+  private *visitPlainCommand(node: SimpleCommand): Effects<void> {
     const restorePrefixAssignments = this.capturePrefixAssignments(node);
+    const outerLastArgument = this.lastArgument;
+    this.lastArgument = undefined;
     try {
       yield* this.runSimpleCommand(node);
     } finally {
       restorePrefixAssignments();
+      const lastArgument = this.lastArgument;
+      this.lastArgument = outerLastArgument;
+      if (lastArgument !== undefined) this.bindLastArgument(lastArgument);
     }
+  }
+
+  private lastArgument: string | undefined = undefined;
+
+  private bindLastArgument(value: string): void {
+    if (this.dashDiagnostics) return;
+    this.env.set('_', value);
+    this.env.unexport('_');
   }
 
   private procSubCounter = 63;
@@ -1114,7 +1400,38 @@ export class BashInterpreter {
       const value = this.env.get(name);
       if (value !== undefined) env[name] = value;
     }
+    if (this.dashDiagnostics) return inDashTableOrder(env);
     return withParentShellOptions(env, this.env.get('SHELLOPTS'));
+  }
+
+  private externalEnvironment(
+    name: string, environment: Record<string, string>,
+    how: { readonly dropsShellLevel: boolean; readonly namesCommand: boolean; readonly searchPath?: string },
+  ): Record<string, string> {
+    if (this.dashDiagnostics) return environment;
+    const path = this.commandPath(name, how.searchPath);
+    if (path === null) return environment;
+    if (how.dropsShellLevel) environment.SHLVL = String(shellLevel(this.env.get('SHLVL'), -1).level);
+    if (how.namesCommand) environment._ = path;
+    return environment;
+  }
+
+  private commandPath(name: string, searchPath = this.env.get('PATH')): string | null {
+    if (this.dashDiagnostics && searchPath === undefined && !name.includes('/')) return null;
+    if (name.includes('/') || searchPath === undefined || searchPath === '') return name;
+    return this.io?.executablePath?.(name, searchPath) ?? null;
+  }
+
+  private programTail(program: Program, fromString: boolean): InPlaceTail | null {
+    if (program.resume !== undefined) return null;
+    if (this.asyncJob) return soleCommandTail(program.body);
+    return fromString ? lastUnitTail(program.body, true) : null;
+  }
+
+  private takesShellPlace(node: SimpleCommand): boolean {
+    const tail = this.inPlaceTail;
+    if (tail === null || tail.command !== node) return false;
+    return tail.unconditional || (node.redirections.length === 0 && !this.env.listTraps().some(([signal]) => !TRAPS_KEEPING_EXEC_IN_PLACE.has(signal)));
   }
 
   private flushOutSubs(): void {
@@ -1164,9 +1481,10 @@ export class BashInterpreter {
             }
           }
         }
-        yield* this.applyAssignment(assign);
+        yield* this.applyAssignment(assign, declaration !== null);
         if (flags?.set.readonly) this.env.declare(assign.name, undefined, { readonly: true }, false);
       } catch (e) {
+        if (this.dashDiagnostics && isReadonlyFailure(e)) throw e;
         if (isReadonlyFailure(e) && (declaration !== null || node.words.length > 0)) {
           const named = declaration === 'declare' || declaration === 'typeset' || declaration === 'local';
           this.emitError(named ? e.message.replace(/^bash: /, `bash: ${declaration}: `) : e.message);
@@ -1183,6 +1501,7 @@ export class BashInterpreter {
   }
 
   private *runSimpleCommand(rawNode: SimpleCommand): Effects<void> {
+    this.settleExecRedirect();
     if (rawNode.position !== undefined) this.currentLine = rawNode.position.line;
     yield* this.fireSignalTrap('DEBUG');
     const bareExec = rawNode.words.length === 1 && literalHeadName(rawNode) === 'exec';
@@ -1195,7 +1514,8 @@ export class BashInterpreter {
     // compute the head word once (cheap literal check) and have
     // `applyAssignment` skip the parent-walk by declaring each name
     // local first.
-    const declaration = declarationCommand(literalHeadName(node));
+    const named = declarationCommand(literalHeadName(node));
+    const declaration = this.dashDiagnostics && named !== null && dashBuiltinKind(named) === undefined ? null : named;
     const absorbedDecl = node.assignments.length > 0 && declaration !== null;
     const assignmentsFirst = node.words.length === 0 || declaration !== null;
 
@@ -1208,49 +1528,55 @@ export class BashInterpreter {
       }
       refused = outcome === 'refused';
       if (absorbedDecl && declaration !== null && parseDeclarationFlags(node.words.slice(1).map(literalText), declaration).names.length === 0) {
+        yield* this.traceCommand(yield* this.expandWordsG(node.words), node, declaration);
         this.env.lastExitCode = refused ? 1 : 0;
         return;
       }
       if (node.words.length === 0) {
+        this.lastArgument = '';
+        if (this.dashDiagnostics) yield* this.traceCommand([], node, null);
         yield* this.runBareRedirections(node.redirections);
         return;
       }
     }
 
-    const args = this.expandAliases(yield* this.expandWordsG(node.words));
+    const typed = yield* this.expandWordsG(node.words);
+    const args = typed[1] === 'exec' && (typed[0] === 'command' || typed[0] === 'builtin') ? typed.slice(1) : typed;
     if (args.length === 0) {
+      this.lastArgument = '';
       if (!assignmentsFirst) yield* this.applyCommandAssignments(node, null);
       yield* this.runBareRedirections(node.redirections);
       return;
     }
     const cmdName = args[0];
-    this.env.set('_', args[args.length - 1]);
-    if (isShellOptionEnabled(this.env, 'xtrace')) {
-      this.log.write(2, `${this.env.get('PS4') ?? '+ '}${args.map(traceWord).join(' ')}\n`);
-    }
+    this.lastArgument = args[args.length - 1];
+    const prefixed = !assignmentsFirst && node.assignments.length > 0;
+    const outerValues = this.capturePrefixAssignments(node);
+    if (prefixed && (yield* this.applyCommandAssignments(node, null)) === 'failed') return;
+    yield* this.traceCommand(typed, node, prefixed ? null : declaration);
+    const commandValues = this.capturePrefixAssignments(node);
+    if (prefixed) outerValues();
 
     // `exec >> file 2>> errfile` (no command, only redirections) rewires
     // the shell's own stdout/stderr for the rest of the script.
     // `exec cmd …` (a real command follows) is unrelated, not handled here.
-    if (cmdName === 'exec' && args.length === 1 && node.redirections.length > 0) {
+    if (cmdName === 'exec' && typed[0] !== 'builtin' && node.redirections.length > 0 && withoutOperands(internalGetopt(args.slice(1), EXEC_OPTIONS))) {
       yield* this.applyExecRedirections(node.redirections);
       return;
     }
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.env.lastExitCode = 1;
+      this.redirectionRefused();
       return;
     }
-    if (!assignmentsFirst) {
-      if ((yield* this.applyCommandAssignments(node, null)) === 'failed') return;
-    }
+    if (prefixed) commandValues();
 
     const backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan));
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
-      this.io?.labelBackgroundJob?.(backgroundedPid, commandString(node));
-      yield* this.bindBackgroundStdout(node.redirections, backgroundedPid);
+      this.io?.labelBackgroundJob?.(backgroundedPid, this.pipelineLabel ?? commandString(node));
+      this.bindBackgroundStreams(plan, backgroundedPid);
       this.announceBackground(backgroundedPid);
     }
 
@@ -1266,7 +1592,7 @@ export class BashInterpreter {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
       if (plan.failed) {
-        this.env.lastExitCode = 1;
+        this.redirectionRefused();
         return;
       }
     }
@@ -1275,31 +1601,31 @@ export class BashInterpreter {
 
   private *dispatchCommand(args: string[], node: SimpleCommand, plan: RedirectPlan): Effects<number | undefined> {
     const cmdName = args[0];
+    const previousBuiltin = this.memory.lastBuiltin;
+    this.memory.lastBuiltin = isShellBuiltinName(cmdName) ? cmdName : null;
+
+    if (this.dashDiagnostics && (yield* this.answeredByDash(args, true))) return undefined;
 
     // Handle eval: re-parse and execute the joined args
     if (cmdName === 'eval') {
       const code = args.slice(1).join(' ');
-      yield* this.executeEvalG(`${code}\n`, false, this.currentLine + (code.match(/\n/g)?.length ?? 0), `${this.env.get('0')}: eval`);
+      yield* this.underDashCommand('eval', () => this.executeEvalG(this.dashDiagnostics ? code : `${code}\n`, false, this.currentLine + (code.match(/\n/g)?.length ?? 0), `${this.env.get('0')}: eval`));
       return undefined;
     }
 
     // Handle source/.: read file and execute in current environment
-    if ((cmdName === 'source' || cmdName === '.') && args.length > 1) {
+    if (((cmdName === 'source' && !this.dashDiagnostics) || cmdName === '.') && args.length > 1) {
       if (this.env.isRestricted() && args[1].includes('/')) return this.refuseRestricted(restrictedOperand(cmdName, args[1]));
-      yield* this.executeSource(args[1], args.slice(2));
+      yield* this.executeSource(args[1], args.slice(2), cmdName);
       return undefined;
     }
 
     const fn = this.functions.get(cmdName);
     if (cmdName === 'command') {
       // `command` runs its operand skipping function and alias lookup.
-      yield* this.runCommandWord(args.slice(1));
+      yield* this.runCommandWord(args.slice(1), (this.pendingBackground || this.takesShellPlace(node)) && !this.pipelineStage);
     } else if (cmdName === 'exec') {
-      if (args.length > 1 && this.env.isRestricted()) return this.refuseRestricted(restrictedBuiltin('exec'));
-      if (args.length > 1) {
-        this.execImage = args.slice(1);
-        yield* this.runCommandWord(args.slice(1));
-      }
+      yield* this.replaceShellWith(args.slice(1));
     } else if (fn) {
       yield* this.callFunction(fn, args.slice(1), cmdName);
     } else if (cmdName === 'wait' && this.waitForJobs(args.slice(1))) {
@@ -1311,22 +1637,16 @@ export class BashInterpreter {
     } else if (cmdName === 'kill' && (yield* this.signalSelf(args.slice(1)))) {
       return undefined;
     } else if ((cmdName === 'break' || cmdName === 'continue') && this.loopDepth === 0) {
-      this.emitError(`bash: ${cmdName}: only meaningful in a \`for', \`while', or \`until' loop`);
+      if (!this.dashDiagnostics) this.emitError(`bash: ${cmdName}: only meaningful in a \`for', \`while', or \`until' loop`);
       this.env.lastExitCode = 0;
-    } else if (cmdName === 'return' && this.callFrames.length === 0 && this.sourceDepth === 0) {
-      this.emitError("bash: return: can only `return' from a function or sourced script");
-      this.env.lastExitCode = 2;
-    } else if (cmdName === 'exit' && args.length > 1 && !this.exitArgumentsValid(args.slice(1))) {
-      return undefined;
+    } else if (cmdName === 'fc' && this.builtinActive('fc')) {
+      yield* this.runFixCommand(args.slice(1));
+    } else if (this.leavesShell(cmdName)) {
+      yield* this.leaveWith(cmdName, args.slice(1), previousBuiltin);
     } else if (this.builtinActive(cmdName)) {
       const aliasesBefore = cmdName === 'alias' ? new Map(this.aliases.list().map((alias) => [alias.name, alias.value])) : null;
-      const result = executeBuiltin(
-        cmdName, args.slice(1), this.env, this.functions, this.io ?? undefined,
-        this.stdin ?? undefined, this.aliases, (fd) => this.fdInputs.get(fd),
-      );
       this.lastLineOriented = false;
-      this.emitResult({ ...result, lineOriented: false }, result.exitCode);
-      this.env.lastExitCode = result.exitCode;
+      this.runBuiltin(cmdName, args.slice(1));
       if (aliasesBefore !== null) {
         for (const alias of this.aliases.list()) {
           if (aliasesBefore.get(alias.name) !== alias.value) this.aliasDefinedOnLine.set(alias.name, this.currentLine);
@@ -1335,27 +1655,45 @@ export class BashInterpreter {
     } else if (this.env.isRestricted() && cmdName.includes('/')) {
       return this.refuseRestricted(restrictedCommandName(cmdName));
     } else {
-      const stdinText = this.io?.ignoresStdin?.(args) ? undefined : this.stdin?.readRest();
-      const fullArgs = stdinText ? [...args, stdinText] : args;
-      const envSnapshot = this.childEnvironment(node.assignments.map(a => a.name));
+      const own = commandName(cmdName) === 'cat' ? this.copiesOfItself(args, plan) : null;
+      if (own !== null && own.remaining === null) {
+        this.emitResult({ output: '', stderr: own.refusal }, 1);
+        this.env.lastExitCode = 1;
+        return undefined;
+      }
+      const words = own?.remaining ?? args;
+      const stdinText = this.io?.ignoresStdin?.(words) ? undefined : this.stdin?.readRest();
+      const fullArgs = stdinText ? [...words, stdinText] : words;
       const background = this.pendingBackground || undefined;
       this.pendingBackground = false;
+      const envSnapshot = this.externalEnvironment(cmdName, this.childEnvironment(node.assignments.map(a => a.name)), {
+        dropsShellLevel: (background === true || this.takesShellPlace(node)) && !this.pipelineStage, namesCommand: true,
+      });
       // Stdout specifically (not a `2>`-only redirect, which leaves fd 1
       // attached to the terminal) is what real isatty(STDOUT_FILENO) sees.
-      const outputPiped = plan.stdoutRedirected || this.nonLastPipelineStage;
+      const outputPiped = plan.stdoutRedirected || this.awayFromTerminal.has(1);
+      if (background === true) this.io?.redirectNextBackgroundJob?.({ stdout: this.fileBehind(plan, 1), stderr: this.fileBehind(plan, 2) });
+      if (cmdName === 'test' || cmdName === '[') this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
       let result = normalizeResult(yield {
         argv: fullArgs, env: envSnapshot, background, outputPiped,
         stdin: stdinText,
       });
+      result = this.withUnreadableInput(result, args);
+      if (this.dashDiagnostics && background !== true && dashBuiltinKind(cmdName) !== undefined) result = { ...result, ...dashChunks(dashWording(cmdName, args.slice(1), result)), interleaved: undefined };
+      if (own !== null) result = { ...result, stderr: `${result.stderr ?? ''}${own.refusal}`, interleaved: undefined, chunks: undefined, exitCode: 1 };
       this.lastLineOriented = result.lineOriented;
+      if (background !== true && !isShellBuiltinName(cmdName)) this.waitedForeground = true;
+      if (cmdName === 'wait') this.showChildrenAwaited();
       if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
-        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, cmdName === 'bash' || cmdName === 'sh'), interleaved: undefined, output: '' };
+        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, isShellProgram(cmdName)), interleaved: undefined, chunks: undefined, output: '' };
       }
-      this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: cmdName === 'bash' || cmdName === 'sh' });
+      this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: isShellProgram(cmdName) });
       this.env.lastExitCode = result.exitCode;
       if (result.backgroundPid !== undefined) {
         this.env.recordBackgroundPid(String(result.backgroundPid));
         this.externalChildren.add(String(result.backgroundPid));
+        this.launchedInto(result.backgroundPid);
+        if (!isShellProgram(cmdName)) this.backgroundLines.set(result.backgroundPid, this.currentLine);
         return result.backgroundPid;
       }
     }
@@ -1372,19 +1710,61 @@ export class BashInterpreter {
     return undefined;
   }
 
+  private dashCommandName: string | null = null;
+
+  private *underDashCommand(name: string, run: () => Effects<void>): Effects<void> {
+    const outer = this.dashCommandName;
+    this.dashCommandName = this.dashDiagnostics ? name : null;
+    try {
+      yield* run();
+    } catch (e) {
+      this.locateFailure(e);
+      throw e;
+    } finally {
+      this.dashCommandName = outer;
+    }
+  }
+
+  private dashCommandPrefix(spoken: string): string {
+    if (!this.dashDiagnostics || this.dashCommandName === null) return '';
+    const [speaker] = spoken.replace(/^bash: /, '').split(':', 1);
+    return dashBuiltinKind(speaker) === undefined ? `${this.dashCommandName}: ` : '';
+  }
+
   private diagnosticPrefix(withLine = true): string {
     if (this.interactive) return 'bash: ';
-    return withLine ? `${this.env.get('0')}: line ${this.currentLine}: ` : `${this.env.get('0')}: `;
+    const line = this.dashDiagnostics ? this.currentLine : `line ${this.currentLine}`;
+    const source = this.diagnosticSource();
+    return withLine ? `${source}: ${line}: ` : `${source}: `;
+  }
+
+  private locateFailure(e: unknown): void {
+    if (!(e instanceof Error) || this.failurePrefixes.has(e)) return;
+    const command = this.dashCommandName === null ? '' : `${this.dashCommandName}: `;
+    this.failurePrefixes.set(e, `${this.diagnosticPrefix()}${command}`);
+  }
+
+  private emitFailure(e: Error): void {
+    const prefix = this.failurePrefixes.get(e);
+    if (prefix === undefined) this.emitError(`bash: ${this.failureText(e)}`);
+    else this.log.write(2, `${prefix}${this.failureText(e)}\n`, 'never');
+  }
+
+  private diagnosticSource(): string {
+    const [frame] = this.dashDiagnostics ? [] : this.callFrames;
+    if (frame === undefined) return this.env.get('0') ?? 'bash';
+    return frame.source === '' ? 'environment' : frame.source;
   }
 
   private prefixDiagnostics(text: string, bare = false, builtin?: string, childShell = false): string {
     if (childShell) return withTrailingNewline(text);
-    const prefix = this.diagnosticPrefix();
-    return withTrailingNewline(text).split(/(?<=\n)/).map((raw) => {
+    const spoken = this.dashDiagnostics ? dashDiagnostic(text, bare) : text;
+    const prefix = `${this.diagnosticPrefix()}${this.dashCommandPrefix(spoken)}`;
+    return withTrailingNewline(spoken).split(/(?<=\n)/).map((raw) => {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
-      const line = named ? `bash: ${raw}` : raw.replace(/^bash: line \d+: /, 'bash: ');
-      if (line.startsWith('bash: ')) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
-      return bare && /: (command not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + line : line;
+      const line = named ? `bash: ${raw}` : raw;
+      if (line.startsWith('bash: ') && !/^bash: line \d+: /.test(line)) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
+      return bare && /: (command not found|not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + line : line;
     }).join('');
   }
 
@@ -1393,18 +1773,19 @@ export class BashInterpreter {
   }
 
   private emitResult(
-    result: { output: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>; lineOriented?: boolean },
+    result: { output: string; prompts?: string; stderr?: string; interleaved?: string; chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string; readonly at?: number }>; lineOriented?: boolean },
     exitCode: number,
     source: { builtin?: string; childShell?: boolean } = {},
   ): void {
     const newline: Newline = result.lineOriented === true ? 'always' : result.lineOriented === false ? 'never' : 'terminal';
-    if (result.stderr === undefined) {
+    if (result.prompts !== undefined) this.log.write(2, result.prompts, 'never');
+    if (result.stderr === undefined && (result.chunks === undefined || result.chunks.length === 0)) {
       this.log.write(1, result.output, newline, exitCode !== 0);
       return;
     }
     if (result.chunks !== undefined && result.chunks.length > 0) {
       for (const chunk of result.chunks) {
-        this.log.write(chunk.fd, chunk.text, 'never');
+        this.log.write(chunk.fd, chunk.fd === 2 && this.dashDiagnostics && source.childShell !== true ? this.prefixDiagnostics(chunk.text) : chunk.text, 'never', false, false, chunk.at);
       }
       return;
     }
@@ -1426,25 +1807,126 @@ export class BashInterpreter {
     this.log.write(2, this.prefixDiagnostics(result.stderr, false, source.builtin, source.childShell), 'never');
   }
 
-  /**
-   * Command-position alias expansion. Substitutes the first word with its
-   * alias body, repeating while the new head is itself an alias — but
-   * never re-expanding a name already seen, so `alias ls='ls -p'`
-   * terminates instead of looping forever.
-   */
-  private expandAliases(args: string[]): string[] {
-    if (args.length === 0 || this.aliases.size === 0 || !isShellOptionEnabled(this.env, 'expand_aliases')) return args;
-    let result = args;
-    const seen = new Set<string>();
-    while (result.length > 0) {
-      const head = result[0];
-      if (seen.has(head)) break;
-      const alias = this.aliases.get(head);
-      if (!alias || this.aliasDefinedOnLine.get(head) === this.currentLine) break;
-      seen.add(head);
-      result = [...alias.tokens(), ...result.slice(1)];
+  private *tracePrefix(): Effects<string> {
+    const prompt = this.env.get('PS4') ?? '+ ';
+    setShellOption(this.env, 'SHELLOPTS', 'xtrace', false);
+    let prefix: string;
+    try {
+      prefix = this.dashDiagnostics
+        ? yield* this.withSubstitutions((run) => expandText(prompt, this.env, run, this.homeFor()))
+        : yield* this.withSubstitutions((run) => expandPrompt(prompt, this.env, run, this.homeFor()));
+    } finally {
+      setShellOption(this.env, 'SHELLOPTS', 'xtrace', true);
     }
-    return result;
+    const [first = ''] = prefix;
+    return first.repeat(this.dashDiagnostics ? 0 : this.substitutionDepth + this.evaluationDepth) + prefix;
+  }
+
+  private get tracing(): boolean {
+    return isShellOptionEnabled(this.env, 'xtrace');
+  }
+
+  private *trace(text: () => string): Effects<void> {
+    if (!this.tracing) return;
+    const prefix = yield* this.tracePrefix();
+    this.log.write(2, `${prefix}${text()}\n`);
+  }
+
+  private *traceCommand(args: readonly string[], node: SimpleCommand, declaration: DeclarationCommand | null): Effects<void> {
+    if (!this.tracing) return;
+    const shown = this.dashDiagnostics ? (word: string): string => word : tracedWord;
+    const before = this.dashAssignments.splice(0);
+    const absorbed = declaration === null ? [] : node.assignments;
+    if (absorbed.length === 0) {
+      yield* this.trace(() => [...before, ...args.map(shown)].join(' '));
+      return;
+    }
+    const literal = node.words.length === args.length;
+    const words = [
+      ...args.map((arg, index) => ({ at: literal ? node.words[index].position?.offset ?? 0 : 0, text: shown(arg) })),
+      ...absorbed.map((assign) => ({
+        at: assign.position?.offset ?? 0,
+        text: assign.arrayElements !== undefined ? assign.name : shown(this.declaredOperand(assign)),
+      })),
+    ].sort((left, right) => left.at - right.at);
+    yield* this.trace(() => words.map((word) => word.text).join(' '));
+    if (this.dashDiagnostics || (declaration !== 'export' && declaration !== 'readonly')) return;
+    for (const assign of absorbed) {
+      const text = this.declaredValues.get(assign);
+      if (assign.arrayElements === undefined && text !== undefined) yield* this.trace(() => tracedAssignment(assign, text));
+    }
+  }
+
+  private readonly dashAssignments: string[] = [];
+  private readonly declaredValues = new Map<Assignment, string>();
+
+  private declaredOperand(assign: Assignment): string {
+    return `${assignmentTarget(assign)}${assign.append ? '+=' : '='}${this.declaredValues.get(assign) ?? ''}`;
+  }
+
+  private *traceAssignment(assign: Assignment, value: string, declared: boolean): Effects<void> {
+    if (!this.tracing) return;
+    if (declared) this.declaredValues.set(assign, value);
+    if (declared) return;
+    if (this.dashDiagnostics) this.dashAssignments.push(`${assign.name}=${value}`);
+    else yield* this.trace(() => tracedAssignment(assign, value));
+  }
+
+  private promptSource(): PromptSource | undefined {
+    const io = this.io;
+    if (io?.promptFacts === undefined || io.wallClock === undefined) return undefined;
+    const clock = io.wallClock();
+    return { facts: () => io.promptFacts!(), clock };
+  }
+
+  private evaluationDepth = 0;
+
+  private aliasesInFlight: ReadonlySet<string> = new Set();
+
+  private aliasNamed(word: Word | undefined, inFlight: ReadonlySet<string>): ShellAlias | null {
+    if (word?.type !== 'LiteralWord' || inFlight.has(word.value)) return null;
+    const alias = this.aliases.get(word.value);
+    return alias === undefined || this.aliasDefinedOnLine.get(word.value) === this.currentLine ? null : alias;
+  }
+
+  private aliasSubstitution(node: SimpleCommand): { readonly body: CommandList; readonly names: ReadonlySet<string> } | null {
+    if (this.aliases.size === 0 || node.words.length === 0 || !isShellOptionEnabled(this.env, 'expand_aliases')) return null;
+    if (node.position !== undefined) this.currentLine = node.position.line;
+    const alias = this.aliasNamed(node.words[0], this.aliasesInFlight);
+    if (alias === null) return null;
+    const names = new Set(this.aliasesInFlight).add(alias.name);
+    let text = alias.value;
+    let following = node.words.slice(1);
+    for (let last = alias; last.expandsNextWord;) {
+      const next = this.aliasNamed(following[0], names);
+      if (next === null) break;
+      names.add(next.name);
+      text += next.value;
+      following = following.slice(1);
+      last = next;
+    }
+    const { body, syntaxFailure } = parseScript(text, this.currentLine, 'always', this.dialect);
+    if (syntaxFailure !== undefined) {
+      this.reportSyntaxFailure(syntaxFailure, this.syntaxLabel());
+      return { names, body: { type: 'CommandList', commands: [] } };
+    }
+    const lastUnit = body.commands.at(-1);
+    const lastPipeline = lastUnit === undefined ? undefined : lastUnit.rest.at(-1)?.pipeline ?? lastUnit.first;
+    const tail = lastPipeline?.commands.at(-1);
+    if (lastPipeline === undefined) {
+      return { names, body: { type: 'CommandList', commands: [{ type: 'AndOrList', first: { type: 'Pipeline', commands: [{ ...node, words: following }] }, rest: [] }] } };
+    }
+    if (tail?.type === 'SimpleCommand') {
+      tail.words.push(...following);
+      tail.redirections.push(...node.redirections);
+    } else if (following.length > 0) {
+      throw new BashRuntimeError(`syntax error near unexpected token \`${literalText(following[0])}'`);
+    } else if (tail !== undefined && 'redirections' in tail) {
+      tail.redirections = [...(tail.redirections ?? []), ...node.redirections];
+    }
+    const head = body.commands[0].first.commands[0];
+    if (head.type === 'SimpleCommand') head.assignments.unshift(...node.assignments);
+    return { names, body };
   }
 
   /**
@@ -1454,10 +1936,11 @@ export class BashInterpreter {
    * `arr+=(d e)`. The append variants concatenate strings / extend
    * arrays rather than replacing them.
    */
-  private *applyAssignment(assign: Assignment): Effects<void> {
+  private *applyAssignment(assign: Assignment, declared: boolean): Effects<void> {
     const { name } = assign;
     if (assign.arrayElements !== undefined) {
       const elements = yield* this.expandWordsG(assign.arrayElements);
+      yield* this.trace(() => tracedList(assign, declared ? elements : null));
       const explicit = elements.map((element) => /^\[([^\]]*)\]=(.*)$/s.exec(element));
       const associative = this.env.isAssoc(name) || (elements.length > 0 && explicit.every((match) => match !== null) && !this.env.getArray(name) && assign.subscript !== undefined);
       if (this.env.isAssoc(name) || associative) {
@@ -1481,6 +1964,7 @@ export class BashInterpreter {
       return;
     }
     const value = assign.value ? yield* this.expandWordG(assign.value) : '';
+    yield* this.traceAssignment(assign, value, declared);
     if (assign.subscript !== undefined) {
       const subscript = yield* this.expandTextG(assign.subscript);
       if (this.env.isAssoc(name)) {
@@ -1501,7 +1985,7 @@ export class BashInterpreter {
    * The `command` builtin: run an operand skipping function and alias
    * lookup, or — with `-v` / `-V` — describe how it would resolve.
    */
-  private *runCommandWord(rest: string[]): Effects<void> {
+  private *runCommandWord(rest: string[], inPlace = false): Effects<void> {
     let mode: 'run' | 'v' | 'V' = 'run';
     let defaultPath = false;
     let i = 0;
@@ -1534,28 +2018,172 @@ export class BashInterpreter {
       return;
     }
 
+    if (this.dashDiagnostics && (yield* this.answeredByDash(target, false))) return;
+    if (this.leavesShell(name)) {
+      yield* this.leaveWith(name, target.slice(1), null);
+      return;
+    }
     // Execute, skipping function and alias resolution.
     if (this.builtinActive(name)) {
-      const r = executeBuiltin(
-        name, target.slice(1), this.env, this.functions,
-        this.io ?? undefined, this.stdin ?? undefined, this.aliases, (fd) => this.fdInputs.get(fd),
-      );
-      this.emitResult({ ...r, lineOriented: false }, r.exitCode);
-      this.env.lastExitCode = r.exitCode;
+      this.runBuiltin(name, target.slice(1));
       return;
     }
     if (this.env.isRestricted() && name.includes('/')) {
       this.refuseRestricted(restrictedCommandName(name));
       return;
     }
+    yield* this.runFile(target, this.externalEnvironment(name, this.childEnvironment([]), {
+      dropsShellLevel: inPlace, namesCommand: true, searchPath: defaultPath ? CONFSTR_CS_PATH : undefined,
+    }));
+  }
+
+  private copiesOfItself(args: readonly string[], plan: RedirectPlan): { readonly remaining: string[] | null; readonly refusal: string } | null {
+    const target = this.fileBehind(plan, 1);
+    if (target === null || this.io?.stat?.(target)?.regular !== true || this.io.readFile(target) === '') return null;
+    const operands = args.slice(1).filter((word) => word === '-' || !word.startsWith('-'));
+    const inputs = operands.length === 0 ? ['-'] : operands;
+    const own = inputs.filter((word) => (word === '-' ? plan.stdinPath === target : this.absolutePath(word) === target));
+    if (own.length === 0) return null;
+    return {
+      remaining: own.length === inputs.length ? null : args.filter((word) => !own.includes(word)),
+      refusal: own.map((word) => `cat: ${word}: input file is output file\n`).join(''),
+    };
+  }
+
+  private withUnreadableInput(result: ExternalCommandResult, argv: readonly string[]): ExternalCommandResult {
+    const reason = this.stdin?.failure;
+    if (reason === undefined || this.io?.ignoresStdin?.(argv) === true) return result;
+    const failure = unreadableInput(argv, reason, result);
+    return failure === null ? result : { ...result, ...failure, chunks: undefined };
+  }
+
+  private *runFile(target: readonly string[], environment: Record<string, string>): Effects<number> {
     const stdinText = this.io?.ignoresStdin?.(target) ? undefined : this.stdin?.readRest();
-    const fullArgs = stdinText ? [...target, stdinText] : target;
-    const envSnapshot = this.childEnvironment([]);
-    const result = normalizeResult(yield {
-      argv: fullArgs, env: envSnapshot, stdin: stdinText,
-    });
+    const result = this.withUnreadableInput(normalizeResult(yield {
+      argv: stdinText ? [...target, stdinText] : [...target], env: environment, stdin: stdinText,
+    }), target);
     this.emitResult(result, result.exitCode);
     this.env.lastExitCode = result.exitCode;
+    return result.exitCode;
+  }
+
+  private *replaceShellWith(words: readonly string[]): Effects<void> {
+    const parsed = this.dashDiagnostics ? dashExecOperands(words) : internalGetopt(words, EXEC_OPTIONS);
+    if (parsed.kind !== 'options') {
+      const answer = parsed.kind === 'help' ? helpOptionAnswer('exec') : usageFailure('exec', parsed.message);
+      this.emitResult(answer, answer.exitCode, { builtin: 'exec' });
+      this.env.lastExitCode = answer.exitCode;
+      return;
+    }
+    const command = parsed.operands;
+    if (command.length === 0) {
+      this.env.lastExitCode = 0;
+      return;
+    }
+    if (this.env.isRestricted()) {
+      this.refuseRestricted(restrictedBuiltin('exec'));
+      return;
+    }
+    const name = command[0];
+    const found = name.includes('/') || this.io?.executablePath === undefined ? name : this.commandPath(name);
+    if (found === null) {
+      const directory = this.io?.stat?.(name)?.type === 'directory';
+      this.emitError(directory ? `bash: exec: ${name}: cannot execute: Is a directory` : `bash: exec: ${name}: not found`);
+      this.failedExec(directory ? 126 : 127);
+      return;
+    }
+    const refusal = this.execveRefusal(fullPathname(found, this.env.get('PWD') ?? '/'), name.includes('/'));
+    if (refusal !== null) {
+      if (this.dashDiagnostics) this.emitError(`bash: exec: ${name}: ${refusal.status === 127 ? 'not found' : 'Permission denied'}`);
+      else for (const line of refusal.lines) this.emitError(line);
+      this.failedExec(refusal.status);
+      return;
+    }
+    const cleanEnvironment = parsed.options.some((option) => option.letter === 'c');
+    this.execImage = [...command];
+    const status = yield* this.runFile(command, cleanEnvironment ? {} : this.externalEnvironment(name, this.childEnvironment([]), {
+      dropsShellLevel: this.parenSubshellDepth === 0, namesCommand: false,
+    }));
+    this.env.clearTrap('EXIT');
+    throw new ExitSignal(status);
+  }
+
+  private execveRefusal(path: string, named: boolean): { readonly lines: readonly string[]; readonly status: number } | null {
+    const file = this.io?.stat?.(path);
+    if (file === undefined || (file === null && !named)) return null;
+    if (file === null) return { lines: [`bash: ${path}: No such file or directory`], status: 127 };
+    const reason = file.type === 'directory' ? 'Is a directory' : file.executable === false ? 'Permission denied' : null;
+    if (reason === null) return null;
+    return { lines: [`bash: ${path}: ${reason}`, `bash: exec: ${path}: cannot execute: ${reason}`], status: 126 };
+  }
+
+  private inSubshell(): boolean {
+    return this.parenSubshellDepth > 0 || this.substitutionDepth > 0 || this.daemonDepth > 0 || this.pipelineStage || this.asyncJob;
+  }
+
+  private leavesShell(name: string): boolean {
+    return (name === 'exit' || name === 'logout' || name === 'return') && this.builtinActive(name);
+  }
+
+  private *leaveWith(name: string, words: readonly string[], previousBuiltin: string | null): Effects<void> {
+    if (words[0] === '--help') {
+      const answer = helpOptionAnswer(name);
+      this.emitResult(answer, answer.exitCode, { builtin: name });
+      this.env.lastExitCode = answer.exitCode;
+      return;
+    }
+    if (name === 'return') {
+      if (this.callFrames.length === 0 && this.sourceDepth === 0) {
+        if (this.dashDiagnostics) throw new ExitSignal(this.statusAskedFor(name, words));
+        this.emitError("bash: return: can only `return' from a function or sourced script");
+        this.env.lastExitCode = 2;
+        return;
+      }
+      throw new ReturnSignal(this.statusAskedFor(name, words));
+    }
+    const terminal = this.readsTerminal && !this.inSubshell();
+    const login = this.env.isLoginShell() && !this.inSubshell();
+    if (name === 'exit' && terminal && this.memory.announcesExit) this.log.write(2, login ? 'logout\n' : 'exit\n');
+    if (name === 'logout' && !login) {
+      this.emitError("bash: logout: not login shell: use `exit'");
+      this.env.lastExitCode = 1;
+      return;
+    }
+    if (terminal && !EXITING_AT_ONCE.has(previousBuiltin ?? '') && this.jobsHoldShell()) return;
+    const status = this.statusAskedFor(name, words);
+    if (login) yield* this.runLogoutFile();
+    throw new ExitSignal(status);
+  }
+
+  private statusAskedFor(name: string, words: readonly string[]): number {
+    const inherited = name !== 'return' && this.exitTrapStatus !== null ? this.exitTrapStatus : this.env.lastExitCode;
+    const { status, complaint } = requestedStatus(name, this.dashDiagnostics ? words.slice(0, 1) : words, inherited);
+    if (complaint !== null) this.emitError(complaint);
+    return status;
+  }
+
+  private jobsHoldShell(): boolean {
+    const jobs = this.io?.shellJobs?.();
+    if (jobs === undefined) return false;
+    const checksRunning = isShellOptionEnabled(this.env, 'checkjobs');
+    if (!jobs.stopped && !(checksRunning && jobs.running)) return false;
+    this.log.write(2, jobs.stopped ? 'There are stopped jobs.\n' : 'There are running jobs.\n');
+    if (checksRunning) this.log.write(1, withTrailingNewline(jobs.listing()));
+    this.memory.lastBuiltin = 'exit';
+    this.env.lastExitCode = 1;
+    return true;
+  }
+
+  private *runLogoutFile(): Effects<void> {
+    const path = `${this.env.get('HOME') ?? ''}/.bash_logout`;
+    if (this.loggedOut || this.io?.stat?.(path)?.type !== 'file') return;
+    this.loggedOut = true;
+    yield* this.executeSource(path, [], '.');
+  }
+
+  private failedExec(status: number): void {
+    if (this.inSubshell() || (!this.interactive && !isShellOptionEnabled(this.env, 'execfail'))) throw new ExitSignal(status);
+    this.env.lastExitCode = status;
   }
 
   /**
@@ -1579,92 +2207,147 @@ export class BashInterpreter {
   }
 
   /** Apply output redirections to captured output. */
-  private *bindBackgroundStdout(redirections: Redirection[], pid: number): Effects<void> {
-    if (!this.io?.bindBackgroundStdout) return;
-    let stdoutPath: string | undefined;
-    for (const redir of redirections) {
-      const target = yield* this.expandWordG(redir.target);
-      const duplicatesDescriptor = redir.op === '>&' && (/^\d+$/.test(target) || target === '-');
-      if (redir.op === '&>' || redir.op === '&>>' || (redir.op === '>&' && !duplicatesDescriptor)) {
-        stdoutPath = this.absolutePath(target);
-        this.io.bindBackgroundStdout(pid, stdoutPath);
-        this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
-      } else if (redir.fd === 2) {
-        if (redir.op === '>' || redir.op === '>>') this.io.bindBackgroundStderr?.(pid, this.absolutePath(target), redir.op === '>>');
-        else if (redir.op === '>&' && target === '1' && stdoutPath !== undefined) this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
-      } else if ((redir.op === '>' || redir.op === '>>') && (redir.fd === undefined || redir.fd === 1)) {
-        stdoutPath = this.absolutePath(target);
-        this.io.bindBackgroundStdout(pid, stdoutPath);
-      } else if (redir.op === '<' && (redir.fd === undefined || redir.fd === 0)) {
-        this.io.holdBackgroundStdin?.(pid, this.absolutePath(target));
-      }
-    }
+  private bindBackgroundStreams(plan: RedirectPlan, pid: number): void {
+    const [output, errors] = [plan.sinks.get(1), plan.sinks.get(2)];
+    if (output?.kind === 'file') this.io?.bindBackgroundStdout?.(pid, output.path);
+    if (errors?.kind === 'file') this.io?.bindBackgroundStderr?.(pid, errors.path, true);
+    if (plan.stdinPath !== undefined) this.io?.holdBackgroundStdin?.(pid, plan.stdinPath);
   }
 
   // ─── Redirections ─────────────────────────────────────────────
 
-  private *openRedirections(redirections: Redirection[]): Effects<RedirectPlan> {
-    const plan: RedirectPlan = { sinks: new Map(), failed: false, stdoutRedirected: false };
+  private *redirectionTarget(redirection: Redirection): Effects<string | null> {
+    const word = yield* this.materializeWord(redirection.target);
+    if (redirection.op === '<<' || redirection.op === '<<<' || this.dashDiagnostics) return yield* this.expandWordG(word);
+    const fields = yield* this.expandWordsG([word]);
+    return fields.length === 1 ? fields[0] : null;
+  }
+
+  private openingFailure(target: string, reason: string, creates: boolean): string {
+    if (!this.dashDiagnostics) return `bash: ${target}: ${reason}`;
+    const missing = reason === strerror('ENOENT') || reason === strerror('ENOTDIR');
+    return `bash: cannot ${creates ? 'create' : 'open'} ${target}: ${missing ? (creates ? 'Directory nonexistent' : 'No such file') : reason}`;
+  }
+
+  private redirectionRefused(): void {
+    this.env.lastExitCode = this.dashDiagnostics ? 2 : 1;
+  }
+
+  private freeDescriptor(plan: RedirectPlan): number {
+    let descriptor = 10;
+    while (this.fdInputs.has(descriptor) || this.fdOutputs.has(descriptor) || plan.sinks.has(descriptor) || plan.inputs.has(descriptor)) descriptor++;
+    return descriptor;
+  }
+
+  private *openRedirections(
+    redirections: Redirection[],
+    standard: (stream: 1 | 2) => Sink = (stream) => ({ kind: stream === 1 ? 'out' : 'err' }),
+  ): Effects<RedirectPlan> {
+    const plan: RedirectPlan = { sinks: new Map(), inputs: new Map(), kept: new Set(), failed: false, stdoutRedirected: false };
     if (redirections.length === 0) return plan;
-    const sinkOf = (fd: number): Sink | undefined =>
-      plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' } : fd === 2 ? { kind: 'err' } : undefined);
+    const sinkOf = (fd: number): Sink | undefined => {
+      const sink = plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 || fd === 2 ? standard(fd) : undefined);
+      return sink?.kind === 'closed' ? undefined : sink;
+    };
+    const inputOf = (fd: number): StdinSource | null | undefined =>
+      fd === 0 ? plan.stdin ?? this.stdin ?? new StdinSource('') : plan.inputs.has(fd) ? plan.inputs.get(fd) : this.fdInputs.get(fd);
+    const bindInput = (fd: number, source: StdinSource | null): void => {
+      if (fd === 0) plan.stdin = source ?? new StdinSource('', BAD_DESCRIPTOR);
+      else plan.inputs.set(fd, source);
+    };
+    const readers: Array<{ readonly path: string; readonly source: StdinSource }> = [];
+    const close = (fd: number): void => {
+      bindInput(fd, null);
+      if (fd !== 0) plan.sinks.set(fd, { kind: 'closed' });
+    };
     const fail = (message: string): RedirectPlan => {
       this.emitError(message);
       plan.failed = true;
       return plan;
     };
     for (const redir of redirections) {
-      const target = yield* this.expandWordG(yield* this.materializeWord(redir.target));
-      const op = redir.op;
-      if (op === '<<<' || op === '<<') {
-        const descriptor = redir.fd ?? 0;
-        if (descriptor === 0) plan.stdin = target + '\n';
-        else this.fdInputs.set(descriptor, new StdinSource(target + '\n'));
+      const written = wordSource(redir.target);
+      const target = yield* this.redirectionTarget(redir);
+      if (target === null) return fail(`bash: ${written}: ambiguous redirect`);
+      const reads = redir.op.startsWith('<');
+      const named = redir.descriptorVariable;
+      const duplicates = redir.op === '<&' || redir.op === '>&';
+      const descriptor = named === undefined ? redir.fd ?? (reads ? 0 : 1)
+        : duplicates && target === '-' ? Number(this.env.get(named) ?? NaN) : this.freeDescriptor(plan);
+      if (named !== undefined && Number.isInteger(descriptor)) {
+        plan.kept.add(descriptor);
+        if (!duplicates || target !== '-') this.env.set(named, String(descriptor));
+      }
+      if (redir.op === '<<<' || redir.op === '<<') {
+        bindInput(descriptor, new StdinSource(target + '\n'));
+        continue;
+      }
+      const copied = /^(\d+)(-?)$/.exec(target);
+      const both = redir.op === '&>' || redir.op === '&>>'
+        || (redir.op === '>&' && descriptor === 1 && named === undefined && copied === null && target !== '-' && target !== '');
+      if (duplicates && !both) {
+        if (target === '-') {
+          close(descriptor);
+          continue;
+        }
+        if (copied === null) return fail(`bash: ${written}: ${target === '' ? BAD_DESCRIPTOR : 'ambiguous redirect'}`);
+        const source = Number(copied[1]);
+        const sink = sinkOf(source);
+        const input = inputOf(source) ?? undefined;
+        if (sink === undefined && input === undefined) return fail(`bash: ${written}: ${BAD_DESCRIPTOR}`);
+        if (input !== undefined) bindInput(descriptor, input);
+        if (sink !== undefined && descriptor !== 0) plan.sinks.set(descriptor, sink);
+        if (copied[2] === '-' && source !== descriptor) close(source);
         continue;
       }
       if (this.io === null) continue;
-      if (op === '<') {
-        const descriptor = redir.fd ?? 0;
-        const content = this.io.readFile(this.absolutePath(target));
-        if (content === null) return fail(`bash: ${target}: No such file or directory`);
-        if (descriptor === 0) plan.stdin = content;
-        else this.fdInputs.set(descriptor, new StdinSource(content));
-        continue;
-      }
-      if (op === '<&') {
-        const descriptor = redir.fd ?? 0;
-        if (target === '-') {
-          if (descriptor !== 0) this.fdInputs.delete(descriptor);
-          continue;
+      const standardName = /^\/dev\/(?:fd\/(\d+)|std(in|out|err))$/.exec(target);
+      if (standardName !== null) {
+        const source = standardName[1] === undefined ? ['in', 'out', 'err'].indexOf(standardName[2]) : Number(standardName[1]);
+        const input = reads ? inputOf(source) : undefined;
+        const sink = reads ? undefined : sinkOf(source);
+        if (input) bindInput(descriptor, input);
+        if (sink !== undefined) {
+          plan.sinks.set(descriptor, sink);
+          if (both) plan.sinks.set(2, sink);
         }
-        const source = this.fdInputs.get(Number(target));
-        if (descriptor === 0 && source !== undefined) plan.stdin = source.readRest();
-        continue;
+        if (input || sink !== undefined) continue;
       }
-      if (op === '>&' && /^\d+$/.test(target) || (op === '>&' && target === '-')) {
-        const descriptor = redir.fd ?? 1;
-        if (target === '-') {
-          plan.sinks.set(descriptor, { kind: 'closed' });
-          continue;
-        }
-        const source = sinkOf(Number(target));
-        if (source === undefined) return fail(`bash: ${target}: Bad file descriptor`);
-        plan.sinks.set(descriptor, source);
+      const path = this.absolutePath(target);
+      if (redir.op === '<') {
+        const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, 'read') ?? null;
+        if (refusal !== null) return fail(this.openingFailure(target, refusal, false));
+        const directory = this.io.stat?.(path)?.type === 'directory';
+        const content = directory ? '' : this.io.readFile(path);
+        if (content === null) return fail(this.openingFailure(target, strerror('ENOENT'), false));
+        const opened = new StdinSource(content, directory ? strerror('EISDIR') : undefined, path);
+        readers.push({ path, source: opened });
+        bindInput(descriptor, opened);
+        if (descriptor === 0) plan.stdinPath = path;
         continue;
       }
       if (this.env.isRestricted()) return fail(restrictedRedirection(target));
-      const both = op === '&>' || op === '&>>' || op === '>&';
-      const append = op === '>>' || op === '&>>';
-      const descriptor = both ? 1 : (redir.fd ?? 1);
-      const path = this.absolutePath(target);
-      if (op === '>' && isShellOptionEnabled(this.env, 'noclobber') && this.io.stat?.(path)?.type === 'file') {
-        return fail(`bash: ${target}: cannot overwrite existing file`);
+      const append = redir.op === '>>' || redir.op === '&>>';
+      if (target !== '' && (redir.op === '>' || redir.op === '&>' || redir.op === '>&') && isShellOptionEnabled(this.env, 'noclobber')) {
+        const existing = this.io.stat?.(path) ?? null;
+        if (existing?.type === 'file' && existing.regular !== false) {
+          return fail(this.dashDiagnostics ? this.openingFailure(target, strerror('EEXIST'), true) : `bash: ${target}: cannot overwrite existing file`);
+        }
       }
+      const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, redir.op === '<>' ? 'update' : append ? 'append' : 'write') ?? null;
+      if (refusal !== null) return fail(this.openingFailure(target, refusal, true));
       try {
-        this.io.writeFile(path, '', append);
+        if (redir.op !== '<>' || this.io.readFile(path) === null) this.io.writeFile(path, '', append || redir.op === '<>');
       } catch (e) {
-        return fail(e instanceof Error ? this.redirectFailureText(e, undefined) : `bash: ${target}: cannot redirect`);
+        return fail(e instanceof Error ? this.redirectFailureText(e, undefined).replace(path, target) : `bash: ${target}: cannot redirect`);
       }
+      if (redir.op === '<>') {
+        const cursor = new StdinSource(this.io.readFile(path) ?? '');
+        bindInput(descriptor, cursor);
+        if (descriptor !== 0) plan.sinks.set(descriptor, { kind: 'file', path, cursor });
+        continue;
+      }
+      if (!append) for (const reader of readers) if (reader.path === path) reader.source.truncate();
       const sink: Sink = { kind: 'file', path };
       plan.sinks.set(descriptor, sink);
       if (both) plan.sinks.set(2, sink);
@@ -1673,20 +2356,74 @@ export class BashInterpreter {
     return plan;
   }
 
+  private bindDescriptors(plan: RedirectPlan): () => void {
+    const restores: Array<() => void> = [];
+    const bind = <V>(table: Map<number, V>, descriptor: number, value: V | null): void => {
+      const previous = table.get(descriptor);
+      if (value === null) table.delete(descriptor);
+      else table.set(descriptor, value);
+      if (plan.kept.has(descriptor)) return;
+      restores.push(() => {
+        if (previous === undefined) table.delete(descriptor);
+        else table.set(descriptor, previous);
+      });
+    };
+    for (const [descriptor, sink] of plan.sinks) {
+      if (descriptor > 2) bind(this.fdOutputs, descriptor, sink.kind === 'closed' ? null : this.lastingSink(sink));
+      else if (sink.kind === 'closed') bind(this.fdOutputs, descriptor, sink);
+    }
+    for (const [descriptor, source] of plan.inputs) bind(this.fdInputs, descriptor, source);
+    return () => restores.reverse().forEach((restore) => restore());
+  }
+
+  private lastingSink(sink: Sink): Sink {
+    return sink.kind === 'out' ? this.originalOutput(1) : sink.kind === 'err' ? this.originalOutput(2) : sink;
+  }
+
+  private awayUnder(plan: RedirectPlan): ReadonlySet<number> {
+    const away = new Set(this.awayFromTerminal);
+    for (const stream of [1, 2] as const) {
+      const sink = plan.sinks.get(stream);
+      if (sink === undefined) continue;
+      const source = sink.kind === 'out' ? 1 : sink.kind === 'err' ? 2 : sink.kind === 'original' ? sink.stream : null;
+      if (source === null || this.awayFromTerminal.has(source)) away.add(stream);
+      else away.delete(stream);
+    }
+    return away;
+  }
+
+  private terminalDescriptors(): ReadonlySet<number> {
+    return new Set([0, 1, 2].filter((descriptor) => (descriptor === 0 ? this.stdin === null
+      : !this.awayFromTerminal.has(descriptor) && this.shellTarget(descriptor === 1 ? 1 : 2).kind === 'original')));
+  }
+
   private *runWithPlan<T>(plan: RedirectPlan, command: string | undefined, body: () => Effects<T>): Effects<T> {
     const savedStdin = this.stdin;
-    if (plan.stdin !== undefined) this.stdin = new StdinSource(plan.stdin);
+    const savedAway = this.awayFromTerminal;
+    this.awayFromTerminal = this.awayUnder(plan);
+    if (plan.stdin !== undefined) this.stdin = plan.stdin;
     const outer = this.log;
-    const capture = plan.sinks.size > 0;
+    const outerRedirect = this.execRedirect;
+    const releaseDescriptors = this.bindDescriptors(plan);
+    const capture = plan.sinks.has(1) || plan.sinks.has(2) || this.fdOutputs.has(1);
     const inner = capture ? new OutputLog() : null;
     if (inner !== null) this.log = inner;
     try {
       return yield* body();
     } finally {
       this.stdin = savedStdin;
+      this.awayFromTerminal = savedAway;
+      releaseDescriptors();
       if (inner !== null) {
+        const lasting = this.execRedirect?.log === inner ? this.execRedirect.targets : null;
+        this.settleBackground(inner);
+        if (lasting !== null) this.settleExecRedirect();
         this.log = outer;
         this.deliver(plan, inner, command);
+        if (lasting !== null) {
+          this.execRedirect = outerRedirect;
+          for (const [stream, sink] of lasting) if (sink.kind === 'file' && !plan.sinks.has(stream)) this.redirectShell(stream, sink);
+        }
       }
     }
   }
@@ -1698,30 +2435,57 @@ export class BashInterpreter {
     }
     const plan = yield* this.openRedirections(redirections);
     if (plan.failed) {
-      this.env.lastExitCode = 1;
+      this.redirectionRefused();
       return;
     }
     yield* this.runWithPlan(plan, undefined, body);
   }
 
-  private deliver(plan: RedirectPlan, captured: OutputLog, command: string | undefined): void {
+  private fileBehind(plan: RedirectPlan, descriptor: 1 | 2): string | null {
+    const sink = plan.sinks.get(descriptor);
+    if (sink?.kind === 'file') return sink.path;
+    if (sink?.kind === 'original' || this.execRedirect?.log !== this.log) return null;
+    const inherited = this.execRedirect.targets.get(sink === undefined ? descriptor : sink.kind === 'out' ? 1 : 2);
+    return inherited?.kind === 'file' ? inherited.path : null;
+  }
+
+  private writeToFile(sink: Extract<Sink, { kind: 'file' }>, text: string): void {
+    if (sink.cursor === undefined) this.io!.writeFile(sink.path, text, true);
+    else this.io!.writeFile(sink.path, sink.cursor.overwrite(text), false);
+  }
+
+  private deliver(plan: Pick<RedirectPlan, 'sinks'>, captured: OutputLog, command: string | undefined): void {
+    let failure: string | null = null;
     for (const chunk of captured.entries()) {
       const fd = chunk.fd === 2 || (chunk.ambiguous && plan.sinks.has(1) !== plan.sinks.has(2)) ? 2 : 1;
       const sink = plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' as const } : { kind: 'err' as const });
       switch (sink.kind) {
         case 'out': this.log.write(1, fd === 2 && chunk.ambiguous ? withTrailingNewline(chunk.text) : chunk.text, fd === 2 && chunk.ambiguous ? 'never' : chunk.newline, chunk.ambiguous && chunk.fd === 1); break;
-        case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : withTrailingNewline(chunk.text), 'never'); break;
+        case 'original': sink.console.log.write(sink.stream, chunk.text, chunk.newline, false, true); break;
+        case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : chunkText(chunk), 'never'); break;
         case 'file':
           try {
-            this.io!.writeFile(sink.path, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text, true);
+            this.writeToFile(sink, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text);
           } catch (e) {
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
-            this.env.lastExitCode = 1;
+            this.env.lastExitCode = e instanceof RedirectWriteError && command !== undefined ? standardOutputFailure(command, e.reason).status : 1;
           }
           break;
-        default: break;
+        default:
+          if (fd === 1 && chunk.text !== '' && command !== undefined) {
+            const refused = closedOutput(command, isShellBuiltinName(command));
+            failure = this.dashDiagnostics && dashBuiltinKind(command) !== undefined ? `bash: ${command}: ${command}: I/O error\n` : refused.text;
+            this.env.lastExitCode = refused.exitCode;
+          }
       }
     }
+    if (failure === null) return;
+    const outer = this.log;
+    const complaint = new OutputLog();
+    this.log = complaint;
+    this.emitError(failure);
+    this.log = outer;
+    this.deliver({ sinks: new Map([...plan.sinks].filter(([descriptor]) => descriptor !== 1)) }, complaint, undefined);
   }
 
   /**
@@ -1735,69 +2499,88 @@ export class BashInterpreter {
   private *applyExecRedirections(redirections: Redirection[]): Effects<void> {
     for (const redir of redirections) {
       if (redir.target.type === 'ProcessSubstitution' && redir.target.direction === 'out' && (redir.op === '>' || redir.op === '>>') && (redir.fd ?? 1) === 1) {
-        this.execRedirect ??= { from: this.log.entries().length };
-        this.execRedirect.stdout = { path: this.allocateProcSubPath(), append: false, pipe: redir.target.command };
+        this.redirectShell(1, undefined, { pipe: redir.target.command, pipedStreams: new Set<1 | 2>([1]) });
         continue;
       }
-      const target = yield* this.expandWordG(redir.target);
-      const fd = redir.fd ?? (redir.op === '<' || redir.op === '<&' ? 0 : 1);
-      if (redir.op === '>&' && fd === 2 && target === '1' && this.execRedirect?.stdout !== undefined) {
-        this.execRedirect.mergeStderr = true;
+      if (redir.op === '>&' && redir.fd === 2 && wordSource(redir.target) === '1' && this.execRedirect?.pipedStreams.has(1) === true) {
+        this.redirectShell(2, undefined, { pipedStreams: new Set<1 | 2>([1, 2]) });
         continue;
       }
-      if (redir.op === '<' && fd >= 3) {
-        const content = this.io?.readFile(this.absolutePath(target));
-        if (content == null) {
-          this.emitError(`bash: ${target}: No such file or directory`);
-          this.env.lastExitCode = 1;
-          return;
-        }
-        this.fdInputs.set(fd, new StdinSource(content));
-        this.io?.holdShellDescriptor?.(fd, this.absolutePath(target), 'r');
-        continue;
-      }
-      if (target === '-') {
-        this.fdOutputs.delete(fd);
-        this.fdInputs.delete(fd);
-        if (fd >= 3) this.io?.releaseShellDescriptor?.(fd);
-        continue;
-      }
-      if (redir.op === '>&' && fd >= 3 && /^\d+$/.test(target)) {
-        const source = Number(target);
-        const sink: Sink | undefined = source === 1 ? { kind: 'out' } : source === 2 ? { kind: 'err' } : this.fdOutputs.get(source);
-        if (sink === undefined) {
-          this.emitError(`bash: ${source}: Bad file descriptor`);
-          this.env.lastExitCode = 1;
-          return;
-        }
-        this.fdOutputs.set(fd, sink);
-        continue;
-      }
-      if (redir.op !== '>' && redir.op !== '>>') continue;
-      if (this.env.isRestricted()) {
-        this.refuseRestricted(restrictedRedirection(target));
+      const plan = yield* this.openRedirections([redir], (stream) => this.shellTarget(stream));
+      if (plan.failed) {
+        this.redirectionRefused();
+        if (this.dashDiagnostics) throw new ExitSignal(2);
         return;
       }
-      const path = this.io ? this.absolutePath(target) : target;
-      const append = redir.op === '>>';
-      if (fd >= 3) {
-        this.io?.writeFile(path, '', append);
-        this.fdOutputs.set(fd, { kind: 'file', path });
-        this.io?.holdShellDescriptor?.(fd, path, append ? 'a' : 'w');
-        continue;
-      }
-      this.execRedirect ??= { from: this.log.entries().length };
-      if (fd === 2) this.execRedirect.stderr = { path, append };
-      else this.execRedirect.stdout = { path, append };
+      this.keepDescriptors(plan);
     }
     this.env.lastExitCode = 0;
+  }
+
+  private keepDescriptors(plan: RedirectPlan): void {
+    if (plan.stdin !== undefined) this.stdin = plan.stdin;
+    for (const [descriptor, opened] of plan.sinks) {
+      const sink = opened.kind === 'file' && opened.path === '/dev/tty' ? this.originalOutput(descriptor === 2 ? 2 : 1) : opened;
+      if (descriptor <= 2) {
+        this.redirectShell(descriptor === 2 ? 2 : 1, sink);
+        if (sink.kind === 'closed') this.fdOutputs.set(descriptor, sink);
+        else this.fdOutputs.delete(descriptor);
+        continue;
+      }
+      if (sink.kind === 'closed') {
+        this.fdOutputs.delete(descriptor);
+        this.io?.releaseShellDescriptor?.(descriptor);
+        continue;
+      }
+      this.fdOutputs.set(descriptor, sink);
+      if (sink.kind === 'file') this.io?.holdShellDescriptor?.(descriptor, sink.path, 'w');
+    }
+    for (const [descriptor, source] of plan.inputs) {
+      if (source === null) {
+        this.fdInputs.delete(descriptor);
+        if (descriptor > 2) this.io?.releaseShellDescriptor?.(descriptor);
+        continue;
+      }
+      this.fdInputs.set(descriptor, source);
+      if (descriptor > 2 && source.path !== undefined) this.io?.holdShellDescriptor?.(descriptor, source.path, 'r');
+    }
+  }
+
+  private originalOutput(stream: 1 | 2): Sink {
+    const log = this.execRedirect?.log ?? this.log;
+    const console: OutputConsole = log === this.memory.console.log ? this.memory.console : { log };
+    return { kind: 'original', console, stream };
+  }
+
+  private shellTarget(stream: 1 | 2): Sink {
+    return this.execRedirect?.targets.get(stream) ?? this.originalOutput(stream);
+  }
+
+  private redirectShell(stream: 1 | 2, target: Sink | undefined, pipe?: Partial<Pick<ExecRedirect, 'pipe' | 'pipedStreams'>>): void {
+    this.settleExecRedirect();
+    const current = this.execRedirect ?? { log: this.log, from: this.log.entries().length, targets: new Map(), pipedStreams: new Set<1 | 2>() };
+    const targets = new Map(current.targets);
+    if (target === undefined || (target.kind === 'original' && target.stream === stream)) targets.delete(stream);
+    else targets.set(stream, target);
+    this.execRedirect = { ...current, targets, ...pipe };
+    if (current.log === this.memory.console.log) this.memory.outputs = targets;
+  }
+
+  private settleExecRedirect(): void {
+    const redirect = this.execRedirect;
+    if (redirect === null || !this.io) return;
+    for (const chunk of redirect.log.takeFrom(redirect.from, new Set(redirect.targets.keys())).entries()) {
+      const target = redirect.targets.get(chunk.fd);
+      if (target?.kind === 'file') this.writeToFile(target, chunkText(chunk));
+      else if (target?.kind === 'original') target.console.log.write(target.stream, chunk.text, chunk.newline, false, true);
+    }
   }
 
   private redirectFailureText(error: Error, command: string | undefined): string {
     if (!(error instanceof RedirectWriteError)) return error.message;
     if (command === undefined) return `bash: write error: ${error.reason}`;
-    if (STANDARD_OUTPUT_WRITERS.has(command)) return `${command}: error writing 'standard output': ${error.reason}`;
-    return `${isBuiltin(command) ? 'bash: ' : ''}${command}: write error: ${error.reason}`;
+    if (this.dashDiagnostics && dashBuiltinKind(command) !== undefined) return `bash: ${command}: ${command}: I/O error`;
+    return `${isBuiltin(command) ? 'bash: ' : ''}${standardOutputFailure(command, error.reason).text}`;
   }
 
   // ─── If ───────────────────────────────────────────────────────
@@ -1840,7 +2623,7 @@ export class BashInterpreter {
   private *loopCheckpoint(iterations: number): Effects<void> {
     if (iterations % LOOP_CHECKPOINT_INTERVAL !== 0) return;
     yield { argv: [], checkpoint: true };
-    if (this.interrupt?.requested === true) throw new ExitSignal(INTERRUPTED_EXIT_CODE);
+    if (this.interrupt?.requested === true) throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
   }
 
   private *runLoopBody(body: CommandList): Effects<'continue' | 'break'> {
@@ -1869,11 +2652,13 @@ export class BashInterpreter {
       : this.env.getPositionalArgs();
 
     if (node.select === true) {
+      yield* this.trace(() => tracedLoopHead(node));
       yield* this.runSelect(node, items);
       return;
     }
     let status = 0;
     for (const item of items) {
+      if (!this.dashDiagnostics) yield* this.trace(() => tracedLoopHead(node));
       this.env.set(node.variable, item);
       const outcome = yield* this.runLoopBody(node.body);
       status = this.env.lastExitCode;
@@ -1937,6 +2722,7 @@ export class BashInterpreter {
   // ─── Case ─────────────────────────────────────────────────────
 
   private *visitCase(node: CaseClause): Effects<void> {
+    if (!this.dashDiagnostics) yield* this.trace(() => tracedCaseHead(node));
     const value = yield* this.expandWordG(node.word);
     const nocase = isShellOptionEnabled(this.env, 'nocasematch');
 
@@ -1964,8 +2750,15 @@ export class BashInterpreter {
   // ─── Function Definition ──────────────────────────────────────
 
   private visitFunctionDef(node: FunctionDef): void {
+    if (this.env.isFunctionReadonly(node.name)) {
+      this.emitError(`bash: ${node.name}: readonly function\n`);
+      this.env.lastExitCode = 1;
+      return;
+    }
     this.functions.set(node.name, node.body);
-    this.functionSources.set(node.name, this.runningSource ?? (this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
+    if (this.interactive) this.memory.functionLines.set(node.name, node.position?.line ?? this.currentLine);
+    if (isFunctionExported(this.env, node.name)) exportFunction(this.env, node.name, node.body);
+    this.functionSources.set(node.name, this.runningSource ?? (this.commandSource !== 'command' && this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
     this.env.lastExitCode = 0;
   }
 
@@ -1977,16 +2770,22 @@ export class BashInterpreter {
     const childEnv = this.env.createChild();
     this.env = childEnv;
     this.env.setPositionalArgs(args);
+    const callerBase = this.functionBase;
+    const callerLine = this.currentLine;
+    if (this.interactive) this.functionBase = (this.memory.functionLines.get(name) ?? 1) - 1;
     try {
       yield* this.visitCommand(body);
     } catch (e) {
       if (e instanceof ReturnSignal) {
         this.env.lastExitCode = e.exitCode;
       } else {
+        this.locateFailure(e);
         throw e;
       }
     } finally {
       yield* this.fireSignalTrap('RETURN');
+      this.functionBase = callerBase;
+      this.currentLine = callerLine;
       savedEnv.lastExitCode = this.env.lastExitCode;
       this.env = savedEnv;
       this.callFrames.shift();
@@ -1995,6 +2794,7 @@ export class BashInterpreter {
   }
 
   private builtinActive(name: string): boolean {
+    if (this.dashDiagnostics) return dashBuiltinKind(name) !== undefined && (isBuiltin(name) || name === 'chdir');
     return isBuiltin(name) && !this.env.isBuiltinDisabled(name);
   }
 
@@ -2009,12 +2809,85 @@ export class BashInterpreter {
       this.env.lastExitCode = 1;
       return;
     }
-    const result = executeBuiltin(
-      name, rest.slice(1), this.env, this.functions, this.io ?? undefined,
+    if (this.leavesShell(name)) {
+      yield* this.leaveWith(name, rest.slice(1), null);
+      return;
+    }
+    this.runBuiltin(name, rest.slice(1));
+  }
+
+  private runBuiltin(name: string, args: string[]): void {
+    const shared = executeBuiltin(
+      name === 'chdir' && this.dashDiagnostics ? 'cd' : name,
+      this.dashDiagnostics ? dashArguments(name, args, (variable) => this.env.get(variable)) : args, this.env, this.functions, this.io ?? undefined,
       this.stdin ?? undefined, this.aliases, (fd) => this.fdInputs.get(fd),
     );
+    const result = this.dashDiagnostics ? dashChunks(dashWording(name, args, shared)) : shared;
     this.emitResult({ ...result, lineOriented: false }, result.exitCode);
     this.env.lastExitCode = result.exitCode;
+  }
+
+  private readonly hashedCommands = new Map<string, string>();
+
+  private dashShell(): DashShell {
+    return {
+      aliases: this.aliases,
+      positionalCount: this.env.getPositionalArgs().length,
+      insideFunction: this.callFrames.length > 0,
+      isReadonly: (name) => this.env.isReadonly(name),
+      optionEnabled: (name) => isShellOptionEnabled(this.env, name),
+    };
+  }
+
+  private *answeredByDash(args: readonly string[], endsShell: boolean): Effects<boolean> {
+    const [name, ...rest] = args;
+    const kind = dashBuiltinKind(name);
+    if (kind !== 'special' && this.functions.has(name)) return false;
+    if (kind === undefined) {
+      const path = name.includes('/') ? name : this.commandPath(name);
+      if (path !== null) {
+        if (path !== name) this.hashedCommands.set(name, path);
+        return false;
+      }
+      this.emitError(`bash: ${name}: not found`);
+      this.env.lastExitCode = 127;
+      return true;
+    }
+    const described = name === 'type' || name === 'hash' || (name === 'command' && /^-[pvV]*[vV]/.test(rest[0] ?? ''));
+    const answer = dashAnswer(name, rest, this.dashShell()) ?? (described ? yield* this.dashDescription(name, rest) : null);
+    if (answer === null) return false;
+    this.emitResult({ ...dashChunks(answer), lineOriented: false }, answer.exitCode);
+    this.env.lastExitCode = answer.exitCode;
+    if (endsShell && kind === 'special' && answer.exitCode === 2 && !this.interactive) throw new ExitSignal(2);
+    return true;
+  }
+
+  private *dashDescription(name: string, args: readonly string[]): Effects<DashAnswer> {
+    const { operands, letters } = dashOptions(name, args);
+    if (name === 'hash') {
+      if (letters.has('r')) this.hashedCommands.clear();
+      else if (operands.length === 0) return { output: [...this.hashedCommands.values()].map((path) => `${path}\n`).join(''), stderr: '', exitCode: 0 };
+      for (const word of operands) {
+        const path = this.commandPath(word);
+        if (path !== null && dashBuiltinKind(word) === undefined) this.hashedCommands.set(word, path);
+      }
+      const missing = operands.filter((word) => dashBuiltinKind(word) === undefined && !this.functions.has(word) && this.commandPath(word) === null);
+      return { output: '', stderr: missing.map((word) => `bash: hash: ${word}: not found\n`).join(''), exitCode: missing.length > 0 ? 1 : 0 };
+    }
+    const verbose = name === 'type' || letters.has('V');
+    const words = name === 'type' ? args : operands.slice(0, 1);
+    const found = words.map((word) => describeForDash(word, verbose, {
+      alias: this.aliases.get(word)?.value, isFunction: this.functions.has(word), path: word.includes('/') && this.io?.stat?.(this.absolutePath(word)) == null ? null : this.commandPath(word),
+    }));
+    return { output: found.map(({ text }) => text).join(''), stderr: '', exitCode: found.some(({ known }) => !known) ? 127 : 0 };
+  }
+
+  private *runFixCommand(rest: string[]): Effects<void> {
+    const host = this.io?.historyHost?.((name) => this.env.get(name));
+    const result = host === undefined ? { output: '', exitCode: 0 } : runFixCommand(rest, host);
+    this.emitResult({ ...result, lineOriented: false }, result.exitCode);
+    this.env.lastExitCode = result.exitCode;
+    if (result.rerun !== undefined) yield* this.executeEvalG(result.rerun, false, this.currentLine);
   }
 
   private *runHash(rest: string[]): Effects<void> {
@@ -2065,6 +2938,11 @@ export class BashInterpreter {
       if (handler !== '') yield* this.executeEvalG(handler, false, this.currentLine);
       return true;
     }
+    if (this.readsTerminal && !this.inSubshell()) {
+      if (name === 'INT') throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
+      if (name === 'TERM' || name === 'QUIT') return true;
+    }
+    if (name === 'KILL') this.env.clearTrap('EXIT');
     if (terminatesByDefault(name)) throw new ExitSignal(128 + signalNumber(name));
     return true;
   }
@@ -2072,8 +2950,9 @@ export class BashInterpreter {
   // ─── Eval ─────────────────────────────────────────────────────
 
   private *executeEvalG(code: string, sourced = false, firstLine = 1, label?: string): Effects<void> {
+    this.evaluationDepth++;
     try {
-      const ast = parseScript(code, firstLine, this.interactive || isShellOptionEnabled(this.env, 'extglob') ? 'always' : 'declared');
+      const ast = parseScript(code, firstLine, this.interactive || isShellOptionEnabled(this.env, 'extglob') ? 'always' : 'declared', this.dialect);
       let input = InputLines.of(ast);
       yield* this.visitEchoing(ast.body, input, !sourced);
       const last = yield* this.resumeUnderExtglob(ast, (next) => {
@@ -2081,7 +2960,10 @@ export class BashInterpreter {
         return this.visitEchoing(next.body, input, !sourced);
       });
       this.echoInput(input, last.syntaxFailure?.line ?? Infinity, !sourced);
-      if (last.syntaxFailure !== undefined) this.reportSyntaxFailure(last.syntaxFailure, label ?? this.syntaxLabel());
+      if (last.syntaxFailure !== undefined) {
+        this.reportSyntaxFailure(last.syntaxFailure, label ?? this.syntaxLabel());
+        if (last.syntaxFailure.inSubstitution && !this.interactive) throw new ExitSignal(this.commandSource === 'command' ? 127 : 1);
+      }
     } catch (e) {
       if (sourced && e instanceof ReturnSignal) {
         this.env.lastExitCode = e.exitCode;
@@ -2089,24 +2971,50 @@ export class BashInterpreter {
       }
       if (e instanceof ExitSignal || e instanceof ReturnSignal ||
           e instanceof BreakSignal || e instanceof ContinueSignal ||
-          e instanceof BashRuntimeError || e instanceof ArithmeticError || e instanceof DaemonParkSignal) {
+          e instanceof BashRuntimeError || e instanceof ArithmeticError || e instanceof DaemonParkSignal || (this.dashDiagnostics && isReadonlyFailure(e))) {
         throw e;
       }
+      if (isReadonlyFailure(e)) this.emitError(e.message);
       this.env.lastExitCode = 1;
+    } finally {
+      this.evaluationDepth--;
     }
   }
 
   // ─── Source ───────────────────────────────────────────────────
 
-  private *executeSource(filePath: string, extraArgs: string[]): Effects<void> {
+  private fileAlongPath(name: string): string | null {
+    for (const directory of (this.env.get('PATH') ?? '').split(':')) {
+      const candidate = `${directory === '' ? '.' : directory}/${name}`;
+      if (this.io?.stat?.(this.absolutePath(candidate))?.type === 'file') return candidate;
+    }
+    return null;
+  }
+
+  private *executeSource(filePath: string, extraArgs: string[], word: string): Effects<void> {
     if (!this.io) {
       this.env.lastExitCode = 1;
       return;
     }
-    const path = this.absolutePath(filePath);
-    const content = this.io.readFile(path);
+    const sought = this.dashDiagnostics && !filePath.includes('/') ? this.fileAlongPath(filePath) : filePath;
+    if (sought === null) {
+      this.emitError(`bash: .: ${filePath}: not found`);
+      throw new ExitSignal(2);
+    }
+    const path = this.absolutePath(sought);
+    if (this.io.stat?.(path)?.type === 'directory') {
+      this.emitError(`bash: ${word}: ${filePath}: is a directory`);
+      this.env.lastExitCode = 1;
+      return;
+    }
+    const refusal = this.io.openRefusal?.(path, 'read') ?? null;
+    const content = refusal === null ? this.io.readFile(path) : null;
+    if (content === null && this.dashDiagnostics) {
+      this.emitError(this.openingFailure(filePath, refusal ?? strerror('ENOENT'), false).replace(/^bash: /, 'bash: .: '));
+      throw new ExitSignal(2);
+    }
     if (content === null) {
-      this.emitError(`bash: ${filePath}: No such file or directory`);
+      this.emitError(`bash: ${filePath}: ${refusal ?? strerror('ENOENT')}`);
       this.env.lastExitCode = 1;
       return;
     }
@@ -2118,7 +3026,7 @@ export class BashInterpreter {
     this.callFrames.unshift({ name: 'source', source: filePath, line: this.currentLine, isFunction: false });
     this.publishCallFrames(this.env);
     try {
-      yield* this.executeEvalG(content, true, 1, filePath);
+      yield* this.underDashCommand(filePath, () => this.executeEvalG(content, true, 1, filePath));
     } finally {
       this.callFrames.shift();
       this.runningSource = outerSource;
@@ -2130,45 +3038,55 @@ export class BashInterpreter {
 
   // ─── Brace Group & Subshell ───────────────────────────────────
 
-  private captureUmask(): number | undefined {
-    return this.io?.getUmask?.();
-  }
-
-  private restoreUmask(saved: number | undefined): void {
-    if (saved !== undefined) this.io?.setUmask?.(saved);
+  private forkProcessState(startsJobOfTheShell = false): () => void {
+    this.settleExecRedirect();
+    const umask = this.io?.getUmask?.();
+    const leaveJobs = startsJobOfTheShell ? undefined : this.io?.forkJobs?.();
+    const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
+    return () => {
+      this.settleExecRedirect();
+      leaveJobs?.();
+      if (umask !== undefined) this.io?.setUmask?.(umask);
+      refill(this.fdOutputs, outputs);
+      refill(this.fdInputs, inputs);
+      this.stdin = stdin;
+      this.execRedirect = redirect;
+      this.memory.outputs = lasting;
+    };
   }
 
   private announceBackground(pid: number): void {
-    if (!this.interactive) return;
+    if (!this.interactive || !this.announcesJobs) return;
     const text = this.io?.backgroundAnnouncement?.(pid);
     if (text) this.log.write(1, `${text}\n`, 'never');
   }
 
-  private *runBackgroundGroup(group: Subshell | BraceGroup, label: string): Effects<void> {
+  private *runBackgroundGroup(group: Subshell | BraceGroup, label: string, loneCommand = false): Effects<void> {
     const io = this.io!;
     const pid = io.beginBackgroundSubshell!(label);
     this.env.recordBackgroundPid(String(pid));
+    this.launchedInto(pid);
     const parentEnv = this.env;
     const parentLog = this.log;
     const parentImage = this.execImage;
     const childEnv = parentEnv.createSubshell();
     this.env = childEnv;
-    this.log = new OutputLog();
+    this.log = new OutputLog(() => io.elapsedClock?.() ?? 0);
     this.execImage = null;
-    let output = '';
+    let output: readonly BackgroundChunk[] = [];
     let parked = false;
-    const savedUmask = this.captureUmask();
+    const endProcess = this.forkProcessState();
     this.daemonDepth++;
     try {
-      yield* this.withRedirections(group.redirections, () => this.visitCommandList(group.body));
+      yield* this.withRedirections(group.redirections, () => this.inChildShell(group, () => this.visitCommandList(group.body)));
     } catch (error) {
-      if (error instanceof ExitSignal) childEnv.lastExitCode = error.exitCode;
-      else if (error instanceof DaemonParkSignal) parked = true;
-      else throw error;
+      if (error instanceof DaemonParkSignal) parked = true;
+      else childEnv.lastExitCode = this.isolatedStatus(error, loneCommand);
     } finally {
-      this.restoreUmask(savedUmask);
+      endProcess();
       this.daemonDepth--;
-      output = this.log.terminal();
+      this.settleBackground(this.log);
+      output = timedChunks(this.log);
       this.log = parentLog;
       this.env = parentEnv;
     }
@@ -2189,12 +3107,12 @@ export class BashInterpreter {
     // Subshell forks an isolated snapshot — writes never leak back.
     const savedEnv = this.env;
     const childEnv = this.env.createSubshell();
-    const savedUmask = this.captureUmask();
+    const endProcess = this.forkProcessState();
     this.env = childEnv;
-    let status: number;
+    let status = 0;
     try {
       try {
-        yield* this.visitCommandList(node.body);
+        yield* this.inChildShell(node, () => this.visitCommandList(node.body));
         status = childEnv.lastExitCode;
       } catch (e) {
         status = this.isolatedStatus(e);
@@ -2203,9 +3121,25 @@ export class BashInterpreter {
       yield* this.fireExitTrap();
     } finally {
       this.env = savedEnv;
-      this.restoreUmask(savedUmask);
+      endProcess();
     }
     savedEnv.lastExitCode = status;
+  }
+
+  private *inChildShell(group: Subshell | BraceGroup, run: () => Effects<void>): Effects<void> {
+    const paren = group.type === 'Subshell';
+    const savedTail = this.inPlaceTail;
+    const savedPipelineStage = this.pipelineStage;
+    this.inPlaceTail = paren ? subshellTail(group.body) : null;
+    this.pipelineStage = false;
+    if (paren) this.parenSubshellDepth++;
+    try {
+      yield* run();
+    } finally {
+      this.inPlaceTail = savedTail;
+      this.pipelineStage = savedPipelineStage;
+      if (paren) this.parenSubshellDepth--;
+    }
   }
 
   // ─── [[ … ]] Extended Test ────────────────────────────────────
@@ -2216,25 +3150,33 @@ export class BashInterpreter {
   }
 
   /** Recursive evaluator for the `[[ … ]]` expression tree. */
-  private *evalDB(expr: DBExpr): Effects<boolean> {
+  private *evalDB(expr: DBExpr, inverted = false): Effects<boolean> {
     switch (expr.kind) {
       case 'or':  return (yield* this.evalDB(expr.left)) || (yield* this.evalDB(expr.right));
       case 'and': return (yield* this.evalDB(expr.left)) && (yield* this.evalDB(expr.right));
-      case 'not': return !(yield* this.evalDB(expr.expr));
-      case 'lit': return (yield* this.expandWordG(expr.word)) !== '';
+      case 'not': return !(yield* this.evalDB(expr.expr, expr.expr.kind !== 'and' && expr.expr.kind !== 'or' && expr.expr.parenthesized !== true));
+      case 'lit': {
+        const text = yield* this.expandWordG(expr.word);
+        yield* this.trace(() => tracedCondition(inverted, ['-n', text]));
+        return text !== '';
+      }
       case 'unary': {
         const v = yield* this.expandWordG(expr.arg);
+        yield* this.trace(() => tracedCondition(inverted, [expr.op, v]));
         return yield* this.dbUnary(expr.op, v);
       }
       case 'binary': {
         const lhs = yield* this.expandWordG(expr.lhs);
         if (expr.op === '=' || expr.op === '==' || expr.op === '!=') {
           const pattern = yield* this.expandPatternG(expr.rhs);
+          yield* this.trace(() => tracedCondition(inverted, [lhs, expr.op, pattern]));
           const matched = fnmatch(pattern, lhs, { extglob: true, nocase: isShellOptionEnabled(this.env, 'nocasematch') });
           return expr.op === '!=' ? !matched : matched;
         }
-        const rhs = yield* this.expandWordG(expr.rhs);
-        return yield* this.dbBinary(expr.op, lhs, rhs, expr.rhs);
+        const expanded = yield* this.expandWordG(expr.rhs);
+        const rhs = expr.op === '=~' ? this.buildRegexPattern(expr.rhs, expanded) : expanded;
+        yield* this.trace(() => tracedCondition(inverted, [lhs, expr.op, rhs]));
+        return yield* this.dbBinary(expr.op, lhs, rhs);
       }
     }
   }
@@ -2246,6 +3188,7 @@ export class BashInterpreter {
       case '-v': return this.variableIsSet(v);
       case '-o': return isShellOptionEnabled(this.env, v);
     }
+    this.io?.tellTerminalDescriptors?.(this.terminalDescriptors());
     const result = normalizeResult(yield { argv: ['test', op, v], env: this.childEnvironment([]) });
     return result.exitCode === 0;
   }
@@ -2258,9 +3201,9 @@ export class BashInterpreter {
     return this.env.getArrayElement(name, Number(evaluateArithmetic(subscript, this.env))) !== undefined;
   }
 
-  private *dbBinary(op: string, lhs: string, rhs: string, rhsWord: Word): Effects<boolean> {
+  private *dbBinary(op: string, lhs: string, rhs: string): Effects<boolean> {
     switch (op) {
-      case '=~': return this.regexMatch(lhs, rhs, rhsWord);
+      case '=~': return this.regexMatch(lhs, rhs);
       case '<':  return lhs < rhs;
       case '>':  return lhs > rhs;
       case '-eq':
@@ -2290,8 +3233,7 @@ export class BashInterpreter {
    * as a regex and quoted RHS as a literal; we approximate via the
    * Word AST (LiteralWord → regex, quoted forms → literal).
    */
-  private regexMatch(value: string, pattern: string, patternWord: Word): boolean {
-    const source = this.buildRegexPattern(patternWord, pattern);
+  private regexMatch(value: string, source: string): boolean {
     try {
       const re = new RegExp(source, isShellOptionEnabled(this.env, 'nocasematch') ? 'i' : '');
       const m = re.exec(value);
@@ -2319,6 +3261,7 @@ export class BashInterpreter {
 
   private *arithmeticG(text: string): Effects<bigint> {
     const expanded = yield* this.withSubstitutions((cmdExec) => expandArithmeticText(text, this.env, cmdExec));
+    yield* this.trace(() => `(( ${expanded} ))`);
     return evaluateArithmeticExpression(expanded, this.env);
   }
 
@@ -2335,11 +3278,11 @@ export class BashInterpreter {
   // ─── for ((init; cond; update)) ──────────────────────────────
 
   private *visitCStyleFor(node: CStyleForClause): Effects<void> {
-    if (node.init) yield* this.arithmeticG(node.init);
+    yield* this.arithmeticG(node.init);
     let iters = 0;
     while (iters++ < this.loopIterationCap(SYNCHRONOUS_ARITHMETIC_LOOP_CAP)) {
       yield* this.loopCheckpoint(iters);
-      if (node.cond && (yield* this.arithmeticG(node.cond)) === 0n) break;
+      if ((yield* this.arithmeticG(node.cond)) === 0n) break;
       this.loopDepth++;
       try {
         yield* this.visitCommandList(node.body);
@@ -2354,7 +3297,7 @@ export class BashInterpreter {
       } finally {
         this.loopDepth--;
       }
-      if (node.update) yield* this.arithmeticG(node.update);
+      yield* this.arithmeticG(node.update);
     }
   }
 }
@@ -2369,9 +3312,12 @@ function isLoopCommand(command: Pipeline['commands'][number]): boolean {
     || command.type === 'CStyleForClause' || (command.type === 'ForClause' && command.select !== true);
 }
 
-function loopAsGroup(node: AndOrList, loop: Pipeline['commands'][number]): BraceGroup {
-  const foreground: AndOrList = { ...node, first: { ...node.first, commands: [loop] }, rest: [], background: false };
-  return { type: 'BraceGroup', body: { type: 'CommandList', commands: [foreground] }, redirections: [] };
+function timedChunks(log: OutputLog): readonly BackgroundChunk[] {
+  return log.entries().map((chunk) => ({ fd: chunk.fd, text: chunkText(chunk), at: chunk.at ?? 0 }));
+}
+
+function foregroundGroup(node: AndOrList): BraceGroup {
+  return { type: 'BraceGroup', body: { type: 'CommandList', commands: [{ ...node, background: false }] }, redirections: [] };
 }
 
 /** True for a bare `true`/`:` (expectTrue) or `false` (!expectTrue) condition
@@ -2387,6 +3333,14 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
   const w = cmd.words[0];
   if (w.type !== 'LiteralWord') return false;
   return expectTrue ? (w.value === 'true' || w.value === ':') : w.value === 'false';
+}
+
+function isShellProgram(name: string): boolean {
+  return ['bash', 'sh', 'dash'].includes(name.slice(name.lastIndexOf('/') + 1));
+}
+
+function isLoneSimpleCommand(node: AndOrList): boolean {
+  return node.rest.length === 0 && node.first.commands.length === 1 && node.first.commands[0].type === 'SimpleCommand';
 }
 
 function isReadonlyFailure(e: unknown): e is Error {
@@ -2411,6 +3365,3 @@ function escapeRegex(s: string): string {
   return s.replace(/[.+*?^${}()|[\]\\]/g, '\\$&');
 }
 
-function traceWord(word: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
-}

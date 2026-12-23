@@ -345,11 +345,11 @@ describe('2. Copy‑Item', () => {
     expect(content.trim()).toBe('text');
   });
 
-  it('Copy-Item -ToSession (remote) throws not supported in simulator', async () => {
+  it('Copy-Item -ToSession fails at New-PSSession when WinRM is not configured', async () => {
     const pc = createPC();
     const ps = createPS(pc);
     const result = await ps.execute('Copy-Item C:\\test.txt -ToSession (New-PSSession)');
-    expect(result).toContain('not supported');
+    expect(result).toContain('New-PSSession: [localhost] Connecting to remote server localhost failed');
   });
 });
 
@@ -1948,11 +1948,11 @@ describe('2. Copy‑Item (25+)', () => {
     expect(content.trim()).toBe('txt');
   });
 
-  it('16: -ToSession not supported gracefully fails', async () => {
+  it('16: -ToSession fails at New-PSSession when WinRM is not configured', async () => {
     const pc = createPC();
     const ps = createPS(pc);
     const result = await ps.execute('Copy-Item C:\\test.txt -ToSession (New-PSSession)');
-    expect(result).toContain('not supported');
+    expect(result).toContain('New-PSSession: [localhost] Connecting to remote server localhost failed');
   });
 
   it('17: Get-Help Copy-Item -Parameter Path', async () => {
@@ -2814,7 +2814,7 @@ describe('22. Stop-Process', () => {
     const pc = createPC(); const ps = createPS(pc);
     pc.setCurrentUser('Administrator');
     const out = await ps.execute('Stop-Process -Name csrss');
-    expect(out).toContain('critical');
+    expect(out).toMatch(/Cannot stop process "csrss \(\d+\)" because of the following error: Access is denied\./);
   });
   it('error non-existent process', async () => {
     const pc = createPC(); const ps = createPS(pc);

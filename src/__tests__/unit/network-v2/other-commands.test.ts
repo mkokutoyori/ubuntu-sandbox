@@ -1337,12 +1337,14 @@ describe('Cisco L2 Switch Command Suite', () => {
       expect(output.toLowerCase()).toContain('%');
     });
 
-    it('154. should reject dynamic routing protocol declarations (router bgp 65000)', async () => {
+    it('154. should open the BGP process the Catalyst carries (router bgp 65000)', async () => {
       const { sw } = setupIsolatedSwitch();
       await sw.executeCommand('enable');
       await sw.executeCommand('configure terminal');
-      const output = await sw.executeCommand('router bgp 65000');
-      expect(output.toLowerCase()).toContain('%');
+      expect(await sw.executeCommand('router bgp 65000')).toBe('');
+      expect(await sw.executeCommand('router ospf 1')).toContain('%');
+      await sw.executeCommand('end');
+      expect(await sw.executeCommand('show running-config')).toMatch(/^router bgp 65000$/m);
     });
 
     it('155. should reject configuring IP address directly on physical ports (interface FastEthernet0/2)', async () => {

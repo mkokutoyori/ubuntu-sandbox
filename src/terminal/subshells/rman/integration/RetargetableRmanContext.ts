@@ -1,23 +1,33 @@
 import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
+  MountedControlFilePort, SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
 
 export class RetargetableRmanContext implements IRmanOracleContext {
   private _current: LinuxRmanContext;
+  private readonly _opened: LinuxRmanContext[] = [];
 
   constructor(
     private readonly _localDevice: Equipment,
     initial: LinuxRmanContext,
     private readonly _onRetarget?: (deviceId: string) => void,
+    private readonly _launchingUser?: string,
   ) {
     this._current = initial;
+    this._opened.push(initial);
+  }
+
+  disconnect(): void {
+    for (const context of this._opened.splice(0)) context.disconnect();
   }
 
   get dbId(): DbId { return this._current.dbId; }
@@ -43,7 +53,9 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
   isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
-  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery); }
+  setDatafileCopyTag(fileNo: number, tag: string): void { this._current.setDatafileCopyTag?.(fileNo, tag); }
+  setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery, restoredCheckpoint); }
+  getOnlineRedo(): ReadonlyArray<OnlineRedoLog> { return this._current.getOnlineRedo(); }
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
@@ -56,8 +68,13 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   changeTrackingCovers(parentCheckpointScn: number): boolean { return this._current.changeTrackingCovers?.(parentCheckpointScn) ?? false; }
   restartChangeTracking(): void { this._current.restartChangeTracking?.(); }
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
-  markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
+  markIncompleteRecovery(throughScn?: number): void { this._current.markIncompleteRecovery(throughScn); }
+  resetToIncarnation(key: number): string | null { return this._current.resetToIncarnation(key); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
+  spfileInUse(): string | null { return this._current.spfileInUse(); }
+  defaultSpfilePath(): string { return this._current.defaultSpfilePath(); }
+  startupWithoutParameterFile(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[] { return this._current.startupWithoutParameterFile(mode); }
+  mountedControlFile(): MountedControlFilePort | undefined { return this._current.mountedControlFile(); }
   getFlashbackState() { return this._current.getFlashbackState?.() ?? { on: false }; }
   flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string { return this._current.flashbackDatabase?.(target) ?? ''; }
   getRestorePoints() { return this._current.getRestorePoints?.() ?? []; }
@@ -66,6 +83,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     return this._current.runSqlStatement(statement);
   }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
+  recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void { this._current.recordAggregateInput?.(blocks, startedAt, updatedAt); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
   recordBackupPieceExpired(handle: string, expired: boolean): void { this._current.recordBackupPieceExpired(handle, expired); }
   attachRmanSession(): number | null { return this._current.attachRmanSession(); }
@@ -79,28 +97,37 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
   recordArchivedLogExpired(path: string, expired: boolean): void { this._current.recordArchivedLogExpired?.(path, expired); }
   recordArchivedLogUnavailable(path: string, unavailable: boolean): void { this._current.recordArchivedLogUnavailable?.(path, unavailable); }
-  recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
-    this._current.recordBlockCorruption(fileNo, blocks, type);
+  recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType, found?: { block?: number; seenByBackup?: boolean }): void {
+    this._current.recordBlockCorruption(fileNo, blocks, type, found);
   }
-  getBlockCorruptions(): ReadonlyArray<{ fileNo: number; blocks: number }> {
+  recordMediaRecovery(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void {
+    this._current.recordMediaRecovery(target, archivedPaths, onlineSequences, complete);
+  }
+  getDatafilesRefusedAtOpen(): ReadonlySet<number> { return this._current.getDatafilesRefusedAtOpen(); }
+  getFailureRegistry(): FailureRegistry | undefined { return this._current.getFailureRegistry(); }
+  getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined { return this._current.getSegmentAt(fileNo, block); }
+  getSessionTracePath(): string | undefined { return this._current.getSessionTracePath(); }
+  recordBlockMediaRecovery(): void { this._current.recordBlockMediaRecovery(); }
+  getBlockCorruptions(): ReadonlyArray<KnownBlockCorruption> {
     return this._current.getBlockCorruptions();
   }
-  clearBlockCorruption(fileNo: number): void { this._current.clearBlockCorruption(fileNo); }
+  clearBlockCorruption(fileNo: number, block?: number): void { this._current.clearBlockCorruption(fileNo, block); }
   getUnrecoverableFiles(): ReadonlyArray<{ fileNo: number; path: string }> {
     return this._current.getUnrecoverableFiles();
   }
   clearUnrecoverable(tablespace: string): void { this._current.clearUnrecoverable(tablespace); }
   recordBackupCorruption(entry: {
-    setStamp: number; fileNo: number; blocks: number;
+    setStamp: number; fileNo: number; block?: number; blocks: number;
     markedCorrupt: boolean; type: BlockCorruptionType; kind: 'BACKUPSET' | 'COPY';
   }): void {
     this._current.recordBackupCorruption(entry);
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     const peer = resolved.ctx;
+    this._opened.push(peer);
     return {
       ok: true,
       dbName: peer.dbName,
@@ -112,9 +139,10 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
 
   connectTarget(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome {
-    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials);
+    const resolved = LinuxRmanContext.forTarget(this._localDevice, identifier, credentials, this._launchingUser);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
     this._current = resolved.ctx;
+    this._opened.push(resolved.ctx);
     this._onRetarget?.(resolved.deviceId);
     return {
       ok: true,

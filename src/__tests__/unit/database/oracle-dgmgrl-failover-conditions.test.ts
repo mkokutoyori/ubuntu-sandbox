@@ -5,7 +5,7 @@
  * transcript public). `Succeeded.` est la sortie de l'exemple 3 de ENABLE FAST_START FAILOVER CONDITION dans la reference 12.2. Les references 12.2, 19c et 21c disent qu'une condition deja posee (ou retiree sans avoir ete posee) est une erreur mais n'en donnent pas le code (la 11.2 et le brevet de la fonction disent le contraire) : le simulateur, qui affiche la version 19c, leve l'erreur generique ORA-16524 ; ce code est INFERE, non source, et se corrige des qu'une capture le donne.
  *
  * Evalue : une condition numerique est comparee aux lignes ORA-nnnnn que la primaire ecrit dans son journal d'alerte APRES l'activation ; a la sonde suivante l'observateur bascule sans attendre le seuil
- * (`Shutdown Primary: TRUE` : la primaire est arretee). Evalue aussi, par un verificateur de sante qui passe toutes les minutes (la page SHOW CONFIGURATION : « the health ... is evaluated once a minute ») et a chaque checkpoint : `Corrupted Controlfile` (un fichier de controle qui ne porte plus son en-tete a un checkpoint : ORA-00227 puis ORA-00202) et `Corrupted Dictionary` (le fichier de donnees SYSTEM ecrase : ORA-01578), titres des pages d'erreur, conditions actives par defaut ; le simulateur ne repare plus ces fichiers en silence ; `Inaccessible Logfile` (un COMMIT qui ne peut ecrire AUCUN membre du groupe courant, fichiers supprimes ou disque plein : ORA-00345 puis ORA-00312, titres des pages d'erreur) et `Datafile Write Errors` (un checkpoint dont l'ecriture des fichiers de donnees echoue, disque plein : ORA-01114, titre de la page d'erreur ; condition active par defaut, comme dans SHOW FAST_START FAILOVER) et `Stuck Archiver` (le journal archive ne peut pas s'ecrire, disque plein : ORA-19504 puis ORA-00257, titres des pages d'erreur). NON evalue, enregistre dans TODO.md : les autres conditions de sante nommees s'activent et se desactivent mais le moteur n'a pas d'evenement pour les detecter.
+ * (`Shutdown Primary: TRUE` : la primaire est arretee). Evalue aussi, par un verificateur de sante qui passe toutes les minutes (la page SHOW CONFIGURATION : « the health ... is evaluated once a minute ») et a chaque checkpoint : `Corrupted Controlfile` (un fichier de controle qui ne porte plus son en-tete a un checkpoint : ORA-00227 puis ORA-00202) et `Corrupted Dictionary` (le fichier de donnees SYSTEM ecrase : ORA-01578), titres des pages d'erreur, conditions actives par defaut ; le simulateur ne repare plus ces fichiers en silence ; `Inaccessible Logfile` (un COMMIT qui ne peut ecrire AUCUN membre du groupe courant, fichiers supprimes ou disque plein : ORA-00345 puis ORA-00312, titres des pages d'erreur) et `Datafile Write Errors` (un checkpoint dont l'ecriture des fichiers de donnees echoue, fichier rendu immuable par chattr +i ; un disque plein n'y suffit pas, le fichier a deja toute sa place : ORA-01114, titre de la page d'erreur ; condition active par defaut, comme dans SHOW FAST_START FAILOVER) et `Stuck Archiver` (le journal archive ne peut pas s'ecrire, disque plein : ORA-19504 puis ORA-00257, titres des pages d'erreur). NON evalue, enregistre dans TODO.md : les autres conditions de sante nommees s'activent et se desactivent mais le moteur n'a pas d'evenement pour les detecter.
  *
  * SHOW CONFIGURATION VERBOSE (page SHOW CONFIGURATION, exemple 2) : cible FSFO marquee `(*)`, liste `Properties:` puis resume du FSFO ; le mot etait accepte et ignore.
  *
@@ -136,9 +136,7 @@ describe('configurable fast-start failover conditions', () => {
   };
 
   const failDatafileWrite = (): void => {
-    lab.sql(lab.prod, 'CREATE TABLE grown (id NUMBER);');
-    fillProdDisk();
-    lab.sql(lab.prod, 'INSERT INTO grown SELECT level FROM dual CONNECT BY level <= 200;\nCOMMIT;');
+    lab.sh(lab.prod, 'chattr +i /u01/app/oracle/oradata/ORCL/users01.dbf');
     lab.sql(lab.prod, 'ALTER SYSTEM CHECKPOINT;');
   };
 

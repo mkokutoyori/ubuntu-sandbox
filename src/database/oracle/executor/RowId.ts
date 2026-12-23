@@ -1,7 +1,4 @@
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const ROWS_PER_BLOCK = 100;
-const FIRST_BLOCK = 128;
-const DATA_FILE = 1;
 
 function base64(value: number, width: number): string {
   let rest = value;
@@ -11,12 +8,6 @@ function base64(value: number, width: number): string {
     rest = Math.floor(rest / 64);
   }
   return out;
-}
-
-export function encodeRowid(dataObjectId: number, serial: number): string {
-  const block = FIRST_BLOCK + Math.floor((serial - 1) / ROWS_PER_BLOCK);
-  const slot = (serial - 1) % ROWS_PER_BLOCK;
-  return base64(dataObjectId, 6) + base64(DATA_FILE, 3) + base64(block, 6) + base64(slot, 3);
 }
 
 export interface RowidParts {

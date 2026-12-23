@@ -9,6 +9,7 @@ export interface AptHistoryEntry {
   readonly endedAtMs: number;
   readonly zone: string | undefined;
   readonly install?: readonly string[];
+  readonly reinstall?: readonly string[];
   readonly upgrade?: readonly string[];
   readonly remove?: readonly string[];
   readonly purge?: readonly string[];
@@ -24,7 +25,7 @@ interface HistoryFiles {
 export function appendAptHistory(vfs: HistoryFiles, entry: AptHistoryEntry): void {
   const stamp = (ms: number): string => formatLocalTime('%F  %T', ms, entry.zone);
   const tags: Array<[string, readonly string[] | undefined]> = [
-    ['Install', entry.install], ['Upgrade', entry.upgrade], ['Remove', entry.remove], ['Purge', entry.purge],
+    ['Install', entry.install], ['Reinstall', entry.reinstall], ['Upgrade', entry.upgrade], ['Remove', entry.remove], ['Purge', entry.purge],
   ];
   const lines = ['', `Start-Date: ${stamp(entry.startedAtMs)}`, `Commandline: ${entry.commandLine}`];
   for (const [tag, values] of tags) if (values !== undefined && values.length > 0) lines.push(`${tag}: ${values.join(', ')}`);

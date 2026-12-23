@@ -96,11 +96,11 @@ Un programme qui attend des connexions venant du réseau « écoute » sur un **
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=41,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=46,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=53,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=54,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=41,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=47,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=52,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=59,fd=3))
+LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=60,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=47,fd=4))
 ```
 
 La colonne qui compte, c'est `Local Address:Port`. On y lit :
@@ -201,14 +201,14 @@ Profitons-en pour chercher une autre catégorie de fichiers sensibles : les prog
 ```console
 root@srv-tilleuls:~# find / -perm -4000 -type f 2>/dev/null
 /usr/bin/sudo
-/usr/bin/su
-/usr/bin/passwd
-/usr/bin/chsh
-/usr/bin/chfn
-/usr/bin/newgrp
-/usr/bin/gpasswd
 /usr/bin/mount
 /usr/bin/umount
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/newgrp
+/usr/bin/su
+/usr/bin/passwd
 ```
 
 Ce sont les programmes SUID standards d'Ubuntu : `sudo`, `su`, `passwd`, `mount`… Rien d'anormal ici. Notez quand même cette liste quelque part : si un jour un nouveau nom y apparaît, il faudra se demander très sérieusement qui l'a mis là. Nous apprendrons à lire ces droits au chapitre 7.
@@ -219,7 +219,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 00:53 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 22:45 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)

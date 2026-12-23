@@ -1,4 +1,9 @@
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { captureFields } from './triggers/memento';
+import type { SystemTrigger } from './triggers/SystemTrigger';
+import type { OsAuditProcess } from './security/audit/OsAuditTrail';
+import { ADMINISTRATIVE_PRIVILEGES } from './security/systemPrivileges';
+import { standardAuditFields, standardAuditRecord } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
@@ -29,7 +34,8 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/Data
 import type { OracleStorage } from './OracleStorage';
 import { quotaBytesUsed } from './storage/SegmentCatalog';
 import type { OracleInstance } from './OracleInstance';
-import { ORACLE_CONFIG, ORACLE_ERRORS } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, passwordFilePath } from './OracleConfig';
+import { PasswordFile, isLegacyPasswordFile, passwordEntry, passwordVerifier, type PasswordFileEntry } from './passwordfile/PasswordFile';
 import { oracleFailure } from './OracleFailure';
 import { queryView, findView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
 import { VIEW_COLUMNS } from './views/_viewColumns';
@@ -44,6 +50,8 @@ import { deriveStoredVerifiers, type OracleStoredVerifiers } from './security/st
 // and adding it to `views/index.ts` — no edits to the catalog.
 import './views';
 import { hostNowDate } from './time/OracleHostClock';
+
+const PASSWORD_FILE_MODE = 0o640;
 
 /** Stored PL/SQL unit shape (avoids circular import with OracleDatabase) */
 export interface StoredUnit {
@@ -168,6 +176,14 @@ export interface AuditEntryCore {
   statementType: string | null;
 }
 
+export interface LogoffStatistics {
+  physicalReads: number;
+  logicalReads: number;
+  logicalWrites: number;
+  deadlocks: number;
+  cpuCentiseconds: number;
+}
+
 export interface AuditEntry extends AuditEntryCore {
   entryId: number;
   statementId: number;
@@ -177,6 +193,15 @@ export interface AuditEntry extends AuditEntryCore {
   objPrivilege: string | null;
   adminOption: string | null;
   auditOption: string | null;
+  commentText?: string | null;
+  osProcess?: string | null;
+  logoff?: LogoffStatistics | null;
+}
+
+export interface AuditRecordContext {
+  process?: OsAuditProcess | null;
+  commentText?: string | null;
+  logoff?: LogoffStatistics | null;
 }
 
 /**
@@ -349,14 +374,7 @@ export class OracleCatalog extends BaseCatalog {
   readonly provisionedAt: Date;
   /** Schema → password (for authentication) */
   private passwords: Map<string, string> = new Map();
-  /**
-   * External password-file membership ($ORACLE_HOME/dbs/orapw<SID>):
-   * user → set of administrative privileges (SYSDBA/SYSOPER/…). These are
-   * deliberately kept OUT of the ordinary system-privilege registry
-   * (DBA_SYS_PRIVS) and surface only through V$PWFILE_USERS, exactly like
-   * a real instance. SYS is always a member (seeded below).
-   */
-  private adminPrivileges: Map<string, Set<string>> = new Map();
+  private passwordFileWithoutDisk: string | null = null;
   /** Auto-incrementing user ID counter */
   private nextUserId = 0;
   /** Auto-incrementing session ID */
@@ -599,7 +617,7 @@ export class OracleCatalog extends BaseCatalog {
     const now = this.provisionedAt;
     this.nextUserId = FIRST_CREATED_USER_ID_19C;
     const defaultUsers: (CatalogUser & { password: string })[] = [
-      { username: 'SYS', userId: MAINTAINED_USER_IDS_19C.SYS, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
+      { username: 'SYS', userId: MAINTAINED_USER_IDS_19C.SYS, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: ORACLE_CONFIG.SYS_PASSWORD },
       { username: 'SYSTEM', userId: MAINTAINED_USER_IDS_19C.SYSTEM, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
       { username: 'DBSNMP', userId: MAINTAINED_USER_IDS_19C.DBSNMP, defaultTablespace: 'SYSAUX', temporaryTablespace: 'TEMP', accountStatus: 'LOCKED', lockDate: now, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'NONE', password: '' },
       { username: 'HR', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'hr' },
@@ -623,11 +641,6 @@ export class OracleCatalog extends BaseCatalog {
     for (const account of ['SYS', 'SYSTEM'] as const) {
       for (const [privilege, adminOption] of BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES[account]) this.grantSystemPrivilege(account, privilege, adminOption);
     }
-    // SYS is the sole default member of the password file (SYSDBA +
-    // SYSOPER) — V$PWFILE_USERS shows it on a fresh instance, SYSTEM is
-    // NOT a member and therefore cannot connect remotely AS SYSDBA.
-    this.grantAdminPrivilege('SYS', 'SYSDBA');
-    this.grantAdminPrivilege('SYS', 'SYSOPER');
     for (const account of ['SYS', 'SYSTEM'] as const) {
       for (const [role, adminOption] of BUILTIN_ACCOUNT_ROLES[account]) this.grantRole(account, role, adminOption);
     }
@@ -659,36 +672,68 @@ export class OracleCatalog extends BaseCatalog {
     return stored === password;
   }
 
-  // ── Password file (administrative privileges) ────────────────────
+  initialPasswordFile(): PasswordFile {
+    return PasswordFile.create('12.2', [passwordEntry('SYS', ['SYSDBA', 'SYSOPER'], this.getStoredVerifiers('SYS')?.spare4 ?? null)]);
+  }
 
-  /** Add an administrative privilege to the external password file. */
+  private passwordFile(): PasswordFile | null {
+    if (this.instance.getParameter('remote_login_passwordfile')?.toUpperCase() === 'NONE') return null;
+    const content = this.instance.hasDeviceFilesystem()
+      ? this.instance.readDeviceFile(passwordFilePath(this.instance.config.sid))
+      : this.passwordFileWithoutDisk ??= this.initialPasswordFile().render();
+    if (content === null) return null;
+    return isLegacyPasswordFile(content) ? this.initialPasswordFile() : PasswordFile.parse(content);
+  }
+
+  private writePasswordFile(file: PasswordFile): void {
+    if (this.instance.hasDeviceFilesystem()) this.instance.writeDeviceFile(passwordFilePath(this.instance.config.sid), file.render(), PASSWORD_FILE_MODE);
+    else this.passwordFileWithoutDisk = file.render();
+  }
+
   grantAdminPrivilege(grantee: string, privilege: string): void {
-    const g = grantee.toUpperCase();
-    const p = privilege.toUpperCase();
-    const set = this.adminPrivileges.get(g) ?? new Set<string>();
-    set.add(p);
-    this.adminPrivileges.set(g, set);
+    const file = this.passwordFile();
+    if (file === null) throw oracleFailure(ORACLE_ERRORS.ORA_01994);
+    const user = this.getUser(grantee.toUpperCase());
+    const entry = file.find(grantee) ?? {
+      ...passwordEntry(grantee, [], this.getStoredVerifiers(grantee)?.spare4 ?? null),
+      profile: file.format === '12.2' ? user?.profile ?? null : null,
+    };
+    this.writePasswordFile(file.with({ ...entry, privileges: new Set([...entry.privileges, privilege.toUpperCase()]) }));
   }
 
-  /** Remove an administrative privilege; drop the user when none remain. */
   revokeAdminPrivilege(grantee: string, privilege: string): void {
-    const g = grantee.toUpperCase();
-    const set = this.adminPrivileges.get(g);
-    if (!set) return;
-    set.delete(privilege.toUpperCase());
-    if (set.size === 0) this.adminPrivileges.delete(g);
+    const file = this.passwordFile();
+    const entry = file?.find(grantee);
+    if (!file || !entry) return;
+    const privileges = new Set([...entry.privileges].filter(held => held !== privilege.toUpperCase()));
+    this.writePasswordFile(privileges.size === 0 ? file.without(grantee) : file.with({ ...entry, privileges }));
   }
 
-  /** True when the user holds the given administrative privilege in the
-   *  password file — the gate for a remote `AS SYSDBA`/`AS SYSOPER`. */
-  isPasswordFileMember(username: string, privilege: string): boolean {
-    return this.adminPrivileges.get(username.toUpperCase())?.has(privilege.toUpperCase()) ?? false;
+  mayRevokeAdminPrivilege(username: string, privilege: string): boolean {
+    const file = this.passwordFile();
+    return file === null || file.find(username)?.privileges.has(privilege.toUpperCase()) === true;
   }
 
-  /** Password-file roster for V$PWFILE_USERS. */
-  getPasswordFileMembers(): { username: string; privileges: ReadonlySet<string> }[] {
-    return Array.from(this.adminPrivileges.entries())
-      .map(([username, privileges]) => ({ username, privileges }));
+  authenticatesByPasswordFile(username: string, password: string, privilege: string): boolean {
+    const entry = this.passwordFile()?.find(username);
+    return entry !== undefined && entry.verifier !== null && entry.privileges.has(privilege.toUpperCase()) && entry.verifier === passwordVerifier(username, password);
+  }
+
+  recordPasswordFileLogin(username: string): void {
+    const file = this.passwordFile();
+    const entry = file?.find(username);
+    if (!file || !entry || file.format !== '12.2') return;
+    this.writePasswordFile(file.with({ ...entry, lastLoginMs: this.instance.hostClock().nowMs() }));
+  }
+
+  getPasswordFileMembers(): readonly PasswordFileEntry[] {
+    return this.passwordFile()?.members ?? [];
+  }
+
+  private updatePasswordFileVerifier(username: string): void {
+    const file = this.passwordFile();
+    const entry = file?.find(username);
+    if (file && entry) this.writePasswordFile(file.with({ ...entry, authentication: 'PASSWORD', externalName: null, verifier: this.getStoredVerifiers(username)?.spare4 ?? null }));
   }
 
   private storedVerifiers: Map<string, OracleStoredVerifiers> = new Map();
@@ -712,6 +757,7 @@ export class OracleCatalog extends BaseCatalog {
       if (!result.ok) return result;
     }
     this.setPassword(upper, password);
+    this.updatePasswordFileVerifier(upper);
     if (user) {
       user.authenticationType = 'PASSWORD';
       user.externalName = undefined;
@@ -866,13 +912,16 @@ export class OracleCatalog extends BaseCatalog {
 
   private auditEntryCounters = new Map<number, number>();
 
-  recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+  recordAudit(
+    entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>,
+    context: AuditRecordContext = {},
+  ): void {
     const mode = this.auditTrailMode();
-    if (!mode.db) return;
+    if (!mode.db && !mode.os) return;
     const sessionId = entry.sessionId ?? this.sessionId;
     const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
     this.auditEntryCounters.set(sessionId, entryId);
-    this.auditTrail.push({
+    const record: AuditEntry = {
       entryId,
       statementId: entry.statementId ?? entryId,
       scn: entry.scn ?? null,
@@ -894,7 +943,18 @@ export class OracleCatalog extends BaseCatalog {
       privUsed: entry.privUsed ?? null,
       sqlText: mode.extended ? (entry.sqlText ?? null) : null,
       statementType: entry.statementType ?? entry.actionName,
-    });
+      commentText: context.commentText ?? null,
+      osProcess: context.process ? String(context.process.spid) : null,
+      logoff: context.logoff ?? null,
+    };
+    if (mode.os) {
+      if (context.process) {
+        this.instance.osAuditTrail.append(context.process,
+          standardAuditRecord(this.instance.osAuditStamp(), standardAuditFields(record, this.instance.getDbId())));
+      }
+      return;
+    }
+    this.auditTrail.push(record);
     if (this.auditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
       this.auditTrail.splice(0, this.auditTrail.length - OracleCatalog.MAX_AUDIT_ENTRIES);
     }
@@ -912,13 +972,14 @@ export class OracleCatalog extends BaseCatalog {
     username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost',
     terminal = 'pts/0', privilege = 'CREATE SESSION',
     unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+    context: AuditRecordContext = {},
   ): void {
     const user = username.toUpperCase();
-    if (this.sessionAudited(username, returncode, privilege)) {
+    if (!ADMINISTRATIVE_PRIVILEGES.has(privilege) && this.sessionAudited(username, returncode, privilege)) {
       this.recordAudit({
         sessionId, username: user, actionName: 'LOGON', returncode, osUsername, userhost, terminal,
         privUsed: privilege, statementType: 'LOGON',
-      });
+      }, context);
     }
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
@@ -938,13 +999,15 @@ export class OracleCatalog extends BaseCatalog {
     username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0',
     privilege = 'CREATE SESSION',
     unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+    context: AuditRecordContext = {},
+    ending: 'LOGOFF' | 'LOGOFF BY CLEANUP' = 'LOGOFF',
   ): void {
     const user = username.toUpperCase();
     if (this.sessionAudited(username, 0)) {
       this.recordAudit({
-        sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
-        privUsed: privilege, statementType: 'LOGOFF',
-      });
+        sessionId, username: user, actionName: ending, returncode: 0, osUsername, userhost, terminal,
+        privUsed: privilege, statementType: ending,
+      }, context);
     }
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,
@@ -1411,6 +1474,18 @@ export class OracleCatalog extends BaseCatalog {
   // Table / view / column comments persist here so DBA_TAB_COMMENTS
   // and DBA_COL_COMMENTS surface what the DBA wrote.
 
+  systemTriggers(): readonly SystemTrigger[] {
+    return this.instance.systemTriggers.list();
+  }
+
+  captureDictionary(): () => void {
+    return captureFields(this, [
+      'users', 'roles', 'sysPrivileges', 'tabPrivileges', 'roleGrants', 'passwords', 'compilationErrors', 'objAuditOpts',
+      'profiles', 'storedVerifiers', 'externalNames', 'rolePasswords', 'defaultRoleSpecs', 'materializedViews', 'dbLinks', 'directories',
+      'mviewLogs', 'tableComments', 'columnComments', 'objectTimes',
+    ]);
+  }
+
   private tableComments = new Map<string, string>();
   private columnComments = new Map<string, string>();
 
@@ -1810,6 +1885,9 @@ export class OracleCatalog extends BaseCatalog {
   override dropUser(username: string): void {
     const upper = username.toUpperCase();
     this.passwords.delete(upper);
+    this.storedVerifiers.delete(upper);
+    const passwordFile = this.passwordFile();
+    if (passwordFile?.find(upper)) this.writePasswordFile(passwordFile.without(upper));
     super.dropUser(upper);
   }
 
@@ -1849,6 +1927,7 @@ export class OracleCatalog extends BaseCatalog {
       const vName = upper.replace(/^GV_?\$/, 'V$');
       const base = withRealColumnTypes(vName, this.queryVDollar(vName, currentUser, inst));
       if (!base || !base.isQuery) return base;
+      if (base.columns.some(column => column.name === 'INST_ID')) return base;
       return queryResult(
         [{ name: 'INST_ID', dataType: oracleNumber() }, ...base.columns],
         base.rows.map(r => [1, ...r])
@@ -2268,6 +2347,18 @@ export class OracleCatalog extends BaseCatalog {
         timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+      });
+    }
+
+    for (const t of this.instance.systemTriggers.list()) {
+      const { created, lastDdl } = this.objectTimesOf('TRIGGER', t.owner, t.name);
+      out.push({
+        owner: t.owner, name: t.name, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'TRIGGER', created, lastDdl,
+        timestamp: ts(created), status: t.valid ? 'VALID' : 'INVALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.owner) ? 'Y' : 'N',
       });
     }
 

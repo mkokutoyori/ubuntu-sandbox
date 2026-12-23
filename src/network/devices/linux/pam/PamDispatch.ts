@@ -36,6 +36,10 @@ export function chainMode(choice: PamChoice): FrozenChain {
   return choice === 'setcred' || choice === 'close_session' ? 'may-be-frozen' : 'freeze';
 }
 
+function grant<H extends PamHost>(pamh: PamHandle<H>, handler: PamHandler): void {
+  if (handler.module !== null) pamh.grantors.push(handler.module);
+}
+
 export function* dispatchChain<H extends PamHost>(
   pamh: PamHandle<H>,
   registry: PamModuleRegistry<H>,
@@ -117,6 +121,7 @@ export function* dispatchChain<H extends PamHost>(
             status = retval;
           }
         }
+        if (impression === POSITIVE && retval === PamReturn.SUCCESS) grant(pamh, handler);
         if (impression === POSITIVE && action === PamAction.DONE) decisionMade = true;
         break;
       case PamAction.BAD:
@@ -134,6 +139,7 @@ export function* dispatchChain<H extends PamHost>(
         if (remaining > 0) {
           if (mode === 'may-be-frozen' && (impression === UNDEF || (impression === POSITIVE && status === PamReturn.SUCCESS))) {
             if (retval !== PamReturn.IGNORE || cached === retval) {
+              if (impression === UNDEF && retval === PamReturn.SUCCESS) grant(pamh, handler);
               impression = POSITIVE;
               status = retval;
             }

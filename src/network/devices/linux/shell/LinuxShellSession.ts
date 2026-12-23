@@ -25,6 +25,7 @@ import { LinuxJobTable } from '../jobs/LinuxJobTable';
 import { DEFAULT_WINDOW_SIZE, TtyDevice, type WindowSize } from '../tty/TtyDevice';
 
 import type { SuFrame } from '@/shell/ShellContext';
+import { ShellMemory } from '@/bash/runtime/ShellMemory';
 
 export type { SuFrame };
 export { DEFAULT_WINDOW_SIZE, type WindowSize };
@@ -84,6 +85,8 @@ export interface LinuxShellSessionInit {
   shellPid: number;
   /** Parent PID — typically sshd's PID when SSH, init (1) for console logins. */
   shellPpid: number;
+  readsTerminal?: boolean;
+  loginShell?: boolean;
 }
 
 /**
@@ -119,8 +122,14 @@ export class LinuxShellSession {
   env: Map<string, string>;
   suStack: SuFrame[] = [];
   realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
-  commandHistory: string[] = [];
+  linesReadByTerminal = false;
   lastExitCode: number = 0;
+  memory: ShellMemory;
+  greeting = '';
+  prompt: string | null = null;
+  readonly interactive: boolean;
+  exitStatus: number | null = null;
+  readonly readsTerminal: boolean;
   /** PID of the most recent background job — backs `$!`. */
   lastBgPid: number = 0;
   /** Per-session job control table (real bash has one per shell). */
@@ -135,6 +144,8 @@ export class LinuxShellSession {
   disposed: boolean = false;
 
   constructor(init: LinuxShellSessionInit) {
+    this.memory = new ShellMemory(init.loginShell !== false);
+    this.interactive = init.loginShell !== false && init.readsTerminal !== false;
     this.id = `lshell-${nextSessionSeq++}`;
     this.tty = init.tty;
     this.ttyDevice = init.ttyDevice ?? new TtyDevice(init.tty);
@@ -147,6 +158,7 @@ export class LinuxShellSession {
     this.uid = init.uid;
     this.gid = init.gid;
     this.umask = init.umask ?? 0o022;
+    this.readsTerminal = init.readsTerminal ?? true;
     // Defensive copy so the caller cannot mutate the session externally.
     this.env = new Map(init.env);
     this.jobTable = new LinuxJobTable();
@@ -168,15 +180,6 @@ export class LinuxShellSession {
   /** Pop a su frame (called on `exit` / `logout` inside su). */
   popSu(): SuFrame | undefined {
     return this.suStack.pop();
-  }
-
-  /** Append a command to the history. Bounded like bash's HISTSIZE=2000. */
-  pushHistory(cmd: string): void {
-    if (!cmd) return;
-    this.commandHistory.push(cmd);
-    if (this.commandHistory.length > 2000) {
-      this.commandHistory.splice(0, this.commandHistory.length - 2000);
-    }
   }
 
   /** Mark the session disposed; further executeInSession calls are no-ops. */

@@ -30,7 +30,7 @@ beforeEach(async () => {
   new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
   await pc.executeCommand('ifconfig eth0 10.0.0.1');
   await srv.executeCommand('ifconfig eth0 10.0.0.2');
-  await pc.executeCommand('ssh alice@10.0.0.2 sleep 60', 'alice\n');
+  await pc.executeCommand('ssh -tt alice@10.0.0.2 sleep 60', 'alice\n');
 });
 
 const run = (command: string) => srv.executeCommand(command);

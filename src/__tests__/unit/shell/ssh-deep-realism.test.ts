@@ -1,4 +1,5 @@
 import { describe, expect, beforeEach, test } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -27,8 +28,8 @@ async function buildLan() {
   reinstallDefaultShells();
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
   const linuxSrv = new LinuxServer('linux-server', 'linuxSrv', 0, 0);
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   const mask = new SubnetMask('255.255.255.0');
   [linuxA, linuxSrv, winA, winB].forEach((d, i) => {
@@ -318,7 +319,8 @@ describe('SSH realism deep dive — file transfer, env, identity, batch', () => 
   });
 
   test('§D23 — Windows→Linux: tail -n 1 /var/log/auth.log shows latest', async () => {
-    const { winA } = await buildLan();
+    const { winA, linuxSrv } = await buildLan();
+    await linuxSrv.executeCommand('usermod -aG adm alice');
     const t = new WindowsTerminalSession('w', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
@@ -504,6 +506,7 @@ describe('SSH realism deep dive — file transfer, env, identity, batch', () => 
 
   test('§D44 — Linux→Linux: cd /var/log; tail -n 3 syslog', async () => {
     const { linuxA, linuxSrv } = await buildLan();
+    await linuxSrv.executeCommand('usermod -aG adm alice');
     const t = new LinuxTerminalSession('w', linuxA);
     await t.init();
     await linuxSshLogin(t, 'ssh alice@10.0.0.3', 'alice');

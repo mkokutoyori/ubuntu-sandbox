@@ -210,7 +210,7 @@ describe('RmanJobEngine — RESTORE / RECOVER / CROSSCHECK', () => {
   });
 
   it('RECOVER emits RECOVER_STARTED + RECOVER_COMPLETED', () => {
-    const { ctx } = fakeCtx();
+    const { ctx } = fakeCtx({ fileExistsByDefault: true });
     const engine = new RmanJobEngine(bus, pool, catalog, ctx);
     const events = trace(bus);
     engine.run(JobBuilder.recoverDatabase());

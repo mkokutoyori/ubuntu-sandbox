@@ -6,6 +6,9 @@
  */
 
 
+import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
+import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
@@ -14,7 +17,8 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { PasswordFile, passwordEntry, passwordVerifier } from '@/database/oracle/passwordfile/PasswordFile';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
@@ -148,12 +152,12 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // read the oracle user is not permitted to perform is denied exactly
     // as on a real server. Falls back to the editor path on devices that
     // do not model the oracle OS identity.
-    db.instance.setDeviceFileWriter((path, content) => {
+    db.instance.setDeviceFileWriter((path, content, mode) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
-        writeFileAsOracle?: (p: string, c: string) => boolean;
+        writeFileAsOracle?: (p: string, c: string, size?: number, mode?: number) => boolean;
         writeFileFromEditor?: (p: string, c: string) => boolean;
       } | null;
-      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content);
+      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content, undefined, mode);
       return typeof dev?.writeFileFromEditor === 'function' ? !!dev.writeFileFromEditor(path, content) : false;
     });
     db.instance.setDeviceFileRemover((path) => {
@@ -180,6 +184,11 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       return read.call(dev, path) !== null;
     });
 
+    db.instance.setDamagedBlockProbe((path) => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { overwrittenFileRanges?: (p: string) => readonly ByteRange[] } | null;
+      return damagedBlocksIn(dev?.overwrittenFileRanges?.(path) ?? []);
+    });
+
     // Database links resolve their USING clause through the same Oracle
     // Net client as sqlplus@/tnsping — alias in this device's
     // tnsnames.ora or EZConnect, possibly to a remote topology host.
@@ -192,9 +201,10 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
         local as import('@/network').HostCapableDevice, connectString, getOracleDatabase);
     });
 
+    const startingDatabase = db;
     const sync = new OracleFilesystemSync(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
-      resolveDatabase: (id) => oracleInstances.get(id) ?? null,
+      resolveDatabase: (id) => oracleInstances.get(id) ?? (id === deviceId ? startingDatabase : null),
     });
     sync.start();
     oracleFsSyncs.set(deviceId, sync);
@@ -358,15 +368,19 @@ export interface SqlPlusSessionOptions {
 }
 
 function hostIdentityOf(deviceId: string): OracleHostIdentity {
-  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { getHostname?: () => string } | null;
+  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
+    getHostname?: () => string;
+    kernelIdentity?: () => { sysname: string; release: string; version: string; machine: string };
+  } | null;
   const address = primaryIpv4(device);
   return {
     hostName: device?.getHostname?.() ?? 'localhost',
     address: address === undefined ? null : new IPAddress(address),
+    kernel: device?.kernelIdentity?.() ?? null,
   };
 }
 
-function hostClockOf(device: unknown): OracleHostClock | null {
+export function hostClockOf(device: unknown): OracleHostClock | null {
   const host = device as { hostWallClock?: () => OracleHostClock } | null;
   return typeof host?.hostWallClock === 'function' ? host.hostWallClock() : null;
 }
@@ -553,7 +567,7 @@ export function captureOracleState(deviceId: string): OracleTopologyState | null
 export interface OracleIdentityState {
   readonly dbid: number;
   readonly scn: number;
-  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
+  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime' | 'priorKey'> & { readonly resetTime: string; readonly priorKey?: number }>;
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
   readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
@@ -576,7 +590,7 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
   identitiesAwaitingTheirDatabase.set(deviceId, {
     dbid: state.dbid,
     scn: state.scn,
-    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
+    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, priorKey: incarnation.priorKey ?? incarnation.key - 1, resetTime: new Date(incarnation.resetTime) })),
     archiveLogMode: state.archiveLogMode,
     forceLogging: state.forceLogging,
     changeTracking: state.changeTracking,
@@ -606,7 +620,7 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleAuditSyslogSyncs.delete(deviceId);
   const db = oracleInstances.get(deviceId);
   if (db) {
-    try { db.instance.shutdown('IMMEDIATE'); } catch { /* ignore */ }
+    try { db.instance.terminate(); } catch { /* ignore */ }
   }
   oracleInstances.delete(deviceId);
   announceOracleInstances();
@@ -654,7 +668,7 @@ export function resetAllOracleInstances(): void {
   for (const sync of oracleListenerTcpSyncs.values()) sync.stop();
   oracleListenerTcpSyncs.clear();
   for (const db of oracleInstances.values()) {
-    try { db.instance.shutdown('IMMEDIATE'); } catch { /* ignore */ }
+    try { db.instance.terminate(); } catch { /* ignore */ }
   }
   oracleInstances.clear();
   identitiesAwaitingTheirDatabase.clear();
@@ -751,15 +765,8 @@ ADR_BASE_LISTENER = ${oracleBase}
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
-    [parameterFilePath('init', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
-    // orapwd — password file (stub binary)
-    [`${oracleHome}/dbs/orapw${sid}`]:
-`# Oracle password file (binary format simulated)
-# Format: Oracle proprietary
-# Users:   SYS (SYSDBA, SYSOPER)
-# Created: ${machineStamp.slice(0, 19)}
-`,
+    [passwordFilePath(sid)]: PasswordFile.create('12.2', [passwordEntry('SYS', ['SYSDBA', 'SYSOPER'], passwordVerifier('SYS', ORACLE_CONFIG.SYS_PASSWORD))]).render(),
 
     // ── /etc config ─────────────────────────────────────────────
     [`/etc/oratab`]: `${sid}:${oracleHome}:Y\n`,
@@ -896,6 +903,8 @@ Completed: ALTER DATABASE OPEN
 `,
     // ── Diagnostic incident dir ───────────────────────────────
     [`${ORACLE_CONFIG.DIAG_HOME}/incident/.keep`]: '',
+    [`${ORACLE_CONFIG.DIAG_HOME}/cdump/.keep`]: '',
+    [`${ORACLE_CONFIG.DIAG_HOME}/hm/.keep`]: '',
 
     // ── Archived redo logs dir ────────────────────────────────
     [`${oracleBase}/archivelog/.keep`]: '',
@@ -905,14 +914,15 @@ Completed: ALTER DATABASE OPEN
   };
 
   const install = (device as unknown as {
-    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
+    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number }): boolean;
   }).installSystemFile?.bind(device);
   const keepsOperatorFile = (path: string): boolean =>
     path.startsWith(`${ORACLE_CONFIG.NETWORK_ADMIN}/`) && (device.readFileForEditor?.(path) ?? null) !== null;
   for (const [path, content] of Object.entries(files)) {
     if (keepsOperatorFile(path)) continue;
     if (install) {
-      if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
+      if (path === passwordFilePath(sid)) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, 0o640);
+      else if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, undefined, { declaredSizeBytes: declaredBytesOfImage(content) });
       else install(path, content);
     } else {
       device.writeFileFromEditor?.(path, content);
@@ -958,15 +968,6 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);
   }
-}
-
-/**
- * Write updated alert log to the VFS.
- */
-export function syncAlertLogToDevice(device: import('@/network').HostCapableDevice, alertLogEntries: string[]): void {
-  const sid = ORACLE_CONFIG.SID;
-  const path = `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`;
-  device.writeFileFromEditor?.(path, alertLogEntries.join('\n') + '\n');
 }
 
 /**

@@ -13,8 +13,9 @@
 import type { ShellContext } from '@/network/devices/linux/LinuxFileCommands';
 import type { INode } from '@/network/devices/linux/VirtualFileSystem';
 import { parseScript } from '@/bash/parser/ParseScript';
-import { BashInterpreter, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
+import { BashInterpreter, type BackgroundChunk, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
 import { DaemonParkSignal } from '@/bash/errors/BashError';
+import type { ShellMemory } from '@/bash/runtime/ShellMemory';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { fileTextOfWireString } from '@/crypto/encoding';
 import { execveVerdict, leadingBytes, type ExecveVerdict } from '@/network/devices/linux/process/Execve';
@@ -31,6 +32,8 @@ export interface ScriptResult {
    * merged terminal view; this lets callers route stderr independently.
    */
   stderr?: string;
+  chunks?: readonly BackgroundChunk[];
+  exited?: boolean;
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the
    *  live interpreter, kept alive so `kill -SIGNAL` can fire its traps. */
@@ -49,11 +52,11 @@ export function runScript(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; shellName?: string } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): ScriptResult {
-  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true);
+  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true, identity?.shellName ?? 'bash');
   if ('refused' in preflight) return preflight.refused;
   const { content } = preflight;
 
@@ -74,7 +77,7 @@ export function runScriptContent(
   executeCommand: (args: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number; backgroundPid?: number },
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; firstLine?: number },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): ScriptResult {
@@ -83,7 +86,7 @@ export function runScriptContent(
 
   let interp: BashInterpreter | undefined;
   try {
-    const ast = parseScript(source, 1, identity?.interactive === true ? 'always' : 'declared');
+    const ast = parseScript(source, identity?.firstLine ?? 1, identity?.interactive === true ? 'always' : 'declared', identity?.dashDiagnostics === true ? 'dash' : 'bash');
 
     interp = new BashInterpreter({
       executeCommand: (args, env, background, outputPiped, stdin) => executeCommand(args, env, background, outputPiped, stdin),
@@ -97,6 +100,7 @@ export function runScriptContent(
       aliases,
       functions,
       daemonMode: identity?.daemonMode,
+      asyncJob: identity?.asyncJob,
       interactive: identity?.interactive,
       fromStandardInput: identity?.fromStandardInput,
       dashDiagnostics: identity?.dashDiagnostics,
@@ -104,10 +108,12 @@ export function runScriptContent(
       login: identity?.login,
       prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
+      memory: identity?.memory,
       stdin: identity?.stdin,
     });
 
     const result = interp.execute(ast);
+    if (identity?.memory !== undefined) identity.memory.variables = interp.env.carry();
     // Export final environment for state synchronization
     const finalEnv: Record<string, string> = {};
     for (const [k, v] of interp.env.getAll()) {
@@ -116,10 +122,7 @@ export function runScriptContent(
     return { ...result, env: finalEnv, exported: Object.keys(interp.env.getExported()) };
   } catch (e: unknown) {
     if (e instanceof DaemonParkSignal) {
-      const parkedInterp = (e.interp as BashInterpreter | undefined) ?? interp;
-      const finalEnv: Record<string, string> = {};
-      if (parkedInterp) for (const [k, v] of parkedInterp.env.getAll()) finalEnv[k] = v;
-      return { output: e.output, exitCode: 0, env: finalEnv, exported: parkedInterp ? Object.keys(parkedInterp.env.getExported()) : [], parked: true, interp: parkedInterp };
+      return { output: e.output, exitCode: 0, parked: true, interp: (e.interp as BashInterpreter | undefined) ?? interp };
     }
     const msg = e instanceof Error ? e.message : String(e);
     // Normalize lexer/parser errors to "syntax error" format for compatibility
@@ -144,11 +147,11 @@ export async function runScriptAsync(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; shellName?: string } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): Promise<ScriptResult> {
-  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true);
+  const preflight = scriptPreflight(ctx, scriptPath, invocation, identity?.dashDiagnostics === true, identity?.shellName ?? 'bash');
   if ('refused' in preflight) return preflight.refused;
   const { content } = preflight;
 
@@ -172,7 +175,7 @@ export async function runScriptContentAsync(
     | Promise<{ output: string; exitCode: number; stderr?: string; backgroundPid?: number }>,
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; interrupt?: InterruptToken },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; firstLine?: number; interrupt?: InterruptToken },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): Promise<ScriptResult> {
@@ -180,7 +183,7 @@ export async function runScriptContentAsync(
 
   let interp: BashInterpreter | undefined;
   try {
-    const ast = parseScript(source, 1, identity?.interactive === true ? 'always' : 'declared');
+    const ast = parseScript(source, identity?.firstLine ?? 1, identity?.interactive === true ? 'always' : 'declared', identity?.dashDiagnostics === true ? 'dash' : 'bash');
 
     interp = new BashInterpreter({
       executeCommand: (args, env, background, outputPiped, stdin) => executeCommand(args, env, background, outputPiped, stdin),
@@ -195,15 +198,19 @@ export async function runScriptContentAsync(
       functions,
       daemonMode: identity?.daemonMode,
       interactive: identity?.interactive,
+      fromStandardInput: identity?.fromStandardInput,
+      stdin: identity?.stdin,
       dashDiagnostics: identity?.dashDiagnostics,
       restricted: identity?.restricted,
       login: identity?.login,
       prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
+      memory: identity?.memory,
       interrupt: identity?.interrupt,
     });
 
     const result = await interp.executeAsync(ast);
+    if (identity?.memory !== undefined) identity.memory.variables = interp.env.carry();
     const finalEnv: Record<string, string> = {};
     for (const [k, v] of interp.env.getAll()) {
       finalEnv[k] = v;
@@ -211,10 +218,7 @@ export async function runScriptContentAsync(
     return { ...result, env: finalEnv, exported: Object.keys(interp.env.getExported()) };
   } catch (e: unknown) {
     if (e instanceof DaemonParkSignal) {
-      const parkedInterp = (e.interp as BashInterpreter | undefined) ?? interp;
-      const finalEnv: Record<string, string> = {};
-      if (parkedInterp) for (const [k, v] of parkedInterp.env.getAll()) finalEnv[k] = v;
-      return { output: e.output, exitCode: 0, env: finalEnv, exported: parkedInterp ? Object.keys(parkedInterp.env.getExported()) : [], parked: true, interp: parkedInterp };
+      return { output: e.output, exitCode: 0, parked: true, interp: (e.interp as BashInterpreter | undefined) ?? interp };
     }
     const msg = e instanceof Error ? e.message : String(e);
     const normalized = msg.replace(/Lexer error|Parse error/, 'syntax error');
@@ -229,17 +233,25 @@ const EX_BINARY_FILE = 126;
 
 type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
 
-function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean): Preflight {
+function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean, shellName: string): Preflight {
   const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
+  const refused = (exitCode: number, reason: string): Preflight => ({ refused: { output: `${reason}\n`, exitCode } });
   const inode = ctx.vfs.resolveInode(absPath);
-  if (!inode) return { refused: { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 } };
-  if (inode.type === 'directory') return { refused: { output: `bash: ${scriptPath}: Is a directory\n`, exitCode: 126 } };
+  if (!inode) {
+    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: No such file`) : refused(127, `${shellName}: ${scriptPath}: No such file or directory`);
+  }
+  if (inode.type === 'directory') {
+    if (dash) return { refused: { output: '', exitCode: 0 } };
+    return refused(126, `${invocation === 'interpreter' ? scriptPath : shellName}: ${scriptPath}: Is a directory`);
+  }
   const permitted = invocation === 'interpreter'
     ? checkReadPermission(inode, ctx.uid, ctx.gid, ctx.userMgr)
     : checkExecutePermission(inode, ctx.uid, ctx.gid, ctx.userMgr);
-  if (!permitted) return { refused: { output: `bash: ${scriptPath}: Permission denied\n`, exitCode: 126 } };
+  if (!permitted) {
+    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: Permission denied`) : refused(126, `${shellName}: ${scriptPath}: Permission denied`);
+  }
   const content = ctx.vfs.readFile(absPath);
-  if (content === null) return { refused: { output: `bash: ${scriptPath}: No such file or directory\n`, exitCode: 127 } };
+  if (content === null) return refused(127, `${shellName}: ${scriptPath}: No such file or directory`);
   const refusal = invocation === 'direct' ? shellExecveRefusal(ctx, scriptPath, content) : dash ? null : shellScriptRefusal(scriptPath, content);
   return refusal === null ? { content } : { refused: refusal };
 }
@@ -359,14 +371,13 @@ function checkReadPermission(
 function stripShebang(content: string): string {
   if (content.startsWith('#!')) {
     const newline = content.indexOf('\n');
-    return newline >= 0 ? content.substring(newline + 1) : '';
+    return newline >= 0 ? content.substring(newline) : '';
   }
   return content;
 }
 
 /** Build initial environment variables from ShellContext. */
 function buildEnvVars(ctx: ShellContext): Record<string, string> {
-  if (ctx.envOverride) return { ...ctx.envOverride };
   return {
     HOME: ctx.uid === 0 ? '/root' : `/home/${ctx.userMgr.currentUser}`,
     PWD: ctx.cwd,

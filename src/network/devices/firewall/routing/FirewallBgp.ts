@@ -1,6 +1,7 @@
+import type { FirewallRoute } from '../l3/RouteTable';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { ipToUint32, tryIpToUint32, prefixLengthToMaskUint32 } from '../../../core/ip';
-import { BGPEngine, type BgpPeerLink, type BgpNeighborCfg, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
+import { BGPEngine, type BgpPeerLink, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathRow, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
 import { BGP_DEFAULT_HOLD_SEC, BGP_DEFAULT_KEEPALIVE_SEC } from '../../../bgp/messages';
 import { BGP_PORT, CEASE_SUBCODE } from '../../../bgp/messages';
 import { BGP_DEFAULT_LOCAL_PREF } from '../../../bgp/bestPath';
@@ -27,7 +28,7 @@ export interface FirewallBgpDeps {
   readonly connectedRoutes: () => ReadonlyArray<{
     network: string; mask: string; iface: string;
   }>;
-  readonly staticRoutes: () => ReadonlyArray<{ network: string; mask: string }>;
+  readonly selectedRoutes: () => readonly FirewallRoute[];
   readonly replaceRoutes: (routes: ReadonlyArray<{
     network: string; mask: string; nextHop?: string; iface: string;
     distance: number; metric: number;
@@ -65,6 +66,8 @@ export class FirewallBgp {
   private engine: BGPEngine | null = null;
   private config: BgpConfiguration = BGP_DEFAULTS;
   private listening = false;
+  private readvertisementPending = false;
+  private losingInterface = false;
   private readonly heldDown = new Set<string>();
 
   holdDown(ip: string, held: boolean): void {
@@ -103,7 +106,7 @@ export class FirewallBgp {
     engine.setBus(this.deps.bus());
     engine.setDeviceContext({
       connectedNetworks: () => this.connectedNetworks(),
-      ribRoutes: () => this.staticRoutes(),
+      ribRoutes: () => this.ribRoutes(),
     });
     engine.setWire({ connect: (ip) => this.dial(ip) });
     engine.setOnRibChange(() => { this.installRoutes(); });
@@ -133,7 +136,7 @@ export class FirewallBgp {
 
   private engineConfig(config: BgpConfiguration): {
     asn: number; routerId: string;
-    networks: Array<{ network: string; mask: string }>;
+    networks: BgpNetworkStmt[];
     neighbors: Map<string, BgpNeighborCfg>;
     defaultLocalPref: number;
     gracefulRestart?: BgpConfiguration['gracefulRestart'];
@@ -146,11 +149,12 @@ export class FirewallBgp {
       asn: config.asn,
       routerId: config.routerId.length > 0 ? config.routerId : this.derivedRouterId(),
       networks: config.networks.map(network => ({
-        network: network.prefix, mask: network.mask,
+        network: network.prefix, mask: network.mask, importCheck: network.importCheck,
       })),
       neighbors: new Map(config.neighbours.map(peer => [peer.ip, {
         ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight,
         shutdown: peer.shutdown === true || this.heldDown.has(peer.ip),
+        holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, keepsReceived: peer.softReconfiguration,
         ...this.filtersOf(peer),
       }])),
       defaultLocalPref: config.defaultLocalPreference ?? BGP_DEFAULT_LOCAL_PREF,
@@ -179,14 +183,38 @@ export class FirewallBgp {
   getEngine(): BGPEngine | null { return this.engine; }
 
   clearSessions(scope: BgpClearScope): readonly string[] {
-    const engine = this.engine;
-    if (!engine) return [];
-    return engine.resetPeers((ip, cfg) => {
+    return this.reset((ip, remoteAs) => {
       if (scope.kind === 'all') return true;
       if (scope.kind === 'ip') return ip === scope.value;
-      if (scope.kind === 'as') return cfg.remoteAs === Number(scope.value);
-      return cfg.remoteAs !== this.config.asn;
+      if (scope.kind === 'as') return remoteAs === Number(scope.value);
+      return remoteAs !== this.config.asn;
     });
+  }
+
+  isLosingInterface(): boolean { return this.losingInterface; }
+
+  interfaceWentDown(iface: string): void {
+    this.scheduleReadvertisement();
+    if (!this.config.fastExternalFailover) return;
+    this.losingInterface = true;
+    const lost = this.engine?.losePeers((ip, cfg) => cfg.remoteAs !== this.config.asn && this.connectedPortToward(ip)?.name === iface) ?? [];
+    this.losingInterface = false;
+    if (lost.length > 0) this.installRoutes();
+  }
+
+  scheduleReadvertisement(): void {
+    if (this.engine === null || this.readvertisementPending) return;
+    this.readvertisementPending = true;
+    queueMicrotask(() => {
+      this.readvertisementPending = false;
+      this.engine?.readvertise();
+    });
+  }
+
+  private reset(matches: (ip: string, remoteAs: number | undefined) => boolean): readonly string[] {
+    const cleared = this.engine?.resetPeers((ip, cfg) => matches(ip, cfg.remoteAs)) ?? [];
+    if (cleared.length > 0) this.installRoutes();
+    return cleared;
   }
 
   getConfig(): BgpConfiguration { return this.config; }
@@ -200,8 +228,29 @@ export class FirewallBgp {
     if (!this.config.neighbours.some(peer => peer.ip === peerIp)) return null;
     return {
       routerId: this.config.routerId.length > 0 ? this.config.routerId : '0.0.0.0',
+      tableVersion: this.tableVersion(),
       routes: this.engine?.advertisedTo(peerIp) ?? [],
     };
+  }
+
+  routerId(): string { return this.config.routerId.length > 0 ? this.config.routerId : this.derivedRouterId(); }
+
+  tableVersion(): number { return this.engine?.bgpTableCounts().version ?? 0; }
+
+  pathTable(): readonly BgpPathRow[] { return this.engine?.pathTable() ?? []; }
+
+  pathsFrom(peerIp: string, stage: 'accepted' | 'received'): readonly BgpPathRow[] | null {
+    const peer = this.config.neighbours.find(candidate => candidate.ip === peerIp);
+    if (peer === undefined) return null;
+    return this.engine?.pathsFrom(peerIp, stage) ?? [];
+  }
+
+  keepsReceived(peerIp: string): boolean {
+    return this.config.neighbours.some(peer => peer.ip === peerIp && peer.softReconfiguration === true);
+  }
+
+  peersReceiving(network: string, prefixLength: number): readonly string[] {
+    return this.engine?.peersReceiving(network, prefixLength) ?? [];
   }
 
   summaryFacts(): BgpSummaryFacts {
@@ -228,8 +277,9 @@ export class FirewallBgp {
           prefixesAnnounced: this.engine?.prefixesAnnouncedTo(peer.ip) ?? 0,
           prefixesInRib: this.engine?.prefixesSelectedFrom(peer.ip) ?? 0,
           routeMapIn: peer.routeMapIn || undefined,
-          holdTimeSec: BGP_DEFAULT_HOLD_SEC,
-          keepaliveSec: BGP_DEFAULT_KEEPALIVE_SEC,
+          description: peer.description,
+          holdTimeSec: peer.holdTimeSec ?? BGP_DEFAULT_HOLD_SEC,
+          keepaliveSec: peer.keepaliveSec ?? BGP_DEFAULT_KEEPALIVE_SEC,
         };
       }),
     };
@@ -267,9 +317,10 @@ export class FirewallBgp {
     };
   }
 
-  private staticRoutes(): Array<{ network: IPAddress; mask: SubnetMask; type: string }> {
-    return this.deps.staticRoutes().map(route => ({
-      network: new IPAddress(route.network), mask: new SubnetMask(route.mask), type: 'static',
+  private ribRoutes(): Array<{ network: IPAddress; mask: SubnetMask; type: string }> {
+    return this.deps.selectedRoutes().map(route => ({
+      network: new IPAddress(route.network), mask: new SubnetMask(route.mask),
+      type: route.kind === 'default' ? 'static' : route.protocol ?? route.kind,
     }));
   }
 
@@ -306,18 +357,20 @@ export class FirewallBgp {
   }
 
   private egressToward(ip: string): { localIp: string; localIface: string } | null {
-    const target = tryIpToUint32(ip);
-    if (target === null) return null;
+    const port = this.connectedPortToward(ip);
+    if (port !== undefined) return { localIp: port.ip, localIface: port.name };
+    return tryIpToUint32(ip) === null ? null : this.deps.egressToward?.(ip) ?? null;
+  }
 
-    for (const port of this.deps.ports()) {
+  private connectedPortToward(ip: string): { readonly name: string; readonly ip: string } | undefined {
+    const target = tryIpToUint32(ip);
+    if (target === null) return undefined;
+    return this.deps.ports().find(port => {
       const local = tryIpToUint32(port.ip);
-      if (local === null) continue;
+      if (local === null) return false;
       const mask = prefixLengthToMaskUint32(new SubnetMask(port.mask).toCIDR());
-      if (((local & mask) >>> 0) === ((target & mask) >>> 0)) {
-        return { localIp: port.ip, localIface: port.name };
-      }
-    }
-    return this.deps.egressToward?.(ip) ?? null;
+      return ((local & mask) >>> 0) === ((target & mask) >>> 0);
+    });
   }
 
   private installRoutes(): void {

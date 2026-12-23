@@ -52,9 +52,9 @@ Name Enabled Description
 ---- ------- -----------
 paul False   Collaborateur
 PS C:\> Get-LocalGroupMember Comptables
-ObjectClass Name  PrincipalSource SID
------------ ----  --------------- ---
-User        marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
+ObjectClass Name             PrincipalSource SID
+----------- ----             --------------- ---
+User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
 ```
 
 `Enabled False` : le compte existe toujours, mais il ne peut plus ouvrir aucune session. Et `Comptables` ne contient plus que Marie.
@@ -181,8 +181,8 @@ Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Il
 
 ```powershell
 PS C:\> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"
-C:\Windows\Temp\avant.inf:6:MinimumPasswordLength = 0
-C:\Windows\Temp\avant.inf:9:LockoutBadCount = 0
+Windows\Temp\avant.inf:6:MinimumPasswordLength = 0
+Windows\Temp\avant.inf:9:LockoutBadCount = 0
 ```
 
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :
@@ -209,8 +209,8 @@ sophie
 PS C:\> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
-Administrator
-adm-tech
+SRV-ARPEGE\Administrator
+SRV-ARPEGE\adm-tech
 PS C:\> net accounts | Select-String "Minimum password length|Lockout threshold"
 Minimum password length:                              12
 Lockout threshold:                                    5
@@ -232,7 +232,7 @@ Plus aucun compte oublié n'est actif ; deux administrateurs seulement, dont un 
 | 2 | Trop de comptes administrateurs | critique | **fermé** (chapitres 5 et 9) |
 | 3 | Aucune exigence sur les mots de passe, aucun verrouillage | critique | **fermé** (chapitre 6) |
 | 4 | Le partage `Compta` est ouvert à tous en contrôle total | critique | **fermé** (chapitres 7 et 8) |
-| 5 | Quatre ports ouverts à tout le réseau | élevée | ouvert : chapitres 15 et 16 |
+| 5 | Cinq ports ouverts à tout le réseau | élevée | ouvert : chapitres 15 et 16 |
 | 6 | Pare-feu qui laisse tout entrer par défaut | critique | ouvert : chapitre 16 |
 | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
 | 8 | Bureau à distance ouvert à tous | élevée | ouvert : chapitres 11 et 12 |

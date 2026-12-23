@@ -43,7 +43,7 @@ registerView({
         col.num('CON_ID'),
       ],
       backupSets(runtime.backups).map(b => [
-        b.setId, instance.stampAt(b.completedAt), instance.stampAt(b.startedAt), b.setId,
+        b.setId, instance.stampAt(b.completedAt), instance.stampAt(b.startedAt), b.setCount,
         backupSetTypeCode(b.type),
         b.controlfileIncluded ? 'YES' : 'NO',
         b.type === 'INCREMENTAL' ? b.incrementalLevel : null,
@@ -52,7 +52,7 @@ registerView({
         new Date(b.completedAt).toISOString(),
         Math.max(1, Math.round((b.completedAt - b.startedAt) / 1000)),
         b.type === 'ARCHIVELOG' ? 512 : b.controlfileIncluded ? 16384 : 8192,
-        'NO', 'NO', null, 'NOKEEP', 'NO', 'NO', 'YES', 'NO', null, 0,
+        'NO', 'NO', null, 'NOKEEP', b.sectionBlocks > 0 ? 'YES' : 'NO', 'NO', 'YES', 'NO', null, 0,
       ]),
     );
   },

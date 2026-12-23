@@ -27,20 +27,20 @@ FGT-01 # diagnose debug enable
 Puis on génère le trafic, depuis le poste :
 
 ```console
-[root@pc-admin ~]# curl -s --connect-timeout 3 http://192.168.20.10/
+root@pc-admin:~# curl -s --connect-timeout 3 http://192.168.20.10/
 ```
 
 Le `curl` n'affiche rien : il a expiré. Voyons pourquoi :
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=2 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=2 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=3 msg="allocate a new session-00000006"
 id=20085 trace_id=3 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=4 msg="allocate a new session-00000006"
 id=20085 trace_id=4 msg="Denied by forward policy check (policy 0)"
 ```
@@ -51,7 +51,7 @@ Sur un vrai FortiGate, la trace s'affiche en direct dans la console, au moment o
 
 Lisez ces lignes comme un journal de bord :
 
-- `received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
+- `received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
 - `find a route: … via port2` : le routage trouve l'interface de sortie ;
 - `Denied by forward policy check (policy 0)` : **verdict**. La politique 0, c'est le refus implicite : aucune politique ne correspondait.
 
@@ -89,7 +89,7 @@ FGT-01 # diagnose debug enable
 ```
 
 ```console
-[root@pc-admin ~]# curl -s --connect-timeout 3 http://192.168.20.10/
+root@pc-admin:~# curl -s --connect-timeout 3 http://192.168.20.10/
 <html><body><h1>Caisse locale de Brumevent - prise de rendez-vous</h1></body></html>
 ```
 
@@ -97,11 +97,11 @@ Cette fois le serveur répond. Et le diagnostic ?
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32770->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:46362->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=6 msg="allocate a new session-00000007"
 id=20085 trace_id=6 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=6 msg="Allowed by Policy-4:"
-id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:32770->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:46362->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 [... 12 lignes omises ...]
 id=20085 trace_id=11 msg="allocate a new session-00000007"
 id=20085 trace_id=11 msg="Allowed by Policy-4:"
@@ -125,10 +125,10 @@ Laisser un `debug flow` actif sur un boîtier en production le ralentit, et noie
 
 Le `debug flow` montre la *pensée* du FortiGate. Le **sniffer** montre la *réalité* : les paquets qui traversent les interfaces, comme un `tcpdump`. Il répond à la question : « le paquet est-il seulement arrivé ? est-il reparti ? ».
 
-Générons un ping, puis capturons-le :
+Générons un ping, puis relisons-le. (Sur un vrai boîtier, on lance le sniffer **d'abord**, puis le trafic, et les paquets défilent en direct ; le simulateur, lui, garde les derniers paquets en mémoire et vous les montre après coup.)
 
 ```console
-[root@pc-admin ~]# ping -c 2 192.168.20.10
+root@pc-admin:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.005 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.005 ms
@@ -171,14 +171,14 @@ Le debug est éphémère. Pour garder une trace, il y a les **journaux** (*logs*
 ```fortios
 FGT-01 # execute log filter category 0
 FGT-01 # execute log display
-7 logs found.
-7 logs returned.
+5 logs found.
+5 logs returned.
 100.0% of logs has been searched.
 
-[... 4 lignes omises ...]
-5: date=2026-12-16 time=14:29:04 eventtime=1797427744943122400 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
-6: date=2026-12-16 time=14:29:05 eventtime=1797427745443170600 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32769 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 action="deny" policyid=0 service="tcp/80" sentbyte=0 rcvdbyte=0
-7: date=2026-12-16 time=14:29:06 eventtime=1797427746443202000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=32770 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="tcp/80" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=528 sentpkt=6 rcvdpkt=5
+[... 2 lignes omises ...]
+3: date=2026-12-23 time=01:42:08 eventtime=1797986528449218600 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=5 srcip=198.51.100.10 srcport=37300 srcintf="wan1" dstip=203.0.113.2 dstport=80 dstintf="port2" proto=6 policyid=3 policyname="Internet-vers-Web" service="HTTP" trandisp="dnat" tranip=192.168.20.10 tranport=80 action="close" duration=1 sentbyte=394 rcvdbyte=589 sentpkt=6 rcvdpkt=5
+4: date=2026-12-23 time=01:42:09 eventtime=1797986529949175000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
+5: date=2026-12-23 time=01:42:11 eventtime=1797986531449261300 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=46362 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=589 sentpkt=6 rcvdpkt=5
 ```
 
 La commande `execute log filter category 0` sélectionne les journaux de **trafic** (la catégorie 0) ; `execute log display` les affiche. Chaque entrée est une suite de `clé=valeur`. Les plus utiles :
@@ -195,8 +195,14 @@ La commande `execute log filter category 0` sélectionne les journaux de **trafi
 Chaque ligne se lit comme une phrase : « le poste 192.168.10.10 a joint 192.168.20.10 en TCP/80, la politique 4 *LAN-vers-DMZ* l'a autorisé, 396 octets sont partis ». C'est la matière première de toute enquête, et la preuve qu'un auditeur demandera.
 
 ::: info
-Dans ce cours, les journaux sont stockés sur le disque de notre boîtier virtuel. En production, on les envoie en général à un serveur central (**syslog**) ou à un outil dédié (FortiAnalyzer) : un attaquant qui prend le pare-feu peut effacer ses journaux locaux, pas ceux qu'il a déjà envoyés ailleurs. Nous y reviendrons en partie 6.
+Dans ce cours, les journaux sont stockés sur le disque de notre boîtier virtuel. En production, on les envoie en général à un serveur central (**syslog**) ou à un outil dédié (FortiAnalyzer) : un attaquant qui prend le pare-feu peut effacer ses journaux locaux, pas ceux qu'il a déjà envoyés ailleurs. Nous y reviendrons en partie 8.
 :::
+
+### Exercices
+
+1. Écrivez les commandes qui suivent la décision du pare-feu pour les seuls paquets HTTPS de `PC-COMPTA` (`192.168.10.11`). Quelle commande n'oubliez-vous surtout pas ensuite ?
+2. Le sniffer montre la requête qui entre par `port1`, puis la même qui sort par `wan1`, et rien d'autre. Où est le problème ?
+3. Un utilisateur se plaint d'une coupure survenue « hier vers dix-sept heures ». Lequel des trois outils de ce chapitre vous est utile ? Pourquoi pas les deux autres ?
 
 ::: summary
 - `diagnose debug flow` suit la **décision** d'un paquet : routage, politique appliquée, traduction. `Denied … (policy 0)` signale un refus implicite.

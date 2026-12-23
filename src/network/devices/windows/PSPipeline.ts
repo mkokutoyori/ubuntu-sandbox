@@ -15,11 +15,15 @@
  *   formatter) converts back to a display string.
  */
 
+import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
 import { commandInfoView } from './CommandInfoView';
 import { fileSystemChildrenTable } from './FileSystemView';
+import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
 import { processView } from './ProcessView';
+import { isHashtable } from '@/powershell/runtime/PSHashtable';
+import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
@@ -748,6 +752,65 @@ export function formatList(objects: PSObject[], args: string): string {
  */
 export function formatDefault(objects: PSObject[]): string {
   if (objects.length === 0) return '';
+  const shown = showsComputerName(objects[0]);
+  if (shown === null) return predefinedView(objects) ?? genericView(objects);
+  const view = predefinedView(objects.map(entry => withoutKeys(entry, ['PSComputerName', 'RunspaceId'])));
+  if (view === null) return genericView(shown ? objects : objects.map(entry => withoutKeys(entry, ['PSComputerName'])));
+  return shown ? appendComputerName(view, objects) : view;
+}
+
+function withoutKeys(entry: PSObject, names: readonly string[]): PSObject {
+  const descriptors = Object.getOwnPropertyDescriptors(entry);
+  for (const name of names) delete descriptors[name];
+  return Object.defineProperties({}, descriptors) as PSObject;
+}
+
+function genericView(objects: PSObject[]): string {
+  const keys = Object.keys(objects[0]);
+  if (objects.every(entry => (entry as Record<string, unknown>).__type === WINDOWS_CAPABILITY_TYPE)) return formatList(objects, '');
+  if (keys.length <= 4 && !documentedAsList(keys)) return formatTable(objects, '');
+  return formatList(objects, '');
+}
+
+const DICTIONARY_COLUMNS: ReadonlyArray<TableColumn<readonly [string, unknown]>> = [
+  { header: 'Name', width: 30, value: ([name]) => name },
+  { header: 'Value', value: ([, value]) => psValueToString(value as PSValue) },
+];
+
+function dictionaryView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => isHashtable(entry))) return null;
+  const entries = objects.flatMap(entry => Object.entries(entry));
+  return entries.length === 0 ? '' : ['', ...renderTable(entries, DICTIONARY_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+const cut = (text: string, width: number): string => (text.length > width ? `${text.slice(0, width - 1)}…` : text);
+const jobCell = (name: string, width: number) => (row: PSObject): string => cut(psValueToString((row[name] ?? '') as PSValue), width);
+const JOB_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+  ['Id', 6], ['Name', 15], ['PSJobTypeName', 15], ['State', 13], ['HasMoreData', 15], ['Location', 20], ['Command', 25],
+] as const).map(([header, width]) => ({ header, width, value: jobCell(header, width) }));
+
+function jobView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => (entry as Record<string, unknown>).__type__ === JOB_TYPE)) return null;
+  return ['', ...renderTable(objects, JOB_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+export const HOTFIX_TYPE = 'System.Management.ManagementObject#root\\cimv2\\Win32_QuickFixEngineering';
+
+const HOTFIX_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+  ['Source', 'PSComputerName', 13], ['Description', 'Description', 16], ['HotFixID', 'HotFixID', 13],
+  ['InstalledBy', 'InstalledBy', 20], ['InstalledOn', 'InstalledOn', 26],
+] as const).map(([header, property, width]) => ({ header, width, value: (row: PSObject): string => cut(renderPSCellValue(row[property]), width) }));
+
+function hotFixView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => (entry as Record<string, unknown>).__type === HOTFIX_TYPE)) return null;
+  return ['', ...renderTable(objects, HOTFIX_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+function predefinedView(objects: PSObject[]): string | null {
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects);
+  if (dictionary !== null) return dictionary;
+  const remoting = remotingView(objects);
+  if (remoting !== null) return remoting;
   const events = eventDefaultView(objects);
   if (events !== null) return events;
   const matchInfo = matchInfoView(objects);
@@ -770,18 +833,22 @@ export function formatDefault(objects: PSObject[]): string {
     const columns = defaultCols.join(', ');
     const certificates = certificateParents(objects);
     if (certificates !== null) {
-      return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${formatTable(group.rows, columns)}`).join('');
+      return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
     }
     return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
   }
-  if (keys.length <= 4 && !documentedAsList(keys)) return formatTable(objects, '');
-  return formatList(objects, '');
+  return null;
 }
 
 const DOCUMENTED_LIST_VIEWS: readonly (readonly string[])[] = [
   ['usesuffixsearchlist', 'usedevolution'],
   ['enable', 'list'],
+  ['localaddress', 'remoteaddress'],
+  ['online', 'restartneeded'],
 ];
+
+export const WINDOWS_CAPABILITY_TYPE = 'Microsoft.Dism.Commands.BasicCapabilityObject';
+
 
 function documentedAsList(keys: string[]): boolean {
   const lower = new Set(keys.map(key => key.toLowerCase()));
@@ -800,27 +867,8 @@ function memberDefinitionView(objects: PSObject[]): string | null {
 }
 
 function matchInfoView(objects: PSObject[]): string | null {
-  const lower = new Set(Object.keys(objects[0]).map(k => k.toLowerCase()));
-  for (const key of ['line', 'linenumber', 'pattern', 'path', 'filename', 'ignorecase']) {
-    if (!lower.has(key)) return null;
-  }
-  const rows: string[] = [];
-  for (const entry of objects) {
-    const match = entry as Record<string, unknown>;
-    const stream = match.Path === 'InputStream';
-    const number = Number(match.LineNumber);
-    const context = match.Context as { PreContext: string[]; PostContext: string[] } | null;
-    const render = (text: string, at: number, marker: string): string =>
-      stream ? `${marker}${text}` : `${marker}${String(match.Path)}:${at}:${text}`;
-    if (context !== null && context !== undefined) {
-      context.PreContext.forEach((text, i) => rows.push(render(text, number - context.PreContext.length + i, '  ')));
-      rows.push(render(String(match.Line), number, '> '));
-      context.PostContext.forEach((text, i) => rows.push(render(text, number + 1 + i, '  ')));
-    } else {
-      rows.push(render(String(match.Line), number, ''));
-    }
-  }
-  return rows.join('\n');
+  if (!objects.every(isMatchInfo)) return null;
+  return objects.map(match => matchInfoText(match, searchedFromOf(match))).join('\n');
 }
 
 /**
@@ -841,6 +889,21 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
   return [...groups.entries()]
     .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns)}`)
     .join('\n');
+}
+
+const THUMBPRINT_WIDTH = 41;
+const CERTIFICATE_SUBJECT_WIDTH = 20;
+
+function certificateTable(rows: PSObject[]): string {
+  const cell = (text: string, width: number): string => `${text.length > width ? `${text.slice(0, width - 1)}…` : padToWidth(text, width)} `;
+  const line = (thumbprint: string, subject: string, usages: string): string =>
+    `${cell(thumbprint, THUMBPRINT_WIDTH)}${cell(subject, CERTIFICATE_SUBJECT_WIDTH)}${usages}`.trimEnd();
+  const body = rows.map((row) => {
+    const usages = (row.EnhancedKeyUsageList as unknown as Array<{ FriendlyName: string }> | undefined) ?? [];
+    const names = usages.map((usage) => usage.FriendlyName);
+    return line(String(row.Thumbprint ?? ''), String(row.Subject ?? ''), names.length > 1 ? `{${names.join(', ')}}` : names.join(''));
+  });
+  return ['', line('Thumbprint', 'Subject', 'EnhancedKeyUsageList'), line('----------', '-------', '--------------------'), ...body].join('\n');
 }
 
 function certificateParents(objects: PSObject[]): Array<{ parent: string; rows: PSObject[] }> | null {

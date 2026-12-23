@@ -109,6 +109,7 @@ export interface Token {
   adjacent?: boolean;
   translatable?: boolean;
   hereDocument?: HereDocument;
+  descriptorVariable?: string;
 }
 
 export interface HereDocument {

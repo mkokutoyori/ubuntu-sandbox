@@ -136,6 +136,7 @@ describe('Object types (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES)', () => {
 describe('External tables (DBA_EXTERNAL_TABLES / DBA_EXTERNAL_LOCATIONS)', () => {
   it('registers ORGANIZATION EXTERNAL tables in DBA_EXTERNAL_TABLES', () => {
     const sh = newSession('xt-1');
+    run(sh, "CREATE DIRECTORY LOG_DIR AS '/tmp/ext';");
     sh.processLine(
       "CREATE TABLE SYS.LOG_EXT (msg VARCHAR2(4000)) ORGANIZATION EXTERNAL "
       + "(TYPE ORACLE_LOADER DEFAULT DIRECTORY LOG_DIR ACCESS PARAMETERS "

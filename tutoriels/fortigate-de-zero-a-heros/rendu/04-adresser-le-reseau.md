@@ -56,7 +56,7 @@ Le paramètre `allowaccess` mérite qu'on s'y arrête. Il décide **quels servic
 Nous avons volontairement mis `ping https ssh` sur `port1` seulement : on n'administre le pare-feu que depuis le LAN. Et `wan1` n'accepte que le ping : jamais d'administration depuis Internet.
 
 ::: warning
-`allowaccess` est la première chose que regarde un auditeur. Une administration `https` ou `ssh` ouverte sur l'interface WAN est une faute grave : elle expose l'interface d'administration à toute la planète. Nous y reviendrons dans la partie 6.
+`allowaccess` est la première chose que regarde un auditeur. Une administration `https` ou `ssh` ouverte sur l'interface WAN est une faute grave : elle expose l'interface d'administration à toute la planète. Nous y reviendrons dans la partie 8.
 :::
 
 Relisons le résultat :
@@ -82,7 +82,7 @@ Notez que FortiOS a ajouté `set role wan`. Le **rôle** est une étiquette (`la
 Reprenons le test qui échouait au chapitre 2. `PC-ADMIN` essaie de joindre sa passerelle :
 
 ```console
-[root@pc-admin ~]# ping -c 2 192.168.10.1
+root@pc-admin:~# ping -c 2 192.168.10.1
 PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
 64 bytes from 192.168.10.1: icmp_seq=1 ttl=64 time=0.006 ms
 64 bytes from 192.168.10.1: icmp_seq=2 ttl=64 time=0.004 ms
@@ -189,7 +189,7 @@ Quand un paquet arrive, le FortiGate choisit toujours la route **la plus précis
 La route est en place. Notre poste atteint-il enfin le serveur « Internet » ?
 
 ```console
-[root@pc-admin ~]# ping -c 2 198.51.100.10
+root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
 --- 198.51.100.10 ping statistics ---
@@ -203,6 +203,12 @@ Un FortiGate qui **route** correctement ne fait pas passer le trafic pour autant
 :::
 
 C'est notre prochain chantier : la partie 2 est entièrement consacrée aux politiques.
+
+### Exercices
+
+1. `PC-ADMIN` a l'adresse `192.168.10.10/24`. Un collègue lui donne pour passerelle `192.168.20.1`, « l'autre adresse du pare-feu ». Le poste aura-t-il Internet ? Pourquoi ?
+2. La table contient `S* 0.0.0.0/0 via 203.0.113.1, wan1` et `C 192.168.20.0/24 is directly connected, port2`. Par où part un paquet destiné à `192.168.20.10` ? Et à `192.168.25.10` ?
+3. On vous demande d'administrer le pare-feu depuis chez vous et on vous propose d'ajouter `https ssh` à l'`allowaccess` de `wan1`. Que répondez-vous, et que proposez-vous à la place ?
 
 ::: summary
 - Chaque interface reçoit une **adresse** dans le réseau qu'elle dessert ; c'est aussi la **passerelle** des machines de ce réseau.

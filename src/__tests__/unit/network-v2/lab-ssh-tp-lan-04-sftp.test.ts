@@ -204,7 +204,7 @@ describe('sftp: transferring files', () => {
   it('the file put on a Linux server belongs to the account that logged in', async () => {
     await lan.run('PC11', 'echo mine> C:\\Users\\User\\mine.txt');
     await sftpBatch('PC11', 'dave', 'PC6', ['put C:\\Users\\User\\mine.txt']);
-    expect((await lan.run('PC6', 'stat -c "%U:%G" /home/dave/mine.txt')).trim()).toBe('dave:dave');
+    expect((await lan.run('PC6', 'sudo stat -c "%U:%G" /home/dave/mine.txt')).trim()).toBe('dave:dave');
   });
 });
 
@@ -212,7 +212,7 @@ describe('sftp: managing the remote tree', () => {
   it('mkdir, rename, rmdir and rm act on a Linux server and report what they remove', async () => {
     const out = await sftpBatch('PC11', 'bob', 'PC6', ['mkdir made', 'rename made renamed', 'rmdir renamed', 'put C:\\Users\\User\\keepname.txt gone.txt', 'rm gone.txt']);
     expect(out).toContain('Removing /home/bob/gone.txt');
-    expect(await lan.run('PC6', 'ls /home/bob')).not.toMatch(/\b(made|renamed|gone\.txt)\b/);
+    expect(await lan.run('PC6', 'sudo ls /home/bob')).not.toMatch(/\b(made|renamed|gone\.txt)\b/);
   });
 
   it('mkdir, rename and rm act on a Windows server', async () => {
@@ -235,7 +235,7 @@ describe('sftp: managing the remote tree', () => {
   it('chmod changes the mode on a Linux server, and says so', async () => {
     const out = await sftpBatch('PC11', 'bob', 'PC6', ['chmod 600 keepname.txt']);
     expect(out).toContain('Changing mode on /home/bob/keepname.txt');
-    expect((await lan.run('PC6', 'stat -c %a /home/bob/keepname.txt')).trim()).toBe('600');
+    expect((await lan.run('PC6', 'sudo stat -c %a /home/bob/keepname.txt')).trim()).toBe('600');
   });
 
   it('chown to another account is refused to a standard user', async () => {
@@ -245,7 +245,7 @@ describe('sftp: managing the remote tree', () => {
 
   it('ln -s creates a symbolic link on a Linux server', async () => {
     await sftpBatch('PC11', 'bob', 'PC6', ['ln -s keepname.txt linkname.txt']);
-    expect((await lan.run('PC6', 'readlink /home/bob/linkname.txt')).trim()).toBe('keepname.txt');
+    expect((await lan.run('PC6', 'sudo readlink /home/bob/linkname.txt')).trim()).toBe('keepname.txt');
   });
 
   it('df reports the file system of a Linux server', async () => {
@@ -397,14 +397,14 @@ describe('sftp-server: the program behind the subsystem', () => {
     expect(out).toContain('Fetching /home/bob/ro.txt');
     expect(out).toContain('dest open "/home/bob/written.txt": Permission denied');
     expect(out).toContain('remote mkdir "/home/bob/newdir": Permission denied');
-    expect(await lan.run('PC8', 'ls /home/bob')).not.toContain('written.txt');
+    expect(await lan.run('PC8', 'sudo ls /home/bob')).not.toContain('written.txt');
   });
 
   it('-u sets the umask of the files it creates', async () => {
     const restore = await lan.editLinuxSshd('PC8', 'Subsystem sftp /usr/lib/openssh/sftp-server -u 077', 'reload', ['Subsystem']);
     await sftpBatch('PC11', 'bob', 'PC8', ['put C:\\Users\\User\\keepname.txt masked.txt']);
     await restore();
-    expect((await lan.run('PC8', 'stat -c %a /home/bob/masked.txt')).trim()).toBe('600');
+    expect((await lan.run('PC8', 'sudo stat -c %a /home/bob/masked.txt')).trim()).toBe('600');
   });
 
   it('-d chooses the directory a session starts in', async () => {

@@ -40,7 +40,7 @@ describe('visudo — editor UI flow', () => {
     expect(session.inputMode.type).toBe('editor');
     const mode = session.inputMode as { content: string; filePath: string };
     expect(mode.content).toContain('root\tALL=(ALL:ALL) ALL');
-    expect(mode.filePath).toMatch(/\/tmp\/visudo\./);
+    expect(mode.filePath).toBe('/etc/sudoers.tmp');
   });
 
   it('saving valid content installs it into /etc/sudoers', async () => {
@@ -69,12 +69,13 @@ describe('visudo — editor UI flow', () => {
     expect(after).toBe(before);
     expect(session.inputMode.type).toBe('normal'); // no full-screen editor — this is a plain prompt
     expect(session.lines.some((l) => l.text.includes('syntax error'))).toBe(true);
-    expect(session.lines.some((l) => l.text === 'What now?')).toBe(true);
-    expect(session.lines.some((l) => l.text.includes('(e)dit sudoers file again'))).toBe(true);
-    expect(session.lines.some((l) => l.text.includes('unchanged'))).toBe(false); // not yet — no answer given
+    expect(session.lines.some((l) => l.text.startsWith('What now?'))).toBe(true);
+    expect(session.lines.some((l) => l.text.includes('(e)dit sudoers file again'))).toBe(false);
 
+    await type('?');
+    expect(session.lines.some((l) => l.text.includes('(e)dit sudoers file again'))).toBe(true);
     await type('x');
-    expect(session.lines.some((l) => l.text.includes('unchanged'))).toBe(true);
+    expect(await srv.executeCommand('cat /etc/sudoers')).toBe(before);
   });
 
   it('"What now?" (e) re-opens the editor on the same temp buffer, preserving the invalid content', async () => {
@@ -107,16 +108,16 @@ describe('visudo — editor UI flow', () => {
 
     await type('x');
     expect(await srv.executeCommand('cat /etc/sudoers')).toBe(before);
-    expect(session.lines.some((l) => l.text.includes('unchanged'))).toBe(true);
   });
 
-  it('"What now?" (Q) force-saves the syntactically broken content anyway, with a DANGER warning', async () => {
+  it('"What now?" (Q) force-saves the syntactically broken content anyway, as the menu warned', async () => {
     await type('visudo');
     const mode = session.inputMode as { absolutePath: string };
     session.editorSave('deploy ALL(ALL) NOPASSWD: ALL\n', mode.absolutePath);
     session.editorExit(true);
     await flush();
 
+    await type('?');
     await type('Q');
     const after = await srv.executeCommand('cat /etc/sudoers');
     expect(after).toBe('deploy ALL(ALL) NOPASSWD: ALL');
@@ -132,11 +133,12 @@ describe('visudo — editor UI flow', () => {
 
     await type('zzz');
     expect(session.inputMode.type).toBe('normal'); // still stuck at the prompt
-    const whatNowCount = session.lines.filter((l) => l.text === 'What now?').length;
+    const whatNowCount = session.lines.filter((l) => l.text.startsWith('What now?')).length;
     expect(whatNowCount).toBe(2); // printed once on rejection, once more after the bad answer
 
-    await type('x'); // still answerable afterwards
-    expect(session.lines.some((l) => l.text.includes('unchanged'))).toBe(true);
+    await type('x');
+    await type('echo prompt');
+    expect(session.lines.some((l) => l.text === 'prompt')).toBe(true);
   });
 
   it('aborting the editor leaves /etc/sudoers unchanged', async () => {
@@ -147,14 +149,14 @@ describe('visudo — editor UI flow', () => {
 
     const after = await srv.executeCommand('cat /etc/sudoers');
     expect(after).toBe(before);
-    expect(session.lines.some((l) => l.text.includes('no changes made'))).toBe(true);
+    expect(session.lines.some((l) => l.text === 'visudo: /etc/sudoers.tmp unchanged')).toBe(true);
   });
 
   it('visudo -f edits a different target file, not /etc/sudoers', async () => {
     await srv.executeCommand('mkdir -p /etc/sudoers.d');
     await type('visudo -f /etc/sudoers.d/deploy');
     const mode = session.inputMode as { absolutePath: string };
-    expect(mode.absolutePath).toMatch(/\/tmp\/visudo\./);
+    expect(mode.absolutePath).toBe('/etc/sudoers.d/deploy.tmp');
 
     session.editorSave('deploy ALL=(ALL) NOPASSWD: ALL\n', mode.absolutePath);
     session.editorExit(true);

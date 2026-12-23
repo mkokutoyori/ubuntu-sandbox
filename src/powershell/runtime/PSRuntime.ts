@@ -62,7 +62,8 @@ import { classifiedError } from './semantics/PSErrorClasses';
 import { makeTypeObject } from './semantics/PSTypeObject';
 import { ARRAY_ELEMENT_TYPE, describeScalarType, isScalarInstance, parseTypeName, specEquals, stripTypeBrackets, tagArray, typeSpecName, type TypeSpec } from './semantics/PSTypes';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
-import { AwaitedWork, NativeCommandNeedsAsync, PendingHostStep, nativeArgv, isNativeProgramName, nativeOutputValue, type NativeResult, type ReplayAwait } from '@/powershell/nativeAsync';
+import { newGuid } from '@/powershell/runtime/newGuid';
+import { AwaitedWork, NativeCommandNeedsAsync, PendingHostStep, nativeArgv, isNativeProgramName, nativeOutputValue, type NativeResult, type StartedWork, type ReplayAwait } from '@/powershell/nativeAsync';
 import { formatDefault, type PSObject } from '@/network/devices/windows/PSPipeline';
 import type { PSProviders } from '@/powershell/providers/PSProviders';
 import { wildcardMatches, escapeWildcard, unescapeWildcard, hasWildcard } from '@/powershell/runtime/PSWildcard';
@@ -101,9 +102,9 @@ export class ReturnSignal   {
 /** `exit [<code>]` — unwinds to the script boundary, not just the function. */
 export class ExitSignal     { constructor(public readonly code: number) {} }
 /** Thrown by break statements inside loops. Carries optional label for labeled loops. */
-export class BreakSignal    { constructor(public readonly label?: string) {} }
+export class BreakSignal    { readonly emitted: PSValue[] = []; constructor(public readonly label?: string) {} }
 /** Thrown by continue statements inside loops. Carries optional label for labeled loops. */
-export class ContinueSignal { constructor(public readonly label?: string) {} }
+export class ContinueSignal { readonly emitted: PSValue[] = []; constructor(public readonly label?: string) {} }
 
 export { PSRuntimeError } from './PSRuntimeError';
 
@@ -240,12 +241,7 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
 
   guid: {
     // [guid]::NewGuid() → UUID string
-    newguid: () => {
-      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-        const r = Math.random() * 16 | 0;
-        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-      }) as PSValue;
-    },
+    newguid: () => newGuid() as PSValue,
     // [guid]::Parse(s) → same string (we represent GUIDs as strings)
     parse: (s: PSValue) => String(s) as PSValue,
     empty: '00000000-0000-0000-0000-000000000000' as PSValue,
@@ -488,6 +484,7 @@ const REPLAY_SAFE_VERBS: ReadonlySet<string> = new Set([
 ]);
 const REPLAY_SAFE_NAMES: ReadonlySet<string> = new Set([
   'new-object', 'set-variable', 'new-variable', 'out-null', 'out-string', 'write-output', 'add-member',
+  'invoke-command', 'new-pssession', 'remove-pssession', 'enter-pssession',
 ]);
 
 function replaySafe(cmdlet: { readonly name: string; readonly nativeProgram?: true }): boolean {
@@ -519,6 +516,28 @@ function boundParameterTexts(cmdlet: ICmdlet, named: Record<string, PSValue>): R
   });
 }
 
+function settledOnly<T>(started: StartedWork<T>): { readonly value: T } | null {
+  return 'value' in started ? started : null;
+}
+
+export interface RemoteScript {
+  readonly script: string;
+  readonly arguments: readonly PSValue[];
+  readonly input: readonly PSValue[];
+  readonly variables: Readonly<Record<string, PSValue>>;
+}
+
+export interface RemoteStreamItem {
+  readonly kind: 'output' | StreamKind;
+  readonly value: PSValue;
+  readonly text?: string;
+}
+
+interface RemoteInvocation {
+  readonly items: RemoteStreamItem[];
+  settled: number;
+}
+
 export class PSRuntime {
   private readonly lexer: PSLexer;
   private readonly parser: PSParser;
@@ -530,6 +549,7 @@ export class PSRuntime {
     statements: PSStatement[]; traps: PSTrapStatement[];
     index: number; mark: number; results: NativeResult[];
     driven: boolean; awaited: Map<string, unknown>; dirty: boolean;
+    ordinal: number; remote: RemoteInvocation | null;
   } | null = null;
 
   readonly replayAwait: ReplayAwait = {
@@ -539,6 +559,19 @@ export class PSRuntime {
       if (run.awaited.has(key)) return { value: run.awaited.get(key) as T };
       if (run.dirty) return null;
       throw new AwaitedWork(key, work);
+    },
+    journaled: <T>(start: () => StartedWork<T>): { readonly value: T } | null => {
+      const run = this.interactive;
+      if (run === null) return settledOnly(start());
+      const key = `journal:${run.ordinal++}`;
+      if (run.awaited.has(key)) return { value: run.awaited.get(key) as T };
+      const started = start();
+      if ('value' in started) {
+        run.awaited.set(key, started.value);
+        return started;
+      }
+      if (!run.driven || run.dirty) return null;
+      throw new AwaitedWork(key, () => started.pending);
     },
   };
 
@@ -567,12 +600,21 @@ export class PSRuntime {
       return;
     }
     const items = Array.isArray(result) ? result as PSValue[] : [result];
-    if (items.length > 0 && items.every(item => this.isFormattableRecord(item))) {
-      const formatted = formatDefault(items as unknown as PSObject[]);
+    let records: PSObject[] = [];
+    const flushRecords = (): void => {
+      const formatted = records.length === 0 ? '' : formatDefault(records);
       if (formatted) this.outputLines.push(formatted);
-      return;
+      records = [];
+    };
+    for (const item of items) {
+      if (this.isFormattableRecord(item)) {
+        records.push(item as unknown as PSObject);
+        continue;
+      }
+      flushRecords();
+      this.outputLines.push(psValueToString(item));
     }
-    for (const item of items) this.outputLines.push(psValueToString(item));
+    flushRecords();
   }
 
   private isFormattableRecord(value: PSValue): boolean {
@@ -586,7 +628,7 @@ export class PSRuntime {
   /** True when an object carries a runtime sentinel key (collection
    *  wrappers, queues, stacks) that must not be table-formatted. */
   private hasInternalSentinel(obj: Record<string, unknown>): boolean {
-    return '__list__' in obj || '__type__' in obj || '__items__' in obj
+    return '__list__' in obj || Object.prototype.propertyIsEnumerable.call(obj, '__type__') || '__items__' in obj
         || '__rendered' in obj || 'SecureString' in obj;
   }
 
@@ -657,7 +699,7 @@ export class PSRuntime {
   private scriptRequirementRefusal(path: string, content: string): string | null {
     if (!/^\s*#requires\b[^\r\n]*-RunAsAdministrator/im.test(content)) return null;
     const user = this.lookupEnvironment('USERNAME');
-    if (this.providers.users?.isAdmin(user) ?? true) return null;
+    if (this.providers.users?.administersNow(user) ?? true) return null;
     const leaf = path.replace(/^.*[\\/]/, '');
     return `The script '${leaf}' cannot be run because it contains a "#requires" statement for running as Administrator. `
       + 'The current PowerShell session is not running as Administrator. '
@@ -1008,7 +1050,7 @@ export class PSRuntime {
       if (statement.type === 'TrapStatement') traps.push(statement as PSTrapStatement);
       else statements.push(statement);
     }
-    this.interactive = { statements, traps, index: 0, mark: 0, results: [], driven, awaited: new Map(), dirty: false };
+    this.interactive = { statements, traps, index: 0, mark: 0, results: [], driven, awaited: new Map(), dirty: false, ordinal: 0, remote: null };
   }
 
   provideNativeResult(result: NativeResult): void {
@@ -1019,6 +1061,14 @@ export class PSRuntime {
     this.interactive?.awaited.set(key, value);
   }
 
+  stopPipeline(): string {
+    const run = this.interactive;
+    this.interactive = null;
+    this.nativeReplay = null;
+    if (run !== null) this.outputLines.length = run.mark;
+    return this.outputLines.join('\n');
+  }
+
   resumeInteractive(): string {
     const run = this.interactive;
     if (run === null) return '';
@@ -1027,10 +1077,12 @@ export class PSRuntime {
       this.outputLines.length = run.mark;
       this.nativeReplay = { results: run.results, cursor: 0 };
       run.dirty = false;
+      run.ordinal = 0;
       const network = this.providers.network;
       network?.attachReplayAwait?.(run.driven ? this.replayAwait : null);
       try {
-        this.runInteractiveStatement(statement, this.global);
+        if (run.remote === null) this.runInteractiveStatement(statement, this.global);
+        else if (this.runRemoteStatement(statement, run.remote)) run.index = run.statements.length;
       } catch (e) {
         if (e instanceof PendingHostStep) {
           if (e instanceof NativeCommandNeedsAsync && this.nativeReplay !== null && this.nativeReplay.cursor < run.results.length) {
@@ -1053,6 +1105,53 @@ export class PSRuntime {
     this.interactive = null;
     this.nativeReplay = null;
     return this.outputLines.join('\n');
+  }
+
+  beginInvocation(request: RemoteScript): void {
+    this.startInteractive(request.script, true);
+    const run = this.interactive;
+    if (run === null) return;
+    const ast = this.parseCached(request.script);
+    for (const [name, value] of Object.entries(request.variables)) this.global.set(name, value);
+    this.global.set('input', this.asInputEnumerator([...request.input]));
+    this.bindParametersInto(
+      this.global, { type: 'ScriptBlock', paramBlock: ast.paramBlock ?? null, body: ast.body } as PSScriptBlock,
+      {}, request.arguments, this.global, null);
+    run.statements = [...run.traps, ...run.statements];
+    run.traps = [];
+    run.remote = { items: [], settled: 0 };
+  }
+
+  resumeInvocation(): RemoteStreamItem[] {
+    const remote = this.interactive?.remote ?? null;
+    if (remote === null) return [];
+    const previousSink = this.streams.sink;
+    this.streams.sink = (kind, record) => { remote.items.push({ kind, value: record }); };
+    try {
+      this.resumeInteractive();
+      return remote.items;
+    } finally {
+      this.streams.sink = previousSink;
+    }
+  }
+
+  private runRemoteStatement(statement: PSStatement, remote: RemoteInvocation): boolean {
+    remote.items.length = remote.settled;
+    let stopped = false;
+    try {
+      const captured = this.runBlockCapture({ type: 'StatementList', statements: [statement], position: statement.position }, this.global);
+      for (const value of captured) remote.items.push({ kind: 'output', value });
+    } catch (signal) {
+      if (signal instanceof PendingHostStep) throw signal;
+      stopped = true;
+      if (signal instanceof ReturnSignal) for (const value of this.returnedValues(signal)) remote.items.push({ kind: 'output', value });
+      else if (!(signal instanceof ExitSignal || signal instanceof BreakSignal || signal instanceof ContinueSignal)) {
+        remote.items.push({ kind: 'error', value: this.recordFailure(signal), text: this.describeFailure(signal) });
+      }
+    }
+    this.outputLines.length = 0;
+    remote.settled = remote.items.length;
+    return stopped;
   }
 
   private runInteractiveStatement(stmt: PSStatement, env: PSEnvironment): void {
@@ -1622,11 +1721,16 @@ export class PSRuntime {
         : String(role ?? '').replace(/^.*\\/, '');
       const group = PSRuntime.BUILTIN_ROLE_GROUPS[raw.toLowerCase()] ?? raw;
       if (group === '') return false;
-      if (group.toLowerCase() === 'administrators') return users?.isAdmin(name) ?? false;
+      if (group.toLowerCase() === 'administrators') return users?.administersNow(name) ?? false;
       const known = (users?.listGroups() ?? []).find(candidate => candidate.name.toLowerCase() === group.toLowerCase());
       return known?.members.some(member => member.toLowerCase() === name.toLowerCase()) ?? false;
     };
     return { Identity: identity, IsInRole: isMember } as unknown as Record<string, PSValue>;
+  }
+
+  private osVersionObject(): PSValue {
+    const version = this.providers.environment?.osVersion?.() ?? '10.0.22631.0';
+    return { Platform: 'Win32NT', ServicePack: '', Version: version, VersionString: `Microsoft Windows NT ${version}` } as Record<string, PSValue>;
   }
 
   private buildEnvironmentType(): Record<string, PSValue> {
@@ -1639,7 +1743,7 @@ export class PSRuntime {
       username:               lookup('USERNAME') as PSValue,
       machinename:            lookup('COMPUTERNAME') as PSValue,
       userdomainname:         lookup('USERDOMAIN') as PSValue,
-      osversion:              { Platform: 'Win32NT', Version: '10.0.22631' } as Record<string, PSValue>,
+      osversion:              this.osVersionObject(),
       newline:                '\r\n' as PSValue,
       currentdirectory:       'C:\\' as PSValue,
       processorcount:         (Number(lookup('NUMBER_OF_PROCESSORS')) || 1) as PSValue,
@@ -2544,8 +2648,7 @@ export class PSRuntime {
     const lname = node.name.toLowerCase();
     const fn = this.functions.get(lname);
     if (fn) return this.pipelineResult(this.invokeScriptBlock(fn.block, {}, [], env, undefined));
-    try { return this.pipelineResult(this.dispatchCmdlet(lname, [], {}, undefined, env)); }
-    catch { return node.name; }
+    return this.pipelineResult(this.dispatchCmdlet(lname, [], {}, undefined, env));
   }
 
   private isPureExpression(pipeline: PSPipeline): boolean {
@@ -2590,18 +2693,25 @@ export class PSRuntime {
 
   private emitLoop(run: (collected: PSValue[]) => void): PSValue {
     const collected: PSValue[] = [];
+    this.loopDepth++;
     try {
       run(collected);
     } catch (e) {
-      if (e instanceof ReturnSignal) e.emitted.unshift(...collected);
-      else for (const value of collected) this.outputLines.push(psValueToString(value));
+      this.loopDepth--;
+      this.releaseOnUnwind(collected, e);
       throw e;
     }
+    this.loopDepth--;
     return this.aggregateCaptured(collected);
   }
 
   private runLoopBody(block: PSScriptBlock, env: PSEnvironment, collected: PSValue[]): void {
-    if (block.body) this.runBlockCapture(block.body, env, collected);
+    try {
+      if (block.body) this.runBlockCapture(block.body, env, collected);
+    } catch (e) {
+      if (e instanceof BreakSignal || e instanceof ContinueSignal) collected.push(...e.emitted.splice(0));
+      throw e;
+    }
   }
 
   private execWhile(node: PSWhileStatement, env: PSEnvironment): PSValue {
@@ -2710,8 +2820,15 @@ export class PSRuntime {
         try {
           result = this.execStatement(stmt, env);
         } catch (e) {
-          if (e instanceof BreakSignal) { broke = true; }
-          else { this.outputLines.splice(before); throw e; }
+          if (e instanceof BreakSignal) {
+            values.push(...e.emitted.splice(0));
+            broke = true;
+          }
+          else {
+            this.outputLines.splice(before);
+            if (this.carriesEmitted(e)) e.emitted.unshift(...values);
+            throw e;
+          }
         }
         const didEmit = this.emittedSince(linesBefore, streamedBefore);
         if (!didEmit && result !== null && result !== undefined
@@ -2831,8 +2948,14 @@ export class PSRuntime {
   }
 
   private releaseOnUnwind(values: PSValue[], signal: unknown): void {
-    if (signal instanceof ReturnSignal) signal.emitted.unshift(...values);
+    if (this.carriesEmitted(signal)) signal.emitted.unshift(...values);
     else for (const value of values) this.outputLines.push(psValueToString(value));
+  }
+
+  private loopDepth = 0;
+
+  private carriesEmitted(signal: unknown): signal is ReturnSignal | BreakSignal | ContinueSignal {
+    return signal instanceof ReturnSignal || (this.loopDepth > 0 && (signal instanceof BreakSignal || signal instanceof ContinueSignal));
   }
 
   private execTryClauses(node: PSTryStatement, env: PSEnvironment, renderBody: (body: PSScriptBlock) => void): void {
@@ -3125,7 +3248,7 @@ export class PSRuntime {
       }
       if (this.statusWrites !== statusWritesBefore && this.global.get('?') === false) failedStage = true;
       const valueIsConsumed = consumedByNext && !isLast && result !== null && result !== undefined;
-      if (valueIsConsumed) this.outputLines.splice(printedByThisStage);
+      if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
       const variable = this.pipelineVariableOf(commands[i], env);
       if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
       pipeInput = result;
@@ -3437,7 +3560,7 @@ export class PSRuntime {
 
   private pipelineText(pipeInput: PSValue): string | null {
     if (pipeInput === null || pipeInput === undefined) return null;
-    return (Array.isArray(pipeInput) ? pipeInput : [pipeInput]).map(item => psValueToString(item)).join('\n');
+    return (Array.isArray(pipeInput) ? pipeInput : [pipeInput]).map(item => `${psValueToString(item)}\r\n`).join('');
   }
 
   takeNativeResult(): NativeResult | null {
@@ -3512,7 +3635,7 @@ export class PSRuntime {
         throw e;
       }
       this.promoteOutputLinesEvenWhenUnwinding(before, captured, printed);
-      if (shared === undefined) for (const value of captured) this.outputLines.push(psValueToString(value));
+      if (shared === undefined) this.releaseOnUnwind(captured, e);
       throw e;
     } finally {
       this.outputCollectors.length = depth;
@@ -4004,6 +4127,15 @@ export class PSRuntime {
     return slots;
   }
 
+  private resolveParameterAliases(aliases: Readonly<Record<string, string>>, named: Record<string, PSValue>): void {
+    for (const [alias, parameter] of Object.entries(aliases)) {
+      const typed = alias.toLowerCase();
+      if (named[typed] === undefined) continue;
+      named[parameter.toLowerCase()] ??= named[typed];
+      delete named[typed];
+    }
+  }
+
   private resolveParameterPrefixes(declaredNames: readonly string[] | undefined, named: Record<string, PSValue>, closed = false): void {
     if (declaredNames === undefined) return;
     const declared = declaredNames.map(name => name.toLowerCase());
@@ -4102,6 +4234,7 @@ export class PSRuntime {
     if (cmdlet) {
       try {
         this.rejectAbsentParameters(cmdlet, cmdletNamed);
+        this.resolveParameterAliases(cmdlet.parameterAliases ?? {}, cmdletNamed);
         this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true);
       } catch (bindingFailure) {
         if (bindingFailure instanceof PSRuntimeError && bindingFailure.commandName === undefined
@@ -4281,8 +4414,8 @@ export class PSRuntime {
     }
     this.streams.recordError(record);
     if (errorAction === 'silentlycontinue') return;
-    const lines = [`${source.displayName}: ${message}`];
-    this.streams.deliver('error', record, lines);
+    const reason = record.OriginInfo === undefined ? source.displayName : activity || category;
+    this.streams.deliver('error', record, [`${reason}: ${message}`]);
   }
 
   private currentCommandName(): string {
@@ -4577,6 +4710,10 @@ export class PSRuntime {
           fullyQualifiedErrorId: `${failure.errorId},Microsoft.PowerShell.Commands.${command.replace(/-/g, '')}Command`,
         }), errorSource, errorAction);
       },
+
+      applyOperator: (operator: string, left: PSValue, right: PSValue) => self.applyOperator(operator, left, right, env),
+
+      memberOf: (target: PSValue, member: string) => self.getMember(target, member.toLowerCase()),
 
       invokeBlock: (
         block: PSScriptBlock,

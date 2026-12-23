@@ -248,12 +248,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_xf77ymx3_.bkp tag=TAG20261221T170801 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_yc91idta_.bkp tag=TAG20261221T170801 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_dqfogoux_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_dis6bljp_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -329,15 +329,15 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 1       Full    1.32G      DISK        00:00:27     21-DEC-26
         BP Key: 1   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170801
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_xf77ymx3_.bkp
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_yc91idta_.bkp
   List of Datafiles in backup set 1
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1       Full 1000676    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
-  2       Full 1000676    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-  3       Full 1000676    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
-  4       Full 1000676    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
-  5       Full 1000676    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  1       Full 1000702    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  2       Full 1000702    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+  3       Full 1000702    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+  4       Full 1000702    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
+  5       Full 1000702    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
 
 On retrouve le jeu numéro 1, sa taille, le temps qu'il a pris, son morceau (`BP Key` est le numéro du morceau, `Piece Name` son chemin), puis la liste des cinq fichiers qu'il contient. La colonne `Ckp SCN` mérite un mot : c'est le **numéro de changement** (*System Change Number*) auquel chaque fichier a été lu. Le SCN est l'horloge interne d'Oracle, un compteur qui avance à chaque transaction validée. C'est lui qui dira à RMAN, le jour de la restauration, à partir de quel point il faut rejouer les journaux archivés.
@@ -359,8 +359,8 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 2       Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170828
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_dqfogoux_.bkp
-  Control File Included: Ckp SCN: 1000677      Ckp time: 21-DEC-26
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_dis6bljp_.bkp
+  Control File Included: Ckp SCN: 1000703      Ckp time: 21-DEC-26
 ```
 
 Il est bien dans le jeu numéro 2, avec le SCN auquel il a été copié. Ce jeu contient aussi le SPFILE ; `LIST BACKUP OF SPFILE` vous le confirmerait.
@@ -386,7 +386,7 @@ drwxr-x--- 2 oracle oinstall 4096 Dec 21 17:08 2026_12_21
 
 /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21:
 total 9424
--rw-r----- 1 oracle oinstall 9650176 Dec 21 17:08 o1_mf_s_1252602508_dqfogoux_.bkp
+-rw-r----- 1 oracle oinstall 9650176 Dec 21 17:08 o1_mf_s_1252602508_dis6bljp_.bkp
 
 /u01/app/oracle/fast_recovery_area/ORCL/backupset:
 total 4
@@ -394,7 +394,7 @@ drwxr-x--- 2 oracle oinstall 4096 Dec 21 17:08 2026_12_21
 
 /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21:
 total 1388096
--rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:08 o1_mf_nnndf_TAG20261221T170801_xf77ymx3_.bkp
+-rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:08 o1_mf_nnndf_TAG20261221T170801_yc91idta_.bkp
 ```
 
 Oracle a créé deux sous-répertoires sous `ORCL` : `backupset` pour les sauvegardes, et `autobackup` pour les sauvegardes automatiques du fichier de contrôle. Dans chacun, un répertoire par jour, et dedans, nos deux morceaux.
@@ -468,12 +468,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_PORTES_OUVERTES_pcd7b48p_.bkp tag=PORTES_OUVERTES comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_PORTES_OUVERTES_6l39aami_.bkp tag=PORTES_OUVERTES comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602536_jfl5j36q_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602536_gznv11iw_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -496,15 +496,15 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 3       Full    1.32G      DISK        00:00:27     21-DEC-26
         BP Key: 3   Status: AVAILABLE  Compressed: NO  Tag: PORTES_OUVERTES
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_PORTES_OUVERTES_pcd7b48p_.bkp
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_PORTES_OUVERTES_6l39aami_.bkp
   List of Datafiles in backup set 3
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1       Full 1000677    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
-  2       Full 1000677    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-  3       Full 1000677    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
-  4       Full 1000677    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
-  5       Full 1000677    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  1       Full 1000703    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  2       Full 1000703    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+  3       Full 1000703    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+  4       Full 1000703    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
+  5       Full 1000703    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
 
 Pour le point 3, on demande à RMAN la liste des fichiers qui ont moins de deux sauvegardes :

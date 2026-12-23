@@ -207,7 +207,8 @@ describe('TP 21 etape 8 — provoquer la panne en CLI', () => {
     expect(maitre.getHa().role()).toBe('master');
 
     expect(await maitre.executeCommand('execute ha failover set'))
-      .not.toMatch(/Unknown action|unknown path/i);
+      .toContain('This command will trigger an HA failover.');
+    await maitre.executeCommand('y');
     for (let tour = 0; tour < 6; tour++) {
       maitre.getHa().tick(); esclave.getHa().tick();
     }

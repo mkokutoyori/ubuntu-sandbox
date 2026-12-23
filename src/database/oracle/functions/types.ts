@@ -1,7 +1,7 @@
 import type { CellValue } from '../../engine/storage/BaseStorage';
 
 export interface SqlFunctionContext {
-  currentUser: string;
+  sessionUser: string;
   currentSchema: string;
   compare(a: CellValue, b: CellValue): number;
   coerceDate(value: unknown): Date | null;

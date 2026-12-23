@@ -26,11 +26,13 @@ Un SD-WAN FortiOS se compose de trois éléments :
 
 {{step:ch18-zone-membres}}
 
-Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré). Ensuite, la route par défaut ne désigne plus une interface, mais la **zone** :
+Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré). Ensuite, la route par défaut ne désigne plus une interface (`device`), mais la **zone** (`sdwan-zone`). Elle n'a pas de passerelle : chaque membre apporte la sienne.
 
 {{step:ch18-route-zone}}
 
-Un seul chemin apparaît dans la table (`port1`, le membre prioritaire) : FortiOS n'installe que le meilleur. L'autre lien reste en réserve. Et la politique de sortie vise, elle aussi, la zone :
+Deux lignes pour une seule destination : chaque membre de la zone a apporté son chemin. Les deux premiers nombres, `[1/0]`, sont la distance et la métrique que vous connaissez : une route qui passe par une zone SD-WAN a une distance de **1** par défaut, au lieu de 10. Les deux derniers sont la **priorité** et le poids. À distance égale, la plus petite priorité l'emporte : le trafic part donc par `port1` (`[1/0]`), et `port4` (`[2/0]`) attend son tour.
+
+Et la politique de sortie vise, elle aussi, la zone :
 
 {{step:ch18-politique}}
 
@@ -56,10 +58,53 @@ La sonde envoie un ping toutes les 500 ms ; elle déclare un lien mort après 5 
 Dans un vrai boîtier, la sonde fonctionne en continu et la vue affiche l'état courant. Dans le simulateur, qui n'a pas de tâche de fond, les sondes dues depuis la configuration sont rejouées au moment où vous lisez la vue (jusqu'à douze tours). Le résultat est le même : il faut simplement avoir laissé s'écouler un peu de temps depuis la configuration.
 :::
 
+### Une règle : choisir selon le contrat
+
+Nous savons mesurer ; il reste à **décider**. Une règle SD-WAN (`config service`) dit, pour un trafic donné, comment choisir le membre. Avec `mode sla`, c'est le premier membre de la liste **qui tient son contrat** :
+
+{{step:ch18-regle}}
+
+Tant que le lien A respecte ses seuils, il sert ; dès qu'il les dépasse, le lien B prend la suite.
+
+### Le jour où l'opérateur A tombe
+
+Vérifions. Le cas intéressant n'est pas le câble arraché : c'est la panne **chez l'opérateur**, plus loin, quand notre interface `port1` reste allumée. Coupons donc, sur `R-OPA`, l'interface qui mène à la dorsale :
+
+{{step:ch18-panne}}
+
+Laissons passer quelques secondes, puis regardons ce que le FortiGate en a compris :
+
+{{step:ch18-panne-vue}}
+
+`state(dead)` pour le membre 1 : les sondes n'ont plus de réponse. Le FortiGate a **retiré** ce lien de la table de routage, et la route par défaut sort maintenant par `port4`. Pour l'utilisateur, il ne s'est rien passé :
+
+{{step:ch18-panne-trafic}}
+
+::: remember
+Une route statique ordinaire n'aurait rien vu : `port1` était toujours « up », et le trafic serait parti dans le vide. C'est la **sonde** qui fait la différence entre un lien allumé et un lien qui fonctionne.
+:::
+
+L'opérateur répare :
+
+{{step:ch18-retour}}
+
+Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :
+
+{{step:ch18-retour-vue}}
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `06-sdwan.json`.
+
+### Exercices
+
+1. Le lien A répond, mais sa latence passe de 10 à 400 millisecondes. Une simple route statique de secours aurait-elle basculé ? Et notre règle ?
+2. Votre sonde interroge l'adresse du routeur de l'opérateur, juste au bout du câble. En quoi est-ce insuffisant ?
+3. Pendant la bascule, les téléchargements en cours sont coupés, alors que les nouvelles pages s'affichent. Pourquoi ?
+
 ::: summary
 - Le **SD-WAN** réunit plusieurs liens en une **zone** et choisit le meilleur chemin selon la qualité mesurée.
 - Une interface ne rejoint un SD-WAN que si plus rien ne la référence ; on remplace partout l'interface par la zone.
 - Les **membres** portent la passerelle et une priorité ; la route par défaut et les politiques désignent la **zone**.
 - Une **sonde de santé** mesure en continu latence, gigue et perte ; un **SLA** fixe les seuils d'un lien acceptable.
+- Une **règle** (`config service`) choisit le membre ; quand une sonde déclare un lien mort, sa route est retirée et le trafic passe par l'autre.
 - `diagnose sys sdwan health-check` montre `state(alive|dead)`, les mesures et `sla_map`.
 :::

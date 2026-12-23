@@ -8,7 +8,7 @@ Un FortiGate se pilote de deux façons : par une **interface web** (la GUI, acce
 
 Et pour l'auditeur, c'est la seule vraie preuve : une configuration lue en texte est vérifiable ligne par ligne.
 
-### Une grammaire de quatre mots
+### Une grammaire de cinq mots
 
 Presque toute la configuration d'un FortiGate tient dans une grammaire minuscule. Cinq commandes, qu'on retrouve partout :
 
@@ -108,6 +108,12 @@ La CLI de FortiOS applique chaque `end` **immédiatement** : il n'y a ni « vali
 ::: warning
 C'est à la fois une chance et un risque. Chance : pas d'attente. Risque : si vous changez l'adresse de l'interface par laquelle vous êtes connecté, vous coupez la branche sur laquelle vous êtes assis. Sur un boîtier distant, gardez toujours une seconde voie d'accès (console, ou un autre port) quand vous modifiez ce qui vous relie à lui.
 :::
+
+### Exercices
+
+1. Vous êtes dans `config firewall address`, vous avez tapé trois `set` dans `edit "SERVEUR"` et vous réalisez que vous vous êtes trompé d'objet. Comment sortir sans rien enregistrer ? Et si vous aviez déjà tapé `next` ?
+2. Quelle différence entre `show system interface port1` et `show full-configuration system interface port1` ? Laquelle donnez-vous à un auditeur qui veut connaître la valeur d'un réglage que personne n'a jamais touché ?
+3. Sans quitter ce livre des yeux : par lequel des quatre verbes `show`, `get`, `execute`, `diagnose` commence la commande qui vide une table de sessions ? Qui envoie un ping ? Qui affiche la table de routage ?
 
 ::: summary
 - On configure FortiOS avec cinq mots : `config`, `edit`, `set`, `next`, `end`.

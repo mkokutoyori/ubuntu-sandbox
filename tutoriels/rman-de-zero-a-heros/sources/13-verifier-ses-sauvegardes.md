@@ -180,9 +180,9 @@ Et pour savoir **ce que** RMAN prendrait, sans rien lire du tout, il y a `PREVIE
 
 {{step:ch13-preview}}
 
-`PREVIEW` n'ouvre aucun fichier : il consulte le fichier de contrôle et dresse la liste de courses de la restauration. On y voit les deux jeux de sauvegarde, puis les journaux archivés dont la récupération aura besoin : la séquence 16, toujours sur le disque. Les trois dernières lignes parlent de SCN, et nous les comprendrons pleinement dans la partie 3 :
+`PREVIEW` n'ouvre aucun fichier : il consulte le fichier de contrôle et dresse la liste de courses de la restauration. On y voit les deux jeux de sauvegarde. Viendraient ensuite les journaux archivés à rejouer, mais il n'y en a pas : `archived logs generated after SCN … not found in repository`. Rien n'a été archivé depuis la sauvegarde de dimanche ; ce qui a changé depuis se trouve encore dans les journaux en ligne. Les trois dernières lignes parlent de SCN, et nous les comprendrons pleinement dans la partie 3 :
 
-- `Media recovery start SCN` : le SCN à partir duquel il faudra rejouer les journaux. C'est le plus petit SCN de point de reprise parmi les fichiers restaurés, ici celui du fichier 6, figé depuis son passage en lecture seule au chapitre 9 ;
+- `Media recovery start SCN` : le SCN à partir duquel il faudra rejouer les journaux. C'est le plus petit SCN de point de reprise parmi les fichiers à récupérer. Le fichier 6 ne compte pas : en lecture seule depuis le chapitre 9, il sera déjà à jour une fois restauré ;
 - `recovery will be done up to SCN` : le SCN que la récupération pourra atteindre avec ce qui est disponible ;
 - `Recovery must be done beyond SCN … to clear datafile fuzziness` : le SCN qu'il faudra au moins dépasser. Une sauvegarde faite base ouverte n'est pas nette (souvenez-vous du chapitre 8) ; avant ce SCN, les fichiers restaurés seraient encore incohérents.
 
@@ -201,7 +201,7 @@ La séquence 16 n'est plus sur le disque. À vous :
 1. faites constater à RMAN la disparition du journal, puis listez les journaux expirés ;
 2. vérifiez ce que dit la vue `V$ARCHIVED_LOG` des séquences 14 à 16 ;
 3. retirez le journal perdu du fichier de contrôle ;
-4. la séquence 16 est-elle perdue pour de bon ? Que prendrait RMAN pour restaurer la base maintenant ?
+4. la séquence 16 est-elle perdue pour de bon ? Que prendrait RMAN pour restaurer la base à partir du bilan 2026 ?
 
 #### Correction
 
@@ -227,7 +227,7 @@ Le journal est-il perdu ? Pas du tout : il a été sauvegardé avec le bilan du 
 
 {{step:ch13-ex-sauvegarde}}
 
-Et `PREVIEW` le sait :
+Et `PREVIEW` le sait. Demandons-lui ce qu'il prendrait pour repartir du bilan, avec `FROM TAG` :
 
 {{step:ch13-ex-preview}}
 

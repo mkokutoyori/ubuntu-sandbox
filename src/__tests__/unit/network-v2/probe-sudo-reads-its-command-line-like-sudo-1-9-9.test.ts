@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 const run = (line: string): Promise<string> => server.executeCommand(line);
 const leaveShell = (): void => {
-  (server as unknown as { executor: { handleExit(): unknown } }).executor.handleExit();
+  server.runHostCommandSync('exit');
 };
 
 describe('sudo reads its options like sudo 1.9.9', () => {
@@ -86,7 +86,7 @@ describe('sudo reads its options like sudo 1.9.9', () => {
   });
 
   it('a user outside sudoers is refused with the two spaces of log_denial', async () => {
-    expect(await run('su zoe -c "sudo whoami"')).toBe('zoe is not in the sudoers file.  This incident will be reported.');
+    expect(await run('su zoe --session-command "sudo whoami"')).toBe('zoe is not in the sudoers file.  This incident will be reported.');
   });
 
   it('an unknown runas user reads "unknown user NAME"', async () => {

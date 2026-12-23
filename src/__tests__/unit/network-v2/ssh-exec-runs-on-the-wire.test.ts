@@ -1,5 +1,5 @@
 /**
- * `ssh user@host command` runs on the REMOTE, as that user.
+ * `ssh -o StrictHostKeyChecking=accept-new user@host command` runs on the REMOTE, as that user.
  *
  * Point 2 of `PRD-SSH-Unification` §6, and the measurement is blunt.
  * `runSshExec` called `auth.target.executeCommand(command)` — the remote
@@ -94,12 +94,12 @@ function execLines(out: FinaliseAuthOutcome): readonly string[] {
 describe('the command runs as the user who logged in', () => {
   it('whoami answers the ssh user, not the device\'s default root', async () => {
     const l = lab();
-    expect(execLines(await sshExec(l, `ssh alice@${SERVER_IP} whoami`))).toEqual(['alice']);
+    expect(execLines(await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP} whoami`))).toEqual(['alice']);
   });
 
   it('and the working directory is that user\'s home', async () => {
     const l = lab();
-    expect(execLines(await sshExec(l, `ssh alice@${SERVER_IP} pwd`))).toEqual(['/home/alice']);
+    expect(execLines(await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP} pwd`))).toEqual(['/home/alice']);
   });
 
   it('a second account gets its own answer, not a constant', async () => {
@@ -122,8 +122,8 @@ describe('the command runs as the user who logged in', () => {
     userMgr.useradd('bob', { createHome: true });
     userMgr.setPassword('bob', 'bobpw');
 
-    expect(execLines(await sshExec(l, `ssh bob@${SERVER_IP} whoami`, 'bobpw'))).toEqual(['bob']);
-    expect(execLines(await sshExec(l, `ssh bob@${SERVER_IP} pwd`, 'bobpw'))).toEqual(['/home/bob']);
+    expect(execLines(await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new bob@${SERVER_IP} whoami`, 'bobpw'))).toEqual(['bob']);
+    expect(execLines(await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new bob@${SERVER_IP} pwd`, 'bobpw'))).toEqual(['/home/bob']);
   });
 });
 
@@ -144,21 +144,21 @@ describe('the command really crosses the cable', () => {
     // is the DIFFERENCE between the same login with and without a
     // command — that difference is the command's own traffic, and it was
     // exactly zero.
-    const withCommand = await framesFor(`ssh alice@${SERVER_IP} whoami`);
-    const loginOnly = await framesFor(`ssh alice@${SERVER_IP}`);
+    const withCommand = await framesFor(`ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP} whoami`);
+    const loginOnly = await framesFor(`ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`);
 
     expect(withCommand).toBeGreaterThan(loginOnly);
   });
 
   it('the remote\'s own error text comes back for an unknown command', async () => {
     const l = lab();
-    const lines = execLines(await sshExec(l, `ssh alice@${SERVER_IP} definitely-not-a-command`));
+    const lines = execLines(await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP} definitely-not-a-command`));
     expect(lines.join('\n')).toMatch(/not found|No such file/i);
   });
 
   it('a multi-word command keeps its arguments', async () => {
     const l = lab();
-    expect(execLines(await sshExec(l, `ssh alice@${SERVER_IP} echo hello world`)))
+    expect(execLines(await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP} echo hello world`)))
       .toEqual(['hello world']);
   });
 });
@@ -166,13 +166,13 @@ describe('the command really crosses the cable', () => {
 describe('the references: nothing else moves', () => {
   it('a bare ssh with no command is still an interactive session', async () => {
     const l = lab();
-    const out = await sshExec(l, `ssh alice@${SERVER_IP}`);
+    const out = await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`);
     expect(out.kind).toBe('success');
   });
 
   it('a wrong password is refused before any command runs', async () => {
     const l = lab();
-    const out = await sshExec(l, `ssh alice@${SERVER_IP} whoami`, 'wrong');
-    expect(out.kind).toBe('bad-password');
+    const out = await sshExec(l, `ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP} whoami`, 'wrong');
+    expect(out.kind).toBe('prompt');
   });
 });

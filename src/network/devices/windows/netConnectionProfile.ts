@@ -55,7 +55,7 @@ export function profileSelectionIsEmpty(selection: NetConnectionProfileSelection
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingNetConnectionProfile(selection: NetConnectionProfileSelection): string {
+export function noMatchingNetConnectionProfile(selection: NetConnectionProfileSelection): string | null {
   return cimNotFound('MSFT_NetConnectionProfile', [
     ['Name', selection.name],
     ['InterfaceAlias', selection.interfaceAlias],

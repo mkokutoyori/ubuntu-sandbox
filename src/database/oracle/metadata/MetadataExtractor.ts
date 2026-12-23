@@ -14,6 +14,7 @@
  * object — the caller decides whether to surface the error.
  */
 
+import type { SystemTrigger } from '../triggers/SystemTrigger';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import { dictionarySourceLines } from '../views/dba_source';
@@ -100,7 +101,16 @@ export class MetadataExtractor {
     return this.renderType(type);
   }
 
-  private tableDictionaryDdl(owner: string, name: string): string | null {
+  getTableDdlWithoutKeys(owner: string, name: string): string | null {
+    return this.tableDictionaryDdl(owner, name, () => false) ?? this.tableDdl(owner, name);
+  }
+
+  getConstraintDdl(owner: string, table: string, constraint: ConstraintMeta): string | null {
+    const meta = this.storage.getTableMeta(owner, table);
+    return meta === undefined ? null : `ALTER TABLE "${owner}"."${meta.name}" ADD ${this.keyClause(meta, constraint).trim()}`;
+  }
+
+  private tableDictionaryDdl(owner: string, name: string, includes: (constraint: ConstraintMeta) => boolean = () => true): string | null {
     const t = this.storage.getTableMeta(owner, name);
     if (!t || t.organizationIndex || t.partitioning || t.columns.some(c => c.identity !== undefined || c.invisible)) return null;
     const constraintOf = (column: ColumnMeta): ConstraintMeta | undefined => t.constraints.find(k => k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === column.name);
@@ -113,19 +123,8 @@ export class MetadataExtractor {
     });
     const typeRank: Record<string, number> = { CHECK: 0, PRIMARY_KEY: 1, UNIQUE: 2, FOREIGN_KEY: 3 };
     const rank = (k: ConstraintMeta): number => typeRank[k.type] * 1e12 + (k.generated === false ? 1e11 : Number(/(\d+)$/.exec(k.name)?.[1] ?? 0));
-    const keyed = t.constraints.filter(k => k.type !== 'NOT_NULL').map((k, i) => ({ k, i })).sort((a, b) => rank(a.k) - rank(b.k) || a.i - b.i).map(entry => entry.k);
-    const quoted = (columns: readonly string[]): string => columns.map(c => `"${c}"`).join(', ');
-    const state = (k: ConstraintMeta): string => (k.enabled === false ? 'DISABLE' : 'ENABLE');
-    const indexClause = (k: ConstraintMeta): string => `\n  USING INDEX PCTFREE 10 INITRANS 2 MAXTRANS 255${t.physical?.logging === false ? ' NOLOGGING' : ''}${t.segmentCreated === true ? `\n${MetadataExtractor.STORAGE_CLAUSE}` : ''}\n  TABLESPACE "${t.tablespace ?? 'USERS'}"  ${state(k)}`;
-    const constraintLines = keyed.map(k => {
-      const named = k.generated === false ? `CONSTRAINT "${k.name}" ` : '';
-      switch (k.type) {
-        case 'PRIMARY_KEY': return `\t ${named}PRIMARY KEY (${quoted(k.columns)})${indexClause(k)}`;
-        case 'UNIQUE': return `\t ${named}UNIQUE (${quoted(k.columns)})${indexClause(k)}`;
-        case 'FOREIGN_KEY': return `\t ${named}FOREIGN KEY (${quoted(k.columns)})\n\t  REFERENCES "${t.schema}"."${k.refTable}" (${quoted(k.refColumns ?? [])})${k.onDelete ? ` ON DELETE ${k.onDelete.replace('_', ' ')}` : ''} ${state(k)}`;
-        default: return `\t ${named}CHECK (${k.checkExpression ?? ''}) ${state(k)}`;
-      }
-    });
+    const keyed = t.constraints.filter(k => k.type !== 'NOT_NULL' && includes(k)).map((k, i) => ({ k, i })).sort((a, b) => rank(a.k) - rank(b.k) || a.i - b.i).map(entry => entry.k);
+    const constraintLines = keyed.map(k => this.keyClause(t, k));
     const head = `  CREATE ${t.temporary ? 'GLOBAL TEMPORARY ' : ''}TABLE "${owner}"."${t.name}"\n   (${[...columnLines, ...constraintLines].join(',\n').replace(/^\t/, '\t')}\n   )`;
     if (t.temporary) return `${head} ON COMMIT ${t.onCommit === 'DELETE_ROWS' ? 'DELETE' : 'PRESERVE'} ROWS`;
     const physical = t.physical ?? {};
@@ -143,6 +142,19 @@ export class MetadataExtractor {
       } else lines.push('  NOCACHE LOGGING  NOCOMPRESS  KEEP_DUPLICATES )');
     }
     return lines.join('\n');
+  }
+
+  private keyClause(t: TableMeta, k: ConstraintMeta): string {
+    const quoted = (columns: readonly string[]): string => columns.map(c => `"${c}"`).join(', ');
+    const state = (k: ConstraintMeta): string => (k.enabled === false ? 'DISABLE' : 'ENABLE');
+    const indexClause = (k: ConstraintMeta): string => `\n  USING INDEX PCTFREE 10 INITRANS 2 MAXTRANS 255${t.physical?.logging === false ? ' NOLOGGING' : ''}${t.segmentCreated === true ? `\n${MetadataExtractor.STORAGE_CLAUSE}` : ''}\n  TABLESPACE "${t.tablespace ?? 'USERS'}"  ${state(k)}`;
+    const named = k.generated === false ? `CONSTRAINT "${k.name}" ` : '';
+    switch (k.type) {
+      case 'PRIMARY_KEY': return `\t ${named}PRIMARY KEY (${quoted(k.columns)})${indexClause(k)}`;
+      case 'UNIQUE': return `\t ${named}UNIQUE (${quoted(k.columns)})${indexClause(k)}`;
+      case 'FOREIGN_KEY': return `\t ${named}FOREIGN KEY (${quoted(k.columns)})\n\t  REFERENCES "${t.schema}"."${k.refTable}" (${quoted(k.refColumns ?? [])})${k.onDelete ? ` ON DELETE ${k.onDelete.replace('_', ' ')}` : ''} ${state(k)}`;
+      default: return `\t ${named}CHECK (${k.checkExpression ?? ''}) ${state(k)}`;
+    }
   }
 
   private indexDictionaryDdl(owner: string, name: string): string | null {
@@ -197,8 +209,19 @@ export class MetadataExtractor {
     return `  ${this.headerOf(unitType, owner, name, dictionarySourceLines(unit.sourceLines))}`;
   }
 
+  private systemTrigger(owner: string, name: string): SystemTrigger | undefined {
+    return this.catalog.systemTriggers().find(trigger => trigger.owner === owner && trigger.name === name);
+  }
+
+  private systemTriggerDdl(trigger: SystemTrigger): string {
+    const scope = trigger.scope === 'DATABASE' ? 'DATABASE' : `"${trigger.scopeSchema}".SCHEMA`;
+    const when = trigger.whenCondition === null ? '' : `\n  WHEN (${trigger.whenCondition})`;
+    return `  CREATE OR REPLACE TRIGGER "${trigger.owner}"."${trigger.name}"\n  ${trigger.timing} ${trigger.events.join(' OR ')} ON ${scope}${trigger.enabled ? '' : '\n  DISABLE'}${when}\n  ${trigger.body}`;
+  }
+
   private triggerDictionaryDdl(owner: string, name: string): string | null {
-    const trigger = this.storage.getAllTriggers().find(x => x.schema.toUpperCase() === owner && x.name.toUpperCase() === name);
+    const trigger = this.storage.getAllTriggers().find(x => x.schema.toUpperCase() === owner && x.name.toUpperCase() === name)
+      ?? this.systemTrigger(owner, name);
     if (!trigger?.sourceText) return null;
     const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
     const head = lines[0].replace(/^trigger\s+(?:"?[\w$#]+"?\s*\.\s*)?"?[\w$#]+"?/i, `CREATE OR REPLACE ${editionOf(owner)} TRIGGER "${owner}"."${trigger.name}"`);
@@ -338,7 +361,10 @@ export class MetadataExtractor {
     const trigs = this.storage.getAllTriggers();
     const t: TriggerMeta | undefined = trigs.find(x =>
       x.schema.toUpperCase() === owner && x.name.toUpperCase() === name);
-    if (!t) return null;
+    if (!t) {
+      const onEvent = this.systemTrigger(owner, name);
+      return onEvent === undefined ? null : this.systemTriggerDdl(onEvent);
+    }
     const evs = t.events.join(' OR ');
     const each = t.forEachRow ? '\n  FOR EACH ROW' : '';
     const when = t.whenCondition ? `\n  WHEN (${t.whenCondition})` : '';

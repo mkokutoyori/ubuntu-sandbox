@@ -189,7 +189,7 @@ export function runUnattendedUpgrade(host: PackageHost, options: UnattendedUpgra
   log.info(`Initial whitelist (${strictWhitelist ? 'strict' : 'not strict'}): ${whitelist.join(' ')}`);
 
   const sites = siteOfSuites(host);
-  const installed = packageRecords(host).filter((candidate) => candidate.state === 'installed');
+  const installed = packageRecords(host).filter((candidate) => candidate.state === 'installed' && candidate.want !== 'hold');
   const planned: PlannedUpgrade[] = [];
   const kept: Array<{ readonly name: string; readonly excuse: string }> = [];
   for (const current of installed) {

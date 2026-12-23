@@ -41,10 +41,11 @@ import {
   Switch,
   type SwitchportMode,
 } from '@/network';
-import type { PortDuplex } from '@/network/core/types';
+import { IPv6Address, type PortDuplex } from '@/network/core/types';
 import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
@@ -53,13 +54,18 @@ import {
   type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
+import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
+import { resumeSimulationClockAt, simulationDate } from '@/network/core/SystemClock';
 import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
 import { Firewall } from '@/network/devices/firewall/Firewall';
+import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import {
   type NetFirewallRuleEntry, firewallRuleKey,
 } from '@/network/devices/windows/netFirewallRule';
+import type { NetFirewallProfileRow } from '@/network/devices/windows/netFirewallProfile';
 import { buildConnection, type Connection } from './networkStore';
 import { withFactoryTwin } from './factoryTwin';
 import { downloadBlob } from '@/lib/download';
@@ -139,10 +145,13 @@ interface TopologyStaticArpExport {
 interface TopologyFileExport {
   path: string;
   content: string;
+  encoding?: 'nul-runs' | 'deflate';
+  mtime?: number;
   uid?: number;
   gid?: number;
   mode?: number;
   attributes?: number;
+  size?: number;
 }
 
 interface TopologyDirectoryExport {
@@ -234,6 +243,8 @@ interface TopologyRegistryExport {
 interface TopologyFirewallExport {
   rules: NetFirewallRuleEntry[];
   removed: string[];
+  profiles?: NetFirewallProfileRow[];
+  networkCategories?: Array<[number, string]>;
 }
 
 interface TopologyWindowsServiceExport {
@@ -253,6 +264,12 @@ interface TopologyWindowsServiceExport {
   dependencies?: string[];
 }
 
+interface TopologyIpv6Export {
+  addresses?: { iface: string; address: string; prefixLength: number }[];
+  gateway?: string;
+  routes?: { prefix: string; prefixLength: number; nextHop?: string; iface: string; metric: number }[];
+}
+
 interface TopologyDeviceExport {
   id: string;
   type: DeviceType;
@@ -264,6 +281,7 @@ interface TopologyDeviceExport {
   interfaces: TopologyInterfaceExport[];
   defaultGateway?: string;
   staticRoutes?: TopologyRouteExport[];
+  ipv6?: TopologyIpv6Export;
   staticArp?: TopologyStaticArpExport[];
   files?: TopologyFileExport[];
   directories?: TopologyDirectoryExport[];
@@ -291,6 +309,7 @@ interface TopologyDeviceExport {
    * again. A lab whose whole point is a stopped daemon came back healthy.
    */
   linuxServices?: TopologyLinuxServiceExport[];
+  kernelAudit?: string;
   linuxBonds?: TopologyLinuxBondExport[];
   windowsTeams?: TopologyWindowsTeamExport[];
   /**
@@ -322,6 +341,7 @@ interface TopologyDeviceExport {
   removedPaths?: string[];
   windowsFileSecurity?: WindowsFileSecurityState;
   windowsFeatures?: { installed: string[]; removed?: string[] };
+  windowsCapabilities?: { added: string[]; removed: string[] };
   windowsCertificates?: WindowsCertificateState;
   windowsDomain?: WindowsDomainState;
   windowsDnsServers?: { interface: string; servers: string[] }[];
@@ -342,6 +362,7 @@ interface TopologyDeviceExport {
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
   windowsFirewallRules?: TopologyFirewallExport;
+  windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
@@ -376,6 +397,8 @@ export interface TopologyExport {
   version: 1;
   projectName: string;
   exportedAt: string;
+  clock?: string;
+  installed?: string;
   devices: TopologyDeviceExport[];
   connections: TopologyConnectionExport[];
 }
@@ -383,12 +406,13 @@ export interface TopologyExport {
 // Pseudo-filesystems: content is either device/runtime-generated (procfs,
 // sysfs) or backed by simulated hardware nodes (/dev) — neither is
 // meaningful to snapshot or safe to write back on import.
-const VFS_SKIP_PREFIXES = ['/proc', '/sys', '/dev', '/run', '/var/run', '/var/log'];
+const LOG_ROOT = '/var/log';
+const INSTALLED_WITNESS = '/usr/bin/ls';
+const VFS_SKIP_PREFIXES = ['/proc', '/sys', '/dev', '/run', '/var/run', LOG_ROOT];
 const WINDOWS_RUNTIME_PREFIXES = ['C:\\Windows\\System32\\winevt'];
 
 const ORACLE_INSTANCE_ARTEFACT = new RegExp([
   '^/u01/app/oracle/(oradata|admin|diag|fast_recovery_area|cfgtoollogs)/',
-  '^/u01/app/oracle/product/[^/]+/[^/]+/dbs/orapw',
   '^/u01/app/oracle/product/[^/]+/[^/]+/bin/dbstart$',
   '^/etc/systemd/system/(multi-user\\.target\\.wants/)?oracle-(database|listener)-[^/]+\\.service$',
 ].join('|'));
@@ -516,13 +540,59 @@ function sameOwnership(baseline: INode | null, inode: INode): boolean {
   return baseline !== null && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions;
 }
 
-function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine): TopologyFileExport[] {
+const DEFLATED_FROM_LENGTH = 65_536;
+const DEFLATE_LEVEL = 9;
+
+function deflatedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
+  if (content.length < DEFLATED_FROM_LENGTH) return { content };
+  const packed = bytesToBase64(zlibCompress(fileTextToBytes(content), DEFLATE_LEVEL));
+  const faithful = packed.length < content.length && inflatedContent(packed) === content;
+  return faithful ? { content: packed, encoding: 'deflate' } : { content };
+}
+
+function inflatedContent(packed: string): string {
+  return bytesToFileText(zlibDecompress(base64ToBytes(packed)));
+}
+
+function packedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
+  if (!content.includes('\0')) return deflatedContent(content);
+  const packed: string[] = [];
+  let read = 0;
+  for (let start = content.indexOf('\0'); start >= 0; start = content.indexOf('\0', read)) {
+    let end = start + 1;
+    while (content.charCodeAt(end) === 0) end++;
+    packed.push(content.slice(read, start), `\0${end - start};`);
+    read = end;
+  }
+  packed.push(content.slice(read));
+  return { content: packed.join(''), encoding: 'nul-runs' };
+}
+
+function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {
+  if (file.encoding === 'deflate') {
+    const inflated = inflatedContent(file.content);
+    return { text: inflated, bytes: fileTextByteLength(inflated) };
+  }
+  let bytes = fileTextByteLength(file.content);
+  if (file.encoding !== 'nul-runs') return { text: file.content, bytes };
+  const text = file.content.replace(/\0(\d+);/g, (token, length: string) => {
+    bytes += Number(length) - token.length;
+    return '\0'.repeat(Number(length));
+  });
+  return { text, bytes };
+}
+
+function underLogRoot(path: string): boolean {
+  return path.startsWith(`${LOG_ROOT}/`);
+}
+
+function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boolean): TopologyFileExport[] {
   const vfs = linuxVfs(device);
   const pristine = linuxVfs(twin);
   const out: TopologyFileExport[] = [];
   const volatile = onMemoryFilesystem(device);
   for (const path of vfs.find('/', { type: 'f' })) {
-    if (!isCapturableVfsPath(path) || volatile(path)) continue;
+    if (!(isCapturableVfsPath(path) || (moment && underLogRoot(path))) || volatile(path)) continue;
     const inode = vfs.resolveInode(path);
     if (!inode || inode.generator) continue; // synthetic — regenerated on read, not real content
     if (isContentDeferred(inode) && sameOwnership(pristine.resolveInode(path), inode)) continue;
@@ -534,7 +604,8 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine): TopologyFi
       && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
-    out.push({ path, content, uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...nonDefaultAttributes(attributes) });
+    const declaredSize = inode.size === fileTextByteLength(content) ? {} : { size: inode.size };
+    out.push({ path, ...declaredSize, ...(moment ? packedContent(content) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes) });
   }
   return out;
 }
@@ -548,11 +619,9 @@ function collapseUnderRemoved(paths: string[], separator: string): string[] {
   return removed;
 }
 
-const PACKAGE_LOG_ROOT = '/var/log';
-
 function isCapturableRemoval(path: string, pristine: VirtualFileSystem): boolean {
   if (isCapturableVfsPath(path)) return true;
-  return path.startsWith(`${PACKAGE_LOG_ROOT}/`) && pristine.resolveInode(path, false)?.type === 'directory';
+  return underLogRoot(path) && pristine.resolveInode(path, false)?.type === 'directory';
 }
 
 function captureLinuxRemovals(device: LinuxMachine, twin: LinuxMachine): string[] {
@@ -564,13 +633,13 @@ function captureLinuxRemovals(device: LinuxMachine, twin: LinuxMachine): string[
   return collapseUnderRemoved(missing, '/');
 }
 
-function captureLinuxDirectories(device: LinuxMachine, twin: LinuxMachine): TopologyDirectoryExport[] {
+function captureLinuxDirectories(device: LinuxMachine, twin: LinuxMachine, moment: boolean): TopologyDirectoryExport[] {
   const vfs = linuxVfs(device);
   const pristine = linuxVfs(twin);
   const out: TopologyDirectoryExport[] = [];
   const volatile = onMemoryFilesystem(device);
   for (const path of vfs.find('/', { type: 'd' })) {
-    if (path === '/' || !isCapturableVfsPath(path) || volatile(path)) continue;
+    if (path === '/' || !(isCapturableVfsPath(path) || (moment && underLogRoot(path))) || volatile(path)) continue;
     const inode = vfs.resolveInode(path);
     if (!inode) continue;
     const baseline = pristine.resolveInode(path);
@@ -624,11 +693,11 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
       if (!isCapturableWindowsPath(path)) continue;
       if (isContentDeferred(e.entry)) continue;
-      const read = fs.readFile(path);
+      const read = fs.withoutInspection(() => fs.readFile(path));
       if (!read.ok || read.content === undefined) continue;
       const base = pristine.readFile(path);
       if (base.ok && base.content === read.content) continue;
-      out.push({ path, content: read.content });
+      out.push({ path, ...deflatedContent(read.content) });
     }
   }
   return out;
@@ -657,7 +726,7 @@ function restoreWindowsFiles(
   for (const f of files) {
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
-    fs.createFile(f.path, f.content);
+    fs.withoutInspection(() => fs.createFile(f.path, unpackedContent(f).text));
   }
 }
 
@@ -773,13 +842,38 @@ function captureWindowsFirewallRules(device: WindowsPC, twin: WindowsPC): Topolo
   const removed = [...factory.values()]
     .filter(base => !device.firewallRules.has(firewallRuleKey(base.name)))
     .map(base => base.name);
-  if (rules.length === 0 && removed.length === 0) return null;
-  return { rules, removed };
+  const profiles = [...device.firewallProfiles.values()]
+    .filter((row) => JSON.stringify(row) !== JSON.stringify(twin.firewallProfiles.get(row.name)))
+    .map((row) => ({ ...row }));
+  const networkCategories = [...device.networkProfiles];
+  if (rules.length + removed.length + profiles.length + networkCategories.length === 0) return null;
+  return {
+    rules, removed,
+    ...(profiles.length === 0 ? {} : { profiles }),
+    ...(networkCategories.length === 0 ? {} : { networkCategories }),
+  };
 }
 
 function restoreWindowsFirewallRules(device: WindowsPC, exported: TopologyFirewallExport): void {
   for (const name of exported.removed) device.firewallRules.delete(firewallRuleKey(name));
   for (const rule of exported.rules) device.firewallRules.set(firewallRuleKey(rule.name), { ...rule });
+  for (const profile of exported.profiles ?? []) device.firewallProfiles.set(profile.name, { ...profile });
+  for (const [ifIndex, category] of exported.networkCategories ?? []) device.networkProfiles.set(ifIndex, category);
+}
+
+function captureWindowsCapabilities(device: WindowsPC, twin: WindowsPC): TopologyDeviceExport['windowsCapabilities'] {
+  const present = OPENSSH_CAPABILITIES.filter((capability) => openSshInstalled(device.openSshHost(), capability));
+  const factory = OPENSSH_CAPABILITIES.filter((capability) => openSshInstalled(twin.openSshHost(), capability));
+  const added = present.filter((capability) => !factory.includes(capability)).map((capability) => capability.name);
+  const removed = factory.filter((capability) => !present.includes(capability)).map((capability) => capability.name);
+  return added.length + removed.length === 0 ? undefined : { added, removed };
+}
+
+function restoreWindowsCapabilities(device: WindowsPC, saved: NonNullable<TopologyDeviceExport['windowsCapabilities']>): void {
+  for (const capability of OPENSSH_CAPABILITIES) {
+    if (saved.removed.includes(capability.name)) removeOpenSsh(device.openSshHost(), capability);
+    if (saved.added.includes(capability.name)) installOpenSsh(device.openSshHost(), capability);
+  }
 }
 
 function captureWindowsServices(device: WindowsPC, twin: WindowsPC): TopologyWindowsServiceExport[] {
@@ -802,7 +896,7 @@ function captureWindowsServices(device: WindowsPC, twin: WindowsPC): TopologyWin
       if (svc.displayName !== factory.displayName) entry.displayName = svc.displayName;
       if (svc.description !== factory.description) entry.description = svc.description;
       if (svc.account !== factory.account) entry.account = svc.account;
-      if (svc.dependencies.join(' ') !== factory.dependencies.join(' ')) {
+      if (svc.dependencies.join('\0') !== factory.dependencies.join('\0')) {
         entry.dependencies = svc.dependencies;
       }
     }
@@ -1245,7 +1339,43 @@ function directoryRestoreOrder(devices: TopologyDeviceExport[]): TopologyDeviceE
   return [...devices].sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
 }
 
-function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Equipment>): TopologyDeviceExport {
+function captureIpv6(device: EndHost): TopologyIpv6Export | undefined {
+  const addresses = device.getPorts().flatMap((port) => port.getIPv6Addresses()
+    .filter((entry) => entry.origin === 'static' && !entry.address.isLoopback())
+    .map((entry) => ({ iface: port.getName(), address: entry.address.toString(), prefixLength: entry.prefixLength })));
+  const table = device.getIPv6RoutingTable();
+  const gateway = table.find((route) => route.type === 'default' && route.learnedFrom === undefined)?.nextHop?.toString();
+  const routes = table.filter((route) => route.type === 'static').map((route) => ({
+    prefix: route.prefix.toString(),
+    prefixLength: route.prefixLength,
+    ...(route.nextHop === null ? {} : { nextHop: route.nextHop.toString() }),
+    iface: route.iface,
+    metric: route.metric,
+  }));
+  if (addresses.length === 0 && gateway === undefined && routes.length === 0) return undefined;
+  return {
+    ...(addresses.length === 0 ? {} : { addresses }),
+    ...(gateway === undefined ? {} : { gateway }),
+    ...(routes.length === 0 ? {} : { routes }),
+  };
+}
+
+function restoreIpv6(device: EndHost, saved: TopologyIpv6Export): void {
+  for (const { iface, address, prefixLength } of saved.addresses ?? []) {
+    const parsed = IPv6Address.tryParse(address);
+    if (parsed !== null && device.getPort(iface)) device.configureIPv6Interface(iface, parsed, prefixLength);
+  }
+  for (const { prefix, prefixLength, nextHop, iface, metric } of saved.routes ?? []) {
+    const network = IPv6Address.tryParse(prefix);
+    const gateway = nextHop === undefined ? null : IPv6Address.tryParse(nextHop);
+    if (network === null || (nextHop !== undefined && gateway === null)) continue;
+    device.addIPv6StaticRoute(network, prefixLength, gateway, iface, metric);
+  }
+  const router = saved.gateway === undefined ? null : IPv6Address.tryParse(saved.gateway);
+  if (router !== null) device.setDefaultGateway6(router);
+}
+
+function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Equipment>, moment: boolean): TopologyDeviceExport {
   const pos = device.getPosition();
   const entry: TopologyDeviceExport = {
     id: device.getId(),
@@ -1261,6 +1391,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   if (device instanceof EndHost) {
     const gw = device.getDefaultGateway();
     if (gw) entry.defaultGateway = gw.toString();
+    const ipv6 = captureIpv6(device);
+    if (ipv6 !== undefined) entry.ipv6 = ipv6;
     const arp = captureStaticArp(device);
     if (arp.length > 0) entry.staticArp = arp;
     const leases = captureDhcpLeases(device);
@@ -1283,8 +1415,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   }
   if (device instanceof LinuxMachine && twin instanceof LinuxMachine) {
     const disk = linuxVfs(device).onLocalDisk(() => ({
-      files: captureLinuxFiles(device, twin),
-      directories: captureLinuxDirectories(device, twin),
+      files: captureLinuxFiles(device, twin, moment),
+      directories: captureLinuxDirectories(device, twin, moment),
       symlinks: captureLinuxSymlinks(device, twin),
       removed: captureLinuxRemovals(device, twin),
     }));
@@ -1299,6 +1431,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (bonds.length > 0) entry.linuxBonds = bonds;
     const services = captureLinuxServices(device, twin);
     if (services.length > 0) entry.linuxServices = services;
+    const kernelAudit = moment ? device.savedKernelAudit() : undefined;
+    if (kernelAudit !== undefined) entry.kernelAudit = kernelAudit;
   }
   const oracle = captureOracleState(device.getId());
   if (oracle) entry.oracle = oracle;
@@ -1340,10 +1474,14 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (registry) entry.registry = registry;
     const teams = captureWindowsTeams(device);
     if (teams.length > 0) entry.windowsTeams = teams;
+    const capabilities = captureWindowsCapabilities(device, twin);
+    if (capabilities) entry.windowsCapabilities = capabilities;
     const services = captureWindowsServices(device, twin);
     if (services.length > 0) entry.windowsServices = services;
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
+    const vpnConnections = device.vpnPhonebook.snapshot();
+    if (vpnConnections.length > 0) entry.windowsVpnConnections = vpnConnections;
   }
   if (device instanceof Switch) {
     const vlans = captureVlans(device);
@@ -1373,11 +1511,12 @@ export function exportTopology(
   projectName: string,
   deviceInstances: Map<string, Equipment>,
   connections: Connection[],
+  options: { readonly moment?: boolean } = {},
 ): TopologyExport {
   const devices: TopologyDeviceExport[] = [];
 
   deviceInstances.forEach((device) => {
-    devices.push(withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances)));
+    devices.push(withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances, options.moment === true)));
   });
 
   const conns: TopologyConnectionExport[] = connections.map((c) => {
@@ -1407,6 +1546,7 @@ export function exportTopology(
     version: 1,
     projectName,
     exportedAt: new Date().toISOString(),
+    ...(options.moment === true ? { clock: simulationDate().toISOString(), installed: installationInstant(deviceInstances.values()) } : {}),
     devices,
     connections: conns,
   };
@@ -1450,18 +1590,24 @@ function restoreLinuxFiles(
     if (current !== null) vfs.rmrf(link.path);
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
+  restoreFileContents(vfs, files);
+  for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
+}
+
+function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFileExport[]): void {
   for (const f of files) {
     const owner = f.uid !== undefined && f.gid !== undefined
       ? { uid: f.uid, gid: f.gid }
       : nearestExistingOwner(vfs, f.path);
     try {
-      if (!vfs.writeFile(f.path, f.content, owner.uid, owner.gid, 0o022)) continue;
+      const content = unpackedContent(f);
+      if (!vfs.writeFile(f.path, content.text, owner.uid, owner.gid, 0o022, false, f.size ?? content.bytes)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
+      if (f.mtime !== undefined) vfs.setTimes(f.path, { mtime: f.mtime });
       if (f.attributes !== undefined) vfs.setInodeFlags(f.path, f.attributes);
     } catch { /* unwritable path — skip */ }
   }
-  for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 
 function restoreSwitchVlans(sw: Switch, devData: TopologyDeviceExport): void {
@@ -1554,16 +1700,30 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
   if (wasOff) device.powerOff();
 }
 
+function savedInstant(text: string | undefined): number | null {
+  const instant = text === undefined ? NaN : Date.parse(text);
+  return Number.isNaN(instant) ? null : instant;
+}
+
+function installationInstant(devices: Iterable<Equipment>): string | undefined {
+  const births = [...devices].flatMap((device) => (device instanceof LinuxMachine ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.mtime ?? Infinity] : []));
+  const first = Math.min(...births);
+  return Number.isFinite(first) ? new Date(first).toISOString() : undefined;
+}
+
 export async function importTopology(json: TopologyExport): Promise<ImportResult> {
   if (!json || json.version !== 1) {
     throw new Error('Invalid topology file: unsupported version or format');
   }
 
   const warnings: string[] = [];
+  const clock = savedInstant(json.clock);
+  const installed = savedInstant(json.installed);
+  resumeSimulationClockAt(clock);
   resetDeviceCounters();
   resetCounters();
   resetForestRegistry();
-  Logger.reset();
+  Logger.clear();
 
   for (const devData of json.devices) {
     reserveDeviceName(devData.name);
@@ -1577,6 +1737,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   const deviceInstances = new Map<string, Equipment>();
 
   for (const devData of json.devices) {
+    if (clock !== null && installed !== null) resumeSimulationClockAt(installed);
     const device = createDevice(devData.type, devData.x, devData.y, devData.name);
     device.setName(devData.name);
     device.setHostname(devData.hostname ?? devData.name);
@@ -1586,6 +1747,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     } else {
       device.powerOff();
     }
+    if (clock !== null) resumeSimulationClockAt(clock);
 
     // Before anything is cabled: the burned-in addresses. A switch that
     // sees a frame the moment a link comes up would otherwise learn the
@@ -1698,6 +1860,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         device.setDefaultGateway(new IPAddress(devData.defaultGateway));
       } catch { /* malformed address in file — skip */ }
     }
+    if (devData.ipv6 && device instanceof EndHost) restoreIpv6(device, devData.ipv6);
     // Static/default routes are also carried in `runningConfigText` (`ip
     // route`/`ip route-static`) — replaying both would duplicate entries in
     // the routing table, so the CLI replay below owns them for Router when
@@ -1747,6 +1910,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     else if (devData.oracleInstalled) getOracleDatabase(device.getId());
     if (device instanceof WindowsPC) {
       if (devData.windowsFeatures && device instanceof WindowsServer) restoreWindowsFeatures(device, devData.windowsFeatures);
+      if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
       if (devData.activeDirectory && device instanceof WindowsServer) restoreActiveDirectory(device, devData.activeDirectory, idMap);
       if (devData.files || devData.removedPaths) {
         restoreWindowsFiles(device, devData.files ?? [], devData.removedPaths ?? []);
@@ -1768,6 +1932,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }
+      if (devData.windowsVpnConnections) device.vpnPhonebook.restore(devData.windowsVpnConnections);
       if (devData.registry) {
         restoreRegistry(device, devData.registry);
         device.reapplyTimeConfiguration();
@@ -1793,6 +1958,13 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
   for (const device of deviceInstances.values()) {
     if (device instanceof LinuxMachine) device.mountFstabFileSystems();
+  }
+
+  for (const devData of json.devices) {
+    const device = idMap.get(devData.id);
+    if (!(device instanceof LinuxMachine)) continue;
+    if (devData.kernelAudit !== undefined) device.resumeKernelAudit(devData.kernelAudit);
+    restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path)));
   }
 
   return {

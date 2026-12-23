@@ -70,6 +70,7 @@ export interface WindowsService {
   builtIn: boolean;
   /** Critical OS services that cannot be stopped */
   critical?: boolean;
+  protected?: boolean;
 }
 
 export const SHARED_HOST_IMAGES: ReadonlySet<string> = new Set(['svchost.exe', 'lsass.exe']);
@@ -181,6 +182,7 @@ export class WindowsServiceManager {
   private deviceId = '';
   private processHost: ServiceProcessHost | null = null;
 
+  private readonly withdrawn = new Map<string, WindowsService>();
   private failureConfigs: Map<string, FailureActionsConfig> = new Map();
   private failureState: Map<string, { count: number; lastFailureAtMs: number }> = new Map();
   private pendingRecoveries: Array<{
@@ -260,6 +262,15 @@ export class WindowsServiceManager {
     this.notifyWatchers(svc, prev);
   }
 
+  shipRunning(name: string): void {
+    const svc = this.services.get(name.toLowerCase());
+    if (svc === undefined) return;
+    svc.startType = 'Automatic';
+    svc.state = 'Running';
+    this.processHost?.onServiceStarted(svc);
+    this.syncRegistry(name);
+  }
+
   private publishControlSent(svc: WindowsService, control: 'start' | 'stop' | 'pause' | 'continue'): void {
     this.bus?.publish({
       topic: 'windows.service.control-sent',
@@ -284,7 +295,7 @@ export class WindowsServiceManager {
     const svc = (
       name: string, displayName: string, desc: string,
       opts: Partial<Pick<WindowsService, 'startType' | 'dependencies' | 'canPauseAndContinue'
-        | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'binaryPath'>> = {}
+        | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'protected' | 'binaryPath'>> = {}
     ) => {
       this.services.set(name.toLowerCase(), {
         name, displayName, description: desc,
@@ -299,6 +310,7 @@ export class WindowsServiceManager {
         processName: opts.processName ?? 'svchost.exe',
         builtIn: true,
         critical: opts.critical ?? false,
+        protected: opts.protected ?? false,
       });
     };
 
@@ -335,6 +347,11 @@ export class WindowsServiceManager {
     // Firewall
     svc('mpssvc', 'Windows Defender Firewall', 'Helps protect your computer by preventing unauthorized users from gaining access',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
+
+    const defender = { startType: 'Automatic', serviceType: 'WIN32_OWN_PROCESS', protected: true } as const;
+    svc('WinDefend', 'Microsoft Defender Antivirus Service', 'Helps protect users from malware and other potentially unwanted software',
+      { ...defender, dependencies: ['RpcSs'], account: 'LocalSystem', processName: 'MsMpEng.exe',
+        binaryPath: '"C:\\Program Files\\Windows Defender\\MsMpEng.exe"' });
 
     // Event log
     svc('EventLog', 'Windows Event Log', 'Manages events and event logs',
@@ -401,6 +418,17 @@ export class WindowsServiceManager {
         account: 'NT AUTHORITY\\SYSTEM', serviceType: 'WIN32_OWN_PROCESS',
       });
 
+    const onDemand = { startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\SYSTEM' } as const;
+    svc('wuauserv', 'Windows Update', 'Enables the detection, download, and installation of updates for Windows and other programs. If this service is disabled, users of this computer will not be able to use Windows Update or its automatic updating feature, and programs will not be able to use the Windows Update Agent (WUA) API.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
+    svc('BITS', 'Background Intelligent Transfer Service', 'Transfers files in the background using idle network bandwidth. If the service is disabled, then any applications that depend on BITS, such as Windows Update or MSN Explorer, will be unable to automatically download programs and other information.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p' });
+    svc('UsoSvc', 'Update Orchestrator Service', 'Manages Windows Updates. If stopped, your devices will not be able to download and install latest updates.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
+    svc('TrustedInstaller', 'Windows Modules Installer', 'Enables installation, modification, and removal of Windows updates and optional components. If this service is disabled, install or uninstall of Windows updates might fail for this computer.',
+      { ...onDemand, dependencies: [], processName: 'TrustedInstaller.exe', serviceType: 'WIN32_OWN_PROCESS',
+        binaryPath: 'C:\\Windows\\servicing\\TrustedInstaller.exe' });
+
     // Audio
     svc('AudioSrv', 'Windows Audio', 'Manages audio for Windows-based programs',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
@@ -424,7 +452,7 @@ export class WindowsServiceManager {
   addService(
     name: string, displayName: string, description: string,
     opts: Partial<Pick<WindowsService, 'startType' | 'dependencies' | 'canPauseAndContinue'
-      | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'binaryPath'>> = {},
+      | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'protected' | 'binaryPath'>> = {},
   ): void {
     if (this.services.has(name.toLowerCase())) return;
     this.services.set(name.toLowerCase(), {
@@ -440,6 +468,7 @@ export class WindowsServiceManager {
       processName: opts.processName ?? 'svchost.exe',
       builtIn: true,
       critical: opts.critical ?? false,
+      protected: opts.protected ?? false,
     });
     // A role/feature install adds services after boot — their keys have to
     // appear too, exactly as `sc create`'s does.
@@ -538,6 +567,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return ServiceControlError.AccessDenied;
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.protected) return ServiceControlError.AccessDenied;
     if (svc.critical) return ServiceControlError.InvalidServiceControl;
     if (svc.state === 'Stopped') return ServiceControlError.ServiceNotActive;
     if (this.getRunningDependents(svc.name).length > 0) return ServiceControlError.DependentServicesRunning;
@@ -712,6 +742,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     const previous = svc.startType;
     svc.startType = startType;
     if (previous !== startType) {
@@ -760,6 +791,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     const previousAccount = svc.account;
     svc.account = account;
     this.syncRegistry(name);
@@ -811,10 +843,32 @@ export class WindowsServiceManager {
     return '';
   }
 
+  withdrawService(name: string): void {
+    const key = name.toLowerCase();
+    const svc = this.services.get(key);
+    if (!svc) return;
+    this.stopServiceCascade(name, true);
+    this.services.delete(key);
+    this.withdrawn.set(key, svc);
+    this.registrySink?.removeServiceKey(svc.name);
+  }
+
+  reinstateService(name: string): void {
+    const key = name.toLowerCase();
+    const svc = this.withdrawn.get(key);
+    if (!svc) return;
+    this.withdrawn.delete(key);
+    svc.state = 'Stopped';
+    svc.startType = 'Manual';
+    this.services.set(key, svc);
+    this.syncRegistry(name);
+  }
+
   deleteService(name: string, isAdmin: boolean): string {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     if (svc.builtIn) return `Cannot delete built-in service '${svc.name}'.`;
     if (svc.state === 'Running') return `The service must be stopped before deleting.`;
     this.services.delete(name.toLowerCase());

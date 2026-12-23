@@ -40,13 +40,14 @@ export interface ShellCredentials {
  * abstraction stays interoperable with that legacy field.
  */
 export interface SuFrame {
+  readonly ownSession?: boolean;
+  readonly supplementaryGids?: readonly number[] | null;
   readonly user: string;
   readonly uid: number;
   readonly gid: number;
   readonly cwd: string;
   readonly umask: number;
   readonly release?: () => void;
-  readonly farewell?: string;
 }
 
 export class ShellContext {

@@ -94,7 +94,8 @@ describe('replication of the broker configuration', () => {
     configured();
     const out = lab.sh(lab.prod, `dgmgrl sys/oracle@10.99.99.99:1521/ORCL <<'EOF'\nSHOW CONFIGURATION;\nEOF`);
     expect(out).not.toContain('Configuration - lumiere_dg');
-    expect(out).toContain('Error:');
+    expect(out).toContain('Unable to connect to database using 10.99.99.99:1521/ORCL\nORA-12170: TNS:Connect timeout occurred');
+    expect(out).toContain('not logged on');
   });
 
   it('TEMOIN — a session connected to a remote database reaches it and gets the same answers', () => {

@@ -5,6 +5,8 @@ import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
+  RMAN_00600: 'RMAN-00600: internal error, arguments [%s] [%s] [%s] [%s] [%s]',
+  RMAN_03999: 'RMAN-03999: Oracle error occurred while converting a date: ORA-%s: %s',
   RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
   RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
   RMAN_06532: 'RMAN-06532: redundancy count must be greater than zero',
@@ -75,6 +77,7 @@ export const RMAN_ERRORS = {
   RMAN_20400: 'RMAN-20400: stored script not found',
   RMAN_03009_SQL: 'RMAN-03009: failure of sql command on default channel at %s',
   RMAN_11003: 'RMAN-11003: failure during parse/execution of SQL statement: %s',
+  RMAN_03009_RESET_DATABASE: 'RMAN-03009: failure of reset database command on default channel at %s',
   RMAN_03009_CREATE_SCRIPT: 'RMAN-03009: failure of create script command on default channel at %s',
   RMAN_06083_SCRIPT: 'RMAN-06083: error when loading stored script %s',
   RMAN_06709: 'RMAN-06709: \n        No scripts in recovery catalog',
@@ -88,11 +91,14 @@ export const RMAN_ERRORS = {
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
   RMAN_06599: 'RMAN-06599: Tablespace %s is not read-only',
+  RMAN_06943: 'RMAN-06943: no automatic repair OPTION %s was listed in ADVISE FAILURE',
+  RMAN_06953: 'RMAN-06953: no automatic repairs were listed by ADVISE FAILURE',
+  RMAN_06954: 'RMAN-06954: REPAIR command must be preceded by ADVISE command in same session',
+  RMAN_07211: 'RMAN-07211: failure option not specified',
   RMAN_06920: 'RMAN-06920: database %s is not open read-only',
   RMAN_06174: 'RMAN-06174: not connected to auxiliary database',
   RMAN_06004_BACKUPSET: 'RMAN-06004: backupset %s not found in catalog',
   RMAN_06004_PIECE: 'RMAN-06004: backup piece not found: %s',
-  RMAN_06004_RESTORE_PIECE: 'RMAN-06004: backup piece %s not found',
   RMAN_06004_DATABASE: 'RMAN-06004: database %s not found in the recovery catalog',
   RMAN_06023_NO_DUPLICATE_BACKUP: 'RMAN-06023: No backup found to duplicate',
   RMAN_06023_RESTORE_SCOPE: 'RMAN-06023: No datafiles match the restore scope',
@@ -103,6 +109,8 @@ export const RMAN_ERRORS = {
   RMAN_06010: 'RMAN-06010: error while looking up datafile: %s',
   RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
+  RMAN_20008: 'RMAN-20008: incarnation key must be specified in NOCATALOG mode',
+  RMAN_20207: 'RMAN-20207: UNTIL TIME or RECOVERY WINDOW is before RESETLOGS time',
   RMAN_20208: 'RMAN-20208: UNTIL CHANGE is before RESETLOGS change',
   RMAN_20215: 'RMAN-20215: backup set not found',
   RMAN_20260: 'RMAN-20260: backup piece not found in the repository',
@@ -127,13 +135,11 @@ export const RMAN_ERRORS = {
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
-  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on ORA_DISK_1 channel at %s',
+  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on %s channel at %s',
   RMAN_03009_ALLOCATE: 'RMAN-03009: failure of allocate command on %s channel at %s',
   RMAN_12001: 'RMAN-12001: could not open channel %s',
   RMAN_10008: 'RMAN-10008: could not create channel context',
   RMAN_10003: 'RMAN-10003: unable to connect to target database',
-  RMAN_06908: 'RMAN-06908: warning: operation will not run in parallel on the allocated channels',
-  RMAN_06909: 'RMAN-06909: warning: parallelism require Enterprise Edition',
   RMAN_06209: 'RMAN-06209: List of failed objects',
   RMAN_06214_PIECE: 'RMAN-06214: Backup Piece    %s',
   RMAN_03009_CATALOG: 'RMAN-03009: failure of catalog command on default channel at %s',
@@ -152,13 +158,15 @@ export const RMAN_ERRORS = {
   RMAN_08138: 'RMAN-08138: warning: archived log not deleted - must create more backups',
   RMAN_08515: 'RMAN-08515: archived log file name=%s thread=%s sequence=%s',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
+  RMAN_06808: 'RMAN-06808: SECTION SIZE cannot be used when piece limit is in effect',
   RMAN_06033: 'RMAN-06033: channel %s not allocated',
   RMAN_06813: 'RMAN-06813: could not translate pluggable database %s',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
   RMAN_06555: 'RMAN-06555: datafile 1 must be restored from backup created before %s',
-  RMAN_06556: 'RMAN-06556: datafile 1 must be restored from backup older than SCN %s',
-  RMAN_06054: 'RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 1 and starting SCN of %s',
+  RMAN_06556: 'RMAN-06556: datafile %s must be restored from backup older than SCN %s',
+  RMAN_06054: 'RMAN-06054: media recovery requesting unknown archived log for thread %s with sequence %s and starting SCN of %s',
+  RMAN_06094: 'RMAN-06094: datafile %s must be restored',
   RMAN_06149: 'RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode',
   RMAN_06018: 'RMAN-06018: duplicate operand specified in backup specification: %s',
   RMAN_06580: 'RMAN-06580: the FPERSET option cannot be used with AS COPY',
@@ -184,12 +192,12 @@ export const RMAN_ERRORS = {
   RMAN_06917: 'RMAN-06917: skipping backup sets; RECOVERY FILES, RECOVERY AREA or DB_RECOVERY_FILE_DEST option cannot validate backup set',
   RMAN_06015: 'RMAN-06015: error while looking up datafile copy name: %s',
   RMAN_06729: 'RMAN-06729: no backup of the SPFILE found to restore',
-  RMAN_06172_PIECE: 'RMAN-06172: piece %s is not a valid copy of the controlfile',
   RMAN_06403: 'RMAN-06403: could not obtain a fully authorized session',
   RMAN_06098: 'RMAN-06098: the target database must be mounted when issuing a BACKUP command',
   RMAN_12010: 'RMAN-12010: automatic channel allocation initialization failed',
   RMAN_06522: 'RMAN-06522: KEEP FOREVER option is not supported without the recovery catalog',
   RMAN_06563: 'RMAN-06563: control file or SPFILE must be restored using FROM AUTOBACKUP',
+  RMAN_06495: 'RMAN-06495: must explicitly specify DBID with SET DBID command',
   RMAN_06496: 'RMAN-06496: must use the TO clause when the database is mounted or open',
   RMAN_06564: 'RMAN-06564: must use the TO clause when the instance is started with SPFILE',
   RMAN_06572: 'RMAN-06572: database is open and datafile %s is not offline',
@@ -215,9 +223,38 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
 ];
 
 export const RMAN_CURRENT_LOG_ARCHIVED = 'current log archived';
+
+const CROSSCHECK_COUNT = /^Crosschecked \d+ objects$/;
+const ECHO_SETTING = /^echo set (?:on|off)$/;
+
+export function closesWithABlank(line: string | undefined): boolean {
+  return line !== undefined && CROSSCHECK_COUNT.test(line);
+}
+
+export function opensWithABlank(lines: readonly string[]): boolean {
+  const printed = lines.filter(line => line !== '');
+  return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+}
+export const RMAN_REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
+export const RMAN_CONNECTED_TO_TARGET = 'connected to target database: %s (DBID=%s)';
+export const RMAN_CONNECTED_NOT_OPEN = 'connected to target database: %s (DBID=%s, not open)';
+export const RMAN_CONNECTED_NOT_MOUNTED = 'connected to target database: %s (not mounted)';
+export const RMAN_CONNECTED_NOT_STARTED = 'connected to target database (not started)';
 export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
+export const RMAN_REPAIR_PROMPT = 'Do you really want to execute the above repair (enter YES or NO)? ';
+export const RMAN_OPEN_PROMPT = 'Do you want to open the database (enter YES or NO)? ';
+export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the above failures (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
+
+export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {
+  switch (state) {
+    case 'SHUTDOWN': return RMAN_CONNECTED_NOT_STARTED;
+    case 'NOMOUNT': return rmanMessage(RMAN_CONNECTED_NOT_MOUNTED, dbName);
+    case 'MOUNT': return rmanMessage(RMAN_CONNECTED_NOT_OPEN, dbName, dbId);
+    default: return rmanMessage(RMAN_CONNECTED_TO_TARGET, dbName, dbId);
+  }
+}
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
   return oracleError(template, ...values);

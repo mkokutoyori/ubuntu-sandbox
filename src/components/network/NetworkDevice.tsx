@@ -9,7 +9,7 @@
 
 import { useLocale } from '@/i18n/useLocale';
 import { memo, useRef, useState, useCallback, useEffect } from 'react';
-import { Power, Terminal, Trash2, Link } from 'lucide-react';
+import { Power, ShieldCheck, Terminal, Trash2, Link } from 'lucide-react';
 import { DeviceIcon } from './DeviceIcon';
 import { InterfaceSelectorPopover } from './InterfaceSelectorPopover';
 import { NetworkDeviceUI, useNetworkStore } from '@/store/networkStore';
@@ -30,9 +30,10 @@ function pointerOnMap(clientX: number, clientY: number): CanvasPoint | null {
 interface NetworkDeviceProps {
   device: NetworkDeviceUI;
   onOpenTerminal?: (device: BaseDevice) => void;
+  onOpenTerminalAsAdministrator?: (device: BaseDevice) => void;
 }
 
-function NetworkDeviceImpl({ device, onOpenTerminal }: NetworkDeviceProps) {
+function NetworkDeviceImpl({ device, onOpenTerminal, onOpenTerminalAsAdministrator }: NetworkDeviceProps) {
   const { t } = useLocale();
   // Per-field selectors: zustand bails out when the selected slice is
   // unchanged, so dragging ANOTHER node (a store revision tick) no
@@ -308,6 +309,16 @@ function NetworkDeviceImpl({ device, onOpenTerminal }: NetworkDeviceProps) {
                 aria-label={t('device.openTerminalLabel', { name: device.name })}
               >
                 <Terminal className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {hasTerminal && onOpenTerminalAsAdministrator && device.instance.getOSType() === 'windows' && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onOpenTerminalAsAdministrator(device.instance); }}
+                className="p-1.5 rounded-md hover:bg-white/10 text-amber-400 transition-colors"
+                title={t('device.runAsAdministrator')}
+                aria-label={t('device.runAsAdministratorLabel', { name: device.name })}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
               </button>
             )}
             <button

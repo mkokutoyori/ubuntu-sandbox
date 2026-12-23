@@ -133,7 +133,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
   sets.forEach(set => {
-    if (copyCountOf(set) > 1) {
+    if (copyCountOf(set) > 1 || pieceCountOf(set) > 1) {
       lines.push('', ...duplexedSetLines(set, wall));
       return;
     }
@@ -196,7 +196,7 @@ const duplexedPieceColumns = (): ReadonlyArray<TableColumn<{ key: number; number
 function duplexedSetLines(set: BackupSet, wall: WallOf): string[] {
   const table = set.type === 'ARCHIVELOG'
     ? renderTable([set], [duplexedSetColumns()[0], duplexedSetColumns()[3]], RMAN_TABLE)
-    : renderTable([set], duplexedSetColumns(), RMAN_TABLE);
+    : copyCountOf(set) === 1 ? renderTable([set], setColumns(wall), RMAN_SET_TABLE) : renderTable([set], duplexedSetColumns(), RMAN_TABLE);
   const lines: string[] = [...table];
   if (set.archivedLogs !== undefined && set.archivedLogs.length > 0) {
     lines.push('', `  List of Archived Logs in backup set ${set.bsKey}`, ...renderTable(set.archivedLogs, archivedLogBackupColumns(wall), RMAN_NESTED_TABLE));
@@ -245,12 +245,17 @@ export function restorePreviewLines(
   dbName = '',
   summary = false,
   archivedLogSets: ReadonlyArray<BackupSet> = [],
+  closedAt: ReadonlyMap<number, number> = new Map(),
 ): string[] {
   const checkpoints = sets.flatMap(set => set.datafiles.length > 0
     ? set.datafiles.map(df => df.ckpScn.value)
     : set.pieces.map(piece => piece.checkpointScn.value));
-  const startScn = checkpoints.length > 0 ? Math.min(...checkpoints) : 0;
-  const fuzziness = Math.max(startScn, ...checkpoints, 0);
+  const toRecover = sets.flatMap(set => set.datafiles.length > 0
+    ? set.datafiles.filter(df => closedAt.get(df.fileNo) !== df.ckpScn.value).map(df => df.ckpScn.value)
+    : set.pieces.map(piece => piece.checkpointScn.value));
+  if (toRecover.length === 0 && checkpoints.length > 0) return summary ? backupSummaryLines(sets, ctx ?? {}) : backupSetLines(sets, ctx);
+  const startScn = toRecover.length > 0 ? Math.min(...toRecover) : 0;
+  const fuzziness = Math.max(startScn, ...toRecover);
   const neededRange = (firstScn: number, nextScn: number): boolean => nextScn > startScn && (untilScn === undefined || firstScn < untilScn);
   const needed = logs.filter(log => log.expired !== true && log.unavailable !== true && neededRange(log.firstScn, log.nextScn));
   const newestFirst = [...archivedLogSets].sort((a, b) => b.completionTime - a.completionTime || b.bsKey - a.bsKey);
@@ -263,6 +268,7 @@ export function restorePreviewLines(
   const lines = summary ? backupSummaryLines(listed, ctx ?? {}) : backupSetLines(listed, ctx);
   if (needed.length > 0) lines.push(...archivedLogLines(needed, dbName, ctx).slice(0, -1));
   const recoveryScn = untilScn ?? [...needed, ...missing].reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
+  if (needed.length === 0 && missing.length === 0) lines.push(`archived logs generated after SCN ${startScn} not found in repository`);
   lines.push(
     `recovery will be done up to SCN ${recoveryScn}`,
     `Media recovery start SCN is ${startScn}`,

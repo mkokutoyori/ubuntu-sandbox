@@ -400,7 +400,7 @@ describe('§3 — Linux → Windows SSH', () => {
     {
       name: 'PowerShell can be invoked as remote shell',
       on: l => l.linux1,
-      cmd: 'ssh User@10.0.0.4 powershell -Command "Get-Host | Select-Object -ExpandProperty Name"',
+      cmd: 'ssh User@10.0.0.4 \'powershell -Command "Get-Host | Select-Object -ExpandProperty Name"\'',
       contains: [/ConsoleHost|PowerShell/i],
     },
     {
@@ -1639,15 +1639,16 @@ describe('§23 — Concurrent SSH sessions are isolated', () => {
       contains: [/^\/tmp$/m, /^\/var$/m],
     },
     {
-      name: 'who lists every active SSH session in parallel',
+      name: 'ss lists every active SSH session, and who none of them for want of a terminal',
       setup: async (l) => {
         // Keep three long-lived sessions open.
         await l.linux1.executeCommand('ssh -f -N alice@10.0.0.2', 'admin\n');
         await l.lxsrv1.executeCommand('ssh -f -N alice@10.0.0.2', 'admin\n');
         await l.linux2.executeCommand('ssh -f -N alice@10.0.0.3', 'admin\n');
       },
-      on: l => l.linux2, cmd: 'who',
-      contains: [/alice.*pts\/\d+.*10\.0\.0\.1/i, /alice.*pts\/\d+.*10\.0\.0\.3/i],
+      on: l => l.linux2, cmd: 'ss -tn; who',
+      contains: [/ESTAB.*:22 +10\.0\.0\.1:\d+/, /ESTAB.*:22 +10\.0\.0\.3:\d+/],
+      excludes: [/alice.*pts/],
     },
     {
       name: 'env from session A does not leak into session B',
@@ -2052,18 +2053,18 @@ describe('§30 — Command flow respects aliases through SSH', () => {
 
   const rows: Row[] = [
     {
-      name: 'aliased sudo via SSH escalates exactly like the canonical command',
+      name: 'an alias of ~/.bashrc is not expanded by the non-interactive shell of ssh host command',
       setup: async (l) => {
         await l.linux2.executeCommand(`sudo sh -c "echo \\"alias please='sudo'\\" >> /home/alice/.bashrc && chown alice:alice /home/alice/.bashrc"`);
       },
       on: l => l.linux1, cmd: 'ssh -t alice@10.0.0.2 "please whoami"',
-      contains: [/^root$/m],
-      excludes: [/please: not found|command not found/i],
+      contains: [/please: command not found/],
+      excludes: [/^root$/m],
     },
     {
-      name: 'shell function defined remotely is invoked through SSH',
+      name: 'a function defined before the interactive test of ~/.bashrc is invoked through SSH',
       setup: async (l) => {
-        await l.linux2.executeCommand(`sudo sh -c 'echo "myfn() { echo CUSTOM:\\$1; }" >> /home/alice/.bashrc'`);
+        await l.linux2.executeCommand(`sudo sh -c 'echo "myfn() { echo CUSTOM:\\$1; }" > /home/alice/.bashrc'`);
         await l.linux2.executeCommand('sudo sh -c "sudo chown alice:alice /home/alice/.bashrc"');
       },
       on: l => l.linux1, cmd: 'ssh -t alice@10.0.0.2 "myfn ping"',
@@ -2154,7 +2155,7 @@ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('ssh alice@10.0.0.2 "mkdir -p /home/alice/work && touch /home/alice/work/.keep"', 'admin\n');
       },
-      on: l => l.linux2, cmd: 'stat -c "%U:%G" /home/alice/work',
+      on: l => l.linux2, cmd: 'sudo stat -c "%U:%G" /home/alice/work',
       contains: [/^alice:alice$/m],
     },
   ];

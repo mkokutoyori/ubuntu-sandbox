@@ -51,6 +51,7 @@ import {
   TcpStack, TCP_SOMAXCONN, DUAL_STACK, IPV4_ONLY, ipFamilyOf, wildcardAddressOf,
   type IpFamily, type TcpOptionPolicy, type TcpMibSink, type OwnerExit, type TcpEgress, type TcpOrigination,
   type TcpExchangeOptions, type TcpSocket,
+  type TcpOpenAttempt,
 } from '../tcp/TcpStack';
 import { RFC_RETRY_POLICY, type TcpRetryPolicy } from '../tcp/TcpRetryPolicy';
 import type { TcpEcnPolicy } from '../tcp/TcpEcn';
@@ -214,6 +215,7 @@ export type { ARPEntry } from '../core/types';
 
 /** Linux reachable time default (RFC 4861 §10): 30 seconds */
 const NEIGHBOR_QUEUE_TIMEOUT_MS = 2000;
+const NEIGHBOR_RETRANSMIT_MS = 1000;
 const UNSPECIFIED_IPV4 = '0.0.0.0';
 export const ARP_REACHABLE_TIME_MS = 30_000;
 export const ARP_GC_STALE_TIME_MS = 60_000;
@@ -461,6 +463,8 @@ export interface TcpExchangeSocketOptions {
   ttlFloor?: TtlFloor;
   shutdownWrite?: boolean;
   owner?: { pid: number; service?: string };
+  halfOpen?: TcpSocket;
+  keepHalfOpen?: boolean;
 }
 
 export interface ConnectedUdpSocket {
@@ -656,6 +660,10 @@ export abstract class EndHost extends Equipment {
    */
   protected readonly identity: SystemIdentity;
 
+  kernelIdentity(): SystemIdentity['kernel'] {
+    return this.identity.kernel;
+  }
+
   // ─── IPv4 State ─────────────────────────────────────────────────
   /** ARP cache: IP string → { mac, iface, timestamp } */
   protected arpTable: Map<string, ARPEntry> = new Map();
@@ -665,7 +673,7 @@ export abstract class EndHost extends Equipment {
   private readonly inFlightNdpSolicitations: Set<string> = new Set();
   /** In-flight ARP solicitations for forwarding — dedup signal for
    *  fwdQueueAndResolve (replaces the pendingARPs map after Phase 5.5). */
-  private inFlightFwdARPs: Set<string> = new Set();
+  private readonly inFlightFwdARPs = new Map<string, number>();
   /** Reassembles fragments of datagrams addressed to this host (RFC 791 §3.2). */
   private readonly ipv4Reassembler = new IPv4Reassembler(
     (firstFragment, ingressPort) => {
@@ -1362,6 +1370,7 @@ export abstract class EndHost extends Equipment {
       nowMs: () => this.getSystemClockMs(),
     };
     this.tcpv2 = new TcpStack(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.tcpv2.setClosedPortAnswers((portName) => this.answersForClosedPorts(portName));
     this.tcpv2.start();
     this.attachListenerProjection();
     const platform = String(type).includes('windows') ? 'windows' : 'linux';
@@ -2684,7 +2693,7 @@ export abstract class EndHost extends Equipment {
     } else if (frame.etherType === ETHERTYPE_IPV4) {
       this.handleIPv4(iface, frame.payload as IPv4Packet, frame.srcMAC.toString(), { source: frame.srcMAC, destination: frame.dstMAC });
     } else if (frame.etherType === ETHERTYPE_IPV6) {
-      this.handleIPv6(iface, frame.payload as IPv6Packet, frame.srcMAC.toString());
+      this.handleIPv6(iface, frame.payload as IPv6Packet, { source: frame.srcMAC, destination: frame.dstMAC });
     }
   }
 
@@ -2839,7 +2848,7 @@ export abstract class EndHost extends Equipment {
 
   protected firewallFilter6(
     _portName: string, _ipv6Pkt: IPv6Packet, _direction: 'in' | 'out' | 'forward',
-    _outPortName?: string,
+    _outPortName?: string, _arrival?: ArrivalMacHeader,
   ): 'accept' | 'drop' | 'reject' {
     return 'accept';
   }
@@ -3174,8 +3183,10 @@ export abstract class EndHost extends Equipment {
       (hop) => this.inFlightFwdARPs.delete(hop));
 
     // Send ARP request if not already in flight for this next hop.
-    if (!this.inFlightFwdARPs.has(key)) {
-      this.inFlightFwdARPs.add(key);
+    const askedAt = this.inFlightFwdARPs.get(key);
+    const now = this.getScheduler().now();
+    if (askedAt === undefined || now - askedAt >= NEIGHBOR_RETRANSMIT_MS) {
+      this.inFlightFwdARPs.set(key, now);
       const myIP = port.getIPAddress();
       if (!myIP) return;
       const arpReq: ARPPacket = {
@@ -4248,9 +4259,8 @@ export abstract class EndHost extends Equipment {
       emitIpv6: (destination, build) => this.emitIpv6(destination, build),
       emitIpv6ToGroup: (group, payload, payloadLength, iface) =>
         this.sendIPv6ToGroup(group, IP_PROTO_UDPLITE, payload, payloadLength, iface),
-      replyPortUnreachable: (portName, offending) =>
-        this.sendICMPError(portName, offending, 'destination-unreachable', ICMP_UNREACH_PORT),
-      replyPortUnreachable6: (portName, offending) => this.sendICMPv6Unreachable(portName, offending),
+      replyPortUnreachable: (portName, offending) => this.refuseClosedUdpPort(portName, offending),
+      replyPortUnreachable6: (portName, offending) => this.refuseClosedUdpPort6(portName, offending),
       countLoopbackDatagram: (packet) => {
         this.countLoopbackLeg(packet, 'sent');
         this.countLoopbackLeg(packet, 'delivered');
@@ -4754,10 +4764,23 @@ export abstract class EndHost extends Equipment {
       return;
     }
     this.protocolCounters.udpNoPorts++;
+    this.refuseClosedUdpPort(portName, ipPkt);
+  }
+
+  protected answersForClosedPorts(_portName: string): boolean {
+    return true;
+  }
+
+  private refuseClosedUdpPort(portName: string, offending: IPv4Packet): void {
+    if (!this.answersForClosedPorts(portName)) return;
     Logger.info(this.id, 'udp:port-unreachable',
-      `${this.name}: no listener on UDP ${udp.destinationPort}, ` +
-      `replying port unreachable to ${ipPkt.sourceIP}`);
-    this.sendICMPError(portName, ipPkt, 'destination-unreachable', ICMP_UNREACH_PORT);
+      `${this.name}: no listener on UDP ${(offending.payload as UDPPacket).destinationPort}, ` +
+      `replying port unreachable to ${offending.sourceIP}`);
+    this.sendICMPError(portName, offending, 'destination-unreachable', ICMP_UNREACH_PORT);
+  }
+
+  private refuseClosedUdpPort6(portName: string, offending: IPv6Packet): void {
+    if (this.answersForClosedPorts(portName)) this.sendICMPv6Unreachable(portName, offending);
   }
 
   private deliverUDP6(portName: string, ipv6: IPv6Packet, sourceMac?: string): void {
@@ -4787,7 +4810,7 @@ export abstract class EndHost extends Equipment {
       return;
     }
     this.protocolCounters.udp6NoPorts++;
-    this.sendICMPv6Unreachable(portName, ipv6);
+    this.refuseClosedUdpPort6(portName, ipv6);
   }
 
   private sendICMPv6Unreachable(portName: string, offendingPkt: IPv6Packet, code: number = ICMPV6_UNREACH_PORT): void {
@@ -5665,6 +5688,7 @@ export abstract class EndHost extends Equipment {
     const echoOptions: EchoOptions = { dataSize: opts?.dataSize, df: opts?.df };
     const localError = this.echoRefusal(route.port, targetIP, opts?.ttl, echoOptions, route.source);
     if (localError !== null) return { success: false, rttMs: 0, ttl: 0, localError };
+    this.renewUnansweredSolicitation(targetIP);
 
     const seq = 1;
     const request = this.echoRequest(myIP, targetIP, seq, opts?.ttl, echoOptions);
@@ -5813,6 +5837,11 @@ export abstract class EndHost extends Equipment {
     });
   }
 
+  private renewUnansweredSolicitation(targetIP: IPAddress): void {
+    const nextHop = this.resolveRoute(targetIP)?.nextHopIP.toString();
+    if (nextHop !== undefined) this.inFlightFwdARPs.delete(nextHop);
+  }
+
   private resolveArpSync(targetIP: IPAddress): void {
     const route = this.resolveRoute(targetIP);
     if (!route) return;
@@ -5849,6 +5878,7 @@ export abstract class EndHost extends Equipment {
   }
 
   tcpProbeSync(targetIP: IPAddress, port: number): boolean {
+    this.renewUnansweredSolicitation(targetIP);
     const socket = this.tcpv2.connect(targetIP.toString(), port);
     if (!socket) return false;
     const established = socket.everEstablished;
@@ -5883,7 +5913,7 @@ export abstract class EndHost extends Equipment {
   tcpOpen(
     targetIP: IPAddress | IPv6Address, port: number,
     options: TcpExchangeSocketOptions = {},
-  ): { outcome: TcpWireOutcome; socket: TcpSocket | null } {
+  ): TcpOpenAttempt {
     return this.tcpv2.open(targetIP.toString(), port, this.tcpEgressOptions(targetIP, options));
   }
 
@@ -5901,6 +5931,8 @@ export abstract class EndHost extends Equipment {
       ...(options.ttlFloor === undefined ? {} : { ttlFloor: options.ttlFloor }),
       ...(options.shutdownWrite === undefined ? {} : { shutdownWrite: options.shutdownWrite }),
       ...(options.owner === undefined ? {} : { owner: options.owner }),
+      ...(options.halfOpen === undefined ? {} : { halfOpen: options.halfOpen }),
+      ...(options.keepHalfOpen === undefined ? {} : { keepHalfOpen: options.keepHalfOpen }),
     };
   }
 
@@ -6677,7 +6709,8 @@ export abstract class EndHost extends Equipment {
 
   // ─── IPv6 Packet Handling ──────────────────────────────────────
 
-  private handleIPv6(portName: string, ipv6: IPv6Packet, sourceMac?: string): void {
+  private handleIPv6(portName: string, ipv6: IPv6Packet, arrival?: ArrivalMacHeader): void {
+    const sourceMac = arrival?.source.toString();
     if (!ipv6 || ipv6.type !== 'ipv6') return;
 
     this.countReceived6(ipv6);
@@ -6720,7 +6753,7 @@ export abstract class EndHost extends Equipment {
       if (whole === null) return;
       ipv6 = whole;
       if (ipv6.nextHeader === IP_PROTO_ICMPV6) {
-        const icmpVerdict = this.firewallFilter6(portName, ipv6, 'in');
+        const icmpVerdict = this.firewallFilter6(portName, ipv6, 'in', undefined, arrival);
         if (icmpVerdict === 'drop') return;
         if (icmpVerdict === 'reject') {
           this.sendIpv6Reject(portName, ipv6);
@@ -6731,7 +6764,7 @@ export abstract class EndHost extends Equipment {
         return;
       }
       const isUdpLite = ipv6.nextHeader === IP_PROTO_UDPLITE && this.udpLite !== null;
-      const verdict = this.firewallFilter6(portName, ipv6, 'in');
+      const verdict = this.firewallFilter6(portName, ipv6, 'in', undefined, arrival);
       if (verdict === 'drop') return;
       if (verdict === 'reject') {
         this.sendIpv6Reject(portName, ipv6);
@@ -6756,7 +6789,7 @@ export abstract class EndHost extends Equipment {
       return;
     }
     if (this.ipv6ForwardingEnabled()) {
-      this.forwardIPv6(portName, ipv6);
+      this.forwardIPv6(portName, ipv6, arrival);
       return;
     }
     this.protocolCounters.ip6InAddrErrors++;
@@ -6766,7 +6799,7 @@ export abstract class EndHost extends Equipment {
     return false;
   }
 
-  private forwardIPv6(inPort: string, ipv6: IPv6Packet): void {
+  private forwardIPv6(inPort: string, ipv6: IPv6Packet, arrival?: ArrivalMacHeader): void {
     const counters = this.protocolCounters;
     if (ipv6.hopLimit <= 1) {
       counters.ip6InHdrErrors++;
@@ -6799,7 +6832,7 @@ export abstract class EndHost extends Equipment {
       return;
     }
     const forwarded: IPv6Packet = { ...ipv6, hopLimit: ipv6.hopLimit - 1 };
-    const verdict = this.firewallFilter6(inPort, forwarded, 'forward', outPortName);
+    const verdict = this.firewallFilter6(inPort, forwarded, 'forward', outPortName, arrival);
     if (verdict === 'drop') return;
     if (verdict === 'reject') {
       this.sendIpv6Reject(inPort, ipv6);

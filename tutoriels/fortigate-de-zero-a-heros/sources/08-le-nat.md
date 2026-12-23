@@ -24,10 +24,10 @@ Nous l'avons déjà utilisé : c'est le `set nat enable` de notre première poli
 Vous avez vu la ligne dans la session, au chapitre précédent :
 
 ```text
-hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)
+hook=post dir=org act=snat 192.168.10.10:{{var:PORT_SNAT}}->198.51.100.10:80(203.0.113.2:{{var:PORT_SNAT}})
 ```
 
-Lisez-la de gauche à droite : à la sortie (`post`), pour le sens aller (`org`), on fait une traduction de source (`snat`) : `192.168.10.10:32768` devient `203.0.113.2:32768`. Chez vous, le port sera un autre, puisque Linux le tire à chaque connexion ; ce qui compte, c'est l'adresse qui change.
+Lisez-la de gauche à droite : à la sortie (`post`), pour le sens aller (`org`), on fait une traduction de source (`snat`) : `192.168.10.10:{{var:PORT_SNAT}}` devient `203.0.113.2:{{var:PORT_SNAT}}`. Chez vous, le port sera un autre, puisque Linux le tire à chaque connexion ; ce qui compte, c'est l'adresse qui change.
 
 ::: info
 Il est possible de choisir une autre adresse de sortie avec un **IP pool** (`config firewall ippool`), un objet qui regroupe une ou plusieurs adresses publiques. C'est utile quand l'entreprise possède un bloc d'adresses et veut, par exemple, faire sortir le service comptable avec une adresse dédiée, que les partenaires peuvent autoriser chez eux.
@@ -49,7 +49,7 @@ Lisons-le :
 - `portforward enable`, `extport 80`, `mappedport 80` : on ne redirige que le port 80 (une redirection de port), et non toute l'adresse.
 
 ::: info
-Dans notre simulateur comme sur un vrai boîtier, l'ordre des `set` compte : `protocol` n'est accepté qu'*après* `portforward enable`, car le protocole n'a de sens qu'avec une redirection de port. FortiOS vous répond par `NOTE: protocol does not apply in the current configuration of this object.` dans le cas contraire.
+L'ordre des `set` compte : `protocol` n'est accepté qu'*après* `portforward enable`, car le protocole n'a de sens qu'avec une redirection de port. Dans le cas contraire, FortiOS répond par une erreur (`Command fail. Return code -61`), et le simulateur ajoute une ligne `NOTE:` qui en donne la raison. Ces lignes `NOTE:` sont une aide du simulateur : un vrai boîtier ne les affiche pas.
 :::
 
 ### Une VIP ne suffit pas : il faut une politique
@@ -85,6 +85,12 @@ Ce que le pare-feu fait d'un paquet suit un ordre précis, que l'on retrouvera d
 5. le **SNAT** est appliqué en dernier, à la sortie.
 
 Cet ordre explique la plupart des mystères de NAT : « pourquoi ma règle ne correspond pas ? » Parce que le paquet a déjà changé d'adresse avant d'arriver à elle.
+
+### Exercices
+
+1. Le serveur web doit maintenant répondre aussi en HTTPS, sur la même adresse publique. Que faut-il ajouter ? Écrivez-le.
+2. `PC-ADMIN` et un second poste sortent au même instant vers le même serveur, avec le même port source `50000`. Comment le FortiGate distingue-t-il les réponses ?
+3. Dans la politique qui publie le serveur, un collègue remplace la destination `VIP-WEB` par l'adresse privée `192.168.20.10`. Que se passe-t-il ?
 
 ::: summary
 - Le **NAT** remplace des adresses dans les paquets. **SNAT** traduit la source (sortir sur Internet), **DNAT** traduit la destination (publier un serveur).

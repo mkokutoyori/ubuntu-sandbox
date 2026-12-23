@@ -232,6 +232,19 @@ export function apacheForbiddenPage(target: string): string {
 `;
 }
 
+export function apacheMovedPage(location: string): string {
+  return `<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>301 Moved Permanently</title>
+</head><body>
+<h1>Moved Permanently</h1>
+<p>The document has moved <a href="${location}">here</a>.</p>
+<hr>
+<address>Apache/${APACHE_VERSION} (Ubuntu) Server</address>
+</body></html>
+`;
+}
+
 export function apacheBadRequestPage(): string {
   return `<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
 <html><head>

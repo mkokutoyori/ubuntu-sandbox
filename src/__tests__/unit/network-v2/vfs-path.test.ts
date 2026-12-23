@@ -71,6 +71,13 @@ describe('VfsPath', () => {
     expect(r?.value).toBe('/home/alice/notes.txt');
   });
 
+  it('every assertion reports EACCES, not ENOENT, below a directory that cannot be searched', () => {
+    for (const refuse of ['assertExists', 'assertWritable', 'assertExecutable'] as const) {
+      expect(() => vfs.path('/secret/absent', '/', alice)[refuse]()).toThrow('/secret/absent: Permission denied');
+    }
+    expect(() => vfs.path('/home/alice/absent', '/', alice).assertExists()).toThrow('No such file or directory');
+  });
+
   it('join and parent return new bound paths', () => {
     const home = vfs.path('/home/alice', '/', alice);
     expect(home.join('notes.txt').value).toBe('/home/alice/notes.txt');

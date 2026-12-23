@@ -17,9 +17,8 @@ Jusqu'ici, nous avons donné à la main une adresse à chaque machine. Pour troi
 Souvenez-vous : la salle de réunion est branchée sur `port3`, avec le poste `PC-SALLE`. Ce poste n'a encore aucune adresse :
 
 ```console
-[root@pc-salle ~]# ip -4 addr show eth0
+root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
 ```
 
 La ligne `inet` manque : l'interface est en marche, sans adresse. Réglons cela.
@@ -84,12 +83,12 @@ Les paramètres importants :
 - `config ip-range` : la plage de 192.168.30.100 à 192.168.30.199 ;
 - `default-gateway` : la passerelle qui sera annoncée aux clients : le FortiGate lui-même ;
 - `lease-time 86400` : le bail dure 86 400 secondes, soit un jour ;
-- `dns-service default` : les clients recevront comme serveurs DNS ceux du FortiGate.
+- `dns-service default` : les clients recevront les serveurs DNS **que le FortiGate utilise lui-même** (ceux de `config system dns`). Avec `dns-service local`, ils recevraient l'adresse du FortiGate, qui répondrait alors à leurs questions.
 
 Voyons le résultat côté client. `dhclient` est le client DHCP de Linux ; l'option `-v` affiche les échanges :
 
 ```console
-[root@pc-salle ~]# dhclient -v eth0
+root@PC-SALLE:~# dhclient -v eth0
 Internet Systems Consortium DHCP Client 4.4.1
 Copyright 2004-2018 Internet Systems Consortium.
 All rights reserved.
@@ -98,17 +97,16 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xa17f43fc)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x4ebc7716)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xa17f43fc)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xa17f43fc)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x4ebc7716)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x4ebc7716)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
-[root@pc-salle ~]# ip -4 addr show eth0
+root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
     inet 192.168.30.100/24 brd 192.168.30.255 dynamic scope global eth0
        valid_lft forever preferred_lft forever
-[root@pc-salle ~]# ip route show
+root@PC-SALLE:~# ip route show
 192.168.30.0/24 dev eth0 proto kernel scope link src 192.168.30.100
 default via 192.168.30.1 dev eth0 proto dhcp
 ```
@@ -124,7 +122,7 @@ Un serveur DHCP est un **point de confiance**. Quiconque branche un petit routeu
 Certaines machines doivent toujours recevoir la même adresse (une imprimante, un point d'accès) sans qu'on les configure à la main : on fait une **réservation** : « la machine qui a *cette* adresse MAC reçoit *toujours* cette adresse IP ». Il nous faut d'abord l'adresse MAC du poste :
 
 ```console
-[root@pc-salle ~]# ip link show eth0
+root@PC-SALLE:~# ip link show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
     link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
 ```
@@ -148,7 +146,7 @@ FGT-01 # execute dhcp lease-clear all
 ```
 
 ```console
-[root@pc-salle ~]# dhclient -v eth0
+root@PC-SALLE:~# dhclient -v eth0
 Internet Systems Consortium DHCP Client 4.4.1
 Copyright 2004-2018 Internet Systems Consortium.
 All rights reserved.
@@ -157,16 +155,15 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x1f932740)
-DHCPNAK from 192.168.30.1 (eth0)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xde2170c0)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x7635c495)
+DHCPNAK from 192.168.30.1 (xid=0x7635c495)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x17f88e5e)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xde2170c0)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xde2170c0)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x17f88e5e)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x17f88e5e)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
-[root@pc-salle ~]# ip -4 addr show eth0
+root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
     inet 192.168.30.50/24 brd 192.168.30.255 dynamic scope global eth0
        valid_lft forever preferred_lft forever
 ```
@@ -238,12 +235,12 @@ end
 Et pour tester, depuis le poste de la salle, nous interrogeons le FortiGate avec `dig` (l'outil standard d'interrogation DNS) :
 
 ```console
-[root@pc-salle ~]# dig @192.168.30.1 srv-web.brumevent.local
+root@PC-SALLE:~# dig @192.168.30.1 srv-web.brumevent.local
 ; <<>> DiG 9.18.12-0ubuntu0.22.04.1-Ubuntu <<>> @192.168.30.1 srv-web.brumevent.local
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 166
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 296
 ;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
@@ -257,7 +254,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Wed Dec 16 13:29:09 UTC 2026
+;; WHEN: Wed Dec 23 00:42:14 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 
@@ -283,10 +280,10 @@ FGT-01 (1) # next
 FGT-01 (ntpserver) # end
 FGT-01 (ntp) # end
 FGT-01 # diagnose sys ntp status
-synchronized: no, ntpsync: enabled, server-mode: disabled
+synchronized: no, ntpsync: enabled, server-mode: enabled
 
-ipv4 server(198.51.100.10) -- Unreachable
-server-version=4, stratum=16
+ipv4 server(198.51.100.10) 198.51.100.10 -- unreachable(0x0)
+	 no data
 ```
 
 `synchronized: no` : normal, car notre serveur « Internet » ne fournit pas de service de temps (`Unreachable`, `stratum=16`). Sur un vrai réseau, on pointerait vers des serveurs de temps publics ou internes.
@@ -294,6 +291,12 @@ server-version=4, stratum=16
 ::: warning
 Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice ou en audit. Vérifier la synchronisation NTP des équipements de sécurité fait partie de toute revue sérieuse.
 :::
+
+### Exercices
+
+1. Une imprimante de la salle de réunion, d'adresse MAC `02:00:00:aa:bb:cc`, doit toujours recevoir `192.168.30.60`. Écrivez la réservation. L'adresse est hors de la plage distribuée : est-ce gênant ?
+2. Un poste obtient bien une adresse, mais n'affiche aucun site ; `ping 198.51.100.10` répond. Quel service soupçonnez-vous, et comment le confirmez-vous ?
+3. Deux équipements ont quatre minutes d'écart. Racontez en deux phrases pourquoi l'enquête sur un incident devient impossible.
 
 ::: summary
 - Le FortiGate peut être **serveur DHCP** (`config system dhcp server`), avec plage, passerelle, durée de bail et réservations par adresse MAC.

@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { SshHostKey } from '@/network/protocols/ssh/SshHostKey';
 /**
  * wireSshLogin — opening an SSH session over the real wire, for any
@@ -38,7 +39,7 @@ import { IPAddress } from '@/network/core/types';
 import { OPENSSH_SSH, sshWireFailureLine, type SshDialect } from '@/terminal/ssh/sshDialect';
 import { parseDialAddress } from '@/network/tcp/dial';
 import type { TcpFlags, TcpWireOutcome } from '@/network/tcp/types';
-import type { StatelessProbeReply } from '@/network/tcp/TcpStack';
+import type { StatelessProbeReply, TcpOpenAttempt, TcpStack } from '@/network/tcp/TcpStack';
 import { retransmitSilentSyn } from '@/network/tcp/SynRetransmission';
 import { getDefaultScheduler } from '@/events/Scheduler';
 
@@ -166,6 +167,27 @@ function tcpConnectorFor(device: Equipment): TcpConnector | null {
  * Outcome of the connect + authenticate half, with no shell asked for.
  * Same failure shapes as {@link WireSshLoginOutcome} minus the channel.
  */
+export interface SshEndpoint {
+  readonly user: string;
+  readonly host: string;
+  readonly address: string;
+  readonly port: number;
+}
+
+export interface DialledSsh {
+  readonly outcome: WireSshConnectOutcome | WireSshLoginOutcome;
+  readonly endpoint: SshEndpoint | null;
+  readonly release: () => void;
+}
+
+export interface SshDialler {
+  dialSsh(args: readonly string[], io: ITerminalIO): Promise<DialledSsh>;
+}
+
+export function sshDiallerOf(device: unknown): SshDialler | null {
+  return typeof (device as Partial<SshDialler> | null)?.dialSsh === 'function' ? device as SshDialler : null;
+}
+
 export type WireSshConnectOutcome =
   | { kind: 'connected'; session: SshSession }
   | Exclude<WireSshLoginOutcome, { kind: 'connected' }>;
@@ -198,6 +220,17 @@ export function sshUnreachableReason(device: unknown, host: string): string {
   return routed ? 'No route to host' : 'Network is unreachable';
 }
 
+async function dialRetransmitting(device: Equipment, address: string, port: number): Promise<TcpWireOutcome> {
+  const stack = (device as unknown as { getTcpStack?: () => Partial<Pick<TcpStack, 'openForLaterDial'>> }).getTcpStack?.();
+  if (stack?.openForLaterDial === undefined) return wireReachOutcomeRetransmitting(device, address, port);
+  const opened = await retransmitSilentSyn<TcpOpenAttempt>(
+    (previous, last) => stack.openForLaterDial!(address, port, { halfOpen: previous?.halfOpen, keepHalfOpen: !last }),
+    (attempt) => attempt.outcome === 'timeout',
+    (ms) => getDefaultScheduler().delay(ms),
+  );
+  return opened.outcome;
+}
+
 export type SshTargetResolution =
   | { readonly kind: 'ready'; readonly address: string }
   | {
@@ -219,7 +252,7 @@ export async function resolveSshTarget(
     const unrouted = sshUnreachableReason(device, address) === 'Network is unreachable';
     return { kind: 'failed', line: unrouted ? dialect.unreachable(typedHost, port) : dialect.noRoute(typedHost, port) };
   }
-  const reach = await wireReachOutcomeRetransmitting(device, address, port);
+  const reach = await dialRetransmitting(device, address, port);
   if (reach !== 'open') {
     return { kind: 'failed', line: sshWireFailureLine(dialect, reach, typedHost, port), address, outcome: reach };
   }
@@ -271,8 +304,9 @@ export async function openWireSshConnection(
   });
   const relaySilentOutput = (): void => {
     if (silentHandler === null || req.quiet === true) return;
-    for (const warning of silentHandler.warnings.splice(0)) for (const line of warning.split('\n')) req.io.writeLine(line, 'warning');
-    for (const notice of silentHandler.notices.splice(0)) req.io.writeLine(notice, 'info');
+    for (const { level, text } of silentHandler.takeSaid()) {
+      for (const line of level === 'warning' ? text.split('\n') : [text]) req.io.writeLine(line, level);
+    }
   };
 
   const builder = SshConnectOptionsBuilder.create()
@@ -339,12 +373,13 @@ export async function relayScriptedShell(
   const unsolicited = shell.takeUnclaimedOutput?.() ?? '';
   if (unsolicited !== '') lines.push(unsolicited.replace(/\n+$/, ''));
   if (!shell.isOpen) return { output: lines.join('\n'), exitCode: shell.remoteExitStatus?.() ?? 0 };
-  let prompt = shell.initialPrompt() ?? '';
+  let prompt = plainPrompt(shell.initialPrompt() ?? '');
   let awaitingChallenge = false;
   let remaining = skipLines;
   let ended = false;
   let nested = false;
   let ranAnyLine = false;
+  let status = 0;
   const typedLines = stdin.split('\n');
   if (typedLines[typedLines.length - 1] === '') typedLines.pop();
   for (const raw of typedLines) {
@@ -356,16 +391,17 @@ export async function relayScriptedShell(
       ? await shell.provideInput(line)
       : await shell.runLine(line);
     ranAnyLine = true;
+    status = result.exitCode;
     if (!awaitingChallenge) lines.push(`${prompt}${line}`);
     const merged = `${result.stdout}${result.stderr}`.replace(/\n+$/, '');
     if (merged.length > 0) lines.push(merged);
-    prompt = result.prompt ?? prompt;
+    prompt = result.prompt === undefined ? prompt : plainPrompt(result.prompt);
     awaitingChallenge = result.pendingInput !== undefined;
     ended = result.sessionEnded === true;
     nested = result.nested === true;
   }
   if (!ranAnyLine && prompt.length > 0 && shell.supportsInlineHelp()) lines.push(prompt);
-  return { output: lines.join('\n'), exitCode: 0 };
+  return { output: lines.join('\n'), exitCode: status };
 }
 
 /**

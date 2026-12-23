@@ -36,6 +36,7 @@
  * 4723 passe par l'API du gestionnaire de comptes), `net user` étant un
  * NetUserSetInfo, donc toujours un 4724.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -64,7 +65,7 @@ function wire(devices: Array<{ getPorts(): Array<{ configureIP(ip: IPAddress, ma
 
 async function lab() {
   const client = new LinuxPC('linux-pc', 'PC1', 0, 0);
-  const server = new WindowsPC('windows-pc', 'WSRV');
+  const server = acceptNewHostKeys(new WindowsPC('windows-pc', 'WSRV'));
   wire([client, server]);
   client.powerOn();
   server.powerOn();
@@ -241,8 +242,7 @@ describe('gestion des comptes', () => {
   it('le sujet est le compte qui agit, avec son SID complet et son Logon ID', async () => {
     const { server } = await lab();
     await server.executeCommand('net localgroup Administrators erin /add');
-    server.getUserManager().setCurrentUser('erin');
-    await server.executeCommand('net user erin /fullname:"Erin Doe"');
+    await server.executeCommandInSession('net user erin /fullname:"Erin Doe"', server.openElevatedSession('erin'));
     const xml = newest(await events(server, 4738));
     expect(data(xml, 'SubjectUserName')).toBe('erin');
     expect(data(xml, 'SubjectUserSid')).toMatch(/^S-1-5-21-\d+-\d+-\d+-\d+$/);

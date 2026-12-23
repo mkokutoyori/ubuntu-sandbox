@@ -2,7 +2,8 @@ import type { VfsAdapter, BlockCorruptionType } from '../integration/IRmanOracle
 import { readBackupPieceImage } from './BackupPieceImage';
 import { pieceReadLines } from './backupSetCopies';
 import { parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
-import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { damagedBlocksIn, type DamagedBlock } from '@/database/oracle/storage/DamagedBlocks';
+import { ORACLE_ERRORS, oracleError, osErrorLines } from '@/database/oracle/OracleConfig';
 
 const DATAFILE_BANNER = 'ORACLE DATAFILE';
 const SEGMENT_MARKER  = 'ORACLE-SEGMENT-IMAGE';
@@ -34,6 +35,7 @@ export function checkBackupPieceHeader(vfs: VfsAdapter, path: string): PieceVerd
 export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict {
   const { verdict, text } = readPieceHeader(vfs, path);
   if (verdict.fault !== null) return verdict;
+  if ((vfs.overwrittenRanges?.(path) ?? []).length > 0) return { path, fault: 'checksum' };
   const parsed = readBackupPieceImage(text);
   if (parsed === null) return { path, fault: null };
   return { path, fault: parsed.checksumOk ? null : 'checksum' };
@@ -51,6 +53,15 @@ export function pieceFaultMessage(verdict: PieceVerdict): string {
   }
 }
 
+const PIECE_OPEN_INFORMATION = 7;
+
+export function restoreFailureLines(channel: string, verdict: PieceVerdict): string[] {
+  const cause = verdict.fault === 'missing'
+    ? [oracleError(ORACLE_ERRORS.ORA_19505, verdict.path), ORACLE_ERRORS.ORA_27037, ...osErrorLines('ENOENT', PIECE_OPEN_INFORMATION)]
+    : [oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)];
+  return [`channel ${channel}: ${oracleError(ORACLE_ERRORS.ORA_19870, verdict.path)}`, ...cause, ''];
+}
+
 export function datafileFault(
   vfs: VfsAdapter,
   datafile: { path: string; tablespace: string },
@@ -65,6 +76,10 @@ export function datafileFault(
   return payload.tablespace.toUpperCase() === datafile.tablespace.toUpperCase()
     ? null
     : 'LOGICAL';
+}
+
+export function damagedDatafileBlocks(vfs: VfsAdapter, datafile: { path: string; sizeBytes: number }, blockSize: number): DamagedBlock[] {
+  return damagedBlocksIn(vfs.overwrittenRanges?.(datafile.path) ?? [], blockSize).filter(({ block }) => block <= datafile.sizeBytes / blockSize);
 }
 
 export type CatalogableKind = 'BACKUPPIECE' | 'DATAFILECOPY' | 'ARCHIVELOG' | null;

@@ -18,7 +18,7 @@ TARGET      SOURCE    FSTYPE OPTIONS
 └─/u01      /dev/sdb1 ext4   rw,relatime
 root@srv-tilleuls:/srv/dossiers# df -h -x tmpfs
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  8.8M   48G   1% /
+/dev/sda1        48G  8.6M   48G   1% /
 /dev/sda2       2.0G  328M  1.7G  16% /boot
 /dev/sdb1       100G   16G   84G  16% /u01
 ```
@@ -46,7 +46,7 @@ Nous l'avons vu au chapitre précédent : tout le monde peut écrire dans `/tmp`
 root@srv-tilleuls:/srv/dossiers# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# chmod +x /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/outil.sh
--rwxr-xr-x 1 root root 57 Dec 22 04:59 /tmp/outil.sh
+-rwxr-xr-x 1 root root 57 Dec 23 00:46 /tmp/outil.sh
 root@srv-tilleuls:/srv/dossiers# /tmp/outil.sh
 Le programme tourne en tant que root
 ```
@@ -111,16 +111,16 @@ Ouvrons maintenant la deuxième carte de l'attaquant. Au chapitre 7, nous avons 
 ```console
 root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/sudo
-/usr/bin/su
-/usr/bin/passwd
-/usr/bin/chsh
-/usr/bin/chfn
-/usr/bin/newgrp
-/usr/bin/gpasswd
 /usr/bin/mount
 /usr/bin/umount
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/newgrp
+/usr/bin/su
+/usr/bin/passwd
 root@srv-tilleuls:/srv/dossiers# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 10 Dec 22 02:58 /usr/bin/passwd
+-rwsr-xr-x 1 root root 10 Dec 22 22:45 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -129,12 +129,12 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 ```console
 root@srv-tilleuls:/srv/dossiers# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root shadow 10 Dec 22 02:58 /usr/bin/expiry
--rwxr-sr-x 1 root tty 10 Dec 22 02:58 /usr/bin/wall
--rwxr-sr-x 1 root crontab 10 Dec 22 02:58 /usr/bin/crontab
--rwxr-sr-x 1 root shadow 18 Dec 22 02:58 /usr/bin/chage
--rwxr-sr-x 1 root shadow 10 Dec 22 02:58 /usr/sbin/unix_chkpwd
--rwxr-sr-x 1 root shadow 10 Dec 22 02:58 /usr/sbin/pam_extrausers_chkpwd
+-rwxr-sr-x 1 root shadow 10 Dec 22 22:45 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 10 Dec 22 22:45 /usr/bin/expiry
+-rwxr-sr-x 1 root tty 10 Dec 22 22:45 /usr/bin/wall
+-rwxr-sr-x 1 root crontab 10 Dec 22 22:45 /usr/bin/crontab
+-rwxr-sr-x 1 root shadow 10 Dec 22 22:45 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 10 Dec 22 22:45 /usr/sbin/pam_extrausers_chkpwd
 ```
 
 Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin. `expiry` lit lui aussi `/etc/shadow` pour vous dire quand votre mot de passe expire, `wall` appartient au groupe `tty` pour écrire un message sur le terminal de chaque utilisateur connecté, et `unix_chkpwd` est l'aide de PAM qui vérifie le mot de passe d'un programme qui ne tourne pas en `root`, un économiseur d'écran par exemple. Chacun reçoit un seul droit, celui d'un groupe, jamais celui de `root` : c'est la bonne façon de donner un pouvoir.
@@ -176,6 +176,65 @@ root@srv-tilleuls:/srv/dossiers# find / -xdev \( -nouser -o -nogroup \) 2>/dev/n
 
 `find` le désigne aussitôt, et un `chmod 755` remet les choses en ordre : seul `root` peut désormais le modifier. La seconde recherche, avec `-nouser` et `-nogroup`, liste les fichiers dont le propriétaire ou le groupe n'existe plus, souvent les restes d'un compte supprimé : un futur compte qui recevrait le même numéro en hériterait. Ici, la liste est vide, grâce au grand ménage du chapitre 9.
 
+### Les programmes sont-ils toujours d'origine ?
+
+Un attaquant devenu `root` a une autre idée : au lieu d'ajouter un fichier, il en **remplace** un. Un faux `ls` qui oublie d'afficher ses fichiers, un faux `sudo` qui note les mots de passe... Le nom est bon, l'emplacement est bon, `find` n'y verra rien. Comment savoir ?
+
+Le gestionnaire de paquets connaît la réponse, car il a installé presque tous les fichiers du système et il en garde la liste. La commande `dpkg -S` (*search*, chercher) dit à quel paquet appartient un fichier :
+
+```console
+root@srv-tilleuls:/srv/dossiers# dpkg -S /usr/bin/passwd
+passwd: /usr/bin/passwd
+root@srv-tilleuls:/srv/dossiers# dpkg -S /usr/local/bin/sauvegarde.sh
+dpkg-query: no path found matching pattern /usr/local/bin/sauvegarde.sh
+```
+
+`/usr/bin/passwd` vient du paquet qui porte le même nom. Notre script de sauvegarde, lui, n'appartient à aucun paquet : normal, c'est nous qui l'avons écrit. Mais la même réponse pour un programme trouvé dans `/usr/bin` ou `/usr/sbin` doit vous faire lever un sourcil : qui l'a mis là ?
+
+::: info
+Un piège, tout de même. Sur Ubuntu, `/bin` n'est plus qu'un raccourci vers `/usr/bin` (et `/sbin` vers `/usr/sbin`), mais certains paquets annoncent encore l'ancien nom. `dpkg -S /usr/bin/ls` ne trouve rien, alors que `dpkg -S /bin/ls` répond `coreutils`. Avant d'accuser qui que ce soit, essayez donc les deux écritures.
+:::
+
+`dpkg` garde aussi l'**empreinte** de chaque fichier au moment de son installation : un petit nombre calculé à partir du contenu, et qui change du tout au tout si l'on modifie une seule lettre (nous verrons comment au chapitre 24). La commande `dpkg -V` (*verify*, vérifier) recalcule toutes les empreintes et signale les différences. Jouons l'attaquant en ajoutant une ligne à la fin du programme `id` :
+
+```console
+root@srv-tilleuls:/srv/dossiers# echo '# une porte derobee' >> /usr/bin/id
+root@srv-tilleuls:/srv/dossiers# dpkg -V
+??5?????? c /etc/issue.net
+??5??????   /usr/bin/id
+??5?????? c /etc/security/faillock.conf
+??5?????? c /etc/login.defs
+??5?????? c /etc/systemd/resolved.conf
+??5?????? c /etc/ufw/sysctl.conf
+```
+
+Chaque ligne désigne un fichier qui a changé. Le `5` signifie que son empreinte (de type MD5, d'où le `5`) n'est plus la bonne, et les `?` correspondent à des vérifications que `dpkg` ne sait pas faire. La colonne suivante sépare deux mondes :
+
+- avec un `c`, il s'agit d'un fichier de **configuration**. Il est normal qu'il change : c'est nous qui l'avons réglé au fil des chapitres. Vérifiez seulement que vous reconnaissez chacun d'eux ;
+- sans `c`, c'est un **programme** ou une donnée du paquet, que personne n'est censé modifier. `/usr/bin/id` saute aux yeux.
+
+Inutile de chercher à réparer le programme à la main. `apt install --reinstall` va rechercher le paquet dans le dépôt et remet ses fichiers d'origine, sans toucher à votre configuration :
+
+```console
+root@srv-tilleuls:/srv/dossiers# apt install --reinstall coreutils
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+0 upgraded, 0 newly installed, 1 reinstalled, 0 to remove and 0 not upgraded.
+Preparing to unpack .../coreutils_8.32-4.1ubuntu1.4_amd64.deb ...
+Unpacking coreutils (8.32-4.1ubuntu1.4) over (8.32-4.1ubuntu1.4) ...
+Setting up coreutils (8.32-4.1ubuntu1.4) ...
+root@srv-tilleuls:/srv/dossiers# dpkg -V coreutils
+root@srv-tilleuls:/srv/dossiers# echo "code de retour : $?"
+code de retour : 0
+```
+
+`id` fait partie du paquet `coreutils` (`dpkg -S /usr/bin/id` vous l'aurait dit), et `dpkg -V coreutils` n'a plus rien à redire. En situation réelle, remettre le programme ne suffirait pas : il resterait à comprendre **comment** l'intrus a pu l'écrire.
+
+::: warning
+`dpkg -V` compare avec des empreintes rangées sur le serveur lui-même, dans `/var/lib/dpkg/info`. Un attaquant soigneux, devenu `root`, peut les réécrire. L'outil démasque les intrus pressés et les accidents ; il ne prouve pas l'innocence d'une machine. Pour cela, il faut garder les empreintes **ailleurs**, ou réinstaller à partir d'une sauvegarde sûre, comme nous le ferons au chapitre 29.
+:::
+
 ### Les attributs : quand même root ne peut plus rien
 
 Les droits classiques ont une limite : ils ne s'appliquent pas à `root`. Or un attaquant qui est devenu `root` essaiera de modifier les fichiers sensibles, par exemple d'ajouter un compte dans `/etc/passwd`. Les systèmes de fichiers `ext4` proposent pour cela des **attributs**, des réglages supplémentaires que l'on pose avec `chattr` et que l'on lit avec `lsattr`. Le plus connu est l'attribut `i`, pour **immuable** : le fichier ne peut plus être modifié, renommé ni supprimé, **par personne**, `root` compris. Essayons sur `/etc/passwd` :
@@ -210,7 +269,7 @@ bash: /srv/dossiers/acces.log: Operation not permitted
 root@srv-tilleuls:/srv/dossiers# rm -f /srv/dossiers/acces.log
 rm: cannot remove '/srv/dossiers/acces.log': Operation not permitted
 root@srv-tilleuls:/srv/dossiers# cat /srv/dossiers/acces.log
-2026-12-22 camille a ouvert le dossier 42
+2026-12-23 camille a ouvert le dossier 42
 root@srv-tilleuls:/srv/dossiers# lsattr /srv/dossiers/acces.log
 -----a--------e------- /srv/dossiers/acces.log
 ```
@@ -244,5 +303,6 @@ tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0
 - Un programme **SUID** s'exécute avec l'identité de son propriétaire, un programme **SGID** avec celle de son groupe ; on les recense avec `find / -xdev -perm -4000` et `-perm -2000`, et tout nouveau venu doit être expliqué.
 - Une **capacité** de fichier ne donne qu'un des pouvoirs de `root` (`cap_net_raw` pour `ping`) ; `getcap -r /` les recense.
 - `find / -xdev -type f -perm -0002` trouve les fichiers modifiables par tous, `-nouser -o -nogroup` ceux dont le propriétaire a disparu.
+- `dpkg -S` donne le paquet auquel appartient un fichier ; `dpkg -V` signale les fichiers modifiés depuis leur installation, `c` marquant ceux de configuration.
 - `chattr +i` rend un fichier immuable, même pour `root` ; `chattr +a` n'autorise que l'ajout, idéal pour un journal ; `lsattr` affiche les attributs.
 :::

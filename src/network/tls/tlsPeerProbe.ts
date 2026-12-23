@@ -32,6 +32,8 @@ export interface TlsProbeOutcome {
   readonly cipherSuite: string | null;
   readonly protocolVersion?: string | null;
   readonly alert?: string | null;
+  readonly bytesRead?: number;
+  readonly bytesWritten?: number;
   readonly verified: boolean;
   readonly staple?: OcspResponseMessage | null;
   readonly received?: Uint8Array;
@@ -82,6 +84,8 @@ function plainStartTlsDialogue(
   return { foundStartTls, accepted: answer.some((line) => line.startsWith('220')) };
 }
 
+const TLS_RECORD = /^[\x14-\x18]\x03[\x00-\x04]/;
+
 export function probeTlsPeer(
   tcp: TcpStack, ip: string, port: number, options: TlsProbeOptions = {},
 ): TlsProbeOutcome {
@@ -118,9 +122,10 @@ export function probeTlsPeer(
 
   let bytesRead = 0;
   let bytesWritten = 0;
+  let answeredInClear = false;
   const counted = {
     write: (data: string): unknown => { bytesWritten += data.length; return socket.write(data); },
-    onData: (callback: Parameters<typeof socket.onData>[0]) => socket.onData((data) => { bytesRead += String(data).length; callback(data); }),
+    onData: (callback: Parameters<typeof socket.onData>[0]) => socket.onData((data) => { if (bytesRead === 0 && String(data).length > 0) answeredInClear = !TLS_RECORD.test(String(data)); bytesRead += String(data).length; callback(data); }),
     setNoDelay: (value: boolean) => socket.setNoDelay?.(value),
   };
   try {
@@ -129,7 +134,7 @@ export function probeTlsPeer(
     socket.close();
     return {
       ok: false, reason: error instanceof Error ? error.message : 'handshake error',
-      certificate: null, cipherSuite: null, verified: false,
+      certificate: null, cipherSuite: null, verified: false, bytesRead, bytesWritten,
     };
   }
 
@@ -148,8 +153,8 @@ export function probeTlsPeer(
   if (certificate === null) {
     return {
       ok: false,
-      reason: session.lastAlert?.description ?? 'no certificate presented',
-      certificate: null, cipherSuite, protocolVersion, alert, verified: false,
+      reason: session.lacksProtocol ? 'no protocols available' : answeredInClear ? 'wrong version number' : session.lastAlert?.description ?? 'no certificate presented',
+      certificate: null, cipherSuite, protocolVersion, alert: session.peerAlert?.description ?? null, verified: false, bytesRead, bytesWritten,
     };
   }
   return { ok: true, certificate, cipherSuite, protocolVersion, alert, verified: succeeded, staple: session.receivedStaple, ...(received ? { received } : {}), chain: session.peerCertificateChain,

@@ -15,6 +15,8 @@ import type { IChannelPool } from '../channel/IChannelPool';
 import type { ChannelHandle } from '../channel/types';
 import type { StoredScripts } from '../catalog/StoredScripts';
 import type { RmanJob } from '../job/types';
+import type { DeletionPreview } from './DeleteCommand';
+import type { FailureSessionState } from './FailureCommands';
 
 export interface RmanCommandContext {
   readonly bus:     RmanEventBus;
@@ -35,13 +37,15 @@ export interface RmanCommandContext {
   readonly setUntil?:    { untilTime?: string; untilScn?: number; untilRestorePoint?: string };
   /** Session binding populated by SET DBID n; RESTORE ... FROM AUTOBACKUP looks for this database's autobackups. */
   readonly setDbid?:     { value?: number };
+  readonly connection?:  { announcedNotStarted: boolean };
   readonly setBackupCopies?: { value?: number };
   readonly setAutobackupFormat?: { value?: string };
   readonly setEcho?: { value: boolean };
   readonly setCommandId?: (id: string) => void;
-  readonly parallelismWarning?: { shown: boolean };
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
+  readonly failures?: FailureSessionState;
+  readonly ask?: (question: DeletionPreview) => void;
   readonly owedAutobackup?: { job?: RmanJob };
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;
   readonly auxiliary?: IRmanOracleContext | null;

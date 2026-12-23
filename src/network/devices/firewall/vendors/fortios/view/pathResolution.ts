@@ -51,6 +51,7 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['vpn', 'ipsec', 'tunnel', 'name'], help: 'One tunnel by name.' },
   { words: ['router', 'info', 'ospf', 'neighbor'], help: 'OSPF neighbours.' },
   { words: ['router', 'info', 'bgp', 'summary'], help: 'BGP peers and their prefix counts.' },
+  { words: ['router', 'info', 'bgp', 'network'], help: 'BGP table, or one of its prefixes.' },
   { words: ['router', 'info', 'bgp', 'neighbors'], help: 'BGP peers in detail.' },
   { words: ['router', 'info', 'kernel'], help: 'Kernel routing table.' },
   { words: ['router', 'info', 'bfd', 'neighbor'], help: 'BFD sessions.' },

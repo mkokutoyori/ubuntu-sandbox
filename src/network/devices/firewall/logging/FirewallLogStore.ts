@@ -210,6 +210,21 @@ function sizeOf(record: FirewallLogRecord): number {
   return bytes;
 }
 
+function recordHeader(record: FirewallLogRecord, name: string): string | undefined {
+  switch (name) {
+    case 'type': return record.type;
+    case 'subtype': return record.subtype;
+    case 'level': return record.level;
+    case 'logid': return record.id;
+    case 'vd': return record.vdom;
+    default: return undefined;
+  }
+}
+
+export function recordField(record: FirewallLogRecord, name: string): string | undefined {
+  return recordHeader(record, name) ?? record.fields.get(name);
+}
+
 function matches(record: FirewallLogRecord, filter: FirewallLogFilter): boolean {
   if (filter.type !== undefined && record.type !== filter.type) return false;
   if (filter.subtype !== undefined && record.subtype !== filter.subtype) return false;
@@ -217,7 +232,7 @@ function matches(record: FirewallLogRecord, filter: FirewallLogFilter): boolean 
   if (filter.fields === undefined) return true;
 
   for (const [name, wanted] of filter.fields) {
-    if (record.fields.get(name) !== wanted) return false;
+    if ((record.fields.get(name) ?? recordHeader(record, name)) !== wanted) return false;
   }
   return true;
 }

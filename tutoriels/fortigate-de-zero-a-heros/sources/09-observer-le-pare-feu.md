@@ -30,7 +30,7 @@ Sur un vrai FortiGate, la trace s'affiche en direct dans la console, au moment o
 
 Lisez ces lignes comme un journal de bord :
 
-- `received a packet(proto=6, 192.168.10.10:32769->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
+- `received a packet(proto=6, 192.168.10.10:{{var:PORT_REFUSE}}->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
 - `find a route: … via port2` : le routage trouve l'interface de sortie ;
 - `Denied by forward policy check (policy 0)` : **verdict**. La politique 0, c'est le refus implicite : aucune politique ne correspondait.
 
@@ -64,7 +64,7 @@ Laisser un `debug flow` actif sur un boîtier en production le ralentit, et noie
 
 Le `debug flow` montre la *pensée* du FortiGate. Le **sniffer** montre la *réalité* : les paquets qui traversent les interfaces, comme un `tcpdump`. Il répond à la question : « le paquet est-il seulement arrivé ? est-il reparti ? ».
 
-Générons un ping, puis capturons-le :
+Générons un ping, puis relisons-le. (Sur un vrai boîtier, on lance le sniffer **d'abord**, puis le trafic, et les paquets défilent en direct ; le simulateur, lui, garde les derniers paquets en mémoire et vous les montre après coup.)
 
 {{step:ch9-trafic-sniffer}}
 
@@ -103,8 +103,14 @@ La commande `execute log filter category 0` sélectionne les journaux de **trafi
 Chaque ligne se lit comme une phrase : « le poste 192.168.10.10 a joint 192.168.20.10 en TCP/80, la politique 4 *LAN-vers-DMZ* l'a autorisé, 396 octets sont partis ». C'est la matière première de toute enquête, et la preuve qu'un auditeur demandera.
 
 ::: info
-Dans ce cours, les journaux sont stockés sur le disque de notre boîtier virtuel. En production, on les envoie en général à un serveur central (**syslog**) ou à un outil dédié (FortiAnalyzer) : un attaquant qui prend le pare-feu peut effacer ses journaux locaux, pas ceux qu'il a déjà envoyés ailleurs. Nous y reviendrons en partie 6.
+Dans ce cours, les journaux sont stockés sur le disque de notre boîtier virtuel. En production, on les envoie en général à un serveur central (**syslog**) ou à un outil dédié (FortiAnalyzer) : un attaquant qui prend le pare-feu peut effacer ses journaux locaux, pas ceux qu'il a déjà envoyés ailleurs. Nous y reviendrons en partie 8.
 :::
+
+### Exercices
+
+1. Écrivez les commandes qui suivent la décision du pare-feu pour les seuls paquets HTTPS de `PC-COMPTA` (`192.168.10.11`). Quelle commande n'oubliez-vous surtout pas ensuite ?
+2. Le sniffer montre la requête qui entre par `port1`, puis la même qui sort par `wan1`, et rien d'autre. Où est le problème ?
+3. Un utilisateur se plaint d'une coupure survenue « hier vers dix-sept heures ». Lequel des trois outils de ce chapitre vous est utile ? Pourquoi pas les deux autres ?
 
 ::: summary
 - `diagnose debug flow` suit la **décision** d'un paquet : routage, politique appliquée, traduction. `Denied … (policy 0)` signale un refus implicite.

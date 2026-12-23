@@ -5,16 +5,12 @@ import { strerror } from '@/network/core/Errno';
 import {
   DPKG_ADMINDIR, parseStatOverrideMode, readStatOverrides, statOverrideLine, writeStatOverrides, type StatOverride,
 } from '../../packages/StatOverrideDatabase';
+import { DPKG_VERSION } from '../../packages/DpkgQuery';
+import { FORCE_NAMES } from '../../packages/DpkgForce';
+import { NATIVE_ARCHITECTURE } from '../../packages/PackageInfo';
 
 const PROGRAM = 'dpkg-statoverride';
 const PRINT_FOR_HELP = 'Use --help for help about overriding file stat information.';
-const DPKG_RELEASE = '1.21.1ubuntu2';
-const FORCE_NAMES = new Set([
-  'all', 'security-mac', 'downgrade', 'configure-any', 'hold', 'not-root', 'bad-path', 'bad-verify', 'bad-version',
-  'statoverride-add', 'statoverride-remove', 'overwrite', 'overwrite-diverted', 'overwrite-dir', 'unsafe-io',
-  'script-chrootless', 'confnew', 'confold', 'confdef', 'confmiss', 'confask', 'architecture', 'breaks', 'conflicts',
-  'depends', 'depends-version', 'remove-reinstreq', 'remove-protected', 'remove-essential',
-]);
 
 const USAGE = [
   `Usage: ${PROGRAM} [<option> ...] <command>`,
@@ -41,7 +37,7 @@ const USAGE = [
 ].join('\n');
 
 const VERSION = [
-  `Debian ${PROGRAM} version ${DPKG_RELEASE}.`,
+  `Debian ${PROGRAM} version ${DPKG_VERSION} (${NATIVE_ARCHITECTURE}).`,
   'This is free software; see the GNU General Public License version 2 or',
   'later for copying conditions. There is NO warranty.',
 ].join('\n');

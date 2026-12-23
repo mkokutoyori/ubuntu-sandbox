@@ -587,7 +587,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await pwsh(srvWin)('Install-WindowsFeature -Name AD-Domain-Services,DNS,Web-Server');
 
       // 2. Vérification SD-WAN & Pilotage de flux
-      const sdwanStatus = await fw.executeCommand('diagnose sys sdwan service');
+      const sdwanStatus = await fw.executeCommand('diagnose sys sdwan service4');
       expect(refuse(sdwanStatus)).toBe(false);
 
       // 3. Authentification Windows Server et test IIS

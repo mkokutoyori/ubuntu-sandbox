@@ -17,6 +17,11 @@
  * 19 of the 22 cases fall before the change. The three that pass either way are witnesses: `ACTIONS UPDATE, DELETE ON t` covers
  * both actions on t and nothing elsewhere, a policy that is never enabled records nothing, a policy BY a user leaves other
  * users out.
+ *
+ * The case on privileged logons read the Security Guide's list of mandatorily audited activities as covering every SYSDBA logon;
+ * that list covers the top-level statements of administrative users only until the database opens. A 19.9 capture (SYSDBA,
+ * SYSOPER and SYSBACKUP connections, then DBMS_AUDIT_MGMT.FLUSH_UNIFIED_AUDIT_TRAIL) shows no LOGON or LOGOFF row for them, and
+ * the 23.26 reference of probe-oracle-security-vs-real-oracle shows none either: the case now asks for no row.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -90,9 +95,9 @@ describe('predefined policies', () => {
     expect(unified(run, "action_name = 'CREATE USER' AND dbusername = 'ADM'")).toMatch(/ADM\s+CREATE USER\s+0\s+ORA_SECURECONFIG\s+CREATE USER/);
   });
 
-  it('a privileged logon is a mandatory record with no policy name', () => {
+  it('a privileged logon of an open database leaves no LOGON row (19c capture)', () => {
     const { run } = lab();
-    expect(unified(run, "action_name = 'LOGON' AND dbusername = 'SYS'")).toMatch(/SYS\s+LOGON\s+0\s+SYSDBA/);
+    expect(unified(run, "action_name = 'LOGON' AND dbusername = 'SYS'")).toContain('no rows selected');
   });
 });
 
@@ -353,15 +358,15 @@ describe('the Data Pump component (CREATE AUDIT POLICY ... ACTIONS COMPONENT = D
     const srv = new LinuxServer('linux-server', `dp${++counter}`, 100, 100);
     const sys = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     const run = (sql: string): string => typed(sys, sql);
-    srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=before.dmp LOGFILE=before.log');
+    srv.executeShellCommandSync('expdp system/oracle SCHEMAS=HR DUMPFILE=before.dmp LOGFILE=before.log');
     expect(run("SELECT audit_type FROM unified_audit_trail WHERE audit_type = 'Datapump';")).toContain('no rows selected');
     run('CREATE AUDIT POLICY dpol ACTIONS COMPONENT = DATAPUMP EXPORT, IMPORT;');
     run('AUDIT POLICY dpol;');
-    srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
-    srv.executeShellCommandSync('impdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=imp.log TABLE_EXISTS_ACTION=REPLACE');
+    srv.executeShellCommandSync('expdp system/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
+    srv.executeShellCommandSync('impdp system/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=imp.log TABLE_EXISTS_ACTION=REPLACE');
     const out = run("SELECT dbusername, action_name, unified_audit_policies, dp_text_parameters1 FROM unified_audit_trail WHERE audit_type = 'Datapump' ORDER BY entry_id;");
-    expect(out).toMatch(/SYS\s+EXPORT\s+DPOL\s+JOB_TYPE=SCHEMA/);
-    expect(out).toMatch(/SYS\s+IMPORT\s+DPOL\s+JOB_TYPE=SCHEMA;TABLE EXISTS=REPLACE/);
+    expect(out).toMatch(/SYSTEM\s+EXPORT\s+DPOL\s+JOB_TYPE=SCHEMA/);
+    expect(out).toMatch(/SYSTEM\s+IMPORT\s+DPOL\s+JOB_TYPE=SCHEMA;TABLE EXISTS=REPLACE/);
   });
 });
 

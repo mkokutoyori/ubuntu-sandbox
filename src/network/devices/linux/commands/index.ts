@@ -23,6 +23,7 @@ import { ifconfigCommand } from './net/Ifconfig';
 import { pingCommand, ping6Command } from './net/Ping';
 import { tracerouteCommand, traceroute6Command } from './net/Traceroute';
 import { radvdCommand } from './net/Radvd';
+import { postconfCommand } from './net/mail/Postconf';
 import { ethtoolCommand } from './net/Ethtool';
 import { routeCommand } from './net/Route';
 import { digCommand } from './dns/Dig';
@@ -38,6 +39,7 @@ import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
 import { npingCommand } from './net/Nping';
 import { smbclientCommand } from './net/Smbclient';
+import { xfreerdpCommand } from './net/Xfreerdp';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
 import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
@@ -169,7 +171,8 @@ import { fuserCommand } from './system/Fuser';
 import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
-import { dpkgCommand } from './system/Dpkg';
+import { aptMarkCommand } from './system/AptMark';
+import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
 import { unattendedUpgradeCommand } from './system/UnattendedUpgrade';
 import { newgrpCommand } from './iam/Newgrp';
 import { tracepathCommand } from './net/Tracepath';
@@ -198,6 +201,7 @@ export {
   tracerouteCommand,
   traceroute6Command,
   radvdCommand,
+  postconfCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -214,6 +218,7 @@ export {
   nmapCommand,
   npingCommand,
   smbclientCommand,
+  xfreerdpCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,
@@ -365,6 +370,8 @@ export {
   aptCommand,
   aptGetCommand,
   dpkgCommand,
+  aptMarkCommand,
+  dpkgQueryCommand,
   unattendedUpgradeCommand,
   newgrpCommand,
   tracepathCommand,
@@ -407,6 +414,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   tracerouteCommand,
   traceroute6Command,
   radvdCommand,
+  postconfCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -421,6 +429,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   nmapCommand,
   npingCommand,
   smbclientCommand,
+  xfreerdpCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,
@@ -572,6 +581,8 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptCommand,
   aptGetCommand,
   dpkgCommand,
+  aptMarkCommand,
+  dpkgQueryCommand,
   unattendedUpgradeCommand,
   newgrpCommand,
   tracepathCommand,

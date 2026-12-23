@@ -87,8 +87,8 @@ describe('the listener on the DB host really listens and advertises the service'
 describe('the network genuinely carries the connection attempt to port 1521', () => {
   it('a TCP probe from the client to the DB host succeeds only on 1521', () => {
     const { client, dbhost } = lan();
-    const host = client as unknown as { tcpProbeSync(target: { toString(): string }, port: number): boolean };
-    const target = { toString: () => '10.0.0.2' };
+    const host = client as unknown as { tcpProbeSync(target: IPAddress, port: number): boolean };
+    const target = new IPAddress('10.0.0.2');
     expect(host.tcpProbeSync(target, 1521)).toBe(true);
     expect(host.tcpProbeSync(target, 1522)).toBe(false);
     void dbhost;
@@ -97,8 +97,8 @@ describe('the network genuinely carries the connection attempt to port 1521', ()
   it('stopping the listener makes the same port immediately unreachable', () => {
     const { client, dbhost } = lan();
     handleLsnrctl(dbhost, ['stop'], () => {});
-    const host = client as unknown as { tcpProbeSync(target: { toString(): string }, port: number): boolean };
-    expect(host.tcpProbeSync({ toString: () => '10.0.0.2' }, 1521)).toBe(false);
+    const host = client as unknown as { tcpProbeSync(target: IPAddress, port: number): boolean };
+    expect(host.tcpProbeSync(new IPAddress('10.0.0.2'), 1521)).toBe(false);
   });
 });
 
@@ -139,7 +139,7 @@ describe('listener.log records the connection with the real client IP and outcom
     expect(entry.result).toBe('established');
 
     const file = dbhost.readFileForEditor(
-      '/u01/app/oracle/diag/tnslsnr/orcl/listener/trace/listener.log');
+      `/u01/app/oracle/diag/tnslsnr/${dbhost.getHostname().toLowerCase()}/listener/trace/listener.log`);
     expect(file).toContain('10.0.0.1');
     expect(file).toContain('SERVICE_NAME=ORCL');
     expect(file).toContain('established');

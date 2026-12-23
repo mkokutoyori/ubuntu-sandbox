@@ -3,7 +3,7 @@ import { md5, sha1 } from '@/crypto/hash';
 import { children, integerValue, oidValue, parseDer, TAG, type DerNode } from '@/network/pki/der/Asn1';
 import { canonicalNameBytes, decodeName, opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
 import {
-  certificateExtensionNodes, certificateVersion, extendedKeyUsageName, keyIdentifierText, keyUsageNames, OID, type ExtensionNode,
+  certificateExtensionNodes, certificateVersion, extendedKeyUsageName, colonSeparatedHex, keyUsageNames, OID, type ExtensionNode,
 } from '@/network/pki/der/X509Der';
 import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
 import { opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
@@ -58,9 +58,9 @@ function authorityKeyLines(value: DerNode): string[] {
   const alone = fields.length === 1;
   return fields.flatMap((field) => {
     const kind = field.tag & 0x1f;
-    if (kind === 0) return [`${alone ? '' : 'keyid:'}${keyIdentifierText(field.content)}`];
+    if (kind === 0) return [`${alone ? '' : 'keyid:'}${colonSeparatedHex(field.content)}`];
     if (kind === 1) return children(field).map(generalNameText);
-    return [`serial:${keyIdentifierText(field.content)}`];
+    return [`serial:${colonSeparatedHex(field.content)}`];
   });
 }
 
@@ -79,7 +79,7 @@ function valueLines(extension: ExtensionNode): string[] {
     case OID.extKeyUsage:
       return [children(value).map((node) => extendedKeyUsageName(oidValue(node))).map((name) => EXTENDED_KEY_USAGE_TEXT[name] ?? name).join(', ')];
     case OID.subjectAltName: return [children(value).map(generalNameText).join(', ')];
-    case OID.subjectKeyIdentifier: return [keyIdentifierText(value.content)];
+    case OID.subjectKeyIdentifier: return [colonSeparatedHex(value.content)];
     case OID.authorityKeyIdentifier: return authorityKeyLines(value);
     case OID.crlDistributionPoints:
       return children(value).flatMap((point) => ['Full Name:', ...children(children(children(point)[0])[0]).map((name) => `  ${generalNameText(name)}`)]);

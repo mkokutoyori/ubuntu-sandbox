@@ -40,6 +40,7 @@ export interface VdomSettings {
   opmode: DeploymentMode;
   centralNat: boolean;
   tcpSessionWithoutSyn: boolean;
+  strictSourceCheck: boolean;
   asymmetricRouting: { tcp: boolean; icmp: boolean };
   manageIP?: string;
   manageMask?: string;
@@ -86,6 +87,7 @@ export const ROOT_VDOM = 'root';
 export interface VdomRegistryDeps {
   readonly now: () => number;
   readonly monotonicNow: () => number;
+  readonly onRoutesChanged?: (vdom: string, source: string | undefined) => void;
   readonly scheduler?: () => IScheduler;
   readonly timezone: () => TimeZone;
   readonly deviceId: string;
@@ -208,6 +210,7 @@ export class VdomRegistry {
     const settings: VdomSettings = {
       opmode: 'nat', centralNat: false,
       tcpSessionWithoutSyn: deps.tcpSessionWithoutSyn,
+      strictSourceCheck: false,
       asymmetricRouting: { tcp: false, icmp: false },
     };
     const zones = new ZoneTable();
@@ -233,6 +236,7 @@ export class VdomRegistry {
 
     const routes = new RouteTable({
       now: () => deps.monotonicNow(),
+      onChanged: (source) => deps.onRoutesChanged?.(name, source),
       connectedRoutes: () => deps.connectedRoutes(name),
       interfaceForDestination: (address) => deps.interfaceForDestination(name, address),
       isInterfaceUp: (iface) => deps.isInterfaceUp(iface),
@@ -264,6 +268,7 @@ export class VdomRegistry {
       policyKeyedBy: deps.policyKeyedBy,
       policyNamesZones: deps.policyNamesZones,
       implicitPolicy: deps.implicitPolicy,
+      intraZoneAllowed: (zone) => zones.getZone(zone)?.intraZoneAction === 'allow',
       applicationShift: deps.applicationShift,
       securityLevelOf: (zone) => deps.securityLevelOf(name, zone),
       interfaceHasBoundPolicy: deps.interfaceHasBoundPolicy,

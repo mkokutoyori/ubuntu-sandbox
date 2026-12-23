@@ -7,7 +7,7 @@ import { PortNumber } from '../../../../core/ports/PortNumber';
 import { strerror, type Errno } from '../../../../core/Errno';
 import { connectErrno } from '../../../../tcp/types';
 import { retransmitSilentSyn } from '../../../../tcp/SynRetransmission';
-import type { TcpListener, TcpSocket } from '../../../../tcp/TcpStack';
+import type { TcpListener, TcpOpenAttempt, TcpSocket } from '../../../../tcp/TcpStack';
 import { listenForInterruption } from '../CommandInterruption';
 import {
   DiffServField, HopLimit, TimeToLive, TtlFloor,
@@ -222,8 +222,10 @@ async function runConnect(ctx: LinuxCommandContext, opts: NetcatOptions, stdin: 
       continue;
     }
     const dialPort = proxyPort ?? port;
-    const dial = () => retransmitSilentSyn(
-      () => ctx.net.tcpOpen(target, dialPort, { sourcePort, sourceIP, ...settings, owner: { pid } }),
+    const dial = () => retransmitSilentSyn<TcpOpenAttempt>(
+      (previous, last) => ctx.net.tcpOpen(target, dialPort, {
+        sourcePort, sourceIP, ...settings, owner: { pid }, halfOpen: previous?.halfOpen, keepHalfOpen: !last,
+      }),
       (attempt) => attempt.outcome === 'timeout', wait, opts.timeoutMs > 0 ? opts.timeoutMs : undefined);
     const { opened, leftover } = proxied
       ? await connectThroughProxy(ctx, opts, host, port, dial)

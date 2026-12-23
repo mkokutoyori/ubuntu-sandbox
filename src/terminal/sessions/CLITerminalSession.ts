@@ -96,6 +96,10 @@ export abstract class CLITerminalSession extends TerminalSession {
     this.notify();
   }
 
+  override getStyledPrompt(): string {
+    return this.remoteSubShell?.getStyledPrompt?.() ?? this.getPrompt();
+  }
+
   getPrompt(): string {
     if (this.remoteSubShell) return this.remoteSubShell.getPrompt();
     if (this.promptHiddenUntilFirstKey) return '';

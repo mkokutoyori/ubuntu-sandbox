@@ -1,7 +1,7 @@
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { compilePosix } from '../regex/PosixRegex';
-import { Streams, docsResult, quotef, quoteLocale, readFailureText, usageFailure, InputQueue, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, quotef, quoteLocale, readFailureText, usageFailure, InputQueue, writeFailureLine, writeOutput, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'auto-reference', letter: 'A', takesArgument: false },
@@ -623,7 +623,8 @@ export function runPtx(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     const raw = state.run(files, io);
     const text = bytesToFileText(Uint8Array.from(raw, (character) => character.charCodeAt(0) & 0xff));
     if (outputName !== null) {
-      if (io.write === undefined || !io.write(outputName, text)) return failure(`${quotef(outputName)}: No such file or directory`);
+      const refused = writeOutput(io, outputName, text);
+      if (refused !== null) return failure(writeFailureLine('ptx', outputName, refused).slice('ptx: '.length));
     } else streams.stdout(text);
   } catch (error) {
     if (error instanceof UserFailure) return failure(error.message);

@@ -41,6 +41,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, destination } });
   },
 
+  withSystemFiles(job: RmanJob, systemFiles: 'controlfile' | 'controlfile and spfile'): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, systemFiles } });
+  },
+
   withRate(job: RmanJob, bytesPerSecond: number): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, rate: String(bytesPerSecond) } });
   },
@@ -184,6 +188,7 @@ export const JobBuilder = {
     copyPath?: string;
     fileNo?: number;
     sectionSize?: number;
+    blocks?: readonly number[];
     bsKey?: number;
     checkLogical?: boolean;
     /** `BACKUP VALIDATE` lit les memes fichiers et n'ecrit aucune piece :
@@ -200,6 +205,7 @@ export const JobBuilder = {
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.sectionSize !== undefined && opts.sectionSize > 0) params.sectionSize = String(opts.sectionSize);
+    if (opts.blocks !== undefined) params.blocks = opts.blocks.join(',');
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
@@ -436,16 +442,15 @@ export const JobBuilder = {
     return _make('CROSSCHECK', [], params);
   },
 
-  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; fileNos?: ReadonlyArray<number>; block?: number; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
+  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; blocks?: ReadonlyArray<{ readonly fileNo: number; readonly block: number }>; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
-    if (opts.fileNos !== undefined) params.fileNos = opts.fileNos.join(',');
+    if (opts.blocks !== undefined) params.blocks = opts.blocks.map(({ fileNo, block }) => `${fileNo}:${block}`).join(',');
     if (opts.tag !== undefined) params.fromTag = opts.tag;
     if (opts.source !== undefined) params.blockSource = opts.source;
     if (opts.until?.scn !== undefined) params.untilScn = String(opts.until.scn);
     if (opts.until?.time !== undefined) params.untilTime = opts.until.time;
     if (opts.until?.sequence !== undefined) params.untilSequence = String(opts.until.sequence);
-    if (opts.block  !== undefined) params.block  = String(opts.block);
     return _make('BLOCK_RECOVER', [], params);
   },
 

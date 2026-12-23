@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * LinuxTerminalSession — Ubuntu terminal emulation model.
@@ -18,6 +19,7 @@ import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { Equipment } from '@/network';
 import { sshUnreachableReason } from '@/terminal/ssh/wireSshLogin';
+import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import { IPAddress } from '@/network/core/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
@@ -62,13 +64,16 @@ import {
 } from './TerminalSession';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
-import { validateSudoersContent } from '@/network/devices/linux/iam/PwGrCheck';
+import { RdpDesktopShell } from '@/shell/adapters/RdpDesktopShell';
+import { sudoersTextSyntax } from '@/network/devices/linux/iam/VisudoCheck';
+import { parseVisudoArguments } from '@/network/devices/linux/commands/iam/Visudo';
+import { SUDOERS_PATH } from '@/network/devices/linux/iam/SudoPolicyEngine';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { AnsiOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
 import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import {
-  bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt, type BashPromptParts,
+  bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt,
 } from '@/network/devices/linux/shell/BashPrompt';
 import type { SubShellTabHost } from '@/terminal/completion';
 import { toInteractiveSteps } from '@/terminal/flows/planAdapter';
@@ -86,6 +91,8 @@ import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
 import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
+import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
+import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
 import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
@@ -144,7 +151,11 @@ import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { dataPumpClientOn } from '@/terminal/commands/dataPump';
+import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
+import { sqlLoaderOn } from '@/terminal/commands/sqlLoader';
+import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
+import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -157,7 +168,7 @@ const LINUX_THEME: TerminalTheme = {
   backgroundColor: '#300a24',
   textColor: '#ffffff',
   errorColor: '#ef2929',
-  promptColor: '#8ae234',
+  promptColor: '#ffffff',
   fontFamily: "'Ubuntu Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'Monaco', monospace",
   infoBarBg: '#2c0a1f',
   infoBarText: '#c0a0b0',
@@ -165,6 +176,13 @@ const LINUX_THEME: TerminalTheme = {
 };
 
 // ─── Session ──────────────────────────────────────────────────────
+
+const VISUDO_CHOICES = [
+  'Options are:', '  (e)dit sudoers file again', '  e(x)it without saving changes to sudoers file',
+  '  (Q)uit and save changes to sudoers file (DANGER!)', '',
+];
+
+const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
 
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
@@ -193,8 +211,6 @@ export class LinuxTerminalSession extends TerminalSession {
   private _pendingHeredocDelimiter: string | null = null;
   /** Line number the current here-document body started on, for the EOF warning. */
   private _heredocStartLine = 0;
-  /** PS2 continuation prompt — real bash default. */
-  private readonly ps2Prompt = '> ';
 
   /**
    * Top of the active shell stack — for IShellBase introspection. When
@@ -389,7 +405,7 @@ export class LinuxTerminalSession extends TerminalSession {
     // Allocate a dedicated -bash on the device when possible so multiple
     // terminals on the same machine have isolated cwd / env / su stack.
     if (device instanceof LinuxMachine) {
-      this.shell = this.adoptWindowSize(device.openShellSession());
+      this.shell = this.adoptWindowSize(device.openShellSession({ onDesktop: true }));
       this.currentPath = this.shell.cwd;
       this.currentUser = this.shell.user;
       // Make sure the terminal tears down its session when the manager
@@ -438,84 +454,28 @@ export class LinuxTerminalSession extends TerminalSession {
   getTheme(): TerminalTheme { return LINUX_THEME; }
 
   getPrompt(): string {
-    if (this.activeSubShell) return this.activeSubShell.getPrompt();
-    // PS2 continuation prompt while accumulating an incomplete command
-    // (open quote, trailing `\`, dangling connector, open block, heredoc).
-    if (this._continuationBuffer !== null) return this.ps2Prompt;
-    return formatBashPrompt(this.localBashParts());
+    return this.activeSubShell ? this.activeSubShell.getPrompt() : plainPrompt(this.getStyledPrompt());
   }
 
-  private localBashParts(): BashPromptParts {
+  override getStyledPrompt(): string {
+    if (this.activeSubShell) return this.activeSubShell.getStyledPrompt?.() ?? this.activeSubShell.getPrompt();
+    if (this.shell && this.device instanceof LinuxMachine) {
+      return this._continuationBuffer === null ? this.device.shellPromptOf(this.shell) : this.device.continuationPromptOf(this.shell);
+    }
+    if (this._continuationBuffer !== null) return '> ';
     const user = this.currentUser;
-    return bashPromptParts({
+    return formatBashPrompt(bashPromptParts({
       user,
-      root: this.shell ? this.shell.uid === 0 : user === 'root',
+      root: user === 'root',
       hostname: this.device.getHostname() || 'localhost',
       cwd: this.currentPath,
       home: homeDirectoryOn(this.device, user),
-    });
-  }
-
-  /**
-   * Structured prompt parts for the colored prompt renderer. When the
-   * session is currently driven by a foreign sub-shell (SSH'd into a
-   * Windows / Cisco / Huawei host, or sitting in sqlplus / rman / sftp),
-   * the bash-style `user@host:path$` segmentation does not apply —
-   * `foreign: true` tells the renderer to ignore the parts and call
-   * `getPrompt()` (which delegates to the active sub-shell) instead.
-   */
-  getPromptParts(): {
-    user: string; hostname: string; path: string; promptChar: string;
-    foreign?: boolean;
-  } {
-    // PS2 has no user@host:path shape to decompose. Marking it foreign is
-    // what makes the renderer print `getPrompt()` verbatim — without this
-    // the canvas terminal kept showing PS1 through a whole here-document,
-    // even though the session was collecting a body.
-    if (this._continuationBuffer !== null && !this.activeSubShell) {
-      return {
-        user: this.currentUser,
-        hostname: this.device.getHostname() || 'localhost',
-        path: this.currentPath,
-        promptChar: '$',
-        foreign: true,
-      };
-    }
-    if (this.activeSubShell) {
-      const remoteBash = this.activeSubShell.getPromptParts?.();
-      if (remoteBash) return remoteBash;
-      const kind = (this.activeSubShell as { kind?: string; inner?: { kind?: string } }).kind
-        ?? (this.activeSubShell as { inner?: { kind?: string } }).inner?.kind
-        ?? '';
-      // bash-emitting sub-shells (the SSH'd bash) keep the linux
-      // user@host:path$ format because they ARE linux.
-      const innerTop = this.subShellInnerTopKind();
-      const effectiveKind = kind === 'ssh-remote' && innerTop ? innerTop : kind;
-      const linuxLike = effectiveKind === '' || effectiveKind.includes('bash');
-      if (!linuxLike) {
-        return {
-          user: this.currentUser,
-          hostname: this.device.getHostname() || 'localhost',
-          path: this.currentPath,
-          promptChar: '$',
-          foreign: true,
-        };
-      }
-    }
-    return this.localBashParts();
-  }
-
-  /** Peek inside an SSH-remote adapter to learn the inner top-of-stack kind. */
-  private subShellInnerTopKind(): string | null {
-    const inner = (this.activeSubShell as { inner?: { topKind?: string; primaryKind?: string } }).inner;
-    return inner?.topKind ?? inner?.primaryKind ?? null;
+    }));
   }
 
   getInfoBarContent() {
     // The InfoBar identifies the local terminal modal — it must NOT change
-    // when the user `ssh`-pushes onto a remote. The colored bash prompt
-    // rendered for every command line still shows the remote host (see
-    // `getPromptParts`), which is the right place to surface that.
+    // when the user `ssh`-pushes onto a remote.
     const local = this.getLocalDevice();
     const hostname = local.getHostname() || 'localhost';
     const path = collapseHome(this.currentPath, homeDirectoryOn(local, this.currentUser));
@@ -531,6 +491,8 @@ export class LinuxTerminalSession extends TerminalSession {
     // pre-register the default shells so bash's SUBSHELL_TRIGGERS find
     // the SqlPlus / RMAN / SFTP adapters when the user invokes them.
     installDefaultShells();
+    const greeting = this.shell?.greeting ?? '';
+    if (greeting !== '') for (const line of greeting.replace(/\n$/, '').split('\n')) this.addLine(line);
   }
 
   // ── Input mode ──────────────────────────────────────────────────
@@ -605,9 +567,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedRootBashInput(value);
         return true;
       }
@@ -635,9 +595,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedSubShellInput(value);
         return true;
       }
@@ -672,7 +630,8 @@ export class LinuxTerminalSession extends TerminalSession {
       // end the shell: bash warns and runs the command with the body it
       // has. Nothing here may close the session or the SSH connection.
       if (this._pendingHeredocDelimiter !== null) { void this.endHeredocAtEof(); return true; }
-      this._onRequestClose?.();
+      this.addEchoLine(this.getPrompt(), '');
+      void this.executeCommand('exit', { echo: false });
       return true;
     }
 
@@ -882,50 +841,41 @@ export class LinuxTerminalSession extends TerminalSession {
     return true;
   }
 
-  private async executeCommand(cmd: string, opts?: { echo?: boolean }): Promise<void> {
-    const typed = cmd.trim();
-    const trimmed = this.resolveActionLine(typed);
+  private editedCommandLine(line: string): string {
+    if (!/^fc(\s|$)/.test(line) || /[|;&<>()$`]/.test(line)) return line;
+    if (this.shell === null || !(this.device instanceof LinuxMachine)) return line;
+    return this.device.fixCommandInSession(this.shell, splitShellWords(line).words.slice(1)) ?? line;
+  }
+
+  override get history(): readonly string[] {
+    return this.shell === null || this.activeSubShell !== null ? this.typedLines : this.shell.memory.history.lines();
+  }
+
+  override set history(lines: readonly string[]) {
+    this.typedLines = lines;
+  }
+
+  private async executeCommand(line: string, opts?: { echo?: boolean }): Promise<void> {
 
     // Multi-line commands assembled by the PS2 continuation loop already
     // echoed each physical line live; re-echoing here would duplicate them.
-    if (opts?.echo !== false) this.addEchoLine(this.getPrompt(), cmd);
+    if (opts?.echo !== false) this.addEchoLine(this.getPrompt(), line);
 
     // A pending visudo "What now?" recovery prompt consumes the very next
     // line typed (e/x/Q) before anything else is interpreted as a command.
-    if (this.tryVisudoPromptResponse(typed)) return;
-    if (this.tryCrontabPromptResponse(typed)) return;
+    if (this.tryVisudoPromptResponse(line.trim())) return;
+    if (this.tryCrontabPromptResponse(line.trim())) return;
 
-    // Handle exit/logout
-    if (trimmed === 'exit' || trimmed === 'logout') {
-      // BRD SSH-04-R4/R5: when nested in an SSH session, exit/logout
-      // unwinds in this order:
-      //   1. The active device's su stack (if any) — `exit` from
-      //      `root@remote` returns to `user@remote`, NOT to the local
-      //      terminal.
-      //   2. Once the device is at its root su level, the SSH stack
-      //      frame is popped, returning to the previous device.
-      //   3. If neither is active, the terminal closes.
-      //
-      // The su stack lives on the per-terminal LinuxShellSession (since
-      // §2). Calling the legacy device.handleExit() would consult the
-      // device-wide shared executor stack — which is always empty — and
-      // close the terminal prematurely. Route through the session-aware
-      // method when a shell session is allocated (terminal_gap.md §10.1).
-      const dev = this.device;
-      const exitResult = (this.shell && dev instanceof LinuxMachine)
-        ? dev.handleExitInSession(this.shell)
-        : dev.handleExit?.() ?? { output: '', inSu: false };
-      if (exitResult.inSu) {
-        if (exitResult.output) this.addLine(exitResult.output);
-        this.syncDeviceState();
-        return;
-      }
-      // Signal close — the view/manager will handle it
-      this._onRequestClose?.();
-      return;
-    }
-
-    this.pushHistory(typed);
+    const read = this.shell !== null && this.device instanceof LinuxMachine
+      ? this.device.readTypedLine(this.shell, line) : { kind: 'run' as const, line, echo: '' };
+    this.pushHistory(line.trim());
+    if (read.kind === 'edit') { this.input = read.line; return; }
+    const announced = read.kind === 'stop' ? read.output : read.echo;
+    if (announced !== '') this.addLines(announced.replace(/\n$/, '').split('\n'));
+    if (read.kind === 'stop') return;
+    const cmd = read.line;
+    const typed = this.editedCommandLine(cmd.trim());
+    const trimmed = this.resolveActionLine(typed);
 
     // Intercept `tail -f` / `tail -F` — open a streaming follow on the
     // VFS through the unified async runtime; appended bytes flow into the
@@ -999,6 +949,10 @@ export class LinuxTerminalSession extends TerminalSession {
         await this.enterSshKeygen(splitShellWords(noSudo).words.slice(1));
         return;
       }
+      if (parts[0] === 'xfreerdp' && this.device instanceof LinuxMachine && this.device.commandInstalled('xfreerdp') && !/[$`|;&<>()*?]/.test(noSudo)) {
+        await this.enterXfreerdp(this.device, words.slice(1));
+        return;
+      }
       if (parts[0] === 'ssh-copy-id') {
         this.enterSshCopyId(words.slice(1));
         return;
@@ -1022,28 +976,25 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
-      if (parts[0] === 'orapwd') {
-        handleOrapwd(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      const passwordFiles = parts[0] === 'orapwd' ? this.device.oracleClientFiles?.(this.shell ?? undefined) : undefined;
+      if (passwordFiles) {
+        this.converseWith(new Orapwd(words.slice(1), passwordFiles));
         this.notify();
         return;
       }
       if (parts[0] === 'adrci') {
-        handleAdrci(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        if (parts.length === 1) this.enterAdrci();
+        else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
-      if (parts[0] === 'expdp') {
-        handleExpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      if (parts[0] === 'expdp' || parts[0] === 'impdp') {
+        this.converseWith(dataPumpClientOn(parts[0], this.device, words.slice(1)));
         this.notify();
         return;
       }
       if (parts[0] === 'sqlldr') {
-        handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
-        this.notify();
-        return;
-      }
-      if (parts[0] === 'impdp') {
-        handleImpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        this.converseWith(sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
         this.notify();
         return;
       }
@@ -1225,7 +1176,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const dev = this.device;
     const shell = this.shell;
     if (!(dev instanceof LinuxMachine) || shell === null) return false;
-    if (matchFullScreenProgram(commandLine) !== 'less') return false;
+    if (!PAGERS.has(matchFullScreenProgram(commandLine) ?? '')) return false;
     const opened = await openFullScreenProgram(commandLine, {
       fs: new LinuxEditorFsContext(dev, shell),
       owner: shell.user,
@@ -1468,14 +1419,8 @@ export class LinuxTerminalSession extends TerminalSession {
   private _pendingVisudoPrompt: { targetPath: string; tmpPath: string } | null = null;
 
   /** Print real visudo's "What now?" recovery menu after a rejected save. */
-  private printVisudoWhatNow(errorLines: readonly string[]): void {
-    for (const line of errorLines) this.addLine(line);
-    this.addLine('What now?');
-    this.addLine('Options are:');
-    this.addLine("  (e)dit sudoers file again");
-    this.addLine('  e(x)it without saving changes to sudoers file');
-    this.addLine('  (Q)uit and save changes to sudoers file (DANGER!)');
-    this.addLine('');
+  private printVisudoWhatNow(lines: readonly string[]): void {
+    for (const line of lines) this.addLine(line);
     this.addLine('What now? ');
   }
 
@@ -1500,7 +1445,6 @@ export class LinuxTerminalSession extends TerminalSession {
     }
     if (answer === 'x') {
       this._pendingVisudoPrompt = null;
-      this.addLine(`visudo: ${pending.targetPath} unchanged`);
       this.notify();
       return true;
     }
@@ -1509,13 +1453,13 @@ export class LinuxTerminalSession extends TerminalSession {
       if (dev instanceof LinuxMachine && this.shell) {
         const content = dev.readFileForEditorInSession(pending.tmpPath, this.shell) ?? '';
         dev.writeFileFromEditorInSession(pending.targetPath, content, this.shell);
+        dev.setSudoersFilePermissions(pending.targetPath);
       }
-      this.addLine(`visudo: ${pending.targetPath}: saved with a known syntax error (DANGER!)`);
       this.notify();
       return true;
     }
     // Any other input: invalid choice — real visudo re-prompts.
-    this.printVisudoWhatNow([]);
+    this.printVisudoWhatNow(VISUDO_CHOICES);
     this.notify();
     return true;
   }
@@ -1535,7 +1479,9 @@ export class LinuxTerminalSession extends TerminalSession {
     const isSudo = trimmedCmd.startsWith('sudo ');
     let toks = trimmedCmd.split(/\s+/);
     if (isSudo) toks = toks.slice(1);
-    if (toks[0] !== 'visudo' || toks.includes('-c')) return false;
+    if (toks[0] !== 'visudo') return false;
+    const parsed = parseVisudoArguments(toks.slice(1));
+    if (parsed.ok === false || ['c', 'h', 'V', 'x'].some((flag) => parsed.invocation.flags.has(flag))) return false;
 
     // Session-scoped, not device-global: after `sudo su -` in THIS
     // terminal, `this.shell.user` is 'root' even though the device's
@@ -1548,12 +1494,10 @@ export class LinuxTerminalSession extends TerminalSession {
       return true;
     }
 
-    const fIdx = toks.indexOf('-f');
-    const targetArg = fIdx !== -1 && toks[fIdx + 1] ? toks[fIdx + 1] : '/etc/sudoers';
-    const targetPath = dev.resolveAbsolutePathInSession(targetArg, this.shell);
+    const targetPath = dev.resolveAbsolutePathInSession(parsed.invocation.file ?? SUDOERS_PATH, this.shell);
     const existing = dev.readFileForEditorInSession(targetPath, this.shell) ?? '';
 
-    const tmpPath = `/tmp/visudo.${Math.floor(Math.random() * 1e6)}`;
+    const tmpPath = `${targetPath}.tmp`;
     dev.writeFileFromEditorInSession(tmpPath, existing, this.shell);
     this._pendingVisudoEdit = { targetPath, tmpPath };
 
@@ -1569,17 +1513,17 @@ export class LinuxTerminalSession extends TerminalSession {
     this.inputMode = { type: 'normal' };
     const dev = this.device;
     if (!saved || !(dev instanceof LinuxMachine) || !this.shell) {
-      this.addLine('visudo: no changes made');
+      if (pending !== null) this.addLine(`visudo: ${pending.tmpPath} unchanged`);
       this.notify();
       return;
     }
     const content = dev.readFileForEditorInSession(pending!.tmpPath, this.shell) ?? '';
-    const result = validateSudoersContent(content, pending!.targetPath);
-    if (result.exitCode !== 0) {
+    const syntax = sudoersTextSyntax(pending!.targetPath, content);
+    if (!syntax.ok) {
       // Real visudo never silently discards a rejected save — it asks
       // what to do next (re-edit / discard / force-save anyway).
       this._pendingVisudoPrompt = pending!;
-      this.printVisudoWhatNow(result.lines);
+      this.printVisudoWhatNow(syntax.stderr);
     } else {
       dev.writeFileFromEditorInSession(pending!.targetPath, content, this.shell);
       // Real visudo always leaves sudoers-family files root-owned 0440,
@@ -1718,8 +1662,8 @@ export class LinuxTerminalSession extends TerminalSession {
    * Returns true if a flow was started, false otherwise.
    */
   private resolveActionLine(command: string): string {
-    const aliases = (this.device as unknown as { executor?: { aliases?: { get: (n: string) => { tokens(): string[] } | undefined } } }).executor?.aliases;
-    if (!aliases) return command;
+    const aliases = this.shell?.memory.aliases;
+    if (aliases === undefined || aliases.size === 0) return command;
     const trimmed = command.replace(/^\s+/, '');
     const m = /^(\S+)(\s[\s\S]*)?$/.exec(trimmed);
     if (!m) return command;
@@ -1750,6 +1694,10 @@ export class LinuxTerminalSession extends TerminalSession {
     currentUser: string,
     currentUid: number,
   ): InteractiveStep[] | null {
+    if (this.device instanceof LinuxMachine && this.shell) {
+      const plan = this.device.interactionPlanInSession(command, this.shell);
+      return plan === null ? null : toInteractiveSteps(plan);
+    }
     const device = this.device as unknown as {
       interactionPlanFor?: (
         line: string,
@@ -2165,6 +2113,25 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private converseWith(client: PromptingClient): void {
+    const reply = client.start();
+    for (const line of reply.lines) this.addLine(line);
+    if (reply.prompt === null) {
+      if (this.shell) this.shell.lastExitCode = reply.exitCode;
+      return;
+    }
+    this.activeSubShell = new ClientDialogSubShell(client, reply.prompt);
+    this.subShellPendingInput = reply.prompt;
+    this._inputBuf = '';
+  }
+
+  private enterAdrci(): void {
+    const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
+    for (const line of adrciBanner(this.device)) this.addLine(line);
+    this.activeSubShell = shell;
+    this._inputBuf = '';
+  }
+
   // ── ssh entry point ─────────────────────────────────────────────
 
   /**
@@ -2381,15 +2348,12 @@ export class LinuxTerminalSession extends TerminalSession {
     if (meta.forwardAgent && localAgent !== undefined) session.forwardAgent(localAgent);
 
     if (meta.command) {
-      // OpenSSH parity: announce PTY allocation BEFORE running the command
-      // when the user explicitly asked for one (`-t` / `-tt`).
-      if (meta.requestTty === 'yes' || meta.requestTty === 'force') {
-        this.addLine(
-          'Pseudo-terminal will be allocated because a request was made.',
-        );
-      }
-      // BRD SSH-05: non-interactive — run the command, print output, close.
-      const channelResult = session.openExecChannel(meta.command, { forwardAgent: meta.forwardAgent === true });
+      const onTerminal = meta.requestTty === 'yes' || meta.requestTty === 'force';
+      const channelResult = session.openExecChannel(meta.command, {
+        forwardAgent: meta.forwardAgent === true, ...(onTerminal ? remoteTerminalOptions({
+          size: this.windowSize, show: (line) => this.addLine(line), ask: (prompt, secret) => io.readInput(prompt, secret),
+        }) : {}),
+      });
       if (!isOk(channelResult)) {
         this.addLine('ssh: failed to open exec channel', 'error');
         session.disconnect();
@@ -2398,8 +2362,9 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       const exec = await channelResult.value.execute();
-      if (exec.stdout) {
-        for (const line of exec.stdout.replace(/\n$/, '').split('\n')) {
+      const unshown = (exec.unshownStdout ?? exec.stdout).replace(exec.unshownStdout === undefined ? '' : /^\n/, '');
+      if (unshown) {
+        for (const line of unshown.replace(/\n$/, '').split('\n')) {
           this.addLine(line);
         }
       }
@@ -2408,6 +2373,7 @@ export class LinuxTerminalSession extends TerminalSession {
           this.addLine(line, 'error');
         }
       }
+      if (onTerminal && !meta.quiet) this.addLine(connectionClosedLine(host));
       channelResult.value.close();
       session.disconnect();
       releaseJumps();
@@ -2630,6 +2596,39 @@ export class LinuxTerminalSession extends TerminalSession {
     };
   }
 
+  private async enterXfreerdp(machine: LinuxMachine, args: string[]): Promise<void> {
+    const broker = new PromiseInputBrokerLib(this.getInputHost());
+    const show = (text: string): void => {
+      for (const line of text.replace(/\n$/, '').split('\n')) this.addLine(line);
+      this.notify();
+    };
+    const outcome = await machine.runXfreerdpInteractive(args, {
+      write: (_descriptor, text) => show(text),
+      readLine: (prompt) => broker.ask(prompt, { trim: false }),
+      readSecret: (prompt) => broker.password(prompt, { trim: false }),
+    }, this.shell ?? undefined);
+    if (this.shell) this.shell.lastExitCode = outcome.exitCode;
+    const session = outcome.session;
+    if (session === undefined) {
+      this.notify();
+      return;
+    }
+    const opening = await session.desktop.open();
+    const { username, host } = session.settings;
+    this.pushIShellAsSubShell(new RdpDesktopShell({
+      device: this.device, user: username ?? '', computerName: host ?? '', desktop: session.desktop,
+      closedByServer: (errorInfo) => ({ output: [], exitCode: session.closedByServer(errorInfo) }),
+    }));
+    if (opening.output !== '') show(opening.output);
+    if (opening.pending !== null) {
+      this.subShellPendingInput = opening.pending;
+      this.inputMode = opening.pending.kind === 'password'
+        ? { type: 'password', promptText: opening.pending.promptText }
+        : { type: 'interactive-text', promptText: opening.pending.promptText };
+      this.notify();
+    }
+  }
+
   private async enterSshKeygen(args: string[]): Promise<void> {
     if (!isSshKeygenCapableHost(this.device)) {
       this.addLine('ssh-keygen: this device has no filesystem', 'error');
@@ -2799,70 +2798,7 @@ export class LinuxTerminalSession extends TerminalSession {
     }
 
     if (e.key === 'Enter') {
-      const line = this._inputBuf;
-      this._inputBuf = '';
-      this.subShellHistoryIndex = -1;
-      this.subShellSavedInput = '';
-      this.addEchoLine(this.activeSubShell.getPrompt(), line);
-
-      // Push non-empty lines to sub-shell history
-      if (line.trim()) {
-        this.subShellHistory = [...this.subShellHistory.slice(-199), line];
-      }
-
-      // An editor typed in a remote session opens on the remote, where
-      // the file is. Only once the remote declines does the line run as
-      // an ordinary command (docs/PRD-SSH-Unification.md §4bis B3).
-      const runLine = (): void => {
-        const screenBase = this.lines.length;
-        const onProgress = (text: string) => {
-          if (text === SCREEN_REPAINT_MARK) this.lines = this.lines.slice(0, screenBase);
-          else this.addShellOutputLine(text);
-          this.notify();
-        };
-        const maybePromise = this.holdSubShellForeground(processSubShellLine(this.activeSubShell, line, onProgress));
-
-        const applyResult = (result: import('@/terminal/subshells/ISubShell').SubShellResult & { childShell?: import('@/shell').IShell }) => {
-          if (result.clearScreen) this.clear();
-
-          if (result.styledOutput && result.styledOutput.length > 0) {
-            for (const styled of result.styledOutput) this.addStyledLine(styled.segments, styled.lineType);
-          } else {
-            for (const outputLine of result.output) this.addLine(outputLine);
-          }
-
-          if (result.exit) {
-            this.exitSubShell(result.exitCode);
-            return;
-          }
-          // Sub-shell launched a deeper child (sqlplus → spooled, nested
-          // ssh, …). Push it through the same IShell stacking mechanic so
-          // the OuterRemoteShell / OuterCmd / OuterPS sees no difference.
-          if (result.childShell) {
-            this.pushIShellAsSubShell(result.childShell);
-            return;
-          }
-          // Sub-shell asked the host for a password / text value. Mirror
-          // the Windows contract: set inputMode, then route Enter back
-          // through shell.handleInput via feedSubShellInput.
-          if (result.pendingInput) {
-            this.subShellPendingInput = result.pendingInput;
-            this.inputMode = result.pendingInput.kind === 'password'
-              ? { type: 'password', promptText: result.pendingInput.promptText }
-              : { type: 'interactive-text', promptText: result.pendingInput.promptText };
-          }
-          this.notify();
-        };
-
-        if (maybePromise instanceof Promise) {
-          maybePromise.then(applyResult);
-        } else {
-          applyResult(maybePromise);
-        }
-      };
-      if (this.tryOpenRemoteEditor(line, runLine)) return true;
-      runLine();
-      return true;
+      return this.submitSubShellLine(this._inputBuf);
     }
 
     // Arrow Up → sub-shell history previous
@@ -2921,6 +2857,8 @@ export class LinuxTerminalSession extends TerminalSession {
       // returns true iff the action is `eof`. We pop only then.
       const isEof = !!(this.activeSubShell as { handleKey?: (e: KeyEvent) => boolean })
         .handleKey?.(e);
+      const eofLine = isEof ? this.activeSubShell.endOfFileLine?.() ?? null : null;
+      if (eofLine !== null) return this.submitSubShellLine(eofLine, '');
       if (isEof) this.exitSubShell();
       return true;
     }
@@ -3033,6 +2971,73 @@ export class LinuxTerminalSession extends TerminalSession {
     this.exitSubShell();
     this.addLine(this.getPrompt());
     this.notify();
+  }
+
+  private submitSubShellLine(line: string, typed = line): boolean {
+    if (!this.activeSubShell) return true;
+    this._inputBuf = '';
+    this.subShellHistoryIndex = -1;
+    this.subShellSavedInput = '';
+    this.addEchoLine(this.activeSubShell.getPrompt(), typed);
+
+    // Push non-empty lines to sub-shell history
+    if (line.trim()) {
+      this.subShellHistory = [...this.subShellHistory.slice(-199), line];
+    }
+
+    // An editor typed in a remote session opens on the remote, where
+    // the file is. Only once the remote declines does the line run as
+    // an ordinary command (docs/PRD-SSH-Unification.md §4bis B3).
+    const runLine = (): void => {
+      const screenBase = this.lines.length;
+      const onProgress = (text: string) => {
+        if (text === SCREEN_REPAINT_MARK) this.lines = this.lines.slice(0, screenBase);
+        else this.addShellOutputLine(text);
+        this.notify();
+      };
+      const maybePromise = this.holdSubShellForeground(processSubShellLine(this.activeSubShell, line, onProgress));
+
+      const applyResult = (result: import('@/terminal/subshells/ISubShell').SubShellResult & { childShell?: import('@/shell').IShell }) => {
+        if (result.clearScreen) this.clear();
+
+        if (result.styledOutput && result.styledOutput.length > 0) {
+          for (const styled of result.styledOutput) this.addStyledLine(styled.segments, styled.lineType);
+        } else {
+          for (const outputLine of result.output) this.addLine(outputLine);
+        }
+
+        if (result.exit) {
+          this.exitSubShell(result.exitCode);
+          return;
+        }
+        // Sub-shell launched a deeper child (sqlplus → spooled, nested
+        // ssh, …). Push it through the same IShell stacking mechanic so
+        // the OuterRemoteShell / OuterCmd / OuterPS sees no difference.
+        if (result.childShell) {
+          this.pushIShellAsSubShell(result.childShell);
+          return;
+        }
+        // Sub-shell asked the host for a password / text value. Mirror
+        // the Windows contract: set inputMode, then route Enter back
+        // through shell.handleInput via feedSubShellInput.
+        if (result.pendingInput) {
+          this.subShellPendingInput = result.pendingInput;
+          this.inputMode = result.pendingInput.kind === 'password'
+            ? { type: 'password', promptText: result.pendingInput.promptText }
+            : { type: 'interactive-text', promptText: result.pendingInput.promptText };
+        }
+        this.notify();
+      };
+
+      if (maybePromise instanceof Promise) {
+        maybePromise.then(applyResult);
+      } else {
+        applyResult(maybePromise);
+      }
+    };
+    if (this.tryOpenRemoteEditor(line, runLine)) return true;
+    runLine();
+    return true;
   }
 
   private exitSubShell(exitCode?: number): void {

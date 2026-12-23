@@ -1,7 +1,8 @@
+import { BLACKHOLE_INTERFACE } from '../../../l3/RouteTable';
 import * as rejections from './rejections';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiObjectView, type FortiTableSpec,
+  type FortiCommitContext, type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { FortiMessages } from '../FortiMessages';
 import { parseIpv6Prefix } from './system';
@@ -60,8 +61,9 @@ export const ROUTER_STATIC6: FortiTableSpec = {
       destination: destination.address,
       prefixLength: destination.prefixLength,
       gateway: object.effective('gateway')[0] ?? '::',
-      iface: object.effective('device')[0] ?? '',
+      iface: object.effective('blackhole')[0] === 'enable' ? BLACKHOLE_INTERFACE : object.effective('device')[0] ?? '',
       distance: Number.parseInt(object.effective('distance')[0] ?? '10', 10) || 10,
+      priority: Number.parseInt(object.effective('priority')[0] ?? '1024', 10),
       enabled: object.effective('status')[0] !== 'disable',
     });
   },
@@ -69,6 +71,19 @@ export const ROUTER_STATIC6: FortiTableSpec = {
     context.device.removeIpv6StaticRoute(key);
   },
 };
+
+const SDWAN_ROUTE_DISTANCE = '1';
+
+function sdwanRouteDefaults(route: FortiObjectView, context: FortiCommitContext): Readonly<Record<string, readonly string[]>> {
+  const leavesThroughZone = route.effective('sdwan-zone').some(name => name !== '')
+    || context.device.isSdwanZone(route.effective('device')[0] ?? '');
+  return leavesThroughZone ? { distance: [SDWAN_ROUTE_DISTANCE] } : {};
+}
+
+function staticRouteDistance(route: FortiObjectView, context: FortiCommitContext): number {
+  const values = route.isExplicit('distance') ? route.effective('distance') : sdwanRouteDefaults(route, context).distance ?? route.effective('distance');
+  return Number.parseInt(values[0] ?? '10', 10);
+}
 
 export const ROUTER_STATIC: FortiTableSpec = {
   path: ['router', 'static'],
@@ -96,7 +111,7 @@ export const ROUTER_STATIC: FortiTableSpec = {
     text('comment', 'Optional comments.'),
     enable('blackhole', 'Enable/disable black hole.'),
     enable('dynamic-gateway', 'Enable use of dynamic gateway retrieved from a DHCP or PPP server.'),
-    word('sdwan-zone', 'Choose SD-WAN Zone.'),
+    refList('sdwan-zone', 'Choose SD-WAN Zone.', ['system sdwan zone']),
     reference('dstaddr', 'Name of firewall address or address group.', ['firewall address', 'firewall addrgrp']),
     count('internet-service', 'Application ID in the Internet service database.', 0, 4294967295, 0),
     word('internet-service-custom', 'Application name in the Internet service custom database.'),
@@ -109,9 +124,11 @@ export const ROUTER_STATIC: FortiTableSpec = {
     },
     enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
   ],
+  commitDefaultsFrom: sdwanRouteDefaults,
   onCommit(object, context) {
     const destination = object.effective('dst');
-    if (object.effective('blackhole')[0] !== 'enable' && (object.effective('device')[0] ?? '') === '') {
+    const zones = object.effective('sdwan-zone').filter(name => name !== '');
+    if (object.effective('blackhole')[0] !== 'enable' && zones.length === 0 && (object.effective('device')[0] ?? '') === '') {
       return "node_check_object fail! for device\nAttribute 'device' MUST be set.";
     }
     context.device.applyStaticRoute({
@@ -122,8 +139,10 @@ export const ROUTER_STATIC: FortiTableSpec = {
       mask: destination[1] ?? '0.0.0.0',
       gateway: object.effective('gateway')[0] ?? '0.0.0.0',
       iface: object.effective('device')[0] ?? '',
-      distance: Number.parseInt(object.effective('distance')[0] ?? '10', 10),
+      sdwanZones: zones,
+      distance: staticRouteDistance(object, context),
       priority: Number.parseInt(object.effective('priority')[0] ?? '0', 10),
+      weight: Number.parseInt(object.effective('weight')[0] ?? '0', 10),
       blackhole: object.effective('blackhole')[0] === 'enable',
       enabled: object.effective('status')[0] !== 'disable',
     });

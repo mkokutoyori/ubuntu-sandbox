@@ -8,7 +8,7 @@ import { WindowsTerminalSession } from './WindowsTerminalSession';
 import { AsaTerminalSession } from './AsaTerminalSession';
 import { FortiTerminalSession } from './FortiTerminalSession';
 
-export function createSessionForDevice(device: Equipment, sessionId: string): TerminalSession | null {
+export function createSessionForDevice(device: Equipment, sessionId: string, runAsAdministrator = false): TerminalSession | null {
   switch (device.getOSType()) {
     case 'linux':
       return new LinuxTerminalSession(sessionId, device);
@@ -21,7 +21,7 @@ export function createSessionForDevice(device: Equipment, sessionId: string): Te
     case 'fortios':
       return new FortiTerminalSession(sessionId, device as ICLIDevice);
     case 'windows':
-      return new WindowsTerminalSession(sessionId, device);
+      return new WindowsTerminalSession(sessionId, device, runAsAdministrator);
     default:
       if (!isFullyImplemented(device.getDeviceType())) return null;
       return new LinuxTerminalSession(sessionId, device);

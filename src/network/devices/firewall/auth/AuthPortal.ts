@@ -1,9 +1,10 @@
 import { Http1ServerSession, type Http1Peer } from '../../../http/http1/Http1ServerSession';
 import { createResponse, type HttpMessage } from '../../../http/semantics/types';
 import type { TcpStack } from '../../../tcp/TcpStack';
+import type { FirewallLogDraft } from '../logging/FirewallLogStore';
 import type { IdentityTable, IdentitySource } from '../identity/IdentityTable';
 import { DEFAULT_AUTH_TIMEOUT_SEC } from '../identity/IdentityTable';
-import type { UserDirectory } from '../identity/UserDirectory';
+import type { RemoteIdentity, UserDirectory } from '../identity/UserDirectory';
 
 export const AUTH_PORTAL_PORT = 1000;
 export const AUTH_PORTAL_HTTPS_PORT = 1003;
@@ -13,6 +14,15 @@ export interface RemoteAuthOutcome {
   readonly accepted: boolean;
   readonly server?: string;
   readonly source?: IdentitySource;
+  readonly groups?: readonly string[];
+}
+
+export interface AuthenticationAttempt {
+  readonly address: string;
+  readonly user: string;
+  readonly succeeded: boolean;
+  readonly groups: readonly string[];
+  readonly reason?: string;
 }
 
 export interface AuthPortalDeps {
@@ -25,7 +35,7 @@ export interface AuthPortalDeps {
     vdom: string, server: string, user: string, password: string,
   ) => Promise<RemoteAuthOutcome>;
   readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
-  readonly onEvent?: (vdom: string, message: string) => void;
+  readonly onAuthentication?: (vdom: string, attempt: AuthenticationAttempt) => void;
 }
 
 export interface PortalCredentials {
@@ -75,14 +85,14 @@ export class AuthPortal {
     const vdom = this.deps.vdomOfAddress(address);
     const directory = this.deps.directory(vdom);
     const route = directory.authenticationRouteOf(credentials.username);
-    if (!route) return { ok: false, reason: 'no-such-user' };
+    if (!route) return this.authenticateUndeclared(address, vdom, directory, credentials, policyId);
 
     if (route.source === 'local') {
       if (directory.requiresSecondFactor(credentials.username)) {
-        const second = await this.secondFactor(vdom, directory, credentials);
+        const second = await this.secondFactor(vdom, address, directory, credentials);
         if (second !== null) return second;
       } else if (!directory.authenticateLocal(credentials.username, credentials.password)) {
-        this.report(vdom, `user ${credentials.username} failed local authentication`);
+        this.reportFailure(vdom, address, credentials.username);
         return { ok: false, reason: 'bad-password' };
       }
       return this.admit(address, credentials.username, 'local', undefined, policyId);
@@ -93,25 +103,41 @@ export class AuthPortal {
     const outcome = await this.deps.remoteAuthenticate(
       vdom, route.server, credentials.username, credentials.password);
     if (!outcome.accepted) {
-      this.report(vdom, `user ${credentials.username} rejected by ${route.server}`);
+      this.reportFailure(vdom, address, credentials.username);
       return { ok: false, reason: 'bad-password' };
     }
 
     return this.admit(
-      address, credentials.username, route.source, route.server, policyId);
+      address, credentials.username, route.source, { server: route.server, groups: outcome.groups ?? [] }, policyId);
+  }
+
+  private async authenticateUndeclared(
+    address: string, vdom: string, directory: UserDirectory, credentials: PortalCredentials, policyId?: string,
+  ): Promise<PortalOutcome> {
+    if (directory.getUser(credentials.username) !== undefined) return { ok: false, reason: 'no-such-user' };
+    const servers = directory.groupServers();
+    if (servers.length === 0) return { ok: false, reason: 'no-such-user' };
+    for (const server of servers) {
+      const outcome = await this.deps.remoteAuthenticate(vdom, server, credentials.username, credentials.password);
+      if (!outcome.accepted || outcome.source === undefined) continue;
+      return this.admit(
+        address, credentials.username, outcome.source, { server, groups: outcome.groups ?? [] }, policyId);
+    }
+    this.reportFailure(vdom, address, credentials.username);
+    return { ok: false, reason: 'bad-password' };
   }
 
   private async secondFactor(
-    vdom: string, directory: UserDirectory, credentials: PortalCredentials,
+    vdom: string, address: string, directory: UserDirectory, credentials: PortalCredentials,
   ): Promise<PortalOutcome | null> {
     const { username, password, token } = credentials;
     if (token !== undefined && token !== '') {
       if (directory.authenticateLocal(username, password, token)) return null;
-      this.report(vdom, `user ${username} failed two-factor authentication`);
+      this.reportFailure(vdom, address, username);
       return { ok: false, reason: 'bad-token' };
     }
     if (!directory.passwordMatches(username, password)) {
-      this.report(vdom, `user ${username} failed local authentication`);
+      this.reportFailure(vdom, address, username);
       return { ok: false, reason: 'bad-password' };
     }
     const challenge = directory.challengeFor(username);
@@ -119,32 +145,32 @@ export class AuthPortal {
     if (challenge.kind === 'email') {
       const sent = await (this.deps.deliverSecondFactorCode?.(vdom, challenge.recipient, challenge.code) ?? Promise.resolve(false));
       if (!sent) {
-        this.report(vdom, `user ${username}: the authentication code could not be mailed to ${challenge.recipient}`);
+        this.reportFailure(vdom, address, username, `the authentication code could not be mailed to ${challenge.recipient}`);
         return { ok: false, reason: 'no-second-factor-channel' };
       }
       return { ok: false, reason: 'token-required' };
     }
-    this.report(vdom, `user ${username}: two-factor unavailable`);
+    this.reportFailure(vdom, address, username, 'two-factor unavailable');
     return { ok: false, reason: 'no-second-factor-channel' };
   }
 
   private admit(
     address: string, user: string, source: IdentitySource,
-    server: string | undefined, policyId?: string,
+    remote: RemoteIdentity | undefined, policyId?: string,
   ): PortalOutcome {
     const vdom = this.deps.vdomOfAddress(address);
     const directory = this.deps.directory(vdom);
-    const groups = directory.groupsOf(user);
+    const groups = directory.groupsOf(user, remote);
     const timeout = directory.authTimeoutSecondsFor(groups, this.timeoutSec);
 
     this.deps.identities(vdom).bind({
-      address, user, source, server, groups,
+      address, user, source, server: remote?.server, groups,
       groupIds: directory.groupIdsOf(groups),
       policyId,
       timeoutSec: timeout,
     });
 
-    this.report(vdom, `user ${user} authenticated from ${address}`);
+    this.deps.onAuthentication?.(vdom, { address, user, succeeded: true, groups });
     return { ok: true, user, groups };
   }
 
@@ -153,11 +179,11 @@ export class AuthPortal {
     this.deps.identities(vdom).bind({
       address, user: DISCLAIMER_USER, source: 'local', groups: [], timeoutSec: this.timeoutSec,
     });
-    this.report(vdom, `disclaimer accepted from ${address}`);
+    this.deps.onAuthentication?.(vdom, { address, user: DISCLAIMER_USER, succeeded: true, groups: [] });
   }
 
-  private report(vdom: string, message: string): void {
-    this.deps.onEvent?.(vdom, message);
+  private reportFailure(vdom: string, address: string, user: string, reason?: string): void {
+    this.deps.onAuthentication?.(vdom, { address, user, succeeded: false, groups: [], reason });
   }
 
   private async respond(request: HttpMessage, peer?: Http1Peer): Promise<HttpMessage> {
@@ -258,6 +284,21 @@ export interface AuthPortalBuild {
   readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
 }
 
+function authenticationLog(attempt: AuthenticationAttempt, at: number): FirewallLogDraft {
+  const { address, user, succeeded, groups, reason } = attempt;
+  return {
+    at, type: 'event', subtype: 'user', level: 'notice',
+    id: succeeded ? '0102043008' : '0102043009',
+    fields: {
+      logdesc: succeeded ? 'Authentication success' : 'Authentication failed',
+      srcip: address, user, group: groups.length === 0 ? 'N/A' : groups.join(','),
+      authproto: `HTTP(${address})`, action: 'authentication',
+      status: succeeded ? 'success' : 'failure', reason: reason ?? 'N/A',
+      msg: `User ${user} ${succeeded ? 'succeeded' : 'failed'} in authentication`,
+    },
+  };
+}
+
 export function buildAuthPortal(build: AuthPortalBuild): AuthPortal {
   return new AuthPortal({
     tcp: build.tcp,
@@ -267,9 +308,6 @@ export function buildAuthPortal(build: AuthPortalBuild): AuthPortal {
     vdomOfAddress: build.vdomOfClient,
     remoteAuthenticate: build.remoteAuthenticate,
     ...(build.deliverSecondFactorCode ? { deliverSecondFactorCode: build.deliverSecondFactorCode } : {}),
-    onEvent: (vdom, message) => build.vdom(vdom).logs.append({
-      at: build.now(), type: 'event', subtype: 'user', level: 'notice',
-      id: '0102043008', fields: { action: 'authentication', msg: message },
-    }),
+    onAuthentication: (vdom, attempt) => build.vdom(vdom).logs.append(authenticationLog(attempt, build.now())),
   });
 }

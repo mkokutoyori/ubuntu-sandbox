@@ -188,10 +188,11 @@ describe('UNTIL SCN s arrete a la transaction, pas au switch', () => {
     expect(ids()).toBe('1,2');
   });
 
-  it('NON-REGRESSION — sans journal archive, RECOVER refuse au lieu de mentir', () => {
+  it('NON-REGRESSION — sans journal archive et groupes en ligne reutilises, RECOVER refuse au lieu de mentir', () => {
     sql('CREATE TABLE clients (id NUMBER);');
     commit('INSERT INTO clients VALUES (1);');
     rman('BACKUP DATABASE;');
+    for (let index = 0; index < 4; index++) sql('ALTER SYSTEM SWITCH LOGFILE;');
     const out = rman(
       'SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE;');
     expect(out).toContain('RMAN-06054');

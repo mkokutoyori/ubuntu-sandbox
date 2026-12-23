@@ -28,7 +28,7 @@ Pour le charger :
 2. dans la barre d'outils, cliquez sur le bouton **Importer** ;
 3. choisissez le fichier `00-depart.json`.
 
-Onze équipements apparaissent sur le canevas, reliés par des câbles.
+Treize équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
 Au fil du cours, je vous donnerai d'autres fichiers du dossier `labs` : `01-reseau-de-base.json` à la fin de la partie 1, et ainsi de suite. Chacun est un **point de contrôle** : l'état exact du laboratoire à la fin de la partie. Si vous vous perdez, vous pouvez repartir du dernier.
@@ -41,7 +41,7 @@ Voici ce que contient notre laboratoire :
 <figure><img src="figures/campus.svg" alt="Le laboratoire de la Caisse locale de Brumevent"/><figcaption>Le laboratoire de la Caisse locale de Brumevent</figcaption></figure>
 
 | Équipement | Rôle | Adresse |
-|------------|------|---------|
+|------|--------------|--------|
 | `FGT-01` | notre **FortiGate**, au centre de tout | à configurer |
 | `R-ISP` | le routeur de l'opérateur (Cisco), qui nous relie à Internet | `203.0.113.1` côté FortiGate, `198.51.100.1` côté Internet |
 | `INTERNET` | un serveur qui représente « le reste du monde » | `198.51.100.10` |
@@ -53,7 +53,8 @@ Voici ce que contient notre laboratoire :
 | `FGT-02` | le FortiGate de la petite agence de **Valmont**, relié à l'opérateur ; il est neuf, nous le configurerons en partie 4 | à venir |
 | `PC-VALMONT` | un poste de l'agence de Valmont | `10.50.0.10` |
 | `PORTABLE` | le PC portable d'une télétravailleuse, sous Linux, chez son fournisseur d'accès. Il se connectera à l'agence avec strongSwan, le client VPN IPsec libre | `203.0.113.10` |
-| `SW-OPERATEUR` | le commutateur de l'opérateur. Un routeur Cisco ISR 2911 n'a que trois ports : l'agence de Valmont et le télétravailleur partagent donc le port `Gi0/2` de `R-ISP`, qui porte une adresse pour chacun (`203.0.113.5` et `203.0.113.9`) | |
+| `PORTABLE-WIN` | le PC portable d'un chargé de clientèle, sous Windows, chez le même fournisseur. Il se connectera avec le client VPN intégré de Windows | `203.0.113.14` |
+| `SW-OPERATEUR` | le commutateur de l'opérateur. Un routeur Cisco ISR 2911 n'a que trois ports : l'agence de Valmont et les deux télétravailleurs partagent donc le port `Gi0/2` de `R-ISP`, qui porte une adresse pour chacun (`203.0.113.5`, `203.0.113.9` et `203.0.113.13`) | |
 
 Le FortiGate possède quatre branchements utiles :
 
@@ -66,7 +67,7 @@ Le FortiGate possède quatre branchements utiles :
 Pourquoi des adresses en `203.0.113.x` et `198.51.100.x` ? Ce ne sont pas des adresses Internet normales !
 :::
 
-Bien vu : ce sont des adresses **réservées à la documentation** (par la norme RFC 5737). On est sûr de ne jamais les rencontrer sur le vrai Internet, donc de ne gêner personne. Quant au LAN et à la DMZ, ils utilisent des adresses **privées** (`192.168.x.x`), que vous connaissez sans doute déjà : elles ne sont pas routables sur Internet, et nous apprendrons au chapitre 7 à les *traduire*.
+Bien vu : ce sont des adresses **réservées à la documentation** (par la norme RFC 5737). On est sûr de ne jamais les rencontrer sur le vrai Internet, donc de ne gêner personne. Quant au LAN et à la DMZ, ils utilisent des adresses **privées** (`192.168.x.x`), que vous connaissez sans doute déjà : elles ne sont pas routables sur Internet, et nous apprendrons au chapitre 8 à les *traduire*.
 
 ### Ouvrir la console du FortiGate
 
@@ -94,7 +95,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Wed Dec 16 14:28:52 2026
+System time: Wed Dec 23 01:41:57 2026
 Last reboot reason: power cycle
 ```
 
@@ -128,7 +129,7 @@ Une machine virtuelle sobre : un processeur, 2 Go de mémoire, et deux disques (
 Avant de continuer, vérifions quelque chose d'important. Depuis le poste `PC-ADMIN`, essayons de joindre la future passerelle, c'est-à-dire l'adresse que nous donnerons à `port1` :
 
 ```console
-[root@pc-admin ~]# ping -c 2 192.168.10.1
+root@pc-admin:~# ping -c 2 192.168.10.1
 PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
 From 192.168.10.10 icmp_seq=1 Destination Host Unreachable
 From 192.168.10.10 icmp_seq=2 Destination Host Unreachable
@@ -140,7 +141,7 @@ From 192.168.10.10 icmp_seq=2 Destination Host Unreachable
 `Destination Host Unreachable`, cent pour cent de pertes : normal, puisque le FortiGate n'a pas encore d'adresse sur `port1`. Voilà notre point de départ : un pare-feu sorti d'usine, qui ne sait encore rien du réseau qu'il doit protéger.
 
 ::: remember
-Un FortiGate neuf ne sert à rien tant qu'on ne lui a pas dit **qui sont ses voisins** (adresses des interfaces), **où est le reste du monde** (routes) et **ce qui a le droit de passer** (politiques). Ces trois étapes sont le fil conducteur des quatre premières parties.
+Un FortiGate neuf ne sert à rien tant qu'on ne lui a pas dit **qui sont ses voisins** (adresses des interfaces), **où est le reste du monde** (routes) et **ce qui a le droit de passer** (politiques). Ces trois étapes sont le fil conducteur des deux premières parties.
 :::
 
 ::: summary

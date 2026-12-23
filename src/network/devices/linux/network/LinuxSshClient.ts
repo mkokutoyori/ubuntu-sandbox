@@ -16,6 +16,7 @@
  * inbound SSH, so the client logic is shared rather than duplicated.
  */
 
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import { installedVersionIn } from '../packages/PackageState';
 import { ubuntuOpenSshRelease } from '../../../protocols/ssh/OpenSshRelease';
 import { compareAndRecordHostKey, type KnownHostsVfs } from '../../../protocols/ssh/hostkey/HostKeyChangedWarning';
@@ -73,6 +74,8 @@ export interface SshConnectionTuple {
 
 export interface SshClientResult {
   output: string;
+  stderr?: string;
+  interleaved?: string;
   exitCode: number;
   /**
    * Set once the TCP handshake reached a live sshd. Lets the caller
@@ -223,7 +226,32 @@ function clientSendEnvPatterns(opts: SshClientOpts, flags: string[]): string[] {
 
 
 
-export function execChannelOptionsFor(opts: SshClientOpts, args: string[]): ExecChannelOptions {
+export const NO_TERMINAL_ON_STDIN = 'Pseudo-terminal will not be allocated because stdin is not a terminal.';
+
+export function readsNothing(args: string[]): boolean {
+  const { flags } = splitSshCommandLine(args);
+  return flags.includes('-n') || flags.includes('-f');
+}
+
+export function runsPipedScripts(serverIdentification: string | null): boolean {
+  return serverIdentification !== null && /OpenSSH/i.test(serverIdentification) && !/windows/i.test(serverIdentification);
+}
+
+function terminalWish(flags: readonly string[]): 'none' | 'asked' | 'forced' {
+  if (flags.includes('-T')) return 'none';
+  const asked = flags.filter((flag) => flag === '-t').length;
+  if (flags.includes('-tt') || asked > 1) return 'forced';
+  return asked === 1 ? 'asked' : 'none';
+}
+
+export function terminalRefusedByStdin(args: string[], withoutCommand: boolean, piped: boolean): boolean {
+  const { flags } = splitSshCommandLine(args);
+  if (!piped || flags.includes('-T') || flags.includes('-q')) return false;
+  const wish = terminalWish(flags);
+  return wish === 'asked' || (withoutCommand && wish === 'none');
+}
+
+export function execChannelOptionsFor(opts: SshClientOpts, args: string[], piped = false): ExecChannelOptions {
   const { flags } = splitSshCommandLine(args);
   const callerEnv = opts.callerEnv ?? {};
   const send = clientSendEnvPatterns(opts, flags);
@@ -231,7 +259,8 @@ export function execChannelOptionsFor(opts: SshClientOpts, args: string[]): Exec
   for (const [name, value] of Object.entries(callerEnv)) {
     if (envNameMatches(name, send)) environment.set(name, value);
   }
-  const wantsTty = (flags.includes('-t') || flags.includes('-tt')) && !flags.includes('-T');
+  const wish = terminalWish(flags);
+  const wantsTty = wish === 'forced' || (wish === 'asked' && !piped);
   return {
     environment,
     ...(wantsAgentForwarding(flags) ? { forwardAgent: true } : {}),
@@ -533,6 +562,7 @@ export interface WireSshSuccess {
   readonly user?: string;
   readonly command: string;
   readonly settled: { readonly output: string; readonly exitCode: number } | null;
+  readonly onTerminal?: boolean;
   readonly shell: { readonly output: string; readonly exitCode: number } | null;
   readonly notices: readonly string[];
   readonly authTrace?: readonly string[];
@@ -579,51 +609,25 @@ export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], succe
   const verbose = flags.some((a) => /^-v+$/.test(a));
   const verboseHeader = verbose ? verboseTranscript(success) : '';
   const header = notices + verboseHeader + forwardingError;
+  const quiet = flags.some((a) => a === '-q' || a === '-Q');
   if (success.settled !== null) {
-    const output = success.settled.output;
+    const raw = success.settled.output;
+    const output = raw && !raw.endsWith('\n') ? `${raw}\n` : raw;
+    const farewell = success.onTerminal === true && !quiet ? `${connectionClosedLine(success.host)}\n` : '';
+    const stderr = header + farewell;
     return {
-      output: header + (output && !output.endsWith('\n') ? `${output}\n` : output),
+      output,
       exitCode: success.settled.exitCode,
+      ...(stderr === '' ? {} : { stderr, interleaved: header + output + farewell }),
     };
   }
-  if (flags.some((a) => a === '-q' || a === '-Q')) return { output: header, exitCode: 0 };
+  if (quiet) return { output: header, exitCode: 0 };
   const lines: string[] = [];
   if (success.shell !== null && success.shell.output.length > 0) lines.push(success.shell.output);
-  lines.push(connectionClosed(success.host));
+  lines.push(connectionClosedLine(success.host));
   return { output: header + lines.join('\n'), exitCode: 0 };
 }
 
-function connectionClosed(host: string): string {
-  return `Connection to ${host} closed.`;
-}
-
-
-export type RemoteQuoting = 'posix' | 'cmd';
-
-
-/**
- * Reconstruct the remote command from the positional argv that followed
- * the host. A single token is the whole command verbatim
- * (`ssh host "uname -a"`); multiple tokens are individual argv words, so
- * any containing whitespace are re-quoted to survive the remote shell's
- * re-parse intact (`ssh host bash -lc 'echo $0'`).
- */
-export function joinRemoteCommand(tokens: string[], quoting: RemoteQuoting = 'posix'): string {
-  if (tokens.length === 0) return '';
-  if (tokens.length === 1) return tokens[0].trim();
-  const quote = quoting === 'cmd'
-    ? (t: string) => `"${t.replace(/"/g, '\\"')}"`
-    : (t: string) => `'${t.replace(/'/g, "'\\''")}'`;
-  return tokens
-    .map((t) => (/\s/.test(t) ? quote(t) : t))
-    .join(' ')
-    .trim();
-}
-
-
-
-
-
-export function remoteQuotingOf(serverIdentification: string | null): RemoteQuoting {
-  return serverIdentification !== null && /windows/i.test(serverIdentification) ? 'cmd' : 'posix';
+export function joinRemoteCommand(tokens: readonly string[]): string {
+  return tokens.join(' ').trim();
 }

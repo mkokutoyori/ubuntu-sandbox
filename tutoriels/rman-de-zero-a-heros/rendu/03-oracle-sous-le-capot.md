@@ -25,11 +25,11 @@ Les processus de l'instance sont visibles comme n'importe quel programme Linux. 
 
 ```console
 oracle@srv-ora:~$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt)" | grep -v grep
-oracle        54       1  0 17:08 ?        00:00:00 ora_pmon_ORCL
-oracle        55       1  0 17:08 ?        00:00:00 ora_smon_ORCL
-oracle        56       1  0 17:08 ?        00:00:00 ora_dbw0_ORCL
-oracle        57       1  0 17:08 ?        00:00:00 ora_lgwr_ORCL
-oracle        58       1  0 17:08 ?        00:00:00 ora_ckpt_ORCL
+oracle        64       1  0 17:08 ?        00:00:00 ora_pmon_ORCL
+oracle        65       1  0 17:08 ?        00:00:00 ora_smon_ORCL
+oracle        66       1  0 17:08 ?        00:00:00 ora_dbw0_ORCL
+oracle        67       1  0 17:08 ?        00:00:00 ora_lgwr_ORCL
+oracle        68       1  0 17:08 ?        00:00:00 ora_ckpt_ORCL
 ```
 
 Leur nom suit toujours la même règle : `ora_`, puis le nom du processus, puis le nom de l'instance (`ORCL`, notre fameux `ORACLE_SID`). Voici le rôle de chacun :
@@ -178,7 +178,7 @@ Il reste deux fichiers annexes, que l'on trouve dans le dossier `dbs` de l'Oracl
 
 ```console
 oracle@srv-ora:~$ ls $ORACLE_HOME/dbs
-initORCL.ora  orapwORCL  spfileORCL.ora
+orapwORCL  spfileORCL.ora
 ```
 
 - `spfileORCL.ora` est le **fichier de paramètres serveur** (*server parameter file*, ou *spfile*). C'est le tout premier fichier qu'Oracle lit au démarrage : il contient la taille de la mémoire, l'emplacement des fichiers de contrôle, le nom de la base… L'instance peut vous dire lequel elle a utilisé :
@@ -194,7 +194,8 @@ spfile                               string      /u01/app/oracle/product/19c/db
 
   (La valeur est trop longue pour la colonne `VALUE`, qui ne fait que 30 caractères : SQL*Plus la coupe et continue sur la ligne suivante.)
 
-- `initORCL.ora` est l'ancêtre du spfile : un fichier de paramètres au format texte, que l'on peut lire et modifier avec n'importe quel éditeur. Oracle ne s'en sert que s'il ne trouve pas de spfile ;
+  Le spfile a un ancêtre, le **pfile** (`initORCL.ora`) : un fichier de paramètres au format texte, que l'on peut lire et modifier avec n'importe quel éditeur. Oracle ne s'en sert que s'il ne trouve pas de spfile, et l'installation n'en laisse pas dans ce dossier : voilà pourquoi vous ne le voyez pas ;
+
 - `orapwORCL` est le **fichier de mots de passe**. Il permet aux administrateurs de se connecter avec le privilège SYSDBA *à distance*, à travers le réseau, là où l'authentification par le système d'exploitation ne fonctionne plus.
 
 #### Ce que RMAN sauvegarde

@@ -29,7 +29,7 @@ Le **filtrage web** (*web filter*) bloque des sites selon leur adresse (URL) ou 
 
 {{step:ch12-urlfilter}}
 
-Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi `allow` (autoriser même si une autre règle bloque) ou `monitor` (laisser passer en journalisant).
+Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi choisir `allow` (laisser passer, les autres contrôles du profil s'appliquant encore), `monitor` (laisser passer en journalisant) ou `exempt` (laisser passer sans plus rien inspecter : à réserver à des sites de toute confiance).
 
 Ensuite, un **profil web** qui utilise cette liste. Notez qu'on la désigne par son **numéro** (`urlfilter-table 1`) et non par son nom :
 
@@ -56,7 +56,7 @@ Pas de page : le FortiGate a reconnu `example.com` dans la requête et ne transm
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
 
 ::: info
-Une subtilité importante : en réalité, un changement de politique ne s'applique pas aux conversations déjà en cours (les sessions déjà dans la table). Si vous activez un profil et que « rien ne se passe », videz les sessions concernées avec `diagnose sys session clear`. C'est un grand classique du dépannage.
+Une subtilité importante : un profil inspecte une conversation depuis son début. Il ne peut pas rattraper une conversation déjà entamée au moment où vous l'activez. Si « rien ne se passe » après un changement, videz les sessions concernées avec `diagnose sys session clear`, après avoir posé un filtre : sans filtre, la commande coupe **toutes** les connexions. C'est un grand classique du dépannage.
 :::
 
 ### Filtrer des fichiers par leur vrai type
@@ -93,11 +93,17 @@ Dans le simulateur, les bases sont à leur version d'origine (`Version: 1.00000`
 Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur des signatures non mises à jour ne protège plus de rien. On vérifie toujours la **date de mise à jour** des bases et l'**expiration** du contrat.
 :::
 
+### Exercices
+
+1. Bloquez tous les sous-domaines de `jeux.example`. Pourquoi `set type simple` avec `jeux.example` ne suffit-il pas ?
+2. Un employé renomme `outil.exe` en `outil.txt`, le place dans une archive chiffrée et l'envoie. Que verra le filtre de fichiers ?
+3. Vous venez d'attacher un profil à une politique, et un téléchargement interdit aboutit encore. Citez deux explications avant d'accuser le profil.
+
 ::: summary
 - Un **profil de sécurité** décrit ce que l'on cherche dans le contenu ; on l'**attache à une politique** (`utm-status enable` et `set <type>-profile`).
 - Deux modes d'inspection : **flow** (rapide, au fil de l'eau) et **proxy** (complet, plus coûteux).
 - Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
 - Les blocages se retrouvent dans les journaux **UTM** (`execute log filter category 3`).
 - Les profils à signatures (antivirus, IPS, applications) dépendent des bases FortiGuard : leur fraîcheur est un point d'audit.
-- Un changement de politique n'affecte pas les sessions déjà établies.
+- Un profil n'inspecte pas une conversation entamée avant son activation : on vide les sessions concernées.
 :::

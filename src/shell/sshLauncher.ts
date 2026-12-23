@@ -16,20 +16,24 @@
 import { Equipment } from '@/network/equipment/Equipment';
 import { WireRemoteShell } from './WireRemoteShell';
 import {
-  openWireSshShell, openWireSshConnection, resolveSshTarget,
+  openWireSshShell, openWireSshConnection, resolveSshTarget, sshDiallerOf,
+  type DialledSsh, type SshEndpoint,
   type WireSshConnectOutcome, type WireSshLoginOutcome,
 } from '@/terminal/ssh/wireSshLogin';
 import { QueuedTerminalIO } from '@/network/protocols/ssh/session/QueuedTerminalIO';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
-import type { IShell, ShellLineResult } from './IShell';
+import type { IShell, PendingInputDirective, ShellLineResult } from './IShell';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
-import { parseSshCommandLine } from '@/terminal/sessions/sshArgs';
+import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
+import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { OPENSSH_UBUNTU_22_04, OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
-import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
+import { splitCmdArgs } from '@/network/devices/windows/cmdline';
 import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 export { SSH_PASSWORD_PROMPTS } from '@/network/protocols/ssh/session/SshSession';
+import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
+import type { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import { establishedSessionLiveness } from '@/network/protocols/ssh/sessionLiveness';
 
 import type { TcpWireOutcome } from '@/network/tcp/types';
@@ -53,17 +57,25 @@ export interface SshLaunchOptions {
  */
 type LoginOutcome = WireSshConnectOutcome | WireSshLoginOutcome;
 
+type ExecOutcome =
+  | { readonly kind: 'executed'; readonly lines: string[]; readonly exitCode: number }
+  | { readonly kind: 'rejected'; readonly message: string };
+
+type RunOutcome = LoginOutcome | ExecOutcome;
+
 interface LoginRun {
   readonly io: QueuedTerminalIO;
   readonly lines: string[];
-  readonly settled: Promise<LoginOutcome>;
+  readonly settled: Promise<RunOutcome>;
+  readonly endpoint: () => SshEndpoint | null;
+  readonly release: (outcome: LoginOutcome) => void;
   parked: LoginEvent | null;
   nextEvent(): Promise<LoginEvent>;
 }
 
 type LoginEvent =
   | { readonly kind: 'prompt'; readonly text: string; readonly secret: boolean }
-  | { readonly kind: 'settled'; readonly outcome: LoginOutcome };
+  | { readonly kind: 'settled'; readonly outcome: RunOutcome };
 
 /** Resolved SSH target a shell can finalise once it has the password. */
 export interface PendingSshAuth {
@@ -72,8 +84,6 @@ export interface PendingSshAuth {
   readonly port: number;
   /** The address the host name resolved to — where the SYN went. */
   readonly address: string;
-  /** Number of failed attempts so far. */
-  attempts: number;
   /** Source IP / hostname of the launching device. */
   sourceIp?: string;
   sourceHostname?: string;
@@ -85,7 +95,11 @@ export interface PendingSshAuth {
   /** Set for `ssh user@host cmd` — the command runs on the remote over
    *  its own exec channel instead of an interactive shell. */
   execCommand?: string;
+  readonly onTerminal: boolean;
+  readonly quiet: boolean;
   readonly algorithms?: SshAlgorithmPreferences;
+  readonly strict?: StrictHostKeyChecking;
+  readonly typedArguments: readonly string[];
   run?: LoginRun;
 }
 
@@ -109,10 +123,11 @@ export async function tryInterpretSshLaunch(
   line: string,
   opts: SshLaunchOptions,
 ): Promise<SshLaunchInterpretation | null> {
-  const parsed = parseSshCommandLine(line);
+  const onWindows = opts.sourceDevice?.getOSType?.() === 'windows';
+  const parsed = parseSshCommandLine(line, onWindows ? WINDOWS_SSH_COMMAND_WORD : undefined);
   if (!parsed) return null;
 
-  const release = opts.sourceDevice?.getOSType?.() === 'windows' ? OPENSSH_WINDOWS_8_6 : OPENSSH_UBUNTU_22_04;
+  const release = onWindows ? OPENSSH_WINDOWS_8_6 : OPENSSH_UBUNTU_22_04;
   const withoutSession = sshReplyWithoutSession(line.trim().split(/\s+/).slice(1), release);
   if (withoutSession) {
     return {
@@ -129,24 +144,30 @@ export async function tryInterpretSshLaunch(
       result: { output: [OPENSSH_SSH.unreachable(parsed.host, port)] },
     };
   }
-  const resolution = await resolveSshTarget(opts.sourceDevice, parsed.host, port, OPENSSH_SSH);
+  const dials = sshDiallerOf(opts.sourceDevice) !== null;
+  const resolution = dials
+    ? { kind: 'ready' as const, address: parsed.host }
+    : await resolveSshTarget(opts.sourceDevice, parsed.host, port, OPENSSH_SSH);
   if (resolution.kind === 'failed') {
     return { kind: 'error', result: { output: [resolution.line] } };
   }
 
   const pendingAuth: PendingSshAuth = {
     user, host: parsed.host, port, address: resolution.address,
-    attempts: 0,
     sourceIp: opts.sourceIp,
     sourceHostname: opts.sourceHostname,
     sourceUser: opts.defaultUser,
     sourceDevice: opts.sourceDevice,
     ...(parsed.command !== null ? { execCommand: parsed.command } : {}),
+    onTerminal: parsed.requestTty === 'yes' || parsed.requestTty === 'force',
+    quiet: parsed.quiet,
     algorithms: parsed.algorithms,
+    strict: parsed.strict,
+    typedArguments: splitCmdArgs(line.trim()).slice(1),
   };
   const run = pendingAuth.run = startLoginRun(pendingAuth);
   const first = await run.nextEvent();
-  if (first.kind === 'settled' && first.outcome.kind === 'connected') {
+  if (first.kind === 'settled' && (first.outcome.kind === 'connected' || first.outcome.kind === 'executed')) {
     run.parked = first;
     return { kind: 'pending', result: { output: drain(run) }, pendingAuth };
   }
@@ -162,7 +183,7 @@ export async function tryInterpretSshLaunch(
     kind: 'pending',
     result: {
       output: drain(run),
-      pendingInput: { kind: 'password', promptText: first.text },
+      pendingInput: promptDirective(first),
     },
     pendingAuth,
   };
@@ -185,9 +206,13 @@ export type FinaliseAuthOutcome =
   /** `ssh user@host cmd` — the command already ran on the remote, over a
    *  real exec channel. `lines` is what it wrote. */
   | { kind: 'exec'; banner: string[]; lines: string[]; exitCode: number }
-  | { kind: 'bad-password' }
+  | { kind: 'prompt'; lines: string[]; pendingInput: PendingInputDirective }
   /** The server refuses the session outright (host-key mismatch, too many failures, ForceCommand=internal-sftp) — the caller must NOT re-prompt for a password. */
   | { kind: 'refused'; message: string };
+
+function promptDirective(event: Extract<LoginEvent, { kind: 'prompt' }>): PendingInputDirective {
+  return { kind: event.secret ? 'password' : 'text', promptText: event.text };
+}
 
 function startLoginRun(auth: PendingSshAuth): LoginRun {
   const lines: string[] = [];
@@ -215,14 +240,29 @@ function startLoginRun(auth: PendingSshAuth): LoginRun {
     address: auth.address,
     port: auth.port,
     io,
-    strict: 'accept-new' as const,
+    strict: auth.strict ?? 'ask' as const,
     algorithms: auth.algorithms,
   };
-  const settled = auth.execCommand !== undefined
-    ? openWireSshConnection(request)
-    : openWireSshShell(request);
+  const dialler = sshDiallerOf(auth.sourceDevice);
+  let dialled: DialledSsh | null = null;
+  const login: Promise<LoginOutcome> = dialler !== null
+    ? dialler.dialSsh(auth.typedArguments, io).then((result) => { dialled = result; return result.outcome; })
+    : auth.execCommand !== undefined ? openWireSshConnection(request) : openWireSshShell(request);
+  const release = (outcome: LoginOutcome): void => {
+    if (dialled !== null) dialled.release();
+    else if (outcome.kind === 'connected') outcome.session.disconnect();
+  };
+  const settled = login.then(async (outcome): Promise<RunOutcome> => {
+    if (outcome.kind !== 'connected' || 'channel' in outcome || auth.execCommand === undefined) return outcome;
+    try {
+      return await runExecOverTheWire(auth, auth.execCommand, io, outcome.session, dialled?.endpoint?.host ?? auth.host);
+    } finally {
+      release(outcome);
+    }
+  });
   const run: LoginRun = {
-    io, lines, settled,
+    io, lines, settled, release,
+    endpoint: () => dialled?.endpoint ?? null,
     get parked() { return parked; },
     set parked(event) { parked = event; },
     nextEvent: () => {
@@ -241,7 +281,7 @@ function startLoginRun(auth: PendingSshAuth): LoginRun {
 }
 
 function drain(run: LoginRun): string[] {
-  return run.lines.splice(0).filter((line) => line !== OPENSSH_PASSWORD_RETRY_NOTICE);
+  return run.lines.splice(0);
 }
 
 export function abandonPendingAuth(auth: PendingSshAuth): void {
@@ -265,84 +305,80 @@ export async function finalisePendingAuth(
     event = await run.nextEvent();
     if (event.kind === 'prompt') {
       run.parked = event;
-      auth.attempts++;
-      return { kind: 'bad-password' };
-    }
-    if (event.outcome.kind === 'auth-failed' && !run.lines.some((line) => line.includes('Received disconnect'))) {
-      run.lines.length = 0;
-      auth.attempts++;
-      return { kind: 'bad-password' };
+      return { kind: 'prompt', lines: drain(run), pendingInput: promptDirective(event) };
     }
   }
   return outcomeOf(auth, run, event.outcome);
 }
 
 async function outcomeOf(
-  auth: PendingSshAuth, run: LoginRun, outcome: LoginOutcome,
+  auth: PendingSshAuth, run: LoginRun, outcome: RunOutcome,
 ): Promise<FinaliseAuthOutcome> {
   const said = drain(run);
+  if (outcome.kind === 'executed') return { kind: 'exec', banner: said, lines: outcome.lines, exitCode: outcome.exitCode };
   if (outcome.kind !== 'connected') {
     if (outcome.kind === 'cancelled') return { kind: 'refused', message: '' };
     if (outcome.kind === 'host-key-changed') {
       return { kind: 'refused', message: [...said, 'Host key verification failed.'].join('\n') };
     }
     if (outcome.kind === 'auth-failed') {
-      auth.attempts++;
       return { kind: 'refused', message: said.join('\n') };
     }
-    return { kind: 'refused', message: outcome.message };
+    return { kind: 'refused', message: [...said, outcome.message].filter((line) => line !== '').join('\n') };
   }
-  if (!('channel' in outcome)) return runExecOverTheWire(auth, outcome.session, said);
+  if (!('channel' in outcome)) return { kind: 'refused', message: said.join('\n') };
 
   const channel = outcome.channel;
   await channel.untilQuiet?.();
   if (!channel.isOpen) {
-    outcome.session.disconnect();
+    run.release(outcome);
     const closing = (channel.takeUnclaimedOutput?.() ?? '').replace(/\n+$/, '');
     return { kind: 'refused', message: closing };
   }
   const greeting = (channel.initialMotd?.() ?? '').replace(/\n+$/, '');
   const motd = greeting === '' ? [] : greeting.split('\n').filter((line) => line.length > 0);
+  const reached = run.endpoint() ?? auth;
   const opening = channel.initialPrompt?.() ?? null;
-  const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? auth.host;
+  const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? reached.host;
   const local = outcome.session.localEndpoint;
   const clientIp = local?.ip ?? auth.sourceIp ?? '0.0.0.0';
   const clientPort = local?.port ?? 0;
   const wire = new SshInteractiveSubShell(
-    outcome.session, channel, auth.user, auth.host,
-    `/home/${auth.user}`,
-    () => outcome.session.disconnect(),
+    outcome.session, channel, reached.user, reached.host,
+    `/home/${reached.user}`,
+    () => run.release(outcome),
     promptHost,
-    establishedSessionLiveness(outcome.session, auth.sourceDevice!, auth.host),
+    establishedSessionLiveness(outcome.session, auth.sourceDevice!, reached.address),
   );
   const shell = new WireRemoteShell({
     device: auth.sourceDevice!,
-    user: auth.user,
-    remoteHost: auth.host,
+    user: reached.user,
+    remoteHost: reached.host,
     primaryKind: channel.loginShellKind?.() ?? 'bash',
     wire,
-    sshConnection: `${clientIp} ${clientPort} ${auth.address} ${auth.port}`,
-    sshClient: `${clientIp} ${clientPort} ${auth.port}`,
+    sshConnection: `${clientIp} ${clientPort} ${reached.address} ${reached.port}`,
+    sshClient: `${clientIp} ${clientPort} ${reached.port}`,
   });
   return { kind: 'success', shell, banner: [...said, ...motd] };
 }
 
 async function runExecOverTheWire(
-  auth: PendingSshAuth,
-  session: Extract<LoginOutcome, { kind: 'connected' }>['session'],
-  said: string[],
-): Promise<FinaliseAuthOutcome> {
-  const channel = session.openExecChannel(auth.execCommand ?? '');
-  if (!channel.ok) {
-    session.disconnect();
-    return { kind: 'refused', message: 'ssh: failed to open exec channel' };
-  }
-  try {
-    const result = await channel.value.execute();
-    const text = [result.stdout, result.stderr].filter((part) => part.length > 0).join('');
-    const lines = text.length === 0 ? [] : text.replace(/\n+$/, '').split('\n');
-    return { kind: 'exec', banner: said, lines, exitCode: result.exitCode };
-  } finally {
-    session.disconnect();
-  }
+  auth: PendingSshAuth, command: string, io: QueuedTerminalIO, session: SshSession, closingHost: string,
+): Promise<ExecOutcome> {
+  const channel = session.openExecChannel(command, auth.onTerminal ? remoteTerminalOptions({
+    show: (line) => io.writeLine(line),
+    ask: (prompt, secret) => io.readInput(prompt, secret).catch(() => null),
+  }) : undefined);
+  if (!channel.ok) return { kind: 'rejected', message: 'ssh: failed to open exec channel' };
+  const result = await channel.value.execute();
+  const stdout = result.unshownStdout === undefined ? result.stdout : result.unshownStdout.replace(/^\n/, '');
+  const text = [stdout, result.stderr].filter((part) => part.length > 0).join('').replace(/\n+$/, '');
+  return {
+    kind: 'executed',
+    lines: [
+      ...(text === '' ? [] : text.split('\n')),
+      ...(auth.onTerminal && !auth.quiet ? [connectionClosedLine(closingHost)] : []),
+    ],
+    exitCode: result.exitCode,
+  };
 }

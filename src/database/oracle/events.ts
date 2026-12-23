@@ -5,10 +5,8 @@ import type { AdministrativeRole } from './security/OracleSession';
  * Topics are scoped by `deviceId` so multiple Oracle-bearing servers
  * coexist on the shared bus without cross-talk.
  *
- * Currently emitted alongside the legacy
- * `syncAlertLogToDevice` / `syncDatafilesToDevice` /
- * `syncOracleProcessesToDevice` calls. Phase 7's `OracleFilesystemSync`
- * adapter subscribes to these and centralises the FS materialisation.
+ * The `OracleFilesystemSync` adapter subscribes to these and centralises
+ * the FS materialisation.
  */
 
 import type { InstanceState } from './OracleInstance';
@@ -54,6 +52,7 @@ export interface OracleServerProcessStoppedPayload extends OracleDeviceRef {
 
 export interface OracleAlertLogEntryAddedPayload extends OracleDeviceRef {
   line: string;
+  text: string;
 }
 
 export interface OracleListenerConnectionLoggedPayload extends OracleDeviceRef {
@@ -213,6 +212,8 @@ export interface OracleSqlParsedPayload extends OracleSessionRef {
   text: string;
   commandType: number | null;
   parsingSchema: string;
+  module: string | null;
+  action: string | null;
   hardParse: boolean;
 }
 
@@ -248,6 +249,9 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   /** RMAN-style identifiers carried for V$BACKUP_SET / V$BACKUP_PIECE. */
   setId: number;
   pieceId: number;
+  setCount?: number;
+  pieceNo?: number;
+  sectionBlocks?: number;
   copyNo?: number;
   type: 'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   handle: string;
@@ -258,6 +262,7 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   tag?: string;
   incrementalLevel?: 0 | 1 | null;
   controlfileIncluded?: boolean;
+  spfileModifiedAt?: number;
   datafiles?: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
   inputBytes?: number;
@@ -294,7 +299,7 @@ export interface RmanOutputLine {
   readonly recid: number;
   readonly stamp: number;
   readonly session: RmanStatusKey;
-  readonly owner: RmanStatusKey;
+  readonly owner: RmanStatusKey | null;
   readonly output: string;
   readonly rmanSid: number;
 }
@@ -330,10 +335,14 @@ export interface OracleArchiveLogUnavailablePayload extends OracleDeviceRef {
   unavailable: boolean;
 }
 
+export type OracleBlockCorruptionType = 'CHECKSUM' | 'CORRUPT' | 'LOGICAL' | 'ALL ZERO';
+
 export interface OracleBlockCorruptionFoundPayload extends OracleDeviceRef {
   fileNo: number;
+  block?: number;
   blocks: number;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
+  seenByBackup?: boolean;
 }
 
 export interface OracleDataGuardSwitchoverRequestedPayload extends OracleDeviceRef {
@@ -379,13 +388,15 @@ export interface OracleBackupCorruptionFoundPayload extends OracleDeviceRef {
   setStamp: number;
   fileNo: number;
   blocks: number;
+  block?: number;
   markedCorrupt: boolean;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
   kind: 'BACKUPSET' | 'COPY';
 }
 
 export interface OracleBlockCorruptionRepairedPayload extends OracleDeviceRef {
   fileNo: number;
+  block?: number;
 }
 
 export interface OracleListenerEventPayload extends OracleDeviceRef {
@@ -394,12 +405,17 @@ export interface OracleListenerEventPayload extends OracleDeviceRef {
   port?: number;
 }
 
-export interface OracleSessionLongopsPayload extends OracleSessionRef {
+export interface OracleSessionLongopsPayload extends OracleDeviceRef {
+  session: { sid: number; serial: number; username: string };
   opname: string;
   target: string;
+  targetDesc?: string;
   sofar: number;
   totalwork: number;
   units: string;
+  context?: number;
+  startedAt?: number;
+  updatedAt?: number;
 }
 
 /** `sid` is the numeric V$SESSION.SID, not OracleDeviceRef's string instance SID. */
@@ -442,6 +458,7 @@ export interface OracleDatafileRenamedPayload extends OracleDeviceRef {
   tablespace: string;
   oldPath: string;
   newPath: string;
+  onDisk: 'CONTROL_FILE_ONLY' | 'MOVE' | 'COPY';
 }
 
 export interface OracleDatafileResizedPayload extends OracleDeviceRef {
@@ -548,6 +565,13 @@ export interface OracleServerParameterFileWrittenPayload extends OracleDeviceRef
   text: string;
 }
 
+export interface OracleAuditOsFileAppendedPayload extends OracleDeviceRef {
+  path: string;
+  text: string;
+  created: boolean;
+  timestamp: Date;
+}
+
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   sessionId: number;
   username: string;
@@ -562,6 +586,7 @@ export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   terminal: string;
   audited: boolean;
   sysOperation: boolean;
+  spid: number | null;
 }
 
 // ── Security & forensic events ────────────────────────────────────────
@@ -795,6 +820,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
+  | { topic: 'oracle.audit.os-file-appended';           payload: OracleAuditOsFileAppendedPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
   | { topic: 'oracle.flashback.event';                   payload: OracleFlashbackEventPayload }

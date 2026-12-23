@@ -185,12 +185,16 @@ describe('Audit trail recording', () => {
     expect(names).toContain('ACTION_NAME');
   });
 
-  it('DBA_AUDIT_SESSION records active sessions', () => {
+  it('DBA_AUDIT_SESSION records active sessions, and no SYSDBA one', () => {
     exec('AUDIT SESSION');
+    exec('CREATE USER active_one IDENTIFIED BY pw');
+    exec('GRANT CREATE SESSION TO active_one');
+    db.connect('active_one', 'pw');
     db.connectAsSysdba();
     const rs = exec("SELECT USERNAME FROM DBA_AUDIT_SESSION");
     const usernames = (rs.rows ?? []).map(r => r[0]);
-    expect(usernames).toContain('SYS');
+    expect(usernames).toContain('ACTIVE_ONE');
+    expect(usernames).not.toContain('SYS');
   });
 
   it('UNIFIED_AUDIT_TRAIL has DBUSERNAME column', () => {

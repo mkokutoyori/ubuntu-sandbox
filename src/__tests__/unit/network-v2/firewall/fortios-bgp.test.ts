@@ -169,7 +169,7 @@ describe('config router bgp', () => {
     horloge.advance(CONVERGENCE_MS);
 
     expect(await voisin.executeCommand('show ip bgp summary'))
-      .toMatch(/10\.0\.0\.1\s+4\s+65001.*Established/);
+      .toMatch(/10\.0\.0\.1\s+4\s+65001.*\s\d\d:\d\d:\d\d\s+\d+$/m);
   });
 
   it('le prefixe distant est appris et la vue le marque `B`', async () => {

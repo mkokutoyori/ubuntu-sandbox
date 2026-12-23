@@ -111,6 +111,7 @@ import './v_buffer_pool';
 import './v_buffer_pool_statistics';
 import './v_bh';
 import './v_backup_set';
+import './v_backup_spfile';
 import './v_backup_piece';
 import './v_backup_files';
 import './v_backup_datafile';

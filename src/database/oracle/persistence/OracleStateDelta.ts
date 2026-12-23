@@ -2,19 +2,13 @@ import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
-import { DataPumpEngine, type DataPumpDump } from '../datapump/DataPumpEngine';
-import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
+import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
+import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { listSchemaObjects, type SchemaObjectKind, type SchemaObjectRef } from '../metadata/SchemaObjects';
+
+export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
-
-export type SchemaObjectKind = Extract<MetadataObjectType,
-  'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
-
-export interface SchemaObjectRef {
-  kind: SchemaObjectKind;
-  owner: string;
-  name: string;
-}
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
@@ -103,6 +97,14 @@ const accounts: DeltaSection = {
   },
 };
 
+function tablesAddedToSystemSchemas(live: OracleDatabase, factory: OracleDatabase): DataPumpDump['tables'] {
+  const schemas = live.storage.getSchemas().filter((schema) => EXCLUDED_SCHEMAS.has(schema.toUpperCase()));
+  const added = schemas.flatMap((schema) => live.storage.getTableNames(schema)
+    .filter((name) => !factory.storage.tableExists(schema, name))
+    .map((name) => `${schema}.${name}`));
+  return added.length === 0 ? [] : new DataPumpEngine(live).export({ schemas, tables: added }).dump.tables;
+}
+
 const tables: DeltaSection = {
   capture(live, factory) {
     const factoryTables = new Map(new DataPumpEngine(factory).export({ full: true }).dump.tables
@@ -114,7 +116,7 @@ const tables: DeltaSection = {
       .filter((k) => !liveTables.has(k))
       .map((k) => ({ schema: k.slice(0, k.indexOf('.')), name: k.slice(k.indexOf('.') + 1) }));
     return {
-      dump: { ...dump, tables: changed },
+      dump: { ...dump, tables: [...changed, ...tablesAddedToSystemSchemas(live, factory)] },
       ...(droppedTables.length > 0 ? { droppedTables } : {}),
     };
   },
@@ -126,24 +128,6 @@ const tables: DeltaSection = {
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
   },
 };
-
-function listSchemaObjects(db: OracleDatabase): SchemaObjectRef[] {
-  const refs: SchemaObjectRef[] = [];
-  for (const v of db.storage.getAllViews()) refs.push({ kind: 'VIEW', owner: v.schema, name: v.name });
-  for (const { schema, sequence } of db.storage.getAllSequences()) refs.push({ kind: 'SEQUENCE', owner: schema, name: sequence.name });
-  for (const schema of db.storage.getSchemas()) {
-    for (const i of db.storage.getIndexes(schema)) refs.push({ kind: 'INDEX', owner: schema, name: i.name });
-  }
-  for (const s of db.storage.getAllSynonyms()) refs.push({ kind: 'SYNONYM', owner: s.owner, name: s.name });
-  for (const t of db.storage.getAllTriggers()) refs.push({ kind: 'TRIGGER', owner: t.schema, name: t.name });
-  for (const u of db.catalog.getStoredUnits()) {
-    const kind = u.type.toUpperCase().replace(' ', '_');
-    if (kind === 'PROCEDURE' || kind === 'FUNCTION' || kind === 'PACKAGE' || kind === 'PACKAGE_BODY') {
-      refs.push({ kind, owner: u.schema, name: u.name });
-    }
-  }
-  return refs;
-}
 
 function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
   return new MetadataExtractor(db.storage, db.catalog).getDdl(ref.kind, ref.name, ref.owner);
@@ -390,5 +374,7 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
 }
 
 export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta): void {
-  for (const section of SECTIONS) section.restore(db, delta);
+  db.instance.systemTriggers.withoutFiring(() => {
+    for (const section of SECTIONS) section.restore(db, delta);
+  });
 }

@@ -144,7 +144,7 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
     if (!symbolic) {
       const node = sourcePath.lstatNode();
       if (node === null) {
-        streams.diagnostic(`ln: failed to access ${quoteShell(source)}: No such file or directory`);
+        streams.diagnostic(`ln: failed to access ${quoteShell(source)}: ${sourcePath.absence()}`);
         streams.exitCode = 1;
         continue;
       }
@@ -154,8 +154,8 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
         continue;
       }
     }
-    if (ctx.uid !== 0 && linkPath.parent().inode() && !linkPath.parent().isWritableDir()) { fail('Permission denied'); continue; }
     if (!symbolic && !mayLinkSource(ctx, sourcePath.lstatNode(), actor)) { fail('Operation not permitted'); continue; }
+    if (ctx.uid !== 0 && (!linkPath.parent().isReachable() || (linkPath.parent().inode() && !linkPath.parent().isWritableDir()))) { fail('Permission denied'); continue; }
     const flagged = symbolic ? ctx.vfs.mayCreate(linkPath.value) : ctx.vfs.mayLink(sourcePath.value, linkPath.value);
     if (flagged !== null) { fail(strerror(flagged)); continue; }
     const parentNode = linkPath.parent().inode();
@@ -175,7 +175,11 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
       } else if (!force && backup === 'none') { fail('File exists'); continue; }
       if (backup !== 'none') makeBackup(ctx.vfs, linkPath.value, backup, suffix);
       else if (existing.type === 'directory') { fail('File exists'); continue; }
-      else ctx.vfs.deleteFile(linkPath.value);
+      else {
+        const kept = linkPath.removalRefusal();
+        if (kept !== null) { fail(kept); continue; }
+        ctx.vfs.deleteFile(linkPath.value);
+      }
     }
     let target = source;
     if (symbolic && relative) target = relativeTarget(linkPath.value, ctx.vfs.normalizePath(source, ctx.cwd));

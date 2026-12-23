@@ -551,11 +551,12 @@ export class QueryResultRenderer {
       if (parsed !== null) return formatInterval(parsed, interval);
     }
     if (longText && typeof value === 'string') return value.slice(0, this.settings.longLength ?? 80);
-    if (timestamp !== undefined && !format && (typeof value === 'string' || value instanceof Date)) {
+    const datetimeDefault = format === undefined || format === '' || alphanumericFormatWidth(format) !== null;
+    if (timestamp !== undefined && datetimeDefault && (typeof value === 'string' || value instanceof Date)) {
       const rendered = this.renderTimestamp(value instanceof Date ? `${value.toISOString().slice(0, 19).replace('T', ' ')}.${String(value.getUTCMilliseconds()).padStart(3, '0')}` : value, timestamp);
       if (rendered !== null) return rendered;
     }
-    if (isDate && !format) {
+    if (isDate && datetimeDefault) {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
       if (d) return renderDateFormat(d, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }

@@ -1,3 +1,4 @@
+import type { ClientNlsOutcome } from '@/database/oracle/nls/ClientNls';
 /**
  * Session options + state.
  */
@@ -26,6 +27,8 @@ export interface RmanSessionOptions {
   readonly catalog?:        InMemoryRmanCatalog;
   /** Optional device-scoped config. Same persistence pattern as `catalog`. */
   readonly config?:         RmanConfig;
+  readonly clientNls?:      ClientNlsOutcome;
+  readonly bequeathLogonError?: () => string | undefined;
 }
 
 export type RmanSessionState = 'IDLE' | 'CONNECTING' | 'CONNECTED' | 'RUNNING_JOB' | 'DISCONNECTED';

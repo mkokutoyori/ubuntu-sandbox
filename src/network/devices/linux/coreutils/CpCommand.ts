@@ -64,6 +64,7 @@ export interface CpRequest {
   dereference: 'always' | 'command-line' | 'never' | null;
   parents: boolean;
   removeDestination: boolean;
+  force: boolean;
   attributesOnly: boolean;
   reflink: 'auto' | 'always' | 'never';
   operands: string[];
@@ -75,7 +76,7 @@ function parseArguments(args: readonly string[]): Parsed {
   const request: CpRequest = {
     recursive: false, preserve: new Set(), noClobber: false, interactive: false, oneFileSystem: false, verbose: false, updateOnly: false,
     hardLink: false, symbolicLink: false, backup: 'none', suffix: '~', noTargetDirectory: false, targetDirectory: null,
-    dereference: null, parents: false, removeDestination: false, attributesOnly: false,
+    dereference: null, parents: false, removeDestination: false, force: false, attributesOnly: false,
     reflink: 'never', operands: [],
   };
   const addPreserve = (word: string | undefined, remove: boolean): string | null => {
@@ -111,7 +112,7 @@ function parseArguments(args: readonly string[]): Parsed {
       case '3': problem = addPreserve(item.argument, true); break;
       case 'n': request.noClobber = true; request.interactive = false; break;
       case 'i': request.interactive = true; request.noClobber = false; break;
-      case 'f': break;
+      case 'f': request.force = true; break;
       case 'v': request.verbose = true; break;
       case 'u': request.updateOnly = true; break;
       case 'l': request.hardLink = true; break;
@@ -207,7 +208,10 @@ class Copier {
       || (depth === 0 && (request.dereference === 'command-line' || (request.dereference === null && !request.recursive)));
     const inode = link.type === 'symlink' && follow ? ctx.vfs.resolveInode(source) : link;
     if (inode === null) { this.fail(`cannot stat ${quoteShell(sourceName)}: No such file or directory`); return; }
+    if (!ctx.vfs.path(target, '/', actorOf(ctx)).isReachable()) { this.fail(`cannot stat ${quoteShell(targetName)}: Permission denied`); return; }
     const existing = ctx.vfs.lstat(target);
+    const parent = ctx.vfs.path(target, '/', actorOf(ctx)).parent();
+    const parentRefusal = ctx.uid !== 0 && parent.inode() !== null && !parent.isWritableDir() ? 'Permission denied' : null;
     if (inode.type === 'directory') {
       if (!request.recursive) { this.fail(`-r not specified; omitting directory ${quoteShell(sourceName)}`); return; }
       const resolved = existing !== null && existing.type === 'symlink' ? ctx.vfs.resolveInode(target) : existing;
@@ -225,12 +229,15 @@ class Copier {
         return;
       }
       if (resolved === null) {
+        if (parentRefusal !== null) { this.fail(`cannot create directory ${quoteShell(targetName)}: ${parentRefusal}`); return; }
         const mode = request.preserve.has('mode') ? inode.permissions & 0o7777 : inode.permissions & 0o777 & ~ctx.umask;
         if (!ctx.vfs.mkdir(target, mode, ctx.uid, ctx.gid)) { this.fail(`cannot create directory ${quoteShell(targetName)}: No such file or directory`); return; }
         this.announce(sourceName, targetName, null);
       } else if (request.verbose) this.announce(sourceName, targetName, null);
       const rootDevice = request.oneFileSystem ? ctx.deviceOf?.(source) : undefined;
-      for (const entry of ctx.vfs.listDirectory(source) ?? []) {
+      const entries = ctx.vfs.listDirectory(source);
+      if (entries === null) this.fail(`cannot access ${quoteShell(sourceName)}: Permission denied`);
+      for (const entry of entries ?? []) {
         if (entry.name === '.' || entry.name === '..' || `${source}/${entry.name}` === target) continue;
         if (rootDevice !== undefined && ctx.vfs.lstat(`${source}/${entry.name}`)?.type === 'directory' && ctx.deviceOf?.(`${source}/${entry.name}`) !== rootDevice) continue;
         this.copy(`${source}/${entry.name}`, `${target}/${entry.name}`, `${sourceName}/${entry.name}`, `${targetName}/${entry.name}`, depth + 1);
@@ -256,8 +263,17 @@ class Copier {
     let backup: string | null = null;
     if (existing !== null && request.backup !== 'none') {
       backup = makeBackup(ctx.vfs, target, request.backup, request.suffix);
-    } else if (existing !== null && (request.removeDestination || request.hardLink || request.symbolicLink || inode.type === 'symlink')) {
+    } else if (existing !== null && (request.removeDestination || request.hardLink || request.symbolicLink || inode.type === 'symlink'
+      || (request.force && (ctx.openRefusal?.(target) ?? null) !== null))) {
+      const kept = ctx.vfs.removalRefusal(target);
+      if (kept !== null) { this.fail(`cannot remove ${quoteShell(targetName)}: ${kept}`); return; }
       ctx.vfs.deleteFile(target);
+    }
+    const makesLink = request.hardLink || request.symbolicLink || inode.type === 'symlink';
+    const refusal = makesLink ? parentRefusal : ctx.openRefusal?.(target) ?? null;
+    if (refusal !== null && refusal !== 'No such file or directory') {
+      this.fail(`cannot create ${!makesLink ? 'regular file' : request.hardLink ? 'hard link' : 'symbolic link'} ${quoteShell(targetName)}: ${refusal}`);
+      return;
     }
     if (request.hardLink || request.symbolicLink) {
       const made = request.symbolicLink ? ctx.vfs.createSymlink(target, sourceName, ctx.uid, ctx.gid) : ctx.vfs.createHardLink(target, source);
@@ -277,8 +293,11 @@ class Copier {
     }
     const keepContent = request.attributesOnly && ctx.vfs.lstat(target) !== null;
     if (!keepContent) {
-      const content = request.attributesOnly ? '' : ctx.vfs.readFile(source) ?? inode.content;
-      const created = ctx.vfs.createFileAt(target, content, inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+      const content = request.attributesOnly ? '' : ctx.vfs.readFile(source);
+      if (content === null) { this.fail(`cannot open ${quoteShell(sourceName)} for reading: Permission denied`); return; }
+      const declaredBytes = request.attributesOnly || inode.generator !== undefined || inode.size <= content.length ? undefined : inode.size;
+      const created = ctx.vfs.createFileAt(target, content, inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid, [], declaredBytes);
+      if (created !== null && !request.attributesOnly && (inode.overwrittenRanges ?? []).length > 0) ctx.vfs.setOverwrittenRanges(target, inode.overwrittenRanges ?? []);
       if (created === null && !ctx.vfs.hasRoomFor(target, content, false)) {
         ctx.vfs.createFileAt(target, '', inode.permissions & 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
         this.fail(`error writing ${quoteShell(targetName)}: ${strerror('ENOSPC')}`);
@@ -328,18 +347,13 @@ export function runCp(ctx: ShellContext, args: readonly string[], stdin: string 
     const sourceName = typed;
     const source = ctx.vfs.path(sourceName, ctx.cwd, actor);
     const sourceNode = source.lstatNode();
-    if (sourceNode === null) { copier.fail(`cannot stat ${quoteShell(typed)}: No such file or directory`); continue; }
+    if (sourceNode === null) { copier.fail(`cannot stat ${quoteShell(typed)}: ${source.absence()}`); continue; }
     if (/\/$/.test(sourceName) && sourceNode.type !== 'directory' && !(sourceNode.type === 'symlink' && source.isDirectory())) {
       copier.fail(`cannot stat ${quoteShell(typed)}: Not a directory`);
       continue;
     }
     if (ctx.uid !== 0) {
       if (sourceNode.type === 'file' && !source.canRead()) { copier.fail(`cannot open ${quoteShell(typed)} for reading: Permission denied`); continue; }
-      const destinationDirectory = intoDirectory ? destination : destination.parent();
-      if (destinationDirectory.inode() && !destinationDirectory.isWritableDir()) {
-        copier.fail(`cannot create regular file ${quoteShell(destinationName)}: Permission denied`);
-        continue;
-      }
     }
     let relative = baseOf(sourceName);
     if (request.parents) relative = sourceName.replace(/^\/+/, '');

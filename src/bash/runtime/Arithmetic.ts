@@ -64,7 +64,7 @@ class Evaluator {
   }
 
   private syntaxError(message: string, tokenStart = this.position): ArithmeticError {
-    return new ArithmeticError(`${this.text.trimStart()}: ${message} (error token is "${this.text.slice(tokenStart)}")`);
+    return new ArithmeticError(`${this.text.trimStart()}: ${message} (error token is "${this.text.slice(tokenStart)}")`, undefined, { expression: this.text, reason: message });
   }
 
   private startsWith(operator: string): boolean {

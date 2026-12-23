@@ -4,8 +4,7 @@
  * frame (`----FSSO logons----`, `Total number of logons listed: 0, filtered: 0`, `----end of FSSO logons----`), `server-status` and
  * `summary` are silent, an unknown word is a parse error before it; `test authserver bogus` is a parse error before `bogus`, `radius`
  * with an unknown server answers `'<name>' is not a valid radius server name`, `local` with too few arguments prints its usage line.
- * The exchange with an existing RADIUS server (`authenticate '<user>' against '<method>' failed, assigned_rad_session_id=...`) is NOT
- * built: it answers the explicit "not built" refusal rather than a made-up transcript.
+ * The exchange with an existing server is real since probe-fortigate-ldap-search-groups-and-ldaps.
  * Discriminated with git stash on src/network: 5 of 6 fall before the change; the witness (`diagnose test application dnsproxy` still
  * answers) passes either way.
  */

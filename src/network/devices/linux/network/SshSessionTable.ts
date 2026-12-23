@@ -17,7 +17,6 @@ import type { UtmpSync } from './UtmpSync';
 export class SshSessionTable {
   private active = new Map<string, SshSession>();
   private history: SshSession[] = [];
-  private nextPts = 0;
   private sync: UtmpSync | null = null;
   private now: () => Date = simulationDate;
 
@@ -36,12 +35,20 @@ export class SshSessionTable {
 
   private nextAuditId = 2;
 
+  get upcomingAuditId(): number { return this.nextAuditId; }
+
   open(init: Omit<SshSessionInit, 'tty'> & { tty?: string }): SshSession {
-    const tty = init.tty ?? this.allocateTty();
+    const tty = init.tty ?? this.nextTty();
     const session = new SshSession({ loginAt: this.now(), ...init, tty, auditId: init.auditId ?? this.nextAuditId++ });
     this.active.set(this.key(session), session);
-    this.sync?.openSession(this.toRecord(session));
+    if (session.onTerminal) this.sync?.openSession(this.toRecord(session));
     return session;
+  }
+
+  attachTerminal(session: SshSession): void {
+    if (session.onTerminal) return;
+    session.onTerminal = true;
+    this.sync?.openSession({ ...this.toRecord(session), sshdPid: session.sshdPid });
   }
 
   close(ttyOrKey: string, reason: string = 'normal'): boolean {
@@ -53,7 +60,7 @@ export class SshSessionTable {
         s.close(reason, closedAt);
         this.history.push(s);
         this.active.delete(k);
-        this.sync?.closeSession(s.tty, closedAt);
+        if (s.onTerminal) this.sync?.closeSession(s.tty, closedAt);
         removed = true;
       }
     }
@@ -91,11 +98,10 @@ export class SshSessionTable {
   }
 
   nextTty(): string {
-    return `pts/${this.nextPts}`;
-  }
-
-  private allocateTty(): string {
-    return `pts/${this.nextPts++}`;
+    const held = new Set(Array.from(this.active.values(), (session) => session.tty));
+    let index = 0;
+    while (held.has(`pts/${index}`)) index++;
+    return `pts/${index}`;
   }
 
   private key(s: SshSession): string {

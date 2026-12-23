@@ -22,7 +22,7 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
+import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
@@ -63,6 +63,8 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  scnAt?(timeMs: number): number | null;
+  timeOfScn?(scn: number): number | null;
   packageExecutable?(packageName: string): boolean;
   activeTransactionId?(): number | null;
   userId?(username: string): number | null;
@@ -329,6 +331,19 @@ export class ScalarFunctionEvaluator {
       // Date functions
       case 'SYSDATE': return this.host.clockText().sysdate;
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
+      case 'TIMESTAMP_TO_SCN': {
+        if (args[0] == null) return null;
+        const instant = instantMsOf(args[0], this.host.serverZone());
+        const scn = instant === null ? null : this.host.scnAt?.(instant) ?? null;
+        if (scn === null) throw oracleFailure(ORACLE_ERRORS.ORA_08180);
+        return scn;
+      }
+      case 'SCN_TO_TIMESTAMP': {
+        if (args[0] == null) return null;
+        const instant = this.host.timeOfScn?.(Number(args[0])) ?? null;
+        if (instant === null) throw oracleFailure(ORACLE_ERRORS.ORA_08181);
+        return wallTimestampOf(instant, this.host.serverZone());
+      }
       case 'TO_CHAR': {
         if (args[0] == null) return null;
         if (typeof args[0] === 'number') {
@@ -394,7 +409,6 @@ export class ScalarFunctionEvaluator {
       }
 
       // System functions
-      case 'USER': return this.host.getContext().currentUser;
       case 'SYS_CONTEXT': {
         if (args[0] == null || args[1] == null || (args.length > 2 && args[2] == null)) return null;
         const value = this.sysContextValue(String(args[0]).toUpperCase(), String(args[1]).toUpperCase());
@@ -579,14 +593,15 @@ export class ScalarFunctionEvaluator {
 
   private functionContext(): SqlFunctionContext {
     const context = this.host.getContext();
+    const sessionUser = (context.session as { sessionUser?: string } | undefined)?.sessionUser ?? context.currentUser;
     return {
-      currentUser: context.currentUser,
+      sessionUser,
       currentSchema: context.currentSchema,
       compare: (a, b) => this.host.compareValues(a, b),
       coerceDate: value => this.wallDate(value as CellValue),
       clockText: () => this.host.clockText(),
       formatDate,
-      userId: () => this.host.userId?.(context.currentUser) ?? null,
+      userId: () => this.host.userId?.(sessionUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),

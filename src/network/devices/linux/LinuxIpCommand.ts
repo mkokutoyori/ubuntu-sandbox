@@ -25,6 +25,7 @@ import {
   toJsonText,
 } from './commands/net/IpJsonFormat';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { strerror } from '@/network/core/Errno';
 
 // ─── Network Context Interface ──────────────────────────────────────
 
@@ -735,7 +736,7 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
   const c = opts.color;
   const lines: string[] = [];
   lines.push(`${idx}: ${c.ifname(`${info.name}: `)}<${uniqueFlags.join(',')}> mtu ${info.mtu} qdisc ${qdisc}${info.master ? ` master ${info.master}` : ''} state ${c.operstate(state, `${state} `)}group ${group}${qlen}`);
-  lines.push(`    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`);
+  if (family === 'any') lines.push(`    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`);
   if (opts.stats) lines.push(...statsLines(info));
 
   if (family !== 'inet6' && info.ip && info.cidr !== null) {
@@ -2087,33 +2088,87 @@ function ipRuleShow(ctx: IpNetworkContext): string {
 
 // ─── ip netns ───────────────────────────────────────────────────────
 
-const IP_NETNS_HELP = `Usage: ip netns list
-       ip netns add NAME
-       ip netns delete NAME
-       ip netns exec NAME cmd ...`;
+const IP_NETNS_HELP = `Usage:\tip netns list
+\tip netns add NAME
+\tip netns attach NAME PID
+\tip netns set NAME NETNSID
+\tip [-all] netns delete [NAME]
+\tip netns identify [PID]
+\tip netns pids NAME
+\tip [-all] netns exec [NAME] cmd ...
+\tip netns monitor
+\tip netns list-id [target-nsid POSITIVE-INT] [nsid POSITIVE-INT]
+NETNSID := auto | POSITIVE-INT`;
+
+const NETNS_VERBS = ['list', 'show', 'lst', 'list-id', 'help', 'add', 'set', 'delete', 'identify', 'pids', 'exec', 'monitor', 'attach'] as const;
+type NetnsVerb = (typeof NETNS_VERBS)[number];
+const NAME_MAX = 255;
+const IP_EXIT_FAILURE = 255;
+const EXEC_FAILURE_STATUS = 1;
+const NO_NETNS_NAME = 'No netns name specified';
+
+function iprouteMatches(word: string, full: string): boolean {
+  return word !== '' && full.startsWith(word);
+}
+
+function netnsVerb(word: string): NetnsVerb | null {
+  return NETNS_VERBS.find((verb) => iprouteMatches(word, verb)) ?? null;
+}
+
+function invalidNetnsName(name: string): boolean {
+  return name === '' || new TextEncoder().encode(name).length > NAME_MAX || name.includes('/') || name === '.' || name === '..';
+}
+
+export interface NetnsExecRequest {
+  readonly name: string;
+  readonly command: readonly string[];
+}
+
+export interface NetnsExecResult {
+  readonly output: string;
+  readonly exitCode: number;
+  readonly stderr?: string;
+}
+
+export function netnsExecRequest(args: readonly string[]): NetnsExecRequest | null {
+  let at = 0;
+  while (at < args.length && args[at].startsWith('-')) at += args[at] === '-f' || args[at] === '-family' ? 2 : 1;
+  if (args[at] !== 'netns') return null;
+  const [verb, name, ...command] = args.slice(at + 1);
+  if (verb === undefined || netnsVerb(verb) !== 'exec') return null;
+  if (name === undefined || invalidNetnsName(name) || command.length === 0) return null;
+  return { name, command };
+}
+
+export function netnsOpenFailure(name: string): NetnsExecResult {
+  return { output: '', stderr: `Cannot open network namespace "${name}": ${strerror('ENOENT')}`, exitCode: IP_EXIT_FAILURE };
+}
+
+export function netnsExecFailure(program: string, errno: 'ENOENT' | 'EACCES'): NetnsExecResult {
+  return { output: '', stderr: `exec of "${program}" failed: ${strerror(errno)}`, exitCode: EXEC_FAILURE_STATUS };
+}
 
 function ipNetns(ctx: IpNetworkContext, args: string[]): string {
   const netns = ctx.netns;
   if (!netns) return 'RTNETLINK answers: Operation not supported';
-
-  if (args.length === 0 || args[0] === 'list' || args[0] === 'show') {
-    return netns.list().join('\n');
+  if (args.length === 0) return netns.list().join('\n');
+  if (args.length > 1 && invalidNetnsName(args[1])) return `Invalid netns name "${args[1]}"`;
+  switch (netnsVerb(args[0])) {
+    case 'list':
+    case 'show':
+    case 'lst':
+      return netns.list().join('\n');
+    case 'help':
+      return IP_NETNS_HELP;
+    case 'add':
+      return args[1] === undefined ? NO_NETNS_NAME : netns.add(args[1]);
+    case 'delete':
+      return args[1] === undefined ? NO_NETNS_NAME : netns.remove(args[1]);
+    case 'exec':
+      return args[1] === undefined ? NO_NETNS_NAME : 'No command specified';
+    default:
+      return `Command "${args[0]}" is unknown, try "ip netns help".`;
   }
-  if (args[0] === 'add') {
-    const name = args[1];
-    if (!name) return 'Usage: ip netns add NAME';
-    return netns.add(name);
-  }
-  if (args[0] === 'del' || args[0] === 'delete') {
-    const name = args[1];
-    if (!name) return 'Usage: ip netns delete NAME';
-    return netns.remove(name);
-  }
-  if (args[0] === 'exec') {
-    return 'Error: "ip netns exec" requires the async ip command wrapper.';
-  }
-  if (args[0] === 'help') return IP_NETNS_HELP;
-  return `Command "${args[0]}" is unknown, try "ip netns help".`;
 }
 
 // ─── ip xfrm ────────────────────────────────────────────────────────

@@ -12,14 +12,13 @@
  *   ALTER DATABASE OPEN RESETLOGS
  */
 
+import { exchangeWithCopy } from '../core/switchedDatafile';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
-import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
-import { BackupSetFactory } from '../catalog/BackupSetFactory';
-import { RmanTag } from '../values/RmanTag';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { formatFailureTime, oracleStamp, rmanWall } from '../core/pureUtils';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 const NOT_CONNECTED: RmanError = rmanFailure(RMAN_ERRORS.RMAN_06171);
@@ -124,17 +123,6 @@ export class ListDbUniqueNameCommand implements IRmanCommand<string[]> {
   }
 }
 
-export class AlterDatabaseOpenResetlogsCommand implements IRmanCommand<string[]> {
-  readonly name = 'ALTER DATABASE OPEN RESETLOGS';
-  execute(): Result<string[], RmanError> {
-    return ok([
-      'Statement processed',
-      'database opened',
-      'new database incarnation registered',
-    ]);
-  }
-}
-
 export class SwitchDatafileCommand implements IRmanCommand<string[]> {
   readonly name = 'SWITCH DATAFILE';
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
@@ -151,21 +139,10 @@ export class SwitchDatafileCommand implements IRmanCommand<string[]> {
       const destination = setNewname?.get(file.fileNo) ?? file.path;
       const copy = snapshot.value.sets.find(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.path === destination && set.datafiles.some(entry => entry.fileNo === file.fileNo));
       if (copy === undefined) return err(rmanStack(failureAt, RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, destination)));
-      const oldImage = ctx.vfs.readFile(file.path);
-      const newImage = ctx.vfs.readFile(destination);
       const renamed = ctx.runSqlStatement?.(`ALTER DATABASE RENAME FILE '${file.path}' TO '${destination}'`);
       if (renamed?.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_01009, renamed.error));
-      if (oldImage.ok) ctx.vfs.writeFile(file.path, oldImage.value);
-      if (newImage.ok) ctx.vfs.writeFile(destination, newImage.value);
-      const dropped = catalog.deleteBackupSet(copy.bsKey);
-      if (dropped.ok === false) return dropped;
-      const previous = BackupSetFactory.createBackupSet({
-        scn: ctx.getCurrentScn?.() ?? 0, type: 'DATAFILECOPY', level: 0, path: file.path, sizeBytes: file.sizeBytes, tag: RmanTag.of(''), nowMs: rmanNowMs(ctx), elapsedMs: 0,
-        datafiles: [Object.freeze({ fileNo: file.fileNo, level: 0 as 0 | 1, ckpScn: copy.datafiles[0].ckpScn, ckpTime: rmanNowMs(ctx), path: file.path })],
-      });
-      const recorded = catalog.recordBackupSet(previous);
-      if (recorded.ok === false) return recorded;
-      ctx.setDatafileNeedsRecovery?.(file.fileNo, true);
+      const exchanged = exchangeWithCopy(ctx, catalog, file, copy);
+      if (exchanged.ok === false) return exchanged;
       lines.push(`datafile ${file.fileNo} switched to datafile copy`, `input datafile copy RECID=${copy.pieces[0].key.bpKey} STAMP=${oracleStamp(ctx, copy.pieces[0].completionTime)} file name=${destination}`);
     }
     return ok(lines);
@@ -174,10 +151,16 @@ export class SwitchDatafileCommand implements IRmanCommand<string[]> {
 
 export class ResetDatabaseCommand implements IRmanCommand<string[]> {
   readonly name = 'RESET DATABASE';
-  execute(args: string[]): Result<string[], RmanError> {
-    const inc = args[0] ?? '';
-    if (inc) return ok([`database reset to incarnation ${inc}`]);
-    return ok(['database reset to current incarnation']);
+  execute(args: string[], { ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
+    const wanted = args[0] ?? '';
+    const state = ctx.getInstanceState?.();
+    if (state === 'SHUTDOWN') return err(rmanInstanceDown(false));
+    if (state === 'NOMOUNT') return err(rmanDatabaseNotMounted());
+    const refused = (cause: string): Result<string[], RmanError> =>
+      err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03009_RESET_DATABASE, formatFailureTime(rmanWall(ctx))), cause));
+    if (wanted === '') return recoveryCatalog ? ok(['database reset to current incarnation']) : refused(RMAN_ERRORS.RMAN_20008);
+    const refusal = ctx.resetToIncarnation?.(Number(wanted)) ?? null;
+    return refusal === null ? ok([`database reset to incarnation ${wanted}`]) : refused(refusal);
   }
 }
 

@@ -14,7 +14,10 @@
  */
 
 
-import { pemToCert } from '@/network/pki/pem';
+import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
+import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
+import { certToPem, pemToCert } from '@/network/pki/pem';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
@@ -22,6 +25,7 @@ import { findWmiClass } from '@/network/devices/windows/WmiClasses';
 import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
+import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { ServiceControlError, type ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
 import type { WindowsServer } from '@/network/devices/WindowsServer';
@@ -72,7 +76,7 @@ import type {
   IFileSystemProvider, IRegistryProvider, IServiceProvider,
   INetworkProvider, PingProbeOptions, IProcessProvider, IUserProvider, IEventLogProvider,
   IVpnProvider, IScheduledTaskProvider, IDiskProvider, IEnvironmentProvider,
-  IRemotingProvider, IRemoteComputer, ICapabilityProvider, CapabilityInfo,
+  IRemotingProvider, RemoteConnectionRequest, RemoteRunspace, PSSessionEntry, ICapabilityProvider, CapabilityInfo,
   IRoleProvider, WindowsFeatureInfo,
   ISmbProvider, SmbShareInfo, SmbSessionInfo,
   IAdProvider, AdUserInfo, AdGroupInfo, AdComputerInfo, AdOrgUnitInfo, AdOpResult, AdSiteInfo,
@@ -89,12 +93,12 @@ import type {
   DistributionGroupInfo, GalEntryInfo, ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, QueueInfo, MailboxDatabaseCopyInfo, TransportServiceInfo, TransportServiceChange, MessageTrackingFilterInfo, MessageTrackingEntryInfo,
   ServiceHealthCheckInfo, MailflowTestResultInfo,
   IAdcsProvider, AdcsOpResult, CaTemplateInfo, CertificateRequestResultInfo,
-  IPkiProvider, IssuedCertInfo,
+  IPkiProvider, StoredCertificateInfo,
   IDfsProvider, DfsOpResult, DfsTargetInfo, DfsFolderInfo, DfsrSyncResultInfo,
   DfsReferralPriorityClassInfo, DfsrGroupInfoView, DfsrMembershipInfoView,
   IRdpProvider, RdpOpResult, RdpSessionInfo,
   IClusterProvider, ClusterOpResult, ClusterNodeInfo, ClusterPeerInfo, ClusterGroupInfo,
-  IWsusProvider, WsusOpResult, WsusUpdateInfo, WsusApprovalActionInfo,
+  IWsusProvider,
   IWindowsUpdateProvider,
   IPrintProvider, PrintOpResult, PrintJobInfo,
   ILicensingProvider, LicenseStateInfo,
@@ -103,7 +107,7 @@ import type {
   IDhcpServerProvider, DhcpOpResult, DhcpScopeInfo, DhcpLeaseInfo,
   INpsProvider, NpsOpResult, NasClientInfo, NetworkPolicyInfo,
   ConnectionRequestPolicyConditionsInfo, ConnectionRequestPolicyInfo,
-  DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, LocalUserChanges,
+  DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
   NetAdapterEntry, AdapterStatisticsInfo, IPAddressInfo, RouteInfo, EventLogEntryInfo,
   NicTeamInfo, NicTeamMemberInfo, NicTeamNicInfo, NewNicTeamRequest, SetNicTeamRequest,
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
@@ -134,9 +138,16 @@ import type {
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { expandHomePath } from './homePath';
 import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
-import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
+import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
+import { WINRM_CANNOT_CONNECT, WINRM_NAME_NOT_RESOLVED, WINRM_UNREACHABLE } from '@/network/devices/windows/server/winrm/WinRmClient';
+import { WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmListenerSettings, type WinRmTransport } from '@/network/devices/windows/WindowsWinRmConfig';
+import { winRmConfigTree, winRmListenerContainer, type WinRmContainer } from '@/network/devices/windows/WinRmConfigTree';
+import { decodeItems, encodeInvocation } from '@/powershell/remoting/RemoteInvocation';
+import { NON_INTERACTIVE_HOST } from '@/powershell/cmdlets/confirmation';
+import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
+import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
-import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
@@ -178,6 +189,7 @@ function dotNetIoMessage(absPath: string, win32Error: string | undefined): strin
 }
 
 function dotNetIoError(absPath: string, win32Error: string | undefined): Error {
+  if (win32Error === WIN32_MESSAGES.get(225)) return new VirusInfectedError(absPath);
   return win32Error === WIN32_MESSAGES.get(5) ? new UnauthorizedAccessError(absPath) : new Error(dotNetIoMessage(absPath, win32Error));
 }
 
@@ -504,7 +516,10 @@ class WindowsSmbAdapter implements ISmbProvider {
     // 5142 — « un objet de partage réseau a été ajouté ». C'est
     // l'événement de la *création* ; 5140 est celui de l'*accès*, et les
     // confondre revient à croire qu'un partage créé a déjà été utilisé.
-    if (res.ok) this.pc.auditShareAdded?.(name, path);
+    if (res.ok) {
+      this.pc.auditShareAdded?.(name, path);
+      this.pc.allowFileSharingThroughFirewall?.();
+    }
     return res;
   }
   removeShare(name: string) {
@@ -1613,6 +1628,8 @@ function toServiceInfo(
 class WindowsProcessAdapter implements IProcessProvider {
   constructor(private readonly pc: WindowsPC) {}
 
+  private elevatedAccount: string | null = null;
+
   private mgr() { return this.pc.getProcessManager(); }
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
   private info(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess): ProcessInfo {
@@ -1651,6 +1668,19 @@ class WindowsProcessAdapter implements IProcessProvider {
       opts?.user ?? (this.pc as unknown as { getCurrentUser?: () => string }).getCurrentUser?.() ?? 'User',
       { session: 'Console', sessionId: 1 },
     );
+    return spawned ? this.info(spawned) : null;
+  }
+  requestElevation(imageName: string): 'granted' | 'cancelled' | 'denied' {
+    const answer = this.pc.requestElevation(imageName);
+    if (answer.outcome === 'granted') this.elevatedAccount = answer.account;
+    return answer.outcome;
+  }
+  startElevated(imageName: string, opts: { arguments?: string }): ProcessInfo | null {
+    const account = this.elevatedAccount ?? this.pc.getUserManager().currentUser;
+    this.elevatedAccount = null;
+    const parent = this.mgr().getAllProcesses().find(p => p.name.toLowerCase() === 'explorer.exe');
+    const spawned = this.mgr().spawnProcess(imageName, parent?.pid ?? 1, account, { session: 'Console', sessionId: 1, elevation: 'full' });
+    this.pc.noteElevatedLaunch({ program: imageName, commandArguments: opts.arguments ?? '', account });
     return spawned ? this.info(spawned) : null;
   }
   checkCredential(userName: string, password: string): boolean {
@@ -1753,19 +1783,23 @@ class WindowsUserAdapter implements IUserProvider {
   removeGroupMember(group: string, member: string): string {
     return this.mgr().removeGroupMember(group, member);
   }
-  getGroupMembers(group: string): UserInfo[] {
+  getGroupMembers(group: string): GroupMemberInfo[] {
     const g = this.mgr().getGroup(group);
     if (!g) return [];
     this.pc.announceGroupEnumeration('group-members', g.name, POWERSHELL_HOST_APPLICATION);
-    const out: UserInfo[] = [];
-    for (const memberName of g.members) {
-      const u = this.mgr().getUser(memberName);
-      if (u) out.push(toUserInfo(u, this.mgr()));
-    }
-    return out;
+    return g.members.map((member): GroupMemberInfo => {
+      const local = this.mgr().getUser(member);
+      if (local) return { objectClass: 'User', name: `${this.pc.getHostname().toUpperCase()}\\${local.name}`, principalSource: 'Local', sid: local.sid };
+      const principal = this.mgr().domainPrincipal(member);
+      return { objectClass: principal?.kind ?? 'User', name: member, principalSource: 'ActiveDirectory', sid: principal?.sid ?? '' };
+    });
   }
   isAdmin(userName: string): boolean {
     return this.mgr().isAdmin(userName);
+  }
+  administersNow(userName: string): boolean {
+    const current = userName.toLowerCase() === this.mgr().currentUser.toLowerCase();
+    return current ? this.mgr().isCurrentUserAdmin() : this.mgr().isAdmin(userName);
   }
 }
 
@@ -2466,6 +2500,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
 
   // ─ DNS ──────────────────────────────────────────────────────────────────
 
+  getTcpipNetbios(interfaceGuid: string): number { return this.pc.netbiosOptionOf(interfaceGuid); }
+  setTcpipNetbios(interfaceGuid: string, option: number): number { return this.pc.setNetbiosOption(interfaceGuid, option); }
   getDnsServers(ifAlias: string): string[] {
     const m = this.pc as unknown as { getDnsServers?: (n: string) => string[] };
     return m.getDnsServers ? m.getDnsServers(toPortName(ifAlias) ?? ifAlias) : [];
@@ -2918,6 +2954,10 @@ class WindowsEnvironmentAdapter implements IEnvironmentProvider {
   private sessionModulePath: string | null = null;
 
   constructor(private readonly pc: WindowsPC) {}
+
+  osVersion(): string {
+    return this.pc.getIdentity().kernel.version;
+  }
 
   private inherited(): Map<string, string> {
     return (this.pc as unknown as { getEnvVars?: () => Map<string, string> }).getEnvVars?.()
@@ -3702,38 +3742,39 @@ class WindowsAdcsAdapter implements IAdcsProvider {
 const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
 const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 
+function storedCertificateInfo(c: X509Certificate): StoredCertificateInfo {
+  return {
+    thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
+    notBefore: c.notBefore, notAfter: c.notAfter, enhancedKeyUsage: c.extensions?.extKeyUsage ?? [],
+  };
+}
+
 class WindowsPkiAdapter implements IPkiProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  newSelfSignedCertificate(dnsName: string, extKeyUsage: readonly string[] = ['serverAuth']): IssuedCertInfo & { thumbprint: string } {
+  newSelfSignedCertificate(dnsNames: readonly string[], extKeyUsage: readonly string[] = ['serverAuth']): StoredCertificateInfo {
     const now = this.pc.simulatedDate().getTime();
-    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage });
+    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsNames[0]}`, { now, extKeyUsage, subjectAltName: dnsNames.map(name => `DNS:${name}`) });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
-    return { thumbprint, serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer, notBefore: cert.notBefore, notAfter: cert.notAfter };
+    return { ...storedCertificateInfo(cert), thumbprint };
   }
 
-  listCertificates(): (IssuedCertInfo & { thumbprint: string })[] {
-    return this.pc.getCertStore().list().map(c => ({
-      thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
-      notBefore: c.notBefore, notAfter: c.notAfter,
-    }));
+  listCertificates(): StoredCertificateInfo[] {
+    return this.pc.getCertStore().list().map(storedCertificateInfo);
   }
 
   certificateStores(location: string): readonly string[] | null {
     return PKI_LOCATIONS.some((known) => known.toLowerCase() === location.toLowerCase()) ? PKI_STORES : null;
   }
 
-  certificatesIn(location: string, store: string): readonly (IssuedCertInfo & { thumbprint: string })[] | null {
+  certificatesIn(location: string, store: string): readonly StoredCertificateInfo[] | null {
     const stores = this.certificateStores(location);
     const name = stores?.find((known) => known.toLowerCase() === store.toLowerCase());
     if (name === undefined) return null;
     if (location.toLowerCase() !== 'localmachine') return [];
     const certificates = name === 'My' ? this.pc.getCertStore().list()
       : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : [];
-    return certificates.map((c) => ({
-      thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
-      notBefore: c.notBefore, notAfter: c.notAfter,
-    }));
+    return certificates.map(storedCertificateInfo);
   }
 
   removeCertificate(location: string, store: string, thumbprint: string): boolean {
@@ -3745,17 +3786,20 @@ class WindowsPkiAdapter implements IPkiProvider {
     return found !== undefined && this.pc.removeTrustedCertificateAuthority(found);
   }
 
-  trustRootCertificate(pem: string): (IssuedCertInfo & { thumbprint: string }) | null {
+  exportCertificate(thumbprint: string): string | null {
+    const wanted = thumbprint.toUpperCase();
+    const found = [...this.pc.getCertStore().list(), ...this.pc.getTrustedCertificateAuthorities()].find((c) => certificateThumbprint(c) === wanted);
+    return found === undefined ? null : certToPem(found);
+  }
+
+  trustRootCertificate(pem: string): StoredCertificateInfo | null {
     const cert = pemToCert(pem);
     if (cert === null) return null;
     const known = this.pc.getTrustedCertificateAuthorities().some(
       (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,
     );
     if (!known) this.pc.addTrustedCertificateAuthority(cert);
-    return {
-      thumbprint: certificateThumbprint(cert), serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer,
-      notBefore: cert.notBefore, notAfter: cert.notAfter,
-    };
+    return storedCertificateInfo(cert);
   }
 }
 
@@ -3833,24 +3877,32 @@ class WindowsWsusAdapter implements IWsusProvider {
     return role;
   }
 
-  listCatalog(): WsusUpdateInfo[] { return this.requireRole('Get-WsusUpdate').listCatalog(); }
-
-  approveUpdate(kbId: string, targetGroup: string, action: WsusApprovalActionInfo): WsusOpResult {
+  listProducts() { return this.requireRole('Get-WsusProduct').listProducts(); }
+  selectProduct(title: string, enabled: boolean) { this.requireRole('Set-WsusProduct').selectProduct(title, enabled); }
+  synchronise() { this.requireRole('Get-WsusServer').synchroniseCatalog(); }
+  listCatalog() { return this.requireRole('Get-WsusUpdate').listCatalog(); }
+  listComputers() { return this.requireRole('Get-WsusComputer').listComputers(); }
+  listGroups() { return this.requireRole('Get-WsusServer').listGroups(); }
+  createGroup(name: string) { return this.requireRole('Get-WsusServer').createGroup(name); }
+  approveUpdate(kbId: string, targetGroup: string, action: 'Install' | 'Uninstall' | 'NotApproved') {
     return this.requireRole('Approve-WsusUpdate').approve(kbId, targetGroup, action);
   }
+  declineUpdate(kbId: string) { return this.requireRole('Deny-WsusUpdate').decline(kbId); }
+  port() {
+    this.requireRole('Get-WsusServer');
+    return WSUS_PORT;
+  }
 }
-
-// ── Windows Update client adapter (unconditional — every SKU) ────────────
 
 class WindowsUpdateClientAdapter implements IWindowsUpdateProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  setWuSettings(wuServer: string, targetGroup?: string): void {
-    this.pc.wsus.setWuServer(wuServer);
-    if (targetGroup !== undefined) this.pc.wsus.setTargetGroup(targetGroup);
-  }
-
-  getWindowsUpdates(): WsusUpdateInfo[] { return this.pc.getWindowsUpdates(); }
+  pointAtServer(server: string, targetGroup?: string): void { configureIntranetServer(this.pc.registry, server, targetGroup); }
+  search(criteria: string) { return this.pc.updateAgent.search(criteria); }
+  download(kbId: string) { return this.pc.updateAgent.download(kbId); }
+  install(kbId: string) { return this.pc.updateAgent.install(kbId); }
+  isDownloaded(kbId: string) { return this.pc.updateAgent.isDownloaded(kbId); }
+  rebootRequired() { return this.pc.updateAgent.rebootRequired; }
 }
 
 // ── Print and Document Services adapter (Server Manager — WindowsServer only, gated on Print-Services) ──
@@ -3903,28 +3955,36 @@ class WindowsLicensingAdapter implements ILicensingProvider {
 // script block dispatched there truly runs against that device's services /
 // processes / registry / event log, not the caller's.
 
-interface RemotableDevice {
-  getHostname(): string;
-  getPowerShellInterpreter(): { invokeRemote(block: PSScriptBlock, positionalArgs: PSValue[]): PSValue };
-  winrm: { enabled: boolean };
-  eventLog?: PSEventLogProvider;
-}
-
 class WindowsCapabilityAdapter implements ICapabilityProvider {
   constructor(private readonly pc: WindowsPC) {}
 
   private isServerEdition(): boolean { return this.pc.getWindowsEdition() === 'server'; }
 
   list(): CapabilityInfo[] {
-    return RSAT_CAPABILITIES.map(capability => ({
+    const host = this.pc.openSshHost();
+    return [
+      ...OPENSSH_CAPABILITIES.map(capability => ({ capability, installed: openSshInstalled(host, capability) })),
+      ...RSAT_CAPABILITIES.map(capability => ({ capability, installed: this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name) })),
+    ].map(({ capability, installed }) => ({
       name: capability.name, displayName: capability.displayName, description: capability.description,
-      state: this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name) ? 'Installed' : 'NotPresent',
+      state: installed ? 'Installed' : 'NotPresent',
     }));
   }
 
+  private elevationRefusal(): { ok: false; message: string } | null {
+    return this.pc.getUserManager().isCurrentUserAdmin() ? null : { ok: false, message: WIN32_MESSAGES.get(740)! };
+  }
+
   add(name: string): { ok: boolean; message: string } {
+    const refusal = this.elevationRefusal();
+    if (refusal !== null) return refusal;
+    const openSsh = openSshCapabilityNamed(name);
+    if (openSsh !== undefined) {
+      installOpenSsh(this.pc.openSshHost(), openSsh);
+      return { ok: true, message: '' };
+    }
     const capability = RSAT_CAPABILITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
-    if (!capability) return { ok: false, message: `The capability "${name}" is not available: only the RSAT tools built in this simulator can be added.` };
+    if (!capability) return { ok: false, message: `The capability "${name}" is not available: only OpenSSH and the RSAT tools built in this simulator can be added.` };
     if (this.isServerEdition() || this.pc.rsatCapabilities.has(capability.name)) return { ok: true, message: '' };
     this.pc.rsatCapabilities.add(capability.name);
     capability.register(this.pc.cmdletOverlay);
@@ -3932,6 +3992,13 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
   }
 
   remove(name: string): { ok: boolean; message: string } {
+    const refusal = this.elevationRefusal();
+    if (refusal !== null) return refusal;
+    const openSsh = openSshCapabilityNamed(name);
+    if (openSsh !== undefined) {
+      removeOpenSsh(this.pc.openSshHost(), openSsh);
+      return { ok: true, message: '' };
+    }
     const capability = RSAT_CAPABILITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
     if (!capability) return { ok: false, message: `The capability "${name}" is not available.` };
     if (this.isServerEdition()) return { ok: false, message: 'The tools of a Windows Server are part of the edition and cannot be removed here; uninstall the role management feature instead.' };
@@ -3946,22 +4013,75 @@ class WindowsCapabilityAdapter implements ICapabilityProvider {
 class WindowsRemotingAdapter implements IRemotingProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  private local(): { winrm: { enable(): void; enabled: boolean; credSSP: boolean } } {
-    return this.pc as unknown as { winrm: { enable(): void; enabled: boolean; credSSP: boolean } };
+  private readonly held: PSSessionEntry[] = [];
+  private lastSessionId = 0;
+
+  openRunspace(request: RemoteConnectionRequest): RemoteRunspace | { readonly error: string } {
+    return this.pc.journaled(() => ({ value: this.dial(request) })) ?? { error: 'Access is denied.' };
   }
 
-  /**
-   * PRD-Windows-Server.md §5 P4: reachability (and, when a credential is
-   * supplied, authentication) is now decided by a real TCP/5985 dial
-   * through this device's own `TcpStack` — genuine routing/cables/
-   * firewalls — rather than a topology-wide `findHostByAddress` lookup.
-   * `findHostByAddress` is still used to obtain the target DEVICE OBJECT
-   * once the real dial has confirmed reachability: this simulator runs
-   * every device in one JS process, so script execution itself still
-   * delegates to the target's own interpreter (`invokeRemote`) — there is
-   * no real wire representation of a `PSScriptBlock` AST to ship, only
-   * the connection-establishment step is real.
-   */
+  private dial(request: RemoteConnectionRequest): RemoteRunspace | { readonly error: string } {
+    const opening = this.pc.openWinRmRunspace(request);
+    if (opening.ok === false) return { error: opening.error };
+    const { runspace } = opening;
+    const { computerName } = request;
+    return {
+      instanceId: newGuid(),
+      computerName,
+      isOpen: () => runspace.isOpen,
+      invoke: (script) => {
+        const reply = this.pc.journaled(() => runspace.invoke(encodeInvocation(script)));
+        if (reply === null) return { error: NON_INTERACTIVE_HOST };
+        return reply.ok === true ? decodeItems(reply) : { error: String(reply.message ?? 'Access is denied.') };
+      },
+      enter: (keepOpen) => this.pc.noteEnteredSession({
+        computerName, user: request.credential?.username ?? this.pc.getUserManager().currentUser, runspace, keepOpen,
+      }),
+      close: () => runspace.close(),
+    };
+  }
+
+  createSession(runspace: RemoteRunspace, name?: string): PSSessionEntry {
+    const known = this.held.find(entry => entry.runspace === runspace);
+    if (known !== undefined) return known;
+    const id = ++this.lastSessionId;
+    const entry: PSSessionEntry = { id, name: name ?? `Runspace${id}`, runspace };
+    this.held.push(entry);
+    return entry;
+  }
+
+  sessions(): readonly PSSessionEntry[] { return this.held; }
+
+  removeSession(instanceId: string): void {
+    const index = this.held.findIndex(entry => entry.runspace.instanceId === instanceId);
+    if (index >= 0) this.held.splice(index, 1)[0].runspace.close();
+  }
+
+  promptForCredential(request: CredentialRequest): { username: string; password: string } | null {
+    return this.pc.promptForCredential(request);
+  }
+
+  winRmConfiguration(): { root: WinRmContainer; serviceRunning: boolean; administrator: boolean } {
+    const { winrm } = this.pc;
+    const { children } = winRmConfigTree(winrm);
+    return {
+      root: {
+        name: 'localhost',
+        children: [...children.map(node => (node.name === 'Winrs' ? { ...node, name: 'Shell' } : node)), winRmListenerContainer(winrm, this.pc.winRmAddresses())],
+      },
+      serviceRunning: winrm.serviceRunning,
+      administrator: this.pc.getUserManager().isCurrentUserAdmin(),
+    };
+  }
+
+  askToContinue(request: ContinueRequest): boolean | null { return this.pc.askToContinue(request); }
+
+  addListener(transport: WinRmTransport, settings: WinRmListenerSettings): string | null { return this.pc.winrm.addListener(transport, settings); }
+
+  removeListener(transport: WinRmTransport): void { this.pc.winrm.removeListener(transport); }
+
+  startWinRmService(): void { this.pc.winrm.startService(); }
+
   runCommand(computerName: string, line: string, credential?: { username: string; password: string }): { ok: boolean; output?: string; error?: string } {
     return this.pc.runRemoteCommand(computerName, line, credential);
   }
@@ -3972,50 +4092,25 @@ class WindowsRemotingAdapter implements IRemotingProvider {
 
   localComputerName(): string { return this.pc.getHostname(); }
 
-  resolveComputer(name: string, credential?: { username: string; password: string }): IRemoteComputer | null {
-    return this.reachComputer(name, (targetIp) => credential
-      ? this.pc.dialWinRm(targetIp, credential.username, credential.password).ok
-      : this.pc.dialWinRmAsCurrentIdentity(name, targetIp).ok);
+  identifyComputer(name: string, useSsl = false, port?: number): { code: string; message: string } | null {
+    const target = this.pc.resolveHostnameSync(name)?.toString();
+    if (target === undefined) return { code: '2150859193', message: WINRM_NAME_NOT_RESOLVED };
+    const stack = this.pc.getTcpStack();
+    if (useSsl) {
+      const outcome = probeTlsPeer(stack, target, port ?? WINRM_HTTPS_PORT, {
+        servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
+      });
+      return outcome.ok && outcome.verified ? null : { code: '2150859046', message: WINRM_UNREACHABLE };
+    }
+    const attempt = stack.open(target, port ?? WINRM_HTTP_PORT);
+    attempt.socket?.close();
+    if (attempt.outcome === 'open') return null;
+    return attempt.outcome === 'refused' ? { code: '2150858770', message: WINRM_CANNOT_CONNECT } : { code: '2150859046', message: WINRM_UNREACHABLE };
   }
 
-  identifyComputer(name: string, useSsl = false): IRemoteComputer | null {
-    return this.reachComputer(name, (targetIp) => {
-      if (useSsl) {
-        const outcome = probeTlsPeer(this.pc.getTcpStack(), targetIp, WINRM_HTTPS_PORT, {
-          servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
-        });
-        return outcome.ok && outcome.verified;
-      }
-      const probe = this.pc.getTcpStack().connect(targetIp, 5985);
-      if (!probe || probe.state !== 'established') return false;
-      probe.close();
-      return true;
-    });
-  }
-
-  private reachComputer(name: string, admits: (targetIp: string) => boolean): IRemoteComputer | null {
-    const targetIp = this.pc.resolveHostnameSync(name);
-    if (!targetIp) return null;
-    const found = findHostByAddress(targetIp.toString());
-    if (!found || found.poweredOff || found.interfaceDown) return null;
-    const device = found.device as unknown as Partial<RemotableDevice>;
-    if (typeof device.getPowerShellInterpreter !== 'function' || !device.winrm) return null;
-    if (!admits(targetIp.toString())) return null;
-
-    const interp = device.getPowerShellInterpreter();
-    const hostname = device.getHostname?.() ?? name;
-    const winrm = device.winrm;
-    return {
-      hostname,
-      eventLog: device.eventLog === undefined ? undefined : new WindowsEventLogAdapter(device.eventLog),
-      invoke: (block, positionalArgs) => interp.invokeRemote(block, positionalArgs),
-      isRemotingEnabled: () => winrm.enabled,
-    };
-  }
-
-  enablePSRemoting(): void { this.local().winrm.enable(); }
-  isLocalRemotingEnabled(): boolean { return this.local().winrm.enabled; }
-  isLocalCredSSPEnabled(): boolean { return this.local().winrm.credSSP; }
+  enablePSRemoting(): void { this.pc.enableRemoteManagement(); }
+  isLocalRemotingEnabled(): boolean { return this.pc.winrm.enabled; }
+  isLocalCredSSPEnabled(): boolean { return this.pc.winrm.credSSP; }
 }
 
 // ── Public factory ─────────────────────────────────────────────────────────
@@ -4099,7 +4194,9 @@ export function createWindowsPSProviders(
     rdp:            new WindowsRdpAdapter(pc),
     cluster:        pc.getRoleManager() ? new WindowsClusterAdapter(pc) : null,
     wsus:           pc.getRoleManager() ? new WindowsWsusAdapter(pc) : null,
+    defender:       { engine: pc.defender, isAdmin: () => pc.getUserManager().isCurrentUserAdmin(), machineId: () => pc.machineUuid() },
     windowsUpdate:  new WindowsUpdateClientAdapter(pc),
+    power:          { request: (kind) => pc.power.requestFromCim(kind) },
     print:          pc.getRoleManager() ? new WindowsPrintAdapter(pc) : null,
     licensing:      new WindowsLicensingAdapter(pc),
     capabilities:   new WindowsCapabilityAdapter(pc),

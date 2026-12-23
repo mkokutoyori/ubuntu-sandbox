@@ -26,7 +26,7 @@ export interface BridgedFrame {
 
 export interface EgressDeps {
   readonly nextHopFor: (iface: string, destination: string) => string | undefined;
-  readonly resolvedMac: (ip: string) => MACAddress | undefined;
+  readonly resolvedMac: (ip: string, iface: string) => MACAddress | undefined;
   readonly buildRequest: (ip: string, iface: string) => ARPPacket | undefined;
   readonly emitArp: (request: ARPPacket, iface: string) => void;
   readonly portMac: (iface: string) => MACAddress;
@@ -34,7 +34,7 @@ export interface EgressDeps {
 
 export interface EgressHost {
   nextHopFor(iface: string, destination: string): string | undefined;
-  resolvedMac(ip: string): MACAddress | undefined;
+  resolvedMac(ip: string, iface: string): MACAddress | undefined;
   buildRequest(ip: string, iface: string): ARPPacket | undefined;
   portMac(iface: string): MACAddress;
   sendFrame(iface: string, frame: EthernetFrame): void;
@@ -43,7 +43,7 @@ export interface EgressHost {
 export function egressDepsOf(host: EgressHost): EgressDeps {
   return {
     nextHopFor: (iface, to) => host.nextHopFor(iface, to),
-    resolvedMac: (ip) => host.resolvedMac(ip),
+    resolvedMac: (ip, iface) => host.resolvedMac(ip, iface),
     buildRequest: (ip, iface) => host.buildRequest(ip, iface),
     emitArp: (request, iface) =>
       { host.sendFrame(iface, arpFrame(host.portMac(iface), request)); },
@@ -71,14 +71,14 @@ export function buildEgressFrame(
 export function resolveNextHopMac(
   deps: EgressDeps, nextHop: string, egressPort: string,
 ): MACAddress | undefined {
-  const known = deps.resolvedMac(nextHop);
+  const known = deps.resolvedMac(nextHop, egressPort);
   if (known) return known;
 
   const request = deps.buildRequest(nextHop, egressPort);
   if (!request) return undefined;
 
   deps.emitArp(request, egressPort);
-  return deps.resolvedMac(nextHop);
+  return deps.resolvedMac(nextHop, egressPort);
 }
 
 export function arpFrame(source: MACAddress, packet: ARPPacket): EthernetFrame {

@@ -41,6 +41,7 @@ Name    : RemoteDesktop-UserMode-In-TCP
 Enabled : True
 PS C:\> netstat -an | Select-String ":3389"
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
+  TCP    [::]:3389              [::]:0                 LISTENING
 ```
 
 - le service `TermService` **tourne** (`Running`) ;
@@ -66,7 +67,7 @@ PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
 PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "RemoteInteractive"
-C:\Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
+Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
 PS C:\> Remove-Item C:\Windows\Temp\droits.inf
 ```
 
@@ -186,8 +187,8 @@ Le nom `rdp-tcp#0` est celui de la **connexion** ; le numéro 2 est celui de la 
 ```powershell
 PS C:\Users\adm-tech> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
- administrator         console             1  Active      none   12/20/2026 2:28 PM
->adm-tech              rdp-tcp#0           2  Active         .   12/20/2026 2:45 PM
+ administrator         console             1  Active      none   12/22/2026 5:14 PM
+>adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
 ```
 
 Le point dans la colonne `IDLE TIME` signifie « actif il y a moins d'une minute ». La console, elle, affiche `none`.
@@ -226,9 +227,9 @@ Donnons-lui ce droit, et seulement celui-là :
 ```powershell
 PS C:\> Add-LocalGroupMember -Group "Remote Desktop Users" -Member marie
 PS C:\> Get-LocalGroupMember "Remote Desktop Users"
-ObjectClass Name  PrincipalSource SID
------------ ----  --------------- ---
-User        marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
+ObjectClass Name             PrincipalSource SID
+----------- ----             --------------- ---
+User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
 ```
 
 Et Marie réessaie :
@@ -308,11 +309,11 @@ PS C:\Compta> qwinsta
  services                                    0  Disc
  console           Administrator             1  Active
  rdp-tcp#0         adm-tech                  2  Active  rdpwd
->rdp-tcp#2         marie                     3  Active  rdpwd
+>rdp-tcp#3         marie                     3  Active  rdpwd
  rdp-tcp                                 65536  Listen
 ```
 
-Pas de nouvelle bannière PowerShell, et l'invite est restée dans `C:\Compta` : c'est la même session, toujours l'ID 3, rattachée à une nouvelle connexion (`rdp-tcp#2` ; la `rdp-tcp#1` était celle qu'elle vient de fermer). Pour la fermer vraiment, il faut **se déconnecter de sa session** (*log off*) avec la commande `logoff`, tapée dans la session. Mais Marie est pressée, et elle ferme encore la fenêtre :
+Pas de nouvelle bannière PowerShell, et l'invite est restée dans `C:\Compta` : c'est la même session, toujours l'ID 3, rattachée à une nouvelle connexion (`rdp-tcp#3` : la `rdp-tcp#1` a servi à son essai refusé, la `rdp-tcp#2` est celle qu'elle vient de fermer). Pour la fermer vraiment, il faut **se déconnecter de sa session** (*log off*) avec la commande `logoff`, tapée dans la session. Mais Marie est pressée, et elle ferme encore la fenêtre :
 
 ```powershell
 PS C:\Compta> tsdiscon
@@ -341,14 +342,14 @@ Et la session de Marie ? Fermer la session d'un autre utilisateur demande le **c
 ```powershell
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/20/2026 2:28 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/20/2026 2:45 PM
- marie                                     3  Disc           .   12/20/2026 2:45 PM
+>administrator         console             1  Active      none   12/22/2026 5:14 PM
+ adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
+ marie                                     3  Disc           .   12/22/2026 5:30 PM
 PS C:\> logoff 3
 PS C:\> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/20/2026 2:28 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/20/2026 2:45 PM
+>administrator         console             1  Active      none   12/22/2026 5:14 PM
+ adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
 ```
 
 La session de Marie a disparu. Le technicien a fini ; il ferme **sa** session proprement, avec `logoff` sans argument, qui ferme la session courante :
@@ -369,7 +370,7 @@ Chaque ouverture de session par le Bureau à distance laisse un **4624** de type
 PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\s+10' } | Group-Object Id | Format-Table Name,Count
 Name Count
 ---- -----
-4624     2
+4624     3
 4634     2
 PS C:\> auditpol /get /subcategory:"Other Logon/Logoff Events"
 System audit policy
@@ -378,7 +379,7 @@ Logon/Logoff
   Other Logon/Logoff Events               No Auditing
 ```
 
-Deux ouvertures (celle du technicien et la première de Marie ; sa reconnexion n'en est pas une nouvelle), deux fermetures, et aucune trace des allers-retours de Marie. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
+Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion, car Windows vérifie de nouveau son identité avant de lui rendre sa session. Deux fermetures seulement, puisqu'il n'y a jamais eu que deux sessions. Et rien qui dise que Marie est partie puis revenue : trois 4624 pour deux sessions, c'est au lecteur du journal de le deviner. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
 
 ::: summary
 - Le Bureau à distance (RDP) écoute sur le port **TCP 3389** ; il exige le service `TermService`, `fDenyTSConnections` à **0** et la règle de pare-feu `RemoteDesktop-UserMode-In-TCP`. Le port est la valeur `PortNumber` de la clé `RDP-Tcp`.

@@ -17,7 +17,7 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import type { ServiceInfo, IServiceProvider } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import { ServiceControlError } from '@/network/devices/windows/WindowsServiceManager';
@@ -89,7 +89,7 @@ function extractName(item: PSValue): string {
  * the canonical names rather than the TypeScript-friendly lowercase ones.
  */
 function toPSObject(s: ServiceInfo): Record<string, PSValue> {
-  return {
+  return declaredAs({
     Status:              s.state,
     Name:                s.name,
     DisplayName:         s.displayName,
@@ -101,7 +101,7 @@ function toPSObject(s: ServiceInfo): Record<string, PSValue> {
     DependentServices:   [...s.dependents] as PSValue,
     ServicesDependedOn:  [...s.dependencies] as PSValue,
     CanPauseAndContinue: s.canPauseAndContinue,
-  };
+  }, 'System.ServiceProcess.ServiceController');
 }
 
 // Helper: pipeline-friendly conversion. We RETURN an array (to feed downstream
@@ -134,7 +134,10 @@ const controllerMessages = {
   stopService: (name: string) => `Cannot stop '${name}' service on computer '${LOCAL_MACHINE}'.`,
 };
 
+const ACCESS_DENIED = 'Access is denied.';
+
 const serviceResources = {
+  couldNotSetService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be configured due to the following error: ${error}`,
   couldNotStopService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be stopped due to the following error: ${error}`,
   couldNotStartService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be started due to the following error: ${error}`,
   serviceHasDependentServices: (s: ServiceInfo) => `Cannot stop service '${s.displayName} (${s.name})' because it has dependent services. It can only be stopped if the Force flag is set.`,
@@ -287,6 +290,7 @@ export class ResumeServiceCmdlet extends ServiceActionCmdlet {
 
 export class SetServiceCmdlet implements ICmdlet {
   readonly name = 'set-service';
+  readonly displayName = 'Set-Service';
   readonly supportsShouldProcess = true as const;
   readonly aliases = [] as const;
   readonly parameters = ['Name', 'DisplayName', 'Description', 'StartupType', 'Status', 'Credential', 'PassThru'] as const;
@@ -312,7 +316,9 @@ export class SetServiceCmdlet implements ICmdlet {
     const names = Array.isArray(name) ? name : [name];
     for (const n of names) {
       const msg = svc.setService(n, opts);
-      if (msg) ctx.emit(msg);
+      const known = svc.getService(n);
+      if (msg === ACCESS_DENIED && known !== null) ctx.emitError(`${this.displayName}: ${serviceResources.couldNotSetService(known, msg)}`);
+      else if (msg) ctx.emit(msg);
     }
     return null;
   }

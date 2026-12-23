@@ -6424,14 +6424,18 @@ Lis cette commande en quatre temps :
 
 ```
 [1] 42
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ;; Truncated, retrying in TCP mode.
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52
 ;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2
+11 packets captured
+11 packets received by filter
+0 packets dropped by kernel
 [1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
 ```
 
-Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 42` est le numéro de la tâche en arrière-plan, et la dernière ligne, `Done`, annonce sa fin. Maintenant, relis la capture :
+Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 42` est le numéro de la tâche en arrière-plan, et la dernière ligne, `Done`, annonce sa fin. Entre les deux, `tcpdump` parle lui aussi : il dit sur quelle carte il écoute (`listening on eth0`) puis, quand tu l'arrêtes, combien de paquets il a retenus (`11 packets captured`). Maintenant, relis la capture :
 
 ```
 # sur PC-CONSEILLER
@@ -6485,7 +6489,11 @@ sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail
 
 ```
 [1] 44
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 203.0.113.26
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
 [1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53
 ```
 
@@ -6571,9 +6579,11 @@ Les options de `curl` : `-s` (*silent*) supprime les messages de progression, et
 ```
 HTTP/1.1 301 Moved Permanently
 Server: nginx/1.24.0
+Date: Wed, 04 Nov 2026 10:22:31 GMT
 Content-Type: text/html
-Location: https://www.banquehorizon.com/
 Content-Length: 169
+Connection: keep-alive
+Location: https://www.banquehorizon.com/
 ```
 
 La première ligne : `HTTP/1.1 301 Moved Permanently`. Le code `301` veut dire « cette page a **déménagé** ». La ligne `Location: https://www.banquehorizon.com/` dit où : c'est la **version sécurisée** (HTTPS) du même site. Le serveur n'a pas servi la page, il a **redirigé** vers HTTPS.
@@ -6590,14 +6600,16 @@ Une option de plus : `-k` dit à `curl` d'**ignorer la vérification du certific
 ```
 HTTP/1.1 200 OK
 Server: nginx/1.24.0
+Date: Wed, 04 Nov 2026 10:22:31 GMT
 Content-Type: text/html
+Content-Length: 1508
+Last-Modified: Wed, 04 Nov 2026 10:22:24 GMT
+Connection: keep-alive
+ETag: "6aeb0760-5e4"
 Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-Frame-Options: DENY
 Cache-Control: no-store
-Last-Modified: Wed, 04 Nov 2026 10:22:24 GMT
-ETag: "6aeb0760-5e4"
 Accept-Ranges: bytes
-Content-Length: 1508
 ```
 
 `200 OK` : la page est servie. Remarque deux choses. D'abord, le nom `ebanking` mène à la **même machine** que `www`, mais la réponse n'est pas la même (pas de redirection, une autre page de 1 508 octets). Ensuite, le serveur ajoute des en-têtes de **sécurité** (`Strict-Transport-Security`, `X-Frame-Options`, `Cache-Control: no-store`) propres à ce site.

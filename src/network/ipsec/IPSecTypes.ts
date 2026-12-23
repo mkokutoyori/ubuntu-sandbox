@@ -109,6 +109,8 @@ export interface CryptoMapEntry {
   localIdentity?: string;
   acceptedPeerIdentities?: readonly string[];
   requirePeerIdentity?: boolean;
+  ikeAuthentication?: 'pre-share' | 'signature';
+  ikeCertAuth?: import('./IkeCertAuthConfig').IkeCertAuthConfig;
   trafficSelectors?: SATrafficSelector;
   identityName?: string;
   managedBy?: 'ezvpn';

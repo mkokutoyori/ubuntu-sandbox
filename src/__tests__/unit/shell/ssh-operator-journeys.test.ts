@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { allowLegacyIosSsh } from '@/__tests__/unit/network-v2/iosLegacySsh';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -29,8 +30,8 @@ async function buildLan() {
   reinstallDefaultShells();
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
   const linuxSrv = new LinuxServer('linux-server', 'linuxSrv', 0, 0);
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   const cisco = new CiscoRouter('cisco', 0, 0);
   const huawei = new HuaweiRouter('huawei', 0, 0);
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
@@ -174,8 +175,8 @@ describe('SSH operator journeys — multi-step end-to-end scenarios', () => {
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
     await sudoSub(t, 'sudo useradd -m zoe', 'alice');
-    await sudoSub(t, 'sudo gpasswd -a zoe sudo', 'alice');
-    await sudoSub(t, 'sudo passwd zoe', 'alice');
+    await typeSub(t, 'sudo gpasswd -a zoe sudo');
+    await typeSub(t, 'sudo passwd zoe');
     for (const prompt of ['New password: ', 'Retype new password: ']) {
       expect((t.currentInputMode as { promptText?: string }).promptText).toBe(prompt);
       t.setPasswordBuf('Zo3-pass-word'); t.handleKey(key('Enter')); await flush();

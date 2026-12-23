@@ -92,7 +92,7 @@ describe('Group 1: sudo command execution', () => {
     // Switch to that user
     await server.executeCommand('su noprivuser');
     const result = await server.executeCommand('sudo -l');
-    expect(result).toContain('not in the sudoers file');
+    expect(result).toMatch(/^Sorry, user noprivuser may not run sudo on /);
   });
 
   it('should canSudo() return true for users in sudo group', () => {
@@ -176,9 +176,8 @@ describe('Group 2: su command execution', () => {
     const suUser = await server.executeCommand('whoami');
     expect(suUser).toBe('dave');
 
-    // handleExit should pop the su stack
-    const exitResult = server.handleExit();
-    expect(exitResult.inSu).toBe(true);
+    // exit should pop the su stack
+    await server.executeCommand('exit');
 
     const restored = await server.executeCommand('whoami');
     expect(restored).toBe('root');
@@ -197,10 +196,10 @@ describe('Group 2: su command execution', () => {
     await server.executeCommand('echo pw2 | su user2');
     expect(await server.executeCommand('whoami')).toBe('user2');
 
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('user1');
 
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('root');
   });
 
@@ -229,8 +228,7 @@ describe('Group 2: su command execution', () => {
     expect(await server.executeCommand('whoami')).toBe('root');
 
     // Exiting should go back to alice (not root)
-    const exitResult = server.handleExit();
-    expect(exitResult.inSu).toBe(true);
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('alice');
   });
 
@@ -445,19 +443,15 @@ describe('Group 5: LinuxTerminalSession interactive sudo/su/passwd flows', () =>
     const pc = new LinuxPC('linux-pc', 'PC1');
     const session = new LinuxTerminalSession('test-session', pc);
 
-    const parts = session.getPromptParts();
-    expect(parts.user).toBe('user');
-    expect(parts.promptChar).toBe('$');
-    expect(parts.path).toBe('~');
+    expect(session.getPrompt()).toBe('user@PC1:~$ ');
+    expect(session.promptSegmentsOf(session.getPrompt())?.[0].text).toBe('user@PC1');
   });
 
   it('should show # prompt for root user', () => {
     const server = new LinuxServer('linux-server', 'SRV1');
     const session = new LinuxTerminalSession('test-session', server);
 
-    const parts = session.getPromptParts();
-    expect(parts.user).toBe('root');
-    expect(parts.promptChar).toBe('#');
+    expect(session.getPrompt()).toBe('root@SRV1:~# ');
   });
 
   it('should handle info bar content', () => {

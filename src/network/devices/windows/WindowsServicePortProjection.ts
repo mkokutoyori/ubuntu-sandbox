@@ -35,6 +35,7 @@ export interface WindowsListenerDeclaration {
   readonly active: () => boolean;
   readonly accept: (port: number) => TcpAcceptHandler;
   readonly families?: readonly IpFamily[];
+  readonly addresses?: () => readonly string[];
 }
 
 export class WindowsServicePortProjection {
@@ -65,7 +66,9 @@ export class WindowsServicePortProjection {
     this.declareEndpoint({
       owner: declaration.owner,
       active: declaration.active,
-      endpoint: this.tcpEndpoint(declaration.ports, declaration.accept, declaration.families ?? IPV4_ONLY),
+      endpoint: declaration.addresses !== undefined
+        ? this.addressedEndpoint(declaration.ports, declaration.accept, declaration.addresses)
+        : this.tcpEndpoint(declaration.ports, declaration.accept, declaration.families ?? IPV4_ONLY),
     });
   }
 
@@ -98,6 +101,32 @@ export class WindowsServicePortProjection {
 
   private onServiceEvent(deviceId: string): void {
     if (deviceId === this.deviceId) this.reconcile();
+  }
+
+  private addressedEndpoint(
+    declared: readonly number[] | (() => readonly number[]), accept: (port: number) => TcpAcceptHandler, addresses: () => readonly string[],
+  ): WindowsEndpoint {
+    let opened: ReadonlyArray<{ readonly port: number; readonly address: string }> = [];
+    const closeAllBut = (wanted: typeof opened): void => {
+      const isWanted = (kept: { port: number; address: string }): boolean =>
+        wanted.some((one) => one.port === kept.port && one.address === kept.address);
+      for (const one of opened) if (!isWanted(one)) this.stack.closeListener(one.port, one.address);
+      opened = opened.filter(isWanted);
+    };
+    return {
+      open: (identity) => {
+        const ports = typeof declared === 'function' ? declared() : declared;
+        const wanted = ports.flatMap((port) => addresses().map((address) => ({ port, address })));
+        closeAllBut(wanted);
+        const listening = this.stack.listListeners();
+        for (const { port, address } of wanted) {
+          if (listening.some((listener) => listener.localPort === port && listener.localIp === address)) continue;
+          this.stack.listen(port, { onAccept: accept(port), identity }, address);
+          opened = [...opened, { port, address }];
+        }
+      },
+      close: () => closeAllBut([]),
+    };
   }
 
   private tcpEndpoint(

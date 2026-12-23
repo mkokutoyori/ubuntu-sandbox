@@ -3,6 +3,10 @@
  * any Windows system providers. Called by PSInterpreter and PowerShellExecutor.
  */
 
+import {
+  GetNetFirewallAddressFilterCmdlet, GetNetFirewallPortFilterCmdlet,
+  SetNetFirewallAddressFilterCmdlet, SetNetFirewallPortFilterCmdlet,
+} from './NetFirewallFilterCmdlets';
 import { GetAliasCmdlet, NewAliasCmdlet, SetAliasCmdlet, RemoveAliasCmdlet } from './AliasCmdlets';
 import {
   GetNetLbfoTeamCmdlet, NewNetLbfoTeamCmdlet, SetNetLbfoTeamCmdlet, RemoveNetLbfoTeamCmdlet,
@@ -46,7 +50,7 @@ import {
   ClearContentCmdlet,
   NewItemCmdlet, RemoveItemCmdlet, CopyItemCmdlet, MoveItemCmdlet,
   OutFileCmdlet as OutFilePathCmdlet,
-  GetItemPropertyCmdlet, SetItemPropertyCmdlet, NewItemPropertyCmdlet, RemoveItemPropertyCmdlet, ClearItemPropertyCmdlet,
+  GetItemPropertyCmdlet, GetItemPropertyValueCmdlet, SetItemPropertyCmdlet, NewItemPropertyCmdlet, RemoveItemPropertyCmdlet, ClearItemPropertyCmdlet,
   GetItemCmdlet, SetItemCmdlet, GetAclCmdlet, SetAclCmdlet,
   RenameItemCmdlet, MkdirCmdlet, GetFileHashCmdlet, GetAuthenticodeSignatureCmdlet,
 } from './PathCmdlets';
@@ -54,7 +58,7 @@ import {
   NewObjectCmdlet, GetRandomCmdlet, InvokeExpressionCmdlet,
   ConvertToSecureStringCmdlet, ReadHostCmdlet, GetHostCmdlet, GetHelpCmdlet, GetCommandCmdlet,
   GetModuleCmdlet, ImportModuleCmdlet, ClearHostCmdlet,
-  InvokeCommandCmdlet, StartJobCmdlet, GetJobCmdlet, ReceiveJobCmdlet, WaitJobCmdlet,
+  StartJobCmdlet, GetJobCmdlet, ReceiveJobCmdlet, WaitJobCmdlet,
   NewPSDriveCmdlet, GetPSDriveCmdlet, RemovePSDriveCmdlet,
   GetPSProviderCmdlet,
   GetHistoryCmdlet, GetExecutionPolicyCmdlet, SetExecutionPolicyCmdlet,
@@ -119,8 +123,8 @@ import {
 } from './EventLogCmdlets';
 import {
   IpconfigCmdlet, NetshCmdlet, ArpCmdlet, RouteCmdlet, FindstrCmdlet,
-  GetmacCmdlet, SysteminfoCmdlet, TasklistCmdlet, TaskkillCmdlet, SchtasksCmdlet, VerCmdlet, NslookupCmdlet, EventcreateCmdlet,
-  NetCmdlet, VolCmdlet, ChcpCmdlet, ScCmdlet, WhoamiCmdlet,
+  GetmacCmdlet, SysteminfoCmdlet, TasklistCmdlet, TaskkillCmdlet, SchtasksCmdlet, ShutdownCmdlet, VerCmdlet, NslookupCmdlet, EventcreateCmdlet,
+  NetCmdlet, VolCmdlet, ChcpCmdlet, ScCmdlet, MpCmdRunCmdlet, WhoamiCmdlet,
   SshKeygenCmdlet, SshAgentCmdlet, SshAddCmdlet, SshKeyscanCmdlet,
 } from './NativeShimCmdlets';
 import {
@@ -134,8 +138,10 @@ import {
   GetCimInstanceCmdlet, GetCounterCmdlet,
   GetComputerInfoCmdlet,
 } from './SystemMgmtCmdlets';
+import { InvokeCommandCmdlet } from './InvokeCommandCmdlet';
 import {
-  EnablePSRemotingCmdlet, TestWSManCmdlet, GetWSManCredSSPCmdlet,
+  EnablePSRemotingCmdlet, TestWSManCmdlet, GetWSManCredSSPCmdlet, GetPSSessionConfigurationCmdlet, NewPSSessionOptionCmdlet,
+  NewPSSessionCmdlet, GetPSSessionCmdlet, RemovePSSessionCmdlet, EnterPSSessionCmdlet, GetCredentialCmdlet,
 } from './RemotingCmdlets';
 import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
@@ -209,6 +215,9 @@ import {
   AddDnsServerZoneTransferPolicyCmdlet, GetDnsServerZoneTransferPolicyCmdlet, RemoveDnsServerZoneTransferPolicyCmdlet, SetDnsServerZoneTransferPolicyCmdlet,
 } from './DnsZoneTransferPolicyCmdlets';
 import { remotable } from '../remoteDispatch';
+import { InvokeCimMethodCmdlet } from './CimMethodCmdlet';
+import { RestartComputerCmdlet, StopComputerCmdlet } from './PowerCmdlets';
+import { GetHotFixCmdlet } from './HotFixCmdlets';
 import { GetWindowsCapabilityCmdlet, AddWindowsCapabilityCmdlet, RemoveWindowsCapabilityCmdlet } from './CapabilityCmdlets';
 import {
   AddDnsServerPrimaryZoneCmdlet, GetDnsServerZoneCmdlet, SetDnsServerPrimaryZoneCmdlet,
@@ -275,7 +284,7 @@ import {
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
-import { NewSelfSignedCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
+import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
   EnableMailboxCmdlet, NewMailboxCmdlet, GetMailboxCmdlet, SetMailboxCmdlet,
@@ -307,8 +316,9 @@ import {
   AddClusterFileServerRoleCmdlet, GetClusterGroupCmdlet, MoveClusterGroupCmdlet,
 } from './ClusterCmdlets';
 import {
-  GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
+  GetWsusProductCmdlet, SetWsusProductCmdlet, GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, DenyWsusUpdateCmdlet, GetWsusServerCmdlet, GetWsusComputerCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
 } from './WsusCmdlets';
+import { DEFENDER_CMDLETS } from './DefenderCmdlets';
 import { AddPrinterCmdlet, GetPrintJobCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
 
 /**
@@ -396,6 +406,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new CopyItemCmdlet());
   registry.register(new MoveItemCmdlet());
   registry.register(new GetItemPropertyCmdlet());
+  registry.register(new GetItemPropertyValueCmdlet());
   registry.register(new SetItemPropertyCmdlet());
   registry.register(new NewItemPropertyCmdlet());
   registry.register(new RemoveItemPropertyCmdlet());
@@ -539,6 +550,10 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new SetDnsClientDohServerAddressCmdlet());
   registry.register(new RemoveDnsClientDohServerAddressCmdlet());
   registry.register(new GetNetFirewallRuleCmdlet());
+  registry.register(new GetNetFirewallAddressFilterCmdlet());
+  registry.register(new GetNetFirewallPortFilterCmdlet());
+  registry.register(new SetNetFirewallAddressFilterCmdlet());
+  registry.register(new SetNetFirewallPortFilterCmdlet());
   registry.register(new NewNetFirewallRuleCmdlet());
   registry.register(new SetNetFirewallRuleCmdlet());
   registry.register(new RemoveNetFirewallRuleCmdlet());
@@ -589,8 +604,10 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new GetVolumeCmdlet());
   registry.register(new GetPartitionCmdlet());
   registry.register(remotable('Get-CimInstance', new GetCimInstanceCmdlet()));
+  registry.register(remotable('Invoke-CimMethod', new InvokeCimMethodCmdlet()));
   registry.register(new GetCounterCmdlet());
 
+  registry.register(new GetHotFixCmdlet());
   registry.register(new GetWindowsCapabilityCmdlet());
   registry.register(new AddWindowsCapabilityCmdlet());
   registry.register(new RemoveWindowsCapabilityCmdlet());
@@ -599,6 +616,13 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new EnablePSRemotingCmdlet());
   registry.register(new TestWSManCmdlet());
   registry.register(new GetWSManCredSSPCmdlet());
+  registry.register(new GetPSSessionConfigurationCmdlet());
+  registry.register(new NewPSSessionOptionCmdlet());
+  registry.register(new NewPSSessionCmdlet());
+  registry.register(new GetPSSessionCmdlet());
+  registry.register(new RemovePSSessionCmdlet());
+  registry.register(new EnterPSSessionCmdlet());
+  registry.register(new GetCredentialCmdlet());
 
   // ── SMB file sharing (available on client and server editions) ───────────
   registry.register(new GetSmbShareCmdlet());
@@ -620,6 +644,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   // ── Client-side PKI (Get-Certificate enrollment, self-signed certs) ──────
   registry.register(new GetCertificateCmdlet());
   registry.register(new NewSelfSignedCertificateCmdlet());
+  registry.register(new ExportCertificateCmdlet());
   registry.register(new ImportCertificateCmdlet());
 
   // ── Domain join (a workstation joins a domain with Add-Computer) ─────────
@@ -642,6 +667,9 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new DisableRemoteDesktopCmdlet());
   registry.register(new SetWUSettingsCmdlet());
   registry.register(new GetWindowsUpdateCmdlet());
+  registry.register(new RestartComputerCmdlet());
+  registry.register(new StopComputerCmdlet());
+  registry.register(ShutdownCmdlet);
 
   // ── Printing (client-available) ──────────────────────────────────────────
   registry.register(new AddPrinterCmdlet());
@@ -668,6 +696,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(VolCmdlet);
   registry.register(ChcpCmdlet);
   registry.register(ScCmdlet);
+  registry.register(MpCmdRunCmdlet);
+  for (const Cmdlet of DEFENDER_CMDLETS) registry.register(new Cmdlet());
   registry.register(SshKeygenCmdlet);
   registry.register(SshAgentCmdlet);
   registry.register(SshAddCmdlet);
@@ -873,8 +903,13 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new MoveClusterGroupCmdlet());
 
   // ── WSUS (PRD-Windows-Server-Advanced.md §5 P19) ────────────────────────────
+  registry.register(new GetWsusProductCmdlet());
+  registry.register(new SetWsusProductCmdlet());
   registry.register(new GetWsusUpdateCmdlet());
   registry.register(new ApproveWsusUpdateCmdlet());
+  registry.register(new DenyWsusUpdateCmdlet());
+  registry.register(new GetWsusServerCmdlet());
+  registry.register(new GetWsusComputerCmdlet());
 }
 
 export function registerDnsServerCmdlets(registry: CmdletRegistry): void {

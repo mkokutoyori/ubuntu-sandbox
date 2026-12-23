@@ -194,7 +194,7 @@ describe('probe — ss, netstat, nmap, hping3 and Test-NetConnection agree', () 
     const out = await srv.executeCommand('sudo nmap -sT -p 22,135,139,445,3389,5985 10.0.0.1');
     const open = [...nmapStates(out)].filter(([, s]) => s === 'open').map(([k]) => k.split('/')[1]).sort();
     const netstat = await win.executeCommand('netstat -an');
-    const listeningV4 = [...netstat.matchAll(/^\s*TCP\s+0\.0\.0\.0:(\d+)\s.*LISTENING/gm)].map((m) => m[1]);
+    const listeningV4 = [...netstat.matchAll(/^\s*TCP\s+(?:0\.0\.0\.0|10\.0\.0\.1):(\d+)\s.*LISTENING/gm)].map((m) => m[1]);
     const expected = ['22', '135', '139', '445', '3389', '5985'].filter((p) => listeningV4.includes(p)).sort();
     expect(expected.length).toBeGreaterThan(2);
     expect(open).toEqual(expected);

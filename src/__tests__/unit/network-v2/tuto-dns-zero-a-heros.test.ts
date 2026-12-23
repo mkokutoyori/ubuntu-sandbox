@@ -16,6 +16,7 @@
  * Sept captures reprises quand le journal Linux a cesse d'inventer `systemd: Started named.service.` (systemd 249 ecrit la Description de l'unite, et `grep named` voit
  * alors `named.service: Deactivated successfully.`), quand les PID ont glisse d'un cran, et quand PowerShell a rendu les DateTime avec leurs secondes, comme le fait PowerShell 7
  * en en-US : le masque des dates Windows accepte desormais les secondes.
+ * Le numero d'un processus est masque comme l'heure : il depend de tout ce que la machine a lance avant.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -46,6 +47,9 @@ function masked(text: string, digits = false, spaces = false): string[] {
     .replace(/^( *Lease (?:Obtained|Expires)[ .]*: ).*/, '$1D')
     .replace(/\bclient @0x[0-9a-f]+ ([0-9.]+)#\d+/g, 'client @0x $1#P')
     .replace(/\[\d+\]( |$)/g, '[J]$1')
+    .replace(/^\[J\] \d+$/, '[J] P')
+    .replace(/\b([\w-]+)\[\d+\]:/g, '$1[P]:')
+    .replace(/\bpid=\d+/g, 'pid=P')
     .replace(/^(Last-Modified|ETag|Date): .*/g, '$1: V')
     .replace(CLOCK, 'T')
     .replace(/\bT [AP]M\b/g, 'T')

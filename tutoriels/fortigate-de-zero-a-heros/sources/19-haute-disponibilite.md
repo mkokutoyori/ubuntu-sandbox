@@ -66,7 +66,8 @@ Lisez-la comme un bulletin de santé :
 - `Primary selected using` : la **raison** pour laquelle ce membre est primaire. Ici, sa priorité est supérieure à celle du pair ;
 - `Configuration Status` : `in-sync` pour les deux membres : leurs configurations sont identiques. Un membre `out-of-sync` ne reprendrait pas correctement le trafic : c'est la première chose à vérifier ;
 - `HBDEV stats` : l'état et les compteurs des liens de battement de cœur ;
-- les deux membres sont identifiés par leur **numéro de série**.
+- `Primary` et `Secondary` : qui fait quoi. Les deux membres sont identifiés par leur nom et par leur **numéro de série** ;
+- `vcluster 1: work` : le membre que vous interrogez travaille. Sur le secondaire, vous liriez `standby`.
 
 ::: remember
 Le premier réflexe en cas de doute sur un cluster : `get system ha status`, et vérifier que les deux membres sont présents et **in-sync**.
@@ -82,7 +83,7 @@ Et le trafic passe, bien sûr, par le primaire :
 
 ### La bascule
 
-Provoquons maintenant un changement de primaire. En production, on le fait lors d'une intervention planifiée (par exemple pour mettre à jour le premier membre), ou subitement en cas de panne. La commande suivante force le primaire à céder sa place :
+Provoquons maintenant un changement de primaire. En production, on le fait lors d'une intervention planifiée (par exemple pour mettre à jour le premier membre), ou subitement en cas de panne. La commande suivante force le primaire à céder sa place. Le FortiGate vous prévient et demande une confirmation :
 
 {{step:ch19-bascule}}
 
@@ -90,9 +91,23 @@ Interrogeons l'état, cette fois depuis l'autre membre :
 
 {{step:ch19-statut-apres}}
 
-`FGT-B` est désormais primaire. Et surtout, pour l'utilisateur, **rien n'a changé** :
+`Primary     : FGT-B` : les rôles sont échangés. La première ligne sous `Primary selected using` donne la raison : le drapeau `EXE_FAIL_OVER` est levé sur l'autre membre, autrement dit quelqu'un a forcé la bascule à la main. Et surtout, pour l'utilisateur, **rien n'a changé** :
 
 {{step:ch19-ping-apres}}
+
+Attention, l'ordre que vous venez de donner **reste en vigueur**. `FGT-A` est désormais écarté du rôle de primaire, quoi qu'il arrive, jusqu'à ce que vous disiez le contraire. On le vérifie :
+
+{{step:ch19-forcee}}
+
+Et on l'annule, sur le membre où l'on avait donné l'ordre :
+
+{{step:ch19-annulation}}
+
+`FGT-B` garde pourtant la main : le drapeau est baissé, mais rien n'oblige les membres à échanger de nouveau leurs rôles. Vous allez comprendre pourquoi dans un instant.
+
+::: warning
+Oublier `unset` après un test est une erreur classique, et elle ne se voit pas : le cluster fonctionne, `HA Health Status` affiche `OK`. Mais le jour où `FGT-B` perd son interface LAN, `FGT-A` ne reprend pas la main, alors que c'est précisément pour cela qu'on l'a acheté. Terminez toujours un test de bascule par `execute ha failover status`.
+:::
 
 ### `override` : qui reprend la main au retour ?
 
@@ -108,6 +123,14 @@ Une bascule n'est jamais complètement invisible : certaines connexions sensible
 ### Ce que l'auditeur veut voir
 
 Un cluster HA est un **contrôle de continuité d'activité**. L'auditeur vérifie que le cluster est sain (`in-sync`, deux membres), que les liens de battement de cœur sont redondants, que les interfaces critiques sont **surveillées**, que la bascule a été **testée** et la date du dernier test documentée, et que les deux membres ont la même version de FortiOS.
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `07-ha.json`.
+
+### Exercices
+
+1. Les deux câbles de battement de cœur sont débranchés par erreur. Que fait chaque FortiGate ? Comment appelle-t-on cette situation, et comment s'en protège-t-on ?
+2. Vous modifiez une politique sur le membre secondaire. Bonne idée ?
+3. Votre cluster protège des pannes de matériel. Citez deux sinistres dont il ne protège pas.
 
 ::: summary
 - Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.

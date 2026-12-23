@@ -864,7 +864,10 @@ export interface SetConstraintsStatement extends ASTNode {
 
 export interface StartupStatement extends ASTNode {
   type: 'StartupStatement';
-  mode?: 'NOMOUNT' | 'MOUNT' | 'RESTRICT' | 'FORCE';
+  mode?: 'NOMOUNT' | 'MOUNT';
+  force?: boolean;
+  restrict?: boolean;
+  pfile?: string;
 }
 
 export interface ShutdownStatement extends ASTNode {

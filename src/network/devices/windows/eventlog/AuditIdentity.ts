@@ -1,3 +1,5 @@
+import { AUTHENTICATED_USERS_SID, EVERYONE_SID } from '../security/AccessToken';
+
 let logonIdCounter = 0x10000;
 
 export function nextLogonId(): string {
@@ -17,6 +19,8 @@ export const WELL_KNOWN_ACCOUNT_SIDS: Readonly<Record<string, string>> = {
   system: SYSTEM_SID,
   'local service': 'S-1-5-19',
   'network service': 'S-1-5-20',
+  'authenticated users': AUTHENTICATED_USERS_SID,
+  everyone: EVERYONE_SID,
 };
 
 const WELL_KNOWN_DOMAINS: Record<string, string> = {
@@ -55,6 +59,7 @@ const BUILTIN_GROUP_SIDS: Record<string, string> = {
   'remote desktop users': 'S-1-5-32-555',
   'network configuration operators': 'S-1-5-32-556',
   'event log readers': 'S-1-5-32-573',
+  'remote management users': 'S-1-5-32-580',
 };
 
 function leafOf(account: string): string {

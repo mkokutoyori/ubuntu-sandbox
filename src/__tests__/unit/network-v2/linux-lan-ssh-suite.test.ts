@@ -740,7 +740,7 @@ describe('§10 — sshd Port directive (non-default)', () => {
       name: 'invalid Port value (-1) is rejected on reload',
       on: l => l.pc2,
       cmd: 'sudo sh -c \'echo "Port -1" > /etc/ssh/sshd_config && systemctl reload ssh; journalctl -u ssh -n 4 --no-pager\'',
-      contains: [/^Job for ssh\.service failed because the control process exited with error code\.$/m, /sshd\[\d+\]: .*Badly formatted port number/],
+      contains: [/^Job for ssh\.service failed\.$/m, /sshd\[\d+\]: .*Badly formatted port number/],
     },
     {
       name: 'two Port directives → both ports accept',
@@ -1426,7 +1426,7 @@ describe('§21 — background ssh and job control', () => {
       },
       on: l => l.pc1,
       cmd: 'jobs',
-      excludes: [/\[1\]/],
+      contains: [/^\[1\]\+ {2}Terminated +ssh alice@10\.0\.0\.2 sleep 60$/],
     },
     {
       name: 'nohup ssh disowns from the parent shell',
@@ -1494,8 +1494,8 @@ describe('§22 — concurrent SSH from multiple clients', () => {
     {
       name: 'who shows multiple sessions on the target while ssh holds',
       setup: async (l) => {
-        await l.pc1.executeCommand('ssh alice@10.0.0.10 sleep 60 &', 'admin\n');
-        await l.pc2.executeCommand('ssh bob@10.0.0.10 sleep 60 &', 'admin\n');
+        await l.pc1.executeCommand('ssh -t alice@10.0.0.10 sleep 60 &', 'admin\n');
+        await l.pc2.executeCommand('ssh -t bob@10.0.0.10 sleep 60 &', 'admin\n');
       },
       on: l => l.srv1,
       cmd: 'who',
@@ -1640,7 +1640,7 @@ describe('§24 — Oracle DB processes visible across the LAN via ssh', () => {
       name: 'sqlplus from pc over ssh connects to ORCL',
       setup: (l) => { void l.srv1.executeCommand('sqlplus / as sysdba'); },
       on: l => l.pc1,
-      cmd: 'ssh alice@10.0.0.10 sqlplus -s system/oracle@ORCL "SELECT 1 FROM DUAL"',
+      cmd: 'echo "SELECT 1 FROM DUAL;" | ssh alice@10.0.0.10 sqlplus -s system/oracle@ORCL',
       contains: [/1\s*$/m],
     },
   ];
@@ -1659,7 +1659,7 @@ describe('§25 — full end-to-end audit story', () => {
   const rows: Row[] = [
     {
       name: 'after an ssh login, w on the remote lists the user',
-      setup: async (l) => { await l.pc1.executeCommand('ssh alice@10.0.0.10 sleep 60 &', 'admin\n'); },
+      setup: async (l) => { await l.pc1.executeCommand('ssh -t alice@10.0.0.10 sleep 60 &', 'admin\n'); },
       on: l => l.srv1,
       cmd: 'w',
       contains: [/alice.*pts\/\d+\s+10\.0\.0\.1/],
@@ -1916,7 +1916,7 @@ describe('§28 — ssh exec mode: remote command execution', () => {
     {
       name: 'ssh -t host bash -lc starts a login shell context',
       on: l => l.pc1,
-      cmd: 'ssh -t alice@10.0.0.2 bash -lc \'echo $0\'',
+      cmd: 'ssh -t alice@10.0.0.2 \'bash -lc "echo \\$0"\'',
       contains: [/^-?bash\s*$/m],
     },
   ];
@@ -2268,13 +2268,14 @@ describe('§34 — sudo over ssh', () => {
 
   const rows: Row[] = [
     {
-      name: 'ssh + sudo whoami returns root when user is in sudoers',
+      name: 'ssh + sudo whoami returns root when user is in sudoers with NOPASSWD',
+      setup: async (l) => { await l.pc2.executeCommand('echo "alice ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/alice'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.2 sudo -n whoami',
       contains: [/^root\s*$/m],
     },
     {
-      name: 'non-sudoer ssh + sudo is rejected with "is not in the sudoers file"',
+      name: 'non-sudoer ssh + sudo -n is refused before sudoers is discussed',
       setup: (l) => {
         const um = (l.pc2 as unknown as { executor: { userMgr: {
           useradd: (u: string, o?: object) => void;
@@ -2285,14 +2286,14 @@ describe('§34 — sudo over ssh', () => {
       },
       on: l => l.pc1,
       cmd: 'ssh mallory@10.0.0.2 sudo -n whoami',
-      contains: [/is not in the sudoers file/],
+      contains: [/^sudo: a password is required$/m],
     },
     {
       name: 'sudo over ssh is logged in /var/log/auth.log',
-      setup: async (l) => { await l.pc1.executeCommand('ssh alice@10.0.0.2 sudo -n ls /', 'admin\n'); },
+      setup: async (l) => { await l.pc2.executeCommand('echo "alice ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/alice'); await l.pc1.executeCommand('ssh alice@10.0.0.2 sudo -n ls /', 'admin\n'); },
       on: l => l.pc2,
       cmd: 'grep sudo /var/log/auth.log',
-      contains: [/sudo:\s+alice : TTY=.*PWD=.*USER=root/],
+      contains: [/sudo:\s+alice : PWD=.*USER=root/],
     },
     {
       name: 'sudo with bad password is rejected and audit logs the failure',
@@ -2304,7 +2305,7 @@ describe('§34 — sudo over ssh', () => {
     {
       name: 'sudo -l over ssh lists rules',
       on: l => l.pc1,
-      cmd: 'ssh alice@10.0.0.2 sudo -l',
+      cmd: 'ssh alice@10.0.0.2 "echo admin | sudo -S -l"',
       contains: [/User alice may run|\(ALL\)/],
     },
   ];

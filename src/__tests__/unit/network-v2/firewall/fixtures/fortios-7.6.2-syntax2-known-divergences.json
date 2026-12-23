@@ -91,10 +91,6 @@
     "command": "get system arp",
     "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
   },
-  "156": {
-    "command": "get system ha status",
-    "reason": "real: \"HA Health Status: OK\"; simulator: \"HA Health Status: OK\""
-  },
   "158": {
     "command": "get system session list",
     "reason": "real: \"PROTO   EXPIRE SOURCE           SOURCE-NAT       DESTINATION      DESTINATION-NAT\"; simulator: \"PROTO     EXPIRE  SOURCE         SOURCE-NAT   DESTINATION    DESTINATION-NAT\""

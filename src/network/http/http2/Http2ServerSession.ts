@@ -50,7 +50,7 @@ export class Http2ServerSession {
   private serve(socket: TcpSocket): void {
     new Http2Connection(
       socket, 'server',
-      http2RequestHandler(this.handler, () => ({ ip: socket.remoteIp, port: socket.remotePort })),
+      http2RequestHandler(this.handler, () => ({ ip: socket.remoteIp, port: socket.remotePort, localIp: socket.localIp })),
       this.eventBus, this.options,
     );
   }

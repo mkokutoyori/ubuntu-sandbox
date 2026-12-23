@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
-import { resetCounters } from '@/network/core/types';
+import { resetCounters, IPAddress, SubnetMask } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 
@@ -64,7 +64,9 @@ describe('cmd: start / setx / schtasks / nbtstat / wmic / reg', () => {
   });
 
   it('nbtstat -n → local NetBIOS name table with hostname', async () => {
-    const out = await pc().executeCmdCommand('nbtstat -n');
+    const machine = pc();
+    machine.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
+    const out = await machine.executeCmdCommand('nbtstat -n');
     expect(out.toUpperCase()).toContain('WIN-CMD');
     expect(out).toContain('NetBIOS Local Name Table');
   });

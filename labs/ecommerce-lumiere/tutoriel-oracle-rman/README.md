@@ -148,14 +148,15 @@ ORCL      READ WRITE
 
 ```
 oracle@ora-prd:~$ ps -ef | grep ora_ | grep -v grep
-oracle        54       1  0 08:13 ?        00:00:00 ora_pmon_ORCL
-oracle        55       1  0 08:13 ?        00:00:00 ora_smon_ORCL
-oracle        56       1  0 08:13 ?        00:00:00 ora_dbw0_ORCL
-oracle        57       1  0 08:13 ?        00:00:00 ora_lgwr_ORCL
-oracle        58       1  0 08:13 ?        00:00:00 ora_ckpt_ORCL
-oracle        59       1  0 08:13 ?        00:00:00 ora_reco_ORCL
-oracle        60       1  0 08:13 ?        00:00:00 ora_mmon_ORCL
-oracle        61       1  0 08:13 ?        00:00:00 ora_mmnl_ORCL
+oracle        54       1  0 02:43 ?        00:00:00 ora_pmon_ORCL
+oracle        55       1  0 02:43 ?        00:00:00 ora_smon_ORCL
+oracle        56       1  0 02:43 ?        00:00:00 ora_dbw0_ORCL
+oracle        57       1  0 02:43 ?        00:00:00 ora_lgwr_ORCL
+oracle        58       1  0 02:43 ?        00:00:00 ora_ckpt_ORCL
+oracle        59       1  0 02:43 ?        00:00:00 ora_reco_ORCL
+oracle        60       1  0 02:43 ?        00:00:00 ora_svcb_ORCL
+oracle        61       1  0 02:43 ?        00:00:00 ora_mmon_ORCL
+oracle        62       1  0 02:43 ?        00:00:00 ora_mmnl_ORCL
 ```
 
 `pmon` surveille les sessions, `smon` répare après un arrêt brutal, `dbw` écrit les données sur le disque, `lgwr` écrit le **journal** des modifications, `ckpt` marque les points de contrôle. Tu n'as pas à retenir ces noms : retiens qu'**une instance = des processus** qu'on voit avec `ps`.
@@ -211,18 +212,18 @@ oracle@ora-prd:~$ id
 uid=54321(oracle) gid=54321(oinstall) groups=54321(oinstall),54322(dba)
 oracle@ora-prd:~$ ls -l /u01/app/oracle/oradata/ORCL
 total 288
--rw-r--r-- 1 oracle oinstall    973 Dec 20 08:13 control01.ctl
--rw-r--r-- 1 oracle oinstall    973 Dec 20 08:13 control02.ctl
--rw-r--r-- 1 oracle oinstall     33 Dec 20 08:13 redo01.log
--rw-r--r-- 1 oracle oinstall     33 Dec 20 08:13 redo02.log
--rw-r--r-- 1 oracle oinstall     33 Dec 20 08:13 redo03.log
--rw-r--r-- 1 oracle oinstall   8676 Dec 20 08:13 shop_data01.dbf
--rw-r--r-- 1 oracle oinstall    106 Dec 20 08:13 shop_idx01.dbf
--rw-r--r-- 1 oracle oinstall    102 Dec 20 08:13 sysaux01.dbf
--rw-r--r-- 1 oracle oinstall    448 Dec 20 08:13 system01.dbf
--rw-r--r-- 1 oracle oinstall     42 Dec 20 08:13 temp01.dbf
--rw-r--r-- 1 oracle oinstall    106 Dec 20 08:13 undotbs01.dbf
--rw-r--r-- 1 oracle oinstall 240847 Dec 20 08:13 users01.dbf
+-rw-r--r-- 1 oracle oinstall    973 Dec 22 02:43 control01.ctl
+-rw-r--r-- 1 oracle oinstall    973 Dec 22 02:43 control02.ctl
+-rw-r--r-- 1 oracle oinstall     33 Dec 22 02:43 redo01.log
+-rw-r--r-- 1 oracle oinstall     33 Dec 22 02:43 redo02.log
+-rw-r--r-- 1 oracle oinstall     33 Dec 22 02:43 redo03.log
+-rw-r--r-- 1 oracle oinstall   8676 Dec 22 02:43 shop_data01.dbf
+-rw-r--r-- 1 oracle oinstall    106 Dec 22 02:43 shop_idx01.dbf
+-rw-r--r-- 1 oracle oinstall    102 Dec 22 02:43 sysaux01.dbf
+-rw-r--r-- 1 oracle oinstall    448 Dec 22 02:43 system01.dbf
+-rw-r--r-- 1 oracle oinstall     42 Dec 22 02:43 temp01.dbf
+-rw-r--r-- 1 oracle oinstall    106 Dec 22 02:43 undotbs01.dbf
+-rw-r--r-- 1 oracle oinstall 240881 Dec 22 02:43 users01.dbf
 ```
 
 👀 **Lire la sortie.** `uid=54321(oracle)` : son numéro. `groups=…(oinstall),…(dba)` : ses groupes. **`dba`** (*database administrators*) est le groupe qui donne le droit de se connecter à la base **comme administrateur, sans mot de passe** (on y revient en 1.4). Plus bas, le contenu du dossier de la base : `.dbf` (données), `.ctl` (contrôle), `redo*.log` (journaux). Les tailles sont minuscules, car le simulateur représente les fichiers : seul leur **rôle** compte.
@@ -236,7 +237,7 @@ root@ora-prd:~# sqlplus -s / as sysdba <<'E'
 SELECT 1 FROM dual;
 E
 ERROR:
-ORA-01031: insufficient privileges
+ORA-01017: invalid username/password; logon denied
 
 SP2-0306: Invalid option.
 Usage: CONN[ECT] [{logon|/|proxy} [AS {SYSDBA|SYSOPER|SYSASM|SYSBACKUP|SYSDG|SYSKM|SYSRAC}] [edition=value]]
@@ -244,7 +245,7 @@ where <logon> ::= <username>[/<password>][@<connect_identifier>]
       <proxy> ::= <proxyuser>[<username>][/<password>][@<connect_identifier>]
 ```
 
-`ORA-01031: insufficient privileges` : *« tu n'as pas le droit »*. Les erreurs Oracle ont toutes la forme `ORA-` + cinq chiffres ; on apprend à les reconnaître au chapitre 17. Les lignes qui suivent (`SP2-0306: Invalid option.` et le mode d'emploi de `CONNECT`) ne sont pas une seconde faute : après un refus, SQL\*Plus **redemande un nom d'utilisateur** (l'invite est masquée par `-s`) et prend la ligne suivante, `SELECT 1 FROM dual;`, pour ce nom. `SP2-` est le préfixe des messages de SQL\*Plus lui-même, `ORA-` celui de la base. **Règle d'or du tutoriel : on administre Oracle en tant qu'`oracle`, jamais en root.**
+`ORA-01017: invalid username/password; logon denied` : *« identification refusée »*. Le message parle de mot de passe alors que tu n'en as donné aucun : comme `root` n'est pas dans `dba`, le système ne le présente pas comme administrateur, et Oracle se rabat sur une identification par mot de passe… avec un nom et un mot de passe vides. Les erreurs Oracle ont toutes la forme `ORA-` + cinq chiffres ; on apprend à les reconnaître au chapitre 17. Les lignes qui suivent (`SP2-0306: Invalid option.` et le mode d'emploi de `CONNECT`) ne sont pas une seconde faute : après un refus, SQL\*Plus **redemande un nom d'utilisateur** (l'invite est masquée par `-s`) et prend la ligne suivante, `SELECT 1 FROM dual;`, pour ce nom. `SP2-` est le préfixe des messages de SQL\*Plus lui-même, `ORA-` celui de la base. **Règle d'or du tutoriel : on administre Oracle en tant qu'`oracle`, jamais en root.**
 
 ### 1.4 SQL*Plus : parler à la base
 
@@ -268,7 +269,7 @@ SQL> SELECT SYSDATE FROM dual;
 
 SYSDATE
 ---------
-20-DEC-26
+22-DEC-26
 ```
 
 👀 **Lire la sortie.** `SHOW USER` n'est pas du SQL : c'est une **commande SQL\*Plus** (pas de `;`). `SELECT 'bonjour' AS message FROM dual;` est du SQL : `dual` est une table spéciale d'**une seule ligne**, utile quand on veut juste calculer une valeur. `SYSDATE` est la date de la base. Pour quitter : `EXIT`.
@@ -305,7 +306,7 @@ Deux chiffres mesurent une bonne stratégie, **fixés par l'entreprise** (pas pa
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> LIST BACKUP SUMMARY;
 using target database control file instead of recovery catalog
@@ -484,7 +485,7 @@ root@ora-prd:~# mount -a
 root@ora-prd:~# mount | grep backup
 10.10.30.20:/srv/backup/rman on /backup type nfs (rw,relatime)
 root@ora-prd:~# ls -ldn /backup
-drwxrwxr-x 2 54321 54321 4096 Dec 20 08:13 /backup
+drwxrwxr-x 2 54321 54321 4096 Dec 22 02:43 /backup
 root@ora-prd:~# df -h /backup
 Filesystem                    Size  Used Avail Use% Mounted on
 10.10.30.20:/srv/backup/rman   48G  8.3M   48G   1% /backup
@@ -503,11 +504,11 @@ Un dernier test, en tant qu'`oracle`, que le volume est bien **accessible en éc
 ```
 oracle@ora-prd:~$ touch /backup/ecriture-test
 oracle@ora-prd:~$ stat -c '%n %y' /backup/ecriture-test
-/backup/ecriture-test 2026-12-20 08:13:21.000000000 +0000
+/backup/ecriture-test 2026-12-22 02:43:34.000000000 +0000
 oracle@ora-prd:~$ sleep 3
 oracle@ora-prd:~$ touch /backup/ecriture-test
 oracle@ora-prd:~$ stat -c '%n %y' /backup/ecriture-test
-/backup/ecriture-test 2026-12-20 08:13:24.000000000 +0000
+/backup/ecriture-test 2026-12-22 02:43:37.000000000 +0000
 oracle@ora-prd:~$ rm /backup/ecriture-test
 ```
 
@@ -569,10 +570,10 @@ SQL> SELECT name, dbid, log_mode, open_mode FROM v$database;
 
 NAME            DBID LOG_MODE     OPEN_MODE
 --------- ---------- ------------ --------------------
-ORCL      3094337988 NOARCHIVELOG READ WRITE
+ORCL      3151674003 NOARCHIVELOG READ WRITE
 ```
 
-👀 **Lire la sortie.** `ORCL` est le nom de la base ; le nombre à côté est le DBID : ici `3094337988`.
+👀 **Lire la sortie.** `ORCL` est le nom de la base ; le nombre à côté est le DBID : ici `3151674003`.
 
 ✅ **À retenir.** **Note le DBID avant d'en avoir besoin.** Le jour où tu en auras besoin, la base ne pourra plus te le dire.
 
@@ -640,10 +641,10 @@ Premier réflexe d'un débutant : sauvegarder tout de suite. Essayons, **base ou
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> BACKUP DATABASE;
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -652,7 +653,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup command at 12/20/2026 08:13:24
+RMAN-03002: failure of backup command at 12/22/2026 02:43:37
 RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode
 ```
 
@@ -731,7 +732,7 @@ ARCHIVELOG   YES
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> SHOW ALL;
 using target database control file instead of recovery catalog
@@ -761,7 +762,7 @@ CONFIGURE SNAPSHOT CONTROLFILE NAME TO '/u01/app/oracle/product/19c/dbhome_1/dbs
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;
 using target database control file instead of recovery catalog
@@ -797,7 +798,7 @@ On relit pour **vérifier** que la configuration a été prise en compte :
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> SHOW RETENTION POLICY;
 using target database control file instead of recovery catalog
@@ -835,24 +836,24 @@ CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/backup/cf_%F';
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG TAG 'PREMIERE';
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 using target database control file instead of recovery catalog
 current log archived
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=1 RECID=1 STAMP=1252484004
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_015aeot4_1_1.bkp tag=PREMIERE comment=NONE
+input archived log thread=1 sequence=1 RECID=1 STAMP=1252637017
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_015ajeap_1_1.bkp tag=PREMIERE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+Finished backup at 22-DEC-26
 
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -862,27 +863,27 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/shop_data01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/shop_idx01.dbf
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_025aeot5_1_1.bkp tag=TAG20261220T081325 comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:39
-Finished backup at 20-DEC-26
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_025ajeaq_1_1.bkp tag=TAG20261222T024338 comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
+Finished backup at 22-DEC-26
 
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 current log archived
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=2 RECID=2 STAMP=1252484044
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_035aeouc_1_1.bkp tag=PREMIERE comment=NONE
+input archived log thread=1 sequence=2 RECID=2 STAMP=1252637045
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_035ajebl_1_1.bkp tag=PREMIERE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+Finished backup at 22-DEC-26
 
-Starting Control File and SPFILE Autobackup at 20-DEC-26
-piece handle=/backup/cf_c-3094337988-20261220-04 comment=NONE
-Finished Control File and SPFILE Autobackup at 20-DEC-26
+Starting Control File and SPFILE Autobackup at 22-DEC-26
+piece handle=/backup/cf_c-3151674003-20261222-00 comment=NONE
+Finished Control File and SPFILE Autobackup at 22-DEC-26
 ```
 
 👀 **Lire la sortie.** Lis-la comme un journal de bord :
@@ -900,7 +901,7 @@ Finished Control File and SPFILE Autobackup at 20-DEC-26
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> LIST BACKUP SUMMARY;
 using target database control file instead of recovery catalog
@@ -909,10 +910,10 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-1       B  A  A DISK        20-DEC-26       1       1       NO         PREMIERE
-2       B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081325
-3       B  A  A DISK        20-DEC-26       1       1       NO         PREMIERE
-4       B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081405
+1       B  A  A DISK        22-DEC-26       1       1       NO         PREMIERE
+2       B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024338
+3       B  A  A DISK        22-DEC-26       1       1       NO         PREMIERE
+4       B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024406
 
 RMAN> REPORT SCHEMA;
 Report of database schema for database with db_unique_name ORCL
@@ -958,11 +959,11 @@ File Days  Name
 
 ```
 root@bkp-hq:~# ls -ln /srv/backup/rman
-total 2007024
--rw-r----- 1 54321 54321    9650176 Dec 20 08:14 cf_c-3094337988-20261220-04
--rw-r----- 1 54321 54321     468008 Dec 20 08:13 ORCL_20261220_015aeot4_1_1.bkp
--rw-r----- 1 54321 54321 2044723200 Dec 20 08:13 ORCL_20261220_025aeot5_1_1.bkp
--rw-r----- 1 54321 54321     345558 Dec 20 08:14 ORCL_20261220_035aeouc_1_1.bkp
+total 1399208
+-rw-r----- 1 54321 54321    9650176 Dec 22 02:44 cf_c-3151674003-20261222-00
+-rw-r----- 1 54321 54321     393918 Dec 22 02:43 ORCL_20261222_015ajeap_1_1.bkp
+-rw-r----- 1 54321 54321 1422458880 Dec 22 02:43 ORCL_20261222_025ajeaq_1_1.bkp
+-rw-r----- 1 54321 54321     282279 Dec 22 02:44 ORCL_20261222_035ajebl_1_1.bkp
 ```
 
 👀 **Lire la sortie.** Les pièces `ORCL_….bkp` et les trois `cf_c-….` sont là, avec le propriétaire **54321 / 54321** : c'est bien `oracle` d'`ORA-PRD` qui les a créées, **à travers le réseau** (NFSv3 sur le port 2049, trames réelles). C'est la raison pour laquelle on sauvegarde en `oracle` et non en `root` : en root, les pièces appartiendraient à `root` sur le serveur de sauvegarde.
@@ -977,10 +978,10 @@ SQL> SELECT handle, status FROM v$backup_piece;
 
 HANDLE                                        S
 --------------------------------------------- -
-/backup/ORCL_20261220_015aeot4_1_1.bkp        A
-/backup/ORCL_20261220_025aeot5_1_1.bkp        A
-/backup/ORCL_20261220_035aeouc_1_1.bkp        A
-/backup/cf_c-3094337988-20261220-04           A
+/backup/ORCL_20261222_015ajeap_1_1.bkp        A
+/backup/ORCL_20261222_025ajeaq_1_1.bkp        A
+/backup/ORCL_20261222_035ajebl_1_1.bkp        A
+/backup/cf_c-3151674003-20261222-00           A
 
 SQL> SELECT session_key, input_type, status FROM v$rman_backup_job_details;
 
@@ -1055,14 +1056,14 @@ X
 oracle@ora-prd:~$ chmod 750 /home/oracle/scripts/rman_job.sh
 oracle@ora-prd:~$ ls -l /home/oracle/scripts
 total 32
--rw-r--r-- 1 oracle oinstall 1540 Dec 20 08:13 01_schema.sql
--rw-r--r-- 1 oracle oinstall 3018 Dec 20 08:13 02_seed.sql
--rw-r--r-- 1 oracle oinstall  133 Dec 20 08:13 03_archivelog.sql
--rw-r--r-- 1 oracle oinstall   61 Dec 20 08:14 arc.rman
--rw-r--r-- 1 oracle oinstall  314 Dec 20 08:13 health.sql
--rw-r--r-- 1 oracle oinstall   65 Dec 20 08:14 l0.rman
--rw-r--r-- 1 oracle oinstall   66 Dec 20 08:14 l1.rman
--rwxr-x--- 1 oracle oinstall  166 Dec 20 08:14 rman_job.sh
+-rw-r--r-- 1 oracle oinstall 1540 Dec 22 02:43 01_schema.sql
+-rw-r--r-- 1 oracle oinstall 3018 Dec 22 02:43 02_seed.sql
+-rw-r--r-- 1 oracle oinstall  133 Dec 22 02:43 03_archivelog.sql
+-rw-r--r-- 1 oracle oinstall   61 Dec 22 02:44 arc.rman
+-rw-r--r-- 1 oracle oinstall  314 Dec 22 02:43 health.sql
+-rw-r--r-- 1 oracle oinstall   65 Dec 22 02:44 l0.rman
+-rw-r--r-- 1 oracle oinstall   66 Dec 22 02:44 l1.rman
+-rwxr-x--- 1 oracle oinstall  166 Dec 22 02:44 rman_job.sh
 ```
 
 👀 **Lire la sortie.** `rman target / cmdfile=… log=…` exécute un fichier de commandes **sans intervention** ; `$?` (le **code retour**) vaut **0 si tout va bien**. C'est lui que l'ordonnanceur et la supervision regardent.
@@ -1076,13 +1077,13 @@ oracle@ora-prd:~$ /home/oracle/scripts/rman_job.sh l0
 oracle@ora-prd:~$ echo "code retour : $?"
 code retour : 0
 oracle@ora-prd:~$ tail -9 /home/oracle/logs/l0.log
-piece handle=/backup/ORCL_20261220_055aeoue_1_1.bkp tag=DIMANCHE_L0 comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:39
-Finished backup at 20-DEC-26
+piece handle=/backup/ORCL_20261222_055ajebn_1_1.bkp tag=DIMANCHE_L0 comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
+Finished backup at 22-DEC-26
 
-Starting Control File and SPFILE Autobackup at 20-DEC-26
-piece handle=/backup/cf_c-3094337988-20261220-06 comment=NONE
-Finished Control File and SPFILE Autobackup at 20-DEC-26
+Starting Control File and SPFILE Autobackup at 22-DEC-26
+piece handle=/backup/cf_c-3151674003-20261222-01 comment=NONE
+Finished Control File and SPFILE Autobackup at 22-DEC-26
 
 Recovery Manager complete.
 ```
@@ -1117,13 +1118,13 @@ oracle@ora-prd:~$ /home/oracle/scripts/rman_job.sh l1
 oracle@ora-prd:~$ echo "code retour : $?"
 code retour : 0
 oracle@ora-prd:~$ tail -9 /home/oracle/logs/l1.log
-piece handle=/backup/ORCL_20261220_075aeovm_1_1.bkp tag=QUOTIDIEN_L1 comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+piece handle=/backup/ORCL_20261222_075ajeck_1_1.bkp tag=QUOTIDIEN_L1 comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
+Finished backup at 22-DEC-26
 
-Starting Control File and SPFILE Autobackup at 20-DEC-26
-piece handle=/backup/cf_c-3094337988-20261220-08 comment=NONE
-Finished Control File and SPFILE Autobackup at 20-DEC-26
+Starting Control File and SPFILE Autobackup at 22-DEC-26
+piece handle=/backup/cf_c-3151674003-20261222-02 comment=NONE
+Finished Control File and SPFILE Autobackup at 22-DEC-26
 
 Recovery Manager complete.
 ```
@@ -1159,20 +1160,20 @@ SQL> SELECT stock FROM shop.products WHERE product_id = 1;
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> CROSSCHECK ARCHIVELOG ALL;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 validation succeeded for archived log
-archived log file name=/u01/app/oracle/archivelog/1_1_1252484001.dbf RECID=1 STAMP=1252484004
+archived log file name=/u01/app/oracle/archivelog/1_1_1252637014.dbf RECID=1 STAMP=1252637017
 validation succeeded for archived log
-archived log file name=/u01/app/oracle/archivelog/1_2_1252484001.dbf RECID=2 STAMP=1252484044
+archived log file name=/u01/app/oracle/archivelog/1_2_1252637014.dbf RECID=2 STAMP=1252637045
 validation succeeded for archived log
-archived log file name=/u01/app/oracle/archivelog/1_3_1252484001.dbf RECID=3 STAMP=1252484086
+archived log file name=/u01/app/oracle/archivelog/1_3_1252637014.dbf RECID=3 STAMP=1252637076
 validation succeeded for archived log
-archived log file name=/u01/app/oracle/archivelog/1_4_1252484001.dbf RECID=4 STAMP=1252484089
+archived log file name=/u01/app/oracle/archivelog/1_4_1252637014.dbf RECID=4 STAMP=1252637104
 Crosschecked 4 objects
 ```
 
@@ -1185,13 +1186,13 @@ oracle@ora-prd:~$ /home/oracle/scripts/rman_job.sh arc
 oracle@ora-prd:~$ echo "code retour : $?"
 code retour : 0
 oracle@ora-prd:~$ tail -9 /home/oracle/logs/arc.log
-archived log file name=/u01/app/oracle/archivelog/1_4_1252484001.dbf RECID=4 STAMP=1252484089
-archived log file name=/u01/app/oracle/archivelog/1_5_1252484001.dbf RECID=5 STAMP=1252484089
-Finished backup at 20-DEC-26
+archived log file name=/u01/app/oracle/archivelog/1_4_1252637014.dbf RECID=4 STAMP=1252637104
+archived log file name=/u01/app/oracle/archivelog/1_5_1252637014.dbf RECID=5 STAMP=1252637104
+Finished backup at 22-DEC-26
 
-Starting Control File and SPFILE Autobackup at 20-DEC-26
-piece handle=/backup/cf_c-3094337988-20261220-10 comment=NONE
-Finished Control File and SPFILE Autobackup at 20-DEC-26
+Starting Control File and SPFILE Autobackup at 22-DEC-26
+piece handle=/backup/cf_c-3151674003-20261222-03 comment=NONE
+Finished Control File and SPFILE Autobackup at 22-DEC-26
 
 Recovery Manager complete.
 ```
@@ -1201,7 +1202,7 @@ Recovery Manager complete.
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> LIST BACKUP SUMMARY;
 using target database control file instead of recovery catalog
@@ -1210,16 +1211,16 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-1       B  A  A DISK        20-DEC-26       1       1       NO         PREMIERE
-2       B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081325
-3       B  A  A DISK        20-DEC-26       1       1       NO         PREMIERE
-4       B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081405
-5       B  0  A DISK        20-DEC-26       1       1       NO         DIMANCHE_L0
-6       B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081445
-7       B  1  A DISK        20-DEC-26       1       1       NO         QUOTIDIEN_L1
-8       B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081448
-9       B  A  A DISK        20-DEC-26       1       1       NO         JOURNAUX
-10      B  F  A DISK        20-DEC-26       1       1       NO         TAG20261220T081451
+1       B  A  A DISK        22-DEC-26       1       1       NO         PREMIERE
+2       B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024338
+3       B  A  A DISK        22-DEC-26       1       1       NO         PREMIERE
+4       B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024406
+5       B  0  A DISK        22-DEC-26       1       1       NO         DIMANCHE_L0
+6       B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024435
+7       B  1  A DISK        22-DEC-26       1       1       NO         QUOTIDIEN_L1
+8       B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024503
+9       B  A  A DISK        22-DEC-26       1       1       NO         JOURNAUX
+10      B  F  A DISK        22-DEC-26       1       1       NO         TAG20261222T024505
 
 RMAN> LIST ARCHIVELOG ALL;
 specification does not match any archived log in the repository
@@ -1251,9 +1252,9 @@ oracle@ora-prd:~$ crontab -l
 
 ```
 root@log-hq:~# grep rman-backup /var/log/syslog
-Dec 20 08:14:46 ora-prd rman-backup: job=l0 code=0
-Dec 20 08:14:49 ora-prd rman-backup: job=l1 code=0
-Dec 20 08:14:52 ora-prd rman-backup: job=arc code=0
+Dec 22 02:44:36 ora-prd rman-backup: job=l0 code=0
+Dec 22 02:45:04 ora-prd rman-backup: job=l1 code=0
+Dec 22 02:45:06 ora-prd rman-backup: job=arc code=0
 ```
 
 👀 **Lire la sortie.** `ora-prd` : la machine émettrice. `job=l0 code=0` : quel travail, avec quel résultat. **C'est la trace centrale de la chaîne de sauvegarde** : une supervision n'a qu'à chercher `code=` différent de `0`. Le lab configure cet envoi (`*.* @10.10.10.40:514`) sur toutes les machines Oracle, sauvegarde et web.
@@ -1287,10 +1288,10 @@ Dec 20 08:14:52 ora-prd rman-backup: job=arc code=0
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> VALIDATE DATABASE;
-Starting validate at 20-DEC-26
+Starting validate at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -1302,7 +1303,7 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 [... 75 lignes omises ...]
 SPFILE       OK     0              1
 Control File OK     0              1
-Finished validate at 20-DEC-26
+Finished validate at 22-DEC-26
 ```
 
 **2. RMAN pourrait-il restaurer ?** Il lit **toutes les pièces nécessaires** et vérifie qu'elles sont lisibles et cohérentes, sans rien écrire :
@@ -1310,30 +1311,20 @@ Finished validate at 20-DEC-26
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> RESTORE DATABASE VALIDATE;
-Starting restore at 20-DEC-26
+Starting restore at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
 channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_025aeot5_1_1.bkp
-channel ORA_DISK_1: piece handle=/backup/ORCL_20261220_025aeot5_1_1.bkp tag=TAG20261220T081325
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_075ajeck_1_1.bkp
+channel ORA_DISK_1: piece handle=/backup/ORCL_20261222_075ajeck_1_1.bkp tag=QUOTIDIEN_L1
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
-channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_055aeoue_1_1.bkp
-channel ORA_DISK_1: piece handle=/backup/ORCL_20261220_055aeoue_1_1.bkp tag=DIMANCHE_L0
-channel ORA_DISK_1: restored backup piece 1
-channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
-channel ORA_DISK_1: starting validation of datafile backup set
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_075aeovm_1_1.bkp
-channel ORA_DISK_1: piece handle=/backup/ORCL_20261220_075aeovm_1_1.bkp tag=QUOTIDIEN_L1
-channel ORA_DISK_1: restored backup piece 1
-channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
-Finished restore at 20-DEC-26
+Finished restore at 22-DEC-26
 ```
 
 C'est **le test à mettre dans ta supervision**.
@@ -1343,22 +1334,22 @@ C'est **le test à mettre dans ta supervision**.
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> CROSSCHECK BACKUP;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/backup/ORCL_20261220_015aeot4_1_1.bkp RECID=1 STAMP=1252484005
+backup piece handle=/backup/ORCL_20261222_015ajeap_1_1.bkp RECID=1 STAMP=1252637018
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/backup/ORCL_20261220_025aeot5_1_1.bkp RECID=2 STAMP=1252484044
+backup piece handle=/backup/ORCL_20261222_025ajeaq_1_1.bkp RECID=2 STAMP=1252637045
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/backup/ORCL_20261220_035aeouc_1_1.bkp RECID=3 STAMP=1252484045
+backup piece handle=/backup/ORCL_20261222_035ajebl_1_1.bkp RECID=3 STAMP=1252637046
 crosschecked backup piece: found to be 'AVAILABLE'
 [... 11 lignes omises ...]
 crosschecked backup piece: found to be 'AVAILABLE'
-backup piece handle=/backup/cf_c-3094337988-20261220-10 RECID=10 STAMP=1252484092
+backup piece handle=/backup/cf_c-3151674003-20261222-03 RECID=10 STAMP=1252637106
 Crosschecked 10 objects
 ```
 
@@ -1369,7 +1360,7 @@ Enfin, la **durée de vie** : la politique de rétention décide ce qui est **ob
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> REPORT OBSOLETE;
 using target database control file instead of recovery catalog
@@ -1485,10 +1476,10 @@ L'**ouverture** échoue seulement parce qu'un fichier manque. Et c'est exactemen
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> RESTORE DATAFILE 5;
-Starting restore at 20-DEC-26
+Starting restore at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -1496,57 +1487,57 @@ channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/shop_data01.dbf
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_075aeovm_1_1.bkp
-channel ORA_DISK_1: piece handle=/backup/ORCL_20261220_075aeovm_1_1.bkp tag=QUOTIDIEN_L1
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_075ajeck_1_1.bkp
+channel ORA_DISK_1: piece handle=/backup/ORCL_20261222_075ajeck_1_1.bkp tag=QUOTIDIEN_L1
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:04
-Finished restore at 20-DEC-26
+Finished restore at 22-DEC-26
 
 RMAN> RECOVER DATAFILE 5;
-Starting recover at 20-DEC-26
+Starting recover at 22-DEC-26
 using channel ORA_DISK_1
 
 starting media recovery
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=1
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_015aeot4_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_015ajeap_1_1.bkp
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_1_1252484001.dbf thread=1 sequence=1
+archived log file name=/u01/app/oracle/archivelog/1_1_1252637014.dbf thread=1 sequence=1
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=2
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_035aeouc_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_035ajebl_1_1.bkp
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_2_1252484001.dbf thread=1 sequence=2
+archived log file name=/u01/app/oracle/archivelog/1_2_1252637014.dbf thread=1 sequence=2
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=3
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_095aeovp_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_095ajedg_1_1.bkp
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_3_1252484001.dbf thread=1 sequence=3
+archived log file name=/u01/app/oracle/archivelog/1_3_1252637014.dbf thread=1 sequence=3
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=4
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_095aeovp_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_095ajedg_1_1.bkp
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_4_1252484001.dbf thread=1 sequence=4
+archived log file name=/u01/app/oracle/archivelog/1_4_1252637014.dbf thread=1 sequence=4
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=5
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_095aeovp_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_095ajedg_1_1.bkp
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_5_1252484001.dbf thread=1 sequence=5
-recovery status time_needed 2026-12-20 08:14:46
-archived log file name=/u01/app/oracle/archivelog/1_1_1252484001.dbf thread=1 sequence=1
+archived log file name=/u01/app/oracle/archivelog/1_5_1252637014.dbf thread=1 sequence=5
+recovery status time_needed 2026-12-22 02:44:36
+archived log file name=/u01/app/oracle/archivelog/1_1_1252637014.dbf thread=1 sequence=1
 media recovery complete, elapsed time: 00:00:01
 
-Finished recover at 20-DEC-26
+Finished recover at 22-DEC-26
 ```
 
 👀 **Lire la sortie.** `restoring datafile 00005` : le fichier est recopié. `starting archived log restore` / `reading from backup piece` : les journaux avaient été supprimés du disque après leur sauvegarde, RMAN les **ressort de la sauvegarde** ; `media recovery complete` : les journaux sont rejoués. Aucune ligne `RMAN-06054` (journal manquant) : la chaîne est complète.
@@ -1614,10 +1605,10 @@ ORA-01110: data file 5: '/u01/app/oracle/oradata/ORCL/shop_data01.dbf'
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> RESTORE TABLESPACE shop_data;
-Starting restore at 20-DEC-26
+Starting restore at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -1625,27 +1616,27 @@ channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/shop_data01.dbf
-channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261220_075aeovm_1_1.bkp
-channel ORA_DISK_1: piece handle=/backup/ORCL_20261220_075aeovm_1_1.bkp tag=QUOTIDIEN_L1
+channel ORA_DISK_1: reading from backup piece /backup/ORCL_20261222_075ajeck_1_1.bkp
+channel ORA_DISK_1: piece handle=/backup/ORCL_20261222_075ajeck_1_1.bkp tag=QUOTIDIEN_L1
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:04
-Finished restore at 20-DEC-26
+Finished restore at 22-DEC-26
 
 RMAN> RECOVER TABLESPACE shop_data;
-Starting recover at 20-DEC-26
+Starting recover at 22-DEC-26
 using channel ORA_DISK_1
 
 starting media recovery
-archived log for thread 1 with sequence 1 is already on disk as file /u01/app/oracle/archivelog/1_1_1252484001.dbf
-archived log for thread 1 with sequence 2 is already on disk as file /u01/app/oracle/archivelog/1_2_1252484001.dbf
-archived log for thread 1 with sequence 3 is already on disk as file /u01/app/oracle/archivelog/1_3_1252484001.dbf
-archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1252484001.dbf
-archived log for thread 1 with sequence 5 is already on disk as file /u01/app/oracle/archivelog/1_5_1252484001.dbf
-recovery status time_needed 2026-12-20 08:14:46
-archived log file name=/u01/app/oracle/archivelog/1_1_1252484001.dbf thread=1 sequence=1
+archived log for thread 1 with sequence 1 is already on disk as file /u01/app/oracle/archivelog/1_1_1252637014.dbf
+archived log for thread 1 with sequence 2 is already on disk as file /u01/app/oracle/archivelog/1_2_1252637014.dbf
+archived log for thread 1 with sequence 3 is already on disk as file /u01/app/oracle/archivelog/1_3_1252637014.dbf
+archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1252637014.dbf
+archived log for thread 1 with sequence 5 is already on disk as file /u01/app/oracle/archivelog/1_5_1252637014.dbf
+recovery status time_needed 2026-12-22 02:44:36
+archived log file name=/u01/app/oracle/archivelog/1_1_1252637014.dbf thread=1 sequence=1
 media recovery complete, elapsed time: 00:00:01
 
-Finished recover at 20-DEC-26
+Finished recover at 22-DEC-26
 ```
 
 ```
@@ -1699,7 +1690,7 @@ SQL> SELECT dbid FROM v$database;
 
       DBID
 ----------
-3094337988
+3151674003
 
 SQL> SELECT name FROM v$controlfile;
 
@@ -1747,26 +1738,26 @@ ORA-00205: error in identifying control file, check alert log for more info
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
-RMAN> SET DBID 3094337988;
+RMAN> SET DBID 3151674003;
 executing command: SET DBID
 
 RMAN> SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/backup/cf_%F';
 executing command: SET CONTROLFILE AUTOBACKUP FORMAT
 
 RMAN> RESTORE CONTROLFILE FROM AUTOBACKUP;
-Starting restore at 20-DEC-26
+Starting restore at 22-DEC-26
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
-channel ORA_DISK_1: looking for AUTOBACKUP on day: 20261220
-channel ORA_DISK_1: AUTOBACKUP found: /backup/cf_c-3094337988-20261220-10
-channel ORA_DISK_1: restoring control file from AUTOBACKUP /backup/cf_c-3094337988-20261220-10
+channel ORA_DISK_1: looking for AUTOBACKUP on day: 20261222
+channel ORA_DISK_1: AUTOBACKUP found: /backup/cf_c-3151674003-20261222-03
+channel ORA_DISK_1: restoring control file from AUTOBACKUP /backup/cf_c-3151674003-20261222-03
 channel ORA_DISK_1: control file restore from AUTOBACKUP complete
 output file name=/u01/app/oracle/oradata/ORCL/control01.ctl
 output file name=/u01/app/oracle/oradata/ORCL/control02.ctl
-Finished restore at 20-DEC-26
+Finished restore at 22-DEC-26
 ```
 
 👀 **Lire la sortie.** `AUTOBACKUP found: /backup/cf_c-<DBID>-<date>-<n>` : RMAN a trouvé **la plus récente**. Puis `control file restore from AUTOBACKUP complete` et `output file name=…/control01.ctl` : le fichier de contrôle est refait à sa place (le second est recréé à partir du premier).
@@ -1792,23 +1783,23 @@ ORCL      ARCHIVELOG
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> RECOVER DATABASE;
-Starting recover at 20-DEC-26
+Starting recover at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
 starting media recovery
-archived log for thread 1 with sequence 1 is already on disk as file /u01/app/oracle/archivelog/1_1_1252484001.dbf
-archived log for thread 1 with sequence 2 is already on disk as file /u01/app/oracle/archivelog/1_2_1252484001.dbf
-archived log for thread 1 with sequence 3 is already on disk as file /u01/app/oracle/archivelog/1_3_1252484001.dbf
-archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1252484001.dbf
-archived log for thread 1 with sequence 5 is already on disk as file /u01/app/oracle/archivelog/1_5_1252484001.dbf
+archived log for thread 1 with sequence 1 is already on disk as file /u01/app/oracle/archivelog/1_1_1252637014.dbf
+archived log for thread 1 with sequence 2 is already on disk as file /u01/app/oracle/archivelog/1_2_1252637014.dbf
+archived log for thread 1 with sequence 3 is already on disk as file /u01/app/oracle/archivelog/1_3_1252637014.dbf
+archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1252637014.dbf
+archived log for thread 1 with sequence 5 is already on disk as file /u01/app/oracle/archivelog/1_5_1252637014.dbf
 media recovery complete, elapsed time: 00:00:01
 
-Finished recover at 20-DEC-26
+Finished recover at 22-DEC-26
 ```
 
 ### L'ouverture : `RESETLOGS`
@@ -1840,7 +1831,7 @@ SQL> SELECT COUNT(*) AS commandes FROM shop.orders;
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> LIST INCARNATION;
 using target database control file instead of recovery catalog
@@ -1848,25 +1839,25 @@ using target database control file instead of recovery catalog
 List of Database Incarnations
 DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time
 ------- ------- -------- ---------------- --- ---------- ----------
-1       1       ORCL     3094337988       PARENT  1          20-DEC-26
-2       2       ORCL     3094337988       CURRENT 1000339    20-DEC-26
+1       1       ORCL     3151674003       PARENT  1          22-DEC-26
+2       2       ORCL     3151674003       CURRENT 1000339    22-DEC-26
 
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG TAG 'POST_RESETLOGS';
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 current log archived
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=6 RECID=6 STAMP=1252484103
-input archived log thread=1 sequence=1 RECID=7 STAMP=1252484103
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_0b5aep07_1_1.bkp tag=POST_RESETLOGS comment=NONE
+input archived log thread=1 sequence=6 RECID=6 STAMP=1252637117
+input archived log thread=1 sequence=1 RECID=7 STAMP=1252637117
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_0b5ajedt_1_1.bkp tag=POST_RESETLOGS comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+Finished backup at 22-DEC-26
 
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -1876,27 +1867,27 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/shop_data01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/shop_idx01.dbf
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_0c5aep08_1_1.bkp tag=TAG20261220T081504 comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:39
-Finished backup at 20-DEC-26
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_0c5ajedu_1_1.bkp tag=TAG20261222T024518 comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
+Finished backup at 22-DEC-26
 
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 current log archived
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=2 RECID=8 STAMP=1252484143
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_0d5aep1f_1_1.bkp tag=POST_RESETLOGS comment=NONE
+input archived log thread=1 sequence=2 RECID=8 STAMP=1252637145
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_0d5ajeep_1_1.bkp tag=POST_RESETLOGS comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+Finished backup at 22-DEC-26
 
-Starting Control File and SPFILE Autobackup at 20-DEC-26
-piece handle=/backup/cf_c-3094337988-20261220-14 comment=NONE
-Finished Control File and SPFILE Autobackup at 20-DEC-26
+Starting Control File and SPFILE Autobackup at 22-DEC-26
+piece handle=/backup/cf_c-3151674003-20261222-04 comment=NONE
+Finished Control File and SPFILE Autobackup at 22-DEC-26
 ```
 
 👀 **Lire la sortie.** `LIST INCARNATION` montre l'incarnation d'origine (`PARENT`) et la nouvelle (`CURRENT`).
@@ -2005,7 +1996,7 @@ Database mounted.
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> RUN {
 2> SET UNTIL SCN 1000348;
@@ -2014,15 +2005,15 @@ RMAN> RUN {
 5> }
 executing command: SET until clause (SCN)
 
-Starting restore at 20-DEC-26
+Starting restore at 22-DEC-26
 using target database control file instead of recovery catalog
 [... 30 lignes omises ...]
-archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1252484103.dbf
-recovery status time_needed 2026-12-20 08:15:04
-archived log file name=/u01/app/oracle/archivelog/1_1_1252484001.dbf thread=1 sequence=1
+archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1252637117.dbf
+recovery status time_needed 2026-12-22 02:45:18
+archived log file name=/u01/app/oracle/archivelog/1_1_1252637014.dbf thread=1 sequence=1
 media recovery complete, elapsed time: 00:00:01
 
-Finished recover at 20-DEC-26
+Finished recover at 22-DEC-26
 ```
 
 👀 **Lire la sortie.** `SET UNTIL SCN 1000348` **borne** le travail : RMAN choisit la sauvegarde la plus récente **antérieure** à ce SCN, la restaure, puis ne rejoue les journaux **que jusqu'à ce SCN**. Les modifications d'après — dont le `DROP TABLE` — sont **ignorées**.
@@ -2062,7 +2053,7 @@ SQL> SELECT COUNT(*) AS commandes FROM shop.orders WHERE order_id = 2001;
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> LIST INCARNATION;
 using target database control file instead of recovery catalog
@@ -2070,38 +2061,38 @@ using target database control file instead of recovery catalog
 List of Database Incarnations
 DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time
 ------- ------- -------- ---------------- --- ---------- ----------
-1       1       ORCL     3094337988       PARENT  1          20-DEC-26
-2       2       ORCL     3094337988       PARENT  1000339    20-DEC-26
-3       3       ORCL     3094337988       CURRENT 1000352    20-DEC-26
+1       1       ORCL     3151674003       PARENT  1          22-DEC-26
+2       2       ORCL     3151674003       PARENT  1000339    22-DEC-26
+3       3       ORCL     3151674003       CURRENT 1000352    22-DEC-26
 ```
 
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG TAG 'APRES_PITR';
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 using target database control file instead of recovery catalog
 current log archived
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=6 RECID=6 STAMP=1252484103
-input archived log thread=1 sequence=1 RECID=7 STAMP=1252484103
-input archived log thread=1 sequence=2 RECID=8 STAMP=1252484143
-input archived log thread=1 sequence=3 RECID=9 STAMP=1252484145
-input archived log thread=1 sequence=4 RECID=10 STAMP=1252484145
-input archived log thread=1 sequence=5 RECID=11 STAMP=1252484186
-input archived log thread=1 sequence=1 RECID=12 STAMP=1252484186
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_0f5aep2q_1_1.bkp tag=APRES_PITR comment=NONE
+input archived log thread=1 sequence=6 RECID=6 STAMP=1252637117
+input archived log thread=1 sequence=1 RECID=7 STAMP=1252637117
+input archived log thread=1 sequence=2 RECID=8 STAMP=1252637145
+input archived log thread=1 sequence=3 RECID=9 STAMP=1252637147
+input archived log thread=1 sequence=4 RECID=10 STAMP=1252637147
+input archived log thread=1 sequence=5 RECID=11 STAMP=1252637187
+input archived log thread=1 sequence=1 RECID=12 STAMP=1252637187
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_0f5ajeg3_1_1.bkp tag=APRES_PITR comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+Finished backup at 22-DEC-26
 
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -2111,27 +2102,27 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/shop_data01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/shop_idx01.dbf
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_0g5aep2r_1_1.bkp tag=TAG20261220T081627 comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:39
-Finished backup at 20-DEC-26
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_0g5ajeg4_1_1.bkp tag=TAG20261222T024628 comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
+Finished backup at 22-DEC-26
 
-Starting backup at 20-DEC-26
+Starting backup at 22-DEC-26
 current log archived
 using channel ORA_DISK_1
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=2 RECID=13 STAMP=1252484226
-channel ORA_DISK_1: starting piece 1 at 20-DEC-26
-channel ORA_DISK_1: finished piece 1 at 20-DEC-26
-piece handle=/backup/ORCL_20261220_0h5aep42_1_1.bkp tag=APRES_PITR comment=NONE
+input archived log thread=1 sequence=2 RECID=13 STAMP=1252637215
+channel ORA_DISK_1: starting piece 1 at 22-DEC-26
+channel ORA_DISK_1: finished piece 1 at 22-DEC-26
+piece handle=/backup/ORCL_20261222_0h5ajegv_1_1.bkp tag=APRES_PITR comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
-Finished backup at 20-DEC-26
+Finished backup at 22-DEC-26
 
-Starting Control File and SPFILE Autobackup at 20-DEC-26
-piece handle=/backup/cf_c-3094337988-20261220-18 comment=NONE
-Finished Control File and SPFILE Autobackup at 20-DEC-26
+Starting Control File and SPFILE Autobackup at 22-DEC-26
+piece handle=/backup/cf_c-3151674003-20261222-05 comment=NONE
+Finished Control File and SPFILE Autobackup at 22-DEC-26
 ```
 
 ⚠️ **Piège : ce que tu as perdu.** En revenant au SCN `1000348`, tu perds tout ce qui est arrivé **après** — y compris des commandes légitimes passées entre-temps. Un retour dans le temps de **toute** la base est un instrument lourd ; en production on lui préfère souvent *Flashback Table* ou une restauration dans une **base auxiliaire** pour ne récupérer que la table. Ces techniques sortent du cadre de ce tutoriel.
@@ -2161,10 +2152,10 @@ Database mounted.
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> RESTORE DATABASE;
-Starting restore at 20-DEC-26
+Starting restore at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -2173,7 +2164,7 @@ channel ORA_DISK_1: starting datafile backup set restore
 [... 9 lignes omises ...]
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:39
-Finished restore at 20-DEC-26
+Finished restore at 22-DEC-26
 ```
 
 ```
@@ -2224,16 +2215,6 @@ SQL> SELECT COUNT(*) AS commandes FROM shop.orders;
 
 ### Un compte ordinaire essaie
 
-🔧 **Manipuler.** Avant l'essai, demande à la base de garder une trace des connexions **refusées**. L'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide.
-
-```
-SQL> AUDIT SESSION WHENEVER NOT SUCCESSFUL;
-
-Audit succeeded.
-```
-
-> 💡 **Version.** L'instruction `AUDIT` traditionnelle est celle de la **19c**, que le simulateur annonce. Sur une base 23ai, elle est refusée (`ORA-46401`) : on y crée une politique d'audit unifié (`CREATE AUDIT POLICY`, `AUDIT POLICY`). Le principe — tracer les refus — reste le même.
-
 🔧 **Manipuler.** Un stagiaire (compte `stagiaire`, simple utilisateur, **hors du groupe `dba`**) tente de lancer RMAN :
 
 ```
@@ -2244,33 +2225,81 @@ RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
 RMAN-00554: initialization of internal recovery manager package failed
 RMAN-04005: error from target database:
-ORA-01031: insufficient privileges
+ORA-01017: invalid username/password; logon denied
 ```
 
-👀 **Lire la sortie.** `ORA-01031: insufficient privileges`, enveloppé dans `RMAN-00554` / `RMAN-04005` : *« erreur de la base cible »*. C'est la même erreur que celle de `root` au chapitre 1. La connexion « bequeath » (`rman target /` sans mot de passe) n'est possible que pour les membres du groupe **`dba`** : **c'est le système d'exploitation qui authentifie**.
+👀 **Lire la sortie.** `ORA-01017: invalid username/password; logon denied`, enveloppé dans `RMAN-00554` / `RMAN-04005` : *« erreur de la base cible »*. C'est la même erreur que celle de `root` au chapitre 1. La connexion « bequeath » (`rman target /` sans mot de passe) n'est possible que pour les membres du groupe **`dba`** : **c'est le système d'exploitation qui authentifie**.
 
 ### La trace
 
-🧠 **Comprendre.** Cette tentative n'est pas perdue : elle est **auditée** côté base et inscrite au **journal d'alerte**.
+🧠 **Comprendre.** Une connexion d'administration (`AS SYSDBA`, `rman target /`…) n'est **jamais** écrite dans `DBA_AUDIT_TRAIL`, même refusée. Son audit est **obligatoire** et part ailleurs : dans le **journal d'audit du système**, un fichier `.aud` par processus serveur dans le dossier `audit_file_dest` (`/u01/app/oracle/admin/ORCL/adump`). Aucune instruction `AUDIT` ne l'active, aucune ne peut l'éteindre, et un DBA ne peut pas l'effacer depuis SQL.
 
-🔧 **Manipuler.**
-
-```
-SQL> COLUMN os_username FORMAT A15
-SQL> SELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031;
-
-OS_USERNAME     RETURNCODE
---------------- ----------
-stagiaire             1031
-```
+🔧 **Manipuler.** Retrouve le fichier qui nomme `stagiaire` et lis son dernier enregistrement :
 
 ```
-oracle@ora-prd:~$ grep -i "failed sysdba logon" /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log | tail -2
-2026-12-20 08:13:21: Failed SYSDBA logon: os_user=root not in dba group (ORA-01031)
-2026-12-20 08:17:48: Failed SYSDBA logon: os_user=stagiaire not in dba group (ORA-01031)
+oracle@ora-prd:~$ cd /u01/app/oracle/admin/ORCL/adump
+oracle@ora-prd:/u01/app/oracle/admin/ORCL/adump$ tail -13 $(grep -l "'stagiaire'" *.aud | tail -1)
+LENGTH : '261'
+ACTION :[7] 'CONNECT'
+DATABASE USER:[1] '/'
+PRIVILEGE :[4] 'NONE'
+CLIENT USER:[9] 'stagiaire'
+CLIENT TERMINAL:[5] 'pts/0'
+STATUS:[4] '1017'
+DBID:[10] '3151674003'
+SESSIONID:[10] '4294967295'
+USERHOST:[7] 'ora-prd'
+CLIENT ADDRESS:[0] ''
+ACTION NUMBER:[3] '100'
 ```
 
-👀 **Lire la sortie.** `stagiaire` est l'utilisateur système qui a essayé ; `1031` le code d'erreur. Un contrôle de sécurité efficace commence là : **chaque refus laisse une trace**, et la trace va au serveur de journaux (chapitre 8.6).
+👀 **Lire la sortie.** Un enregistrement par ligne `ÉTIQUETTE:[longueur] 'valeur'`. `ACTION 'CONNECT'` : une tentative de connexion. `DATABASE USER '/'` : sans nom, par le système. `PRIVILEGE 'NONE'` : le rôle demandé n'a **pas** été accordé. `CLIENT USER 'stagiaire'` : l'utilisateur Linux qui a essayé. `STATUS '1017'` : le code de l'erreur. Une connexion réussie écrirait `PRIVILEGE 'SYSDBA'` et `STATUS '0'`.
+
+🔧 **Manipuler.** La 19c tient aussi un **audit unifié**, actif sans rien configurer pour les échecs de connexion (politique `ORA_LOGON_FAILURES`) :
+
+```
+SQL> COLUMN os_username FORMAT A12
+SQL> COLUMN dbusername FORMAT A10
+SQL> COLUMN unified_audit_policies FORMAT A20
+SQL> SELECT os_username, dbusername, return_code, unified_audit_policies FROM unified_audit_trail WHERE action_name = 'LOGON' AND return_code = 1017;
+
+OS_USERNAME  DBUSERNAME RETURN_CODE UNIFIED_AUDIT_POLICI
+------------ ---------- ----------- --------------------
+root                           1017 ORA_LOGON_FAILURES
+stagiaire                      1017 ORA_LOGON_FAILURES
+```
+
+👀 **Lire la sortie.** Deux refus : `root` (ton essai du chapitre 1) et `stagiaire`, côté système ; aucun nom côté base (la connexion n'en donnait pas) ; `1017` ; et le nom de la politique qui a déclenché l'enregistrement.
+
+🔧 **Manipuler.** Et un compte **de la base** qui se trompe de mot de passe ? Pour lui, l'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide. Demande-lui de garder les connexions **refusées**, puis fais une erreur (`-L` : une seule tentative, SQL\*Plus ne redemande pas de nom et s'arrête sur `SP2-0751`) :
+
+```
+SQL> AUDIT SESSION WHENEVER NOT SUCCESSFUL;
+
+Audit succeeded.
+```
+
+```
+oracle@ora-prd:/u01/app/oracle/admin/ORCL/adump$ sqlplus -s -L shop/mauvais < /dev/null
+ERROR:
+ORA-01017: invalid username/password; logon denied
+
+SP2-0751: Unable to connect to Oracle.  Exiting SQL*Plus
+```
+
+```
+SQL> COLUMN os_username FORMAT A12
+SQL> COLUMN username FORMAT A10
+SQL> SELECT os_username, username, returncode FROM dba_audit_trail WHERE returncode = 1017;
+
+OS_USERNAME  USERNAME   RETURNCODE
+------------ ---------- ----------
+oracle       SHOP             1017
+```
+
+> 💡 **Version.** L'instruction `AUDIT` traditionnelle est celle de la **19c**, que le simulateur annonce. Sur une base 23ai, elle est refusée (`ORA-46401`) : on y crée une politique d'audit unifié (`CREATE AUDIT POLICY`, `AUDIT POLICY`). Le principe — tracer les refus — reste le même.
+
+👀 **Lire la sortie.** `oracle` est l'utilisateur système, `SHOP` le compte de la base visé, `1017` le code d'erreur. Un contrôle de sécurité efficace commence là : **chaque refus laisse une trace** — dans `adump` pour les administrateurs, dans `DBA_AUDIT_TRAIL` pour les comptes de la base.
 
 ⚠️ **Piège.** « Donner le groupe `dba` pour que ça marche » est la mauvaise réponse : tu donnes le pouvoir de tout lire **et** de tout détruire. Le droit de sauvegarder se donne par un **compte dédié**, pas en élargissant `dba`.
 
@@ -2279,7 +2308,7 @@ oracle@ora-prd:~$ grep -i "failed sysdba logon" /u01/app/oracle/diag/rdbms/orcl/
 ### 🧪 Vérifie-toi (chapitre 13)
 
 1. Qui peut lancer `rman target /` sans mot de passe ? <details><summary>Réponse</summary>Les membres du groupe Linux `dba`, et eux seuls (pas `root`).</details>
-2. Où retrouve-t-on la trace d'une tentative refusée ? <details><summary>Réponse</summary>Dans l'audit de la base (`DBA_AUDIT_TRAIL`, code 1031), dans le journal d'alerte, et sur `LOG-HQ`.</details>
+2. Où retrouve-t-on la trace d'une tentative `AS SYSDBA` refusée ? <details><summary>Réponse</summary>Dans un fichier `.aud` du dossier `audit_file_dest` (`PRIVILEGE 'NONE'`, `STATUS '1017'`) et dans `UNIFIED_AUDIT_TRAIL` (politique `ORA_LOGON_FAILURES`) ; jamais dans `DBA_AUDIT_TRAIL`, ni dans le journal d'alerte.</details>
 
 ---
 
@@ -2307,7 +2336,7 @@ oracle@ora-prd:~$ grep -i "failed sysdba logon" /u01/app/oracle/diag/rdbms/orcl/
 
 ```
 FGT-HQ # get vpn ipsec tunnel summary
-'to-dr' 203.0.113.2:0  selectors(total,up): 1/1  rx(pkt,err): 165/0  tx(pkt,err): 2/0
+'to-dr' 203.0.113.2:0  selectors(total,up): 1/1  rx(pkt,err): 161/0  tx(pkt,err): 2/0
 'to-ag1' 203.0.113.11:0  selectors(total,up): 1/1  rx(pkt,err): 8/0  tx(pkt,err): 0/0
 'to-ag2' 203.0.113.12:0  selectors(total,up): 1/1  rx(pkt,err): 8/0  tx(pkt,err): 0/0
 ```
@@ -2342,13 +2371,13 @@ Redo Buffers                7876608 bytes
 ```
 oracle@ora-prd:~$ rman target /
 
-connected to target database: ORCL (DBID=3094337988)
+connected to target database: ORCL (DBID=3151674003)
 
 RMAN> CONNECT AUXILIARY *
 connected to auxiliary database: ORCL
 
 RMAN> DUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;
-Starting Duplicate Db at 20-DEC-26
+Starting Duplicate Db at 22-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -2365,7 +2394,7 @@ channel ORA_DISK_1: restoring datafile 00006 to /u01/app/oracle/oradata/ORCL/sho
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:02
 sql statement: alter database mount standby database
 recover clone database
-Finished Duplicate Db at 20-DEC-26
+Finished Duplicate Db at 22-DEC-26
 ```
 
 👀 **Lire la sortie.** `DUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE` : *« fais-moi une standby de cette base, en lisant directement les fichiers de la base **ouverte** »*, sans sauvegarde intermédiaire. `DORECOVER` rejoue les journaux disponibles ; `NOFILENAMECHECK` autorise les mêmes noms de fichiers des deux côtés. Les octets des six fichiers de données ont **réellement traversé** le tunnel.
@@ -2462,7 +2491,7 @@ SQL> SELECT group#, thread#, bytes, status FROM v$standby_log;
 🔧 **Manipuler.**
 
 ```
-oracle@ora-prd:~$ dgmgrl / <<'E'
+oracle@ora-prd:/u01/app/oracle/admin/ORCL/adump$ dgmgrl / <<'E'
 CREATE CONFIGURATION 'lumiere_dg' AS PRIMARY DATABASE IS 'ORCL' CONNECT IDENTIFIER IS orcl;
 ADD DATABASE 'ORCL_STB' AS CONNECT IDENTIFIER IS 10.20.30.10:1521/ORCL MAINTAINED AS PHYSICAL;
 ENABLE CONFIGURATION;
@@ -2537,7 +2566,7 @@ Le broker ne laisse activer un mode synchrone que si un membre est lui-même **s
 🔧 **Manipuler.** On passe la standby en `SYNC`, puis la configuration en `MaxAvailability` :
 
 ```
-oracle@ora-prd:~$ dgmgrl / <<'E'
+oracle@ora-prd:/u01/app/oracle/admin/ORCL/adump$ dgmgrl / <<'E'
 EDIT CONFIGURATION SET PROTECTION MODE AS MaxAvailability;
 EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';
 EDIT CONFIGURATION SET PROTECTION MODE AS MaxAvailability;
@@ -2858,7 +2887,7 @@ La base répond-elle ?
 | `ORA-00205` | error in identifying control file | Aucun fichier de contrôle lisible | `STARTUP NOMOUNT` puis `RESTORE CONTROLFILE FROM AUTOBACKUP` |
 | `ORA-01589` | must use RESETLOGS or NORESETLOGS option | Récupération incomplète ou fichier de contrôle restauré | `ALTER DATABASE OPEN RESETLOGS` |
 | `ORA-01139` | RESETLOGS option only valid after an incomplete recovery | `OPEN RESETLOGS` sans récupération incomplète | `ALTER DATABASE OPEN` simplement |
-| `ORA-01031` | insufficient privileges | L'utilisateur du système n'est pas dans le groupe `dba` | Se connecter en `oracle` (ne pas élargir `dba` à la légère) |
+| `ORA-01017` | invalid username/password; logon denied | Mauvais mot de passe, ou `/ as sysdba` lancé par un utilisateur du système hors du groupe `dba` | Vérifier le mot de passe ; se connecter en `oracle` (ne pas élargir `dba` à la légère) |
 | `ORA-01124` ¹ | cannot recover data file *n* - file is in use or recovery | `RECOVER` lancé base **ouverte** | Remettre la base en `MOUNT` |
 | `RMAN-06149` | cannot BACKUP DATABASE in NOARCHIVELOG mode | Sauvegarde d'une base **ouverte** sans journaux archivés | Passer en `ARCHIVELOG` (chapitre 5), ou sauvegarder à froid en `MOUNT` |
 | `RMAN-06172` | no autobackup found | `RESTORE CONTROLFILE FROM AUTOBACKUP` sans `SET DBID` ou mauvais format | `SET DBID`, `SET CONTROLFILE AUTOBACKUP FORMAT … %F` |
@@ -2950,7 +2979,7 @@ Un tutoriel honnête dit où s'arrête son terrain. Pendant la rédaction de ce 
 |---|---|
 | `BACKUP DATABASE` sur une base **ouverte** en `NOARCHIVELOG` est refusé : `RMAN-06149` | chapitre 5 |
 | `df -h` sur un volume NFS donne la taille lue sur le **serveur**, et `touch` met à jour la date d'un fichier distant | chapitre 4 |
-| `root` n'est **pas** administrateur de la base : `ORA-01031` ; seul `oracle` (groupe `dba`) l'est | chapitres 1 et 13 |
+| `root` n'est **pas** administrateur de la base : `ORA-01017` ; seul `oracle` (groupe `dba`) l'est | chapitres 1 et 13 |
 | `RECOVER DATABASE [UNTIL …]` existe sous SQL\*Plus, et une récupération incomplète exige `RESETLOGS` | chapitre 12 |
 | `CROSSCHECK BACKUP` couvre toutes les sauvegardes (journaux compris) ; `CROSSCHECK ARCHIVELOG ALL` contrôle les **fichiers** de journaux | chapitres 8 et 9 |
 | Un journal archivé retiré du disque est signalé par `CROSSCHECK ARCHIVELOG ALL` et marqué `EXPIRED` (`STATUS = 'X'` dans `V$ARCHIVED_LOG`) | exercice 7 |

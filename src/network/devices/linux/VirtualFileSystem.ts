@@ -35,7 +35,14 @@ export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
-const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:8', 'random'], ['1:9', 'urandom']]);
+const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:7', 'full'], ['1:8', 'random'], ['1:9', 'urandom']]);
+const DEVICES_TAKING_ANY_WRITE: ReadonlySet<string | undefined> = new Set(['null', 'zero', 'random', 'urandom']);
+export interface GlobAccess {
+  readonly mayList: (path: string) => boolean;
+  readonly mayReach: (path: string) => boolean;
+}
+
+const UNRESTRICTED_GLOB: GlobAccess = { mayList: () => true, mayReach: () => true };
 const CHAR_DEVICE_READ_SIZE = 1024;
 
 const FIND_TYPES = ['f', 'd', 'l', 'p', 's', 'c', 'b'] as const;
@@ -51,6 +58,7 @@ export interface FindWalkOptions {
   postOrder?: boolean;
   follow?: 'none' | 'args' | 'all';
   onError?: (message: string) => void;
+  mayList?: (path: string) => boolean;
 }
 
 export function isFindType(text: string): text is FindType {
@@ -99,6 +107,12 @@ const RELATIME_MAX_AGE_MS = 24 * 3600 * 1000;
 
 export const MATERIALIZED_FILE_LIMIT = 1 << 20;
 
+export interface ByteRange {
+  readonly offset: number;
+  readonly length: number;
+  readonly zeros?: boolean;
+}
+
 export interface INode {
   id: number;
   type: FileType;
@@ -122,6 +136,7 @@ export interface INode {
    * Generated pseudo-file: when set, the content is produced by this
    * function on every read (like a real procfs entry), never stored.
    */
+  overwrittenRanges?: readonly ByteRange[];
   generator?: () => string;
   writer?: (content: string) => boolean;
   /**
@@ -203,6 +218,8 @@ export interface VfsWriteEvent {
 }
 
 export type VfsDirectoryEventKind = 'close-write' | 'moved-to' | 'create' | 'attrib';
+export type VfsReadListener = (path: string, granted: boolean) => void;
+
 export type VfsDirectoryListener = (name: string, kind: VfsDirectoryEventKind) => void;
 
 export type VfsChange =
@@ -220,6 +237,7 @@ export class VirtualFileSystem {
   /** Per-path subscribers — see `onWrite()`. */
   private writeListeners: Map<string, Set<VfsWriteListener>> = new Map();
   private directoryListeners: Map<number, Set<VfsDirectoryListener>> = new Map();
+  private readonly readListeners = new Set<VfsReadListener>();
   private changeListeners = new Set<(change: VfsChange) => void>();
   private readOnlyResolver?: (path: string) => boolean;
   private remoteMountPort: RemoteMountPort | null = null;
@@ -279,6 +297,35 @@ export class VirtualFileSystem {
     return inode.type !== 'directory' && !inode.generator;
   }
 
+  private anyOverwrittenRange = false;
+
+  hasOverwrittenFiles(): boolean { return this.anyOverwrittenRange; }
+
+  overwrittenRanges(path: string): readonly ByteRange[] {
+    return this.resolveInode(path)?.overwrittenRanges ?? [];
+  }
+
+  withOverwrites(path: string, offset: number, bytes: Uint8Array): Uint8Array {
+    if (!this.anyOverwrittenRange) return bytes;
+    const seen = bytes.slice();
+    for (const range of this.overwrittenRanges(path)) {
+      const end = Math.min(seen.length, range.offset + range.length - offset);
+      for (let index = Math.max(0, range.offset - offset); index < end; index++) seen[index] = range.zeros === true ? 0 : (offset + index) * 167 % 251 + 1;
+    }
+    return seen;
+  }
+
+  setOverwrittenRanges(path: string, ranges: readonly ByteRange[]): void {
+    const inode = this.resolveInode(path);
+    if (inode?.type !== 'file') return;
+    if (ranges.length === 0) delete inode.overwrittenRanges;
+    else {
+      inode.overwrittenRanges = [...ranges];
+      this.anyOverwrittenRange = true;
+    }
+    inode.revision = (inode.revision ?? 0) + 1;
+  }
+
   private resize(inode: INode, size: number): void {
     if (inode.fileCapabilities !== undefined) delete inode.fileCapabilities;
     if (this.countsAgainstCapacity(inode)) this.bytesInUse += size - inode.size;
@@ -305,6 +352,7 @@ export class VirtualFileSystem {
    */
   hasRoomFor(path: string, content: string, append: boolean): boolean {
     const existing = this.resolveInode(path);
+    if (existing?.deviceType === 'full') return content === '';
     const before = existing?.type === 'file' && !existing.generator ? existing.size : 0;
     const after = (append ? before : 0) + fileTextByteLength(content);
     return this.fitsBytes(after - before, path);
@@ -397,7 +445,7 @@ export class VirtualFileSystem {
       '/etc/network', '/etc/network/interfaces.d', '/etc/network/if-up.d',
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
-      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron',
+      '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron', '/var/spool/anacron',
       '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
       '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
       '/boot', '/srv',
@@ -432,6 +480,7 @@ export class VirtualFileSystem {
     // Create special device files
     this.createCharDev('/dev/null', 'null', 1, 3);
     this.createCharDev('/dev/zero', 'zero', 1, 5);
+    this.createCharDev('/dev/full', 'full', 1, 7);
     this.createCharDev('/dev/random', 'random', 1, 8);
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
 
@@ -457,6 +506,34 @@ export class VirtualFileSystem {
       '47 6\t* * 7\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.weekly )\n' +
       '52 6\t1 * *\troot\ttest -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.monthly )\n',
       0o644, 0, 0);
+    this.createFileAt('/etc/default/anacron',
+      '# Environment File for anacron\n' +
+      '\n' +
+      '# ANACRON_RUN_ON_BATTERY_POWER\n' +
+      '#\n' +
+      '# NOTE:\n' +
+      '#       For ANACRON_RUN_ON_BATTERY_POWER, settings here only works\n' +
+      '#       when you are not using systemd.\n' +
+      '#       Please read /usr/share/doc/anacron/README.Debian\n' +
+      '#       to see how to adjust program behaviour on AC power.\n' +
+      '#\n' +
+      '# If set to "yes", start anacron even when on battery power.  By\n' +
+      '# default, the /etc/init.d/anacron script tries to avoid running\n' +
+      '# anacron unless on AC power, so as to avoid running down the battery.\n' +
+      '# (Things like the locate updatedb cause a lot of I/O.)\n' +
+      '\n' +
+      'ANACRON_RUN_ON_BATTERY_POWER=no\n' +
+      '\n' +
+      '# ANACRON_ARGS\n' +
+      '#\n' +
+      '# Arguments/options to pass to anacron.\n' +
+      '# By default, "-s" is used to ensure serialised job arrangements.\n' +
+      '# If you want tasks to execute in parallel when the jobs are due to\n' +
+      '# start, do not pass "-s" here.\n' +
+      '\n' +
+      'ANACRON_ARGS=-s\n',
+      0o644, 0, 0);
+
     // `/etc/anacrontab`, recopié du fichier d'usine d'Ubuntu et non
     // inventé : c'est lui que les trois lignes `test -x /usr/sbin/anacron`
     // du crontab ci-dessus laissent la main quand anacron est installé.
@@ -558,7 +635,7 @@ export class VirtualFileSystem {
     // Create binaries (stubs) — placed in /usr/bin since /bin -> usr/bin
     const binaries = ['ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
       'chown', 'chgrp', 'ln', 'find', 'grep', 'head', 'tail', 'wc', 'sort', 'cut',
-      'uniq', 'tr', 'awk', 'stat', 'test', 'mkfifo', 'mknod', 'echo', 'pwd', 'cd', 'bash', 'sh',
+      'uniq', 'tr', 'awk', 'stat', 'test', 'mkfifo', 'mknod', 'echo', 'pwd', 'bash', 'sh',
       'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'tee', 'sleep',
       'kill', 'locate', 'updatedb', 'install'];
     for (const bin of binaries) {
@@ -569,7 +646,7 @@ export class VirtualFileSystem {
       this.createFileAt(`/usr/bin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
     const sbinBins = ['useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel',
-      'chpasswd', 'chage', 'iptables', 'iptables-save', 'iptables-restore'];
+      'chpasswd'];
     for (const bin of sbinBins) {
       this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
@@ -816,6 +893,18 @@ export class VirtualFileSystem {
     return new VfsPath(this, input, cwd, actor);
   }
 
+  readRefusal(path: string): string | null {
+    return this.path(path).openRefusal();
+  }
+
+  absenceOf(path: string): string {
+    return this.path(path).absence();
+  }
+
+  removalRefusal(path: string): string | null {
+    return this.path(path).removalRefusal();
+  }
+
   realpath(path: string, cwd = '/', requireFinal = true): string | null {
     const input = path.startsWith('/')
       ? path
@@ -959,7 +1048,10 @@ export class VirtualFileSystem {
     return inode;
   }
 
-  createFileAt(path: string, content: string, permissions: number, uid: number, gid: number, gids: readonly number[] = []): INode | null {
+  createFileAt(
+    path: string, content: string, permissions: number, uid: number, gid: number, gids: readonly number[] = [],
+    contentBytes: number = fileTextByteLength(content),
+  ): INode | null {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
@@ -971,12 +1063,6 @@ export class VirtualFileSystem {
     if (!parent) return null;
     const [parentInode, basename] = parent;
 
-    // POSIX: write to a directory requires write+execute permission on
-    // the directory. Reject when a non-root caller targets a system
-    // path (`/etc`, `/sbin`, `/usr`, `/boot`, `/var/log`, `/var/lib`)
-    // owned by root with no world-write bit set.
-    if (!this.canWriteInParent(parentInode, uid, gid, gids)) return null;
-
     // If file already exists, just update content
     const existingId = parentInode.children.get(basename);
     if (existingId !== undefined) {
@@ -984,10 +1070,10 @@ export class VirtualFileSystem {
       if (existing && existing.type === 'file') {
         if (this.mayOpenForWrite(path, { append: false, truncate: true }) !== null) return null;
         if (!this.canWriteFile(existing, uid, gid, gids)) return null;
-        const bytes = fileTextByteLength(content);
-        if (!this.fitsBytes(bytes - existing.size, path)) return null; // ENOSPC
+        if (!this.fitsBytes(contentBytes - existing.size, path)) return null; // ENOSPC
         existing.content = content;
-        this.resize(existing, bytes);
+        delete existing.overwrittenRanges;
+        this.resize(existing, contentBytes);
         existing.mtime = this.nowMs();
         this.emitChange({ kind: 'modified', path: this.canonicalKey(path), inode: existing.id });
         return existing;
@@ -995,14 +1081,14 @@ export class VirtualFileSystem {
       return null; // Can't overwrite non-file
     }
 
+    if (!this.canWriteInParent(parentInode, uid, gid, gids)) return null;
     if (this.isImmutable(parentInode)) return null;
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
-    const bytes = fileTextByteLength(content);
-    if (!this.fitsInode() || !this.fitsBytes(bytes, path)) return null;
+    if (!this.fitsInode() || !this.fitsBytes(contentBytes, path)) return null;
     const inode = this.allocChild(parentInode, 'file', permissions, uid, gid);
     inode.content = content;
-    this.resize(inode, bytes);
+    this.resize(inode, contentBytes);
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: false });
@@ -1133,6 +1219,7 @@ export class VirtualFileSystem {
 
     if (inode.type !== 'file') return null;
     this.touchAccessTime(inode, path);
+    this.announceRead(this.normalizePath(path), true);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
   }
@@ -1162,7 +1249,8 @@ export class VirtualFileSystem {
   private charDeviceBytes(inode: INode, count: number): Uint8Array | null {
     switch (inode.deviceType) {
       case 'null': return new Uint8Array(0);
-      case 'zero': return new Uint8Array(count);
+      case 'zero':
+      case 'full': return new Uint8Array(count);
       case 'random':
       case 'urandom': {
         const bytes = new Uint8Array(count);
@@ -1183,7 +1271,7 @@ export class VirtualFileSystem {
     if (inode?.type !== 'file') return null;
     if (inode.generator) return fileTextToBytes(inode.generator()).slice(offset, offset + count);
     if (inode.content.length === inode.size) return fileTextToBytes(inode.content.slice(offset, offset + count));
-    return fileTextToBytes(inode.content).slice(offset, offset + count);
+    return this.withOverwrites(path, offset, fileTextToBytes(inode.content).slice(offset, offset + count));
   }
 
   writeBytesAt(path: string, offset: number, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
@@ -1296,8 +1384,7 @@ export class VirtualFileSystem {
     // Handle special devices
     const inode = this.resolveInode(path);
     if (inode?.type === 'chardev') {
-      if (inode.deviceType === 'null') return true; // silently discard
-      return false;
+      return DEVICES_TAKING_ANY_WRITE.has(inode.deviceType) || (inode.deviceType === 'full' && content === '');
     }
 
     if (inode?.type === 'file') {
@@ -1319,15 +1406,17 @@ export class VirtualFileSystem {
         inode.content = joinFileText(inode.content, content);
       } else {
         inode.content = content;
+        delete inode.overwrittenRanges;
       }
       this.resize(inode, nextSize);
       inode.mtime = this.nowMs();
+      const current = append ? inode.content : content;
       this.emitWrite({
         path: this.canonicalKey(path),
         previous,
-        current: inode.content,
+        current,
         created: false,
-        truncated: !append && previous.length > inode.content.length,
+        truncated: !append && previous.length > current.length,
       }, inode.id);
       return true;
     }
@@ -1346,11 +1435,11 @@ export class VirtualFileSystem {
       // is what the volume has to have room for — checking only
       // `content.length` here would let `truncate -s 1G` fit on a full
       // disk, since its placeholder content is empty.
-      if (!this.fitsBytes(declaredSizeBytes ?? fileTextByteLength(content), path)) return false; // ENOSPC
+      const occupied = declaredSizeBytes ?? fileTextByteLength(content);
+      if (!this.fitsBytes(occupied, path)) return false; // ENOSPC
       const perms = 0o666 & ~umask;
-      const newInode = this.createFileAt(path, content, perms, uid, gid, gids);
+      const newInode = this.createFileAt(path, content, perms, uid, gid, gids, occupied);
       if (newInode !== null) {
-        if (declaredSizeBytes !== undefined) this.resize(newInode, declaredSizeBytes);
         this.emitWrite({
           path: this.canonicalKey(path),
           previous: '',
@@ -1454,7 +1543,7 @@ export class VirtualFileSystem {
       lostBytes: 0,
       get unlinked(): boolean { return held.linkCount <= 0; },
       append: (text: string): string | null => {
-        if (held.type === 'chardev') return held.deviceType === 'null' ? null : 'Invalid argument';
+        if (held.type === 'chardev') return DEVICES_TAKING_ANY_WRITE.has(held.deviceType) ? null : held.deviceType === 'full' ? 'No space left on device' : 'Invalid argument';
         if (held.generator) {
           if (held.writer === undefined) return null;
           return held.writer(text) ? null : 'Invalid argument';
@@ -1534,6 +1623,16 @@ export class VirtualFileSystem {
       s.delete(listener);
       if (s.size === 0) this.writeListeners.delete(key);
     };
+  }
+
+  onRead(listener: VfsReadListener): () => void {
+    this.readListeners.add(listener);
+    return () => { this.readListeners.delete(listener); };
+  }
+
+  announceRead(path: string, granted: boolean): void {
+    if (this.readListeners.size === 0) return;
+    for (const listener of this.readListeners) listener(path, granted);
   }
 
   onDirectoryEvent(directory: string, listener: VfsDirectoryListener): (() => void) | null {
@@ -2012,6 +2111,7 @@ export class VirtualFileSystem {
     not?: boolean;
     perm?: { kind: 'exact' | 'all' | 'any'; mode: number };
     device?: number;
+    mayList?: (path: string) => boolean;
     deviceOf?: (absPath: string) => number;
   } = {}): string[] {
     const results: string[] = [];
@@ -2081,7 +2181,9 @@ export class VirtualFileSystem {
     }
     const descend = inode.type === 'directory' && outcome !== 'prune'
       && !(options.maxdepth !== undefined && depth + 1 > options.maxdepth);
-    if (descend) {
+    const listable = !descend || options.mayList === undefined || options.mayList(path);
+    if (!listable) options.onError?.(`'${path}': Permission denied`);
+    if (descend && listable) {
       state.ancestors.set(inode.id, path);
       for (const [name] of inode.children) {
         if (name === '.' || name === '..') continue;
@@ -2121,7 +2223,9 @@ export class VirtualFileSystem {
     }
     const descend = stat.type === 'directory' && outcome !== 'prune'
       && !(options.maxdepth !== undefined && depth + 1 > options.maxdepth);
-    if (descend) {
+    const listable = !descend || options.mayList === undefined || options.mayList(path);
+    if (!listable) options.onError?.(`'${path}': Permission denied`);
+    if (descend && listable) {
       for (const name of entries) this.walkFindNode(path.replace(/\/$/, '') + '/' + name, depth + 1, options, visit, state);
     }
     if (options.postOrder === true && !state.stopped && visit(path, inode, depth, inode) === 'stop') state.stopped = true;
@@ -2191,16 +2295,17 @@ export class VirtualFileSystem {
     return fnmatch(pattern, text);
   }
 
-  globExpand(pattern: string, cwd: string, options: { dotglob?: boolean; nocaseglob?: boolean; globstar?: boolean; extglob?: boolean } = {}): string[] {
+  globExpand(pattern: string, cwd: string, options: { dotglob?: boolean; nocaseglob?: boolean; globstar?: boolean; extglob?: boolean } = {}, access: GlobAccess = UNRESTRICTED_GLOB): string[] {
     const resolve = (path: string): string => this.normalizePath(path === '' ? '.' : path, cwd);
     return globPaths({
       listNames: (directory) => {
+        if (!access.mayList(resolve(directory))) return null;
         const remote = this.remoteFor(resolve(directory));
         if (remote) return remote.list(this.canonicalKey(resolve(directory)));
         const node = this.resolveInode(resolve(directory));
         return node?.type === 'directory' ? [...node.children.keys()].filter((name) => name !== '.' && name !== '..') : null;
       },
-      existsNoFollow: (path) => this.existsNoFollow(resolve(path)) || this.exists(resolve(path)),
+      existsNoFollow: (path) => access.mayReach(resolve(path)) && (this.existsNoFollow(resolve(path)) || this.exists(resolve(path))),
       isDirectory: (path) => this.getType(resolve(path)) === 'directory',
     }, pattern, options);
   }

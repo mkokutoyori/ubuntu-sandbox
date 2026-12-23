@@ -64,6 +64,10 @@ export function hostBannerDate(clock: OracleHostClock): string {
   return renderDateFormat(hostWallDate(clock), 'Dy Mon DD YYYY');
 }
 
+export function hostAuditStamp(clock: OracleHostClock): string {
+  return `${renderDateFormat(hostWallDate(clock), 'Dy Mon DD HH24:MI:SS YYYY')} ${hostOffsetLabel(clock)}`;
+}
+
 export const BANNER_TIME_FORMAT = 'Dy Mon DD HH24:MI:SS YYYY';
 
 export function hostBannerTime(clock: OracleHostClock): string {

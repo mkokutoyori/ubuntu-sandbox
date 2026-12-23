@@ -12,6 +12,7 @@
  * Reference: BRD-SSH-SFTP.md SSH-04.
  */
 
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { ISshSession } from '@/network/protocols/ssh/session/ISshSession';
@@ -48,7 +49,7 @@ export class RemoteShellSubShell implements ISubShell {
     if (trimmed === 'exit' || trimmed === 'logout') {
       this.session.disconnect();
       return {
-        output: ['logout', `Connection to ${this.remoteHost} closed.`],
+        output: ['logout', connectionClosedLine(this.remoteHost)],
         exit: true,
         prompt: '',
       };

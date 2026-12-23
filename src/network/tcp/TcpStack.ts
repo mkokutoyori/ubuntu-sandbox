@@ -1,3 +1,4 @@
+import { bytesToBinaryString } from '@/crypto/encoding';
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { udpSocketErrorFor, udpSocketErrorForV6 } from '@/network/core/IcmpErrors';
@@ -324,7 +325,7 @@ export interface TcpHost {
   isLocalAddress?(ip: IPAddress): boolean;
   isLocalAddress6?(ip: IPv6Address): boolean;
   sendFrame(portName: string, frame: EthernetFrame): void;
-  resolveRoute?(targetIp: string): { iface: string; nextHopIp: string; sourceIp?: string } | null;
+  resolveRoute?(targetIp: string, localIp?: string): { iface: string; nextHopIp: string; sourceIp?: string } | null;
   virtualInterface?(name: string): { ip: string; mtu: number; up: boolean } | undefined;
   resolveRoute6?(targetIp: string): { iface: string; nextHopIp: string } | null;
   localAddress6?(iface: string, remoteIp: string): string | null;
@@ -396,6 +397,15 @@ export interface TcpExchangeOptions {
   ttlFloor?: TtlFloor;
   shutdownWrite?: boolean;
   owner?: { pid: number; service?: string };
+  halfOpen?: TcpSocket;
+  keepHalfOpen?: boolean;
+  rawBytes?: boolean;
+}
+
+export interface TcpOpenAttempt {
+  readonly outcome: TcpWireOutcome;
+  readonly socket: TcpSocket | null;
+  readonly halfOpen?: TcpSocket;
 }
 
 export interface TcpConnectOptions {
@@ -1074,7 +1084,7 @@ export class TcpStack {
   infoOf(socket: TcpSocket): TcpInfo {
     const now = this.getScheduler().now();
     const segment = this.sendMss(socket);
-    const advertisedMss = mssForMtu(socket.family, this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp)));
+    const advertisedMss = mssForMtu(socket.family, this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp, undefined, socket.localIp)));
     const queue = socket.unackedQueue;
     const endOf = (entry: UnackedSegment): number => (entry.sequence + entry.length) >>> 0;
     const sacked = queue.filter((entry) => socket.sackScoreboard.isSacked(entry.sequence, endOf(entry))).length;
@@ -1110,7 +1120,7 @@ export class TcpStack {
       lastDataSentMs: now - sentAt,
       lastDataReceivedMs: now - receivedAt,
       lastAckReceivedMs: now - ackedAt,
-      pathMtu: this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp)),
+      pathMtu: this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp, undefined, socket.localIp)),
       receiveSsthresh: socket.windowSize,
       rttMs: socket.rtt.smoothedMs,
       rttVarianceMs: socket.rtt.variationMs,
@@ -1217,6 +1227,10 @@ export class TcpStack {
       count++;
     }
     return count;
+  }
+
+  abortEveryConnection(): void {
+    for (const socket of Array.from(this.sockets.values())) this._abort(socket);
   }
 
   setSocketOwner(socket: TcpSocket, pid: number, service?: string): void {
@@ -1415,14 +1429,14 @@ export class TcpStack {
   }
 
   probeService(remoteIp: string, remotePort: number, payload: string): string | null {
-    const { received } = this.exchange(remoteIp, remotePort, payload);
+    const { received } = this.exchange(remoteIp, remotePort, payload, { rawBytes: true });
     return received === '' ? null : received;
   }
 
   open(
     remoteIp: string, remotePort: number, opts: TcpExchangeOptions = {},
-  ): { outcome: TcpWireOutcome; socket: TcpSocket | null } {
-    const socket = this.connect(remoteIp, remotePort, {
+  ): TcpOpenAttempt {
+    const socket = opts.halfOpen ?? this.connect(remoteIp, remotePort, {
       ...(opts.localPort === undefined ? {} : { localPort: opts.localPort }),
       ...(opts.localIp === undefined ? {} : { localIp: opts.localIp }),
       ...(opts.ttl === undefined ? {} : { ttl: opts.ttl }),
@@ -1432,11 +1446,32 @@ export class TcpStack {
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
       const outcome = socket.connectProhibited ? socket.prohibitedOutcome : socket.connectRefused ? 'refused' : 'timeout';
+      if (outcome === 'timeout' && opts.keepHalfOpen === true) return { outcome, socket: null, halfOpen: socket };
       socket.close();
       return { outcome, socket: null };
     }
     if (opts.owner !== undefined) this.setSocketOwner(socket, opts.owner.pid, opts.owner.service);
     return { outcome: 'open', socket };
+  }
+
+  private readonly heldConnections = new Map<string, TcpSocket>();
+
+  openForLaterDial(remoteIp: string, remotePort: number, opts: Pick<TcpExchangeOptions, 'halfOpen' | 'keepHalfOpen'> = {}): TcpOpenAttempt {
+    const attempt = this.open(remoteIp, remotePort, opts);
+    const { socket } = attempt;
+    if (socket !== null) {
+      const key = `${remoteIp}|${remotePort}`;
+      this.heldConnections.get(key)?.close();
+      this.heldConnections.set(key, socket);
+    }
+    return attempt;
+  }
+
+  takeHeldConnection(remoteIp: string, remotePort: number): TcpSocket | null {
+    const key = `${remoteIp}|${remotePort}`;
+    const held = this.heldConnections.get(key);
+    this.heldConnections.delete(key);
+    return held === undefined || (held.closed && !held.hasUnreadData) ? null : held;
   }
 
   exchange(
@@ -1449,7 +1484,7 @@ export class TcpStack {
     let received = '';
     const stop = socket.onData((chunk) => {
       if (typeof chunk === 'string') received += chunk;
-      else if (chunk instanceof Uint8Array) received += new TextDecoder().decode(chunk);
+      else if (chunk instanceof Uint8Array) received += opts.rawBytes === true ? bytesToBinaryString(chunk) : new TextDecoder().decode(chunk);
     });
     if (payload.length > 0) socket.write(payload);
     if (opts.shutdownWrite === true) socket.close();
@@ -1704,6 +1739,16 @@ export class TcpStack {
     this.sendRst(localIp, senderIp, seg);
   }
 
+  private closedPortAnswers: ((device: string) => boolean) | null = null;
+  setClosedPortAnswers(predicate: (device: string) => boolean): void {
+    this.closedPortAnswers = predicate;
+  }
+
+  private refuseClosedPort(localIp: string, senderIp: string, seg: TcpSegment, device: string): void {
+    if (this.closedPortAnswers?.(device) === false) return;
+    this.sendRst(localIp, senderIp, seg);
+  }
+
   private externalPortClaim: ((port: number) => boolean) | null = null;
   setExternalPortClaim(predicate: ((port: number) => boolean) | null): void {
     this.externalPortClaim = predicate;
@@ -1722,6 +1767,10 @@ export class TcpStack {
     if (this.externalPortClaim && this.externalPortClaim(seg.destinationPort)) return false;
     if (seg.flags.syn && !seg.flags.ack) return true;
     return false;
+  }
+
+  holdsConnection(localIp: string, localPort: number, remoteIp: string, remotePort: number): boolean {
+    return this.sockets.has(makeSocketKey(localIp, localPort, remoteIp, remotePort));
   }
 
   handleIp(inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): boolean {
@@ -1805,7 +1854,7 @@ export class TcpStack {
     if (seg.flags.syn && !seg.flags.ack) {
       const listener = this.findListener(dstIp, seg.destinationPort, arrival.device, { ip: senderIp, port: seg.sourcePort });
       if (!listener) {
-        this.sendRst(dstIp, senderIp, seg);
+        this.refuseClosedPort(dstIp, senderIp, seg, arrival.device);
         this.dropped(senderIp, seg.sourcePort, 'no-listener');
         return true;
       }
@@ -1822,7 +1871,7 @@ export class TcpStack {
       socket.ttlFloor = listener.ttlFloor;
       socket.allowHalfOpen = listener.allowHalfOpen;
       const announcedMss = Math.min(
-        mssForMtu(socket.family, this.pathMtuTo(senderIp, this.resolveEgress(senderIp))), listener.maxSegmentSize);
+        mssForMtu(socket.family, this.pathMtuTo(senderIp, this.resolveEgress(senderIp, undefined, dstIp))), listener.maxSegmentSize);
       socket.recvNext = (seg.sequence + 1) >>> 0;
       socket.irs = seg.sequence;
       socket.segsIn = 1;
@@ -1888,7 +1937,7 @@ export class TcpStack {
       return true;
     }
     this.dropped(senderIp, seg.sourcePort, 'no-socket');
-    this.sendRst(dstIp, senderIp, seg);
+    this.refuseClosedPort(dstIp, senderIp, seg, arrival.device);
     return true;
   }
 
@@ -3106,7 +3155,7 @@ export class TcpStack {
   }
 
   private sendRst(localIp: string, remoteIp: string, offending: TcpSegment): void {
-    const egress = this.resolveEgress(remoteIp);
+    const egress = this.resolveEgress(remoteIp, undefined, localIp);
     if (!egress) return;
     const seg = resetSegmentFor(offending, localIp, remoteIp);
     this.shipSegment(egress, localIp, remoteIp, seg);
@@ -3136,7 +3185,7 @@ export class TcpStack {
     socket: TcpSocket, sentFlags: TcpFlags, sequence: number, ackNum: number, payload: unknown,
     extraOptions: TcpOption[] = [], emission: TcpEmission = 'new',
   ): number | undefined {
-    const egress = this.resolveEgress(socket.remoteIp, socket.boundIface);
+    const egress = this.resolveEgress(socket.remoteIp, socket.boundIface, socket.localIp);
     if (!egress) { this.dropped(socket.remoteIp, socket.remotePort, 'no-egress'); return undefined; }
     const marking = socket.ecn.mark(sentFlags, emission, segmentPayloadSize({ payload } as TcpSegment));
     const flags = marking.flags;
@@ -3358,7 +3407,7 @@ export class TcpStack {
     if (!giveUpReached(this._retryPolicy().delivery, head.retransmitCount, elapsed)
       || socket.troubleReportedFor === head.sequence) return;
     socket.troubleReportedFor = head.sequence;
-    this.host.adviseNegative?.(this.resolveEgress(socket.remoteIp)?.nextHopIp ?? socket.remoteIp);
+    this.host.adviseNegative?.(this.resolveEgress(socket.remoteIp, undefined, socket.localIp)?.nextHopIp ?? socket.remoteIp);
     this.reportError(socket, { source: 'retransmission', attempts: head.retransmitCount, sequence: head.sequence });
   }
 
@@ -3627,13 +3676,13 @@ export class TcpStack {
   }
 
   private resolveEgress(
-    targetIp: string, iface?: string,
+    targetIp: string, iface?: string, localIp?: string,
   ): { name: string; port?: import('../hardware/Port').Port; srcIp: string; nextHopIp: string } | null {
     if (iface !== undefined) {
       const forced = this.host.getPort(iface);
       const src = forced?.getIPAddress();
       if (!forced || !src) return null;
-      const routed = this.host.resolveRoute?.(targetIp);
+      const routed = this.host.resolveRoute?.(targetIp, localIp);
       return {
         name: forced.getName(), port: forced, srcIp: src.toString(),
         nextHopIp: routed?.iface === iface ? routed.nextHopIp : targetIp,
@@ -3657,7 +3706,7 @@ export class TcpStack {
     }
 
     if (this.host.resolveRoute) {
-      const route = this.host.resolveRoute(targetIp);
+      const route = this.host.resolveRoute(targetIp, localIp);
       if (route) {
         const port = this.host.getPort(route.iface);
         const src = port?.getIPAddress();

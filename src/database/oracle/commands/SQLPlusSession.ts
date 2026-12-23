@@ -61,9 +61,10 @@ function connectionWasLost(answer: OracleNetResponse): boolean {
     && CONNECTION_LOST_ERRORS.some((code) => answer.error.startsWith(code));
 }
 import {
-  OracleNetCallId, OracleNetCallStatus, encodeRequest, encodeResponse, oracleNetTraffic,
+  OracleNetCallId, OracleNetCallStatus, encodeRequest, encodeResponse, oracleNetTraffic, oracleNetClientIdentity,
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
+import { clientNlsOf } from '../nls/ClientNls';
 import { oracleNetResultOf, resultSetOf } from '../listener/OracleNetResultSet';
 import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
 import {
@@ -77,6 +78,7 @@ import { renderDateFormat } from '../functions/dateFormatModel';
 import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
+import type { DirectPathReply, DirectPathRequest } from '../sqlloader/DirectPathLoad';
 import { describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
@@ -178,6 +180,7 @@ const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
 function instanceReportLines(report: readonly string[]): string[] {
   if (report.length === 1 && report[0] === ORACLE_ERRORS.ORA_01081) return [...report];
+  if (report.includes(ORACLE_ERRORS.ORA_27041) || report.includes(ORACLE_ERRORS.ORA_01078)) return [...report];
   return report.flatMap((line, index) => (
     ORACLE_ERROR_LINE.test(line) && !ORACLE_ERROR_LINE.test(report[index + 1] ?? '') ? [line, ...ERROR_BLOCK_END] : [line]
   ));
@@ -377,6 +380,12 @@ function wrapWords(line: string, width: number): string[] {
 
 function endsWithContinuationMark(line: string): boolean {
   return line.length > 1 && line.endsWith('-') && !line.trimStart().startsWith('--');
+}
+
+function sessionUserOf(asSysdba: boolean, administrativeRole: AdministrativeRole | undefined, username: string): string {
+  if (asSysdba) return 'SYS';
+  if (administrativeRole === undefined) return username.toUpperCase();
+  return administrativeRole === 'SYSOPER' ? 'PUBLIC' : administrativeRole;
 }
 
 export class SQLPlusSession {
@@ -706,14 +715,8 @@ export class SQLPlusSession {
       body: {
         username: this.asSysdba ? (this.currentUser || 'SYS') : this.currentUser,
         password: this.lastPassword,
-        asSysdba: this.asSysdba,
-        identity: {
-          osUser: this.osCtx.osUser,
-          osGroup: this.osCtx.osGroup,
-          hostname: this.osCtx.hostname,
-          terminal: this.osCtx.terminal,
-          program: this.osCtx.program,
-        },
+        privilege: this.connectionPrivilege ?? undefined,
+        identity: oracleNetClientIdentity(this.osCtx),
       },
     });
     if (answer.status === OracleNetCallStatus.Error) {
@@ -724,8 +727,31 @@ export class SQLPlusSession {
     return true;
   }
 
-  private executeOnServer(sql: string): ResultSet {
-    return this.netSession ? this.executeOverOracleNet(sql) : this.db.executeSql(this.executor, sql);
+  serverDatabase(): OracleDatabase | null {
+    return this.netSession ? null : this.db;
+  }
+
+  instanceDownLines(): readonly string[] {
+    return this.db.instanceDownLines();
+  }
+
+  queryServer(sql: string, cursorText?: string): ResultSet {
+    return this.executeOnServer(sql, cursorText);
+  }
+
+  describeOnServer(objectName: string): DescribedObject {
+    return this.netSession ? this.describeOverOracleNet(objectName) : describeObject(this.db, this.executor, this.getCurrentSchema(), objectName);
+  }
+
+  directPathOnServer(request: DirectPathRequest): DirectPathReply {
+    if (this.netSession === null) return this.executor!.serveDirectPath(request);
+    const answer = this.callOverOracleNet({ call: OracleNetCallId.DirectPath, body: request });
+    if (answer.status === OracleNetCallStatus.Error) throw new Error(answer.error);
+    return answer.result?.directPath ?? {};
+  }
+
+  private executeOnServer(sql: string, cursorText?: string): ResultSet {
+    return this.netSession ? this.executeOverOracleNet(sql, cursorText) : this.db.executeSql(this.executor, sql, cursorText);
   }
 
   private autocommitAfter(statement: string): AutocommitOutcome {
@@ -741,15 +767,16 @@ export class SQLPlusSession {
     }
   }
 
-  private executeOverOracleNet(sql: string): ResultSet {
+  private executeOverOracleNet(sql: string, cursorText?: string): ResultSet {
+    const body = { sql, ...(cursorText === undefined ? {} : { cursorText }) };
     let answer = this.callOverOracleNet({
       call: OracleNetCallId.Execute,
-      body: { sql },
+      body,
     });
     if (connectionWasLost(answer) && this.reopenNetSessionAfterLoss()) {
       answer = this.callOverOracleNet({
         call: OracleNetCallId.Execute,
-        body: { sql },
+        body,
       });
     }
     if (answer.status === OracleNetCallStatus.Error) {
@@ -950,12 +977,13 @@ export class SQLPlusSession {
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
     this.severedBy = null;
     const output: string[] = [];
+    const clientNls = clientNlsOf(this.environmentVariable);
+    if (clientNls.kind === 'invalid-environment') return ['ERROR:', ORACLE_ERRORS.ORA_12705];
+    this.osCtx = { ...this.osCtx, nls: clientNls.kind === 'set' ? clientNls.nls : undefined };
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
     if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
 
-    if (this.connected) {
-      this.disconnect();
-    }
+    if (this.connected) output.push(...this.disconnect());
     this.logonGreeting = null;
 
     this.lastPassword = password;
@@ -965,14 +993,8 @@ export class SQLPlusSession {
         body: {
           username: asSysdba ? (username || 'SYS') : username,
           password,
-          asSysdba,
-          identity: {
-            osUser: this.osCtx.osUser,
-            osGroup: this.osCtx.osGroup,
-            hostname: this.osCtx.hostname,
-            terminal: this.osCtx.terminal,
-            program: this.osCtx.program,
-          },
+          privilege: asSysdba ? 'SYSDBA' : administrativeRole,
+          identity: oracleNetClientIdentity(this.osCtx),
           proxyUser,
           newPassword,
         },
@@ -983,12 +1005,12 @@ export class SQLPlusSession {
         this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
-      this.connectionPrivilege = asSysdba ? 'SYSDBA' : null;
+      this.connectionPrivilege = asSysdba ? 'SYSDBA' : administrativeRole ?? null;
       this.connected = true;
       this.applyAutotrace(AUTOTRACE_OFF);
       this.resetServerOutput();
       this.successfulLogons++;
-      this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
+      this.currentUser = sessionUserOf(asSysdba, administrativeRole, username);
       this.logonGreeting = answer.result?.logon ?? null;
       output.push(CONNECTED);
       return output;
@@ -1017,7 +1039,7 @@ export class SQLPlusSession {
       this.applyAutotrace(AUTOTRACE_OFF);
       this.resetServerOutput();
       this.successfulLogons++;
-      this.currentUser = asSysdba ? 'SYS' : administrativeRole === undefined ? username.toUpperCase() : administrativeRole === 'SYSOPER' ? 'PUBLIC' : administrativeRole;
+      this.currentUser = sessionUserOf(asSysdba, administrativeRole, username);
       const idle = this.db.instance.state === 'SHUTDOWN';
       this.logonGreeting = { previousLogon: result.previousLogon ?? null, versionBanner: idle ? null : this.db.instance.getVersionBanner() };
 
@@ -1069,12 +1091,13 @@ export class SQLPlusSession {
 
   private loginFromConnect = false;
 
-  disconnect(): void {
+  disconnect(): string[] {
     this.closeStatisticsSession();
+    let refusedLogoff: string | null = null;
     if (this.netSession) {
-      this.leaveOracleNetSession();
+      refusedLogoff = this.leaveOracleNetSession();
     } else if (this.connected && this.sid) {
-      this.db.disconnect(this.sid);
+      refusedLogoff = this.db.disconnect(this.sid);
       // Phase 7: announce the disconnect on the bus.
       this.db.instance.getBus().publish({
         topic: 'oracle.session.disconnected',
@@ -1091,13 +1114,22 @@ export class SQLPlusSession {
     this.currentUser = '';
     this.serverCurrentSchema = null;
     this.connectionPrivilege = null;
+    return refusedLogoff === null ? [] : ['ERROR:', ...refusedLogoff.split('\n'), '', ''];
   }
 
-  private leaveOracleNetSession(): void {
-    if (this.connected) this.callOverOracleNet({ call: OracleNetCallId.Logoff, body: {} });
+  private leaveOracleNetSession(): string | null {
+    const answer = this.connected ? this.callOverOracleNet({ call: OracleNetCallId.Logoff, body: {} }) : null;
     this.netSession?.close();
     this.netSession = null;
     this.db = this.localDb;
+    return answer?.status === OracleNetCallStatus.Error ? answer.error : null;
+  }
+
+  private takeLeave(): string[] {
+    const farewell = this.farewellLines();
+    const complications = this.disconnect();
+    if (complications.length === 0 || farewell.length === 0) return [...complications, ...farewell];
+    return [...complications, ...farewell.slice(0, -1), `${farewell.at(-1)} (with complications)`];
   }
 
   private leaveCurrentConnection(): void {
@@ -1390,8 +1422,7 @@ export class SQLPlusSession {
   private exitSession(before: readonly string[], clause: string, after: readonly string[] = []): SQLPlusResult {
     const decision = decideExit(clause, this.exitStatusContext());
     if (decision.transaction === 'ROLLBACK') this.endTransaction('ROLLBACK');
-    const farewell = this.farewellLines();
-    this.disconnect();
+    const farewell = this.takeLeave();
     return { output: [...before, ...decision.lines, ...after, ...farewell], exit: true, exitCode: decision.status, needsMoreInput: false, prompt: '' };
   }
 
@@ -1541,8 +1572,7 @@ export class SQLPlusSession {
         matches: (u) => u === 'DISCONNECT' || u === 'DISC',
         run: () => {
           if (!this.connected) return this.ok(['Not connected.']);
-          const farewell = this.farewellLines();
-          this.disconnect();
+          const farewell = this.takeLeave();
           this.severedBy = null;
           return this.ok(farewell);
         },
@@ -2861,7 +2891,7 @@ export class SQLPlusSession {
     }
     let described: DescribedObject;
     try {
-      described = this.netSession ? this.describeOverOracleNet(objectName) : describeObject(this.db, this.executor, this.getCurrentSchema(), objectName);
+      described = this.describeOnServer(objectName);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.lastSqlCode = oracleErrorCode(message);
@@ -3180,6 +3210,23 @@ export class SQLPlusSession {
 
   private oradebugSession: number | null = null;
 
+  private oradebugAttach(words: string[]): string {
+    const [command, value] = [words[0].toUpperCase(), words[1]];
+    if (words.length < 2 || words.length > 3) return oracleError(ORACLE_ERRORS.ORA_00073, command, '1', '2');
+    if (!/^\d+$/.test(value)) return ORACLE_ERRORS.ORA_01858;
+    const inst = this.db.instance;
+    const processes = inst.processTable();
+    if (command === 'SETOSPID') {
+      const found = processes.find(process => process.spid === Number(value));
+      return found === undefined ? oracleError(ORACLE_ERRORS.ORA_00072, value) : `Oracle pid: ${found.orapid}, Unix process pid: ${found.spid}, image: ${found.program}`;
+    }
+    const orapid = Number(value);
+    if (orapid < 1 || orapid > inst.highestOraclePid()) return oracleError(ORACLE_ERRORS.ORA_00071, String(inst.highestOraclePid()));
+    const found = processes.find(process => process.orapid === orapid);
+    if (found === undefined || found.spid === null) return oracleError(ORACLE_ERRORS.ORA_00072, `Unix process pid: 0, image: ${found?.program ?? ''}`);
+    return `Oracle pid: ${found.orapid}, Unix process pid: ${found.spid}, image: ${found.program}`;
+  }
+
   private handleOradebug(line: string): SQLPlusResult {
     const rest = line.replace(/^ORADEBUG\s*/i, '').trim();
     const upper = rest.toUpperCase();
@@ -3195,7 +3242,7 @@ export class SQLPlusSession {
       return { output: ['Statement processed.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (upper.startsWith('SETOSPID') || upper.startsWith('SETORAPID')) {
-      return { output: ['Oracle pid: 1, Unix process pid: 1000, image: oracle@localhost'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: [this.oradebugAttach(rest.split(/\s+/))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (upper.startsWith('DUMP ') || upper.startsWith('EVENT ') || upper.startsWith('SESSION_EVENT')
         || upper.startsWith('SHORT_STACK') || upper.startsWith('UNLIMIT') || upper.startsWith('SUSPEND')

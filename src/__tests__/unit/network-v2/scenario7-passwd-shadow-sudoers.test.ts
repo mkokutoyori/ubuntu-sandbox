@@ -149,7 +149,7 @@ done < /etc/passwd`,
       await run(`echo 'deploy ALL(ALL) NOPASSWD: ALL' > /tmp/bad-sudoers`);
       const out = await run('visudo -c -f /tmp/bad-sudoers');
       const code = Number((await run('echo $?')).trim());
-      expect(out).toMatch(/syntax error near line 1/);
+      expect(out).toMatch(/:1:\d+: syntax error/);
       expect(code).toBe(1);
     });
 

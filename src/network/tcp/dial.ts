@@ -17,6 +17,8 @@ export function parseDialAddress(literal: string): DialAddress | null {
 export async function dialTcp(
   stack: TcpStack, destination: DialAddress, port: PortNumber,
 ): Promise<TcpSocket | TcpDialFailure> {
+  const held = stack.takeHeldConnection(destination.toString(), port.value);
+  if (held !== null) return held;
   const socket = stack.connect(destination.toString(), port.value);
   if (!socket) return { dialFailed: stack.hasEgressTo(destination.toString()) ? 'timeout' : 'unreachable' };
   if (socket.state === 'established') return socket;

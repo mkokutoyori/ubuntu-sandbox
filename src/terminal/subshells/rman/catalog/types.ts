@@ -33,6 +33,7 @@ export interface DatafileEntry {
   readonly ckpScn:  Scn;
   readonly ckpTime: number;
   readonly path:    string;
+  readonly startScn?: number;
 }
 
 export interface ArchivedLogEntry {
@@ -42,6 +43,7 @@ export interface ArchivedLogEntry {
   readonly lowTime:  number;
   readonly nextScn:  number;
   readonly nextTime: number;
+  readonly incarnation?: number;
 }
 
 export interface BackupSet {
@@ -62,6 +64,8 @@ export interface BackupSet {
   readonly keepUntilMs?:   number;
   readonly keepLogs?:      boolean;
   readonly sourceCopies?:  readonly string[];
+  readonly sections?:      number;
+  readonly setCount?:      number;
 }
 
 export interface CatalogSnapshot {

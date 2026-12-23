@@ -4,8 +4,11 @@
  * (`device.canSudo?.() ?? false`) or the type guards below.
  */
 
+import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import type { Equipment } from './Equipment';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
 
 /** Validates <user, password> against the device's local credential store. */
 export interface CredentialAuthenticator {
@@ -23,7 +26,6 @@ export interface ShellIdentityHost {
   getCurrentUser(): string;
   getCurrentUid(): number;
   canSudo(): boolean;
-  handleExit(): { output: string; inSu: boolean };
 }
 
 /** Editable filesystem surface for terminal editors and the Oracle FS sync. */
@@ -35,9 +37,14 @@ export interface FileEditorHost {
   makeDirectoryAsOracle(path: string): boolean;
 }
 
+export interface OracleClientHost {
+  oracleCaller(program: string, user?: string): OsSecurityContext;
+  oracleClientFiles(session?: LinuxShellSession): ClientFiles;
+}
+
 /** An Equipment that MAY expose host capabilities. */
 export type HostCapableDevice = Equipment &
-  Partial<UserAccountHost & ShellIdentityHost & FileEditorHost>;
+  Partial<UserAccountHost & ShellIdentityHost & FileEditorHost & OracleClientHost>;
 
 const hasFn = (obj: unknown, name: string): boolean =>
   typeof (obj as Record<string, unknown> | null)?.[name] === 'function';
@@ -55,8 +62,7 @@ export function isUserAccountHost(dev: unknown): dev is UserAccountHost {
 export function isShellIdentityHost(dev: unknown): dev is ShellIdentityHost {
   return hasFn(dev, 'getCurrentUser')
     && hasFn(dev, 'getCurrentUid')
-    && hasFn(dev, 'canSudo')
-    && hasFn(dev, 'handleExit');
+    && hasFn(dev, 'canSudo');
 }
 
 export function isFileEditorHost(dev: unknown): dev is FileEditorHost {

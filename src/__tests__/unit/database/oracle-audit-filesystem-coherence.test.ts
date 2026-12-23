@@ -46,7 +46,7 @@ describe('audit_file_dest', () => {
     );
     const match = contents.find(c => /CREATE TABLESPACE marker_ts/i.test(c));
     expect(match, `no .aud file mentions CREATE TABLESPACE marker_ts; files: ${audNames.join(', ')}`).toBeDefined();
-    expect(match!).toMatch(/ACTION\s*:\s*CREATE TABLESPACE/i);
+    expect(match!).toMatch(/^ACTION :\[\d+\] 'CREATE TABLESPACE marker_ts/im);
     subShell.dispose();
   });
 });

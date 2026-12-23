@@ -107,14 +107,15 @@ describe('du computes real sizes (no Math.random)', () => {
   it('du -sh /etc returns a human-readable summary', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
     const out = await pc.executeCommand('du -sh /etc');
-    expect(out.trim()).toMatch(/^\d+(\.\d+)?[BKMGT]\s+\/etc$/);
+    expect(out.trim().split('\n').at(-1)).toMatch(/^\d+(\.\d+)?[BKMGT]\s+\/etc$/);
+    expect(out).toContain("du: cannot read directory '/etc/ssl/private': Permission denied");
   });
 
   it('du recurses into subdirs (last line is the total)', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
     const exec = (pc as any).executor;
-    exec.vfs.mkdir('/tmp/tree', 0, 0, 0o022);
-    exec.vfs.mkdir('/tmp/tree/inner', 0, 0, 0o022);
+    exec.vfs.mkdir('/tmp/tree', 0o755, 0, 0);
+    exec.vfs.mkdir('/tmp/tree/inner', 0o755, 0, 0);
     exec.vfs.writeFile('/tmp/tree/inner/leaf', 'x'.repeat(2048), 0, 0, 0o022);
     const out = await pc.executeCommand('du /tmp/tree');
     const lines = out.split('\n');

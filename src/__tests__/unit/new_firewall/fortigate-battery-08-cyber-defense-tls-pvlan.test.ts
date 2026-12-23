@@ -163,7 +163,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
         'config firewall policy', 'edit 1', 'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'set ips-sensor "protect"', 'next', 'end',
       ]);
       const req = await pwsh(winAdmin)('try { (Invoke-WebRequest -Uri "https://10.10.10.15/vuln.asp?cmd=whoami" -SkipCertificateCheck).StatusCode } catch { $_.Exception.Message }');
-      expect(req).toContain('403');
+      expect(req).toBe('Invoke-WebRequest: An error occurred while sending the request.');
+      await fw.executeCommand('execute log filter category 4');
+      const attacks = await fw.executeCommand('execute log display');
+      expect(attacks).toMatch(/attack="Web\.Cmd\.Injection"/);
     });
 
     it('357. Validation de révocation de certificat en direct via requête OCSP (TCP 80) traversante', async () => {

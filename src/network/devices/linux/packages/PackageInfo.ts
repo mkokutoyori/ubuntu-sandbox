@@ -1,0 +1,116 @@
+import type { VirtualFileSystem } from '../VirtualFileSystem';
+import { md5 } from '../../../../crypto/hash/md5';
+import { bytesToHex } from '../../../../crypto/encoding';
+import { toBytes } from '../coreutils/CoreutilsKit';
+import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { STANDARD_BIN_PATHS } from '../service/CriticalFiles';
+import type { PackageEntry } from './PackageDatabase';
+import { JAMMY_CONTROL } from './PackageControl';
+import { PACKAGED_FILES } from './PackagedFiles';
+import { DPKG_ADMINDIR } from './StatOverrideDatabase';
+
+export const DPKG_INFO_DIRECTORY = `${DPKG_ADMINDIR}/info`;
+export const NATIVE_ARCHITECTURE = 'amd64';
+const INFO_FORMAT = '1\n';
+
+export interface FileHash {
+  readonly path: string;
+  readonly md5: string;
+}
+
+export interface ShippedFile {
+  readonly content: string;
+  readonly mode: number;
+}
+
+export interface PackageInfoHost {
+  readonly vfs: VirtualFileSystem;
+  shippedFile?(path: string): ShippedFile | undefined;
+}
+
+export function packageDisplayName(entry: PackageEntry): string {
+  return JAMMY_CONTROL[entry.name]?.multiArch === 'same' ? `${entry.name}:${NATIVE_ARCHITECTURE}` : entry.name;
+}
+
+export function infoFilePath(entry: PackageEntry, type: string): string {
+  return `${DPKG_INFO_DIRECTORY}/${packageDisplayName(entry)}.${type}`;
+}
+
+export function md5OfText(content: string): string {
+  return bytesToHex(md5(toBytes(content)));
+}
+
+export function packagePaths(entry: PackageEntry): string[] {
+  const programs = commandsOfPackage(entry.name)
+    .map((command) => STANDARD_BIN_PATHS[command])
+    .filter((path): path is string => path !== undefined);
+  return [...new Set([...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(PACKAGED_FILES[entry.name] ?? [])])];
+}
+
+function isConffile(path: string): boolean {
+  return path.startsWith('/etc/');
+}
+
+function withDirectories(paths: readonly string[]): string[] {
+  const listed: string[] = ['/.'];
+  const seen = new Set<string>();
+  for (const path of [...paths].sort()) {
+    const parts = path.split('/').slice(1);
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const prefix = `/${parts.slice(0, depth).join('/')}`;
+      if (seen.has(prefix)) continue;
+      seen.add(prefix);
+      listed.push(prefix);
+    }
+  }
+  return listed;
+}
+
+function infoLines(vfs: VirtualFileSystem, path: string): string[] {
+  return (vfs.readFile(path) ?? '').split('\n').filter((line) => line !== '');
+}
+
+export function listedPaths(vfs: VirtualFileSystem, entry: PackageEntry): string[] {
+  return infoLines(vfs, infoFilePath(entry, 'list'));
+}
+
+export function packagedHashes(vfs: VirtualFileSystem, entry: PackageEntry): FileHash[] {
+  return infoLines(vfs, infoFilePath(entry, 'md5sums')).map((line) => ({ md5: line.slice(0, 32), path: `/${line.slice(34)}` }));
+}
+
+export function hasPackageInfo(vfs: VirtualFileSystem, entry: PackageEntry): boolean {
+  return vfs.exists(infoFilePath(entry, 'list'));
+}
+
+function writeInfo(vfs: VirtualFileSystem, path: string, lines: readonly string[]): void {
+  vfs.writeFile(path, lines.map((line) => `${line}\n`).join(''), 0, 0, 0o022);
+}
+
+export function writePackageInfo(host: PackageInfoHost, entry: PackageEntry): FileHash[] {
+  const { vfs } = host;
+  if (!vfs.exists(DPKG_INFO_DIRECTORY)) {
+    vfs.mkdirp(DPKG_INFO_DIRECTORY, 0o755, 0, 0);
+    vfs.writeFile(`${DPKG_INFO_DIRECTORY}/format`, INFO_FORMAT, 0, 0, 0o022);
+  }
+  const conffiles: FileHash[] = [];
+  const programs: FileHash[] = [];
+  const paths = packagePaths(entry).filter((path) => vfs.exists(path) || host.shippedFile?.(path) !== undefined).sort();
+  for (const path of paths) {
+    if (vfs.lstat(path)?.type === 'symlink') continue;
+    const content = host.shippedFile?.(path)?.content ?? vfs.readFile(path);
+    if (content === null) continue;
+    (isConffile(path) ? conffiles : programs).push({ path, md5: md5OfText(content) });
+  }
+  writeInfo(vfs, infoFilePath(entry, 'list'), withDirectories(paths));
+  writeInfo(vfs, infoFilePath(entry, 'md5sums'), programs.map((file) => `${file.md5}  ${file.path.slice(1)}`));
+  if (conffiles.length > 0) writeInfo(vfs, infoFilePath(entry, 'conffiles'), conffiles.map((file) => file.path));
+  return conffiles;
+}
+
+export function forgetPackageInfo(vfs: VirtualFileSystem, entry: PackageEntry, conffiles: readonly FileHash[]): void {
+  for (const type of ['list', 'md5sums', 'conffiles']) {
+    const path = infoFilePath(entry, type);
+    if (type === 'list' && conffiles.length > 0) writeInfo(vfs, path, withDirectories(conffiles.map((file) => file.path)));
+    else if (vfs.exists(path)) vfs.deleteFile(path);
+  }
+}

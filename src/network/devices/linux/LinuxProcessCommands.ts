@@ -70,7 +70,7 @@ export interface ProcessCmdContext {
    * lui-meme, execve la commande, et disparait avec elle — le shell qui
    * l'a lance n'est jamais touche.
    */
-  runAsChild?: (nice: number, cmd: string) => { output: string; exitCode: number };
+  runAsChild?: (nice: number, cmd: string) => { output: string; exitCode: number; stderr?: string };
   execvpErrno?: (program: string) => 'ENOENT' | 'EACCES' | null;
 }
 
@@ -394,8 +394,6 @@ export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
       }
       if (probe) continue;
       ctx.pm.kill(job.pid, signal);
-      const TERMINATES = new Set<Signal>(['SIGTERM','SIGINT','SIGQUIT','SIGKILL','SIGHUP']);
-      if (TERMINATES.has(signal)) ctx.jobs?.remove(job.id);
       continue;
     }
     const pid = parseInt(pidArg, 10);

@@ -11,6 +11,7 @@ import type { ChannelConfig } from '../channel/types';
 import type { IEventBus } from '@/events/EventBus';
 import type { InMemoryRmanCatalog } from '../catalog/InMemoryRmanCatalog';
 import { CONTROLFILE_AUTOBACKUP_DEFAULT, type RmanConfig } from './RmanConfig';
+import type { ClientNlsOutcome } from '@/database/oracle/nls/ClientNls';
 
 export class RmanSessionOptionsBuilder {
   private _dbId: DbId = DbId.DEFAULT;
@@ -22,6 +23,8 @@ export class RmanSessionOptionsBuilder {
   private _sessionId?: string;
   private _catalog?: InMemoryRmanCatalog;
   private _config?:  RmanConfig;
+  private _clientNls?: ClientNlsOutcome;
+  private _bequeathLogonError?: () => string | undefined;
 
   withDbId(dbId: DbId): this { this._dbId = dbId; return this; }
   withChannelConfigs(c: ReadonlyArray<ChannelConfig>): this { this._channelConfigs = c; return this; }
@@ -33,6 +36,8 @@ export class RmanSessionOptionsBuilder {
   }
   withCatalog(c: InMemoryRmanCatalog): this { this._catalog = c; return this; }
   withConfig(c: RmanConfig): this { this._config = c; return this; }
+  withClientNls(outcome: ClientNlsOutcome): this { this._clientNls = outcome; return this; }
+  withBequeathLogonError(check: (() => string | undefined) | undefined): this { this._bequeathLogonError = check; return this; }
 
   build(): RmanSessionOptions {
     return Object.freeze({
@@ -45,6 +50,8 @@ export class RmanSessionOptionsBuilder {
       sessionId:       this._sessionId,
       catalog:         this._catalog,
       config:          this._config,
+      clientNls:       this._clientNls,
+      bequeathLogonError: this._bequeathLogonError,
     });
   }
 }

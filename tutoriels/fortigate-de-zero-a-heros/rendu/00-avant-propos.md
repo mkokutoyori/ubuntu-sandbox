@@ -33,6 +33,7 @@ Et « héros », alors, ça veut dire quoi ?
 - activer l'inspection du contenu : filtrage web, antivirus, contrôle des applications, prévention d'intrusion ;
 - relier deux sites par un tunnel chiffré et donner accès au réseau à un télétravailleur ;
 - assurer la continuité de service avec la haute disponibilité et plusieurs liaisons Internet ;
+- identifier les personnes, inspecter le trafic chiffré, parler BGP avec deux opérateurs et superviser l'ensemble ;
 - dépanner méthodiquement, durcir la configuration et la sauvegarder, et surtout **prouver** qu'elle est conforme.
 
 Pas mal pour quelqu'un qui part de zéro, non ?
@@ -41,7 +42,7 @@ Pas mal pour quelqu'un qui part de zéro, non ?
 
 Apprendre à configurer un pare-feu en lisant, c'est comme apprendre à nager en lisant : on n'avance pas. Pour comprendre, il faut régler, tester, se tromper, recommencer. Or un vrai FortiGate coûte cher, se licencie, et on ose rarement y casser des choses.
 
-Tout ce cours se pratique donc dans **Ubuntu Sandbox**, un simulateur de réseau qui fonctionne entièrement dans votre navigateur. Vous y trouverez un FortiGate qui exécute FortiOS 7.6, un routeur d'opérateur, des postes de travail Linux et un serveur web, reliés par de vrais câbles virtuels. Vous pourrez y bloquer votre propre accès, supprimer une politique, débrancher un câble : un clic, et le laboratoire repart de zéro.
+Tout ce cours se pratique donc dans **Ubuntu Sandbox**, un simulateur de réseau qui fonctionne entièrement dans votre navigateur. Vous y trouverez un FortiGate qui exécute FortiOS 7.6, un routeur d'opérateur, des postes de travail Linux et Windows et un serveur web, reliés par de vrais câbles virtuels. Vous pourrez y bloquer votre propre accès, supprimer une politique, débrancher un câble : un clic, et le laboratoire repart de zéro.
 
 Toutes les commandes de ce cours ont été tapées dans ce laboratoire, et **toutes les sorties que vous lirez ont été produites par le simulateur**, dans l'ordre où vous allez les taper. Si vous suivez le cours pas à pas, vous devez obtenir exactement la même chose (aux dates, heures, numéros de série et durées près, qui changent forcément d'une fois sur l'autre).
 
@@ -51,16 +52,18 @@ Le simulateur reproduit le comportement de FortiOS 7.6 aussi fidèlement que pos
 
 ### Comment lire ce cours
 
-Le cours est découpé en six parties, qu'il vaut mieux lire dans l'ordre :
+Le cours est découpé en huit parties, qu'il vaut mieux lire dans l'ordre :
 
 1. **Les fondations.** À quoi sert un pare-feu, ce qu'est un FortiGate, comment on lui parle, et comment on lui donne une première connectivité.
 2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses, services réseau et outils d'observation.
 3. **Au-delà du filtrage.** L'inspection du contenu : web, virus, applications, intrusions.
-4. **Relier les sites et les personnes.** Les VPN IPsec et SSL.
+4. **Relier les sites et les personnes.** Les VPN IPsec, entre deux agences et depuis chez soi.
 5. **Continuité et routage avancé.** Routage dynamique, plusieurs liens Internet, haute disponibilité.
-6. **Exploiter, durcir, auditer.** Journaux, dépannage, sauvegardes, durcissement, et la grille d'audit d'un pare-feu.
+6. **Au plus près des usages.** VLAN et zones, authentification des personnes, publication de services, inspection du trafic chiffré, attaques et applications.
+7. **Le siège de Port-Aurel.** IPv6, deux opérateurs reliés en BGP, plusieurs pare-feu virtuels dans un seul boîtier, supervision et alertes automatiques.
+8. **Exploiter, durcir, auditer.** Journaux, dépannage, sauvegardes, durcissement, et un audit complet : preuves, constats, plan d'action.
 
-Chaque chapitre se termine par un petit résumé, et chaque partie par un **TP** : un exercice plus long, que je vous encourage vivement à faire *avant* de lire la correction. C'est en se trompant qu'on apprend, et dans le laboratoire, se tromper ne coûte rien.
+Chaque chapitre se termine par un petit résumé et, le plus souvent, par trois **exercices** courts dont les corrigés sont réunis au dernier chapitre. Chaque partie comporte aussi un **TP** : un exercice plus long, que je vous encourage vivement à faire *avant* de lire la correction. C'est en se trompant qu'on apprend, et dans le laboratoire, se tromper ne coûte rien.
 
 Tout au long du cours, vous croiserez ces encadrés :
 
@@ -84,11 +87,15 @@ Un message d'erreur que vous risquez de rencontrer, et ce qu'il veut dire.
 Une chose à retenir absolument. Si vous ne deviez garder qu'une phrase du chapitre, ce serait celle-là.
 :::
 
+::: audit
+L'œil de l'auditeur : ce qu'il vient contrôler, et la preuve qu'il demande. Même si vous n'êtes pas auditeur, un jour, il en viendra un.
+:::
+
 Les commandes sont présentées dans des cadres comme celui-ci, avec l'**invite** (le début de ligne que le terminal affiche avant ce que vous tapez) :
 
 ```fortios
 FGT-01 # execute date
-current date is: 2026-12-16
+current date is: 2026-12-23
 ```
 
 L'invite vous dit **où** taper la commande :
@@ -98,8 +105,10 @@ L'invite vous dit **où** taper la commande :
 | `FGT-01 #` | sur le FortiGate, au niveau principal de la CLI |
 | `FGT-01 (interface) #` | sur le FortiGate, à l'intérieur d'une table de configuration (ici, celle des interfaces) |
 | `FGT-01 (port1) #` | sur le FortiGate, en train de modifier un élément précis (ici, `port1`) |
+| `FGT-SRG (root) #` | sur un FortiGate découpé en plusieurs domaines, à l'intérieur du domaine `root` |
 | `R-ISP#` | sur le routeur Cisco de l'opérateur |
-| `[root@pc-admin ~]#` | dans le terminal du poste Linux `pc-admin` |
+| `root@pc-admin:~#` | dans le terminal du poste Linux `pc-admin` |
+| `PS C:\Users\Administrator>` | dans PowerShell, sur un poste Windows |
 
 Vous ne tapez évidemment que ce qui suit l'invite ; le reste, c'est ce que la machine vous répond.
 

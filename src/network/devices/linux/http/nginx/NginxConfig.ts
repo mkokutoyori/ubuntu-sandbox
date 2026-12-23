@@ -1,3 +1,8 @@
+import {
+  checkAccessDirective, DEFAULT_ACCESS_SETTINGS, NGINX_ACCESS_DIRECTIVES, resolveAccessSettings, type NginxAccessSettings,
+} from './NginxAccess';
+import { checkLocationBlock, locationRule, type NginxLocationModifier } from './NginxLocationMatch';
+import { resolveAddHeaders, type NginxAddHeader } from './NginxHeaders';
 import { NGINX_CONF_PATH } from './NginxFiles';
 import {
   NGINX_SSL_DIRECTIVES, checkSslDirective, resolveSslSettings, sslMergeProblem, parseNginxSeconds,
@@ -89,7 +94,7 @@ const APPLIED_DIRECTIVES = new Set([
   ...NGINX_SSL_DIRECTIVES, ...NGINX_GZIP_DIRECTIVES, ...NGINX_REDIRECT_DIRECTIVES, ...NGINX_MIME_DIRECTIVES, ...NGINX_CONDITIONAL_DIRECTIVES, ...NGINX_COOKIE_DIRECTIVES, ...NGINX_AUTH_BASIC_DIRECTIVES, ...NGINX_LIMIT_REQ_DIRECTIVES,
   'listen', 'server_name', 'root', 'index', 'try_files', 'return', ...NGINX_REWRITE_DIRECTIVES,
   'error_page', 'autoindex', 'access_log', 'log_format', 'error_log', 'include',
-  'add_header',
+  'add_header', 'alias', 'server_tokens', ...NGINX_ACCESS_DIRECTIVES,
   // §P5 — these two DECIDE which certificate a `listen … ssl` port
   // presents, so they belong here and not in `ACCEPTED_INERT`.
   // §P6 — `proxy_pass` DÉCIDE vers où la requête part, `proxy_set_header`
@@ -110,7 +115,7 @@ const APPLIED_DIRECTIVES = new Set([
 const ACCEPTED_INERT = new Set([
   'user', 'pid', 'worker_processes', 'worker_connections', 'worker_rlimit_nofile',
   'multi_accept', 'sendfile', 'tcp_nopush', 'tcp_nodelay', 'keepalive_timeout',
-  'keepalive_requests', 'types_hash_max_size', 'server_tokens', 'server_names_hash_bucket_size',
+  'keepalive_requests', 'types_hash_max_size', 'server_names_hash_bucket_size',
   'client_max_body_size', 'client_body_timeout', 'client_header_timeout', 'send_timeout',
   'gzip_buffers',
   'charset', 'etag', 'expires', 'error_page_recursive',
@@ -219,6 +224,7 @@ function parseBlock(
   depth: number,
   seen: Set<string>,
   parent: string | null = null,
+  parentArgs: readonly string[] | null = null,
 ): NginxParseResult {
   const out: NginxDirective[] = [];
 
@@ -289,8 +295,14 @@ function parseBlock(
       if (parent === 'if') {
         return { ok: false, error: emerg('"if" directive is not allowed here', file, line) };
       }
+      if (name === 'location') {
+        const problem = parent !== 'server' && parent !== 'location'
+          ? '"location" directive is not allowed here'
+          : checkLocationBlock(args, out.filter((d) => d.name === 'location').map((d) => d.args), parent === 'location' ? parentArgs : null);
+        if (problem) return { ok: false, error: emerg(problem, file, line) };
+      }
       state.pos++;
-      const inner = parseBlock(state, source, depth + 1, seen, name);
+      const inner = parseBlock(state, source, depth + 1, seen, name, args);
       if (inner.ok === false) return inner;
       out.push({ name, args, line, file, block: inner.tree });
       continue;
@@ -307,7 +319,7 @@ function parseBlock(
         seen.add(path);
         const text = source.read(path);
         if (text === null) continue;
-        const nested = parseBlock({ tokens: tokenize(text, path), pos: 0 }, source, 0, seen, parent);
+        const nested = parseBlock({ tokens: tokenize(text, path), pos: 0 }, source, 0, seen, parent, parentArgs);
         if (nested.ok === false) return nested;
         out.push(...nested.tree);
       }
@@ -387,6 +399,26 @@ function parseBlock(
       if (problem) return { ok: false, error: emerg(problem, file, line) };
     }
 
+    if (NGINX_ACCESS_DIRECTIVES.has(name)) {
+      const problem = checkAccessDirective(name, args, out.some((d) => d.name === name), parent);
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
+    if (name === 'alias' || (name === 'root' && parent === 'location')) {
+      const earlier = out.find((d) => d.name === 'alias' || d.name === 'root');
+      const problem = parent !== 'location' ? '"alias" directive is not allowed here'
+        : args.length !== 1 ? `invalid number of arguments in "${name}" directive`
+          : earlier === undefined ? null
+            : earlier.name === name ? `"${name}" directive is duplicate`
+              : `"${name}" directive is duplicate, "${earlier.name}" directive was specified earlier`;
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
+    if (name === 'server_tokens') {
+      const problem = parent === null || !['http', 'server', 'location'].includes(parent) ? '"server_tokens" directive is not allowed here'
+        : args.length !== 1 ? 'invalid number of arguments in "server_tokens" directive'
+          : out.some((d) => d.name === name) ? '"server_tokens" directive is duplicate'
+            : ['on', 'off', 'build'].includes(args[0]) ? null : `invalid value "${args[0]}"`;
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
     if (name === 'default_type') {
       const problem = checkMimeDirective(name, args, out.some((d) => d.name === name), parent);
       if (problem) return { ok: false, error: emerg(problem, file, line) };
@@ -639,13 +671,25 @@ export interface NginxProxyPass {
   readonly url: string;
 }
 
+export const LOG_LEVELS = ['emerg', 'alert', 'crit', 'error', 'warn', 'notice', 'info', 'debug'] as const;
+export type NginxLogLevel = (typeof LOG_LEVELS)[number];
+
+function errorLogLevelOf(args: readonly string[]): NginxLogLevel {
+  return LOG_LEVELS.find((level) => level === args[1]) ?? 'error';
+}
+
 export interface NginxLocation {
   readonly path: string;
+  readonly modifier: NginxLocationModifier;
+  readonly locations: readonly NginxLocation[];
+  readonly alias?: string;
   readonly root?: string;
   readonly index?: readonly string[];
   readonly rewrites: readonly NginxRewriteOp[];
   readonly autoindex?: boolean;
-  readonly addHeaders: readonly (readonly [string, string])[];
+  readonly addHeaders: readonly NginxAddHeader[];
+  readonly access: NginxAccessSettings;
+  readonly showsVersion: boolean;
   /** §P6 */
   readonly proxyPass?: NginxProxyPass;
   readonly proxySetHeaders: readonly (readonly [string, string])[];
@@ -661,7 +705,7 @@ export interface NginxLocation {
 }
 
 export interface NginxServerBlock {
-  readonly listen: readonly { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[];
+  readonly listen: readonly NginxListen[];
   readonly serverNames: readonly string[];
   readonly root: string;
   readonly index: readonly string[];
@@ -669,7 +713,10 @@ export interface NginxServerBlock {
   readonly accessLog: string | null;
   readonly accessLogFormat: string | null;
   readonly errorLog: string | null;
-  readonly addHeaders: readonly (readonly [string, string])[];
+  readonly errorLogLevel: NginxLogLevel;
+  readonly addHeaders: readonly NginxAddHeader[];
+  readonly access: NginxAccessSettings;
+  readonly showsVersion: boolean;
   readonly ssl: NginxSslSettings;
   readonly sslFile: string;
   readonly sslLine: number;
@@ -688,16 +735,30 @@ export interface NginxServerBlock {
   readonly declaredVariables: ReadonlySet<string>;
 }
 
-function parseListen(args: readonly string[]): { port: number; defaultServer: boolean; ssl: boolean; http2: boolean } | null {
+export interface NginxListen {
+  readonly address: string | null;
+  readonly port: number;
+  readonly defaultServer: boolean;
+  readonly ssl: boolean;
+  readonly http2: boolean;
+}
+
+const DEFAULT_LISTEN_PORT = 80;
+const WILDCARD_ADDRESSES: ReadonlySet<string> = new Set(['0.0.0.0', '::']);
+
+function listenAddress(written: string | undefined): string | null {
+  return written === undefined || WILDCARD_ADDRESSES.has(written) ? null : written;
+}
+
+function parseListen(args: readonly string[]): NginxListen | null {
   if (args.length === 0) return null;
   const first = args[0];
-  const ipv6 = /^\[.*\]:(\d+)$/.exec(first);
-  const hostPort = /^[\d.]+:(\d+)$/.exec(first);
   const bare = /^(\d+)$/.exec(first);
-  const port = ipv6 ? Number(ipv6[1]) : hostPort ? Number(hostPort[1]) : bare ? Number(bare[1]) : NaN;
-  if (!Number.isInteger(port)) return null;
+  const host = /^(?:\[(.*)\]|(\d+(?:\.\d+){3})|\*)(?::(\d+))?$/.exec(first);
+  if (bare === null && host === null) return null;
   return {
-    port,
+    address: listenAddress(host?.[1] ?? host?.[2]),
+    port: Number(bare?.[1] ?? host?.[3] ?? DEFAULT_LISTEN_PORT),
     defaultServer: args.includes('default_server'),
     ssl: args.includes('ssl'),
     http2: args.includes('http2'),
@@ -795,6 +856,9 @@ interface InheritedSettings {
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles: NginxTryFiles | undefined;
   readonly errorPages: readonly NginxErrorPageRule[];
+  readonly addHeaders: readonly NginxAddHeader[];
+  readonly access: NginxAccessSettings;
+  readonly showsVersion: boolean;
 }
 
 const DEFAULT_INHERITED: InheritedSettings = Object.freeze({
@@ -807,6 +871,9 @@ const DEFAULT_INHERITED: InheritedSettings = Object.freeze({
   contentTypes: DEFAULT_CONTENT_TYPES,
   tryFiles: undefined,
   errorPages: Object.freeze([]) as readonly NginxErrorPageRule[],
+  addHeaders: Object.freeze([]) as readonly NginxAddHeader[],
+  access: DEFAULT_ACCESS_SETTINGS,
+  showsVersion: true,
 });
 
 function resolveInherited(parent: InheritedSettings, block: readonly NginxDirective[]): InheritedSettings {
@@ -819,10 +886,15 @@ function resolveInherited(parent: InheritedSettings, block: readonly NginxDirect
   const contentTypes = resolveContentTypes(parent.contentTypes, block.filter((d) => NGINX_MIME_DIRECTIVES.has(d.name)));
   const tryFiles = resolveTryFiles(parent.tryFiles, block);
   const errorPages = resolveErrorPages(parent.errorPages, block);
+  const addHeaders = resolveAddHeaders(parent.addHeaders, block);
+  const access = resolveAccessSettings(parent.access, block.filter((d) => NGINX_ACCESS_DIRECTIVES.has(d.name)));
+  const tokens = block.find((d) => d.name === 'server_tokens')?.args[0];
+  const showsVersion = tokens === undefined ? parent.showsVersion : tokens !== 'off';
   return gzip === parent.gzip && conditional === parent.conditional && cookies === parent.cookies && auth === parent.auth && limit === parent.limit && redirect === parent.redirect && contentTypes === parent.contentTypes
-    && tryFiles === parent.tryFiles && errorPages === parent.errorPages
+    && tryFiles === parent.tryFiles && errorPages === parent.errorPages && addHeaders === parent.addHeaders
+    && access === parent.access && showsVersion === parent.showsVersion
     ? parent
-    : { gzip, conditional, cookies, auth, limit, redirect, contentTypes, tryFiles, errorPages };
+    : { gzip, conditional, cookies, auth, limit, redirect, contentTypes, tryFiles, errorPages, addHeaders, access, showsVersion };
 }
 
 function collectLocation(
@@ -831,7 +903,12 @@ function collectLocation(
   const loc: {
     path: string; root?: string; index?: string[];
     rewrites: readonly NginxRewriteOp[]; autoindex?: boolean;
-    addHeaders: (readonly [string, string])[];
+    addHeaders: readonly NginxAddHeader[];
+    access: NginxAccessSettings;
+    showsVersion: boolean;
+    modifier: NginxLocationModifier;
+    alias?: string;
+    locations: readonly NginxLocation[];
     proxyPass?: NginxProxyPass;
     proxySetHeaders: (readonly [string, string])[];
     gzip: NginxGzipSettings;
@@ -844,15 +921,15 @@ function collectLocation(
     tryFiles: NginxTryFiles | undefined;
     errorPages: readonly NginxErrorPageRule[];
   } = {
-    path: node.args[node.args.length - 1] ?? '/', addHeaders: [], proxySetHeaders: [], rewrites: [],
+    ...locationRule(node.args), locations: [], proxySetHeaders: [], rewrites: [],
     ...inherited,
   };
 
   for (const d of node.block ?? []) {
     if (d.name === 'root') loc.root = d.args[0];
+    else if (d.name === 'alias') loc.alias = d.args[0];
     else if (d.name === 'index') loc.index = [...d.args];
     else if (d.name === 'autoindex') loc.autoindex = d.args[0] === 'on';
-    else if (d.name === 'add_header' && d.args.length >= 2) loc.addHeaders.push([d.args[0], d.args[1]]);
     else if (d.name === 'proxy_pass') loc.proxyPass = parseProxyPass(d.args[0]) ?? undefined;
     else if (d.name === 'proxy_set_header' && d.args.length >= 2) {
       loc.proxySetHeaders.push([d.args[0], d.args.slice(1).join(' ')]);
@@ -860,7 +937,9 @@ function collectLocation(
   }
   if (!loc.root) loc.root = inheritedRoot;
   loc.rewrites = buildRewriteOps(node.block ?? [], parseProxyPass);
-  Object.assign(loc, resolveInherited(inherited, node.block ?? []));
+  const own = resolveInherited(inherited, node.block ?? []);
+  Object.assign(loc, own);
+  loc.locations = (node.block ?? []).filter((d) => d.name === 'location').map((d) => collectLocation(d, loc.root!, own));
   return loc as NginxLocation;
 }
 
@@ -870,16 +949,16 @@ function accessLogFormatOf(args: readonly string[], logFormats: ReadonlyMap<stri
   return logFormats.get(name) ?? null;
 }
 
-function collectServer(node: NginxDirective, httpDefaults: { accessLog: string | null; accessLogFormat: string | null; logFormats: ReadonlyMap<string, string>; errorLog: string | null; sslDirectives: readonly NginxSslDirective[]; inherited: InheritedSettings; declaredVariables: ReadonlySet<string> }): NginxServerBlock {
-  const listen: { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[] = [];
+function collectServer(node: NginxDirective, httpDefaults: { accessLog: string | null; accessLogFormat: string | null; logFormats: ReadonlyMap<string, string>; errorLog: string | null; errorLogLevel: NginxLogLevel; sslDirectives: readonly NginxSslDirective[]; inherited: InheritedSettings; declaredVariables: ReadonlySet<string> }): NginxServerBlock {
+  const listen: NginxListen[] = [];
   let serverNames: string[] = [];
   let root = '/var/www/html';
   let index: string[] = ['index.html'];
   let accessLog = httpDefaults.accessLog;
   let accessLogFormat = httpDefaults.accessLogFormat;
   let errorLog = httpDefaults.errorLog;
+  let errorLogLevel = httpDefaults.errorLogLevel;
   const locations: NginxLocation[] = [];
-  const addHeaders: (readonly [string, string])[] = [];
   const serverSslDirectives: NginxSslDirective[] = [];
   const proxySetHeaders: (readonly [string, string])[] = [];
 
@@ -887,7 +966,7 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
     if (NGINX_SSL_DIRECTIVES.has(d.name)) serverSslDirectives.push(d);
     else if (d.name === 'listen') {
       const spec = parseListen(d.args);
-      if (spec && !listen.some((l) => l.port === spec.port)) listen.push(spec);
+      if (spec && !listen.some((l) => l.port === spec.port && l.address === spec.address)) listen.push(spec);
     } else if (d.name === 'server_name') serverNames = [...d.args];
     else if (d.name === 'root') root = d.args[0] ?? root;
     else if (d.name === 'index') index = [...d.args];
@@ -895,8 +974,7 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
       accessLog = d.args[0] === 'off' ? null : (d.args[0] ?? accessLog);
       accessLogFormat = accessLogFormatOf(d.args, httpDefaults.logFormats);
     }
-    else if (d.name === 'error_log') errorLog = d.args[0] ?? errorLog;
-    else if (d.name === 'add_header' && d.args.length >= 2) addHeaders.push([d.args[0], d.args[1]]);
+    else if (d.name === 'error_log') { errorLog = d.args[0] ?? errorLog; errorLogLevel = errorLogLevelOf(d.args); }
     else if (d.name === 'proxy_set_header' && d.args.length >= 2) {
       proxySetHeaders.push([d.args[0], d.args.slice(1).join(' ')]);
     }
@@ -907,7 +985,7 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
   }
 
   return {
-    listen, serverNames, root, index, locations, accessLog, accessLogFormat, errorLog, addHeaders,
+    listen, serverNames, root, index, locations, accessLog, accessLogFormat, errorLog, errorLogLevel,
     ssl: resolveSslSettings(httpDefaults.sslDirectives, serverSslDirectives),
     sslFile: node.file, sslLine: node.line, proxySetHeaders, ...inherited,
     rewrites: buildRewriteOps(node.block ?? [], parseProxyPass),
@@ -921,6 +999,7 @@ export function extractServers(tree: readonly NginxDirective[]): NginxServerBloc
     accessLog: null as string | null, accessLogFormat: null as string | null, logFormats: new Map<string, string>(),
     errorLog: null as string | null,
     sslDirectives: [] as NginxSslDirective[],
+    errorLogLevel: 'error' as NginxLogLevel,
     inherited: DEFAULT_INHERITED,
     declaredVariables: declaredUserVariables(tree),
   };
@@ -928,7 +1007,7 @@ export function extractServers(tree: readonly NginxDirective[]): NginxServerBloc
   const walk = (nodes: readonly NginxDirective[], inHttp: boolean): void => {
     for (const node of nodes) {
       if (node.name === 'access_log' && !inHttp) defaults.accessLog = node.args[0] === 'off' ? null : node.args[0];
-      if (node.name === 'error_log' && !inHttp) defaults.errorLog = node.args[0];
+      if (node.name === 'error_log' && !inHttp) { defaults.errorLog = node.args[0]; defaults.errorLogLevel = errorLogLevelOf(node.args); }
       if (node.name === 'http') {
         defaults.inherited = resolveInherited(DEFAULT_INHERITED, node.block ?? []);
         for (const d of node.block ?? []) {
@@ -940,7 +1019,7 @@ export function extractServers(tree: readonly NginxDirective[]): NginxServerBloc
             defaults.accessLog = d.args[0] === 'off' ? null : d.args[0];
             defaults.accessLogFormat = accessLogFormatOf(d.args, defaults.logFormats);
           }
-          if (d.name === 'error_log') defaults.errorLog = d.args[0];
+          if (d.name === 'error_log') { defaults.errorLog = d.args[0]; defaults.errorLogLevel = errorLogLevelOf(d.args); }
           if (NGINX_SSL_DIRECTIVES.has(d.name)) defaults.sslDirectives.push(d);
         }
         walk(node.block ?? [], true);

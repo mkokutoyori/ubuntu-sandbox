@@ -126,7 +126,7 @@ describe('BGP lives in the VDOM that configures it', () => {
       'neighbor 10.1.0.1 remote-as 65002', 'end']);
     await bgpInBothVdoms(firewall);
     clock.advance(CONVERGENCE_MS);
-    expect(await neighbour.executeCommand('show ip bgp summary')).toMatch(/10\.1\.0\.1\s+4\s+65002.*Established/);
+    expect(await neighbour.executeCommand('show ip bgp summary')).toMatch(/10\.1\.0\.1\s+4\s+65002.* \d\d:\d\d:\d\d \d+$/m);
     expect(await inVdom(firewall, 'customer', 'get router info bgp summary'))
       .toMatch(/^10\.1\.0\.2\s+4\s+65100(\s+\d+){5}\s+\d{2}:\d{2}:\d{2}\s+\d+$/m);
   });

@@ -3,12 +3,21 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { OracleBlockCorruptionType } from '@/database/oracle/events';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
+import type { ControlFileOrigin } from '@/database/oracle/storage/MountedControlFile';
+import type { ControlFileRecords } from '@/database/oracle/storage/ControlFileImage';
+import type { RegisteredIncarnation } from '../core/incarnationLineage';
 import type { DbId } from '../values/DbId';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
+import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
+
+import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
 
 export interface DatafileInfo {
   readonly fileNo:     number;
@@ -17,8 +26,12 @@ export interface DatafileInfo {
   readonly tablespace: string;
   readonly readOnly?:  boolean;
   readonly offline?:   boolean;
+  readonly needsRecovery?: boolean;
   readonly frozenCheckpointScn?: number;
   readonly frozenCheckpointTimeMs?: number;
+  readonly restoredCheckpointScn?: number;
+  readonly creation?: FrozenCheckpoint;
+  readonly copyTag?: string;
 }
 
 export interface TempfileInfo {
@@ -30,7 +43,20 @@ export interface TempfileInfo {
   readonly maxSizeBytes: number;
 }
 
-export type BlockCorruptionType = 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+export type BlockCorruptionType = OracleBlockCorruptionType;
+
+export interface KnownBlockCorruption {
+  readonly fileNo: number;
+  readonly blocks: number;
+  readonly block?: number;
+  readonly seenByBackup?: boolean;
+}
+
+export interface SegmentOwnership {
+  readonly owner: string;
+  readonly name: string;
+  readonly type: string;
+}
 
 export interface ArchivedLogRecord {
   readonly thread:   number;
@@ -43,6 +69,7 @@ export interface ArchivedLogRecord {
   readonly nextTime?: number;
   readonly expired?: boolean;
   readonly unavailable?: boolean;
+  readonly incarnation?: number;
 }
 
 export interface ShippedDatafile {
@@ -72,6 +99,8 @@ export interface VfsAdapter {
   availableBytes():                          number;
   ensureDirectory?(path: string):            Result<void, RmanError>;
   directoryExists?(path: string):            boolean;
+  overwrittenRanges?(path: string):          readonly ByteRange[];
+  setOverwrittenRanges?(path: string, ranges: readonly ByteRange[]): void;
   listFilesRecursively?(dir: string):        ReadonlyArray<string>;
 }
 
@@ -97,6 +126,17 @@ export type ConnectPeerOutcome =
       readonly context: IRmanOracleContext;
     }
   | { readonly ok: false; readonly error: string };
+
+export interface MountedControlFilePort {
+  readonly origin: ControlFileOrigin;
+  readonly behindDatafiles: boolean;
+  records(): ControlFileRecords;
+  adopt(image: Partial<ControlFileRecords>, keepsBackup: (setId: number) => boolean): void;
+  takeImplicitCrosscheck(): boolean;
+  databaseRecovered(): void;
+  recordLogsLeftOnDisk(fromScn: number): readonly string[];
+  recallBackup(handle: string, setId: number, pieceId: number): void;
+}
 
 export interface IRmanOracleContext {
   readonly dbId:    DbId;
@@ -127,7 +167,9 @@ export interface IRmanOracleContext {
   isDatafileOffline?(fileNo: number): boolean;
   isOpenReadOnly?(): boolean;
   /** Marks a datafile as restored from a backup older than the control file (needs media recovery) or recovered. */
-  setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean): void;
+  setDatafileCopyTag?(fileNo: number, tag: string): void;
+  setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void;
+  getOnlineRedo?(): ReadonlyArray<OnlineRedoLog>;
   /**
    * Resolve a `user/pass@identifier` target through Oracle Net, opening
    * the same TCP connection `sqlplus` opens. Absent on contexts with no
@@ -135,6 +177,7 @@ export interface IRmanOracleContext {
    */
   connectTarget?(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome;
   connectPeer?(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome;
+  disconnect?(): void;
   receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
@@ -147,14 +190,20 @@ export interface IRmanOracleContext {
   changeTrackingCovers?(parentCheckpointScn: number): boolean;
   restartChangeTracking?(): void;
   getCheckpointTime?(): Date;
-  markIncompleteRecovery?(): void;
+  markIncompleteRecovery?(throughScn?: number): void;
+  resetToIncarnation?(key: number): string | null;
   readSpfile?(): string | null;
+  spfileInUse?(): string | null;
+  defaultSpfilePath?(): string;
+  startupWithoutParameterFile?(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[];
+  mountedControlFile?(): MountedControlFilePort | undefined;
   getFlashbackState?(): { readonly on: boolean; readonly oldestScn?: number; readonly oldestTimeMs?: number };
   flashbackDatabase?(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string;
   getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
-  getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;
+  getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
+  recordAggregateInput?(blocks: number, startedAt: number, updatedAt: number): void;
   recordBackupPieceDeleted?(handle: string): void;
   recordBackupPieceExpired?(handle: string, expired: boolean): void;
   attachRmanSession?(): number | null;
@@ -168,14 +217,20 @@ export interface IRmanOracleContext {
   recordArchivedLogDeleted?(path: string): void;
   recordArchivedLogExpired?(path: string, expired: boolean): void;
   recordArchivedLogUnavailable?(path: string, unavailable: boolean): void;
-  recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;
-  getBlockCorruptions?(): ReadonlyArray<{ fileNo: number; blocks: number }>;
-  clearBlockCorruption?(fileNo: number): void;
+  recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType, found?: { block?: number; seenByBackup?: boolean }): void;
+  getBlockCorruptions?(): ReadonlyArray<KnownBlockCorruption>;
+  getSegmentAt?(fileNo: number, block: number): SegmentOwnership | undefined;
+  getSessionTracePath?(): string | undefined;
+  recordBlockMediaRecovery?(): void;
+  recordMediaRecovery?(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void;
+  getDatafilesRefusedAtOpen?(): ReadonlySet<number>;
+  getFailureRegistry?(): FailureRegistry | undefined;
+  clearBlockCorruption?(fileNo: number, block?: number): void;
   /** Fichiers touches par une ecriture NOLOGGING depuis leur derniere sauvegarde. */
   getUnrecoverableFiles?(): ReadonlyArray<{ fileNo: number; path: string }>;
   clearUnrecoverable?(tablespace: string): void;
   recordBackupCorruption?(entry: {
-    setStamp: number; fileNo: number; blocks: number;
+    setStamp: number; fileNo: number; block?: number; blocks: number;
     markedCorrupt: boolean; type: BlockCorruptionType; kind: 'BACKUPSET' | 'COPY';
   }): void;
   getRecoveryAreaUsedBytes?(): number;
@@ -188,6 +243,9 @@ export type SqlStatementOutcome =
 export interface RecordedBackupPiece {
   readonly setId:       number;
   readonly pieceId:     number;
+  readonly setCount?:   number;
+  readonly pieceNo?:    number;
+  readonly sectionBlocks?: number;
   readonly copyNo?:     number;
   readonly type:        'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   readonly handle:      string;
@@ -197,6 +255,7 @@ export interface RecordedBackupPiece {
   readonly tag?: string;
   readonly incrementalLevel?: 0 | 1 | null;
   readonly controlfileIncluded?: boolean;
+  readonly spfileIncluded?: boolean;
   readonly datafiles?: ReadonlyArray<BackupDatafileRecord>;
   readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
   readonly inputBytes?: number;

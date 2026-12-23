@@ -33,12 +33,12 @@ PS C:\> Get-ChildItem
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/21/2026  5:48 AM                Compta
-d----          12/21/2026  5:48 AM                Program Files
-d----          12/21/2026  5:48 AM                Program Files (x86)
-d----          12/21/2026  5:48 AM                ProgramData
-d----          12/21/2026  5:48 AM                Users
-d----          12/21/2026  5:48 AM                Windows
+d----          12/22/2026  3:16 PM                Compta
+d----          12/22/2026  3:16 PM                Program Files
+d----          12/22/2026  3:16 PM                Program Files (x86)
+d----          12/22/2026  3:16 PM                ProgramData
+d----          12/22/2026  3:16 PM                Users
+d----          12/22/2026  3:16 PM                Windows
 ```
 
 On reconnaît nos dossiers : `Compta` (celui du cabinet), `Windows` (le système), `Program Files` (les logiciels), `Users` (les comptes). Le `d` de la colonne `Mode` signifie *directory*, un dossier ; un `a` indiquerait un fichier prêt à être archivé.
@@ -145,7 +145,7 @@ Combien de services tournent-ils en ce moment ?
 
 ```powershell
 PS C:\> Get-Service | Where-Object Status -eq Running | Measure-Object
-Count    : 22
+Count    : 24
 Sum      :
 Average  :
 Minimum  :
@@ -220,7 +220,7 @@ PowerShell comprend aussi les commandes de `cmd` : `ver` (la version de Windows)
 
 ```powershell
 PS C:\> ver
-Microsoft Windows [Version 10.0.22631.6649]
+Microsoft Windows [Version 10.0.20348.587]
 PS C:\> whoami
 SRV-ARPEGE\Administrator
 PS C:\> net user

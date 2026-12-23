@@ -1,4 +1,4 @@
-import type { OracleDatabase } from '../OracleDatabase';
+import type { OracleDatabase, SessionEnding } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracle-net/OracleNetService';
 import {
@@ -12,12 +12,17 @@ import { oracleNetResultOf } from './OracleNetResultSet';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { locateStatementError } from '../commands/ErrorPosition';
 import { relationCatalogOf } from '../commands/RelationColumns';
+import type { DirectPathRequest } from '../sqlloader/DirectPathLoad';
 import { describeObject } from '../commands/DescribeObject';
 
 interface ServerSession {
   readonly sid: number;
   readonly executor: OracleExecutor;
   readonly previousLogon?: string | null;
+}
+
+function sessionKeyOf(context: OracleNetCallContext): string {
+  return `${context.peer.remoteIp}:${context.peer.remotePort}`;
 }
 
 function errorText(error: unknown): string {
@@ -47,7 +52,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         error: 'ORA-01034: ORACLE not available',
       });
     }
-    const key = `${context.peer.remoteIp}:${context.peer.remotePort}`;
+    const key = sessionKeyOf(context);
 
     if (decoded.call === OracleNetCallId.Identify) {
       return encodeResponse({
@@ -67,7 +72,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
     if (decoded.call === OracleNetCallId.Execute) {
       return this.execute(request, key, (session) =>
-        database.executeSql(session.executor, decoded.body.sql),
+        database.executeSql(session.executor, decoded.body.sql, decoded.body.cursorText),
         (session, error) => this.statementFailure(database, session, decoded.body.sql, error));
     }
     if (decoded.call === OracleNetCallId.ShipRedo) {
@@ -78,6 +83,9 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
     if (decoded.call === OracleNetCallId.Describe) {
       return this.describe(database, request, key, decoded.body.objectName);
+    }
+    if (decoded.call === OracleNetCallId.DirectPath) {
+      return this.directPath(request, key, decoded.body);
     }
     if (decoded.call === OracleNetCallId.ExecuteStatement) {
       return this.execute(request, key, (session) =>
@@ -183,13 +191,19 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       terminal: body.identity?.terminal ?? 'unknown',
       program: body.identity?.program ?? context.programName ?? 'sqlplus',
       clientIp: context.peer.remoteIp,
+      clientPort: context.peer.remotePort,
+      ...(body.identity?.nls === undefined ? {} : { nls: body.identity.nls }),
     };
     try {
-      const session: ServerSession = body.asSysdba
+      const session: ServerSession = body.privilege === 'SYSDBA'
         ? database.connectAsSysdba(osContext, {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
-        : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
+        : body.privilege !== undefined
+          ? database.connectAsRole(body.privilege, osContext, {
+              username: body.username || body.privilege, password: body.password, transport: 'tcp',
+            })
+          : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
       return encodeResponse({
@@ -234,6 +248,22 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     return response;
   }
 
+  private directPath(request: Uint8Array, key: string, body: DirectPathRequest): Uint8Array {
+    const session = this.sessions.get(key);
+    if (!session) {
+      return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01012 });
+    }
+    let response: Uint8Array;
+    try {
+      const directPath = session.executor.serveDirectPath(body);
+      response = encodeResponse({ status: OracleNetCallStatus.Ok, result: { columns: [], rows: [], isQuery: false, directPath } });
+    } catch (error) {
+      response = encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
+    }
+    session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
+    return response;
+  }
+
   private executeIn(
     session: ServerSession,
     run: (session: ServerSession) => ResultSet,
@@ -263,14 +293,20 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
   }
 
   private logoff(database: OracleDatabase, key: string): Uint8Array {
-    this.closeSession(database, key);
+    const refused = this.closeSession(database, key);
+    if (refused !== null) return encodeResponse({ status: OracleNetCallStatus.Error, error: refused });
     return encodeResponse({ status: OracleNetCallStatus.Ok, result: null });
   }
 
-  private closeSession(database: OracleDatabase, key: string): void {
+  connectionClosed(context: OracleNetCallContext): void {
+    const database = this.resolveDatabase();
+    if (database !== null) this.closeSession(database, sessionKeyOf(context), 'LOGOFF BY CLEANUP');
+  }
+
+  private closeSession(database: OracleDatabase, key: string, ending: SessionEnding = 'LOGOFF'): string | null {
     const session = this.sessions.get(key);
-    if (!session) return;
+    if (!session) return null;
     this.sessions.delete(key);
-    try { database.disconnect(session.sid); } catch { /* already gone */ }
+    try { return database.disconnect(session.sid, ending); } catch { return null; }
   }
 }

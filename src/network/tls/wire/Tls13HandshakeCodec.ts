@@ -147,6 +147,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   let extendedMasterSecret = false;
   let renegotiationInfo: string | null = null;
   let sessionTicket: string | null = null;
+  let pointFormats = false;
   if (!reader.done) {
     eachExtension(reader.vector(2), (type, body) => {
       switch (type) {
@@ -178,6 +179,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
           break;
         }
         case EXTENSION.extendedMasterSecret: extendedMasterSecret = true; break;
+        case EXTENSION.ecPointFormats: pointFormats = true; break;
         case EXTENSION.renegotiationInfo: renegotiationInfo = bytesToHex(body.vector(1).rest()); break;
         case EXTENSION.sessionTicket: sessionTicket = bytesToHex(body.rest()); break;
         case EXTENSION.supportedVersions: {
@@ -215,7 +217,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   if (renegotiationInfo === null && legacyCipherSuites.includes(EMPTY_RENEGOTIATION_INFO_SCSV)) renegotiationInfo = '';
   const legacyExtensions: LegacyClientExtensions | undefined =
     sessionId.length > 0 || extendedMasterSecret || renegotiationInfo !== null || sessionTicket !== null
-      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket }
+      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket, ...(pointFormats ? { pointFormats } : {}) }
       : undefined;
   const hello: ClientHello = {
     kind: 'client_hello', legacyVersion, random, cipherSuites: cipherSuites as ClientHello['cipherSuites'],

@@ -19,7 +19,15 @@ import {
   type IRmanOracleContext,
 } from '@/terminal/subshells/rman';
 
-function ctx(archivelogPaths: string[]): IRmanOracleContext {
+function overwrittenOnlineRedo(): Partial<IRmanOracleContext> {
+  let scn = 1_000_000;
+  return {
+    getCurrentScn: () => { scn += 10; return scn; },
+    getOnlineRedo: () => [{ sequence: 9, firstScn: scn, nextScn: Number.POSITIVE_INFINITY, members: ['/u01/redo01.log'], records: [] }],
+  };
+}
+
+function ctx(archivelogPaths: string[], redo: Partial<IRmanOracleContext> = {}): IRmanOracleContext {
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
@@ -32,14 +40,15 @@ function ctx(archivelogPaths: string[]): IRmanOracleContext {
     getSpfileParam: () => undefined,
     getInstanceState: () => 'MOUNT',
     getArchivelogPaths: () => archivelogPaths,
+    ...redo,
   } as unknown as IRmanOracleContext;
 }
 
 describe('RECOVER after RESTORE requires archivelogs', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('fails with RMAN-06054 when RESTORE left a gap and no archivelog is available', () => {
-    const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx([]));
+  it('fails with RMAN-06054 when RESTORE left a gap that neither an archivelog nor the online logs bridge', () => {
+    const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx([], overwrittenOnlineRedo()));
     subShell.processLine('BACKUP DATABASE;');
     subShell.processLine('RESTORE DATABASE;');
 

@@ -39,7 +39,7 @@ Les paramètres importants :
 - `config ip-range` : la plage de 192.168.30.100 à 192.168.30.199 ;
 - `default-gateway` : la passerelle qui sera annoncée aux clients : le FortiGate lui-même ;
 - `lease-time 86400` : le bail dure 86 400 secondes, soit un jour ;
-- `dns-service default` : les clients recevront comme serveurs DNS ceux du FortiGate.
+- `dns-service default` : les clients recevront les serveurs DNS **que le FortiGate utilise lui-même** (ceux de `config system dns`). Avec `dns-service local`, ils recevraient l'adresse du FortiGate, qui répondrait alors à leurs questions.
 
 Voyons le résultat côté client. `dhclient` est le client DHCP de Linux ; l'option `-v` affiche les échanges :
 
@@ -97,6 +97,12 @@ L'heure est une donnée de sécurité. Sans heure fiable, impossible de corréle
 ::: warning
 Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice ou en audit. Vérifier la synchronisation NTP des équipements de sécurité fait partie de toute revue sérieuse.
 :::
+
+### Exercices
+
+1. Une imprimante de la salle de réunion, d'adresse MAC `02:00:00:aa:bb:cc`, doit toujours recevoir `192.168.30.60`. Écrivez la réservation. L'adresse est hors de la plage distribuée : est-ce gênant ?
+2. Un poste obtient bien une adresse, mais n'affiche aucun site ; `ping 198.51.100.10` répond. Quel service soupçonnez-vous, et comment le confirmez-vous ?
+3. Deux équipements ont quatre minutes d'écart. Racontez en deux phrases pourquoi l'enquête sur un incident devient impossible.
 
 ::: summary
 - Le FortiGate peut être **serveur DHCP** (`config system dhcp server`), avec plage, passerelle, durée de bail et réservations par adresse MAC.

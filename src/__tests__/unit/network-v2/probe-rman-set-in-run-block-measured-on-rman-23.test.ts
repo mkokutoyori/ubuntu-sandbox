@@ -1,6 +1,6 @@
 /**
  * SET statements and channel handling inside a RUN block, measured on RMAN 23.26.4 (container ora, FREE).
- * `set until scn|time|sequence` answers `executing command: SET until clause (SCN|TIME|SEQUENCE)` (a double-quoted time is accepted); `set newname` answers `executing command: SET NEWNAME`,
+ * `set until scn|time|sequence` answers `executing command: SET until clause` (19.3, the release the simulator announces; RMAN 23 adds the kind between parentheses) (a double-quoted time is accepted); `set newname` answers `executing command: SET NEWNAME`,
  * `set maxcorrupt` answers `SET MAX CORRUPT` followed by the repository notice (first repository command), `set backup copies`, `set archivelog destination`, `set autolocate`, `set nocfau` are accepted;
  * `set echo`, `set decryption`, `set encryption` are RMAN-03032 inside a block; `set dbid` on a mounted or open target is `executing command: SET DBID` then RMAN-03002 + RMAN-06188;
  * a second `allocate channel c1` in one block prints the first allocation and the release, then RMAN-03002 + RMAN-06013; `release channel` of an unknown alias prints nothing.
@@ -25,9 +25,9 @@ describe('SET in a RUN block', () => {
     expect(batch("run { set command id to 'abc'; }")).toContain('executing command: SET COMMAND ID');
   });
   it.each([
-    ['set until scn 5', 'executing command: SET until clause (SCN)'],
-    ['set until time "sysdate"', 'executing command: SET until clause (TIME)'],
-    ['set until sequence 1', 'executing command: SET until clause (SEQUENCE)'],
+    ['set until scn 5', 'executing command: SET until clause\n'],
+    ['set until time "sysdate"', 'executing command: SET until clause\n'],
+    ['set until sequence 1', 'executing command: SET until clause\n'],
     ["set newname for datafile 1 to '/tmp/x.dbf'", 'executing command: SET NEWNAME'],
     ['set backup copies 2', 'executing command: SET BACKUP COPIES'],
     ["set archivelog destination to '/tmp'", 'executing command: SET ARCHIVELOG DESTINATION'],

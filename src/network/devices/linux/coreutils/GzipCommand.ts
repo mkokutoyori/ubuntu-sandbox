@@ -4,6 +4,7 @@ import { crc32, gzipCompress, gzipDecompressTolerant, isGzip, ZlibError } from '
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { formatLocalTime } from '../system/SystemInfo';
 import { basename, gzipBytesOf, type ArchiveCtx, type CmdResult } from './ArchiveCommands';
+import { UNRESTRICTED_ACCESS } from './ArchiveAccess';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
 
 type Program = 'gzip' | 'gunzip' | 'zcat';
@@ -162,6 +163,9 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     if (error instanceof Usage) return error.result;
     throw error;
   }
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
+  const createRefusal = (target: string): string | null =>
+    ctx.fs.resolveInode(target, false) === null ? access.create(target) : access.remove(target);
   const lines: string[] = [];
   const stdout: string[] = [];
   let exitCode = 0;
@@ -196,6 +200,12 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     if (!o.test) stdout.push(bytesToFileText(decoded.member.payload));
   };
 
+  const discardSource = (shown: string, abs: string): void => {
+    const refused = access.remove(abs);
+    if (refused === null) ctx.fs.deleteFile(abs);
+    else warn(`gzip: ${shown}: ${refused}`, 2);
+  };
+
   const operateOnFile = (operand: string, directoryAbs: string | null): void => {
     const shown = operand;
     let abs = ctx.fs.normalizePath(operand, directoryAbs ?? ctx.cwd);
@@ -215,7 +225,9 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
       }
       return;
     }
-    const raw = ctx.fs.readFile(abs) ?? node.content;
+    const unreadable = access.stat(abs) ?? access.read(abs);
+    if (unreadable !== null) { failure(`gzip: ${shown}: ${unreadable}`); return; }
+    const raw = ctx.fs.readFile(abs) ?? '';
     if (!o.decompress) {
       const known = suffixOf(operand, o);
       if (known !== null && (known === o.suffix || KNOWN_SUFFIXES.includes(known))) {
@@ -230,11 +242,13 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
         failure(`gzip: ${shown}${o.suffix} already exists;\tnot overwritten`, 2);
         return;
       }
+      const refused = createRefusal(target);
+      if (refused !== null) { failure(`gzip: ${shown}${o.suffix}: ${refused}`); return; }
       ctx.fs.writeFile(target, packed, ctx.uid, ctx.gid, ctx.umask);
       ctx.fs.chmod(target, node.permissions & 0o7777);
       ctx.fs.setTimes(target, { mtime: node.mtime });
       if (ctx.uid === 0) ctx.fs.chown(target, node.uid, node.gid);
-      if (!o.keep) ctx.fs.deleteFile(abs);
+      if (!o.keep) discardSource(shown, abs);
       if (o.verbose) lines.push(`${shown}:\t${percent(Math.max(0, ctx.fs.readFile(target)?.length ?? 0) - 18 - basename(abs).length, payload.length)} -- ${o.keep ? 'created' : 'replaced with'} ${shown}${o.suffix}`);
       return;
     }
@@ -265,11 +279,13 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
       failure(`gzip: ${outName} already exists;\tnot overwritten`, 2);
       return;
     }
+    const refused = createRefusal(target);
+    if (refused !== null) { failure(`gzip: ${outName}: ${refused}`); return; }
     ctx.fs.writeFile(target, bytesToFileText(member.payload), ctx.uid, ctx.gid, ctx.umask);
     ctx.fs.chmod(target, node.permissions & 0o7777);
     ctx.fs.setTimes(target, { mtime: member.mtime || node.mtime });
     if (ctx.uid === 0) ctx.fs.chown(target, node.uid, node.gid);
-    if (!o.keep) ctx.fs.deleteFile(abs);
+    if (!o.keep) discardSource(shown, abs);
     if (o.verbose) lines.push(`${shown}:\t${percent(Math.max(0, member.compressedBytes - member.headerBytes - 8), member.payload.length)} -- ${o.keep ? 'created' : 'replaced with'} ${outName}`);
   };
 

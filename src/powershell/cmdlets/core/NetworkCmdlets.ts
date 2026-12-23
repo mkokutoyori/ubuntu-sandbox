@@ -20,11 +20,11 @@ import type {
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { NON_INTERACTIVE_HOST, confirmationDue } from '../confirmation';
-import { remoteCimRefusal } from '../cimCommon';
+import { fail, remoteCimRefusal } from '../cimCommon';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { win32ErrorOf } from '@/network/devices/windows/dnsLookupFailure';
 import {
-  type NetFirewallRuleEntry, type NetFirewallSelection, generatedFirewallRuleName,
+  type NetFirewallDecision, type NetFirewallRuleEntry, type NetFirewallSelection, generatedFirewallRuleName,
   noMatchingFirewallRule, planNetFirewallRule, selectFirewallRules,
 } from '@/network/devices/windows/netFirewallRule';
 import {
@@ -101,7 +101,7 @@ function lifetimeSecondsOf(ctx: CmdletContext, key: string): number | undefined 
   return lifetimeSeconds(ctx.named[key]);
 }
 
-function requireNetwork(ctx: CmdletContext): INetworkProvider {
+export function requireNetwork(ctx: CmdletContext): INetworkProvider {
   if (!ctx.providers.network) {
     throw new PSRuntimeError(commandNotFoundMessage('This cmdlet'));
   }
@@ -163,8 +163,7 @@ function selectedAdapters(
   const selection = netAdapterSelectionOf(ctx);
   const matched = selectNetAdapters(net.getAdapters(), selection);
   if (matched.length === 0 && !selectionIsEmpty(selection)) {
-    ctx.emitError(`${cmdlet} : ${noMatchingNetAdapter(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingNetAdapter(selection));
   }
   return matched;
 }
@@ -271,8 +270,7 @@ export class GetNetIPAddressCmdlet implements ICmdlet {
     const selection = netIPSelectionOf(ctx, net);
     const matched = selectNetIPAddresses(net.getIPAddresses(), selection);
     if (matched.length === 0 && Object.values(selection).some(v => v !== undefined)) {
-      ctx.emitError(`Get-NetIPAddress : ${noMatchingNetIPAddress(selection)}`);
-      return null;
+      return fail(ctx, 'Get-NetIPAddress', noMatchingNetIPAddress(selection));
     }
     return matched.map(ipToPSObject) as PSValue;
   }
@@ -383,14 +381,13 @@ export class GetNetIPInterfaceCmdlet implements ICmdlet {
       [selection.connectionState, r => r.connectionState],
     ]);
     if (matched.length === 0 && Object.values(selection).some(v => v !== undefined)) {
-      ctx.emitError(`${this.displayName} : ${cimNotFound('MSFT_NetIPInterface', [
+      return fail(ctx, this.displayName, cimNotFound('MSFT_NetIPInterface', [
         ['InterfaceAlias', selection.interfaceAlias],
         ['InterfaceIndex', selection.interfaceIndex],
         ['AddressFamily', selection.addressFamily],
         ['Dhcp', selection.dhcp],
         ['ConnectionState', selection.connectionState],
-      ])}`);
-      return null;
+      ]));
     }
     return matched.map(r => ({
       ifIndex:         r.ifIndex,
@@ -938,8 +935,7 @@ export class GetNetRouteCmdlet implements ICmdlet {
     }
     const matched = selectNetRoutes(net.getRoutes(), selection);
     if (matched.length === 0 && Object.values(selection).some(v => v !== undefined)) {
-      ctx.emitError(`Get-NetRoute : ${noMatchingNetRoute(selection)}`);
-      return null;
+      return fail(ctx, 'Get-NetRoute', noMatchingNetRoute(selection));
     }
     return matched.map(routeToPSObject) as PSValue;
   }
@@ -975,8 +971,7 @@ export class GetNetPrefixPolicyCmdlet implements ICmdlet {
     };
     const matched = selectNetPrefixPolicies(net.getPrefixPolicies?.() ?? [], selection);
     if (matched.length === 0 && !prefixPolicySelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingNetPrefixPolicy(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingNetPrefixPolicy(selection));
     }
     return matched.map(prefixPolicyToPSObject) as PSValue;
   }
@@ -1043,8 +1038,7 @@ function selectedNeighbors(
   if (enumProblem) { ctx.emitError(`${displayName} : ${enumProblem}`); return null; }
   const matched = selectNetNeighbors(net.getNeighbors(), selection);
   if (matched.length === 0 && !neighborSelectionIsEmpty(selection)) {
-    ctx.emitError(`${displayName} : ${noMatchingNetNeighbor(selection)}`);
-    return null;
+    return fail(ctx, displayName, noMatchingNetNeighbor(selection));
   }
   return matched;
 }
@@ -1423,8 +1417,7 @@ export class GetNetTCPConnectionCmdlet implements ICmdlet {
     }));
     const matched = selectNetTcpConnections(rows, selection);
     if (matched.length === 0 && !netTcpSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingNetTcpConnection(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingNetTcpConnection(selection));
     }
     return matched.map(r => ({
       LocalAddress:   r.localAddress,
@@ -1477,8 +1470,7 @@ export class GetNetUDPEndpointCmdlet implements ICmdlet {
     const rows = (net.getUdpEndpoints?.() ?? []) as NetUdpEndpointRow[];
     const matched = selectNetUdpEndpoints(rows, selection);
     if (matched.length === 0 && !udpEndpointSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingNetUdpEndpoint(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingNetUdpEndpoint(selection));
     }
     return matched.map(e => ({
       LocalAddress:  e.localAddress,
@@ -1559,8 +1551,7 @@ export class RemoveNetIPAddressCmdlet implements ICmdlet {
     }
     const matched = selectNetIPAddresses(net.getIPAddresses(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Remove-NetIPAddress : ${noMatchingNetIPAddress(selection)}`);
-      return null;
+      return fail(ctx, 'Remove-NetIPAddress', noMatchingNetIPAddress(selection));
     }
     if (ctx.named['whatif'] === true) {
       for (const e of matched) {
@@ -1665,8 +1656,7 @@ export class RemoveNetRouteCmdlet implements ICmdlet {
     }
     const matched = selectNetRoutes(net.getRoutes(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Remove-NetRoute : ${noMatchingNetRoute(selection)}`);
-      return null;
+      return fail(ctx, 'Remove-NetRoute', noMatchingNetRoute(selection));
     }
     if (ctx.named['whatif'] === true) {
       for (const r of matched) {
@@ -1707,8 +1697,7 @@ export class SetNetIPAddressCmdlet implements ICmdlet {
     }
     const matched = selectNetIPAddresses(net.getIPAddresses(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Set-NetIPAddress : ${noMatchingNetIPAddress(selection)}`);
-      return null;
+      return fail(ctx, 'Set-NetIPAddress', noMatchingNetIPAddress(selection));
     }
 
     const update: NetIPAddressUpdate = {
@@ -1764,8 +1753,7 @@ export class SetNetRouteCmdlet implements ICmdlet {
     }
     const matched = selectNetRoutes(net.getRoutes(), selection);
     if (matched.length === 0) {
-      ctx.emitError(`Set-NetRoute : ${noMatchingNetRoute(selection)}`);
-      return null;
+      return fail(ctx, 'Set-NetRoute', noMatchingNetRoute(selection));
     }
 
     const update: NetRouteUpdate = {};
@@ -2105,8 +2093,7 @@ export class GetDnsClientServerAddressCmdlet implements ICmdlet {
     }
     const matched = selectDnsClientServerAddresses(rows, selection);
     if (matched.length === 0 && !dnsServerSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingDnsClientServerAddress(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingDnsClientServerAddress(selection));
     }
     return matched.map(r => ({
       InterfaceAlias:  r.ifAlias,
@@ -2180,8 +2167,7 @@ export class GetDnsClientCacheCmdlet implements ICmdlet {
     const rows = requireNetwork(ctx).getDnsClientCache?.() ?? [];
     const matched = selectDnsCacheEntries(rows, selection);
     if (matched.length === 0 && !dnsCacheSelectionIsEmpty(selection)) {
-      ctx.emitError(`${this.displayName} : ${noMatchingDnsCacheEntry(selection)}`);
-      return null;
+      return fail(ctx, this.displayName, noMatchingDnsCacheEntry(selection));
     }
     return matched.map(r => ({
       Entry:      r.entry,
@@ -2217,8 +2203,10 @@ export class ClearDnsClientCacheCmdlet implements ICmdlet {
 
 // ── Get / New / Set / Enable / Disable / Remove-NetFirewallRule ────────────
 
-const NET_FIREWALL_FILTERS = ['Name', 'DisplayName', 'Description', 'Group', 'Enabled',
+const NET_FIREWALL_FILTERS = ['Name', 'DisplayName', 'Description', 'Group', 'DisplayGroup', 'Enabled',
   'Action', 'Direction'] as const;
+
+const NET_FIREWALL_ASSOCIATED_FILTERS = ['AssociatedNetFirewallAddressFilter', 'AssociatedNetFirewallPortFilter'] as const;
 
 const NET_FIREWALL_UNSUPPORTED: ReadonlyArray<readonly [string, string, string]> = [
   ['program', 'Program', 'a firewall rule cannot be tied to a process here'],
@@ -2229,7 +2217,6 @@ const NET_FIREWALL_UNSUPPORTED: ReadonlyArray<readonly [string, string, string]>
   ['remotemachine', 'RemoteMachine', 'a firewall rule carries no security descriptor here'],
   ['authentication', 'Authentication', 'connection security rules are not modelled'],
   ['encryption', 'Encryption', 'connection security rules are not modelled'],
-  ['icmptype', 'IcmpType', 'an ICMP type filter is not evaluated here'],
   ['interfacetype', 'InterfaceType', 'an interface carries no media type here'],
   ['edgetraversalpolicy', 'EdgeTraversalPolicy', 'edge traversal is not modelled'],
   ['policystore', 'PolicyStore', 'only the active store is modelled'],
@@ -2241,7 +2228,6 @@ const NET_FIREWALL_UNSUPPORTED: ReadonlyArray<readonly [string, string, string]>
   ['localonlymapping', 'LocalOnlyMapping', 'a firewall rule carries no mapping options here'],
   ['loosesourcemapping', 'LooseSourceMapping', 'a firewall rule carries no mapping options here'],
   ['overrideblockrules', 'OverrideBlockRules', 'a firewall rule carries no block override here'],
-  ['displaygroup', 'DisplayGroup', 'a rule group has no display name apart from its name here'],
   ['primarystatus', 'PrimaryStatus', 'a firewall rule carries no status here'],
   ['status', 'Status', 'a firewall rule carries no status here'],
   ['policystoresource', 'PolicyStoreSource', 'only the active store is modelled'],
@@ -2252,11 +2238,9 @@ const NET_FIREWALL_UNSUPPORTED: ReadonlyArray<readonly [string, string, string]>
   ['asjob', 'AsJob', 'CIM jobs are not modelled'],
   ['throttlelimit', 'ThrottleLimit', 'CIM jobs are not modelled'],
   ['inputobject', 'InputObject', 'an explicit input object is not bound here; use the pipeline'],
-  ['associatednetfirewalladdressfilter', 'AssociatedNetFirewallAddressFilter', 'associated filter objects are not modelled'],
   ['associatednetfirewallapplicationfilter', 'AssociatedNetFirewallApplicationFilter', 'associated filter objects are not modelled'],
   ['associatednetfirewallinterfacefilter', 'AssociatedNetFirewallInterfaceFilter', 'associated filter objects are not modelled'],
   ['associatednetfirewallinterfacetypefilter', 'AssociatedNetFirewallInterfaceTypeFilter', 'associated filter objects are not modelled'],
-  ['associatednetfirewallportfilter', 'AssociatedNetFirewallPortFilter', 'associated filter objects are not modelled'],
   ['associatednetfirewallprofile', 'AssociatedNetFirewallProfile', 'associated filter objects are not modelled'],
   ['associatednetfirewallsecurityfilter', 'AssociatedNetFirewallSecurityFilter', 'associated filter objects are not modelled'],
   ['associatednetfirewallservicefilter', 'AssociatedNetFirewallServiceFilter', 'associated filter objects are not modelled'],
@@ -2291,18 +2275,26 @@ function firewallSelectionOf(ctx: CmdletContext, filters: readonly string[]): Ne
     displayName: list('displayname'),
     description: list('description'),
     group: list('group'),
+    displayGroup: list('displaygroup'),
     enabled: list('enabled'),
     action: list('action'),
     direction: list('direction'),
   };
 }
 
+export function withInstanceId(rule: NetFirewallRuleEntry, fields: Record<string, PSValue>): Record<string, PSValue> {
+  const object = { ...fields };
+  Object.defineProperty(object, 'InstanceID', { value: rule.name, enumerable: false });
+  return object;
+}
+
 function firewallRuleToPSObject(rule: NetFirewallRuleEntry): Record<string, PSValue> {
-  return {
+  return withInstanceId(rule, {
     Name:          rule.name,
     DisplayName:   rule.displayName,
     Description:   rule.description,
     Group:         rule.group,
+    DisplayGroup:  rule.group,
     Enabled:       rule.enabled,
     Profile:       rule.profile,
     Direction:     rule.direction,
@@ -2314,7 +2306,46 @@ function firewallRuleToPSObject(rule: NetFirewallRuleEntry): Record<string, PSVa
     RemoteAddress: rule.remoteAddress,
     PolicyStoreSource: 'PersistentStore',
     PolicyStoreSourceType: 'Local',
+  });
+}
+
+export function firewallRuleNameOf(value: PSValue): string {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return psValueToString(value);
+  const record = value as Record<string, PSValue>;
+  return psValueToString(record.InstanceID ?? record.Name);
+}
+
+const FIREWALL_CHANGES = ['newdisplayname', 'description', 'group', 'enabled', 'action', 'direction', 'profile', 'protocol',
+  'icmptype', 'localport', 'remoteport', 'localaddress', 'remoteaddress'] as const;
+
+export function planFirewallRuleChange(
+  ctx: CmdletContext, reference: NetFirewallRuleEntry, changes: readonly string[] = FIREWALL_CHANGES,
+): NetFirewallDecision {
+  const given = (key: string): PSValue | undefined => (changes.includes(key) ? ctx.named[key] : undefined);
+  const arg = (key: string): string | undefined => {
+    const raw = given(key);
+    return raw === undefined ? undefined : psValueToString(raw);
   };
+  const list = (key: string): string[] | undefined => {
+    const raw = given(key);
+    return raw === undefined ? undefined : (Array.isArray(raw) ? raw : [raw]).map(psValueToString);
+  };
+  return planNetFirewallRule({
+    name: reference.name,
+    displayName: arg('newdisplayname') ?? reference.displayName,
+    description: arg('description') ?? reference.description,
+    group: arg('group') ?? reference.group,
+    enabled: arg('enabled') ?? (reference.enabled ? 'True' : 'False'),
+    action: arg('action') ?? reference.action,
+    direction: arg('direction') ?? reference.direction,
+    profile: list('profile') ?? reference.profile,
+    protocol: arg('protocol') ?? reference.protocol,
+    icmpType: list('icmptype') ?? reference.icmpType,
+    localPort: list('localport') ?? reference.localPort,
+    remotePort: list('remoteport') ?? reference.remotePort,
+    localAddress: list('localaddress') ?? reference.localAddress,
+    remoteAddress: list('remoteaddress') ?? reference.remoteAddress,
+  }, () => reference.name);
 }
 
 function selectedFirewallRules(
@@ -2327,8 +2358,7 @@ function selectedFirewallRules(
   }
   const matched = selectFirewallRules(net.getFirewallRules(), selection);
   if (matched.length === 0) {
-    ctx.emitError(`${cmdlet} : ${noMatchingFirewallRule(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingFirewallRule(selection));
   }
   return matched;
 }
@@ -2338,12 +2368,18 @@ export class GetNetFirewallRuleCmdlet implements ICmdlet {
   readonly displayName = 'Get-NetFirewallRule';
   readonly aliases = [] as const;
   readonly description = 'Retrieves firewall rules from the target computer.';
-  readonly parameters = firewallParameters(NET_FIREWALL_FILTERS);
+  readonly parameters = firewallParameters([...NET_FIREWALL_FILTERS, ...NET_FIREWALL_ASSOCIATED_FILTERS]);
   readonly closedParameterSet = true as const;
 
   execute(ctx: CmdletContext): PSValue {
     const unsupported = unsupportedFirewallParameter(ctx);
     if (unsupported) { ctx.emitError(`Get-NetFirewallRule : ${unsupported}`); return null; }
+    const associated = NET_FIREWALL_ASSOCIATED_FILTERS.map(name => ctx.named[name.toLowerCase()]).find(given => given !== undefined)
+      ?? ctx.pipeInput;
+    if (associated !== null && associated !== undefined) {
+      const names = (Array.isArray(associated) ? associated : [associated]).map(firewallRuleNameOf);
+      return requireNetwork(ctx).getFirewallRules().filter(rule => names.includes(rule.name)).map(firewallRuleToPSObject);
+    }
     const matched = selectedFirewallRules(ctx, 'Get-NetFirewallRule', NET_FIREWALL_FILTERS);
     return matched === null ? null : (matched.map(firewallRuleToPSObject) as PSValue);
   }
@@ -2356,7 +2392,7 @@ export class NewNetFirewallRuleCmdlet implements ICmdlet {
   readonly pipelineByPropertyName = true as const;
   readonly description = 'Creates a new inbound or outbound firewall rule.';
   readonly parameters = firewallParameters(['Name', 'DisplayName', 'Description', 'Group', 'Enabled', 'Profile',
-    'Direction', 'Action', 'Protocol', 'LocalPort', 'RemotePort', 'LocalAddress',
+    'Direction', 'Action', 'Protocol', 'IcmpType', 'LocalPort', 'RemotePort', 'LocalAddress',
     'RemoteAddress', 'PassThru', 'WhatIf', 'Confirm']);
   readonly closedParameterSet = true as const;
 
@@ -2379,8 +2415,9 @@ export class NewNetFirewallRuleCmdlet implements ICmdlet {
       enabled: arg('enabled'),
       action: arg('action'),
       direction: arg('direction'),
-      profile: arg('profile'),
+      profile: list('profile'),
       protocol: arg('protocol'),
+      icmpType: list('icmptype'),
       localPort: list('localport'),
       remotePort: list('remoteport'),
       localAddress: list('localaddress'),
@@ -2434,7 +2471,7 @@ export class DisableNetFirewallRuleCmdlet extends FirewallToggleCmdlet {
   protected enabled = false;
 }
 
-const NET_FIREWALL_SET_FILTERS = ['Name', 'DisplayName', 'Description', 'Group'] as const;
+const NET_FIREWALL_SET_FILTERS = ['Name', 'DisplayName', 'Description', 'Group', 'DisplayGroup'] as const;
 
 export class SetNetFirewallRuleCmdlet implements ICmdlet {
   readonly name = 'set-netfirewallrule';
@@ -2443,7 +2480,7 @@ export class SetNetFirewallRuleCmdlet implements ICmdlet {
   readonly pipelineByPropertyName = true as const;
   readonly description = 'Modifies existing firewall rules.';
   readonly parameters = firewallParameters([...NET_FIREWALL_SET_FILTERS, 'NewDisplayName', 'Enabled', 'Profile',
-    'Direction', 'Action', 'Protocol', 'LocalPort', 'RemotePort', 'LocalAddress',
+    'Direction', 'Action', 'Protocol', 'IcmpType', 'LocalPort', 'RemotePort', 'LocalAddress',
     'RemoteAddress', 'PassThru', 'WhatIf', 'Confirm']);
   readonly closedParameterSet = true as const;
 
@@ -2454,29 +2491,8 @@ export class SetNetFirewallRuleCmdlet implements ICmdlet {
     const matched = selectedFirewallRules(ctx, 'Set-NetFirewallRule', NET_FIREWALL_SET_FILTERS);
     if (matched === null) return null;
 
-    const arg = (key: string): string | undefined =>
-      ctx.named[key] === undefined ? undefined : psValueToString(ctx.named[key]);
-    const list = (key: string): string[] | undefined => {
-      const raw = ctx.named[key];
-      if (raw === undefined) return undefined;
-      return (Array.isArray(raw) ? raw : [raw]).map(psValueToString);
-    };
-    const reference = matched[0];
-    const decision = planNetFirewallRule({
-      name: reference.name,
-      displayName: arg('newdisplayname') ?? reference.displayName,
-      description: arg('description') ?? reference.description,
-      group: arg('group') ?? reference.group,
-      enabled: arg('enabled') ?? (reference.enabled ? 'True' : 'False'),
-      action: arg('action') ?? reference.action,
-      direction: arg('direction') ?? reference.direction,
-      profile: arg('profile') ?? reference.profile,
-      protocol: arg('protocol') ?? reference.protocol,
-      localPort: list('localport') ?? reference.localPort,
-      remotePort: list('remoteport') ?? reference.remotePort,
-      localAddress: list('localaddress') ?? reference.localAddress,
-      remoteAddress: list('remoteaddress') ?? reference.remoteAddress,
-    }, () => reference.name);
+    const newDisplayName = ctx.named['newdisplayname'];
+    const decision = planFirewallRuleChange(ctx, matched[0]);
     if (!decision.ok) { ctx.emitError(`Set-NetFirewallRule : ${decision.message}`); return null; }
 
     if (ctx.named['whatif'] === true) {
@@ -2489,7 +2505,7 @@ export class SetNetFirewallRuleCmdlet implements ICmdlet {
     for (const rule of matched) {
       net.updateFirewallRule(rule.name, {
         ...patch,
-        displayName: arg('newdisplayname') ?? rule.displayName,
+        displayName: newDisplayName === undefined ? rule.displayName : psValueToString(newDisplayName),
       });
     }
     if (ctx.named['passthru'] !== true) return null;
@@ -2594,8 +2610,7 @@ function matchedProfiles(
   const selection = netProfileSelectionOf(ctx, net, filters);
   const matched = selectNetConnectionProfiles(connectionProfiles(net), selection);
   if (matched.length === 0 && !profileSelectionIsEmpty(selection)) {
-    ctx.emitError(`${cmdlet} : ${noMatchingNetConnectionProfile(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingNetConnectionProfile(selection));
   }
   return matched;
 }
@@ -2723,8 +2738,7 @@ function matchedFirewallProfiles(
   const selection = { name: list('name') };
   const matched = selectFirewallProfiles(net.getFirewallProfiles(), selection);
   if (matched.length === 0) {
-    ctx.emitError(`${cmdlet} : ${noMatchingFirewallProfile(selection)}`);
-    return null;
+    return fail(ctx, cmdlet, noMatchingFirewallProfile(selection));
   }
   return matched;
 }
@@ -2736,6 +2750,7 @@ export class GetNetFirewallProfileCmdlet implements ICmdlet {
   readonly description = 'Displays the per-profile settings of Windows Firewall.';
   readonly parameters = NET_FW_PROFILE_FILTERS;
   readonly closedParameterSet = true as const;
+  readonly parameterAliases = { Profile: 'Name' } as const;
   readonly parameterValues = { Name: 'firewallProfile' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -2753,6 +2768,7 @@ export class SetNetFirewallProfileCmdlet implements ICmdlet {
   readonly description = 'Configures the per-profile settings of Windows Firewall.';
   readonly parameters = NET_FW_PROFILE_SET_PARAMS;
   readonly closedParameterSet = true as const;
+  readonly parameterAliases = { Profile: 'Name' } as const;
   readonly parameterValues = { Name: 'firewallProfile' } as const;
 
   execute(ctx: CmdletContext): PSValue {

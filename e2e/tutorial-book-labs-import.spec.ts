@@ -99,6 +99,40 @@ test('23-surface-reduite.json (Linux security book, end of part 5) opens through
   expect(opened.pageErrors).toEqual([]);
 });
 
+const LINUX_SECURITY_ENCRYPTED_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/25-clinique-chiffree.json');
+
+test('25-clinique-chiffree.json (Linux security book, end of part 6) opens through the Import button, every device and cable, with the site in HTTPS signed by the authority of the clinic', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_ENCRYPTED_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'curl -s -o /dev/null -w "%{http_code} %{ssl_verify_result}\\n" https://srv-tilleuls')).toMatch(/^200 0$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code} %{redirect_url}\\n" http://192.168.20.10')).toMatch(/^301 https:\/\//m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const LINUX_SECURITY_WATCHED_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/28-coffre-et-boite-noire.json');
+
+test('28-coffre-et-boite-noire.json (Linux security book, chapter 28) opens through the Import button, every device and cable, with auditd locked, the logs forwarded and the vault filled', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_WATCHED_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'auditctl -s | head -n 1')).toMatch(/^enabled 2$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'ls /srv/depots/*.tar | wc -l')).toMatch(/^[1-9]\d*$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'grep -c "command not allowed" /var/log/distant/srv-tilleuls/sudo.log')).toMatch(/^[1-9]\d*$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const LINUX_SECURITY_INCIDENT_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/29-vendredi-soir.json');
+
+test('29-vendredi-soir.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the traces of the intruder and the black box switched off', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_INCIDENT_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'systemctl is-active auditd; auditctl -s | head -n 1')).toMatch(/^inactive\nenabled 2$/m);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'ausearch -k racine -ul julien -i | grep -c proctitle=')).toMatch(/^9$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
 const WINDOWS_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/00-cabinet.json');
 
 test('00-cabinet.json (Windows Server security book) opens through the Import button, every device and cable, the offices reach the server and its weak points are the ones the book audits', async ({ page }) => {
@@ -121,5 +155,17 @@ test('10-fin-de-la-partie-2.json (Windows Server security book, end of part 2) o
   expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net accounts')).toMatch(/^Minimum password length:\s+12$/m);
   expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^getting file \\clients\.csv/m);
   expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'paul%Le-chat-de-Marie-dort!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^session setup failed: NT_STATUS_ACCOUNT_DISABLED$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_PART_THREE_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/17-fin-de-la-partie-3.json');
+
+test('17-fin-de-la-partie-3.json (Windows Server security book, end of part 3) opens through the Import button, every device and cable, with a firewall closed by default that still lets the firm work', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_THREE_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^getting file \\clients\.csv/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
   expect(opened.pageErrors).toEqual([]);
 });

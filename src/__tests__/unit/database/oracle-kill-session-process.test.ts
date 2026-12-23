@@ -47,12 +47,12 @@ describe('ALTER SYSTEM KILL SESSION releases the dedicated server process', () =
     const victim = db.connect('U1', 'pw', DEFAULT_OS_CONTEXT, 'tcp');
     const sid = victim.sid;
     const serverPid = db.instance.getServerProcess(sid)!.pid;
-    expect(query('SELECT pid FROM v$process WHERE pname IS NULL')).toContain(String(serverPid));
+    expect(query('SELECT spid FROM v$process WHERE pname IS NULL')).toContain(String(serverPid));
 
     db.executeSql(sysExecutor, `ALTER SYSTEM KILL SESSION '${sid},${db.getSession(sid)!.serial}'`);
     expect(() => db.executeSql(victim.executor, 'SELECT 1 FROM DUAL')).toThrow(/ORA-00028/);
 
-    expect(query('SELECT pid FROM v$process WHERE pname IS NULL')).not.toContain(String(serverPid));
+    expect(query('SELECT spid FROM v$process WHERE pname IS NULL')).not.toContain(String(serverPid));
   });
 
   it('V$SESSION says KILLED, then drops the session once the victim calls', () => {

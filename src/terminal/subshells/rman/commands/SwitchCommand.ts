@@ -2,9 +2,11 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import type { DatafileInfo } from '../integration/IRmanOracleContext';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { exchangeWithCopy } from '../core/switchedDatafile';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
 export type SwitchScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE';
@@ -46,15 +48,15 @@ export class SwitchCommand implements IRmanCommand<string[]> {
       const copyPath = copy.pieces[0].path;
       const renamed = ctx.runSqlStatement(`ALTER DATABASE RENAME FILE '${file.path}' TO '${copyPath}'`);
       if (renamed.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_01009, renamed.error));
-      const deleted = catalog.deleteBackupSet(copy.bsKey);
-      if (deleted.ok === false) return deleted;
+      const exchanged = exchangeWithCopy(ctx, catalog, file, copy);
+      if (exchanged.ok === false) return exchanged;
       lines.push(`datafile ${file.fileNo} switched to datafile copy "${copyPath}"`);
     }
     lines.push('');
     return ok(lines);
   }
 
-  private targets(argument: string | undefined, datafiles: ReadonlyArray<{ fileNo: number; path: string; tablespace: string }>) {
+  private targets(argument: string | undefined, datafiles: ReadonlyArray<DatafileInfo>) {
     if (this.scope === 'DATABASE') return datafiles;
     if (this.scope === 'DATAFILE') return datafiles.filter(file => file.fileNo === Number(argument));
     return datafiles.filter(file => file.tablespace.toUpperCase() === (argument ?? '').toUpperCase());

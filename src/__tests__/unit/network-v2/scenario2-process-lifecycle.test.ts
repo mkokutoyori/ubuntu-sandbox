@@ -125,7 +125,7 @@ describe('Scénario 2 — cycle de vie des processus', () => {
 
       await run(`kill -TERM ${pid}`);
 
-      expect((await run('cat /tmp/term.marker')).trim()).toBe('cleaned');
+      expect((await run('cat /tmp/term.marker')).trim()).toMatch(/^cleaned\n\[1\]\+ {2}Done +bash -c /);
       expect(await isGone(pid)).toBe(true);
     });
   });

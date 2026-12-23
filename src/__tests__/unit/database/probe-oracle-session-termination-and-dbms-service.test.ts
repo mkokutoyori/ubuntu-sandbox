@@ -107,7 +107,7 @@ const block = (sid: string, reason: string, mode: string, owner: RegExp | string
   `KILL SESSION for sid=\\(${sid.replace(',', ', ')}\\):`,
   `  Reason = ${reason}`,
   `  Mode = ${mode.replace(/[/-]/g, '\\$&')}`,
-  '  Requestor = (?:USER|SVCB) \\(orapid = (\\d+), ospid = \\1, inst = 1\\)',
+  '  Requestor = (?:USER|SVCB) \\(orapid = \\d+, ospid = \\d+, inst = 1\\)',
   typeof owner === 'string' ? `  Owner = ${owner}` : owner.source,
   `  Result = ${result}`,
 ].join('\n'));
@@ -133,7 +133,7 @@ describe('ALTER SYSTEM KILL SESSION et DISCONNECT SESSION', () => {
     const alert = alertAfter(() => sys(`ALTER SYSTEM KILL SESSION '${target}' IMMEDIATE;`));
     const pid = /Process termination requested for pid (\d+) \[source = rdbms\], \[info = 2\] \[request issued by pid: \d+, uid: 54321\]/.exec(alert)?.[1];
     expect(pid).toBeDefined();
-    expect(alert).toMatch(block(target, 'alter system kill session', 'KILL HARD SAFE -/-/-', `Process: USER \\(orapid = ${pid}, ospid = ${pid}\\)`, 'ORA-0'));
+    expect(alert).toMatch(block(target, 'alter system kill session', 'KILL HARD SAFE -/-/-', `Process: USER \\(orapid = \\d+, ospid = ${pid}\\)`, 'ORA-0'));
     expect(sys("SELECT status FROM v$session WHERE username = 'HR';")).toContain('no rows selected');
     const [sid, serial] = target.split(',');
     expect(victim.run('SELECT 1 FROM dual;')).toContain(
@@ -372,7 +372,7 @@ describe('DBMS_SERVICE', () => {
     sys("EXEC dbms_service.stop_service('svc_m', stop_option => 'IMMEDIATE', drain_timeout => 5)");
     expect(victim.run('SELECT 1 FROM dual;')).not.toContain('ORA-');
     const alert = alertAfter(() => clock.advance(5_500));
-    expect(alert).toMatch(/  Requestor = SVCB \(orapid = (\d+), ospid = \1, inst = 1\)/);
+    expect(alert).toMatch(/  Requestor = SVCB \(orapid = \d+, ospid = \d+, inst = 1\)/);
     expect(alert).toMatch(/Mode = KILL HARD FORCE -\/-\/-/);
     expect(victim.run('SELECT 2 FROM dual;')).toContain('ORA-03113');
     victim.close();

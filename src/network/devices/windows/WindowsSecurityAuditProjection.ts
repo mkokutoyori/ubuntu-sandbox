@@ -42,6 +42,14 @@ export interface FirewallStartState {
   unappliedRules: ReadonlyArray<{ ruleId: string; ruleName: string; attribute: string }>;
 }
 
+interface OpenLogon {
+  readonly account: string;
+  readonly logonId: string;
+  readonly logonType: number;
+}
+
+const openLogonKey = (account: string, logonType: number): string => `${account.toLowerCase()}|${logonType}`;
+
 export class WindowsSecurityAuditProjection {
   private readonly subscriptions: Unsubscribe[] = [];
 
@@ -178,7 +186,12 @@ export class WindowsSecurityAuditProjection {
    * même `TargetLogonId` que le 4624 qui l'a ouverte, sinon on voit des
    * connexions et des déconnexions sans savoir lesquelles vont ensemble.
    */
-  private readonly openSessions = new Map<string, { logonId: string; logonType: number }>();
+  private readonly openSessions = new Map<string, OpenLogon>();
+
+  private openLogon(account: string, logonType: number): OpenLogon | undefined {
+    return this.openSessions.get(openLogonKey(account, logonType))
+      ?? [...this.openSessions.values()].reverse().find((logon) => logon.account === account.toLowerCase());
+  }
 
   private onLogon(p: WindowsLogonEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
@@ -189,7 +202,8 @@ export class WindowsSecurityAuditProjection {
     if (p.success) {
       if (!this.gated('Logon', 'success')) return;
       const logonId = nextLogonId();
-      this.openSessions.set(p.account.toLowerCase(), { logonId, logonType: p.logonType });
+      this.openSessions.delete(openLogonKey(p.account, p.logonType));
+      this.openSessions.set(openLogonKey(p.account, p.logonType), { account: p.account.toLowerCase(), logonId, logonType: p.logonType });
       this.audit.logonSuccess(p.account, p.logonType, logonId, p.details);
       // 4672 — un compte privilégié reçoit ses privilèges à l'ouverture
       // de session, et Windows le journalise séparément du 4624. C'est
@@ -206,9 +220,8 @@ export class WindowsSecurityAuditProjection {
   private onLogoff(p: WindowsLogoffEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Logoff', 'success')) return;
-    const key = p.account.toLowerCase();
-    const session = this.openSessions.get(key);
-    this.openSessions.delete(key);
+    const session = this.openLogon(p.account, p.logonType);
+    if (session !== undefined) this.openSessions.delete(openLogonKey(session.account, session.logonType));
     this.audit.logoff(p.account, session?.logonType ?? p.logonType, session?.logonId);
   }
 
@@ -222,15 +235,14 @@ export class WindowsSecurityAuditProjection {
   private onSessionDisconnected(p: WindowsSessionLinkEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Other Logon/Logoff Events', 'success')) return;
-    const logonId = this.openSessions.get(p.account.toLowerCase())?.logonId;
+    const logonId = this.openLogon(p.account, p.logonType)?.logonId;
     this.audit.sessionDisconnected(p.account, p.logonType, logonId);
   }
 
-  /** 4778 — reconnexion à une session RDP existante ; pas de nouveau 4624. */
   private onSessionReconnected(p: WindowsSessionLinkEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Other Logon/Logoff Events', 'success')) return;
-    const logonId = this.openSessions.get(p.account.toLowerCase())?.logonId;
+    const logonId = this.openLogon(p.account, p.logonType)?.logonId;
     this.audit.sessionReconnected(p.account, p.logonType, logonId);
   }
 

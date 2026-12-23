@@ -19,7 +19,8 @@ import {
 } from '@/crypto/encoding';
 import { parseArgs } from './OpenSslArgs';
 import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
-import { finishWith, readInputText } from './OpenSslIo';
+import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
+import { passPhraseFailure, passPhraseSource } from './OpenSslKeys';
 import { BAD_DECRYPT, fetchUnsupported, withErrors } from './OpenSslErrorQueue';
 
 interface Algo {
@@ -116,16 +117,22 @@ export const ENC_KNOWN_UNIMPLEMENTED: readonly string[] = [];
 
 const MAGIC = 'Salted__';
 
-function passwordFrom(host: OpenSslHost, opts: Map<string, string | true>): string | null {
+function passwordFrom(host: OpenSslHost, opts: Map<string, string | true>): Loaded<string | null> {
   const k = opts.get('-k');
-  if (typeof k === 'string') return k;
+  if (typeof k === 'string') return loaded(k);
   const pass = opts.get('-pass');
   if (typeof pass === 'string') {
-    if (pass.startsWith('pass:')) return pass.slice(5);
-    if (pass.startsWith('file:')) return (host.readFile(pass.slice(5)) ?? '').split('\n')[0];
+    const source = passPhraseSource(host, pass);
+    return source.ok === false ? refused(passPhraseFailure(host, pass, 'Error getting password', source.error)) : source;
+  }
+  const keyFile = opts.get('-kfile');
+  if (typeof keyFile === 'string') {
+    const readable = readInputText(host, keyFile, 'text');
+    if (readable.ok === false) return refused(`${readable.error}\nenc: Use -help for summary.`);
+    return loaded(readable.value.split('\n')[0].replace(/\r$/, ''));
   }
   const stdin = host.stdin();
-  return stdin === null ? null : stdin.trim();
+  return loaded(stdin === null ? null : stdin.trim());
 }
 
 export function runEnc(
@@ -155,7 +162,9 @@ export function runEnc(
     return fail(legacyProviderCipherError(host, name) ?? `openssl: '${name}' is not implemented in this simulator`);
   }
 
-  const password = passwordFrom(host, opts);
+  const passwordSource = passwordFrom(host, opts);
+  if (passwordSource.ok === false) return fail(passwordSource.error);
+  const password = passwordSource.value;
   if (password === null || password === '') {
     return fail('openssl: enc: a password is required (-k, -pass pass:… or stdin)');
   }

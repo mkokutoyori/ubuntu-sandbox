@@ -17,7 +17,7 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
     const device = args.find(arg => /^DEVICE\s+TYPE\s/i.test(arg))?.replace(/^DEVICE\s+TYPE\s+/i, '').replace(/^['"]|['"]$/g, '').toUpperCase();
     const tag = args.find(arg => !/^OF\s/i.test(arg) && !/^COMPLETED\s/i.test(arg) && !/^DEVICE\s+TYPE\s/i.test(arg) && arg.toUpperCase() !== 'RECOVERABLE')?.toUpperCase();
     const { ctx } = cmdCtx;
-    const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
+    const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx), ctx.hostZoneName?.());
     const ranged = scope !== undefined && /^ARCHIVELOG\s+(?!ALL$)/i.test(scope);
     const tablespaces = tablespaceNamesOf(scope ?? '');
     const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => tablespaces.includes(file.tablespace.toUpperCase())).map(file => file.fileNo));

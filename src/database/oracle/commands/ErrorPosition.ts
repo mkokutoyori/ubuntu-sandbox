@@ -1,9 +1,10 @@
 import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
+import { ErrorTriggerRefusal } from '../triggers/systemEvents';
 import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
-import { isReadableBeforeOpen } from '../MountedStateGuard';
+import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
 import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER } from '../OracleParser';
@@ -354,6 +355,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const star = /[\w$#"]+(?:\.[\w$#"]+)*\.\*/.exec(sql);
       return star === null ? null : star.index + star[0].length - 1;
     }
+    case '01507':
+      return missingRelation(sql, name => !isReadFromTheControlFile(name));
     case '01219':
       return missingRelation(sql, isReadableBeforeOpen);
     case '00942': {
@@ -761,6 +764,10 @@ export class LocatedStatementFailure extends Error {
 
 export function locateStatementError(sql: string, statement: string, err: unknown, catalog: RelationCatalog): LocatedStatementError {
   if (err instanceof LocatedStatementFailure) return err.located;
+  if (err instanceof ErrorTriggerRefusal) {
+    const original = locateStatementError(sql, statement, err.original, catalog);
+    return { ...original, message: `${err.refusal}\n${original.message}` };
+  }
   const text = err instanceof Error ? err.message : String(err);
   let message = /^(?:ORA|PLS)-/.test(text) ? text : `${ORACLE_ERRORS.ORA_00900}: ${text}`;
   if (err instanceof PlsqlException) message += err.framesText();

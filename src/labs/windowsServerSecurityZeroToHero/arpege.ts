@@ -1,5 +1,6 @@
 import { loadDevicePlatform } from '@/network';
 import type { Equipment } from '@/network';
+import type { WindowsPC } from '@/network/devices/WindowsPC';
 import type { DeviceType } from '@/network/core/types';
 import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
@@ -32,18 +33,27 @@ async function configureRouter(bench: LabWorkbench, router: Equipment): Promise<
 
 const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsPlainText -Force)`;
 
+const ADMINISTRATOR_ACCOUNT = `Set-LocalUser -Name Administrator -Password ${secure(ADMINISTRATOR_PASSWORD)}`;
+
+async function enableOfficeAdministrator(bench: LabWorkbench, office: WindowsPC): Promise<void> {
+  const employee = office.getUserManager().currentUser;
+  office.setCurrentUser('Administrator');
+  await bench.powershell(office, ADMINISTRATOR_ACCOUNT);
+  office.setCurrentUser(employee);
+}
+
 async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Promise<void> {
   await bench.powershell(server,
     'Remove-LocalUser alice,bob,carl,dave,User',
     'Remove-Item C:\\numbers.txt,C:\\nums.txt,C:\\users.txt',
     'Remove-Item C:\\oracle -Recurse',
     'New-Item -ItemType Directory -Path C:\\PerfLogs',
-    'Stop-Service sshd',
-    'Set-Service sshd -StartupType Disabled',
+    'Remove-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0',
+    'Remove-Item C:\\ProgramData\\ssh -Recurse -Force',
     `Set-Content -Path C:\\Windows\\Temp\\simple.inf -Value '[System Access]','PasswordComplexity = 0','[Version]','signature="$CHICAGO$"','Revision=1'`,
     'secedit /configure /db C:\\Windows\\Temp\\simple.sdb /cfg C:\\Windows\\Temp\\simple.inf /areas SECURITYPOLICY /quiet',
     'Remove-Item C:\\Windows\\Temp\\simple.inf',
-    `Set-LocalUser -Name Administrator -Password ${secure(ADMINISTRATOR_PASSWORD)}`);
+    ADMINISTRATOR_ACCOUNT);
   for (const member of STAFF) {
     await bench.powershell(server,
       `New-LocalUser -Name ${member.login} -Password ${secure(member.password)} -FullName "${member.fullName}" -Description "${member.description}"`,
@@ -97,6 +107,7 @@ export async function buildArpege(): Promise<ArpegeLab> {
   await configureWindowsAddressing(bench, accounting, host(o.accounting, o.prefix, r.offices, 'PC-COMPTA'));
   await configureLinuxAddressing(bench, backup, host(s.backup, s.prefix, r.servers, 'srv-sauvegarde'));
   await configureLinuxAddressing(bench, attacker, staticAddressing(i.attacker, i.prefix, r.internet, [], 'pc-pirate'));
+  for (const office of [admin, accounting]) await enableOfficeAdministrator(bench, office as WindowsPC);
   await configureArpegeServer(bench, windows);
   return { bench, devices };
 }

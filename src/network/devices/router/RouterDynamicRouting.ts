@@ -201,6 +201,17 @@ export class RouterDynamicRouting {
    */
   onInterfaceDown(iface: string): void {
     if (this.eigrp.isEnabled()) this.eigrp.onInterfaceDown(iface);
+    this.fallOverExternalPeers(iface);
+  }
+
+  private fallOverExternalPeers(iface: string): void {
+    const { asn, fastExternalFallover } = this.bgp.getConfig();
+    const port = this.ctx.getPorts().get(iface);
+    const ip = port?.getIPAddress();
+    const mask = port?.getSubnetMask();
+    if (!this.bgp.isEnabled() || fastExternalFallover === false || !ip || !mask) return;
+    const lost = this.bgp.losePeers((peer, cfg) => cfg.remoteAs !== asn && (IPAddress.tryParse(peer)?.isInSameSubnet(ip, mask) ?? false));
+    if (lost.length > 0) this.reflectRib();
   }
 
   /** Release protocol timers — the router is going away. */

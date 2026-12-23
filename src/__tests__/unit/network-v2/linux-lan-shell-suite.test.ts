@@ -161,7 +161,6 @@ describe('§1 — exit from sudo/su returns to previous user', () => {
     await typeLine(t, 'sudo useradd -m alice');
     await typePassword(t, 'admin');
     await typeLine(t, 'sudo passwd alice');
-    await typePassword(t, 'admin');
     // adduser flow asks for new password twice — submit a known one.
     await typePassword(t, 'alice123');
     await typePassword(t, 'alice123');
@@ -307,7 +306,6 @@ describe('§2 — sudo + admin commands run effectively', () => {
     await typeLine(t, 'sudo useradd -m eve');
     await typePassword(t, 'admin');
     await typeLine(t, 'sudo passwd eve');
-    await typePassword(t, 'admin');
     await typePassword(t, 'evepw123');
     await typePassword(t, 'evepw123');
     expect(dump(t)).toContain('passwd: password updated successfully');

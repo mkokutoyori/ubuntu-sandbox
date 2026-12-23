@@ -12,6 +12,7 @@
  * `SSH`, `ssh.exe`, `SSH.EXE` et le shell distant atteint apres le mot de passe) ; le TEMOIN `ssh` en
  * minuscules passe dans les deux etats et prouve que le laboratoire accepte le mot de passe.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -41,7 +42,7 @@ async function type(session: TerminalSession, line: string): Promise<void> {
 async function lab(): Promise<{ term: WindowsTerminalSession }> {
   EquipmentRegistry.getInstance().clear();
   const linux = new LinuxPC('linux-pc', 'linuxA', 0, 0);
-  const win = new WindowsPC('windows-pc', 'winA', 0, 0);
+  const win = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
   const sw = new GenericSwitch('switch-generic', 'core-sw', 8, 0, 0);
   [linux, win].forEach((d, i) => new Cable(`c${i}`).connect(d.getPorts()[0], sw.getPorts()[i]));
   const mask = new SubnetMask('255.255.255.0');

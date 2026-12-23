@@ -1,3 +1,4 @@
+import { certToPem } from '@/network/pki/pem';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { materialToPublicKey, bitLength } from '@/crypto/rsa';
@@ -73,7 +74,7 @@ export function signatureTextLines(algorithm: string, signature: string): string
   return [`    Signature Algorithm: ${algorithm}`, '    Signature Value:', ...colonHexLines(bytes, 18, '        ')];
 }
 
-export function peerChainLines(chain: readonly X509Certificate[], formatDate: (ms: number) => string): string[] {
+export function peerChainLines(chain: readonly X509Certificate[], formatDate: (ms: number) => string, withCertificates = false): string[] {
   const lines: string[] = [];
   chain.forEach((cert, depth) => {
     const rsa = materialToPublicKey(cert.publicKey.material);
@@ -82,7 +83,8 @@ export function peerChainLines(chain: readonly X509Certificate[], formatDate: (m
     const sigalg = cert.signatureAlgorithm === 'sha256WithRSAEncryption' ? 'RSA-SHA256' : cert.signatureAlgorithm;
     lines.push(` ${depth} s:${opensslDistinguishedName(cert.subject)}`, `   i:${opensslDistinguishedName(cert.issuer)}`,
       `   a:PKEY: ${keyText}; sigalg: ${sigalg}`,
-      `   v:NotBefore: ${formatDate(cert.notBefore)}; NotAfter: ${formatDate(cert.notAfter)}`);
+      `   v:NotBefore: ${formatDate(cert.notBefore)}; NotAfter: ${formatDate(cert.notAfter)}`,
+      ...(withCertificates ? [certToPem(cert).trimEnd()] : []));
   });
   return lines;
 }

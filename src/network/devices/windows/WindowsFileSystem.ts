@@ -13,7 +13,7 @@ import { deferContent } from '@/network/core/DeferredContent';
 import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { normalizeWindowsPath, uncRootOf } from './windowsPath';
-import { WINDOWS_PROGRAMS } from './WinPrograms';
+import { WINDOWS_PROGRAMS, type WinProgram } from './WinPrograms';
 import {
   ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_DIRECTORY, ERROR_DUPLICATE_NAME, ERROR_FILE_NOT_FOUND,
   ERROR_INVALID_NAME, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
@@ -88,7 +88,7 @@ function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
   return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
 }
 
-function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
+export function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
   return permissions.some((permission) => {
     const word = permission.toLowerCase();
     if (word === 'fullcontrol' || word === 'modify') return true;
@@ -155,6 +155,13 @@ export interface WindowsProcessDirectories {
 
 const directoryKey = (path: string): string => path.toLowerCase().replace(/\\+$/, '');
 
+export interface FileActor { readonly user: string; readonly process: string }
+
+export interface FileContentInspector {
+  written(path: string, content: string, actor?: FileActor): void;
+  refusesToOpen(path: string, content: string, actor?: FileActor): string | null;
+}
+
 interface RemoteLocation {
   readonly volume: RemoteVolume;
   readonly root: string;
@@ -170,6 +177,8 @@ const directoriesFirstByName = (a: WinDirEntry, b: WinDirEntry): number => {
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 };
 
+const LARGEST_INSPECTED_FILE = 4096;
+
 export class WindowsFileSystem {
   /** Root of each drive: key = uppercase drive letter with colon, e.g. 'C:' */
   private drives: Map<string, WinFSEntry> = new Map();
@@ -177,6 +186,10 @@ export class WindowsFileSystem {
   private processes: WindowsProcessDirectories | null = null;
 
   private remoteVolumes: RemoteVolumes | null = null;
+
+  private contentInspector: FileContentInspector | null = null;
+
+  private actor: FileActor | undefined;
 
   /**
    * Last timestamp handed out by now(). The displayed clock still tracks
@@ -306,6 +319,7 @@ export class WindowsFileSystem {
       'C:\\Program Files\\PowerShell\\Modules',
       'C:\\Program Files\\Internet Explorer',
       'C:\\Program Files\\Windows Defender',
+      'C:\\ProgramData\\Microsoft\\Windows Defender',
       'C:\\Program Files\\Windows NT',
       'C:\\Program Files (x86)\\Common Files',
       'C:\\Program Files (x86)\\Internet Explorer',
@@ -466,16 +480,7 @@ export class WindowsFileSystem {
       }
     }
 
-    for (const program of WINDOWS_PROGRAMS) {
-      const programPath = `${program.directory}\\${program.file}`;
-      this.mkdirp(program.directory);
-      this.createFile(programPath, '');
-      const entry = this.resolve(programPath);
-      if (entry) {
-        entry.size = program.size;
-        entry.attributes.add('archive');
-      }
-    }
+    for (const program of WINDOWS_PROGRAMS) this.installProgram(program);
 
     // Pre-populated sample data files used by tests and demonstrations
     const dataFiles: Array<[string, string]> = [
@@ -548,6 +553,30 @@ export class WindowsFileSystem {
 
   attachProcesses(processes: WindowsProcessDirectories): void {
     this.processes = processes;
+  }
+
+  attachContentInspector(inspector: FileContentInspector): void { this.contentInspector = inspector; }
+
+  actingAs<T>(actor: FileActor, work: () => T): T {
+    const previous = this.actor;
+    this.actor = actor;
+    try { return work(); } finally { this.actor = previous; }
+  }
+
+  withoutInspection<T>(work: () => T): T {
+    const inspector = this.contentInspector;
+    this.contentInspector = null;
+    try { return work(); } finally { this.contentInspector = inspector; }
+  }
+
+  openRefusal(absPath: string): string | null {
+    const entry = this.resolve(absPath);
+    if (this.contentInspector === null || entry?.type !== 'file' || entry.size > LARGEST_INSPECTED_FILE) return null;
+    return this.contentInspector.refusesToOpen(absPath, entry.content, this.actor);
+  }
+
+  private inspectWritten(absPath: string, entry: WinFSEntry): void {
+    if (entry.size <= LARGEST_INSPECTED_FILE) this.contentInspector?.written(absPath, entry.content, this.actor);
   }
 
   attachRemoteVolumes(volumes: RemoteVolumes): void {
@@ -933,6 +962,16 @@ export class WindowsFileSystem {
     return copied.ok ? this.deleteFile(srcPath) : copied;
   }
 
+  installProgram(program: WinProgram): void {
+    const programPath = `${program.directory}\\${program.file}`;
+    this.mkdirp(program.directory);
+    this.createFile(programPath, '');
+    const entry = this.resolve(programPath);
+    if (!entry) return;
+    entry.size = program.size;
+    entry.attributes.add('archive');
+  }
+
   private deleteRemoteGlob(remote: RemoteLocation, pattern: string): number {
     const regex = this.globToRegex(pattern);
     let deleted = 0;
@@ -975,6 +1014,7 @@ export class WindowsFileSystem {
     entry.size = content.length;
     parent.children.set(key, entry);
     parent.mtime = this.now();
+    this.inspectWritten(absPath, entry);
     return { ok: true };
   }
 
@@ -996,6 +1036,7 @@ export class WindowsFileSystem {
       entry.mtime = this.now();
       // Modification re-asserts the archive bit (Windows semantics).
       entry.attributes.add('archive');
+      this.inspectWritten(absPath, entry);
       return { ok: true };
     }
     // File doesn't exist yet → create it
@@ -1008,6 +1049,8 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return { ok: false, error: 'The system cannot find the file specified.' };
     if (entry.type !== 'file') return { ok: false, error: 'Access is denied.' };
+    const infected = this.openRefusal(absPath);
+    if (infected !== null) return { ok: false, error: infected };
     return { ok: true, content: entry.content };
   }
 
@@ -1128,6 +1171,7 @@ export class WindowsFileSystem {
     destParent.children.set(destName.toLowerCase(), srcEntry);
     srcEntry.name = destName;
     destParent.mtime = this.now();
+    if (srcEntry.type === 'file') this.inspectWritten(destPath, srcEntry);
     return { ok: true };
   }
 
@@ -1362,7 +1406,7 @@ export class WindowsFileSystem {
     for (const name of ['User', 'alice', 'bob', 'carl', 'dave', 'Administrator']) this.seedProfileAcl(name);
     const container = ['OI', 'CI'] as const;
     this.addACE('C:\\Users\\Public', { principal: 'Everyone', type: 'allow', permissions: ['Modify'], inherit: container });
-    const readable = ['C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
+    const readable = ['C:\\Users', 'C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
     for (const path of readable) {
       this.addACE(path, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'], inherit: container });
       this.addACE(path, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: container });
@@ -1370,6 +1414,7 @@ export class WindowsFileSystem {
       const entry = this.resolve(path);
       if (entry) entry.aclProtected = true;
     }
+    this.addACE('C:\\Users', { principal: 'Everyone', type: 'allow', permissions: ['ReadAndExecute', 'Read', 'Execute'], inherit: container });
     this.addACE('C:\\Windows\\Temp', { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['Modify'], inherit: container });
   }
 

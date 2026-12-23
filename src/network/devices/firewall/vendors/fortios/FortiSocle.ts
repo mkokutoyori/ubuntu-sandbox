@@ -2,7 +2,7 @@ import { executeCommandsIn, executeLeaves, executeLegends, missingKeywords, offe
 import { SNIFFER_SCOPE } from './diag/FortiDiagCommands';
 import {
   authFilterWords, debugApplicationWords, debugAuthdWords, testAuthserverWords, debugConsoleWords, flowFilterWords, flowShowWords, flowTraceWords,
-  datasourceWords, gatewayClearWords, ipropeGroupWords, ipropeListWords, logFilterWords, sessionFilterWords, synchronizeWords, testApplicationWords,
+  automationWords, bannedIpWords, datasourceWords, gatewayClearWords, haFailoverWords, ipropeGroupWords, ipropeListWords, logFilterWords, sessionFilterWords, synchronizeWords, testApplicationWords,
 } from './diag/diagVocabulary';
 import { LOG_CATEGORIES } from './log/logCategories';
 import { argumentAccepts, type ArgumentSpec, type EnumValue } from '../../../../../cli/ArgumentTypes';
@@ -120,10 +120,12 @@ export interface SocleDeps {
   readonly haClustered?: () => boolean;
   readonly leaveCli: () => string;
   readonly enterGlobal: () => string;
+  readonly runInScope?: (scope: string, command: string) => string;
   readonly globalScope?: () => boolean;
   readonly authorize?: (spec: FortiTableSpec, intent: AccessIntent) => AccessVerdict;
   readonly principal?: () => string;
   readonly vdomNames?: () => readonly string[];
+  readonly mayLeaveVdom?: () => boolean;
   readonly eraseableDisks?: () => readonly string[];
   readonly enterVdom?: (name: string) => string;
   readonly adminSessions?: () => readonly {
@@ -336,15 +338,23 @@ export class FortiSocle {
 
   private rootSpecs(): CommandSpec[] {
     const out: CommandSpec[] = [
-      this.plain('config global', ['config', 'global'],
+      { ...this.plain('config global', ['config', 'global'],
         'Enter the global configuration scope.',
         () => this.deps.enterGlobal()),
-      this.plain('config vdom', ['config', 'vdom'],
+      reachableWhen: () => this.deps.mayLeaveVdom?.() !== false },
+      { ...this.plain('config vdom', ['config', 'vdom'],
         'Configure virtual domain.',
         () => this.deps.nav.descend(['vdom'])),
+      reachableWhen: () => this.deps.mayLeaveVdom?.() !== false || (this.deps.vdomNames?.() ?? []).length > 1 },
       this.plain('fnsysctl ifconfig', ['fnsysctl', 'ifconfig'],
         'Show the kernel interface table.',
         () => this.deps.fnsysctl(['ifconfig'])),
+      { ...this.withArgument('sudo', ['sudo',
+        { name: 'scope', type: 'WORD', description: 'Scope of the command.', alternatives: this.sudoScopes() },
+        { name: 'command', type: 'REST', description: 'Command to execute.' }],
+        'Execute a command in the global scope or in a virtual domain.',
+        (_session, args) => this.deps.runInScope?.(unquote(args.scope ?? ''), args.command ?? '') ?? ''),
+      reachableWhen: () => (this.deps.vdomNames?.() ?? []).length > 1 },
       this.plain('exit', ['exit'], 'Exit the CLI.', () => this.deps.leaveCli()),
       this.plain('quit', ['quit'], 'Exit the CLI.', () => this.deps.leaveCli()),
     ];
@@ -352,6 +362,11 @@ export class FortiSocle {
     out.push(...this.viewSpecs());
     out.push(...this.operationSpecs());
     return out;
+  }
+
+  private sudoScopes(): readonly { readonly keyword: string; readonly description: string }[] {
+    return [...(this.deps.mayLeaveVdom?.() === false ? [] : [{ keyword: 'global', description: 'Global scope.' }]),
+      ...(this.deps.vdomNames?.() ?? []).map(name => ({ keyword: name, description: 'Virtual domain.' }))];
   }
 
   private operationSpecs(): CommandSpec[] {
@@ -519,9 +534,9 @@ export class FortiSocle {
       name, type: 'REST', optional: true, description, leadingOnly: true,
       alternatives: [...extra, ...this.deps.candidatesFor([source]).filter(candidate => candidate.description !== 'Predefined object.')],
     });
-    const run = (words: readonly string[]) =>
+    const run = (path: readonly string[]) =>
       (_s: CliSession, args: Readonly<Record<string, string>>): string =>
-        this.deps.diagnose([...words, ...(args.rest ?? '').split(/\s+/).filter(Boolean)]);
+        this.deps.diagnose([...path, ...words(args.rest)]);
     const run2 = (words: readonly string[]) =>
       (_s: CliSession, args: Readonly<Record<string, string>>): string =>
         this.deps.runExecute([...words, ...(args.rest ?? '').split(/\s+/).filter(Boolean)]);
@@ -616,6 +631,12 @@ export class FortiSocle {
         ['diagnose', 'autoupdate', 'versions'],
         'Show the FortiGuard database versions.',
         () => this.deps.diagnose(['autoupdate', 'versions'])),
+      this.withArgument('diagnose user banned-ip',
+        ['diagnose', 'user', 'banned-ip', keywords('rest', '<add|clear|delete|list>', bannedIpWords())],
+        'Banned IP addresses.', run(['user', 'banned-ip'])),
+      this.withArgument('diagnose automation',
+        ['diagnose', 'automation', keywords('rest', 'test <stitch name>', automationWords())],
+        'Diagnose commands for automation stitches.', run(['automation'])),
       this.withArgument('diagnose test authserver',
         ['diagnose', 'test', 'authserver', keywords('rest', '<server type> ...', testAuthserverWords())],
         'Test an authentication server.', run(['test', 'authserver'])),
@@ -743,9 +764,12 @@ export class FortiSocle {
       this.plain('diagnose sys sdwan member',
         ['diagnose', 'sys', 'sdwan', 'member'], 'List the SD-WAN members.',
         () => this.deps.diagnose(['sys', 'sdwan', 'member'])),
-      this.plain('diagnose sys sdwan service',
-        ['diagnose', 'sys', 'sdwan', 'service'], 'List the SD-WAN service rules.',
-        () => this.deps.diagnose(['sys', 'sdwan', 'service'])),
+      this.withArgument('diagnose sys sdwan service4',
+        ['diagnose', 'sys', 'sdwan', 'service4', named('rest', 'Service rule ID.', 'system sdwan service')],
+        'List the IPv4 SD-WAN service rules.', run(['sys', 'sdwan', 'service4'])),
+      this.plain('diagnose sys sdwan service6',
+        ['diagnose', 'sys', 'sdwan', 'service6'], 'List the IPv6 SD-WAN service rules.',
+        () => this.deps.diagnose(['sys', 'sdwan', 'service6'])),
       this.plain('diagnose sys ha status', ['diagnose', 'sys', 'ha', 'status'],
         'Show the cluster state.', () => this.deps.diagnose(['sys', 'ha', 'status'])),
       this.plain('diagnose sys ha checksum show',
@@ -768,8 +792,10 @@ export class FortiSocle {
         reachableWhen: () => this.deps.haClustered?.() ?? true,
       },
       {
-        ...this.plain('execute ha failover set', ['execute', 'ha', 'failover', 'set'],
-          'Give the primary role up.', () => this.deps.runExecute(['ha', 'failover', 'set'])),
+        ...this.withArgument('execute ha failover',
+          ['execute', 'ha', 'failover', keywords('rest', '`set`, `unset` or `status`.', haFailoverWords())],
+          'Force a failover, end it, or show whether it is forced.',
+          run2(['ha', 'failover'])),
         reachableWhen: () => this.deps.haClustered?.() ?? true,
       },
       {

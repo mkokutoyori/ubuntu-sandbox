@@ -70,6 +70,8 @@ import {
   renderLldpNeighborDetails, renderLldpNeighborSummary,
 } from './lldpRenderer';
 import { selectBundleMemberForFlow } from '@/network/lacp/loadBalance';
+import { renderAutodSettings, renderAutodStatistics } from './autodRenderer';
+import type { BanCause } from '../../../policy/BannedSources';
 import { renderAutoupdateVersions } from './fortiguardRenderer';
 import { renderPolicyRoutes, type PolicyRouteFamily, type ProuteContext } from './prouteRenderer';
 import { renderRealServers, type VirtualServerView } from './realServerRenderer';
@@ -280,6 +282,7 @@ export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): strin
   if (family === 'ipv6') return diagnoseIpv6(tail, deps);
   if (family === 'ip') return diagnoseIp(tail, deps);
   if (family === 'test') return diagnoseTest(tail, deps);
+  if (family === 'automation') return diagnoseAutomation(tail, deps);
   if (family === 'netlink') return diagnoseNetlink(tail, deps);
   if (family === 'lldprx') return diagnoseLldpRx(tail, deps);
   if (family === 'log') return diagnoseLog(tail, deps);
@@ -355,7 +358,37 @@ function diagnoseCheckused(rest: readonly string[], deps: FortiDiagDeps): string
   return FortiMessages.unknownPath(datasource);
 }
 
-function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): string {
+const RADIUS_TEST_METHODS: ReadonlyMap<string, string> = new Map([
+  ['pap', 'pap'], ['chap', 'chap'], ['mschap2', 'ms_chap_v2'],
+]);
+const RADIUS_SESSION_ID_SPACE = 2 ** 47;
+const GROUP_LABEL = 'Group membership(s) - ';
+
+function groupMembership(groups: readonly string[]): string {
+  return groups.map((group, index) => `${index === 0 ? GROUP_LABEL : ' '.repeat(GROUP_LABEL.length)}${group}`).join('\n');
+}
+
+async function testLdapServer(deps: FortiDiagDeps, server: string, user: string, password: string): Promise<string> {
+  const outcome = await deps.fw.remoteAuthenticate(deps.vdom(), server, user, password);
+  if (!outcome.accepted) return `authenticate '${user}' against '${server}' failed!`;
+  return [`authenticate '${user}' against '${server}' succeeded!`, groupMembership(outcome.groups ?? [])]
+    .filter(line => line !== '').join('\n');
+}
+
+async function testRadiusServer(
+  deps: FortiDiagDeps, server: string, asked: string, method: string, user: string, password: string,
+): Promise<string> {
+  const outcome = await deps.fw.remoteAuthenticate(deps.vdom(), server, user, password, method);
+  const session = `assigned_rad_session_id=${Math.floor(Math.random() * RADIUS_SESSION_ID_SPACE)} session_timeout=0 secs idle_timeout=0 secs!`;
+  if (!outcome.accepted) return `authenticate '${user}' against '${asked}' failed, ${session}`;
+  return [`authenticate '${user}' against '${asked}' succeeded, server=primary ${session}`, groupMembership(outcome.groups ?? [])]
+    .filter(line => line !== '').join('\n');
+}
+
+export type DiagnosticAnswer = string | { readonly awaiting: Promise<string> };
+
+export function diagnoseAuthserver(typed: readonly string[], deps: FortiDiagDeps): DiagnosticAnswer {
+  const rest = typed.map(unquote);
   if (rest.length === 0) return FortiMessages.incompleteSubcommand('a server type');
   if (rest[0] === 'local') {
     return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
@@ -363,13 +396,15 @@ function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): strin
   if (rest[0] === 'ldap') {
     if (rest.length < 4) return '<server_name> <username> <password>';
     if (!(deps.configTree().existingTable(['user', 'ldap'])?.has(rest[1]) ?? false)) return `'${rest[1]}' is not a valid ldap server name`;
-    return FortiMessages.unimplemented('test authserver ldap', 'the LDAP bind of this command is not sent over the wire by the FortiGate in this simulator.');
+    return { awaiting: testLdapServer(deps, rest[1], rest[2], rest[3]) };
   }
   if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
   if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
   const known = deps.configTree().existingTable(['user', 'radius'])?.has(rest[1]) ?? false;
   if (!known) return `'${rest[1]}' is not a valid radius server name`;
-  return FortiMessages.unimplemented('test authserver radius', 'the RADIUS exchange of this command is not built; the authentication portal and `execute radius-test` reach the same server.');
+  const method = RADIUS_TEST_METHODS.get(rest[2]);
+  if (method === undefined) return FortiMessages.parseError(rest[2]);
+  return { awaiting: testRadiusServer(deps, rest[1], rest[2], method, rest[3], rest[4]) };
 }
 
 function diagnoseAuthd(rest: readonly string[]): string {
@@ -380,13 +415,65 @@ function diagnoseAuthd(rest: readonly string[]): string {
   return rest[1] === undefined ? FortiMessages.incompleteSubcommand('an FSSO view') : FortiMessages.parseError(rest[1]);
 }
 
+function diagnoseAutomation(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === undefined) return FortiMessages.noAttributeInput();
+  if (rest[0] !== 'test') return FortiMessages.parseError(rest[0]);
+  const name = rest.slice(1).join(' ').replace(/^"(.*)"$/, '$1');
+  if (name === '') return FortiMessages.incompleteSubcommand('an automation stitch');
+  if (!deps.fw.getAutomation().test(name)) return FortiMessages.tableEntryNotFound('entry', name);
+  return `automation test is done. stitch:${name}`;
+}
+
+function diagnoseAutod(level: string | undefined, deps: FortiDiagDeps): string {
+  const engine = deps.fw.getAutomation();
+  if (level === '1') {
+    const dumped = engine.toggleDump();
+    if (dumped === null) return 'autod log dumping is enabled';
+    const total = [...dumped.values()].reduce((sum, count) => sum + count, 0);
+    return ['autod log dumping is disabled', 'autod logs dumping summary:', ...[...dumped].map(([id, count]) => `\tlogid:${id} count:${count}`),
+      `autod dumped total:${total} logs, num of logids:${dumped.size}`].join('\n');
+  }
+  if (level === '2') return renderAutodSettings(engine);
+  if (level === '3') return renderAutodStatistics(engine, (at) => (at === null ? '' : fortiSystemTime(deps.fw, at)));
+  return FortiMessages.unimplemented(`test application autod ${level ?? ''}`.trim(), 'levels 1, 2 and 3 are documented and modelled.');
+}
+
+const BAN_CAUSES: Readonly<Record<string, BanCause>> = Object.freeze({
+  administrative: 'Administrative', admin: 'Administrative', ips: 'IPS', app: 'APP', av: 'AV', dlp: 'DLP', dos: 'DOS',
+});
+
+function renderBannedSources(deps: FortiDiagDeps, family: 'src4' | 'src6' | 'all'): string {
+  const rows = deps.fw.getBannedSources().list().filter(ban => family === 'all' || ban.address.includes(':') === (family === 'src6'));
+  return ['src-ip-addr       created expires                  cause', ...rows.map(ban =>
+    `${ban.address.padEnd(18)}${fortiSystemTime(deps.fw, ban.createdAt)} `
+    + `${(ban.expiresAt === null ? 'indefinite' : fortiSystemTime(deps.fw, ban.expiresAt)).padEnd(24)} ${ban.cause}`)].join('\n');
+}
+
+function diagnoseBannedIp(rest: readonly string[], deps: FortiDiagDeps): string {
+  const [verb, family, address, expiry = '0', cause = 'administrative'] = rest;
+  const bans = deps.fw.getBannedSources();
+  if (verb === 'list') {
+    const wanted = (['src4', 'src6', 'all'] as const).find(candidate => candidate === (family ?? 'src4'));
+    return wanted === undefined ? FortiMessages.parseError(family ?? '') : renderBannedSources(deps, wanted);
+  }
+  if (verb === 'clear') { bans.clear(); return ''; }
+  if (verb !== 'add' && verb !== 'delete') return verb === undefined ? FortiMessages.noAttributeInput() : FortiMessages.parseError(verb);
+  if (family !== 'src4' && family !== 'src6') return family === undefined ? FortiMessages.incompleteSubcommand('`src4` or `src6`') : FortiMessages.parseError(family);
+  if (address === undefined || !(family === 'src4' ? isValidIPv4(address) : isValidIPv6(address))) return FortiMessages.parseError(address ?? family);
+  if (verb === 'delete') { bans.lift(address); return ''; }
+  const known = BAN_CAUSES[cause.toLowerCase()];
+  if (known === undefined || !/^\d+$/.test(expiry)) return FortiMessages.parseError(known === undefined ? cause : expiry);
+  bans.ban(address, { cause: known, seconds: Number(expiry) });
+  return '';
+}
+
 function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
-  if (rest[0] === 'authserver') return diagnoseAuthserver(rest.slice(1), deps);
   if (rest[0] !== 'application') {
     return FortiMessages.unknownPath(`test ${rest.join(' ')}`);
   }
   if (rest[1] === undefined) return FortiMessages.noAttributeInput();
   if (rest[1] === 'dnsproxy') return renderDnsProxy(deps.fw, deps.vdom());
+  if (rest[1] === 'autod') return diagnoseAutod(rest[2], deps);
   if (rest[1] === 'miglogd' && rest[2] === '54') {
     return renderIpConflictCache(deps.fw.getIpConflictDetection().cache(),
       (iface) => configuredVlanId(deps, iface));
@@ -406,6 +493,7 @@ function configuredVlanId(deps: FortiDiagDeps, iface: string): string | undefine
 }
 
 function diagnoseUser(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'banned-ip') return diagnoseBannedIp(rest.slice(1), deps);
   if (rest[0] !== 'device' || rest[1] !== 'list') {
     return FortiMessages.unknownPath(`user ${rest.join(' ')}`);
   }
@@ -420,12 +508,22 @@ function diagnoseSnmp(rest: readonly string[], deps: FortiDiagDeps): string {
   return renderIpFrags(deps.fw.getFragmentReassembly().counters());
 }
 
+function kernelIndex(deps: FortiDiagDeps, name: string): number {
+  const interfaces = deps.fw.getInterfaceTable().names();
+  return interfaces.includes(name) ? deps.fw.interfaceIndex(name) : interfaces.length + 1 + deps.fw.vdomKernelIndex(name);
+}
+
 function diagnoseIpv6(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'address' && rest[1] === 'list') {
-    return renderIpv6AddressList(deps.fw.getPorts());
+    return renderIpv6AddressList({
+      indexOf: (iface) => kernelIndex(deps, iface),
+      ports: deps.fw.getPorts().filter(port => deps.fw.vdomOfInterface(port.getName()) === deps.vdom()), routes: deps.fw.getIpv6().dataPlane().getRoutingTable(),
+      bootMs: deps.fw.getIpv6().dataPlane().neighborCacheNow() - deps.fw.getUptimeMs(), vdom: deps.vdom(),
+    });
   }
   if (rest[0] === 'neighbor-cache' && rest[1] === 'list') {
-    return renderIpv6NeighborCache(deps.fw.getIpv6().dataPlane().getNeighborCache());
+    return renderIpv6NeighborCache(new Map([...deps.fw.getIpv6().dataPlane().getNeighborCache()]
+      .filter(([, entry]) => deps.fw.vdomOfInterface(entry.iface) === deps.vdom())));
   }
   return FortiMessages.unknownPath(`ipv6 ${rest.join(' ')}`);
 }
@@ -433,7 +531,7 @@ function diagnoseIpv6(rest: readonly string[], deps: FortiDiagDeps): string {
 function diagnoseIp(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'arp' && rest[1] === 'list') {
     return renderArpKernelList(
-      deps.fw.getArpService(), (iface) => deps.fw.interfaceIndex(iface));
+      deps.fw.getArpService(), (iface) => deps.fw.interfaceIndex(iface), deps.vdom());
   }
   if (rest[0] !== 'address' || rest[1] !== 'list') {
     return FortiMessages.unknownPath(`ip ${rest.join(' ')}`);
@@ -485,7 +583,8 @@ function diagnoseSdwan(rest: readonly string[], deps: FortiDiagDeps): string {
 
   if (rest[0] === 'health-check') return renderSdwanHealthCheck(table, rest[1]);
   if (rest[0] === 'member') return renderSdwanMembers(table);
-  if (rest[0] === 'service') return renderSdwanService(table);
+  if (rest[0] === 'service4') return renderSdwanService(table, rest[1]);
+  if (rest[0] === 'service6') return '';
   return FortiMessages.unknownPath(`sys sdwan ${rest.join(' ')}`);
 }
 
@@ -648,7 +747,7 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
     now: () => deps.fw.now(),
     interfaces: deps.fw.getInterfaceTable(),
     routes: deps.fw.getRouteTable(),
-    vdom: 0,
+    vdom: deps.fw.vdomKernelIndex(deps.vdom()),
     family,
     nextHop6: (destination) => nextHopIpv6(deps, destination),
     interfaceIp6: (iface) => deps.fw.getPort(iface)?.getGlobalIPv6()?.toString() ?? null,

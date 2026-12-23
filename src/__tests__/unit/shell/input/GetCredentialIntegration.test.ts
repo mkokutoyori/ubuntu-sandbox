@@ -57,7 +57,7 @@ describe('Get-Credential via the unified input broker', () => {
     h.pump('alice');
     await new Promise(r => setTimeout(r, 5));
     expect(h.modes[1]).toBe('password');
-    expect(h.prompts[1]).toBe('Password for user alice:');
+    expect(h.prompts[1]).toBe('Password for user alice: ');
     h.pump('s3cret');
     await p;
 
@@ -72,7 +72,7 @@ describe('Get-Credential via the unified input broker', () => {
     const p = subShell.processLine('$cred = Get-Credential -UserName bob');
     await new Promise(r => setTimeout(r, 5));
     expect(h.modes[0]).toBe('password');
-    expect(h.prompts[0]).toBe('Password for user bob:');
+    expect(h.prompts[0]).toBe('\nPowerShell credential request\nEnter your credentials.\nPassword for user bob: ');
     h.pump('hunter2');
     await p;
 

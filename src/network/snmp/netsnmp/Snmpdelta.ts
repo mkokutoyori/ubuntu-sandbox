@@ -4,7 +4,7 @@ import { netSnmpMibSearchPath, parseObjectIdentifier } from './NetSnmpOid';
 import {
   netSnmpUsage, parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome,
 } from './NetSnmpArguments';
-import { connectPeer, errorStatusText, exchangeWith, type NetSnmpHost, type PeerConnection } from './NetSnmpClient';
+import { connectPeer, errorStatusText, exchangeFailureText, exchangeWith, type NetSnmpHost, type PeerConnection } from './NetSnmpClient';
 import type { NetSnmpSessionOptions } from './NetSnmpArguments';
 
 const SYS_UP_TIME = '1.3.6.1.2.1.1.3.0';
@@ -97,7 +97,7 @@ export class SnmpdeltaRun {
     for (;;) {
       const answer: SnmpExchange = await exchangeWith(this.connection, this.options, 'get-request', asked);
       if (answer.kind === 'timeout') return { lines, errors: [...errors, `Timeout: No Response from ${this.peername}`], stop: true };
-      if (answer.kind !== 'response') return { lines, errors: [...errors, 'snmpdelta: Failure in sendto (Network is unreachable)'], stop: true };
+      if (answer.kind !== 'response') return { lines, errors: [...errors, `snmpdelta: ${exchangeFailureText(answer)}`], stop: true };
       const packet = answer.packet;
       if (packet.errorStatus === 'too-big') {
         this.perPacket = packet.errorIndex > 0 && packet.errorIndex <= this.perPacket

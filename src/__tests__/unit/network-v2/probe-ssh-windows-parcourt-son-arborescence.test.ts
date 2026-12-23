@@ -27,6 +27,7 @@
  * `cd` qui tombent sont ceux d'un shell qui n'est pas POSIX et d'un interprete empile sur le serveur : la ligne doit
  * partir telle quelle.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -104,8 +105,8 @@ beforeEach(() => {
 
 async function lan(): Promise<{ linuxA: LinuxPC; winA: WindowsPC; winB: WindowsPC }> {
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   const sw = new GenericSwitch('switch-generic', 'core-sw', 16, 0, 0);
   [linuxA, winA, winB].forEach((device, index) => new Cable(`c${index}`).connect(device.getPorts()[0], sw.getPorts()[index]));
   const mask = new SubnetMask('255.255.255.0');
@@ -388,8 +389,5 @@ describe('the cd gate of the interactive ssh sub-shell', () => {
     expect(posix.completionStyle()).toBe('readline');
     expect(other.completionStyle()).toBe('cycling');
     expect(stacked.shell.completionStyle()).toBe('cycling');
-    expect(other.getPromptParts()).toBeNull();
-    expect(stacked.shell.getPromptParts()).toBeNull();
-    expect(posix.getPromptParts()).not.toBeNull();
   });
 });

@@ -86,6 +86,11 @@ export interface PhonebookScope {
   readonly user: string;
 }
 
+export interface VpnPhonebookSnapshot {
+  readonly user: string;
+  readonly entry: VpnPhonebookEntry;
+}
+
 export type PhonebookOutcome<T> = { readonly ok: true; readonly value: T; readonly warning?: string } | { readonly ok: false; readonly error: string };
 
 export function l2tpIPsecAuthOf(entry: VpnPhonebookEntry): string {
@@ -112,6 +117,25 @@ export class VpnPhonebook {
   private created = 0;
 
   constructor(private readonly machineSeed: string) {}
+
+  snapshot(): readonly VpnPhonebookSnapshot[] {
+    const saved = (user: string, entry: VpnPhonebookEntry): VpnPhonebookSnapshot => ({ user, entry: { ...entry, connectionStatus: 'Disconnected' } });
+    return [
+      ...[...this.global.values()].map(entry => saved('', entry)),
+      ...[...this.perUser].flatMap(([user, book]) => [...book.values()].map(entry => saved(user, entry))),
+    ];
+  }
+
+  restore(snapshots: readonly VpnPhonebookSnapshot[]): void {
+    for (const { user, entry } of snapshots) {
+      const routes = entry.routes.flatMap(route => {
+        const destination = parseDestinationPrefix(route.destination.text);
+        return destination === null ? [] : [{ destination, routeMetric: route.routeMetric }];
+      });
+      this.book({ allUserConnection: entry.allUserConnection, user }).set(entry.name.toLowerCase(), { ...entry, routes, connectionStatus: 'Disconnected' });
+      this.created += 1;
+    }
+  }
 
   entries(scope: PhonebookScope): VpnPhonebookEntry[] {
     return [...this.book(scope).values()];

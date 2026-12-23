@@ -23,6 +23,8 @@ const COMMON_ALIASES: Readonly<Record<string, string>> = {
   ov: 'OutVariable', ob: 'OutBuffer', pv: 'PipelineVariable', wi: 'WhatIf', cf: 'Confirm',
 };
 
+export const NULL_OR_EMPTY_COLLECTION = 'The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.';
+
 export interface BinderHost {
   evaluate(expression: PSExpression): PSValue;
   cast(value: PSValue, typeName: string): PSValue;
@@ -232,7 +234,7 @@ function validate(model: ParameterModel, value: PSValue, host: BinderHost): void
       const emptyKind = value === null || value === undefined ? 'NullNotAllowed' : value === '' ? 'EmptyStringNotAllowed' : 'EmptyArrayNotAllowed';
       if (empty) fail(NULL_OR_EMPTY_ARGUMENT, `ParameterArgumentValidationError${emptyKind}`);
       if (Array.isArray(value) && value.some(v => v === null || v === undefined || v === ''))
-        fail('The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.', 'ParameterArgumentValidationErrorNullNotAllowed');
+        fail(NULL_OR_EMPTY_COLLECTION, 'ParameterArgumentValidationErrorNullNotAllowed');
     } else if (kind === 'validatecount') {
       const count = Array.isArray(value) ? value.length : 1;
       const minimum = Number(host.evaluate(attribute.positionalArgs[0]));

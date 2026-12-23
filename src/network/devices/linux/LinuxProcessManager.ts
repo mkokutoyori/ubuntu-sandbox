@@ -42,6 +42,9 @@ export type Signal =
   | 'SIGKILL'
   | 'SIGTERM'
   | 'SIGSTOP'
+  | 'SIGTSTP'
+  | 'SIGTTIN'
+  | 'SIGTTOU'
   | 'SIGCONT'
   | 'SIGUSR1'
   | 'SIGUSR2'
@@ -57,6 +60,9 @@ export const SIGNAL_NUMBERS: Record<Signal, number> = {
   SIGKILL: 9,
   SIGTERM: 15,
   SIGSTOP: 19,
+  SIGTSTP: 20,
+  SIGTTIN: 21,
+  SIGTTOU: 22,
   SIGCONT: 18,
   SIGUSR1: 10,
   SIGUSR2: 12,
@@ -198,7 +204,7 @@ export class LinuxProcessManager {
 
   /** Spawn a new process and return its info. */
   spawn(opts: SpawnOptions): ProcessInfo {
-    const pid = this.allocPid();
+    const pid = this.reservePid();
     const tokens = tokenize(opts.command);
     const argv0 = tokens[0] || opts.command;
     const exe = opts.exe ?? argv0;
@@ -586,10 +592,17 @@ export class LinuxProcessManager {
 
     switch (signal) {
       case 'SIGSTOP':
+      case 'SIGTSTP':
+      case 'SIGTTIN':
+      case 'SIGTTOU':
+        this.lastKill.set(pid, signal);
         this.transition(p, 'T');
         return true;
       case 'SIGCONT':
-        if (p.state === 'T') this.transition(p, 'S');
+        if (p.state === 'T') {
+          this.lastKill.delete(pid);
+          this.transition(p, 'S');
+        }
         return true;
       case 'SIGCHLD':
       case 'SIGUSR1':
@@ -607,7 +620,7 @@ export class LinuxProcessManager {
       case 'SIGTERM': {
         const outcome = this.trapHandlerHook?.(pid, signal) ?? 'no-trap';
         if (outcome === 'handled') return true; // trap ran, didn't exit — process lives on
-        this.lastKill.set(pid, signal);
+        if (outcome !== 'terminated') this.lastKill.set(pid, signal);
         const reparented = this.terminate(pid);
         this.publish({
           topic: 'linux.process.exited',
@@ -785,7 +798,7 @@ export class LinuxProcessManager {
     this.processes.set(KTHREADD_PID, kthreadd);
 
     for (const kt of KERNEL_THREADS) {
-      const pid = this.allocPid();
+      const pid = this.reservePid();
       const proc = new LinuxProcess({
         pid,
         ppid: KTHREADD_PID,
@@ -823,7 +836,7 @@ export class LinuxProcessManager {
   }
 
   /** Allocate the next free PID, wrapping at PID_MAX. */
-  private allocPid(): number {
+  reservePid(): number {
     const start = this.nextPid;
     let candidate = start;
     do {

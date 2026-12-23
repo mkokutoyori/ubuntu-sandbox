@@ -10,7 +10,8 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { ICmdlet } from '../ICmdlet';
-import { namedCredential } from './RemotingCmdlets';
+import { runOnComputer } from './InvokeCommandCmdlet';
+import { asHashtable } from '@/powershell/runtime/PSHashtable';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -146,26 +147,22 @@ export class GetWinEventCmdlet implements ICmdlet {
   private targetMachine = '';
 
   execute(ctx: CmdletContext): PSValue {
-    const target = this.target(ctx);
-    if (target === null) return null;
-    this.targetMachine = target.machine;
-    return this.query(ctx, target.log);
-  }
-
-  private target(ctx: CmdletContext): { log: IEventLogProvider; machine: string } | null {
     const local = requireEventLog(ctx);
-    const localName = ctx.providers.network?.getHostname() ?? '';
+    this.targetMachine = ctx.providers.network?.getHostname() ?? '';
     const asked = ctx.named['computername'];
     const name = asked === undefined || asked === null ? '' : psValueToString(Array.isArray(asked) ? asked[0] : asked);
-    if (name === '' || name === '.' || name.toLowerCase() === 'localhost' || name.toLowerCase() === localName.toLowerCase()) {
-      return { log: local, machine: localName };
-    }
-    const remote = ctx.providers.remoting?.resolveComputer(name, namedCredential(ctx, 'credential'));
-    if (!remote?.eventLog) {
-      ctx.emitError(`Get-WinEvent: Could not retrieve information about the ${name} provider. The RPC server is unavailable.`);
+    if (['', '.', 'localhost', this.targetMachine.toLowerCase()].includes(name.toLowerCase())) return this.query(ctx, local);
+    return this.queryRemote(ctx, name);
+  }
+
+  private queryRemote(ctx: CmdletContext, computerName: string): PSValue {
+    const selection = Object.fromEntries(Object.entries(ctx.named).filter(([key]) => key !== 'computername' && key !== 'credential' && !key.startsWith('erroraction')));
+    const answer = runOnComputer(ctx, { computerName, throughRpc: true }, 'param($selection, $names) Get-WinEvent @selection @names', [asHashtable(selection), [...ctx.positional]]);
+    if ('error' in answer) {
+      ctx.emitError('The RPC server is unavailable.');
       return null;
     }
-    return { log: remote.eventLog, machine: remote.hostname };
+    return answer.results.length === 1 ? answer.results[0] : [...answer.results];
   }
 
   private query(ctx: CmdletContext, log: IEventLogProvider): PSValue {

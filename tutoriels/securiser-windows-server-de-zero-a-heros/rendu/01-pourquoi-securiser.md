@@ -68,20 +68,21 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 14:29 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:52 UTC
 Nmap scan report for 192.168.20.10
-Host is up (0.000024s latency).
-Not shown: 996 closed tcp ports (reset)
+Host is up (0.000036s latency).
+Not shown: 995 filtered tcp ports (no-response)
 PORT     STATE SERVICE
 135/tcp  open  msrpc
 139/tcp  open  netbios-ssn
 445/tcp  open  microsoft-ds
 3389/tcp open  ms-wbt-server
+5985/tcp open  wsman
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
 
-Ce serveur laisse ouvertes quatre portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers) et `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
+Ce serveur laisse ouvertes cinq portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers), `5985` (l'administration à distance par PowerShell, nous y viendrons au chapitre 14) et surtout `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
 
 Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage, par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
 

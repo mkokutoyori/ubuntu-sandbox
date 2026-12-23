@@ -153,10 +153,10 @@ describe('snmpwalk on Linux speaks net-snmp over the wire', () => {
       .toBe('iso.3.6.1.2.1.1.9 = No Such Object available on this agent at this OID');
   });
 
-  it('the default version is 3, which is refused naming the missing brick', async () => {
+  it('the default version is 3, which starts by looking for the engine and ignores the community', async () => {
     const { pc, cable } = await linuxLab();
     const seen = countSnmp(cable);
-    expect(await pc.executeCommand('snmpwalk -c public 10.0.0.1')).toMatch(/SNMPv3 is not simulated/);
+    expect(await pc.executeCommand('snmpwalk -c public 10.0.0.1')).toMatch(/^snmpwalk: /);
     expect(seen).toEqual({ requests: 0, responses: 0 });
   });
 

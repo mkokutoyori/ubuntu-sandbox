@@ -18,6 +18,9 @@ export const LOGS_STEPS: readonly TutorialStep[] = [
   ].join('\n'), [/set server "192\.168\.10\.10"/]),
   host('ch20-trafic', 'PC-ADMIN', 'curl -s -m 5 http://198.51.100.10/', [/Bienvenue/]),
   host('ch20-reception', 'PC-ADMIN', 'sudo grep -a "type=\\"traffic\\"" /var/log/syslog | tail -n 1', [/devname="FGT-01"/, /policyid=1/], { advanceMs: 15_000 }),
+  fortios('ch20-refus-actif', 'config log setting\nset fwpolicy-implicit-log enable\nend\nshow log setting', [/set fwpolicy-implicit-log enable/]),
+  host('ch20-refus-essai', 'SRV-WEB', 'curl -s --connect-timeout 3 http://192.168.10.10/; echo "code=$?"', [/code=28/]),
+  fortios('ch20-refus-vu', 'execute log filter reset\nexecute log filter category 0\nexecute log filter field policyid 0\nexecute log filter field srcip 192.168.20.10\nexecute log display', [/srcip=192\.168\.20\.10 .*dstip=192\.168\.10\.10 .*action="deny" policyid=0/], { head: 7, tail: 1 }),
   fortios('ch20-evenement', 'config system global\nset admintimeout 10\nend\nexecute log filter reset\nexecute log filter category 1\nexecute log display', [/cfgattr="admintimeout"/, /user="admin"/], { head: 3, tail: 2 }),
 ];
 
@@ -68,8 +71,6 @@ export const HARDENING_STEPS: readonly TutorialStep[] = [
     'config system global', 'set pre-login-banner enable', 'end',
     'config system replacemsg admin "pre_admin-disclaimer-text"', 'set buffer "ACCES RESERVE AUX PERSONNES AUTORISEES. TOUTE ACTION EST JOURNALISEE."', 'next', 'end',
   ].join('\n'), [ACCEPTED]),
-  host('ch22-tftp-installer', 'PC-ADMIN', 'apt install -y tftpd-hpa\ncat /etc/default/tftpd-hpa\nsystemctl is-active tftpd-hpa', [/TFTP_DIRECTORY="\/srv\/tftp"/, /^active$/m], { head: 4, tail: 10 }),
-  host('ch22-tftp-create', 'PC-ADMIN', 'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa\nsystemctl restart tftpd-hpa\ngrep TFTP_OPTIONS /etc/default/tftpd-hpa', [/TFTP_OPTIONS="--secure --create"/]),
   fortios('ch22-sauvegarde', 'execute backup config tftp brumevent-durci.conf 192.168.10.10 MotDePasseSauvegarde2026', [ACCEPTED]),
   host('ch22-fichier', 'PC-ADMIN', 'ls -l /srv/tftp\nhead -c 120 /srv/tftp/brumevent-durci.conf; echo', [/tftp\s+tftp\s+\d+ .* brumevent-durci\.conf/], { forbids: [/config system interface/, /CleDeLaCaisse/] }),
 ];
@@ -82,4 +83,34 @@ export const AUDIT_STEPS: readonly TutorialStep[] = [
   fortios('ch23-ntp', 'diagnose sys ntp status', [/synchronized: no/]),
   host('ch23-vpn-trafic', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/received, 0% packet loss/]),
   fortios('ch23-vpn', 'get vpn ipsec tunnel summary', [/VPN-Valmont.*selectors\(total,up\): 1\/1/]),
+];
+
+const AUDITOR_SSH = 'sshpass -e ssh -p 2222 -o StrictHostKeyChecking=accept-new auditeur@192.168.10.1';
+
+export const AUDIT_FILE_STEPS: readonly TutorialStep[] = [
+  host('ch36-lecture-seule', 'PC-ADMIN', `export SSHPASS='AuditeurBrumevent#2026'\n${AUDITOR_SSH} "get system status" | grep ^Version\n${AUDITOR_SSH} "config system global"`, [/Version: FortiGate-VM64-KVM/]),
+  host('ch36-collecte', 'PC-ADMIN', `mkdir -p /root/audit/preuves
+cd /root/audit/preuves
+cat > ../collecte.sh <<'FIN'
+while read -r numero commande; do
+  fichier="$numero-$(echo "$commande" | tr ' ' '-').txt"
+  echo "# $(date '+%F %T') - $commande" > "$fichier"
+  ${AUDITOR_SSH} "$commande" < /dev/null >> "$fichier"
+done <<'LISTE'
+01 get system status
+02 show system admin
+03 show system interface
+04 show system password-policy
+05 show firewall policy
+07 diagnose sys ntp status
+08 show log syslogd setting
+09 show vpn ipsec phase1-interface
+LISTE
+FIN
+bash ../collecte.sh
+ls`, [/01-get-system-status\.txt/, /09-show-vpn-ipsec-phase1-interface\.txt/]),
+  host('ch36-apercu', 'PC-ADMIN', 'cd /root/audit/preuves\nhead -n 4 05-show-firewall-policy.txt\ngrep -c "set name" 05-show-firewall-policy.txt', [/# \d{4}-\d\d-\d\d .* - show firewall policy/, /^[1-9]\d*$/m]),
+  host('ch36-empreintes', 'PC-ADMIN', 'cd /root/audit\nsha256sum preuves/*.txt > empreintes.sha256\nhead -n 2 empreintes.sha256\nsha256sum -c empreintes.sha256', [/05-show-firewall-policy\.txt: OK/]),
+  host('ch36-alteration', 'PC-ADMIN', 'cd /root/audit\ncp preuves/05-show-firewall-policy.txt /tmp/original.txt\nsed -i \'s/"ALL"/"HTTPS"/\' preuves/05-show-firewall-policy.txt\nsha256sum -c empreintes.sha256 | grep -v ": OK"\ncp /tmp/original.txt preuves/05-show-firewall-policy.txt\nsha256sum -c --quiet empreintes.sha256 && echo "dossier intact"', [/05-show-firewall-policy\.txt: FAILED/, /^dossier intact$/m]),
+  host('ch36-constat', 'PC-ADMIN', 'cd /root/audit/preuves\nawk \'/^    edit/ {p=$2} /set service "ALL"/ {print "politique " p ": tous les services"}\' 05-show-firewall-policy.txt', [/politique 1: tous les services/]),
 ];

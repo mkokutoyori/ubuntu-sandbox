@@ -19,6 +19,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { trustEveryRemoteHost } from '@/__tests__/support/remotingClient';
 
 let onA: (line: string) => Promise<string>;
 let onB: (line: string) => Promise<string>;
@@ -35,6 +36,7 @@ beforeEach(async () => {
   b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), mask);
   pcA.setCurrentUser('Administrator');
   b.setCurrentUser('Administrator');
+  trustEveryRemoteHost(b);
   const shellA = PowerShellSubShell.create(pcA).subShell;
   const shellB = PowerShellSubShell.create(b).subShell;
   onA = async (line) => (await shellA.processLine(line)).output.join('\n');
@@ -67,6 +69,7 @@ describe('Get-WinEvent -ComputerName', () => {
 
   it('is refused without a valid identity', async () => {
     await onA(MARK);
+    await onA('Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Another#2020pw" -AsPlainText -Force)');
     const out = await onB("Get-WinEvent -ComputerName 10.0.0.1 -FilterHashtable @{LogName='Application'; ProviderName='Marker'}");
     expect(out).not.toContain('written on PC-A');
   });

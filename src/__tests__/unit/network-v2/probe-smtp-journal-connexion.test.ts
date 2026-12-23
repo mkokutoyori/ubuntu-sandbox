@@ -6,11 +6,11 @@
  * `nom=reussies/total` quand une commande a ete refusee, puis `commands=reussies` (ou `commands=reussies/total` si l'une a echoue, ou `commands=0/0` si rien n'a ete recu)
  * (smtpd_format_cmd_stats, lignes 6340 a 6390). Une commande est reussie quand sa reponse est 2xx ou 3xx ; un DATA dont le corps est refuse n'est pas compte reussi.
  * Une connexion coupee sans QUIT ecrit `NOQUEUE: lost connection after <DERNIERE COMMANDE> from nom[adresse]` (`CONNECT` quand rien n'a ete envoye) avant le `disconnect from` (smtpd.c lignes 5888 a 5895 et
- * 6300 a 6315) ; l'expiration d'inactivite ecrit `timeout after` de la meme facon ; apres un message accepte (END-OF-MESSAGE) la source n'ecrit pas la ligne ; une transaction ouverte porte un identifiant
- * de file Postfix qui n'existe pas ici, donc la ligne n'est pas ecrite (reserve TODO.md), comme les autres lignes de transaction (client=, message-id=).
+ * 6300 a 6315) ; l'expiration d'inactivite ecrit `timeout after` de la meme facon ; apres un message accepte (END-OF-MESSAGE) la source n'ecrit pas la ligne ; `NOQUEUE` devient
+ * l'identifiant de file des qu'un destinataire a ete accepte (smtpd_delay_open_until_valid_rcpt). Le reste de la transaction : `probe-postfix-delivers-what-main-cf-accepts`.
  *
- * Discrimine par `git stash` sur src/network : tous les cas tombent avant sauf le TEMOIN (la session elle-meme aboutit) et les deux cas negatifs « QUIT n'ecrit pas lost connection » et « transaction ouverte »,
- * qui passent avant par absence de toute ligne : leur sens repose sur le cas frere qui ecrit la ligne dans le meme laboratoire.
+ * Discrimine par `git stash` sur src/network : tous les cas tombent avant sauf le TEMOIN (la session elle-meme aboutit) et le cas negatif « QUIT n'ecrit pas lost connection »,
+ * qui passe avant par absence de toute ligne : son sens repose sur le cas frere qui ecrit la ligne dans le meme laboratoire.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
@@ -20,6 +20,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { SmtpClientSession } from '@/network/smtp/SmtpClientSession';
 import { SMTP_SUBMISSION_PORT } from '@/network/smtp/SmtpServer';
+import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import type { VirtualTimeScheduler } from '@/events/Scheduler';
 import { installVirtualClock } from '../../support/ntpTime';
 
@@ -38,6 +39,9 @@ function lab() {
   srv.configureInterface('eth0', new IPAddress('10.0.1.10'), new SubnetMask('255.255.255.0'));
   new Cable('c1').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
   srv.enableSmtpService();
+  const { vfs } = (srv as unknown as { executor: { vfs: VirtualFileSystem } }).executor;
+  vfs.writeFile('/etc/postfix/main.cf', 'mydestination = example.org\n', 0, 0, 0o022);
+  vfs.writeFile('/etc/aliases', 'bob: root\n', 0, 0, 0o022);
   const mailLog = async (): Promise<string> => {
     const machine = srv as unknown as { executor: { runAsUser<T>(user: string, work: () => Promise<T>): Promise<T> } };
     return String(await machine.executor.runAsUser('root', () => srv.executeCommand('journalctl -t postfix/smtpd --no-pager'))).trim();
@@ -139,16 +143,21 @@ describe('a connection that ends without QUIT', () => {
     expect(lost.length).toBe(1);
   });
 
-  it('with a transaction open there is a queue id in Postfix; no line is invented', async () => {
+  it('names the queue file as soon as a recipient has been accepted, NOQUEUE before', async () => {
     const { pc, mailLog } = lab();
-    const sibling = connect(pc);
-    sibling.close();
-    const client = connect(pc);
-    client.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
-    client.sendCommand({ verb: 'MAIL', argument: 'FROM:<alice@example.org>' });
-    client.close();
-    const lost = (await mailLog()).split('\n').filter((line) => line.includes('lost connection'));
-    expect(lost.length).toBe(1);
+    const early = connect(pc);
+    early.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
+    early.sendCommand({ verb: 'MAIL', argument: 'FROM:<alice@example.org>' });
+    early.close();
+    const late = connect(pc);
+    late.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
+    late.sendCommand({ verb: 'MAIL', argument: 'FROM:<alice@example.org>' });
+    late.sendCommand({ verb: 'RCPT', argument: 'TO:<bob@example.org>' });
+    late.close();
+    const log = await mailLog();
+    expect(log).toMatch(/NOQUEUE: lost connection after MAIL from unknown\[10\.0\.1\.2\]$/m);
+    const id = /: ([0-9A-F]+): client=/.exec(log)?.[1];
+    expect(log).toContain(`${id}: lost connection after RCPT from unknown[10.0.1.2]`);
   });
 });
 

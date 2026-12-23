@@ -70,19 +70,6 @@ export function cmdUsermod(ctx: ShellContext, args: string[]): string {
   });
 }
 
-export function cmdUserdel(ctx: ShellContext, args: string[]): string {
-  let removeHome = false;
-  let username = '';
-
-  for (const a of args) {
-    if (a === '-r') { removeHome = true; continue; }
-    if (!a.startsWith('-')) username = a;
-  }
-
-  if (!username) return 'userdel: missing username';
-  return ctx.userMgr.userdel(username, removeHome);
-}
-
 /**
  * `passwd` — account-maintenance overloads (the password *change* itself is
  * driven by the interactive flow). Supports the status / lock / unlock /

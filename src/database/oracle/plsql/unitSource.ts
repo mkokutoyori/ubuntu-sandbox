@@ -233,7 +233,7 @@ function undeclaredReferences(statement: Stmt, declared: ReadonlySet<string>, kn
   for (const child of childStatements(statement)) undeclaredReferences(child, declared, known, out);
 }
 
-function semanticErrors(unit: StoredUnitLike, program: Block, sourceLines: readonly string[], known: ReadonlySet<string>): PlsqlCompilationError[] {
+export function semanticErrors(unit: Pick<StoredUnitLike, 'name' | 'parameters'>, program: Block, sourceLines: readonly string[], known: ReadonlySet<string>): PlsqlCompilationError[] {
   const declared = new Set<string>(unit.parameters.map(p => p.name.toUpperCase()));
   declared.add(unit.name.split('.').pop()!.toUpperCase());
   declaredNames(program, declared);

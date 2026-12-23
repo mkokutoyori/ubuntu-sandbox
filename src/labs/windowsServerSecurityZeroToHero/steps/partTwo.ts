@@ -5,7 +5,7 @@ import { attacker, dotted, linux, powershell, server, serverAs } from './builder
 const { servers: s, internet: i } = ARPEGE;
 const MACHINE_SID = 'S-1-5-21-3623811015-3361044348-30300820';
 const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsPlainText -Force)`;
-const memberRow = (name: string, rid: number): RegExp => new RegExp(`^User\\s+${name}\\s+Local\\s+${MACHINE_SID}-${rid}\\s*$`, 'm');
+const memberRow = (name: string, rid: number): RegExp => new RegExp(`^User\\s+SRV-ARPEGE\\\\${name}\\s+Local\\s+${MACHINE_SID}-${rid}\\s*$`, 'm');
 const SECEDIT_DONE = /^The task has completed successfully\.$/m;
 
 export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
@@ -26,7 +26,7 @@ export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
   server('ch05-compte-admin', `New-LocalUser -Name adm-tech -FullName "Technicien du cabinet" -Description "Compte d'administration nominatif" -Password ${secure(HARDENED_PASSWORDS.technician)}\nAdd-LocalGroupMember -Group Administrators -Member adm-tech`, [
     /^adm-tech\s+True\s+Compte d'administration nominatif\s*$/m,
   ]),
-  server('ch05-bilan', 'Get-LocalGroupMember Administrators | Format-Table Name\nnet user paul', [/^adm-tech\s*$/m, /^Local Group Memberships\s+\*Users\s+\*Comptables$/m], { forbids: [/stagiaire/] }),
+  server('ch05-bilan', 'Get-LocalGroupMember Administrators | Format-Table Name\nnet user paul', [/^SRV-ARPEGE\\adm-tech\s*$/m, /^Local Group Memberships\s+\*Users\s+\*Comptables$/m], { forbids: [/stagiaire/] }),
 ];
 
 export const PART_TWO_CHAPTER_SIX: readonly TutorialStep[] = [
@@ -61,7 +61,7 @@ Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1 | Forma
 ];
 
 const PROTECT_COMPTA = 'icacls C:\\Compta /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)M"';
-const fetchCompta = (account: string, password: string): string =>
+export const fetchCompta = (account: string, password: string): string =>
   `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
 
 export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
@@ -178,6 +178,10 @@ export const PART_TWO_CHAPTER_NINE: readonly TutorialStep[] = [
   serverAs('ch09-jeton-filtre', 'adm-tech', 'whoami /groups\nwhoami /priv', [
     /^Mandatory Label\\Medium Mandatory Level\s+Label\s+S-1-16-8192\s*$/m, /^BUILTIN\\Administrators\s+Alias\s+S-1-5-32-544\s+Group used for deny only\s*$/m,
   ], { forbids: [/SeDebugPrivilege/, /SeBackupPrivilege/] }),
+  serverAs('ch09-elever', 'adm-tech', "net session\nStart-Process pwsh -Verb RunAs\nnet session\nwhoami /groups | Select-String 'Mandatory Label'\nexit\nwhoami /groups | Select-String 'Mandatory Label'", [
+    /^Access is denied\.$/m, /^User Account Control$/m, /^Verified publisher: Microsoft Corporation$/m, /^Yes \/ No: yes$/m,
+    /High Mandatory Level[\s\S]*Medium Mandatory Level/,
+  ], { typed: 'yes' }),
   server('ch09-uac', `Get-ItemProperty ${SYSTEM_POLICY} | Format-List EnableLUA,ConsentPromptBehaviorAdmin,PromptOnSecureDesktop,FilterAdministratorToken`, [
     /^EnableLUA\s+: 1$/m, /^ConsentPromptBehaviorAdmin\s+: 5$/m, /^PromptOnSecureDesktop\s+: 1$/m, /^FilterAdministratorToken\s+: 0$/m,
   ]),

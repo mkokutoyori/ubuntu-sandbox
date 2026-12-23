@@ -11,14 +11,6 @@
   "command": "ip addr del 10.0.0.1/24 dev lo",
   "reason": "not reproduced yet, see TODO.md"
  },
- "12": {
-  "command": "ip -4 addr show lo",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "13": {
-  "command": "ip -6 -4 addr show lo",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "16": {
   "command": "ip link set",
   "reason": "not reproduced yet, see TODO.md"
@@ -125,10 +117,6 @@
  },
  "52": {
   "command": "ip netns del nosuch",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "53": {
-  "command": "ip netns exec nosuch ip addr",
   "reason": "not reproduced yet, see TODO.md"
  },
  "55": {
@@ -279,20 +267,12 @@
   "command": "openssl x509 -in /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"
  },
- "117": {
-  "command": "openssl x509 -in /tmp/w/a.txt",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "118": {
   "command": "openssl genrsa -z",
   "reason": "not reproduced yet, see TODO.md"
  },
  "119": {
   "command": "openssl genrsa 99999999999",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "120": {
-  "command": "openssl req -z",
   "reason": "not reproduced yet, see TODO.md"
  },
  "121": {
@@ -313,18 +293,6 @@
  },
  "125": {
   "command": "openssl enc -aes-256-cbc -in /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "126": {
-  "command": "openssl rand",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "127": {
-  "command": "openssl rand abc",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "128": {
-  "command": "openssl rand -hex",
   "reason": "not reproduced yet, see TODO.md"
  },
  "129": {
@@ -349,18 +317,6 @@
  },
  "134": {
   "command": "openssl list -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "135": {
-  "command": "ifconfig -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "136": {
-  "command": "ifconfig nosuch",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "137": {
-  "command": "ifconfig lo bogus",
   "reason": "not reproduced yet, see TODO.md"
  },
  "138": {

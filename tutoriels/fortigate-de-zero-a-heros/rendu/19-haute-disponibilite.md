@@ -117,8 +117,8 @@ config system ha
     set mode a-p
     set password ENC Di4WESs9JkAWHwgbGFNEV1IM
     set hbdev "port5" 50 "port6" 100
-    set priority 200
     set override disable
+    set priority 200
     set session-pickup enable
     set monitor "port1" "port2"
 end
@@ -153,8 +153,8 @@ config system ha
     set mode a-p
     set password ENC Di4WESs9JkAWHwgbGFNEV1IM
     set hbdev "port5" 50 "port6" 100
-    set priority 100
     set override disable
+    set priority 100
     set session-pickup enable
     set monitor "port1" "port2"
 end
@@ -167,15 +167,16 @@ Après quelques battements de cœur, le cluster est formé. La commande à conna
 ```fortios
 FGT-A # get system ha status
 HA Health Status: OK
-Model: FortiGate-VM64
+Model: FortiGate-VM64-KVM
 Mode: HA A-P
-Group: 0
+Group Name: CLUSTER-BRUMEVENT
+Group ID: 0
 Debug: 0
-Cluster Uptime: 0 days 0:0:20
-Cluster state change time: 2026-12-16 14:32:09
+Cluster Uptime: 0 days 0h:0m:20s
+Cluster state change time: 2026-12-23 01:46:15
 Primary selected using:
-    <2026/12/16 14:32:09> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
-    <2026/12/16 14:32:09> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
+    <2026/12/23 01:46:15> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
+    <2026/12/23 01:46:15> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -195,14 +196,17 @@ HBDEV stats:
         port6: physical/1000auto, up, rx-bytes/packets/dropped/errors=6400/100/0/0, tx=6336/99/0/0
 MONDEV stats:
     FGVMEV0067247872(updated 0 seconds ago):
-        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=232/3/0/0, tx=192/3/0/0
-        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=234/3/0/0, tx=192/3/0/0
+        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=321/4/0/0, tx=192/3/0/0
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=324/4/0/0, tx=192/3/0/0
     FGVMEV0067247873(updated 0 seconds ago):
-        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=424/6/0/0, tx=0/0/0/0
-        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=426/6/0/0, tx=0/0/0/0
-Primary : FGT-A, FGVMEV0067247872, HA cluster index = 0
-Secondary : FGT-B, FGVMEV0067247873, HA cluster index = 1
+        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=513/7/0/0, tx=0/0/0/0
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=516/7/0/0, tx=0/0/0/0
+Primary     : FGT-A           , FGVMEV0067247872, HA cluster index = 1
+Secondary   : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 number of vcluster: 1
+vcluster 1: work 169.254.0.2
+Primary: FGVMEV0067247872, HA operating index = 0
+Secondary: FGVMEV0067247873, HA operating index = 1
 ```
 
 Lisez-la comme un bulletin de santé :
@@ -211,7 +215,8 @@ Lisez-la comme un bulletin de santé :
 - `Primary selected using` : la **raison** pour laquelle ce membre est primaire. Ici, sa priorité est supérieure à celle du pair ;
 - `Configuration Status` : `in-sync` pour les deux membres : leurs configurations sont identiques. Un membre `out-of-sync` ne reprendrait pas correctement le trafic : c'est la première chose à vérifier ;
 - `HBDEV stats` : l'état et les compteurs des liens de battement de cœur ;
-- les deux membres sont identifiés par leur **numéro de série**.
+- `Primary` et `Secondary` : qui fait quoi. Les deux membres sont identifiés par leur nom et par leur **numéro de série** ;
+- `vcluster 1: work` : le membre que vous interrogez travaille. Sur le secondaire, vous liriez `standby`.
 
 ::: remember
 Le premier réflexe en cas de doute sur un cluster : `get system ha status`, et vérifier que les deux membres sont présents et **in-sync**.
@@ -224,28 +229,28 @@ FGT-A # diagnose sys ha checksum cluster
 ================== FGVMEV0067247872 ==================
 is_manage_master()=1, is_root_master()=1
 debugzone
-global: 50e6197a
-root: 50e6197a
+global: 66f589ae
+root: 66f589ae
 
 checksum
-global: 50e6197a
-root: 50e6197a
+global: 66f589ae
+root: 66f589ae
 
 ================== FGVMEV0067247873 ==================
 is_manage_master()=0, is_root_master()=0
 debugzone
-global: 50e6197a
-root: 50e6197a
+global: 66f589ae
+root: 66f589ae
 
 checksum
-global: 50e6197a
-root: 50e6197a
+global: 66f589ae
+root: 66f589ae
 ```
 
 Et le trafic passe, bien sûr, par le primaire :
 
 ```console
-[root@pc-ha ~]# ping -c 2 192.168.20.10
+root@pc-ha:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.009 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.007 ms
@@ -257,10 +262,14 @@ rtt min/avg/max/mdev = 0.007/0.008/0.009/0.001 ms
 
 ### La bascule
 
-Provoquons maintenant un changement de primaire. En production, on le fait lors d'une intervention planifiée (par exemple pour mettre à jour le premier membre), ou subitement en cas de panne. La commande suivante force le primaire à céder sa place :
+Provoquons maintenant un changement de primaire. En production, on le fait lors d'une intervention planifiée (par exemple pour mettre à jour le premier membre), ou subitement en cas de panne. La commande suivante force le primaire à céder sa place. Le FortiGate vous prévient et demande une confirmation :
 
 ```fortios
 FGT-A # execute ha failover set 1
+Caution: This command will trigger an HA failover.
+It is intended for testing purposes.
+Do you want to continue? (y/n)
+y
 ```
 
 Interrogeons l'état, cette fois depuis l'autre membre :
@@ -268,17 +277,23 @@ Interrogeons l'état, cette fois depuis l'autre membre :
 ```fortios
 FGT-B # get system ha status
 HA Health Status: OK
-Model: FortiGate-VM64
+Model: FortiGate-VM64-KVM
 Mode: HA A-P
-Group: 0
-Debug: 0
-[... 31 lignes omises ...]
+[... 6 lignes omises ...]
+    <2026/12/23 01:46:56> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
+[... 24 lignes omises ...]
+Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
+Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1
+number of vcluster: 1
+vcluster 1: work 169.254.0.1
+Primary: FGVMEV0067247873, HA operating index = 0
+Secondary: FGVMEV0067247872, HA operating index = 1
 ```
 
-`FGT-B` est désormais primaire. Et surtout, pour l'utilisateur, **rien n'a changé** :
+`Primary     : FGT-B` : les rôles sont échangés. La première ligne sous `Primary selected using` donne la raison : le drapeau `EXE_FAIL_OVER` est levé sur l'autre membre, autrement dit quelqu'un a forcé la bascule à la main. Et surtout, pour l'utilisateur, **rien n'a changé** :
 
 ```console
-[root@pc-ha ~]# ping -c 2 192.168.20.10
+root@pc-ha:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.008 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.007 ms
@@ -287,6 +302,31 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
 rtt min/avg/max/mdev = 0.007/0.007/0.008/0.000 ms
 ```
+
+Attention, l'ordre que vous venez de donner **reste en vigueur**. `FGT-A` est désormais écarté du rôle de primaire, quoi qu'il arrive, jusqu'à ce que vous disiez le contraire. On le vérifie :
+
+```fortios
+FGT-A # execute ha failover status
+failover status: set
+```
+
+Et on l'annule, sur le membre où l'on avait donné l'ordre :
+
+```fortios
+FGT-A # execute ha failover unset 1
+Caution: This command may trigger an HA failover.
+It is intended for testing purposes.
+Do you want to continue? (y/n)
+y
+FGT-A # execute ha failover status
+failover status: unset
+```
+
+`FGT-B` garde pourtant la main : le drapeau est baissé, mais rien n'oblige les membres à échanger de nouveau leurs rôles. Vous allez comprendre pourquoi dans un instant.
+
+::: warning
+Oublier `unset` après un test est une erreur classique, et elle ne se voit pas : le cluster fonctionne, `HA Health Status` affiche `OK`. Mais le jour où `FGT-B` perd son interface LAN, `FGT-A` ne reprend pas la main, alors que c'est précisément pour cela qu'on l'a acheté. Terminez toujours un test de bascule par `execute ha failover status`.
+:::
 
 ### `override` : qui reprend la main au retour ?
 
@@ -302,6 +342,14 @@ Une bascule n'est jamais complètement invisible : certaines connexions sensible
 ### Ce que l'auditeur veut voir
 
 Un cluster HA est un **contrôle de continuité d'activité**. L'auditeur vérifie que le cluster est sain (`in-sync`, deux membres), que les liens de battement de cœur sont redondants, que les interfaces critiques sont **surveillées**, que la bascule a été **testée** et la date du dernier test documentée, et que les deux membres ont la même version de FortiOS.
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `07-ha.json`.
+
+### Exercices
+
+1. Les deux câbles de battement de cœur sont débranchés par erreur. Que fait chaque FortiGate ? Comment appelle-t-on cette situation, et comment s'en protège-t-on ?
+2. Vous modifiez une politique sur le membre secondaire. Bonne idée ?
+3. Votre cluster protège des pannes de matériel. Citez deux sinistres dont il ne protège pas.
 
 ::: summary
 - Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.

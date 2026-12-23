@@ -18,6 +18,10 @@ function connection(first: PrintNode, connector: Connector, second: PrintNode | 
   return { kind: 'connection', first, connector, second, invert: false };
 }
 
+export function wordSource(node: Word): string {
+  return word(node);
+}
+
 function commandNode(command: Command): PrintNode {
   return { kind: 'command', command, invert: false };
 }
@@ -109,6 +113,7 @@ function descriptorTarget(target: string, redirector: number, duplicate: '<&' | 
 
 function redirection(node: Redirection): string {
   const target = word(node.target);
+  if (node.descriptorVariable !== undefined) return `{${node.descriptorVariable}}${/^[<>]&$/.test(node.op) ? `${node.op}${target}` : `${node.op} ${target}`}`;
   const prefix = (implicit: number): string => (node.fd === undefined || node.fd === implicit ? '' : `${node.fd}`);
   switch (node.op) {
     case '<': return `${prefix(0)}< ${target}`;
@@ -117,6 +122,7 @@ function redirection(node: Redirection): string {
     case '&>': case '&>>': return `${node.op} ${target}`;
     case '>&': return descriptorTarget(target, node.fd ?? 1, '>&');
     case '<&': return descriptorTarget(target, node.fd ?? 0, '<&');
+    case '<>': return `${node.fd ?? 0}<> ${target}`;
     default: return `${node.fd ?? ''}${node.op} ${target}`;
   }
 }
@@ -164,6 +170,7 @@ function elseAsNestedIf(node: IfClause): CommandList | null {
 class CommandPrinter {
   private text = '';
   private indentation = 0;
+  private indentationAmount = INDENTATION_AMOUNT;
   private skipThisIndent = 0;
   private insideFunctionDef = 0;
   private printingConnection = 0;
@@ -177,12 +184,23 @@ class CommandPrinter {
     return this.text;
   }
 
+  environmentFunction(body: Command): string {
+    this.indentation = 1;
+    this.indentationAmount = 0;
+    this.write('() { ');
+    return this.functionBody(body);
+  }
+
   namedFunction(name: string, body: Command): string {
     if (isShellReservedWord(name)) this.write('function ');
     this.write(`${name} () \n`);
-    this.indentation += INDENTATION_AMOUNT;
-    this.insideFunctionDef++;
+    this.indentation += this.indentationAmount;
     this.write('{ \n');
+    return this.functionBody(body);
+  }
+
+  private functionBody(body: Command): string {
+    this.insideFunctionDef++;
     const { inner, redirections } = functionParts(body);
     this.node(inner);
     this.flushDeferredHeredocs('');
@@ -293,10 +311,10 @@ class CommandPrinter {
         this.flushDeferredHeredocs('');
         this.semicolon();
         this.write(' do\n');
-        this.indentation += INDENTATION_AMOUNT;
+        this.indentation += this.indentationAmount;
         this.node(listNode(command.body));
         this.flushDeferredHeredocs('');
-        this.indentation -= INDENTATION_AMOUNT;
+        this.indentation -= this.indentationAmount;
         this.semicolon();
         this.newline('done');
         break;
@@ -317,11 +335,11 @@ class CommandPrinter {
 
   private loopBody(body: CommandList, opening: string): void {
     this.newline(opening);
-    this.indentation += INDENTATION_AMOUNT;
+    this.indentation += this.indentationAmount;
     this.node(listNode(body));
     this.flushDeferredHeredocs('');
     this.semicolon();
-    this.indentation -= INDENTATION_AMOUNT;
+    this.indentation -= this.indentationAmount;
     this.newline('done');
   }
 
@@ -342,13 +360,13 @@ class CommandPrinter {
     if (this.insideFunctionDef === 0) this.skipThisIndent++;
     else {
       this.write('\n');
-      this.indentation += INDENTATION_AMOUNT;
+      this.indentation += this.indentationAmount;
     }
     this.node(listNode(body));
     this.flushDeferredHeredocs('');
     if (this.insideFunctionDef > 0) {
       this.write('\n');
-      this.indentation -= INDENTATION_AMOUNT;
+      this.indentation -= this.indentationAmount;
       this.indent(this.indentation);
     } else {
       this.semicolon();
@@ -359,18 +377,18 @@ class CommandPrinter {
 
   private caseCommand(command: CaseClause): void {
     this.write(`case ${word(command.word)} in `);
-    this.indentation += INDENTATION_AMOUNT;
+    this.indentation += this.indentationAmount;
     for (const item of command.items) {
       this.newline('');
       this.write(item.patterns.map(word).join(' | '));
       this.write(')\n');
-      this.indentation += INDENTATION_AMOUNT;
+      this.indentation += this.indentationAmount;
       this.node(item.body === null ? null : listNode(item.body));
-      this.indentation -= INDENTATION_AMOUNT;
+      this.indentation -= this.indentationAmount;
       this.flushDeferredHeredocs('');
       this.newline(item.terminator === ';&' || item.terminator === ';;&' ? item.terminator : ';;');
     }
-    this.indentation -= INDENTATION_AMOUNT;
+    this.indentation -= this.indentationAmount;
     this.newline('esac');
   }
 
@@ -380,18 +398,18 @@ class CommandPrinter {
     this.node(listNode(command.condition));
     this.semicolon();
     this.write(' then\n');
-    this.indentation += INDENTATION_AMOUNT;
+    this.indentation += this.indentationAmount;
     this.node(listNode(command.thenBody));
     this.flushDeferredHeredocs('');
-    this.indentation -= INDENTATION_AMOUNT;
+    this.indentation -= this.indentationAmount;
     const elseBody = elseAsNestedIf(command);
     if (elseBody !== null) {
       this.semicolon();
       this.newline('else\n');
-      this.indentation += INDENTATION_AMOUNT;
+      this.indentation += this.indentationAmount;
       this.node(listNode(elseBody));
       this.flushDeferredHeredocs('');
-      this.indentation -= INDENTATION_AMOUNT;
+      this.indentation -= this.indentationAmount;
     }
     this.semicolon();
     this.newline('fi');
@@ -402,11 +420,11 @@ class CommandPrinter {
     this.indent(this.indentation);
     this.write('{ \n');
     this.insideFunctionDef++;
-    this.indentation += INDENTATION_AMOUNT;
+    this.indentation += this.indentationAmount;
     const { inner, redirections } = functionParts(command.body);
     this.node(inner);
     this.flushDeferredHeredocs('');
-    this.indentation -= INDENTATION_AMOUNT;
+    this.indentation -= this.indentationAmount;
     this.insideFunctionDef--;
     this.closeFunction(redirections);
   }
@@ -461,6 +479,14 @@ class CommandPrinter {
 
 export function functionDefinition(name: string, body: Command, options: { readonly posix?: boolean } = {}): string {
   return `${new CommandPrinter({ posix: options.posix ?? false, comsub: false }).namedFunction(name, body)}\n`;
+}
+
+export function functionEnvironmentValue(body: Command): string {
+  return new CommandPrinter({ posix: false, comsub: false }).environmentFunction(body);
+}
+
+export function andOrString(entry: AndOrList): string {
+  return new CommandPrinter({ posix: false, comsub: false }).print(andOrNode(entry));
 }
 
 export function commandString(command: Command): string {

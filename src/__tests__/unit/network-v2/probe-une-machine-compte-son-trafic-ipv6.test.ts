@@ -127,6 +127,7 @@ async function bench(): Promise<Bench> {
   await linux.executeCommand('ifconfig eth0 10.0.0.3');
   await linux.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
+  await windows.executeCommand('netsh advfirewall set allprofiles state off');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00::7/64');
   const linuxSent = framesSentOn(linux, 'eth0');
   const linuxReceived = framesReceivedOn(linux, 'eth0');

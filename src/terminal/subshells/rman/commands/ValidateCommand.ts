@@ -23,10 +23,11 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import type { RmanJob } from '../job/types';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
-import { channelRateBytes, sectionSizeBytes } from './BackupCommand';
+import { sectionSizeBytes } from './BackupCommand';
+import { channelRateBytes } from '../core/channelLimits';
 import { channelSettingsInForce } from '../core/channelAllocation';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'DATAFILE_BLOCK' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -67,6 +68,7 @@ export class ValidateCommand implements IRmanCommand<void> {
           skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE',
         }));
       }
+      case 'DATAFILE_BLOCK':
       case 'DATAFILE': {
         const n = Number(args[0]);
         if (!Number.isFinite(n)) {
@@ -75,7 +77,8 @@ export class ValidateCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.validate({
           scope: 'DATAFILE', fileNo: n,
           checkLogical: this.checkLogical, flavor: this.flavor,
-          sectionSize: args[1] === undefined ? undefined : sectionSizeBytes(`SECTION SIZE ${args[1]}`),
+          sectionSize: args[1] === undefined || this.scope === 'DATAFILE_BLOCK' ? undefined : sectionSizeBytes(`SECTION SIZE ${args[1]}`),
+          blocks: this.scope === 'DATAFILE_BLOCK' ? args[1].split(',').map(Number) : undefined,
         }));
       }
       case 'CONTROLFILE':

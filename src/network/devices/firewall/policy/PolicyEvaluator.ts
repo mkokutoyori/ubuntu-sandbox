@@ -28,6 +28,7 @@ export interface PolicyEvaluatorDeps {
   policyKeyedBy?: PolicyKeyedBy;
   policyNamesZones?: boolean;
   implicitPolicy?: ImplicitPolicyMode;
+  intraZoneAllowed?: (zone: string) => boolean;
   applicationShift?: boolean;
   securityLevelOf?: (zone: string) => number | undefined;
   interfaceHasBoundPolicy?: (iface: string) => boolean;
@@ -129,10 +130,15 @@ export class PolicyEvaluator {
     probe: PolicyProbe, bytes: number, sawPending: boolean, sawIdentityGate: boolean,
   ): PolicyDecision {
     this.countHit(this.implicit, bytes);
-    const action: RuleAction = this.securityLevelAllows(probe) ? 'allow' : 'deny';
+    const action: RuleAction = this.intraZoneAllows(probe) || this.securityLevelAllows(probe) ? 'allow' : 'deny';
     return Object.freeze({
       rule: this.implicit, action, implicit: true, sawPending, sawIdentityGate,
     });
+  }
+
+  private intraZoneAllows(probe: PolicyProbe): boolean {
+    if (probe.ingressZone.length === 0 || probe.ingressZone !== probe.egressZone) return false;
+    return this.deps.intraZoneAllowed?.(probe.ingressZone) ?? false;
   }
 
   private securityLevelAllows(probe: PolicyProbe): boolean {
@@ -208,7 +214,7 @@ export class PolicyEvaluator {
     const vipRule = probe.destinationNatRuleId;
     if (vipRule !== undefined && vipRule.startsWith(VIP_RULE_PREFIX)
       && !catchesVipWithoutNaming(rule)) {
-      return this.objects.namesVipRule(rule.destination, vipRule);
+      return this.objects.namesVipRule(rule.destination, vipRule, [probe.ingressInterface, probe.ingressZone]);
     }
     const destinations = addressListFor(rule, probe.destIP, 'destination');
     if (destinations.length === 0) return false;

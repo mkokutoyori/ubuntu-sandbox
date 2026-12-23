@@ -31,13 +31,13 @@ const asCam = async (setup: readonly string[] = []): Promise<(command: string) =
 describe('sudoers as jammy ships and reads it', () => {
   it('WITNESS: a member of sudo runs id as root', async () => {
     const run = await asCam();
-    expect(await run('echo Secret-pass-42 | sudo -S id -u')).toBe('0');
+    expect(await run('echo Secret-pass-42 | sudo -S id -u')).toBe('[sudo] password for cam: 0');
   });
 
   it('/etc/sudoers is the file of the sudo package, and /etc/sudoers.d holds its README', async () => {
     const run = await asCam();
     expect(await run("echo Secret-pass-42 | sudo -S grep -Ev '^#|^$' /etc/sudoers")).toBe([
-      'Defaults\tenv_reset', 'Defaults\tmail_badpass',
+      '[sudo] password for cam: Defaults\tenv_reset', 'Defaults\tmail_badpass',
       'Defaults\tsecure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"', 'Defaults\tuse_pty',
       'root\tALL=(ALL:ALL) ALL', '%admin ALL=(ALL) ALL', '%sudo\tALL=(ALL:ALL) ALL', '@includedir /etc/sudoers.d',
     ].join('\n'));
@@ -45,13 +45,13 @@ describe('sudoers as jammy ships and reads it', () => {
 
   it('visudo -c parses every file the directives name', async () => {
     const run = await asCam();
-    expect(await run('echo Secret-pass-42 | sudo -S visudo -c')).toBe('/etc/sudoers: parsed OK\n/etc/sudoers.d/README: parsed OK');
+    expect(await run('echo Secret-pass-42 | sudo -S visudo -c')).toBe('[sudo] password for cam: /etc/sudoers: parsed OK\n/etc/sudoers.d/README: parsed OK');
   });
 
   it('sudo -l prints the parsed Defaults, escaped and wrapped as sudo does', async () => {
     const run = await asCam();
     expect(await run('echo Secret-pass-42 | sudo -S -l')).toMatch(new RegExp([
-      '^Matching Defaults entries for cam on \\S+:',
+      '^\\[sudo\\] password for cam: Matching Defaults entries for cam on \\S+:',
       '    env_reset, mail_badpass,',
       '    secure_path=/usr/local/sbin\\\\:/usr/local/bin\\\\:/usr/sbin\\\\:/usr/bin\\\\:/sbin\\\\:/bin\\\\:/snap/bin,',
       '    use_pty\\n\\nUser cam may run',
@@ -61,6 +61,6 @@ describe('sudoers as jammy ships and reads it', () => {
   it('without @includedir, a rule of /etc/sudoers.d no longer applies', async () => {
     const run = await asCam(["echo 'cam ALL=(root) /usr/bin/id' > /etc/sudoers.d/cam", 'chmod 440 /etc/sudoers.d/cam',
       "sed -i 's/^@includedir.*//' /etc/sudoers", 'gpasswd -d cam sudo']);
-    expect(await run('echo Secret-pass-42 | sudo -S id -u')).toMatch(/^cam is not in the sudoers file\./);
+    expect(await run('echo Secret-pass-42 | sudo -S id -u')).toMatch(/^\[sudo\] password for cam: cam is not in the sudoers file\./);
   });
 });

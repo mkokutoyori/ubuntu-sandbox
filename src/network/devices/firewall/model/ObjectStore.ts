@@ -64,6 +64,7 @@ export class ObjectStore {
   private readonly addresses = new Map<string, AddressObject>();
   readonly internetServices = new InternetServiceCustoms();
   private readonly services = new Map<string, ServiceObject>();
+  private readonly groupInterfaces = new Map<string, string>();
   private readonly addressGroups = new Map<string, GroupRecord>();
   private readonly serviceGroups = new Map<string, GroupRecord>();
   private readonly deps: ObjectStoreDeps;
@@ -210,12 +211,17 @@ export class ObjectStore {
     return names.some(name => this.matchesAddress(name, candidate, sourceMac));
   }
 
-  namesVipRule(names: readonly string[], natRuleId: string): boolean {
-    return names.some(name => this.reachesVipRule(name, natRuleId, 0, new Set()));
+  bindGroupToInterface(name: string, iface: string | undefined): void {
+    if (iface === undefined) this.groupInterfaces.delete(name);
+    else this.groupInterfaces.set(name, iface);
+  }
+
+  namesVipRule(names: readonly string[], natRuleId: string, arrivedOn: readonly string[]): boolean {
+    return names.some(name => this.reachesVipRule(name, natRuleId, arrivedOn, 0, new Set()));
   }
 
   private reachesVipRule(
-    name: string, natRuleId: string, depth: number, seen: Set<string>,
+    name: string, natRuleId: string, arrivedOn: readonly string[], depth: number, seen: Set<string>,
   ): boolean {
     if (depth > this.maxNesting || seen.has(name)) return false;
     seen.add(name);
@@ -224,8 +230,10 @@ export class ObjectStore {
 
     const group = this.addressGroups.get(name);
     if (!group) return false;
+    const bound = this.groupInterfaces.get(name);
+    if (bound !== undefined && !arrivedOn.includes(bound)) return false;
     return group.members.some(
-      member => this.reachesVipRule(member, natRuleId, depth + 1, seen));
+      member => this.reachesVipRule(member, natRuleId, arrivedOn, depth + 1, seen));
   }
 
   matchesService(name: string, probe: ServiceProbe): boolean {

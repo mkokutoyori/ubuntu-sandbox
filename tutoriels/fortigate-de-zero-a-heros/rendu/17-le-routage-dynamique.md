@@ -6,7 +6,7 @@ Jusqu'ici, nous avons écrit chaque route à la main. Ça marche tant que le ré
 
 ## Le routage dynamique : OSPF
 
-Notre pare-feu possède une route par défaut, écrite à la main : « tout ce que je ne connais pas, envoie-le à l'opérateur ». Et l'opérateur, lui, a dû écrire à la main la route retour vers nos réseaux. Si demain nous ajoutons un réseau (la salle de réunion, par exemple), il faut prévenir l'opérateur. Si l'opérateur change de passerelle, il faut modifier notre route. C'est la vie d'un administrateur… jusqu'à ce que les routeurs se parlent entre eux.
+Notre pare-feu possède une route par défaut, écrite à la main : « tout ce que je ne connais pas, envoie-le à l'opérateur ». Si l'opérateur change de passerelle, il faut modifier cette route. Et si un autre routeur doit joindre l'un de nos réseaux, quelqu'un doit y écrire une route à la main, puis recommencer à chaque réseau ajouté. C'est la vie d'un administrateur… jusqu'à ce que les routeurs se parlent entre eux.
 
 ### Statique ou dynamique ?
 
@@ -41,14 +41,15 @@ Chaque routeur s'identifie par un **router-id**, qui ressemble à une adresse IP
 Commençons par `R-ISP`. Il active OSPF sur le lien qui le relie à nous (`203.0.113.0/30`), et annonce une route par défaut (`default-information originate always`) : « moi, je sais joindre tout le reste ».
 
 ```ios
-R-ISP> enable
-R-ISP# configure terminal
+R-ISP>enable
+R-ISP#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
-R-ISP(config)# router ospf 1
-R-ISP(config-router)# router-id 10.255.255.254
-R-ISP(config-router)# network 203.0.113.0 0.0.0.3 area 0
-R-ISP(config-router)# default-information originate always
-R-ISP(config-router)# end
+R-ISP(config)#router ospf 1
+R-ISP(config-router)#router-id 10.255.255.254
+R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
+R-ISP(config-router)#default-information originate always
+R-ISP(config-router)#end
+*Dec 23 00:42:42.550: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate
@@ -140,7 +141,7 @@ Neighbor ID     Pri State           Dead Time   Address         Interface
 `Full` : l'adjacence est complète. Le voisin se présente par son router-id (`10.255.255.254`), joint par `203.0.113.1` sur `wan1`. Même constat côté opérateur :
 
 ```ios
-R-ISP# show ip ospf neighbor
+R-ISP#show ip ospf neighbor
 Neighbor ID     Pri   State           Dead Time   Address         Interface
 10.255.255.1      1   FULL/BDR        00:00:40    203.0.113.2     GigabitEthernet0/0
 ```
@@ -148,7 +149,7 @@ Neighbor ID     Pri   State           Dead Time   Address         Interface
 Et `R-ISP` a **appris nos réseaux sans que personne ne lui ait écrit de route** :
 
 ```ios
-R-ISP# show ip route ospf
+R-ISP#show ip route ospf
 Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
        D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
        N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
@@ -189,7 +190,7 @@ C       10.255.255.1/32 is directly connected, lo-ospf
 
 S       10.50.0.0/24 [10/0] is directly connected, VPN-Valmont
 
-O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35
+O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35, [1/0]
 ```
 
 La route `O*E2 0.0.0.0/0` est apparue : `O` pour OSPF, `*` pour route par défaut, `E2` pour *external type 2* (une route d'origine extérieure à OSPF, injectée par `default-information originate`). Vue limitée à OSPF :
@@ -198,13 +199,13 @@ La route `O*E2 0.0.0.0/0` est apparue : `O` pour OSPF, `*` pour route par défau
 FGT-01 # get router info routing-table ospf
 Routing table for VRF=0
 
-O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35
+O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35, [1/0]
 ```
 
 Et la connectivité est intacte :
 
 ```console
-[root@pc-admin ~]# ping -c 2 198.51.100.10
+root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.009 ms
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms
@@ -221,6 +222,14 @@ Quand deux protocoles connaissent la même destination, c'est la **distance admi
 ### Pourquoi c'est un sujet d'audit
 
 Le routage dynamique est un point d'entrée discret pour un attaquant : qui parle OSPF sur votre réseau peut détourner votre trafic. Un auditeur vérifie donc trois choses : les interfaces **passives** partout où aucun voisin n'est attendu, l'**authentification** entre voisins quand le protocole la permet, et la liste exacte des **réseaux annoncés** (rien de plus que nécessaire).
+
+À ce stade, le laboratoire est dans l'état du point de contrôle `05-routage-dynamique.json`. Gardez-le : nous le retrouverons au chapitre 32.
+
+### Exercices
+
+1. `get router info ospf neighbor` ne montre aucun voisin, alors que le ping passe entre les deux équipements. Citez trois causes.
+2. La table contient une route statique et une route OSPF vers le même réseau. Laquelle sert ? Comment vous servir de cette règle pour garder une route de secours ?
+3. Pourquoi déclarer `port1`, l'interface des postes, en `passive-interface` ?
 
 ::: summary
 - Le **routage dynamique** laisse les routeurs échanger leurs routes ; on s'en sert dès que le réseau grandit ou offre plusieurs chemins.

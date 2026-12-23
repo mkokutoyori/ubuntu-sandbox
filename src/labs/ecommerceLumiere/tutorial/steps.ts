@@ -6,7 +6,6 @@ const STB = 'ORA-STB';
 const DATAFILES = '/u01/app/oracle/oradata/ORCL';
 const SCRIPTS = '/home/oracle/scripts';
 const LOGS = '/home/oracle/logs';
-const ALERT_LOG = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 const CF_FORMAT = '/backup/cf_%F';
 
 const { root, oracle, sql, rman } = oracleStepBuilders(PRD);
@@ -29,7 +28,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   sql('zero-instance', 'SELECT instance_name, status FROM v$instance;\nSELECT name, open_mode FROM v$database;', [/ORCL/, /OPEN/]),
   oracle('zero-processus', PRD, 'ps -ef | grep ora_ | grep -v grep', [/ora_pmon/, /ora_smon/]),
   oracle('zero-linux', PRD, `whoami\npwd\nid\nls -l ${DATAFILES}`, [/^oracle$/m, /uid=54321\(oracle\)/, /users01\.dbf/]),
-  root('zero-root-refuse', PRD, "whoami\nsqlplus -s / as sysdba <<'E'\nSELECT 1 FROM dual;\nE", [/^root$/m, /ORA-01031/], { forbids: [/1 row selected/] }),
+  root('zero-root-refuse', PRD, "whoami\nsqlplus -s / as sysdba <<'E'\nSELECT 1 FROM dual;\nE", [/^root$/m, /ORA-01017: invalid username\/password; logon denied/], { forbids: [/1 row selected/] }),
   sql('zero-sqlplus', "SHOW USER\nSELECT 'bonjour' AS message FROM dual;\nSELECT SYSDATE FROM dual;", [/USER is "SYS"/, /bonjour/]),
   rman('zero-rman', 'LIST BACKUP SUMMARY;', [/specification does not match any backup in the repository/]),
 
@@ -115,10 +114,12 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   rman('sp-restauration', 'RESTORE DATABASE;', [/Finished restore/], { forbids: [/RMAN-06023/], head: 6, tail: 4 }),
   sql('sp-recover', "RECOVER DATABASE UNTIL CANCEL;\nALTER DATABASE OPEN;\nALTER DATABASE OPEN RESETLOGS;\nSELECT COUNT(*) AS commandes FROM shop.orders;", [/Media recovery complete\./, /ORA-01589/, /Database altered/, /COMMANDES/]),
 
+  root('acces-intrus', PRD, 'useradd -m stagiaire\nsudo -u stagiaire rman target /', [/RMAN-04005/, /ORA-01017/], { forbids: [/connected to target database/] }),
+  oracle('acces-audit', PRD, `cd /u01/app/oracle/admin/ORCL/adump\ntail -13 $(grep -l "'stagiaire'" *.aud | tail -1)`, [/ACTION :\[7\] 'CONNECT'/, /PRIVILEGE :\[4\] 'NONE'/, /CLIENT USER:\[9\] 'stagiaire'/, /STATUS:\[4\] '1017'/]),
+  sql('acces-unifie', "COLUMN os_username FORMAT A12\nCOLUMN dbusername FORMAT A10\nCOLUMN unified_audit_policies FORMAT A20\nSELECT os_username, dbusername, return_code, unified_audit_policies FROM unified_audit_trail WHERE action_name = 'LOGON' AND return_code = 1017;", [/stagiaire\s+1017\s+ORA_LOGON_FAILURES/]),
   sql('audit-echecs', 'AUDIT SESSION WHENEVER NOT SUCCESSFUL;', [/Audit succeeded\./]),
-  root('acces-intrus', PRD, 'useradd -m stagiaire\nsudo -u stagiaire rman target /', [/RMAN-04005/, /ORA-01031/], { forbids: [/connected to target database/] }),
-  sql('acces-audit', 'COLUMN os_username FORMAT A15\nSELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031;', [/stagiaire/, /1031/]),
-  oracle('journal-alerte', PRD, `grep -i "failed sysdba logon" ${ALERT_LOG} | tail -2`, [/stagiaire/]),
+  oracle('acces-mauvais-mdp', PRD, 'sqlplus -s -L shop/mauvais < /dev/null', [/ORA-01017/, /SP2-0751: Unable to connect to Oracle\.  Exiting SQL\*Plus/]),
+  sql('acces-audit-base', 'COLUMN os_username FORMAT A12\nCOLUMN username FORMAT A10\nSELECT os_username, username, returncode FROM dba_audit_trail WHERE returncode = 1017;', [/oracle\s+SHOP\s+1017/]),
 
   root('dr-tunnel', 'FGT-HQ', 'get vpn ipsec tunnel summary', [/'to-dr'.*selectors\(total,up\): 1\/1/]),
   sql('dr-nomount', 'SHUTDOWN IMMEDIATE\nSTARTUP NOMOUNT', [/ORACLE instance started/], undefined, STB),

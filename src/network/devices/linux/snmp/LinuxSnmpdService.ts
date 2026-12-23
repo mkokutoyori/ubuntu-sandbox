@@ -5,17 +5,24 @@ import { NET_SNMP_VERSION } from '../../../snmp/netsnmp/NetSnmpArguments';
 import { netSnmpMibSearchPath } from '../../../snmp/netsnmp/NetSnmpOid';
 import { openListeners, type Endpoint, type ListenDatagram, type ListenPlatform } from '../../../snmp/ListenAddress';
 import { routeLog, type LogSinks } from '../../../snmp/LogRouter';
-import { parseSnmpdConfig } from '../../../snmp/snmpd/SnmpdConfig';
+import { parseSnmpdConfig, type SnmpdConfig } from '../../../snmp/snmpd/SnmpdConfig';
 import { unitSnmpdCommandLine, type SnmpdCommandLine } from '../../../snmp/snmpd/SnmpdArguments';
 import { ucdRows, ucdWritables, type MaxLoad } from '../../../snmp/snmpd/UcdMib';
 import { systemString } from '../../../snmp/snmpd/SnmpdWritables';
 import { OID_SYS_CONTACT, OID_SYS_LOCATION, OID_SYS_NAME } from '../../../snmp/types';
-import { UDP_PORT_SNMP, type SnmpMessage } from '../../../snmp/types';
+import { UDP_PORT_SNMP } from '../../../snmp/types';
+import { isSnmpDatagram } from '../../../snmp/SnmpDatagram';
+import { netSnmpEngineId } from '../../../snmp/v3/EngineIds';
+import { UsmEngine, type UsmAgentUser } from '../../../snmp/v3/UsmEngine';
+import { PortNumber } from '../../../core/ports/PortNumber';
 
 export const SNMPD_CONFIG_PATH = '/etc/snmp/snmpd.conf';
 export const SNMPD_LOCAL_CONFIG_PATH = '/etc/snmp/snmpd.local.conf';
 export const SNMPD_PROCESS_NAME = 'snmpd';
 const DEFAULT_LISTEN_ADDRESS = 'udp:161';
+const ENGINE_BOOTS = 1;
+const TICKS_PER_SECOND = 100;
+const NO_VIEW = '_none_';
 const LOG_INFO = 6;
 const LOG_ERR = 3;
 
@@ -134,6 +141,7 @@ export class LinuxSnmpdService {
     const agent = new SnmpAgent(this.platform.host(), () => this.platform.bus(), () => this.platform.scheduler());
     agent.replaceCommunities(config.communities);
     for (const [name, entries] of config.views) agent.setMibView(name, entries);
+    this.secure(agent, config);
     if (config.location !== null) agent.setLocation(config.location);
     if (config.contact !== null) agent.setContact(config.contact);
     agent.setSystemName(config.name);
@@ -148,10 +156,25 @@ export class LinuxSnmpdService {
     return { agent, addresses: config.agentAddresses };
   }
 
+  private secure(agent: SnmpAgent, config: SnmpdConfig): void {
+    const engine = new UsmEngine({
+      engineId: () => netSnmpEngineId(config.engineIdText, this.platform.host().id),
+      clock: () => ({ boots: ENGINE_BOOTS, time: Math.floor(agent.uptimeTicks() / TICKS_PER_SECOND) }),
+    });
+    const users: UsmAgentUser[] = config.users.map((user) => {
+      const granted = config.userAccess.find((access) => access.name === user.name);
+      return {
+        name: user.name, credentials: user.credentials, queryPort: PortNumber.of(UDP_PORT_SNMP),
+        minimumLevel: granted?.minimumLevel ?? 'no-auth-no-priv',
+        access: { community: user.name, access: granted?.access ?? 'ro', viewName: granted === undefined ? NO_VIEW : granted.viewName },
+      };
+    });
+    agent.setSecurity(engine, () => users, () => true);
+  }
+
   private receive(agent: SnmpAgent, datagram: ListenDatagram): void {
     if (this.agent !== agent) return;
-    const message = datagram.payload as SnmpMessage | null;
-    if (message === null || typeof message !== 'object' || message.type !== 'snmp') return;
+    if (!isSnmpDatagram(datagram.payload)) return;
     agent.handleUdp(datagram.inPort, datagram.sourceIP, datagram.udp, datagram.destinationIP);
   }
 

@@ -130,7 +130,7 @@ PS C:\> secedit /export /cfg C:\Windows\Temp\apres.inf /areas SECURITYPOLICY
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
 PS C:\> Select-String -Path C:\Windows\Temp\apres.inf -Pattern Complexity
-C:\Windows\Temp\apres.inf:7:PasswordComplexity = 1
+Windows\Temp\apres.inf:7:PasswordComplexity = 1
 ```
 
 Le paramètre `/db` désigne une base de travail de `secedit` (elle est créée si elle n'existe pas), `/cfg` le modèle à appliquer, et `/areas SECURITYPOLICY` limite l'application à la stratégie de sécurité.
@@ -158,9 +158,9 @@ PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-
 PS C:\> Get-LocalUser -Name Administrator,marie,paul | Format-Table Name,PasswordLastSet
 Name                PasswordLastSet
 ----                ---------------
-Administrator 12/20/2026 2:29:01 PM
-marie         12/20/2026 2:29:01 PM
-paul          12/20/2026 2:29:01 PM
+Administrator 12/22/2026 8:47:02 AM
+marie         12/22/2026 8:47:02 AM
+paul          12/22/2026 8:47:02 AM
 ```
 
 ::: warning
@@ -230,14 +230,14 @@ Process Information:
 Network Information:
 	Workstation Name:	PC-PIRATE
 	Source Network Address:	203.0.113.66
-	Source Port:		36404
+	Source Port:		55062
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
 	Authentication Package:	NTLM
 	Transited Services:	-
-	Package Name (NTLM only):	NTLM V2
-	Key Length:		128
+	Package Name (NTLM only):	-
+	Key Length:		0
 ```
 
 Le journal nous en dit même beaucoup sur l'attaquant. L'événement **4740** donne, dans *Caller Computer Name*, le nom de la machine d'où venaient les essais. L'événement **4625** (« échec d'ouverture de session ») est plus bavard encore : *Failure Reason* explique pourquoi la porte est restée fermée (ici, `Account locked out.`, avec le code d'état `0xC0000234`), *Workstation Name* répète le nom de la machine et *Source Network Address* donne son adresse, `203.0.113.66`.

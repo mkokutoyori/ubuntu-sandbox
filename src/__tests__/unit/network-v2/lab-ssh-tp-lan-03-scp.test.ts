@@ -89,7 +89,7 @@ describe('scp: paths and targets', () => {
     const path = await writeLocal('PC11', 'rel.txt', 'rel');
     await scp('PC11', 'bob', `${path} bob@${lan.ip('PC6')}:rel.txt`);
     await scp('PC11', 'dave', `${path} dave@${lan.ip('PC6')}:rel.txt`);
-    expect((await lan.run('PC6', 'ls /home/bob/rel.txt /home/dave/rel.txt', undefined)).trim().split(/\s+/).sort()).toEqual(['/home/bob/rel.txt', '/home/dave/rel.txt']);
+    expect((await lan.run('PC6', 'sudo ls /home/bob/rel.txt /home/dave/rel.txt', undefined)).trim().split(/\s+/).sort()).toEqual(['/home/bob/rel.txt', '/home/dave/rel.txt']);
   });
 
   it('a remote directory target keeps the file name', async () => {
@@ -117,7 +117,7 @@ describe('scp: paths and targets', () => {
   it('a file copied to Linux belongs to the account that logged in, with the account umask', async () => {
     const path = await writeLocal('PC11', 'owner.txt', 'z');
     await scp('PC11', 'bob', `${path} bob@${lan.ip('PC6')}:owner.txt`);
-    expect((await lan.run('PC6', 'stat -c "%U:%G %a" /home/bob/owner.txt')).trim()).toBe('bob:bob 644');
+    expect((await lan.run('PC6', 'sudo stat -c "%U:%G %a" /home/bob/owner.txt')).trim()).toBe('bob:bob 644');
   });
 
   it('several sources to one directory', async () => {
@@ -283,7 +283,7 @@ describe('scp: the rights of each profile apply on the server', () => {
     const path = await writeLocal('PC11', 'carl.txt', 'c');
     const out = await scp('PC11', 'carl', `${path} carl@${lan.ip('PC6')}:carl.txt`);
     expect(out).toMatch(/This account is currently not available|lost connection|Connection closed/);
-    expect(await lan.run('PC6', 'ls /home/carl/carl.txt')).toContain('No such file');
+    expect(await lan.run('PC6', 'sudo ls /home/carl/carl.txt')).toContain('No such file');
   });
 
   it('Windows: a standard user cannot write to the system folder, the administrator can', async () => {
@@ -349,12 +349,12 @@ describe('scp: failures are reported the way scp reports them', () => {
     expect(bad).toContain('rc=1');
   });
 
-  it('a stopped server refuses the connection', async () => {
+  it('a stopped Windows server leaves the connection unanswered', async () => {
     await lan.asWindowsAdministrator('PC3', ['net stop sshd']);
     const path = await writeLocal('PC2', 'stopped.txt', 's');
     const out = await scp('PC2', 'alice', `${path} alice@${lan.ip('PC3')}:stopped.txt`);
     await lan.asWindowsAdministrator('PC3', ['net start sshd']);
-    expect(out).toContain('Connection refused');
+    expect(out).toContain('Connection timed out');
   });
 });
 

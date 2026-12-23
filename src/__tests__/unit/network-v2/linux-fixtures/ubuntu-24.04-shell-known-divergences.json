@@ -23,14 +23,6 @@
   "command": "wait abc",
   "reason": "not reproduced yet, see TODO.md"
  },
- "89": {
-  "command": "wait 99999",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "90": {
-  "command": "jobs -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "91": {
   "command": "fg",
   "reason": "not reproduced yet, see TODO.md"
@@ -51,22 +43,6 @@
   "command": "hash -z",
   "reason": "not reproduced yet, see TODO.md"
  },
- "106": {
-  "command": "history -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "107": {
-  "command": "history abc",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "108": {
-  "command": "history 1 2",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "109": {
-  "command": "pushd /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "112": {
   "command": "dirs -z",
   "reason": "not reproduced yet, see TODO.md"
@@ -81,14 +57,6 @@
  },
  "119": {
   "command": "ulimit -n -1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "122": {
-  "command": "exec nosuchcmd",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "123": {
-  "command": "exec /tmp/w/a.txt",
   "reason": "not reproduced yet, see TODO.md"
  },
  "127": {
@@ -118,10 +86,6 @@
  "184": {
   "command": "split /tmp/w/nothere",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "203": {
-  "command": "fmt /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
  },
  "216": {
   "command": "column /tmp/w/nothere",
@@ -191,10 +155,6 @@
   "command": "timeout abc sleep 1",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
- "277": {
-  "command": "timeout 1 nosuchcommand",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "278": {
   "command": "timeout -s NOSIG 1 sleep 1",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
@@ -202,10 +162,6 @@
  "279": {
   "command": "nice -n abc ls",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "280": {
-  "command": "nice nosuchcommand",
-  "reason": "not reproduced yet, see TODO.md"
  },
  "283": {
   "command": "env =x",
@@ -289,10 +245,6 @@
  },
  "341": {
   "command": "setfacl",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "342": {
-  "command": "curl",
   "reason": "not reproduced yet, see TODO.md"
  },
  "343": {

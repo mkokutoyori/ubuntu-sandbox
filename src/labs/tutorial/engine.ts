@@ -1,3 +1,4 @@
+import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
@@ -5,13 +6,17 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
-import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
+import { splitCmdArgs } from '@/network/devices/windows/cmdline';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import type { IShell } from '@/shell/IShell';
+import { NestedSshLogin } from '@/shell/NestedSshLogin';
+import { WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
 import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
@@ -60,7 +65,7 @@ export interface TutorialRun {
 }
 
 interface SessionCapableDevice {
-  openShellSession?(options: { user: string }): unknown;
+  openShellSession?(options: { user: string; onDesktop?: boolean }): unknown;
   executeCommandInSession?(command: string, session: unknown, opts?: { typed?: string }): Promise<string>;
   executeCommand(command: string, answers?: HeadlessAnswers): Promise<string>;
   getPrompt?(): string;
@@ -125,7 +130,41 @@ function promptedParts(launch: string, launchPrompt: string | undefined, transcr
 
 interface PowerShellRunner {
   readonly prompt: () => string;
-  readonly run: (line: string) => Promise<string>;
+  readonly run: (line: string, typed?: string) => Promise<string>;
+}
+
+async function playSshKeygen(device: Equipment, line: string, typed: string | undefined): Promise<{ output: string[]; exit: boolean; childShell?: IShell } | null> {
+  if (!(device instanceof WindowsPC) || typed === undefined || !/^ssh-keygen(\.exe)?(\s|$)/i.test(line)) return null;
+  const answers = typed.split('\n');
+  const output: string[] = [];
+  await device.runSshKeygenInteractive(splitCmdArgs(line).slice(1), {
+    print: (text) => { output.push(text); },
+    ask: async (question, hidden) => {
+      const answer = answers.shift() ?? '';
+      output.push(hidden ? question : `${question}${answer}`);
+      return answer;
+    },
+  });
+  return { output, exit: false };
+}
+
+async function playSshLogin(
+  device: Equipment, line: string, typed: string | undefined,
+): Promise<{ output: string[]; exit: boolean; childShell?: IShell } | null> {
+  if (!(device instanceof WindowsPC)) return null;
+  if (!WINDOWS_SSH_COMMAND_WORD.test(line) || /[|;&<>]/.test(line.replace(/"[^"]*"|'[^']*'/g, ''))) return null;
+  const login = new NestedSshLogin();
+  const answers = (typed ?? '').split('\n');
+  const output: string[] = [];
+  let progress = await login.launch(line, { defaultUser: device.getUserManager().currentUser, sourceDevice: device });
+  while (progress !== null) {
+    output.push(...progress.output);
+    if (progress.pendingInput === undefined) return { output, exit: false, childShell: progress.childShell };
+    const answer = answers.shift() ?? '';
+    output.push(progress.pendingInput.kind === 'password' ? progress.pendingInput.promptText : `${progress.pendingInput.promptText}${answer}`);
+    progress = await login.answer(answer);
+  }
+  return null;
 }
 
 function powershellOf(runners: Map<string, PowerShellRunner>, name: string, device: Equipment): PowerShellRunner {
@@ -136,9 +175,10 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
     const children: IShell[] = [];
     runner = {
       prompt: () => children[children.length - 1]?.getPrompt() ?? shell.getPrompt(),
-      run: async (line) => {
+      run: async (line, typed) => {
         const child = children[children.length - 1];
-        const result = child === undefined ? await shell.processLine(line) : await child.processLine(line);
+        const remote = child === undefined ? await playSshKeygen(device, line, typed) ?? await playSshLogin(device, line, typed) : null;
+        const result = remote ?? (child === undefined ? await shell.processLine(line) : await child.processLine(line));
         if (child !== undefined && result.exit === true) {
           children.pop();
           child.dispose();
@@ -167,8 +207,7 @@ function bashPromptOf(machine: LinuxMachine, user: string, cwd: string): string 
 
 function promptBefore(device: Equipment, step: TutorialStep, session: unknown): string | undefined {
   if (step.kind === 'shell' && device instanceof LinuxMachine && session !== undefined) {
-    const { user, cwd } = session as LinuxShellSession;
-    return bashPromptOf(device, user, cwd);
+    return plainPrompt(device.shellPromptOf(session as LinuxShellSession));
   }
   if (step.kind === 'shell' && device instanceof WindowsPC && session !== undefined) return device.commandPrompt(session as WindowsShellSession);
   return (device as unknown as SessionCapableDevice).getPrompt?.();
@@ -219,7 +258,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       }
       subShell.dispose();
     } else if (step.kind === 'rman') {
-      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)]);
+      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)], { user });
       const transcript = [...banner];
       const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { fromFile: false, asInclude: false, closing: false, readScript: () => null });
       for (let progress = session.next(); progress.done !== true; progress = session.next()) await settle(Promise.resolve());
@@ -236,15 +275,17 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = runner.prompt();
         keyboard.setTypedInput?.(step.typed);
         try {
-          parts.push({ command: single, prompt, output: await settle(runner.run(single)) });
+          parts.push({ command: single, prompt, output: await settle(runner.run(single, step.typed)) });
         } finally {
           keyboard.setTypedInput?.(undefined);
         }
       }
     } else {
       if (device.openShellSession !== undefined && !sessions.has(key)) {
-        const loginThroughSu = devices.get(step.device) instanceof LinuxMachine && user !== 'root' && device.executeCommandInSession !== undefined;
-        const session = device.openShellSession({ user: loginThroughSu ? 'root' : user });
+        const machine = devices.get(step.device);
+        const atTheDesktop = machine instanceof LinuxMachine && user === machine.getCurrentUser();
+        const loginThroughSu = machine instanceof LinuxMachine && !atTheDesktop && user !== 'root' && device.executeCommandInSession !== undefined;
+        const session = device.openShellSession({ user: loginThroughSu ? 'root' : user, onDesktop: atTheDesktop });
         if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
         sessions.set(key, session);
       }
@@ -253,12 +294,6 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         const machine = devices.get(step.device);
         const shellSession = sessions.get(key);
-        if (machine instanceof LinuxMachine && shellSession !== undefined && /^(exit|logout)$/.test(single.trim())) {
-          const left = machine.handleExitInSession(shellSession as LinuxShellSession);
-          if (!left.inSu) sessions.delete(key);
-          parts.push({ command: single, prompt, output: left.output });
-          continue;
-        }
         const played = machine instanceof LinuxMachine && shellSession !== undefined && step.typed !== undefined
           ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, step.typed))
           : null;
@@ -268,6 +303,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
             ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
             : device.executeCommand(single));
         const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
+        if (shellSession instanceof LinuxShellSession && shellSession.exitStatus !== null) sessions.delete(key);
         parts.push({ command: single, prompt, output });
       }
       consoleTap?.close();
@@ -275,13 +311,14 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const command = commands.join('\n');
     const output = parts.map((part) => part.output).filter((text) => text !== '').join('\n');
     for (const [name, pattern] of Object.entries(step.capture ?? {})) {
-      const found = pattern.exec(output);
+      const found = pattern.exec(stripAnsi(output));
       if (found !== null) variables[name] = found[1];
     }
+    const shown = stripAnsi(output);
     records.push({
       step, command, output, parts,
-      missing: step.expects.filter((pattern) => !pattern.test(output)).map(String),
-      forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(output)).map(String),
+      missing: step.expects.filter((pattern) => !pattern.test(shown)).map(String),
+      forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(shown)).map(String),
     });
   }
   return { records, variables };

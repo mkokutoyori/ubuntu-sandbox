@@ -625,6 +625,17 @@ export class FormatVolumeCmdlet implements ICmdlet {
 
 // ── Get-CimInstance (thin shim for the few classes scripts actually ask) ──
 
+const CIM_CLASS_NAME = 'CimClassName';
+
+export function cimClassOf(instance: PSValue): string {
+  return typeof instance === 'object' && instance !== null && !Array.isArray(instance)
+    ? psValueToString((instance as Record<string, PSValue>)[CIM_CLASS_NAME] ?? '') : '';
+}
+
+export function cimInstancesOf(ctx: CmdletContext, className: string): PSValue {
+  return cimInstances.instancesOf(ctx, className);
+}
+
 export class GetCimInstanceCmdlet implements ICmdlet {
   readonly name = 'get-ciminstance';
   readonly displayName = 'Get-CimInstance';
@@ -654,7 +665,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
     }
   }
 
-  private instancesOf(ctx: CmdletContext, className: string): PSValue {
+  instancesOf(ctx: CmdletContext, className: string): PSValue {
     // Win32_Process → forward to the Process provider.
     if (className === 'win32_process') {
       const procs = ctx.providers.processes;
@@ -738,7 +749,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
       const gateway = net.getDefaultGateway();
       return net.getAdapters().map(a => {
         const ips = net.getIPAddresses(a.name);
-        return {
+        const row: Record<string, PSValue> = {
           Description:      a.interfaceDescription,
           Index:            a.ifIndex,
           InterfaceIndex:   a.ifIndex,
@@ -749,7 +760,11 @@ export class GetCimInstanceCmdlet implements ICmdlet {
           IPSubnet:         ips.map(ip => SubnetMask.fromCIDR(ip.prefixLength).toString()),
           DefaultIPGateway: gateway ? [gateway] : [],
           DNSServerSearchOrder: net.getDnsServers(a.name),
-        } as Record<string, PSValue>;
+          SettingID:        a.interfaceGuid,
+          TcpipNetbiosOptions: ips.length > 0 ? net.getTcpipNetbios(a.interfaceGuid) : null,
+        };
+        Object.defineProperty(row, CIM_CLASS_NAME, { value: className, enumerable: false });
+        return row;
       }) as PSValue;
     }
     // Win32_UserAccount / Win32_Group → forward to the User provider.
@@ -850,7 +865,7 @@ export class GetComputerInfoCmdlet implements ICmdlet {
       WindowsInstallationType: read('InstallationType', 'Client'),
       WindowsVersion: read('ReleaseId', '2009'),
       WindowsBuildLabEx: `${buildNumber}.1.amd64fre.ni_release`,
-      OsName: `Microsoft ${productName}`,
+      OsName: ctx.providers.wmi?.instances('Win32_OperatingSystem')?.[0]?.Caption ?? `Microsoft ${productName}`,
       OsVersion: build,
       OsHardwareAbstractionLayer: build,
       CsDNSHostName: hostname,
@@ -866,3 +881,5 @@ export class GetComputerInfoCmdlet implements ICmdlet {
     return picked as PSValue;
   }
 }
+
+const cimInstances = new GetCimInstanceCmdlet();

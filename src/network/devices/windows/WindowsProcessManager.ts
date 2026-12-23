@@ -10,6 +10,7 @@
  *   - Process creation/termination with child cascade (/T tree kill)
  */
 
+import { WIN32_MESSAGES } from './Win32Messages';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { SHARED_HOST_IMAGES, type ServiceProcessHost, type WindowsService, type WindowsServiceManager } from './WindowsServiceManager';
@@ -94,7 +95,6 @@ const CRITICAL_PROCESSES = new Set([
 export class WindowsProcessManager implements ServiceProcessHost {
   private processes: Map<number, WindowsProcess> = new Map();
   private sharedHostOf: Map<string, number> = new Map();
-  private hostedBefore: Set<string> = new Set();
   private spawnedHosts: Set<number> = new Set();
   private nextPid = 100;
   /** Reactive sink — null until the device attaches its bus. */
@@ -189,6 +189,9 @@ export class WindowsProcessManager implements ServiceProcessHost {
     this.addProcess(1800, 'spoolsv.exe', 620, 'Services', 0,
       'NT AUTHORITY\\SYSTEM', 420, 12, 8192, 18000, 0.5, 'Running', '', false, true,
       ['Spooler']);
+    this.addProcess(2340, 'MsMpEng.exe', 620, 'Services', 0,
+      'NT AUTHORITY\\SYSTEM', 780, 32, 172032, 214000, 6.2, 'Running', '', true, true,
+      ['WinDefend']);
     this.addProcess(1088, 'sshd.exe', 620, 'Services', 0,
       'NT AUTHORITY\\SYSTEM', 260, 12, 8192, 18000, 0.4, 'Running', 'OpenSSH SSH Server', false, true,
       ['sshd']);
@@ -326,12 +329,11 @@ export class WindowsProcessManager implements ServiceProcessHost {
     const proc = this.processes.get(pid);
     if (!proc) return `ERROR: The process with PID ${pid} was not found.`;
     if (proc.systemOwned && !isAdmin) return `ERROR: Access is denied.`;
-    if (proc.critical) return `ERROR: The process "${proc.name}" with PID ${pid} is critical and cannot be terminated.`;
+    if (proc.critical) return `ERROR: The process "${proc.name}" with PID ${pid} could not be terminated.\nReason: ${WIN32_MESSAGES.get(5)}`;
 
     this.publishProcess(pid, proc.name, false, force);
     this.processes.delete(pid);
     for (const serviceName of proc.hostedServices) {
-      this.hostedBefore.add(serviceName.toLowerCase());
       this.sharedHostOf.delete(serviceName.toLowerCase());
       this.serviceManager?.recordCrash(serviceName, this.nowMs());
     }
@@ -371,7 +373,6 @@ export class WindowsProcessManager implements ServiceProcessHost {
     for (const proc of [...this.processes.values()]) {
       const idx = proc.hostedServices.findIndex(s => s.toLowerCase() === lower);
       if (idx === -1) continue;
-      this.hostedBefore.add(lower);
       const shared = SHARED_HOST_IMAGES.has(proc.name.toLowerCase());
       if (!shared && proc.hostedServices.length === 1) {
         this.exit(proc);
@@ -400,7 +401,6 @@ export class WindowsProcessManager implements ServiceProcessHost {
       host.hostedServices.push(service.name);
       return;
     }
-    if (service.builtIn && !this.hostedBefore.has(lower)) return;
     const spawned = this.spawnProcess(service.processName, SERVICES_EXE_PID, service.account, {
       hostedServices: [service.name], systemOwned: true, commandLine: service.binaryPath,
     });
