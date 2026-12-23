@@ -63,6 +63,7 @@ import {
 import { resumeSimulationClockAt, simulationDate } from '@/network/core/SystemClock';
 import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
+import { followSavedAccountNumbers } from './linuxAccountNumbers';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
 import { Firewall } from '@/network/devices/firewall/Firewall';
 import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
@@ -1619,6 +1620,10 @@ function restoreLinuxFiles(
   removedPaths: string[] = [], symlinks: TopologySymlinkExport[] = [],
 ): void {
   const vfs = linuxVfs(device);
+  followSavedAccountNumbers(vfs, (path) => {
+    const saved = files.find((file) => file.path === path);
+    return saved === undefined ? null : unpackedContent(saved).text;
+  });
   for (const path of removedPaths) vfs.rmrf(path);
   for (const d of [...directories].sort((a, b) => a.path.length - b.path.length)) {
     const owner = nearestExistingOwner(vfs, d.path);
