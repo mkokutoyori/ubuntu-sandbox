@@ -21,14 +21,14 @@ const sql = (...lines: string[]): Promise<string> => server.executeCommand(
 interface AuditFile { readonly spid: string; readonly orapid: string; readonly records: string[] }
 
 const auditFiles = async (): Promise<AuditFile[]> => {
-  const names = (await server.executeCommand(`ls -tr ${ADUMP}`)).split(/\s+/).filter(name => name.endsWith('.aud'));
+  const names = (await server.executeCommand(`ls ${ADUMP}`)).split(/\s+/).filter(name => name.endsWith('.aud'));
   const files = await Promise.all(names.map(name => server.executeCommand(`cat ${ADUMP}/${name}`)));
   return files.map((text, index) => ({
     spid: /_ora_(\d+)_/.exec(names[index])![1],
     orapid: /Oracle process number: (\d+)/.exec(text)?.[1] ?? '',
     records: [...text.matchAll(/ACTION :\[\d+\] '([\s\S]*?)'\nDATABASE USER[\s\S]*?STATUS:\[\d+\] '(\d+)'\nDBID:\[\d+\] '(\d*)'\nSESSIONID:\[\d+\] '(\d*)'/g)]
       .map(([, action, status, dbid, session]) => `${action.startsWith(SGA_QUERY) ? 'V$SGA' : action}|${status}|${dbid === '' ? '-' : 'dbid'}|${session === '' ? '-' : session}`),
-  }));
+  })).sort((left, right) => Number(left.spid) - Number(right.spid) || Number(left.orapid) - Number(right.orapid));
 };
 
 const freshTrail = (): Promise<string> => server.executeCommand(`rm -f ${ADUMP}/*.aud`);
