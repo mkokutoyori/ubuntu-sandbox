@@ -3114,19 +3114,6 @@ qui existaient — le point d'accroche unique du DNAT (qui inscrit déjà
 son choix dans la session, donc la persistance était gratuite),
 `FirewallPing` et `dialTcp`.
 
-### [debug] `diagnose debug flow show iprope` est refuse
-Les trois options de `show` sont desormais LUES (`function-name`, `console`,
-`iprope`) au lieu d'etre confondues, mais `iprope` est refuse en nommant ce
-qui manque : un vrai FortiGate ajoute a la trace les lignes de consultation
-de la table `iprope` (le mecanisme noyau de choix de politique), et ce
-simulateur n'en produit aucune.
-**Mesure** : `diagnose debug flow show iprope enable` rend `Command fail`
-avec la raison ; la trace de `diagnose debug enable` ne change pas.
-**Report** : ecrire ces lignes demanderait d'inventer un journal de
-consultation que le moteur de politiques ne tient pas. La politique retenue
-EST deja nommee dans la trace (`Allowed by Policy-2`), donc l'option
-n'apporterait qu'un texte fabrique.
-
 ### [durcissement] `config system replacemsg` ne porte que le groupe `admin`
 Un vrai FortiGate en a une vingtaine (`auth`, `http`, `ftp`, `mail`,
 `spam`, `alertmail`, `sslvpn`, `nac-quar`, `traffic-quota`...).
