@@ -308,6 +308,14 @@ export class OracleStorage extends BaseStorage {
     return Array.from(this.tablespaces.values());
   }
 
+  settleDatafilesAt(scn: number): void {
+    for (const entry of this.getAllTablespaces().flatMap((tablespace) => tablespace.datafiles)) {
+      if (entry.restoredCheckpoint?.scn !== scn) continue;
+      delete entry.needsRecovery;
+      delete entry.restoredCheckpoint;
+    }
+  }
+
   /**
    * Canonical datafile enumeration — FILE# assigned sequentially in
    * tablespace order with temp files excluded, exactly like V$DATAFILE.
