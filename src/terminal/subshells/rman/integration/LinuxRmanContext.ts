@@ -24,7 +24,7 @@ import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
   IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
-  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  SqlStatementOutcome, SqlQueryOutcome, SqlReportOutcome, DescribeOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
@@ -43,6 +43,10 @@ import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/or
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '@/database/oracle/security/types';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { dataColumnsOf, type SessionDisplay } from '@/database/oracle/commands/QueryResultRenderer';
+import { describeObject } from '@/database/oracle/commands/DescribeObject';
+import { anonymousBlockFailed, type ResultSet } from '@/database/engine/executor/ResultSet';
+import { isPlsqlBlock } from '../core/sqlStatement';
 import { ParserError } from '@/database/engine/parser/ParserError';
 import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -75,7 +79,10 @@ interface FsCapableEquipment {
   setOverwrittenFileRanges?(path: string, ranges: readonly ByteRange[]): void;
 }
 
+const LOB_CHARACTERS_SHOWN = 80;
+
 interface SqlAnswer {
+  readonly isQuery?: boolean;
   readonly columns?: ReadonlyArray<{ readonly name: string }>;
   readonly rows?: ReadonlyArray<ReadonlyArray<unknown>>;
   readonly message?: string;
@@ -484,6 +491,28 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const executed = this._executeSql(statement);
     if (executed.ok === false) return executed;
     return { ok: true, columns: (executed.result.columns ?? []).map(column => column.name), rows: executed.result.rows ?? [] };
+  }
+
+  reportSqlStatement(statement: string): SqlReportOutcome {
+    const executed = this._executeSql(statement);
+    if (executed.ok === false) return executed;
+    const { result } = executed;
+    if (isPlsqlBlock(statement) && result.message !== undefined && anonymousBlockFailed(result.message)) return { ok: false, error: result.message };
+    if (result.isQuery !== true) return { ok: true, columns: null };
+    const session = this._sysdbaExecutor?.getContext().session as SessionDisplay | undefined;
+    return { ok: true, columns: dataColumnsOf(result as unknown as ResultSet, session, this._sysdbaExecutor?.serverZone(), LOB_CHARACTERS_SHOWN) };
+  }
+
+  describeObject(objectName: string): DescribeOutcome {
+    if (this._netSession) {
+      const answer = callOverOracleNet(this._netSession, { call: OracleNetCallId.Describe, body: { objectName } });
+      if (answer.status === OracleNetCallStatus.Error) return { ok: false, error: answer.error };
+      return answer.result?.described ? { ok: true, described: answer.result.described } : { ok: false, error: ORACLE_ERRORS.ORA_03113 };
+    }
+    const oracle = this._oracle;
+    if (!oracle) return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
+    const executor = this._rmanExecutor(oracle);
+    return { ok: true, described: describeObject(oracle, executor, executor.getContext().currentSchema, objectName) };
   }
 
   private _executeSql(statement: string): { readonly ok: true; readonly result: SqlAnswer } | { readonly ok: false; readonly error: string } {

@@ -559,21 +559,12 @@ minutes environ le bloc `ORA-39171: Job is experiencing a resumable wait.` / `Re
 ligne : une instruction ne peut pas attendre qu'un administrateur agrandisse le quota. Il y faut `ALTER SESSION ENABLE RESUMABLE`, `DBA_RESUMABLE` et une
 instruction que l'on puisse suspendre.
 
-### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
-**Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
-(`rman@<hote> (TNS V1-V3)` dans V$SESSION, ligne SESSION de V$RMAN_STATUS), ses canaux n'en ouvrent toujours aucune :
-`channel ORA_DISK_1: SID=100 device type=DISK` annonce un SID qu'aucune ligne de V$SESSION ne porte. Ce SID est invente a
-cinq endroits qui disent le meme fait chacun a sa facon (`channel/ReactiveChannelPool.ts` `_sidCounter = 100`,
-`core/automaticChannelSession.ts`, `core/maintenanceChannels.ts` `nextSid`, `core/unknownTarget.ts` `COPY_CHANNEL`,
-`commands/ChangeCommand.ts` `CHANNEL`). Trois choses en dependent et ne sont pas faites : V$SESSION_LONGOPS (la reference
-19c, « Tuning RMAN Performance », donne ses lignes `RMAN: full datafile backup`, `RMAN: aggregate input|output` avec le SID
-du canal), la forme `id=<chaine>, ch=<canal>` que SET COMMAND ID ecrit dans CLIENT_INFO des canaux, et l'attribution
-des lignes de V$RMAN_OUTPUT d'un bloc RUN a chacune de ses commandes : le terminal imprime la sortie du bloc d'un seul
-tenant apres le bloc, a travers sa couche de texte des canaux (`allocated channel` / `using channel`), si bien que toutes
-ses lignes vont a la derniere commande journalisee du bloc.
-**Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
-passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
-lignes `SID=100` des rendus du livre changent avec elle.
+### [oracle] RMAN : V$SESSION_LONGOPS reste vide, et V$RMAN_OUTPUT donne la sortie d'un bloc RUN a sa derniere commande
+**Mesure** : les canaux ouvrent maintenant de vraies sessions du serveur (SID, CLIENT_INFO), mais aucune ligne `RMAN: full datafile
+backup` / `RMAN: aggregate input|output` n'est ecrite dans V$SESSION_LONGOPS, et le terminal imprime la sortie d'un bloc RUN d'un
+seul tenant apres le bloc : toutes ses lignes vont a la derniere commande journalisee du bloc.
+**Pourquoi ce n'est pas ferme** : une sauvegarde du simulateur se termine dans la commande qui la lance, il n'y a pas de duree a
+montrer ; les lignes d'une operation terminee sont a relever sur la 19.9 de reference avant d'etre ecrites.
 
 ### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
 **Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules

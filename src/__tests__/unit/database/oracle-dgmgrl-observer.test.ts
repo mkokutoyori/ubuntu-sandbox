@@ -1,6 +1,6 @@
 /*
  * Sonde — l'observateur et le fast-start failover du broker. Les textes sont ceux de la documentation Oracle Data Guard Broker (26ai, lue le jour du developpement, docs.oracle.com) :
- * ENABLE FAST_START FAILOVER -> `Enabled in Zero Data Loss Mode.` (page ENABLE FAST_START FAILOVER, exemple 1) ; DISABLE FAST_START FAILOVER -> `Disabled.` ; START OBSERVER -> `Observer started`
+ * ENABLE FAST_START FAILOVER -> `Enabled in Zero Data Loss Mode.` (page ENABLE FAST_START FAILOVER, exemple 1) ; DISABLE FAST_START FAILOVER -> `Disabled.` ; START OBSERVER obs1 -> `Observer 'obs1' started`
  * et, en arriere-plan, `Submitted command "START OBSERVER" using connect identifier "..."` ; STOP OBSERVER -> la page ne montre pas de sortie, le simulateur dit `Done.` (texte de la page de depannage) ;
  * SHOW FAST_START FAILOVER et SHOW OBSERVER suivent les dispositions des pages du meme nom ; sans observateur, `Warning: ORA-16819: fast-start failover observer not started` sous chaque membre et
  * `WARNING` comme etat ; `ORA-16693: requirements not met for enabling fast-start failover` quand le mode de protection est MaxAvailability mais que la cible n'est pas en SYNC (page d'erreur ORA-16693) ;

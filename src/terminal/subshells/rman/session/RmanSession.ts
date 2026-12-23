@@ -23,6 +23,9 @@ import { RmanEventBus } from '../reactive/RmanEventBus';
 import { createAggregations, type ReactiveAggregations, type SessionMetrics } from '../reactive/aggregations';
 import { ReactiveChannelPool } from '../channel/ReactiveChannelPool';
 import { channelsInForce } from '../core/channelAllocation';
+import { DEFAULT_NUMBER_WIDTH } from '../core/queryReport';
+import { isPlsqlBlock, isSqlStatement } from '../core/sqlStatement';
+import { commentStart } from '../core/statementReader';
 import { BlockBody, closingBraceAt, withoutBlockOpening } from '../core/blockBody';
 import { RmanBusBridge } from '../RmanBusBridge';
 import { InMemoryRmanCatalog } from '../catalog/InMemoryRmanCatalog';
@@ -96,18 +99,7 @@ function punctuationStack(): string[] {
 }
 
 function withoutComment(line: string): string {
-  let quote: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quote !== null) {
-      if (ch === quote) quote = null;
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (ch === '#') {
-      return line.slice(0, i);
-    }
-  }
-  return line;
+  return line.slice(0, commentStart(line, null));
 }
 
 const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
@@ -280,6 +272,7 @@ export class RmanSession implements IRmanSession {
     if (cleaned === '' || this._block !== null || this._scriptCapture !== null || this._scriptHead !== null || SCRIPT_HEAD.test(cleaned)) return null;
     const cleanedUpper = cleaned.toUpperCase();
     if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
+    if (isSqlStatement(cleaned)) return null;
     const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
     if (verdict !== null) return verdict;
     const stray = releaseChannelNameError(cleaned) ?? strayWordStatementError(cleaned);
@@ -294,6 +287,9 @@ export class RmanSession implements IRmanSession {
 
   processLine(line: string): Result<string[], RmanError> {
     this._journal.statement();
+    if (this._block === null && this._scriptCapture === null && isPlsqlBlock(line)) {
+      return this._dispatchOnTarget(line);
+    }
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
     if (this._scriptCapture !== null) return this._captureScriptLine(uncommented, line);
@@ -335,6 +331,7 @@ export class RmanSession implements IRmanSession {
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
     const cleanedUpper = cleaned.toUpperCase();
+    if (isSqlStatement(cleaned)) return this._dispatchOnTarget(cleaned);
 
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
@@ -401,6 +398,11 @@ export class RmanSession implements IRmanSession {
 
     this._selfShutdown = /^(?:SHUTDOWN|STARTUP\s+FORCE)\b/i.test(cleanedUpper);
     return this._dispatchAudited(cleaned);
+  }
+
+  private _dispatchOnTarget(statement: string): Result<string[], RmanError> {
+    if (!this._targetConnected()) return err(notConnectedToTargetError(statement, this.wallNow()));
+    return this._dispatchAudited(statement);
   }
 
   takeSuspendedDeletion(): DeletionPreview | null {
@@ -496,6 +498,10 @@ export class RmanSession implements IRmanSession {
     if (refused === null) return ok([]);
     this._scriptCapture = null;
     return err(refused);
+  }
+
+  isTargetConnected(): boolean {
+    return this._targetConnected();
   }
 
   private _targetConnected(): boolean {
@@ -631,6 +637,7 @@ export class RmanSession implements IRmanSession {
       setBackupCopies: this._setBackupCopies,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
+      setNumberWidth: this._setNumberWidth,
       setCommandId: (id: string) => {
         this._journal.setCommandId(id, this._blockDepth > 0);
         if (this._blockDepth > 0) this.channelSessions.identifyCommands(id);
@@ -645,6 +652,8 @@ export class RmanSession implements IRmanSession {
 
   private readonly _auditedOperations = new Set<string>();
   private _targetUser = 'SYS';
+
+  private readonly _setNumberWidth = { value: DEFAULT_NUMBER_WIDTH };
 
   private _failedJob: RmanError | null = null;
 

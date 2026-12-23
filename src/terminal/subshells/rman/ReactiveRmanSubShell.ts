@@ -51,6 +51,7 @@ import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS
 import { echoGap, echoedCommand } from './core/batchEcho';
 import { RmanStatementReader, positionInStatement, type ReadStatement } from './core/statementReader';
 import { unknownWordSyntaxError } from './core/storedScriptSyntax';
+import { isDescribe, isSqlStatement } from './core/sqlStatement';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
 function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null {
@@ -82,6 +83,7 @@ const RMAN_PROCESS_TITLE = 'rman';
 
 interface StatementLineResult extends SubShellResult {
   readonly statements?: string[][];
+  readonly verbatim?: boolean;
 }
 
 export class ReactiveRmanSubShell implements ISubShell {
@@ -352,6 +354,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     let hostShell: SubShellResult['hostShell'];
     for (const unit of units) {
       const result = unit.kind === 'line' ? this._runStatement(unit.text) : this._runReadStatement(unit.statement);
+      if (output.length > 0 && output.at(-1) !== '' && result.output.length > 0 && unit.kind === 'statement' && isSqlStatement(unit.statement.text)) output.push('');
       output.push(...result.output);
       statements?.push(result.output);
       hostShell = result.hostShell ?? hostShell;
@@ -365,7 +368,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       }
     }
     if (this._session.continuing?.() === true) this._blockLine = 2;
-    return { output, statements, exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+    return { output, statements, verbatim: units.length > 0 && units.every(unit => unit.kind === 'statement' && isSqlStatement(unit.statement.text)), exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
   }
 
   private _runReadStatement(statement: ReadStatement): SubShellResult {
@@ -380,6 +383,11 @@ export class ReactiveRmanSubShell implements ISubShell {
       return rmanMessage(RMAN_ERRORS.RMAN_01007_AT, position.line, position.column);
     });
     return { ...result, output };
+  }
+
+  private _needsRepository(statement: string): boolean {
+    if (REPOSITORY_COMMAND.test(statement)) return true;
+    return this._session.isTargetConnected?.() === true && (isSqlStatement(statement) || isDescribe(statement));
   }
 
   private _runStatement(line: string): SubShellResult {
@@ -426,7 +434,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     if (result.ok === false) {
       const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558' || rmanErrorCode(result.error.message.split('\n')[0]) === 558;
-      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
+      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && this._needsRepository(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
       const announced = this._noticeAhead(result.error.preamble ?? []);
       const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), this._session.automaticChannelCount?.() ?? 1, announced) : [];
@@ -446,7 +454,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const exitNow = this._shouldExit || statement === 'EXIT' || statement === 'QUIT';
 
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
-      && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
+      && this._needsRepository(trimmed) && result.value.length > 0;
     if (printsNotice) this._repositoryNoticePrinted = true;
     const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.findIndex(line => REPOSITORY_READING_LINES.has(line));
     const reported = readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), RMAN_REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];

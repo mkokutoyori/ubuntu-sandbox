@@ -44,7 +44,7 @@ import {
 } from './RecoveryCatalogCommands';
 import { SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand } from './DatabaseStateCommands';
 import {
-  ShutdownCommand, StartupCommand, AlterStatementCommand,
+  ShutdownCommand, StartupCommand,
 } from './InstanceControlCommands';
 import { BlockRecoverCommand } from './BlockRecoverCommand';
 import { RestoreSystemCommand } from './RestoreSystemCommands';
@@ -56,6 +56,8 @@ import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
+import { isSqlStatement } from '../core/sqlStatement';
+import { DescribeCommand, SqlStatementCommand } from './SqlStatementCommand';
 import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
@@ -129,6 +131,7 @@ const POLICY_DRIVEN_REPORT = /^REPORT\s+(?:OBSOLETE|NEED\s+BACKUP)\b(?!.*\b(?:RE
 
 export class RmanCommandDispatcher {
   private readonly _entries: DispatchEntry[] = [];
+  private readonly _sql = new SqlStatementCommand();
 
   constructor() { this._registerDefaults(); }
 
@@ -138,10 +141,11 @@ export class RmanCommandDispatcher {
 
   recognizes(line: string): boolean {
     const trimmed = normalizedBackupLine(line);
-    return this._entries.some(({ pattern }) => pattern.test(trimmed.toUpperCase()));
+    return isSqlStatement(line) || this._entries.some(({ pattern }) => pattern.test(trimmed.toUpperCase()));
   }
 
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    if (isSqlStatement(line)) return this._sql.execute([line], cmdCtx);
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
     const backupTail = backupTailVerdict(typedBackupLine(line), allocated);
@@ -273,7 +277,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST DB_UNIQUE_NAME (?:OF DATABASE|ALL)$/i,                           command: new ListDbUniqueNameCommand() },
       { pattern: /^SHUTDOWN(?:\s+(IMMEDIATE|ABORT|NORMAL|TRANSACTIONAL))?$/i,     command: new ShutdownCommand() },
       { pattern: /^STARTUP((?:\s+FORCE)?(?:\s+DBA)?(?:\s+(?:NOMOUNT|MOUNT|OPEN))?(?:\s+PFILE\s*=\s*'[^']+')?)$/i, command: new StartupCommand() },
-      { pattern: /^(ALTER\b.*)$/i, command: new AlterStatementCommand() },
+      { pattern: /^DESC(?:RIBE)?\s+(\S+)$/i, command: new DescribeCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },
       { pattern: /^SQL ("[^"]+"|'[^']+')$/i,                                     command: new SqlMacroCommand() },
@@ -535,6 +539,7 @@ export class RmanCommandDispatcher {
       { pattern: /^SWITCH DATAFILE (\d+) TO COPY$/i,                         command: new SwitchCommand('DATAFILE') },
       { pattern: /^SET DBID\s+(\d+)$/i,                                   command: new SetCommand('DBID') },
       { pattern: /^SET COMMAND ID TO (?:'([^']*)'|"([^"]*)")$/i,               command: new SetCommand('COMMAND_ID') },
+      { pattern: /^SET NUMWIDTH\s+(\d+)$/i,                              command: new SetCommand('NUMWIDTH') },
       { pattern: /^SET BACKUP COPIES\s+(\d+)$/i,                         command: new SetCommand('BACKUP_COPIES') },
       { pattern: /^SET ARCHIVELOG DESTINATION TO '([^']*)'$/i,           command: new SetCommand('ARCHIVELOG_DESTINATION') },
       { pattern: /^SET AUTOLOCATE (ON|OFF)$/i,                           command: new SetCommand('AUTOLOCATE') },

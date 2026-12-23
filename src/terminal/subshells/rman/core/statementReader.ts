@@ -1,3 +1,5 @@
+import { closesPlsqlBlock, isPlsqlBlock, isSqlStatement } from './sqlStatement';
+
 export interface StatementPiece {
   readonly text: string;
   readonly line: number;
@@ -13,10 +15,14 @@ export type ReadUnit =
   | { readonly kind: 'line'; readonly text: string }
   | { readonly kind: 'statement'; readonly statement: ReadStatement };
 
-const LINE_COMMAND = /^(?:@|(?:STARTUP|SHUTDOWN|CONNECT|SPOOL|DEBUG|EXIT|QUIT|SET\s+(?:ECHO|DBID))(?![\w$#]))/i;
+const LINE_COMMAND = /^(?:@|(?:STARTUP|SHUTDOWN|CONNECT|SPOOL|DEBUG|DESC(?:RIBE)?|EXIT|QUIT|SET\s+(?:ECHO|DBID))(?![\w$#]))/i;
 const BLOCK_OPENING = /^(?:\{|RUN(?![\w$#])|(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT(?![\w$#]))/i;
 
-function commentStart(line: string, quote: string | null): number {
+function isInsideAName(line: string, index: number): boolean {
+  return index > 0 && /[\w$#]/.test(line[index - 1]);
+}
+
+export function commentStart(line: string, quote: string | null): number {
   let open = quote;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
@@ -24,7 +30,7 @@ function commentStart(line: string, quote: string | null): number {
       if (ch === open) open = null;
     } else if (ch === "'" || ch === '"') {
       open = ch;
-    } else if (ch === '#') {
+    } else if (ch === '#' && !isInsideAName(line, i)) {
       return i;
     }
   }
@@ -39,6 +45,7 @@ export class RmanStatementReader {
   private _pieces: StatementPiece[] = [];
   private _quote: string | null = null;
   private _blankLines = 0;
+  private _inPlsqlBlock = false;
 
   constructor(private readonly _alreadyWrong: (text: string) => boolean = () => false) {}
 
@@ -52,6 +59,7 @@ export class RmanStatementReader {
     this._pieces = [];
     this._quote = null;
     this._blankLines = 0;
+    this._inPlsqlBlock = false;
   }
 
   private _takePieces(): StatementPiece[] {
@@ -62,7 +70,19 @@ export class RmanStatementReader {
     return pieces;
   }
 
+  private _readPlsqlLine(line: string): ReadUnit[] {
+    if (!closesPlsqlBlock(line)) {
+      this._inPlsqlBlock = true;
+      this._pieces.push({ text: line, line: this.nextLine, column: 1 });
+      return [];
+    }
+    const pieces = this._pieces;
+    this.clear();
+    return [{ kind: 'statement', statement: { text: pieces.map(piece => piece.text).join('\n'), pieces } }];
+  }
+
   read(line: string): ReadUnit[] {
+    if (this._inPlsqlBlock || (this._pieces.length === 0 && isPlsqlBlock(line))) return this._readPlsqlLine(line);
     if (this._pieces.length === 0) {
       const statementStart = line.slice(0, commentStart(line, null)).trim();
       if (line.trim() === '') {
@@ -85,7 +105,8 @@ export class RmanStatementReader {
         continue;
       }
       if (ch === "'" || ch === '"') { this._quote = ch; continue; }
-      if (ch === '#') { end = i; break; }
+      if (ch === '#' && !isInsideAName(line, i)) { end = i; break; }
+      if (ch === '-' && line[i + 1] === '-' && isSqlStatement(`${this.pendingText()} ${line}`)) { end = i; break; }
       if (ch !== ';') continue;
       this._pieces.push({ text: line.slice(start, i + 1), line: lineNumber, column: start + 1 });
       const pieces = this._takePieces();

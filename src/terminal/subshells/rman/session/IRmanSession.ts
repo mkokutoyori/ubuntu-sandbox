@@ -15,6 +15,7 @@ export interface IRmanSession {
   readonly events$: RmanObservable<RmanEvent>;
   readonly state:   RmanSessionState;
   readonly usesRecoveryCatalog?: boolean;
+  isTargetConnected?(): boolean;
   connect(target?: string): Result<void, RmanError>;
   processLine(line: string): Result<string[], RmanError>;
   parseError?(line: string): RmanError | null;

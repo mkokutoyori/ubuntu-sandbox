@@ -48,6 +48,10 @@ export interface ResultSet {
   continuation?: () => ResultSet;
 }
 
+export function anonymousBlockFailed(message: string): boolean {
+  return /^(?:ORA|PLS)-\d+/.test(message) && !message.endsWith('PL/SQL procedure successfully completed.');
+}
+
 /**
  * Create an empty result set for non-query statements.
  */

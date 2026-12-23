@@ -3,6 +3,8 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { DataColumn } from '@/database/oracle/commands/QueryResultRenderer';
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
@@ -221,6 +223,8 @@ export interface IRmanOracleContext {
   getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   querySqlStatement?(statement: string): SqlQueryOutcome;
+  reportSqlStatement?(statement: string): SqlReportOutcome;
+  describeObject?(objectName: string): DescribeOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordAggregateInput?(blocks: number, startedAt: number, updatedAt: number): void;
   recordBackupPieceDeleted?(handle: string): void;
@@ -261,6 +265,14 @@ export interface IRmanOracleContext {
 
 export type SqlStatementOutcome =
   | { readonly ok: true;  readonly lines: readonly string[] }
+  | { readonly ok: false; readonly error: string };
+
+export type SqlReportOutcome =
+  | { readonly ok: true;  readonly columns: readonly DataColumn[] | null }
+  | { readonly ok: false; readonly error: string };
+
+export type DescribeOutcome =
+  | { readonly ok: true;  readonly described: DescribedObject }
   | { readonly ok: false; readonly error: string };
 
 export type SqlQueryOutcome =
