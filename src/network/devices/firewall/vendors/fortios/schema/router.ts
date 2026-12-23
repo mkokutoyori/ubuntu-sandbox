@@ -1,7 +1,7 @@
 import * as rejections from './rejections';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiObjectView, type FortiTableSpec,
+  type FortiCommitContext, type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { FortiMessages } from '../FortiMessages';
 import { parseIpv6Prefix } from './system';
@@ -70,6 +70,19 @@ export const ROUTER_STATIC6: FortiTableSpec = {
   },
 };
 
+const SDWAN_ROUTE_DISTANCE = '1';
+
+function sdwanRouteDefaults(route: FortiObjectView, context: FortiCommitContext): Readonly<Record<string, readonly string[]>> {
+  const leavesThroughZone = route.effective('sdwan-zone').some(name => name !== '')
+    || context.device.isSdwanZone(route.effective('device')[0] ?? '');
+  return leavesThroughZone ? { distance: [SDWAN_ROUTE_DISTANCE] } : {};
+}
+
+function staticRouteDistance(route: FortiObjectView, context: FortiCommitContext): number {
+  const values = route.isExplicit('distance') ? route.effective('distance') : sdwanRouteDefaults(route, context).distance ?? route.effective('distance');
+  return Number.parseInt(values[0] ?? '10', 10);
+}
+
 export const ROUTER_STATIC: FortiTableSpec = {
   path: ['router', 'static'],
   kind: 'table',
@@ -109,6 +122,7 @@ export const ROUTER_STATIC: FortiTableSpec = {
     },
     enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
   ],
+  commitDefaultsFrom: sdwanRouteDefaults,
   onCommit(object, context) {
     const destination = object.effective('dst');
     const zones = object.effective('sdwan-zone').filter(name => name !== '');
@@ -124,8 +138,9 @@ export const ROUTER_STATIC: FortiTableSpec = {
       gateway: object.effective('gateway')[0] ?? '0.0.0.0',
       iface: object.effective('device')[0] ?? '',
       sdwanZones: zones,
-      distance: Number.parseInt(object.effective('distance')[0] ?? '10', 10),
+      distance: staticRouteDistance(object, context),
       priority: Number.parseInt(object.effective('priority')[0] ?? '0', 10),
+      weight: Number.parseInt(object.effective('weight')[0] ?? '0', 10),
       blackhole: object.effective('blackhole')[0] === 'enable',
       enabled: object.effective('status')[0] !== 'disable',
     });

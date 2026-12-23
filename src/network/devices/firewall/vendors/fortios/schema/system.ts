@@ -417,6 +417,8 @@ export const SYSTEM_PASSWORD_POLICY: FortiTableSpec = {
   },
 };
 
+const mailAuthenticated = (object: FortiObjectView): boolean => object.effective('authenticate')[0] === 'enable';
+
 export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
   path: ['system', 'email-server'],
   kind: 'object',
@@ -431,6 +433,8 @@ export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
     address('source-ip', 'SMTP server IPv4 source IP.', '0.0.0.0'),
     { ...text('source-ip6', 'SMTP server IPv6 source IP.', '::'), quoted: false },
     enable('authenticate', 'Enable/disable authentication.'),
+    { ...text('username', 'SMTP server user name for authentication.'), availableWhen: mailAuthenticated },
+    { ...text('password', 'SMTP server user password for authentication.'), quoted: true, secret: true, availableWhen: mailAuthenticated },
     enable('validate-server', 'Enable/disable validation of server certificate.'),
     choice('security', 'Connection security used by the email server.', [{ keyword: 'none', description: 'None.' }, { keyword: 'starttls', description: 'STARTTLS.' }, { keyword: 'smtps', description: 'SSL/TLS.' }], 'smtps'),
     choice('ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).', [{ keyword: 'default', description: 'Follow system global setting.' }, { keyword: 'SSLv3', description: 'SSLv3.' }, { keyword: 'TLSv1', description: 'TLSv1.' }], 'default'),
@@ -440,7 +444,13 @@ export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
   ],
   onCommit(object, context) {
     context.device.applyEmailServer({
-      server: object.effective('server')[0] ?? '', replyTo: object.effective('reply-to')[0] ?? '',
+      server: object.effective('server')[0] ?? '',
+      port: object.isExplicit('port') ? Number(object.effective('port')[0]) : undefined,
+      security: (object.effective('security')[0] ?? 'smtps') as EmailSecurity,
+      replyTo: object.effective('reply-to')[0] ?? '',
+      validateServer: object.effective('validate-server')[0] === 'enable',
+      credentials: object.effective('authenticate')[0] === 'enable'
+        ? { username: object.effective('username')[0] ?? '', password: object.effective('password')[0] ?? '' } : undefined,
     });
   },
 };

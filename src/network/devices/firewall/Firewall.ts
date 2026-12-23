@@ -70,6 +70,10 @@ import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
 import { PacketSniffers, type SnifferProfile } from './inspection/PacketSniffers';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
+import { buildAutomation, type FirewallAutomation } from './automation/AutomationWiring';
+import type { AutomationEngine } from './automation/AutomationEngine';
+import { NO_EMAIL_SERVER, type EmailServerSettings } from './mgmt/EmailService';
+import type { BanCause, BannedSources } from './policy/BannedSources';
 import { conserveLogDraft } from './health/ConserveEvent';
 import { vdomFootprint, cacheFootprint } from './health/MemoryFootprint';
 import { StreamAssembler, oversizeLimitBytes } from './inspection/StreamAssembler';
@@ -175,7 +179,6 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
-import { relayToRecipient } from '../../smtp/relay';
 import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
@@ -288,6 +291,15 @@ export interface TrafficLogger {
   onDosAnomaly?(finding: DosFinding, iface: string, traffic: DosTraffic): void;
   onLocalTraffic?(facts: LocalTrafficFacts): void;
   onInspected?(context: PacketContext, verdict: UtmVerdict): void;
+}
+
+const QUARANTINE_CAUSES: Readonly<Partial<Record<UtmVerdict['kind'], BanCause>>> = Object.freeze({
+  virus: 'AV', 'ips-blocked': 'IPS', 'application-blocked': 'APP',
+});
+
+function clientOf(context: PacketContext): string | undefined {
+  if (context.session !== undefined) return context.session.c2s.sourceIP;
+  return context.originalPacket.type === 'ipv4' ? context.originalPacket.sourceIP.toString() : undefined;
 }
 
 const ETHERNET_OVERHEAD_BYTES = 18;
@@ -585,6 +597,7 @@ export class Firewall extends Equipment {
     });
     this.load.addWorkload(() => this.measureWorkload());
     this.revisions = new RevisionStore({ now });
+    this.automation = this.createAutomation();
     this.syslog = new SyslogAgent(this, () => this.getBus());
     this.syslogCollectors = new SyslogCollectorTable(() => this.syslog, () => this.now(), (name) => this.resolveHostName(name));
     this.vdoms = new VdomRegistry({
@@ -607,7 +620,10 @@ export class Firewall extends Equipment {
           local: new IPAddress(local), remote: new IPAddress(tunnel.remoteGateway),
         });
       },
-      onLogRecord: (record) => { this.logRecordRelay?.(record); },
+      onLogRecord: (record) => {
+        this.logRecordRelay?.(record);
+        this.automation?.engine.observe(record);
+      },
       policyKeyedBy: profile.policyKeyedBy,
       policyNamesZones: profile.policyNamesZones,
       implicitPolicy: profile.implicitPolicy,
@@ -694,12 +710,15 @@ export class Firewall extends Equipment {
       assembleStream: (key, chunk, limitMb) =>
         this.streams.append(key, chunk, oversizeLimitBytes(limitMb)),
       onInspection: () => { this.load.recordPacket('inspection'); },
+      isBannedSource: (address) => this.automation.bans.isBanned(address),
       onUtmVerdict: (verdict, context) => {
+        this.quarantine(clientOf(context), verdict.quarantineSec, QUARANTINE_CAUSES[verdict.kind] ?? 'IPS');
         if (verdict.kind === 'virus') this.raiseOncePerSession(context, { kind: 'virus', name: verdict.detail });
         if (verdict.kind === 'dns-blocked' && verdict.blocked) this.answerBlockedDns(verdict, context);
       },
       onOversize: (blocked, context) => { this.raiseOncePerSession(context, { kind: 'oversize', blocked }); },
       onDosAnomaly: (finding, iface, packet) => {
+        this.quarantine(packet.sourceIP, finding.quarantineSec, 'DOS');
         this.raiseAnomalyTrap(finding, packet);
         if (!finding.log) return;
         this.trafficLogger?.onDosAnomaly?.(finding, iface, packet);
@@ -847,6 +866,7 @@ export class Firewall extends Equipment {
     this.haService.agent.onTransition((transition) => {
       this.raiseHaTrap(transition);
       this.announceTakeover(transition);
+      if (transition.kind === 'takeover') this.automation.engine.raise('ha-failover');
     });
     this.ntp = mgmt.ntp;
     this.captivePortal = mgmt.captivePortal;
@@ -1102,6 +1122,8 @@ export class Firewall extends Equipment {
     this.powerOff();
     this.powerOn();
     this.rebootReason = 'warm reboot';
+    this.automation.bans.keepAcrossReboot(this.banPersistency);
+    this.automation.engine.raise('reboot');
   }
 
   lastRebootReason(): RebootReason { return this.rebootReason; }
@@ -1700,7 +1722,7 @@ export class Firewall extends Equipment {
     if (!route.enabled || withdrawn) return;
     if (route.blackhole) {
       routes.addStatic(route.destination, route.mask, undefined, {
-        distance: route.distance, priority: route.priority, id: route.id, vrf: route.vrf, blackhole: true,
+        distance: route.distance, priority: route.priority, weight: route.weight, id: route.id, vrf: route.vrf, blackhole: true,
       });
       return;
     }
@@ -1716,7 +1738,7 @@ export class Firewall extends Equipment {
       route.gateway === '0.0.0.0' ? undefined : route.gateway,
       {
         iface: route.iface || undefined, distance: route.distance,
-        priority: route.priority, id: route.id, vrf: route.vrf,
+        priority: route.priority, weight: route.weight, id: route.id, vrf: route.vrf,
       });
   }
 
@@ -1738,7 +1760,7 @@ export class Firewall extends Equipment {
         member.gateway === '0.0.0.0' ? undefined : member.gateway,
         {
           iface: member.iface, distance: route.distance,
-          priority: member.priority, id: `${route.id}:sdwan-${member.sequence}`,
+          priority: member.priority, weight: route.weight, id: `${route.id}:sdwan-${member.sequence}`,
         });
     }
   }
@@ -2062,22 +2084,57 @@ export class Firewall extends Equipment {
     this.forward(iface, packet, nextHop.toString());
   }
 
-  private emailServer: { readonly server: string; readonly replyTo: string } = { server: '', replyTo: '' };
+  private emailServer: EmailServerSettings = NO_EMAIL_SERVER;
 
-  applyEmailServer(settings: { readonly server: string; readonly replyTo: string }): void { this.emailServer = settings; }
-  getEmailServer(): { readonly server: string; readonly replyTo: string } { return this.emailServer; }
+  applyEmailServer(settings: EmailServerSettings): void { this.emailServer = settings; }
+  getEmailServer(): EmailServerSettings { return this.emailServer; }
 
-  private async deliverSecondFactorCode(_vdom: string, recipient: string, code: string): Promise<boolean> {
-    const server = this.emailServer.server;
-    if (server === '') return false;
-    const local = this.localAddressToward(server);
-    if (local === undefined) return false;
-    const sender = this.emailServer.replyTo || `${this.getHostname()}@localhost`;
-    const message = `From: ${sender}\r\nTo: ${recipient}\r\nSubject: Authentication code\r\n\r\nYour authentication code is ${code}\r\n`;
-    const attempt = await relayToRecipient(
-      this.tcp, local, { resolveMx: async () => [], resolveAddress: async () => server },
-      this.getHostname(), sender, recipient, message, this.getBus());
-    return attempt.outcome === 'delivered';
+  private deliverSecondFactorCode(_vdom: string, recipient: string, code: string): Promise<boolean> {
+    return this.automation.email.send({
+      recipients: [recipient], subject: 'Authentication code', body: `Your authentication code is ${code}`,
+    });
+  }
+
+  private readonly automation: FirewallAutomation;
+  private banPersistency = 'disabled';
+  private logTextOf: (record: FirewallLogRecord) => string = () => '';
+
+  getAutomation(): AutomationEngine { return this.automation.engine; }
+  getBannedSources(): BannedSources { return this.automation.bans; }
+  setBanPersistency(persistency: string): void { this.banPersistency = persistency; }
+  bindLogText(render: (record: FirewallLogRecord) => string): void { this.logTextOf = render; }
+
+  protected runAutomationScript(accessProfile: string, lines: readonly string[]): string | null {
+    void accessProfile;
+    void lines;
+    return null;
+  }
+
+  private createAutomation(): FirewallAutomation {
+    return buildAutomation({
+      now: () => this.getSystemClockMs(),
+      localNow: () => this.localNow(),
+      scheduler: () => this.getScheduler(),
+      tcp: () => this.tcp,
+      hostname: () => this.getHostname(),
+      emailSettings: () => this.emailServer,
+      trustAnchors: () => this.getCertificateStore().trustAnchors(),
+      addressOf: (name) => this.addressOfHost(name),
+      localAddressToward: (address) => this.localAddressToward(address),
+      appendLog: (draft) => { this.getLogStore(this.managementVdom()).append(draft); },
+      logText: (record) => this.logTextOf(record),
+      runScript: (profile, lines) => this.runAutomationScript(profile, lines),
+      system: {
+        reboot: () => { this.rebootNow(); },
+        shutdown: () => { this.shutdownNow(); },
+        'backup-config': () => { this.recordConfigRevision('admin', '', this.configSnapshot?.() ?? ''); },
+      },
+    });
+  }
+
+  private quarantine(address: string | undefined, seconds: number | undefined, cause: BanCause): void {
+    if (address === undefined || seconds === undefined) return;
+    this.automation.bans.ban(address, { cause, seconds });
   }
 
   remoteAuthenticate(
@@ -2236,7 +2293,13 @@ export class Firewall extends Equipment {
     super.addPort(port);
     port.onLinkChange((state) => {
       this.snmpService?.raise({ kind: 'link', port: port.getName(), up: state === 'up' });
+      this.logInterfaceStatus(port.getName(), state === 'up');
     });
+  }
+
+  protected logInterfaceStatus(iface: string, up: boolean): void {
+    void iface;
+    void up;
   }
 
   simulate(request: SimulationRequest): SimulationResult {

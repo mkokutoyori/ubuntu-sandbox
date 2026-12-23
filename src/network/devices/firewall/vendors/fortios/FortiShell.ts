@@ -25,7 +25,7 @@ import { schemaIndex } from './schema';
 import type {
   FortiCommitContext, FortiCommitDevice, FortiTableSpec,
 } from './schema/types';
-import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
+import { SUPER_ADMIN, type AccessIntent, type AccessVerdict } from '../../authz/AccessMatrix';
 import { accessAreaOf } from '../../authz/AccessAreas';
 import { FortiConfigTree } from './runtime/FortiConfigTree';
 import {
@@ -211,6 +211,16 @@ function distinguishedName(fields: {
 
 const PROMPT_LABEL_LIMIT = 20;
 
+const HA_FAILOVER_OPERATIONS: readonly string[] = ['set', 'unset', 'status'];
+const ONLY_VIRTUAL_CLUSTER = '1';
+
+function haFailoverCaution(verb: 'set' | 'unset'): string[] {
+  return [
+    `Caution: This command ${verb === 'set' ? 'will' : 'may'} trigger an HA failover.`,
+    'It is intended for testing purposes.',
+  ];
+}
+
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
 
@@ -287,6 +297,7 @@ export class FortiShell {
 
   private vdom = 'root';
   private adminName: string | null = null;
+  private scriptProfile: string | null = null;
   private globalScope = false;
   private enteredVdom = 'root';
   private haRemote: HaRemoteSession | null = null;
@@ -348,6 +359,7 @@ export class FortiShell {
       this.fw.getSyslogCollectors().forwardRecord(record, (format, facility) =>
         formatLogRecord(record, collectorFormat(format), { ...this.logContext(), facility }));
     });
+    this.fw.bindLogText((record) => formatLogRecord(record, 'default', this.logContext()));
     this.fw.bindIngressInterfaceOptions((iface) => ({
       srcCheck: this.interfaceSetting(iface, 'src-check') !== 'disable'
         && !this.fw.concentratorDisablesSrcCheck(iface),
@@ -405,6 +417,14 @@ export class FortiShell {
       },
     });
     this.seedChassisInterfaces();
+    this.commitFactoryAutomation();
+  }
+
+  private commitFactoryAutomation(): void {
+    for (const table of ['automation-trigger', 'automation-action', 'automation-stitch']) {
+      const spec = this.tree.spec(['system', table]);
+      if (spec) this.nav.commitEntries(spec);
+    }
   }
 
   private seedChassisInterfaces(): void {
@@ -702,7 +722,13 @@ export class FortiShell {
 
   getAdminIdentity(): string | null { return this.adminName; }
 
+  actAsAccessProfile(profile: string): void { this.scriptProfile = profile === SUPER_ADMIN ? null : profile; }
+
   private authorizeSpec(spec: FortiTableSpec, intent: AccessIntent): AccessVerdict {
+    if (this.scriptProfile !== null) {
+      return this.fw.getAccessMatrix().authorize(
+        this.scriptProfile, spec.accessGroup, intent, accessAreaOf(spec.accessGroup, spec.path));
+    }
     if (this.adminName === null) return 'run';
 
     const admin = this.fw.getAccessMatrix().getAdmin(this.adminName);
@@ -1511,6 +1537,7 @@ export class FortiShell {
     this.seedChassisInterfaces();
     const interfaces = this.tree.spec(['system', 'interface']);
     if (interfaces) this.nav.commitEntries(interfaces);
+    this.commitFactoryAutomation();
   }
 
   private batchControlWords(line: string): readonly string[] | null {
@@ -1902,6 +1929,7 @@ export class FortiShell {
     if (words.length === 1 && (words[0] === 'end' || words[0] === 'next')) return this.leaveInteraction(words[0]);
     if (resolvePrefix(words[0], ['execute', 'exit']).name !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
+    if (resolved.name === 'ha') return this.haFailoverInteraction(words.slice(2));
     const plan = this.planDestructif(resolved.name, words.slice(2));
     if (plan === null) return null;
 
@@ -2382,6 +2410,40 @@ export class FortiShell {
     return CHOICE_PING_OPTIONS.includes(rest[0]) ? FORTI_COMMAND_FAIL : `Value out of range.\n${FORTI_COMMAND_FAIL}`;
   }
 
+  private executeHaFailover([operation, cluster, ...extra]: readonly string[]): string {
+    if (operation === undefined) return FortiMessages.incompleteSubcommand('`set`, `unset` or `status`');
+    const verb = resolvePrefix(operation, HA_FAILOVER_OPERATIONS).name;
+    if (verb === undefined) return FortiMessages.parseError(operation);
+    if (extra.length > 0) return FortiMessages.parseError(extra[0]);
+    if (cluster !== undefined && cluster !== ONLY_VIRTUAL_CLUSTER) {
+      return FortiMessages.valueError(cluster, 'the cluster ID is 1 when virtual clustering is off.');
+    }
+    if (verb !== 'set' && verb !== 'unset') return `failover status: ${this.fw.getHa().isFailoverForced() ? 'set' : 'unset'}`;
+    this.fw.getHa().setForcedFailover(verb === 'set');
+    return haFailoverCaution(verb).join('\n');
+  }
+
+  private haFailoverInteraction(rest: readonly string[]): CommandInteractionPlan | null {
+    const [area, operation, cluster, ...extra] = rest;
+    if (this.fw.getHa().getConfiguration().mode === 'standalone' || extra.length > 0) return null;
+    if (resolvePrefix(area ?? '', executeOptionNames('ha')).name !== 'failover') return null;
+    const verb = resolvePrefix(operation ?? '', HA_FAILOVER_OPERATIONS).name;
+    if (verb !== 'set' && verb !== 'unset') return null;
+    if (cluster !== undefined && cluster !== ONLY_VIRTUAL_CLUSTER) return null;
+    return {
+      steps: [
+        { kind: 'output', lines: haFailoverCaution(verb) },
+        { kind: 'confirmation', prompt: FORTI_CONFIRM, storeAs: 'forti_failover_confirm' },
+        {
+          kind: 'run',
+          run: async (runtime) => {
+            if ((runtime.values.get('forti_failover_confirm') ?? '') === 'yes') this.fw.getHa().setForcedFailover(verb === 'set');
+          },
+        },
+      ],
+    };
+  }
+
   private executeHa(rest: readonly string[]): string {
     const ha = this.fw.getHa();
     if (ha.getConfiguration().mode === 'standalone') {
@@ -2389,7 +2451,7 @@ export class FortiShell {
       return FortiMessages.parseError(rest[0]);
     }
 
-    if (rest[0] === 'failover' && rest[1] === 'set') { ha.forceFailover(); return ''; }
+    if (rest[0] === 'failover') return this.executeHaFailover(rest.slice(1));
     if (rest[0] === 'manage') {
       const index = Number.parseInt(rest[1] ?? '', 10);
       const peers = ha.knownPeers();

@@ -37,6 +37,7 @@ export type VerdictReason =
   | 'blackhole-route'
   | 'mtu-exceeded-df'
   | 'dos-anomaly'
+  | 'banned-source'
   | 'reverse-path-failed'
   | 'shaper-exceeded';
 

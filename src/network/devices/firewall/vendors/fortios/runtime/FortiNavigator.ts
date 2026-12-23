@@ -584,9 +584,10 @@ export class FortiNavigator {
   private commit(object: FortiObject, owner?: FortiTable | null): string | void {
     const table = owner ?? this.ownerOf(object);
     const position = table ? table.keys().indexOf(object.key) : -1;
-    const refusal = object.spec.onCommit?.(object, { ...this.deps.commitContext(), position });
+    const context = { ...this.deps.commitContext(), position };
+    const refusal = object.spec.onCommit?.(object, context);
     if (!refusal) {
-      const defaults = { ...(object.spec.commitDefaults ?? {}), ...(object.spec.commitDefaultsFrom?.(object) ?? {}) };
+      const defaults = { ...(object.spec.commitDefaults ?? {}), ...(object.spec.commitDefaultsFrom?.(object, context) ?? {}) };
       for (const [name, values] of Object.entries(defaults)) {
         if (!object.isExplicit(name)) object.set(name, [...values]);
       }

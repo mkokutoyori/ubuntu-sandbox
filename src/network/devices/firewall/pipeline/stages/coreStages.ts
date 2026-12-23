@@ -112,6 +112,7 @@ export interface FirewallServices {
   onInspection?: () => void;
   onUtmVerdict?: (verdict: UtmVerdict, context: PacketContext) => void;
   onOversize?: (blocked: boolean, context: PacketContext) => void;
+  isBannedSource?: (address: string) => boolean;
   onDosAnomaly?: (finding: DosFinding, iface: string, traffic: DosTraffic) => void;
   ingressOptions?: IngressInterfaceOptionsReader;
 }
@@ -225,6 +226,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     vdomBindStage(services),
     switchBridgeStage(services),
     ingressZoneStage(services),
+    bannedSourceStage(services),
     dosPolicyStage(services),
     srcCheckStage(services),
     sessionLookupStage(services),
@@ -526,6 +528,17 @@ function ingressZoneStage(services: FirewallServices): PipelineStage {
 
       context.ingressZone = zone;
       return proceed(context, 'ingress-zone', zone);
+    },
+  };
+}
+
+function bannedSourceStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'banned-source',
+    apply(context) {
+      const source = ipv4(context)?.sourceIP.toString();
+      if (source === undefined || services.isBannedSource?.(source) !== true) return proceed(context, 'banned-source', 'not-banned');
+      return deny(context, 'banned-source', 'banned-source');
     },
   };
 }

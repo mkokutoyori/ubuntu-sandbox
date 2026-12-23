@@ -30,7 +30,9 @@ Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorit
 
 {{step:ch18-route-zone}}
 
-Le chemin retenu passe par `port1`, le membre prioritaire. L'autre lien reste en réserve. Et la politique de sortie vise, elle aussi, la zone :
+Deux lignes pour une seule destination : chaque membre de la zone a apporté son chemin. Les deux premiers nombres, `[1/0]`, sont la distance et la métrique que vous connaissez : une route qui passe par une zone SD-WAN a une distance de **1** par défaut, au lieu de 10. Les deux derniers sont la **priorité** et le poids. À distance égale, la plus petite priorité l'emporte : le trafic part donc par `port1` (`[1/0]`), et `port4` (`[2/0]`) attend son tour.
+
+Et la politique de sortie vise, elle aussi, la zone :
 
 {{step:ch18-politique}}
 

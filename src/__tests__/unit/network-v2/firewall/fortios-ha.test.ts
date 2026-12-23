@@ -281,9 +281,9 @@ describe('get system ha status', () => {
     const vue = labo.a.sh.execute('get system ha status');
     expect(vue).toMatch(/HA Health Status: OK/);
     expect(vue).toMatch(/Mode: HA A-P/);
-    expect(vue).toMatch(/^Group: 10$/m);
-    expect(vue).toMatch(/^Primary : FGT-A, /m);
-    expect(vue).toMatch(/^Secondary : FGT-B, /m);
+    expect(vue).toMatch(/^Group ID: 10$/m);
+    expect(vue).toMatch(/^Primary {5}: FGT-A +, /m);
+    expect(vue).toMatch(/^Secondary {3}: FGT-B +, /m);
   });
 
   it('dit POURQUOI le primaire a ete elu', () => {

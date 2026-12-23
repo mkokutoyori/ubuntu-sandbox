@@ -170,7 +170,7 @@ describe('learned routes carry their age on a FortiGate', () => {
     const { clock, fw } = await lab('ospf');
     clock.advance(90_000);
     expect(await fw.executeCommand('get router info routing-table database'))
-      .toMatch(/^O\s+\*> 172\.16\.0\.0\/24 \[110\/\d+\] via 10\.0\.0\.2, port2, 00:0[1-2]:\d\d$/m);
+      .toMatch(/^O\s+\*> 172\.16\.0\.0\/24 \[110\/\d+\] via 10\.0\.0\.2, port2, 00:0[1-2]:\d\d, \[1\/0\]$/m);
   });
 
   it('get router info bgp summary: past one day, Up/Down reads days, hours and minutes', async () => {

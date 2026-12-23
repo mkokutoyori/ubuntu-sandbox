@@ -6,7 +6,7 @@ import type { SystemLoad } from '../../../health/SystemLoad';
 import {
   renderTable, FIXED_TABLE, type TableStyle, padToWidth } from '../../../../shells/cli/TextTable';
 import type { InterfaceTable } from '../../../l3/InterfaceTable';
-import type { FirewallRoute, RouteTable } from '../../../l3/RouteTable';
+import { samePrefix, type FirewallRoute, type RouteTable } from '../../../l3/RouteTable';
 import type { Firewall } from '../../../Firewall';
 import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
@@ -27,6 +27,10 @@ function spelledUptime(ms: number): string {
     + ` ${Math.floor((seconds % 86400) / 3600)} hours,`
     + ` ${Math.floor((seconds % 3600) / 60)} minutes,`
     + ` ${seconds % 60} seconds`;
+}
+
+export function platformName(model: string): string {
+  return `${model}-KVM`;
 }
 
 export interface SystemClusterFacts {
@@ -66,7 +70,7 @@ export interface SystemStatusFacts {
 
 export function renderSystemStatus(facts: SystemStatusFacts): string {
   return [
-    `Version: ${facts.model}-KVM ${fortiFirmwareVersion(facts)}`,
+    `Version: ${platformName(facts.model)} ${fortiFirmwareVersion(facts)}`,
     ...facts.fortiguard,
     `Serial-Number: ${facts.serial}`,
     `License Status: ${facts.licenseStatus}`,
@@ -262,7 +266,7 @@ export function renderRoutingTable(routes: RouteTable, view: RoutingView, now: n
 
   const listed = (vrf: number): string[] => routes.selected(vrf)
     .filter(route => keptBy(view, route))
-    .map(route => `${routeCode(route).padEnd(8)}${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`);
+    .map((route, index, kept) => routeLine(routeCode(route).padEnd(8), route, kept[index - 1], now));
 
   const filtered = view !== 'all';
   const main = listed(0);
@@ -278,23 +282,31 @@ export function renderRoutingTable(routes: RouteTable, view: RoutingView, now: n
 
 const KNOWN_VIA: Readonly<Record<string, string>> = { connected: 'connected', static: 'static', default: 'static' };
 
+function routeLine(lead: string, route: FirewallRoute, above: FirewallRoute | undefined, now: number): string {
+  const head = `${lead}${route.network}/${prefixLength(route.mask)} `;
+  const continues = samePrefix(route, above);
+  return `${continues ? ' '.repeat(head.length) : head}${reachedBy(route, now)}`;
+}
+
 function knownVia(route: FirewallRoute): string {
   return route.protocol ?? KNOWN_VIA[route.kind] ?? 'static';
 }
 
 function routeEntryLines(routes: RouteTable, route: FirewallRoute): string[] {
-  const onLink = route.nextHop === undefined || route.nextHop.length === 0 || route.nextHop === route.network;
   return [
     `Routing entry for ${route.network}/${prefixLength(route.mask)}`,
     `  Known via "${knownVia(route)}", distance ${route.distance}, metric ${route.metric ?? 0}${routes.isSelected(route) ? ', best' : ''}`,
-    onLink ? `  * is directly connected, ${route.iface}` : `  * ${route.nextHop}, via ${route.iface}`,
+    ...routes.nextHopsFor(route).map(path => isOnLink(path)
+      ? `  * is directly connected, ${path.iface}` : `  * ${path.nextHop}, via ${path.iface}`),
     '',
   ];
 }
 
 export function renderRoutingDetails(routes: RouteTable, address: string | undefined): string | null {
   if (address === undefined || address.length === 0) {
-    return routes.selected().flatMap(route => routeEntryLines(routes, route)).join('\n');
+    return routes.selected()
+      .filter((route, index, all) => !samePrefix(route, all[index - 1]))
+      .flatMap(route => routeEntryLines(routes, route)).join('\n');
   }
   const [host, length] = address.split('/');
   if (IPAddress.tryParse(host) === null) return '% Invalid input';
@@ -310,12 +322,18 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
 export function renderRoutingDatabase(routes: RouteTable, now: number): string {
   const lines = [...routeLegend('> - selected route, * - FIB route, p - stale info'), DEFAULT_ROUTING_VRF];
 
-  for (const route of routes.all()) {
+  const listed = routes.all();
+  const grouped = listed.filter((route, index) => listed.findIndex(other => samePrefix(other, route)) === index)
+    .flatMap(first => listed.filter(route => samePrefix(route, first)).sort((left, right) =>
+      left.distance - right.distance || left.priority - right.priority));
+  grouped.forEach((route, index) => {
     const kept = routes.isSelected(route);
-    lines.push(`${padToWidth(protocolLetter(route), 5)}${kept ? '*>' : '  '} `
-      + `${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`
+    const continues = samePrefix(route, grouped[index - 1]);
+    const prefix = `${route.network}/${prefixLength(route.mask)}`;
+    lines.push(`${padToWidth(continues ? '' : protocolLetter(route), 5)}${kept ? '*>' : '  '} `
+      + `${continues ? ' '.repeat(prefix.length) : prefix} ${reachedBy(route, now)}`
       + (kept ? '' : ' inactive'));
-  }
+  });
   return lines.join(ROUTING_LINE_SEPARATOR);
 }
 
@@ -345,21 +363,22 @@ function isDefaultRoute(route: FirewallRoute): boolean {
   return route.network === '0.0.0.0' && route.mask === '0.0.0.0';
 }
 
+function isOnLink(route: FirewallRoute): boolean {
+  return route.nextHop === undefined || route.nextHop.length === 0 || route.nextHop === route.network;
+}
+
 function reachedBy(route: FirewallRoute, now: number): string {
   const metric = `[${route.distance}/${route.metric ?? 0}]`;
   const age = route.protocol === undefined || route.installedAt === undefined
     ? '' : `, ${uptimeClock((now - route.installedAt) / 1000)}`;
   if (route.blackhole) return `${metric} is a summary, Null`;
-  const onLink = route.nextHop === undefined
-    || route.nextHop.length === 0
-    || route.nextHop === route.network;
-  if (onLink) {
+  if (isOnLink(route)) {
     return route.kind === 'connected'
       ? `is directly connected, ${route.iface}`
       : `${metric} is directly connected, ${route.iface}${age}`;
   }
-  const weight = route.protocol === undefined ? ', [1/0]' : '';
-  return `${metric} via ${route.nextHop}, ${route.iface}${age}${weight}`;
+  const cost = `[${route.priority}/${route.weight ?? 0}]`;
+  return `${metric} via ${route.nextHop}, ${route.iface}${age}, ${cost}`;
 }
 
 export function renderOspfNeighbors(

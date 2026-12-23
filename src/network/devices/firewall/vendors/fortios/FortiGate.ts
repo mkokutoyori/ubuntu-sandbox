@@ -14,6 +14,7 @@ import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { sessionFamily } from '../../session/SessionFamily';
 import { dhcpServerId } from '../../l3/FirewallDhcp';
 import type { AdminAccessKind, AdminLoginFacts } from '../../mgmt/FirewallCliServer';
+import { interfaceStatusDraft } from '../../logging/InterfaceStatusEvent';
 import { adminAccessLog } from './log/trafficLog';
 
 const FACTORY_ADMIN = 'admin';
@@ -51,6 +52,10 @@ export class FortiGate extends Firewall {
       destination: facts.local.ip,
       profile: account?.profile,
     }));
+  }
+
+  protected override logInterfaceStatus(iface: string, up: boolean): void {
+    this.getLogStore(this.vdomOfInterface(iface)).append(interfaceStatusDraft(this.now(), iface, up));
   }
 
   protected override snmpIdentity(): FirewallSnmpIdentity {
@@ -135,6 +140,13 @@ export class FortiGate extends Firewall {
     shell.setAdminIdentity(user.length > 0 ? user : null);
     shell.setAdministrativeInterface(origin);
     return shell;
+  }
+
+  protected override runAutomationScript(accessProfile: string, lines: readonly string[]): string | null {
+    if (accessProfile !== 'super_admin' && this.getAccessMatrix().getProfile(accessProfile) === undefined) return null;
+    const shell = this.createManagementCli('', 'autod');
+    shell.actAsAccessProfile(accessProfile);
+    return lines.map(line => shell.execute(line)).filter(output => output !== '').join('\n');
   }
 
   protected override managementRunningConfig(): string {

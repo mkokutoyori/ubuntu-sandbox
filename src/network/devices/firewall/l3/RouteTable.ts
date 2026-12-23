@@ -13,6 +13,7 @@ export interface FirewallRoute {
   readonly kind: RouteKind;
   readonly distance: number;
   readonly priority: number;
+  readonly weight?: number;
   readonly metric?: number;
   readonly protocol?: string;
   readonly routeType?: string;
@@ -35,6 +36,7 @@ export interface DeclaredStaticRoute {
   readonly iface: string;
   readonly distance: number;
   readonly priority: number;
+  readonly weight?: number;
   readonly blackhole: boolean;
   readonly enabled: boolean;
   readonly bfd?: boolean;
@@ -45,6 +47,7 @@ export interface DeclaredStaticRoute {
 export interface StaticRouteOptions {
   distance?: number;
   priority?: number;
+  weight?: number;
   metric?: number;
   iface?: string;
   id?: string;
@@ -83,6 +86,7 @@ interface StaticRecord {
   iface?: string;
   distance: number;
   priority: number;
+  weight?: number;
   metric?: number;
   isDefault: boolean;
   id?: string;
@@ -93,6 +97,7 @@ interface StaticRecord {
 }
 
 const DEFAULT_STATIC_DISTANCE = 1;
+const DEFAULT_ROUTE_PRIORITY = 1;
 export const BLACKHOLE_INTERFACE = 'Null';
 
 export function sameRoute(a: FirewallRoute, b: FirewallRoute): boolean {
@@ -101,9 +106,12 @@ export function sameRoute(a: FirewallRoute, b: FirewallRoute): boolean {
     && a.distance === b.distance && a.priority === b.priority;
 }
 
-function outranks(candidate: FirewallRoute, held: FirewallRoute): boolean {
-  if (candidate.distance !== held.distance) return candidate.distance < held.distance;
-  return candidate.priority < held.priority;
+export function samePrefix(a: FirewallRoute, b: FirewallRoute | undefined): boolean {
+  return b !== undefined && a.network === b.network && a.mask === b.mask;
+}
+
+function sharesCost(a: FirewallRoute, b: FirewallRoute): boolean {
+  return a.distance === b.distance && a.protocol === b.protocol;
 }
 
 function longestMatch(routes: readonly FirewallRoute[], destination: string): FirewallRoute | undefined {
@@ -154,7 +162,8 @@ export class RouteTable {
       nextHop,
       iface: options.iface,
       distance: options.distance ?? DEFAULT_STATIC_DISTANCE,
-      priority: options.priority ?? 0,
+      priority: options.priority ?? DEFAULT_ROUTE_PRIORITY,
+      weight: options.weight,
       metric: options.metric,
       isDefault: mask === '0.0.0.0' && network === '0.0.0.0',
       id: options.id,
@@ -267,7 +276,7 @@ export class RouteTable {
         if (leak.routeMap !== undefined && !this.leakPermits(leak.routeMap, route.network, route.mask)) continue;
         routes.push(Object.freeze({
           network: route.network, mask: route.mask, nextHop: route.nextHop,
-          iface: leak.iface, kind: 'dynamic' as const, distance: LEAKED_ROUTE_DISTANCE, priority: 0,
+          iface: leak.iface, kind: 'dynamic' as const, distance: LEAKED_ROUTE_DISTANCE, priority: DEFAULT_ROUTE_PRIORITY,
           metric: 0, protocol: 'bgp', installedAt: route.installedAt, vrf,
         }));
       }
@@ -290,6 +299,7 @@ export class RouteTable {
         kind: kindOf(route),
         distance: route.distance,
         priority: route.priority,
+        weight: route.weight,
         metric: route.metric,
         protocol: protocolOf(route),
         routeType: route.routeType,
@@ -302,13 +312,18 @@ export class RouteTable {
   }
 
   selected(vrf = 0): readonly FirewallRoute[] {
-    const best = new Map<string, FirewallRoute>();
+    const best = new Map<string, FirewallRoute[]>();
     for (const route of this.all(vrf)) {
       const prefix = `${route.network}/${route.mask}`;
       const held = best.get(prefix);
-      if (held === undefined || outranks(route, held)) best.set(prefix, route);
+      if (held === undefined || route.distance < held[0].distance) best.set(prefix, [route]);
+      else if (sharesCost(route, held[0])) held.push(route);
     }
-    return Object.freeze([...best.values()]);
+    return Object.freeze([...best.values()].flatMap(paths => paths.sort((a, b) => a.priority - b.priority)));
+  }
+
+  nextHopsFor(route: FirewallRoute): readonly FirewallRoute[] {
+    return this.selected(route.vrf ?? 0).filter(path => samePrefix(path, route));
   }
 
   isSelected(route: FirewallRoute): boolean {

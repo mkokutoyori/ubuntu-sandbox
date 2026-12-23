@@ -272,12 +272,12 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       expect(conf).toContain('set device "SDWAN-INTERNET"');
 
       const table = await fgt.executeCommand('get router info routing-table all');
-      expect(table).toMatch(/S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 192\.168\.100\.1, port1/);
-      expect(table).not.toMatch(/192\.168\.101\.1, port4/);
+      expect(table).toMatch(/S\*\s+0\.0\.0\.0\/0 \[1\/0\] via 192\.168\.100\.1, port1/);
+      expect(table).toMatch(/^ +\[1\/0\] via 192\.168\.101\.1, port4/m);
 
       const base = await fgt.executeCommand('get router info routing-table database');
       expect(base).toMatch(/192\.168\.100\.1, port1/);
-      expect(base).toMatch(/192\.168\.101\.1, port4.*inactive/);
+      expect(base).toMatch(/\*> +\[1\/0\] via 192\.168\.101\.1, port4/);
     });
 
   it('etape 6 : la route de la ZONE disparait avec la route qui la nommait',

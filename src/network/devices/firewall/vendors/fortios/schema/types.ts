@@ -201,6 +201,7 @@ export interface FortiStaticRoute {
   readonly iface: string;
   readonly distance: number;
   readonly priority: number;
+  readonly weight: number;
   readonly blackhole: boolean;
   readonly enabled: boolean;
   readonly bfd: boolean;
@@ -470,6 +471,7 @@ export interface FortiCommitDevice {
   applyZone(name: string, members: readonly string[], intrazone: string): void;
   removeZone(name: string): void;
   applyStaticRoute(route: FortiStaticRoute): void;
+  isSdwanZone(name: string): boolean;
   removeStaticRoute(id: string): void;
   applySchedule(schedule: FortiSchedulePatch): void;
   removeSchedule(name: string): void;
@@ -598,7 +600,9 @@ export interface FortiCommitDevice {
   applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string; ocspOverrideServer: string }): void;
   applyFortiToken(serial: string, token: { seed: string; active: boolean }): void;
   removeFortiToken(serial: string): void;
-  applyEmailServer(settings: { server: string; replyTo: string }): void;
+  applyEmailServer(settings: import('../../../mgmt/EmailService').EmailServerSettings): void;
+  automation(): import('../../../automation/AutomationEngine').AutomationEngine;
+  setBanPersistency(persistency: string): void;
   applyOcspServer(entry: OcspServerEntry): void;
   removeOcspServer(name: string): void;
   applyCertificateSettings(settings: CertificateSettings): void;
@@ -706,6 +710,7 @@ export interface FortiAntivirusPatch {
   readonly http: string;
   readonly ftp: string;
   readonly smtp: string;
+  readonly quarantineSec?: number;
   readonly comment?: string;
 }
 
@@ -911,7 +916,7 @@ export interface FortiFilterTablePatch {
 export interface FortiApplicationListPatch {
   readonly name: string;
   readonly entries: ReadonlyArray<{
-    id: string; application: string; action: string; log: boolean;
+    id: string; application: string; action: string; log: boolean; quarantineSec?: number;
   }>;
   readonly otherApplicationAction?: string;
   readonly comment?: string;
@@ -1048,7 +1053,7 @@ export interface FortiTableSpec {
   readonly omitDefaultsInShow?: boolean;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
-  readonly commitDefaultsFrom?: (object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
+  readonly commitDefaultsFrom?: (object: FortiObjectView, context: FortiCommitContext) => Readonly<Record<string, readonly string[]>>;
   readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
   readonly confirmsOnLeave?: (object: FortiObjectView) => FortiLeaveQuestion | null;
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;

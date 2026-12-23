@@ -2,12 +2,14 @@ import { MACAddress, type EthernetFrame } from '../../../core/types';
 import {
   HA_DEFAULTS, electPrimary,
   type HaCandidate, type HaCommandKind, type HaCommandReply,
-  type HaCommandRequest, type HaConfiguration, type HaElectionReason,
+  type HaCommandRequest, type HaConfiguration, type HaElection, type HaElectionRecord,
   type HaHeartbeat, type HaInterfaceStats, type HaMemberUsage,
   type HaPeer, type HaRole, type HaSyncedSession,
 } from './HaTypes';
 
 export const ETHERTYPE_FGCP = 0x8890;
+
+const ELECTIONS_KEPT = 4;
 
 export interface HaAgentDeps {
   readonly serial: () => string;
@@ -48,12 +50,6 @@ export type HaTransition =
   | { readonly kind: 'elected' }
   | { readonly kind: 'member-joined'; readonly serial: string }
   | { readonly kind: 'member-lost'; readonly serial: string };
-
-export interface HaElectionRecord {
-  readonly at: number;
-  readonly serial: string;
-  readonly reason: HaElectionReason;
-}
 
 export class HaAgent {
   private config: HaConfiguration = HA_DEFAULTS;
@@ -166,7 +162,9 @@ export class HaAgent {
 
   advanceUptime(ms: number): void { this.uptimeBonusMs += ms; }
 
-  forceFailover(): void { this.forcedFailover = true; }
+  setForcedFailover(forced: boolean): void { this.forcedFailover = forced; }
+
+  isFailoverForced(): boolean { return this.forcedFailover; }
 
   knownPeers(): readonly HaPeer[] { return Object.freeze([...this.peers.values()]); }
 
@@ -198,7 +196,7 @@ export class HaAgent {
   }
 
   elections(): readonly HaElectionRecord[] {
-    return Object.freeze(this.electionRecords.slice(-2).reverse());
+    return Object.freeze(this.electionRecords.slice(-ELECTIONS_KEPT).reverse());
   }
 
   configurationDigest(): string {
@@ -424,13 +422,20 @@ export class HaAgent {
 
     const outcome = this.incumbentKeepsRole(eligible)
       ?? electPrimary(eligible, this.config.override);
+    const failures = (serial: string): number =>
+      this.config.monitored.length - (candidates.find(candidate => candidate.serial === serial)?.monitoredUp ?? 0);
+    const forcedPeer = [...steppingDown].find(serial => serial !== outcome.winner);
 
-    this.settleRole(outcome.winner, outcome.reason);
+    if (forcedPeer !== undefined && !steppingDown.has(outcome.winner)) {
+      this.settleRole({ winner: outcome.winner, reason: 'forced-failover', runnerUp: forcedPeer }, failures(outcome.winner));
+      return;
+    }
+    this.settleRole(outcome, failures(outcome.winner));
   }
 
   private incumbentKeepsRole(
     candidates: readonly HaCandidate[],
-  ): { winner: string; reason: HaElectionReason } | null {
+  ): HaElection | null {
     if (this.config.override || candidates.length < 2) return null;
 
     const claiming = candidates.filter(candidate => this.claimsMaster(candidate.serial));
@@ -439,12 +444,12 @@ export class HaAgent {
     const incumbent = claiming[0];
     const contest = electPrimary(candidates, false);
     if (contest.winner === incumbent.serial) {
-      return { winner: incumbent.serial, reason: contest.reason };
+      return contest;
     }
     if (contest.reason === 'monitored-interfaces' || contest.reason === 'uptime') {
       return null;
     }
-    return { winner: incumbent.serial, reason: 'uptime' };
+    return { winner: incumbent.serial, reason: 'uptime', runnerUp: contest.winner };
   }
 
   private claimsMaster(serial: string): boolean {
@@ -452,7 +457,7 @@ export class HaAgent {
     return this.peers.get(serial)?.role === 'master';
   }
 
-  private settleRole(winner: string, reason: HaElectionReason): void {
+  private settleRole({ winner, reason, runnerUp }: HaElection, linkFailures: number): void {
     const nextRole: HaRole = winner === this.deps.serial() ? 'master' : 'slave';
     const previous = this.currentRole;
     this.currentRole = nextRole;
@@ -465,7 +470,7 @@ export class HaAgent {
     const last = this.electionRecords[this.electionRecords.length - 1];
     if (last && last.serial === winner && last.reason === reason) return;
 
-    this.electionRecords.push({ at: this.deps.now(), serial: winner, reason });
+    this.electionRecords.push({ at: this.deps.now(), serial: winner, reason, peer: runnerUp, linkFailures });
   }
 }
 

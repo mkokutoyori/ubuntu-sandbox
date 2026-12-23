@@ -2,7 +2,7 @@ import { executeCommandsIn, executeLeaves, executeLegends, missingKeywords, offe
 import { SNIFFER_SCOPE } from './diag/FortiDiagCommands';
 import {
   authFilterWords, debugApplicationWords, debugAuthdWords, testAuthserverWords, debugConsoleWords, flowFilterWords, flowShowWords, flowTraceWords,
-  datasourceWords, gatewayClearWords, ipropeGroupWords, ipropeListWords, logFilterWords, sessionFilterWords, synchronizeWords, testApplicationWords,
+  automationWords, bannedIpWords, datasourceWords, gatewayClearWords, haFailoverWords, ipropeGroupWords, ipropeListWords, logFilterWords, sessionFilterWords, synchronizeWords, testApplicationWords,
 } from './diag/diagVocabulary';
 import { LOG_CATEGORIES } from './log/logCategories';
 import { argumentAccepts, type ArgumentSpec, type EnumValue } from '../../../../../cli/ArgumentTypes';
@@ -616,6 +616,12 @@ export class FortiSocle {
         ['diagnose', 'autoupdate', 'versions'],
         'Show the FortiGuard database versions.',
         () => this.deps.diagnose(['autoupdate', 'versions'])),
+      this.withArgument('diagnose user banned-ip',
+        ['diagnose', 'user', 'banned-ip', keywords('rest', '<add|clear|delete|list>', bannedIpWords())],
+        'Banned IP addresses.', run(['user', 'banned-ip'])),
+      this.withArgument('diagnose automation',
+        ['diagnose', 'automation', keywords('rest', 'test <stitch name>', automationWords())],
+        'Diagnose commands for automation stitches.', run(['automation'])),
       this.withArgument('diagnose test authserver',
         ['diagnose', 'test', 'authserver', keywords('rest', '<server type> ...', testAuthserverWords())],
         'Test an authentication server.', run(['test', 'authserver'])),
@@ -768,8 +774,10 @@ export class FortiSocle {
         reachableWhen: () => this.deps.haClustered?.() ?? true,
       },
       {
-        ...this.plain('execute ha failover set', ['execute', 'ha', 'failover', 'set'],
-          'Give the primary role up.', () => this.deps.runExecute(['ha', 'failover', 'set'])),
+        ...this.withArgument('execute ha failover',
+          ['execute', 'ha', 'failover', keywords('rest', '`set`, `unset` or `status`.', haFailoverWords())],
+          'Force a failover, end it, or show whether it is forced.',
+          run2(['ha', 'failover'])),
         reachableWhen: () => this.deps.haClustered?.() ?? true,
       },
       {

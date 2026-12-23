@@ -123,6 +123,9 @@ export const AUTOMATION_SETTING: FortiTableSpec = {
     count('max-concurrent-stitches', 'Maximum number of automation stitches that are allowed to run concurrently.', 32, 1024, 512),
     enable('fabric-sync', 'Enable/disable synchronization of automation settings with security fabric.', true),
   ],
+  onCommit(object, context) {
+    context.device.automation().setMaxConcurrent(Number(object.effective('max-concurrent-stitches')[0] ?? 512));
+  },
 };
 
 export const REPORT_SETTING: FortiTableSpec = {
