@@ -15,9 +15,7 @@ registerView({
   query({ storage, runtime }) {
     let bg = 0, dr = 0, exec = 0;
     for (const s of runtime.sqlCache.values()) { bg += s.bufferGets; dr += s.diskReads; exec += s.executions; }
-    const datafiles = storage.getAllTablespaces().flatMap(ts =>
-      ts.datafiles.map((df, i) => ({ ts: ts.name, file: i + 1 }))
-    );
+    const datafiles = storage.listDatafiles();
     const n = Math.max(1, datafiles.length);
     return queryResult(
       [
@@ -31,7 +29,7 @@ registerView({
         col.num('AVGIOTIM'),
       ],
       datafiles.map(df => [
-        df.file,
+        df.fileNo,
         Math.floor(dr / n), Math.floor(exec / n),
         Math.floor(bg / n), Math.floor(exec / n),
         Math.floor(dr / n) * 10, Math.floor(exec / n) * 10,

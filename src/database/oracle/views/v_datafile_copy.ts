@@ -11,7 +11,7 @@ registerView({
   name: 'V$DATAFILE_COPY',
   comment: 'RMAN image copies of datafiles',
   query({ instance, storage }) {
-    const files = storage.getAllTablespaces().filter(tablespace => tablespace.type !== 'TEMPORARY').flatMap(tablespace => tablespace.datafiles.map((file, index) => ({ creation: file.creation, relative: index + 1 })));
+    const files = new Map(storage.numberedDatafiles().map(file => [file.fileNo, file]));
     const instant = (epochMs: number): string => new Date(epochMs).toISOString();
     return queryResult(
       [
@@ -25,13 +25,14 @@ registerView({
         col.num('PLUGIN_CHANGE#'), col.num('PLUGIN_RESETLOGS_CHANGE#'), col.date('PLUGIN_RESETLOGS_TIME'), col.str('BACKED_BY_VSS', 3), col.num('CON_ID'),
       ],
       datafileCopiesOf(instance.deviceId).map(copy => {
-        const file = files[copy.fileNo - 1];
+        const file = files.get(copy.fileNo);
+        const creation = file?.entry.creation;
         const incarnation = instance.incarnationAt(copy.completedAt);
         const blockSize = copy.fileNo === 0 ? CONTROL_FILE_BLOCK : DATA_BLOCK;
         const owner = instance.getRuntimeState().rmanStatus.find(row => row.rowType === 'COMMAND' && row.startTime <= copy.completedAt && (row.endTime === null || row.endTime >= copy.completedAt));
         return [
-          copy.recid, instance.stampAt(copy.completedAt), copy.name, copy.tag === '' ? null : copy.tag, copy.fileNo, copy.fileNo === 0 ? 0 : file?.relative ?? copy.fileNo,
-          file?.creation?.scn ?? SEEDED_CREATION_SCN, file?.creation === undefined ? SEEDED_CREATION_TIME.toISOString() : instant(file.creation.timeMs), incarnation.resetScn, incarnation.resetTime.toISOString(), copy.incrementalLevel,
+          copy.recid, instance.stampAt(copy.completedAt), copy.name, copy.tag === '' ? null : copy.tag, copy.fileNo, copy.fileNo === 0 ? 0 : file?.relativeFileNo ?? copy.fileNo,
+          creation?.scn ?? SEEDED_CREATION_SCN, creation === undefined ? SEEDED_CREATION_TIME.toISOString() : instant(creation.timeMs), incarnation.resetScn, incarnation.resetTime.toISOString(), copy.incrementalLevel,
           copy.checkpointScn, instant(copy.checkpointTime), 0, 0, null, 'NO', 'NO', 0, 0, 0,
           Math.ceil(copy.bytes / blockSize), blockSize, 0, copy.status === 'D' ? 'YES' : 'NO', copy.status, instant(copy.completedAt),
           copy.fileNo === 0 ? 'B' : null, copy.keep ? 'YES' : 'NO', copy.keepUntil === null ? null : instant(copy.keepUntil), copy.keep ? (copy.keepLogs ? 'LOGS' : 'NOLOGS') : null, 'YES', copy.name.includes('/fast_recovery_area/') ? 'YES' : 'NO',

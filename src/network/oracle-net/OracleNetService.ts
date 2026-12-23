@@ -1,9 +1,10 @@
 import type { ListenerControl } from '@/database/oracle/listener/ListenerControl';
 import {
   NsPacketType, NsRefuseReason, NS_SDU_SIZE, NS_MAX_TDU_SIZE, NS_SERVICE_OPTIONS,
-  NS_VERSION_19C, decodeConnect, decodeData, encodeAccept, encodeData, encodeRefuse,
-  readNsFrame, readNsHeader,
+  NS_VERSION_19C, decodeConnect, encodeAccept, encodeRefuse,
+  readNsHeader,
 } from './wire/NsPacket';
+import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
 import { parseConnectDescriptor } from './wire/ConnectDescriptor';
 
 export interface OracleNetPeer {
@@ -33,23 +34,10 @@ export interface OracleNetSocket extends OracleNetPeer {
 
 const ACCEPT_DATA = '';
 
-function toBytes(data: unknown): Uint8Array {
-  if (data instanceof Uint8Array) return data;
-  const text = String(data);
-  const out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
-  return out;
-}
-
-function concat(left: Uint8Array, right: Uint8Array): Uint8Array {
-  const out = new Uint8Array(left.length + right.length);
-  out.set(left, 0);
-  out.set(right, left.length);
-  return out;
-}
-
 class OracleNetConnection {
-  private pending = new Uint8Array(0);
+  private readonly stream = new NsPacketStream();
+  private readonly assembler = new NsDataAssembler();
+  private sduSize = NS_SDU_SIZE;
   private context: OracleNetCallContext | null = null;
   private sawConnect = false;
 
@@ -60,22 +48,15 @@ class OracleNetConnection {
   ) {}
 
   attach(): void {
-    this.socket.onData((data) => this.receive(toBytes(data)));
+    this.socket.onData((data) => this.receive(data));
     this.socket.onClose(() => {
       if (!this.sawConnect) this.listener.recordScanAttempt(this.socket.remoteIp, 'syn-probe');
       if (this.context !== null) this.handler?.connectionClosed?.(this.context);
     });
   }
 
-  private receive(chunk: Uint8Array): void {
-    this.pending = concat(this.pending, chunk);
-    for (;;) {
-      const frame = readNsFrame(this.pending);
-      if (!frame) return;
-      const packet = frame.packet.slice();
-      this.pending = this.pending.subarray(frame.consumed);
-      this.dispatch(packet);
-    }
+  private receive(data: unknown): void {
+    for (const packet of this.stream.push(data)) this.dispatch(packet);
   }
 
   private dispatch(packet: Uint8Array): void {
@@ -107,24 +88,26 @@ class OracleNetConnection {
       hostName: descriptor?.hostName,
       userName: descriptor?.userName,
     };
+    this.sduSize = Math.min(body.sduSize, NS_SDU_SIZE);
     this.socket.send(encodeAccept({
       version: Math.min(body.version, NS_VERSION_19C),
       serviceOptions: NS_SERVICE_OPTIONS,
-      sduSize: Math.min(body.sduSize, NS_SDU_SIZE),
+      sduSize: this.sduSize,
       maxTduSize: Math.min(body.maxTduSize, NS_MAX_TDU_SIZE),
       acceptData: ACCEPT_DATA,
     }));
   }
 
   private onData(packet: Uint8Array): void {
-    const body = decodeData(packet);
-    if (!body) return;
     if (!this.context) {
       this.refuse(NsRefuseReason.System, 'ORA-12547: TNS:lost contact');
       return;
     }
-    const answer = this.handler?.handleCall(body.payload.slice(), this.context) ?? null;
-    if (answer) this.socket.send(encodeData(answer));
+    const request = this.assembler.accept(packet);
+    if (request === null) return;
+    const answer = this.handler?.handleCall(request, this.context) ?? null;
+    if (answer === null) return;
+    for (const part of encodeDataPackets(answer, this.sduSize)) this.socket.send(part);
   }
 
   private refuse(reason: NsRefuseReason, text: string): void {

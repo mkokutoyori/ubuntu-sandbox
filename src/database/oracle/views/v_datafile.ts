@@ -18,35 +18,26 @@ registerView({
   comment: 'Data file information',
   query({ storage, instance }) {
     const rows: (string | number | Date | null)[][] = [];
-    let fileNum = 1;
-    let tsNum = 0;
-    for (const ts of storage.getAllTablespaces()) {
-      // TS# identifies the tablespace: every datafile of one tablespace
-      // shares it (real Oracle stores it in the control file).
-      const currentTsNum = tsNum++;
-      if (ts.type === 'TEMPORARY') continue;
-      for (const df of ts.datafiles) {
-        const bytes = parseSize(df.size);
-        rows.push([
-          fileNum,
-          df.path,
-          currentTsNum,
-          ts.name,
-          bytes,
-          Math.floor(bytes / (ts.blockSize || 8192)),
-          ts.blockSize || 8192,
-          datafileStatus(ts, df),
-          ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
-          df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
-          datafileCheckpoint(df, instance).scn,
-          datafileCheckpoint(df, instance).time,
-          df.autoextend ? 'YES' : 'NO',
-          'NO',
-          datafileLastChange(ts, df, instance),
-          df.creation?.scn ?? SEEDED_CREATION_SCN,
-        ]);
-        fileNum++;
-      }
+    for (const { fileNo, tablespace: ts, entry: df } of storage.numberedDatafiles()) {
+      const bytes = parseSize(df.size);
+      rows.push([
+        fileNo,
+        df.path,
+        ts.number,
+        ts.name,
+        bytes,
+        Math.floor(bytes / (ts.blockSize || 8192)),
+        ts.blockSize || 8192,
+        datafileStatus(ts, df),
+        ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
+        df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
+        datafileCheckpoint(df, instance).scn,
+        datafileCheckpoint(df, instance).time,
+        df.autoextend ? 'YES' : 'NO',
+        'NO',
+        datafileLastChange(ts, df, instance),
+        df.creation?.scn ?? SEEDED_CREATION_SCN,
+      ]);
     }
     return queryResult(
       [
