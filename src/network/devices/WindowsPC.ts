@@ -2955,7 +2955,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       port: request.port ?? Number(this.winrm.setting(['Client', 'DefaultPorts'], tls === undefined ? 'HTTP' : 'HTTPS')
         ?? (tls === undefined ? WINRM_HTTP_PORT : WINRM_HTTPS_PORT)), ...(tls === undefined ? {} : { tls }), ...authentication,
     });
-    return opening.ok ? opening : { ok: false, error: refusalSeenBy(request.credential, opening.error) };
+    return opening.ok === false ? { ok: false, error: refusalSeenBy(request.credential, opening.error) } : opening;
   }
 
   journaled<T>(start: () => StartedWork<T>): T | null {
