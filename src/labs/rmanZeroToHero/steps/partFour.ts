@@ -107,4 +107,49 @@ const CHAPTER_24: readonly TutorialStep[] = [
   rman('ch24-ex-sauver', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/Finished backup/], { ...NO_RMAN_ERROR, head: 0, tail: 4, shows: [/^connected/] }),
 ];
 
-export const PART_FOUR_STEPS: readonly TutorialStep[] = [...CHAPTER_23, ...CHAPTER_24];
+const SECOURS = HOSTS.standby.device;
+const REMOTE_SECOURS = 'sqlplus -s sys/oracle@essai as sysdba';
+const EMPTY_INSTANCE = 'STARTUP NOMOUNT';
+const IDENTITY = 'SELECT name, dbid, open_mode FROM v$database;';
+const BIG_GIFTS = 'SELECT COUNT(*) FROM refuge.dons WHERE montant > 100;';
+const DONORS = 'SELECT don_id, donateur, montant FROM refuge.dons\n WHERE don_id >= 9008 ORDER BY don_id;';
+const FAILED_DUPLICATE = [/^connected/, /^RMAN[->]*\s?[D\d]/, /^2>/, /^Starting Duplicate/, /^ORA-/, /^Linux/, /^Additional/, /^sql statement: .*Reset to original/];
+const COPY_LOG = '/home/oracle/logs/copie.log';
+const MILESTONES = "grep -E '^(Starting|Finished|database|media recovery)'";
+const tnsEntry = (alias: string, host: string): string => `${alias} =\n  (DESCRIPTION =\n    (ADDRESS = (PROTOCOL = TCP)(HOST = ${host})(PORT = 1521))\n    (CONNECT_DATA = (SERVICE_NAME = ORCL))\n  )\n`;
+const betweenBoth = (script: string, log = ''): string => `rman target sys/oracle@refuge auxiliary sys/oracle@essai${log === '' ? '' : ` log=${log}`} <<'FIN'\n${script}\nFIN`;
+const ANONYMISE = "UPDATE refuge.dons SET donateur = 'Donateur ' || don_id;\nUPDATE refuge.adoptants SET nom = 'Adoptant ' || adoptant_id;\nCOMMIT;";
+const restartEmpty = (id: string): TutorialStep => sql(id, EMPTY_INSTANCE, [/ORACLE instance started\./], NO_ORA_ERROR, SECOURS);
+
+const CHAPTER_25: readonly TutorialStep[] = [
+  root('ch25-horloge', SECOURS, "date -s '+23 days'", [/Jan 19 .*2027$/m]),
+  sql('ch25-secours', `${IDENTITY}\nSELECT COUNT(*) FROM dba_users WHERE username = 'REFUGE';`, [/^ORCL\s+1803167441\s+READ WRITE/m, /^\s+0$/m], NO_ORA_ERROR, SECOURS),
+  oracle('ch25-tnsnames', ORA, `cat >> $ORACLE_HOME/network/admin/tnsnames.ora <<'FIN'\n${tnsEntry('REFUGE', HOSTS.oracle.hostname)}${tnsEntry('ESSAI', HOSTS.standby.hostname)}FIN\ntnsping refuge | tail -1\ntnsping essai | tail -1`, [/^OK \(\d+ msec\)\n+OK \(\d+ msec\)$/m]),
+  sql('ch25-nomount', `ALTER SYSTEM SET db_name = 'ESSAI' SCOPE = SPFILE;\nSHUTDOWN IMMEDIATE\n${EMPTY_INSTANCE}`, [/System altered\./, /ORACLE instance started\./], NO_ORA_ERROR, SECOURS),
+  oracle('ch25-connexion', ORA, betweenBoth('EXIT'), [/connected to target database: ORCL \(DBID=1603570525\)/, /connected to auxiliary database: ESSAI \(not mounted\)/], NO_RMAN_ERROR),
+  oracle('ch25-conflit', ORA, betweenBoth('DUPLICATE TARGET DATABASE TO essai FROM ACTIVE DATABASE;'), [/RMAN-05501: aborting duplication of target database/, /RMAN-05001: auxiliary file name \S+system01\.dbf conflicts with a file used by the target database/], { head: 0, tail: 0, shows: FAILED_DUPLICATE }),
+  restartEmpty('ch25-rallumer'),
+  oracle('ch25-u02', ORA, betweenBoth('DUPLICATE TARGET DATABASE TO essai\n  FROM ACTIVE DATABASE NOFILENAMECHECK;'), [/ORA-19504: failed to create file "\/u02\/oradata\/ORCL\/photos01\.dbf"/, /Permission denied/], { head: 0, tail: 0, shows: FAILED_DUPLICATE }),
+  root('ch25-mkdir', SECOURS, 'mkdir -p /u02/oradata/ORCL\nchown -R oracle:oinstall /u02\nls -ld /u02/oradata/ORCL', [/^drwxr-xr-x .* oracle oinstall .*\/u02\/oradata\/ORCL$/m]),
+  restartEmpty('ch25-rallumer-2'),
+  oracle('ch25-active', ORA, `${betweenBoth('DUPLICATE TARGET DATABASE TO essai\n  FROM ACTIVE DATABASE NOFILENAMECHECK;', COPY_LOG)}\necho $?`, [/^0$/m], NO_RMAN_ERROR),
+  oracle('ch25-etapes', ORA, `${MILESTONES} ${COPY_LOG}`, [/^database mounted$/m, /^media recovery complete/m, /^database opened$/m, /^Finished Duplicate Db/m], NO_RMAN_ERROR),
+  oracle('ch25-programme', ORA, `grep -B2 -A6 'set until scn' ${COPY_LOG}`, [/contents of Memory Script:\n\{\n\s+set until scn/, /recover\n\s+clone database/], NO_RMAN_ERROR),
+  sql('ch25-copie', `${IDENTITY}\n${GIFTS_TOTAL}`, [/^ESSAI\s+\d+\s+READ WRITE/m, /^\s+3313\s+34430\.5$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch25-anonymiser', `${ANONYMISE}\n${DONORS}`, [/3313 rows updated\./, /Donateur 9009/], NO_ORA_ERROR, SECOURS),
+  sql('ch25-original', DONORS, [/9009 Garage Morel/], { ...NO_ORA_ERROR, advanceMs: 50 * MINUTE }),
+  root('ch25-montage', SECOURS, 'mkdir /sauvegardes\nmount -t nfs srv-sauv:/srv/sauvegardes /sauvegardes\nls /sauvegardes | wc -l', [/^\d{2,3}$/m], { forbids: [/denied|cannot|No such/] }),
+  sql('ch25-bernard', `DELETE FROM refuge.dons WHERE montant > 100;\nCOMMIT;\n${GIFTS_TOTAL}`, [/6 rows deleted\./, /^\s+3307\s+31840$/m], { ...NO_ORA_ERROR, advanceMs: 25 * MINUTE }),
+  sql('ch25-heure', "SELECT TO_CHAR(SYSDATE, 'HH24:MI') AS maintenant,\n       TO_CHAR(MAX(next_time), 'HH24:MI') AS dernier_journal\n  FROM v$archived_log;", [/^14:\d\d 14:00$/m], NO_ORA_ERROR),
+  sql('ch25-rallumer-3', `SHUTDOWN IMMEDIATE\n${EMPTY_INSTANCE}`, [/ORACLE instance started\./], NO_ORA_ERROR, SECOURS),
+  oracle('ch25-sauvegardes', ORA, `${betweenBoth("DUPLICATE TARGET DATABASE TO essai\n  UNTIL TIME 'SYSDATE - 30/1440' NOFILENAMECHECK;", COPY_LOG)}\necho $?\ngrep 'reading from' ${COPY_LOG}\n${MILESTONES} ${COPY_LOG}`, [/^0$/m, /reading from backup piece \/sauvegardes\//, /Finished Duplicate Db/], NO_RMAN_ERROR),
+  sql('ch25-sauvegardes-verif', `${IDENTITY}\n${GIFTS_TOTAL}\n${BIG_GIFTS}`, [/^ESSAI\s+\d+\s+READ WRITE/m, /^\s+3313\s+34430\.5$/m, /^\s+6$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch25-lien', "CREATE DATABASE LINK copie\n  CONNECT TO system IDENTIFIED BY oracle USING 'essai';\nSELECT don_id, donateur, montant FROM refuge.dons@copie\nMINUS\nSELECT don_id, donateur, montant FROM refuge.dons;", [/Database link created\./, /6 rows selected\./], NO_ORA_ERROR),
+  sql('ch25-recopier', `INSERT INTO refuge.dons\n  SELECT * FROM refuge.dons@copie\n  MINUS\n  SELECT * FROM refuge.dons;\nCOMMIT;\n${GIFTS_TOTAL}\nDROP DATABASE LINK copie;`, [/6 rows created\./, /^\s+3313\s+34430\.5$/m, /Database link dropped\./], { ...NO_ORA_ERROR, advanceMs: 15 * MINUTE }),
+  oracle('ch25-ex-script', ORA, `cat > /home/oracle/rman/copie_essai.sh <<'SCRIPT'\n#!/bin/bash\nexport ORACLE_SID=ORCL\nexport ORACLE_HOME=${ORACLE_CONFIG.HOME}\nexport PATH=$ORACLE_HOME/bin:/usr/bin:/bin\nJOURNAL=/home/oracle/logs/copie_$(date +%Y%m%d).log\n\n${REMOTE_SECOURS} > /dev/null <<'FIN'\nSHUTDOWN IMMEDIATE\nSTARTUP NOMOUNT\nFIN\n\nrman target sys/oracle@refuge auxiliary sys/oracle@essai log=$JOURNAL > /dev/null <<'FIN'\nBACKUP ARCHIVELOG ALL;\nDUPLICATE TARGET DATABASE TO essai\n  UNTIL TIME 'SYSDATE - 10/1440' NOFILENAMECHECK;\nFIN\nif [ $? -ne 0 ]; then\n  echo "Copie ratee, voir $JOURNAL"\n  exit 1\nfi\n\n${REMOTE_SECOURS} > /dev/null <<'FIN'\n${ANONYMISE}\nFIN\necho "Copie prete"\nSCRIPT\nchmod 700 /home/oracle/rman/copie_essai.sh\nls -l /home/oracle/rman/copie_essai.sh`, [/^-rwx------ .*copie_essai\.sh$/m]),
+  oracle('ch25-ex-lancer', ORA, '/home/oracle/rman/copie_essai.sh\necho $?\ntail -3 /home/oracle/logs/copie_*.log', [/^Copie prete$/m, /^0$/m]),
+  sql('ch25-ex-verif', `${IDENTITY}\n${GIFTS_TOTAL}\n${DONORS}`, [/^\s+3313\s+34430\.5$/m, /Donateur 9009/], { forbids: [/ORA-\d{5}/, /Garage Morel/] }, SECOURS),
+  sql('ch25-ex-eteindre', 'SHUTDOWN IMMEDIATE', [/ORACLE instance shut down\./], NO_ORA_ERROR, SECOURS),
+];
+
+export const PART_FOUR_STEPS: readonly TutorialStep[] = [...CHAPTER_23, ...CHAPTER_24, ...CHAPTER_25];
