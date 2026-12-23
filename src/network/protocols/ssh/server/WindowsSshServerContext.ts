@@ -145,7 +145,7 @@ export class WindowsSshServerContext implements ISshServerContext {
     private readonly wfs: WindowsFileSystem,
     private readonly userManager: WindowsUserManager,
     private readonly hostname: string,
-    config: Partial<SshServerConfig> = {},
+    private readonly overrides: Partial<SshServerConfig> = {},
     private readonly shellExecutor: WindowsShellExecutor | null = null,
     private readonly reportLogon: WindowsSshLogonReporter | null = null,
     private readonly reportLogoff: WindowsSshLogoffReporter | null = null,
@@ -169,7 +169,7 @@ export class WindowsSshServerContext implements ISshServerContext {
     this.config = Object.freeze({
       ...DEFAULT_SSH_SERVER_CONFIG,
       ...handlerConfigOf(this.sshdConfig),
-      ...config,
+      ...overrides,
     });
     this.auth = this.buildAuthContext();
     if (this.operationalLog !== null) {
@@ -590,7 +590,7 @@ export class WindowsSshServerContext implements ISshServerContext {
       // authorized_keys per-user under C:\Users\<user>\.ssh\. Each line is
       // `<algorithm> <material> [<comment>]`. We accept a successful match
       // when both algorithm and material agree.
-      checkPublicKey: (user, publicKey) => this.admittedKey(user, publicKey, { ip: '' }) !== null,
+      checkPublicKey: (user, publicKey) => this.overrides.pubkeyAuthentication !== false && this.admittedKey(user, publicKey, { ip: '' }) !== null,
       checkAccountLifecycle: (user) => {
         const refusal = this.userManager.logonRefusal(user);
         if (refusal === null) return { ok: true };
