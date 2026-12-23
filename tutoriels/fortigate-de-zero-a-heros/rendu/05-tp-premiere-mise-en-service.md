@@ -37,7 +37,6 @@ config system interface
         set vdom "root"
         set alias "SALLE"
         set role lan
-        set mode static
         set ip 192.168.30.1 255.255.255.0
         set allowaccess ping
     next
@@ -78,7 +77,6 @@ FGT-01 (static) # end
 FGT-01 # show router static
 config router static
     edit 1
-        set dst 0.0.0.0 0.0.0.0
         set gateway 203.0.113.1
         set device "wan1"
     next

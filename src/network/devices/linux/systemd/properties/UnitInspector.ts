@@ -11,6 +11,8 @@ import { requiredMounts, type UnitFacts, type UnitLoadState, type UnitUsage } fr
 import { UnitRelations } from './UnitRelations';
 import { UnitSettingReader } from './UnitSettingReader';
 
+const MAINTENANCE_TARGETS: ReadonlySet<string> = new Set(['rescue.target', 'emergency.target']);
+
 export interface InspectedProcess {
   readonly pid: number;
   readonly command: string;
@@ -128,6 +130,7 @@ export class UnitInspector {
       virtualization: virtualization === 'none' ? '' : virtualization, architecture, bootUsec: this.machine.bootUsec(), quietBoot,
       environment: Object.entries(this.units.managerEnvironment()).map(([name, value]) => `${name}=${value}`),
       loadedUnits: units.length, failedUnits: units.filter(({ state }) => state === 'failed').length,
+      inMaintenance: units.some(({ name, state }) => MAINTENANCE_TARGETS.has(name) && state === 'active'),
       installedJobs: installed, failedJobs: failed,
       defaultTasksMax: resourceControlOf(new UnitSettingReader([], () => null), limits).tasksMax,
     };

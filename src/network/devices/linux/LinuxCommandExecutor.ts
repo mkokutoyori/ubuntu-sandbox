@@ -173,6 +173,7 @@ import { runSort } from './coreutils/SortCommand';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
 import { asDispatch, docsResult, quoteLocale } from './coreutils/CoreutilsKit';
 import { ShutdownScheduler, type PowerAction, type PowerChange } from './power/ShutdownScheduler';
+import { ENVIRONMENT_NAME } from './systemd/ManagerEnvironment';
 import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type PowerCommandHost } from './power/PowerCommands';
 import { BootImage, REBOOT_PARAMETER_PATH, shutdownTargetLines, USERSPACE_READY_MS, type PowerSupply } from './power/BootImage';
 import { PathClock } from '../../core/time/PathClock';
@@ -4539,6 +4540,10 @@ export class LinuxCommandExecutor {
     return this.processMgr.spawn({ command, user, uid, gid: account?.gid ?? uid }).pid;
   }
 
+  nameSystemProcess(pid: number, comm: string): void {
+    this.processMgr.nameThread(pid, comm);
+  }
+
   reapSystemProcess(pid: number): void {
     this.processMgr.kill(pid, 'SIGKILL', { silent: true });
   }
@@ -5178,6 +5183,18 @@ export class LinuxCommandExecutor {
     return answer(allowed === null ? { output: '', exitCode: 0 } : run(allowed));
   }
 
+  private importManagerEnvironment(names: readonly string[]): SysCtlResult {
+    const invalid = names.find((name) => !ENVIRONMENT_NAME.test(name));
+    if (invalid !== undefined) return { output: '', stderr: `Not a valid environment variable name: ${invalid}`, exitCode: 1 };
+    const environ = this.environmentOfCommand();
+    const imported = (names.length === 0 ? Object.keys(environ) : names).filter((name) => environ[name] !== undefined);
+    this.serviceMgr.environment.set(imported.map((name) => `${name}=${environ[name]}`));
+    const told = names.length === 0
+      ? ['Calling import-environment without a list of variable names is deprecated.']
+      : names.filter((name) => environ[name] === undefined).map((name) => `Environment variable $${name} not set, ignoring.`);
+    return { output: '', stderr: told.join('\n'), exitCode: 0 };
+  }
+
   private systemctl(args: string[], onTerminal: boolean): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
@@ -5196,6 +5213,7 @@ export class LinuxCommandExecutor {
     const programs = new UnitPrograms({
       vfs: this.vfs,
       processes,
+      managerEnvironment: () => this.serviceMgr.managerEnvironment(),
       account: (name) => {
         const entry = this.userMgr.getUser(name) ?? (/^\d+$/.test(name) ? this.userMgr.getUserByUid(Number(name)) : undefined);
         if (entry !== undefined) return { name: entry.username, uid: entry.uid, gid: entry.gid, home: entry.home, shell: entry.shell };
@@ -9605,7 +9623,9 @@ export class LinuxCommandExecutor {
         if (powerVerb !== null) return asDispatch(runSystemctlPower(powerVerb, this.powerCommandHost()));
         const editing = parseUnitEditArguments(args);
         if (editing !== null) return this.runUnitEditor(editing);
-        return this.asManagerClient(args, (allowed) => this.systemctl(allowed, !c.isPiped));
+        return this.asManagerClient(args, (allowed) => (allowed[0] === 'import-environment'
+          ? this.importManagerEnvironment(allowed.slice(1).filter((word) => !word.startsWith('-')))
+          : this.systemctl(allowed, !c.isPiped)));
       }
       case 'service': {
         if (args.length === 1 && args[0] === '--status-all') return serviceStatusAll(this.serviceMgr);

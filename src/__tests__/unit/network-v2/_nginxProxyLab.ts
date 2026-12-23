@@ -41,5 +41,5 @@ export function labo(): Labo {
 
 export async function demarrer(lab: Labo, conf: string): Promise<void> {
   await lab.front.executeCommand(ecrireConf(conf));
-  await lab.front.executeCommand('systemctl restart nginx');
+  await lab.front.executeCommand('sudo systemctl restart nginx');
 }

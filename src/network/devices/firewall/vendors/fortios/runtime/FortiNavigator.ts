@@ -228,6 +228,7 @@ export class FortiNavigator {
     const object = table.ensure(resolved);
     if (!existed) {
       for (const [name, values] of Object.entries(spec.creationDefaults ?? {})) object.set(name, [...values]);
+      object.fillCreatedEntries();
     }
     this.stack.push({
       kind: 'object', object, existed, snapshot: object.snapshot(), owner: table,
@@ -341,12 +342,18 @@ export class FortiNavigator {
 
     this.announce(frame);
     this.stack.pop();
-    return EMPTY;
+    return this.leaveNotice(frame);
   }
 
   settlePendingKey(): void {
     const frame = this.top();
     if (frame?.kind === 'object') this.assignPendingKey(frame);
+  }
+
+  private leaveNotice(frame: ObjectFrame): string {
+    return frame.object.spec.noticeOnLeave?.(frame.object, {
+      created: !frame.existed, attributes: changedAttributes(frame.snapshot, frame.object),
+    }) ?? EMPTY;
   }
 
   private assignPendingKey(frame: ObjectFrame): void {
@@ -374,7 +381,7 @@ export class FortiNavigator {
       this.announce(frame);
       this.stack.pop();
       if (this.currentTable() !== undefined) this.stack.pop();
-      return EMPTY;
+      return this.leaveNotice(frame);
     }
 
     this.stack.pop();

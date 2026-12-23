@@ -203,7 +203,7 @@ export interface ISshServerContext {
    * line the session landed on. Null (or an absent implementation) means
    * the line never times out, which is what a POSIX sshd does.
    */
-  execIdleTimeoutMs?(): number | null;
+  execIdleTimeoutMs?(username?: string): number | null;
   getMotd(session?: { readonly user: string; readonly ip: string; readonly port?: number }): string;
   getLastLogin(user: string): string | null;
   recordLogin(user: string, fromIp: string): void;

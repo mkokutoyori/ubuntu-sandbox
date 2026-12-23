@@ -69,7 +69,7 @@ export interface ManagementHost {
   setDevicePriority(priority: number): string;
   knownAdmin(user: string): boolean;
   refuseManagementSource(source: string): boolean;
-  managementIdleTimeoutMs(): number | null;
+  managementIdleTimeoutMs(user?: string): number | null;
   runningConfig(): string;
   onManagementLogin(session: AdminLoginFacts): void;
   onAdminLogout(user: string): void;
@@ -191,7 +191,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     adminReaches: (user, localAddress) => host.adminReaches(user, localAddress),
     knownAdmin: (user) => host.knownAdmin(user),
     refuseSource: (source) => host.refuseManagementSource(source),
-    idleTimeoutMs: () => host.managementIdleTimeoutMs(),
+    idleTimeoutMs: (user) => host.managementIdleTimeoutMs(user),
     sshIdentification: () => host.sshIdentification(),
     sshAlgorithms: () => host.sshAlgorithms(),
     sshPasswordAllowed: () => host.sshPasswordAllowed(),

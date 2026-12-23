@@ -187,7 +187,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
         'set nat64-prefix 64:ff9b::/96',
         'end',
       ]);
-      const nat64 = await fw.executeCommand('show system nat64');
+      const nat64 = await fw.executeCommand('show full-configuration system nat64');
       expect(refuse(nat64)).toBe(false);
       expect(nat64).toContain('64:ff9b::/96');
     });

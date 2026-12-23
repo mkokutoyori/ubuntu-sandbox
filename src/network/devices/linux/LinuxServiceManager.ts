@@ -55,6 +55,8 @@ import { whenReady, type Eventual } from '@/events/Eventual';
 import { SYSTEMD_EARLY_UNITS, SYSTEMD_OWN_HARDENING } from './systemd/SystemdOwnUnits';
 
 import type { ServiceState } from '../os/OSService';
+import { ManagerEnvironment } from './systemd/ManagerEnvironment';
+import { DEFAULT_TARGET_LINK } from './systemd/UnitFileInstaller';
 export type { ServiceState };
 
 /** Whether the unit is enabled at boot via Wants symlinks. */
@@ -168,6 +170,7 @@ const SYSTEM_UNIT_DIR = '/usr/lib/systemd/system';
 const ETC_UNIT_DIR = '/etc/systemd/system';
 const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple', 'idle']);
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
+const BOOT_TARGETS: ReadonlySet<string> = new Set(['multi-user.target', 'graphical.target']);
 const UNIT_FILE_NAME = /\.(service|target|socket|timer)$/;
 const UNIT_SEARCH_PATH: readonly string[] = [
   PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR, ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
@@ -863,13 +866,6 @@ export type ServiceLifecycleListener = (
   serviceName: string,
 ) => void;
 
-const SERVICE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-
-const MANAGER_ENVIRONMENT: Readonly<Record<string, string>> = { LANG: 'C.UTF-8', PATH: SERVICE_PATH };
-
-function serviceEnviron(unitName: string): Readonly<Record<string, string>> {
-  return { ...MANAGER_ENVIRONMENT, INVOCATION_ID: md5Hex(unitName) };
-}
 
 const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS].map(({ name }) => name));
 
@@ -995,11 +991,38 @@ export class LinuxServiceManager {
   }
 
   invocationIdOf(u: ServiceUnit): string {
-    return serviceEnviron(u.name).INVOCATION_ID;
+    return this.serviceEnviron(u.name).INVOCATION_ID;
   }
 
+  readonly environment = new ManagerEnvironment();
+
   managerEnvironment(): Readonly<Record<string, string>> {
-    return MANAGER_ENVIRONMENT;
+    return this.environment.entries();
+  }
+
+  private serviceEnviron(unitName: string): Readonly<Record<string, string>> {
+    return { ...this.managerEnvironment(), INVOCATION_ID: md5Hex(unitName) };
+  }
+
+  unitPath(name: string): string | null {
+    const short = unitName(name);
+    return (this.unitFileOnDisk(short) ?? this.unitFileOnDisk(templateOf(short) ?? ''))?.path ?? null;
+  }
+
+  private aliasTarget(name: string): string | null {
+    for (const dir of UNIT_SEARCH_PATH) {
+      const target = this.aliasedAt(`${dir}/${fullUnitName(name)}`);
+      if (target !== null) return target;
+    }
+    return null;
+  }
+
+  private aliasedAt(path: string): string | null {
+    const link = this.vfs.resolveInode(path, false);
+    if (link?.type !== 'symlink' || link.target === MASK_TARGET) return null;
+    const id = path.split('/').pop()!;
+    const target = link.target.split('/').pop()!;
+    return target === id || templateOf(id.replace(/\.service$/, '')) !== null ? null : target.replace(/\.service$/, '');
   }
 
   private readonly jobs = { installed: 0, failed: 0 };
@@ -1105,7 +1128,7 @@ export class LinuxServiceManager {
   private deviceId = '';
 
   constructor(
-    private readonly vfs: VirtualFileSystem,
+    readonly vfs: VirtualFileSystem,
     private readonly processMgr: LinuxProcessManager,
     private readonly opts: ServiceManagerOptions,
     private readonly dynamicUsers?: DynamicUserTable,
@@ -1591,7 +1614,7 @@ export class LinuxServiceManager {
       serviceName: u.name,
       vsize: profile.vsize,
       rss: profile.rss,
-      environ: serviceEnviron(u.name),
+      environ: this.serviceEnviron(u.name),
     });
     u.mainPid = proc.pid;
     u.mainStartUsec = this.nowUsec();
@@ -1808,6 +1831,8 @@ export class LinuxServiceManager {
 
   /** systemd default boot target (graphical for PC, multi-user for server). */
   defaultTarget(): string {
+    const link = this.vfs.resolveInode(DEFAULT_TARGET_LINK, false);
+    if (link?.type === 'symlink') return link.target.split('/').pop()!;
     return this.opts.isServer ? 'multi-user.target' : 'graphical.target';
   }
 
@@ -1913,6 +1938,7 @@ export class LinuxServiceManager {
   }
 
   bootEnabledUnits(): void {
+    this.environment.clear();
     this.daemonReload();
     this.startEnabledServices();
   }
@@ -1920,6 +1946,7 @@ export class LinuxServiceManager {
   bootUnitsThatWereRunning(keptRunning: ReadonlySet<string>, whileDown: () => void): void {
     const running = this.stopEveryUnit(keptRunning);
     whileDown();
+    this.environment.clear();
     this.daemonReload();
     this.reachTargetsBelowDefault();
     for (const name of running) {
@@ -2048,6 +2075,8 @@ export class LinuxServiceManager {
     const name = unitName(reference);
     const known = this.units.get(name);
     if (known !== undefined) return known;
+    const alias = this.aliasTarget(name);
+    if (alias !== null) return this.unitNamed(alias);
     const source = this.unitFileOnDisk(name) ?? this.unitFileOnDisk(templateOf(name) ?? '');
     return source === null ? undefined : this.loadUnit(name, source);
   }
@@ -2314,7 +2343,7 @@ export class LinuxServiceManager {
       serviceName: u.name,
       vsize: profile.vsize,
       rss: profile.rss,
-      environ: serviceEnviron(u.name),
+      environ: this.serviceEnviron(u.name),
     });
     u.mainPid = proc.pid;
     u.mainStartUsec = this.nowUsec();
@@ -2462,9 +2491,7 @@ export class LinuxServiceManager {
     for (const dir of UNIT_SEARCH_PATH) {
       for (const { name: id } of this.vfs.listDirectory(dir) ?? []) {
         if (!UNIT_FILE_NAME.test(id) || states.has(id)) continue;
-        const inode = this.vfs.resolveInode(`${dir}/${id}`, false);
-        const aliased = inode?.type === 'symlink' && inode.target !== MASK_TARGET && inode.target.split('/').pop() !== id && templateOf(id.replace(/\.service$/, '')) === null;
-        const state = aliased ? 'alias' : this.unitFileState(id);
+        const state = this.aliasedAt(`${dir}/${id}`) !== null ? 'alias' : this.unitFileState(id);
         if (state !== null) states.set(id, state);
       }
     }
@@ -2479,7 +2506,7 @@ export class LinuxServiceManager {
       if (entry.name === '.' || entry.name === '..') continue;
       if (!UNIT_FILE_NAME.test(entry.name)) continue;
       const path = `${dir}/${entry.name}`;
-      if (this.masksUnit(path)) continue;
+      if (this.masksUnit(path) || this.aliasedAt(path) !== null) continue;
       const file = this.readUnitFile(path);
       if (file === null) continue;
       const name = entry.name.replace(/\.service$/, '');
@@ -2587,10 +2614,17 @@ export class LinuxServiceManager {
   }
 
   /** Start every enabled unit — the boot-time multi-user.target job. */
+  private isWantedAtBoot(unit: LinuxService, reached: ReadonlySet<string>): boolean {
+    const wantedBy = this.installDirectories().filter((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(unit.name)}`))
+      .map((dir) => dir.slice(dir.lastIndexOf('/') + 1).replace(/\.(wants|requires)$/, ''));
+    return wantedBy.length === 0 || wantedBy.some((target) => !BOOT_TARGETS.has(target) || reached.has(target));
+  }
+
   private startEnabledServices(): void {
     this.reachTargetsBelowDefault();
+    const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
     for (const u of [...this.units.values()]) {
-      if (u.enabled === 'enabled' && u.state !== 'active') {
+      if (u.enabled === 'enabled' && u.state !== 'active' && this.isWantedAtBoot(u, reached)) {
         this.startOne(u.name);
       }
     }

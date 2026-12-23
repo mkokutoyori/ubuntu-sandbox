@@ -1,7 +1,7 @@
 import { UDP_PORT_SYSLOG } from '../../../../../syslog/types';
 import * as rejections from './rejections';
 import {
-  address, choice, count, enable, reference, refList, word,
+  address, choice, count, enable, reference, refList, text, word,
   type FortiTableSpec,
 } from './types';
 import { DEFAULT_LOG_FULL_THRESHOLDS } from '../../../logging/LogFullEvent';
@@ -358,6 +358,7 @@ export const LOG_SETTING: FortiTableSpec = {
     enable('extended-utm-log', 'Enable/disable extended UTM logging.'),
     enable('log-invalid-packet', 'Enable/disable invalid packet traffic logging.'),
     { ...refList('custom-log-fields', 'Custom fields to append to all log messages.', ['log custom-field']), defaultValue: [] },
+    { ...text('anonymization-hash', 'User name anonymization hash salt.'), availableWhen: object => object.effective('user-anonymize')[0] === 'enable' },
   ],
   onCommit(object, context) {
     context.device.applyLogSettings({

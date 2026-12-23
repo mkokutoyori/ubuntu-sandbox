@@ -47,7 +47,7 @@ export interface FortiDiagDeps {
 }
 
 import {
-  renderSdwanHealthCheck, renderSdwanMembers, renderSdwanService,
+  renderSdwanHealthCheck, renderSdwanMembers, renderSdwanService, renderSdwanZones, type SdwanLinkFacts,
 } from './sdwanRenderer';
 import {
   renderHaChecksum, renderHaChecksumCluster, renderHaStatus,
@@ -573,17 +573,34 @@ function diagnoseHa(rest: readonly string[], deps: FortiDiagDeps): string {
 
 function diagnoseLinkMonitor(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest.length === 0 || rest[0] === 'status') {
-    return renderLinkMonitorStatus(deps.fw.linkMonitorStatuses(), rest[1]);
+    return renderLinkMonitorStatus(
+      deps.fw.linkMonitorStatuses(), deps.fw, (at) => fortiSystemTime(deps.fw, at), rest[1]);
   }
   return FortiMessages.unknownPath(`sys link-monitor ${rest.join(' ')}`);
+}
+
+function sdwanLinkFacts(deps: FortiDiagDeps): SdwanLinkFacts {
+  const { fw } = deps;
+  return {
+    interfaceIndex: name => fw.interfaceIndex(name),
+    sourceOf: iface => fw.localAddressOf(iface),
+    availableKbps: iface => fw.availableBandwidthKbps(iface),
+    addressRanges: names => fw.getObjectStore().ipv4RangesOf(names),
+  };
 }
 
 function diagnoseSdwan(rest: readonly string[], deps: FortiDiagDeps): string {
   const table = deps.fw.getSdwan().getTable();
 
-  if (rest[0] === 'health-check') return renderSdwanHealthCheck(table, rest[1]);
-  if (rest[0] === 'member') return renderSdwanMembers(table);
-  if (rest[0] === 'service4') return renderSdwanService(table, rest[1]);
+  const facts = sdwanLinkFacts(deps);
+
+  if (rest[0] === 'health-check') {
+    if (rest[1] !== undefined && rest[1] !== 'status') return FortiMessages.parseError(rest[1]);
+    return renderSdwanHealthCheck(table, facts, rest[2]);
+  }
+  if (rest[0] === 'member') return renderSdwanMembers(table, facts);
+  if (rest[0] === 'zone') return renderSdwanZones(table, facts);
+  if (rest[0] === 'service4') return renderSdwanService(table, facts, rest[1]);
   if (rest[0] === 'service6') return '';
   return FortiMessages.unknownPath(`sys sdwan ${rest.join(' ')}`);
 }

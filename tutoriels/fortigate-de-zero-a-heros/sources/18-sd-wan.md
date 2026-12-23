@@ -26,7 +26,7 @@ Un SD-WAN FortiOS se compose de trois éléments :
 
 {{step:ch18-zone-membres}}
 
-Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré). Ensuite, la route par défaut ne désigne plus une interface (`device`), mais la **zone** (`sdwan-zone`). Elle n'a pas de passerelle : chaque membre apporte la sienne.
+Chaque membre a une **passerelle** (le routeur de l'opérateur) et une **priorité** (1 = préféré ; c'est la valeur par défaut, que `show` n'écrit pas). La configuration affichée contient aussi des éléments d'usine que nous n'avons pas créés : une zone `virtual-wan-link`, où tombe tout membre auquel on n'indique pas de zone, et cinq sondes toutes prêtes (`Default_DNS`, `Default_Gmail`…) qui ne surveillent rien tant qu'on ne leur donne pas de membre. Ensuite, la route par défaut ne désigne plus une interface (`device`), mais la **zone** (`sdwan-zone`). Elle n'a pas de passerelle : chaque membre apporte la sienne.
 
 {{step:ch18-route-zone}}
 
@@ -52,7 +52,7 @@ La sonde envoie un ping toutes les 500 ms ; elle déclare un lien mort après 5 
 
 {{step:ch18-mesure}}
 
-`state(alive)` : le lien répond. Les mesures (`packet-loss`, `latency`, `jitter`) sont celles de la sonde, et `sla_map=0x1` signifie que le contrat est tenu : le bit de la règle SLA 1 est levé. Un lien dont le `sla_map` tombe à `0x0` est vivant mais **hors contrat**.
+`state(alive)` : le lien répond. Les mesures (`packet-loss`, `latency`, `jitter`, en millisecondes) sont celles de la sonde ; dans notre laboratoire les câbles sont courts, la latence se compte en millièmes de milliseconde. `mos` (*mean opinion score*) les résume en une note de 1 à 4,4, celle qu'un auditeur humain donnerait à une conversation téléphonique passée sur ce lien. Les trois `bandwidth` donnent le débit encore disponible en envoi, en réception et au total, en kbit/s. Enfin, `sla_map=0x1` signifie que le contrat est tenu : le bit de la règle SLA 1 est levé. Un lien dont le `sla_map` tombe à `0x0` est vivant mais **hors contrat**.
 
 ::: info
 Dans un vrai boîtier, la sonde fonctionne en continu et la vue affiche l'état courant. Dans le simulateur, qui n'a pas de tâche de fond, les sondes dues depuis la configuration sont rejouées au moment où vous lisez la vue (jusqu'à douze tours). Le résultat est le même : il faut simplement avoir laissé s'écouler un peu de temps depuis la configuration.

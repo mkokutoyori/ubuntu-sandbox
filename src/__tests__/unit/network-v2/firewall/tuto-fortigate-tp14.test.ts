@@ -186,7 +186,7 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
       'config file-filter profile', 'edit "FF-Lab"',
       'set feature-set flow',
       'config rules', 'edit "Exe"',
-      'set protocol http-get', 'set action block',
+      'set protocol http', 'set action block',
       'set file-type "exe"', 'next', 'end',
       'next', 'end',
       'config firewall policy', 'edit 2',

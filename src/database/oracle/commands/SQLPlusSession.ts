@@ -17,6 +17,7 @@
  */
 
 
+import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_NAME_LENGTH, PARAMETER_TYPE_NAME_LENGTH, PARAMETER_TYPE_NAMES, PARAMETER_VALUE_LENGTH, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
@@ -1152,16 +1153,42 @@ export class SQLPlusSession {
     if (this.transport === 'tcp' && this.connectService !== null) this.db.bindSessionToService(this.sid, this.connectService);
   }
 
+  private changeInstanceState(command: string): SQLPlusResult {
+    const before = this.db.instance.startupTime;
+    const result = this.executeSql(command);
+    if (this.netSession !== null || !this.connected || this.connectionPrivilege === null) return result;
+    if (this.db.instance.state === 'SHUTDOWN') {
+      if (before !== null) this.db.attachToIdleInstance(this.sid);
+      return result;
+    }
+    if (this.db.instance.startupTime === before) return result;
+    const failure = result.output.find(line => /^ORA-\d{5}:/.test(line));
+    const outcome: StartupOutcome = {
+      requested: /\bNOMOUNT\b/i.test(command) ? 'NOMOUNT' : /\bMOUNT\b/i.test(command) ? 'MOUNT' : undefined,
+      reached: this.db.instance.state, returncode: failure === undefined ? 0 : oracleErrorCode(failure),
+    };
+    this.db.attachToIdleInstance(this.sid);
+    this.db.abandonIdleSession(this.sid, outcome);
+    this.reconnect(true);
+    this.executor?.setSessionId(String(this.sid));
+    this.db.auditSessionAfterStartup(this.sid, outcome);
+    return result;
+  }
+
   private failoverReconnect(newDb: OracleDatabase): void {
     this.db = newDb;
+    this.reconnect(false);
+  }
+
+  private reconnect(followsStartup: boolean): void {
     try {
       const privilege = this.connectionPrivilege;
       const result = privilege === 'SYSDBA'
         ? this.db.connectAsSysdba(this.osCtx, {
-            username: this.currentUser || 'SYS', password: this.lastPassword, transport: this.transport,
+            username: this.currentUser || 'SYS', password: this.lastPassword, transport: this.transport, followsStartup,
           })
         : privilege !== null
-          ? this.db.connectAsRole(privilege, this.osCtx, { username: privilege, password: this.lastPassword, transport: this.transport })
+          ? this.db.connectAsRole(privilege, this.osCtx, { username: privilege, password: this.lastPassword, transport: this.transport, followsStartup })
           : this.db.connect(this.currentUser, this.lastPassword, this.osCtx, this.transport);
       this.executor = result.executor;
       this.sid = result.sid;
@@ -1346,7 +1373,7 @@ export class SQLPlusSession {
     }
 
     if (upper.startsWith('STARTUP') || upper.startsWith('SHUTDOWN')) {
-      const result = this.executeSql(trimmed);
+      const result = this.changeInstanceState(trimmed);
       this.learnVersionBannerOnceStarted();
       return result;
     }

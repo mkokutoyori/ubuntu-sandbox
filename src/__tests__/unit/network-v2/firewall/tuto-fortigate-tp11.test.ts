@@ -83,7 +83,7 @@ describe('TP 11 — comparer les deux modes d\'inspection', () => {
         'set comment "Profil de test - mode flow"',
         'next', 'end',
       ]));
-      const conf = await fgt.executeCommand('show webfilter profile WF-Flow');
+      const conf = await fgt.executeCommand('show full-configuration webfilter profile WF-Flow');
       expect(conf).toContain('set feature-set flow');
       expect(conf).toContain('set comment "Profil de test - mode flow"');
     });

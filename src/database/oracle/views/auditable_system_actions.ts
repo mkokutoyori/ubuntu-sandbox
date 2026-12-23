@@ -7,7 +7,7 @@ registerView({
   name: 'AUDITABLE_SYSTEM_ACTIONS',
   comment: 'Auditable system-wide actions',
   query() {
-    const rows = auditableSystemActions().map((a, index) => [a.typeCode, a.component, index + 1, a.name]);
+    const rows = auditableSystemActions().map(entry => [entry.type, entry.component, entry.action, entry.name]);
     return queryResult([col.num('TYPE'), col.str('COMPONENT', 64), col.num('ACTION'), col.str('NAME', 64)], rows);
   },
 });

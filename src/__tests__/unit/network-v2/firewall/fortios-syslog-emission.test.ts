@@ -108,7 +108,7 @@ describe('config log syslogd setting', () => {
 
     collecteurDeclare(sh);
 
-    const rendu = sh.execute('show log syslogd setting');
+    const rendu = sh.execute('show full-configuration log syslogd setting');
     expect(rendu).toMatch(/set status enable/);
     expect(rendu).toMatch(/set server "192\.168\.1\.53"/);
     expect(rendu).toMatch(/set facility local7/);

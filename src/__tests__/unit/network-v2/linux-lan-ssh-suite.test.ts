@@ -388,7 +388,7 @@ describe('§5 — SSH refused when remote sshd service is stopped', () => {
     },
     {
       name: 'service stop on a server refuses every client',
-      setup: (l) => { void l.srv1.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.srv1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc3,
       cmd: 'ssh alice@10.0.0.10',
       contains: [/Connection refused/],
@@ -739,7 +739,7 @@ describe('§10 — sshd Port directive (non-default)', () => {
     {
       name: 'invalid Port value (-1) is rejected on reload',
       on: l => l.pc2,
-      cmd: 'sudo sh -c \'echo "Port -1" > /etc/ssh/sshd_config && systemctl reload ssh; journalctl -u ssh -n 4 --no-pager\'',
+      cmd: 'sudo sh -c \'echo "Port -1" > /etc/ssh/sshd_config && sudo systemctl reload ssh; journalctl -u ssh -n 4 --no-pager\'',
       contains: [/^Job for ssh\.service failed\.$/m, /sshd\[\d+\]: .*Badly formatted port number/],
     },
     {
@@ -1076,7 +1076,7 @@ describe('§15 — service ↔ process table reactive coherence', () => {
       contains: [/Active:.*(active \(running\)|failed)/],
     },
     {
-      name: 'systemctl reset-failed clears the failure counter',
+      name: 'sudo systemctl reset-failed clears the failure counter',
       setup: async (l) => {
         const pid = (await l.pc1.executeCommand('pgrep sshd')).trim();
         await l.pc1.executeCommand(`kill -9 ${pid}`);
@@ -1513,7 +1513,7 @@ describe('§22 — concurrent SSH from multiple clients', () => {
     },
     {
       name: 'two clients hitting a stopped service all see Connection refused',
-      setup: (l) => { void l.srv1.executeCommand('systemctl stop ssh'); },
+      setup: (l) => { void l.srv1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: 'ssh alice@10.0.0.10',
       contains: [/Connection refused/],
@@ -1544,7 +1544,7 @@ describe('§23 — cron / at scheduling behind sshd', () => {
     },
     {
       name: 'cron service stopped → crontab -e still works but jobs do not fire',
-      setup: (l) => { void l.srv1.executeCommand('systemctl stop cron'); },
+      setup: (l) => { void l.srv1.executeCommand('sudo systemctl stop cron'); },
       on: l => l.srv1,
       cmd: 'systemctl is-active cron',
       contains: ['inactive'],
@@ -1570,7 +1570,7 @@ describe('§23 — cron / at scheduling behind sshd', () => {
     },
     {
       name: 'atd stopped → at command refuses',
-      setup: (l) => { void l.srv1.executeCommand('systemctl stop atd'); },
+      setup: (l) => { void l.srv1.executeCommand('sudo systemctl stop atd'); },
       on: l => l.srv1,
       cmd: "echo 'date' | at now + 1 minute",
       contains: [/atd is not running|Can't open|cannot/i],
@@ -1679,10 +1679,10 @@ describe('§25 — full end-to-end audit story', () => {
       contains: [/audit-trail-marker/],
     },
     {
-      name: 'systemctl stop ssh during a session is reflected in journalctl',
+      name: 'sudo systemctl stop ssh during a session is reflected in journalctl',
       setup: async (l) => {
         await l.pc1.executeCommand('ssh alice@10.0.0.10 sleep 60 &', 'admin\n');
-        await l.srv1.executeCommand('systemctl stop ssh');
+        await l.srv1.executeCommand('sudo systemctl stop ssh');
       },
       on: l => l.srv1,
       cmd: 'journalctl -u ssh.service -n 5',
@@ -2240,7 +2240,7 @@ describe('§33 — SSH port forwarding (-L / -R / -D)', () => {
       name: 'AllowTcpForwarding no: the -L listener opens and the server refuses the connection through it',
       setup: async (l) => {
         await l.srv1.executeCommand('printf "AllowTcpForwarding no\\n"| sudo tee /etc/ssh/sshd_config > /dev/null');
-        await l.srv1.executeCommand('systemctl reload ssh');
+        await l.srv1.executeCommand('sudo systemctl reload ssh');
         await l.pc1.executeCommand('ssh -fNL 8080:10.0.0.11:22 alice@10.0.0.10', 'admin\n');
       },
       on: l => l.pc1,

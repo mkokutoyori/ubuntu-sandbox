@@ -291,9 +291,9 @@ export const FIREWALL_ADDRGRP: FortiTableSpec = {
   help: 'Configure IPv4 address groups.',
   attributes: [
     { ...word('name', 'Address group name.'), readOnly: true },
-    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     refList('member', 'Address objects contained within the group.',
       ['firewall address', 'firewall addrgrp']),
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     enable('exclude', 'Enable/disable address exclusion.'),
     {
       ...refList('exclude-member', 'Address exclusion member.', ['firewall address']),
@@ -510,18 +510,17 @@ export const FIREWALL_SCHEDULE_RECURRING: FortiTableSpec = {
   renderOrder: 130,
   maxUserEntries(context) { return context.device.vdomCeiling('recurring-schedule'); },
   help: 'Recurring schedule configuration.',
-  predefined: ['always'],
   attributes: [
     { ...word('name', 'Recurring schedule name.'), readOnly: true },
     { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
+    { ...clock('start', 'Time of day to start the schedule, format hh:mm.', '00:00'), rejects: rejections.invalidClock('start', false) },
+    { ...clock('end', 'Time of day to end the schedule, format hh:mm.', '00:00'), rejects: rejections.invalidClock('end', false) },
     {
       name: 'day', help: 'One or more days of the week.', quoted: false,
       multiValue: true,
       parts: [{ name: 'day', type: 'ENUM', description: 'Day of the week.', values: DAYS }],
       defaultValue: ['none'],
     },
-    { ...clock('start', 'Time of day to start the schedule, format hh:mm.', '00:00'), rejects: rejections.invalidClock('start', false) },
-    { ...clock('end', 'Time of day to end the schedule, format hh:mm.', '00:00'), rejects: rejections.invalidClock('end', false) },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
   ],
   onCommit(object, context) {

@@ -123,7 +123,7 @@ describe('CREATE AUDIT POLICY validates what it stores', () => {
   it('component actions: valid ones are stored, invalid ones refused', () => {
     const { run } = lab();
     expect(run('CREATE AUDIT POLICY dp1 ACTIONS COMPONENT = DATAPUMP EXPORT, IMPORT;')).toContain('Audit policy created.');
-    expect(run('CREATE AUDIT POLICY dp2 ACTIONS COMPONENT = DATAPUMP EXPLODE;')).toContain('ORA-46356');
+    expect(run('CREATE AUDIT POLICY dp2 ACTIONS COMPONENT = DATAPUMP EXPLODE;')).toContain('ORA-00956');
     expect(run("SELECT audit_option, audit_option_type FROM audit_unified_policies WHERE policy_name = 'DP1' ORDER BY 1;"))
       .toMatch(/EXPORT\s+DATAPUMP ACTION[\s\S]*IMPORT\s+DATAPUMP ACTION/);
   });

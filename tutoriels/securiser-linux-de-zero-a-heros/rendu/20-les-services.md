@@ -85,23 +85,23 @@ root@srv-tilleuls:~# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &
 [1] 42
 tcpdump: listening on lo, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 root@srv-tilleuls:~# curl -s ftp://camille:Camille2024@127.0.0.1/
--rw-r--r--    1 1000     1001          220 Dec 23 12:19 .bash_logout
--rw-r--r--    1 1000     1001         3771 Dec 23 12:19 .bashrc
--rw-r--r--    1 1000     1001          807 Dec 23 12:19 .profile
--rw-------    1 1000     1001           28 Dec 23 12:19 .bash_history
-drwx------    2 1000     1001         4096 Dec 23 12:19 .ssh
+-rw-r--r--    1 1000     1001          220 Dec 23 13:17 .bash_logout
+-rw-r--r--    1 1000     1001         3771 Dec 23 13:17 .bashrc
+-rw-r--r--    1 1000     1001          807 Dec 23 13:17 .profile
+-rw-------    1 1000     1001           28 Dec 23 13:17 .bash_history
+drwx------    2 1000     1001         4096 Dec 23 13:17 .ssh
 30 packets captured
 30 packets received by filter
 0 packets dropped by kernel
 [1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 root@srv-tilleuls:~# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:20:11.244000 IP localhost.59070 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7226400 ecr 7226400], length 14: FTP: USER camille
-.nD .nD USER camille
-14:20:11.244000 IP localhost.59070 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7226400 ecr 7226400], length 18: FTP: PASS Camille2024
-.nD .nD PASS Camille2024
-14:20:11.244000 IP localhost.ftp > localhost.59070: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7226400 ecr 7226400], length 23: FTP: 230 Login successful.
-.nD .nD 230 Login successful.
+15:18:20.605000 IP localhost.37786 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7226100 ecr 7226100], length 14: FTP: USER camille
+.nB..nB.USER camille
+15:18:20.605000 IP localhost.37786 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7226100 ecr 7226100], length 18: FTP: PASS Camille2024
+.nB..nB.PASS Camille2024
+15:18:20.605000 IP localhost.ftp > localhost.37786: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7226100 ecr 7226100], length 23: FTP: 230 Login successful.
+.nB..nB.230 Login successful.
 ```
 
 Tout y est, en toutes lettres : `USER camille`, puis `PASS Camille2024`, et la réponse du serveur, `230 Login successful`. Quiconque peut observer le réseau entre un client et ce serveur (un poste infecté sur le même réseau, un équipement compromis, un câble branché au mauvais endroit) lit le mot de passe comme nous venons de le faire. Et ce mot de passe, c'est celui du compte de Camille, celui qui a le droit d'utiliser `sudo`.
@@ -118,7 +118,7 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:~# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Wed 2026-12-23 14:19:59 UTC; 11s ago
+     Active: active (running) since Wed 2026-12-23 15:18:09 UTC; 11s ago
    Main PID: 37 (vsftpd)
       Tasks: 1 (limit: 4719)
      Memory: 4.0M
@@ -126,7 +126,7 @@ root@srv-tilleuls:~# systemctl status vsftpd
      CGroup: /system.slice/vsftpd.service
              └─37 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 23 14:19:59 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 15:18:09 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -153,6 +153,30 @@ nc: connect to 127.0.0.1 port 21 (tcp) failed: Connection refused
 
 `systemctl disable` a supprimé un **lien symbolique** dans le dossier `multi-user.target.wants`. C'est ainsi que systemd sait quoi démarrer : au boot, il atteint l'étape `multi-user.target` (« système multi-utilisateur prêt »), et démarre tout ce qui est rangé dans son dossier `.wants` (« veut »). Plus de lien, plus de démarrage. Et `nc` se voit maintenant refuser la connexion : il n'y a plus personne derrière le port 21.
 
+### Et si Julien essayait ?
+
+Un doute nous prend : si un simple `systemctl` suffit à éteindre un service, Julien pourrait-il éteindre le pare-feu ou le gardien ? Essayons avec son compte :
+
+```console
+julien@srv-tilleuls:~$ systemctl is-active fail2ban
+active
+julien@srv-tilleuls:~$ systemctl stop fail2ban
+Failed to stop fail2ban.service: Interactive authentication required.
+See system logs and 'systemctl status fail2ban.service' for details.
+julien@srv-tilleuls:~$ systemctl disable ufw
+Failed to disable unit: Interactive authentication required.
+julien@srv-tilleuls:~$ systemctl is-active fail2ban
+active
+```
+
+Julien peut **regarder** (l'état d'un service n'est pas un secret), mais pas **toucher**. Et ce n'est pas `sudo` qui l'arrête ici, puisqu'il ne l'a pas utilisé ! `systemctl` ne fait que transmettre une demande à systemd, et systemd consulte un arbitre, **polkit**, qui connaît la règle : pour changer l'état d'un service, il faut le mot de passe d'un administrateur, c'est-à-dire d'un membre du groupe `sudo`.
+
+Assis devant l'écran du serveur, Julien verrait donc polkit lui poser la question, avec un titre en rouge : `AUTHENTICATING FOR org.freedesktop.systemd1.manage-units`, puis `Authenticating as: camille`, puis `Password:`. C'est le mot de passe de **Camille** qui est demandé, pas le sien. Ici, la commande est exécutée sans personne au clavier pour répondre, et systemd le dit franchement : `Interactive authentication required`, « il faudrait que quelqu'un s'authentifie ».
+
+::: warning
+Si cette question apparaît un jour sur votre écran alors que vous n'avez rien demandé, ne tapez surtout pas votre mot de passe par réflexe : lisez d'abord **quelle action** est demandée, et pour **quel** service.
+:::
+
 ### Masquer un service
 
 Un service désactivé peut encore être démarré à la main, ou par un autre service qui en dépendrait. Pour l'interdire tout à fait, systemd propose de le **masquer** :
@@ -165,12 +189,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:~# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Wed 2026-12-23 14:20:11 UTC; now
+     Active: inactive (dead) since Wed 2026-12-23 15:18:20 UTC; now
 
-Dec 23 14:19:59 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 23 14:20:11 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 23 14:20:11 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 23 14:20:11 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 23 15:18:09 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 15:18:20 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 23 15:18:20 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 23 15:18:20 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
@@ -306,6 +330,7 @@ Douze services au lieu de treize, et trois programmes qui écoutent en TCP au li
 - **Ce qui ne tourne pas ne peut pas être attaqué** : on retire tout service inutile, même derrière un pare-feu.
 - `systemctl list-units --type=service --state=running` liste les services qui tournent ; `ss -tlnp` dit lesquels écoutent, et sur quelle adresse.
 - `stop` arrête maintenant, `disable` empêche le démarrage au boot : `disable --now` fait les deux.
+- Un utilisateur ordinaire peut lire l'état des services, mais **polkit** exige le mot de passe d'un administrateur pour les changer.
 - `mask` interdit tout démarrage (la description est remplacée par un lien vers `/dev/null`) ; `unmask` l'annule.
 - `apt purge` retire le paquet et sa configuration ; c'est la solution quand un service ne sert plus.
 - Un paquet installé peut contenir un service qui dort (`disabled`, `inactive`) : il fait partie de l'inventaire.

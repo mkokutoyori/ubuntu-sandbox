@@ -72,6 +72,9 @@ import {
 import type { NetFirewallProfileRow } from '@/network/devices/windows/netFirewallProfile';
 import { buildConnection, type Connection } from './networkStore';
 import { withFactoryTwin } from './factoryTwin';
+import { aptHostOf } from '@/network/devices/linux/packages/AptUpgrade';
+import { DPKG_STATUS_PATH, packageRecords } from '@/network/devices/linux/packages/PackageState';
+import type { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
 import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
@@ -293,6 +296,7 @@ interface TopologyDeviceExport {
   ipv6?: TopologyIpv6Export;
   staticArp?: TopologyStaticArpExport[];
   files?: TopologyFileExport[];
+  packageDatabase?: true;
   directories?: TopologyDirectoryExport[];
   symlinks?: TopologySymlinkExport[];
   /**
@@ -600,6 +604,10 @@ function unpackedContent(file: TopologyFileExport): { text: string; bytes: numbe
 
 function underLogRoot(path: string): boolean {
   return path.startsWith(`${LOG_ROOT}/`);
+}
+
+function openPackageDatabase(device: LinuxMachine): void {
+  packageRecords(aptHostOf((device as unknown as { executor: LinuxCommandExecutor }).executor));
 }
 
 function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boolean): TopologyFileExport[] {
@@ -1444,6 +1452,10 @@ function captureDevice(
     }
   }
   if (device instanceof LinuxMachine && twin instanceof LinuxMachine) {
+    if (linuxVfs(device).exists(DPKG_STATUS_PATH)) {
+      openPackageDatabase(twin);
+      entry.packageDatabase = true;
+    }
     const disk = linuxVfs(device).onLocalDisk(() => ({
       files: captureLinuxFiles(device, twin, moment),
       directories: captureLinuxDirectories(device, twin, moment),
@@ -1943,6 +1955,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     if (device instanceof LinuxMachine) {
       if (devData.oracle || devData.oracleInstalled) initOracleFilesystem(device);
       const factoryTimes = devData.inodes === undefined ? null : factoryTimesOf(linuxVfs(device));
+      if (devData.packageDatabase) openPackageDatabase(device);
       if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }

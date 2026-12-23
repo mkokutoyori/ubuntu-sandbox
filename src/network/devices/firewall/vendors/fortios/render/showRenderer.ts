@@ -43,6 +43,12 @@ export function renderKey(spec: FortiTableSpec, key: string): string {
     ? key : `"${escapeForConfig(key)}"`;
 }
 
+function holdsDefault(spec: FortiAttributeSpec, values: readonly string[]): boolean {
+  const fallback = spec.defaultValue ?? [];
+  if (fallback.length === 0) return values.every(value => value === '');
+  return fallback.length === values.length && fallback.every((value, index) => value === values[index]);
+}
+
 function attributeLines(
   object: FortiObject, options: ShowOptions, indent: string,
 ): { line: string; order: number }[] {
@@ -53,10 +59,11 @@ function attributeLines(
     if (!object.isAvailable(spec)) continue;
     if (spec.unimplemented) continue;
     if (spec.hidden === true && options.exported !== true) continue;
-    if (!options.full && !object.isExplicit(spec.name) && spec.showDefault !== true) continue;
+    const alwaysShown = spec.showDefault === true;
+    if (!options.full && !object.isExplicit(spec.name) && !alwaysShown) continue;
 
     const values = object.effective(spec.name);
-    if (spec.unsetWhenEmpty === true && options.full && values.every(value => value === '')) {
+    if (spec.unsetWhenEmpty === true && (options.full || alwaysShown) && values.every(value => value === '')) {
       out.push({ order, line: `${indent}unset ${spec.name}` });
       continue;
     }
@@ -64,9 +71,8 @@ function attributeLines(
       if (options.full && object.spec.fullShowsEmpty === true && spec.omittedWhenEmpty !== true) out.push({ order, line: spec.multiValue === true ? `${indent}unset ${spec.name}` : `${indent}set ${spec.name} ''` });
       continue;
     }
-    if (object.spec.omitDefaultsInShow === true && !options.full && spec.showDefault !== true
-      && spec.defaultValue !== undefined && spec.defaultValue.length === values.length
-      && spec.defaultValue.every((value, index) => value === values[index])) continue;
+    if (!options.full && options.exported !== true && !alwaysShown && object.spec.creationDefaults?.[spec.name] === undefined
+      && holdsDefault(spec, values)) continue;
     const rendered = renderValue(spec, values);
     out.push({ order, line: `${indent}set ${spec.name} ${rendered === '' || values.every(value => value === '') ? "''" : rendered}` });
   }
@@ -187,6 +193,10 @@ export function renderNestedConfig(object: FortiObject, options: ShowOptions): s
     return [`config ${table}`, `${STEP}edit ${renderKey(object.spec, object.key)}`, ...objectLines(object, options, STEP + STEP), `${STEP}next`, 'end'];
   }
   return [`config ${object.key}`, ...objectLines(object, options, STEP), 'end'];
+}
+
+export function renderNestedTable(table: FortiTable, options: ShowOptions): string[] {
+  return [`config ${table.spec.path[table.spec.path.length - 1]}`, ...tableBody(table, options, STEP), 'end'];
 }
 
 export function renderWholeConfig(tree: FortiConfigTree, options: ShowOptions): string[] {

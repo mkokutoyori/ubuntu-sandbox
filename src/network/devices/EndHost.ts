@@ -2182,7 +2182,7 @@ export abstract class EndHost extends Equipment {
       const mask = port.getSubnetMask();
       if (ip && mask && ip.isInSameSubnet(gw, mask)) return port.getName();
     }
-    return '';
+    return this.buildFullRoutingTable().find((route) => route.type === 'connected' && route.network.isInSameSubnet(gw, route.mask))?.iface ?? '';
   }
 
   clearDefaultGateway(): void {
@@ -2308,15 +2308,7 @@ export abstract class EndHost extends Equipment {
    */
   addStaticRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number = 100): boolean {
     // Find the interface the next-hop is reachable through
-    let gwIface = '';
-    for (const [, port] of this.ports) {
-      const ip = port.getIPAddress();
-      const pmask = port.getSubnetMask();
-      if (ip && pmask && ip.isInSameSubnet(nextHop, pmask)) {
-        gwIface = port.getName();
-        break;
-      }
-    }
+    const gwIface = this.gatewayInterface(nextHop);
     if (!gwIface) {
       Logger.warn(this.id, 'host:route-add-fail',
         `${this.name}: next-hop ${nextHop} not reachable`);
@@ -2404,12 +2396,7 @@ export abstract class EndHost extends Equipment {
     preferredSource?: IPAddress,
   ): boolean {
     if (tableId === 254) return this.addStaticRoute(network, mask, nextHop, metric);
-    let gwIface = '';
-    for (const [, port] of this.ports) {
-      const ip = port.getIPAddress();
-      const pmask = port.getSubnetMask();
-      if (ip && pmask && ip.isInSameSubnet(nextHop, pmask)) { gwIface = port.getName(); break; }
-    }
+    const gwIface = this.gatewayInterface(nextHop);
     if (!gwIface) return false;
     this.tableArray(tableId).push({
       network, mask, nextHop, iface: gwIface, type: 'static', metric, table: tableId,
@@ -5471,15 +5458,7 @@ export abstract class EndHost extends Equipment {
 
     // Auto-detect default gateway not already in the table
     if (this.defaultGateway && !table.some(r => r.type === 'default')) {
-      let gwIface = '';
-      for (const [, port] of this.ports) {
-        const ip = port.getIPAddress();
-        const pmask = port.getSubnetMask();
-        if (ip && pmask && ip.isInSameSubnet(this.defaultGateway, pmask)) {
-          gwIface = port.getName();
-          break;
-        }
-      }
+      const gwIface = table.find((route) => route.type === 'connected' && route.network.isInSameSubnet(this.defaultGateway!, route.mask))?.iface ?? '';
       const gwPort = gwIface ? this.ports.get(gwIface) : undefined;
       table.push({
         network: new IPAddress('0.0.0.0'),

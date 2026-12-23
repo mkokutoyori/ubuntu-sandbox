@@ -1065,7 +1065,7 @@ describe('§17 — sftp refused when sshd is stopped', () => {
     },
     {
       name: 'sshd stopped on a server refuses every client',
-      setup: async (l) => { await l.srv1.executeCommand('systemctl stop ssh'); },
+      setup: async (l) => { await l.srv1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.10', ['pwd']),
       contains: [/Connection refused/],

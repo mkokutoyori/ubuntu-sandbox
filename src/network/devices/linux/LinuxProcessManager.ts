@@ -284,6 +284,11 @@ export class LinuxProcessManager {
     process.args = image.slice(1);
   }
 
+  nameThread(pid: number, comm: string): void {
+    const process = this.processes.get(pid);
+    if (process instanceof LinuxProcess) process.comm = kernelComm(comm);
+  }
+
   openFile(pid: number, path: string, mode: 'r' | 'w' | 'rw' | 'a'): void {
     const process = this.processes.get(pid);
     if (process instanceof LinuxProcess) process.addOpenFile(path, mode);

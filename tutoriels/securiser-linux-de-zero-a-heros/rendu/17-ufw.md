@@ -226,7 +226,7 @@ La tentative de `PC-PIRATE` sur le port 22 a été refusée, et UFW l'a noté. S
 
 ```console
 root@srv-tilleuls:~# tail -n 1 /var/log/ufw.log
-Dec 23 14:19:56 srv-tilleuls kernel: [    4.000402] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63522 DF PROTO=TCP SPT=35114 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 23 15:18:06 srv-tilleuls kernel: [    4.000402] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63522 DF PROTO=TCP SPT=35738 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
 root@srv-tilleuls:~# cat /etc/rsyslog.d/20-ufw.conf
 # Log kernel generated UFW log messages to file
 :msg,contains,"[UFW " /var/log/ufw.log

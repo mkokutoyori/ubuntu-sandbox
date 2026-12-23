@@ -127,7 +127,7 @@ describe('TP 15 — activer l\'inspection profonde proprement', () => {
     ]);
     propre(sorties);
 
-    const conf = await fgt.executeCommand('show firewall ssl-ssh-profile Deep-Lab');
+    const conf = await fgt.executeCommand('show full-configuration firewall ssl-ssh-profile Deep-Lab');
     expect(conf).toContain('set status deep-inspection');
     expect(conf).toContain('set server-cert-mode re-sign');
     expect(conf).toContain('set caname "Fortinet_CA_SSL"');
@@ -147,7 +147,7 @@ describe('TP 15 — activer l\'inspection profonde proprement', () => {
     ]);
     propre(sorties);
 
-    const conf = await fgt.executeCommand('show firewall ssl-ssh-profile Deep-Lab');
+    const conf = await fgt.executeCommand('show full-configuration firewall ssl-ssh-profile Deep-Lab');
     expect(conf).toContain('set type fortiguard-category');
     expect(conf).toContain('set fortiguard-category 31');
   });

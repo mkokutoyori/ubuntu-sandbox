@@ -54,6 +54,8 @@ Trois choses à comprendre :
 - `config network` : les réseaux **sur lesquels OSPF s'active**. Une interface dont l'adresse est incluse dans un de ces préfixes parle OSPF et annonce son réseau. Nous annonçons le lien vers l'opérateur et nos deux réseaux privés ;
 - `passive-interface "port1" "port2"` : sur ces interfaces, OSPF **annonce** le réseau mais n'envoie **aucun Hello**. C'est un réflexe de sécurité : sur le LAN, aucun routeur n'a de raison de se déclarer voisin, et un pirate qui brancherait un faux routeur ne pourrait pas s'y inviter.
 
+Les blocs `config redistribute`, vides, sont écrits d'office : c'est là qu'on demanderait au FortiGate d'annoncer *aussi* des routes venues d'ailleurs, statiques ou connectées (`set status enable`). Nous n'en avons pas besoin.
+
 ::: warning
 Une interface passive ne forme jamais d'adjacence. N'y mettez donc jamais l'interface qui mène à votre voisin OSPF (ici `wan1`) : c'est un des grands classiques de « mon voisin n'apparaît pas ».
 :::

@@ -115,10 +115,11 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
     if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
-    const processHost = dev as unknown as { spawnSystemProcess?(user: string, command: string): number; reapSystemProcess?(pid: number): void } | undefined;
+    const processHost = dev as unknown as { spawnSystemProcess?(user: string, command: string): number; nameSystemProcess?(pid: number, comm: string): void; reapSystemProcess?(pid: number): void } | undefined;
     if (typeof processHost?.spawnSystemProcess === 'function' && typeof processHost.reapSystemProcess === 'function') {
       db.instance.setOsProcessPort({
         spawn: command => processHost.spawnSystemProcess!(ORACLE_OS_USER, command),
+        name: (pid, shortName) => processHost.nameSystemProcess?.(pid, shortName),
         reap: pid => processHost.reapSystemProcess!(pid),
       });
     }
@@ -276,7 +277,6 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
 
     const auditSyslog = new OracleAuditSyslogSync(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
-      resolveDatabase: (id) => oracleInstances.get(id) ?? null,
     });
     auditSyslog.start();
     oracleAuditSyslogSyncs.set(deviceId, auditSyslog);

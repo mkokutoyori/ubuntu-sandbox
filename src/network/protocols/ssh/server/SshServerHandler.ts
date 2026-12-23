@@ -362,7 +362,7 @@ export class SshServerHandler {
     const rearmExecIdle = (): void => {
       if (idleTimer !== null) timers.clear(idleTimer);
       idleTimer = null;
-      const ms = this.ctx.execIdleTimeoutMs?.() ?? null;
+      const ms = this.ctx.execIdleTimeoutMs?.(userCtx?.username) ?? null;
       if (ms == null || ms <= 0) return;
       idleTimer = timers.setTimeout(() => {
         this.eventBus.emit({

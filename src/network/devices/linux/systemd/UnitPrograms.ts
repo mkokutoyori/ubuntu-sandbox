@@ -31,6 +31,7 @@ interface StepRefusal {
 export interface UnitProgramsHost {
   readonly vfs: VirtualFileSystem;
   readonly processes: UnitProcesses;
+  managerEnvironment(): Readonly<Record<string, string>>;
   account(name: string): { readonly name: string; readonly uid: number; readonly gid: number; readonly home: string; readonly shell: string } | null;
   groupId(name: string): number | null;
   within<T>(confinement: UnitConfinement | null, task: () => T): T;
@@ -41,7 +42,6 @@ export interface UnitProgramsHost {
   complain(unit: string, path: string, pid: number, message: string): void;
 }
 
-const MANAGER_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin';
 const INFO = 6;
 const LEVEL_PREFIX = /^<([0-7])>/;
 const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
@@ -87,7 +87,7 @@ export class UnitPrograms {
       return 'No such file or directory';
     }
     const environment: Record<string, string> = {
-      LANG: 'C.UTF-8', PATH: MANAGER_PATH,
+      ...host.managerEnvironment(),
       ...(mainPid === null ? {} : { MAINPID: String(mainPid) }),
       ...unit.directoryVariables,
       ...extra,

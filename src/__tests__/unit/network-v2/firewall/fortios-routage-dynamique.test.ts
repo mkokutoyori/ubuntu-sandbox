@@ -162,7 +162,7 @@ describe('config router rip', () => {
 
     ripSurPareFeu(sh);
 
-    const rendu = sh.execute('show router rip');
+    const rendu = sh.execute('show full-configuration router rip');
     expect(rendu).toMatch(/set version 2/);
     expect(rendu).toMatch(/set prefix 10\.0\.0\.0 255\.255\.255\.0/);
   });

@@ -569,6 +569,13 @@ export interface OracleAuditOsFileAppendedPayload extends OracleDeviceRef {
   timestamp: Date;
 }
 
+export interface OracleAuditSyslogSentPayload extends OracleDeviceRef {
+  level: string;
+  ident: string;
+  spid: number;
+  message: string;
+}
+
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   sessionId: number;
   username: string;
@@ -818,6 +825,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
   | { topic: 'oracle.audit.os-file-appended';           payload: OracleAuditOsFileAppendedPayload }
+  | { topic: 'oracle.audit.syslog-sent';                payload: OracleAuditSyslogSentPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
   | { topic: 'oracle.storage.tablespace-created';        payload: OracleTablespaceCreatedPayload }

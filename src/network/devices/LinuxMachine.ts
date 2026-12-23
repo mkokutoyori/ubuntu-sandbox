@@ -6076,8 +6076,8 @@ export abstract class LinuxMachine extends EndHost
    * `/var/log/syslog` like a real database with that parameter set.
    * Returns false when the spec is malformed.
    */
-  logSyslog(facilityPrioritySpec: string, tag: string, message: string): boolean {
-    return this.executor.logMgr.logAt(facilityPrioritySpec, tag, message);
+  logSyslog(facilityPrioritySpec: string, tag: string, message: string, pid = 0): boolean {
+    return this.executor.logMgr.logAt(facilityPrioritySpec, tag, message, pid);
   }
 
   private logIptablesLog(info: XtLogInfo, pkt: PacketInfo, subject: object | undefined, mark: number): void {

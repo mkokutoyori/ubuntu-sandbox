@@ -11,6 +11,7 @@ export interface ManagerFacts {
   readonly environment: readonly string[];
   readonly loadedUnits: number;
   readonly failedUnits: number;
+  readonly inMaintenance: boolean;
   readonly installedJobs: number;
   readonly failedJobs: number;
   readonly quietBoot: boolean;
@@ -33,7 +34,8 @@ const DEFAULTS: Readonly<Record<string, PropertyValue>> = {
   TimerSlackNSec: 50_000, DefaultOOMPolicy: 'stop', CtrlAltDelBurstAction: 'reboot-force', ExitCode: 0,
 };
 
-export const systemState = (facts: Pick<ManagerFacts, 'failedUnits'>): string => (facts.failedUnits > 0 ? 'degraded' : 'running');
+export const systemState = (facts: Pick<ManagerFacts, 'failedUnits' | 'inMaintenance'>): string =>
+  (facts.inMaintenance ? 'maintenance' : facts.failedUnits > 0 ? 'degraded' : 'running');
 
 export function managerPropertyValue({ name }: PropertyDeclaration, facts: ManagerFacts): PropertyValue {
   if (name.includes('Timestamp')) {

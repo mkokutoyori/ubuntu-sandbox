@@ -206,7 +206,7 @@ describe('config system ntp', () => {
       'config ntpserver', 'edit 1', 'set server "203.0.113.53"', 'next', 'end',
       'end');
 
-    const rendu = sh.execute('show system ntp');
+    const rendu = sh.execute('show full-configuration system ntp');
     expect(rendu).toMatch(/set ntpsync enable/);
     expect(rendu).toMatch(/set syncinterval 60/);
     expect(rendu).toMatch(/set server "203\.0\.113\.53"/);

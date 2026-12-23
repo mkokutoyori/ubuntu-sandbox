@@ -32,7 +32,7 @@ export const SDWAN_TP_STEPS: readonly TutorialStep[] = [
   ].join('\n'), [/"Sauvegarde-par-B"[\s\S]*"Internet-au-meilleur"/], {}, FGT_SD),
   host('tp5-sdwan-apres', 'PC-SD', 'traceroute -n -I -m 4 100.64.0.11\ntraceroute -n -I -m 4 100.64.0.10', [/198\.18\.2\.1[\s\S]*198\.18\.1\.1/], { advanceMs: PROBING_MS }),
   ios('tp5-sdwan-panne', 'enable\nconfigure terminal\ninterface GigabitEthernet0/1\nshutdown\nend', [ACCEPTED], {}, 'R-OPB'),
-  fortios('tp5-sdwan-panne-vue', 'diagnose sys sdwan service4 2', [/port4\), dead[\s\S]*port1\), alive.*selected/], { advanceMs: PROBING_MS }, FGT_SD),
+  fortios('tp5-sdwan-panne-vue', 'diagnose sys sdwan service4 2', [/port4 SDWAN-INTERNET\), dead[\s\S]*port1 SDWAN-INTERNET\), alive.*selected/], { advanceMs: PROBING_MS }, FGT_SD),
   host('tp5-sdwan-secours', 'PC-SD', 'ping -c 2 100.64.0.11\ntraceroute -n -I -m 4 100.64.0.11', [RECEIVED, /198\.18\.1\.1/]),
   ios('tp5-sdwan-retour', 'configure terminal\ninterface GigabitEthernet0/1\nno shutdown\nend', [ACCEPTED], {}, 'R-OPB'),
 ];

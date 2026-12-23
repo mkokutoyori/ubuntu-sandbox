@@ -47,7 +47,7 @@ Nous n'allons pas attendre dix ans. La commande Linux `dd` sait écrire à un en
 oracle@srv-ora:~$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=205 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00501607 s, 1.6 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00545836 s, 1.5 MB/s
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/refuge01.dbf
 -rw-r----- 1 oracle oinstall 52436992 Jan 18 14:17 /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
@@ -189,12 +189,12 @@ L'incident est aussi raconté dans le journal d'alerte :
 oracle@srv-ora:~$ tail -10 /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
 Reread (file 5, block 205) found same corrupt data (no logical check)
 Corrupt Block Found
-         TIME STAMP (GMT) = 01/18/2027 14:17:13
+         TIME STAMP (GMT) = 01/18/2027 14:17:16
          CONT = 0, TSN = 5, TSNAME = REFUGE_DATA
          RFN = 5, BLK = 205, RDBA = 20971725
          OBJN = 1031, OBJD = 1031, OBJECT = DONS, SUBOBJECT =
          SEGMENT OWNER = REFUGE, SEGMENT TYPE = Table Segment
-Errors in file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1149.trc:
+Errors in file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1183.trc:
 ORA-01578: ORACLE data block corrupted (file # 5, block # 205)
 ORA-01110: data file 5: '/u01/app/oracle/oradata/ORCL/refuge01.dbf'
 ```
@@ -218,7 +218,7 @@ channel ORA_DISK_2: SID=101 device type=DISK
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
-RMAN-03009: failure of backup command on ORA_DISK_1 channel at 01/18/2027 14:17:13
+RMAN-03009: failure of backup command on ORA_DISK_1 channel at 01/18/2027 14:17:16
 ORA-19566: exceeded limit of 0 corrupt blocks for file /u01/app/oracle/oradata/ORCL/refuge01.dbf
 continuing other job steps, job failed will not be re-run
 channel ORA_DISK_1: starting full datafile backup set
@@ -229,12 +229,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00008 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_685crt39_1_1.bkp tag=TAG20270118T141713 comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_685crt3c_1_1.bkp tag=TAG20270118T141716 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:11
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03009: failure of backup command on ORA_DISK_1 channel at 01/18/2027 14:17:13
+RMAN-03009: failure of backup command on ORA_DISK_1 channel at 01/18/2027 14:17:16
 ORA-19566: exceeded limit of 0 corrupt blocks for file /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
 
@@ -271,8 +271,8 @@ channel ORA_DISK_2: SID=101 device type=DISK
 channel ORA_DISK_1: restoring block(s)
 channel ORA_DISK_1: specifying block(s) to restore from backup set
 restoring blocks of datafile 00005
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2n_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2n_1_1.bkp tag=TAG20270118T141655
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2q_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2q_1_1.bkp tag=TAG20270118T141658
 channel ORA_DISK_1: restored block(s) from backup piece 1
 channel ORA_DISK_1: block restore complete, elapsed time: 00:00:01
 starting media recovery
@@ -313,11 +313,11 @@ oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=199 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00787176 s, 1.0 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00821157 s, 998 kB/s
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=5000 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00452496 s, 1.8 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00502183 s, 1.6 MB/s
 ```
 
 Vous connaissez déjà la commande qui lit tout sans rien écrire. Au chapitre 13, elle vérifiait que la base était *sauvegardable*. Elle devient ici un détecteur :
@@ -373,7 +373,7 @@ File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 8    OK     0              2416         2560            1001046
 [... 7 lignes omises ...]
 validate found one or more corrupt blocks
-See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1155.trc for details
+See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1189.trc for details
 channel ORA_DISK_1: starting validation of datafile
 channel ORA_DISK_1: specifying datafile(s) for validation
 including current control file for validation
@@ -418,8 +418,8 @@ channel ORA_DISK_2: SID=101 device type=DISK
 channel ORA_DISK_1: restoring block(s)
 channel ORA_DISK_1: specifying block(s) to restore from backup set
 restoring blocks of datafile 00005
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2n_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2n_1_1.bkp tag=TAG20270118T141655
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2q_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2q_1_1.bkp tag=TAG20270118T141658
 channel ORA_DISK_1: restored block(s) from backup piece 1
 channel ORA_DISK_1: block restore complete, elapsed time: 00:00:01
 starting media recovery
@@ -443,7 +443,7 @@ Un dernier outil. Vous l'avez peut-être croisé dans une vieille documentation 
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=147 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00787832 s, 1.0 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00520913 s, 1.6 MB/s
 ```
 
 ```sqlplus
@@ -531,7 +531,7 @@ Option Repair Description
 ------ ------------------
 1      Perform block media recovery of block 147 in file 5
   Strategy: The repair includes complete media recovery with no data loss
-  Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129845.hm
+  Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129938.hm
 ```
 
 Il distingue les **actions manuelles**, celles qui demandent des mains (aucune ici ; pour un fichier disparu, il aurait suggéré de vérifier que personne ne l'avait déplacé), et les **réparations automatiques**. Il a même écrit un script. On demande toujours à le lire, avec `PREVIEW`, **avant** de l'exécuter :
@@ -583,11 +583,11 @@ Option Repair Description
 ------ ------------------
 1      Perform block media recovery of block 147 in file 5
   Strategy: The repair includes complete media recovery with no data loss
-  Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129845.hm
+  Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129938.hm
 
 RMAN> REPAIR FAILURE PREVIEW;
 Strategy: The repair includes complete media recovery with no data loss
-Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129845.hm
+Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129938.hm
 
 contents of repair script:
    # block media recovery
@@ -595,7 +595,7 @@ contents of repair script:
 
 RMAN> REPAIR FAILURE NOPROMPT;
 Strategy: The repair includes complete media recovery with no data loss
-Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129845.hm
+Repair script: /u01/app/oracle/diag/rdbms/orcl/ORCL/hm/reco_4269129938.hm
 
 contents of repair script:
    # block media recovery
@@ -608,8 +608,8 @@ using channel ORA_DISK_2
 channel ORA_DISK_1: restoring block(s)
 channel ORA_DISK_1: specifying block(s) to restore from backup set
 restoring blocks of datafile 00005
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2n_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2n_1_1.bkp tag=TAG20270118T141655
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2q_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2q_1_1.bkp tag=TAG20270118T141658
 channel ORA_DISK_1: restored block(s) from backup piece 1
 channel ORA_DISK_1: block restore complete, elapsed time: 00:00:01
 starting media recovery
@@ -686,7 +686,7 @@ Cette fois, le disque n'a pas écrit n'importe quoi : il a écrit des **zéros**
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/zero of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=179 count=3 conv=notrunc
 3+0 records in
 3+0 records out
-24576 bytes (25 kB, 24 KiB) copied, 0.00509939 s, 4.8 MB/s
+24576 bytes (25 kB, 24 KiB) copied, 0.00518497 s, 4.7 MB/s
 ```
 
 1. Sans interroger une seule table du Refuge, trouvez combien de blocs sont abîmés, et où.
@@ -727,7 +727,7 @@ File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
   Other      3              131
 
 validate found one or more corrupt blocks
-See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1165.trc for details
+See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1199.trc for details
 Finished validate at 18-JAN-27
 ```
 
@@ -780,8 +780,8 @@ channel ORA_DISK_2: SID=101 device type=DISK
 channel ORA_DISK_1: restoring block(s)
 channel ORA_DISK_1: specifying block(s) to restore from backup set
 restoring blocks of datafile 00005
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2n_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2n_1_1.bkp tag=TAG20270118T141655
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_635crt2q_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_635crt2q_1_1.bkp tag=TAG20270118T141658
 channel ORA_DISK_1: restored block(s) from backup piece 1
 channel ORA_DISK_1: block restore complete, elapsed time: 00:00:01
 starting media recovery

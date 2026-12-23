@@ -1,4 +1,4 @@
-import { tryIpToUint32, uint32ToIp } from '@/network/core/ip';
+import { ANY_IPV4_RANGE, ipv4RangeText } from '../../../model/AddressObject';
 import type { PolicyRoute, PolicyRoutePrefix } from '../../../l3/PolicyRouteTable';
 
 export interface ProuteContext {
@@ -7,19 +7,10 @@ export interface ProuteContext {
   readonly stamp: (at: number) => string;
 }
 
-const ANY_RANGE = '0.0.0.0-255.255.255.255';
-
-function range(prefix: PolicyRoutePrefix): string {
-  const network = tryIpToUint32(prefix.network);
-  const mask = tryIpToUint32(prefix.mask);
-  if (network === null || mask === null) return ANY_RANGE;
-  const first = (network & mask) >>> 0;
-  const last = (first | (~mask >>> 0)) >>> 0;
-  return `${uint32ToIp(first)}-${uint32ToIp(last)}`;
-}
+const range = (prefix: PolicyRoutePrefix): string => ipv4RangeText(prefix.network, prefix.mask);
 
 function ranges(label: string, prefixes: readonly PolicyRoutePrefix[]): string {
-  const rendered = prefixes.length === 0 ? [ANY_RANGE] : prefixes.map(range);
+  const rendered = prefixes.length === 0 ? [ANY_IPV4_RANGE] : prefixes.map(range);
   return `${label}(${rendered.length}): ${rendered.join(' ')}`;
 }
 

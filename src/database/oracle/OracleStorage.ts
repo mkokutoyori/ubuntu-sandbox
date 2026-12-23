@@ -166,6 +166,10 @@ function segmentKeyOf(schema: string, table: string): string {
 
 const SEEDED_DICTIONARY_SIZES: Readonly<Record<string, string>> = { SYSTEM: '800M', SYSAUX: '550M' };
 
+function columnLayoutOf(meta: TableMeta): string {
+  return JSON.stringify(meta.columns.map((column) => [column.name, column.dataType]));
+}
+
 export class OracleStorage extends BaseStorage {
   private readonly blockChanges = new BlockChangeLedger();
   private readonly deletedPositions = new WeakMap<DeleteScan, number[]>();
@@ -538,7 +542,12 @@ export class OracleStorage extends BaseStorage {
         target = this.tables.get(schema)?.get(table);
         if (!target) continue;
       }
+      if (columnLayoutOf(held.meta) !== columnLayoutOf(target.meta)) {
+        target.meta.columns = held.meta.columns;
+        target.meta.constraints = held.meta.constraints;
+      }
       target.rows.splice(0, target.rows.length, ...held.rows.map((row) => [...row]));
+      target.epoch = BaseStorage.epochSource++;
       restartNumbering(target.meta);
       target.meta.rowCount = target.rows.length;
       target.meta.peakRowCount = Math.max(target.meta.peakRowCount ?? 0, target.rows.length);

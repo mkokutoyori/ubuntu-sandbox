@@ -14,6 +14,7 @@
  * network/Equipment.
  */
 
+import { SYSLOG_LEVEL_PARAMETERS, SyslogLevel } from '../security/audit/SyslogLevel';
 import { ORACLE_CREATED_FILE_MODE } from '../storage/OracleFileModes';
 import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
 import { parseOracleTimeZone } from '../time/OracleTimeZone';
@@ -54,6 +55,7 @@ export interface InstanceAdminDeps {
   privileges: PrivilegeEnforcer;
   connectionLost(): OracleError;
   serverPid?(): number;
+  auditShutdown?(mode: ShutdownStatement['mode']): void;
   killSession?(sid: number, serial: number, termination: SessionTermination): KillOutcome | null;
   evaluate?(expression: import('../../engine/parser/ASTNode').Expression): unknown;
 }
@@ -88,6 +90,7 @@ export class InstanceAdminExecutor {
 
   executeStartup(stmt: StartupStatement): ResultSet {
     this.deps.privileges.requireAdministrativeConnection();
+    if (stmt.force === true && this.instance.state !== 'SHUTDOWN') this.deps.auditShutdown?.('ABORT');
     return { ...emptyResult(), report: this.instance.startup(stmt.mode, { force: stmt.force, restrict: stmt.restrict, pfile: stmt.pfile }) };
   }
 
@@ -123,6 +126,7 @@ export class InstanceAdminExecutor {
   executeShutdown(stmt: ShutdownStatement): ResultSet {
     this.deps.privileges.requireAdministrativeConnection();
     if (this.instance.state === 'SHUTDOWN') throw oracleFailure(ORACLE_ERRORS.ORA_01034);
+    this.deps.auditShutdown?.(stmt.mode);
     return { ...emptyResult(), report: this.instance.shutdown(stmt.mode) };
   }
 
@@ -200,7 +204,11 @@ export class InstanceAdminExecutor {
         if (refusal !== null) throw oracleFailure(refusal);
       }
       this.requireWritableSpfile(scope);
-      this.instance.setParameter(stmt.parameter, stmt.value, scope, stmt.comment);
+      const isSyslogLevel = SYSLOG_LEVEL_PARAMETERS.includes(parameterName.toLowerCase());
+      if (isSyslogLevel && given !== '' && SyslogLevel.parse(given) === null) {
+        throw oracleFailure([ORACLE_ERRORS.ORA_32017, ORACLE_ERRORS.ORA_32028].join('\n'));
+      }
+      this.instance.setParameter(stmt.parameter, isSyslogLevel ? stmt.value.toUpperCase() : stmt.value, scope, stmt.comment);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'SWITCH LOGFILE') {

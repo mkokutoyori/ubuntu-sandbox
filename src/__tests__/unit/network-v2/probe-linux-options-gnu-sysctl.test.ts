@@ -37,5 +37,5 @@ describe('witness: known options still work', () => {
   it('-n', async () => { expect(await pc().executeCommand('sysctl -n net.ipv4.ip_forward')).toBe('0'); });
   it('-N', async () => { expect(await pc().executeCommand('sysctl -N net.ipv4.ip_forward')).toBe('net.ipv4.ip_forward'); });
   it('read', async () => { expect(await pc().executeCommand('sysctl net.ipv4.ip_forward')).toBe('net.ipv4.ip_forward = 0'); });
-  it('-w', async () => { expect(await pc().executeCommand('sysctl -w net.ipv4.ip_forward=0')).toBe('net.ipv4.ip_forward = 0'); });
+  it('-w', async () => { expect(await pc().executeCommand('sudo sysctl -w net.ipv4.ip_forward=0')).toBe('net.ipv4.ip_forward = 0'); });
 });
