@@ -30,6 +30,8 @@ function parseRanges(raw: readonly string[]): PortRange[] {
   return out;
 }
 
+const NO_ADDRESS_CONNECTOR = 'a dynamic address is filled by an external connector, FortiClient EMS or a NAC, and none runs here.';
+
 const ROUTING_FIRST = ['allow-routing', 'fabric-object'];
 
 const FIREWALL_ADDRESS_TAGGING: FortiTableSpec = {
@@ -63,18 +65,20 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Address name.'), readOnly: true },
     { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
-    choice('type', 'Type of address.', [
+    { ...choice('type', 'Type of address.', [
       { keyword: 'ipmask', description: 'Standard IPv4 address with subnet mask.' },
       { keyword: 'iprange', description: 'Range of IPv4 addresses between two addresses.' },
       { keyword: 'fqdn', description: 'Fully Qualified Domain Name address.' },
       { keyword: 'geography', description: 'IP addresses from a specified country.' },
       { keyword: 'wildcard', description: 'IPv4 address and wildcard netmask.' },
-      { keyword: 'mac', description: 'Range of MAC addresses.' },
+      { keyword: 'dynamic', description: 'Dynamic address object.' },
       { keyword: 'interface-subnet', description: 'IP and subnet of interface.' },
-    ], 'ipmask'),
+      { keyword: 'mac', description: 'Range of MAC addresses.' },
+    ], 'ipmask'), unimplementedValues: { dynamic: NO_ADDRESS_CONNECTOR } },
+    ...ADDRESS_REFERENCE_ATTRIBUTES.filter(attribute => attribute.name === 'sub-type'),
     text('comment', 'Comment.'),
     { ...reference('associated-interface', 'Network interface associated with address.',
-      ['system interface', 'system zone']), acceptsEmptyValue: true },
+      ['system interface', 'system zone'], ''), acceptsEmptyValue: true, availableWhen: object => !isKind('dynamic')(object) },
     { ...reference('interface', 'Name of interface whose IP address is to be used.', ['system interface']), availableWhen: isKind('interface-subnet') },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
     ...ADDRESS_REFERENCE_ATTRIBUTES.filter(attribute => ROUTING_FIRST.includes(attribute.name)),
@@ -105,7 +109,7 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       ...addressMask('wildcard', 'IP address and wildcard netmask.'),
       availableWhen: isKind('wildcard'),
     },
-    ...ADDRESS_REFERENCE_ATTRIBUTES.filter(attribute => !ROUTING_FIRST.includes(attribute.name)),
+    ...ADDRESS_REFERENCE_ATTRIBUTES.filter(attribute => !ROUTING_FIRST.includes(attribute.name) && attribute.name !== 'sub-type'),
   ],
   children: [FIREWALL_ADDRESS_TAGGING],
   onCommit(object, context) {

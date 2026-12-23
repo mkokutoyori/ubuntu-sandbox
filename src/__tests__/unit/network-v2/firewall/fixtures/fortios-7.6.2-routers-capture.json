@@ -180,7 +180,9 @@
    "index": 29,
    "command": "get router info routing-table static",
    "prompt": "vr-fortinet #",
-   "output": "Routing table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]"
+   "output": null,
+   "captured": "Routing table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]",
+   "excluded": "the addresses, routes, sessions or neighbours of the box"
   },
   {
    "index": 30,
@@ -882,7 +884,9 @@
    "index": 146,
    "command": "get router info rip database",
    "prompt": "vr-fortinet #",
-   "output": "Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\n\n       C - Connected, S - Static, O - OSPF, I - IS-IS, B - BGP\n\n\n\n   Network            Next Hop         Metric From            If     Time\n\nRs 0.0.0.0/0                                1                  --\n\nRc 10.0.0.0/24                              1                 port1"
+   "output": null,
+   "captured": "Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\n\n       C - Connected, S - Static, O - OSPF, I - IS-IS, B - BGP\n\n\n\n   Network            Next Hop         Metric From            If     Time\n\nRs 0.0.0.0/0                                1                  --\n\nRc 10.0.0.0/24                              1                 port1",
+   "excluded": "the addresses, routes, sessions or neighbours of the box"
   },
   {
    "index": 147,

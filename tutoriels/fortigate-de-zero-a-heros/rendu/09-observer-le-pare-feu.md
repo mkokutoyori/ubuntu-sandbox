@@ -20,6 +20,7 @@ FGT-01 # diagnose debug flow filter clear
 FGT-01 # diagnose debug flow filter saddr 192.168.10.10
 FGT-01 # diagnose debug flow filter daddr 192.168.20.10
 FGT-01 # diagnose debug flow show function-name disable
+do not show function name
 FGT-01 # diagnose debug flow trace start 20
 FGT-01 # diagnose debug enable
 ```
@@ -34,13 +35,13 @@ Le `curl` n'affiche rien : il a expiré. Voyons pourquoi :
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:33308->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38330->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=2 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=2 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:33308->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38330->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=3 msg="allocate a new session-00000006"
 id=20085 trace_id=3 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:33308->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38330->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=4 msg="allocate a new session-00000006"
 id=20085 trace_id=4 msg="Denied by forward policy check (policy 0)"
 ```
@@ -51,7 +52,7 @@ Sur un vrai FortiGate, la trace s'affiche en direct dans la console, au moment o
 
 Lisez ces lignes comme un journal de bord :
 
-- `received a packet(proto=6, 192.168.10.10:33308->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
+- `received a packet(proto=6, 192.168.10.10:38330->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
 - `find a route: … via port2` : le routage trouve l'interface de sortie ;
 - `Denied by forward policy check (policy 0)` : **verdict**. La politique 0, c'est le refus implicite : aucune politique ne correspondait.
 
@@ -84,6 +85,7 @@ FGT-01 # diagnose debug flow filter clear
 FGT-01 # diagnose debug flow filter saddr 192.168.10.10
 FGT-01 # diagnose debug flow filter daddr 192.168.20.10
 FGT-01 # diagnose debug flow show function-name disable
+do not show function name
 FGT-01 # diagnose debug flow trace start 20
 FGT-01 # diagnose debug enable
 ```
@@ -97,11 +99,11 @@ Cette fois le serveur répond. Et le diagnostic ?
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:33314->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38332->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=6 msg="allocate a new session-00000007"
 id=20085 trace_id=6 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=6 msg="Allowed by Policy-4:"
-id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:33314->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:38332->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 [... 12 lignes omises ...]
 id=20085 trace_id=11 msg="allocate a new session-00000007"
 id=20085 trace_id=11 msg="Allowed by Policy-4:"
@@ -176,9 +178,9 @@ FGT-01 # execute log display
 100.0% of logs has been searched.
 
 [... 1 ligne omise ...]
-2: date=2026-12-23 time=12:26:32 eventtime=1798025192782179000 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.11 srcport=0 srcintf="port1" dstip=198.51.100.10 dstport=0 dstintf="wan1" proto=1 action="deny" policyid=2 service="PING" sentbyte=0 rcvdbyte=0
-3: date=2026-12-23 time=12:26:35 eventtime=1798025195282222000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=5 srcip=198.51.100.10 srcport=48864 srcintf="wan1" dstip=203.0.113.2 dstport=80 dstintf="port2" proto=6 policyid=3 policyname="Internet-vers-Web" service="HTTP" trandisp="dnat" tranip=192.168.20.10 tranport=80 action="close" duration=1 sentbyte=394 rcvdbyte=589 sentpkt=6 rcvdpkt=5
-4: date=2026-12-23 time=12:26:38 eventtime=1798025198282261200 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=33314 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=589 sentpkt=6 rcvdpkt=5
+2: date=2026-12-22 time=08:30:08 eventtime=1797924608500179000 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.11 srcport=0 srcintf="port1" dstip=198.51.100.10 dstport=0 dstintf="wan1" proto=1 action="deny" policyid=2 service="PING" sentbyte=0 rcvdbyte=0
+3: date=2026-12-22 time=08:30:11 eventtime=1797924611000222200 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=5 srcip=198.51.100.10 srcport=60898 srcintf="wan1" dstip=203.0.113.2 dstport=80 dstintf="port2" proto=6 policyid=3 policyname="Internet-vers-Web" service="HTTP" trandisp="dnat" tranip=192.168.20.10 tranport=80 action="close" duration=1 sentbyte=394 rcvdbyte=589 sentpkt=6 rcvdpkt=5
+4: date=2026-12-22 time=08:30:14 eventtime=1797924614000265000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=38332 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=589 sentpkt=6 rcvdpkt=5
 ```
 
 La commande `execute log filter category 0` sélectionne les journaux de **trafic** (la catégorie 0) ; `execute log display` les affiche. Chaque entrée est une suite de `clé=valeur`. Les plus utiles :

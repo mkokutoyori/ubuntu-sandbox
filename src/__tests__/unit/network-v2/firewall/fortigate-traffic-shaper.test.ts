@@ -92,7 +92,7 @@ describe('traffic shaper', () => {
   });
 
   it('witness: priority is refused with the reason, not stored', async () => {
-    const l = await lab(['set priority high'], []);
+    const l = await lab(['set priority low'], []);
     expect(l.typed).toMatch(/queue/i);
   });
 });

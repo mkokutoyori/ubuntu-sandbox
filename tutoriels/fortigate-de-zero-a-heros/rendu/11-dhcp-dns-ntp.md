@@ -96,10 +96,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x4c8ffaa1)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xf4685113)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x4c8ffaa1)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x4c8ffaa1)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xf4685113)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xf4685113)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -154,12 +154,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x20b3d04a)
-DHCPNAK from 192.168.30.1 (xid=0x20b3d04a)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x7db5b222)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xce5acef3)
+DHCPNAK from 192.168.30.1 (xid=0xce5acef3)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xbfa3b90a)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x7db5b222)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x7db5b222)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xbfa3b90a)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xbfa3b90a)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -262,7 +262,7 @@ srv-web.brumevent.local. 86400	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Wed Dec 23 11:26:41 UTC 2026
+;; WHEN: Tue Dec 22 07:30:17 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 

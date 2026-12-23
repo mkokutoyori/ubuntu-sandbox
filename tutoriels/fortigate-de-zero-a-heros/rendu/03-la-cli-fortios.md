@@ -29,9 +29,11 @@ FGT-01 # show system interface port1
 config system interface
     edit "port1"
         set vdom "root"
-        set role lan
         set ip 192.168.1.99 255.255.255.0
         set allowaccess ping https ssh http fgfm
+        set type physical
+        set role lan
+        set snmp-index 1
     next
 end
 ```
@@ -63,6 +65,7 @@ Et nous pouvons vérifier :
 ```fortios
 FGT-01 # show system global
 config system global
+    set alias "FortiGate-VM64-KVM"
     set hostname "FGT-01"
     set timezone Europe/Paris
 end
@@ -140,19 +143,19 @@ Il existe enfin la variante `show full-configuration`, qui affiche aussi les val
 ```fortios
 FGT-01 # show full-configuration system global
 config system global
-    set hostname "FGT-01"
-    set alias ''
-    set gui-theme jade
-    set admintimeout 5
-    set admin-sport 443
-    set admin-ssh-port 22
-    set admin-port 80
-    set admin-telnet-port 23
-    set admin-ssh-password enable
+    set admin-concurrent enable
+    set admin-console-timeout 0
+    set admin-https-redirect enable
+    set admin-lockout-duration 60
+    set admin-lockout-threshold 3
     set admin-login-max 100
-[... 41 lignes omises ...]
-    set udp-idle-timer 180
-    set auto-asic-offload disable
+    set admin-port 80
+    set admin-server-cert "self-sign"
+    set admin-sport 443
+    set admin-ssh-password enable
+[... 42 lignes omises ...]
+    set user-history-password-threshold 3
+    set wireless-controller enable
 end
 ```
 

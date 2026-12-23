@@ -43,7 +43,7 @@ Le filtre `| grep` ne montre que les lignes qui contiennent le mot cherché : ic
 
 {{step:ch23-utm}}
 
-On cherche ici les politiques qui activent l'inspection (`utm-status enable`). Une politique qui **n'apparaît pas** dans cette liste n'inspecte pas son contenu. À rapprocher du chapitre 13 : l'inspection est une propriété de **chaque** politique.
+On cherche ici les politiques qui activent l'inspection (`utm-status enable`). L'option `-f` rend le bloc entier de chaque ligne trouvée et la signale par `<---`. Une politique qui **n'apparaît pas** dans cette liste n'inspecte pas son contenu. À rapprocher du chapitre 13 : l'inspection est une propriété de **chaque** politique.
 
 ### 7. L'heure
 

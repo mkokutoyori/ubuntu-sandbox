@@ -40,7 +40,7 @@ describe('dlp dictionary and filepattern', () => {
     expect(out[6]).toBe('');
   });
   it('a filepattern needs a name at next', async () => {
-    const out = await lab('config dlp filepattern', 'edit 1', 'next');
+    const out = await lab('config dlp filepattern', 'edit 9', 'next');
     expect(out[2]).toContain("Attribute 'name' MUST be set.");
   });
 });

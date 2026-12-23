@@ -132,7 +132,8 @@ config vpn ipsec phase1-interface
         set interface "wan1"
         set type dynamic
         set mode aggressive
-        set psksecret ENC BQMXIAwjNlkBCBsUBQ1GVVYbUg==
+        set peertype any
+        set psksecret ENC BQMXIAwjNlkBCBsUBQ1GVVYbUmVjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle
@@ -218,7 +219,7 @@ root@portable:~# ipsec reload
 Reloading strongSwan IPsec configuration...
 root@portable:~# ipsec statusall siege
 Status of IKE charon daemon (strongSwan 5.9.5, Linux 5.15.0-130-generic, x86_64):
-  uptime: 0 seconds, since Dec 23 11:26:52 2026
+  uptime: 0 seconds, since Dec 22 07:30:28 2026
   worker threads: 11 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0, scheduled: 0
   loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
 Listening IP addresses:
@@ -254,12 +255,12 @@ initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.2
 selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
 XAuth authentication of 'marie.durand' (myself) successful
 IKE_SA siege[1] established between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9974s
-maximum IKE_SA lifetime 10514s
+scheduling reauthentication in 10026s
+maximum IKE_SA lifetime 10566s
 installing DNS server 192.168.10.1 to /etc/resolv.conf
 installing new virtual IP 192.168.200.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/MODP_2048/NO_EXT_SEQ
-CHILD_SA siege{1} established with SPIs b7c5ee69_i bc76f8e2_o and TS 192.168.200.10/32 === 192.168.10.0/24
+CHILD_SA siege{1} established with SPIs 9c4d8bdf_i 92e6f035_o and TS 192.168.200.10/32 === 192.168.10.0/24
 connection 'siege' established successfully
 ```
 
@@ -349,8 +350,8 @@ Quand Marie a fini sa journée, elle ferme le tunnel. L'adresse virtuelle, la ro
 
 ```console
 root@portable:~# ipsec down siege
-closing CHILD_SA siege{1} with SPIs b7c5ee69_i (252 bytes) bc76f8e2_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
-sending DELETE for ESP CHILD_SA with SPI b7c5ee69
+closing CHILD_SA siege{1} with SPIs 9c4d8bdf_i (252 bytes) 92e6f035_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
+sending DELETE for ESP CHILD_SA with SPI 9c4d8bdf
 deleting IKE_SA siege[1] between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
 sending DELETE for IKE_SA siege[1]
 IKE_SA [1] closed successfully
@@ -476,8 +477,8 @@ root@pc-admin:~/pki# openssl req -x509 -new -key brumevent-ca.key -sha256 -days 
 root@pc-admin:~/pki# openssl x509 -in brumevent-ca.crt -noout -subject -issuer -dates
 subject=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
 issuer=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
-notBefore=Dec 23 11:26:54 2026 GMT
-notAfter=Dec 20 11:26:54 2036 GMT
+notBefore=Dec 22 07:30:30 2026 GMT
+notAfter=Dec 19 07:30:30 2036 GMT
 ```
 
 - `genrsa -out brumevent-ca.key 2048` : une clé RSA de 2048 bits ;
@@ -614,6 +615,7 @@ config vpn ipsec phase1-interface
         set interface "wan1"
         set ike-version 2
         set type dynamic
+        set peertype any
         set authmethod signature
         set certificate "FGT-VPN"
         set proposal aes256-sha256
@@ -749,7 +751,7 @@ brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
 ```console
 root@pc-admin:~/pki# curl -s http://192.168.20.10/brumevent-ca.crt | head -n 2
 -----BEGIN CERTIFICATE-----
-MIIDfTCCAmWgAwIBAgIUBzUUeA3KuzakMxQIMZydCzV//LcwDQYJKoZIhvcNAQEL
+MIIDfTCCAmWgAwIBAgIUTyEJGEYGv+bICpIiaX76s5MG5WIwDQYJKoZIhvcNAQEL
 ```
 
 ::: info
@@ -765,7 +767,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath C:\Users\Administrator\b
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-5DAD40316EB0E9C0E6272AE241D224B0C25E16E5  CN=Brumevent Root C…
+344057286F80D3BDD1C6656CB61C8A7311E43535  CN=Brumevent Root C…
 ```
 
 `Import-Certificate` affiche l'empreinte (*thumbprint*) et le début du sujet du certificat installé. Avant d'installer un certificat racine, on compare toujours son empreinte avec celle que donne l'administrateur par un autre canal (téléphone, courrier) : installer une fausse autorité, c'est accepter tous les faux serveurs qu'elle signera.

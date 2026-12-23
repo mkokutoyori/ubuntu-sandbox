@@ -127,7 +127,7 @@ describe('FortiGate 802.1Q VLAN interfaces carry tagged traffic', () => {
   it('a deleted VLAN interface stops answering', async () => {
     const { fgt, ten } = await laboratory();
     expect(await ten.executeCommand('ping -c 1 192.168.10.1')).toMatch(PASSES);
-    await type(fgt, ['config system interface', 'delete "port1.10"', 'end']);
+    await type(fgt, ['config firewall address', 'delete "port1.10 address"', 'end', 'config system interface', 'delete "port1.10"', 'end']);
     expect(await ten.executeCommand('ping -c 2 -W 1 192.168.10.1')).toMatch(FAILS);
   });
 });

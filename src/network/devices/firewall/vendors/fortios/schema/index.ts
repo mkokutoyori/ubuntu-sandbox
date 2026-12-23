@@ -34,6 +34,7 @@ import { ABSENT_MORE_SPECS } from './absentMore';
 import { ABSENT_SWITCH_SPECS } from './absentSwitch';
 import { ATTACHED_CHILDREN } from './absentChildren';
 import { ATTACHED_CHILDREN_GENERATED } from './absentChildren2';
+import { CAPTURED_CHILDREN } from './capturedChildren';
 import { ABSENT_BRANCH_SPECS } from './absentBranches';
 import { ABSENT_BRANCH2_SPECS } from './absentBranches2';
 import { ABSENT_MGMT_SPECS } from './absentMgmt';
@@ -122,7 +123,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
 
 function attachChildren(specs: readonly FortiTableSpec[]): FortiTableSpec[] {
   return specs.map(spec => {
-    const extra = [...(ATTACHED_CHILDREN[pathKey(spec.path)] ?? []), ...(ATTACHED_CHILDREN_GENERATED[pathKey(spec.path)] ?? [])];
+    const extra = [...(ATTACHED_CHILDREN[pathKey(spec.path)] ?? []), ...(ATTACHED_CHILDREN_GENERATED[pathKey(spec.path)] ?? []), ...(CAPTURED_CHILDREN[pathKey(spec.path)] ?? [])];
     return extra.length === 0 ? spec : { ...spec, children: [...(spec.children ?? []), ...extra] };
   });
 }

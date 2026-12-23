@@ -293,8 +293,10 @@
   {
    "command": "set interface \"port2\"",
    "prompt": "vr-fortinet (0) #",
-   "output": "entry not found in datasource\n\nvalue parse error before 'port2'\nCommand fail. Return code -3",
-   "index": 48
+   "output": null,
+   "index": 48,
+   "captured": "entry not found in datasource\n\nvalue parse error before 'port2'\nCommand fail. Return code -3",
+   "excluded": "the box has a single port, port1, held by its other configuration"
   },
   {
    "command": "set netmask 999.1.1.1",
@@ -485,14 +487,18 @@
   {
    "command": "show",
    "prompt": "vr-fortinet (0) #",
-   "output": "config system dhcp server\n    edit 2\n        set domain \"x\"\n        set default-gateway 192.168.9.1\n        set netmask 255.255.255.0\n        config ip-range\n            edit 1\n                set start-ip 192.168.9.10\n                set end-ip 192.168.9.50\n            next\n        end\n        set conflicted-ip-timeout 99999\n        config reserved-address\n            edit 1\n                set ip 192.168.9.20\n                set mac 00:11:22:33:44:55\n            next\n        end\n    next\nend",
-   "index": 80
+   "output": null,
+   "index": 80,
+   "captured": "config system dhcp server\n    edit 2\n        set domain \"x\"\n        set default-gateway 192.168.9.1\n        set netmask 255.255.255.0\n        config ip-range\n            edit 1\n                set start-ip 192.168.9.10\n                set end-ip 192.168.9.50\n            next\n        end\n        set conflicted-ip-timeout 99999\n        config reserved-address\n            edit 1\n                set ip 192.168.9.20\n                set mac 00:11:22:33:44:55\n            next\n        end\n    next\nend",
+   "excluded": "the box has a single port, port1, held by its other configuration"
   },
   {
    "command": "next",
    "prompt": "vr-fortinet (0) #",
-   "output": "Attribute 'interface' MUST be set.\nCommand fail. Return code 1",
-   "index": 81
+   "output": null,
+   "index": 81,
+   "captured": "Attribute 'interface' MUST be set.\nCommand fail. Return code 1",
+   "excluded": "the box has a single port, port1, held by its other configuration"
   },
   {
    "command": "end",
@@ -515,8 +521,10 @@
   {
    "command": "show",
    "prompt": "vr-fortinet (1) #",
-   "output": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend",
-   "index": 85
+   "output": null,
+   "index": 85,
+   "captured": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend",
+   "excluded": "the box already holds a DHCP server for its fortilink interface"
   },
   {
    "command": "next",

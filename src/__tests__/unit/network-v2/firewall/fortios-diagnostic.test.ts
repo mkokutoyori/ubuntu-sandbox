@@ -273,7 +273,8 @@ describe('diagnose debug flow', () => {
   it('`show function-name enable` ajoute le nom de fonction et sa ligne', async () => {
     const { sh, poste } = await laboratoire();
     politique(sh);
-    run(sh, 'diagnose debug reset', 'diagnose debug flow trace start 10', 'diagnose debug enable');
+    run(sh, 'diagnose debug reset', 'diagnose debug flow show function-name disable',
+      'diagnose debug flow trace start 10', 'diagnose debug enable');
     await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
     const sans = run(sh, 'diagnose debug enable');
     run(sh, 'diagnose debug reset',

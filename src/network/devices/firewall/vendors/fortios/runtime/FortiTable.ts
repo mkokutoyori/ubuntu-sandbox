@@ -104,7 +104,7 @@ export class FortiTable {
   }
 
   nextFreeIntegerKey(): string {
-    let candidate = 1;
+    let candidate = Math.max(1, this.objects.has('0') ? this.objects.size : this.objects.size + 1);
     while (this.objects.has(String(candidate))) candidate++;
     return String(candidate);
   }

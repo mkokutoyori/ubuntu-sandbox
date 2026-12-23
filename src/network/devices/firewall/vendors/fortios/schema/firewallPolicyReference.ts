@@ -70,7 +70,7 @@ export const POLICY_REFERENCE_ATTRIBUTES: readonly FortiAttributeSpec[] = Object
   { ...enable('log-http-transaction', 'Enable/disable HTTP transaction log.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...enable('match-vip-only', 'Enable/disable matching of only those packets that have had their destination addresses changed by a VIP.', false), availableWhen: object => object.effective('action')[0] === 'deny' },
   { ...enable('nat46', 'Enable/disable NAT46.', false), availableWhen: object => object.effective('srcaddr6').length === 0 && object.effective('dstaddr6').length === 0 && object.effective('nat64')[0] !== 'enable', unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
-  enable('nat64', 'Enable/disable NAT64.', false),
+  { ...enable('nat64', 'Enable/disable NAT64.', false), unsetRefusal: object => (object.effective('nat64')[0] === 'enable' && object.effective('dstaddr6').length > 0 ? { lines: ["Please unset 'dstaddr6' first."], code: -7 } : null) },
   { ...enable('natinbound', 'Policy-based IPsec VPN: apply destination NAT to inbound traffic.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...addressMask('natip', 'Policy-based IPsec VPN: source NAT IP address for outgoing traffic.', ['0.0.0.0', '0.0.0.0']), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...enable('natoutbound', 'Policy-based IPsec VPN: apply source NAT to outbound traffic.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },

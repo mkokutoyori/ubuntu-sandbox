@@ -1,5 +1,5 @@
 import type {
-  OspfDatabaseFacts, OspfInterfaceFacts, OspfLsaFacts,
+  KeyLifetime, OspfDatabaseFacts, OspfInterfaceFacts, OspfLsaFacts, RipDatabaseRow,
   OspfStatusAreaFacts, OspfStatusFacts,
 } from './DynamicRoutingTypes';
 import {
@@ -7,13 +7,14 @@ import {
   createIPv4Packet,
   type EthernetFrame, type IPv4Packet, type RIPPacket,
 } from '../../../core/types';
-import { ipv4MulticastToMac } from '../../../core/ip';
+import { inSameSubnet, ipToUint32, ipv4MulticastToMac, networkAddress } from '../../../core/ip';
 import { ospfWireLength } from '../../../ospf/OspfWire';
 import { OSPFEngine, type RedistributedRoute } from '../../../ospf/OSPFEngine';
 import type {
   OSPFNetworkType, OSPFPacket, LSA, RouterLSA, SummaryLSA, ExternalLSA,
 } from '../../../ospf/types';
 
+import { RIP_TIMERS } from '../../../core/constants';
 import { RIPEngine } from '../../../rip/RIPEngine';
 import {
   AccessListStore, accessListPermits, maskPrefixLength,
@@ -44,6 +45,7 @@ export interface FirewallRoutingDeps {
     iface: string, packet: IPv4Packet, nextHop: IPAddress) => void;
   readonly deviceId: string;
   readonly hostname: () => string;
+  readonly now: () => number;
   readonly bus: () => IEventBus;
   readonly ports: () => readonly RoutingPortFacts[];
   readonly sendFrame: (iface: string, frame: EthernetFrame) => void;
@@ -60,6 +62,12 @@ export interface FirewallRoutingDeps {
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
   readonly listenBgp: (accept: (socket: TcpSocket) => void) => void;
   readonly ensureBfdSession: (iface: string, neighborIp: string) => void;
+}
+
+const RIP_INVALID_SECONDS = RIP_TIMERS.ROUTE_TIMEOUT_MS / 1000;
+
+function withinLifetime(lifetime: KeyLifetime | undefined, now: number): boolean {
+  return lifetime === undefined || (lifetime.fromMs <= now && now < lifetime.untilMs);
 }
 
 export type RoutingSource = 'rip' | 'ospf' | 'bgp';
@@ -224,6 +232,21 @@ export class FirewallRouting {
   }
 
   getRip(): RIPEngine | null { return this.rip; }
+
+  ripDatabase(): readonly RipDatabaseRow[] {
+    const engine = this.rip;
+    if (engine === null) return [];
+    const declared = engine.getConfig();
+    const enabled = (address: string): boolean => declared.networks.some(entry => inSameSubnet(address, entry.network.toString(), entry.mask.toString()));
+    const connected: RipDatabaseRow[] = this.deps.ports()
+      .filter(port => port.ip !== '' && port.ip !== '0.0.0.0' && enabled(port.ip))
+      .map(port => ({ code: 'Rc', network: `${networkAddress(port.ip, port.mask)}/${new SubnetMask(port.mask).toCIDR()}`, metric: 1, iface: port.name }));
+    const origin: RipDatabaseRow[] = this.ripConfig.defaultInformationOriginate ? [{ code: 'Rs', network: '0.0.0.0/0', metric: 1, iface: '--' }] : [];
+    const learned: RipDatabaseRow[] = [...engine.getRoutes()].map(([network, state]) => ({
+      code: 'R', network, nextHop: state.learnedFrom, metric: state.metric, iface: state.iface, remainingSec: Math.max(0, RIP_INVALID_SECONDS - state.age),
+    }));
+    return [...origin, ...connected, ...learned].sort((left, right) => ipToUint32(left.network.split('/')[0]) - ipToUint32(right.network.split('/')[0]));
+  }
 
   getAccessLists(): AccessListStore { return this.accessLists; }
 
@@ -555,8 +578,16 @@ export class FirewallRouting {
         const declared = this.ripConfig.interfaces.find(entry => entry.name === name);
         if (declared?.authMode === 'text') return { mode: 'text' as const, keyId: 0, key: declared.authString ?? '' };
         if (declared?.authMode !== 'md5') return null;
-        const lowest = [...(this.keyChains.get(declared.authKeychain ?? '')?.keys ?? [])].sort((a, b) => a.id - b.id)[0];
+        const now = this.deps.now();
+        const lowest = [...(this.keyChains.get(declared.authKeychain ?? '')?.keys ?? [])]
+          .filter(key => withinLifetime(key.send, now)).sort((a, b) => a.id - b.id)[0];
         return { mode: 'md5' as const, keyId: lowest?.id ?? 0, key: lowest?.key ?? '' };
+      },
+      getInterfaceAcceptAuth: (name: string, keyId: number) => {
+        const declared = this.ripConfig.interfaces.find(entry => entry.name === name);
+        if (declared?.authMode !== 'md5') return null;
+        const held = this.keyChains.get(declared.authKeychain ?? '')?.keys.find(key => key.id === keyId && withinLifetime(key.accept, this.deps.now()));
+        return { mode: 'md5' as const, keyId, key: held?.key ?? '' };
       },
       getPortIP: (name: string) => this.portOf(name)
         ? new IPAddress(this.portOf(name)!.ip) : null,

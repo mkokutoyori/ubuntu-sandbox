@@ -130,6 +130,7 @@ describe('config log syslogd setting forwards the structured log records', () =>
   it('TLS and a per-collector source address are refused, naming what is missing', async () => {
     const { fgt } = await lab();
     await fgt.executeCommand('config log syslogd setting');
+    await fgt.executeCommand('set mode reliable');
     const outcome = [
       await fgt.executeCommand('set enc-algorithm high'),
       await fgt.executeCommand('set source-ip 10.0.0.1'),

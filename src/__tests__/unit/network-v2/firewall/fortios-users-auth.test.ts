@@ -368,9 +368,9 @@ describe('serveurs distants : les agents reels du depot', () => {
   it('FSSO et SAML sont refuses en nommant la brique absente', async () => {
     const { sh } = await laboratoire();
 
-    expect(run(sh, 'config user fsso', 'edit "X"', 'set name "X"'))
+    expect(run(sh, 'config user fsso', 'edit "X"', 'set name "Y"'))
       .toContain('Command fail');
-    expect(run(sh, 'config user saml', 'edit "X"', 'set name "X"'))
+    expect(run(sh, 'config user saml', 'edit "X"', 'set name "Y"'))
       .toContain('Command fail');
   });
 
