@@ -70,7 +70,8 @@ describe('une boucle shell tourne jusqu à Ctrl-C', () => {
 
   it('for ((;;)) n est plus coupée à 100000 tours', async () => {
     const session = terminal();
-    await type(session, 'n=0; for ((;;)); do n=$((n+1)); ((n>110000)) && break; done; echo reached=$n', 4000);
+    await type(session, 'n=0; for ((;;)); do n=$((n+1)); ((n>110000)) && break; done; echo reached=$n', 200);
+    await settleUntil(session, 'reached=110001', 12000);
     expect(texts(session).join('\n')).toContain('reached=110001');
   }, 15000);
 
