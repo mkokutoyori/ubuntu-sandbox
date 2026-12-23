@@ -565,7 +565,7 @@ describe('Partie 5 — LACP sur Linux : le bonding', () => {
 
   it('§5.1 le module noyau `bonding` est dans l\'image', async () => {
     const pc = new LinuxPC('linux-pc', 'srv', 0, 0);
-    expect(await pc.executeCommand('modprobe bonding')).toBe('');
+    expect(await pc.executeCommand('sudo modprobe bonding')).toBe('');
     expect(await pc.executeCommand('lsmod')).toContain('bonding');
   });
 

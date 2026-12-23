@@ -206,7 +206,7 @@ describe('the recorded route comes back, for the entire round trip', () => {
 describe('the return route is reversed, as the RFC requires', () => {
   it('a source-routed request is answered along the reversed path', async () => {
     const { r1, a, b } = await lab();
-    await b.executeCommand('sysctl -w net.ipv4.conf.all.accept_source_route=1');
+    await b.executeCommand('sudo sysctl -w net.ipv4.conf.all.accept_source_route=1');
     const atA = watchIpv4(a.getPort('eth0')!);
     inject(r1, a, '10.0.0.1',
       [buildSourceRouteOption([new IPAddress('10.0.1.10')], false)]);

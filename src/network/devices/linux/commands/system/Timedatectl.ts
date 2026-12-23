@@ -15,6 +15,7 @@
  * de l'agent NTP, le service de l'unite `chrony`.
  */
 import type { LinuxCommand } from '../LinuxCommand';
+import { parseTimestamp, systemdClock } from '../../systemd/SystemdTime';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import {
   trouverTimezone, listerTimezones, formatOffset, abreviationA, decalageA,
@@ -58,54 +59,76 @@ export const timedatectlCommand: LinuxCommand = {
   name: 'timedatectl',
   needsNetworkContext: true,
   binaryPath: '/usr/bin/timedatectl',
-  usage: 'timedatectl [status|show|list-timezones|set-timezone ZONE|set-ntp BOOL]',
-  run(ctx: LinuxCommandContext, argv: string[]): string {
-    const sous = (argv[0] ?? 'status').toLowerCase();
-    switch (sous) {
-      case 'status': return statut(ctx);
-      case 'list-timezones': return listerTimezones().join('\n');
-      case 'set-timezone': {
-        const demande = argv[1];
-        if (!demande) return 'Too few arguments.';
-        const zone = trouverTimezone(demande);
-        // Un nom inconnu est REFUSE : il l'etait deja par le vrai
-        // `timedatectl`, et l'accepter revenait a laisser croire que le
-        // fuseau avait change.
-        if (!zone) return `Failed to set time zone: Invalid time zone '${demande}'`;
-        ctx.executor.identity.setTimezone(zone.nom);
-        ctx.executor.serviceMgr.rearmTimers();
-        // Les deux fichiers que systemd ecrit vraiment : sans eux,
-        // `cat /etc/timezone` contredirait `timedatectl` sur la meme
-        // machine.
-        ctx.executor.vfs.writeFile('/etc/timezone', `${zone.nom}\n`, 0, 0, 0o022, true);
-        ctx.executor.vfs.writeFile('/etc/localtime',
-          `TZif2 ${zone.nom} ${formatOffset(decalageA(zone.nom, ctx.executor.simulatedDate().getTime()))}\n`,
-          0, 0, 0o022, true);
-        return '';
-      }
-      case 'set-ntp': {
-        const on = /^(1|true|yes|on)$/i.test(argv[1] ?? '');
-        const r = on
-          ? ctx.executor.serviceMgr.start('chrony')
-          : ctx.executor.serviceMgr.stop('chrony');
-        return r && typeof r === 'object' && 'error' in r && r.error ? String(r.error) : '';
-      }
-      case 'show': {
-        const nomZone = ctx.executor.identity.timezone;
-        const agent = ctx.executor.ntpAgent?.();
-        const actif = ctx.executor.chronyService?.isRunning() ?? false;
-        return [
-          `Timezone=${nomZone}`,
-          `LocalRTC=no`,
-          `CanNTP=yes`,
-          `NTP=${actif ? 'yes' : 'no'}`,
-          `NTPSynchronized=${actif && (agent?.isSynced() ?? false) ? 'yes' : 'no'}`,
-          `TimeUSec=${ctx.executor.simulatedDate().getTime() * 1000}`,
-          `TimezoneOffset=${decalageA(nomZone, ctx.executor.simulatedDate().getTime())}`,
-        ].join('\n');
-      }
-      default:
-        return `Unknown command verb ${sous}.`;
-    }
-  },
+  usage: 'timedatectl [status|show|list-timezones|set-time TIME|set-timezone ZONE|set-ntp BOOL]',
+  run: (ctx, argv) => reply(ctx, argv).output,
+  runWithStatus: async (ctx, argv) => reply(ctx, argv),
+  runWithStatusSync: (ctx, argv) => reply(ctx, argv),
 };
+
+function reply(ctx: LinuxCommandContext, argv: string[]): { output: string; exitCode: number } {
+  const answer = answerTo(ctx, argv);
+  return typeof answer === 'string' ? { output: answer, exitCode: 0 } : { output: answer.failure, exitCode: 1 };
+}
+
+function answerTo(ctx: LinuxCommandContext, argv: string[]): string | { readonly failure: string } {
+  const refusal = ctx.executor.polkitRefusal('timedatectl', argv);
+  if (refusal !== null) return { failure: refusal };
+  const sous = (argv[0] ?? 'status').toLowerCase();
+  switch (sous) {
+    case 'status': return statut(ctx);
+    case 'list-timezones': return listerTimezones().join('\n');
+    case 'set-timezone': {
+      const demande = argv[1];
+      if (!demande) return { failure: 'Too few arguments.' };
+      const zone = trouverTimezone(demande);
+      // Un nom inconnu est REFUSE : il l'etait deja par le vrai
+      // `timedatectl`, et l'accepter revenait a laisser croire que le
+      // fuseau avait change.
+      if (!zone) return { failure: `Failed to set time zone: Invalid or not installed time zone '${demande}'` };
+      ctx.executor.identity.setTimezone(zone.nom);
+      ctx.executor.serviceMgr.rearmTimers();
+      // Les deux fichiers que systemd ecrit vraiment : sans eux,
+      // `cat /etc/timezone` contredirait `timedatectl` sur la meme
+      // machine.
+      ctx.executor.vfs.writeFile('/etc/timezone', `${zone.nom}\n`, 0, 0, 0o022);
+      ctx.executor.vfs.writeFile('/etc/localtime',
+        `TZif2 ${zone.nom} ${formatOffset(decalageA(zone.nom, ctx.executor.simulatedDate().getTime()))}\n`,
+        0, 0, 0o022);
+      return '';
+    }
+    case 'set-time': {
+      if (argv[1] === undefined) return { failure: 'Too few arguments.' };
+      const nowMs = ctx.executor.simulatedDate().getTime();
+      const wanted = parseTimestamp(argv[1], nowMs * 1000, systemdClock(ctx.executor.identity.timezone));
+      if (wanted === null) return { failure: `Failed to parse time specification '${argv[1]}': Invalid argument` };
+      if (ctx.executor.chronyService?.isRunning() === true) return { failure: 'Failed to set time: Automatic time synchronization is enabled' };
+      ctx.executor.setSystemTime(Math.floor(wanted / 1000));
+      return '';
+    }
+    case 'set-ntp': {
+      if (argv[1] === undefined) return { failure: 'Too few arguments.' };
+      const on = /^(1|y|yes|t|true|on)$/i.test(argv[1]);
+      if (!on && !/^(0|n|no|f|false|off)$/i.test(argv[1])) return { failure: `Failed to parse NTP setting '${argv[1]}': Invalid argument` };
+      const r = on
+        ? ctx.executor.serviceMgr.start('chrony')
+        : ctx.executor.serviceMgr.stop('chrony');
+      return r.ok ? '' : { failure: `Failed to set ntp: ${r.error ?? ''}` };
+    }
+    case 'show': {
+      const nomZone = ctx.executor.identity.timezone;
+      const agent = ctx.executor.ntpAgent?.();
+      const actif = ctx.executor.chronyService?.isRunning() ?? false;
+      return [
+        `Timezone=${nomZone}`,
+        `LocalRTC=no`,
+        `CanNTP=yes`,
+        `NTP=${actif ? 'yes' : 'no'}`,
+        `NTPSynchronized=${actif && (agent?.isSynced() ?? false) ? 'yes' : 'no'}`,
+        `TimeUSec=${ctx.executor.simulatedDate().getTime() * 1000}`,
+        `TimezoneOffset=${decalageA(nomZone, ctx.executor.simulatedDate().getTime())}`,
+      ].join('\n');
+    }
+    default:
+      return { failure: `Unknown command verb ${sous}.` };
+  }
+}

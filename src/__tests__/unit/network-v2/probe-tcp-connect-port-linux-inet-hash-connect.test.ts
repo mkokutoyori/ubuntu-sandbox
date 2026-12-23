@@ -110,7 +110,7 @@ describe('Linux connect() source port: __inet_hash_connect', () => {
 
   it('a port taken by connect() serves another destination; the same quadruplet moves to the other parity', async () => {
     const { client } = lab();
-    expect(await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="40000 40001"'))
+    expect(await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="40000 40001"'))
       .toBe('net.ipv4.ip_local_port_range = 40000\t40001');
     expect(connectFrom(client, '10.0.0.2')).toBe(40000);
     expect(connectFrom(client, '10.0.0.3')).toBe(40000);
@@ -123,7 +123,7 @@ describe('Linux connect() source port: __inet_hash_connect', () => {
 
   it('a port whose bucket a listener holds is never shared by connect()', async () => {
     const { client } = lab();
-    await client.executeCommand('sysctl -w net.ipv4.ip_local_port_range="40000 40001"');
+    await client.executeCommand('sudo sysctl -w net.ipv4.ip_local_port_range="40000 40001"');
     client.getTcpStack().listen(40000, { onAccept: () => undefined });
     expect(connectFrom(client, '10.0.0.2')).toBe(40001);
     expect(connectFrom(client, '10.0.0.3')).toBe(40001);

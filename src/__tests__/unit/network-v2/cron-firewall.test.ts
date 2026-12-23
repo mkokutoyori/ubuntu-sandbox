@@ -43,7 +43,7 @@ describe('CF-03 — cron logs a reload / firing to syslog', () => {
 
   it('no syslog cron line once the cron service is stopped', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     await pc.executeCommand('echo "* * * * * /bin/true" | crontab -');
     pc.cronTick(new Date(2030, 0, 1, 12, 0));
     const out = await pc.executeCommand('tail -100 /var/log/syslog');

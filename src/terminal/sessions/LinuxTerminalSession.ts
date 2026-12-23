@@ -67,6 +67,7 @@ import { followArguments, snapshotCommand } from '@/network/devices/linux/journa
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { RdpDesktopShell } from '@/shell/adapters/RdpDesktopShell';
 import { sudoersTextSyntax } from '@/network/devices/linux/iam/VisudoCheck';
+import { editorOf, type SystemctlEditSession } from '@/network/devices/linux/systemd/SystemctlEdit';
 import { parseVisudoArguments } from '@/network/devices/linux/commands/iam/Visudo';
 import { SUDOERS_PATH } from '@/network/devices/linux/iam/SudoPolicyEngine';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
@@ -197,6 +198,11 @@ const VISUDO_CHOICES = [
 ];
 
 const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
+
+function editorNamed(command: string): 'nano' | 'vi' | 'vim' {
+  const name = command.toLowerCase();
+  return name.includes('nano') ? 'nano' : name.includes('vim') ? 'vim' : name.includes('vi') ? 'vi' : 'nano';
+}
 
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
@@ -897,6 +903,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (this.tryStartPlannedStream(trimmed)) return;
     if (this.tryCrontabEdit(trimmed)) return;
     if (this.tryVisudoEdit(trimmed)) return;
+    if (this.tryUnitEdit(trimmed)) return;
     if (await this.tryInteractiveRead(trimmed)) return;
     if (await this.tryOpenFullScreen(trimmed)) return;
 
@@ -1235,6 +1242,67 @@ export class LinuxTerminalSession extends TerminalSession {
     return true;
   }
 
+  private _pendingUnitEdit: { readonly edit: SystemctlEditSession; readonly remaining: readonly string[] } | null = null;
+
+  private tryUnitEdit(commandLine: string): boolean {
+    const dev = this.device;
+    const shell = this.shell;
+    if (!(dev instanceof LinuxMachine) || !shell) return false;
+    const words = splitShellWords(commandLine).words;
+    const elevated = words[0] === 'sudo';
+    const [command, verb, ...args] = elevated ? words.slice(1) : words;
+    if (command !== 'systemctl' || verb !== 'edit' || args.includes('--help')) return false;
+    if (!elevated || shell.uid === 0) {
+      const file = this.beginUnitEdit(dev, args, shell.uid);
+      if (file !== null) this.openEditor(this.unitEditor(), [file]);
+      this.notify();
+      return true;
+    }
+    const steps = this.buildDeviceFlowSteps(commandLine, shell.user, shell.uid);
+    if (steps === null) return false;
+    this.startFlowFromSteps(steps.map((step) => (step.type === 'execute' && step.action
+      ? {
+        ...step,
+        action: async (ctx: FlowContext) => {
+          const file = this.beginUnitEdit(dev, args, 0);
+          if (file !== null) ctx.metadata.set('enter_editor', JSON.stringify({ editorCmd: this.unitEditor(), args: [file] }));
+        },
+      }
+      : step)), commandLine);
+    return true;
+  }
+
+  private unitEditor(): 'nano' | 'vi' | 'vim' {
+    return editorNamed(editorOf((name) => this.shell?.env.get(name)));
+  }
+
+  private beginUnitEdit(dev: LinuxMachine, args: readonly string[], uid: number): string | null {
+    const edit = dev.beginSystemctlEdit(args, uid);
+    if ('refusal' in edit) {
+      this.addLines(edit.refusal);
+      return null;
+    }
+    const [first, ...remaining] = edit.files.map(({ temporaryPath }) => temporaryPath);
+    this._pendingUnitEdit = { edit, remaining };
+    return first;
+  }
+
+  private finishUnitEdit(): void {
+    const pending = this._pendingUnitEdit;
+    this._pendingUnitEdit = null;
+    this.inputMode = { type: 'normal' };
+    if (pending === null) return;
+    const [next, ...remaining] = pending.remaining;
+    if (next !== undefined) {
+      this._pendingUnitEdit = { edit: pending.edit, remaining };
+      if (this.shell?.uid === 0) this.openEditor(this.unitEditor(), [next]);
+      else this.openEditorAsRoot(this.unitEditor(), [next]);
+      return;
+    }
+    this.addLines(pending.edit.conclude());
+    this.notify();
+  }
+
   private openEditorAsRoot(editorCmd: 'nano' | 'vi' | 'vim', args: string[]): boolean {
     const shell = this.shell;
     if (!shell) return false;
@@ -1366,8 +1434,7 @@ export class LinuxTerminalSession extends TerminalSession {
 
   /** L'éditeur que `sensible-editor` choisirait : `$VISUAL`, puis `$EDITOR`. */
   private preferredEditor(): 'nano' | 'vi' | 'vim' {
-    const v = (this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || 'nano').toLowerCase();
-    return v.includes('nano') ? 'nano' : v.includes('vim') ? 'vim' : v.includes('vi') ? 'vi' : 'nano';
+    return editorNamed(this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || 'nano');
   }
 
   /**
@@ -1629,6 +1696,7 @@ export class LinuxTerminalSession extends TerminalSession {
     this.restoreAfterElevatedEditor();
     if (this._pendingCrontabEdit) { this.finishCrontabEdit(saved); return; }
     if (this._pendingVisudoEdit) { this.finishVisudoEdit(saved); return; }
+    if (this._pendingUnitEdit) { this.finishUnitEdit(); return; }
     this.inputMode = { type: 'normal' };
     if (notice !== '') this.addLines(notice.replace(/\n$/, '').split('\n'));
     const tail = this._pendingChainAfterEditor;

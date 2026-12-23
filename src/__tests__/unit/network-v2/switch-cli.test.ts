@@ -203,8 +203,8 @@ describe('T-CLI-03: Configuration Persistence', () => {
     c1.connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     c2.connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 255.255.255.0');
+    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     // Verify ping works initially
     const before = await pc1.executeCommand('ping -c 1 10.0.0.2');
@@ -272,8 +272,8 @@ describe('T-L2-01: VLAN Isolation', () => {
     c1.connect(pcA.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     c2.connect(pcB.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await pcA.executeCommand('ifconfig eth0 192.168.1.10 255.255.255.0');
-    await pcB.executeCommand('ifconfig eth0 192.168.1.20 255.255.255.0');
+    await pcA.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+    await pcB.executeCommand('ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
 
     // Both in VLAN 1 — should communicate
     const before = await pcA.executeCommand('ping -c 1 192.168.1.20');
@@ -440,8 +440,8 @@ describe('T-L2-03: 802.1Q Trunking', () => {
       await sw.executeCommand('end');
     }
 
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1 255.255.255.0');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2 255.255.255.0');
+    await pcA.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pcB.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     // Same VLAN (1) through trunk — should work
     const result = await pcA.executeCommand('ping -c 1 10.0.0.2');
@@ -463,8 +463,8 @@ describe('T-L2-04: MAC Address Table', () => {
     new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 255.255.255.0');
+    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     // Gratuitous ARPs from ifconfig pre-populate the switch MAC table.
     expect(sw.getMACTable().length).toBeGreaterThanOrEqual(2);
@@ -486,8 +486,8 @@ describe('T-L2-04: MAC Address Table', () => {
     new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 255.255.255.0');
+    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     await pc1.executeCommand('ping -c 1 10.0.0.2');
 
     await sw.executeCommand('enable');
