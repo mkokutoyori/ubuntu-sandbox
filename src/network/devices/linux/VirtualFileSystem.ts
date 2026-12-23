@@ -220,6 +220,8 @@ export type VfsChange =
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
+export type DirectoryCover = { readonly path: string; readonly permissions: number } | { readonly path: string; readonly source: string };
+
 export class VirtualFileSystem {
   private nowMs: () => number = simulationNowMs;
 
@@ -377,13 +379,19 @@ export class VirtualFileSystem {
     };
   }
 
-  setReadOnlyResolver(resolver: (path: string) => boolean): void {
-    this.readOnlyResolver = resolver;
+  setReadOnlyResolver(resolver: (path: string) => boolean, anyReadOnly: () => boolean): void {
+    this.readOnlyResolver = (path) => anyReadOnly() && resolver(path);
+    this.anyReadOnly = anyReadOnly;
   }
 
-  isReadOnly(path: string): boolean {
-    if (!this.readOnlyResolver) return false;
-    return this.readOnlyResolver(this.canonicalKey(path));
+  private anyReadOnly: () => boolean = () => false;
+
+  isReadOnly(path: string, followFinalLink = true): boolean {
+    if (!this.readOnlyResolver || !this.anyReadOnly()) return false;
+    const key = this.canonicalKey(path);
+    const slash = key.lastIndexOf('/');
+    const entry = `${(this.realpath(key.slice(0, slash) || '/', '/', false) ?? key.slice(0, slash)).replace(/\/$/, '')}/${key.slice(slash + 1)}`;
+    return this.readOnlyResolver(followFinalLink ? this.realpath(key, '/', false) ?? entry : entry);
   }
 
   private initializeRootFS(): void {
@@ -666,6 +674,33 @@ export class VirtualFileSystem {
     return true;
   }
 
+  cover(covers: readonly DirectoryCover[]): () => void {
+    const planned = covers.map((cover) => {
+      const place = this.resolveParent(this.realpath(cover.path) ?? cover.path);
+      const covered = place === null ? null : this.resolveInode(cover.path);
+      if (place === null || covered === null) return null;
+      const id = 'source' in cover ? this.resolveInode(cover.source)?.id : this.emptyLike(covered, cover.permissions).id;
+      return id === undefined ? null : { parent: place[0], name: place[1], covered: covered.id, id, owned: !('source' in cover) };
+    }).filter((step): step is NonNullable<typeof step> => step !== null);
+    for (const { parent, name, id } of planned) parent.children.set(name, id);
+    return () => {
+      for (const { parent, name, covered, id, owned } of [...planned].reverse()) {
+        parent.children.set(name, covered);
+        const cover = this.inodes.get(id);
+        if (!owned || cover === undefined) continue;
+        this.discardTree(cover);
+        this.inodes.delete(id);
+      }
+    };
+  }
+
+  private emptyLike(covered: INode, permissions: number): INode {
+    const type = covered.type === 'directory' ? 'directory' : 'file';
+    const empty = this.allocInode(type, permissions, 0, 0);
+    if (type === 'directory') empty.children = new Map([['.', empty.id], ['..', covered.children.get('..') ?? 1]]);
+    return empty;
+  }
+
   resizeFilesystem(path: string, capacityBytes: number): void {
     const key = this.normalizePath(path);
     const layers = this.mountCapacities.get(key);
@@ -753,16 +788,19 @@ export class VirtualFileSystem {
     const inode = this.resolveInode(path);
     if (inode === null) return this.mayCreate(path);
     if (inode.generator !== undefined || inode.type === 'chardev' || inode.type === 'blockdev') return null;
+    if (this.isReadOnly(path)) return 'EROFS';
     if (this.isImmutable(inode)) return 'EPERM';
     if (this.isAppendOnly(inode) && (!mode.append || mode.truncate)) return 'EPERM';
     return null;
   }
 
   mayCreate(path: string): Errno | null {
+    if (this.isReadOnly(path, false)) return 'EROFS';
     return this.isImmutable(this.parentInodeOf(path)) ? 'EPERM' : null;
   }
 
   mayDelete(path: string): Errno | null {
+    if (this.isReadOnly(path, false)) return 'EROFS';
     const parent = this.parentInodeOf(path);
     if (this.isImmutable(parent) || this.isAppendOnly(parent)) return 'EPERM';
     const victim = this.resolveInode(path, false);
@@ -771,6 +809,7 @@ export class VirtualFileSystem {
   }
 
   mayLink(targetPath: string, newPath: string): Errno | null {
+    if (this.isReadOnly(newPath, false)) return 'EROFS';
     const target = this.resolveInode(targetPath);
     if (this.isImmutable(target) || this.isAppendOnly(target)) return 'EPERM';
     return this.mayCreate(newPath);
@@ -783,6 +822,7 @@ export class VirtualFileSystem {
   }
 
   maySetattr(path: string, change: 'attributes' | 'touch', follow = true): Errno | null {
+    if (this.isReadOnly(path, follow)) return 'EROFS';
     const inode = this.resolveInode(path, follow);
     if (this.isImmutable(inode)) return 'EPERM';
     if (change === 'attributes' && this.isAppendOnly(inode)) return 'EPERM';
@@ -1696,7 +1736,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
-    if (this.isImmutable(parentInode)) return false;
+    if (this.mayCreate(path) !== null) return false;
     if (!this.fitsInode()) return false; // ENOSPC — a directory is an inode too
 
     const dirInode = this.allocChild(parentInode, 'directory', permissions, uid, gid);
@@ -1804,7 +1844,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
-    if (this.isImmutable(parentInode)) return false;
+    if (this.mayCreate(path) !== null) return false;
 
     const inode = this.allocChild(parentInode, 'symlink', permissions, uid, gid);
     inode.target = target;

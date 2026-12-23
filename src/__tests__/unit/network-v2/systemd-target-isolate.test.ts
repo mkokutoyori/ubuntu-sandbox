@@ -25,7 +25,7 @@ function buildStack(units: Record<string, string>) {
   return { vfs, sm };
 }
 
-const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n');
+const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x', '[Install]', 'WantedBy=multi-user.target'].join('\n');
 
 describe('systemd targets — loading and activation', () => {
   it('loads .target unit files as first-class units', () => {
@@ -136,7 +136,7 @@ describe('SystemdJobEngine — isolate', () => {
     });
   }
 
-  it('stops active units outside the target closure and keeps members running', () => {
+  it('stops active units outside the target closure and keeps members running', async () => {
     const { sm } = buildStack({
       'apps.target': ['[Unit]', 'Requires=web.service'].join('\n'),
       web: SERVICE_BODY,
@@ -145,7 +145,7 @@ describe('SystemdJobEngine — isolate', () => {
     const log = { activated: [] as string[], deactivated: [] as string[] };
     const engine = recordingEngine(sm, ['web', 'stray'], log);
 
-    const result = engine.isolate('apps.target');
+    const result = await engine.isolate('apps.target');
 
     expect(result.ok).toBe(true);
     expect(log.deactivated).toContain('stray');

@@ -28,7 +28,7 @@ function topCpuTime(ms: number): string {
 import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
 import { LinuxService } from './service/LinuxService';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
-import { exitStatusLabel } from './systemd/ExitStatus';
+import { shownExitStatus } from './systemd/ExitStatus';
 import { renderDependencyTree } from './systemd/DependencyTree';
 import { formatTimestamp, formatTimestampRelative, systemdClock } from './systemd/SystemdTime';
 import { statusTimestampUsec } from './systemd/UnitTimestamps';
@@ -554,6 +554,14 @@ function unitLoadedLine(u: ServiceUnit): string {
   return `     Loaded: loaded (${u.loadedFrom}; ${u.enabled}${preset})`;
 }
 
+function unitDropInLines(u: LinuxService): string[] {
+  const directories = [...new Set(u.dropIns.map((path) => path.slice(0, path.lastIndexOf('/'))))];
+  return directories.flatMap((directory, index) => [
+    `${index === 0 ? '    Drop-In: ' : ' '.repeat(13)}${directory}`,
+    `             └─${u.dropIns.filter((path) => path.startsWith(`${directory}/`)).map((path) => path.slice(directory.length + 1)).join(', ')}`,
+  ]);
+}
+
 function unitDocumentationLines(u: ServiceUnit): string[] {
   return (u.documentation ?? []).map((doc, index) => `   ${(index === 0 ? 'Docs:' : '').padStart(9)} ${doc}`);
 }
@@ -566,10 +574,15 @@ function describeUnitFileChange(change: UnitFileChange): string {
 function exitCause(exit: NonNullable<ServiceUnit['lastExit']>): string {
   return exit.signal !== undefined
     ? `code=killed, signal=${exit.signal.replace(/^SIG/, '')}`
-    : `code=exited, status=${exit.code ?? 0}/${exitStatusLabel(exit.code ?? 0)}`;
+    : `code=exited, status=${shownExitStatus(exit.code ?? 0)}`;
 }
 
-function unitExitedProcessLines(u: ServiceUnit): string[] {
+function unitExitedProcessLines(u: LinuxService): string[] {
+  const controls = u.exited.map(({ directive, argv, pid, exitCode }) => `    Process: ${pid} ${directive}=${argv.join(' ')} (${exitCause({ code: exitCode })})`);
+  return [...controls, ...mainExitLines(u)];
+}
+
+function mainExitLines(u: ServiceUnit): string[] {
   const exit = u.lastExit;
   if (!exit || u.mainPid !== undefined) return [];
   const process = `    Process: ${exit.pid === undefined ? '' : `${exit.pid} `}ExecStart=${u.execStart} (${exitCause(exit)})`;
@@ -649,8 +662,9 @@ function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusCloc
   const { on, off } = unitStateColor(u, color);
   const active = unitActiveParts(u, clock);
   const lines = [
-    `${on}${dot}${off} ${fullUnitName(u.name)}${u.enabled === 'masked' ? '' : ` - ${u.description}`}`,
+    `${on}${dot}${off} ${fullUnitName(u.name)}${u.enabled === 'masked' || u.description === fullUnitName(u.name) ? '' : ` - ${u.description}`}`,
     unitLoadedLine(u),
+    ...unitDropInLines(u),
     `     Active: ${on}${active.head}${off}${active.tail}`,
     ...unitDocumentationLines(u),
   ];
@@ -793,6 +807,25 @@ const UNIT_JOB_METHODS: Readonly<Record<string, (sm: LinuxServiceManager, unit: 
   condreload: (sm, unit) => sm.tryReloadOrRestart(unit),
 };
 
+function unitJobsOutcome(jobs: ReadonlyArray<{ unit: string; verb: string; result: OperationResult }>): SysCtlResult {
+  const failures = jobs.filter(({ result }) => !result.ok).map(({ unit, verb, result }) => (result.verbatim && result.error
+    ? result.error
+    : `Failed to ${verb} ${fullUnitName(unit)}: ${result.error ?? 'unknown error'}`));
+  return { output: failures.join('\n'), exitCode: failures.length === 0 ? 0 : 1 };
+}
+
+export async function runSystemctlJobs(args: readonly string[], sm: LinuxServiceManager): Promise<SysCtlResult> {
+  const [sub, ...operands] = args.filter((word) => !word.startsWith('-'));
+  const units = operands.map((operand) => resolveUnitAlias(operand.replace(/\.service$/, '')));
+  const filed = sub === 'enable' || sub === 'disable' ? cmdSystemctl(args.filter((word) => word !== '--now'), sm) : { output: '', exitCode: 0 };
+  if (filed.exitCode !== 0) return filed;
+  const verb = sub === 'enable' ? 'start' : sub === 'disable' ? 'stop' : sub as 'start' | 'stop' | 'restart' | 'reload';
+  const jobs: { unit: string; verb: string; result: OperationResult }[] = [];
+  for (const unit of units) jobs.push({ unit, verb, result: await sm.patiently(verb, unit) });
+  const outcome = unitJobsOutcome(jobs);
+  return { output: [filed.output, outcome.output].filter((part) => part !== '').join('\n'), exitCode: outcome.exitCode };
+}
+
 export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color = false, unitJournal?: UnitJournal): SysCtlResult {
   const quiet = rawArgs.some((a) => QUIET_FLAGS.has(a));
   const args = rawArgs.filter((a) => !QUIET_FLAGS.has(a));
@@ -864,16 +897,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'try-reload-or-restart': {
       if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
       const fn = UNIT_JOB_METHODS[sub];
-      const failures: string[] = [];
-      for (const each of units) {
-        const result = fn(sm, each);
-        if (!result.ok) {
-          failures.push(result.verbatim && result.error
-            ? result.error
-            : `Failed to ${sub} ${fullUnitName(each)}: ${result.error ?? 'unknown error'}`);
-        }
-      }
-      return failures.length === 0 ? { output: '', exitCode: 0 } : { output: failures.join('\n'), exitCode: 1 };
+      return unitJobsOutcome(units.map((each) => ({ unit: each, verb: sub, result: fn(sm, each) })));
     }
 
     case 'kill': {
@@ -928,12 +952,9 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       // `--now` enchaîne l'action correspondante — c'est la forme la plus
       // courante pour poser un timer (`enable --now mon.timer`).
       if (withNow) {
-        for (const each of units) {
-          const act = sub === 'enable' ? sm.start(each) : sm.stop(each);
-          if (!act.ok) {
-            return { output: [...changes, `Failed to ${sub === 'enable' ? 'start' : 'stop'} ${each}: ${act.error ?? 'unknown error'}`].join('\n'), exitCode: 1 };
-          }
-        }
+        const verb = sub === 'enable' ? 'start' : 'stop';
+        const jobs = unitJobsOutcome(units.map((each) => ({ unit: each, verb, result: sm[verb](each) })));
+        if (jobs.exitCode !== 0) return { output: [...changes, jobs.output].join('\n'), exitCode: 1 };
       }
       return { output: changes.join('\n'), exitCode: 0 };
     }

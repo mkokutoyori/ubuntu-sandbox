@@ -19,6 +19,7 @@ import type { VirtualFileSystem } from './VirtualFileSystem';
 import type { LinuxProcessManager } from './LinuxProcessManager';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxService } from './service/LinuxService';
+import { ownedDirectoriesOf } from './systemd/UnitConfinement';
 import { DependencyGraph, fullUnitName, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
 import { TimerScheduler, type TimerEntry } from './systemd/TimerScheduler';
@@ -26,6 +27,13 @@ import { parseTimeSpan } from './systemd/TimeSpan';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { parseSec } from './systemd/SystemdTime';
 import { assignmentsOf } from './systemd/ConfigFiles';
+import { inSequence, whenReady, type Eventual } from '@/events/Eventual';
+import {
+  identifierOf, neverEnds, processOf, sleepSecondsOf, spawnFailureOf, type ProgramOutcome, type UnitProgramHost,
+} from './systemd/UnitPrograms';
+import { execCommandsOf, type ExecCommand } from './systemd/ExecCommand';
+import { SYSTEMD_EARLY_UNITS, SYSTEMD_OWN_HARDENING } from './systemd/SystemdOwnUnits';
+import { unitSpecifiers, type SpecifierHost } from './systemd/UnitSpecifiers';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
 import {
   runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
@@ -48,6 +56,21 @@ export type ServiceType = 'simple' | 'forking' | 'oneshot' | 'notify' | 'idle' |
 /** Restart= directive: when to restart the service automatically. */
 export type RestartPolicy = 'no' | 'on-failure' | 'on-success' | 'always' | 'on-abnormal';
 
+export type UnitCommandKind = 'condition' | 'startPre' | 'start' | 'startPost' | 'reload' | 'stop' | 'stopPost';
+export type UnitCommands = Readonly<Partial<Record<UnitCommandKind, readonly ExecCommand[]>>>;
+export type UnitSettings = Readonly<Record<string, readonly string[]>>;
+
+export interface UnitInstall {
+  readonly wantedBy?: readonly string[];
+  readonly requiredBy?: readonly string[];
+  readonly aliases?: readonly string[];
+}
+
+const COMMAND_KINDS: Readonly<Record<string, UnitCommandKind>> = {
+  ExecCondition: 'condition', ExecStartPre: 'startPre', ExecStart: 'start', ExecStartPost: 'startPost',
+  ExecReload: 'reload', ExecStop: 'stop', ExecStopPost: 'stopPost',
+};
+
 /** A loaded systemd unit file with parsed directives and runtime state. */
 export interface ServiceUnit {
   name: string;
@@ -57,10 +80,14 @@ export interface ServiceUnit {
   execStart: string;
   execStop?: string;
   execReload?: string;
+  exec?: UnitCommands;
+  settings?: UnitSettings;
+  dropIns?: readonly string[];
   user: string;
   group: string;
   dynamicUser?: boolean;
   wantedBy: string[];
+  install?: UnitInstall;
   wants: string[];
   after: string[];
   before: string[];
@@ -69,6 +96,7 @@ export interface ServiceUnit {
   partOf: string[];
   conflicts: string[];
   allowIsolate?: boolean;
+  defaultDependencies?: boolean;
   restart: RestartPolicy;
   restartSec?: number;
   startLimitBurst?: number;
@@ -143,6 +171,32 @@ const UNIT_SEARCH_PATH: readonly string[] = [
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
 const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
 const MASK_TARGET = '/dev/null';
+
+const DIRECTIVE_OF_KIND = Object.fromEntries(Object.entries(COMMAND_KINDS).map(([directive, kind]) => [kind, directive])) as Record<UnitCommandKind, string>;
+
+const ERROR_PRIORITY = 3;
+
+const settled = (result: Eventual<OperationResult>): OperationResult => (result instanceof Promise ? { ok: true } : result);
+
+const lastSetting = (values: readonly string[] | undefined): string | undefined => values?.[values.length - 1];
+
+interface UnitDropIn {
+  readonly path: string;
+  readonly content: string;
+}
+
+interface UnitSource extends UnitDropIn {
+  readonly dropIns: readonly UnitDropIn[];
+}
+
+const sourceText = (source: UnitSource): string => [source.content, ...source.dropIns.map((dropIn) => dropIn.content)].join('\n');
+
+const isTemplateName = (name: string): boolean => /@(\.(target|socket|timer))?$/.test(name);
+
+function templateOf(name: string): string | null {
+  const instance = /^([^@]+@)[^@]+?(\.(?:target|socket|timer))?$/.exec(name);
+  return instance === null ? null : `${instance[1]}${instance[2] ?? ''}`;
+}
 
 interface DefaultTarget {
   name: string;
@@ -808,6 +862,11 @@ function serviceEnviron(unitName: string): Readonly<Record<string, string>> {
   return { LANG: 'C.UTF-8', PATH: SERVICE_PATH, INVOCATION_ID: md5Hex(unitName) };
 }
 
+const simulatedUnits = [...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS];
+const SIMULATED_UNITS: ReadonlySet<string> = new Set(simulatedUnits.map((unit) => unit.name));
+export const DAEMON_PROGRAMS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS]
+  .filter((unit) => unit.type !== 'oneshot').map((unit) => executablePathOf(unit.execStart)?.split('/').pop() ?? ''));
+
 export class LinuxServiceManager {
   private nowMs: () => number = simulationNowMs;
 
@@ -964,20 +1023,41 @@ export class LinuxServiceManager {
   start(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
-    return this.maskRefusal(unit.unit) ?? this.jobEngine().start(unit.unit.name);
+    return this.maskRefusal(unit.unit) ?? settled(this.jobEngine().start(unit.unit.name));
+  }
+
+  patiently(verb: 'start' | 'stop' | 'restart' | 'reload', name: string): Eventual<OperationResult> {
+    const unit = this.requireUnit(name);
+    if (!unit.ok) return unit;
+    if (verb !== 'stop') {
+      const refused = this.maskRefusal(unit.unit);
+      if (refused !== null) return refused;
+    }
+    if (verb === 'reload') return this.reloadUnit(unit.unit, true);
+    const engine = this.jobEngine(true);
+    if (verb !== 'restart') return engine[verb](unit.unit.name);
+    return whenReady(engine.stop(unit.unit.name), () => whenReady(engine.start(unit.unit.name), (started) => {
+      if (started.ok) this.emitLifecycle('restart', unit.unit.name);
+      return started;
+    }));
+  }
+
+  runsOwnPrograms(name: string): boolean {
+    const unit = this.unitNamed(name);
+    return unit !== undefined && this.executesPrograms(unit);
   }
 
   private maskRefusal(u: LinuxService): OperationResult | null {
     return u.enabled === 'masked' ? { ok: false, error: `Unit ${fullUnitName(u.name)} is masked.` } : null;
   }
 
-  private jobEngine(): SystemdJobEngine {
+  private jobEngine(patient = false): SystemdJobEngine {
     return new SystemdJobEngine({
       graph: () => this.dependencyGraph(),
       isActive: (n) => this.isActive(n),
       exists: (n) => this.units.has(n),
-      activate: (n) => this.startOne(n),
-      deactivate: (n) => this.stopOne(n),
+      activate: (n) => this.startOne(n, patient),
+      deactivate: (n) => this.stopOne(n, patient),
     });
   }
 
@@ -989,9 +1069,7 @@ export class LinuxServiceManager {
     if (!u.name.endsWith('.target')) return u;
     const dir = `${ETC_UNIT_DIR}/${u.name}.wants`;
     const entries = this.vfs.exists(dir) ? this.vfs.listDirectory(dir) ?? [] : [];
-    const linked = entries
-      .filter((e) => e.name.endsWith('.service'))
-      .map((e) => e.name.replace(/\.service$/, ''));
+    const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
       name: u.name,
@@ -1014,7 +1092,7 @@ export class LinuxServiceManager {
         error: `Operation refused, unit ${fullUnitName(unit.unit.name)} may be requested by dependency only (it is configured to refuse manual start/stop).`,
       };
     }
-    return this.jobEngine().isolate(unit.unit.name);
+    return settled(this.jobEngine().isolate(unit.unit.name));
   }
 
   private zoneName: () => string | undefined = () => undefined;
@@ -1060,7 +1138,7 @@ export class LinuxServiceManager {
     return raw.replace(/\.service$/, '');
   }
 
-  private startOne(name: string): OperationResult {
+  private startOne(name: string, patient = false): Eventual<OperationResult> {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
@@ -1070,15 +1148,13 @@ export class LinuxServiceManager {
     }
     stampUnitTransition(u.timestamps, u.state, 'activating', this.nowUsec(), this.journalMark());
     this.unitsLeavingInactive.add(u.name);
-    try {
-      return this.runStartJob(u);
-    } finally {
-      this.unitsLeavingInactive.delete(u.name);
-    }
+    const left = <T>(result: T): T => { this.unitsLeavingInactive.delete(u.name); return result; };
+    return whenReady(this.runStartJob(u, patient), left);
   }
 
-  private runStartJob(u: LinuxService): OperationResult {
+  private runStartJob(u: LinuxService, patient: boolean): Eventual<OperationResult> {
     if (unitSuffix(u.name) === 'service' && !SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type)) this.emitJob('linux.service.starting', u.name);
+    if (this.executesPrograms(u)) return this.startPrograms(u, patient);
     // systemd execs the binary; if it is gone the child dies before it
     // ever runs and the unit fails with 203/EXEC. This is what makes
     // `rm /usr/sbin/sshd` bite at the NEXT start while the already-running
@@ -1128,6 +1204,184 @@ export class LinuxServiceManager {
       this.emitLifecycle('start', u.name);
     }
     return r;
+  }
+
+  private programs: UnitProgramHost | null = null;
+
+  setUnitPrograms(host: UnitProgramHost): void { this.programs = host; }
+
+  private executesPrograms(u: LinuxService): boolean {
+    if (this.programs === null || unitSuffix(u.name) !== 'service' || this.dynamicListeners.has(u.name) || SERVICE_LISTENERS[u.name] !== undefined) return false;
+    return !SIMULATED_UNITS.has(u.name);
+  }
+
+  private createOwnedDirectories(u: LinuxService, programs: UnitProgramHost): void {
+    const account = programs.account(u.user);
+    for (const { path, permissions } of ownedDirectoriesOf(u)) {
+      if (this.vfs.exists(path)) this.vfs.chmod(path, permissions);
+      else this.vfs.mkdirp(path, permissions, 0, 0);
+      this.vfs.chown(path, account?.uid ?? 0, account?.gid ?? 0);
+    }
+  }
+
+  private releaseOwnedDirectories(u: LinuxService): void {
+    if (u.state !== 'inactive' && u.state !== 'failed') return;
+    this.programs?.forget(fullUnitName(u.name));
+    if ((lastSetting(u.settings.RuntimeDirectoryPreserve) ?? 'no') !== 'no') return;
+    for (const { path } of ownedDirectoriesOf(u)) if (path.startsWith('/run/')) this.vfs.rmrf(path);
+  }
+
+  private startPrograms(u: LinuxService, patient: boolean): Eventual<OperationResult> {
+    const programs = this.programs!;
+    u.exited = [];
+    this.createOwnedDirectories(u, programs);
+    u.state = 'activating';
+    const failed = (): Eventual<OperationResult> => whenReady(this.controlCommands(u, 'stopPost', patient, programs), () => {
+      this.markFailed(u.name, 'exit-code');
+      this.releaseOwnedDirectories(u);
+      return { ok: false, verbatim: true, error: jobFailedMessage(u.name, 'exit-code') };
+    });
+    const running = (): Eventual<OperationResult> => {
+      u.state = 'inactive';
+      const started = this.activate(u);
+      if (!started.ok) return started;
+      return whenReady(this.controlCommands(u, 'startPost', patient, programs), (posted) => {
+        if (!posted) return whenReady(this.stopOne(u.name, patient), failed);
+        this.emitLifecycle('start', u.name);
+        this.runMainProgram(u, programs);
+        return { ok: true };
+      });
+    };
+    return whenReady(this.controlCommands(u, 'startPre', patient, programs), (prepared) => {
+      if (!prepared) return failed();
+      if (u.type === 'oneshot') {
+        return whenReady(this.oneshotCommands(u, patient, programs), (done) => (done ? whenReady(this.controlCommands(u, 'startPost', patient, programs), (posted) => {
+          if (!posted) return failed();
+          this.settleOneshot(u);
+          this.emitLifecycle('start', u.name);
+          return { ok: true };
+        }) : failed()));
+      }
+      const [main] = u.exec.start ?? [];
+      const failure = main === undefined ? null : spawnFailureOf(u, main, programs);
+      if (main === undefined || failure === null) return running();
+      const pid = this.spawnProgram(u, main.argv.join(' '));
+      this.reportSpawnFailure(u, failure.lines, pid, programs);
+      this.processMgr.exit(pid, failure.exitCode);
+      u.mainPid = pid;
+      this.noteMainExited(u.name, { code: failure.exitCode });
+      if (u.type !== 'simple' && u.type !== 'idle') return failed();
+      return whenReady(failed(), () => { this.emitLifecycle('start', u.name); return { ok: true }; });
+    });
+  }
+
+  private spawnProgram(u: LinuxService, command: string): number {
+    const account = this.programs?.account(u.user) ?? null;
+    return this.processMgr.spawn({
+      command, user: u.user, uid: account?.uid ?? 0, gid: account?.gid ?? 0, serviceName: u.name, environ: serviceEnviron(u.name),
+    }).pid;
+  }
+
+  private reportSpawnFailure(u: LinuxService, lines: readonly string[], pid: number, programs: UnitProgramHost): void {
+    const unit = fullUnitName(u.name);
+    for (const line of lines) programs.journal(unit, 'systemd', `${unit}: ${line}`, pid, ERROR_PRIORITY);
+  }
+
+  private runProgram(
+    u: LinuxService, command: ExecCommand, extra: Readonly<Record<string, string>>, patient: boolean, programs: UnitProgramHost,
+  ): { pid: number; argv: readonly string[]; outcome: Eventual<ProgramOutcome> } {
+    const failure = spawnFailureOf(u, command, programs);
+    const argv = processOf(u, command, programs, extra, 0).argv;
+    const pid = this.spawnProgram(u, argv.join(' '));
+    if (failure !== null) {
+      this.reportSpawnFailure(u, failure.lines, pid, programs);
+      return { pid, argv, outcome: { output: '', exitCode: failure.exitCode } };
+    }
+    return { pid, argv, outcome: this.outcomeOf(u, command, extra, pid, patient, programs) };
+  }
+
+  private outcomeOf(
+    u: LinuxService, command: ExecCommand, extra: Readonly<Record<string, string>>, pid: number, patient: boolean, programs: UnitProgramHost,
+    holdsNobody = false,
+  ): Eventual<ProgramOutcome> {
+    if (programs.natureOf(command.path, u.user) === 'daemon') return { output: '', exitCode: 0 };
+    const target = lastSetting(u.settings.StandardOutput) ?? 'journal';
+    return whenReady(programs.run({ ...processOf(u, command, programs, extra, pid), holdsNobody }, patient), (outcome) => {
+      const file = /^(append|file|truncate):(.+)$/.exec(target);
+      if (file !== null) this.vfs.writeFile(file[2], outcome.output, 0, 0, 0o022, file[1] === 'append');
+      else if (target !== 'null') {
+        for (const line of outcome.output.split('\n')) if (line !== '') programs.journal(fullUnitName(u.name), identifierOf(u, command), line, pid);
+      }
+      return outcome;
+    });
+  }
+
+  private controlCommands(u: LinuxService, kind: UnitCommandKind, patient: boolean, programs: UnitProgramHost): Eventual<boolean> {
+    const extra: Record<string, string> = u.mainPid === undefined ? {} : { MAINPID: String(u.mainPid) };
+    if (kind === 'stop' || kind === 'stopPost') extra.SERVICE_RESULT = u.lastExit?.code ? 'exit-code' : 'success';
+    return inSequence(u.exec[kind] ?? [], (command) => {
+      const { pid, argv, outcome } = this.runProgram(u, command, extra, patient, programs);
+      return whenReady(outcome, ({ exitCode }) => {
+        this.processMgr.exit(pid, exitCode);
+        u.exited.push({ directive: DIRECTIVE_OF_KIND[kind], argv, pid, exitCode });
+        if (exitCode === 0 || command.ignoreFailure) return true;
+        this.bus?.publish({
+          topic: 'linux.service.control-exited',
+          payload: { deviceId: this.deviceId, name: u.name, job: kind === 'reload' ? 'reload' : 'start', tag: '', exitCode, output: [] },
+        });
+        return false;
+      });
+    });
+  }
+
+  private oneshotCommands(u: LinuxService, patient: boolean, programs: UnitProgramHost): Eventual<boolean> {
+    return inSequence(u.exec.start ?? [], (command) => {
+      const { pid, argv, outcome } = this.runProgram(u, command, {}, patient, programs);
+      u.mainPid = pid;
+      u.execStart = argv.join(' ');
+      this.emitStateChanged(u.name, 'inactive', 'activating');
+      return whenReady(outcome, ({ exitCode }) => {
+        this.processMgr.exit(pid, exitCode);
+        u.lastExit = { code: exitCode, pid };
+        if (exitCode === 0 || command.ignoreFailure) return true;
+        this.noteMainExited(u.name, { code: exitCode });
+        return false;
+      });
+    });
+  }
+
+  private settleOneshot(u: LinuxService): void {
+    if (u.remainAfterExit) {
+      u.mainPid = undefined;
+      u.state = 'active';
+      this.emitStateChanged(u.name, 'activating', 'active');
+      return;
+    }
+    this.noteMainExited(u.name, { code: 0 });
+    u.state = 'inactive';
+    this.releaseOwnedDirectories(u);
+    this.emitStateChanged(u.name, 'activating', 'inactive');
+  }
+
+  private runMainProgram(u: LinuxService, programs: UnitProgramHost): void {
+    const [command] = u.exec.start ?? [];
+    const pid = u.mainPid;
+    if (command === undefined || pid === undefined || programs.natureOf(command.path, u.user) === 'daemon') return;
+    const { argv } = processOf(u, command, programs, {}, pid);
+    if (neverEnds(argv) || programs.loops(command.path, argv)) return;
+    const seconds = sleepSecondsOf(argv);
+    const ends = (exitCode: number): void => {
+      if (this.units.get(u.name)?.mainPid !== pid) return;
+      this.processMgr.exit(pid, command.ignoreFailure ? 0 : exitCode);
+      this.releaseOwnedDirectories(u);
+    };
+    if (seconds !== null) { programs.after(seconds * 1000, () => ends(0)); return; }
+    programs.after(0, () => {
+      void Promise.resolve(this.outcomeOf(u, command, {}, pid, false, programs, true)).then(({ exitCode, elapsedMs = 0 }) => {
+        if (elapsedMs > 0) programs.after(elapsedMs, () => ends(exitCode));
+        else ends(exitCode);
+      });
+    });
   }
 
   setReadinessDelay(name: string, delayMs: number): OperationResult {
@@ -1217,10 +1471,10 @@ export class LinuxServiceManager {
   stop(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
-    return this.jobEngine().stop(unit.unit.name);
+    return settled(this.jobEngine().stop(unit.unit.name));
   }
 
-  private stopOne(name: string): OperationResult {
+  private stopOne(name: string, patient = false): Eventual<OperationResult> {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
@@ -1228,9 +1482,14 @@ export class LinuxServiceManager {
       return { ok: true };
     }
     this.emitJob('linux.service.stopping', u.name);
-    const r = this.deactivate(u);
-    if (r.ok) this.emitLifecycle('stop', u.name);
-    return r;
+    return whenReady(this.executesPrograms(u) && this.programs !== null ? this.controlCommands(u, 'stop', patient, this.programs) : true, () => {
+      const r = this.deactivate(u);
+      return whenReady(this.executesPrograms(u) && this.programs !== null ? this.controlCommands(u, 'stopPost', patient, this.programs) : true, () => {
+        this.releaseOwnedDirectories(u);
+        if (r.ok) this.emitLifecycle('stop', u.name);
+        return r;
+      });
+    });
   }
 
   /** Stop then start a service in a single operation. */
@@ -1250,9 +1509,12 @@ export class LinuxServiceManager {
   reload(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
-    const u = unit.unit;
+    return settled(this.reloadUnit(unit.unit, false));
+  }
+
+  private reloadUnit(u: LinuxService, patient: boolean): Eventual<OperationResult> {
     if (!u.execReload) {
-      return { ok: false, error: `Job type reload is not applicable for unit ${name}.service.` };
+      return { ok: false, error: `Job type reload is not applicable for unit ${fullUnitName(u.name)}.` };
     }
     if (u.state !== 'active' || u.mainPid === undefined) {
       return { ok: false, verbatim: true, error: `${fullUnitName(u.name)} is not active, cannot reload.` };
@@ -1263,6 +1525,14 @@ export class LinuxServiceManager {
       if (!verdict.ok) return verdict;
     }
     this.emitJob('linux.service.reloading', u.name);
+    const program = u.exec.reload?.[0]?.path ?? '';
+    if (this.programs !== null && this.executesPrograms(u) && !/(^|\/)kill$/.test(program)) {
+      return whenReady(this.controlCommands(u, 'reload', patient, this.programs), (reloaded): OperationResult => {
+        if (!reloaded) return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
+        this.emitLifecycle('reload', u.name);
+        return { ok: true };
+      });
+    }
     this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
     this.emitLifecycle('reload', u.name);
     return { ok: true };
@@ -1303,10 +1573,10 @@ export class LinuxServiceManager {
     const u = unit.unit;
     if (u.enabled === 'enabled') return { ok: true, changes: [] };
     if (u.enabled === 'static') return { ok: true, changes: [], carriesInstallInfo: false };
-    this.vfs.mkdirp(WANTS_DIR, 0o755, 0, 0);
-    const linkPath = `${WANTS_DIR}/${fullUnitName(u.name)}`;
     const changes: UnitFileChange[] = [];
-    if (!this.vfs.existsNoFollow(linkPath)) {
+    for (const linkPath of this.installLinksOf(u)) {
+      if (this.vfs.existsNoFollow(linkPath)) continue;
+      this.vfs.mkdirp(linkPath.slice(0, linkPath.lastIndexOf('/')), 0o755, 0, 0);
       this.vfs.createSymlink(linkPath, u.loadedFrom, 0, 0);
       changes.push({ type: 'symlink', path: linkPath, source: u.loadedFrom });
     }
@@ -1320,9 +1590,10 @@ export class LinuxServiceManager {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
-    const linkPath = `${WANTS_DIR}/${fullUnitName(u.name)}`;
     const changes: UnitFileChange[] = [];
-    if (this.vfs.existsNoFollow(linkPath)) {
+    const links = [...this.installDirectories().map((dir) => `${dir}/${fullUnitName(u.name)}`), ...this.installLinksOf(u)];
+    for (const linkPath of new Set(links)) {
+      if (this.vfs.resolveInode(linkPath, false)?.type !== 'symlink') continue;
       this.vfs.deleteFile(linkPath);
       changes.push({ type: 'unlink', path: linkPath });
     }
@@ -1502,7 +1773,7 @@ export class LinuxServiceManager {
 
   /** Return the unit, or null if not loaded. */
   status(name: string): LinuxService | null {
-    return this.units.get(name) ?? null;
+    return this.unitNamed(name) ?? null;
   }
 
   /** Find the unit whose main process is `pid` (used by the supervisor). */
@@ -1543,6 +1814,7 @@ export class LinuxServiceManager {
   list(filter: ListFilter = {}): LinuxService[] {
     const out: LinuxService[] = [];
     for (const u of this.units.values()) {
+      if (templateOf(u.name) !== null && u.state === 'inactive' && u.enabled !== 'enabled') continue;
       if (filter.state !== undefined && u.state !== filter.state) continue;
       if (filter.enabled !== undefined && u.enabled !== filter.enabled) continue;
       out.push(u);
@@ -1572,69 +1844,20 @@ export class LinuxServiceManager {
   }
 
   daemonReload(): void {
-    const merged = new Map<string, { path: string; content: string }>();
+    const merged = new Map<string, UnitSource>();
+    this.templates.clear();
     for (const dir of UNIT_SEARCH_PATH) {
-      for (const u of this.scanDir(dir)) if (!merged.has(u.name)) merged.set(u.name, { path: u.path, content: u.content });
+      for (const u of this.scanDir(dir)) {
+        const known = isTemplateName(u.name) ? this.templates : merged;
+        if (!known.has(u.name)) known.set(u.name, { path: u.path, content: u.content, dropIns: this.dropInsOf(u.name) });
+      }
+    }
+    for (const name of [...this.units.keys(), ...this.linkedInstances()]) {
+      const source = merged.has(name) ? null : this.instanceSource(name);
+      if (source !== null) merged.set(name, source);
     }
 
-    for (const [name, src] of merged) {
-      const parsed = parseUnitFile(src.content);
-      const previous = this.units.get(name);
-      const unit = new LinuxService({
-        name,
-        description: parsed.description ?? name,
-        documentation: parsed.documentation,
-        type: parsed.type ?? 'simple',
-        remainAfterExit: parsed.remainAfterExit ?? false,
-        execStart: parsed.execStart ?? '/bin/true',
-        execStop: parsed.execStop,
-        execReload: parsed.execReload,
-        user: parsed.user ?? (parsed.dynamicUser ? name : 'root'),
-        group: parsed.group ?? (parsed.dynamicUser ? name : 'root'),
-        dynamicUser: parsed.dynamicUser ?? false,
-        wantedBy: parsed.wantedBy ?? [],
-        wants: parsed.wants ?? [],
-        after: parsed.after ?? [],
-        before: parsed.before ?? [],
-        requires: parsed.requires ?? [],
-        bindsTo: parsed.bindsTo ?? [],
-        partOf: parsed.partOf ?? [],
-        conflicts: parsed.conflicts ?? [],
-        allowIsolate: parsed.allowIsolate ?? false,
-        restart: parsed.restart ?? 'no',
-        restartSec: parsed.restartSec,
-        startLimitBurst: parsed.startLimitBurst,
-        logRateLimitIntervalUsec: parsed.logRateLimitIntervalUsec,
-        logRateLimitBurst: parsed.logRateLimitBurst,
-        startLimitIntervalSec: parsed.startLimitIntervalSec,
-        listenStream: parsed.listenStream,
-        onActiveSec: parsed.onActiveSec,
-        onBootSec: parsed.onBootSec,
-        onUnitActiveSec: parsed.onUnitActiveSec,
-        onCalendar: parsed.onCalendar,
-        persistent: parsed.persistent,
-        activates: parsed.activates,
-        loadedFrom: src.path,
-        // Preserve previous runtime state if the unit already existed.
-        state: previous?.state ?? 'inactive',
-        enabled: this.computeEnabledState(name, src.content),
-        mainPid: previous?.mainPid,
-        lastExit: previous?.lastExit,
-        timestamps: previous?.timestamps,
-      });
-      // Stamp the daemon's well-known listening sockets onto the unit so the
-      // model carries them and the port projection can keep them coherent.
-      unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
-      this.units.set(name, unit);
-      // Lay the executable down as the unit appears, not once at boot for
-      // the vendor set. Seeding only at bootstrap meant an operator's own
-      // `.service` file — or any unit a lab writes later — named a binary
-      // the image had never provisioned, and §F5.10's check then failed
-      // its very first start with 203/EXEC. Same guard-rail as
-      // CriticalFiles.ts: only a binary the image actually laid down can
-      // ever be judged missing, so absence can only mean deletion.
-      this.seedUnitBinaries([unit]);
-    }
+    for (const [name, src] of merged) this.loadUnit(name, src);
 
     // Drop units that no longer have a backing file (and stop them).
     for (const name of Array.from(this.units.keys())) {
@@ -1645,6 +1868,117 @@ export class LinuxServiceManager {
         this.units.delete(name);
       }
     }
+  }
+
+  private readonly templates = new Map<string, UnitSource>();
+  private specifierHost: SpecifierHost | null = null;
+
+  setSpecifierHost(host: SpecifierHost): void { this.specifierHost = host; }
+
+  private dropInsOf(name: string): UnitDropIn[] {
+    const paths = new Map<string, string>();
+    const template = templateOf(name);
+    for (const owner of template === null ? [name] : [name, template]) {
+      for (const dir of UNIT_SEARCH_PATH) {
+        const dropInDir = `${dir}/${fullUnitName(owner)}.d`;
+        for (const entry of this.vfs.exists(dropInDir) ? this.vfs.listDirectory(dropInDir) ?? [] : []) {
+          if (entry.name.endsWith('.conf') && !paths.has(entry.name)) paths.set(entry.name, `${dropInDir}/${entry.name}`);
+        }
+      }
+    }
+    return [...paths.keys()].sort().map((key) => ({ path: paths.get(key)!, content: this.vfs.readFile(paths.get(key)!) ?? '' }));
+  }
+
+  private linkedInstances(): string[] {
+    return this.installDirectories().flatMap((dir) => (this.vfs.listDirectory(dir) ?? []).map((entry) => entry.name.replace(/\.service$/, '')))
+      .filter((name) => templateOf(name) !== null);
+  }
+
+  private installLinksOf(u: LinuxService): string[] {
+    const { wantedBy, requiredBy, aliases } = u.install;
+    const id = fullUnitName(u.name);
+    return [
+      ...(aliases ?? []).map((alias) => `${ETC_UNIT_DIR}/${alias}`),
+      ...(wantedBy ?? []).map((target) => `${ETC_UNIT_DIR}/${target}.wants/${id}`),
+      ...(requiredBy ?? []).map((target) => `${ETC_UNIT_DIR}/${target}.requires/${id}`),
+    ];
+  }
+
+  private installDirectories(): string[] {
+    return (this.vfs.listDirectory(ETC_UNIT_DIR) ?? []).filter((entry) => /\.(wants|requires)$/.test(entry.name)).map((entry) => `${ETC_UNIT_DIR}/${entry.name}`);
+  }
+
+  private instanceSource(name: string): UnitSource | null {
+    const template = templateOf(name);
+    const source = template === null ? undefined : this.templates.get(template);
+    return source === undefined ? null : { ...source, dropIns: this.dropInsOf(name) };
+  }
+
+  private unitNamed(name: string): LinuxService | undefined {
+    const short = name.replace(/\.service$/, '');
+    const loaded = this.units.get(short);
+    if (loaded !== undefined) return loaded;
+    const source = this.instanceSource(short);
+    return source === null ? undefined : this.loadUnit(short, source);
+  }
+
+  private loadUnit(name: string, src: UnitSource): LinuxService {
+    const parsed = parseUnitFile(sourceText(src), unitSpecifiers(fullUnitName(name), this.specifierHost));
+    const previous = this.units.get(name);
+    const unit = new LinuxService({
+      name,
+      description: parsed.description || fullUnitName(name),
+      documentation: parsed.documentation,
+      type: parsed.type ?? 'simple',
+      remainAfterExit: parsed.remainAfterExit ?? false,
+      execStart: parsed.execStart ?? '/bin/true',
+      execStop: parsed.execStop,
+      execReload: parsed.execReload,
+      exec: parsed.exec,
+      settings: parsed.settings,
+      dropIns: src.dropIns.map((dropIn) => dropIn.path),
+      props: previous?.props,
+      user: parsed.user ?? (parsed.dynamicUser ? name : 'root'),
+      group: parsed.group ?? (parsed.dynamicUser ? name : 'root'),
+      dynamicUser: parsed.dynamicUser ?? false,
+      wantedBy: parsed.wantedBy ?? [],
+      install: { wantedBy: parsed.wantedBy, requiredBy: parsed.requiredBy, aliases: parsed.aliases },
+      wants: parsed.wants ?? [],
+      after: parsed.after ?? [],
+      before: parsed.before ?? [],
+      requires: parsed.requires ?? [],
+      bindsTo: parsed.bindsTo ?? [],
+      partOf: parsed.partOf ?? [],
+      conflicts: parsed.conflicts ?? [],
+      allowIsolate: parsed.allowIsolate ?? false,
+      defaultDependencies: parsed.defaultDependencies ?? true,
+      restart: parsed.restart ?? 'no',
+      restartSec: parsed.restartSec,
+      startLimitBurst: parsed.startLimitBurst,
+      logRateLimitIntervalUsec: parsed.logRateLimitIntervalUsec,
+      logRateLimitBurst: parsed.logRateLimitBurst,
+      startLimitIntervalSec: parsed.startLimitIntervalSec,
+      listenStream: parsed.listenStream,
+      onActiveSec: parsed.onActiveSec,
+      onBootSec: parsed.onBootSec,
+      onUnitActiveSec: parsed.onUnitActiveSec,
+      onCalendar: parsed.onCalendar,
+      persistent: parsed.persistent,
+      activates: parsed.activates,
+      loadedFrom: src.path,
+      // Preserve previous runtime state if the unit already existed.
+      state: previous?.state ?? 'inactive',
+      enabled: this.computeEnabledState(name, sourceText(src)),
+      mainPid: previous?.mainPid,
+      lastExit: previous?.lastExit,
+      timestamps: previous?.timestamps,
+    });
+    // Stamp the daemon's well-known listening sockets onto the unit so the
+    // model carries them and the port projection can keep them coherent.
+    unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
+    this.units.set(name, unit);
+    if (!src.path.startsWith(`${ETC_UNIT_DIR}/`) || SIMULATED_UNITS.has(name) || this.dynamicListeners.has(name)) this.seedUnitBinaries([unit]);
+    return unit;
   }
 
   // ─── Port projection support ──────────────────────────────────────
@@ -1668,22 +2002,11 @@ export class LinuxServiceManager {
   }
 
   unitFiles(name: string): { masked: boolean; files: Array<{ path: string; content: string }> } | null {
-    const unit = this.units.get(name);
+    const unit = this.unitNamed(name);
     if (unit === undefined) return null;
     if (unit.enabled === 'masked') return { masked: true, files: [] };
     const fragment = this.vfs.readFile(unit.loadedFrom);
-    const dropIns = new Map<string, string>();
-    for (const dir of UNIT_SEARCH_PATH) {
-      const dropInDir = `${dir}/${fullUnitName(name)}.d`;
-      for (const entry of this.vfs.exists(dropInDir) ? this.vfs.listDirectory(dropInDir) ?? [] : []) {
-        if (!entry.name.endsWith('.conf') || dropIns.has(entry.name)) continue;
-        dropIns.set(entry.name, `${dropInDir}/${entry.name}`);
-      }
-    }
-    const files = [
-      ...(fragment === null ? [] : [{ path: unit.loadedFrom, content: fragment }]),
-      ...[...dropIns.keys()].sort().map((key) => ({ path: dropIns.get(key)!, content: this.vfs.readFile(dropIns.get(key)!) ?? '' })),
-    ];
+    const files = [...(fragment === null ? [] : [{ path: unit.loadedFrom, content: fragment }]), ...this.dropInsOf(unit.name)];
     return files.length === 0 ? null : { masked: false, files };
   }
 
@@ -1733,7 +2056,7 @@ export class LinuxServiceManager {
     name: string,
   ): { ok: true; unit: LinuxService } | { ok: false; error: string } {
     const short = name.replace(/\.service$/, '');
-    const u = this.units.get(short);
+    const u = this.unitNamed(short);
     if (!u) {
       return { ok: false, error: `Unit ${fullUnitName(short)} not found.` };
     }
@@ -1909,7 +2232,7 @@ export class LinuxServiceManager {
   private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`))) return 'masked';
     if (name.endsWith('.target')) return 'static';
-    if (this.vfs.existsNoFollow(`${WANTS_DIR}/${fullUnitName(name)}`)) return 'enabled';
+    if (this.installDirectories().some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
@@ -2020,7 +2343,8 @@ export class LinuxServiceManager {
           '',
         ].join('\n'), 0, 0, 0o022);
       }
-      const linkPath = `${WANTS_DIR}/${t.name}.timer`;
+      const linkPath = `${ETC_UNIT_DIR}/timers.target.wants/${t.name}.timer`;
+      this.vfs.mkdirp(`${ETC_UNIT_DIR}/timers.target.wants`, 0o755, 0, 0);
       if (!this.vfs.existsNoFollow(linkPath)) {
         this.vfs.createSymlink(linkPath, timerPath, 0, 0);
       }
@@ -2093,6 +2417,7 @@ function renderUnitFile(u: DefaultUnit): string {
   const lines: string[] = [];
   lines.push('[Unit]');
   lines.push(`Description=${u.description}`);
+  if (SYSTEMD_EARLY_UNITS.has(u.name)) lines.push('DefaultDependencies=no');
   if (u.after && u.after.length) lines.push(`After=${u.after.join(' ')}`);
   lines.push('');
   lines.push('[Service]');
@@ -2112,6 +2437,7 @@ function renderUnitFile(u: DefaultUnit): string {
   if (runtimeDir) lines.push(`RuntimeDirectory=${runtimeDir}`);
   if (u.execReload) lines.push(`ExecReload=${u.execReload}`);
   if (u.user) lines.push(`User=${u.user}`);
+  lines.push(...SYSTEMD_OWN_HARDENING[u.name] ?? []);
   lines.push('Restart=on-failure');
   lines.push('');
   lines.push('[Install]');
@@ -2129,10 +2455,14 @@ interface ParsedUnit {
   execStart?: string;
   execStop?: string;
   execReload?: string;
+  exec: Partial<Record<UnitCommandKind, ExecCommand[]>>;
+  settings: Record<string, string[]>;
   user?: string;
   group?: string;
   dynamicUser?: boolean;
   wantedBy?: string[];
+  requiredBy?: string[];
+  aliases?: string[];
   installRules?: boolean;
   wants?: string[];
   after?: string[];
@@ -2142,6 +2472,7 @@ interface ParsedUnit {
   partOf?: string[];
   conflicts?: string[];
   allowIsolate?: boolean;
+  defaultDependencies?: boolean;
   restart?: RestartPolicy;
   restartSec?: number;
   startLimitBurst?: number;
@@ -2158,28 +2489,36 @@ interface ParsedUnit {
 }
 
 /** Minimal ini-style parser for systemd unit files. */
-export function parseUnitFile(content: string): ParsedUnit {
-  const out: ParsedUnit = {};
-  for (const { section, key, value: val } of assignmentsOf(content)) {
+export function parseUnitFile(content: string, expand: (text: string) => string = (text) => text): ParsedUnit {
+  const out: ParsedUnit = { exec: {}, settings: {} };
+  const listed = (current: string[] | undefined, value: string): string[] => (value.trim() === '' ? [] : [...(current ?? []), ...value.trim().split(/\s+/)]);
+  for (const { section, key, value: raw } of assignmentsOf(content)) {
+    const val = expand(raw);
+    if (section === 'Service') {
+      out.settings[key] = raw === '' ? [] : [...(out.settings[key] ?? []), val];
+      const kind = COMMAND_KINDS[key];
+      if (kind !== undefined) out.exec[kind] = raw === '' ? [] : [...(out.exec[kind] ?? []), ...execCommandsOf(raw, expand)];
+    }
     if (section === 'Unit') {
       if (key === 'Description') out.description = val;
       else if (key === 'Documentation') out.documentation = val === '' ? [] : [...(out.documentation ?? []), ...val.split(/\s+/).filter(documentationUrlIsValid)];
-      else if (key === 'After') out.after = val.split(/\s+/);
-      else if (key === 'Before') out.before = val.split(/\s+/);
-      else if (key === 'Requires') out.requires = val.split(/\s+/);
-      else if (key === 'Wants') out.wants = val.split(/\s+/);
-      else if (key === 'BindsTo') out.bindsTo = val.split(/\s+/);
-      else if (key === 'PartOf') out.partOf = val.split(/\s+/);
-      else if (key === 'Conflicts') out.conflicts = val.split(/\s+/);
+      else if (key === 'After') out.after = listed(out.after, val);
+      else if (key === 'Before') out.before = listed(out.before, val);
+      else if (key === 'Requires') out.requires = listed(out.requires, val);
+      else if (key === 'Wants') out.wants = listed(out.wants, val);
+      else if (key === 'BindsTo') out.bindsTo = listed(out.bindsTo, val);
+      else if (key === 'PartOf') out.partOf = listed(out.partOf, val);
+      else if (key === 'Conflicts') out.conflicts = listed(out.conflicts, val);
+      else if (key === 'DefaultDependencies') out.defaultDependencies = /^(yes|true|1|on)$/i.test(val);
       else if (key === 'AllowIsolate') out.allowIsolate = /^(yes|true|1|on)$/i.test(val);
       else if (key === 'StartLimitBurst') out.startLimitBurst = parseInt(val, 10);
       else if (key === 'StartLimitIntervalSec') out.startLimitIntervalSec = parseFloat(val);
     } else if (section === 'Service') {
       if (key === 'Type') out.type = val as ServiceType;
       else if (key === 'RemainAfterExit') out.remainAfterExit = /^(yes|true|1|on)$/i.test(val);
-      else if (key === 'ExecStart') out.execStart = val;
-      else if (key === 'ExecStop') out.execStop = val;
-      else if (key === 'ExecReload') out.execReload = val;
+      else if (key === 'ExecStart') out.execStart = val === '' ? undefined : val;
+      else if (key === 'ExecStop') out.execStop = val === '' ? undefined : val;
+      else if (key === 'ExecReload') out.execReload = val === '' ? undefined : val;
       else if (key === 'User') out.user = val;
       else if (key === 'Group') out.group = val;
       else if (key === 'DynamicUser') out.dynamicUser = /^(yes|true|1|on)$/i.test(val);
@@ -2203,7 +2542,9 @@ export function parseUnitFile(content: string): ParsedUnit {
       else if (key === 'Persistent') out.persistent = /^(yes|true|1|on)$/i.test(val);
       else if (key === 'Unit') out.activates = val;
     } else if (section === 'Install') {
-      if (key === 'WantedBy') out.wantedBy = val.split(/\s+/);
+      if (key === 'RequiredBy') out.requiredBy = listed(out.requiredBy, val);
+      else if (key === 'Alias') out.aliases = listed(out.aliases, val);
+      if (key === 'WantedBy') out.wantedBy = listed(out.wantedBy, val);
       if (INSTALL_RULE_KEYS.has(key) && val.trim() !== '') out.installRules = true;
     }
   }
