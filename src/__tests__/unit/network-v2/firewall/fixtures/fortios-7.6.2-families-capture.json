@@ -54,7 +54,9 @@
    "index": 8,
    "command": "set proposal aes128-sha256",
    "prompt": "vr-fortinet (P1) #",
-   "output": "command parse error before 'aes128-sha256'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "command parse error before 'aes128-sha256'\nCommand fail. Return code -61",
+   "excluded": "the evaluation licence only offers DES proposals"
   },
   {
    "index": 9,
@@ -132,7 +134,9 @@
    "index": 21,
    "command": "set pfs maybe",
    "prompt": "vr-fortinet (P2) #",
-   "output": "command parse error before 'pfs'\nCommand fail. Return code -61"
+   "output": null,
+   "captured": "command parse error before 'pfs'\nCommand fail. Return code -61",
+   "excluded": "the pfs attribute is hidden by the DES-only evaluation licence"
   },
   {
    "index": 22,
@@ -612,7 +616,9 @@
    "index": 101,
    "command": "diagnose sys sdwan member",
    "prompt": "vr-fortinet #",
-   "output": "Failed to send command. errno: 107\nCommand fail. Return code -333"
+   "output": null,
+   "captured": "Failed to send command. errno: 107\nCommand fail. Return code -333",
+   "excluded": "the SD-WAN and link-monitor daemons of the box were restarting"
   },
   {
    "index": 102,
@@ -630,7 +636,9 @@
    "index": 104,
    "command": "diagnose sys sdwan health-check",
    "prompt": "vr-fortinet #",
-   "output": "Failed to send command. errno: 107\nCommand fail. Return code -333"
+   "output": null,
+   "captured": "Failed to send command. errno: 107\nCommand fail. Return code -333",
+   "excluded": "the SD-WAN and link-monitor daemons of the box were restarting"
   },
   {
    "index": 105,
@@ -642,19 +650,25 @@
    "index": 106,
    "command": "diagnose sys sdwan intf-sla-log port1",
    "prompt": "vr-fortinet #",
-   "output": "link-monitor daemon is not running.\nCommand fail. Return code -333"
+   "output": null,
+   "captured": "link-monitor daemon is not running.\nCommand fail. Return code -333",
+   "excluded": "the SD-WAN and link-monitor daemons of the box were restarting"
   },
   {
    "index": 107,
    "command": "diagnose sys sdwan zone",
    "prompt": "vr-fortinet #",
-   "output": ""
+   "output": null,
+   "captured": "",
+   "excluded": "the SD-WAN and link-monitor daemons of the box were restarting"
   },
   {
    "index": 108,
    "command": "diagnose sys sdwan neighbor",
    "prompt": "vr-fortinet #",
-   "output": "Failed to send command. errno: 107\nCommand fail. Return code -333"
+   "output": null,
+   "captured": "Failed to send command. errno: 107\nCommand fail. Return code -333",
+   "excluded": "the SD-WAN and link-monitor daemons of the box were restarting"
   },
   {
    "index": 109,
@@ -672,7 +686,9 @@
    "index": 111,
    "command": "diagnose sys link-monitor status",
    "prompt": "vr-fortinet #",
-   "output": "link-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running."
+   "output": null,
+   "captured": "link-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.\nlink-monitor daemon is not running.",
+   "excluded": "the SD-WAN and link-monitor daemons of the box were restarting"
   },
   {
    "index": 112,
@@ -846,7 +862,9 @@
    "index": 140,
    "command": "end",
    "prompt": "vr-fortinet (setting) #",
-   "output": "Port 0 is different from default port 514.\nConfirm to use port 0 instead?\nDo you want to continue? (y/n)\n\nPort set to 514"
+   "output": null,
+   "captured": "Port 0 is different from default port 514.\nConfirm to use port 0 instead?\nDo you want to continue? (y/n)\n\nPort set to 514",
+   "excluded": "the next line of the corpus answered the confirmation question"
   },
   {
    "index": 141,
@@ -1620,7 +1638,9 @@
    "index": 269,
    "command": "diagnose test authserver radius r1 pap u1 abc",
    "prompt": "vr-fortinet #",
-   "output": "authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085395890177 session_timeout=0 secs idle_timeout=0 secs!"
+   "output": null,
+   "captured": "authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085395890177 session_timeout=0 secs idle_timeout=0 secs!",
+   "excluded": "the identifier of the session is random"
   },
   {
    "index": 270,

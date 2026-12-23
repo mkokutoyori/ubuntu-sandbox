@@ -114,7 +114,7 @@ async function laboratoire(extra: readonly string[] = []) {
   run(sh,
     'config vpn ssl settings',
     'set status enable',
-    'set servercert "PORTAIL"',
+    'set servercert "PORTAIL"', 'set port 10443',
     'set source-interface "port1"', 'set default-portal "full-access"',
     ...extra,
     'config authentication-rule',

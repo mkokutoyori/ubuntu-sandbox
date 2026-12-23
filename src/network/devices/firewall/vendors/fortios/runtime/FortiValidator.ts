@@ -4,7 +4,7 @@ import {
 import { FortiMessages } from '../FortiMessages';
 import {
   attributeArity, attributeMinimumArity, EMPTY_ENVIRONMENT,
-  type FortiAttributeSpec, type FortiObjectView, type FortiSchemaEnvironment,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiSchemaEnvironment,
 } from '../schema/types';
 import { reservedCharacterHint, reservedCharacterIn } from '../schema/reservedCharacters';
 
@@ -34,6 +34,10 @@ export class FortiValidator {
       return shape.ok ? KO(FortiMessages.unimplemented(spec.name, spec.unimplemented)) : shape;
     }
     if (raw.length === 0) return KO(FortiMessages.incomplete(`a value for \`${spec.name}\``));
+    if (spec.readsValues !== undefined) {
+      const read = spec.readsValues(raw.map(quotedContent));
+      return 'lines' in read ? KO(rejectionText(read, quotedContent(raw[0]))) : OK([...read]);
+    }
 
     const refused = this.refusedValue(spec, raw);
     if (refused) return KO(refused);
@@ -102,12 +106,13 @@ export class FortiValidator {
     const bare = quotedContent(value);
     if (value === '""' && attribute.acceptsEmptyValue === true) return null;
     const rejection = attribute.rejects?.(bare, object, this.environment);
-    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true, rejection.bare === true, rejection.inline === true);
+    if (rejection) return rejectionText(rejection, bare);
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }
     if (attribute.referenceTo && attribute.referenceExempts?.(bare) !== true) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
+      if (attribute.unknownReference !== undefined) return rejectionText(attribute.unknownReference, bare);
       const lead = attribute.unknownReferenceLead
         ?? (attribute.certificateReference === true ? (name: string) => `Invalid certificate name ${name}` : undefined);
       if (lead !== undefined) {
@@ -152,6 +157,10 @@ export class FortiValidator {
     if (argumentAccepts(part, value)) return null;
     return FortiMessages.valueError(bare, expected(part));
   }
+}
+
+function rejectionText(rejection: FortiRejection, token: string): string {
+  return FortiMessages.rejection(rejection.lines, rejection.token ?? token, rejection.code, rejection.compact === true, rejection.bare === true, rejection.inline === true);
 }
 
 function expected(part: ArgumentSpec): string {

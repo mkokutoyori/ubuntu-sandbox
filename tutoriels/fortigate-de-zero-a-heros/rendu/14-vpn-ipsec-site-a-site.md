@@ -107,7 +107,8 @@ config vpn ipsec phase1-interface
         set interface "wan1"
         set ike-version 2
         set remote-gw 203.0.113.6
-        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IM
+        set peertype any
+        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IMc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle
@@ -148,7 +149,8 @@ config vpn ipsec phase1-interface
         set interface "wan1"
         set ike-version 2
         set remote-gw 203.0.113.2
-        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IM
+        set peertype any
+        set psksecret ENC BQMXMAwDMm4SAB4GCVNEV1IMc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
         set proposal aes256-sha256
         set dhgrp 14
         set dpd on-idle

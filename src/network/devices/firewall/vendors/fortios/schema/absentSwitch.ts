@@ -188,7 +188,7 @@ export const SWITCH_CONTROLLER_INITIAL_CONFIG_TEMPLATE: FortiTableSpec = {
   help: "switch-controller initial-config template",
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
-    count("vlanid", "Unique VLAN ID.", 1, 4094, 0),
+    { ...count("vlanid", "Unique VLAN ID.", 1, 4094, 0), unsetRefusal: () => ({ lines: ['Cannot unset vlanid ...... there is no default vlanid value for this template'], code: -651 }) },
     multiChoice("allowaccess", "Permitted types of management access to this interface.", [["ping", "PING access."],["https", "HTTPS access."],["ssh", "SSH access."],["snmp", "SNMP access."],["http", "HTTP access."],["telnet", "TELNET access."],["fgfm", "FortiManager access."],["radius-acct", "RADIUS accounting access."],["probe-response", "Probe access."],["fabric", "Security Fabric access."],["ftm", "FTM access."]], []),
     enable("dhcp-server", "Enable/disable a DHCP server on this interface."),
   ],  onCommit(object) {
@@ -343,7 +343,7 @@ export const SWITCH_CONTROLLER_SECURITY_POLICY_802_1X: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     choice("security-mode", "Port or MAC based 802.1X security mode.", [{ keyword: "802.1X", description: "802.1X port based authentication." },{ keyword: "802.1X-mac-based", description: "802.1X MAC based authentication." }], "802.1X"),
-    { ...refList("user-group", "Name of user-group to assign to this MAC Authentication Bypass (MAB) policy.", ["user group"]), datasourceReference: true },
+    { ...refList("user-group", "Name of user-group to assign to this MAC Authentication Bypass (MAB) policy.", ["user group"]), checkedName: 'name' },
     enable("mac-auth-bypass", "Enable/disable MAB for this policy."),
     enable("open-auth", "Enable/disable open authentication for this policy."),
     enable("eap-passthru", "Enable/disable EAP pass-through mode, allowing protocols (such as LLDP) to pass through ports for more flexible authentication.", true),

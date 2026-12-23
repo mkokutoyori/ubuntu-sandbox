@@ -180,7 +180,7 @@ export class FortiSocle {
 
   private incompleteFor(line: string): string {
     const verb = this.canonicalWords(line.trim().split(/\s+/).slice(0, 1))[0];
-    if (verb === 'edit') return '';
+    if (verb === 'edit' || verb === 'delete') return '';
     if (verb === 'config') {
       const typed = this.canonicalWords(line.trim().split(/\s+/)).slice(1);
       if (this.deps.tree.spec(typed)?.keyOnConfigLine === true) return FortiMessages.incompleteConfigKey();
@@ -619,6 +619,14 @@ export class FortiSocle {
         ['diagnose', 'hardware', 'sysinfo', 'conserve'],
         'Show the memory conserve mode state and its thresholds.',
         () => this.deps.diagnose(['hardware', 'sysinfo', 'conserve'])),
+      this.withArgument('diagnose ip route list',
+        ['diagnose', 'ip', 'route', 'list', { name: 'rest', type: 'REST', optional: true, description: 'List routing table.' }],
+        'List routing table. [Take 0-14 arg(s)]',
+        run(['ip', 'route', 'list'])),
+      this.plain('diagnose hardware deviceinfo disk',
+        ['diagnose', 'hardware', 'deviceinfo', 'disk'],
+        'Information about all disks.',
+        () => this.deps.diagnose(['hardware', 'deviceinfo', 'disk'])),
       this.withArgument('diagnose hardware deviceinfo nic',
         ['diagnose', 'hardware', 'deviceinfo', 'nic', named('rest', 'Interface name.', 'system interface')],
         'Show the network interface counters.',
@@ -749,6 +757,10 @@ export class FortiSocle {
         ['diagnose', 'sys', 'sdwan', 'health-check', 'status', named('rest', 'Health check name.', 'system sdwan health-check')],
         'Show what each SD-WAN health check measured.',
         run(['sys', 'sdwan', 'health-check', 'status'])),
+      this.withArgument('diagnose sys link-monitor interface',
+        ['diagnose', 'sys', 'link-monitor', 'interface', { ...named('rest', 'Interface name.', 'system interface'), optional: true }],
+        'interface quality.',
+        run(['sys', 'link-monitor', 'interface'])),
       this.withArgument('diagnose sys link-monitor status',
         ['diagnose', 'sys', 'link-monitor', 'status', named('rest', 'Link monitor name.', 'system link-monitor')],
         'Show what each link health monitor measured.',
@@ -778,6 +790,12 @@ export class FortiSocle {
       this.plain('diagnose sys sdwan service6',
         ['diagnose', 'sys', 'sdwan', 'service6'], 'List the IPv6 SD-WAN service rules.',
         () => this.deps.diagnose(['sys', 'sdwan', 'service6'])),
+      this.plain('diagnose sys sdwan neighbor',
+        ['diagnose', 'sys', 'sdwan', 'neighbor'], 'SD-WAN neighbor.',
+        () => this.deps.diagnose(['sys', 'sdwan', 'neighbor'])),
+      this.plain('diagnose sys sdwan sla-log',
+        ['diagnose', 'sys', 'sdwan', 'sla-log'], 'SD-WAN SLA log.',
+        () => this.deps.diagnose(['sys', 'sdwan', 'sla-log'])),
       this.plain('diagnose sys ha status', ['diagnose', 'sys', 'ha', 'status'],
         'Show the cluster state.', () => this.deps.diagnose(['sys', 'ha', 'status'])),
       this.plain('diagnose sys ha checksum show',
@@ -834,7 +852,7 @@ export class FortiSocle {
         ['diagnose', 'debug', 'flow', 'trace', keywords('rest', '`start <count>` or `stop`.', flowTraceWords())],
         'Start or stop the flow trace.', run(['debug', 'flow', 'trace'])),
       this.withArgument('diagnose debug flow show',
-        ['diagnose', 'debug', 'flow', 'show', keywords('rest', 'Display option.', flowShowWords())],
+        ['diagnose', 'debug', 'flow', 'show', { ...keywords('rest', 'Display option.', flowShowWords()), optional: true }],
         'Choose what the flow trace displays.', run(['debug', 'flow', 'show'])),
       this.withArgument('diagnose firewall iprope list',
         ['diagnose', 'firewall', 'iprope', 'list', keywords('rest', 'Policy group.', ipropeListWords())],
@@ -867,6 +885,10 @@ export class FortiSocle {
         ['diagnose', 'vpn', 'ssl', 'user-session'],
         'List the user sessions.',
         () => this.deps.diagnose(['vpn', 'ssl', 'user-session'])),
+      this.plain('diagnose vpn ssl info', ['diagnose', 'vpn', 'ssl', 'info'],
+        'SSL-VPN information.', () => this.deps.diagnose(['vpn', 'ssl', 'info'])),
+      this.plain('diagnose vpn ssl mux-stat', ['diagnose', 'vpn', 'ssl', 'mux-stat'],
+        'Show mux statistics.', () => this.deps.diagnose(['vpn', 'ssl', 'mux-stat'])),
       this.plain('diagnose vpn ssl statistics',
         ['diagnose', 'vpn', 'ssl', 'statistics'],
         'Show the SSL-VPN statistics.',

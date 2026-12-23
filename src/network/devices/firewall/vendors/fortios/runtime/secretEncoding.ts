@@ -12,13 +12,20 @@ function mask(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
+const CIPHERTEXT_BYTES = 156;
+
 export function encodeSecret(clear: string): string {
-  return bytesToBase64(mask(utf8ToBytes(clear)));
+  const bytes = utf8ToBytes(clear);
+  const padded = new Uint8Array(Math.max(CIPHERTEXT_BYTES, bytes.length));
+  padded.set(bytes);
+  return bytesToBase64(mask(padded));
 }
 
 export function decodeSecret(encoded: string): string | null {
   try {
-    return bytesToUtf8(mask(base64ToBytes(encoded.trim())));
+    const bytes = mask(base64ToBytes(encoded.trim()));
+    const end = bytes.indexOf(0);
+    return bytesToUtf8(end < 0 ? bytes : bytes.slice(0, end));
   } catch {
     return null;
   }

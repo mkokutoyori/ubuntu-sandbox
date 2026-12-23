@@ -9,8 +9,8 @@
  *
  * The default entries (google, yahoo, bing, yandex, youtube, baidu, vimeo, the yt-* and translate ones) and the URL patterns, matched against
  * the request path, were captured from a FortiOS 7.6.2 image (`show webfilter search-engine`). The header strings of bing, youtube and
- * vimeo are not in the table (FortiOS inserts them itself, and what it inserts is not captured), so header mode applies only to an
- * engine that carries a string.
+ * vimeo are not in the table (FortiOS inserts them itself, and what it inserts is not captured), and `safesearch-str` does not exist in
+ * header mode on the box, so header mode inserts nothing.
  *
  * Measured before the change: 4 of 6 cases fall (the attribute and the table are refused, nothing is rewritten); the witness (no
  * safe-search on the profile, the request reaches the server untouched) and the request without the query code (nothing to rewrite)
@@ -96,9 +96,10 @@ describe('safe search rewrites the decrypted request', () => {
     expect(await search(pc)).toContain('uri=/search?q=cats&safe=active');
   });
 
-  it('header mode inserts the engine string as a header', async () => {
-    const { pc } = await lab(['header'], ENGINE('header', 'X-Safe-Flag: on'));
-    expect(await search(pc)).toContain('flag=on');
+  it('safesearch-str does not exist in header mode, as on the box, so nothing is inserted', async () => {
+    const { pc, fgt } = await lab(['header'], ENGINE('header', 'X-Safe-Flag: on'));
+    expect(await fgt.executeCommand('show webfilter search-engine local')).not.toContain('safesearch-str');
+    expect(await search(pc)).toContain('flag=');
   });
 
   it('a request that does not carry the query code is left alone', async () => {

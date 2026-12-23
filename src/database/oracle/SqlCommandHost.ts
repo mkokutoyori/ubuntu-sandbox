@@ -1,4 +1,5 @@
 import type { ShutdownStatement } from '../engine/parser/ASTNode';
+import type { ColumnDataType } from '../engine/catalog/DataType';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { SystemEvent } from './triggers/systemEvents';
@@ -53,7 +54,7 @@ export interface SqlCommandHost {
    * ORA-01017 bad link credentials, ORA-00942 unknown remote table.
    */
   fetchDbLinkRows(currentUser: string, dbLink: string, schema: string | undefined, table: string):
-    { rows: CellValue[][]; columns: { name: string; dataType: string }[] };
+    { rows: CellValue[][]; columns: { name: string; dataType: ColumnDataType }[] };
   /**
    * DML against `table@dbLink`: executed on the remote database as the
    * link user, inside a remote transaction that stays open until the

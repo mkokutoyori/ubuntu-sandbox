@@ -35,10 +35,12 @@ FGT-01 # show system interface port3
 config system interface
     edit "port3"
         set vdom "root"
-        set alias "SALLE"
-        set role lan
         set ip 192.168.30.1 255.255.255.0
         set allowaccess ping
+        set type physical
+        set alias "SALLE"
+        set role lan
+        set snmp-index 3
     next
 end
 ```

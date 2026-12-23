@@ -50,3 +50,9 @@ export function unmountedRefusesQuery(sql: string): boolean {
   if (!upper.startsWith('SELECT') && !upper.startsWith('WITH')) return false;
   return referencedObjects(upper).some(isReadFromTheControlFile);
 }
+
+const SERVED_WITHOUT_INSTANCE = /^\s*(?:STARTUP|SHUTDOWN|COMMIT|ROLLBACK|CREATE\s+S?PFILE)\b/i;
+
+export function idleInstanceRefuses(sql: string): boolean {
+  return !SERVED_WITHOUT_INSTANCE.test(sql);
+}

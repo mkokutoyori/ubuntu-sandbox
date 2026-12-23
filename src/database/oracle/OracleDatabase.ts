@@ -15,7 +15,7 @@ import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNow
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
 import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
-import { mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
+import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
 import {
   lostContactError, refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
@@ -74,6 +74,7 @@ export interface AdminConnectAuth {
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
+import type { ColumnDataType } from '../engine/catalog/DataType';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
@@ -1384,7 +1385,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   receiveShippedDatafile(shipped: ShippedDatabaseFile): string {
     if (shipped.kind === 'CONTROLFILE' && shipped.database !== undefined) this._duplicationPort?.adopt(shipped.database);
-    const path = shipped.log === undefined ? shipped.path : this.instance.archivedLogPathFor(shipped.log.sequence);
+    const path = shipped.log === undefined ? shipped.path : this.instance.archivedLogPathFor(shipped.log.sequence, shipped.log.resetlogsId);
     const refused = this.instance.createShippedFile(path, shipped.body);
     if (refused !== null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040, ...osErrorLines(refused, 3)].join('\n'));
     if (shipped.log !== undefined) this.instance.catalogArchivedLog(path, shipped.log.sequence, shipped.log.firstScn);
@@ -1467,6 +1468,8 @@ export class OracleDatabase implements SqlCommandHost {
     this.securityEngine.sessions.noteCall(String(executor.boundSid));
 
     const upper = trimmed.toUpperCase();
+
+    if (this.instance.state === 'SHUTDOWN' && idleInstanceRefuses(trimmed)) throw oracleFailure([ORACLE_ERRORS.ORA_01034, ...LOGON_WITHOUT_SESSION].join('\n'));
 
     if (/^CALL\s/i.test(trimmed)) return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
 
@@ -2312,16 +2315,13 @@ export class OracleDatabase implements SqlCommandHost {
     dbLink: string,
     schema: string | undefined,
     table: string,
-  ): { rows: import('../engine/storage/BaseStorage').CellValue[][]; columns: { name: string; dataType: string }[] } {
+  ): { rows: import('../engine/storage/BaseStorage').CellValue[][]; columns: { name: string; dataType: ColumnDataType }[] } {
     const session = this.linkSessionFor(currentUser, dbLink);
     const qualified = schema ? `${schema}.${table}` : table;
     const result = session.executeSql(`SELECT * FROM ${qualified}`);
     return {
       rows: result.rows.map(r => [...r]),
-      columns: result.columns.map(c => ({
-        name: c.name,
-        dataType: (typeof c.dataType === 'string' ? c.dataType : c.dataType?.name) ?? 'VARCHAR2',
-      })),
+      columns: result.columns.map(({ name, dataType }) => ({ name, dataType })),
     };
   }
 

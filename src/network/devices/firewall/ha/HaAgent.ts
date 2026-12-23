@@ -105,6 +105,8 @@ export class HaAgent {
 
   role(): HaRole { return this.currentRole; }
 
+  isClustered(): boolean { return this.config.mode !== 'standalone'; }
+
   serial(): string { return this.deps.serial(); }
 
   hostname(): string { return this.deps.hostname(); }

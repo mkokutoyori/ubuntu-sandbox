@@ -1,18 +1,1 @@
-{
-  "59": {
-    "command": "edit 1",
-    "reason": "real: \"\"; simulator: \"new entry '1' added\""
-  },
-  "80": {
-    "command": "show full",
-    "reason": "real: \"config file-filter profile\"; simulator: \"config file-filter profile\""
-  },
-  "261": {
-    "command": "next",
-    "reason": "real: \"Must configure fsso agent or domain controller setting\"; simulator: \"\""
-  },
-  "262": {
-    "command": "delete sc1",
-    "reason": "real: \"delete table entry sc1 unset oper error ret=-3\"; simulator: \"\""
-  }
-}
+{}

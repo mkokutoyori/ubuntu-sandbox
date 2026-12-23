@@ -56,6 +56,7 @@ const GROUP_HELP: Readonly<Record<string, string>> = Object.freeze({
 });
 
 const TRUSTHOST_COUNT = 10;
+const unstoredApiKey = () => ({ lines: ['node_check_object fail! for api-key *'], code: -37, token: '*' });
 const SSH_PUBLIC_KEY_COUNT = 3;
 
 function sshPublicKeyAttributes(): FortiAttributeSpec[] {
@@ -114,7 +115,7 @@ export const SYSTEM_ACCPROFILE: FortiTableSpec = {
     text('comments', 'Comment.'),
     ...rightsAttributes(),
     enable('admintimeout-override', 'Enable/disable overriding the global administrator idle timeout.'),
-    { ...count('admintimeout', 'Administrator timeout for this access profile (0 - 480 min, default = 10, 0 means never timeout).', 0, 480, 10), availableWhen: (object: FortiObjectView) => object.effective('admintimeout-override')[0] === 'enable' },
+    { ...count('admintimeout', 'Administrator timeout for this access profile (0 - 480 min, default = 10, 0 means never timeout).', 0, 480, 10), hiddenErrorAt: 'value', availableWhen: (object: FortiObjectView) => object.effective('admintimeout-override')[0] === 'enable' },
   ],
   children: permissionTables(),
   onCommit(object, context) {
@@ -153,17 +154,10 @@ export const SYSTEM_ADMIN: FortiTableSpec = {
   predefined: ['admin'],
   attributes: [
     { ...word('name', 'Administrator name.'), readOnly: true },
-    {
-      ...text('password', 'Administrator password.'),
-      quoted: true,
-      secret: true,
-      valueRefusal: (value, env) =>
-        passwordPolicyRefusal(value, env, 'admin-password'),
-    },
+    ...trustHostAttributes(),
     reference('accprofile', 'Access profile for this administrator.',
       ['system accprofile']),
     refList('vdom', 'Virtual domains this administrator can access.', ['vdom']),
-    ...trustHostAttributes(),
     ...sshPublicKeyAttributes(),
     { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
     {
@@ -176,6 +170,13 @@ export const SYSTEM_ADMIN: FortiTableSpec = {
       unimplementedValues: {
         fortitoken: NO_TOKEN, email: NO_TOKEN, sms: NO_TOKEN,
       },
+    },
+    {
+      ...text('password', 'Administrator password.'),
+      quoted: true,
+      secret: true,
+      valueRefusal: (value, env) =>
+        passwordPolicyRefusal(value, env, 'admin-password'),
     },
     enable('allow-remove-admin-session', 'Enable/disable allow admin session to be removed by privileged admin users.', true),
     { ...enable('remote-auth', 'Enable/disable authentication using a remote RADIUS, LDAP, or TACACS+ server.'), unimplementedValues: { enable: 'an administrator is authenticated by the local password of this unit only.' } },
@@ -233,7 +234,7 @@ export const SYSTEM_API_USER: FortiTableSpec = {
   attributes: [
     { ...word('name', 'User name.'), readOnly: true },
     text('comments', 'Comment.'),
-    { ...text('api-key', 'Admin user password.'), quoted: true, secret: true },
+    { ...text('api-key', 'Admin user password.'), quoted: true, secret: true, rejects: unstoredApiKey },
     reference('accprofile', 'Admin user access profile.', ['system accprofile']),
     { ...refList('vdom', 'Virtual domains.', ['vdom']), availableWhen: (object: FortiObjectView) => object.setting('system global', 'vdom-mode')[0] === 'multi-vdom' },
     { ...reference('schedule', 'Schedule name.', ['firewall schedule recurring', 'firewall schedule onetime', 'firewall schedule group']), unknownReferenceCode: -3 },

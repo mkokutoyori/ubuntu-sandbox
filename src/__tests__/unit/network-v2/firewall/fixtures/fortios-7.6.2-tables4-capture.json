@@ -1632,7 +1632,9 @@
    "index": 271,
    "command": "exit",
    "prompt": "vr-fortinet #",
-   "output": "Connection to 127.0.0.1 closed.\nFINISHED"
+   "output": null,
+   "captured": "Connection to 127.0.0.1 closed.\nFINISHED",
+   "excluded": "the ssh client that carried the capture prints the end of the connection"
   }
  ]
 }

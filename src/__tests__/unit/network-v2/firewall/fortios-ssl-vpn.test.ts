@@ -103,7 +103,7 @@ function activerPortail(sh: FortiShell, ...extra: string[]): string {
   return run(sh,
     'config vpn ssl settings',
     'set status enable',
-    'set servercert "PORTAIL"',
+    'set servercert "PORTAIL"', 'set port 10443',
     'set source-interface "port1"', 'set default-portal "full-access"',
     ...extra,
     'config authentication-rule',
@@ -114,7 +114,12 @@ function activerPortail(sh: FortiShell, ...extra: string[]): string {
 beforeEach(() => { Logger.reset(); });
 
 describe('config vpn ssl settings', () => {
-  it('`set status enable` ouvre le port 10443', async () => {
+  it('le port d\'usine est 443, celui du boitier de reference', async () => {
+    const { sh } = await laboratoire();
+    expect(sh.execute('show vpn ssl settings')).toMatch(/set port 443/);
+  });
+
+  it('`set status enable` ouvre le port choisi, 10443', async () => {
     const { fw, sh } = await laboratoire();
 
     activerPortail(sh);

@@ -14,6 +14,7 @@ export type { FirewallRouting };
 export interface RoutingWiringHost {
   readonly deviceId: string;
   hostname(): string;
+  now(): number;
   bus(): IEventBus;
   routes(): RouteTable;
   connectedRoutes(): readonly ConnectedRoute[];
@@ -31,6 +32,7 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
   return new FirewallRouting({
     deviceId: host.deviceId,
     hostname: () => host.hostname(),
+    now: () => host.now(),
     bus: () => host.bus(),
     ports: () => host.interfaceAddresses(),
     sendFrame: (iface, frame) => { host.emitFrame(iface, frame); },

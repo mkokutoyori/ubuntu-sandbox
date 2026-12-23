@@ -164,11 +164,13 @@ describe('`config system api-user` : un jeton REST est un acces comme un autre',
     const source = await lab();
     for (const line of [
       'config system accprofile', 'edit "reseau"', 'set netgrp read', 'next', 'end',
-      'config system api-user', 'edit "robot"', 'set api-key "Abc123Def456Ghi789"', 'set accprofile "super_admin"',
+      'config system api-user', 'edit "robot"', 'set accprofile "super_admin"',
       'config trusthost', 'edit 1', 'set ipv4-trusthost 10.0.10.0 255.255.255.0', 'next', 'end', 'next',
-      'edit "limite"', 'set api-key "Limite0000Limite"', 'set accprofile "reseau"', 'next', 'end',
+      'edit "limite"', 'set accprofile "reseau"', 'next', 'end',
     ]) await source.firewall.executeCommand(line);
-    return source;
+    const keyOf = async (user: string): Promise<string> =>
+      (await source.firewall.executeCommand(`execute api-user generate-key ${user}`)).replace('New API key: ', '').trim();
+    return { ...source, robot: await keyOf('robot'), limited: await keyOf('limite') };
   }
   const get = (pc: LinuxPC, path: string, token: string) =>
     pc.executeCommand(`curl -k -s -i --connect-timeout 3 -H "Authorization: Bearer ${token}" https://10.0.10.2${path}`);
@@ -184,8 +186,8 @@ describe('`config system api-user` : un jeton REST est un acces comme un autre',
   }
 
   it('le jeton ouvre l\'API sans session', async () => {
-    const { pc } = await ouvert();
-    expect(await get(pc, '/api/v2/cmdb/system/admin', 'Abc123Def456Ghi789')).toContain('200 OK');
+    const { pc, robot } = await ouvert();
+    expect(await get(pc, '/api/v2/cmdb/system/admin', robot)).toContain('200 OK');
   });
 
   it('un mauvais jeton est refuse en 401', async () => {
@@ -194,27 +196,29 @@ describe('`config system api-user` : un jeton REST est un acces comme un autre',
   });
 
   it('le profil limite ce que le jeton lit', async () => {
-    const { pc } = await ouvert();
-    expect(await get(pc, '/api/v2/cmdb/system/admin', 'Limite0000Limite')).toContain('403');
+    const { pc, limited } = await ouvert();
+    expect(await get(pc, '/api/v2/cmdb/system/admin', limited)).toContain('403');
   });
 
   it('le jeton est rendu sous la forme ENC, jamais en clair', async () => {
-    const { pc } = await ouvert();
-    const body = await get(pc, '/api/v2/cmdb/system/api-user', 'Abc123Def456Ghi789');
-    expect(body).not.toContain('Abc123Def456Ghi789');
+    const { pc, robot } = await ouvert();
+    const body = await get(pc, '/api/v2/cmdb/system/api-user', robot);
+    expect(body).not.toContain(robot);
     expect(body).toMatch(/"api-key":"ENC [^"]+"/);
   });
 
   it('la trusthost du jeton filtre la source', async () => {
-    const { pc, firewall } = await ouvert();
+    const { pc, firewall, robot } = await ouvert();
     for (const line of ['config system api-user', 'edit "robot"', 'config trusthost', 'edit 1', 'set ipv4-trusthost 172.16.0.0 255.255.0.0', 'next', 'end', 'next', 'end']) await firewall.executeCommand(line);
-    expect(await get(pc, '/api/v2/cmdb/system/admin', 'Abc123Def456Ghi789')).toContain('401');
+    expect(await get(pc, '/api/v2/cmdb/system/admin', robot)).toContain('401');
   });
 
   it('le jeton, son profil et sa trusthost survivent a la sauvegarde', async () => {
-    const { pc } = await reopened(await ouvert());
-    expect(await get(pc, '/api/v2/cmdb/system/admin', 'Abc123Def456Ghi789')).toContain('200 OK');
-    expect(await get(pc, '/api/v2/cmdb/system/admin', 'Limite0000Limite')).toContain('403');
+    const source = await ouvert();
+    const { robot, limited } = source;
+    const { pc } = await reopened(source);
+    expect(await get(pc, '/api/v2/cmdb/system/admin', robot)).toContain('200 OK');
+    expect(await get(pc, '/api/v2/cmdb/system/admin', limited)).toContain('403');
     expect(await get(pc, '/api/v2/cmdb/system/admin', 'faux')).toContain('401');
   });
 });

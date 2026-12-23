@@ -49,7 +49,7 @@ R-ISP(config-router)#router-id 10.255.255.254
 R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
 R-ISP(config-router)#default-information originate always
 R-ISP(config-router)#end
-*Dec 23 11:26:54.383: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:30:30.101: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate

@@ -1,15 +1,18 @@
 import {
   address, addressMask, choice, count, enable, reference, text, word,
-  type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
 } from './types';
 import { AS_NUMBER_MAX } from '../../../routing/FirewallBgp';
 import {
   maskPrefixLength, parseAccessListPrefix, type AccessListRule,
 } from '../../../routing/AccessList';
+import type { KeyLifetime } from '../../../routing/DynamicRoutingTypes';
 import type { IpPrefixEntry } from '../../../../router/policy/IpPrefixList';
 import * as rejections from './rejections';
 import { invalidAddressKey, invalidAddressValue, invalidAsNumber, invalidCommunity, zeroRemoteAs } from './rejections';
 import { isValidIPv4, isValidSubnetMask } from '../../../../../core/ip';
+
+const filtersByWildcard = (object: FortiObjectView): boolean => (object.effective('wildcard')[0] ?? '') !== '';
 
 const ACCESS_LIST_RULE: FortiTableSpec = {
   path: ['router', 'access-list', 'rule'],
@@ -31,14 +34,20 @@ const ACCESS_LIST_RULE: FortiTableSpec = {
         'IPv4 prefix to define regular filter criteria, such as "any" or subnets.',
         ['any']),
       showDefault: true,
+      unsetWhenEmpty: true,
       optionalParts: 1,
+      replacesOnSet: { wildcard: null, 'exact-match': null },
       acceptsValue: (value) =>
         value === 'any' || isValidIPv4(value) || isValidSubnetMask(value),
       expectedValue: 'either `any` or an address and a netmask, '
         + 'such as `10.1.0.0 255.255.0.0`.',
     },
-    address('wildcard', 'Wildcard to define Cisco-style wildcard filter criteria.'),
-    enable('exact-match', 'Enable/disable exact match.'),
+    {
+      name: 'wildcard', help: 'Wildcard to define Cisco-style wildcard filter criteria.', quoted: false,
+      parts: [{ name: 'wildcard', type: 'IP_ADDR', description: 'IPv4 address.' }, { name: 'wildcard-mask', type: 'IP_ADDR', description: 'Wildcard mask.' }],
+      replacesOnSet: { prefix: [''], 'exact-match': [''] },
+    },
+    { ...enable('exact-match', 'Enable/disable exact match.'), omittedAt: '' },
   ],
 };
 
@@ -59,17 +68,18 @@ export const ROUTER_ACCESS_LIST: FortiTableSpec = {
   onCommit(object, context) {
     const rules: AccessListRule[] = [];
     for (const entry of object.childEntries('rule')) {
-      const prefix = parseAccessListPrefix(entry.effective('prefix'));
+      const byWildcard = filtersByWildcard(entry);
+      const [network = '', wildcard = ''] = byWildcard ? entry.effective('wildcard') : [];
+      const prefix = parseAccessListPrefix(byWildcard ? [network, '255.255.255.255'] : entry.effective('prefix'));
       if (!prefix) {
         return `rule ${entry.key} needs \`set prefix any\` or an address and a netmask.`;
       }
-      const wildcard = entry.effective('wildcard')[0];
       rules.push({
         id: Number.parseInt(entry.key, 10),
         action: entry.effective('action')[0] === 'deny' ? 'deny' : 'permit',
         prefix,
-        wildcard: wildcard && wildcard !== '0.0.0.0' ? wildcard : undefined,
-        exactMatch: entry.effective('exact-match')[0] === 'enable',
+        wildcard: byWildcard ? wildcard : undefined,
+        exactMatch: !byWildcard && entry.effective('exact-match')[0] === 'enable',
       });
     }
     context.device.applyAccessList({
@@ -112,14 +122,14 @@ const PREFIX_LIST_RULE: FortiTableSpec = {
         + 'such as `10.1.0.0 255.255.0.0`.',
       rejects: (value) => (value === 'any' ? null : invalidAddressValue('prefix')(value)),
     },
-    count('ge', 'Minimum prefix length to be matched.', 0, 32, 0),
-    count('le', 'Maximum prefix length to be matched.', 0, 32, 0),
+    { ...count('ge', 'Minimum prefix length to be matched.', 0, 32, 0), defaultValue: [''], unsetWhenEmpty: true, showDefault: true },
+    { ...count('le', 'Maximum prefix length to be matched.', 0, 32, 0), defaultValue: [''], unsetWhenEmpty: true, showDefault: true },
   ],
   onCommit(object) {
     const [, mask] = object.effective('prefix');
     const length = mask !== undefined && isValidSubnetMask(mask) ? maskPrefixLength(mask) : 0;
-    const greaterEqual = Number.parseInt(object.effective('ge')[0] ?? '0', 10);
-    const lessEqual = Number.parseInt(object.effective('le')[0] ?? '0', 10);
+    const greaterEqual = Number.parseInt(object.effective('ge')[0] ?? '0', 10) || 0;
+    const lessEqual = Number.parseInt(object.effective('le')[0] ?? '0', 10) || 0;
     const inverted = (greaterEqual > 0 && (greaterEqual <= length || (lessEqual > 0 && greaterEqual > lessEqual)))
       || (lessEqual > 0 && lessEqual < length);
     if (inverted) return INVALID_PREFIX_RANGE;
@@ -216,7 +226,7 @@ const RIP_INTERFACE: FortiTableSpec = {
 
 const RIP_REDISTRIBUTE_SOURCES = ['connected', 'static', 'ospf', 'bgp', 'isis'];
 
-const RIP_REDISTRIBUTE: FortiTableSpec = {
+export const RIP_REDISTRIBUTE: FortiTableSpec = {
   path: ['router', 'rip', 'redistribute'],
   keyOnConfigLine: true,
   getAfter: 'passive-interface',
@@ -294,6 +304,9 @@ export const ROUTER_RIP: FortiTableSpec = {
   },
 };
 
+const OSPF_HELLO_SECONDS = 10;
+const OSPF_DEAD_SECONDS = 40;
+
 const OSPF_AREA: FortiTableSpec = {
   path: ['router', 'ospf', 'area'],
   kind: 'table',
@@ -359,8 +372,8 @@ const OSPF_INTERFACE: FortiTableSpec = {
     { ...word('name', 'Entry name.'), readOnly: true },
     reference('interface', 'Interface this entry configures.', ['system interface']),
     count('cost', 'Interface cost.', 0, 65535, 0),
-    count('hello-interval', 'Hello interval, in seconds.', 0, 65535, 10),
-    count('dead-interval', 'Dead interval, in seconds.', 0, 65535, 40),
+    count('hello-interval', 'Hello interval, in seconds.', 0, 65535, 0),
+    count('dead-interval', 'Dead interval, in seconds.', 0, 65535, 0),
     count('priority', 'Designated-router election priority.', 0, 255, 1),
     choice('network-type', 'Network type of this interface.', [
       { keyword: 'broadcast', description: 'Broadcast — elects a DR.' },
@@ -473,8 +486,8 @@ export const ROUTER_OSPF: FortiTableSpec = {
         name: entry.key,
         iface: entry.effective('interface')[0] ?? '',
         cost: Number.parseInt(entry.effective('cost')[0] ?? '0', 10),
-        helloIntervalSec: Number.parseInt(entry.effective('hello-interval')[0] ?? '10', 10),
-        deadIntervalSec: Number.parseInt(entry.effective('dead-interval')[0] ?? '40', 10),
+        helloIntervalSec: Number.parseInt(entry.effective('hello-interval')[0] ?? '0', 10) || OSPF_HELLO_SECONDS,
+        deadIntervalSec: Number.parseInt(entry.effective('dead-interval')[0] ?? '0', 10) || OSPF_DEAD_SECONDS,
         priority: Number.parseInt(entry.effective('priority')[0] ?? '1', 10),
         networkType: entry.effective('network-type')[0] ?? 'broadcast',
         authentication: entry.effective('authentication')[0] ?? 'none',
@@ -914,7 +927,7 @@ export const ROUTER_BGP: FortiTableSpec = {
   help: 'Configure BGP.',
   attributes: [
     { ...count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0), rejects: invalidAsNumber },
-    { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
+    { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('router-id') },
     count('default-local-preference', 'Default local preference.', 0, 4294967295, 100),
     enable('fast-external-failover', 'Enable/disable reset peer BGP session if link goes down.', true),
     enable('log-neighbour-changes', 'Log BGP neighbor changes.', true),
@@ -1045,9 +1058,10 @@ const ROUTE_MAP_RULE: FortiTableSpec = {
     ], 'prepend'),
     enable('set-community-additive', 'Enable/disable adding set-community to existing community.'),
     reference('match-ip-address', 'Match IP address permitted by access-list or prefix-list.', ['router prefix-list']),
-    count('set-local-preference', 'BGP local preference path attribute.', 0, 4294967295, 0),
-    count('set-metric', 'Metric value.', 0, 4294967295, 0),
-    count('set-weight', 'BGP weight for routing table.', 0, 4294967295, 0),
+    { ...address('set-ip-prefsrc', 'IP address of preferred source.', '0.0.0.0'), unsetWhenEmpty: true, unsetAt: '0.0.0.0', showDefault: true },
+    { ...count('set-local-preference', 'BGP local preference path attribute.', 0, 4294967295, 0), defaultValue: [''], unsetWhenEmpty: true },
+    { ...count('set-metric', 'Metric value.', 0, 4294967295, 0), defaultValue: [''], unsetWhenEmpty: true },
+    { ...count('set-weight', 'BGP weight for routing table.', 0, 4294967295, 0), defaultValue: [''], unsetWhenEmpty: true },
   ],
 };
 
@@ -1152,10 +1166,60 @@ export const ROUTER_COMMUNITY_LIST: FortiTableSpec = {
   },
 };
 
+const LIFETIME_CLOCK = /^([01]?\d|2[0-3]):([0-5]\d):([0-5]\d)$/;
+
+function lifetimeMoment(clock: string, day: string, month: string, year: string): number | null {
+  const time = LIFETIME_CLOCK.exec(clock);
+  const [dayNumber, monthNumber, yearNumber] = [day, month, year].map(Number);
+  if (time === null || !/^\d{4}$/.test(year) || !(monthNumber >= 1 && monthNumber <= 12) || !(dayNumber >= 1 && dayNumber <= 31)) return null;
+  return Date.UTC(yearNumber, monthNumber - 1, dayNumber, Number(time[1]), Number(time[2]), Number(time[3]));
+}
+
+const twoDigits = (value: string): string => value.padStart(2, '0');
+
+function readsKeyLifetime(name: string): (values: readonly string[]) => readonly string[] | FortiRejection {
+  return (values) => {
+    if (values.length > 0 && !LIFETIME_CLOCK.test(values[0])) return { lines: ['Invalid time values', `node_check_object fail! for ${name} ${values[0]}`], code: -134 };
+    if (values.length < 5) return { lines: ['incomplete command in the end'], code: -160, bare: true };
+    const [clock, day, month, year, ...end] = values;
+    const bounded = end.length === 4 ? lifetimeMoment(end[0], end[1], end[2], end[3]) !== null
+      : end.length === 1 && (end[0] === 'infinite' || /^\d+$/.test(end[0]));
+    if (lifetimeMoment(clock, day, month, year) === null || !bounded) return { lines: ['Invalid time values', `node_check_object fail! for ${name} ${clock}`], code: -134 };
+    const close = end.length === 4 ? [end[0], twoDigits(end[1]), twoDigits(end[2]), end[3]] : end;
+    return [clock, twoDigits(day), twoDigits(month), year, ...close];
+  };
+}
+
+function keyLifetime(values: readonly string[]): KeyLifetime | null {
+  if (values.length < 5) return null;
+  const fromMs = lifetimeMoment(values[0], values[1], values[2], values[3]);
+  if (fromMs === null) return null;
+  if (values.length === 5) return { fromMs, untilMs: values[4] === 'infinite' ? Number.POSITIVE_INFINITY : fromMs + Number(values[4]) * 1000 };
+  const untilMs = lifetimeMoment(values[4], values[5], values[6], values[7]);
+  return untilMs === null ? null : { fromMs, untilMs };
+}
+
+function displayedLifetime(values: readonly string[]): string {
+  if (values.length < 5) return '';
+  const end = values.slice(4);
+  const close = end.length === 1 && end[0] !== 'infinite' ? `${end[0]} seconds` : end.join(' ');
+  return `start: ${values.slice(0, 4).join(' ')} end: ${close}`;
+}
+
+const lifetimeAttribute = (name: string, help: string): FortiAttributeSpec => ({
+  name, help, quoted: false, defaultValue: [''], unsetWhenEmpty: true,
+  parts: [{ name, type: 'WORD', description: help }],
+  readsValues: readsKeyLifetime(name),
+  getDisplayAll: displayedLifetime,
+});
+
+const ONLY_MD5_CHAINS = 'RIP and OSPF authenticate with keyed MD5 only here; the HMAC and CMAC digests of RFC 5310 are not built.';
+
 const KEY_CHAIN_KEY: FortiTableSpec = {
   path: ['router', 'key-chain', 'key'],
   kind: 'table',
   keyType: 'integer',
+  quotedKey: true,
   ordered: false,
   scope: 'vdom',
   accessGroup: 'netgrp',
@@ -1163,13 +1227,22 @@ const KEY_CHAIN_KEY: FortiTableSpec = {
   help: 'Configuration method to edit key settings.',
   attributes: [
     { ...word('id', 'Key ID (0 - 2147483647).'), readOnly: true },
+    lifetimeAttribute('accept-lifetime', 'Lifetime of received authentication key (format: hh:mm:ss day month year).'),
+    lifetimeAttribute('send-lifetime', 'Lifetime of sent authentication key (format: hh:mm:ss day month year).'),
+    { ...text('key-string', 'Password for the key (maximum = 64 characters).'), secret: true, getDisplayAll: values => (values.every(value => value === '') ? '' : '***') },
     {
       ...choice('algorithm', 'Cryptographic algorithm.', [
-        { keyword: 'md5', description: 'MD5.' },
+        { keyword: 'md5', description: 'MD5.' }, { keyword: 'hmac-sha1', description: 'HMAC-SHA1.' },
+        { keyword: 'hmac-sha256', description: 'HMAC-SHA256.' }, { keyword: 'hmac-sha384', description: 'HMAC-SHA384.' },
+        { keyword: 'hmac-sha512', description: 'HMAC-SHA512.' }, { keyword: 'cmac-aes128', description: 'CMAC-AES128.' },
       ], 'md5'),
+      unimplementedValues: { 'hmac-sha1': ONLY_MD5_CHAINS, 'hmac-sha256': ONLY_MD5_CHAINS, 'hmac-sha384': ONLY_MD5_CHAINS, 'hmac-sha512': ONLY_MD5_CHAINS, 'cmac-aes128': ONLY_MD5_CHAINS },
     },
-    { ...text('key-string', 'Password for the key (maximum = 64 characters).'), secret: true },
   ],
+  onCommit(object) {
+    const missing = ['accept-lifetime', 'send-lifetime'].find(name => keyLifetime(object.effective(name)) === null);
+    return missing === undefined ? undefined : `${missing} must be set\nobject set operator error, -56 discard the setting`;
+  },
 };
 
 export const ROUTER_KEY_CHAIN: FortiTableSpec = {
@@ -1191,6 +1264,8 @@ export const ROUTER_KEY_CHAIN: FortiTableSpec = {
       keys: object.childEntries('key').map(entry => ({
         id: Number.parseInt(entry.key, 10),
         key: entry.effective('key-string')[0] ?? '',
+        accept: keyLifetime(entry.effective('accept-lifetime')) ?? undefined,
+        send: keyLifetime(entry.effective('send-lifetime')) ?? undefined,
       })),
     });
   },
