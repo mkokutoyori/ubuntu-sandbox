@@ -182,7 +182,7 @@ describe('Group 3: Alert log sync', () => {
     const alertPath = `${BASE}/diag/rdbms/${sidLower}/${SID}/trace/alert_${SID}.log`;
     const content = await server.executeCommand(`cat ${alertPath}`);
     expect(content).toContain('Starting ORACLE instance');
-    expect(content).toContain('Database mounted');
+    expect(content).toContain('Completed: ALTER DATABASE   MOUNT');
   });
 });
 

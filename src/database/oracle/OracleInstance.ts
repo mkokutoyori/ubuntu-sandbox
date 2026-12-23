@@ -41,7 +41,7 @@ import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, oracleErrorC
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
-import type { ControlFileRecords } from './storage/ControlFileImage';
+import { inconsistentControlFiles, latestControlFileVersion, type ControlFileCopy, type ControlFileRecords } from './storage/ControlFileImage';
 import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
 import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
 import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
@@ -285,6 +285,19 @@ export interface CorruptBlockRead {
   readonly segment: { readonly owner: string; readonly name: string; readonly kind: 'Table' | 'Index'; readonly objectId: number; readonly tablespace: string; readonly tablespaceNo: number };
 }
 
+const AUTOBACKUP_WARNING = [
+  '********************  WARNING **************************',
+  'The errors during server control file autobackup are not',
+  'fatal, as it is attempted after sucessful completion of',
+  'the command. However, it is recomended to take an RMAN',
+  'control file backup as soon as possible because the',
+  'autobackup failed with the following error:',
+];
+const STARTUP_MOUNT = 'ALTER DATABASE   MOUNT';
+const STARTUP_OPEN = 'ALTER DATABASE OPEN';
+const SHUTDOWN_CLOSE = 'ALTER DATABASE CLOSE NORMAL';
+const SHUTDOWN_DISMOUNT = 'ALTER DATABASE DISMOUNT';
+
 export class OracleInstance {
   readonly config: OracleDatabaseConfig;
   private _state: InstanceState = 'SHUTDOWN';
@@ -375,6 +388,24 @@ export class OracleInstance {
 
   get databaseName(): string { return this._databaseName ?? this.config.sid; }
 
+  private controlFileCopies(): ControlFileCopy[] {
+    return this.getControlFilePaths().map((path) => ({ path, text: this.readDeviceFile(path) }));
+  }
+
+  get controlFileSequence(): number {
+    return latestControlFileVersion(this.controlFileCopies());
+  }
+
+  private controlFileVersionMismatch(): string | null {
+    const found = inconsistentControlFiles(this.controlFileCopies());
+    return found === null ? null
+      : oracleError(ORACLE_ERRORS.ORA_00214, found.newer.path, String(found.newer.version), found.older.path, String(found.older.version));
+  }
+
+  private controlFileRefusal(): string | null {
+    return this.controlFileVersionMismatch() ?? this.databaseNameMismatch();
+  }
+
   private databaseNameMismatch(): string | null {
     const wanted = (this.getParameter('db_name') ?? this.databaseName).toUpperCase();
     return wanted === this.databaseName.toUpperCase() ? null : oracleError(ORACLE_ERRORS.ORA_01103, this.databaseName.toUpperCase(), wanted);
@@ -417,7 +448,6 @@ export class OracleInstance {
       this.controlFile.created();
       this.getBus().publish({ topic: 'oracle.controlfile.created', payload: this.ref() });
       this.transitionTo('MOUNT');
-      this.logAlert('Database mounted');
     });
   }
 
@@ -1810,21 +1840,23 @@ export class OracleInstance {
         return output;
       }
 
+      this.logAlert(STARTUP_MOUNT);
       const missingCtl = this.missingControlFiles();
       if (missingCtl.length > 0) {
         this.logControlFileNotIdentified(missingCtl[0]);
+        this.logStatementFailure(STARTUP_MOUNT, ORACLE_ERRORS.ORA_00205);
         output.push(ORACLE_ERRORS.ORA_00205);
         return output;
       }
-      const otherDatabase = this.databaseNameMismatch();
-      if (otherDatabase !== null) {
-        this.logAlert(otherDatabase);
-        output.push(otherDatabase);
+      const refusal = this.controlFileRefusal();
+      if (refusal !== null) {
+        this.logStatementFailure(STARTUP_MOUNT, refusal);
+        output.push(refusal);
         return output;
       }
       this.transitionTo('MOUNT');
       output.push(`Database mounted.`);
-      this.logAlert('Database mounted');
+      this.logStatementCompletion(STARTUP_MOUNT);
 
       if (mode === 'MOUNT') return output;
 
@@ -1832,13 +1864,16 @@ export class OracleInstance {
       // deleted from the host filesystem surfaces here (not while the
       // database was running), exactly like the real ORA-01157 ladder;
       // the instance stays MOUNTed for RESTORE/RECOVER.
+      this.logAlert(STARTUP_OPEN);
       const obstacle = this.resetlogsRequired ? oracleFailure(ORACLE_ERRORS.ORA_01589) : this.datafileObstacleToOpen();
       if (obstacle !== null) {
+        this.logStatementFailure(STARTUP_OPEN, obstacle.message);
         output.push(...obstacle.message.split('\n'));
         return output;
       }
       this.openActivatedStandby();
       this.markOpen();
+      this.logStatementCompletion(STARTUP_OPEN);
       output.push(`Database opened.`);
       if (restrict) this.logAlert('Database opened in restricted mode');
 
@@ -1862,7 +1897,6 @@ export class OracleInstance {
       if (current.firstTime === undefined) this.openRedoGroup(current, this.getCurrentScn(), this._hostClock.nowMs());
     }
     this.performCheckpoint();
-    this.logAlert('Database opened');
     this.ensureSchedulerSweep();
     if (this._databaseRole === 'PRIMARY') this.askStandbys(this.standbyDestinations());
   }
@@ -2028,10 +2062,9 @@ export class OracleInstance {
         this.logControlFileNotIdentified(missingCtl[0]);
         throw oracleFailure(ORACLE_ERRORS.ORA_00205);
       }
-      const otherDatabase = this.databaseNameMismatch();
-      if (otherDatabase !== null) throw oracleFailure(otherDatabase);
+      const refusal = this.controlFileRefusal();
+      if (refusal !== null) throw oracleFailure(refusal);
       this.transitionTo('MOUNT');
-      this.logAlert('Database mounted');
       if (asStandby) {
         this.setDatabaseRole('PHYSICAL STANDBY');
         this._archiveLogMode = true;
@@ -2066,7 +2099,32 @@ export class OracleInstance {
       if (resetlogs === 'RESETLOGS') this.registerIncarnation();
       this.openActivatedStandby();
       this.markOpen(readOnly);
+      if (resetlogs === 'RESETLOGS') this._bus.publish({ topic: 'oracle.controlfile.resetlogs-opened', payload: this.ref() });
     });
+  }
+
+  logStatementCompletion(statement: string): void {
+    this.logAlertEvent(`Completed: ${statement}`);
+  }
+
+  logStatementFailure(statement: string, message: string): void {
+    this.logAlertEvent(`ORA-${oracleErrorCode(message)} signalled during: ${statement}...`);
+  }
+
+  controlFileAutobackupFailed(reason: readonly string[], byServer: boolean): void {
+    const stack = [ORACLE_ERRORS.ORA_19624, ...reason];
+    if (!byServer) {
+      this.logAlertEvent(['Control file autobackup failed with following error', ...stack, '', ''].join('\n'));
+      return;
+    }
+    const slave = this._backgroundProcesses.find((process) => process.name === 'MMON');
+    this.logAlertEvent([...AUTOBACKUP_WARNING, ...stack, '', '********************  END OF WARNING *******************', ''].join('\n'));
+    this.logAlertEvent([`Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${this.config.sid}_m000_${slave?.pid ?? 0}.trc:`, ...stack].join('\n'));
+  }
+
+  controlFileAutobackupWritten(handle: string): void {
+    this.logAlertEvent(`Control autobackup written to DISK device\n\nhandle '${handle}'\n`);
+    this._bus.publish({ topic: 'oracle.controlfile.autobackup-written', payload: this.ref() });
   }
 
   readonly controlFile = new MountedControlFile();
@@ -2335,7 +2393,7 @@ export class OracleInstance {
       const controlFileFailure = effectiveMode === 'ABORT' ? null : this.controlFileLostWhileMounted();
       if (controlFileFailure !== null) return controlFileFailure;
       if (this._state === 'OPEN' && effectiveMode !== 'ABORT') this._instanceEventListener?.('SHUTDOWN');
-      this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
+      this.logAlert(`Shutting down ORACLE instance (${effectiveMode.toLowerCase()})`);
 
       if (effectiveMode === 'ABORT' && this._state === 'OPEN') {
         this._normalCloseCheckpointScn = undefined;
@@ -2343,22 +2401,27 @@ export class OracleInstance {
         this._abortListener?.();
       }
       if (effectiveMode !== 'ABORT') {
+        this.logAlert('Shutting down instance: further logons disabled');
+        this.logAlert(SHUTDOWN_CLOSE);
         if (this._state === 'OPEN') {
           this.performCheckpoint();
           this._normalCloseCheckpointScn = this._checkpointScn;
           output.push('Database closed.');
-          this.logAlert('Database closed');
+          this.logStatementCompletion(SHUTDOWN_CLOSE);
         } else {
-          output.push(this._state === 'MOUNT' ? ORACLE_ERRORS.ORA_01109 : ORACLE_ERRORS.ORA_01507);
+          const notOpen = this._state === 'MOUNT' ? ORACLE_ERRORS.ORA_01109 : ORACLE_ERRORS.ORA_01507;
+          this.logStatementFailure(SHUTDOWN_CLOSE, notOpen);
+          output.push(notOpen);
         }
         if (this._state === 'OPEN' || this._state === 'MOUNT') {
           output.push('Database dismounted.');
-          this.logAlert('Database dismounted');
+          this.logAlert(SHUTDOWN_DISMOUNT);
+          this.logStatementCompletion(SHUTDOWN_DISMOUNT);
         }
       }
 
       output.push('ORACLE instance shut down.');
-      this.logAlert('Instance shut down');
+      this.logAlert(effectiveMode === 'ABORT' ? 'Instance terminated by USER' : 'Instance shutdown complete');
 
       // Emit background-process-stopped for each running process BEFORE we
       // tear them down, so subscribers can clean up the device process table.
@@ -2651,7 +2714,6 @@ export class OracleInstance {
       topic: 'oracle.redo.online-log-changed',
       payload: { ...this.ref(), group: number, members: [...members], sizeBytes, dropped: false },
     });
-    this.logAlert(`alter database add logfile group ${number}`);
     return 'Database altered.';
   }
 
@@ -2670,7 +2732,6 @@ export class OracleInstance {
       topic: 'oracle.redo.online-log-changed',
       payload: { ...this.ref(), group, members: found.members, sizeBytes: found.sizeBytes, dropped: true },
     });
-    this.logAlert(`alter database drop logfile group ${group}`);
     return 'Database altered.';
   }
 
@@ -2709,7 +2770,6 @@ export class OracleInstance {
       topic: 'oracle.redo.standby-log-changed',
       payload: { ...this.ref(), group: number, members: [...members], sizeBytes, dropped: false },
     });
-    this.logAlert(`alter database add standby logfile group ${number}`);
     return 'Database altered.';
   }
 
@@ -2721,7 +2781,6 @@ export class OracleInstance {
       topic: 'oracle.redo.standby-log-changed',
       payload: { ...this.ref(), group, members: found.members, sizeBytes: found.bytes, dropped: true },
     });
-    this.logAlert(`alter database drop standby logfile group ${group}`);
     return 'Database altered.';
   }
 
@@ -3315,7 +3374,6 @@ export class OracleInstance {
     this._standbyScn = null;
     this.resumeStandbyFromFlashback();
     this._resetlogsRequired = false;
-    this.logAlert('ALTER DATABASE CONVERT TO PHYSICAL STANDBY');
     return 'Database altered.';
   }
 
@@ -3421,17 +3479,18 @@ export class OracleInstance {
     const through = Math.min(wanted, this._currentScn);
     const entry = this.getFlashbackLogs().filter(log => log.scn <= through).at(-1);
     if (entry === undefined) return ORACLE_ERRORS.ORA_38729;
+    this.logAlert('Flashback Restore Start');
     let restored = false;
     this.getBus().publish({
       topic: 'oracle.flashback.restore-requested',
       payload: { ...this.ref(), image: entry.seq, file: entry.file, accept: (ok: boolean) => { restored = ok; } },
     });
     if (!restored) return ORACLE_ERRORS.ORA_38754;
+    this.logAlert('Flashback Restore Complete');
     this.markIncompleteRecovery(through);
     this._flashedBackToScn = through;
     this._datafileRewinder?.({ scn: through, timeMs: this.timeOfScn(through) ?? entry.timeMs });
     if (this._databaseRole === 'PHYSICAL STANDBY') this.resumeStandbyFromFlashback();
-    this.logAlert(`FLASHBACK DATABASE TO SCN ${through}`);
     return 'Flashback complete.';
   }
 

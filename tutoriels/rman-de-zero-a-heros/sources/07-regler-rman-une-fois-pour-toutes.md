@@ -71,6 +71,10 @@ Refusé : RMAN nous rappelle que le format doit contenir `%F`. Notre réglage pr
 Le format des sauvegardes automatiques du fichier de contrôle doit contenir **`%F`** : c'est ce qui permet à RMAN de retrouver la dernière sauvegarde automatique même quand il a perdu le fichier de contrôle. Et notez quelque part le **DBID** de vos bases : il fait partie du nom.
 :::
 
+::: info
+La sauvegarde automatique ne suit pas seulement vos `BACKUP`. Sur une base en ARCHIVELOG, l'instance la refait **toute seule** quand le contenu du fichier de contrôle change pour de bon : quelques minutes après l'ajout ou la suppression d'un tablespace, l'ajout d'un fichier ou d'un groupe de journaux, et à chaque ouverture `RESETLOGS` (nous y viendrons au chapitre 19). Aucune session RMAN n'est ouverte, personne ne vous prévient : seul le journal d'alerte en garde la trace, avec la ligne `Control autobackup written to DISK device`. Ne soyez donc pas surpris si, un jour, un numéro d'ordre semble avoir été sauté.
+:::
+
 ### Le bilan : SHOW ALL
 
 Pour voir tous les réglages d'un coup, il y a `SHOW ALL`. Pour bien vérifier qu'ils sont enregistrés dans la base et pas dans notre session, quittez RMAN, relancez-le et reconnectez-vous avant de taper :

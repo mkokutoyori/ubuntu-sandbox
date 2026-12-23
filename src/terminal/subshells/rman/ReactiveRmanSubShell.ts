@@ -67,6 +67,7 @@ const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
 const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
+const writesPieces = (operation: string): boolean => operation.startsWith('BACKUP_') || operation === 'AUTOBACKUP_CONTROLFILE';
 const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
@@ -711,14 +712,14 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_FAILED':
         if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
           if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
-        } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_') && !this._duplicating) this._push('');
+        } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !writesPieces(e.operation) && !this._duplicating) this._push('');
         for (const name of this._userChannelNames()) this._push(`released channel: ${name}`);
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         const firstLine = rmanErrorMessage(e.error).split('\n')[0];
-        const channelLevel = e.operation.startsWith('BACKUP_') && firstLine.startsWith('ORA-') && oracleErrorCode(firstLine) !== DEVICE_ALLOCATION_ERROR;
+        const channelLevel = writesPieces(e.operation) && firstLine.startsWith('ORA-') && oracleErrorCode(firstLine) !== DEVICE_ALLOCATION_ERROR;
         this._push(channelLevel
-          ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, e.channelId ?? FIRST_AUTOMATIC_CHANNEL, formatFailureTime(e.failedAtMs === undefined ? this._session.wallNow?.() : this._session.wallNow?.(e.failedAtMs)))
+          ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, this._opLabel(e.operation), e.channelId ?? FIRST_AUTOMATIC_CHANNEL, formatFailureTime(e.failedAtMs === undefined ? this._session.wallNow?.() : this._session.wallNow?.(e.failedAtMs)))
           : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, e.failedCommand ?? this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const line of this._stackLines(e.error)) this._push(line);
         break;

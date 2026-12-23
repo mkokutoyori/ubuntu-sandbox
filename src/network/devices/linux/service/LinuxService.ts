@@ -36,6 +36,8 @@ export interface ExitedCommand {
   readonly exitCode: number;
 }
 
+const triggeredUnitRuns = new WeakMap<LinuxService, () => boolean>();
+
 export class LinuxService extends OSService implements ServiceUnit {
   // Re-declare with the Linux-specific narrowed types from the legacy
   // ServiceUnit interface, so existing consumers stay type-safe.
@@ -131,9 +133,14 @@ export class LinuxService extends OSService implements ServiceUnit {
     return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
   }
 
+  observeTriggeredUnit(runs: () => boolean): void {
+    triggeredUnitRuns.set(this, runs);
+  }
+
   override subState(): string {
     const suffix = unitSuffix(this.name);
     if (this.state !== 'active' || suffix === 'service') return super.subState();
+    if (suffix === 'socket' && triggeredUnitRuns.get(this)?.() === true) return 'running';
     return ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }
 

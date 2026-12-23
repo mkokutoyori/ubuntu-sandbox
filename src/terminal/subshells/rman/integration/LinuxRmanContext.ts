@@ -357,7 +357,22 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   flashbackDatabase(target: FlashbackTarget): string {
-    return this._oracle?.instance.flashbackDatabase(target) ?? ORACLE_ERRORS.ORA_01034;
+    const instance = this._oracle?.instance;
+    if (instance === undefined) return ORACLE_ERRORS.ORA_01034;
+    const statement = this.flashbackStatementOf(target);
+    if (statement === null) return instance.flashbackDatabase(target);
+    instance.logAlertEvent(statement);
+    const answer = instance.flashbackDatabase(target);
+    if (answer.startsWith('ORA-')) instance.logStatementFailure(statement, answer);
+    else instance.logStatementCompletion(statement);
+    return answer;
+  }
+
+  private flashbackStatementOf(target: FlashbackTarget): string | null {
+    if (target.kind === 'SCN' && !target.before) return `RMAN flashback database to scn ${target.value}`;
+    if (target.kind !== 'RESTORE_POINT' || target.before) return null;
+    const point = this._oracle?.instance.getRestorePoints().find((candidate) => candidate.name === target.name);
+    return point === undefined ? null : `RMAN flashback database to before scn ${point.scn + 1} in incarnation ${point.incarnation}`;
   }
 
   getRestorePoints() {
@@ -619,6 +634,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
   getSessionTracePath(): string | undefined {
     const sid = this.attachRmanSession();
     return sid === null || !this._oracle ? undefined : this._oracle.instance.sessionTracePath(this._oracle.instance.getServerProcess(sid)?.pid ?? 0);
+  }
+
+  recordControlFileAutobackupFailure(reason: readonly string[], byServer: boolean): void {
+    this._oracle?.instance.controlFileAutobackupFailed(reason, byServer);
+  }
+
+  recordControlFileAutobackup(handle: string): void {
+    this._oracle?.instance.controlFileAutobackupWritten(handle);
   }
 
   recordBlockMediaRecovery(): void {

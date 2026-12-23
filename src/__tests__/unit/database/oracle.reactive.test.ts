@@ -48,11 +48,11 @@ describe('Phase 7 — OracleInstance reactive emissions', () => {
   it('logAlert publishes oracle.instance.alert-log-entry-added', () => {
     inst.startup();
     const alerts = trace.filter((e) => e.topic === 'oracle.instance.alert-log-entry-added');
-    // startup logs at least: 'Starting…', 'Database mounted', 'Database opened'
+    // startup logs at least: 'Starting…', 'ALTER DATABASE   MOUNT', 'ALTER DATABASE OPEN'
     expect(alerts.length).toBeGreaterThanOrEqual(3);
     const lines = alerts.map((a) => (a.payload as { line: string }).line);
-    expect(lines.some((l) => l.includes('Database mounted'))).toBe(true);
-    expect(lines.some((l) => l.includes('Database opened'))).toBe(true);
+    expect(lines.some((l) => l.includes('Completed: ALTER DATABASE   MOUNT'))).toBe(true);
+    expect(lines.some((l) => l.includes('Completed: ALTER DATABASE OPEN'))).toBe(true);
   });
 
   it('setParameter publishes parameter-changed with oldValue / newValue / scope', () => {
@@ -159,7 +159,7 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
     const alertPath = Array.from(fs.keys()).find((p) => p.endsWith('/alert_ORCL.log'));
     expect(alertPath).toBeDefined();
     const content = fs.get(alertPath!)!;
-    expect(content).toContain('Database opened');
+    expect(content).toContain('Completed: ALTER DATABASE OPEN');
   });
 
   it('state-changed → MOUNT materialises datafiles, redo logs and control files', () => {

@@ -9018,12 +9018,15 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       const precedent = this.deviceRef;
       this.deviceRef = device;
       try {
-        const base = this.withUniversalCandidates(input, trie.tabCandidates(input))
+        const { lines, liveValues } = trie.tabProposals(input);
+        let base = this.withUniversalCandidates(input, lines)
           .filter((c) => this.laSessionVoit(c));
         if (input.endsWith(' ')) return base.sort();
         const amont = this.amontCanonique(input);
-        for (const { keyword } of this.socleSuggestions(input, 'TAB', device)) {
-          const ligne = `${amont} ${keyword}`.trim();
+        const socleLines = this.socleSuggestions(input, 'TAB', device)
+          .map(({ keyword }) => `${amont} ${keyword}`.trim());
+        if (liveValues) base = base.filter((value) => !socleLines.some((keyword) => value.length > keyword.length && value.startsWith(keyword)));
+        for (const ligne of socleLines) {
           if (!base.includes(ligne)) base.push(ligne);
         }
         const prefixe = input.trim().toLowerCase();

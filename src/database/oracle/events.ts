@@ -823,6 +823,8 @@ export type OracleDomainEvent =
   | { topic: 'oracle.backup-corruption.found';           payload: OracleBackupCorruptionFoundPayload }
   | { topic: 'oracle.standby.redo-received';             payload: OracleStandbyRedoReceivedPayload }
   | { topic: 'oracle.controlfile.created';               payload: OracleDeviceRef }
+  | { topic: 'oracle.controlfile.resetlogs-opened';      payload: OracleDeviceRef }
+  | { topic: 'oracle.controlfile.autobackup-written';    payload: OracleDeviceRef }
   | { topic: 'oracle.standby.managed-recovery-changed';  payload: OracleStandbyManagedRecoveryChangedPayload }
   | { topic: 'oracle.dataguard.switchover-requested';    payload: OracleDataGuardSwitchoverRequestedPayload }
   | { topic: 'oracle.dataguard.standby-contact-requested'; payload: OracleStandbyContactRequestedPayload }

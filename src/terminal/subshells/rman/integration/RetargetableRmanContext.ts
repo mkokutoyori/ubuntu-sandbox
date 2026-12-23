@@ -130,6 +130,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getFailureRegistry(): FailureRegistry | undefined { return this._current.getFailureRegistry(); }
   getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined { return this._current.getSegmentAt(fileNo, block); }
   getSessionTracePath(): string | undefined { return this._current.getSessionTracePath(); }
+  recordControlFileAutobackup(handle: string): void { this._current.recordControlFileAutobackup(handle); }
+  recordControlFileAutobackupFailure(reason: readonly string[], byServer: boolean): void { this._current.recordControlFileAutobackupFailure(reason, byServer); }
   recordBlockMediaRecovery(): void { this._current.recordBlockMediaRecovery(); }
   getBlockCorruptions(): ReadonlyArray<KnownBlockCorruption> {
     return this._current.getBlockCorruptions();

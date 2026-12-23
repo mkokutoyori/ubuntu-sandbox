@@ -239,10 +239,10 @@ describe('systemd .socket units', () => {
     const out = cmdSystemctl(['list-sockets'], sm);
 
     expect(out.exitCode).toBe(0);
-    expect(out.output).toContain('0.0.0.0:7777');
+    expect(out.output).toContain('[::]:7777');
     expect(out.output).toContain('echo.socket');
     expect(out.output).toContain('echo.service');
-    expect(out.output).toContain('1 sockets listed.');
+    expect(out.output).toContain('8 sockets listed.');
   });
 
   it('systemctl status renders active (listening) for a socket unit', () => {

@@ -42,7 +42,7 @@ export class SqlStatementCommand implements IRmanCommand<string[]> {
   readonly name = 'SQL_STATEMENT';
 
   execute([statement = '']: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
-    const outcome = ctx.ctx.reportSqlStatement?.(statement) ?? { ok: false as const, error: ORACLE_ERRORS.ORA_01034 };
+    const outcome = ctx.ctx.reportSqlStatement?.(statement.replace(/^alter\b/i, 'alter')) ?? { ok: false as const, error: ORACLE_ERRORS.ORA_01034 };
     if (outcome.ok === true) return ok(outcome.columns === null ? ['Statement processed'] : queryReport(outcome.columns, ctx.setNumberWidth?.value ?? DEFAULT_NUMBER_WIDTH));
     const cause = outcome.error.split('\n').filter(line => oracleErrorCode(line) !== CALL_STACK_ERROR).map(namedByRman);
     const compiled = oracleErrorCode(outcome.error) !== PLSQL_COMPILATION_ERROR;

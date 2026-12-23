@@ -1991,7 +1991,7 @@ export class SQLPlusSession {
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.report !== undefined) {
-        output.push(...instanceReportLines(result.report));
+        output.push(...instanceReportLines(result.report).map((line) => (ORACLE_ERROR_LINE.test(line) ? this.wrapErrorMessage(line) : line)));
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sentToServer, result.message);
         if (failedBlock) {

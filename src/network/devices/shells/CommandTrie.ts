@@ -237,6 +237,13 @@ export interface MatchResult {
 
 // ─── Command Trie ───────────────────────────────────────────────────
 
+export interface TabProposals {
+  readonly lines: string[];
+  readonly liveValues: boolean;
+}
+
+const NO_TAB_PROPOSALS: TabProposals = { lines: [], liveValues: false };
+
 export class CommandTrie {
   private root: CommandNode;
   private canonicalDescriptions = new Map<string, string>();
@@ -1312,9 +1319,13 @@ export class CommandTrie {
    * ("conf te" → "configure terminal").
    */
   tabCandidates(input: string): string[] {
+    return this.tabProposals(input).lines;
+  }
+
+  tabProposals(input: string): TabProposals {
     this.viderDeclarationsEnAttente();
     const tokens = input.trim().split(/\s+/).filter(t => t.length > 0);
-    if (tokens.length === 0 || input.endsWith(' ')) return [];
+    if (tokens.length === 0 || input.endsWith(' ')) return NO_TAB_PROPOSALS;
 
     let node = this.root;
     const completed: string[] = [];
@@ -1392,7 +1403,7 @@ export class CommandTrie {
         paramIdx++;
         continue;
       }
-      return [];
+      return NO_TAB_PROPOSALS;
     }
 
     const partial = tokens[tokens.length - 1];
@@ -1447,7 +1458,8 @@ export class CommandTrie {
     // reviennent dès qu'aucun mot-clé ne correspond (`interface 0/1`,
     // `ip route 10.0.0.0 255.255.255.`), et `?` continue de les lister,
     // ce qui reste le bon endroit pour découvrir les ports réels.
-    if (results.length === 0) {
+    const liveValues = results.length === 0;
+    if (liveValues) {
       for (const c of this.collectSuggestions(requete, new Set<SuggestionOrigin>(['dynamic']))) {
         if (c.keyword.toLowerCase().startsWith(partialLower)) push(c.keyword);
       }
@@ -1457,7 +1469,7 @@ export class CommandTrie {
     // repondent a la meme question et rendaient deux ordres, celui de
     // l'aide et celui de l'INSERTION dans l'arbre — `show v` donnait
     // `vrf, vrrp, version, vlans`, qui ne se lit pas.
-    return results.sort();
+    return { lines: results.sort(), liveValues };
   }
 
   // ─── Internal Helpers ───────────────────────────────────────────
