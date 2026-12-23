@@ -6,7 +6,7 @@
 
 
 import { schemaObjectEvent, type SystemEvent } from './triggers/systemEvents';
-import { isAdministrativeMethod, type OracleSession } from './security/OracleSession';
+import { isAdministrativeMethod, SQL_LOADER_MODULES, type OracleSession } from './security/OracleSession';
 import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
@@ -96,6 +96,7 @@ import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
 import { usedBlocksOf } from './storage/SegmentCatalog';
 import { composeExtendedRowid } from './executor/RowId';
+import { DirectPathLoad, type DirectPathReply, type DirectPathRequest } from './sqlloader/DirectPathLoad';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -931,6 +932,7 @@ export class OracleExecutor extends BaseExecutor {
     const { sqlId, hashValue } = identity;
     const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
     this._lastSqlText = executed;
+    const session = this.context.session as OracleSession | undefined;
     this.bus.publish({
       topic: 'oracle.sql.parsed',
       payload: {
@@ -940,6 +942,8 @@ export class OracleExecutor extends BaseExecutor {
         text,
         commandType,
         parsingSchema: this.context.currentSchema,
+        module: session?.module ?? null,
+        action: session?.action ?? null,
         hardParse,
       },
     });
@@ -1284,14 +1288,37 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
-  private directPathDepth = 0;
+  private readonly directPaths = new Map<string, DirectPathLoad>();
 
-  runDirectPath<T>(load: () => T): T {
-    this.directPathDepth += 1;
-    try { return load(); } finally { this.directPathDepth -= 1; }
+  private loadsDirectly(schema: string, table: string): boolean {
+    return this.directPaths.size > 0 && this.directPaths.has(`${schema}.${table}`.toUpperCase());
   }
 
-  auditDirectPathLoad(owner: string, table: string, columnsLoaded: number, returncode: number): void {
+  serveDirectPath(request: DirectPathRequest): DirectPathReply {
+    const { owner, table } = request;
+    const key = `${owner}.${table}`.toUpperCase();
+    if (request.phase === 'open') {
+      try {
+        this.privileges.requireTableOperation(owner, table, 'INSERT ANY TABLE', ['INSERT']);
+      } catch (error) {
+        this.auditDirectPathLoad(owner, table, 0, oracleErrorCode((error as Error).message));
+        throw error;
+      }
+      const triggers = (['BEFORE', 'AFTER'] as const).flatMap(timing => [false, true].flatMap(forEachRow => this.triggersFor(owner, table, 'INSERT', timing, forEachRow)));
+      (this.context.session as OracleSession | undefined)?.setModule(SQL_LOADER_MODULES.direct);
+      const load = new DirectPathLoad(this.storage, owner, table);
+      const opening = load.open([...new Set(triggers.map(trigger => trigger.name))]);
+      if (opening.unusableIndex === null) this.directPaths.set(key, load);
+      return { opening };
+    }
+    const load = this.directPaths.get(key);
+    if (load === undefined) return {};
+    this.directPaths.delete(key);
+    this.auditDirectPathLoad(owner, table, request.columnsLoaded, 0);
+    return { closing: load.close() };
+  }
+
+  private auditDirectPathLoad(owner: string, table: string, columnsLoaded: number, returncode: number): void {
     const catalog = this.catalog as OracleCatalog;
     const decision = decideClassicAudit({
       user: this.context.currentSchema, action: 'DIRECT PATH LOAD', returncode, objectOwner: owner.toUpperCase(),
@@ -1307,7 +1334,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private recordAuditForStatement(statement: Statement, returncode: number, fgaHits: readonly FgaPolicy[]): void {
-    if (this.directPathDepth > 0 && statement.type === 'InsertStatement') return;
+    if (this.directPaths.size > 0 && statement.type === 'InsertStatement') return;
     const catalog = this.catalog as OracleCatalog;
     const actionName = this.getActionName(statement);
 
@@ -6027,8 +6054,9 @@ export class OracleExecutor extends BaseExecutor {
     this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
     requireWritable(row);
     this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
-    this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
-    this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
+    const direct = this.loadsDirectly(schema, tableName);
+    this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, direct ? () => true : this.deferredConstraintPredicate);
+    if (!direct) this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
     this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
     this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
   }
@@ -7529,6 +7557,7 @@ export class OracleExecutor extends BaseExecutor {
         const enabled = action.enabled ?? target.enabled !== false;
         const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
         const needsUniqueIndex = (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && target.deferrable !== true && target.enabled === false;
+        if (enabled && needsUniqueIndex && this.storage.getIndexes(schema, tableName).some(index => index.unusable === true && index.name === (target.indexName ?? target.name))) this.refuse(ORACLE_ERRORS.ORA_14063);
         if (enabled && (validate || needsUniqueIndex) && (target.enabled === false || target.validated === false)) {
           const probeMeta: TableMeta = { ...meta, constraints: [{ ...target, enabled: true }] };
           const label = `${schema}.${target.name}`;
@@ -7908,7 +7937,7 @@ export class OracleExecutor extends BaseExecutor {
         if (values.every(v => v === null)) continue;
         const key = JSON.stringify(values);
         if (seen.has(key)) {
-          throw new OracleError(1452, 'cannot CREATE UNIQUE INDEX; duplicate keys found');
+          throw oracleFailure(ORACLE_ERRORS.ORA_01452);
         }
         seen.add(key);
       }
@@ -8476,6 +8505,7 @@ export class OracleExecutor extends BaseExecutor {
     schema: string, tableName: string, tableMeta: TableMeta, event: 'INSERT' | 'UPDATE' | 'DELETE', timing: 'BEFORE' | 'AFTER',
     updatedColumns?: readonly string[],
   ): void {
+    if (this.loadsDirectly(schema, tableName)) return;
     for (const trigger of this.triggersFor(schema, tableName, event, timing, false, updatedColumns)) {
       this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow: null, newRow: null, updatedColumns });
     }
@@ -8485,6 +8515,7 @@ export class OracleExecutor extends BaseExecutor {
     schema: string, tableName: string, tableMeta: TableMeta, event: 'INSERT' | 'UPDATE' | 'DELETE',
     timing: 'BEFORE' | 'AFTER' | 'INSTEAD OF', oldRow: StorageRow | null, newRow: StorageRow | null, updatedColumns?: readonly string[],
   ): void {
+    if (this.loadsDirectly(schema, tableName)) return;
     for (const trigger of this.triggersFor(schema, tableName, event, timing, true, updatedColumns)) {
       const changed = this.requireCommandHost().runTrigger(this, { trigger, event, columns: tableMeta.columns, oldRow, newRow, updatedColumns });
       if (timing === 'BEFORE' && changed !== null && newRow !== null) {

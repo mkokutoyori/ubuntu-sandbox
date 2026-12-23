@@ -288,6 +288,8 @@ export class OracleRuntimeStateActor {
             commandType: p.commandType,
             text: p.text,
             parsingSchema: p.parsingSchema,
+            module: p.module,
+            action: p.action,
             parseCalls: 1,
             executions: 0,
             elapsedMicros: 0,

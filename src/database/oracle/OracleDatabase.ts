@@ -1318,11 +1318,11 @@ export class OracleDatabase implements SqlCommandHost {
    * Parse and execute a SQL statement string.
    * Handles both regular SQL and PL/SQL anonymous blocks.
    */
-  executeSql(executor: OracleExecutor, sql: string): ResultSet {
-    return settle(this.executeSqlSliced(executor, sql, Infinity));
+  executeSql(executor: OracleExecutor, sql: string, cursorText?: string): ResultSet {
+    return settle(this.executeSqlSliced(executor, sql, Infinity, cursorText));
   }
 
-  executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
+  executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number, cursorText?: string): ResultSet {
     const topLevel = executor.beginTopLevelCall();
     const sessionId = String(executor.boundSid);
     if (topLevel) this.securityEngine.sessions.beginCall(sessionId);
@@ -1350,7 +1350,7 @@ export class OracleDatabase implements SqlCommandHost {
         activeMs += performance.now() - startedAt;
         return slice;
       },
-      () => this.parseAndRun(executor, sql, sliceMs),
+      () => this.parseAndRun(executor, sql, sliceMs, cursorText),
       (result) => {
         const refused = topLevel && !result.isQuery && result.message ? this.fireServerError(executor, result.message) : null;
         endCall();
@@ -1359,13 +1359,13 @@ export class OracleDatabase implements SqlCommandHost {
     );
   }
 
-  private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number): ResultSet {
+  private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number, cursorText?: string): ResultSet {
     const sql = withPlainUnitHeader(received);
     const original = sql.trim();
     const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
     const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
-    const sent = keepsTerminator ? original : sql.replace(/;\s*$/, '');
+    const sent = cursorText ?? (keepsTerminator ? original : sql.replace(/;\s*$/, ''));
 
     this.idleMonitor.sweep();
     this.noticeSessionTermination(executor);

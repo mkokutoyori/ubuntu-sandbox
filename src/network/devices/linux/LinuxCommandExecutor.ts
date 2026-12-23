@@ -22,7 +22,8 @@ import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAge
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import type { SqlPlusRun } from '@/terminal/commands/database';
-import { runOrapwd, type OrapwdHost } from '@/database/oracle/passwordfile/Orapwd';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
+import { runOrapwd } from '@/database/oracle/passwordfile/Orapwd';
 import { runOrapki } from '../../oracle-net/orapki';
 import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
@@ -1440,8 +1441,6 @@ export class LinuxCommandExecutor {
   _oracleTnsping: ((args: string[]) => string) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
   _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | { output: string; exitCode: number } | null) | null = null;
-  /** Optional SQL*Loader hook — backs `sqlldr`. */
-  _oracleSqlldr: ((args: string[]) => { output: string; exitCode: number }) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
   oracleCaller(program: string, user: string = this.userMgr.currentUser): OsSecurityContext {
     const users = this.userMgr;
@@ -5142,13 +5141,13 @@ export class LinuxCommandExecutor {
     return this.userFiles;
   }
 
-  orapwdHost(): OrapwdHost {
+  oracleClientFiles(): ClientFiles {
     const files = this.fileAccess();
     const absolute = (path: string): string => files.normalizePath(path, this.cwd);
     return {
       exists: path => files.exists(absolute(path)),
       read: path => files.readFile(absolute(path)),
-      write: (path, content) => files.writeFile(absolute(path), content, this.userMgr.currentUid, this.userMgr.currentGid, OWNER_WRITES_GROUP_READS_UMASK, false, undefined, false),
+      write: (path, content, umask = OWNER_WRITES_GROUP_READS_UMASK) => files.writeFile(absolute(path), content, this.userMgr.currentUid, this.userMgr.currentGid, umask, false, undefined, false),
     };
   }
 
@@ -8878,10 +8877,7 @@ export class LinuxCommandExecutor {
           exitCode: target ? 1 : 0,
         };
       }
-      case 'sqlldr': {
-        if (this.isServer && this._oracleSqlldr) return this._oracleSqlldr(args);
-        return { output: `${cmd}: command not found`, exitCode: 127 };
-      }
+      case 'sqlldr':
       case 'expdp':
       case 'impdp':
       case 'dgmgrl':
@@ -8891,10 +8887,7 @@ export class LinuxCommandExecutor {
           if (typeof output === 'string') return { output, exitCode: /ORA-\d|error/i.test(output) ? 1 : 0 };
           if (output !== null) return output;
         }
-        return {
-          output: `${cmd}: interactive Oracle utility — non-interactive batch mode not supported in this simulator`,
-          exitCode: 0,
-        };
+        return { output: `${cmd}: command not found`, exitCode: 127 };
       }
       case 'orapki': {
         return runOrapki(args, {
@@ -8905,7 +8898,7 @@ export class LinuxCommandExecutor {
         });
       }
       case 'orapwd':
-        return runOrapwd(args, this.orapwdHost(), stdin);
+        return runOrapwd(args, this.oracleClientFiles(), stdin);
       case 'dbca':
         return {
           output: `${cmd}: interactive Oracle utility — non-interactive batch mode not supported in this simulator`,

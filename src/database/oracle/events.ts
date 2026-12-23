@@ -212,6 +212,8 @@ export interface OracleSqlParsedPayload extends OracleSessionRef {
   text: string;
   commandType: number | null;
   parsingSchema: string;
+  module: string | null;
+  action: string | null;
   hardParse: boolean;
 }
 

@@ -60,6 +60,8 @@ export interface RuntimeSqlRecord {
   commandType: number;
   text: string;
   parsingSchema: string;
+  module: string | null;
+  action: string | null;
   parseCalls: number;
   executions: number;
   elapsedMicros: number;

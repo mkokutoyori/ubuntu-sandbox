@@ -32,11 +32,13 @@ registerView({
         { name: 'ROWS_PROCESSED', dataType: oracleNumber(20) },
         { name: 'PARSING_SCHEMA_NAME', dataType: oracleVarchar2(30) },
         { name: 'FIRST_LOAD_TIME', dataType: oracleVarchar2(19) },
+        { name: 'MODULE', dataType: oracleVarchar2(64) },
+        { name: 'ACTION', dataType: oracleVarchar2(64) },
       ],
       [...runtime.sqlCache.values()].map(s => [
         s.sqlId, s.hashValue, s.commandType, firstThousandSqlText(s.text), s.text, s.parseCalls, s.executions, s.elapsedMicros, s.cpuMicros,
         s.bufferGets, s.diskReads, s.rowsProcessed,
-        s.parsingSchema, new Date(s.firstLoadTime).toISOString().slice(0, 19),
+        s.parsingSchema, new Date(s.firstLoadTime).toISOString().slice(0, 19), s.module, s.action,
       ])
     );
   },

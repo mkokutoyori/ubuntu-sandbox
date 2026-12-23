@@ -153,8 +153,9 @@ import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
 import { dataPumpClientOn } from '@/terminal/commands/dataPump';
 import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
+import { sqlLoaderOn } from '@/terminal/commands/sqlLoader';
 import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
-import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -566,9 +567,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedRootBashInput(value);
         return true;
       }
@@ -596,9 +595,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedSubShellInput(value);
         return true;
       }
@@ -979,7 +976,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
-      const passwordFiles = parts[0] === 'orapwd' ? this.device.orapwdHost?.(this.shell ?? undefined) : undefined;
+      const passwordFiles = parts[0] === 'orapwd' ? this.device.oracleClientFiles?.(this.shell ?? undefined) : undefined;
       if (passwordFiles) {
         this.converseWith(new Orapwd(words.slice(1), passwordFiles));
         this.notify();
@@ -997,7 +994,7 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (parts[0] === 'sqlldr') {
-        handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        this.converseWith(sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
         this.notify();
         return;
       }

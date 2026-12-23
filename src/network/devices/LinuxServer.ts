@@ -20,7 +20,8 @@ import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
 import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
-import { handleLsnrctl, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl } from '@/terminal/commands/OracleCommands';
+import { runSqlLoader } from '@/terminal/commands/sqlLoader';
 import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
@@ -153,14 +154,10 @@ export class LinuxServer extends LinuxMachine {
         return { output: run.lines.join('\n'), exitCode: run.exitCode };
       }
       if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
+      if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
       if (cmd !== 'expdp' && cmd !== 'impdp') return null;
       const run = runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
       return { output: run.lines.map(line => `${line}\n`).join(''), exitCode: run.exitCode };
-    };
-    this.executor._oracleSqlldr = (args: string[]) => {
-      const lines: string[] = [];
-      const exitCode = handleSqlldr(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
-      return { output: lines.join('\n'), exitCode };
     };
     // `rman target / <<EOF … EOF` and `echo "BACKUP …;" | rman target /`
     // drive the real reactive RMAN engine, not a banner-only stub.
