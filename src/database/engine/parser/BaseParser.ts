@@ -685,7 +685,7 @@ export abstract class BaseParser {
     // FETCH FIRST/NEXT n ROWS ONLY/WITH TIES
     if (this.matchKeyword('FETCH')) {
       if (!this.matchKeyword('FIRST')) this.matchKeyword('NEXT');
-      const count = this.parseExpression();
+      const count: Expression = this.checkKeyword('ROW') || this.checkKeyword('ROWS') ? { type: 'Literal', value: 1, position: this.current().position } as Expression : this.parseExpression();
       const percent = this.matchKeyword('PERCENT');
       if (!this.matchKeyword('ROWS')) this.matchKeyword('ROW');
       const withTies = this.matchKeyword('WITH') ? (this.expectKeyword('TIES'), true) : (this.matchKeyword('ONLY'), false);

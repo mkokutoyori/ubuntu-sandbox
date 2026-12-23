@@ -301,6 +301,11 @@ const FGA_ACTIONS: Readonly<Record<string, 'SELECT' | 'INSERT' | 'UPDATE' | 'DEL
 
 interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlySet<string> }
 
+interface GroupedWindows {
+  readonly order: readonly number[];
+  valueOf(expr: Expression, group: number, evaluate: (expr: Expression) => CellValue): CellValue;
+}
+
 
 
 const ANALYTIC_ONLY_FUNCTIONS = new Set(['LAG', 'LEAD', 'ROW_NUMBER', 'NTILE', 'FIRST_VALUE', 'LAST_VALUE', 'RATIO_TO_REPORT']);
@@ -2768,13 +2773,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // ── Step 5: DISTINCT ───────────────────────────────────────────
     if (stmt.distinct) {
-      const seen = new Set<string>();
-      resultRows = resultRows.filter(row => {
-        const key = this.collatedKey(row);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+      resultRows = this.withoutDuplicates(resultRows);
     }
 
     // ── Step 6: ORDER BY ───────────────────────────────────────────
@@ -2794,7 +2793,7 @@ export class OracleExecutor extends BaseExecutor {
         : rows.map(source => this.evaluateExpression(ob.expr, source, columns))));
       const order = resultRows.map((_, position) => position);
       this.noteSort(order.length);
-      order.sort((left, right) => {
+      const compare = (left: number, right: number): number => {
         for (let position = 0; position < stmt.orderBy!.length; position++) {
           const ob = stmt.orderBy![position];
           const hidden = hiddenKeys[position];
@@ -2806,8 +2805,10 @@ export class OracleExecutor extends BaseExecutor {
           if (cmp !== 0) return cmp;
         }
         return 0;
-      });
-      resultRows = order.map(position => resultRows[position]);
+      };
+      order.sort(compare);
+      const kept = stmt.fetch ? this.applyFetchClause(order, stmt.fetch, (last, candidate) => compare(last, candidate) === 0) : order;
+      return queryResult(resultColumns, kept.map(position => resultRows[position]));
     }
 
     // ── Step 7: FETCH/OFFSET ───────────────────────────────────────
@@ -2818,12 +2819,24 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── FROM + JOIN resolution ─────────────────────────────────────
 
-  private applyFetchClause<T>(rows: T[], fetch: NonNullable<SelectStatement['fetch']>): T[] {
+  private applyFetchClause<T>(rows: T[], fetch: NonNullable<SelectStatement['fetch']>, tied?: (last: T, candidate: T) => boolean): T[] {
     const offset = fetch.offset ? Math.max(0, Number(this.evaluateExpression(fetch.offset, [], []))) : 0;
     if (!fetch.count) return rows.slice(offset);
     const requested = Number(this.evaluateExpression(fetch.count, [], []));
     const limit = fetch.percent ? Math.ceil(rows.length * Math.max(0, Math.min(100, requested)) / 100) : Math.max(0, requested);
-    return rows.slice(offset, offset + limit);
+    let end = offset + limit;
+    if (fetch.withTies === true && tied !== undefined && limit > 0) while (end < rows.length && tied(rows[end - 1], rows[end])) end++;
+    return rows.slice(offset, end);
+  }
+
+  private withoutDuplicates(rows: Row[]): Row[] {
+    const seen = new Set<string>();
+    return rows.filter(row => {
+      const key = this.collatedKey(row);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   private resolveFromClause(stmt: SelectStatement): { rows: StorageRow[]; columns: StorageColMeta[] } {
@@ -3901,6 +3914,44 @@ export class OracleExecutor extends BaseExecutor {
     return index >= 0 && !columns[index].name.startsWith('__CONNECT_BY') ? columns[index].name : expr.name.toUpperCase();
   }
 
+  private windowsOverGroups(groups: GroupBucket[], columns: StorageColMeta[], stmt: SelectStatement): GroupedWindows | null {
+    const expressions = [...stmt.columns.map(item => item.expr), ...(stmt.orderBy ?? []).map(item => item.expr)];
+    const calls = this.nestedWindowCalls(expressions.map(expr => ({ expr: { type: 'ParenExpr', position: expr.position, expr } as Expression }) as SelectItem));
+    if (calls.length === 0) return null;
+    const leaves: Expression[] = [];
+    const leafOf = (expr: Expression): Expression => {
+      if (expr.type === 'Star' || expr.type === 'Literal') return expr;
+      leaves.push(expr);
+      return { type: 'Identifier', position: expr.position, name: `__GROUPED_${leaves.length}__` } as Expression;
+    };
+    const grounded = calls.map(call => ({
+      ...call,
+      args: call.args.map(leafOf),
+      over: {
+        ...call.over!,
+        ...(call.over!.partitionBy === undefined ? {} : { partitionBy: call.over!.partitionBy.map(leafOf) }),
+        ...(call.over!.orderBy === undefined ? {} : { orderBy: call.over!.orderBy.map(item => ({ ...item, expr: leafOf(item.expr) })) }),
+      },
+    }) as FunctionCallExpr);
+    const leafColumns: StorageColMeta[] = leaves.map((leaf, index) => ({ name: `__GROUPED_${index + 1}__`, dataType: this.selectItemType(leaf, columns), ordinalPosition: index }));
+    const leafRows = groups.map(group => {
+      this.nulledGroupingKeys = group.nulled ?? null;
+      const row = leaves.map(leaf => this.evaluateExpressionGrouped(leaf, group.rows, columns)) as StorageRow;
+      this.nulledGroupingKeys = null;
+      return row;
+    });
+    const values: Row[] = groups.map(() => new Array(calls.length).fill(null));
+    this.evaluateWindowFunctions(values, leafRows, leafColumns, grounded.map(expr => ({ expr }) as SelectItem), grounded.map((_, index) => index));
+    const unordered = groups.map((_, index) => [index] as Row);
+    return {
+      order: this.inFirstWindowOrder(unordered, leafRows, leafColumns, grounded[0].over!).map(([index]) => index as number),
+      valueOf: (expr, group, evaluate) => {
+        const direct = calls.indexOf(expr as FunctionCallExpr);
+        return direct >= 0 ? values[group][direct] : evaluate(this.withWindowValues(expr, calls, values[group]));
+      },
+    };
+  }
+
   private projectGroupedRows(
     groups: GroupBucket[],
     columns: StorageColMeta[],
@@ -3916,15 +3967,28 @@ export class OracleExecutor extends BaseExecutor {
       resultColumns.push({ name, dataType: this.selectItemType(item.expr, columns) });
     }
 
+    const windows = this.windowsOverGroups(groups, columns, stmt);
+    const groupValue = (expr: Expression, group: GroupBucket): CellValue => {
+      const evaluate = (grounded: Expression): CellValue => this.evaluateExpressionGrouped(grounded, group.rows, columns);
+      return windows === null ? evaluate(expr) : windows.valueOf(expr, positionOf.get(group)!, evaluate);
+    };
+    const positionOf = new Map(groups.map((group, index) => [group, index]));
+    if (windows !== null && !stmt.orderBy?.length) groups = windows.order.map(index => groups[index]);
+
     for (const group of groups) {
       const row: CellValue[] = [];
       this.nulledGroupingKeys = group.nulled ?? null;
       for (const item of stmt.columns) {
-        const value = this.evaluateExpressionGrouped(item.expr, group.rows, columns);
+        const value = groupValue(item.expr, group);
         row.push(this.isPredicateExpression(item.expr) && (value === 0 || value === 1) ? value === 1 : value);
       }
       this.nulledGroupingKeys = null;
       resultRows.push(row);
+    }
+    if (stmt.distinct) {
+      const distinct = new Set(this.withoutDuplicates(resultRows));
+      groups = groups.filter((_, index) => distinct.has(resultRows[index]));
+      resultRows = [...distinct];
     }
 
     // ORDER BY on grouped results
@@ -3934,13 +3998,13 @@ export class OracleExecutor extends BaseExecutor {
         ? null
         : groups.map(group => {
           this.nulledGroupingKeys = group.nulled ?? null;
-          const value = this.evaluateExpressionGrouped(ob.expr, group.rows, columns);
+          const value = groupValue(ob.expr, group);
           this.nulledGroupingKeys = null;
           return value;
         })));
       const order = resultRows.map((_, position) => position);
       this.noteSort(order.length);
-      order.sort((left, right) => {
+      const compare = (left: number, right: number): number => {
         for (let position = 0; position < stmt.orderBy!.length; position++) {
           const ob = stmt.orderBy![position];
           const hidden = hiddenKeys[position];
@@ -3950,11 +4014,13 @@ export class OracleExecutor extends BaseExecutor {
           if (cmp !== 0) return cmp;
         }
         return 0;
-      });
-      resultRows = order.map(position => resultRows[position]);
+      };
+      order.sort(compare);
+      const kept = stmt.fetch ? this.applyFetchClause(order, stmt.fetch, (last, candidate) => compare(last, candidate) === 0) : order;
+      return queryResult(resultColumns, kept.map(position => resultRows[position]));
     }
 
-    return queryResult(resultColumns, resultRows);
+    return queryResult(resultColumns, stmt.fetch ? this.applyFetchClause(resultRows, stmt.fetch) : resultRows);
   }
 
   // ── Window Function Evaluation ──────────────────────────────────
@@ -4533,18 +4599,19 @@ export class OracleExecutor extends BaseExecutor {
       }
       return position;
     });
+    const compare = (left: Row, right: Row): number => {
+      for (let index = 0; index < order.length; index++) {
+        const outcome = this.compareWithOrderSpec(left[positions[index]], right[positions[index]], order[index]);
+        if (outcome !== 0) return outcome;
+      }
+      return 0;
+    };
     if (order.length > 0) {
       rows = [...rows];
       this.noteSort(rows.length);
-      rows.sort((left, right) => {
-        for (let index = 0; index < order.length; index++) {
-          const outcome = this.compareWithOrderSpec(left[positions[index]], right[positions[index]], order[index]);
-          if (outcome !== 0) return outcome;
-        }
-        return 0;
-      });
+      rows.sort(compare);
     }
-    if (tail.fetch) rows = this.applyFetchClause(rows, tail.fetch);
+    if (tail.fetch) rows = this.applyFetchClause(rows, tail.fetch, order.length > 0 ? (last, candidate) => compare(last, candidate) === 0 : undefined);
     return queryResult(combined.columns, rows);
   }
 
@@ -5418,19 +5485,21 @@ export class OracleExecutor extends BaseExecutor {
     const colMetas: StorageColMeta[] = result.columns.map((c, i) => ({
       name: c.name, dataType: c.dataType, ordinalPosition: i,
     }));
+    const compare = (a: Row, b: Row): number => {
+      for (const ob of stmt.orderBy ?? []) {
+        const colIdx = this.resolveColumnIndex(ob.expr, colMetas);
+        if (colIdx < 0) continue;
+        const cmp = this.compareWithOrderSpec(a[colIdx], b[colIdx], ob);
+        if (cmp !== 0) return cmp;
+      }
+      return 0;
+    };
     if (stmt.orderBy && stmt.orderBy.length > 0) {
       rows = [...rows];
       this.noteSort(rows.length);
-      rows.sort((a, b) => {
-        for (const ob of stmt.orderBy!) {
-          const colIdx = this.resolveColumnIndex(ob.expr, colMetas);
-          if (colIdx < 0) continue;
-          const cmp = this.compareWithOrderSpec(a[colIdx], b[colIdx], ob);
-          if (cmp !== 0) return cmp;
-        }
-        return 0;
-      });
+      rows.sort(compare);
     }
+    const sourceOf = new Map<Row, Row>();
 
     // Column projection (SELECT col1, col2, ... or SELECT *)
     let resultCols = result.columns;
@@ -5461,29 +5530,28 @@ export class OracleExecutor extends BaseExecutor {
           projectedCols.push({ name: alias, dataType: { type: 'VARCHAR2', length: 4000 } as unknown as ColumnDataType });
         }
       }
-      rows = rows.map(row => colIndices.map((idx, i) => {
-        if (idx >= 0) return row[idx];
-        if (idx === -2) {
-          return this.projectExpression(stmt.columns[i].expr, row as StorageRow, colMetas);
-        }
-        return null;
-      }));
+      rows = rows.map(row => {
+        const projected = colIndices.map((idx, i) => {
+          if (idx >= 0) return row[idx];
+          if (idx === -2) {
+            return this.projectExpression(stmt.columns[i].expr, row as StorageRow, colMetas);
+          }
+          return null;
+        });
+        sourceOf.set(projected, row);
+        return projected;
+      });
       resultCols = projectedCols;
     }
 
     // DISTINCT
     if (stmt.distinct) {
-      const seen = new Set<string>();
-      rows = rows.filter(row => {
-        const key = this.collatedKey(row);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+      rows = this.withoutDuplicates(rows);
     }
 
     // FETCH / OFFSET
-    if (stmt.fetch) rows = this.applyFetchClause(rows, stmt.fetch);
+    const ordered = stmt.orderBy !== undefined && stmt.orderBy.length > 0;
+    if (stmt.fetch) rows = this.applyFetchClause(rows, stmt.fetch, ordered ? (last, candidate) => compare(sourceOf.get(last) ?? last, sourceOf.get(candidate) ?? candidate) === 0 : undefined);
 
     return { ...result, columns: resultCols, rows };
   }
