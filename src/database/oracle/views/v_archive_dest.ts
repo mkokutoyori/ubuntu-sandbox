@@ -21,7 +21,7 @@ registerView({
   name: 'V$ARCHIVE_DEST',
   comment: 'Archive log destination configuration',
   query({ instance, runtime }) {
-    const rows: (string | number | null)[][] = [];
+    const rows: (string | number | Date | null)[][] = [];
     const lastArchived = runtime.archivedLogs[runtime.archivedLogs.length - 1]?.sequence ?? 0;
     for (const dest of readArchiveDestinations(instance.getAllParameters())) {
       const i = dest.destId;
@@ -36,7 +36,7 @@ registerView({
       rows.push([
         i, `LOG_ARCHIVE_DEST_${i}`, status, dest.binding, 'SYSTEM', service ? 'STANDBY' : 'PRIMARY',
         service ? 'LGWR' : 'ARCH', unset ? 'INACTIVE' : 'ACTIVE', unset ? null : dest.target,
-        sequence, unset ? 0 : 300, 0, 0, service ? 'LGWR' : 'ARCH', 'NO', null, 0, 0, 0, 0,
+        sequence, unset ? 0 : dest.reopenSeconds, 0, 0, service ? 'LGWR' : 'ARCH', 'NO', etat?.failedAtMs === undefined ? null : new Date(etat.failedAtMs), 0, 0, 0, 0,
         etat?.error ?? null, 'NONE', 'NONE', 'NONE', 0, 0, 0,
         unset ? 'UNASSIGNED' : service && dest.transport === 'ASYNC' ? 'ASYNCHRONOUS' : 'SYNCHRONOUS', 0,
         dest.affirm ? 'YES' : 'NO', 'PUBLIC', unset ? 'UNKNOWN' : 'YES',

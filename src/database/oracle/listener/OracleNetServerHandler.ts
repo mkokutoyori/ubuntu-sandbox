@@ -6,6 +6,7 @@ import {
   type OracleNetLogonRequest, type OracleNetShipRedoRequest,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '../ShippedDatabaseFile';
+import { configurationsDisagree, dataGuardMembers, type StandbyStatusRequest } from '../dataguard/StandbyContact';
 import type { OsSecurityContext } from '../security/types';
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import { oracleNetResultOf } from './OracleNetResultSet';
@@ -76,6 +77,9 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     if (decoded.call === OracleNetCallId.ShipRedo) {
       return this.receiveRedo(database, decoded.body);
     }
+    if (decoded.call === OracleNetCallId.StandbyStatus) {
+      return this.answerStandbyStatus(database, decoded.body);
+    }
     if (decoded.call === OracleNetCallId.ShipDatafile) {
       return this.receiveDatafile(database, key, decoded.body);
     }
@@ -108,18 +112,27 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       if (database.instance.state === 'SHUTDOWN') {
         return encodeResponse({ status: OracleNetCallStatus.Error, error: 'ORA-01034: ORACLE not available' });
       }
-      database.instance.receiveShippedRedo(
-        body.name, body.thread, body.sequence, body.scn, body.body);
+      database.instance.receiveShippedRedo(body);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
         result: {
           columns: [], rows: [], isQuery: false,
           message: `RFS: archived log thread ${body.thread} sequence ${body.sequence} received`,
+          standby: database.instance.standbyContact(),
         },
       });
     } catch (error) {
       return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
     }
+  }
+
+  private answerStandbyStatus(database: OracleDatabase, request: StandbyStatusRequest): Uint8Array {
+    const { instance } = database;
+    if (instance.state === 'SHUTDOWN') return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01034 });
+    if (configurationsDisagree(request, dataGuardMembers(instance.getParameter('log_archive_config')))) {
+      return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_16047 });
+    }
+    return encodeResponse({ status: OracleNetCallStatus.Ok, result: { columns: [], rows: [], isQuery: false, standby: instance.standbyContact() } });
   }
 
   private receiveDatafile(database: OracleDatabase, key: string, body: ShippedDatabaseFile): Uint8Array {

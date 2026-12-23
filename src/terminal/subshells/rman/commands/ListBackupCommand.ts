@@ -6,6 +6,7 @@
  */
 
 
+import { dbUniqueNameOf } from '../core/databaseRole';
 import { catalogTime } from '../catalog/recovery/CatalogStore';
 import { incarnationOfCatalogLines } from './RecoveryCatalogCommands';
 import { err, ok, type Result } from '../core/Result';
@@ -259,7 +260,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
     const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log), inCurrentIncarnation(ctx));
     if (selected.length === 0 && (range.backedUpTimes !== undefined || (range.like !== undefined && allListed) || range.completed !== undefined)) return [''];
-    return archivedLogLines(selected, ctx.dbName, ctx);
+    return archivedLogLines(selected, dbUniqueNameOf(ctx), ctx);
   }
 
   private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, expired: ReadonlySet<number>, recoverable = false): Result<string[], RmanError> {

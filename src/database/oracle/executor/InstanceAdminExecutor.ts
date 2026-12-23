@@ -109,6 +109,25 @@ export class InstanceAdminExecutor {
     return kind === 'SCN' ? Number(raw) : instantMsOf(raw, hostZoneOf(this.instance.hostClock()));
   }
 
+  private changeRole(action: string): string | null {
+    if (/^\s*FAILOVER\s+TO\s+\S+\s*$/i.test(action)) return this.instance.failover();
+    if (/^\s*ACTIVATE\s+(?:PHYSICAL\s+)?STANDBY\s+DATABASE\s*$/i.test(action)) return this.instance.failover('ABANDONED');
+    const committed = /^\s*COMMIT\s+TO\s+SWITCHOVER\s+TO\s+(PRIMARY|PHYSICAL\s+STANDBY)\b/i.exec(action);
+    if (committed) {
+      if (/PRIMARY/i.test(committed[1])) return this.instance.acceptSwitchover();
+      const only = this.instance.soleStandbyName();
+      return only === null ? ORACLE_ERRORS.ORA_16466 : this.instance.requestSwitchover(only);
+    }
+    const switchover = /^\s*SWITCHOVER\s+TO\s+(\S+?)(\s+VERIFY)?\s*$/i.exec(action);
+    if (switchover) {
+      if (switchover[2] !== undefined) return this.instance.verifySwitchover(switchover[1]);
+      return switchover[1].toUpperCase() === 'PRIMARY' ? this.instance.acceptSwitchover() : this.instance.requestSwitchover(switchover[1]);
+    }
+    const managed = /^\s*RECOVER\s+MANAGED\s+STANDBY\s+DATABASE\b(.*)$/i.exec(action);
+    if (managed) return /\bCANCEL\b/i.test(managed[1]) ? this.instance.stopManagedRecovery() : this.instance.startManagedRecovery();
+    return null;
+  }
+
   private completed(answer: string, success: string): ResultSet {
     if (!answer.startsWith(success)) throw oracleFailure(answer);
     return emptyResult(answer);
@@ -345,6 +364,8 @@ export class InstanceAdminExecutor {
       if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
       return emptyResult(answer);
     }
+    const roleChange = this.changeRole(stmt.action);
+    if (roleChange !== null) return rejected(roleChange);
     const flashbackMode = /^\s*FLASHBACK\s+(ON|OFF)\s*$/i.exec(stmt.action);
     if (flashbackMode) {
       return this.completed(this.instance.setFlashbackMode(flashbackMode[1].toUpperCase() === 'ON'), 'Database altered.');
@@ -360,38 +381,9 @@ export class InstanceAdminExecutor {
       this.instance.setForceLogging(forcedLogging[1] === undefined);
       return emptyResult('Database altered.');
     }
-    if (/^\s*(?:FAILOVER\s+TO\s+\S+|ACTIVATE\s+(?:PHYSICAL\s+)?STANDBY\s+DATABASE)\s*$/i
-      .test(stmt.action)) {
-      return emptyResult(this.instance.failover());
-    }
-    const ancienneForme = /^\s*COMMIT\s+TO\s+SWITCHOVER\s+TO\s+(PRIMARY|PHYSICAL\s+STANDBY)\b/i
-      .exec(stmt.action);
-    if (ancienneForme) {
-      if (/PRIMARY/i.test(ancienneForme[1])) {
-        return emptyResult(this.instance.acceptSwitchover());
-      }
-      const seule = this.instance.soleStandbyName();
-      return emptyResult(seule === null
-        ? 'ORA-16642: db_unique_name mismatch'
-        : this.instance.requestSwitchover(seule));
-    }
-    const bascule = /^\s*SWITCHOVER\s+TO\s+(\S+)\s*$/i.exec(stmt.action);
-    if (bascule) {
-      const cible = bascule[1].toUpperCase();
-      return emptyResult(cible === 'PRIMARY'
-        ? this.instance.acceptSwitchover()
-        : this.instance.requestSwitchover(cible));
-    }
     const protection = /^\s*SET\s+STANDBY\s+DATABASE\s+TO\s+MAXIMIZE\s+(PROTECTION|AVAILABILITY|PERFORMANCE)\s*$/i.exec(stmt.action);
     if (protection) {
       return emptyResult(this.instance.setProtectionMode(`MAXIMUM ${protection[1].toUpperCase()}` as ProtectionMode));
-    }
-    const managed = /^\s*RECOVER\s+MANAGED\s+STANDBY\s+DATABASE\b(.*)$/i.exec(stmt.action);
-    if (managed) {
-      const suite = managed[1].toUpperCase();
-      return emptyResult(/\bCANCEL\b/.test(suite)
-        ? this.instance.stopManagedRecovery()
-        : this.instance.startManagedRecovery());
     }
     const databaseZone = /^\s*SET\s+TIME_ZONE\s*=\s*(.+)$/i.exec(stmt.action);
     if (databaseZone) {

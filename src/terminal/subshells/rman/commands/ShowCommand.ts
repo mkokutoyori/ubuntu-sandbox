@@ -2,6 +2,7 @@
  * ShowCommand — SHOW ALL. Synchronous render of session configuration.
  */
 
+import { dbUniqueNameOf } from '../core/databaseRole';
 import { ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -22,7 +23,7 @@ export class ShowCommand implements IRmanCommand<string[]> {
   execute(_args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const { ctx, userChannels } = cmdCtx;
 
-    const header = `RMAN configuration parameters for database with db_unique_name ${ctx.dbName} are:`;
+    const header = `RMAN configuration parameters for database with db_unique_name ${dbUniqueNameOf(ctx)} are:`;
     if (this.scope === 'CHANNEL') {
       const channelLines = configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL').map(entry => entry.text);
       const lines: string[] = [header, ...(channelLines.length === 0 && !(userChannels && userChannels.size > 0) ? [NO_PARAMETERS] : channelLines)];
