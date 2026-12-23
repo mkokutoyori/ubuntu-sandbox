@@ -140,8 +140,8 @@ SQL> SELECT original_name, object_name, type
 
 ORIGINAL_NAME  OBJECT_NAME                      TYPE
 -------------- -------------------------------- ------
-ADOPTIONS      BIN$dKW7XhjOLh2nhMVvVUisOy==$0   TABLE
-SYS_C010054    BIN$ZMC7UunV9xx2kEhJGOstU9==$0   INDEX
+ADOPTIONS      BIN$VV8WoKW2vfnOtpGYoU5Ae2==$0   TABLE
+SYS_C010054    BIN$sv9pq5ITYyV19f5QjhgGRg==$0   INDEX
 ```
 
 Comme sur votre bureau, `DROP TABLE` ne détruit pas : il range dans une **corbeille**, sous un nom barbare qui commence par `BIN$`. On l'en ressort ainsi :
@@ -203,8 +203,8 @@ SQL> SELECT name, scn, guarantee_flashback_database AS garanti,
 
 NAME                    SCN GAR         MO
 ---------------- ---------- --- ----------
-AVANT_MIGRATION     1001218 YES        200
-AVANT_MENAGE        1000989 NO           0
+AVANT_MIGRATION     1001190 YES        200
+AVANT_MENAGE        1000988 NO           0
 
 SQL> SELECT flashback_on FROM v$database;
 
@@ -220,7 +220,7 @@ Sur le disque, cela donne un nouveau type de fichier, le **journal de flashback*
 ```console
 oracle@srv-ora:~$ ls -lh /u01/app/oracle/fast_recovery_area/ORCL/flashback
 total 201M
--rw-r----- 1 oracle oinstall 201M Jan 19 08:42 o1_mf_yoikjmiu_.flb
+-rw-r----- 1 oracle oinstall 201M Jan 19 08:41 o1_mf_ejlyezjg_.flb
 ```
 
 ```sqlplus
@@ -533,7 +533,7 @@ SQL> SELECT TO_CHAR(oldest_flashback_time, 'DD/MM HH24:MI') AS depuis,
 
 DEPUIS      RETENTION_TARGET         MO
 ----------- ---------------- ----------
-19/01 09:22             1440        200
+19/01 09:21             1440        200
 ```
 
 La vue **`V$FLASHBACK_DATABASE_LOG`** répond à **la** question à se poser avant tout voyage : *jusqu'où puis-je remonter ?* Ici, à l'activation, pas une minute avant.
@@ -643,7 +643,7 @@ channel ORA_DISK_2: SID=101 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of flashback command at 01/19/2027 12:52:42
+RMAN-03002: failure of flashback command at 01/19/2027 12:51:12
 RMAN-06796: Not enough flashback database log data to do FLASHBACK.
 ```
 
@@ -694,8 +694,8 @@ RMAN> LIST RESTORE POINT ALL;
 using target database control file instead of recovery catalog
 SCN              RSP Time  Type       Time      Name
 ---------------- --------- ---------- --------- ----
-1000989                               18-JAN-27 AVANT_MENAGE
-1001259                               19-JAN-27 AVANT_IMPORT
+1000988                               18-JAN-27 AVANT_MENAGE
+1001228                               19-JAN-27 AVANT_IMPORT
 ```
 
 Tiens, `AVANT_MENAGE` était toujours là. Il ne coûte rien, mais il ne sert plus à rien non plus. Un repère que l'on garde sans savoir pourquoi finit toujours par tromper quelqu'un :

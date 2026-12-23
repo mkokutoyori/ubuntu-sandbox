@@ -87,6 +87,8 @@ function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
   return (device as HostCapableDevice).oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
 }
 
+const epochOf = (value: unknown): number => new Date(value as string | Date).getTime();
+
 export class LinuxRmanContext implements IRmanOracleContext {
   readonly vfs: VfsAdapter;
   private _sysdbaExecutor: import('@/database/oracle/OracleExecutor').OracleExecutor | null = null;
@@ -511,23 +513,34 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return result.rows.map((row) => String(row[index]));
   }
 
-  private datafilesOverOracleNet(): DatafileInfo[] | null {
-    const result = this.askRemote('SELECT * FROM V$DATAFILE');
-    if (!result) return null;
-    const { columns, rows } = result;
-    const colonne = (nom: string): number =>
-      columns.findIndex((c) => c.name.toUpperCase() === nom);
-    const iFile = colonne('FILE#');
-    const iNom = colonne('NAME');
-    const iOctets = colonne('BYTES');
-    const iTs = colonne('TS#_NAME');
-    if (iFile < 0 || iNom < 0 || iOctets < 0 || iTs < 0) return null;
-    return rows.map((row) => ({
-      fileNo: Number(row[iFile]),
-      path: String(row[iNom]),
-      sizeBytes: Number(row[iOctets]),
-      tablespace: String(row[iTs]),
+  private remoteRecords(sql: string): ReadonlyArray<Readonly<Record<string, unknown>>> | null {
+    const result = this.askRemote(sql);
+    if (result === null) return null;
+    const names = result.columns.map((column) => column.name.toUpperCase());
+    return result.rows.map((row) => Object.fromEntries(names.map((name, index) => [name, row[index]])));
+  }
+
+  private archivedLogsOverOracleNet(): ArchivedLogRecord[] | null {
+    const logs = this.remoteRecords("SELECT * FROM V$ARCHIVED_LOG WHERE deleted = 'NO'");
+    if (logs === null) return null;
+    const incarnations = new Map((this.remoteRecords('SELECT * FROM V$DATABASE_INCARNATION') ?? []).map((row) => [Number(row.RESETLOGS_ID), Number(row['INCARNATION#'])]));
+    return logs.map((row) => ({
+      thread: Number(row['THREAD#']), sequence: Number(row['SEQUENCE#']), path: String(row.NAME),
+      firstScn: Number(row['FIRST_CHANGE#']), nextScn: Number(row['NEXT_CHANGE#']), firstTime: epochOf(row.FIRST_TIME), nextTime: epochOf(row.NEXT_TIME),
+      recid: Number(row.RECID), expired: row.STATUS === 'X', unavailable: row.STATUS === 'U', incarnation: incarnations.get(Number(row.RESETLOGS_ID)),
     }));
+  }
+
+  private datafilesOverOracleNet(): DatafileInfo[] | null {
+    const files = this.remoteRecords('SELECT * FROM V$DATAFILE');
+    return files === null ? null : files.map((row) => {
+      const readOnly = row.ENABLED === 'READ ONLY';
+      return {
+        fileNo: Number(row['FILE#']), path: String(row.NAME), sizeBytes: Number(row.BYTES), tablespace: String(row['TS#_NAME']),
+        readOnly, offline: row.STATUS === 'OFFLINE' || row.STATUS === 'SYSOFF' || row.STATUS === 'RECOVER',
+        ...(readOnly ? { frozenCheckpointScn: Number(row['CHECKPOINT_CHANGE#']) } : {}),
+      };
+    });
   }
 
   getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined {
@@ -880,26 +893,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   getArchivedLogs(): ReadonlyArray<ArchivedLogRecord> {
-    const distant = this.askRemote(
-      "SELECT thread#, sequence#, name, first_change#, next_change# FROM V$ARCHIVED_LOG WHERE deleted = 'NO'");
-    if (distant !== null) {
-      const colonne = (nom: string): number =>
-        distant.columns.findIndex((c) => c.name.toUpperCase() === nom);
-      const iThread = colonne('THREAD#');
-      const iSeq = colonne('SEQUENCE#');
-      const iNom = colonne('NAME');
-      const iFirst = colonne('FIRST_CHANGE#');
-      const iNext = colonne('NEXT_CHANGE#');
-      if (iSeq >= 0 && iNom >= 0) {
-        return distant.rows.map((row) => ({
-          thread: iThread < 0 ? 1 : Number(row[iThread]),
-          sequence: Number(row[iSeq]),
-          path: String(row[iNom]),
-          firstScn: iFirst < 0 ? 0 : Number(row[iFirst]),
-          nextScn: iNext < 0 ? 0 : Number(row[iNext]),
-        }));
-      }
-    }
+    const distant = this.archivedLogsOverOracleNet();
+    if (distant !== null) return distant;
     const tousEnregistres = this._oracle?.instance.getRuntimeState().archivedLogs ?? [];
     const enregistres = tousEnregistres.filter(l => !l.deleted);
     const instance = this._oracle?.instance;
