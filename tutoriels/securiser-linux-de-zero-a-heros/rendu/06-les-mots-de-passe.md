@@ -25,11 +25,11 @@ Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
 ```console
 root@srv-tilleuls:~# grep julien /var/log/auth.log | grep -E 'Failed password|Accepted password'
-Dec 23 16:46:41 srv-tilleuls sshd[87]: Failed password for julien from 203.0.113.66 port 39810 ssh2
-Dec 23 16:46:41 srv-tilleuls sshd[88]: Failed password for julien from 203.0.113.66 port 39818 ssh2
-Dec 23 16:46:41 srv-tilleuls sshd[89]: Failed password for julien from 203.0.113.66 port 39826 ssh2
-Dec 23 16:46:42 srv-tilleuls sshd[90]: Failed password for julien from 203.0.113.66 port 39832 ssh2
-Dec 23 16:46:42 srv-tilleuls sshd[91]: Accepted password for julien from 203.0.113.66 port 39844 ssh2
+Dec 23 18:59:18 srv-tilleuls sshd[81]: Failed password for julien from 203.0.113.66 port 42958 ssh2
+Dec 23 18:59:18 srv-tilleuls sshd[82]: Failed password for julien from 203.0.113.66 port 42962 ssh2
+Dec 23 18:59:19 srv-tilleuls sshd[83]: Failed password for julien from 203.0.113.66 port 42966 ssh2
+Dec 23 18:59:19 srv-tilleuls sshd[84]: Failed password for julien from 203.0.113.66 port 42978 ssh2
+Dec 23 18:59:19 srv-tilleuls sshd[85]: Accepted password for julien from 203.0.113.66 port 42994 ssh2
 ```
 
 Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis l'adresse de l'attaquant. Si quelqu'un avait regardé ce journal, il aurait compris. Nous apprendrons à le surveiller automatiquement dans la partie 3.
@@ -40,9 +40,9 @@ Au chapitre précédent, je vous ai dit que les mots de passe ne sont pas dans `
 
 ```console
 root@srv-tilleuls:~# grep -E '^(root|julien|daemon):' /etc/shadow
-root:$6$EuxdpvVHjjoXZmby$GadRK5CJr86CoEhdh4bRMt591v9LyYG4R0QLCZ4DiTcX49JqUa3t07yoxKYxnmkubkkVUtRFCUfKerjIq/6Um1:20810:0:99999:7:::
+root:$6$WVF0/MRJXiCziaE4$jPCujc5/2Z9Qpzm9MSxYr1fS8/uO3SWS8CD1FZGdWh5vn8.BE62h6hGowyH6CGT3mw0ShpIl6xQrGP.fXz.3G/:20810:0:99999:7:::
 daemon:*:20810:0:99999:7:::
-julien:$6$l44HhMXqB0d48baD$tEdM.ALAOxtgZMGfzSwvHzj3eRCmi2NoWHK5XVQQyDz0vEvC35nW1lJOCTpfKa.aju6.DXJdgtRtz7kVFD16H/:20810:0:99999:7:::
+julien:$6$tRtY3W5I4VAL3b2w$5SZrBfeBZ3VqNQ5T2nA.tb8j0LxLGu2q4FdTeeo15HUXDvyVX6t3J9IiNW0ltAktcsETsfiDcBA9K1VURSM2M.:20810:0:99999:7:::
 ```
 
 Rassurez-vous : vous ne verrez jamais `chaton` écrit en toutes lettres. Ce qui est stocké, c'est une **empreinte** du mot de passe (on dit aussi un **hachage**, ou *hash*). Une empreinte, c'est le résultat d'un calcul mathématique à **sens unique** : à partir du mot de passe, on calcule facilement l'empreinte, mais à partir de l'empreinte, il est impossible de retrouver le mot de passe.
@@ -58,8 +58,8 @@ L'empreinte de Julien se découpe en trois morceaux séparés par des `$` :
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
 | algorithme | `6` | `SHA-512`, l'un des algorithmes de hachage acceptés (`y` désignerait `yescrypt`, le défaut des versions récentes d'Ubuntu) |
-| sel | `l44HhMXqB0d48baD` | une valeur aléatoire, différente pour chaque compte |
-| empreinte | `tEdM.ALA…` | le résultat du calcul |
+| sel | `tRtY3W5I4VAL3b2w` | une valeur aléatoire, différente pour chaque compte |
+| empreinte | `5SZrBfeB…` | le résultat du calcul |
 
 Le **sel** (*salt*) est une valeur aléatoire mélangée au mot de passe avant le calcul. Grâce à lui, deux comptes qui ont le même mot de passe ont des empreintes **différentes**, et un attaquant ne peut pas préparer à l'avance un grand catalogue « mot de passe → empreinte ». La commande `openssl passwd` permet de calculer une empreinte nous-mêmes ; calculons deux fois celle de `chaton`, avec deux sels différents :
 
@@ -68,8 +68,8 @@ root@srv-tilleuls:~# openssl passwd -6 -salt Ab3dEf9h chaton
 $6$Ab3dEf9h$Dkr3Hp2ofvQGJSgNYkJvb5BepWm64gsDVh1zxLo0JJcTlLprM6bif6SxFwLx2yhxspvgjRSTaSJRTLVcYVHh5.
 root@srv-tilleuls:~# openssl passwd -6 -salt Q7rTz2Lp chaton
 $6$Q7rTz2Lp$QFjZpbB/GB4LnTQryj7mdyxZESuXowPwdyuiS6gidnM5Avahl//otRwCfW2Twc1626Y8SHevHtpVyjK0RASJ91
-root@srv-tilleuls:~# openssl passwd -6 -salt l44HhMXqB0d48baD chaton
-$6$l44HhMXqB0d48baD$tEdM.ALAOxtgZMGfzSwvHzj3eRCmi2NoWHK5XVQQyDz0vEvC35nW1lJOCTpfKa.aju6.DXJdgtRtz7kVFD16H/
+root@srv-tilleuls:~# openssl passwd -6 -salt tRtY3W5I4VAL3b2w chaton
+$6$tRtY3W5I4VAL3b2w$5SZrBfeBZ3VqNQ5T2nA.tb8j0LxLGu2q4FdTeeo15HUXDvyVX6t3J9IiNW0ltAktcsETsfiDcBA9K1VURSM2M.
 ```
 
 Même mot de passe, deux empreintes qui n'ont rien à voir. Et si on refait le calcul avec le sel de Julien, on retombe exactement sur l'empreinte stockée dans `/etc/shadow` : c'est ainsi que le système vérifie le mot de passe.
@@ -255,11 +255,11 @@ Côté serveur, la commande `faillock` montre les échecs enregistrés pour Juli
 root@srv-tilleuls:~# faillock --user julien
 julien:
 When                Type  Source                                           Valid
-2026-12-23 16:46:42 RHOST 203.0.113.66                                         V
-2026-12-23 16:46:42 RHOST 203.0.113.66                                         V
-2026-12-23 16:46:42 RHOST 203.0.113.66                                         V
-2026-12-23 16:46:42 RHOST 203.0.113.66                                         V
-2026-12-23 16:46:42 RHOST 203.0.113.66                                         V
+2026-12-23 18:59:19 RHOST 203.0.113.66                                         V
+2026-12-23 18:59:19 RHOST 203.0.113.66                                         V
+2026-12-23 18:59:19 RHOST 203.0.113.66                                         V
+2026-12-23 18:59:19 RHOST 203.0.113.66                                         V
+2026-12-23 18:59:19 RHOST 203.0.113.66                                         V
 root@srv-tilleuls:~# faillock --user julien --reset
 root@srv-tilleuls:~# faillock --user julien
 julien:

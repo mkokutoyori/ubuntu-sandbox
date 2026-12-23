@@ -3,6 +3,7 @@ import { kernelHostname } from '../KernelHostname';
 import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
+import { ACCOUNTS_OF_PACKAGE, adduserArgumentsOf } from '../iam/fs/SystemAccounts';
 import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
@@ -197,6 +198,8 @@ function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
 
 export function installPackage(host: PackageHost, entry: PackageEntry, version: string = entry.version): void {
   unpackShippedFiles(host, entry);
+  const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
+  if (accounts !== undefined && !host.userMgr.getUser(accounts.account.name)) host.adduser(adduserArgumentsOf(accounts));
   PROVISIONERS[entry.name]?.(host);
   for (const file of entry.programFiles ?? []) {
     host.vfs.mkdirp(file.slice(0, file.lastIndexOf('/')), 0o755, 0, 0);

@@ -126,9 +126,9 @@ describe('id allocation reads the live database', () => {
     await run(d, 'useradd -r svcA');
     await run(d, 'useradd -r svcB');
 
-    // Debian's SYS_UID_MAX is 999, and daemons really do get 999, 998, 997…
-    expect(uidOf(await run(d, 'id svcA'))).toBe(999);
-    expect(uidOf(await run(d, 'id svcB'))).toBe(998);
+    // SYS_UID_MAX is 999, held by fwupd-refresh on an Ubuntu Server image: the next ones get 998, 997…
+    expect(uidOf(await run(d, 'id svcA'))).toBe(998);
+    expect(uidOf(await run(d, 'id svcB'))).toBe(997);
   });
 
   it('the two ranges grow APART, so filling one never eats the other', async () => {

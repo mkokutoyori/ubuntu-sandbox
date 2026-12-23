@@ -283,6 +283,11 @@ export class LinuxProcessManager {
     process.args = image.slice(1);
   }
 
+  setCredentials(pid: number, user: string, uid: number, gid: number): void {
+    const process = this.processes.get(pid);
+    if (process instanceof LinuxProcess) Object.assign(process, { user, uid, gid, euid: uid, suid: uid, fsuid: uid, egid: gid, sgid: gid, fsgid: gid });
+  }
+
   setTitle(pid: number, title: string, original: readonly string[]): void {
     const process = this.processes.get(pid);
     if (!(process instanceof LinuxProcess)) return;
