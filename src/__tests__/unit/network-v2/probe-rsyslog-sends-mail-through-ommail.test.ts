@@ -7,7 +7,7 @@
  *
  * Measured before: module(load="ommail") could not be found, `sendmail` parsed
  * its arguments like mailx and never reached Postfix, `mailq` did not exist, and
- * Postfix refused (554) an 8-bit body nobody had declared. 12 of the 13 cases
+ * Postfix refused (554) an 8-bit body nobody had declared. 13 of the 14 cases
  * fall on the parent tree. The one that passes on both sides is the witness:
  * a SMTP session typed by hand already reached the mailbox.
  */
@@ -144,6 +144,10 @@ describe('the Postfix sendmail command', () => {
   it('mail and cron hand their messages to a running Postfix', async () => {
     await run('echo news | mail -s update margot');
     expect(await run('cat /var/mail/margot')).toMatch(/Received: by SRV \(Postfix, from userid 0\)[\s\S]*To: margot\nSubject: update/);
+  });
+
+  it('mailq and newaliases are files of /usr/bin, as the postfix package installs them', async () => {
+    expect(await run('which mailq newaliases')).toBe('/usr/bin/mailq\n/usr/bin/newaliases');
   });
 
   it('witness: a plain SMTP session reaches the mailbox', async () => {
