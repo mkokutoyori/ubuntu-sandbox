@@ -37,7 +37,21 @@ export interface FileEditorHost {
   makeDirectoryAsOracle(path: string): boolean;
 }
 
+export interface ClientProgram {
+  readonly pid: number;
+  readonly name: string;
+  readonly user: string;
+}
+
+export interface ClientProcess {
+  readonly pid: number;
+  run<T>(work: () => T): T;
+  end(exitCode: number): void;
+}
+
 export interface OracleClientHost {
+  startClientProcess(command: string, user?: string): ClientProcess;
+  clientProgram(): ClientProgram | null;
   oracleCaller(program: string, user?: string): OsSecurityContext;
   oracleClientFiles(session?: LinuxShellSession): ClientFiles;
 }

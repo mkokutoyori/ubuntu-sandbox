@@ -65,6 +65,7 @@ async function createUser(name: string, time: string, privilege = 'CREATE SESSIO
 
 describe('header', () => {
   it('carries the time of day, as the 19c client prints it', () => {
+    launch('sqlplus / as sysdba', '11:50:00');
     const shell = launch('sqlplus / as sysdba', '11:50:29');
     expect(banner(shell).slice(0, 6)).toEqual([
       '', 'SQL*Plus: Release 19.0.0.0.0 - Production on Thu Dec 10 11:50:29 2026', 'Version 19.3.0.0.0', '',

@@ -538,11 +538,8 @@ export class OracleInstance {
     this.initRedoLogs();
     this.defineInstanceServices();
     this.reattachRefreshActor();
-    this._listener.setLogSink((line) => {
-      this.getBus().publish({
-        topic: 'oracle.listener.connection-logged',
-        payload: { ...this.ref(), line },
-      });
+    this._listener.setLogSink(() => {
+      this.getBus().publish({ topic: 'oracle.listener.connection-logged', payload: this.ref() });
     });
   }
 
@@ -3105,8 +3102,6 @@ export class OracleInstance {
   alertLog(): AlertLog {
     return this._alertLog;
   }
-
-  getListenerLogLines(): string[] { return this._listener.renderLogLines(); }
 
   getListenerLog(): import('./listener/ListenerControl').ListenerConnectionLogEntry[] {
     return [...this._listener.getConnectionLog()];

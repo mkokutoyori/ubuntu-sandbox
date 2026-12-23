@@ -241,6 +241,8 @@ export const ORACLE_ERRORS = {
   ORA_12081: 'ORA-12081: update operation not allowed on table "%s"."%s"',
   ORA_54013: 'ORA-54013: INSERT operation disallowed on virtual columns',
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
+  ORA_02080: 'ORA-02080: database link is in use',
+  ORA_02081: 'ORA-02081: database link is not open',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
   ORA_02065: 'ORA-02065: illegal option for ALTER SYSTEM',
@@ -715,6 +717,7 @@ export const ORACLE_ERRORS = {
   ORA_12545: 'ORA-12545: Connect failed because target host or object does not exist',
   ORA_12514: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
   ORA_12528: 'ORA-12528: TNS:listener: all appropriate instances are blocking new connections',
+  ORA_12547: 'ORA-12547: TNS:lost contact',
   ORA_12541: 'ORA-12541: TNS:no listener',
 
   // ── Account Errors ──
@@ -1174,6 +1177,7 @@ export const TNS_ERRORS = {
   TNS_03505: 'TNS-03505: Failed to resolve name',
   /** No listener */
   TNS_01251: 'TNS-01251: Cannot set trace/log directory under ADR',
+  TNS_12528: 'TNS-12528: TNS:listener: all appropriate instances are blocking new connections',
   TNS_12541: 'TNS-12541: TNS:no listener',
   /** Connection refused — service unknown */
   TNS_12514: 'TNS-12514: TNS:listener does not currently know of service requested in connect descriptor',

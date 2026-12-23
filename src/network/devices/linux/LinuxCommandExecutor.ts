@@ -1,4 +1,5 @@
 import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
+import type { ClientProcess, ClientProgram } from '@/network/equipment/HostCapabilities';
 import { runGetfacl } from './acl/GetfaclCommand';
 import { runSetfacl } from './acl/SetfaclCommand';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
@@ -6319,6 +6320,36 @@ export class LinuxCommandExecutor {
     } finally {
       this.bashPids.pop();
     }
+  }
+
+  private runningClient: ClientProgram | null = null;
+
+  clientProgram(): ClientProgram | null {
+    return this.runningClient;
+  }
+
+  startClientProcess(command: string, user: string = this.userMgr.currentUser): ClientProcess {
+    const account = this.userMgr.getUser(user);
+    const { pid } = this.processMgr.spawn({
+      command, comm: command.split(' ')[0], user,
+      uid: account?.uid ?? this.userMgr.currentUid, gid: account?.gid ?? this.userMgr.currentGid,
+      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd, environ: this.environmentOfCommand(),
+    });
+    return {
+      pid,
+      run: (work) => {
+        const outer = this.runningClient;
+        this.runningClient = { pid, name: command.split(' ')[0], user };
+        try {
+          return this.withProcessIdentity(pid, work);
+        } finally {
+          this.runningClient = outer;
+        }
+      },
+      end: (exitCode) => {
+        if (this.processMgr.get(pid) !== undefined) this.processMgr.exit(pid, exitCode);
+      },
+    };
   }
 
   async withProcessIdentityAsync<T>(pid: number, fn: () => Promise<T>): Promise<T> {

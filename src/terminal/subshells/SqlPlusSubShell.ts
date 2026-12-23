@@ -6,6 +6,7 @@
  */
 
 import type { Equipment, HostCapableDevice } from '@/network';
+import type { ClientProcess } from '@/network/equipment/HostCapabilities';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
@@ -71,6 +72,12 @@ function terminalText(bytes: string): string {
   return bytes.endsWith('\n') && !bytes.endsWith('\n\n') ? bytes.slice(0, -1) : bytes;
 }
 
+function sqlPlusProcessTitle(args: readonly string[]): string {
+  const { connArgs } = parseSqlPlusInvocation([...args]);
+  const logon = connArgs?.[0];
+  return ['sqlplus', ...args.map((arg) => (arg === logon ? ' '.repeat(arg.length) : arg))].join(' ');
+}
+
 export class SqlPlusSubShell implements ISubShell {
   readonly kind = 'sqlplus';
   readonly connection = 'subshell' as const;
@@ -102,7 +109,35 @@ export class SqlPlusSubShell implements ISubShell {
     return SqlPlusSubShell.launch(device, args, paths, bind, osCtx, { clientOnly: true, silent: isSilentSqlPlus(args) });
   }
 
+  private client: ClientProcess | null = null;
+
   private static launch(
+    device: Equipment,
+    launchArgs: string[],
+    paths: (prefix: string) => readonly string[],
+    bind: (session: SQLPlusSession) => void,
+    osCtx: OsSecurityContext | undefined,
+    launchOptions: SqlPlusSessionOptions,
+  ): SqlPlusLaunch {
+    const client = (device as HostCapableDevice).startClientProcess?.(sqlPlusProcessTitle(launchArgs), osCtx?.osUser) ?? null;
+    if (client === null) return SqlPlusSubShell.launchClient(device, launchArgs, paths, bind, osCtx, launchOptions);
+    const identified = osCtx === undefined ? undefined : { ...osCtx, clientPid: client.pid };
+    const launched = client.run(() => SqlPlusSubShell.launchClient(device, launchArgs, paths, bind, identified, launchOptions));
+    if (launched.exited) client.end(launched.exitCode ?? 0);
+    else launched.subShell.client = client;
+    return launched;
+  }
+
+  private inClient(work: () => SubShellResult): SubShellResult {
+    return this.settled(this.client === null ? work() : this.client.run(work));
+  }
+
+  private settled(result: SubShellResult): SubShellResult {
+    if (result.exit) this.client?.end(result.exitCode ?? 0);
+    return result;
+  }
+
+  private static launchClient(
     device: Equipment,
     launchArgs: string[],
     paths: (prefix: string) => readonly string[],
@@ -272,7 +307,7 @@ export class SqlPlusSubShell implements ISubShell {
 
   endOfInput(): SubShellResult {
     if (this.dialog !== null) return { output: [], exit: true, exitCode: 0, prompt: '' };
-    return this.subShellResult('', this.session.endOfInput());
+    return this.inClient(() => this.subShellResult('', this.session.endOfInput()));
   }
 
   getPrompt(): string {
@@ -289,18 +324,18 @@ export class SqlPlusSubShell implements ISubShell {
   }
 
   handleInput(value: string): SubShellResult {
-    return this.dialog === null ? this.processLine(value) : this.continueLogin(value);
+    return this.processLine(value);
   }
 
   processLine(line: string): SubShellResult {
-    if (this.dialog !== null) return this.continueLogin(line);
-    return this.subShellResult(line, this.session.processLine(line));
+    return this.inClient(() => (this.dialog !== null ? this.continueLogin(line) : this.subShellResult(line, this.session.processLine(line))));
   }
 
   processLineCooperative(line: string): SubShellResult | Promise<SubShellResult> {
-    if (this.dialog !== null) return this.continueLogin(line);
-    const first = this.session.processLineSliced(line, SQL_SLICE_MS);
-    if (first.continuation === undefined) return this.subShellResult(line, first);
+    if (this.dialog !== null) return this.processLine(line);
+    const sliced = (): SQLPlusResult => this.session.processLineSliced(line, SQL_SLICE_MS);
+    const first = this.client === null ? sliced() : this.client.run(sliced);
+    if (first.continuation === undefined) return this.settled(this.subShellResult(line, first));
     return this.settleAcrossTurns(line, first);
   }
 
@@ -310,7 +345,7 @@ export class SqlPlusSubShell implements ISubShell {
       await yieldToEventLoop();
       current = current.continuation();
     }
-    return this.subShellResult(line, current);
+    return this.settled(this.subShellResult(line, current));
   }
 
   private subShellResult(line: string, result: SQLPlusResult): SubShellResult {
@@ -371,5 +406,6 @@ export class SqlPlusSubShell implements ISubShell {
 
   dispose(): void {
     this.session.disconnect();
+    this.client?.end(0);
   }
 }

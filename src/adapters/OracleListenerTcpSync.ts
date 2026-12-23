@@ -1,5 +1,6 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
+import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { OracleListenerNetworkBinding } from '@/database/oracle/listener/OracleListenerNetworkBinding';
 import { OracleNetServerHandler } from '@/database/oracle/listener/OracleNetServerHandler';
@@ -12,6 +13,8 @@ export interface OracleListenerTcpSyncCtx {
 interface TcpCapableEquipment {
   getTcpStack?: () => unknown;
 }
+
+type SocketOwnershipTable = Pick<TcpStack, 'listSockets' | 'setSocketOwner'>;
 
 type BindingHost = ConstructorParameters<typeof OracleListenerNetworkBinding>[0]['host'];
 
@@ -67,12 +70,18 @@ export class OracleListenerTcpSync {
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || typeof dev.getTcpStack !== 'function' || !db) return;
     const host: BindingHost = { getTcpStack: () => dev.getTcpStack!() } as BindingHost;
+    const listenerPid = this.daemonPid(dev, db.instance.config.sid);
     const binding = new OracleListenerNetworkBinding({
       host, listener: db.instance.listener,
-      listenerPid: this.daemonPid(dev, db.instance.config.sid),
+      listenerPid,
     });
     binding.setCallHandler(
-      new OracleNetServerHandler(() => this.ctx.resolveDatabase(deviceId)));
+      new OracleNetServerHandler(() => this.ctx.resolveDatabase(deviceId), (peer, serverPid) => {
+        const stack = dev.getTcpStack!() as SocketOwnershipTable;
+        const socket = stack.listSockets().find(({ remoteIp, remotePort }) => remoteIp === peer.remoteIp && remotePort === peer.remotePort);
+        const owner = serverPid ?? listenerPid;
+        if (socket !== undefined && owner !== undefined) stack.setSocketOwner(socket, owner);
+      }));
     try {
       binding.attach();
       this.bindings.set(deviceId, binding);

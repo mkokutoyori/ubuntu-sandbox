@@ -110,6 +110,7 @@ function remoteExecute(localDevice: HostCapableDevice, identifier: string, state
   const resolved = resolveOracleConnectTarget(localDevice, identifier, getOracleDatabase);
   if (resolved.ok === false) return { ok: false, error: resolved.error };
   if (resolved.remote === false) {
+    resolved.session?.close();
     if (resolved.db.instance.state === 'SHUTDOWN') return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
     const own = createSQLPlusSession(localDevice.getId(), ['/', 'as', 'sysdba'], { ...IDENTITY, isDbaGroup: true });
     const outputs = statements.map((sql) => own.session.processLine(`${sql};`).output.join('\n'));

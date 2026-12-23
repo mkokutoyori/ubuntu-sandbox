@@ -118,7 +118,7 @@ registerView({
     const bgRow = (sid: number, name: string): (string | number | null)[] => [
       saddr(sid), sid, 1, 0, bgPaddr(name, sid),
       0, null, 0, 2147483644, null, null, 'ACTIVE',
-      'DEDICATED', 0, 'SYS', 'oracle', String(sid),
+      'DEDICATED', 0, 'SYS', 'oracle', String(instance.getBackgroundProcesses().find(process => process.name === name)?.pid ?? sid),
       instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
       null, 0, null, null, null, null, null, 0, null, null, null,
       null, null, null, null, 0, 0, 0, 0, 0,
@@ -145,8 +145,8 @@ registerView({
         return [
         saddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
         userNumber(s.username), s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
-        'DEDICATED', userNumber(s.schema), s.schema, s.osUser, String(s.sid),
-        s.machine, 0, s.terminal, s.program, s.type,
+        'DEDICATED', userNumber(s.schema), s.schema, s.osUser, String(s.clientPid ?? s.sid),
+        s.machine, s.clientPort, s.terminal, s.program, s.type,
         null, current?.hashValue ?? 0, current?.sqlId ?? null, current?.childNumber ?? null,
         current?.execStart?.toISOString() ?? null, current?.execId ?? null,
         previous?.sqlId ?? null, previous?.hashValue ?? 0, previous?.childNumber ?? null,

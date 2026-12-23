@@ -52,7 +52,7 @@ import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, pars
 import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
-const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
+const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+(?:SET|CLOSE)\b/i;
 const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
 const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-00045', 'ORA-02396', 'ORA-02399']);
 const SEVERED_CONNECTION_CODES: ReadonlySet<string> = new Set(['ORA-03113', 'ORA-03135']);
@@ -66,7 +66,7 @@ import {
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { clientNlsOf } from '../nls/ClientNls';
-import { oracleNetResultOf, resultSetOf } from '../listener/OracleNetResultSet';
+import { bindMapOf, oracleNetResultOf, resultSetOf, wireBindsOf, type SqlPlusBinds } from '../listener/OracleNetResultSet';
 import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
 import {
   AUTOTRACE_OFF, AUTOTRACE_USAGE, PLAN_DISPLAY_QUERY, SESSION_IDENTIFIER_QUERY, STATISTIC_NUMBERS_QUERY,
@@ -458,6 +458,7 @@ export class SQLPlusSession {
     return `'${String(value).replace(/'/g, "''")}'`;
   }
 
+  private statementBinds: SqlPlusBinds | null = null;
   private bindHeadings: Array<{ literal: string; original: string; type: string | null }> = [];
 
   private relabelBindColumns(result: ResultSet): ResultSet {
@@ -478,14 +479,13 @@ export class SQLPlusSession {
   private withBinds(statement: string, isBlock: boolean): string {
     this.bindHeadings = [];
     const names = this.referencedBinds(statement);
-    if (names.length === 0 || !this.executor) return statement;
+    if (names.length === 0) return statement;
     const returningTail = isBlock ? null : /\bRETURN(?:ING)?\b[\s\S]*?\bINTO\b([\s\S]*)$/i.exec(statement);
-    const outputs = returningTail === null ? new Set<string>() : new Set([...returningTail[1].matchAll(/:([A-Za-z_]\w*)/g)].map(match => match[1].toUpperCase()));
-    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined) => {
-      if (literal !== undefined || name === undefined) return whole;
+    const outputsFrom = returningTail === null ? Infinity : statement.length - returningTail[1].length;
+    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined, offset: number) => {
+      if (literal !== undefined || name === undefined || offset >= outputsFrom) return whole;
       const bind = this.bindVariables.get(name.toUpperCase());
       if (!bind) return whole;
-      if (outputs.has(name.toUpperCase())) return whole;
       if (isBlock) return name;
       const rendered = this.bindLiteral(bind.value, bind.type);
       const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
@@ -494,8 +494,8 @@ export class SQLPlusSession {
       }
       return rendered;
     });
-    if (isBlock || outputs.size > 0) {
-      this.executor.sqlplusBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
+    if (isBlock || returningTail !== null) {
+      this.statementBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
     }
     return replaced;
   }
@@ -770,8 +770,8 @@ export class SQLPlusSession {
     }
   }
 
-  private executeOverOracleNet(sql: string, cursorText?: string): ResultSet {
-    const body = { sql, ...(cursorText === undefined ? {} : { cursorText }) };
+  private executeOverOracleNet(sql: string, cursorText?: string, binds: SqlPlusBinds | null = null): ResultSet {
+    const body = { sql, ...(cursorText === undefined ? {} : { cursorText }), ...(binds === null ? {} : { binds: wireBindsOf(binds) }) };
     let answer = this.callOverOracleNet({
       call: OracleNetCallId.Execute,
       body,
@@ -788,6 +788,10 @@ export class SQLPlusSession {
     const result = answer.result;
     if (!result) {
       throw new Error('ORA-03113: end-of-file on communication channel');
+    }
+    for (const [name, { value }] of bindMapOf(result.binds ?? [])) {
+      const bind = binds?.get(name);
+      if (bind !== undefined) bind.value = value;
     }
     if (result.currentSchema !== undefined) this.serverCurrentSchema = result.currentSchema;
     return resultSetOf(result);
@@ -1952,13 +1956,14 @@ export class SQLPlusSession {
       if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
-    if (this.executor) this.executor.sqlplusBinds = null;
+    this.statementBinds = null;
     if (block === null || block.entersBuffer) {
       this.lastStatement = block?.written ?? typed;
       this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     }
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
+    if (this.executor) this.executor.sqlplusBinds = this.statementBinds;
     const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(cased) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
@@ -2062,7 +2067,7 @@ export class SQLPlusSession {
 
     try {
       return follow(this.netSession
-        ? this.executeOverOracleNet(sql)
+        ? this.executeOverOracleNet(sql, undefined, this.statementBinds)
         : this.db.executeSqlSliced(this.executor, sql, sliceMs));
     } catch (err: unknown) {
       return failedOnServer(err);
