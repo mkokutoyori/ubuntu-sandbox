@@ -9,7 +9,7 @@ import { stripLocalQualifier } from '../../LocalAccountName';
  */
 
 import type { TcpStream as TcpConnection } from '@/network/tcp/types';
-import type { WindowsFileSystem, WinFSEntry } from '../../WindowsFileSystem';
+import type { FileActor, WindowsFileSystem, WinFSEntry } from '../../WindowsFileSystem';
 import type { WindowsUserManager } from '../../WindowsUserManager';
 import type { SmbShareTable } from './SmbShareTable';
 import type { SmbSessionTable } from './SmbSessionTable';
@@ -139,6 +139,10 @@ export class SmbServerHandler {
       if (!perm) { denyAccess(); return null; }
       return { share, user, groups: groupsFor(user), denyOnly: denyOnlyFor(user), canWrite: perm !== 'Read' };
     };
+
+    const remoteActor = (tree: OpenTree): FileActor => ({
+      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System',
+    });
 
     const openWritableTree = (parsed: Record<string, unknown>): OpenTree | null => {
       const tree = openTree(parsed);
@@ -311,6 +315,8 @@ export class SmbServerHandler {
           const entry = existing(located); if (!entry) return;
           if (entry.type === 'directory') { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
           if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
+          const infected = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.openRefusal(located.abs));
+          if (infected !== null) { refuse('STATUS_VIRUS_INFECTED'); return; }
           reply({ ok: true, content: entry.content });
           break;
         }
@@ -329,9 +335,9 @@ export class SmbServerHandler {
           }
           const written = String(parsed.content ?? '');
           const declared = Number(parsed.declaredSize ?? 0);
-          const result = declared > written.length
+          const result = this.ctx.fs.actingAs(remoteActor(tree), () => declared > written.length
             ? this.ctx.fs.createDeferredFile(located.abs, () => written + '\0'.repeat(declared - written.length), declared)
-            : this.ctx.fs.createFile(located.abs, written);
+            : this.ctx.fs.createFile(located.abs, written));
           if (!result.ok) { refuse('STATUS_INVALID_PARAMETER', result.error); return; }
           reply({ ok: true });
           break;

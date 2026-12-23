@@ -8,6 +8,7 @@
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+import { DEFENDER_LOG } from './defender/DefenderEvents';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { FIREWALL_OPERATIONAL_LOG } from './firewallOperationalLog';
 import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
@@ -225,6 +226,9 @@ export class PSEventLogProvider {
     // enregistrée, démarrée, action lancée puis terminée. C'est là qu'on
     // va voir pourquoi une tâche n'a pas fait ce qu'on croyait ; sans
     // lui, `Get-WinEvent` répondait que le journal n'existe pas.
+    this.logs.set(DEFENDER_LOG.toLowerCase(), {
+      logName: DEFENDER_LOG, created: simulationDate(), maxSizeKB: 16384, overflow: 'OverwriteAsNeeded', entries: [],
+    });
     this.logs.set(FIREWALL_OPERATIONAL_LOG.toLowerCase(), {
       logName: FIREWALL_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
     });

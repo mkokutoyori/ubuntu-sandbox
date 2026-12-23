@@ -51,3 +51,7 @@ export function updateTitle(update: CumulativeUpdate): string {
 export function updateIdOf(update: CumulativeUpdate): string { return uuidFromSeed(`windows-update:${update.kbId}`); }
 
 export function categoryIdOf(_update: CumulativeUpdate): string { return SECURITY_UPDATES_CATEGORY; }
+
+export function firstReleaseMs(build: string): number {
+  return Date.parse((CUMULATIVE_UPDATES.find((update) => update.build === build) ?? CUMULATIVE_UPDATES[0]).releasedOn);
+}

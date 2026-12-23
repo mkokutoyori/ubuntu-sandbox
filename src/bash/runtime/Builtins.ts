@@ -37,6 +37,7 @@ export interface BuiltinIO {
   wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number): string };
   historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
   stat?(path: string): { type: 'file' | 'directory'; searchable?: boolean } | null;
+  absenceOf?(path: string): string;
 }
 
 export interface BuiltinResult {
@@ -259,13 +260,13 @@ function builtinPushd(args: string[], env: Environment, io?: BuiltinIO): Builtin
   if (operands.length === 0) {
     if (stack.length === 0) return fail('bash: pushd: no other directory', 1);
     const next = stack[0];
-    const moved = builtinCd([next], env, io);
+    const moved = builtinCd([next], env, io, 'pushd');
     if (moved.exitCode !== 0) return moved;
     stack[0] = current;
     env.setArray('DIRSTACK', stack);
     return { output: directoryListing(env, ''), exitCode: 0 };
   }
-  const moved = builtinCd([operands[0]], env, io);
+  const moved = builtinCd([operands[0]], env, io, 'pushd');
   if (moved.exitCode !== 0) return moved;
   env.setArray('DIRSTACK', [current, ...stack]);
   return { output: directoryListing(env, ''), exitCode: 0 };
@@ -280,7 +281,7 @@ function builtinPopd(args: string[], env: Environment, io?: BuiltinIO): BuiltinR
     return { output: directoryListing(env, ''), exitCode: 0 };
   }
   const target = stack.shift() as string;
-  const moved = builtinCd([target], env, io);
+  const moved = builtinCd([target], env, io, 'popd');
   if (moved.exitCode !== 0) return moved;
   env.setArray('DIRSTACK', stack);
   return { output: directoryListing(env, ''), exitCode: 0 };
@@ -384,23 +385,23 @@ function assignScalar(env: Environment, reference: string, value: string): void 
 
 // ─── cd ─────────────────────────────────────────────────────────
 
-function builtinCd(args: string[], env: Environment, io?: BuiltinIO): BuiltinResult {
+function builtinCd(args: string[], env: Environment, io?: BuiltinIO, name = 'cd'): BuiltinResult {
   // cd accepts at most one argument
   if (args.length > 1) {
-    return fail(`bash: cd: too many arguments`, 1);
+    return fail(`bash: ${name}: too many arguments`, 1);
   }
 
   let target: string;
   if (args.length === 0) {
     const home = env.get('HOME');
     if (!home) {
-      return fail(`bash: cd: HOME not set`, 1);
+      return fail(`bash: ${name}: HOME not set`, 1);
     }
     target = home;
   } else if (args[0] === '-') {
     const oldpwd = env.get('OLDPWD');
     if (!oldpwd) {
-      return fail(`bash: cd: OLDPWD not set`, 1);
+      return fail(`bash: ${name}: OLDPWD not set`, 1);
     }
     target = oldpwd;
   } else {
@@ -435,13 +436,13 @@ function builtinCd(args: string[], env: Environment, io?: BuiltinIO): BuiltinRes
     const absPath = io.resolvePath(resolved);
     const info = io.stat(absPath);
     if (!info) {
-      return fail(`bash: cd: ${args[0] ?? resolved}: No such file or directory`, 1);
+      return fail(`bash: ${name}: ${args[0] ?? resolved}: ${io.absenceOf?.(absPath) ?? 'No such file or directory'}`, 1);
     }
     if (info.type !== 'directory') {
-      return fail(`bash: cd: ${args[0] ?? resolved}: Not a directory`, 1);
+      return fail(`bash: ${name}: ${args[0] ?? resolved}: Not a directory`, 1);
     }
     if (info.searchable === false) {
-      return fail(`bash: cd: ${args[0] ?? resolved}: Permission denied`, 1);
+      return fail(`bash: ${name}: ${args[0] ?? resolved}: Permission denied`, 1);
     }
   }
 

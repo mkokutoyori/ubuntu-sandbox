@@ -147,7 +147,7 @@ import { NON_INTERACTIVE_HOST } from '@/powershell/cmdlets/confirmation';
 import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
-import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
@@ -189,6 +189,7 @@ function dotNetIoMessage(absPath: string, win32Error: string | undefined): strin
 }
 
 function dotNetIoError(absPath: string, win32Error: string | undefined): Error {
+  if (win32Error === WIN32_MESSAGES.get(225)) return new VirusInfectedError(absPath);
   return win32Error === WIN32_MESSAGES.get(5) ? new UnauthorizedAccessError(absPath) : new Error(dotNetIoMessage(absPath, win32Error));
 }
 
@@ -3876,6 +3877,9 @@ class WindowsWsusAdapter implements IWsusProvider {
     return role;
   }
 
+  listProducts() { return this.requireRole('Get-WsusProduct').listProducts(); }
+  selectProduct(title: string, enabled: boolean) { this.requireRole('Set-WsusProduct').selectProduct(title, enabled); }
+  synchronise() { this.requireRole('Get-WsusServer').synchroniseCatalog(); }
   listCatalog() { return this.requireRole('Get-WsusUpdate').listCatalog(); }
   listComputers() { return this.requireRole('Get-WsusComputer').listComputers(); }
   listGroups() { return this.requireRole('Get-WsusServer').listGroups(); }
@@ -4190,6 +4194,7 @@ export function createWindowsPSProviders(
     rdp:            new WindowsRdpAdapter(pc),
     cluster:        pc.getRoleManager() ? new WindowsClusterAdapter(pc) : null,
     wsus:           pc.getRoleManager() ? new WindowsWsusAdapter(pc) : null,
+    defender:       { engine: pc.defender, isAdmin: () => pc.getUserManager().isCurrentUserAdmin(), machineId: () => pc.machineUuid() },
     windowsUpdate:  new WindowsUpdateClientAdapter(pc),
     power:          { request: (kind) => pc.power.requestFromCim(kind) },
     print:          pc.getRoleManager() ? new WindowsPrintAdapter(pc) : null,

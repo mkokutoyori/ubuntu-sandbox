@@ -14,8 +14,11 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
+import { DEFENDER_LOG, DEFENDER_SOURCE } from './windows/defender/DefenderEvents';
+import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
 import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
-import { installedUpdates, updateBuildRevision } from './windows/updates/InstalledUpdates';
+import { currentBuild, installedUpdates, updateBuildRevision } from './windows/updates/InstalledUpdates';
 import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
 import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
@@ -148,7 +151,8 @@ import type { WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
-import { WindowsFileSystem } from './windows/WindowsFileSystem';
+import { WindowsFileSystem, type FileActor } from './windows/WindowsFileSystem';
+import { firstReleaseMs } from './windows/updates/WindowsReleases';
 import { HostsFile } from './HostsFile';
 import { LlmnrAgent } from '../llmnr/LlmnrAgent';
 import { LLMNR_RECORD_TTL } from '../llmnr/types';
@@ -816,6 +820,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     };
     this.startScheduledTaskTicker();
     this.installOracleInstantClient();
+    this.fs.attachContentInspector(this.defender);
   }
 
   // ─── LLMNR / mDNS (client DNS Windows) ──────────────────────────
@@ -4408,6 +4413,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.hardware.adapters = nics;
   }
 
+  machineUuid(): string {
+    return this.hardware.productUuid;
+  }
+
   readonly netAdapterRss = new NetAdapterRssStore(() => this.hardware.cpu.sockets);
 
   adapterAlias(portName: string): string {
@@ -4718,6 +4727,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   attachReplayAwait(port: ReplayAwait | null): void {
     this.replayAwait = port;
+  }
+
+  private outsideTypedCommand<T>(work: () => T): T {
+    const typed = this.replayAwait;
+    this.replayAwait = null;
+    try {
+      return work();
+    } finally {
+      this.replayAwait = typed;
+    }
   }
 
   private queryDnsServerAwaiting(server: IPAddress, qname: string, qtype: string): DnsMessage | null {
@@ -5086,6 +5105,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const stem = this.programStemOf(parts[0]);
     const cmd = stem ?? parts[0].toLowerCase();
     let args = parts.slice(1);
+
+    if (stem === 'mpcmdrun') return this.runMpCmdRun(args);
 
     // Bare drive letter (e.g. "D:" or "D:\\path") — change current drive
     // and restore the per-drive last cwd. Real cmd.exe: typing `D:` at the
@@ -6014,6 +6035,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (lower === 'date') return this.cmdDate(args);
     if (lower === 'time') return this.cmdTime(args);
     if (lower === 'eventcreate' || lower === 'eventcreate.exe') return this.runEventcreate(args);
+    if (lower === 'mpcmdrun') return this.runMpCmdRun(args);
     if (lower === 'secedit' || lower === 'secedit.exe') return this.runSecedit(args, this.fs, this.cwd);
     if (lower === 'sc' || lower === 'sc.exe') {
       return cmdSc(
@@ -6287,7 +6309,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   advanceTime(ms: number): void {
     let remaining = ms;
     for (let trigger = 0; trigger < 20_000; trigger++) {
-      const wait = Math.min(this.nextScheduledTrigger(), this.updateAgent.nextDueMs()) - this.simulatedDate().getTime();
+      const wait = Math.min(this.nextScheduledTrigger(), this.updateAgent.nextDueMs(), this.defender.nextDueMs()) - this.simulatedDate().getTime();
       if (!(wait > 0 && wait < remaining)) break;
       this.stepClock(wait);
       this.runDueWork(wait);
@@ -6307,6 +6329,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
     this.enforceRdpSessionLimits();
     if (this.isPoweredOn) this.updateAgent.tick();
+    if (this.isPoweredOn) this.defender.tick();
   }
 
   /**
@@ -7461,8 +7484,43 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     record: (eventId, message, data) => {
       this.eventLog.writeEventLog('System', 'Microsoft-Windows-WindowsUpdateClient', eventId, 'Information', message, data);
     },
+    refreshDefinitions: () => { this.defender.updateDefinitions('InternalDefinitionUpdateServer'); },
     restart: () => { this.power.restartForUpdates(); },
   });
+
+  private defenderActor(): FileActor {
+    const user = this.userMgr.currentUser;
+    const process = this.powerShellHostPids.length > 0 ? 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' : 'C:\\Windows\\System32\\cmd.exe';
+    return { user: this.userMgr.qualifiedAccountName(user) ?? user, process };
+  }
+
+  readonly defender: DefenderEngine = new DefenderEngine({
+    registry: this.registry,
+    files: () => this.fs,
+    serviceRunning: () => this.svcMgr.getService(DEFENDER_SERVICE)?.state === 'Running',
+    tamperProtected: () => this.getDeviceType() !== 'windows-server',
+    factoryDefinitionsMs: () => firstReleaseMs(currentBuild(this.registry)),
+    nowMs: () => this.simulatedDate().getTime(),
+    minuteOfDay: (atMs) => {
+      const local = ZonedDate.in(atMs, this.identity.timezone);
+      return { weekday: local.getDay(), minute: local.getHours() * 60 + local.getMinutes() };
+    },
+    actor: () => this.defenderActor(),
+    record: ({ id, level, message }) => { this.eventLog.writeEventLog(DEFENDER_LOG, DEFENDER_SOURCE, id, level, message); },
+    definitionSources: {
+      InternalDefinitionUpdateServer: (current) => this.updateAgent.intranetDefinitions(current),
+      MicrosoftUpdateServer: () => this.updateAgent.publicDefinitions(),
+      MMPC: () => this.updateAgent.publicDefinitions(),
+    },
+  });
+
+  private runMpCmdRun(args: string[]): string {
+    const { output, exitCode } = cmdMpCmdRun({
+      engine: this.defender, isAdmin: this.userMgr.isCurrentUserAdmin(), logFolder: this.getEnvVars().get('TEMP') ?? 'C:\\Windows\\Temp', resolvePath: (path) => this.fs.normalizePath(path, this.cwd),
+    }, args);
+    this.commandExitStatus = exitCode;
+    return output;
+  }
 
   /** Get the process manager (for PowerShellExecutor and other integrations) */
   getProcessManager(): WindowsProcessManager { return this.procMgr; }
@@ -8229,7 +8287,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         isServerEdition: () => this.getDeviceType() === 'windows-server',
         isDomainMember: () => this.domainMembership !== null || this.getDirectoryStore() !== null,
         domainSource: () => this.w32DomainSource(),
-        resolve: (name) => this.resolveHostnameSync(name)?.toString() ?? null,
+        resolve: (name) => this.outsideTypedCommand(() => this.resolveHostnameSync(name)?.toString() ?? null),
         isServiceRunning: () => this.getIsPoweredOn() && this.svcMgr.isStarted('W32Time'),
         writeEvent: (id, level, message) => {
           this.eventLog.writeEventLog('System', 'Microsoft-Windows-Time-Service', id, level, message);

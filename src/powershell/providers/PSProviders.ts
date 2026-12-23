@@ -12,6 +12,8 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
+
 import type { JobOrigin } from './JobTable';
 import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
 import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
@@ -1077,6 +1079,7 @@ export interface IClusterProvider {
 export interface WsusOpResult { ok: boolean; message: string }
 
 export interface WsusUpdateInfo {
+  readonly id: string;
   readonly kbId: string;
   readonly title: string;
   readonly classification: string;
@@ -1093,7 +1096,12 @@ export interface WsusComputerInfo {
   readonly lastStatusMs: number;
 }
 
+export interface WsusProductInfo { readonly title: string; readonly id: string; readonly enabled: boolean }
+
 export interface IWsusProvider {
+  listProducts(): WsusProductInfo[];
+  selectProduct(title: string, enabled: boolean): void;
+  synchronise(): void;
   listCatalog(): WsusUpdateInfo[];
   listComputers(): WsusComputerInfo[];
   listGroups(): string[];
@@ -2069,6 +2077,7 @@ export interface PSProviders {
   readonly rdp:            IRdpProvider            | null;
   readonly cluster:        IClusterProvider        | null;
   readonly wsus:           IWsusProvider           | null;
+  readonly defender: { readonly engine: DefenderEngine; readonly isAdmin: () => boolean; readonly machineId: () => string } | null;
   readonly windowsUpdate:  IWindowsUpdateProvider  | null;
   readonly power:          IPowerProvider          | null;
   readonly print:          IPrintProvider          | null;
