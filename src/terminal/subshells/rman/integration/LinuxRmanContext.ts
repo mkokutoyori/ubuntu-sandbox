@@ -30,7 +30,7 @@ import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplic
 import type { OracleNetResult } from '@/network/oracle-net/wire/OracleNetCall';
 import type { HostCapableDevice } from '@/network';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
-import type { ConnectPeerOutcome } from './IRmanOracleContext';
+import type { ChannelSessionDescription, HostCommandOutcome, ConnectPeerOutcome } from './IRmanOracleContext';
 import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
@@ -83,8 +83,13 @@ interface SqlAnswer {
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
+const sqlLiteral = (text: string): string => `'${text.replace(/'/g, "''")}'`;
+
 function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
-  return (device as HostCapableDevice).oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
+  const host = device as HostCapableDevice;
+  const caller = host.oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
+  const clientPid = host.clientProgram?.()?.pid;
+  return clientPid === undefined ? caller : { ...caller, clientPid };
 }
 
 const epochOf = (value: unknown): number => new Date(value as string | Date).getTime();
@@ -93,6 +98,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
   readonly vfs: VfsAdapter;
   private _sysdbaExecutor: import('@/database/oracle/OracleExecutor').OracleExecutor | null = null;
   private _rmanSid: number | null = null;
+  private _pollingSid: number | null = null;
+  private readonly _peerSessions = new Map<number, OracleNetSession>();
   private _rmanStatusRow: RmanStatusKey | null = null;
 
   private constructor(
@@ -101,6 +108,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     private readonly _netSession: OracleNetSession | null = null,
     private readonly _launchingUser?: string,
     private readonly _connectIdentifier?: string,
+    private readonly _dialPeerSession?: () => OracleNetSession | null,
   ) {
     this.vfs    = this._buildVfsAdapter();
   }
@@ -119,9 +127,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.hostClock().nowMs() ?? device.hostWallClock?.().nowMs() ?? simulationNowMs();
   }
 
-  runHostCommand(command: string): string {
-    const device = this._device as unknown as { runHostCommandSync?: (line: string) => string };
-    return device.runHostCommandSync?.(command) ?? '';
+  runHostCommand(command: string): HostCommandOutcome {
+    const device = this._device as unknown as { runHostCommandSync?: (line: string) => string; hostCommandExitCode?: () => number };
+    const output = device.runHostCommandSync?.(command) ?? '';
+    return { output, exitCode: device.hostCommandExitCode?.() ?? 0 };
   }
 
   spendHostTime(ms: number): void {
@@ -180,7 +189,13 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     return {
       ok: true,
-      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser, identifier),
+      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser, identifier, () => {
+        const again = resolveOracleConnectTarget(localDevice as unknown as HostCapableDevice, identifier, getOracleDatabase);
+        if (again.ok === false || again.session === undefined) return null;
+        if (LinuxRmanContext.logonOn(again.session, localDevice, credentials, launchingUser) === null) return again.session;
+        again.session.close();
+        return null;
+      }),
       deviceId,
       remote: resolved.remote,
     };
@@ -205,9 +220,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   disconnect(): void {
-    if (this._netSession === null || !this._netSession.isOpen()) return;
-    callOverOracleNet(this._netSession, { call: OracleNetCallId.Logoff, body: {} });
-    this._netSession.close();
+    for (const sid of [...this._peerSessions.keys()]) this.closeChannelSession(sid);
+    if (this._netSession !== null) LinuxRmanContext.logoffFrom(this._netSession);
+  }
+
+  private static logoffFrom(session: OracleNetSession): void {
+    if (!session.isOpen()) return;
+    callOverOracleNet(session, { call: OracleNetCallId.Logoff, body: {} });
+    session.close();
   }
 
   static forDevice(device: Equipment, launchingUser?: string): LinuxRmanContext {
@@ -690,8 +710,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
   attachRmanSession(): number | null {
     if (this._rmanSid !== null) return this._rmanSid;
     if (this._netSession) {
-      const sid = Number(this.askRemoteScalar("SELECT SYS_CONTEXT('USERENV', 'SID') AS SID FROM DUAL", 'SID'));
-      this._rmanSid = Number.isInteger(sid) && sid > 0 ? sid : null;
+      this._rmanSid = LinuxRmanContext.sidServing(this._netSession);
+      this._pollingSid = this.openChannelSession();
       return this._rmanSid;
     }
     const oracle = this._oracle;
@@ -700,13 +720,67 @@ export class LinuxRmanContext implements IRmanOracleContext {
       const connection = oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser));
       this._sysdbaExecutor = connection.executor;
       this._rmanSid = connection.sid;
+      this._pollingSid = this.openChannelSession();
     } catch {
       return null;
     }
     return this._rmanSid;
   }
 
+  private static sidServing(session: OracleNetSession): number | null {
+    const answer = executeOverOracleNet(session, "SELECT SYS_CONTEXT('USERENV', 'SID') AS SID FROM DUAL");
+    const sid = Number(answer.status === OracleNetCallStatus.Error ? NaN : answer.result?.rows[0]?.[0]);
+    return Number.isInteger(sid) && sid > 0 ? sid : null;
+  }
+
+  openChannelSession(): number | null {
+    if (this._netSession !== null) {
+      const session = this._dialPeerSession?.() ?? null;
+      if (session === null) return null;
+      const sid = LinuxRmanContext.sidServing(session);
+      if (sid === null) session.close();
+      else this._peerSessions.set(sid, session);
+      return sid;
+    }
+    if (!this._oracle || this._oracle.instance.state === 'SHUTDOWN') return null;
+    try {
+      return this._oracle.connectAsSysdba(rmanCallerOn(this._device, this._launchingUser)).sid;
+    } catch {
+      return null;
+    }
+  }
+
+  closeChannelSession(sid: number): void {
+    const peer = this._peerSessions.get(sid);
+    if (peer !== undefined) {
+      LinuxRmanContext.logoffFrom(peer);
+      this._peerSessions.delete(sid);
+    } else if (this._netSession === null && this.isChannelSessionOpen(sid)) this._oracle?.disconnect(sid);
+  }
+
+  isChannelSessionOpen(sid: number): boolean {
+    if (this._netSession !== null) return this._peerSessions.get(sid)?.isOpen() === true;
+    return this._oracle?.getConnections().some(connection => connection.sid === sid) === true;
+  }
+
+  describeChannelSession(sid: number, { module, clientInfo }: ChannelSessionDescription): void {
+    const peer = this._peerSessions.get(sid);
+    if (peer !== undefined) {
+      const calls = [
+        ...(module === undefined ? [] : [`SET_MODULE(${sqlLiteral(module)}, NULL);`]),
+        ...(clientInfo === undefined ? [] : [`SET_CLIENT_INFO(${clientInfo === null ? 'NULL' : sqlLiteral(clientInfo)});`]),
+      ];
+      executeOverOracleNet(peer, `BEGIN ${calls.map(call => `DBMS_APPLICATION_INFO.${call}`).join(' ')} END;`);
+      return;
+    }
+    const session = this._oracle?.getSession(sid);
+    if (module !== undefined) session?.setModule(module, null);
+    if (clientInfo !== undefined) session?.setClientInfo(clientInfo);
+  }
+
   detachRmanSession(): void {
+    if (this._pollingSid !== null) this.closeChannelSession(this._pollingSid);
+    this._pollingSid = null;
     if (this._rmanSid !== null && !this._netSession) this._oracle?.disconnect(this._rmanSid);
     this._rmanSid = null;
     this._sysdbaExecutor = null;
@@ -747,7 +821,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   setRmanClientInfo(info: string | null): void {
-    const value = info === null ? 'NULL' : `'${info.replace(/'/g, "''")}'`;
+    const value = info === null ? 'NULL' : sqlLiteral(info);
     this.runSqlStatement(`BEGIN DBMS_APPLICATION_INFO.SET_CLIENT_INFO(${value}); END;`);
   }
 

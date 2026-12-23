@@ -1,3 +1,5 @@
+import { ChannelSessions } from './core/channelSessions';
+import type { ClientProcess, HostCapableDevice } from '@/network/equipment/HostCapabilities';
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
@@ -76,6 +78,8 @@ export interface RmanLaunch {
   readonly bequeathLogonError?: () => string | undefined;
 }
 
+const RMAN_PROCESS_TITLE = 'rman';
+
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
   readonly connection = 'subshell' as const;
@@ -93,6 +97,8 @@ export class ReactiveRmanSubShell implements ISubShell {
   private readonly _typed: string[] = [];
   private _readsCommandFile = false;
 
+  private _client: ClientProcess | null = null;
+
   private constructor(
     private readonly _session: IRmanSession,
     private readonly _spool: RmanSpool,
@@ -101,6 +107,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     oracleWatcher: OracleInstanceWatcherActor | null = null,
   ) {
     this._loggerActor   = loggerActor;
+    this._channels = new AutomaticChannelSession(_session.channelSessions ?? new ChannelSessions({}));
     this._oracleWatcher = oracleWatcher;
     const sources = _session.completionSources?.();
     this._completer = sources === undefined ? null : new RmanCompleter(sources);
@@ -135,6 +142,18 @@ export class ReactiveRmanSubShell implements ISubShell {
     device: Equipment,
     args: string[],
     launch: RmanLaunch = {},
+  ): { subShell: ReactiveRmanSubShell; banner: string[]; exited: boolean } {
+    const client = (device as HostCapableDevice).startClientProcess?.(RMAN_PROCESS_TITLE, launch.user) ?? null;
+    if (client === null) return ReactiveRmanSubShell._launch(device, args, launch);
+    const launched = client.run(() => ReactiveRmanSubShell._launch(device, args, launch));
+    launched.subShell._client = client;
+    return launched;
+  }
+
+  private static _launch(
+    device: Equipment,
+    args: string[],
+    launch: RmanLaunch,
   ): { subShell: ReactiveRmanSubShell; banner: string[]; exited: boolean } {
     const localId = (device as { id?: string }).id ?? 'default';
     const clientNls = clientNlsOf(launch.environment ?? (() => undefined));
@@ -289,6 +308,10 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
 
   processLine(line: string): SubShellResult {
+    return this._client === null ? this._processTypedLine(line) : this._client.run(() => this._processTypedLine(line));
+  }
+
+  private _processTypedLine(line: string): SubShellResult {
     const answering = this._pendingDeletion !== null;
     const connected = this._isConnected();
     const recorded = !this._readsCommandFile && connected;
@@ -411,6 +434,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       };
     }
 
+    result.value.forEach(line => this._session.channelSessions?.observe(line));
     const upper = trimmed.toUpperCase();
     const statement = upper.replace(/\s*;+\s*$/, '');
     const exitNow = this._shouldExit || statement === 'EXIT' || statement === 'QUIT';
@@ -469,6 +493,12 @@ export class ReactiveRmanSubShell implements ISubShell {
   dispose(): void {
     if (this._disposed) return;
     this._disposed = true;
+    if (this._client === null) this._endSession();
+    else this._client.run(() => this._endSession());
+    this._client?.end(0);
+  }
+
+  private _endSession(): void {
     for (const u of this._unsubs) u();
     this._oracleWatcher?.stop();
     this._loggerActor?.stop();
@@ -714,7 +744,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _channelsAnnounced = true;
   private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
-  private readonly _channels = new AutomaticChannelSession();
+  private readonly _channels: AutomaticChannelSession;
   private _noticeAhead(lines: readonly string[]): string[] {
     if (!this._noticeBeforeUserChannel) {
       const restoring = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : lines.findIndex((line, index) => line.startsWith('Starting restore at ') && /^(?:allocated|using) channel/.test(lines[index + 1] ?? ''));
@@ -727,6 +757,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     return at < 0 ? [RMAN_REPOSITORY_NOTICE, ...lines] : [...lines.slice(0, at), RMAN_REPOSITORY_NOTICE, ...lines.slice(at)];
   }
   private _push(line: string): void {
+    this._session.channelSessions?.observe(line);
     if (this._repositoryNoticeDue && line !== RMAN_CURRENT_LOG_ARCHIVED && !line.startsWith('Starting implicit crosscheck')) {
       this._repositoryNoticeDue = false;
       this._push(RMAN_REPOSITORY_NOTICE);

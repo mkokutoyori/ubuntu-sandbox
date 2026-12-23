@@ -134,6 +134,16 @@ export interface MountedControlFilePort {
   recallBackup(handle: string, setId: number, pieceId: number): void;
 }
 
+export interface HostCommandOutcome {
+  readonly output: string;
+  readonly exitCode: number;
+}
+
+export interface ChannelSessionDescription {
+  readonly module?: string;
+  readonly clientInfo?: string | null;
+}
+
 export interface IRmanOracleContext {
   readonly dbId:    DbId;
   readonly dbName:  string;
@@ -141,7 +151,7 @@ export interface IRmanOracleContext {
   hostNowMs?(): number;
   spendHostTime?(ms: number): void;
   readonly vfs:     VfsAdapter;
-  runHostCommand?(command: string): string;
+  runHostCommand?(command: string): HostCommandOutcome;
   getDatafiles():   ReadonlyArray<DatafileInfo>;
   getTempfiles?():  ReadonlyArray<TempfileInfo>;
   getSpfileParam(name: string): string | undefined;
@@ -212,6 +222,10 @@ export interface IRmanOracleContext {
   recordBackupPieceExpired?(handle: string, expired: boolean): void;
   attachRmanSession?(): number | null;
   detachRmanSession?(): void;
+  openChannelSession?(): number | null;
+  closeChannelSession?(sid: number): void;
+  isChannelSessionOpen?(sid: number): boolean;
+  describeChannelSession?(sid: number, description: ChannelSessionDescription): void;
   createRmanStatusRow?(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null;
   updateRmanStatusRow?(row: RmanStatusRow): void;
   setRmanStatusRow?(key: RmanStatusKey | null): void;

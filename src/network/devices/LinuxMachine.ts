@@ -673,6 +673,10 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.execute(line);
   }
 
+  hostCommandExitCode(): number {
+    return this.executor.lastExitCode;
+  }
+
   /** MaxStartups-style brute-force throttler for inbound SSH. */
   readonly sshThrottler = new SshConnectionThrottler();
 

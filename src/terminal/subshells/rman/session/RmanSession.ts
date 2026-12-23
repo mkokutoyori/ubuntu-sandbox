@@ -12,6 +12,7 @@
  *   any ──dispose()/EXIT──▶ DISCONNECTED
  */
 
+import { ChannelSessions } from '../core/channelSessions';
 import { FailureSessionState } from '../commands/FailureCommands';
 import { ORACLE_HOME_VERSION_LINE, ORACLE_TOOLS_COPYRIGHT_LINE, RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import type { DeletionPreview } from '../commands/DeleteCommand';
@@ -142,7 +143,8 @@ export class RmanSession implements IRmanSession {
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; body: BlockBody; text: string[] } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
-  private readonly _maintenanceChannels = new MaintenanceChannels();
+  private readonly _maintenanceChannels: MaintenanceChannels;
+  readonly channelSessions: ChannelSessions;
   /** Rename map populated by SET NEWNAME FOR DATAFILE inside a RUN block. */
   private readonly _setNewname = new Map<number, string>();
   private readonly _setMaxCorrupt = new Map<number, number>();
@@ -181,7 +183,9 @@ export class RmanSession implements IRmanSession {
       getDatafiles: { value: () => this._catalogedDatafiles() },
     });
     this._bus        = new RmanEventBus();
-    this._pool       = new ReactiveChannelPool(_options.channelConfigs);
+    this.channelSessions = new ChannelSessions(_ctx);
+    this._maintenanceChannels = new MaintenanceChannels(this.channelSessions);
+    this._pool       = new ReactiveChannelPool(_options.channelConfigs, this.channelSessions);
     if (_options.catalog) {
       this._catalog    = _options.catalog;
       this._ownsCatalog = false;
@@ -617,7 +621,10 @@ export class RmanSession implements IRmanSession {
       setBackupCopies: this._setBackupCopies,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
-      setCommandId: (id: string) => this._journal.setCommandId(id, this._blockDepth > 0),
+      setCommandId: (id: string) => {
+        this._journal.setCommandId(id, this._blockDepth > 0);
+        if (this._blockDepth > 0) this.channelSessions.identifyCommands(id);
+      },
       setUntil:     this._setUntil,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
       failures:     this._failures,
@@ -759,6 +766,7 @@ export class RmanSession implements IRmanSession {
   dispose(): void {
     if (this._disposed) return;
     this._disposed = true;
+    this.channelSessions.close();
     this._journal.close();
     if (this._state !== 'DISCONNECTED') this._transition('DISCONNECTED');
     this._bus.emit({ type: 'DISCONNECTED' });

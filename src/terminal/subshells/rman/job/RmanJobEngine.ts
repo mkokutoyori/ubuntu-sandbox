@@ -2143,7 +2143,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         ...(Number.isFinite(bound) ? { untilScn: bound + 1 } : this._logClosedAfter(params.untilTime)),
       },
       {
-        target: this._ctx, auxiliary, channels: this._channels().length, untilRefusal,
+        target: this._ctx, auxiliary, targetSidOf: channel => this._pool.sidOf(channel), channels: this._channels().length, untilRefusal,
         backupSets: snapshot.ok ? snapshot.value.sets : [],
         resetlogsIdOf: log => {
           const incarnation = this._ctx.getIncarnations?.().find(candidate => candidate.key === log.incarnation);

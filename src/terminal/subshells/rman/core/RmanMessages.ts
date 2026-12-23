@@ -150,6 +150,7 @@ export const RMAN_ERRORS = {
   RMAN_06214_PIECE: 'RMAN-06214: Backup Piece    %s',
   RMAN_03009_CATALOG: 'RMAN-03009: failure of catalog command on default channel at %s',
   RMAN_03009_CATALOG_OPEN_CHANNEL: 'RMAN-03009: failure of catalog command on ORA_DISK_1 channel at %s',
+  RMAN_06135: 'RMAN-06135: error executing host command: Additional information: %s',
   RMAN_06137: 'RMAN-06137: must have recovery catalog for REPORT SCHEMA AT TIME',
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
