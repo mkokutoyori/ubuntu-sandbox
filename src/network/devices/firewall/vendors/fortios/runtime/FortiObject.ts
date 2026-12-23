@@ -162,6 +162,16 @@ export class FortiObject implements FortiObjectView {
     return attribute ? attributeArity(attribute) : 1;
   }
 
+  fillCreatedEntries(): void {
+    for (const table of this.childTables.values()) {
+      for (const [key, settings] of Object.entries(table.spec.createdEntries ?? {})) {
+        const entry = table.ensure(key);
+        for (const [name, values] of Object.entries(settings)) entry.set(name, [...values]);
+      }
+    }
+    for (const single of this.childSingletons.values()) single.fillCreatedEntries();
+  }
+
   snapshot(): FortiObjectSnapshot {
     const values = new Map<string, readonly string[]>();
     for (const [name, list] of this.values) values.set(name, [...list]);

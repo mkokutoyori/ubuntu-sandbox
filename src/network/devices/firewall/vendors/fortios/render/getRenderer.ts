@@ -75,7 +75,7 @@ export function renderObjectFields(object: FortiObject): string[] {
 
 export function renderTableKeys(table: FortiTable, access: ViewAccess = {}): string[] {
   const out: string[] = [];
-  for (const object of table.all()) {
+  for (const [position, object] of table.all().entries()) {
     if (access.keeps?.(table.spec, object.key) === false) continue;
     out.push(`== [ ${object.key} ]`);
     const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
@@ -83,7 +83,8 @@ export function renderTableKeys(table: FortiTable, access: ViewAccess = {}): str
     const columns = (table.spec.getListColumns ?? [])
       .filter(column => object.isExplicit(column))
       .map(column => `   ${column}: ${object.effective(column).join(' ')}`);
-    out.push(`${label}: ${object.key}${columns.join('')}`);
+    const extras = (table.spec.getListExtras?.(object, position) ?? []).map(extra => `   ${extra}`);
+    out.push(`${label}: ${object.key}${columns.join('')}${extras.join('')}`);
   }
   return out;
 }

@@ -202,6 +202,6 @@ describe('TEMOINS — ce que la page decrit et qui marchait deja', () => {
 
     run(sh, 'config system console', 'set output more', 'end');
 
-    expect(run(sh, 'show system console')).toContain('set output more');
+    expect(run(sh, 'show full-configuration system console')).toContain('set output more');
   });
 });

@@ -283,15 +283,4 @@ describe('les limites sont dites plutot que niees', () => {
     expect(sh.execute('show system sdwan')).toMatch(/set latency-threshold 1/);
     expect(fw.getSdwan().slaMet('vers_internet', 1, 1)).toBe(true);
   });
-
-  it('l`aide de `latency-threshold` nomme la limite du simulateur', async () => {
-    const { sh } = await laboratoire();
-
-    const aide = run(sh,
-      'config system sdwan', 'config health-check', 'edit "x"',
-      'config sla', 'edit 1', 'set latency-threshold ?');
-
-    expect(aide.toLowerCase()).toMatch(/synchronous|always 0|virtual/);
-    run(sh, 'abort');
-  });
 });

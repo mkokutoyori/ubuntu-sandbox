@@ -7,6 +7,7 @@ import {
   maskPrefixLength, parseAccessListPrefix, type AccessListRule,
 } from '../../../routing/AccessList';
 import type { IpPrefixEntry } from '../../../../router/policy/IpPrefixList';
+import * as rejections from './rejections';
 import { invalidAddressKey, invalidAddressValue, invalidAsNumber, invalidCommunity, zeroRemoteAs } from './rejections';
 import { isValidIPv4, isValidSubnetMask } from '../../../../../core/ip';
 
@@ -29,6 +30,7 @@ const ACCESS_LIST_RULE: FortiTableSpec = {
       ...addressMask('prefix',
         'IPv4 prefix to define regular filter criteria, such as "any" or subnets.',
         ['any']),
+      showDefault: true,
       optionalParts: 1,
       acceptsValue: (value) =>
         value === 'any' || isValidIPv4(value) || isValidSubnetMask(value),
@@ -102,6 +104,7 @@ const PREFIX_LIST_RULE: FortiTableSpec = {
       ...addressMask('prefix',
         'IPv4 prefix to define regular filter criteria, such as "any" or subnets.',
         ['any']),
+      showDefault: true,
       optionalParts: 1,
       acceptsValue: (value) =>
         value === 'any' || isValidIPv4(value) || isValidSubnetMask(value),
@@ -383,6 +386,36 @@ const OSPF_INTERFACE: FortiTableSpec = {
   children: [OSPF_MD5_KEYS],
 };
 
+function ospfRedistribute(process: 'ospf' | 'ospf6'): FortiTableSpec {
+  return {
+    path: ['router', process, 'redistribute'],
+    keyOnConfigLine: true,
+    predefined: ['connected', 'static', 'rip', 'bgp', 'isis'],
+    getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'netgrp',
+    renderOrder: 3,
+    help: 'Redistribute configuration.',
+    attributes: [
+      { ...word('name', 'Redistribute name.'), readOnly: true },
+      choice('status', 'Status.', [
+        { keyword: 'enable', description: 'Enable setting.' },
+        { keyword: 'disable', description: 'Disable setting.' },
+      ], 'disable'),
+      count('metric', 'Redistribute metric setting.', 0, 16777214, 0),
+      { ...reference('routemap', 'Route map name.', ['router route-map']), datasourceReference: true },
+      choice('metric-type', 'Metric type.', [
+        { keyword: '1', description: 'Type 1.' },
+        { keyword: '2', description: 'Type 2.' },
+      ], '2'),
+      ...(process === 'ospf' ? [count('tag', 'Tag value.', 0, 4294967295, 0)] : []),
+    ],
+  };
+}
+
 export const ROUTER_OSPF: FortiTableSpec = {
   path: ['router', 'ospf'],
   kind: 'object',
@@ -393,10 +426,6 @@ export const ROUTER_OSPF: FortiTableSpec = {
   attributes: [
     { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
     enable('bfd', 'Bidirectional Forwarding Detection (BFD).'),
-    {
-      ...text('passive-interface', 'Interfaces that listen without advertising.'),
-      multiValue: true,
-    },
     reference('distribute-list-in', 'Filter incoming routes.',
       ['router access-list', 'router prefix-list']),
     choice('abr-type', 'Area border router type.', [
@@ -411,8 +440,16 @@ export const ROUTER_OSPF: FortiTableSpec = {
       { keyword: 'always', description: 'Always generate the default route.' },
       { keyword: 'disable', description: 'Disable generation of default route.' },
     ], 'disable'),
+    count('default-metric', 'Default metric of redistribute routes.', 1, 16777214, 10),
+    {
+      ...text('passive-interface', 'Interfaces that listen without advertising.'),
+      multiValue: true,
+    },
   ],
-  children: [OSPF_AREA, OSPF_NETWORK, OSPF_INTERFACE],
+  children: [
+    ...[OSPF_AREA, OSPF_INTERFACE, OSPF_NETWORK].map(child => ({ ...child, getAfter: 'default-metric' })),
+    ospfRedistribute('ospf'),
+  ],
   onCommit(object, context) {
     if (object.isExplicit('router-id')
       && object.effective('router-id')[0] === '0.0.0.0') {
@@ -449,8 +486,16 @@ export const ROUTER_OSPF: FortiTableSpec = {
       })),
       bfd: object.effective('bfd')[0] === 'enable',
       passiveInterfaces: [...object.effective('passive-interface')],
-      redistributeConnected: false,
-      redistributeStatic: false,
+      defaultInformation: (object.effective('default-information-originate')[0] ?? 'disable') as 'enable' | 'always' | 'disable',
+      defaultMetric: Number.parseInt(object.effective('default-metric')[0] ?? '10', 10),
+      redistribute: object.childEntries('redistribute')
+        .filter(entry => entry.effective('status')[0] === 'enable')
+        .map(entry => ({
+          source: entry.key,
+          metric: Number.parseInt(entry.effective('metric')[0] ?? '0', 10),
+          metricType: entry.effective('metric-type')[0] === '1' ? 1 as const : 2 as const,
+          routeMap: entry.effective('routemap')[0] || undefined,
+        })),
       distributeListIn: object.effective('distribute-list-in')[0] || undefined,
     });
   },
@@ -519,33 +564,6 @@ const OSPF6_INTERFACE: FortiTableSpec = {
   ],
 };
 
-const OSPF6_REDISTRIBUTE: FortiTableSpec = {
-  path: ['router', 'ospf6', 'redistribute'],
-  keyOnConfigLine: true,
-  predefined: ['connected', 'static', 'rip', 'bgp', 'isis'],
-  getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
-  kind: 'table',
-  keyType: 'name',
-  ordered: false,
-  scope: 'vdom',
-  accessGroup: 'netgrp',
-  renderOrder: 3,
-  help: 'Redistribute configuration.',
-  attributes: [
-    { ...word('name', 'Redistribute name.'), readOnly: true },
-    choice('status', 'Status.', [
-      { keyword: 'enable', description: 'Enable setting.' },
-      { keyword: 'disable', description: 'Disable setting.' },
-    ], 'disable'),
-    count('metric', 'Redistribute metric setting.', 0, 16777214, 0),
-    { ...reference('routemap', 'Route map name.', ['router route-map']), datasourceReference: true },
-    choice('metric-type', 'Metric type.', [
-      { keyword: '1', description: 'Type 1.' },
-      { keyword: '2', description: 'Type 2.' },
-    ], '2'),
-  ],
-};
-
 export const ROUTER_OSPF6: FortiTableSpec = {
   path: ['router', 'ospf6'],
   kind: 'object',
@@ -586,7 +604,7 @@ export const ROUTER_OSPF6: FortiTableSpec = {
       { keyword: 'graceful-restart', description: 'Graceful Restart.' },
     ], 'none'),
   ],
-  children: [OSPF6_AREA, OSPF6_INTERFACE, OSPF6_REDISTRIBUTE],
+  children: [OSPF6_AREA, OSPF6_INTERFACE, ospfRedistribute('ospf6')],
   onCommit() {},
 };
 
@@ -902,7 +920,7 @@ export const ROUTER_BGP: FortiTableSpec = {
     enable('log-neighbour-changes', 'Log BGP neighbor changes.', true),
     enable('network-import-check', 'Enable/disable ensure BGP network route exists in IGP.', true),
     count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),
-    count('holdtime-timer', 'Number of seconds to mark peer as dead.', 3, 65535, 180),
+    { ...count('holdtime-timer', 'Number of seconds to mark peer as dead.', 0, 65535, 180), rejects: rejections.outsideHoldtime },
     enable('dampening', 'Enable/disable route-flap dampening.'),
     count('dampening-max-suppress-time', 'Maximum minutes a route can be suppressed.', 1, 255, 60),
     count('dampening-reachability-half-life', 'Reachability half-life time for penalty (min).', 1, 45, 15),

@@ -19,10 +19,6 @@
     "command": "diagnose sys sdwan health-check",
     "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Health Check(hc1):\""
   },
-  "105": {
-    "command": "diagnose sys sdwan health-check hc1",
-    "reason": "real: \"command parse error before 'hc1'\"; simulator: \"Health Check(hc1):\""
-  },
   "106": {
     "command": "diagnose sys sdwan intf-sla-log port1",
     "reason": "real: \"link-monitor daemon is not running.\"; simulator: \"command parse error before 'intf-sla-log'\""
@@ -54,22 +50,6 @@
   "179": {
     "command": "get log syslogd setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
-  },
-  "256": {
-    "command": "get user local",
-    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
-  },
-  "257": {
-    "command": "get user radius",
-    "reason": "real: \"== [ r1 ]\"; simulator: \"== [ r1 ]\""
-  },
-  "259": {
-    "command": "get user group",
-    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
-  },
-  "260": {
-    "command": "get user setting",
-    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
   },
   "261": {
     "command": "show user local",

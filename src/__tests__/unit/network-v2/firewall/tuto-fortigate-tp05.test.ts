@@ -111,7 +111,7 @@ describe('TP 5 — router, casser, observer', () => {
   it('etape 3 : la route par defaut se declare et se relit', async () => {
     const { fgt } = await laboratoire();
     propre(await routePrincipale(fgt));
-    const conf = await fgt.executeCommand('show router static 1');
+    const conf = await fgt.executeCommand('show full-configuration router static 1');
     expect(conf).toContain('set gateway 192.168.100.1');
     expect(conf).toContain('set device "port1"');
     expect(conf).toContain('set distance 10');

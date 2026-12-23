@@ -45,6 +45,22 @@ ne le signale. Retire avec la refutation ci-dessus.
 
 ## Pare-feu FortiGate
 
+### [fortios] le classement FortiGuard est une table locale
+Un profil web neuf porte les 34 filtres de categorie d'un FortiOS 7.6.2 et leurs actions (`block`, `warning`, `authenticate`, `monitor`) agissent.
+Les identifiants et les noms de categorie sont ceux du boitier de reference (`set category ?`), mais le classement des SITES est une table
+(`inspection/UrlCategories.ts`) : quelques noms d'exemple par categorie, les noms et adresses reserves aux laboratoires en 52. Le reste est « Unrated ».
+**Bloque** : la base de Fortinet est un service sous abonnement, non redistribuable ; `www.fortiguard.com` est refuse par le proxy de cet environnement.
+Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
+`ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
+
+### [fortios] attributs acceptes, rendus et sans effet
+Un vrai boitier les accepte et le moteur ne les honore pas ; ils sont gardes pour qu'une configuration importee ne perde rien :
+- `config system link-monitor` : `update-cascade-interface`, `diffservcode`, `class-id`, `ha-priority` ;
+- `config system dhcp server` : `timezone-option`, `auto-configuration`.
+`probe-count` d'une sonde SD-WAN vaut 5 ici et 30 sur le boitier : la-bas c'est la fenetre des dernieres sondes sur laquelle la latence, la gigue et la
+perte sont calculees, ici c'est le nombre de sondes d'une salve. Passer a une fenetre glissante change le moment ou un membre est declare mort dans les
+laboratoires existants (livre, chapitre 18) : a faire avec eux.
+
 ### [fortios] un refus d'`allowaccess` route est BAVARD
 Sous-produit du lot qui a ferme l'incoherence Windows/Linux. Sur le
 segment propre de l'interface, un `ssh` vers une interface qui ne

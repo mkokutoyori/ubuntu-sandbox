@@ -96,7 +96,11 @@ export class ManagementPlane {
     this.sshAlgorithmPreferences = algorithms;
   }
 
-  idleTimeoutMs(): number { return this.idleTimeoutMin * 60_000; }
+  idleTimeoutMs(user?: string): number {
+    const profile = user === undefined ? undefined : this.access.getAdmin(user)?.profile;
+    const override = profile === undefined ? undefined : this.access.getProfile(profile)?.idleTimeoutMin;
+    return (override ?? this.idleTimeoutMin) * 60_000;
+  }
 
   setIdleTimeout(minutes: number): void { this.idleTimeoutMin = minutes; }
 
@@ -181,8 +185,8 @@ export class ManagementPlane {
     this.apiUsers.delete(name);
   }
 
-  authenticateApiKey(key: string, source: string): ApiPrincipal | null {
-    return authenticateApiKey(this.apiUsers, key, source);
+  authenticateApiKey(key: string, source: string, scheduleActive: (name: string) => boolean): ApiPrincipal | null {
+    return authenticateApiKey(this.apiUsers, key, source, scheduleActive);
   }
 
   applyPasswordExpiry(policy: PasswordExpiryPolicy): void {

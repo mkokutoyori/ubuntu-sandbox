@@ -27,14 +27,6 @@
     "command": "get",
     "reason": "real: \"policyid            : 1\"; simulator: \"policyid            : 1\""
   },
-  "191": {
-    "command": "show",
-    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
-  },
-  "220": {
-    "command": "show",
-    "reason": "real: \"config firewall policy\"; simulator: \"config firewall policy\""
-  },
   "222": {
     "command": "unset nat64",
     "reason": "real: \"Please unset 'dstaddr6' first.\"; simulator: \"\""

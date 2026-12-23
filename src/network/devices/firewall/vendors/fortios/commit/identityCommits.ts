@@ -124,6 +124,7 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
       permissions: Object.fromEntries(Object.entries(profile.permissions ?? {}).map(
         ([key, value]) => [key, value === 'read' || value === 'read-write' ? value : 'none'])) as Record<string, AccessRight>,
       comments: profile.comments,
+      idleTimeoutMin: profile.idleTimeoutMin,
     });
   },
   removeAccessProfile(name) {
