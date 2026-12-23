@@ -1,3 +1,4 @@
+import { accessAclOf } from '../acl/PosixAcl';
 import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
@@ -189,8 +190,12 @@ class Copier {
   private preserveMetadata(target: string, inode: INode): void {
     const { vfs, uid } = this.ctx;
     const preserve = this.request.preserve;
-    if (preserve.has('mode')) vfs.chmod(target, inode.permissions & 0o7777);
     if (preserve.has('ownership') && uid === 0) vfs.chown(target, inode.uid, inode.gid);
+    if (preserve.has('mode')) {
+      vfs.setAcl(target, 'access', accessAclOf(inode));
+      vfs.chmod(target, inode.permissions & 0o7777);
+      if (inode.type === 'directory') vfs.setAcl(target, 'default', inode.defaultAcl ?? []);
+    }
     if (preserve.has('timestamps')) vfs.setTimes(target, { atime: inode.atime, mtime: inode.mtime });
   }
 

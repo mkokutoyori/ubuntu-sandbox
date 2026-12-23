@@ -1,4 +1,5 @@
 import type { SyslogFacilityName } from '@/network/syslog/types';
+import type { AccountNames } from '../acl/AclText';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 
 export interface ExecutedProgram {
@@ -9,6 +10,7 @@ export interface ExecutedProgram {
 
 export interface AideHost {
   readonly vfs: VirtualFileSystem;
+  readonly names: AccountNames;
   readonly uid: number;
   readonly gid: number;
   readonly cwd: string;

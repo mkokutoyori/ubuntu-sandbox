@@ -1,3 +1,4 @@
+import { aclAccountNames } from '../../acl/AclHost';
 import { runAide, type AideOutput } from '../../aide/Aide';
 import { kernelHostname } from '../../KernelHostname';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -8,7 +9,7 @@ type Ran = { output: string; stderr: string; exitCode: number; chunks: AideOutpu
 function aide({ executor }: LinuxCommandContext, args: readonly string[], stdin: string | undefined): Ran {
   const { userMgr, vfs } = executor;
   const { chunks, exitCode } = runAide(args, {
-    vfs, uid: userMgr.currentUid, gid: userMgr.currentGid, cwd: executor.getCwd(), home: userMgr.getUser(userMgr.currentUser)?.home ?? null,
+    vfs, names: aclAccountNames(userMgr), uid: userMgr.currentUid, gid: userMgr.currentGid, cwd: executor.getCwd(), home: userMgr.getUser(userMgr.currentUser)?.home ?? null,
     hostname: kernelHostname(vfs), timezone: executor.identity.timezone, input: stdin ?? '',
     nowMs: () => executor.simulatedDate().getTime(),
     readRefusal: (path) => executor.fileAccess().readRefusal(path),

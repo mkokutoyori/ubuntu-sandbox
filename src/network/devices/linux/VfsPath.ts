@@ -202,13 +202,6 @@ export class VfsPath {
   }
 
   private permits(path: string, node: INode, mode: 'r' | 'w' | 'x'): boolean {
-    if (this.actor.user) {
-      const bit = mode === 'r' ? 0o4 : mode === 'w' ? 0o2 : 0o1;
-      const acl = this.vfs.checkAclAccess(
-        path, this.actor.user, this.actor.groupNames ?? [], bit,
-      );
-      if (acl !== null) return acl;
-    }
     return this.vfs.checkAccess(node, mode, this.actor.uid, this.actor.gid, this.actor.gids ?? []);
   }
 
