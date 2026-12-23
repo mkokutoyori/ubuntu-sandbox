@@ -180,6 +180,20 @@ Rien de magique : au milieu de cette sortie, `recover datafile 5 block 147;` est
 `NOPROMPT` évite la question « Do you really want to execute the above repair? ». L'ordre compte : `LIST`, puis `ADVISE`, puis `REPAIR`, dans la même session.
 :::
 
+À chaque `LIST FAILURE`, le conseiller retourne voir sur place si les pannes qu'il connaît existent encore :
+
+{{step:ch21-list-apres}}
+
+Plus rien. Et il tient son propre carnet, dans une famille de vues dont le nom commence par `V$IR_` (pour *Intelligent Repair*) :
+
+{{step:ch21-ir}}
+
+`V$IR_FAILURE` garde toutes les pannes diagnostiquées, y compris celles qui sont refermées (`CLOSED`), là où `LIST FAILURE` ne montre que les pannes ouvertes. Une ligne dont `PARENT_ID` vaut 0 est la panne elle-même ; les lignes qui portent son numéro en sont le détail. `V$IR_REPAIR` garde les réparations **proposées** : deux ici, puisque nous avons lancé `ADVISE FAILURE` deux fois.
+
+::: warning
+Ne vous fiez pas à la colonne `STATUS` de `V$IR_REPAIR`. Sur une vraie base 19c, elle reste à `NOT RUN` même après une réparation réussie. C'est `V$IR_FAILURE`, avec son `CLOSED`, qui dit si le problème est réglé.
+:::
+
 ::: question
 Mais alors, pourquoi avoir appris tout le reste ? Il suffisait de lui demander depuis le début !
 :::

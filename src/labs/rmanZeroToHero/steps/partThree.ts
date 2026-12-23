@@ -23,6 +23,12 @@ const CORRUPT_BLOCKS = 'SELECT * FROM v$database_block_corruption;';
 const CORRUPT_OWNERS = 'COLUMN owner FORMAT a8\nCOLUMN segment_name FORMAT a14\nSELECT e.owner, e.segment_name, e.segment_type, c.file#, c.block#\n  FROM v$database_block_corruption c\n  JOIN dba_extents e ON e.file_id = c.file#\n   AND c.block# BETWEEN e.block_id AND e.block_id + e.blocks - 1\n ORDER BY c.block#;';
 const GUILTY_GIFT = "INSERT INTO refuge.dons VALUES (9001, 'Bernard', 50, DATE '2027-01-18');";
 
+const ARCHIVED_LOGS = '/u01/app/oracle/archivelog';
+const GIFTS_TOTAL = 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;';
+const AUTOBACKUP_FORMAT = "SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';";
+const FORGET_LOST_LOGS = 'CROSSCHECK ARCHIVELOG ALL;\nDELETE NOPROMPT EXPIRED ARCHIVELOG ALL;';
+const gift = (id: number, donor: string, amount: number): string => `INSERT INTO refuge.dons VALUES (${id}, '${donor}', ${amount}, DATE '2027-01-18');\nCOMMIT;`;
+
 export const PART_THREE_STEPS: readonly TutorialStep[] = [
   sql('ch16-avant', "SELECT animal_id, nom, statut\n  FROM refuge.animaux\n WHERE statut <> 'ADOPTE'\n ORDER BY animal_id;\nSELECT COUNT(*), SUM(montant) FROM refuge.dons;", [/^\s+4 Filou\s+PRESENT$/m, /^\s+5 Coco\s+PRESENT$/m, /^\s+3305\s+33400\.5$/m]),
   sql('ch16-checkpoint', 'ALTER SYSTEM CHECKPOINT;', [/^System altered\.$/m]),
@@ -191,6 +197,8 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   rman('ch21-list-failure', 'LIST FAILURE DETAIL;', [/contains one or more corrupt blocks$/m, /Block 147 in datafile 5: .* is media corrupt$/m, /^\s+Impact: Object ANIMAUX owned by REFUGE might be unavailable$/m], NO_RMAN_ERROR),
   rman('ch21-advise', 'LIST FAILURE;\nADVISE FAILURE;', [/^Automated Repair Options$/m, /^1\s+Perform block media recovery of block 147 in file 5\s*$/m], { ...NO_RMAN_ERROR, tail: 24 }),
   rman('ch21-repair', 'LIST FAILURE;\nADVISE FAILURE;\nREPAIR FAILURE PREVIEW;\nREPAIR FAILURE NOPROMPT;', [/^\s+recover datafile 5 block 147;$/m, /^repair failure complete$/m], { ...NO_RMAN_ERROR, tail: 32 }),
+  rman('ch21-list-apres', 'LIST FAILURE;', [/^no failures found that match specification$/m], NO_RMAN_ERROR),
+  sql('ch21-ir', 'SET LINESIZE 120\nCOLUMN description FORMAT a60 WORD_WRAPPED\nCOLUMN priority FORMAT a8\nCOLUMN status FORMAT a7\nSELECT failure_id, parent_id, priority, status, description\n  FROM v$ir_failure\n ORDER BY failure_id;\nSELECT repair_id, advise_id, status FROM v$ir_repair;', [/^\s+\d+\s+0 HIGH\s+CLOSED/m, /NOT RUN$/m], NO_ORA_ERROR),
   oracle('ch21-ex-accident', ORA, `dd if=/dev/zero of=${REFUGE_FILE} bs=8192 seek=179 count=3 conv=notrunc`, [/^3\+0 records out$/m]),
   rman('ch21-ex-validate', 'VALIDATE DATAFILE 5;', [/^5\s+FAILED\s/m, /^\s+Other\s+3\s+131\s*$/m], NO_RMAN_ERROR),
   sql('ch21-ex-vue', CORRUPT_BLOCKS, [/^\s+5\s+179\s+1\s+0 ALL ZERO\s+0$/m, /^\s+5\s+181\s+1\s+0 ALL ZERO\s+0$/m], NO_ORA_ERROR),
@@ -198,4 +206,39 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   rman('ch21-ex-reparer', 'RECOVER CORRUPTION LIST;', [/^media recovery complete/m], NO_RMAN_ERROR),
   rman('ch21-ex-preuve', 'VALIDATE DATAFILE 5;', [/^5\s+OK\s+0\s/m, /^\s+Other\s+0\s+128\s*$/m], { ...NO_RMAN_ERROR, forbids: [...NO_RMAN_ERROR.forbids, /FAILED/] }),
   rman('ch21-ex-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 6, tail: 5 }),
+
+  sql('ch22-a-don', gift(9005, 'Garage des Lilas', 120), [/^1 row created\.$/m, /^Commit complete\.$/m], { ...NO_ORA_ERROR, advanceMs: 47 * MINUTE }),
+  oracle('ch22-a-panne', ORA, `rm ${NEW_DISK}/*\nls -l ${NEW_DISK}`, [/^total 0$/m]),
+  sql('ch22-a-constat', 'SELECT COUNT(*) FROM refuge.animaux;\nALTER SYSTEM CHECKPOINT;', [/^\s+12$/m, /^ORA-03113: end-of-file on communication channel$/m]),
+  sql('ch22-a-startup', 'STARTUP', [/^ORACLE instance started\.$/m, /^ORA-00205: /m], { forbids: [/Database mounted/] }),
+  oracle('ch22-a-alerte', ORA, 'tail -5 /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log', [/^ORA-00202: control file: '\/u02\/oradata\/ORCL\/control02\.ctl'$/m]),
+  oracle('ch22-a-copie', ORA, `ls -l ${NEW_DISK} ${ORADATA}/control01.ctl\ncp ${ORADATA}/control01.ctl ${NEW_DISK}/control02.ctl`, [/oinstall \d+ .*control01\.ctl$/m]),
+  sql('ch22-a-seconde', `ALTER DATABASE MOUNT;\nALTER DATABASE OPEN;\n${LOST_FILES}`, [/^Database altered\.$/m, /^ORA-01157: cannot identify\/lock data file 7 /m, /^\s+7 ONLINE\s+FILE NOT FOUND$/m]),
+  rman('ch22-a-rman', 'RESTORE DATAFILE 7;\nRECOVER DATAFILE 7;\nALTER DATABASE OPEN;', [/restoring datafile 00007 to \/u02\/oradata\/ORCL\/photos01\.dbf$/m, /^media recovery complete/m, /^Statement processed$/m], NO_RMAN_ERROR),
+  sql('ch22-a-verif', `${GIFTS_TOTAL}\n${LOST_FILES}`, [/^\s+3310\s+34175\.5$/m, /^no rows selected$/m], NO_ORA_ERROR),
+  sql('ch22-b-don', `${gift(9006, 'Fleuriste Lavande', 45)}\nALTER SYSTEM SWITCH LOGFILE;`, [/^1 row created\.$/m, /^System altered\.$/m], { ...NO_ORA_ERROR, advanceMs: 55 * MINUTE }),
+  rman('ch22-b-journaux', 'BACKUP ARCHIVELOG ALL;', [/^channel ORA_DISK_1: starting archived log backup set$/m, /^Finished Control File and SPFILE Autobackup at /m], NO_RMAN_ERROR),
+  oracle('ch22-b-panne', ORA, `rm ${ARCHIVED_LOGS}/*\nrm ${ORADATA}/refuge01.dbf ${ORADATA}/soins01.dbf\nls -l ${ARCHIVED_LOGS}`, [/^total 0$/m]),
+  sql('ch22-b-constat', 'COLUMN name FORMAT a45\nSELECT status FROM v$instance;\nSELECT d.file#, d.name, h.error\n  FROM v$datafile d\n  JOIN v$datafile_header h ON h.file# = d.file#\n WHERE h.error IS NOT NULL;', [/^OPEN$/m, /^\s+5 \S+refuge01\.dbf\s+FILE NOT FOUND$/m, /^\s+8 \S+soins01\.dbf\s+FILE NOT FOUND$/m], NO_ORA_ERROR),
+  sql('ch22-b-offline', `ALTER DATABASE DATAFILE 5, 8 OFFLINE;\n${LOST_FILES}`, [/^\s+5 OFFLINE FILE NOT FOUND$/m, /^\s+8 OFFLINE FILE NOT FOUND$/m], NO_ORA_ERROR),
+  rman('ch22-b-rman', 'RESTORE DATAFILE 5, 8;\nRECOVER DATAFILE 5, 8;\nALTER DATABASE DATAFILE 5, 8 ONLINE;', [/^channel ORA_DISK_\d: restoring archived log\narchived log thread=1 sequence=\d+$/m, /^media recovery complete/m, /^Statement processed$/m], NO_RMAN_ERROR),
+  sql('ch22-b-verif', `${GIFTS_TOTAL}\n${LOST_FILES}`, [/^\s+3311\s+34220\.5$/m, /^no rows selected$/m], NO_ORA_ERROR),
+  rman('ch22-b-06059', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^RMAN-03002: failure of backup plus archivelog command at /m, /^RMAN-06059: expected archived log not found, /m, /^ORA-19625: error identifying file \S+\.dbf$/m], { forbids: [/backup set complete/] }),
+  rman('ch22-b-crosscheck', FORGET_LOST_LOGS, [/^validation failed for archived log$/m, /^Deleted \d+ EXPIRED objects$/m], { ...NO_RMAN_ERROR, head: 12, tail: 6 }),
+  rman('ch22-b-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 6, tail: 5 }),
+  sql('ch22-c-don', gift(9007, 'Anonyme', 1000), [/^1 row created\.$/m, /^Commit complete\.$/m], { ...NO_ORA_ERROR, advanceMs: 130 * MINUTE }),
+  oracle('ch22-c-panne', ORA, `rm ${ORADATA}/* ${NEW_DISK}/* ${ARCHIVED_LOGS}/*\nrm $ORACLE_HOME/dbs/spfileORCL.ora\nls -l ${ORADATA} ${NEW_DISK} ${ARCHIVED_LOGS}`, [/^total 0$/m], { forbids: [/\.dbf$/m, /\.ctl$/m, /\.log$/m] }),
+  sql('ch22-c-constat', 'SHUTDOWN ABORT\nSTARTUP', [/^ORA-01078: failure in processing system parameters$/m, /^LRM-00109: /m]),
+  oracle('ch22-c-dbid', ORA, 'ls /sauvegardes/c-*-20270118-* | tail -1', [/^\/sauvegardes\/c-1603570525-20270118-[0-9a-f]{2}$/m]),
+  rman('ch22-c-spfile', `SET DBID ${DBID};\nSTARTUP NOMOUNT;\nRUN {\n  ${AUTOBACKUP_FORMAT}\n  RESTORE SPFILE FROM AUTOBACKUP;\n}\nSTARTUP FORCE NOMOUNT;`, [/^channel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete$/m], { ...NO_RMAN_ERROR, tail: 22 }),
+  rman('ch22-c-controle', `SET DBID ${DBID};\nRUN {\n  ${AUTOBACKUP_FORMAT}\n  RESTORE CONTROLFILE FROM AUTOBACKUP;\n}\nALTER DATABASE MOUNT;\nRESTORE DATABASE;`, [/^output file name=\/u02\/oradata\/ORCL\/control02\.ctl$/m, /^Statement processed$/m, /restoring datafile 00001 to /m, /^Finished restore at /m], { ...NO_RMAN_ERROR, tail: 24 }),
+  rman('ch22-c-recover', 'RECOVER DATABASE;', [/^unable to find archived log\narchived log thread=1 sequence=\d+$/m, /^RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence \d+ /m], { forbids: [/RMAN-0605[39]/] }),
+  sql('ch22-c-fin', "SELECT TO_CHAR(MAX(next_time), 'DD/MM HH24:MI:SS') AS fin_connue,\n       TO_CHAR(SYSDATE, 'DD/MM HH24:MI:SS') AS maintenant\n  FROM v$backup_redolog;", [/^18\/01 1[56]:\d\d:\d\d\s+18\/01 18:\d\d:\d\d$/m], NO_ORA_ERROR),
+  sql('ch22-c-ouvrir', 'ALTER DATABASE OPEN RESETLOGS;', [/^Database altered\.$/m], NO_ORA_ERROR),
+  sql('ch22-c-verif', `${GIFTS_TOTAL}\nSELECT * FROM refuge.dons WHERE don_id > 9004 ORDER BY don_id;`, [/^\s+3311\s+34220\.5$/m, /^\s+9006 Fleuriste Lavande\s+45 18-JAN-27$/m], { forbids: [/ORA-\d{5}/, /Anonyme/] }),
+  rman('ch22-c-sauvegarde', `${FORGET_LOST_LOGS}\nBACKUP DATABASE PLUS ARCHIVELOG;`, [/^Deleted \d+ EXPIRED objects$/m, /^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 10, tail: 5 }),
+  sql('ch22-duree', "COLUMN operation FORMAT a10\nCOLUMN status FORMAT a10\nCOLUMN object_type FORMAT a14\nCOLUMN debut FORMAT a8\nSELECT operation, object_type, status,\n       TO_CHAR(start_time, 'HH24:MI:SS') AS debut,\n       ROUND((end_time - start_time) * 86400) AS secondes\n  FROM v$rman_status\n WHERE start_time > TRUNC(SYSDATE) + 15/24\n   AND operation IN ('RESTORE', 'RECOVER')\n ORDER BY recid;", [/^RESTORE\s+DATAFILE FULL\s+COMPLETED\s+15:/m, /^RESTORE\s+DB FULL\s+COMPLETED\s+18:\d\d:\d\d\s+\d+$/m, /^RECOVER\s+DB FULL\s+FAILED\s+18:/m], NO_ORA_ERROR),
+  oracle('ch22-ex-cron', ORA, "cat > /home/oracle/rman/journaux.rman <<'FIN'\nRUN {\n  SET COMMAND ID TO 'journaux';\n  BACKUP ARCHIVELOG ALL NOT BACKED UP 1 TIMES;\n}\nFIN\n(crontab -l; echo '0 8-19 * * * /home/oracle/rman/sauvegarde.sh journaux') | crontab -\ncrontab -l", [/sauvegarde\.sh nuit\n.*sauvegarde\.sh dimanche\n0 8-19 \* \* \* \/home\/oracle\/rman\/sauvegarde\.sh journaux$/m]),
+  sql('ch22-ex-preuve', "COLUMN command_id FORMAT a10\nCOLUMN input_type FORMAT a12\nCOLUMN status FORMAT a10\nCOLUMN fin FORMAT a8\nSELECT command_id, input_type, status,\n       TO_CHAR(end_time, 'HH24:MI') AS fin\n  FROM v$rman_backup_job_details\n WHERE command_id = 'journaux';", [/^journaux\s+ARCHIVELOG\s+COMPLETED\s+19:00$/m], { ...NO_ORA_ERROR, advanceMs: 55 * MINUTE }),
+  sql('ch22-ex-couvert', "SELECT TO_CHAR(MAX(next_time), 'HH24:MI:SS') AS couvert_jusqu_a\n  FROM v$backup_redolog;", [/^19:00:\d\d$/m], NO_ORA_ERROR),
 ];
