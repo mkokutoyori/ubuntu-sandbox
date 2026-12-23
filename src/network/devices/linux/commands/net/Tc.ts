@@ -1,3 +1,4 @@
+import { Deny, Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 import { defaultQdiscOf } from './Ip';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
@@ -64,6 +65,11 @@ function qdiscShowLine(iface: string, spec: NetemSpec | undefined, defaultQdisc:
 
 export const tcCommand: LinuxCommand = {
   name: 'tc',
+  privilege: {
+    satisfiedBy: Satisfy.capability('CAP_NET_ADMIN'),
+    appliesWhen: (args) => /^(add|change|replace|del|delete)$/.test(args[1] ?? ''),
+    deny: Deny.withMessage('RTNETLINK answers: Operation not permitted', 2),
+  },
   needsNetworkContext: true,
   manSection: 8,
   usage: 'tc qdisc {add|change|del|show} dev IFACE [root netem loss PCT% [ecn]]',

@@ -30,9 +30,9 @@ async function lab(rootOnSource = true) {
   const source = new LinuxPC('linux-pc', 'PC1');
   const target = new LinuxPC('linux-pc', 'PC2');
   new Cable('c1').connect(source.getPort('eth0')!, target.getPort('eth0')!);
-  if (rootOnSource) await run(source, 'sudo su -', 'ip addr add 10.0.9.1/24 dev eth0', 'ip link set eth0 up');
+  if (rootOnSource) await run(source, 'sudo su -', 'sudo ip addr add 10.0.9.1/24 dev eth0', 'sudo ip link set eth0 up');
   else await run(source, 'sudo ip addr add 10.0.9.1/24 dev eth0', 'sudo ip link set eth0 up');
-  await run(target, 'sudo su -', 'ip addr add 10.0.9.2/24 dev eth0', 'ip link set eth0 up');
+  await run(target, 'sudo su -', 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up');
   return { source, target };
 }
 

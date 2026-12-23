@@ -41,12 +41,12 @@ async function buildLab(page: Page): Promise<{ client: string; farCable: string 
       const dev = store.getState().deviceInstances.get(id) as Record<string, unknown>;
       await (dev.executeCommand as (c: string) => Promise<string>).call(dev, command);
     };
-    await run(cli.id, 'ip addr add 10.0.0.1/24 dev eth0');
-    await run(srv.id, 'ip addr add 10.0.0.2/24 dev eth0');
+    await run(cli.id, 'sudo ip addr add 10.0.0.1/24 dev eth0');
+    await run(srv.id, 'sudo ip addr add 10.0.0.2/24 dev eth0');
     await run(srv.id, 'mkdir -p /export');
     await run(srv.id, 'sh -c \'echo "/export 10.0.0.0/24(rw,sync,no_root_squash)" > /etc/exports\'');
-    await run(srv.id, 'systemctl start rpcbind');
-    await run(srv.id, 'systemctl start nfs-kernel-server');
+    await run(srv.id, 'sudo systemctl start rpcbind');
+    await run(srv.id, 'sudo systemctl start nfs-kernel-server');
     await run(cli.id, 'mkdir -p /mnt/data');
     await run(cli.id, 'mount -t nfs 10.0.0.2:/export /mnt/data');
     return { client: cli.id, farCable: far.id };

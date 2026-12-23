@@ -35,8 +35,8 @@ async function lab(vrf1: number, vrf2: number) {
   const pc2 = new LinuxPC('linux-pc', 'PC2', 200, 0);
   new Cable('c1').connect(pc1.getPort('eth0')!, fgt.getPort('port1')!);
   new Cable('c2').connect(pc2.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(pc1, ['ip addr add 10.1.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1']);
-  await type(pc2, ['ip addr add 10.2.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1']);
+  await type(pc1, ['sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1']);
+  await type(pc2, ['sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1']);
   const replies = await type(fgt, [
     'config system interface', 'edit port1', 'set mode static', 'set ip 10.1.0.1 255.255.255.0', 'set allowaccess ping', `set vrf ${vrf1}`, 'next',
     'edit port2', 'set mode static', 'set ip 10.2.0.1 255.255.255.0', 'set allowaccess ping', `set vrf ${vrf2}`, 'next', 'end',

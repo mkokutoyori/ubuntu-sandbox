@@ -110,12 +110,12 @@ async function laboratoire() {
     'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"',
     'set schedule "always"', 'set action accept', 'next', 'end');
 
-  await runOn(pcA, 'ip link set eth0 up', 'ip addr add 10.1.0.10/24 dev eth0',
-    'ip route add default via 10.1.0.1');
-  await runOn(pcB, 'ip link set eth0 up', 'ip addr add 10.2.0.10/24 dev eth0',
-    'ip route add default via 10.2.0.1');
-  await runOn(pcC, 'ip link set eth0 up', 'ip addr add 10.3.0.10/24 dev eth0',
-    'ip route add default via 10.3.0.1');
+  await runOn(pcA, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.0.10/24 dev eth0',
+    'sudo ip route add default via 10.1.0.1');
+  await runOn(pcB, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.0.10/24 dev eth0',
+    'sudo ip route add default via 10.2.0.1');
+  await runOn(pcC, 'sudo ip link set eth0 up', 'sudo ip addr add 10.3.0.10/24 dev eth0',
+    'sudo ip route add default via 10.3.0.1');
 
   return { fw, sh, pcA, pcB, pcC };
 }

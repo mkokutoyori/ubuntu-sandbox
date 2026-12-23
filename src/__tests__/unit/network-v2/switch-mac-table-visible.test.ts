@@ -131,7 +131,7 @@ describe('DHCP fait bien circuler des trames — ce qui a mené au défaut', () 
       'exit', 'ip dhcp excluded-address 10.0.0.1 10.0.0.5', 'end']) {
       await r.executeCommand(c);
     }
-    await pc2.executeCommand('dhclient eth0');
+    await pc2.executeCommand('sudo dhclient eth0');
 
     // L'échange DORA traverse réellement le fil : le commutateur a vu
     // passer les trames du client et l'a appris sur son port.

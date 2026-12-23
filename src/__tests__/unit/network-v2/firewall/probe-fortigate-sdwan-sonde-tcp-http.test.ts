@@ -37,7 +37,7 @@ async function lab(protocol: string, extra: string[] = [], serve = true) {
     'config system sdwan', 'set status enable',
     'config members', 'edit 1', 'set interface "port2"', 'set gateway 10.2.0.10', 'next', 'edit 2', 'set interface "port3"', 'set gateway 10.3.0.10', 'next', 'end',
     'config health-check', 'edit "hc"', 'set server "10.2.0.10"', `set protocol ${protocol}`, ...extra, 'set members 1 2', 'next', 'end', 'end');
-  await bench.shell(web, 'ip addr add 10.2.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1');
+  await bench.shell(web, 'sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1');
   if (serve) {
     await bench.shell(web, 'sudo apt install -y nginx', 'sudo mkdir -p /var/www/s');
     await bench.writeFile(web, '/var/www/s/index.html', 'ok');

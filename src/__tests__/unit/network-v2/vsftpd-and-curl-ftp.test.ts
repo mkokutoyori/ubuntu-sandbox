@@ -38,8 +38,8 @@ async function buildLab(install = true): Promise<{ srv: LinuxServer; pc: LinuxPC
   srv.powerOn();
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, pc.getPort('eth0') as never);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0']) await srv.executeCommand(line);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0']) await srv.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
   if (install) {
     await srv.executeCommand('apt install -y vsftpd');
     await srv.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");

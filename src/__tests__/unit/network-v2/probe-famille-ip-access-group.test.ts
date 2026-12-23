@@ -223,9 +223,9 @@ describe('sur un Catalyst, la RACL d une SVI filtre vraiment entre VLAN', () => 
     for (const [pc, ip, gw] of [
       [a, '10.0.10.2', '10.0.10.1'], [b, '10.0.20.2', '10.0.20.1'],
     ] as const) {
-      await jouer(pc as unknown as Cli, ['ip link set eth0 up']);
+      await jouer(pc as unknown as Cli, ['sudo ip link set eth0 up']);
       pc.getPort('eth0')!.configureIP(new IPAddress(ip), new SubnetMask('255.255.255.0'));
-      await jouer(pc as unknown as Cli, [`ip route add default via ${gw}`]);
+      await jouer(pc as unknown as Cli, [`sudo ip route add default via ${gw}`]);
     }
     return { sw, a, b };
   }

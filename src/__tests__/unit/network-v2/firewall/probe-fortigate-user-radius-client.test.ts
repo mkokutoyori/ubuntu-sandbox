@@ -49,11 +49,11 @@ async function lab(radiusLines: string[]) {
   for (const line of ['config system interface', 'edit "port1"', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'next',
     'edit "port2"', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end']) sh.execute(line);
   for (const [server, ip] of [[first, '203.0.113.5'], [second, '203.0.113.6']] as const) {
-    for (const command of ['ip link set eth0 up', `ip addr add ${ip}/24 dev eth0`, 'ip route add default via 203.0.113.1']) {
+    for (const command of ['sudo ip link set eth0 up', `sudo ip addr add ${ip}/24 dev eth0`, 'sudo ip route add default via 203.0.113.1']) {
       await server.executeCommand(command);
     }
   }
-  for (const command of ['ip link set eth0 up', `ip addr add ${CLIENT}/24 dev eth0`, 'ip route add default via 192.168.1.1']) {
+  for (const command of ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT}/24 dev eth0`, 'sudo ip route add default via 192.168.1.1']) {
     await poste.executeCommand(command);
   }
   (first as unknown as { executor: { vfs: { writeFile(path: string, content: string, uid: number, gid: number, umask: number): void } } })

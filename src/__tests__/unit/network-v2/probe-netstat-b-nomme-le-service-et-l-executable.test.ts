@@ -60,7 +60,7 @@ async function bench(user = 'Administrator'): Promise<Bench> {
   win.powerOn();
   win.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, win.getPort('eth0')!);
-  await linux.executeCommand('ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
   await win.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
   win.setCurrentUser(user);
   return { linux, win };

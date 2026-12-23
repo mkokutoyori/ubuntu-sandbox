@@ -50,8 +50,8 @@ async function lab() {
   new Cable('up').connect(sw.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('o').connect(owner.getPort('eth0')!, sw.getPort('eth1')!);
   new Cable('c').connect(client.getPort('eth0')!, sw.getPort('eth2')!);
-  await type(owner, ['ip link set eth0 up']);
-  await type(client, ['ip link set eth0 up']);
+  await type(owner, ['sudo ip link set eth0 up']);
+  await type(client, ['sudo ip link set eth0 up']);
   await type(fgt, [
     'config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'next', 'end',
@@ -78,38 +78,38 @@ const address = async (pc: LinuxPC): Promise<string> =>
 describe('an address another host already carries is not offered', () => {
   it('the first free address goes to the client when nobody holds it — WITNESS', async () => {
     const { client } = await lab();
-    await client.executeCommand('dhclient -v eth0');
+    await client.executeCommand('sudo dhclient -v eth0');
 
     expect(await address(client)).toBe('192.168.10.100');
   });
 
   it('the address held statically by another host is skipped', async () => {
     const { owner, client } = await lab();
-    await type(owner, ['ip addr add 192.168.10.100/24 dev eth0']);
-    await client.executeCommand('dhclient -v eth0');
+    await type(owner, ['sudo ip addr add 192.168.10.100/24 dev eth0']);
+    await client.executeCommand('sudo dhclient -v eth0');
 
     expect(await address(client)).toBe('192.168.10.101');
   });
 
   it('two addresses held in a row are both skipped', async () => {
     const { owner, client } = await lab();
-    await type(owner, ['ip addr add 192.168.10.100/24 dev eth0', 'ip addr add 192.168.10.101/24 dev eth0']);
-    await client.executeCommand('dhclient -v eth0');
+    await type(owner, ['sudo ip addr add 192.168.10.100/24 dev eth0', 'sudo ip addr add 192.168.10.101/24 dev eth0']);
+    await client.executeCommand('sudo dhclient -v eth0');
 
     expect(await address(client)).toBe('192.168.10.102');
   });
 
   it('the probe is a real ARP request that crosses the wire', async () => {
     const { owner, client, arpRequests } = await lab();
-    await type(owner, ['ip addr add 192.168.10.100/24 dev eth0']);
-    await client.executeCommand('dhclient -v eth0');
+    await type(owner, ['sudo ip addr add 192.168.10.100/24 dev eth0']);
+    await client.executeCommand('sudo dhclient -v eth0');
 
     expect(arpRequests).toContain('192.168.10.100');
   });
 
   it('a candidate nobody holds leaves no neighbour entry behind', async () => {
     const { fgt, client } = await lab();
-    await client.executeCommand('dhclient -v eth0');
+    await client.executeCommand('sudo dhclient -v eth0');
     const neighbours = await fgt.executeCommand('diagnose ip arp list');
 
     expect(neighbours.split('\n').filter(line => line.includes('192.168.10.101'))).toEqual([]);

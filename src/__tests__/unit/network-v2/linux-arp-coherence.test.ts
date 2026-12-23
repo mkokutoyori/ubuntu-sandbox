@@ -17,8 +17,8 @@ describe('ARP / neighbor coherence across arp, ip neigh, /proc and /sys', () => 
     [pc, srv, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1');
-    await srv.executeCommand('ifconfig eth0 10.0.0.2');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await pc.executeCommand('ping -c 1 10.0.0.2');
   });
 
@@ -45,7 +45,7 @@ describe('ARP / neighbor coherence across arp, ip neigh, /proc and /sys', () => 
     });
 
     it('/proc/net/arp flags reflect static (0x6) vs dynamic (0x2)', async () => {
-      await pc.executeCommand('arp -s 10.0.0.99 aa:bb:cc:dd:ee:ff');
+      await pc.executeCommand('sudo arp -s 10.0.0.99 aa:bb:cc:dd:ee:ff');
       const out = await pc.executeCommand('cat /proc/net/arp');
       const staticRow = out.split('\n').find((l) => /^10\.0\.0\.99\b/.test(l)) ?? '';
       const dynamicRow = out.split('\n').find((l) => /^10\.0\.0\.2\b/.test(l)) ?? '';
@@ -73,16 +73,16 @@ describe('ARP / neighbor coherence across arp, ip neigh, /proc and /sys', () => 
 
   describe('flush spares static / PERMANENT entries', () => {
     it('ip neigh flush all removes dynamics but keeps statics', async () => {
-      await pc.executeCommand('arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
-      await pc.executeCommand('ip -4 neigh flush all');
+      await pc.executeCommand('sudo arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
+      await pc.executeCommand('sudo ip -4 neigh flush all');
       const out = await pc.executeCommand('arp -n');
       expect(out).toMatch(/^10\.0\.0\.50\b.*aa:bb:cc:dd:ee:ff.*CM/m);
       expect(out).not.toMatch(/^10\.0\.0\.2\b/m);
     });
 
     it('per-interface flush respects PERMANENT entries on that interface', async () => {
-      await pc.executeCommand('arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
-      await pc.executeCommand('ip neigh flush dev eth0');
+      await pc.executeCommand('sudo arp -s 10.0.0.50 aa:bb:cc:dd:ee:ff');
+      await pc.executeCommand('sudo ip neigh flush dev eth0');
       const out = await pc.executeCommand('arp -n');
       expect(out).toMatch(/10\.0\.0\.50/);
       expect(out).not.toMatch(/^10\.0\.0\.2\b/m);

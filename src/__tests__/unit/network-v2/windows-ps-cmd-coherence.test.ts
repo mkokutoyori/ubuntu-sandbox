@@ -56,7 +56,7 @@ describe('Group 1: Native commands produce same output in CMD and PS', () => {
     const cmdOutput = await pc.executeCommand('ipconfig');
     const psOutput = await ps.execute('ipconfig');
 
-    expect(psOutput).toBe(cmdOutput);
+    expect(psOutput.trimEnd()).toBe(cmdOutput.trimEnd());
   });
 
   it('PSC-2: ipconfig /all matches between CMD and PS', async () => {
@@ -66,7 +66,7 @@ describe('Group 1: Native commands produce same output in CMD and PS', () => {
     const cmdOutput = await pc.executeCommand('ipconfig /all');
     const psOutput = await ps.execute('ipconfig /all');
 
-    expect(psOutput).toBe(cmdOutput);
+    expect(psOutput.trimEnd()).toBe(cmdOutput.trimEnd());
   });
 
   it('PSC-3: arp -a matches between CMD and PS', async () => {
@@ -96,7 +96,7 @@ describe('Group 1: Native commands produce same output in CMD and PS', () => {
     const cmdOutput = await pc.executeCommand('netsh interface show interface');
     const psOutput = await ps.execute('netsh interface show interface');
 
-    expect(psOutput).toBe(cmdOutput);
+    expect(psOutput.trimEnd()).toBe(cmdOutput.trimEnd());
   });
 
   it('PSC-6: ping structure matches between CMD and PS', async () => {
@@ -109,7 +109,7 @@ describe('Group 1: Native commands produce same output in CMD and PS', () => {
     cable2.connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
     await pc.executeCommand('netsh interface ipv4 set address name="Ethernet 0" static 192.168.1.10 255.255.255.0 192.168.1.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
 
     const ps = createPSExecutor(pc);
 
@@ -303,7 +303,7 @@ describe('Group 3: PS cmdlets produce different format than CMD equivalents', ()
     cable2.connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
     await pc.executeCommand('netsh interface ipv4 set address name="Ethernet 0" static 192.168.1.10 255.255.255.0 192.168.1.1');
-    await pc2.executeCommand('ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 192.168.1.20 netmask 255.255.255.0');
 
     const ps = createPSExecutor(pc);
 

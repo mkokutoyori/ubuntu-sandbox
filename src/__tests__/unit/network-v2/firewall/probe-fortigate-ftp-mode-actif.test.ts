@@ -51,12 +51,12 @@ async function lab(nat: boolean) {
     `set nat ${nat ? 'enable' : 'disable'}`, 'next', 'end',
   ]) await fw.executeCommand(line);
 
-  await pc.executeCommand('ip link set eth0 up');
-  await pc.executeCommand('ip addr add 10.1.0.10/24 dev eth0');
-  await pc.executeCommand('ip route add default via 10.1.0.1');
-  await srv.executeCommand('ip link set eth0 up');
-  await srv.executeCommand('ip addr add 203.0.113.9/24 dev eth0');
-  await srv.executeCommand('ip route add default via 203.0.113.1');
+  await pc.executeCommand('sudo ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 10.1.0.10/24 dev eth0');
+  await pc.executeCommand('sudo ip route add default via 10.1.0.1');
+  await srv.executeCommand('sudo ip link set eth0 up');
+  await srv.executeCommand('sudo ip addr add 203.0.113.9/24 dev eth0');
+  await srv.executeCommand('sudo ip route add default via 203.0.113.1');
   if (nat) await fw.executeCommand('config router static\nedit 1\nset dst 10.1.0.0 255.255.255.0\nset device "port1"\nend');
   await srv.executeCommand('apt install -y vsftpd');
   await srv.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");

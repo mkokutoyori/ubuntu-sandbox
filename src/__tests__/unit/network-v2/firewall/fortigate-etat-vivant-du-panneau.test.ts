@@ -21,8 +21,8 @@ async function laboratoire() {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
-  await run(pc, 'ip link set eth0 up');
+  await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
+  await run(pc, 'sudo ip link set eth0 up');
   for (const c of ['config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping ssh', 'next', 'end']) {
     await run(fgt, c);

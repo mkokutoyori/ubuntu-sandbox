@@ -95,12 +95,12 @@ async function laboratoire() {
   ]);
 
   await taper(lan, [
-    'ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(dmz, [
-    'ip link set eth0 up', 'ip addr add 192.168.20.10/24 dev eth0',
-    'ip route add default via 192.168.20.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   await dmz.executeCommand('systemctl start nginx');
 
@@ -382,8 +382,8 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'set ip 192.168.30.1 255.255.255.0', 'next', 'end',
     ]);
     await taper(collecteur, [
-      'ip link set eth0 up', 'ip addr add 192.168.30.60/24 dev eth0',
-      'ip route add default via 192.168.30.1',
+      'sudo ip link set eth0 up', 'sudo ip addr add 192.168.30.60/24 dev eth0',
+      'sudo ip route add default via 192.168.30.1',
     ]);
     await journalisation(fgt);
 

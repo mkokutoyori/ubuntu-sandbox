@@ -90,9 +90,9 @@ test.describe('Enregistrer/Ouvrir : services Linux et commutateur générique', 
   test('un service désactivé et arrêté le reste après réouverture', async ({ page }) => {
     const id = await addDevice(page, 'linux-pc');
     await openTerminal(page, id);
-    await typeCmd(page, 'sudo systemctl disable ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl disable ssh');
     await answerSudoIfAsked(page);
-    await typeCmd(page, 'sudo systemctl stop ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop ssh');
     await answerSudoIfAsked(page);
     await typeCmd(page, 'systemctl is-active ssh');
     await closeTerminal(page);

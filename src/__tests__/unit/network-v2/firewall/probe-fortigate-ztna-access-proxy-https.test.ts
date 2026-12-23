@@ -58,8 +58,8 @@ async function lab(lines: readonly string[]) {
   await run(fgt, 'config system interface',
     'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',
     'edit dmz', 'set mode static', 'set ip 10.0.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
-  await run(client, 'ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1');
-  await run(web, 'ip link set eth0 up', 'ip addr add 10.0.0.5/24 dev eth0', 'ip route add default via 10.0.0.1', 'systemctl restart nginx');
+  await run(client, 'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0', 'sudo ip route add default via 203.0.113.1');
+  await run(web, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.5/24 dev eth0', 'sudo ip route add default via 10.0.0.1', 'systemctl restart nginx');
   const output = await run(fgt, ...lines,
     'config firewall policy', 'edit 1', 'set srcintf "wan1"', 'set dstintf "dmz"', 'set srcaddr "all"',
     'set dstaddr "ZVIP"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end');

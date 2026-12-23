@@ -73,7 +73,7 @@ async function lab(extra: readonly string[] = [], serverLines: Server = []): Pro
   const pc = new LinuxPC('linux-pc', 'PC1', -200, 0);
   new Cable('up').connect(sw.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('a').connect(pc.getPort('eth0')!, sw.getPort('eth1')!);
-  await type(pc, ['ip link set eth0 up']);
+  await type(pc, ['sudo ip link set eth0 up']);
   const mac = pc.getPort('eth0')!.getMAC().toString();
   const server = typeof serverLines === 'function' ? serverLines(mac) : serverLines;
   await type(fgt, [
@@ -91,8 +91,8 @@ async function lab(extra: readonly string[] = [], serverLines: Server = []): Pro
 }
 
 async function lease(pc: LinuxPC): Promise<string> {
-  await pc.executeCommand('dhclient -r eth0');
-  await pc.executeCommand('dhclient -v eth0');
+  await pc.executeCommand('sudo dhclient -r eth0');
+  await pc.executeCommand('sudo dhclient -v eth0');
   return /inet (\d+\.\d+\.\d+\.\d+)\//.exec(await pc.executeCommand('ip addr show eth0'))?.[1] ?? '';
 }
 

@@ -44,7 +44,7 @@ async function lab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
   await pc.executeCommand('sudo ip addr add 10.0.0.9/24 dev eth0');
   await pc.executeCommand('sudo ip addr add 192.168.5.1/24 dev eth1');
-  await srv.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   return { pc, srv };
 }
 

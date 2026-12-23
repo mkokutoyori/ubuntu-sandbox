@@ -57,8 +57,8 @@ async function lab() {
   first.connect(a.getPorts()[0], sw.getPorts()[0]);
   const second = new Cable('c2');
   second.connect(b.getPorts()[0], sw.getPorts()[1]);
-  await a.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-  await b.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await a.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+  await b.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   return { a, b, sw, cables: [first, second] };
 }
 

@@ -34,9 +34,9 @@ async function buildLab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   [pc, srv, sw].forEach((d) => d.powerOn());
   new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
   for (const line of [
-    'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0', 'systemctl start sshd',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'systemctl start sshd',
     'useradd -m user', 'mkdir -p /home/user/.ssh',
   ]) await srv.executeCommand(line);
   await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519');

@@ -74,10 +74,10 @@ async function laboratoire() {
     'edit "port2"', 'set mode static',
     'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(collecteur, ['ip link set eth0 up',
-    'ip addr add 192.168.1.53/24 dev eth0', ...RSYSLOG_ECOUTE]);
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
+  await runOn(collecteur, ['sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.53/24 dev eth0', ...RSYSLOG_ECOUTE]);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
 
   return { fw, sh, collecteur, poste };
 }

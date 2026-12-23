@@ -67,7 +67,7 @@ describe('tracert -d keeps the standard format', () => {
     new Cable('c1').connect(win.getPort('eth0')!, sw.getPort('eth0')!);
     new Cable('c2').connect(peer.getPort('eth0')!, sw.getPort('eth1')!);
     win.configureInterface('eth0', new IPAddress('10.0.0.5'), new SubnetMask('255.255.255.0'));
-    await peer.executeCommand('ifconfig eth0 10.0.0.6 netmask 255.255.255.0');
+    await peer.executeCommand('sudo ifconfig eth0 10.0.0.6 netmask 255.255.255.0');
 
     const out = await win.executeCommand('tracert -d 10.0.0.6');
     expect(out).toContain('Tracing route to 10.0.0.6');
@@ -102,7 +102,7 @@ describe('ping interface-down check uses the real egress, not eth0', () => {
     new Cable('c2').connect(peer.getPort('eth0')!, sw.getPort('eth1')!);
     win.getPort('eth0')!.setAdminDown(true);
     win.configureInterface('eth1', new IPAddress('10.1.0.5'), new SubnetMask('255.255.255.0'));
-    await peer.executeCommand('ifconfig eth0 10.1.0.6 netmask 255.255.255.0');
+    await peer.executeCommand('sudo ifconfig eth0 10.1.0.6 netmask 255.255.255.0');
 
     const out = await win.executeCommand('ping -n 1 10.1.0.6');
     expect(out).toContain('Reply from 10.1.0.6');

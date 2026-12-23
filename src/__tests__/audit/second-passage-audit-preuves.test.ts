@@ -247,10 +247,10 @@ describe('S-05 — la colonne `Vlan` de `show ip arp inspection statistics`', ()
     sw.powerOn(); victime.powerOn(); pirate.powerOn();
     new Cable('dv').connect(victime.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('dp').connect(pirate.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await victime.executeCommand('ip addr add 10.0.0.10/24 dev eth0');
-    await victime.executeCommand('ip link set eth0 up');
-    await pirate.executeCommand('ip addr add 10.0.0.66/24 dev eth0');
-    await pirate.executeCommand('ip link set eth0 up');
+    await victime.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
+    await victime.executeCommand('sudo ip link set eth0 up');
+    await pirate.executeCommand('sudo ip addr add 10.0.0.66/24 dev eth0');
+    await pirate.executeCommand('sudo ip link set eth0 up');
     await cli(sw, ['enable', 'configure terminal', 'ip arp inspection vlan 1', 'end']);
     return { sw, pirate };
   }

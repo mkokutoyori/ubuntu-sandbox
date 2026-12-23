@@ -37,8 +37,8 @@ async function lab(...monitor: string[]) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('a').connect(pc.getPort('eth0')!, fgt.getPort('port1')!);
   new Cable('b').connect(srv.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(pc, ['ip addr add 10.1.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1']);
-  await type(srv, ['ip addr add 10.2.0.20/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1', 'systemctl start nginx',
+  await type(pc, ['sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1']);
+  await type(srv, ['sudo ip addr add 10.2.0.20/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1', 'systemctl start nginx',
     `sh -c 'printf "${SITE}" > /etc/nginx/sites-available/default'`, 'systemctl restart nginx']);
   const replies = await type(fgt, [
     'config system interface', 'edit "port1"', 'set mode static', 'set ip 10.1.0.1 255.255.255.0', 'set allowaccess ping', 'next',

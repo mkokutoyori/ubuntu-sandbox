@@ -171,7 +171,7 @@ describe('Huawei L3 switch — serveur DHCP intégré (deployment "collapsed cor
 
   it('PC1 obtient un bail DHCP du switch (DORA complet)', async () => {
     const { pc1 } = await buildDhcpLan();
-    const out = await pc1.executeCommand('dhclient -v eth0');
+    const out = await pc1.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/DHCPDISCOVER/);
     expect(out).toMatch(/DHCPOFFER of 10\.0\.10\.\d+/);
     expect(out).toMatch(/DHCPACK of 10\.0\.10\.\d+/);
@@ -180,7 +180,7 @@ describe('Huawei L3 switch — serveur DHCP intégré (deployment "collapsed cor
 
   it('PC1 reçoit une IP dans la plage non exclue (>= .100)', async () => {
     const { pc1 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await pc1.executeCommand('ip addr show eth0');
     const m = /inet (10\.0\.10\.\d+)/.exec(out);
     expect(m).not.toBeNull();
@@ -190,8 +190,8 @@ describe('Huawei L3 switch — serveur DHCP intégré (deployment "collapsed cor
 
   it('PC1 et PC2 obtiennent des baux distincts', async () => {
     const { pc1, pc2 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
-    await pc2.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
+    await pc2.executeCommand('sudo dhclient eth0');
     const ip1 = /inet (10\.0\.10\.\d+)/.exec(await pc1.executeCommand('ip addr show eth0'))?.[1];
     const ip2 = /inet (10\.0\.10\.\d+)/.exec(await pc2.executeCommand('ip addr show eth0'))?.[1];
     expect(ip1).toBeDefined();
@@ -201,15 +201,15 @@ describe('Huawei L3 switch — serveur DHCP intégré (deployment "collapsed cor
 
   it('PC1 (bail DHCP) peut pinger sa passerelle Vlanif10', async () => {
     const { pc1 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
     const out = await pingOnSimulatedClock(pc1, 'ping -c 1 10.0.10.1');
     expect(out).toMatch(/64 bytes from 10\.0\.10\.1/);
   });
 
   it('PC1 ↔ PC2 (tous deux en DHCP) communiquent dans le même VLAN', async () => {
     const { pc1, pc2 } = await buildDhcpLan();
-    await pc1.executeCommand('dhclient eth0');
-    await pc2.executeCommand('dhclient eth0');
+    await pc1.executeCommand('sudo dhclient eth0');
+    await pc2.executeCommand('sudo dhclient eth0');
     const ip2 = /inet (10\.0\.10\.\d+)/.exec(await pc2.executeCommand('ip addr show eth0'))![1];
     const out = await pingOnSimulatedClock(pc1, `ping -c 2 ${ip2}`);
     expect(out).toMatch(/2 packets transmitted, 2 received/);

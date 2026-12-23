@@ -36,13 +36,13 @@ const linkLine = async (pc: LinuxPC): Promise<string> =>
 describe('the hardware address', () => {
   it('changes the port, not just the command output', async () => {
     const { pc } = lab();
-    expect(await pc.executeCommand('ip link set eth0 address 02:11:22:33:44:55')).toBe('');
+    expect(await pc.executeCommand('sudo ip link set eth0 address 02:11:22:33:44:55')).toBe('');
     expect(pc.getPort('eth0')!.getMAC().toString()).toBe('02:11:22:33:44:55');
   });
 
   it('and ip link show reports the new one', async () => {
     const { pc } = lab();
-    await pc.executeCommand('ip link set eth0 address 02:11:22:33:44:55');
+    await pc.executeCommand('sudo ip link set eth0 address 02:11:22:33:44:55');
     expect(await pc.executeCommand('ip link show eth0')).toContain('link/ether 02:11:22:33:44:55');
   });
 
@@ -50,8 +50,8 @@ describe('the hardware address', () => {
     // The point of the command: what the peer sees changes. Without a
     // frame this proves nothing, so one is sent.
     const { pc, sw } = lab();
-    await pc.executeCommand('ip link set eth0 address 02:11:22:33:44:55');
-    await pc.executeCommand('ip addr add 10.0.0.10/24 dev eth0');
+    await pc.executeCommand('sudo ip link set eth0 address 02:11:22:33:44:55');
+    await pc.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
     await pc.executeCommand('ping -c 1 10.0.0.99');
     const table = await sw.executeCommand('show mac address-table');
     expect(table.toLowerCase()).toContain('0211.2233.4455');
@@ -60,7 +60,7 @@ describe('the hardware address', () => {
   it('a malformed address is refused, and the port keeps the old one', async () => {
     const { pc } = lab();
     const before = pc.getPort('eth0')!.getMAC().toString();
-    expect(await pc.executeCommand('ip link set eth0 address zz:zz'))
+    expect(await pc.executeCommand('sudo ip link set eth0 address zz:zz'))
       .toContain('is invalid lladdr');
     expect(pc.getPort('eth0')!.getMAC().toString()).toBe(before);
   });
@@ -70,22 +70,22 @@ describe('txqueuelen and promisc', () => {
   it('the queue length reaches ip link show', async () => {
     const { pc } = lab();
     expect(await linkLine(pc)).toContain('qlen 1000');
-    expect(await pc.executeCommand('ip link set eth0 txqueuelen 5000')).toBe('');
+    expect(await pc.executeCommand('sudo ip link set eth0 txqueuelen 5000')).toBe('');
     expect(await linkLine(pc)).toContain('qlen 5000');
   });
 
   it('promisc adds the flag, and off removes it', async () => {
     const { pc } = lab();
     expect(await linkLine(pc)).not.toContain('PROMISC');
-    await pc.executeCommand('ip link set eth0 promisc on');
+    await pc.executeCommand('sudo ip link set eth0 promisc on');
     expect(await linkLine(pc)).toContain('PROMISC');
-    await pc.executeCommand('ip link set eth0 promisc off');
+    await pc.executeCommand('sudo ip link set eth0 promisc off');
     expect(await linkLine(pc)).not.toContain('PROMISC');
   });
 
   it('a bad queue length is refused', async () => {
     const { pc } = lab();
-    expect(await pc.executeCommand('ip link set eth0 txqueuelen abc'))
+    expect(await pc.executeCommand('sudo ip link set eth0 txqueuelen abc'))
       .toContain('invalid numeric value');
   });
 });
@@ -93,17 +93,17 @@ describe('txqueuelen and promisc', () => {
 describe('an unknown keyword is not a success', () => {
   it('it gets iproute2 own refusal', async () => {
     const { pc } = lab();
-    expect(await pc.executeCommand('ip link set eth0 nosuchkeyword'))
+    expect(await pc.executeCommand('sudo ip link set eth0 nosuchkeyword'))
       .toContain('is a garbage');
   });
 
   it('what the parser already knew still works', async () => {
     const { pc } = lab();
-    expect(await pc.executeCommand('ip link set eth0 mtu 9000')).toBe('');
+    expect(await pc.executeCommand('sudo ip link set eth0 mtu 9000')).toBe('');
     expect(pc.getPort('eth0')!.getMTU()).toBe(9000);
-    expect(await pc.executeCommand('ip link set eth0 down')).toBe('');
+    expect(await pc.executeCommand('sudo ip link set eth0 down')).toBe('');
     expect(await linkLine(pc)).not.toContain(',UP');
-    expect(await pc.executeCommand('ip link set dev eth0 up')).toBe('');
+    expect(await pc.executeCommand('sudo ip link set dev eth0 up')).toBe('');
     expect(await linkLine(pc)).toContain('UP');
   });
 });

@@ -125,12 +125,12 @@ async function laboratoire() {
   await interfaces(maitre);
   await interfaces(esclave);
   await taper(lan, [
-    'ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(dmz, [
-    'ip link set eth0 up', 'ip addr add 192.168.20.10/24 dev eth0',
-    'ip route add default via 192.168.20.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
+    'sudo ip route add default via 192.168.20.1',
   ]);
 
   return { maitre, esclave, lan, dmz, comLan, comDmz, coeur5, coeur6, lanMaitre, dmzMaitre };

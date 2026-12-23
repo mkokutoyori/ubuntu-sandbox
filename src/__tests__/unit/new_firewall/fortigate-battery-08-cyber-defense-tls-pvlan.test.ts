@@ -86,9 +86,9 @@ async function creerLaboCyberDefense(): Promise<LaboCyberDefense> {
   await cmd(dc01, 'netsh interface ip set address "Ethernet0" static 10.10.10.10 255.255.255.0 10.10.10.1');
   await cmd(srvIis, 'netsh interface ip set address "Ethernet0" static 10.10.10.15 255.255.255.0 10.10.10.1');
   await taper(srvLinux as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 10.10.10.20/24 dev eth0',
-    'ip route add default via 10.10.10.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.10.10.20/24 dev eth0',
+    'sudo ip route add default via 10.10.10.1',
   ]);
 
   return { winAdmin, winRogue, swPvlan, fw, swCore, dc01, srvIis, srvLinux };

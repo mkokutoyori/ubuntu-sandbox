@@ -263,7 +263,7 @@ describe('net.ipv4.ip_default_ttl is the TTL of what the host originates over IP
     const responder = new LinuxServer('linux-server', 'SRV', 100, 0);
     new Cable('c1').connect(pc.getPort('eth0')!, responder.getPort('eth0')!);
     await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await responder.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await responder.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     if (responderTtl !== null) await responder.executeCommand(`sudo sysctl -w net.ipv4.ip_default_ttl=${responderTtl}`);
     return (await pc.executeCommand('ping -c 1 10.0.0.2')).match(/ttl=(\d+)/)?.[1];
   }

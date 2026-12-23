@@ -57,8 +57,8 @@ async function routedLan() {
 
   pc.getPorts()[0].configureIP(new IPAddress('10.10.1.10'), MASK);
   server.getPorts()[0].configureIP(new IPAddress('10.10.2.10'), MASK);
-  await pc.executeCommand('ip route add default via 10.10.1.1');
-  await server.executeCommand('ip route add default via 10.10.2.1');
+  await pc.executeCommand('sudo ip route add default via 10.10.1.1');
+  await server.executeCommand('sudo ip route add default via 10.10.2.1');
   return { pc, sw, router, server };
 }
 

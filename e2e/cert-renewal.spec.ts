@@ -66,7 +66,7 @@ test.describe('certificate renewal, typed by the operator', () => {
     await typeCmd(page, 'mkdir -p /etc/ssl/certs /etc/ssl/private');
     await typeCmd(page, issue('old.lab'));
     await typeCmd(page, NGINX_SSL_SITE);
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'curl -sS -k https://127.0.0.1/');
     expect(await lastLines(page, 14)).toContain('Welcome to nginx!');
 
@@ -75,7 +75,7 @@ test.describe('certificate renewal, typed by the operator', () => {
     await typeCmd(page, 'openssl x509 -in /etc/ssl/certs/lab.crt -noout -subject');
     expect(await lastLines(page, 3)).toContain('CN = new.lab');
 
-    await typeCmd(page, 'systemctl reload nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl reload nginx');
 
     // Observe the certificate PRESENTED, not merely that TLS works: the
     // old pair is consistent with itself and negotiates just as happily,
@@ -93,7 +93,7 @@ test.describe('certificate renewal, typed by the operator', () => {
     await typeCmd(page, 'mkdir -p /etc/ssl/certs /etc/ssl/private');
     await typeCmd(page, issue('good.lab'));
     await typeCmd(page, NGINX_SSL_SITE);
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
 
     // The classic mistake: the file is replaced by something that is not a
     // certificate.
@@ -104,7 +104,7 @@ test.describe('certificate renewal, typed by the operator', () => {
     await typeCmd(page, 'nginx -t');
     expect(await lastLines(page, 5)).not.toContain('test is successful');
 
-    await typeCmd(page, 'systemctl reload nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl reload nginx');
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 10)).toContain(':443');
     await typeCmd(page, 'curl -sS -k https://127.0.0.1/');

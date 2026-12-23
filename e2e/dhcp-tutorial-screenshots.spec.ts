@@ -122,7 +122,7 @@ test.describe('DHCP tutorial — screenshots', () => {
 
     // Figure 3 — PC1 runs dhclient eth0; DORA tokens must appear.
     await openTerminal(page, lab.pc1);
-    await typeCmd(page, 'dhclient -v eth0', 1500);
+    await typeCmd(page, 'echo admin | sudo -S dhclient -v eth0', 1500);
     await expect(page.locator('[data-testid="terminal-modal"]')
       .getByText(/DHCPDISCOVER/, { exact: false })).toBeVisible({ timeout: 8_000 });
     await expect(page.locator('[data-testid="terminal-modal"]')
@@ -140,7 +140,7 @@ test.describe('DHCP tutorial — screenshots', () => {
 
     // PC2 also asks for a lease — different IP from the same pool.
     await openTerminal(page, lab.pc2);
-    await typeCmd(page, 'dhclient -v eth0', 1500);
+    await typeCmd(page, 'echo admin | sudo -S dhclient -v eth0', 1500);
     await expect(page.locator('[data-testid="terminal-modal"]')
       .getByText(/DHCPACK/, { exact: false })).toBeVisible({ timeout: 8_000 });
     await closeTerminal(page);

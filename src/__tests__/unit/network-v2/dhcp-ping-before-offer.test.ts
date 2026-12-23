@@ -47,7 +47,7 @@ async function buildLab() {
     'ip dhcp excluded-address 10.0.0.1',
     'end',
   ]);
-  await rogue.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await rogue.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
   return { h1, rogue, r1 };
 }
@@ -56,7 +56,7 @@ describe('DHCP — proactive ping-before-offer conflict detection', () => {
   it('skips an address already held by a non-DHCP host and records a ping conflict', async () => {
     const { h1, r1 } = await buildLab();
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
 
     const state = dhcpState(h1, 'eth0');
@@ -80,7 +80,7 @@ describe('DHCP — proactive ping-before-offer conflict detection', () => {
       'end',
     ]);
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
     expect(r1._getDHCPServerInternal().getConflicts().length).toBe(0);
   });

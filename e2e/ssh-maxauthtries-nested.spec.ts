@@ -48,7 +48,7 @@ async function setMaxAuthTries(page: Page, deviceId: string, n: number): Promise
       : `${current}\nMaxAuthTries ${tries}\n`;
     vfs.writeFile(path, next, 0, 0, 0o022);
     const exec = device.executeCommand as (cmd: string) => Promise<string> | string;
-    await Promise.resolve(exec.call(device, 'systemctl restart ssh'));
+    await Promise.resolve(exec.call(device, 'sudo systemctl restart ssh'));
     const ctx = (device as unknown as {
       getSshServerContext?: () => { config?: { maxAuthTries?: number } };
     }).getSshServerContext?.();

@@ -61,11 +61,11 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
 
   // Client Dual-Stack
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
-    'ip -6 addr add 2001:db8:1::10/64 dev eth0',
-    'ip -6 route add default via 2001:db8:1::1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
+    'sudo ip -6 addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip -6 route add default via 2001:db8:1::1',
   ]);
 
   // Routeur BGP intermédiaire (Transit WAN)
@@ -89,11 +89,11 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
 
   // Serveur Cluster de destination
   await taper(srvCluster as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 10.50.0.50/24 dev eth0',
-    'ip route add default via 10.50.0.1',
-    'ip -6 addr add 2001:db8:5::50/64 dev eth0',
-    'ip -6 route add default via 2001:db8:5::1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.50.0.50/24 dev eth0',
+    'sudo ip route add default via 10.50.0.1',
+    'sudo ip -6 addr add 2001:db8:5::50/64 dev eth0',
+    'sudo ip -6 route add default via 2001:db8:5::1',
   ]);
 
   await taper(fw, [

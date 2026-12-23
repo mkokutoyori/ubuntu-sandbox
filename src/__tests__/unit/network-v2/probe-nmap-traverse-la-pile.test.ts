@@ -94,8 +94,8 @@ async function segment() {
   new Cable('c1').connect(scanner.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(cible.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
 
   return { sw, scanner, cible };
 }
@@ -116,7 +116,7 @@ describe('la decouverte d hote EMET quelque chose', () => {
     const { scanner } = await segment();
     const isole = new LinuxPC('linux-pc', 'ISOLE', 400, 200);
     isole.powerOn();
-    await taper(isole, 'ip link set eth0 up', 'ip addr add 192.0.2.50/24 dev eth0');
+    await taper(isole, 'sudo ip link set eth0 up', 'sudo ip addr add 192.0.2.50/24 dev eth0');
 
     const sortie = await taper(scanner, 'sudo nmap -sn 192.0.2.50');
 

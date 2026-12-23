@@ -87,8 +87,8 @@ async function segment() {
   new Cable('c1').connect(client.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(serveur.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-  await taper(client, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await taper(serveur, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+  await taper(client, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await taper(serveur, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
   await taper(serveur, 'sudo systemctl start ssh');
   await taper(client, 'ping -c 1 10.0.0.2');
 

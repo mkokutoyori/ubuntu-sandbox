@@ -128,8 +128,8 @@ async function laboratoire(allowaccess: string) {
   const masque = new SubnetMask('255.255.255.0');
   posteWindows.getPorts()[0].configureIP(new IPAddress(POSTE_WINDOWS), masque);
   serveur.getPorts()[0].configureIP(new IPAddress(SERVEUR), masque);
-  await runOn(serveur, ['ip link set eth0 up']);
-  await runOn(posteLinux, ['ip link set eth0 up', `ip addr add ${POSTE_LINUX}/24 dev eth0`]);
+  await runOn(serveur, ['sudo ip link set eth0 up']);
+  await runOn(posteLinux, ['sudo ip link set eth0 up', `sudo ip addr add ${POSTE_LINUX}/24 dev eth0`]);
 
   return { pareFeu, posteWindows, posteLinux, serveur };
 }

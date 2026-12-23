@@ -88,7 +88,7 @@ test.describe('tcpdump : BGP et LDP en octets réels', () => {
     await cable(page, host, 0, hub, 0);
     await cable(page, first, 0, hub, 1);
     await cable(page, second, 0, hub, 2);
-    await configure(page, host, ['ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
+    await configure(page, host, ['sudo ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
     await configure(page, first, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'end']);
     await configure(page, second, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.2 255.255.255.0', 'no shutdown', 'end']);
 

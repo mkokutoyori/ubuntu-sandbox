@@ -56,8 +56,8 @@ async function lab(): Promise<{ r: CiscoRouter; pc: LinuxPC }> {
     'ip http server',
     'ip http authentication local',
   ]);
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-  await pc.executeCommand('ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip link set eth0 up');
   return { r, pc };
 }
 

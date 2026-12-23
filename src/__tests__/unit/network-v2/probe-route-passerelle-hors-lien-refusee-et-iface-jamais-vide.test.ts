@@ -44,41 +44,41 @@ const defaultLine = (table: string): string => table.split('\n').find((l) => /^(
 describe('passerelle par défaut', () => {
   it('TEMOIN: une passerelle joignable est acceptée et route -n donne son interface', async () => {
     const pc = host();
-    expect(await pc.executeCommand('route add default gw 192.168.20.1')).toBe('');
+    expect(await pc.executeCommand('sudo route add default gw 192.168.20.1')).toBe('');
     const line = defaultLine(await pc.executeCommand('route -n'));
     expect(line).toMatch(/^0\.0\.0\.0 +192\.168\.20\.1 +0\.0\.0\.0 +UG +\d+ +\d+ +\d+ eth0$/);
   });
 
   it('route add default gw hors lien : refusé comme SIOCADDRT, rien d\'inscrit', async () => {
     const pc = host();
-    expect(await pc.executeCommand('route add default gw 192.168.10.1')).toContain('SIOCADDRT: Network is unreachable');
+    expect(await pc.executeCommand('sudo route add default gw 192.168.10.1')).toContain('SIOCADDRT: Network is unreachable');
     expect(defaultLine(await pc.executeCommand('route -n'))).toBe('');
   });
 
   it('ip route add default via hors lien : « Nexthop has invalid gateway. »', async () => {
     const pc = host();
-    expect(await pc.executeCommand('ip route add default via 192.168.10.1')).toContain('Nexthop has invalid gateway');
+    expect(await pc.executeCommand('sudo ip route add default via 192.168.10.1')).toContain('Nexthop has invalid gateway');
     expect(await pc.executeCommand('ip route')).not.toContain('default');
   });
 
   it('aucune ligne de route -n n\'a une colonne Iface vide', async () => {
     const pc = host();
-    await pc.executeCommand('route add default gw 192.168.10.1');
-    await pc.executeCommand('ip route add default via 192.168.10.1');
+    await pc.executeCommand('sudo route add default gw 192.168.10.1');
+    await pc.executeCommand('sudo ip route add default via 192.168.10.1');
     const rows = (await pc.executeCommand('route -n')).split('\n').slice(2);
     for (const row of rows) expect(row.trimEnd().split(/\s+/).length, row).toBe(8);
   });
 
   it('TEMOIN: route add -net hors lien est déjà refusé', async () => {
     const pc = host();
-    expect(await pc.executeCommand('route add -net 10.9.0.0/16 gw 192.168.10.1')).toContain('Network is unreachable');
+    expect(await pc.executeCommand('sudo route add -net 10.9.0.0/16 gw 192.168.10.1')).toContain('Network is unreachable');
   });
 
   it('l\'ordre importe : la passerelle devient joignable quand l\'adresse est posée', async () => {
     const pc = host();
-    expect(await pc.executeCommand('ip route add default via 10.0.0.1')).toContain('invalid gateway');
+    expect(await pc.executeCommand('sudo ip route add default via 10.0.0.1')).toContain('invalid gateway');
     pc.getPorts()[0].configureIP(new IPAddress('10.0.0.5'), new SubnetMask('255.255.255.0'));
-    expect(await pc.executeCommand('ip route add default via 10.0.0.1')).toBe('');
+    expect(await pc.executeCommand('sudo ip route add default via 10.0.0.1')).toBe('');
     expect(defaultLine(await pc.executeCommand('route -n'))).toMatch(/eth0$/);
   });
 });
@@ -86,9 +86,9 @@ describe('passerelle par défaut', () => {
 describe('ip route show SELECTEUR', () => {
   async function lab(): Promise<LinuxPC> {
     const pc = host();
-    await pc.executeCommand('route add default gw 192.168.20.1');
-    await pc.executeCommand('ip route add 10.9.0.0/16 via 192.168.20.254');
-    await pc.executeCommand('ip route add 10.9.5.0/24 via 192.168.20.254');
+    await pc.executeCommand('sudo route add default gw 192.168.20.1');
+    await pc.executeCommand('sudo ip route add 10.9.0.0/16 via 192.168.20.254');
+    await pc.executeCommand('sudo ip route add 10.9.5.0/24 via 192.168.20.254');
     return pc;
   }
 

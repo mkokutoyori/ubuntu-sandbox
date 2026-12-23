@@ -137,7 +137,7 @@ async function laboratoire(allowaccess = 'ping ssh') {
   run(sh, 'config system admin', 'edit "admin"',
     'set password "Secret123"', 'set accprofile "super_admin"', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']);
 
   return { fw, sh, poste };
 }

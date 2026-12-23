@@ -81,14 +81,14 @@ test.describe('apache2 in the real terminal', () => {
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
 
     // Stopped: nothing in `ss`. Before §M4a the unit went `active` and the
     // port never opened at all.
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 8)).not.toContain(':80');
 
-    await typeCmd(page, 'systemctl start apache2');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
     await typeCmd(page, 'systemctl is-active apache2');
     expect(await lastLines(page, 3)).toContain('active');
 
@@ -100,7 +100,7 @@ test.describe('apache2 in the real terminal', () => {
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
     await typeCmd(page, `curl -sS http://${SRV}/`);
     expect(await lastLines(page, 14)).toContain('Apache2 Ubuntu Default Page');
   });
@@ -111,11 +111,11 @@ test.describe('apache2 in the real terminal', () => {
     await waitForStore(page);
     await openTerminal(page, await addDevice(page, 'linux-server', 400, 300));
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 8)).toContain(':80');
 
-    await typeCmd(page, 'systemctl start apache2');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
     expect(await lastLines(page, 8)).toContain('AH00072');
 
     // nginx keeps serving: the one that loses is the one that arrived
@@ -123,8 +123,8 @@ test.describe('apache2 in the real terminal', () => {
     await typeCmd(page, 'curl -sS http://127.0.0.1/');
     expect(await lastLines(page, 14)).toContain('Welcome to nginx!');
 
-    await typeCmd(page, 'systemctl stop nginx');
-    await typeCmd(page, 'systemctl start apache2');
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
     await typeCmd(page, 'curl -sS http://127.0.0.1/');
     expect(await lastLines(page, 14)).toContain('It works!');
   });
@@ -143,7 +143,7 @@ test.describe('apache2 in the real terminal', () => {
     await typeCmd(page, 'apachectl configtest');
     expect(await lastLines(page, 5)).toContain('expected </VirtualHost>');
 
-    await typeCmd(page, 'systemctl start apache2');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 8)).not.toContain(':80');
   });
@@ -168,7 +168,7 @@ test.describe('apache2 in the real terminal', () => {
     await waitForStore(page);
     await openTerminal(page, await addDevice(page, 'linux-server', 400, 300));
 
-    await typeCmd(page, 'systemctl start apache2');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start apache2');
     await typeCmd(page, 'curl -sS -o /dev/null http://127.0.0.1/');
     await typeCmd(page, 'curl -sS -o /dev/null http://127.0.0.1/absent.html');
 

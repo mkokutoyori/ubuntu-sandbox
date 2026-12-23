@@ -26,7 +26,7 @@ beforeEach(() => restoreProductionDefaults());
 interface Partners { readonly hub: Site; readonly first: Site; readonly second: Site }
 
 async function address(pc: LinuxPC, lan: string): Promise<void> {
-  await type(pc, [`ip addr add ${lan}.10/24 dev eth0`, 'ip link set eth0 up', `ip route add default via ${lan}.1`]);
+  await type(pc, [`sudo ip addr add ${lan}.10/24 dev eth0`, 'sudo ip link set eth0 up', `sudo ip route add default via ${lan}.1`]);
 }
 
 async function hubWithTwoPartners(): Promise<Partners> {

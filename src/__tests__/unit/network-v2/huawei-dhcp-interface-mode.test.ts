@@ -53,7 +53,7 @@ describe('Huawei DHCP — interface mode serves real leases from per-interface c
   it('a client on the interface gets a real lease from the interface subnet with the configured DNS', async () => {
     const { h1 } = await buildLab();
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
 
     const state = dhcpState(h1, 'eth0');
@@ -65,7 +65,7 @@ describe('Huawei DHCP — interface mode serves real leases from per-interface c
 
   it('honours the per-interface lease duration', async () => {
     const { h1 } = await buildLab();
-    await h1.executeCommand('dhclient -v eth0');
+    await h1.executeCommand('sudo dhclient -v eth0');
     const state = dhcpState(h1, 'eth0');
     expect(state.lease?.leaseDuration).toBe(2 * 86400);
   });
@@ -88,7 +88,7 @@ describe('Huawei DHCP — interface mode serves real leases from per-interface c
       'return',
     ]);
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
     expect(dhcpState(h1, 'eth0').lease?.ipAddress).toBe('10.5.0.77');
   });

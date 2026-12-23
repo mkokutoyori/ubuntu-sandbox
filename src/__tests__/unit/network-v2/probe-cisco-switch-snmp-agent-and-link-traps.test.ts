@@ -38,8 +38,8 @@ async function lab(snmpLines: string[]) {
   pc.powerOn(); collector.powerOn(); sw.powerOn();
   new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
   new Cable('c2').connect(collector.getPort('eth0')!, sw.getPort('FastEthernet0/3')!);
-  await run(pc, 'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0');
-  await run(collector, 'ip link set eth0 up', 'ip addr add 192.168.1.50/24 dev eth0', 'mkdir -p /etc/snmp',
+  await run(pc, 'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0');
+  await run(collector, 'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.50/24 dev eth0', 'mkdir -p /etc/snmp',
     "echo 'authCommunity log,execute,net public' > /etc/snmp/snmptrapd.conf", 'snmptrapd -Lf /var/log/snmptraps.log');
   await run(sw, 'enable', 'configure terminal', 'interface Vlan1', 'ip address 192.168.1.2 255.255.255.0', 'no shutdown', 'exit', ...snmpLines, 'end');
   return { pc, collector, sw };

@@ -80,8 +80,8 @@ async function laboratoire() {
   const b = new LinuxPC('linux-pc', 'B', 200, 0);
   new Cable('a').connect(a.getPort('eth0')!, commutateur.getPort('eth0')!);
   new Cable('b').connect(b.getPort('eth0')!, commutateur.getPort('eth1')!);
-  await taper(a, ['ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0']);
-  await taper(b, ['ip link set eth0 up', 'ip addr add 192.168.10.20/24 dev eth0']);
+  await taper(a, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0']);
+  await taper(b, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.20/24 dev eth0']);
   return { a, b };
 }
 

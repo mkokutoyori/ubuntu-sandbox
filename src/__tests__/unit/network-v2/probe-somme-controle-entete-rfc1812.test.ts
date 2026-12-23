@@ -150,10 +150,10 @@ async function laboratoireCommutateur() {
     'interface Vlan10', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown', 'exit',
     'interface Vlan20', 'ip address 192.168.20.1 255.255.255.0', 'no shutdown', 'exit',
     'end']);
-  await taper(a, ['ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1']);
-  await taper(b, ['ip link set eth0 up', 'ip addr add 192.168.20.10/24 dev eth0',
-    'ip route add default via 192.168.20.1']);
+  await taper(a, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1']);
+  await taper(b, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
+    'sudo ip route add default via 192.168.20.1']);
   await a.executeCommand('ping -c 1 192.168.20.10');
   return { commutateur, a, b };
 }
@@ -173,10 +173,10 @@ async function laboratoirePareFeu() {
     'set srcintf "port2"', 'set dstintf "port3"',
     'set srcaddr "all"', 'set dstaddr "all"',
     'set service "ALL"', 'set action accept', 'next', 'end']);
-  await taper(a, ['ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1']);
-  await taper(b, ['ip link set eth0 up', 'ip addr add 192.168.20.10/24 dev eth0',
-    'ip route add default via 192.168.20.1']);
+  await taper(a, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1']);
+  await taper(b, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
+    'sudo ip route add default via 192.168.20.1']);
   await a.executeCommand('ping -c 1 192.168.20.10');
   return { fgt, a, b };
 }

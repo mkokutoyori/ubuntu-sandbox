@@ -38,7 +38,7 @@ export async function strongswanDialupLab(options: DialupLabOptions = {}) {
   const laptop = new LinuxPC('linux-pc', 'PORTABLE', 200, 0);
   new Cable('lan').connect(lan.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('wan').connect(fgt.getPort('port1')!, laptop.getPort('eth0')!);
-  await type(lan, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
+  await type(lan, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.10.1']);
   await type(laptop, ['sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 203.0.113.1']);
   await type(fgt, [
     'config system interface', 'edit port1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',

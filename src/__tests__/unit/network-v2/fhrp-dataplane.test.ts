@@ -63,9 +63,9 @@ async function buildHsrpLan() {
   await configureHsrp(r1, 'GigabitEthernet0/0', '10.0.1.1', 1, '10.0.1.254', 200);
   await configureHsrp(r2, 'GigabitEthernet0/0', '10.0.1.2', 1, '10.0.1.254', 100);
   await run(h1, [
-    'ip link set eth0 up',
-    'ip addr add 10.0.1.10/24 dev eth0',
-    'ip route add default via 10.0.1.254',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.0.1.10/24 dev eth0',
+    'sudo ip route add default via 10.0.1.254',
   ]);
   return { r1, r2, sw, h1 };
 }
@@ -103,9 +103,9 @@ describe('HSRP data plane', () => {
     await run(r2, ['enable', 'configure terminal', 'interface GigabitEthernet0/1',
       'ip address 10.0.2.2 255.255.255.0', 'no shutdown', 'end']);
     await run(h2, [
-      'ip link set eth0 up',
-      'ip addr add 10.0.2.10/24 dev eth0',
-      'ip route add default via 10.0.2.1',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 10.0.2.10/24 dev eth0',
+      'sudo ip route add default via 10.0.2.1',
     ]);
 
     // H1's gateway is the VIP: the echo crosses R1 via the virtual MAC.
@@ -180,8 +180,8 @@ describe('VRRP data plane (Huawei VRP)', () => {
     expect(agent.getGroup('GE0/0/0', 5)?.state).toBe('master');
 
     await run(h1, [
-      'ip link set eth0 up',
-      'ip addr add 10.0.1.10/24 dev eth0',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 10.0.1.10/24 dev eth0',
     ]);
     expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toMatch(/(?<![0-9])0% packet loss/);
     const arp = await h1.executeCommand('arp -n');

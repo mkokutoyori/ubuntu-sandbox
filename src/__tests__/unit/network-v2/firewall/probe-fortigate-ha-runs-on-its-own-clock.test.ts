@@ -55,7 +55,7 @@ async function lab(mode = 'a-p') {
     await run(unit, 'config system interface', 'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0',
       'set allowaccess ping', 'next', 'end');
   }
-  await run(pc, 'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1');
+  await run(pc, 'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1');
   await run(a, ...haLines(200, mode));
   await run(b, ...haLines(100, mode));
   return { a, b, pc, clock };

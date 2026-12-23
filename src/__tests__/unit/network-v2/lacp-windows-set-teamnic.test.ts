@@ -134,7 +134,7 @@ describe('`Set-NetLbfoTeamNic` renomme et rebalise', () => {
     await taper(sw, ['configure terminal', 'vlan 43', 'exit',
       'interface FastEthernet0/5', 'switchport mode access',
       'switchport access vlan 43', 'end']);
-    await taper(hote, ['ip addr add 10.43.0.2/24 dev eth0', 'ip link set eth0 up']);
+    await taper(hote, ['sudo ip addr add 10.43.0.2/24 dev eth0', 'sudo ip link set eth0 up']);
     await pc.executeCommand(
       'netsh interface ip set address name="Team1 - VLAN 42" static 10.43.0.1 255.255.255.0');
     await ps(pc, 'Set-NetLbfoTeamNic -Name "Team1 - VLAN 42" -VlanID 43');

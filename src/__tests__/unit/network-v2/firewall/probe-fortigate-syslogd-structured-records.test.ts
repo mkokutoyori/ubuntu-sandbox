@@ -60,8 +60,8 @@ async function lab(collectorSettings: string[] = []) {
     'config system interface',
     'edit "port1"', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping', 'next',
     'edit "port2"', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end');
-  await run(collector, 'ip link set eth0 up', 'ip addr add 192.168.1.53/24 dev eth0', ...LISTEN_UDP);
-  await run(pc, 'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1');
+  await run(collector, 'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.53/24 dev eth0', ...LISTEN_UDP);
+  await run(pc, 'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1');
   await run(fgt,
     'config log syslogd setting', 'set status enable', 'set server "192.168.1.53"', ...collectorSettings, 'end',
     'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"',

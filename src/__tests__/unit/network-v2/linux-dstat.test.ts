@@ -142,7 +142,7 @@ describe('dstat — UI streaming', () => {
     pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
     pc.setEventBus(bus);
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
 
     manager = new TerminalManager(bus);
     const sid = manager.openTerminal(pc)!;

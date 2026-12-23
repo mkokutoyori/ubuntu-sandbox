@@ -64,7 +64,7 @@ async function buildLab() {
   new Cable('c3').connect(huawei.getPorts()[0], sw.getPort('FastEthernet0/3')!);
   new Cable('c4').connect(winA.getPort('eth0')!, sw.getPort('FastEthernet0/4')!);
 
-  await linuxA.executeCommand('ifconfig eth0 10.0.0.3');
+  await linuxA.executeCommand('sudo ifconfig eth0 10.0.0.3');
 
   await cisco.executeCommand('enable');
   await cisco.executeCommand('configure terminal');

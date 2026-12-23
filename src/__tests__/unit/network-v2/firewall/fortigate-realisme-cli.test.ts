@@ -781,9 +781,9 @@ describe('9. le pare-feu est une vraie machine du reseau', () => {
       'set allowaccess ping https ssh http', 'next', 'end',
     ]);
     for (const c of [
-      'ip link set eth0 up',
-      'ip addr add 192.168.1.10/24 dev eth0',
-      'ip route add default via 192.168.1.1',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 192.168.1.10/24 dev eth0',
+      'sudo ip route add default via 192.168.1.1',
     ]) await pc.executeCommand(c);
     return { fw, pc, sw };
   }
@@ -1396,7 +1396,7 @@ describe('21. `get system interface` rend l etat ADMINISTRATIF', () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 400, 0);
     pc.powerOn();
     new Cable('lien').connect(fw.getPort('port1') as never, pc.getPort('eth0') as never);
-    await pc.executeCommand('ip link set eth0 up');
+    await pc.executeCommand('sudo ip link set eth0 up');
 
     expect(blocInterface(await fw.executeCommand('get system interface'), 'port1'))
       .toMatch(/status: up/);

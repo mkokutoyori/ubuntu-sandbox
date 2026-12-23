@@ -92,9 +92,9 @@ describe('ip6tables — NAT66 PREROUTING runs before INPUT (hook order)', () => 
     new Cable('c1').connect(server.getPort('eth0')!, p[0]);
     new Cable('c2').connect(client.getPort('eth0')!, p[1]);
 
-    await server.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
-    await server.executeCommand('ip -6 addr add fd00::9/64 dev eth0');
-    await client.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
+    await server.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
+    await server.executeCommand('sudo ip -6 addr add fd00::9/64 dev eth0');
+    await client.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
   });
 
   it('an INPUT rule targeting the original destination stops matching once PREROUTING has rewritten it', async () => {

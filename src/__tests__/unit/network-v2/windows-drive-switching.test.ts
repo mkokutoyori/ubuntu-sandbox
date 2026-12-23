@@ -376,8 +376,8 @@ describe('su over SSH prompts for password and switches user', () => {
     const sw = new GenericSwitch('switch-generic', 'SW1', 8, 50, 50);
     new Cable('c1').connect(a.getPort('eth0')!, sw.getPort('eth0')!);
     new Cable('c2').connect(b.getPort('eth0')!, sw.getPort('eth1')!);
-    await a.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await b.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await a.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await b.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     await a.executeCommand('ping -c 1 10.0.0.2');
 
     const term = new LinuxTerminalSession('t1', a);
@@ -430,8 +430,8 @@ describe('su over SSH prompts for password and switches user', () => {
     const sw = new GenericSwitch('switch-generic', 'SW1', 8, 50, 50);
     new Cable('c1').connect(a.getPort('eth0')!, sw.getPort('eth0')!);
     new Cable('c2').connect(b.getPort('eth0')!, sw.getPort('eth1')!);
-    await a.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await b.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await a.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await b.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     await a.executeCommand('ping -c 1 10.0.0.2');
 
     const term = new LinuxTerminalSession('t1', a);

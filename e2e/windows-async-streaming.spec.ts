@@ -72,7 +72,7 @@ async function setupWinLinuxLan(page: Page): Promise<{ win: string; linux: strin
       if (e) await Promise.resolve(e.call(dev, c));
     };
     await exec(wi, 'netsh interface ip set address "Ethernet0" static 192.168.1.10 255.255.255.0');
-    await exec(li, 'ifconfig eth0 192.168.1.20');
+    await exec(li, 'sudo ifconfig eth0 192.168.1.20');
     store.getState().addConnection(win.id, 'eth0', sw.id, 'FastEthernet0/1', 'ethernet');
     store.getState().addConnection(linux.id, 'eth0', sw.id, 'FastEthernet0/2', 'ethernet');
     return { win: win.id, linux: linux.id };

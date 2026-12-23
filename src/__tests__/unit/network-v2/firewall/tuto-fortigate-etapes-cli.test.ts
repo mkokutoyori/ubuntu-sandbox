@@ -76,7 +76,7 @@ describe('TP 1 etape 7 — verifier l\'acces d\'administration en CLI', () => {
       'set ip 192.168.100.99 255.255.255.0', 'unset allowaccess', 'next', 'end',
     ]);
     await taper(poste, [
-      'ip link set eth0 up', 'ip addr add 192.168.100.10/24 dev eth0',
+      'sudo ip link set eth0 up', 'sudo ip addr add 192.168.100.10/24 dev eth0',
     ]);
 
     expect(await poste.executeCommand('ping -c 1 192.168.100.99'))
@@ -245,12 +245,12 @@ describe('TP 16 etape 5 — le portail captif se traverse en CLI', () => {
       'set action accept', 'set groups "GRP-Direction"', 'next', 'end',
     ]);
     await taper(pcLan, [
-      'ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-      'ip route add default via 192.168.10.1',
+      'sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+      'sudo ip route add default via 192.168.10.1',
     ]);
     await taper(srvDmz, [
-      'ip link set eth0 up', 'ip addr add 192.168.20.10/24 dev eth0',
-      'ip route add default via 192.168.20.1',
+      'sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
+      'sudo ip route add default via 192.168.20.1',
     ]);
     await srvDmz.executeCommand('systemctl start nginx');
     return { fgt, pcLan };

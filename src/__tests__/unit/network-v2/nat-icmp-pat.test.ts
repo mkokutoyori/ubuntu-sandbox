@@ -29,8 +29,8 @@ describe('NAT PAT — ICMP query return path', () => {
       'interface GigabitEthernet0/1', 'ip address 203.0.113.1 255.255.255.0', 'ip nat outside', 'no shutdown', 'exit',
       'access-list 1 permit 10.1.1.0 0.0.0.255',
       'ip nat inside source list 1 interface GigabitEthernet0/1 overload', 'end']);
-    await run(inside, ['ip link set eth0 up', 'ip addr add 10.1.1.10/24 dev eth0', 'ip route add default via 10.1.1.1']);
-    await run(isp, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1']);
+    await run(inside, ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0', 'sudo ip route add default via 10.1.1.1']);
+    await run(isp, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0', 'sudo ip route add default via 203.0.113.1']);
 
     const ping = await pingOnSimulatedClock(inside, 'ping -c 2 203.0.113.10');
     expect(ping).toMatch(/(?<![0-9])0% packet loss/);

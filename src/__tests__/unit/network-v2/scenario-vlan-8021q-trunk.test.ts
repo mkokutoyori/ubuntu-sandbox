@@ -50,13 +50,13 @@ async function buildTrunkLab(): Promise<TrunkLab> {
   ]);
 
   await run(pc, [
-    'ifconfig eth0 192.168.1.2 netmask 255.255.255.0',
-    'ip link add link eth0 name eth0.10 type vlan id 10',
-    'ip addr add 192.168.10.2/24 dev eth0.10',
-    'ip link add link eth0 name eth0.20 type vlan id 20',
-    'ip addr add 192.168.20.2/24 dev eth0.20',
-    'ip link add link eth0 name eth0.99 type vlan id 99',
-    'ip addr add 192.168.99.2/24 dev eth0.99',
+    'sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0',
+    'sudo ip link add link eth0 name eth0.10 type vlan id 10',
+    'sudo ip addr add 192.168.10.2/24 dev eth0.10',
+    'sudo ip link add link eth0 name eth0.20 type vlan id 20',
+    'sudo ip addr add 192.168.20.2/24 dev eth0.20',
+    'sudo ip link add link eth0 name eth0.99 type vlan id 99',
+    'sudo ip addr add 192.168.99.2/24 dev eth0.99',
   ]);
 
   return { pc, sw };
@@ -196,14 +196,14 @@ describe('Scénario 3 — Capture sur interface trunk 802.1Q et isolation du tra
         'end',
       ]);
       await run(gw, [
-        'ip link add link eth0 name eth0.10 type vlan id 10',
-        'ip addr add 192.168.10.1/24 dev eth0.10',
-        'ip link add link eth0 name eth0.20 type vlan id 20',
-        'ip addr add 192.168.20.1/24 dev eth0.20',
+        'sudo ip link add link eth0 name eth0.10 type vlan id 10',
+        'sudo ip addr add 192.168.10.1/24 dev eth0.10',
+        'sudo ip link add link eth0 name eth0.20 type vlan id 20',
+        'sudo ip addr add 192.168.20.1/24 dev eth0.20',
         'sysctl -w net.ipv4.ip_forward=1',
       ]);
-      await run(h10, ['ip addr add 192.168.10.10/24 dev eth0', 'ip route add default via 192.168.10.1']);
-      await run(h20, ['ip addr add 192.168.20.10/24 dev eth0', 'ip route add default via 192.168.20.1']);
+      await run(h10, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip route add default via 192.168.10.1']);
+      await run(h20, ['sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip route add default via 192.168.20.1']);
 
       const gwMac = (await gw.executeCommand('ip link show eth0')).match(/link\/ether ([0-9a-f:]+)/)?.[1];
       expect(gwMac).toBeDefined();

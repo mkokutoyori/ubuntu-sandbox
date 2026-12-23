@@ -16,8 +16,8 @@ async function setupTopo(sw: any) {
   new Cable('c1').connect(pc4.getPort('eth0')!, swPortArr[0]);
   new Cable('c2').connect(pc5.getPort('eth0')!, swPortArr[1]);
   new Cable('c3').connect(winPc.getPort('eth0')!, swPortArr[2]);
-  await pc4.executeCommand('ifconfig eth0 192.168.2.1');
-  await pc5.executeCommand('ifconfig eth0 192.168.2.2');
+  await pc4.executeCommand('sudo ifconfig eth0 192.168.2.1');
+  await pc5.executeCommand('sudo ifconfig eth0 192.168.2.2');
   await winPc.executeCommand('netsh interface ipv4 set address "Ethernet" static 192.168.2.3 255.255.255.0');
   return { pc4, pc5, winPc };
 }

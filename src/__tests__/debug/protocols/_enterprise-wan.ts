@@ -227,24 +227,24 @@ export async function initializeWAN(wan: EnterpriseWAN): Promise<void> {
   await run(swdc, ['hostname SW-DC']);
 
   await run(lhq, [
-    'ip link set eth0 up',
-    `ip addr add ${SITE.hq.linux}/24 dev eth0`,
-    `ip route add default via ${SITE.hq.gw}`,
+    'sudo ip link set eth0 up',
+    `sudo ip addr add ${SITE.hq.linux}/24 dev eth0`,
+    `sudo ip route add default via ${SITE.hq.gw}`,
   ]);
   await run(lbr, [
-    'ip link set eth0 up',
-    `ip addr add ${SITE.br.linux}/24 dev eth0`,
-    `ip route add default via ${SITE.br.gw}`,
+    'sudo ip link set eth0 up',
+    `sudo ip addr add ${SITE.br.linux}/24 dev eth0`,
+    `sudo ip route add default via ${SITE.br.gw}`,
   ]);
   await run(srvdc, [
-    'ip link set eth0 up',
-    `ip addr add ${SITE.dc.srv}/24 dev eth0`,
-    `ip route add default via ${SITE.dc.gw}`,
+    'sudo ip link set eth0 up',
+    `sudo ip addr add ${SITE.dc.srv}/24 dev eth0`,
+    `sudo ip route add default via ${SITE.dc.gw}`,
   ]);
   await run(ldc, [
-    'ip link set eth0 up',
-    `ip addr add ${SITE.dc.linux}/24 dev eth0`,
-    `ip route add default via ${SITE.dc.gw}`,
+    'sudo ip link set eth0 up',
+    `sudo ip addr add ${SITE.dc.linux}/24 dev eth0`,
+    `sudo ip route add default via ${SITE.dc.gw}`,
   ]);
 
   await run(whq, [
@@ -338,14 +338,14 @@ export async function addInternetEdge(wan: EnterpriseWAN): Promise<InternetEdge>
     'quit',
   ]);
   await run(ispHq, [
-    'ip link set eth0 up',
-    `ip addr add ${INTERNET.hq.isp}/24 dev eth0`,
-    `ip route add default via ${INTERNET.hq.edge}`,
+    'sudo ip link set eth0 up',
+    `sudo ip addr add ${INTERNET.hq.isp}/24 dev eth0`,
+    `sudo ip route add default via ${INTERNET.hq.edge}`,
   ]);
   await run(ispBr, [
-    'ip link set eth0 up',
-    `ip addr add ${INTERNET.br.isp}/24 dev eth0`,
-    `ip route add default via ${INTERNET.br.edge}`,
+    'sudo ip link set eth0 up',
+    `sudo ip addr add ${INTERNET.br.isp}/24 dev eth0`,
+    `sudo ip route add default via ${INTERNET.br.edge}`,
   ]);
 
   return { ispHq, ispBr };

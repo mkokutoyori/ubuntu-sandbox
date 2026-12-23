@@ -28,13 +28,13 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
     await typeCmd(page, `sh -c 'seq 1 300 | sed "s/.*/<p>ligne &<\\/p>/" > /var/www/html/gros.html'`);
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
 
     await typeCmd(page, `curl -s -D /tmp/h -o /dev/null --compressed http://${SRV}/gros.html`);
     await typeCmd(page, 'cat /tmp/h');
@@ -64,17 +64,17 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
     await writeSite(page,
       'server {\n  listen 8080;\n  location /r { return 302 http://127.0.0.1:8080/landing; }\n}\n'
       + 'server {\n  listen 80 default_server;\n  location / { proxy_pass http://127.0.0.1:8080; }\n}\n');
     await typeCmd(page, 'nginx -t');
     expect(await lastLines(page, 4)).toContain('test is successful');
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
     await typeCmd(page, `curl -s -D /tmp/h -o /dev/null http://${SRV}/r`);
     await typeCmd(page, 'cat /tmp/h');
     const headers = await lastLines(page, 12);
@@ -94,7 +94,7 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
       'server {\n  listen 80 default_server;\n  root /var/www/html;\n  index index.nginx-debian.html;\n'
       + '  error_page 404 /404.html;\n  location /old { return 301 /nouveau; }\n'
       + '  location / { try_files $uri $uri/ =404; }\n}\n');
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
 
     await typeCmd(page, 'curl -s -i http://127.0.0.1/old');
     const redirect = await lastLines(page, 14);
@@ -126,13 +126,13 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
     await typeCmd(page, `sh -c 'printf "0123456789" > /var/www/html/digits.txt'`);
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
 
     await typeCmd(page, `curl -s -D /tmp/h -o /dev/null http://${SRV}/digits.txt`);
     await typeCmd(page, 'grep -i etag /tmp/h');
@@ -162,7 +162,7 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
     await writeSite(page,
       'server {\n  listen 80 default_server;\n'
       + '  location /old/ { rewrite ^/old/(.*)$ /new/$1 last; }\n'
@@ -170,11 +170,11 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
       + '  location /g { if ($arg_x = 1) { return 403; } return 200 ok; }\n}\n');
     await typeCmd(page, 'nginx -t');
     expect(await lastLines(page, 4)).toContain('test is successful');
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
     await typeCmd(page, `curl -s "http://${SRV}/old/x?who=zoe"`);
     expect(await lastLines(page, 4)).toContain('new:/new/x:zoe');
     await typeCmd(page, `curl -s -o /dev/null -w "code=%{http_code}\\n" "http://${SRV}/g?x=1"`);
@@ -193,7 +193,7 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
     await typeCmd(page, `sh -c 'printf "hi" > /var/www/html/tiny.html'`);
     await writeSite(page,
       'server {\n  listen 80 default_server;\n  root /var/www/html;\n'
@@ -201,11 +201,11 @@ test.describe('nginx : gzip, redirections et pages d\'erreur dans le terminal', 
       );
     await typeCmd(page, 'nginx -t');
     expect(await lastLines(page, 4)).toContain('test is successful');
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await closeTerminal(page);
 
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
     await typeCmd(page, `curl -s -D /tmp/h -o /dev/null "http://${SRV}/tiny.html?cors=1"`);
     await typeCmd(page, 'grep -i x-cors /tmp/h');
     expect(await lastLines(page, 3)).toContain('X-Cors: yes');

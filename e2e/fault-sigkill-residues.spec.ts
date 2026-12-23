@@ -84,11 +84,11 @@ test.describe('§F5.2 — résidus après un kill -9', () => {
   });
 
   test('un arrêt propre efface le fichier, un démarrage le recrée', async ({ page }) => {
-    await typeCmd(page, 'systemctl stop ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop ssh');
     await typeCmd(page, `ls ${SSHD_PID}`);
     expect(await lastLines(page)).toContain('No such file or directory');
 
-    await typeCmd(page, 'systemctl start ssh');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start ssh');
 
     await typeCmd(page, `cat ${SSHD_PID}`);
     expect(await lastLines(page)).toContain(await pidOf(page, '/usr/sbin/sshd -D'));
@@ -107,7 +107,7 @@ test.describe('§F5.2 — résidus après un kill -9', () => {
     await typeCmd(page, `ls ${F2B_SOCK}`);
     expect(await lastLines(page)).toContain(F2B_SOCK);
 
-    await typeCmd(page, 'systemctl stop fail2ban');
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop fail2ban');
     await typeCmd(page, `ls ${F2B_SOCK}`);
     expect(await lastLines(page)).toContain('No such file or directory');
   });

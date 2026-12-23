@@ -101,7 +101,7 @@ describe('the peer is told when a tunnel is torn down (RFC 7296 section 1.4.1, D
     await bench.shell(spoke, ...side('203.0.113.2', '203.0.113.1', '10.1.0.0 255.255.255.0'),
       'config system interface', 'edit port1', 'set mode static', 'set ip 10.1.0.1 255.255.255.0', 'next', 'end',
       'config router static', 'edit 1', 'set dst 10.0.0.0 255.0.0.0', 'set device "t"', 'next', 'end', ...policy('port1', 't'));
-    await bench.shell(pc, 'ip addr add 10.1.0.50/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1');
+    await bench.shell(pc, 'sudo ip addr add 10.1.0.50/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1');
     await pc.executeCommand('ping -c 2 10.0.0.1');
     expect(await pc.executeCommand('ping -c 2 10.0.0.1')).toContain('2 received');
     await hub.executeCommand('diagnose vpn tunnel down t');

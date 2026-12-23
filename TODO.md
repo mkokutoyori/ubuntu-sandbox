@@ -7561,10 +7561,3 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
-
-### [linux] `ip` modifie le reseau sans demander qui parle
-`ip addr add`, `ip route add`, `ip link set` reussissent pour un utilisateur ordinaire ; un vrai noyau exige `CAP_NET_ADMIN`
-(`RTNETLINK answers: Operation not permitted`). Mesure : `ip addr add 10.0.0.1/24 dev eth0` tape par `user` sur un `LinuxPC` rend 0.
-**Pourquoi ce n'est pas ferme** : 817 fichiers de tests et de labs tapent ces commandes sur un poste sans `sudo`, dont des chapitres de
-plusieurs livres deja publies ; la migration est un chantier a elle seule et doit reprendre les livres en meme temps. `systemctl`,
-`timedatectl`, `sysctl -w`, `modprobe`, `swapoff`, `iptables` et `nft`, eux, refusent.

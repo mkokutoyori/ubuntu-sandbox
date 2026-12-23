@@ -94,7 +94,7 @@ test.describe('Scénario 1 — netplan vs état réel des interfaces (UI réelle
     await typeCmd(page, 'ip addr show eth0');
     await waitForText(page, '10.0.0.50/24');
 
-    await typeCmd(page, 'systemctl restart systemd-networkd');
+    await typeCmd(page, 'echo admin | sudo -S systemctl restart systemd-networkd');
     await typeCmd(page, 'ip addr show eth0');
     await waitForText(page, '10.0.0.77/24');
   });

@@ -29,8 +29,8 @@ async function lab() {
   bench.connect(fgt, 'port2', pc, 'eth0');
   await bench.shell(fgt, 'config system interface', 'edit port1', 'set mode static', 'set ip 10.0.0.1 255.255.255.0', 'next',
     'edit port2', 'set mode static', 'set ip 10.1.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
-  await bench.shell(srv, 'ip addr add 10.0.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.0.0.1');
-  await bench.shell(pc, 'ip addr add 10.1.0.50/24 dev eth0', 'ip link set eth0 up');
+  await bench.shell(srv, 'sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.0.0.1');
+  await bench.shell(pc, 'sudo ip addr add 10.1.0.50/24 dev eth0', 'sudo ip link set eth0 up');
   return { fgt, pc };
 }
 

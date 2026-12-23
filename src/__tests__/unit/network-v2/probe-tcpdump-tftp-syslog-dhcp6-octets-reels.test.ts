@@ -71,7 +71,7 @@ async function dhcp6Capture(): Promise<string> {
   new Cable('c').connect(router.getPort('GigabitEthernet0/0')!, host.getPort('eth0')!);
   const pending = host.executeCommand('sudo tcpdump -c 4 -nn -v "udp port 547"');
   await new Promise((resolve) => setTimeout(resolve, 50));
-  const lease = host.executeCommand('dhclient -6 eth0');
+  const lease = host.executeCommand('sudo dhclient -6 eth0');
   await clock.advance(10_000);
   await lease;
   return pending;

@@ -94,9 +94,9 @@ async function twoLinks() {
   new Cable('4').connect(b.getPort('GigabitEthernet0/1')!, core[1]);
   new Cable('5').connect(outside.getPorts()[0], core[2]);
   new Cable('6').connect(fw.getPort('port2')!, inside.getPorts()[0]);
-  await type(outside, ['ip addr add 100.64.0.10/24 dev eth0', 'ip addr add 100.64.0.11/24 dev eth0', 'ip link set eth0 up',
-    'ip route add 198.18.1.0/30 via 100.64.0.1', 'ip route add 198.18.2.0/30 via 100.64.0.2']);
-  await type(inside, ['ip addr add 192.168.40.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.40.1']);
+  await type(outside, ['sudo ip addr add 100.64.0.10/24 dev eth0', 'sudo ip addr add 100.64.0.11/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add 198.18.1.0/30 via 100.64.0.1', 'sudo ip route add 198.18.2.0/30 via 100.64.0.2']);
+  await type(inside, ['sudo ip addr add 192.168.40.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.40.1']);
   await type(fw, ['config system interface', ...address('port1', '198.18.1.2', '255.255.255.252'), ...address('port4', '198.18.2.2', '255.255.255.252'),
     ...address('port2', '192.168.40.1', '255.255.255.0'), 'end',
     'config firewall address', 'edit BACKUP', 'set subnet 100.64.0.11 255.255.255.255', 'next', 'end',

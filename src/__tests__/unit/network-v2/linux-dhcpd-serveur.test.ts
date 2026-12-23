@@ -135,7 +135,7 @@ describe('isc-dhcp-server : un vrai bail sur le fil', () => {
     await writeConf(srv, CONF_LAN60);
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     const adresse = pc.getPorts()[0].getIPAddress()?.toString() ?? '';
     expect(adresse).toMatch(/^192\.168\.60\.1[0-5]\d$/);
@@ -156,7 +156,7 @@ describe('isc-dhcp-server : un vrai bail sur le fil', () => {
     await writeConf(srv, CONF_LAN60);
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     const routes = await pc.executeCommand('ip route');
     expect(routes).toContain('default via 192.168.60.254');
@@ -176,7 +176,7 @@ host poste-fixe {
 `);
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     expect(pc.getPorts()[0].getIPAddress()?.toString()).toBe('192.168.60.77');
   });
@@ -185,7 +185,7 @@ host poste-fixe {
     const { srv, pc } = await lab();
     await writeConf(srv, CONF_LAN60);
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     const vu = await srv.executeCommand('cat /var/lib/dhcp/dhcpd.leases');
 
@@ -198,7 +198,7 @@ host poste-fixe {
     const { srv, pc } = await lab();
     await writeConf(srv, CONF_LAN60);
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     const vu = await srv.executeCommand('dhcp-lease-list');
 
@@ -213,7 +213,7 @@ host poste-fixe {
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
     await srv.executeCommand('sudo systemctl stop isc-dhcp-server');
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     expect(pc.getPorts()[0].getIPAddress()?.toString() ?? '')
       .not.toMatch(/^192\.168\.60\./);
@@ -230,7 +230,7 @@ subnet 192.168.60.0 netmask 255.255.255.0 {
 `);
     await srv.executeCommand('sudo systemctl start isc-dhcp-server');
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
 
     const adresse = pc.getPorts()[0].getIPAddress()?.toString() ?? '';
     expect(['192.168.60.100', '192.168.60.101']).toContain(adresse);

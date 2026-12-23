@@ -156,7 +156,7 @@ describe('LinuxCommand — help & usage', () => {
     });
 
     it('dhclient on non-existent interface should show error', async () => {
-      const out = await pc.executeCommand('dhclient eth99');
+      const out = await pc.executeCommand('sudo dhclient eth99');
       expect(out).toContain('eth99: not found');
     });
   });

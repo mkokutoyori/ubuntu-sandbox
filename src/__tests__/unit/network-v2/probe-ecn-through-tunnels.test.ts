@@ -111,10 +111,10 @@ async function greLan(): Promise<Lan> {
   const cable = new Cable('wire');
   cable.setEventBus(bus);
   cable.connect(a.getPort('eth0')!, b.getPort('eth0')!);
-  await a.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await b.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
-  await a.executeCommand('ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
-  await b.executeCommand('ip tunnel add gre0 mode gre remote 10.0.0.1 local 10.0.0.2');
+  await a.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await b.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await a.executeCommand('sudo ip tunnel add gre0 mode gre remote 10.0.0.2 local 10.0.0.1');
+  await b.executeCommand('sudo ip tunnel add gre0 mode gre remote 10.0.0.1 local 10.0.0.2');
   const arrivals: IPv4Packet[] = [];
   b.getPort('eth0')!.attachTap((tapped) => {
     if (tapped.direction !== 'in' || tapped.frame.etherType !== ETHERTYPE_IPV4) return;

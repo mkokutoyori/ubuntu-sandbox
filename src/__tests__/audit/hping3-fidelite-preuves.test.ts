@@ -91,10 +91,10 @@ async function directLink(): Promise<Lab> {
   pc.powerOn();
   srv.powerOn();
   new Cable('c').connect(pc.getPort('eth0') as never, srv.getPort('eth0') as never);
-  for (const c of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) {
     await pc.executeCommand(c);
   }
-  for (const c of ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0', 'systemctl start nginx']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'systemctl start nginx']) {
     await srv.executeCommand(c);
   }
   return { pc, srv };

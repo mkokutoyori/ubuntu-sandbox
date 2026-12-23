@@ -30,10 +30,10 @@ async function lab(zone: string, location: string) {
   client.powerOn();
   server.powerOn();
   new Cable('c1').connect(client.getPort('eth0')!, server.getPort('eth0')!);
-  await client.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 10.0.9.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await server.executeCommand('ip addr add 10.0.9.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 10.0.9.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 10.0.9.2/24 dev eth0');
   await server.executeCommand('mkdir -p /var/www/html/login');
   await server.executeCommand('echo ok > /var/www/html/login/index.html');
   await server.executeCommand(`printf '${zone}\\n' > /etc/nginx/conf.d/limit.conf`);
