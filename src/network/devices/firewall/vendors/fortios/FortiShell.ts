@@ -42,7 +42,7 @@ import {
   FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
-import { renderNestedConfig, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
+import { renderMultiVdomConfig, renderNestedConfig, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
@@ -106,7 +106,7 @@ import { anomalyLog, utmLog } from './log/utmLog';
 import {
   renderFortiguardServiceStatus, renderFortiguardStatusLines,
 } from './diag/fortiguardRenderer';
-import { FORTI_FIRMWARE, fortiVersionSuffix } from './FortiFirmware';
+import { configLinesToReplay, FORTI_FIRMWARE, fortiVersionSuffix, multiVdomConfigHeader } from './FortiFirmware';
 import type { FortiGuardFamily } from '../../mgmt/FortiGuardDatabases';
 import { TftpClientSession } from '@/network/tftp/TftpSession';
 import { IPAddress } from '@/network/core/types';
@@ -480,7 +480,23 @@ export class FortiShell {
   }
 
   exportedConfiguration(): string {
-    return renderWholeConfig(this.tree, { full: false, exported: true }).join('\n');
+    return this.wholeConfiguration({ full: false, exported: true }).join('\n');
+  }
+
+  private wholeConfiguration(options: ShowOptions): string[] {
+    return this.fw.multiVdomEnabled()
+      ? renderMultiVdomConfig(this.tree, multiVdomConfigHeader({
+        version: FORTIOS_PROFILE.defaultVersion, ...FORTI_FIRMWARE, versionSuffix: fortiVersionSuffix(FORTI_FIRMWARE),
+      }), this.fw.vdomNames(), options)
+      : renderWholeConfig(this.tree, options);
+  }
+
+  private configurationInSight(options: ShowOptions): string[] {
+    if (!this.fw.multiVdomEnabled()) return renderWholeConfig(this.tree, options);
+    if (this.globalScope) return renderWholeConfig(this.tree, { ...options, visible: (spec) => this.sees(spec) && spec.scope !== 'vdom' });
+    const atTheTop = this.nav.frames().length === 0 && this.vdom === 'root' && this.assignedVdoms() === null;
+    if (atTheTop) return this.wholeConfiguration(options);
+    return renderWholeConfig(this.tree, { ...options, visible: (spec) => this.sees(spec) && spec.scope === 'vdom' });
   }
 
   private clusterConfigurationText(): string {
@@ -489,7 +505,7 @@ export class FortiShell {
     let insideLocalCertificates = false;
     let entry: string[] | null = null;
 
-    for (const line of renderWholeConfig(this.tree, { full: false })) {
+    for (const line of this.wholeConfiguration({ full: false })) {
       const trimmed = line.trim();
       if (trimmed === 'config system ha') { insideHa = true; continue; }
       if (insideHa) { if (trimmed === 'end') insideHa = false; continue; }
@@ -518,12 +534,7 @@ export class FortiShell {
   }
 
   private absorbClusterConfiguration(text: string): void {
-    if (text.length === 0) return;
-    for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      if (trimmed.length === 0) continue;
-      this.socle.execute(trimmed);
-    }
+    for (const line of configLinesToReplay(text)) this.execute(line, false);
   }
 
   getPrompt(): string {
@@ -1067,14 +1078,14 @@ export class FortiShell {
     if (words.length === 0) {
       this.nav.settlePendingKey();
       const object = this.nav.currentObject();
-      if (object) {
+      if (object && object.spec.path.join(' ') !== 'vdom') {
         const only = object.spec.kind === 'table' ? object.key : undefined;
         if (this.tree.spec(object.spec.path) === undefined) return renderNestedConfig(object, options).join('\n');
         return (renderPath(this.tree, object.spec.path, options, only) ?? []).join('\n');
       }
-      const table = this.nav.currentTable();
+      const table = object ? null : this.nav.currentTable();
       if (table) return (renderPath(this.tree, table.spec.path, options) ?? []).join('\n');
-      return renderWholeConfig(this.tree, options).join('\n');
+      return this.configurationInSight(options).join('\n');
     }
 
     for (let take = Math.min(words.length, 4); take >= 1; take--) {
@@ -1539,7 +1550,7 @@ export class FortiShell {
         : FortiMessages.unknownAction(`backup ${rest[0]}`);
     }
     if (rest[1] === 'flash') {
-      const text = renderWholeConfig(this.tree, { full: rest[0] === 'full-config' }).join('\n');
+      const text = this.wholeConfiguration({ full: rest[0] === 'full-config' }).join('\n');
       this.fw.recordConfigRevision(this.fw.getAdminSessions().newest()?.username ?? 'admin', rest.slice(2).join(' '), text);
       return '';
     }
@@ -1549,7 +1560,7 @@ export class FortiShell {
     if (typeof address === 'string') return address;
     if (file === undefined) return FortiMessages.incomplete('a file name');
 
-    const clear = renderWholeConfig(this.tree, { full: rest[0] === 'full-config' }).join('\n');
+    const clear = this.wholeConfiguration({ full: rest[0] === 'full-config' }).join('\n');
     const text = password === undefined ? clear : encryptConfig(clear, password);
     this.pendingAsync = this.tftpClient(address).put(file, text).then(result => (
       result.ok ? '' : FortiMessages.commandFail(

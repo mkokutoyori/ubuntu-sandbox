@@ -41,7 +41,7 @@ import {
   Switch,
   type SwitchportMode,
 } from '@/network';
-import type { PortDuplex } from '@/network/core/types';
+import { IPv6Address, type PortDuplex } from '@/network/core/types';
 import type { NetemSpec } from '@/network/hardware/Netem';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -264,6 +264,12 @@ interface TopologyWindowsServiceExport {
   dependencies?: string[];
 }
 
+interface TopologyIpv6Export {
+  addresses?: { iface: string; address: string; prefixLength: number }[];
+  gateway?: string;
+  routes?: { prefix: string; prefixLength: number; nextHop?: string; iface: string; metric: number }[];
+}
+
 interface TopologyDeviceExport {
   id: string;
   type: DeviceType;
@@ -275,6 +281,7 @@ interface TopologyDeviceExport {
   interfaces: TopologyInterfaceExport[];
   defaultGateway?: string;
   staticRoutes?: TopologyRouteExport[];
+  ipv6?: TopologyIpv6Export;
   staticArp?: TopologyStaticArpExport[];
   files?: TopologyFileExport[];
   directories?: TopologyDirectoryExport[];
@@ -1333,6 +1340,42 @@ function directoryRestoreOrder(devices: TopologyDeviceExport[]): TopologyDeviceE
   return [...devices].sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
 }
 
+function captureIpv6(device: EndHost): TopologyIpv6Export | undefined {
+  const addresses = device.getPorts().flatMap((port) => port.getIPv6Addresses()
+    .filter((entry) => entry.origin === 'static' && !entry.address.isLoopback())
+    .map((entry) => ({ iface: port.getName(), address: entry.address.toString(), prefixLength: entry.prefixLength })));
+  const table = device.getIPv6RoutingTable();
+  const gateway = table.find((route) => route.type === 'default' && route.learnedFrom === undefined)?.nextHop?.toString();
+  const routes = table.filter((route) => route.type === 'static').map((route) => ({
+    prefix: route.prefix.toString(),
+    prefixLength: route.prefixLength,
+    ...(route.nextHop === null ? {} : { nextHop: route.nextHop.toString() }),
+    iface: route.iface,
+    metric: route.metric,
+  }));
+  if (addresses.length === 0 && gateway === undefined && routes.length === 0) return undefined;
+  return {
+    ...(addresses.length === 0 ? {} : { addresses }),
+    ...(gateway === undefined ? {} : { gateway }),
+    ...(routes.length === 0 ? {} : { routes }),
+  };
+}
+
+function restoreIpv6(device: EndHost, saved: TopologyIpv6Export): void {
+  for (const { iface, address, prefixLength } of saved.addresses ?? []) {
+    const parsed = IPv6Address.tryParse(address);
+    if (parsed !== null && device.getPort(iface)) device.configureIPv6Interface(iface, parsed, prefixLength);
+  }
+  for (const { prefix, prefixLength, nextHop, iface, metric } of saved.routes ?? []) {
+    const network = IPv6Address.tryParse(prefix);
+    const gateway = nextHop === undefined ? null : IPv6Address.tryParse(nextHop);
+    if (network === null || (nextHop !== undefined && gateway === null)) continue;
+    device.addIPv6StaticRoute(network, prefixLength, gateway, iface, metric);
+  }
+  const router = saved.gateway === undefined ? null : IPv6Address.tryParse(saved.gateway);
+  if (router !== null) device.setDefaultGateway6(router);
+}
+
 function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Equipment>, moment: boolean): TopologyDeviceExport {
   const pos = device.getPosition();
   const entry: TopologyDeviceExport = {
@@ -1349,6 +1392,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   if (device instanceof EndHost) {
     const gw = device.getDefaultGateway();
     if (gw) entry.defaultGateway = gw.toString();
+    const ipv6 = captureIpv6(device);
+    if (ipv6 !== undefined) entry.ipv6 = ipv6;
     const arp = captureStaticArp(device);
     if (arp.length > 0) entry.staticArp = arp;
     const leases = captureDhcpLeases(device);
@@ -1816,6 +1861,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         device.setDefaultGateway(new IPAddress(devData.defaultGateway));
       } catch { /* malformed address in file — skip */ }
     }
+    if (devData.ipv6 && device instanceof EndHost) restoreIpv6(device, devData.ipv6);
     // Static/default routes are also carried in `runningConfigText` (`ip
     // route`/`ip route-static`) — replaying both would duplicate entries in
     // the routing table, so the CLI replay below owns them for Router when

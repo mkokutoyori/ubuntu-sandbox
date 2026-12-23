@@ -9,7 +9,7 @@ import { FortiAdminApp } from './admin/FortiAdminApp';
 import type { AdminHttpApp } from '../../mgmt/AdminHttpServer';
 import { daemonMemoryKib } from './diag/sysTopRenderer';
 import { fortiGateSnmpIdentity } from './FortiSnmpObjects';
-import { FORTI_FIRMWARE, fortiFirmwareVersion, fortiVersionSuffix } from './FortiFirmware';
+import { configLinesToReplay, FORTI_FIRMWARE, fortiFirmwareVersion, fortiVersionSuffix } from './FortiFirmware';
 import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { sessionFamily } from '../../session/SessionFamily';
 import { dhcpServerId } from '../../l3/FirewallDhcp';
@@ -159,6 +159,10 @@ export class FortiGate extends Firewall {
     const shell = this.getShell();
     const output = shell.execute(command);
     return shell.takePendingAsync() ?? Promise.resolve(output);
+  }
+
+  protected override configurationLines(text: string): readonly string[] {
+    return configLinesToReplay(text);
   }
 
   protected override replayLine(line: string): Promise<string> {

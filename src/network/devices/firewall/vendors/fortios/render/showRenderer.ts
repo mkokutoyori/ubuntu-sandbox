@@ -8,6 +8,7 @@ import type { FortiObject } from '../runtime/FortiObject';
 import type { FortiTable } from '../runtime/FortiTable';
 
 const STEP = '    ';
+const VDOM_TABLE = ['vdom'];
 
 export interface ViewAccess {
   readonly visible?: (spec: FortiTableSpec) => boolean;
@@ -195,4 +196,19 @@ export function renderWholeConfig(tree: FortiConfigTree, options: ShowOptions): 
     out.push(...(renderPath(tree, spec.path, options) ?? []));
   }
   return out;
+}
+
+export function renderMultiVdomConfig(tree: FortiConfigTree, header: string, vdoms: readonly string[], options: ShowOptions): string[] {
+  const seen = (spec: FortiTableSpec): boolean => options.visible?.(spec) !== false;
+  const registry = tree.spec(VDOM_TABLE);
+  const global = renderWholeConfig(tree, { ...options, visible: (spec) => seen(spec) && spec.scope !== 'vdom' && spec !== registry });
+  return [
+    header,
+    ...(renderPath(tree, VDOM_TABLE, options) ?? []),
+    ...(global.length === 0 ? [] : ['config global', ...global, 'end']),
+    ...vdoms.flatMap((vdom) => {
+      const own = tree.within(vdom, () => renderWholeConfig(tree, { ...options, visible: (spec) => seen(spec) && spec.scope === 'vdom' }));
+      return own.length === 0 ? [] : ['config vdom', `edit ${vdom}`, ...own, 'end'];
+    }),
+  ];
 }

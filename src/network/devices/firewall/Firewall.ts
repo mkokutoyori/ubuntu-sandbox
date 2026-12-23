@@ -2530,6 +2530,10 @@ export class Firewall extends Equipment {
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
 
+  protected configurationLines(text: string): readonly string[] {
+    return text.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+  }
+
   protected replayLine(line: string): Promise<string> {
     return this.executeCommand(line);
   }
@@ -2537,9 +2541,7 @@ export class Firewall extends Equipment {
   async replayConfig(text: string): Promise<ReplayRejection[]> {
     const rejected: ReplayRejection[] = [];
     let skippedDepth = 0;
-    for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      if (trimmed.length === 0) continue;
+    for (const trimmed of this.configurationLines(text)) {
       if (skippedDepth > 0) {
         if (trimmed.startsWith('config ')) skippedDepth++;
         else if (trimmed === 'end') skippedDepth--;
