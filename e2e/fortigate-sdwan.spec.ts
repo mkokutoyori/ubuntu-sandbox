@@ -78,10 +78,10 @@ test.describe('FortiGate — SD-WAN dans le terminal', () => {
 
     for (const c of [...MEMBRES, 'diagnose sys sdwan member']) await typeCmd(page, c);
 
-    await waitForText(page, 'Member(1): interface: port2');
+    await waitForText(page, 'interface: port2, flags=0x0');
   });
 
-  test('l`aide de `latency-threshold` nomme la limite du simulateur', async ({ page }) => {
+  test('l`aide de `latency-threshold` dit ce qu`il mesure', async ({ page }) => {
     test.setTimeout(120_000);
     const id = await poserFortiGate(page);
     await openTerminal(page, id);
@@ -91,6 +91,6 @@ test.describe('FortiGate — SD-WAN dans le terminal', () => {
       'config sla', 'edit 1', 'set latency-threshold ?',
     ]) await typeCmd(page, c);
 
-    await waitForText(page, 'synchronously');
+    await waitForText(page, 'Latency for SLA');
   });
 });

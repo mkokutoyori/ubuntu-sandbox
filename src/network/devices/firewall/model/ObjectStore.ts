@@ -3,6 +3,7 @@ import { InternetServiceCustoms } from './InternetServiceCustom';
 import {
   addressObjectMatches,
   anyAddress,
+  ipv4RangeOf,
   type AddressMatchContext,
   type AddressObject,
 } from './AddressObject';
@@ -209,6 +210,16 @@ export class ObjectStore {
 
   matchesAnyAddress(names: readonly string[], candidate: string, sourceMac?: string): boolean {
     return names.some(name => this.matchesAddress(name, candidate, sourceMac));
+  }
+
+  ipv4RangesOf(names: readonly string[], seen: ReadonlySet<string> = new Set()): readonly string[] {
+    return names.flatMap((name) => {
+      if (seen.has(name)) return [];
+      const group = this.addressGroups.get(name);
+      if (group !== undefined) return this.ipv4RangesOf(group.members, new Set([...seen, name]));
+      const address = this.addresses.get(name);
+      return address === undefined ? [] : ipv4RangeOf(address) ?? [];
+    });
   }
 
   bindGroupToInterface(name: string, iface: string | undefined): void {

@@ -10,7 +10,7 @@ Pour l'instant, tous nos agents sortent avec l'adresse de `wan1`. Allons le vér
 
 ```console
 root@sites:~# tail -n 1 /var/log/nginx/access.log
-203.0.113.18 - - [23/Dec/2026:05:10:00 +0000] "GET / HTTP/1.1" 200 54 "-" "curl/8.5.0"
+203.0.113.18 - - [23/Dec/2026:11:36:31 +0000] "GET / HTTP/1.1" 200 54 "-" "curl/8.5.0"
 ```
 
 Imaginons maintenant un partenaire, une chambre de compensation par exemple, qui n'accepte que les connexions venant d'adresses déclarées à l'avance. Si nous lui donnons `203.0.113.18`, nous lui donnons aussi les visiteurs de la borne, qui sortent par la même adresse !
@@ -35,7 +35,6 @@ FGT-CLV (policy) # end
 FGT-CLV # show firewall ippool
 config firewall ippool
     edit "SORTIE-AGENTS"
-        set type overload
         set startip 192.0.2.10
         set endip 192.0.2.11
     next
@@ -51,7 +50,7 @@ root@pc-guichet:~# curl -sS -m 5 http://actualites.example.com/
 
 ```console
 root@sites:~# tail -n 1 /var/log/nginx/access.log
-192.0.2.10 - - [23/Dec/2026:05:12:10 +0000] "GET / HTTP/1.1" 200 54 "-" "curl/8.5.0"
+192.0.2.10 - - [23/Dec/2026:11:38:41 +0000] "GET / HTTP/1.1" 200 54 "-" "curl/8.5.0"
 ```
 
 Les agents sortent en `192.0.2.10`. Le partenaire peut autoriser la réserve des agents sans ouvrir sa porte à la salle d'attente.
@@ -205,8 +204,8 @@ statistic(bytes/packets/allow_err): org=392/6/1 reply=581/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=13->4/4->13
 gwy=172.16.60.1/10.60.10.10
-hook=pre dir=org act=dnat 10.60.10.10:41090->192.0.2.9:80(172.16.60.10:80)
-hook=post dir=reply act=dnat 172.16.60.10:80->10.60.10.10:41090(10.60.10.10:41090)
+hook=pre dir=org act=dnat 10.60.10.10:35888->192.0.2.9:80(172.16.60.10:80)
+hook=post dir=reply act=dnat 172.16.60.10:80->10.60.10.10:35888(10.60.10.10:35888)
 misc=0 policy_id=11 auth_info=0 chk_client_info=0 vd=0
 serial=0000000a tos=ff/ff app_list=0 app=0 url_cat=0
 total session 1

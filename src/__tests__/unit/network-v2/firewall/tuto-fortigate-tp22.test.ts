@@ -126,9 +126,9 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'config log memory global-setting', 'set max-size 98304', 'end',
     ]));
 
-    const conf = await fgt.executeCommand('show log memory setting');
+    const conf = await fgt.executeCommand('show full-configuration log memory setting');
     expect(conf).toContain('set status enable');
-    expect(await fgt.executeCommand('show log memory global-setting'))
+    expect(await fgt.executeCommand('show full-configuration log memory global-setting'))
       .toContain('set max-size 98304');
   });
 

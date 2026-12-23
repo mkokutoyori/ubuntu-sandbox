@@ -105,7 +105,7 @@ SW-CLV(config-if)#switchport trunk encapsulation dot1q
 SW-CLV(config-if)#switchport mode trunk
 SW-CLV(config-if)#switchport trunk allowed vlan 10,20,30,40
 SW-CLV(config-if)#end
-*Dec 23 05:09:52.905: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 11:36:23.888: %SYS-5-CONFIG_I: Configured from console by console
 SW-CLV#write memory
 Building configuration...
 [OK]
@@ -171,6 +171,7 @@ new entry '1' added
 FGT-CLV (1) # set gateway 203.0.113.17
 FGT-CLV (1) # set device "wan1"
 FGT-CLV (1) # next
+The destination is set to 0.0.0.0/0 which means all IP addresses.
 FGT-CLV (static) # end
 ```
 
@@ -286,7 +287,6 @@ FGT-CLV (zone) # end
 FGT-CLV # show system zone
 config system zone
     edit "AGENTS"
-        set intrazone deny
         set interface "VLAN-GUICHET" "VLAN-CONSEIL"
     next
 end

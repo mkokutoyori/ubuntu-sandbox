@@ -432,7 +432,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       }
       return null;
     }
-    case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
+    case '00956': case '00969': case '00933': return code === '00956' && subject !== undefined ? firstWord(sql, subject) : auditOptionFaultOffset(sql);
     case '04063': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -444,7 +444,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*alter\s+session\s+set\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
-    case '01435': return subject === undefined ? null : firstWord(sql, subject);
+    case '01435': case '46356': return subject === undefined ? null : firstWord(sql, subject);
     case '01917': case '01918': case '01919': case '01920': case '01921': {
       if (code === '01920' && /^\s*grant\b/i.test(sql)) return 0;
       const name = /'([^']+)'/.exec(message)?.[1];

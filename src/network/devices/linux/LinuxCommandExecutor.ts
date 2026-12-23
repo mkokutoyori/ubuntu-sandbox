@@ -4410,6 +4410,10 @@ export class LinuxCommandExecutor {
     return this.processMgr.spawn({ command, user, uid, gid: account?.gid ?? uid }).pid;
   }
 
+  nameSystemProcess(pid: number, comm: string): void {
+    this.processMgr.nameThread(pid, comm);
+  }
+
   reapSystemProcess(pid: number): void {
     this.processMgr.kill(pid, 'SIGKILL', { silent: true });
   }

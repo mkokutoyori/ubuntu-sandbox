@@ -38,7 +38,7 @@ describe('Killing an Oracle server process from the OS terminates the session', 
     expect(db.getSession(sid)).toBeDefined();
     expect(sh(srv, 'ps -ef')).toMatch(/oraclePROC|oracleORCL/i);
 
-    sh(srv, 'pkill -9 oracleORCL');
+    sh(srv, 'pkill -9 -f oracleORCL');
 
     expect(db.getSession(sid)).toBeUndefined();
     expect(sh(srv, 'ps -ef')).not.toMatch(/oracleORCL/);
@@ -48,7 +48,7 @@ describe('Killing an Oracle server process from the OS terminates the session', 
     const srv = boot('proc-3');
     const { db, sid } = openUserSession(srv);
     expect(db.getSession(sid)).toBeDefined();
-    sh(srv, 'pkill -CONT oracleORCL');
+    sh(srv, 'pkill -CONT -f oracleORCL');
     expect(db.getSession(sid)).toBeDefined();
   });
 });

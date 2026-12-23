@@ -7,8 +7,18 @@ import {
 import { FortiMessages } from '../FortiMessages';
 import { parseIpv6Prefix } from './system';
 
+const isAnyNetwork = (destination: readonly string[]): boolean => destination.length === 0 || destination.every(part => part === '0.0.0.0');
+
+function everyDestinationNotice(
+  coversAll: (route: FortiObjectView) => boolean, destination: string,
+): NonNullable<FortiTableSpec['noticeOnLeave']> {
+  return (route, change) => ((change.created || change.attributes.includes('dst')) && coversAll(route)
+    ? `The destination is set to ${destination} which means all IP addresses.` : undefined);
+}
+
 export const ROUTER_STATIC6: FortiTableSpec = {
   path: ['router', 'static6'],
+  noticeOnLeave: everyDestinationNotice(route => (route.effective('dst')[0] ?? '::/0') === '::/0', '::/0'),
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -125,6 +135,7 @@ export const ROUTER_STATIC: FortiTableSpec = {
     enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
   ],
   commitDefaultsFrom: sdwanRouteDefaults,
+  noticeOnLeave: everyDestinationNotice(route => isAnyNetwork(route.effective('dst')), '0.0.0.0/0'),
   onCommit(object, context) {
     const destination = object.effective('dst');
     const zones = object.effective('sdwan-zone').filter(name => name !== '');

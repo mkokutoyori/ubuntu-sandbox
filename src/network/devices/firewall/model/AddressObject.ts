@@ -346,3 +346,22 @@ function invertMask(mask: string): string {
   if (value === null) return mask;
   return uint32ToIp((~value) >>> 0);
 }
+
+export const ANY_IPV4_RANGE = '0.0.0.0-255.255.255.255';
+
+export function ipv4RangeText(network: string, mask: string): string {
+  const base = tryIpToUint32(network);
+  const bits = tryIpToUint32(mask);
+  if (base === null || bits === null) return ANY_IPV4_RANGE;
+  const first = (base & bits) >>> 0;
+  return `${uint32ToIp(first)}-${uint32ToIp((first | (~bits >>> 0)) >>> 0)}`;
+}
+
+export function ipv4RangeOf(address: AddressObject): string | undefined {
+  if (address.family === 'ipv6') return undefined;
+  if (address.kind === 'any') return ANY_IPV4_RANGE;
+  if (address.value === undefined) return undefined;
+  if (address.kind === 'subnet') return ipv4RangeText(address.value, address.careMask ?? '255.255.255.255');
+  if (address.kind === 'range' || address.kind === 'vip') return `${address.value}-${address.endValue ?? address.value}`;
+  return address.kind === 'host' ? `${address.value}-${address.value}` : undefined;
+}

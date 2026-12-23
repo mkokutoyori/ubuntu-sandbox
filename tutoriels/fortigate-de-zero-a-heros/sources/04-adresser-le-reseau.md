@@ -70,9 +70,11 @@ On l'écrit sous la forme d'une **route statique** : destination `0.0.0.0/0` (c'
 
 {{step:ch4-route-defaut}}
 
-Remarquez `edit 1` : une route statique est identifiée par un **numéro**, que vous choisissez (ici 1). Relisons :
+Remarquez `edit 1` : une route statique est identifiée par un **numéro**, que vous choisissez (ici 1). À l'enregistrement, le FortiGate nous rappelle la portée de ce que nous venons d'écrire : une destination `0.0.0.0/0` signifie « toutes les adresses IP ». Ce n'est pas une erreur, c'est exactement ce que nous voulons. Relisons :
 
 {{step:ch4-show-route}}
+
+La ligne `set dst` a disparu ! `0.0.0.0 0.0.0.0` est la destination **par défaut** d'une route statique, et `show` n'affiche que ce qui s'écarte des valeurs par défaut. Pour tout voir, on demande `show full-configuration router static`.
 
 ### Lire la table de routage
 

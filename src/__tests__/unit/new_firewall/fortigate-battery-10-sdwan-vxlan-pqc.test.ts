@@ -474,7 +474,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set inspection-mode flow', 'set service "ALL"', 'next', 'end',
       ]);
-      const mode = await fw.executeCommand('show firewall policy 100');
+      const mode = await fw.executeCommand('show full-configuration firewall policy 100');
       expect(mode).toContain('inspection-mode flow');
     });
 
@@ -537,7 +537,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
         'set srcintf "wan1"', 'set dstintf "wan2"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action deny', 'set service "ALL"', 'next', 'end',
       ]);
-      const pol = await fw.executeCommand('show firewall policy 496');
+      const pol = await fw.executeCommand('show full-configuration firewall policy 496');
       expect(pol).toContain('set action deny');
     });
 

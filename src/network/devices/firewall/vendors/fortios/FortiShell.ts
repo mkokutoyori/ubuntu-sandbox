@@ -42,11 +42,11 @@ import {
   FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
-import { renderMultiVdomConfig, renderNestedConfig, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
+import { renderMultiVdomConfig, renderNestedConfig, renderNestedTable, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
-import { renderGet, renderObjectFields } from './render/getRenderer';
+import { renderGet, renderObjectFields, renderTableKeys } from './render/getRenderer';
 import { buildCommitDevice } from './runtime/commitDevice';
 import { vipAddress } from '../../model/AddressObject';
 import { Firewall } from '../../Firewall';
@@ -231,6 +231,13 @@ function haFailoverCaution(verb: 'set' | 'unset'): string[] {
 const INTERFACE_TABLE = 'system interface';
 const ASSIGNED_VDOM_TABLES: readonly string[] = Object.freeze([INTERFACE_TABLE, 'vdom']);
 const ENTRY_VERBS: readonly string[] = Object.freeze(['edit', 'delete', 'rename', 'clone', 'move', 'purge', 'show', 'get']);
+
+const KEYED_SIGNATURE_BRANCHES: readonly string[] = ['ips decoder', 'ips rule', 'ips rule-settings'];
+
+const FACTORY_ENTRIES: readonly (readonly string[])[] = [
+  ['system', 'automation-trigger'], ['system', 'automation-action'], ['system', 'automation-stitch'],
+  ['firewall', 'schedule', 'recurring'],
+];
 
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
@@ -442,12 +449,12 @@ export class FortiShell {
       },
     });
     this.seedChassisInterfaces();
-    this.commitFactoryAutomation();
+    this.commitFactoryEntries();
   }
 
-  private commitFactoryAutomation(): void {
-    for (const table of ['automation-trigger', 'automation-action', 'automation-stitch']) {
-      const spec = this.tree.spec(['system', table]);
+  private commitFactoryEntries(): void {
+    for (const table of FACTORY_ENTRIES) {
+      const spec = this.tree.spec(table);
       if (spec) this.nav.commitEntries(spec);
     }
   }
@@ -919,6 +926,7 @@ export class FortiShell {
       return FortiMessages.outsideTable('config');
     }
     if (tokens[0] === 'config') {
+      if (KEYED_SIGNATURE_BRANCHES.includes(tokens.slice(1).join(' '))) return FortiMessages.incompleteConfigKey();
       return FortiMessages.unknownPath(tokens.slice(1).join(' '), 'config', firstUnknownWord(tokens.slice(1), (prefix) => this.tree.branchNames(prefix)));
     }
     if (tokens[0] === 'edit') {
@@ -1085,6 +1093,7 @@ export class FortiShell {
         return (renderPath(this.tree, object.spec.path, options, only) ?? []).join('\n');
       }
       const table = object ? null : this.nav.currentTable();
+      if (table && this.tree.spec(table.spec.path) === undefined) return renderNestedTable(table, options).join('\n');
       if (table) return (renderPath(this.tree, table.spec.path, options) ?? []).join('\n');
       return this.configurationInSight(options).join('\n');
     }
@@ -1109,9 +1118,10 @@ export class FortiShell {
   private get(typed: readonly string[]): string {
     if (typed.length === 0) {
       const object = this.nav.currentObject();
-      if (object && object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
+      if (object && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
       if (object) return renderGet(this.tree, object.spec.path, object.key)?.join('\n') ?? '';
       const table = this.nav.currentTable();
+      if (table && this.tree.spec(table.spec.path) === undefined) return renderTableKeys(table).join('\n');
       if (table) return renderGet(this.tree, table.spec.path, undefined, this.viewOptions(false))?.join('\n') ?? '';
       return FortiMessages.incomplete('a path');
     }
@@ -1682,7 +1692,7 @@ export class FortiShell {
     this.seedChassisInterfaces();
     const interfaces = this.tree.spec(['system', 'interface']);
     if (interfaces) this.nav.commitEntries(interfaces);
-    this.commitFactoryAutomation();
+    this.commitFactoryEntries();
   }
 
   private batchControlWords(line: string): readonly string[] | null {

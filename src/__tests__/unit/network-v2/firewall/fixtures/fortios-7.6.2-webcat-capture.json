@@ -1,0 +1,996 @@
+{
+ "image": "FortiOS 7.6.2 build3462 (FGVMK6)",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config webfilter profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "edit \"zz-web\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'zz-web' added"
+  },
+  {
+   "index": 5,
+   "command": "show",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": "config webfilter profile\n    edit \"zz-web\"\n        config ftgd-wf\n            unset options\n            config filters\n                edit 1\n                    set category 2\n                    set action warning\n                next\n                edit 2\n                    set category 7\n                    set action warning\n                next\n                edit 3\n                    set category 8\n                    set action warning\n                next\n                edit 4\n                    set category 9\n                    set action warning\n                next\n                edit 5\n                    set category 11\n                    set action warning\n                next\n                edit 6\n                    set category 12\n                next\n                edit 7\n                    set category 13\n                    set action warning\n                next\n                edit 8\n                    set category 14\n                    set action warning\n                next\n                edit 9\n                    set category 15\n                    set action warning\n                next\n                edit 10\n                    set category 16\n                    set action warning\n                next\n                edit 11\n                    set action warning\n                next\n                edit 12\n                    set category 57\n                    set action warning\n                next\n                edit 13\n                    set category 63\n                    set action warning\n                next\n                edit 14\n                    set category 64\n                    set action warning\n                next\n                edit 15\n                    set category 65\n                    set action warning\n                next\n                edit 16\n                    set category 66\n                    set action warning\n                next\n                edit 17\n                    set category 67\n                    set action warning\n                next\n                edit 18\n                    set category 26\n                    set action block\n                next\n                edit 19\n                    set category 61\n                    set action block\n                next\n                edit 20\n                    set category 86\n                    set action block\n                next\n                edit 21\n                    set category 88\n                    set action block\n                next\n                edit 22\n                    set category 90\n                    set action block\n                next\n                edit 23\n                    set category 91\n                    set action block\n                next\n                edit 24\n                    set category 96\n                    set action block\n                next\n                edit 25\n                    set category 98\n                    set action block\n                next\n                edit 26\n                    set category 99\n                    set action block\n                next\n                edit 27\n                    set category 83\n                    set action block\n                next\n                edit 28\n                    set category 4\n                next\n                edit 29\n                    set category 1\n                next\n                edit 30\n                    set category 3\n                next\n                edit 31\n                    set category 5\n                next\n                edit 32\n                    set category 59\n                next\n                edit 33\n                    set category 62\n                next\n                edit 34\n                    set category 6\n                next\n            end\n        end\n    next\nend"
+  },
+  {
+   "index": 6,
+   "command": "config ftgd-wf",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": ""
+  },
+  {
+   "index": 7,
+   "command": "config filters",
+   "prompt": "vr-fortinet (ftgd-wf) #",
+   "output": ""
+  },
+  {
+   "index": 8,
+   "command": "edit 6",
+   "prompt": "vr-fortinet (filters) #",
+   "output": ""
+  },
+  {
+   "index": 9,
+   "command": "get",
+   "prompt": "vr-fortinet (6) #",
+   "output": "id                  : 6\ncategory            : 12\naction              : monitor \nlog                 : enable"
+  },
+  {
+   "index": 10,
+   "command": "set action allow",
+   "prompt": "vr-fortinet (6) #",
+   "output": "command parse error before 'allow'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 11,
+   "command": "set action monitor",
+   "prompt": "vr-fortinet (6) #",
+   "output": ""
+  },
+  {
+   "index": 12,
+   "command": "set action authenticate",
+   "prompt": "vr-fortinet (6) #",
+   "output": ""
+  },
+  {
+   "index": 13,
+   "command": "set action warning",
+   "prompt": "vr-fortinet (6) #",
+   "output": ""
+  },
+  {
+   "index": 14,
+   "command": "get",
+   "prompt": "vr-fortinet (6) #",
+   "output": "id                  : 6\ncategory            : 12\naction              : warning \nwarn-duration       : 5m\nlog                 : enable \nwarning-prompt      : per-category"
+  },
+  {
+   "index": 15,
+   "command": "set category 26",
+   "prompt": "vr-fortinet (6) #",
+   "output": "Invalid category ID '26': Duplicate or Group 'Fortiguard' not included.\nnode_check_object fail! for category 26\n\nvalue parse error before '26'\nCommand fail. Return code -89"
+  },
+  {
+   "index": 16,
+   "command": "set category 200",
+   "prompt": "vr-fortinet (6) #",
+   "output": "Invalid category ID: 200\nnode_check_object fail! for category 200\n\nvalue parse error before '200'\nCommand fail. Return code -89"
+  },
+  {
+   "index": 17,
+   "command": "set category",
+   "prompt": "vr-fortinet (6) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 18,
+   "command": "next",
+   "prompt": "vr-fortinet (6) #",
+   "output": ""
+  },
+  {
+   "index": 19,
+   "command": "edit 50",
+   "prompt": "vr-fortinet (filters) #",
+   "output": "new entry '50' added"
+  },
+  {
+   "index": 20,
+   "command": "get",
+   "prompt": "vr-fortinet (50) #",
+   "output": "id                  : 50\ncategory            : 0\naction              : monitor \nlog                 : enable"
+  },
+  {
+   "index": 21,
+   "command": "next",
+   "prompt": "vr-fortinet (50) #",
+   "output": "Error: the category 0 is already set in another filter id=11.\nobject check operator error, -617, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 22,
+   "command": "edit 51",
+   "prompt": "vr-fortinet (filters) #",
+   "output": "new entry '51' added"
+  },
+  {
+   "index": 23,
+   "command": "set category 26",
+   "prompt": "vr-fortinet (51) #",
+   "output": "Invalid category ID '26': Duplicate or Group 'Fortiguard' not included.\nnode_check_object fail! for category 26\n\nvalue parse error before '26'\nCommand fail. Return code -89"
+  },
+  {
+   "index": 24,
+   "command": "next",
+   "prompt": "vr-fortinet (51) #",
+   "output": "Error: the category 0 is already set in another filter id=11.\nobject check operator error, -617, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 25,
+   "command": "delete 1",
+   "prompt": "vr-fortinet (filters) #",
+   "output": ""
+  },
+  {
+   "index": 26,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (filters) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 27,
+   "command": "set category 20",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 28,
+   "command": "set warn-duration abc",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'warn-duration'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 29,
+   "command": "set warn-duration 90",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'warn-duration'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 30,
+   "command": "set warn-duration 1h",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'warn-duration'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 31,
+   "command": "set warn-duration 0m",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'warn-duration'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 32,
+   "command": "set warning-prompt per-domain",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'warning-prompt'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 33,
+   "command": "set action warning",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 34,
+   "command": "set warning-prompt per-domain",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 35,
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\ncategory            : 20\naction              : warning \nwarn-duration       : 5m\nlog                 : enable \nwarning-prompt      : per-domain \nwarning-duration-type: timeout"
+  },
+  {
+   "index": 36,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config filters\n    edit 1\n        set category 20\n        set action warning\n        set warning-prompt per-domain\n    next\nend"
+  },
+  {
+   "index": 37,
+   "command": "set action authenticate",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 38,
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\ncategory            : 20\naction              : authenticate \nwarn-duration       : 5m\nauth-usr-grp        :\nlog                 : enable"
+  },
+  {
+   "index": 39,
+   "command": "set auth-usr-grp nogroup",
+   "prompt": "vr-fortinet (1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nogroup'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 40,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "object check operator error, -149, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 41,
+   "command": "edit 2",
+   "prompt": "vr-fortinet (filters) #",
+   "output": ""
+  },
+  {
+   "index": 42,
+   "command": "get",
+   "prompt": "vr-fortinet (2) #",
+   "output": "id                  : 2\ncategory            : 7\naction              : warning \nwarn-duration       : 5m\nlog                 : enable \nwarning-prompt      : per-category"
+  },
+  {
+   "index": 43,
+   "command": "set action block",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "get",
+   "prompt": "vr-fortinet (2) #",
+   "output": "id                  : 2\ncategory            : 7\naction              : block \nlog                 : enable"
+  },
+  {
+   "index": 45,
+   "command": "unset category",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 46,
+   "command": "next",
+   "prompt": "vr-fortinet (2) #",
+   "output": "Error: the category 0 is already set in another filter id=11.\nobject check operator error, -617, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 47,
+   "command": "end",
+   "prompt": "vr-fortinet (filters) #",
+   "output": ""
+  },
+  {
+   "index": 48,
+   "command": "show",
+   "prompt": "vr-fortinet (ftgd-wf) #",
+   "output": "config ftgd-wf\n    unset options\n    config filters\n        edit 2\n            set category 7\n            set action warning\n        next\n        edit 3\n            set category 8\n            set action warning\n        next\n        edit 4\n            set category 9\n            set action warning\n        next\n        edit 5\n            set category 11\n            set action warning\n        next\n        edit 6\n            set category 12\n            set action warning\n        next\n        edit 7\n            set category 13\n            set action warning\n        next\n        edit 8\n            set category 14\n            set action warning\n        next\n        edit 9\n            set category 15\n            set action warning\n        next\n        edit 10\n            set category 16\n            set action warning\n        next\n        edit 11\n            set action warning\n        next\n        edit 12\n            set category 57\n            set action warning\n        next\n        edit 13\n            set category 63\n            set action warning\n        next\n        edit 14\n            set category 64\n            set action warning\n        next\n        edit 15\n            set category 65\n            set action warning\n        next\n        edit 16\n            set category 66\n            set action warning\n        next\n        edit 17\n            set category 67\n            set action warning\n        next\n        edit 18\n            set category 26\n            set action block\n        next\n        edit 19\n            set category 61\n            set action block\n        next\n        edit 20\n            set category 86\n            set action block\n        next\n        edit 21\n            set category 88\n            set action block\n        next\n        edit 22\n            set category 90\n            set action block\n        next\n        edit 23\n            set category 91\n            set action block\n        next\n        edit 24\n            set category 96\n            set action block\n        next\n        edit 25\n            set category 98\n            set action block\n        next\n        edit 26\n            set category 99\n            set action block\n        next\n        edit 27\n            set category 83\n            set action block\n        next\n        edit 28\n            set category 4\n        next\n        edit 29\n            set category 1\n        next\n        edit 30\n            set category 3\n        next\n        edit 31\n            set category 5\n        next\n        edit 32\n            set category 59\n        next\n        edit 33\n            set category 62\n        next\n        edit 34\n            set category 6\n        next\n    end\nend"
+  },
+  {
+   "index": 49,
+   "command": "end",
+   "prompt": "vr-fortinet (ftgd-wf) #",
+   "output": ""
+  },
+  {
+   "index": 50,
+   "command": "show",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": "config webfilter profile\n    edit \"zz-web\"\n        config ftgd-wf\n            unset options\n            config filters\n                edit 2\n                    set category 7\n                    set action warning\n                next\n                edit 3\n                    set category 8\n                    set action warning\n                next\n                edit 4\n                    set category 9\n                    set action warning\n                next\n                edit 5\n                    set category 11\n                    set action warning\n                next\n                edit 6\n                    set category 12\n                    set action warning\n                next\n                edit 7\n                    set category 13\n                    set action warning\n                next\n                edit 8\n                    set category 14\n                    set action warning\n                next\n                edit 9\n                    set category 15\n                    set action warning\n                next\n                edit 10\n                    set category 16\n                    set action warning\n                next\n                edit 11\n                    set action warning\n                next\n                edit 12\n                    set category 57\n                    set action warning\n                next\n                edit 13\n                    set category 63\n                    set action warning\n                next\n                edit 14\n                    set category 64\n                    set action warning\n                next\n                edit 15\n                    set category 65\n                    set action warning\n                next\n                edit 16\n                    set category 66\n                    set action warning\n                next\n                edit 17\n                    set category 67\n                    set action warning\n                next\n                edit 18\n                    set category 26\n                    set action block\n                next\n                edit 19\n                    set category 61\n                    set action block\n                next\n                edit 20\n                    set category 86\n                    set action block\n                next\n                edit 21\n                    set category 88\n                    set action block\n                next\n                edit 22\n                    set category 90\n                    set action block\n                next\n                edit 23\n                    set category 91\n                    set action block\n                next\n                edit 24\n                    set category 96\n                    set action block\n                next\n                edit 25\n                    set category 98\n                    set action block\n                next\n                edit 26\n                    set category 99\n                    set action block\n                next\n                edit 27\n                    set category 83\n                    set action block\n                next\n                edit 28\n                    set category 4\n                next\n                edit 29\n                    set category 1\n                next\n                edit 30\n                    set category 3\n                next\n                edit 31\n                    set category 5\n                next\n                edit 32\n                    set category 59\n                next\n                edit 33\n                    set category 62\n                next\n                edit 34\n                    set category 6\n                next\n            end\n        end\n    next\nend"
+  },
+  {
+   "index": 51,
+   "command": "next",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "edit \"zz-web\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 53,
+   "command": "set feature-set flow",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "set feature-set bogus",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 55,
+   "command": "set log-all-url enable",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "set log-all-url maybe",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 57,
+   "command": "show",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": "config webfilter profile\n    edit \"zz-web\"\n        config ftgd-wf\n            unset options\n            config filters\n                edit 2\n                    set category 7\n                    set action warning\n                next\n                edit 3\n                    set category 8\n                    set action warning\n                next\n                edit 4\n                    set category 9\n                    set action warning\n                next\n                edit 5\n                    set category 11\n                    set action warning\n                next\n                edit 6\n                    set category 12\n                    set action warning\n                next\n                edit 7\n                    set category 13\n                    set action warning\n                next\n                edit 8\n                    set category 14\n                    set action warning\n                next\n                edit 9\n                    set category 15\n                    set action warning\n                next\n                edit 10\n                    set category 16\n                    set action warning\n                next\n                edit 11\n                    set action warning\n                next\n                edit 12\n                    set category 57\n                    set action warning\n                next\n                edit 13\n                    set category 63\n                    set action warning\n                next\n                edit 14\n                    set category 64\n                    set action warning\n                next\n                edit 15\n                    set category 65\n                    set action warning\n                next\n                edit 16\n                    set category 66\n                    set action warning\n                next\n                edit 17\n                    set category 67\n                    set action warning\n                next\n                edit 18\n                    set category 26\n                    set action block\n                next\n                edit 19\n                    set category 61\n                    set action block\n                next\n                edit 20\n                    set category 86\n                    set action block\n                next\n                edit 21\n                    set category 88\n                    set action block\n                next\n                edit 22\n                    set category 90\n                    set action block\n                next\n                edit 23\n                    set category 91\n                    set action block\n                next\n                edit 24\n                    set category 96\n                    set action block\n                next\n                edit 25\n                    set category 98\n                    set action block\n                next\n                edit 26\n                    set category 99\n                    set action block\n                next\n                edit 27\n                    set category 83\n                    set action block\n                next\n                edit 28\n                    set category 4\n                next\n                edit 29\n                    set category 1\n                next\n                edit 30\n                    set category 3\n                next\n                edit 31\n                    set category 5\n                next\n                edit 32\n                    set category 59\n                next\n                edit 33\n                    set category 62\n                next\n                edit 34\n                    set category 6\n                next\n            end\n        end\n        set log-all-url enable\n    next\nend"
+  },
+  {
+   "index": 58,
+   "command": "next",
+   "prompt": "vr-fortinet (zz-web) #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "delete \"zz-web\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 60,
+   "command": "end",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "config webfilter urlfilter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 62,
+   "command": "edit 8",
+   "prompt": "vr-fortinet (urlfilter) #",
+   "output": "new entry '8' added"
+  },
+  {
+   "index": 63,
+   "command": "config entries",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 64,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 65,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "url field cannot be empty!\nobject set operator error, -56 discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 66,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 67,
+   "command": "next",
+   "prompt": "vr-fortinet (8) #",
+   "output": "Attribute 'name' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 68,
+   "command": "edit 8",
+   "prompt": "vr-fortinet (urlfilter) #",
+   "output": "new entry '8' added"
+  },
+  {
+   "index": 69,
+   "command": "set name \"zu\"",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 70,
+   "command": "config entries",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 71,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 72,
+   "command": "set url \"a.example/x\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 73,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config entries\n    edit 1\n        set url \"a.example/x\"\n    next\nend"
+  },
+  {
+   "index": 74,
+   "command": "set type wildcard",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "set type simple",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 76,
+   "command": "set action exempt",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 77,
+   "command": "set action allow",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config entries\n    edit 1\n        set url \"a.example/x\"\n        set action allow\n    next\nend"
+  },
+  {
+   "index": 79,
+   "command": "set action zz",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'zz'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 80,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 81,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 82,
+   "command": "show",
+   "prompt": "vr-fortinet (8) #",
+   "output": "config webfilter urlfilter\n    edit 8\n        set name \"zu\"\n        config entries\n            edit 1\n                set url \"a.example/x\"\n                set action allow\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 83,
+   "command": "next",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "delete 8",
+   "prompt": "vr-fortinet (urlfilter) #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "end",
+   "prompt": "vr-fortinet (urlfilter) #",
+   "output": ""
+  },
+  {
+   "index": 86,
+   "command": "config dnsfilter domain-filter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 87,
+   "command": "edit 8",
+   "prompt": "vr-fortinet (domain-filter) #",
+   "output": "new entry '8' added"
+  },
+  {
+   "index": 88,
+   "command": "config entries",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 90,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid domain value.\nobject check operator error, -257, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 91,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 92,
+   "command": "next",
+   "prompt": "vr-fortinet (8) #",
+   "output": "Attribute 'name' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 93,
+   "command": "edit 8",
+   "prompt": "vr-fortinet (domain-filter) #",
+   "output": "new entry '8' added"
+  },
+  {
+   "index": 94,
+   "command": "set name zd",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 95,
+   "command": "config entries",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 96,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 97,
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\ndomain              : \ntype                : simple \naction              : block \nstatus              : enable"
+  },
+  {
+   "index": 98,
+   "command": "set domain a.example",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "set action allow",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 100,
+   "command": "set action monitor",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "set action exempt",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'exempt'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 102,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config entries\n    edit 1\n        set domain \"a.example\"\n        set action monitor\n    next\nend"
+  },
+  {
+   "index": 103,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 104,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "show",
+   "prompt": "vr-fortinet (8) #",
+   "output": "config dnsfilter domain-filter\n    edit 8\n        set name \"zd\"\n        config entries\n            edit 1\n                set domain \"a.example\"\n                set action monitor\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 106,
+   "command": "next",
+   "prompt": "vr-fortinet (8) #",
+   "output": ""
+  },
+  {
+   "index": 107,
+   "command": "delete 8",
+   "prompt": "vr-fortinet (domain-filter) #",
+   "output": ""
+  },
+  {
+   "index": 108,
+   "command": "end",
+   "prompt": "vr-fortinet (domain-filter) #",
+   "output": ""
+  },
+  {
+   "index": 109,
+   "command": "config dnsfilter profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "edit \"zz-dns\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'zz-dns' added"
+  },
+  {
+   "index": 111,
+   "command": "show",
+   "prompt": "vr-fortinet (zz-dns) #",
+   "output": "config dnsfilter profile\n    edit \"zz-dns\"\n        config ftgd-dns\n            config filters\n                edit 1\n                    set category 26\n                    set action block\n                next\n                edit 2\n                    set category 61\n                    set action block\n                next\n                edit 3\n                    set category 86\n                    set action block\n                next\n                edit 4\n                    set category 88\n                    set action block\n                next\n            end\n        end\n    next\nend"
+  },
+  {
+   "index": 112,
+   "command": "config ftgd-dns",
+   "prompt": "vr-fortinet (zz-dns) #",
+   "output": ""
+  },
+  {
+   "index": 113,
+   "command": "config filters",
+   "prompt": "vr-fortinet (ftgd-dns) #",
+   "output": ""
+  },
+  {
+   "index": 114,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (filters) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\ncategory            : 26\naction              : block \nlog                 : enable"
+  },
+  {
+   "index": 116,
+   "command": "set action allow",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'allow'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 117,
+   "command": "set category 61",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Error: the category is already set in another filter.\nnode_check_object fail! for category 61\n\nvalue parse error before '61'\nCommand fail. Return code -617"
+  },
+  {
+   "index": 118,
+   "command": "set category 10",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Error: category '10' is not a valid category ID.\nnode_check_object fail! for category 10\n\nvalue parse error before '10'\nCommand fail. Return code -600"
+  },
+  {
+   "index": 119,
+   "command": "set category 200",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Error: category '200' is not a valid category ID.\nnode_check_object fail! for category 200\n\nvalue parse error before '200'\nCommand fail. Return code -600"
+  },
+  {
+   "index": 120,
+   "command": "set log disable",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 121,
+   "command": "set action monitor",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 122,
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\ncategory            : 26\naction              : monitor"
+  },
+  {
+   "index": 123,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 124,
+   "command": "edit 9",
+   "prompt": "vr-fortinet (filters) #",
+   "output": "new entry '9' added"
+  },
+  {
+   "index": 125,
+   "command": "get",
+   "prompt": "vr-fortinet (9) #",
+   "output": "id                  : 9\ncategory            : 0\naction              : monitor"
+  },
+  {
+   "index": 126,
+   "command": "next",
+   "prompt": "vr-fortinet (9) #",
+   "output": ""
+  },
+  {
+   "index": 127,
+   "command": "show",
+   "prompt": "vr-fortinet (filters) #",
+   "output": "config filters\n    edit 1\n        set category 26\n    next\n    edit 2\n        set category 61\n        set action block\n    next\n    edit 3\n        set category 86\n        set action block\n    next\n    edit 4\n        set category 88\n        set action block\n    next\n    edit 9\n    next\nend"
+  },
+  {
+   "index": 128,
+   "command": "end",
+   "prompt": "vr-fortinet (filters) #",
+   "output": ""
+  },
+  {
+   "index": 129,
+   "command": "end",
+   "prompt": "vr-fortinet (ftgd-dns) #",
+   "output": ""
+  },
+  {
+   "index": 130,
+   "command": "show",
+   "prompt": "vr-fortinet (zz-dns) #",
+   "output": "config dnsfilter profile\n    edit \"zz-dns\"\n        config ftgd-dns\n            config filters\n                edit 1\n                    set category 26\n                next\n                edit 2\n                    set category 61\n                    set action block\n                next\n                edit 3\n                    set category 86\n                    set action block\n                next\n                edit 4\n                    set category 88\n                    set action block\n                next\n                edit 9\n                next\n            end\n        end\n    next\nend"
+  },
+  {
+   "index": 131,
+   "command": "next",
+   "prompt": "vr-fortinet (zz-dns) #",
+   "output": ""
+  },
+  {
+   "index": 132,
+   "command": "delete \"zz-dns\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 133,
+   "command": "end",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "config webfilter fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 135,
+   "command": "get",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "cache-mode          : ttl \ncache-prefix-match  : enable \ncache-mem-permille  : 1\novrd-auth-port-http : 8008\novrd-auth-port-https: 8010\novrd-auth-port-https-flow: 8015\novrd-auth-port-warning: 8020\novrd-auth-https     : enable \nwarn-auth-https     : enable \nclose-ports         : disable \nrequest-packet-size-limit: 0\nembed-image         : enable"
+  },
+  {
+   "index": 136,
+   "command": "set close-ports enable",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "show",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "config webfilter fortiguard\n    set close-ports enable\nend"
+  },
+  {
+   "index": 138,
+   "command": "set close-ports disable",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": ""
+  },
+  {
+   "index": 139,
+   "command": "set ovrd-auth-port-warning 70000",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "The ovrd-auth-port-warning value 70000 must be in the range of 0-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 140,
+   "command": "end",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": ""
+  },
+  {
+   "index": 141,
+   "command": "show webfilter fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": "config webfilter fortiguard\nend"
+  },
+  {
+   "index": 142,
+   "command": "get webfilter fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": "cache-mode          : ttl \ncache-prefix-match  : enable \ncache-mem-permille  : 1\novrd-auth-port-http : 8008\novrd-auth-port-https: 8010\novrd-auth-port-https-flow: 8015\novrd-auth-port-warning: 8020\novrd-auth-https     : enable \nwarn-auth-https     : enable \nclose-ports         : disable \nrequest-packet-size-limit: 0\nembed-image         : enable"
+  },
+  {
+   "index": 143,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 144,
+   "command": "edit 90",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '90' added"
+  },
+  {
+   "index": 145,
+   "command": "set gateway 172.16.60.9",
+   "prompt": "vr-fortinet (90) #",
+   "output": ""
+  },
+  {
+   "index": 146,
+   "command": "next",
+   "prompt": "vr-fortinet (90) #",
+   "output": "node_check_object fail! for device \nAttribute 'device' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 147,
+   "command": "end",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 148,
+   "command": "config router access-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 149,
+   "command": "edit zt",
+   "prompt": "vr-fortinet (access-list) #",
+   "output": "new entry 'zt' added"
+  },
+  {
+   "index": 150,
+   "command": "config rule",
+   "prompt": "vr-fortinet (zt) #",
+   "output": ""
+  },
+  {
+   "index": 151,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 152,
+   "command": "set prefix any",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 153,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config rule\n    edit 1\n        set prefix any\n    next\nend"
+  },
+  {
+   "index": 154,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 155,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 156,
+   "command": "next",
+   "prompt": "vr-fortinet (zt) #",
+   "output": ""
+  },
+  {
+   "index": 157,
+   "command": "delete zt",
+   "prompt": "vr-fortinet (access-list) #",
+   "output": ""
+  },
+  {
+   "index": 158,
+   "command": "end",
+   "prompt": "vr-fortinet (access-list) #",
+   "output": ""
+  },
+  {
+   "index": 159,
+   "command": "diagnose sys sdwan bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 160,
+   "command": "diagnose sys sdwan",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 161,
+   "command": "diagnose sys sdwan service6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 162,
+   "command": "diagnose sys sdwan service",
+   "prompt": "vr-fortinet #",
+   "output": "ambiguous command before 'service'\nCommand fail. Return code -7"
+  },
+  {
+   "index": 163,
+   "command": "diagnose sys sdwan health-check status nope",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "diagnose sys sdwan health-check nope",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'nope'\nCommand fail. Return code -61"
+  }
+ ]
+}

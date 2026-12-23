@@ -16,12 +16,13 @@ export function dottedPath(spec: FortiTableSpec): string {
 }
 
 export function referencesTo(
-  tree: FortiConfigTree, target: readonly string[], key: string,
+  tree: FortiConfigTree, target: readonly string[], key: string, holders?: readonly string[],
 ): FortiReference[] {
   const wanted = pathKey(target);
   const out: FortiReference[] = [];
 
   for (const spec of tree.specPaths()) {
+    if (holders !== undefined && !holders.includes(pathKey(spec))) continue;
     const declared = tree.spec(spec);
     if (!declared) continue;
     const node = tree.node(spec);

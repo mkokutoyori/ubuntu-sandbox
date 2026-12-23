@@ -79,18 +79,17 @@ FGT-01 # show firewall policy | grep -f utm-status
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "port1"
         set dstintf "wan1"
+        set action accept
         set srcaddr "LAN-Postes"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action accept
-        set nat enable
-        set logtraffic all
+        set service "ALL"
         set utm-status enable
+        set ssl-ssh-profile "certificate-inspection"
         set webfilter-profile "WEB-Agence"
         set file-filter-profile "FICHIERS-Agence"
-        set ssl-ssh-profile "certificate-inspection"
-        set inspection-mode flow
+        set logtraffic all
+        set nat enable
     next
 ```
 

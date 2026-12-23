@@ -15,6 +15,10 @@ import { deliverToRoutingProtocol } from '../routing/RoutingWiring';
 import type { FirewallDdns } from './FirewallDdns';
 import type { DhcpDebug } from './DhcpDebug';
 import { SdwanService } from '../sdwan/SdwanService';
+import type { DialResult } from '../sdwan/SdwanHealthProbe';
+import { HttpsClientSession } from '../../../http/https/HttpsClientSession';
+import { parseRequest } from '../../../http/http1/Http1Wire';
+import { CertificateVerifier } from '../../../pki/CertificateVerifier';
 import { IPAddress, type IPv4Packet } from '../../../core/types';
 
 export interface L3ServiceHost {
@@ -35,6 +39,7 @@ export interface L3ServiceHost {
   assignAddress(iface: string, ip: string, mask: string): void;
   forward(iface: string, packet: IPv4Packet, gateway?: string): void;
   systemDnsServers?(): readonly string[];
+  resolveName?(name: string): string | undefined;
   systemNtpServers?(): readonly string[];
   ddns?(): FirewallDdns;
   debug?(): DhcpDebug;
@@ -135,7 +140,9 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     send: (iface, packet, gateway) => { host.forward(iface, packet, gateway); },
     localIp: (iface) => host.interfaces().get(iface)?.ip,
     settle: () => Promise.resolve(),
-    dial: (iface, server, port, request) => {
+    systemDnsServers: () => host.systemDnsServers?.() ?? [],
+    resolveServer: name => host.resolveName?.(name),
+    dial: (iface, server, port, request, secure) => {
       let response = '';
       const socket = host.tcp().connect(server, port, {
         iface,
@@ -145,6 +152,7 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
         socket?.close();
         return Promise.resolve({ connected: false });
       }
+      if (secure === true) return Promise.resolve(requestOverTls(host.tcp(), socket, server, port, request));
       if (request !== undefined) socket.write(request);
       socket.close();
       return Promise.resolve({ connected: true, response });
@@ -158,6 +166,15 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     dhcp,
     sdwan,
   });
+}
+
+function requestOverTls(tcp: TcpStack, socket: TcpSocket, server: string, port: number, request: string | undefined): DialResult {
+  const session = new HttpsClientSession(tcp, server, port, { allowUntrustedPeer: true, verifier: new CertificateVerifier({ trustAnchors: [], clock: () => tcp.nowMs() }) });
+  session.adopt(socket);
+  const parsed = parseRequest(request ?? '');
+  const answer = parsed.ok ? session.send(parsed.message) : undefined;
+  socket.close();
+  return answer?.ok === true ? { connected: true, response: `HTTP/1.1 ${answer.response?.statusCode} ` } : { connected: false };
 }
 
 export function claimedByControlPlane(

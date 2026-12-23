@@ -29,7 +29,7 @@ FGT-01 (entries) # end
 FGT-01 (1) # next
 FGT-01 (urlfilter) # end
 FGT-01 # show webfilter urlfilter
-[... 10 lignes omises ...]
+[... 9 lignes omises ...]
                 set url "*.example.org"
                 set type wildcard
                 set action block
@@ -62,9 +62,9 @@ Allons voir les journaux :
 FGT-01 # execute log filter category 3
 FGT-01 # execute log filter field action "blocked"
 FGT-01 # execute log display
-2 logs found.
-[... 4 lignes omises ...]
-2: date=2026-12-23 time=06:00:10 eventtime=1798002010299522300 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=5 srcip=192.168.10.10 srcport=33592 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+3 logs found.
+[... 5 lignes omises ...]
+3: date=2026-12-23 time=12:26:41 eventtime=1798025201282542800 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=6 srcip=192.168.10.10 srcport=38032 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée qui dit **quel poste** a essayé d'aller **où**, et **quelle règle** l'a arrêté. Le poste, pas encore la personne : pour lire un nom à la place d'une adresse, rendez-vous au chapitre 22.

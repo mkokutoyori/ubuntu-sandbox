@@ -12,6 +12,8 @@ import { PREDEFINED_MULTICAST_ADDRESSES } from '../../../session/MulticastPolici
 import { schemaIndex } from './index';
 import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
+import { SYSTEM_SDWAN } from './sdwan';
+import { FACTORY_HEALTH_CHECKS } from './predefinedSdwan';
 import { USER_GROUP } from './user';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 import { PREDEFINED_PROFILE_SEEDS } from './predefinedProfiles';
@@ -135,6 +137,17 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
     if (entry.query !== undefined) object.set('query', [entry.query]);
     if (entry.safesearch !== undefined) object.set('safesearch', [entry.safesearch]);
     if (entry.safesearchStr !== undefined) object.set('safesearch-str', [entry.safesearchStr]);
+  }
+
+  const healthChecks = tree.singleton(effective(SYSTEM_SDWAN)).child('health-check');
+  for (const check of FACTORY_HEALTH_CHECKS) {
+    const entry = healthChecks?.ensure(check.name);
+    for (const [name, values] of Object.entries(check.settings)) entry?.set(name, [...values]);
+    entry?.set('members', []);
+    const sla = entry?.child('sla')?.ensure('1');
+    sla?.set('latency-threshold', ['250']);
+    sla?.set('jitter-threshold', ['50']);
+    sla?.set('packetloss-threshold', [check.packetLoss]);
   }
 
   for (const helper of FORTIOS_DEFAULT_SESSION_HELPERS) {

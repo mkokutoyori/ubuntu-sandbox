@@ -82,7 +82,7 @@ describe('la CLI FortiOS accepte l\'interface agregee', () => {
     const fw = new FortiGate('firewall-fortinet', 'FW', 0, 0);
     await definirAgregat(fw, ['set lacp-mode active', 'set lacp-speed fast',
       'set min-links 2', 'set algorithm L3']);
-    const cfg = await fw.executeCommand('show system interface bond1');
+    const cfg = await fw.executeCommand('show full-configuration system interface bond1');
     expect(cfg).toContain('set type aggregate');
     expect(cfg).toContain('set member "port3" "port4"');
     expect(cfg).toContain('set lacp-mode active');

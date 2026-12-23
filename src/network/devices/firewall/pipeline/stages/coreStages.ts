@@ -22,7 +22,7 @@ import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { ServiceObject } from '../../model/ServiceObject';
 import {
   inspectTls, protocolOfFlow, scanAntivirus, scanApplicationControl,
-  scanDnsFilter, scanFileFilter, scanIps,
+  EXEMPT, scanDnsFilter, scanFileFilter, scanIps,
   scanWebFilter, scanWebFilterHost,
   type InspectedFlow, type UtmVerdict, type UtmVerdictKind,
 } from '../../inspection/ContentInspector';
@@ -112,6 +112,7 @@ export interface FirewallServices {
   assembleStream?: StreamJoiner;
   onInspection?: () => void;
   onUtmVerdict?: (verdict: UtmVerdict, context: PacketContext) => void;
+  settleWebVerdict?: (verdict: UtmVerdict, context: PacketContext) => UtmVerdict;
   onFlowBlocked?: (verdict: UtmVerdict, context: PacketContext) => void;
   onBlockedSessionPacket?: (context: PacketContext) => void;
   onOversize?: (blocked: boolean, context: PacketContext) => void;
@@ -336,7 +337,8 @@ function inspectUtm(
   if (!packet || !profiles) return proceed(context, stage, 'no-profiles');
 
   const options = profiles.getProtocolOptions(rule.protocolOptions);
-  const flow = inspectedFlowOf(packet, options, services.assembleStream);
+  const carried = inspectedFlowOf(packet, options, services.assembleStream);
+  const flow = carried !== undefined && context.session?.algName === 'ftp' ? { ...carried, protocol: 'ftp' as const } : carried;
   if (!flow) return proceed(context, stage, 'no-payload');
   if (flow.oversize) services.onOversize?.(options.blockOversize, context);
   if (flow.oversize && options.blockOversize) {
@@ -351,7 +353,8 @@ function inspectUtm(
   if (sni !== undefined) context.inspectedSni = sni;
 
   const transport = packet.protocol === IP_PROTO_TCP ? 'tcp' : packet.protocol === IP_PROTO_UDP ? 'udp' : undefined;
-  const verdict = firstBlocking(flow, rule, profiles, sni, transport, context.sessionDirection !== 's2c');
+  const verdict = firstBlocking(flow, rule, profiles, sni, transport, context.sessionDirection !== 's2c',
+    candidate => services.settleWebVerdict?.(candidate, context) ?? candidate);
   if (!verdict) return proceed(context, stage, 'clean');
 
   context.utmVerdict = verdict;
@@ -376,6 +379,7 @@ const UTM_REASON: Readonly<Record<UtmVerdictKind, VerdictReason>> = Object.freez
 export function firstBlocking(
   flow: InspectedFlow, rule: SecurityRule, profiles: UtmProfileStore,
   sni: string | undefined, transport: 'tcp' | 'udp' | undefined, fromClient: boolean,
+  settle: (verdict: UtmVerdict) => UtmVerdict = verdict => verdict,
 ): UtmVerdict | undefined {
   const scans: Array<UtmVerdict | undefined> = [];
 
@@ -388,10 +392,10 @@ export function firstBlocking(
     ? undefined
     : profiles.getWebFilter(rule.webFilterProfile);
   if (web && flow.protocol === 'http') {
-    scans.push(scanWebFilter(flow, web, profiles.urlFiltersOf(web)));
+    scans.push(settle(scanWebFilter(flow, web, profiles.urlFiltersOf(web))));
   }
   if (web && flow.protocol === 'https' && sni !== undefined) {
-    scans.push(scanWebFilterHost(sni, web, profiles.urlFiltersOf(web)));
+    scans.push(settle(scanWebFilterHost(sni, web, profiles.urlFiltersOf(web))));
   }
 
   const dns = rule.dnsFilterProfile === undefined
@@ -404,7 +408,7 @@ export function firstBlocking(
   const file = rule.fileFilterProfile === undefined
     ? undefined
     : profiles.getFileFilter(rule.fileFilterProfile);
-  if (file) scans.push(scanFileFilter(flow, file));
+  if (file) scans.push(scanFileFilter(flow, file, fromClient));
 
   const applications = rule.applicationList === undefined
     ? undefined
@@ -416,7 +420,9 @@ export function firstBlocking(
     scans.push(scanIps(flow, { protocol: transport, fromClient }, ips, profiles.ipsCustomSignatures()));
   }
 
-  return scans.find(verdict => verdict !== undefined && verdict.kind !== 'clean');
+  if (scans.some(verdict => verdict?.exempt === true)) return EXEMPT;
+  const findings = scans.filter(verdict => verdict !== undefined && verdict.kind !== 'clean');
+  return findings.find(verdict => verdict?.blocked === true) ?? findings[0];
 }
 
 export function inspectedFlowOf(

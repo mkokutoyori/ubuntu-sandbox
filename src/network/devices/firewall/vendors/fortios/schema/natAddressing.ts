@@ -83,7 +83,6 @@ export const FIREWALL_IPPOOL6: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
-  omitDefaultsInShow: true,
   renderOrder: 21.6,
   help: 'Configure IPv6 IP pools.',
   attributes: [
@@ -184,7 +183,6 @@ const VIP6_REALSERVERS: FortiTableSpec = {
   renderOrder: 21.72,
   help: 'Select the real servers that this server load balancing VIP will distribute traffic to.',
   availableWhen: balanced,
-  omitDefaultsInShow: true,
   attributes: [
     { name: 'id', help: 'Server ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Server ID.', range: [0, 4294967295] }] },
     { ...ipv6Attribute('ip', 'IP address of the real server.') },
@@ -237,7 +235,6 @@ export const FIREWALL_VIP6: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
-  omitDefaultsInShow: true,
   renderOrder: 21.7,
   help: 'Configure virtual IP for IPv6.',
   attributes: [
