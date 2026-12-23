@@ -665,7 +665,7 @@ describe('Partie 6 — LACP sur FortiGate', () => {
     await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
       'set member port3 port4', 'set lacp-mode active',
       'set ip 10.0.12.1 255.255.255.252', 'next', 'end']);
-    const cfg = await fw.executeCommand('show system interface bond1');
+    const cfg = await fw.executeCommand('show full-configuration system interface bond1');
     expect(cfg).toContain('set type aggregate');
     expect(cfg).toContain('set member "port3" "port4"');
     expect(cfg).toContain('set lacp-mode active');

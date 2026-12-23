@@ -17,6 +17,7 @@ export interface HaConfiguration {
   readonly priority: number;
   readonly override: boolean;
   readonly sessionPickup: boolean;
+  readonly syncConfiguration?: boolean;
   readonly heartbeatDevices: readonly HaHeartbeatDevice[];
   readonly monitored: readonly string[];
   readonly heartbeatIntervalTicks: number;

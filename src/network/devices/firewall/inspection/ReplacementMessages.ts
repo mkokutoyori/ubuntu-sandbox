@@ -25,6 +25,17 @@ export function replacementPageFor(verdict: UtmVerdict): ReplacementPage {
       html: page('File Blocked', 'File Blocked', ['The file type is not permitted by the file filter.']),
     };
   }
+  if (verdict.proceedLink !== undefined) {
+    return {
+      status: 403, reason: 'Forbidden',
+      html: page('Web Filter Block Override', 'Web Page Blocked', [
+        'You have tried to access a web page which is in violation of your Internet usage policy.',
+        `Category: ${verdict.categoryLabel ?? ''}`,
+        `URL: ${verdict.url ?? verdict.host ?? ''}`,
+        `<a href="${verdict.proceedLink}">Proceed</a>`,
+      ]),
+    };
+  }
   return {
     status: 403, reason: 'Forbidden',
     html: page('Web Page Blocked', 'Web Page Blocked', [

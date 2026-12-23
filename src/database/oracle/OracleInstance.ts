@@ -6,6 +6,7 @@
  */
 
 
+import { ORACLE_CREATED_FILE_MODE } from './storage/OracleFileModes';
 import type { UtlFileStatus } from './UtlFileEngine';
 import { fileTextByteLength } from '@/crypto/encoding';
 import { AlertLog } from './alert/AlertLog';
@@ -22,6 +23,7 @@ import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWal
 import { wallTimestampOf } from './functions/dateSupport';
 import { SysGuidSequence } from './identity/SysGuidSequence';
 import { ORACLE_HOME_VERSION_LINE } from './commands/OracleRelease';
+import { SYSLOG_LEVEL_PARAMETERS, SyslogLevel } from './security/audit/SyslogLevel';
 import { OsAuditTrail, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import type { AuditKernelIdentity, AuditProcessIdentity } from './security/audit/OsAuditFile';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
@@ -101,7 +103,37 @@ export interface DatabaseIncarnation {
   priorKey: number;
 }
 
+function databaseIdOf(seed: string): number {
+  let hash = 0x811c9dc5;
+  for (const character of seed) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return 1_000_000_000 + (hash % 3_000_000_000);
+}
+
+export interface OnlineLogGroupFiles {
+  readonly group: number;
+  readonly members: readonly string[];
+  readonly sizeBytes: number;
+}
+
+export interface DuplicatedControlFile {
+  readonly databaseName: string;
+  readonly identity: DatabaseIdentity;
+  readonly redoGroups: readonly OnlineLogGroupFiles[];
+  readonly becomesNewDatabase: boolean;
+}
+
+export interface ControlFileCreation {
+  readonly databaseName: string;
+  readonly resetlogs: boolean;
+  readonly archiveLogMode: boolean;
+  readonly redoGroups: readonly OnlineLogGroupFiles[];
+}
+
 export interface DatabaseIdentity {
+  readonly name?: string;
   readonly dbid: number;
   readonly scn: number;
   readonly incarnations: readonly DatabaseIncarnation[];
@@ -148,7 +180,7 @@ const UNKNOWN_KERNEL: AuditKernelIdentity = { sysname: 'Linux', release: '', ver
 
 const FIRST_ORACLE_PID = 2;
 
-const IDLE_INSTANCE_ORACLE_PID = 0;
+export const IDLE_INSTANCE_ORACLE_PID = 0;
 
 const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null, kernel: null };
 
@@ -259,7 +291,20 @@ export class OracleInstance {
   }
 
   private spawnBackgroundProcess(name: string, orapid = this.freeOraclePid()): BackgroundProcess {
-    return { name, pid: this._osProcesses.spawn(backgroundProcessCommand(name, this.config.sid)), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+    return { name, pid: this.spawnBackgroundOsProcess(name), orapid, description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+  }
+
+  private spawnBackgroundOsProcess(name: string): number {
+    const command = backgroundProcessCommand(name, this.config.sid);
+    const pid = this._osProcesses.spawn(command);
+    this._osProcesses.name(pid, command.toLowerCase());
+    return pid;
+  }
+
+  private spawnServerOsProcess(local: boolean): number {
+    const pid = this._osProcesses.spawn(this.serverProcessCommand(local));
+    this._osProcesses.name(pid, `oracle_${pid}_${this.config.sid.toLowerCase()}`);
+    return pid;
   }
 
   private takenOraclePids(): Set<number> {
@@ -306,6 +351,69 @@ export class OracleInstance {
    *  so the deviceId injected after construction participates, giving
    *  every device a distinct, stable identifier). */
   private _dbid: number | null = null;
+  private _databaseName: string | null = null;
+  private _awaitsNewDbId = false;
+
+  get databaseName(): string { return this._databaseName ?? this.config.sid; }
+
+  private databaseNameMismatch(): string | null {
+    const wanted = (this.getParameter('db_name') ?? this.databaseName).toUpperCase();
+    return wanted === this.databaseName.toUpperCase() ? null : oracleError(ORACLE_ERRORS.ORA_01103, this.databaseName.toUpperCase(), wanted);
+  }
+
+  adoptDuplicatedDatabase(source: DuplicatedControlFile): void {
+    this._databaseName = source.databaseName;
+    this.adoptIdentity(source.identity);
+    this._currentScn = source.identity.scn;
+    this._checkpointScn = source.identity.scn;
+    this._changeBaselineScn = source.identity.scn;
+    this._awaitsNewDbId = source.becomesNewDatabase;
+    this.replaceOnlineLogs(source.redoGroups);
+    this.forgetControlFileRecords();
+    this._crashed = false;
+    this._resetlogsRequired = false;
+    this._recoveredThroughScn = undefined;
+  }
+
+  recreateControlFile(creation: ControlFileCreation): void {
+    this.atHostTime(() => {
+      const current = this.getCurrentIncarnation();
+      this._databaseName = creation.databaseName;
+      if (this._awaitsNewDbId) {
+        this._dbid = databaseIdOf(`${this._deviceId}:${creation.databaseName}:${this._hostClock.nowMs()}`);
+        this._awaitsNewDbId = false;
+      }
+      this._archiveLogMode = creation.archiveLogMode;
+      this._incarnations = [{ ...current, key: 1, priorKey: 0, status: 'CURRENT' }];
+      if (creation.resetlogs) this.replaceOnlineLogs(creation.redoGroups);
+      this.forgetControlFileRecords();
+      this._resetlogsRequired = creation.resetlogs;
+      this._recoveredThroughScn = undefined;
+      this.controlFile.created();
+      this.getBus().publish({ topic: 'oracle.controlfile.created', payload: this.ref() });
+      this.transitionTo('MOUNT');
+      this.logAlert('Database mounted');
+    });
+  }
+
+  private replaceOnlineLogs(groups: readonly OnlineLogGroupFiles[]): void {
+    this._redoLogGroups = groups.map((group) => ({ group: group.group, members: [...group.members], sizeBytes: group.sizeBytes, status: 'UNUSED', sequence: 0 }));
+    this._redoSequence = 1;
+    this._currentRedoGroup = Math.min(...groups.map((group) => group.group));
+    this._redoBuffer = [];
+    this._archivedThroughScn = this._currentScn;
+  }
+
+  private forgetControlFileRecords(): void {
+    const runtime = this.getRuntimeState();
+    for (const records of [runtime.archivedLogs, runtime.logHistory, runtime.backups, runtime.backupCorruptions, runtime.rmanStatus]) records.splice(0, records.length);
+  }
+
+  withDictionaryOpen(work: () => void): void {
+    const state = this._state;
+    this._state = 'OPEN';
+    try { work(); } finally { this._state = state; }
+  }
   /** System Change Number — one monotonic stream per database. Every
    *  commit advances it; checkpoints stamp the current value into the
    *  datafile headers (V$DATAFILE / V$DATAFILE_HEADER agree by design). */
@@ -576,10 +684,16 @@ export class OracleInstance {
       topic: 'oracle.audit.os-file-appended',
       payload: { ...this.ref(), path, text, created, timestamp: hostNowDate() },
     }),
+    stamp: () => hostAuditStamp(this.hostClock()),
+    parameter: name => this.getParameter(name),
+    sendToSyslog: (level, ident, spid, message) => this.getBus().publish({
+      topic: 'oracle.audit.syslog-sent',
+      payload: { ...this.ref(), level: level.toString(), ident, spid, message },
+    }),
   });
 
-  osAuditStamp(): string {
-    return hostAuditStamp(this.hostClock());
+  identifiesDatabase(): boolean {
+    return this._state === 'MOUNT' || this._state === 'OPEN';
   }
 
   private auditProcessIdentity(process: OsAuditProcess): AuditProcessIdentity {
@@ -589,7 +703,7 @@ export class OracleInstance {
       oracleHome: ORACLE_CONFIG.HOME,
       nodeName: this.hostName(),
       kernel: this._hostIdentity().kernel ?? UNKNOWN_KERNEL,
-      redoThread: this._state === 'MOUNT' || this._state === 'OPEN' ? 1 : null,
+      redoThread: process.beforeMount !== true && this.identifiesDatabase() ? 1 : null,
       orapid: process.orapid,
       spid: process.spid,
       image: process.image,
@@ -604,7 +718,7 @@ export class OracleInstance {
   }
 
   withTransientServerProcess(local: boolean, run: (process: OsAuditProcess) => void): void {
-    const spid = this._osProcesses.spawn(this.serverProcessCommand(local));
+    const spid = this.spawnServerOsProcess(local);
     const orapid = this._state === 'SHUTDOWN' ? IDLE_INSTANCE_ORACLE_PID : this.freeOraclePid();
     const image = orapid === IDLE_INSTANCE_ORACLE_PID ? '' : this.serverProcessProgram({ local });
     try {
@@ -843,14 +957,7 @@ export class OracleInstance {
 
   getDbId(): number {
     if (this._dbid === null) {
-      // FNV-1a 32-bit over "deviceId:SID".
-      let h = 0x811c9dc5;
-      for (const ch of `${this._deviceId}:${this.config.sid}`) {
-        h ^= ch.charCodeAt(0);
-        h = Math.imul(h, 0x01000193) >>> 0;
-      }
-      // Map into the 1.0–4.0 billion range typical of real DBIDs.
-      this._dbid = 1_000_000_000 + (h % 3_000_000_000);
+      this._dbid = databaseIdOf(`${this._deviceId}:${this.config.sid}`);
     }
     return this._dbid;
   }
@@ -1262,12 +1369,18 @@ export class OracleInstance {
     }
   }
 
-  noteDatafileShipped(fileNo: number, path: string, body: string): void {
-    this.getBus().publish({
-      topic: 'oracle.standby.datafile-received',
-      payload: { ...this.ref(), fileNo, path, body },
-    });
-    this.logAlert(`Datafile ${fileNo} received from primary: ${path}`);
+  private _deviceDirectoryMaker: ((path: string) => boolean) | null = null;
+
+  setDeviceDirectoryMaker(make: (path: string) => boolean): void { this._deviceDirectoryMaker = make; }
+
+  createShippedFile(path: string, body: string): Errno | null {
+    if (!this.hasDeviceFilesystem()) return null;
+    if (this._deviceDirectoryMaker?.(path.slice(0, path.lastIndexOf('/'))) === false) return 'EACCES';
+    return this.createDeviceFile(path, body, ORACLE_CREATED_FILE_MODE);
+  }
+
+  forgetArchivedLog(path: string): void {
+    this.getBus().publish({ topic: 'oracle.archive-log.deleted', payload: { ...this.ref(), path } });
   }
 
   recordNonlogged(tablespace: string, blocks: number, reason: string): void {
@@ -1462,7 +1575,7 @@ export class OracleInstance {
         return [ORACLE_ERRORS.ORA_01081];
       }
 
-      const refused = (withoutParameterFile ? this.adoptMinimalParameters() : this.readParameterFile(pfile)) ?? this.allocateSga(now);
+      const refused = (withoutParameterFile ? this.adoptMinimalParameters() : this.readParameterFile(pfile)) ?? this.adoptSyslogLevels() ?? this.allocateSga(now);
       if (refused !== null) return refused.split('\n');
 
       this._startupTime = now;
@@ -1487,6 +1600,12 @@ export class OracleInstance {
       if (missingCtl.length > 0) {
         this.logControlFileNotIdentified(missingCtl[0]);
         output.push(ORACLE_ERRORS.ORA_00205);
+        return output;
+      }
+      const otherDatabase = this.databaseNameMismatch();
+      if (otherDatabase !== null) {
+        this.logAlert(otherDatabase);
+        output.push(otherDatabase);
         return output;
       }
       this.transitionTo('MOUNT');
@@ -1517,6 +1636,7 @@ export class OracleInstance {
     this._openReadOnly = readOnly;
     this._normalCloseCheckpointScn = undefined;
     if (this._crashed) this.logCrashRecovery();
+    if (this.controlFile.origin === 'CREATED') this.controlFile.openedWithResetlogs();
     this.transitionTo('OPEN');
     this._crashed = false;
     if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
@@ -1600,7 +1720,7 @@ export class OracleInstance {
   }
 
   private databaseService(): DatabaseService {
-    const name = this.config.serviceName;
+    const name = this._databaseName === null || this._databaseName === this.config.sid ? this.config.serviceName : this.getParameter('db_unique_name') ?? this._databaseName;
     return this.databaseServices.define({ name, networkName: name, kind: 'database' });
   }
 
@@ -1692,6 +1812,8 @@ export class OracleInstance {
         this.logControlFileNotIdentified(missingCtl[0]);
         throw oracleFailure(ORACLE_ERRORS.ORA_00205);
       }
+      const otherDatabase = this.databaseNameMismatch();
+      if (otherDatabase !== null) throw oracleFailure(otherDatabase);
       this.transitionTo('MOUNT');
       this.logAlert('Database mounted');
       if (asStandby) {
@@ -1855,6 +1977,7 @@ export class OracleInstance {
 
   identity(): DatabaseIdentity {
     return {
+      ...(this._databaseName === null ? {} : { name: this._databaseName }),
       dbid: this.getDbId(),
       scn: this._currentScn,
       incarnations: this._incarnations.map((incarnation) => ({ ...incarnation })),
@@ -1866,6 +1989,7 @@ export class OracleInstance {
 
   adoptIdentity(identity: DatabaseIdentity): void {
     this._dbid = identity.dbid;
+    if (identity.name !== undefined) this._databaseName = identity.name;
     this._currentScn = Math.max(this._currentScn, identity.scn);
     this._changeBaselineScn = this._currentScn;
     this.noteScnMoment(this._currentScn, this._hostClock.nowMs());
@@ -1933,7 +2057,7 @@ export class OracleInstance {
     const closingScn = this.advanceScn(2);
     const resetScn = Math.min(closingScn, (this._recoveredThroughScn ?? closingScn) + 2);
     const resetAt = this._hostClock.nowMs();
-    const lostWithTheServer = this.currentLogIsLost();
+    const lostWithTheServer = this.controlFile.origin === 'CREATED' || this.currentLogIsLost();
     const closed = this.closeCurrentLog(closingScn, resetAt);
     if (this._archiveLogMode && !lostWithTheServer) this.archiveClosedLog(closed);
     this._incarnations.push({ key: opened.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT', priorKey: previous.key });
@@ -2125,7 +2249,7 @@ export class OracleInstance {
     sessionSid: number; serial: number; username: string; osUser: string; local: boolean;
   }): ServerProcess {
     const orapid = this._state === 'SHUTDOWN' ? IDLE_INSTANCE_ORACLE_PID : this.freeOraclePid();
-    const proc: ServerProcess = { pid: this._osProcesses.spawn(this.serverProcessCommand(args.local)), orapid, ...args };
+    const proc: ServerProcess = { pid: this.spawnServerOsProcess(args.local), orapid, ...args };
     this._serverProcesses.set(args.sessionSid, proc);
     this.getBus().publish({
       topic: 'oracle.instance.server-process-started',
@@ -2526,6 +2650,9 @@ export class OracleInstance {
       if (!this._creationSpecified.has(name) || parameterDefinition(name) === undefined) restarted.set(name, value);
     }
     for (const [name, value] of specified) restarted.set(name, value);
+    const databaseName = specified.get('db_name');
+    if (databaseName !== undefined && databaseName !== this.config.sid && !specified.has('db_unique_name')) restarted.set('db_unique_name', databaseName);
+    if (restarted.get('db_unique_name') !== this.config.sid && !specified.has('service_names')) restarted.set('service_names', restarted.get('db_unique_name') ?? this.config.serviceName);
     restarted.set('spfile', this._spfilePath ?? '');
     this._parameters = restarted;
     this._startupSpecified = new Set(specified.keys());
@@ -2716,6 +2843,16 @@ export class OracleInstance {
       if (refused === null && (key === 'sga_target' || SGA_COMPONENTS.some((component) => component.parameter === key))) this.recordTunedMemory();
       return refused;
     });
+  }
+
+  private adoptSyslogLevels(): string | null {
+    for (const name of SYSLOG_LEVEL_PARAMETERS) {
+      const given = this.getParameter(name) ?? '';
+      if (given === '') continue;
+      if (SyslogLevel.parse(given) === null) return ORACLE_ERRORS.ORA_32028;
+      this._parameters.set(name, given.toUpperCase());
+    }
+    return null;
   }
 
   private allocateSga(now: Date): string | null {

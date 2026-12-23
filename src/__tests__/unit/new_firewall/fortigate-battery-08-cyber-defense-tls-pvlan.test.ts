@@ -363,7 +363,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
         'set port 10443',
         'end',
       ]);
-      const vpn = await fw.executeCommand('show vpn ssl settings');
+      const vpn = await fw.executeCommand('show full-configuration vpn ssl settings');
       expect(vpn).toContain('10443');
     });
 
@@ -406,7 +406,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       await taper(fw, [
         'config vpn ssl settings', 'set idle-timeout 300', 'end',
       ]);
-      const idle = await fw.executeCommand('show vpn ssl settings');
+      const idle = await fw.executeCommand('show full-configuration vpn ssl settings');
       expect(idle).toContain('idle-timeout 300');
     });
 
@@ -510,7 +510,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('392. Bascule transparente de session de base de données d\'un Oracle maître vers un Oracle secours', async () => {
       const { winAdmin, srvLinux } = await creerLaboCyberDefense();
-      await taper(srvLinux as unknown as Cli, ['systemctl start oracle-ohasd']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl start oracle-ohasd']);
       winAdmin.installOracleInstantClient();
       const res = await pwsh(winAdmin)('tnsping 10.10.10.20:1521/ORCL');
       expect(res).toContain('OK');
@@ -551,7 +551,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('397. Bascule dynamique de flux HTTP lors de l\'extinction d\'une instance Nginx', async () => {
       const { winAdmin, srvLinux } = await creerLaboCyberDefense();
-      await taper(srvLinux as unknown as Cli, ['systemctl stop nginx']);
+      await taper(srvLinux as unknown as Cli, ['sudo systemctl stop nginx']);
       const res = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.20 -Port 80');
       expect(res).toMatch(/TcpTestSucceeded\s*:\s*False/i);
     });
@@ -570,8 +570,8 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
     it('399. Attaque Multi-Vectorielle Combinée : Absorption d\'une cyber-attaque sans dégradation du service critique', async () => {
       const { winAdmin, winRogue, fw, srvLinux } = await creerLaboCyberDefense();
       await taper(srvLinux as unknown as Cli, [
-        'systemctl start nginx',
-        'systemctl start oracle-ohasd',
+        'sudo systemctl start nginx',
+        'sudo systemctl start oracle-ohasd',
       ]);
 
       // 1. Déclenchement de l'assaut malveillant depuis WIN-ROGUE
@@ -601,9 +601,9 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
       // 2. Amorçage des services Linux (Nginx, Oracle, Syslog)
       await taper(srvLinux as unknown as Cli, [
-        'systemctl start nginx',
-        'systemctl start oracle-ohasd',
-        'systemctl start rsyslog',
+        'sudo systemctl start nginx',
+        'sudo systemctl start oracle-ohasd',
+        'sudo systemctl start rsyslog',
       ]);
 
       // 3. Résolution de nom Active Directory traversant le pare-feu

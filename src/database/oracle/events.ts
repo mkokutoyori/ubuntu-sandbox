@@ -368,12 +368,6 @@ export interface OracleStandbyRedoReceivedPayload extends OracleDeviceRef {
   body: string;
 }
 
-export interface OracleStandbyDatafileReceivedPayload extends OracleDeviceRef {
-  fileNo: number;
-  path: string;
-  body: string;
-}
-
 export interface OracleNonloggedBlockRecordedPayload extends OracleDeviceRef {
   tablespace: string;
   blocks: number;
@@ -567,6 +561,13 @@ export interface OracleAuditOsFileAppendedPayload extends OracleDeviceRef {
   text: string;
   created: boolean;
   timestamp: Date;
+}
+
+export interface OracleAuditSyslogSentPayload extends OracleDeviceRef {
+  level: string;
+  ident: string;
+  spid: number;
+  message: string;
 }
 
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
@@ -810,7 +811,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.block-corruption.repaired';         payload: OracleBlockCorruptionRepairedPayload }
   | { topic: 'oracle.backup-corruption.found';           payload: OracleBackupCorruptionFoundPayload }
   | { topic: 'oracle.standby.redo-received';             payload: OracleStandbyRedoReceivedPayload }
-  | { topic: 'oracle.standby.datafile-received';          payload: OracleStandbyDatafileReceivedPayload }
+  | { topic: 'oracle.controlfile.created';               payload: OracleDeviceRef }
   | { topic: 'oracle.standby.managed-recovery-changed';  payload: OracleStandbyManagedRecoveryChangedPayload }
   | { topic: 'oracle.dataguard.switchover-requested';    payload: OracleDataGuardSwitchoverRequestedPayload }
   | { topic: 'oracle.dataguard.broker-command-requested'; payload: OracleBrokerCommandRequestedPayload }
@@ -818,6 +819,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
   | { topic: 'oracle.audit.os-file-appended';           payload: OracleAuditOsFileAppendedPayload }
+  | { topic: 'oracle.audit.syslog-sent';                payload: OracleAuditSyslogSentPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
   | { topic: 'oracle.storage.tablespace-created';        payload: OracleTablespaceCreatedPayload }

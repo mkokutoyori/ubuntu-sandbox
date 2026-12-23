@@ -70,7 +70,7 @@ Mettons-le en évidence. Le responsable de la comptabilité nous demande de coup
 
 {{step:ch7-interdire-compta}}
 
-La commande `move 2 before 1` a placé la politique 2 devant la 1 (remarquez l'ordre d'affichage : 2 puis 1). Vérifions :
+La commande `move 2 before 1` a placé la politique 2 devant la 1 (remarquez l'ordre d'affichage : 2 puis 1). Remarquez aussi que la politique 2 ne montre **aucune** ligne `set action` : `deny` est l'action par défaut, et `show` n'écrit pas les valeurs par défaut. Retenez-le pour un audit : une politique sans `set action` est un **refus**. Vérifions :
 
 {{step:ch7-compta-bloque}}
 

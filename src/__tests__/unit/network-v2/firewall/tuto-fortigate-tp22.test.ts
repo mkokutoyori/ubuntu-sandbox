@@ -102,7 +102,7 @@ async function laboratoire() {
     'sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
     'sudo ip route add default via 192.168.20.1',
   ]);
-  await dmz.executeCommand('systemctl start nginx');
+  await dmz.executeCommand('sudo systemctl start nginx');
 
   return { fgt, lan, dmz };
 }
@@ -126,9 +126,9 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'config log memory global-setting', 'set max-size 98304', 'end',
     ]));
 
-    const conf = await fgt.executeCommand('show log memory setting');
+    const conf = await fgt.executeCommand('show full-configuration log memory setting');
     expect(conf).toContain('set status enable');
-    expect(await fgt.executeCommand('show log memory global-setting'))
+    expect(await fgt.executeCommand('show full-configuration log memory global-setting'))
       .toContain('set max-size 98304');
   });
 

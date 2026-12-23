@@ -20,8 +20,12 @@ const USER_TYPES = [
   { keyword: 'ldap', description: 'Authenticate against an LDAP server.' },
 ];
 
+const FIRST_LOCAL_USER_ID = 0x1000001;
+const SSO_GUEST_GROUP_ID = 0xffffff;
+
 export const USER_LOCAL: FortiTableSpec = {
   path: ['user', 'local'],
+  getListExtras: (_object, position) => [`id: ${FIRST_LOCAL_USER_ID + position}`],
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -32,23 +36,8 @@ export const USER_LOCAL: FortiTableSpec = {
   help: 'Configure local users.',
   attributes: [
     { ...word('name', 'User name.'), readOnly: true },
-    choice('type', 'Authentication method.', USER_TYPES, 'password'),
-    {
-      ...text('passwd', 'User password.'), quoted: true, secret: true,
-      rejects: (value: string, object?: FortiObjectView) => {
-        const refusal = object === undefined ? null
-          : namedPasswordPolicyRefusal(value, object.effective('passwd-policy')[0] ?? '', { setting: (path, attribute) => object.setting(path, attribute) });
-        return refusal === null ? null : { lines: [refusal], code: -651 };
-      },
-    },
-    { ...reference('passwd-policy', 'Password policy to apply to this user, as defined in config user password-policy.', ['user password-policy']), quoted: true },
-    reference('radius-server', 'Name of the RADIUS server.', ['user radius']),
-    reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
-    reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
     enable('status', 'Enable/disable this user.', true),
-    count('authtimeout', 'Time in minutes before the authentication timeout for a user is reached.', 0, 1440, 0),
-    enable('auth-concurrent-override', 'Enable/disable overriding the policy-auth-concurrent under config system global.'),
-    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
+    { ...choice('type', 'Authentication method.', USER_TYPES, 'password'), showDefault: true },
     choice('two-factor', 'Enable/disable two-factor authentication.', [
       { keyword: 'disable', description: 'Disable.' },
       { keyword: 'fortitoken', description: 'FortiToken.' },
@@ -60,7 +49,26 @@ export const USER_LOCAL: FortiTableSpec = {
       ...reference('fortitoken', "Two-factor recipient's FortiToken serial number.", ['user fortitoken']),
       unknownReferenceLead: (serial: string) => `FortiToken ${serial} is invalid.`,
     },
+    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
+    choice('sms-server', 'Send SMS through FortiGuard or other external server.', [
+      { keyword: 'fortiguard', description: 'Send SMS by FortiGuard.' },
+      { keyword: 'custom', description: 'Send SMS by custom server.' },
+    ], 'fortiguard'),
     text('sms-phone', "Two-factor recipient's mobile phone number."),
+    { ...reference('passwd-policy', 'Password policy to apply to this user, as defined in config user password-policy.', ['user password-policy']), quoted: true },
+    reference('radius-server', 'Name of the RADIUS server.', ['user radius']),
+    reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
+    reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
+    count('authtimeout', 'Time in minutes before the authentication timeout for a user is reached.', 0, 1440, 0),
+    enable('auth-concurrent-override', 'Enable/disable overriding the policy-auth-concurrent under config system global.'),
+    {
+      ...text('passwd', 'User password.'), quoted: true, secret: true,
+      rejects: (value: string, object?: FortiObjectView) => {
+        const refusal = object === undefined ? null
+          : namedPasswordPolicyRefusal(value, object.effective('passwd-policy')[0] ?? '', { setting: (path, attribute) => object.setting(path, attribute) });
+        return refusal === null ? null : { lines: [refusal], code: -651 };
+      },
+    },
   ],
   onCommit(object, context) {
     if (object.effective('two-factor')[0] === 'fortitoken' && (object.effective('fortitoken')[0] ?? '') === '') {
@@ -112,6 +120,7 @@ export const USER_FORTITOKEN: FortiTableSpec = {
 
 export const USER_GROUP: FortiTableSpec = {
   path: ['user', 'group'],
+  getListExtras: (object, position) => [`id: ${object.key === 'SSO_Guest_Users' ? SSO_GUEST_GROUP_ID : position}`],
   predefined: ['SSO_Guest_Users'],
   kind: 'table',
   keyType: 'name',
@@ -130,6 +139,8 @@ export const USER_GROUP: FortiTableSpec = {
     refList('member', 'Names of the users or servers in the group.',
       ['user local', 'user radius', 'user tacacs+', 'user ldap']),
     count('authtimeout', 'Authentication timeout in minutes, 0 inherits.', 0, 43200, 0),
+    enable('auth-concurrent-override', 'Enable/disable overriding the global number of concurrent authentication sessions for this user group.'),
+    text('http-digest-realm', 'Realm attribute for MD5-digest authentication.'),
   ],
   children: [
     {
@@ -148,9 +159,11 @@ export const USER_GROUP: FortiTableSpec = {
         },
         reference('server-name', 'Name of the remote authentication server.',
           ['user radius', 'user tacacs+', 'user ldap']),
-        { ...text('group-name', 'Name of the remote group.'), quoted: true },
+        { ...text('group-name', 'Name of the remote group.'), quoted: true, rejects: (value: string) => (value === '' ? { lines: [], code: -56 } : null) },
       ],
-      onCommit() {},
+      onCommit(entry) {
+        return field(entry, 'server-name') === '' ? "Attribute 'server-name' MUST be set." : undefined;
+      },
     },
   ],
   onCommit(object, context) {
@@ -171,8 +184,12 @@ export const USER_GROUP: FortiTableSpec = {
   },
 };
 
+const RADIUS_SERVICE_TYPES = ['login', 'framed', 'callback-login', 'callback-framed', 'outbound', 'administrative', 'nas-prompt',
+  'authenticate-only', 'callback-nas-prompt', 'call-check', 'callback-administrative'].map(keyword => ({ keyword, description: `User service type ${keyword}.` }));
+
 export const USER_RADIUS: FortiTableSpec = {
   path: ['user', 'radius'],
+  getListExtras: () => ['switch-controller-service-type:'],
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -215,6 +232,11 @@ export const USER_RADIUS: FortiTableSpec = {
     count('status-ttl', 'Time for which server reachability is cached so that when a server is unreachable, it will not be retried for at least this period of time (0 = cache disabled, default = 300).', 0, 600, 300),
     enable('all-usergroup', 'Enable/disable automatically including this RADIUS server in all user groups.'),
     enable('use-management-vdom', 'Enable/disable using management VDOM to send requests.'),
+    {
+      name: 'switch-controller-service-type', help: 'RADIUS service type.', quoted: false, multiValue: true, unsetWhenEmpty: true,
+      parts: [{ name: 'switch-controller-service-type', type: 'ENUM', description: 'RADIUS service type.', values: RADIUS_SERVICE_TYPES }],
+      defaultValue: [],
+    },
     enable('switch-controller-nas-ip-dynamic', 'Enable/Disable switch-controller nas-ip dynamic to dynamically set nas-ip.'),
     address('nas-ip', 'IP address used to communicate with the RADIUS server and used as NAS-IP-Address and Called-Station-ID attributes.', '0.0.0.0'),
     choice('nas-id-type', 'NAS identifier type configuration (default = legacy).', [{ keyword: 'legacy', description: 'legacy.' }, { keyword: 'custom', description: 'custom.' }, { keyword: 'hostname', description: 'hostname.' }], 'legacy'),
@@ -498,7 +520,6 @@ export const USER_SETTING: FortiTableSpec = {
   scope: 'vdom',
   accessGroup: 'authgrp',
   renderOrder: 550,
-  omitDefaultsInShow: true,
   help: 'Configure user authentication setting.',
   attributes: [
     {
@@ -544,6 +565,13 @@ export const USER_SETTING: FortiTableSpec = {
       { keyword: 'TLSv1-2', description: 'TLSv1.2.' },
       { keyword: 'TLSv1-3', description: 'TLSv1.3.' },
     ], 'default'),
+    {
+      name: 'auth-ssl-max-proto-version', help: 'Maximum supported protocol version for SSL/TLS connections (default is no limit).', quoted: false, unsetWhenEmpty: true,
+      parts: [{ name: 'auth-ssl-max-proto-version', type: 'ENUM', description: 'Maximum supported protocol version.', values: [
+        { keyword: 'sslv3', description: 'SSLv3.' }, { keyword: 'tlsv1', description: 'TLSv1.' }, { keyword: 'tlsv1-1', description: 'TLSv1.1.' },
+        { keyword: 'tlsv1-2', description: 'TLSv1.2.' }, { keyword: 'tlsv1-3', description: 'TLSv1.3.' }] }],
+      defaultValue: [''],
+    },
     choice('auth-ssl-sigalgs', 'Set signature algorithms related to HTTPS authentication.', [
       { keyword: 'no-rsa-pss', description: 'Disable RSA-PSS signature algorithms for HTTPS authentication.' },
       { keyword: 'all', description: 'Enable all supported signature algorithms for HTTPS authentication.' },

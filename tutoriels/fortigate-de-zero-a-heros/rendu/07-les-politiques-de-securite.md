@@ -57,13 +57,13 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "port1"
         set dstintf "wan1"
+        set action accept
         set srcaddr "LAN-Postes"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action accept
-        set nat enable
+        set service "ALL"
         set logtraffic all
+        set nat enable
     next
 end
 ```
@@ -124,8 +124,8 @@ statistic(bytes/packets/allow_err): org=396/6/1 reply=562/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=3->10/10->3
 gwy=203.0.113.1/192.168.10.10
-hook=post dir=org act=snat 192.168.10.10:34326->198.51.100.10:80(203.0.113.2:34326)
-hook=pre dir=reply act=snat 198.51.100.10:80->203.0.113.2:34326(192.168.10.10:34326)
+hook=post dir=org act=snat 192.168.10.10:38300->198.51.100.10:80(203.0.113.2:38300)
+hook=pre dir=reply act=snat 198.51.100.10:80->203.0.113.2:38300(192.168.10.10:38300)
 misc=0 policy_id=1 auth_info=0 chk_client_info=0 vd=0
 serial=00000002 tos=ff/ff app_list=0 app=0 url_cat=0
 total session 2
@@ -135,7 +135,7 @@ Chaque bloc `session info` est une conversation. Les lignes à regarder :
 
 - `proto=1` (ICMP, c'est notre ping) et `proto=6` (TCP, c'est notre `curl`) ;
 - `policy_id=1` : la politique qui a autorisé la conversation ;
-- `hook=post dir=org act=snat 192.168.10.10:34326->198.51.100.10:80(203.0.113.2:34326)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate (le port `34326` est celui de notre capture : Linux tire le port source de chaque connexion, le vôtre sera différent) ;
+- `hook=post dir=org act=snat 192.168.10.10:38300->198.51.100.10:80(203.0.113.2:38300)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate (le port `38300` est celui de notre capture : Linux tire le port source de chaque connexion, le vôtre sera différent) ;
 - `hook=pre dir=reply act=snat …` : la réponse sera retraduite à l'envers.
 
 C'est précisément la **traduction d'adresse** du prochain chapitre.
@@ -171,9 +171,8 @@ config firewall policy
         set dstintf "wan1"
         set srcaddr "PC-COMPTA"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action deny
+        set service "ALL"
         set logtraffic all
     next
     edit 1
@@ -181,18 +180,18 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "port1"
         set dstintf "wan1"
+        set action accept
         set srcaddr "LAN-Postes"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action accept
-        set nat enable
+        set service "ALL"
         set logtraffic all
+        set nat enable
     next
 end
 ```
 
-La commande `move 2 before 1` a placé la politique 2 devant la 1 (remarquez l'ordre d'affichage : 2 puis 1). Vérifions :
+La commande `move 2 before 1` a placé la politique 2 devant la 1 (remarquez l'ordre d'affichage : 2 puis 1). Remarquez aussi que la politique 2 ne montre **aucune** ligne `set action` : `deny` est l'action par défaut, et `show` n'écrit pas les valeurs par défaut. Retenez-le pour un audit : une politique sans `set action` est un **refus**. Vérifions :
 
 ```console
 root@pc-compta:~# ping -c 2 198.51.100.10

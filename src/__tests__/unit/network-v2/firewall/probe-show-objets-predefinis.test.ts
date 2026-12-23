@@ -148,9 +148,9 @@ describe('les objets predefinis sont des entrees de leur table', () => {
     const { sh } = laboratoire();
 
     expect(sh.execute('show firewall address')).toContain('edit "all"');
-    expect(sh.execute('show firewall address')).toContain('set subnet 0.0.0.0 0.0.0.0');
+    expect(sh.execute('show full-configuration firewall address all')).toContain('set subnet 0.0.0.0 0.0.0.0');
     expect(sh.execute('show firewall address6')).toContain('edit "all6"');
-    expect(sh.execute('show firewall address6')).toContain('set ip6 ::/0');
+    expect(sh.execute('show full-configuration firewall address6 all6')).toContain('set ip6 ::/0');
   });
 
   it('une politique nomme un service predefini', () => {

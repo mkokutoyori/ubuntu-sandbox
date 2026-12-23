@@ -9,6 +9,10 @@ import type { FrozenCheckpoint } from '@/database/oracle/OracleStorage';
 import type { OnlineRedoLog } from '@/database/oracle/OracleInstance';
 import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import type { FailureRegistry } from '@/database/oracle/diagnostics/FailureRegistry';
+import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
+import type { Result } from '../core/Result';
+import type { RmanError } from '../core/RmanError';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -60,6 +64,11 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery, restoredCheckpoint); }
   getOnlineRedo(): ReadonlyArray<OnlineRedoLog> { return this._current.getOnlineRedo(); }
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
+  receiveDatafile(file: ShippedDatabaseFile): Result<string, RmanError> { return this._current.receiveDatafile(file); }
+  describeMountedDatabase(): MountedDatabaseDescription | null { return this._current.describeMountedDatabase(); }
+  readServerFile(path: string): Result<string, RmanError> { return this._current.readServerFile(path); }
+  removeServerFile(path: string): void { this._current.removeServerFile(path); }
+  netServiceName(): string | undefined { return this._current.netServiceName(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
   getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
@@ -126,6 +135,12 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     markedCorrupt: boolean; type: BlockCorruptionType; kind: 'BACKUPSET' | 'COPY';
   }): void {
     this._current.recordBackupCorruption(entry);
+  }
+
+  connectLocalPeer(): IRmanOracleContext {
+    const peer = LinuxRmanContext.forDevice(this._localDevice, this._launchingUser);
+    this._opened.push(peer);
+    return peer;
   }
 
   connectPeer(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome {

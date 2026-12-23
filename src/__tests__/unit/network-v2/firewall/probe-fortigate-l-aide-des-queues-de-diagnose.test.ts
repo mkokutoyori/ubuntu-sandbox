@@ -43,7 +43,7 @@ describe('les queues de diagnose annoncent leurs valeurs', () => {
   it('health-check offre les controles de sante configures', async () => {
     const shell = fw.getShell();
     for (const line of ['config system sdwan', 'config health-check', 'edit hc1', 'set server 8.8.8.8', 'next', 'end', 'end']) await shell.execute(line);
-    expect(offered(fw, 'diagnose sys sdwan health-check ')).toContain('hc1');
+    expect(offered(fw, 'diagnose sys sdwan health-check status ')).toContain('hc1');
   });
 
   it('temoin : iprope list sans groupe', async () => {

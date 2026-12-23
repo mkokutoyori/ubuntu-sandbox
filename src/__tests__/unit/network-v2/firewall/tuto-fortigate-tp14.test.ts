@@ -54,8 +54,8 @@ async function laboratoire() {
     'sudo ip addr add 203.0.113.50/24 dev eth0', 'sudo ip link set eth0 up',
     'sudo ip route add default via 203.0.113.1',
   ]);
-  await srvDmz.executeCommand('systemctl start nginx');
-  await externe.executeCommand('systemctl start nginx');
+  await srvDmz.executeCommand('sudo systemctl start nginx');
+  await externe.executeCommand('sudo systemctl start nginx');
 
   await taper(fgt, [
     'config system interface',
@@ -105,7 +105,7 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
       `printf "server {\\n listen ${port};\\n}\\n" > /etc/nginx/sites-available/p${port}.conf`);
     await taper(srvDmz, [
       `ln -s /etc/nginx/sites-available/p${port}.conf /etc/nginx/sites-enabled/p${port}.conf`,
-      'systemctl reload nginx',
+      'sudo systemctl reload nginx',
     ]);
   }
 
@@ -186,7 +186,7 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
       'config file-filter profile', 'edit "FF-Lab"',
       'set feature-set flow',
       'config rules', 'edit "Exe"',
-      'set protocol http-get', 'set action block',
+      'set protocol http', 'set action block',
       'set file-type "exe"', 'next', 'end',
       'next', 'end',
       'config firewall policy', 'edit 2',

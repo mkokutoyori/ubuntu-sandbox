@@ -30,8 +30,6 @@ const GATES: readonly Gate[] = [
   { path: 'system settings', names: ['inspection-mode'], when: absentOnThisBuild },
   { path: 'system vxlan', names: ['learn-from-traffic'], when: absentOnThisBuild },
   { path: 'webfilter search-engine', names: ['charset'], when: absentOnThisBuild },
-  { path: 'webfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
-  { path: 'dnsfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
   {
     path: 'firewall shaper traffic-shaper',
     names: ['diffservcode'],

@@ -219,7 +219,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
   onCommit(object, context) {
     if (object.effective('authmethod')[0] === 'signature'
       && (object.effective('certificate')[0] ?? '') === '') {
-      return 'a signature phase 1 needs `set certificate <local-certificate>`.';
+      return 'Attribute \'certificate\' MUST be set.';
     }
     const poolFault = poolProblem(object);
     if (poolFault) return poolFault;
@@ -379,7 +379,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
     if ((object.effective('interface')[0] ?? '') === '' && object.effective('type')[0] !== 'dynamic') return "node_check_object fail! for interface\nAttribute 'interface' MUST be set.\n@end -651";
     if (object.effective('authmethod')[0] === 'signature'
       && (object.effective('certificate')[0] ?? '') === '') {
-      return 'a signature phase 1 needs `set certificate <local-certificate>`.';
+      return 'Attribute \'certificate\' MUST be set.';
     }
     const poolFault = poolProblem(object);
     if (poolFault) return poolFault;
@@ -551,6 +551,12 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
   },
 };
 
+const RESIGNING_KEYS: readonly (readonly [string, string])[] = [
+  ['rsa1024', '1024 bit RSA'], ['rsa2048', '2048 bit RSA'], ['dsa1024', '1024 bit DSA'], ['dsa2048', '2048 bit DSA'],
+  ['ecdsa256', '256 bit ECDSA'], ['ecdsa384', '384 bit ECDSA'], ['ecdsa521', '521 bit ECDSA'],
+  ['ed25519', '253 bit EdDSA'], ['ed448', '456 bit EdDSA'],
+];
+
 export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
   path: ['vpn', 'certificate', 'setting'],
   kind: 'object',
@@ -579,6 +585,11 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
     enable('cn-allow-multi', 'When searching for a matching certificate, allow multiple CN fields in certificate subject name (default = enable).', true),
     enable('cmp-save-extra-certs', 'Enable/disable saving extra certificates in CMP mode (default = disable).'),
     enable('cmp-key-usage-checking', 'Enable/disable server certificate key usage checking in CMP mode (default = enable).', true),
+    ...RESIGNING_KEYS.map(([suffix, key]) => ({
+      ...reference(`certname-${suffix}`, `${key} key certificate for re-signing server certificates for SSL inspection.`,
+        ['vpn certificate local'], `Fortinet_SSL_${suffix.toUpperCase()}`),
+      datasourceReference: true,
+    })),
     count('cert-expire-warning', 'Number of days before a certificate expires to send a warning. Set to 0 to disable sending of the warning (0 - 100, default = 14).', 0, 100, 14),
   ],
   onCommit(object, context) {

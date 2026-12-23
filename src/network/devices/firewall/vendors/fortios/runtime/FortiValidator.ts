@@ -114,6 +114,9 @@ export class FortiValidator {
         return FortiMessages.valueDetail(`${lead(bare)}\nnode_check_object fail! for ${attribute.name} ${bare}`, bare, -651);
       }
       if (attribute.datasourceReference === true) return FortiMessages.valueDetail('entry not found in datasource', bare, -3);
+      if (attribute.unknownReferenceCode !== undefined) {
+        return FortiMessages.valueDetail(`node_check_object fail! for ${attribute.name} ${bare}`, bare, attribute.unknownReferenceCode);
+      }
       if (attribute.unknownAddressText === true) return FortiMessages.unknownAddress(bare);
       return FortiMessages.unknownReference(attribute.name, bare, attribute.referenceTo[0], attribute.checkedName, attribute.checkedName !== undefined);
     }
@@ -135,6 +138,7 @@ export class FortiValidator {
     }
     if (part.type === 'ENUM') {
       if (argumentAccepts(part, value)) return null;
+      if (attribute.datasourceReference === true) return FortiMessages.valueDetail('entry not found in datasource', bare, -3);
       return FortiMessages.parseError(bare, expected(part));
     }
     if (part.type === 'IP_ADDR') {

@@ -160,14 +160,14 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('255. Requête Web Nginx en IPv6 natif ([::]:80) traversant la politique firewall IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
 
     it('256. SSH en IPv6 : établissement de session chiffrée sur adresse globale IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start sshd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start sshd']);
       await grantKeyAccess(pc as unknown as Cli, srvCluster as unknown as Cli);
       const res = await pc.executeCommand('ssh -6 -o StrictHostKeyChecking=no 2001:db8:5::50 "hostname"');
       expect(res).toContain('SRV-Cluster');
@@ -175,7 +175,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('257. Résolution DNS AAAA (IPv6) via serveur BIND9 traversant le réseau', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start named']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start named']);
       const res = await pc.executeCommand('dig @2001:db8:5::50 web.lab6.lan AAAA +short');
       expect(res).toMatch(/2001:db8:/);
     });
@@ -187,7 +187,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
         'set nat64-prefix 64:ff9b::/96',
         'end',
       ]);
-      const nat64 = await fw.executeCommand('show system nat64');
+      const nat64 = await fw.executeCommand('show full-configuration system nat64');
       expect(refuse(nat64)).toBe(false);
       expect(nat64).toContain('64:ff9b::/96');
     });
@@ -200,7 +200,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('260. Happy Eyeballs (RFC 8305) : bascule fluide sur IPv4 si le chemin IPv6 subit une coupure', async () => {
       const { pc, srvCluster, fw } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       // Coupure IPv6 uniquement sur le pare-feu
       await taper(fw, ['config firewall policy6', 'edit 1', 'set status disable', 'next', 'end']);
       const res = await pc.executeCommand('curl -s --connect-timeout 2 http://10.50.0.50/');
@@ -352,7 +352,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('272. Forward Proxy Explicite (Port 8080) : Le client transite obligatoirement par le mandataire HTTP', async () => {
       const { pc, fw, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       await taper(fw, [
         'config router static', 'edit 50', 'set dst 10.50.0.0 255.255.255.0', 'set gateway 203.0.113.2', 'set device "wan1"', 'next', 'end',
         'config system interface', 'edit port1', 'set explicit-web-proxy enable', 'next', 'end',
@@ -364,7 +364,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('273. Tunnel HTTPS via méthode HTTP CONNECT traversant le proxy explicite', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -x http://192.168.1.1:8080 -k -s https://10.50.0.50/');
       expect(res).not.toMatch(/Proxy CONNECT aborted|502 Bad Gateway/i);
     });
@@ -383,7 +383,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('275. Injection d\'entêtes HTTP : Ajout automatique de "X-Forwarded-For" et "X-Client-GeoIP" en coupure', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       await pc.executeCommand('curl -s http://10.50.0.50/');
       const accessLog = await srvCluster.executeCommand('tail -n 1 /var/log/nginx/access.log');
       expect(accessLog.length).toBeGreaterThan(0);
@@ -413,7 +413,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('278. Mise en cache Proxy : Réponse 304 Not Modified servie directement par le cache en coupure', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const cacheTest = await pc.executeCommand('curl -s -I -H "If-Modified-Since: Tue, 23 Sep 2026 12:00:00 GMT" http://10.50.0.50/');
       expect(cacheTest).toMatch(/304 Not Modified|200 OK/);
     });
@@ -425,7 +425,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
   describe('Multipath TCP (MPTCP) : Agrégation et Continuité de Session', () => {
     it('279. Négociation initiale MPTCP : Transmission de l\'option TCP MP_CAPABLE lors du SYN', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       await pc.executeCommand('sysctl -w net.mptcp.enabled=1');
       const res = await pc.executeCommand('curl -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
@@ -439,7 +439,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('281. Bascule dynamique sans couture (Seamless Offloading) d\'un flux vidéo/données lors d\'une coupure WAN1', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s --connect-timeout 2 http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -452,7 +452,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('283. Repli automatique (Fallback) vers un TCP standard si un équipement intermédiaire filtre les options MPTCP', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -470,35 +470,35 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
   describe('Protocoles Métier : NFSv4, SMB, LDAP, SMTP STARTTLS & HTTP/2', () => {
     it('285. Montage et lecture NFSv4 (TCP 2049) traversant le pare-feu sans nécessiter Portmapper', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nfs-server']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nfs-server']);
       const res = await pc.executeCommand('showmount -e 10.50.0.50');
       expect(res).not.toMatch(/RPC: Port mapper failure/i);
     });
 
     it('286. Partage de fichiers SMB / CIFS (TCP 445) traversant la frontière de sécurité', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start smbd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start smbd']);
       const res = await pc.executeCommand('smbclient -L //10.50.0.50/ -N -g');
       expect(res).not.toMatch(/NT_STATUS_UNSUCCESSFUL/i);
     });
 
     it('287. Requête d\'annuaire LDAP (TCP 389) et LDAPS chiffré (TCP 636) à travers le firewall', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start slapd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start slapd']);
       const res = await pc.executeCommand('ldapsearch -x -H ldap://10.50.0.50 -b "" -s base namingContexts');
       expect(res).not.toMatch(/ldap_result: Can't contact LDAP server/i);
     });
 
     it('288. Émission de courriel SMTP (TCP 25) avec négociation chiffrée STARTTLS en coupure', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start postfix']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start postfix']);
       const res = await pc.executeCommand('nc -zv -w 2 10.50.0.50 25');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
 
     it('289. Chargement massif Oracle SQLLDR (SQL*Loader) : flux continu de données volumineuses sur port 1521', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start oracle-ohasd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start oracle-ohasd']);
       const res = await pc.executeCommand('tnsping 10.50.0.50:1521/ORCL');
       expect(res).toContain('OK');
     });
@@ -508,7 +508,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       await srvCluster.executeCommand('mkdir -p /etc/ssl/lab');
       await srvCluster.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/s.key -out /etc/ssl/lab/s.crt -days 30 -subj "/CN=cluster.corp.local"');
       await srvCluster.executeCommand(`printf 'server {\\n  listen 443 ssl http2;\\n  ssl_certificate /etc/ssl/lab/s.crt;\\n  ssl_certificate_key /etc/ssl/lab/s.key;\\n  location / { return 200 "h2-ok"; }\\n}\\n' > /etc/nginx/conf.d/h2.conf`);
-      await srvCluster.executeCommand('systemctl restart nginx');
+      await srvCluster.executeCommand('sudo systemctl restart nginx');
       const res = await pc.executeCommand('curl -k --http2 -s -I https://10.50.0.50/');
       expect(res).toMatch(/HTTP\/2 200/);
     });
@@ -557,7 +557,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('295. TCP Fast Retransmit déclenché suite à la détection de 3 Duplicate ACKs consécutifs', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -590,7 +590,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('299. Stress Test Double Flux Parallèle : Trafic massif IPv4 et IPv6 concurrent sans goulot d\'étranglement', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
 
       const [ipv4Res, ipv6Res] = await Promise.all([
         pc.executeCommand('curl -4 -s http://10.50.0.50/'),
@@ -605,10 +605,10 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       const { pc, srvCluster, fw } = await creerLaboNextGen();
       // 1. Démarrage de tous les services critiques
       await taper(srvCluster as unknown as Cli, [
-        'systemctl start named',
-        'systemctl start nginx',
-        'systemctl start oracle-ohasd',
-        'systemctl start rsyslog-tls',
+        'sudo systemctl start named',
+        'sudo systemctl start nginx',
+        'sudo systemctl start oracle-ohasd',
+        'sudo systemctl start rsyslog-tls',
       ]);
 
       // 2. Résolution de nom IPv6

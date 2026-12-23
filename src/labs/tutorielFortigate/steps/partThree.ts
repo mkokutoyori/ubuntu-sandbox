@@ -39,7 +39,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
     'config webfilter profile', 'edit "WEB-Agence"', 'set feature-set flow', 'set comment "Filtrage web de la Caisse"',
     'config web', 'set urlfilter-table 1', 'end', 'set log-all-url enable', 'next', 'end',
     'show webfilter profile "WEB-Agence"',
-  ].join('\n'), [ACCEPTED]),
+  ].join('\n'), [/config ftgd-wf/, /set category 26\s+set action block/], { head: 28, tail: 9, forbids: [/Command fail|Unknown action/] }),
   fortios('ch12-politique-utm', [
     'config firewall policy', 'edit 1', 'set utm-status enable', 'set inspection-mode flow',
     'set webfilter-profile "WEB-Agence"', 'set ssl-ssh-profile "certificate-inspection"', 'next', 'end',
@@ -48,6 +48,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   host('ch12-curl-bloque', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/', [/Web Page Blocked/], { forbids: [/Bienvenue/] }),
   host('ch12-curl-passe', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/', [/Bienvenue sur Internet/]),
   fortios('ch12-journal-utm', 'execute log filter category 3\nexecute log filter field action "blocked"\nexecute log display', [ACCEPTED], { head: 4, tail: 2 }),
+  host('ch12-categorie', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: www.casino.example" http://198.51.100.10/', [/Category: Gambling/, /:8020\/[0-9a-f]+">Proceed/], { forbids: [/Bienvenue/] }),
   host('ch12-fichiers-pieges', 'INTERNET', [
     "printf 'MZ\\x90\\x00\\x03\\x00\\x00\\x00\\x04\\x00' | sudo tee /var/www/site/photo.jpg >/dev/null",
     "printf '\\xff\\xd8\\xff\\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null",
@@ -55,7 +56,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   ].join('\n'), [ACCEPTED]),
   fortios('ch12-profil-fichiers', [
     'config file-filter profile', 'edit "FICHIERS-Agence"', 'set feature-set flow', 'set log enable',
-    'config rules', 'edit "Pas-d-executables"', 'set protocol http-get http-post', 'set action block', 'set direction any', 'set file-type "exe" "msi"', 'next', 'end',
+    'config rules', 'edit "Pas-d-executables"', 'set protocol http ftp', 'set action block', 'set direction any', 'set file-type "exe" "msi"', 'next', 'end',
     'next', 'end',
     'config firewall policy', 'edit 1', 'set file-filter-profile "FICHIERS-Agence"', 'next', 'end',
   ].join('\n'), [ACCEPTED]),

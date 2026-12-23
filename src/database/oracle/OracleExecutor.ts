@@ -612,6 +612,7 @@ export class OracleExecutor extends BaseExecutor {
       storage, catalog, instance, privileges: this.privileges,
       evaluate: (expression) => this.evaluateExpression(expression, [], []),
       serverPid: () => this.instance.getServerProcess(this.boundSid)?.pid ?? 0,
+      auditShutdown: mode => this.commandHost?.auditShutdown(this.boundSid, mode),
       connectionLost: () => {
         const lost = this.commandHost?.connectionLostError(this.boundSid);
         return lost === undefined ? oracleFailure(ORACLE_ERRORS.ORA_03113) : new OracleError(lost.code, lost.message);
@@ -891,7 +892,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private recordSysOperation(statement: Statement, text: string | null, returncode: number): void {
     const sid = (this.context.session as OracleSession | undefined)?.sid;
-    if (text === null || sid === undefined) return;
+    if (text === null || sid === undefined || statement.type === 'StartupStatement' || statement.type === 'ShutdownStatement') return;
     this.commandHost?.recordSysOperation(sid, withoutPasswords(transactionText(text.replace(/;\s*$/, ''))), statementCommandType(statement), returncode);
   }
 
@@ -1265,6 +1266,7 @@ export class OracleExecutor extends BaseExecutor {
       terminal: session?.terminal ?? 'pts/0',
       timestamp: hostNowDate(),
       statementId: this.statementCounter,
+      clientIdentifier: session?.clientIdentifier ?? null,
       policies: policies.join(', '),
       ...details,
     }, { process: session === undefined ? null : this.instance.auditProcessOf(session.sid), unifiedAudit });
@@ -1351,7 +1353,7 @@ export class OracleExecutor extends BaseExecutor {
 
   recordSqlPlusLogonCalls(): void {
     const session = this.context.session as OracleSession | undefined;
-    if (session === undefined || !isSqlPlusProgram(session.program)) return;
+    if (session === undefined || !isSqlPlusProgram(session.program) || this.instance.state === 'SHUTDOWN') return;
     const administrative = isAdministrativeMethod(session.authenticationMethod);
     if (!administrative) {
       this.statementCounter = SQLPLUS_USER_QUERY_STATEMENT;
@@ -2178,6 +2180,7 @@ export class OracleExecutor extends BaseExecutor {
         }
         return emptyResult('Recyclebin purged.');
       }
+      case 'CreateControlFileStatement': return this.instanceAdmin.executeCreateControlFile(statement);
       case 'CreatePfileSpfileStatement': return this.instanceAdmin.executeCreatePfileSpfile(statement);
       case 'CreateDiskgroupStatement': return this.instanceAdmin.executeCreateDiskgroup(statement);
       case 'DropDiskgroupStatement': return this.instanceAdmin.executeDropDiskgroup(statement);

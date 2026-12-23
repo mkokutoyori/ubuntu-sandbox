@@ -222,7 +222,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await zoneEtMembres(fgt);
       propre(await moniteur(fgt));
 
-      const conf = await fgt.executeCommand('show system sdwan');
+      const conf = await fgt.executeCommand('show full-configuration system sdwan');
       expect(conf).toContain(`set server "${SONDE_A}" "${SONDE_B}"`);
       expect(conf).toContain('set interval 500');
       expect(conf).toContain('set failtime 5');
@@ -323,8 +323,8 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       const vue = await fgt.executeCommand('diagnose sys sdwan service4');
       expect(vue).toContain('Mode(sla), sla-compare-order');
       expect(vue).toContain('Members(2):');
-      expect(vue).toMatch(/^ {4}1: Seq_num\(1 port1\), alive, sla\(0x1\).*selected$/m);
-      expect(vue).toMatch(/^ {4}2: Seq_num\(2 port4\), alive, sla\(0x1\).*selected$/m);
+      expect(vue).toMatch(/^ {4}1: Seq_num\(1 port1 SDWAN-INTERNET\), alive, sla\(0x1\).*selected$/m);
+      expect(vue).toMatch(/^ {4}2: Seq_num\(2 port4 SDWAN-INTERNET\), alive, sla\(0x1\).*selected$/m);
     });
 
   it('etape 8 : la DEGRADATION fait basculer le service, lien INTACT',
@@ -335,7 +335,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await service(fgt);
       await fgt.runSdwanHealthChecks();
       expect(await fgt.executeCommand('diagnose sys sdwan service4'))
-        .toMatch(/^ {4}1: Seq_num\(1 port1\)/m);
+        .toMatch(/^ {4}1: Seq_num\(1 port1 SDWAN-INTERNET\)/m);
 
       cableA.setPacketLossRate(0.6);
       await fgt.runSdwanHealthChecks();
@@ -345,9 +345,9 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       expect(vue).toMatch(/Seq\(1 port1\): state\(alive\)/);
 
       const service1 = await fgt.executeCommand('diagnose sys sdwan service4');
-      expect(service1).toMatch(/^ {4}1: Seq_num\(2 port4\).*selected$/m);
-      expect(service1).toMatch(/^ {4}2: Seq_num\(1 port1\), alive, sla\(0x0\)/m);
-      expect(service1).not.toMatch(/^ {4}2: Seq_num\(1 port1\).*selected$/m);
+      expect(service1).toMatch(/^ {4}1: Seq_num\(2 port4 SDWAN-INTERNET\).*selected$/m);
+      expect(service1).toMatch(/^ {4}2: Seq_num\(1 port1 SDWAN-INTERNET\), alive, sla\(0x0\)/m);
+      expect(service1).not.toMatch(/^ {4}2: Seq_num\(1 port1 SDWAN-INTERNET\).*selected$/m);
     });
 
   it('etape 8 : `recoverytime` retarde le retour, il ne l\'empeche pas',
@@ -359,7 +359,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       cableA.disconnect();
       await fgt.runSdwanHealthChecks();
       expect(await fgt.executeCommand('diagnose sys sdwan service4'))
-        .toMatch(/^ {4}1: Seq_num\(2 port4\)/m);
+        .toMatch(/^ {4}1: Seq_num\(2 port4 SDWAN-INTERNET\)/m);
 
       cableA.connect(fgt.getPort('port1')!, fai1.getPort('GigabitEthernet0/0')!);
       for (let tour = 1; tour < 5; tour++) await fgt.runSdwanHealthChecks();
@@ -370,7 +370,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       expect(await fgt.executeCommand('diagnose sys sdwan health-check'))
         .toMatch(/Seq\(1 port1\): state\(alive\)/);
       expect(await fgt.executeCommand('diagnose sys sdwan service4'))
-        .toMatch(/^ {4}1: Seq_num\(1 port1\)/m);
+        .toMatch(/^ {4}1: Seq_num\(1 port1 SDWAN-INTERNET\)/m);
     });
 
   it('etape 8 : `failtime` retarde la chute, il ne l\'empeche pas', async () => {
@@ -400,10 +400,7 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
       await service(fgt);
       await taper(fgt, [
         'config firewall policy',
-        'edit 1', 'set srcintf "port2"', 'set dstintf "port1"',
-        'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"',
-        'set action accept', 'set nat enable', 'next',
-        'edit 2', 'set srcintf "port2"', 'set dstintf "port4"',
+        'edit 1', 'set srcintf "port2"', 'set dstintf "SDWAN-INTERNET"',
         'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"',
         'set action accept', 'set nat enable', 'next', 'end',
         'config router static',
@@ -437,8 +434,8 @@ describe('TP 20 — Un SD-WAN a deux liens', () => {
 
     const vue = await fgt.executeCommand('diagnose sys sdwan member');
     expect(vue).toContain(
-      'Member(1): interface: port1, gateway: 192.168.100.1, priority: 1');
+      'Member(1): type: 0, transport-group: 0, interface: port1, flags=0x0, gateway: 192.168.100.1, source 192.168.100.99, priority: 1 1024');
     expect(vue).toContain(
-      'Member(2): interface: port4, gateway: 192.168.101.1, priority: 2');
+      'Member(2): type: 0, transport-group: 0, interface: port4, flags=0x0, gateway: 192.168.101.1, source 192.168.101.99, priority: 2 1024');
   });
 });

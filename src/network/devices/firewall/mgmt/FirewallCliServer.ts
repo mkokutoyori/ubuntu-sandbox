@@ -64,7 +64,7 @@ export interface FirewallCliServerDeps {
   adminReaches(user: string, localAddress: string): boolean;
   knownAdmin(user: string): boolean;
   refuseSource(source: string): boolean;
-  idleTimeoutMs(): number | null;
+  idleTimeoutMs(user?: string): number | null;
   sshIdentification(): string | undefined;
   sshAlgorithms(): SshAlgorithmPreferences;
   sshPasswordAllowed(): boolean;
@@ -178,7 +178,7 @@ class FirewallSshServerContext implements ISshServerContext {
     });
   }
 
-  execIdleTimeoutMs(): number | null { return this.deps.idleTimeoutMs(); }
+  execIdleTimeoutMs(username?: string): number | null { return this.deps.idleTimeoutMs(username); }
 
   getShell(userCtx: SshUserContext): ILinuxShell {
     const cli = this.deps.createCli(userCtx.username, `ssh(${this.peer.remote.ip})`);
@@ -263,6 +263,7 @@ class FirewallSshServerContext implements ISshServerContext {
 
 class FirewallTelnetServerContext implements ITelnetServerContext {
   private cli: ManagementCli | null = null;
+  private user: string | undefined;
   private disclaimer = new BannerAcceptance([]);
 
   constructor(
@@ -327,6 +328,7 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
   }
 
   openSession(username: string, _fromIp: string): TelnetSessionHandle | null {
+    this.user = username;
     this.deps.onLogin({ username, transport: 'telnet', ...this.peer });
     const line = this.nextLine();
     return { id: line, line };
@@ -334,7 +336,7 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
 
   closeSession(): void { this.cli = null; }
 
-  idleTimeoutMs(): number | null { return this.deps.idleTimeoutMs(); }
+  idleTimeoutMs(): number | null { return this.deps.idleTimeoutMs(this.user); }
 }
 
 function renderedLine(text: string): string {

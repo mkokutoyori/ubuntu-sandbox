@@ -668,7 +668,6 @@ export function buildCommitDevice(
           name: profile.name,
           urlFilterTable: profile.urlFilterTable,
           categoryFilters: profile.categoryFilters.map(categoryEntry),
-          unclassifiedAction: utmAction(profile.unclassifiedAction),
           logAllUrl: profile.logAllUrl,
           featureSet: profile.featureSet,
           safeSearch: profile.safeSearch.filter((option): option is 'url' | 'header' => option === 'url' || option === 'header'),
@@ -677,6 +676,7 @@ export function buildCommitDevice(
           comment: profile.comment,
         });
       },
+      applyWebFilterOverrides(settings) { fw.setWebFilterOverrides(settings); },
       applySearchEngine(engine) {
         fw.getUtmProfiles().setSearchEngine({ ...engine, safesearch: engine.safesearch as SearchEngineMode });
       },
@@ -697,7 +697,6 @@ export function buildCommitDevice(
           redirectPortal: profile.redirectPortal,
           redirectPortal6: profile.redirectPortal6,
           categoryFilters: profile.categoryFilters.map(categoryEntry),
-          unclassifiedAction: utmAction(profile.unclassifiedAction),
           comment: profile.comment,
         });
       },
@@ -705,19 +704,7 @@ export function buildCommitDevice(
         fw.getUtmProfiles().removeDnsFilter(name);
       },
       applyFileFilterProfile(profile) {
-        fw.getUtmProfiles().setFileFilter({
-          name: profile.name,
-          entries: profile.entries.map(entry => ({
-            id: entry.id,
-            fileTypes: [...entry.fileTypes],
-            action: utmAction(entry.action),
-            direction: entry.direction === 'incoming' || entry.direction === 'outgoing'
-              ? entry.direction
-              : 'any',
-          })),
-          scanArchiveContents: profile.scanArchiveContents,
-          comment: profile.comment,
-        });
+        fw.getUtmProfiles().setFileFilter(profile);
       },
       removeFileFilterProfile(name) {
         fw.getUtmProfiles().removeFileFilter(name);

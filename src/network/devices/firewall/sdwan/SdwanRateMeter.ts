@@ -1,5 +1,5 @@
 export interface SdwanRateSource {
-  bytesOut(iface: string): number;
+  bytes(iface: string): number;
   nowMs(): number;
 }
 
@@ -17,12 +17,12 @@ export class SdwanRateMeter {
   constructor(private readonly source: SdwanRateSource) {}
 
   baseline(iface: string): void {
-    this.readings.set(iface, [{ at: this.source.nowMs(), bytes: this.source.bytesOut(iface) }]);
+    this.readings.set(iface, [{ at: this.source.nowMs(), bytes: this.source.bytes(iface) }]);
   }
 
   kbps(iface: string): number {
     const now = this.source.nowMs();
-    const bytes = this.source.bytesOut(iface);
+    const bytes = this.source.bytes(iface);
     const held = (this.readings.get(iface) ?? []).filter((reading) => now - reading.at <= WINDOW_MS);
     if (held.length === 0) held.push({ at: now, bytes });
     this.readings.set(iface, [...held, { at: now, bytes }]);

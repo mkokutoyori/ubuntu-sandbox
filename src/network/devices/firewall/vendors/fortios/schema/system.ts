@@ -18,6 +18,7 @@ import { resolveFortiTimezone, unimplementedFortiIndexes } from './timezones';
 import type { EmailSecurity } from '../../../mgmt/EmailService';
 import type { DnsZoneEntryType } from '../../../l3/FirewallDnsServer';
 import type { AdvertisedPrefix } from '../../../l3/FirewallIpv6';
+import { isValidIPv4 } from '../../../../../core/ip';
 import { parseIpv6Prefix } from '../../../../../core/Ipv6Arithmetic';
 import { CONSOLE_BAUD_RATES } from '../../../mgmt/ConsoleSettings';
 import { ADMIN_DISCLAIMER_MESSAGES } from '../../../mgmt/LoginBanners';
@@ -1185,6 +1186,12 @@ const SYSTEM_DHCP_SERVER_UNORDERED: FortiTableSpec = {
       },
       expectedValue: 'an integer in range[300-8640000], or 0 for an unlimited lease.',
     },
+    choice('timezone-option', 'Options for the DHCP server to set the time zone of clients.', [
+      { keyword: 'disable', description: 'Do not set the time zone.' },
+      { keyword: 'default', description: 'Clients are assigned the configured time zone of the FortiGate.' },
+      { keyword: 'specify', description: 'Specify the time zone to be assigned to DHCP clients.' },
+    ], 'disable'),
+    enable('auto-configuration', 'Enable/disable auto configuration.', true),
     count('conflicted-ip-timeout', 'Time in seconds to wait after a conflicted IP address is removed '
       + 'from the DHCP range before it can be reused.', 60, 8640000, 1800),
     choice('dns-service', 'Options for assigning DNS servers to DHCP clients.', [
@@ -1323,7 +1330,6 @@ const SYSTEM_DHCP_SERVER_UNORDERED: FortiTableSpec = {
       accessGroup: 'sysgrp',
       renderOrder: 72,
       help: 'Options for the DHCP server to assign IP settings to specific MAC addresses.',
-      omitDefaultsInShow: true,
       attributes: [
         { ...word('id', 'Reservation identifier.'), readOnly: true },
         choice('action', 'Options for the DHCP server to configure the client with the reserved MAC address.', [
@@ -1696,9 +1702,9 @@ export const SYSTEM_NTP: FortiTableSpec = {
     { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
     { ...refList('interface', 'FortiGate interface(s) with NTP server mode enabled. Devices on your network can contact these interfaces for NTP services.',
       ['system interface']), defaultValue: ['fortilink'], availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
+    { ...choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'), availableWhen: ntpAuthenticates },
     { ...NTP_KEY, availableWhen: ntpAuthenticates },
     { ...NTP_KEY_ID('Key ID for authentication.'), availableWhen: ntpAuthenticates },
-    { ...choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'), availableWhen: ntpAuthenticates },
   ],
   children: [
     {
@@ -1802,6 +1808,7 @@ const SESSION_TTL_PORT: FortiTableSpec = {
   accessGroup: 'sysgrp',
   renderOrder: 78,
   help: 'Configure a session TTL for one protocol and port range.',
+  keyRejects: (key: string) => (Number(key) <= 65535 ? null : { lines: [`The id value ${key} must be in the range of 0-65535.`], code: -61 }),
   attributes: [
     { name: 'id', help: 'Table entry ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Table entry ID.', range: [0, 65535] }] },
     count('protocol', 'Protocol number. 0 matches every protocol.', 0, 255, 0),
@@ -1845,9 +1852,9 @@ export const SYSTEM_SESSION_HELPER: FortiTableSpec = {
       name: 'id', help: 'Session helper ID.', quoted: false, readOnly: true,
       parts: [{ name: 'id', type: 'INT', description: 'Session helper ID.', range: [0, 4294967295] }],
     },
-    choice('name', 'Helper name.',
+    { ...choice('name', 'Helper name.',
       FORTIOS_SESSION_HELPER_NAMES.map(keyword => ({ keyword, description: `${keyword} session helper.` })),
-      'ftp'),
+      'ftp'), showDefault: true },
     count('protocol', 'Protocol number.', 0, 255, 0),
     count('port', 'Protocol port.', 1, 65535, 0),
   ],
@@ -1975,6 +1982,29 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
   help: 'Configure Link Health Monitor.',
   attributes: [
     { ...word('name', 'Link monitor name.'), readOnly: true },
+    choice('addr-mode', 'Address mode (IPv4 or IPv6).', [
+      { keyword: 'ipv4', description: 'IPv4 mode.' },
+      { keyword: 'ipv6', description: 'IPv6 mode.' },
+    ], 'ipv4'),
+    { ...reference('srcintf', 'Interface that sends the probes.', ['system interface']), datasourceReference: true },
+    choice('server-config', 'Mode of server configuration.', [
+      { keyword: 'default', description: 'All servers share the same attributes.' },
+      { keyword: 'individual', description: 'Some attributes can be specified for individual servers.' },
+    ], 'default'),
+    choice('server-type', 'Server type (static or dynamic).', [
+      { keyword: 'static', description: 'Static servers.' },
+      { keyword: 'dynamic', description: 'Dynamic servers.' },
+    ], 'static'),
+    {
+      name: 'server',
+      help: 'IP addresses of the servers to probe.',
+      quoted: true,
+      multiValue: true,
+      parts: [{ name: 'server', type: 'WORD', description: 'IP address of a server to probe.' }],
+      defaultValue: [],
+      rejects: (value: string) => (isValidIPv4(value) || !/^[\d.]+$/.test(value) ? null
+        : { lines: [`${value} is not an IP address; Please ensure it is a valid FQDN.`], code: 0, bare: true }),
+    },
     {
       ...choice('protocol', 'Protocols used to monitor the server.', [
         { keyword: 'ping', description: 'ICMP echo.' },
@@ -1988,27 +2018,31 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
         http: LINK_MONITOR_NON_PING, twamp: LINK_MONITOR_NON_PING,
       },
     },
-    { ...reference('srcintf', 'Interface that sends the probes.', ['system interface']), datasourceReference: true },
-    count('ha-priority', 'HA election priority being monitored.', 1, 50, 1),
     { ...count('port', 'Port number of the traffic to monitor.', 1, 65535, 0), availableWhen: (object: FortiObjectView) => object.effective('protocol')[0] !== 'ping' },
-    {
-      name: 'server',
-      help: 'IP addresses of the servers to probe.',
-      quoted: true,
-      multiValue: true,
-      parts: [{ name: 'server', type: 'IP_ADDR', description: 'IP address of a server to probe.' }],
-      defaultValue: [],
-    },
     address('gateway-ip', 'Gateway IP address used to probe the server.', '0.0.0.0'),
+    {
+      name: 'route', help: 'Subnet to monitor.', quoted: true, multiValue: true, omittedWhenEmpty: true, showInGet: true,
+      parts: [{ name: 'route', type: 'WORD', description: 'IP and netmask.' }], defaultValue: [],
+    },
     address('source-ip', 'Source IP address used in the probe packets.', '0.0.0.0'),
     count('interval', 'Detection interval in milliseconds.', 20, 3600000, 500),
     count('probe-timeout', 'Time to wait before a probe packet is considered lost, in milliseconds.',
       500, 3600000, 500),
     count('failtime', 'Number of failures before the server is down.', 1, 3600, 5),
     count('recoverytime', 'Number of successes before the server is up.', 1, 3600, 5),
+    count('probe-count', 'Number of most recent probes that should be used to calculate latency and jitter.', 5, 30, 30),
+    count('ha-priority', 'HA election priority being monitored.', 1, 50, 1),
+    enable('update-cascade-interface', 'Enable/disable update cascade interface.', true),
     enable('update-static-route',
       'Withdraw the static routes through this interface when the monitor is down.', true),
+    enable('update-policy-route', 'Enable/disable updating the policy route.', true),
     enable('status', 'Enable/disable this link monitor.', true),
+    {
+      ...word('diffservcode', 'Differentiated services code point (DSCP) in the IP header of the probe packet.', '000000'), quoted: false,
+      rejects: rejections.invalidDscp('diffservcode'),
+    },
+    { ...count('class-id', 'Traffic class ID.', 0, 4294967295, 0), unsetWhenEmpty: true },
+    enable('service-detection', 'Only use monitor to read quality values. If enabled, static routes and cascade interfaces will not be updated.'),
   ],
   onCommit(object, context) {
     const servers = object.effective('server');
@@ -2026,7 +2060,12 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
       intervalMs: Number.parseInt(object.effective('interval')[0] ?? '500', 10) || 500,
       failtime: Number.parseInt(object.effective('failtime')[0] ?? '5', 10) || 5,
       recoverytime: Number.parseInt(object.effective('recoverytime')[0] ?? '5', 10) || 5,
+      probeCount: Number.parseInt(object.effective('probe-count')[0] ?? '30', 10) || 30,
       updateStaticRoute: object.effective('update-static-route')[0] !== 'disable',
+      updatePolicyRoute: object.effective('update-policy-route')[0] !== 'disable',
+      serviceDetection: object.effective('service-detection')[0] === 'enable',
+      diffservcode: object.effective('diffservcode')[0] ?? '000000',
+      classId: Number.parseInt(object.effective('class-id')[0] ?? '0', 10) || 0,
       status: object.effective('status')[0] !== 'disable',
     });
   },

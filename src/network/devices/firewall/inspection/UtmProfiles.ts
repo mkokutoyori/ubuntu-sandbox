@@ -3,6 +3,9 @@ import { DEFAULT_OVERSIZE_LIMIT_MB } from './StreamAssembler';
 
 import type { IpsSignatureBody } from './IpsEngine';
 export type UtmAction = 'allow' | 'block' | 'monitor';
+export type CategoryAction = 'block' | 'monitor' | 'warning' | 'authenticate';
+export type UrlFilterAction = UtmAction | 'exempt';
+export type WarningPrompt = 'per-category' | 'per-domain';
 export type SslInspectionMode = 'disable' | 'certificate-inspection' | 'deep-inspection';
 
 export interface AntivirusProfile {
@@ -18,13 +21,17 @@ export interface UrlFilterEntry {
   readonly id: string;
   readonly pattern: string;
   readonly type: 'simple' | 'wildcard' | 'regex';
-  readonly action: UtmAction;
+  readonly action: UrlFilterAction;
 }
 
 export interface CategoryFilterEntry {
   readonly id: string;
   readonly category: number;
-  readonly action: UtmAction;
+  readonly action: CategoryAction;
+  readonly logged: boolean;
+  readonly warnSec: number;
+  readonly prompt: WarningPrompt;
+  readonly groups: readonly string[];
 }
 
 export interface FilterTable {
@@ -38,7 +45,6 @@ export interface WebFilterProfile {
   readonly name: string;
   readonly urlFilterTable?: string;
   readonly categoryFilters: readonly CategoryFilterEntry[];
-  readonly unclassifiedAction: UtmAction;
   readonly logAllUrl: boolean;
   readonly featureSet?: string;
   readonly safeSearch?: readonly ('url' | 'header')[];
@@ -63,21 +69,23 @@ export interface DnsFilterProfile {
   readonly blockAction: 'block' | 'redirect' | 'block-sevrfail';
   readonly redirectPortal?: string;
   readonly redirectPortal6?: string;
-  readonly unclassifiedAction: UtmAction;
   readonly comment?: string;
 }
 
 export interface FileFilterEntry {
   readonly id: string;
+  readonly protocols: readonly string[];
   readonly fileTypes: readonly string[];
   readonly action: UtmAction;
   readonly direction: 'any' | 'incoming' | 'outgoing';
+  readonly passwordProtectedOnly: boolean;
 }
 
 export interface FileFilterProfile {
   readonly name: string;
   readonly entries: readonly FileFilterEntry[];
   readonly scanArchiveContents: boolean;
+  readonly log: boolean;
   readonly comment?: string;
 }
 
@@ -176,50 +184,6 @@ export const DEFAULT_PROTOCOL_OPTIONS: ProtocolOptions = Object.freeze({
   oversizeLimitMb: DEFAULT_OVERSIZE_LIMIT_MB,
   blockOversize: false,
 });
-
-export type UrlCategoryId = number;
-
-export interface UrlCategory {
-  readonly id: UrlCategoryId;
-  readonly name: string;
-  readonly domains: readonly string[];
-}
-
-export const UNCLASSIFIED_CATEGORY = 0;
-
-export const LOCAL_URL_CATEGORIES: readonly UrlCategory[] = Object.freeze([
-  Object.freeze({
-    id: 26, name: 'Social Networking',
-    domains: Object.freeze(['social.example', 'reseau.example', 'lab-social.test']),
-  }),
-  Object.freeze({
-    id: 33, name: 'Games',
-    domains: Object.freeze(['jeux.example', 'games.example', 'lab-games.test']),
-  }),
-  Object.freeze({
-    id: 14, name: 'Adult Materials',
-    domains: Object.freeze(['adulte.example', 'lab-adult.test']),
-  }),
-  Object.freeze({
-    id: 52, name: 'Information Technology',
-    domains: Object.freeze(['docs.example', 'lab-it.test']),
-  }),
-]);
-
-export function categoryOfDomain(host: string): UrlCategoryId {
-  const lowered = host.toLowerCase();
-  for (const category of LOCAL_URL_CATEGORIES) {
-    for (const domain of category.domains) {
-      if (lowered === domain || lowered.endsWith(`.${domain}`)) return category.id;
-    }
-  }
-  return UNCLASSIFIED_CATEGORY;
-}
-
-export function categoryName(id: UrlCategoryId): string {
-  if (id === UNCLASSIFIED_CATEGORY) return 'Unrated';
-  return LOCAL_URL_CATEGORIES.find(category => category.id === id)?.name ?? 'Unrated';
-}
 
 export class UtmProfileStore {
   private readonly antivirus = new Map<string, AntivirusProfile>();

@@ -45,6 +45,22 @@ ne le signale. Retire avec la refutation ci-dessus.
 
 ## Pare-feu FortiGate
 
+### [fortios] le classement FortiGuard est une table locale
+Un profil web neuf porte les 34 filtres de categorie d'un FortiOS 7.6.2 et leurs actions (`block`, `warning`, `authenticate`, `monitor`) agissent.
+Les identifiants et les noms de categorie sont ceux du boitier de reference (`set category ?`), mais le classement des SITES est une table
+(`inspection/UrlCategories.ts`) : quelques noms d'exemple par categorie, les noms et adresses reserves aux laboratoires en 52. Le reste est « Unrated ».
+**Bloque** : la base de Fortinet est un service sous abonnement, non redistribuable ; `www.fortiguard.com` est refuse par le proxy de cet environnement.
+Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
+`ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
+
+### [fortios] attributs acceptes, rendus et sans effet
+Un vrai boitier les accepte et le moteur ne les honore pas ; ils sont gardes pour qu'une configuration importee ne perde rien :
+- `config system link-monitor` : `update-cascade-interface`, `diffservcode`, `class-id`, `ha-priority` ;
+- `config system dhcp server` : `timezone-option`, `auto-configuration`.
+`probe-count` d'une sonde SD-WAN vaut 5 ici et 30 sur le boitier : la-bas c'est la fenetre des dernieres sondes sur laquelle la latence, la gigue et la
+perte sont calculees, ici c'est le nombre de sondes d'une salve. Passer a une fenetre glissante change le moment ou un membre est declare mort dans les
+laboratoires existants (livre, chapitre 18) : a faire avec eux.
+
 ### [fortios] un refus d'`allowaccess` route est BAVARD
 Sous-produit du lot qui a ferme l'incoherence Windows/Linux. Sur le
 segment propre de l'interface, un `ssh` vers une interface qui ne
@@ -543,6 +559,14 @@ ses lignes vont a la derniere commande journalisee du bloc.
 **Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
 passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
 lignes `SID=100` des rendus du livre changent avec elle.
+
+### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
+**Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules
+pieces. Ici la commande est refusee en erreur de syntaxe, comme SKIP TABLESPACE, TABLESPACE, LOGFILE, SPFILE SET, PFILE,
+PASSWORD FILE, OPEN RESTRICTED et SECTION SIZE.
+**Pourquoi ce n'est pas ferme** : une piece ne contient pas le dictionnaire (les comptes, les vues, les droits vivent dans le
+catalogue de la cible, lu ici par la session cible) ; il faut l'ecrire dans l'image du tablespace SYSTEM, un chantier de la taille
+d'un sous-systeme. Les autres clauses n'ont aucune capture : leurs scripts memoire ne sont pas documentes ligne a ligne.
 
 ### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
 **Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)

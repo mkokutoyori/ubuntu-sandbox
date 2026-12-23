@@ -9,7 +9,7 @@ import {
 } from '../../../core/types';
 import { ipv4MulticastToMac } from '../../../core/ip';
 import { ospfWireLength } from '../../../ospf/OspfWire';
-import { OSPFEngine } from '../../../ospf/OSPFEngine';
+import { OSPFEngine, type RedistributedRoute } from '../../../ospf/OSPFEngine';
 import type {
   OSPFNetworkType, OSPFPacket, LSA, RouterLSA, SummaryLSA, ExternalLSA,
 } from '../../../ospf/types';
@@ -86,6 +86,11 @@ interface RipRibRoute {
 }
 const OSPF_DISTANCE = 110;
 
+const routeOrigin = (route: FirewallRoute): string => (route.kind === 'connected' ? 'connected' : route.protocol ?? 'static');
+
+const isDefaultRoute = (route: { readonly network: string; readonly mask: string }): boolean =>
+  route.network === '0.0.0.0' && route.mask === '0.0.0.0';
+
 function authTypeOf(mode: string | undefined): number {
   if (mode === 'message-digest') return 2;
   if (mode === 'text') return 1;
@@ -104,6 +109,7 @@ export class FirewallRouting {
   private ospf: OSPFEngine | null = null;
   private ripConfig: RipConfiguration = RIP_DEFAULTS;
   private ospfConfig: OspfConfiguration = OSPF_DEFAULTS;
+  private redistributesIntoOspf = false;
 
   constructor(private readonly deps: FirewallRoutingDeps) {
     this.bgpService = new FirewallBgp({
@@ -195,7 +201,26 @@ export class FirewallRouting {
 
     this.ospf = engine;
     this.activateOspfInterfaces();
+    this.refreshOspfRedistribution();
     return undefined;
+  }
+
+  refreshOspfRedistribution(): void {
+    const { redistribute, defaultInformation, defaultMetric } = this.ospfConfig;
+    if (this.ospf === null || (redistribute.length === 0 && defaultInformation === 'disable' && !this.redistributesIntoOspf)) return;
+    this.redistributesIntoOspf = redistribute.length > 0 || defaultInformation !== 'disable';
+
+    const held = this.deps.selectedRoutes().filter(route => routeOrigin(route) !== 'ospf');
+    const chosen: RedistributedRoute[] = redistribute.flatMap(entry => held
+      .filter(route => routeOrigin(route) === entry.source && !isDefaultRoute(route))
+      .filter(route => entry.routeMap === undefined || this.routeMapPermits(entry.routeMap, route.network, route.mask))
+      .map(route => ({
+        network: route.network, mask: route.mask, metric: entry.metric || defaultMetric, metricType: entry.metricType,
+      })));
+    if (defaultInformation === 'always' || (defaultInformation === 'enable' && held.some(isDefaultRoute))) {
+      chosen.push({ network: '0.0.0.0', mask: '0.0.0.0', metric: defaultMetric, metricType: 2 });
+    }
+    this.ospf.replaceRedistributedRoutes(chosen);
   }
 
   getRip(): RIPEngine | null { return this.rip; }
@@ -415,6 +440,7 @@ export class FirewallRouting {
 
   refreshInterfaces(): void {
     this.activateOspfInterfaces();
+    this.refreshOspfRedistribution();
   }
 
   private activateOspfInterfaces(): void {

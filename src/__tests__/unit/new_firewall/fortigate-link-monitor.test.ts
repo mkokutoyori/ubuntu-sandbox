@@ -105,7 +105,7 @@ describe('FortiGate link-monitor', () => {
     ]);
     const status = await fw.executeCommand('diagnose sys link-monitor status');
     expect(status).toMatch(/state: dead/);
-    expect(status).toMatch(/Status: die/);
+    expect(status).toMatch(/Status: dead/);
   });
 
   it('an unimplemented protocol is refused', async () => {

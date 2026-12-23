@@ -3,7 +3,7 @@ import { CUSTOM_AREAS } from '../../../authz/AccessAreas';
 import { passwordPolicyRefusal } from './passwordPolicy';
 import * as rejections from './rejections';
 import {
-  addressMask, choice, refList, reference, text, word,
+  addressMask, choice, count, enable, refList, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
 
@@ -107,13 +107,14 @@ export const SYSTEM_ACCPROFILE: FortiTableSpec = {
   scope: 'global',
   accessGroup: 'sysgrp',
   renderOrder: 560,
-  omitDefaultsInShow: true,
   help: 'Configure access profiles for system administrators.',
   predefined: ['super_admin', 'prof_admin'],
   attributes: [
     { ...word('name', 'Profile name.'), readOnly: true },
     text('comments', 'Comment.'),
     ...rightsAttributes(),
+    enable('admintimeout-override', 'Enable/disable overriding the global administrator idle timeout.'),
+    { ...count('admintimeout', 'Administrator timeout for this access profile (0 - 480 min, default = 10, 0 means never timeout).', 0, 480, 10), availableWhen: (object: FortiObjectView) => object.effective('admintimeout-override')[0] === 'enable' },
   ],
   children: permissionTables(),
   onCommit(object, context) {
@@ -131,6 +132,8 @@ export const SYSTEM_ACCPROFILE: FortiTableSpec = {
       rights,
       permissions,
       comments: object.effective('comments')[0] || undefined,
+      idleTimeoutMin: object.effective('admintimeout-override')[0] === 'enable'
+        ? Number(object.effective('admintimeout')[0] ?? '10') : undefined,
     });
   },
   onDelete(key, context) {
@@ -174,6 +177,8 @@ export const SYSTEM_ADMIN: FortiTableSpec = {
         fortitoken: NO_TOKEN, email: NO_TOKEN, sms: NO_TOKEN,
       },
     },
+    enable('allow-remove-admin-session', 'Enable/disable allow admin session to be removed by privileged admin users.', true),
+    { ...enable('remote-auth', 'Enable/disable authentication using a remote RADIUS, LDAP, or TACACS+ server.'), unimplementedValues: { enable: 'an administrator is authenticated by the local password of this unit only.' } },
     text('comments', 'Comment.'),
   ],
   onCommit(object, context) {
@@ -230,7 +235,10 @@ export const SYSTEM_API_USER: FortiTableSpec = {
     text('comments', 'Comment.'),
     { ...text('api-key', 'Admin user password.'), quoted: true, secret: true },
     reference('accprofile', 'Admin user access profile.', ['system accprofile']),
-    refList('vdom', 'Virtual domains.', ['vdom']),
+    { ...refList('vdom', 'Virtual domains.', ['vdom']), availableWhen: (object: FortiObjectView) => object.setting('system global', 'vdom-mode')[0] === 'multi-vdom' },
+    { ...reference('schedule', 'Schedule name.', ['firewall schedule recurring', 'firewall schedule onetime', 'firewall schedule group']), unknownReferenceCode: -3 },
+    text('cors-allow-origin', 'Value for Access-Control-Allow-Origin on API responses. Avoid using "*" if possible.'),
+    { ...enable('peer-auth', 'Enable/disable peer authentication.'), unimplementedValues: { enable: 'the REST API does not ask its client for a certificate.' } },
   ],
   children: [{
     path: ['trusthost'],
@@ -258,6 +266,7 @@ export const SYSTEM_API_USER: FortiTableSpec = {
     context.device.applyApiUser({
       name: object.key,
       apiKey: object.effective('api-key')[0] || undefined,
+      schedule: object.effective('schedule')[0] || undefined,
       profile: object.effective('accprofile')[0] ?? 'no_access',
       trustHosts: hosts.flatMap((entry, index) => {
         const declared = entry.effective('ipv4-trusthost');

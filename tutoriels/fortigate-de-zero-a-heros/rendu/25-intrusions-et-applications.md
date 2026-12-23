@@ -72,6 +72,8 @@ FGT-CLV (10) # set utm-status enable
 FGT-CLV (10) # set inspection-mode flow
 FGT-CLV (10) # set ips-sensor "IPS-Publication"
 FGT-CLV (10) # next
+This policy has the following warnings:
+The non-inspection profile doesn't perform SSL inspection.
 FGT-CLV (policy) # end
 ```
 
@@ -100,7 +102,7 @@ FGT-CLV # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=06:12:15 eventtime=1798002735922947800 logid="0419016384" type="utm" subtype="ips" level="alert" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=10 sessionid=10 srcip=198.51.100.20 srcport=45002 srcintf="wan1" dstip=192.0.2.9 dstport=80 dstintf="port2" proto=6 service="HTTP" profile="IPS-Publication" action="dropped" direction="outgoing" attack="Clairval.Lecture.Passwd" severity="high" msg="Clairval.Lecture.Passwd"
+1: date=2026-12-23 time=12:38:46 eventtime=1798025926905968400 logid="0419016384" type="utm" subtype="ips" level="alert" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=10 sessionid=10 srcip=198.51.100.20 srcport=39534 srcintf="wan1" dstip=192.0.2.9 dstport=80 dstintf="port2" proto=6 service="HTTP" profile="IPS-Publication" action="dropped" direction="outgoing" attack="Clairval.Lecture.Passwd" severity="high" msg="Clairval.Lecture.Passwd"
 ```
 
 L'adresse de l'attaquant, la cible, le nom de l'attaque, sa gravité, et surtout `action="dropped"` : elle a été **arrêtée**. Avec `detected`, elle aurait seulement été remarquée.
@@ -165,7 +167,6 @@ config application list
         config entries
             edit 1
                 set application 16060
-                set action block
             next
         end
     next
@@ -198,8 +199,8 @@ FGT-CLV # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=06:12:20 eventtime=1798002740923384800 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=13 srcip=10.60.10.10 srcport=50960 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=22 dstintf="wan1" proto=6 service="SSH" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
-2: date=2026-12-23 time=06:12:20 eventtime=1798002740923456300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=14 srcip=10.60.10.10 srcport=53544 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=8443 dstintf="wan1" proto=6 service="tcp/8443" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
+1: date=2026-12-23 time=12:38:51 eventtime=1798025931906402800 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=13 srcip=10.60.10.10 srcport=42944 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=22 dstintf="wan1" proto=6 service="SSH" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
+2: date=2026-12-23 time=12:38:51 eventtime=1798025931906474500 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=14 srcip=10.60.10.10 srcport=53038 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=8443 dstintf="wan1" proto=6 service="tcp/8443" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
 ```
 
 La seconde ligne est la plus parlante : `dstport=8443`, `service="tcp/8443"`, un port sans nom… et pourtant `app="SSH"`. Le port avait menti, l'application a été reconnue.
@@ -225,21 +226,21 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "AGENTS"
         set dstintf "wan1"
+        set action accept
         set srcaddr "all"
         set dstaddr "all"
-        set service "HTTP" "HTTPS"
         set schedule "always"
-        set action accept
+        set service "HTTP" "HTTPS"
+        set utm-status enable
+        set inspection-mode proxy
+        set ssl-ssh-profile "INSPECTION-Clairval"
+        set av-profile "AV-Clairval"
+        set application-list "APPLIS-Agents"
+        set logtraffic all
         set nat enable
         set ippool enable
         set poolname "SORTIE-AGENTS"
-        set logtraffic all
         set groups "GRP-Guichet" "GRP-Conseil" "GRP-Stagiaires"
-        set utm-status enable
-        set av-profile "AV-Clairval"
-        set application-list "APPLIS-Agents"
-        set ssl-ssh-profile "INSPECTION-Clairval"
-        set inspection-mode proxy
     next
 end
 ```

@@ -65,13 +65,13 @@ config firewall policy
         set uuid 46595824-86fd-13b3-e574-09f1b401f81a
         set srcintf "port2"
         set dstintf "wan1"
+        set action accept
         set srcaddr "SRV-WEB-prive"
         set dstaddr "all"
-        set service "HTTP" "HTTPS" "DNS"
         set schedule "always"
-        set action accept
-        set nat enable
+        set service "HTTP" "HTTPS" "DNS"
         set logtraffic all
+        set nat enable
     next
 end
 ```

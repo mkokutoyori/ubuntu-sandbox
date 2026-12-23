@@ -13,7 +13,7 @@ import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
 import { followSynonyms } from './naming/SynonymResolution';
 import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
-import { OracleInstance } from './OracleInstance';
+import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
 import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
 import { mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
@@ -28,7 +28,14 @@ import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
 import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
 import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
-import { sysAuditRecord } from './security/audit/OsAuditFile';
+import { sysAuditRecord, type SysAuditFields } from './security/audit/OsAuditFile';
+import {
+  INSTANCE_STARTED, mountStep, openStep, SGA_SHOWN, shutdownSteps, type LifecycleStep, type StartupOutcome,
+} from './security/audit/InstanceLifecycleAudit';
+import type { ShutdownStatement } from '../engine/parser/ASTNode';
+
+const UNKNOWN_TERMINAL = 'UNKNOWN';
+const OUTSIDE_THE_INSTANCE: Pick<OsAuditProcess, 'orapid' | 'image' | 'beforeMount'> = { orapid: IDLE_INSTANCE_ORACLE_PID, image: '', beforeMount: true };
 import { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditSession';
 import { mandatorilyAuditedPackageOwner } from './security/audit/unified/UnifiedAuditTarget';
 import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
@@ -63,15 +70,18 @@ export interface AdminConnectAuth {
   username?: string;
   password?: string;
   transport?: ConnectTransport;
+  followsStartup?: boolean;
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, sessionTraceFileName } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
+import type { DatabaseDuplicationPort, DatabaseFileRequest, ShippedDatabaseFile } from './ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
 import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, anonymousBlockOfExecute } from './cursor/cursorLifecycle';
@@ -501,15 +511,68 @@ export class OracleDatabase implements SqlCommandHost {
   private appendSysAudit(
     process: OsAuditProcess | null,
     info: Pick<ConnectionInfo, 'auditUser' | 'role' | 'osCtx' | 'transport'>,
-    action: string, actionNumber: number, status: number,
+    action: string, actionNumber: number, status: number, moment: Partial<Pick<SysAuditFields, 'dbid' | 'sessionId' | 'clientTerminal'>> = {},
   ): void {
     if (process === null || this.catalog.auditTrailMode().xml) return;
     const osCtx = info.osCtx ?? DEFAULT_OS_CONTEXT;
-    this.instance.osAuditTrail.append(process, sysAuditRecord(this.instance.osAuditStamp(), {
+    this.instance.osAuditTrail.append(process, sysAuditRecord({
       action, databaseUser: info.auditUser ?? '/', privilege: info.role ?? 'NONE', clientUser: osCtx.osUser,
-      clientTerminal: osCtx.terminal, status, dbid: this.instance.getDbId(), sessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
-      userhost: osCtx.hostname, clientAddress: this.clientAddress(info.transport ?? 'beq', osCtx), actionNumber,
+      clientTerminal: osCtx.terminal, status, dbid: this.instance.identifiesDatabase() ? this.instance.getDbId() : null,
+      sessionId: this.instance.state === 'SHUTDOWN' ? null : ADMINISTRATIVE_AUDIT_SESSION_ID,
+      userhost: osCtx.hostname, clientAddress: this.clientAddress(info.transport ?? 'beq', osCtx), actionNumber, ...moment,
     }));
+  }
+
+  private auditLifecycleStep(process: OsAuditProcess | null, info: ConnectionInfo, step: LifecycleStep, moment: Partial<SysAuditFields> = {}): void {
+    const optional = step.action === 'ALTER DATABASE' || step.action === 'SELECT';
+    if (optional && !sysOperationsAudited(this.instance)) return;
+    this.appendSysAudit(process, info, step.text, auditActionNumber(step.action), step.returncode,
+      { dbid: step.identifiesDatabase ? this.instance.getDbId() : null, sessionId: ADMINISTRATIVE_AUDIT_SESSION_ID, ...moment });
+  }
+
+  auditShutdown(sid: number, mode: ShutdownStatement['mode']): void {
+    const info = this.connections.get(sid);
+    if (info === undefined) return;
+    const process = this.instance.auditProcessOf(sid);
+    for (const step of shutdownSteps(this.instance.state, mode)) this.auditLifecycleStep(process, info, step);
+  }
+
+  private auditReconnection(process: OsAuditProcess | null, info: ConnectionInfo, moment: Partial<SysAuditFields> = {}): void {
+    this.appendSysAudit(process, info, 'CONNECT', auditActionNumber('LOGON'), 0, moment);
+  }
+
+  attachToIdleInstance(sid: number): void {
+    const info = this.connections.get(sid);
+    if (info === undefined || this.instance.getServerProcess(sid) !== undefined) return;
+    this.instance.spawnServerProcess({
+      sessionSid: sid, serial: info.serial, username: info.username, osUser: (info.osCtx ?? DEFAULT_OS_CONTEXT).osUser, local: info.transport !== 'tcp',
+    });
+    const process = this.instance.auditProcessOf(sid);
+    this.auditReconnection(process === null ? null : { ...process, ...OUTSIDE_THE_INSTANCE }, info, { dbid: null, sessionId: null });
+  }
+
+  abandonIdleSession(sid: number, outcome: StartupOutcome): void {
+    const info = this.connections.get(sid);
+    if (info === undefined) return;
+    this.auditLifecycleStep(this.instance.auditProcessOf(sid), info, INSTANCE_STARTED, { sessionId: 0, clientTerminal: UNKNOWN_TERMINAL });
+    const mounting = mountStep(outcome);
+    if (mounting !== null) {
+      this.instance.withTransientServerProcess(info.transport !== 'tcp', spawned => {
+        const process = { ...spawned, beforeMount: true };
+        this.auditReconnection(process, info, { dbid: null });
+        this.auditLifecycleStep(process, info, SGA_SHOWN);
+        this.auditLifecycleStep(process, info, mounting);
+      });
+    }
+    this.connections.delete(sid);
+    this.securityEngine.closeSession(String(sid));
+    this.closeSession(sid);
+  }
+
+  auditSessionAfterStartup(sid: number, outcome: StartupOutcome): void {
+    const info = this.connections.get(sid);
+    const step = outcome.requested === 'NOMOUNT' ? SGA_SHOWN : openStep(outcome);
+    if (info !== undefined && step !== null) this.auditLifecycleStep(this.instance.auditProcessOf(sid), info, step);
   }
 
   recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void {
@@ -1108,7 +1171,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
       connInfo.executor = executor;
-      this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
+      if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
     });
   }
@@ -1182,7 +1245,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
       connInfo.executor = executor;
-      this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
+      if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
     });
   }
@@ -1315,33 +1378,35 @@ export class OracleDatabase implements SqlCommandHost {
     return null;
   }
 
-  receiveShippedDatafile(shipped: {
-    kind: 'DATAFILE' | 'CONTROLFILE';
-    fileNo: number; path: string; tablespace: string; tablespaceType: string;
-    sizeBytes: number; body: string; fromDbUniqueName: string;
-  }): void {
-    if (shipped.kind === 'CONTROLFILE') {
-      this.instance.noteDatafileShipped(0, shipped.path, shipped.body);
-      return;
-    }
-    const name = shipped.tablespace.toUpperCase();
-    if (!this.storage.tablespaceExists(name)) {
-      this.storage.createTablespace({
-        name,
-        type: shipped.tablespaceType === 'TEMPORARY' || shipped.tablespaceType === 'UNDO'
-          ? shipped.tablespaceType : 'PERMANENT',
-        status: 'ONLINE',
-        datafiles: [{
-          path: shipped.path,
-          size: `${Math.max(1, Math.round(shipped.sizeBytes / 1_048_576))}M`,
-          autoextend: false,
-        }],
-        blockSize: 8192,
-      });
-    }
+  private _duplicationPort: DatabaseDuplicationPort | null = null;
+
+  setDuplicationPort(port: DatabaseDuplicationPort): void { this._duplicationPort = port; }
+
+  receiveShippedDatafile(shipped: ShippedDatabaseFile): string {
+    if (shipped.kind === 'CONTROLFILE' && shipped.database !== undefined) this._duplicationPort?.adopt(shipped.database);
+    const path = shipped.log === undefined ? shipped.path : this.instance.archivedLogPathFor(shipped.log.sequence);
+    const refused = this.instance.createShippedFile(path, shipped.body);
+    if (refused !== null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040, ...osErrorLines(refused, 3)].join('\n'));
+    if (shipped.log !== undefined) this.instance.catalogArchivedLog(path, shipped.log.sequence, shipped.log.firstScn);
+    if (shipped.kind === 'DATAFILE') this.loadShippedTablespace(shipped);
+    return path;
+  }
+
+  private loadShippedTablespace(shipped: ShippedDatabaseFile): void {
     const payload = parseDatafileImage(shipped.body);
     if (payload) this.storage.loadTablespace(payload);
-    this.instance.noteDatafileShipped(shipped.fileNo, shipped.path, shipped.body);
+    this.instance.logAlertEvent(`Datafile ${shipped.fileNo} received from ${shipped.fromDbUniqueName}: ${shipped.path}`);
+  }
+
+  serveDatabaseFile(request: DatabaseFileRequest): { fileText?: string; mountedDatabase?: MountedDatabaseDescription } {
+    if (request.operation === 'DESCRIBE') return { mountedDatabase: this._duplicationPort?.describe() };
+    if (request.operation === 'REMOVE') {
+      if (this.instance.removeDeviceFile(request.path)) this.instance.forgetArchivedLog(request.path);
+      return {};
+    }
+    const text = this.instance.readDeviceFile(request.path);
+    if (text === null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19505, request.path), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n'));
+    return { fileText: text };
   }
 
   /**

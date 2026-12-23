@@ -84,6 +84,15 @@
  * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
+ *
+ * The book corpus (`fortios-book-corpus.txt`, 1575 lines) is every configuration line the FortiGate book makes its reader type, in the order of the
+ * chapters, on the VLAN interfaces bk1-bk6 and bkw1-bkw2 because the image has a single port. The real box accepts it. Measured on its first replay: 72 of
+ * 1572 answers differed; fixed: `show` leaves out a value typed at its default, the attribute order of a policy, of an address group and of a schedule,
+ * the notices printed on `next` (a route to everything, a profile without SSL inspection), the policy name already used, the interface held by a zone or
+ * by the SD-WAN, the 34 category filters of a new web filter profile, the factory schedules, SD-WAN zone and health checks, the redistribution blocks of
+ * OSPF. No divergence is left: 33 answers that show the evaluation licence of the image (3 policies, 1 profile, DES only) or its state are excluded.
+ * The web and DNS filtering corpus (`fortios-webcat-corpus.txt`, 165 lines) types the category filters, the URL and domain filter lists and the FortiGuard
+ * ports: 15 answers differed at the first replay, all closed (`get` and `show` inside a nested table, the empty entry and the unnamed list, `warning-duration-type`).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -94,7 +103,7 @@ import '../../new_firewall/fortigateBatteryHarness';
 
 interface CapturedAnswer { index: number; command: string; prompt: string; output: string | null }
 type KnownDivergences = Record<string, { command: string; reason: string }>;
-interface FixtureSet { name: string; corpus: string[]; capture: CapturedAnswer[]; known: KnownDivergences }
+interface FixtureSet { name: string; corpus: string[]; capture: CapturedAnswer[]; known: KnownDivergences; accepted?: boolean }
 
 const FIXTURES = join(__dirname, 'fixtures');
 const readLines = (file: string): string[] => readFileSync(join(FIXTURES, file), 'utf8').split('\n').filter((line) => line !== '');
@@ -285,6 +294,19 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpn2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-vpn2-known-divergences.json'),
   },
+  {
+    name: 'web and dns filtering corpus',
+    corpus: readLines('fortios-webcat-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-webcat-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-webcat-known-divergences.json'),
+  },
+  {
+    name: 'fortigate book corpus',
+    accepted: true,
+    corpus: readLines('fortios-book-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-book-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-book-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -303,7 +325,7 @@ async function replay(corpus: string[]): Promise<Map<number, { prompt: string; o
   return answers;
 }
 
-describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known }) => {
+describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known, accepted }) => {
   const matches = (answer: CapturedAnswer, mine: { prompt: string; output: string }): boolean =>
     mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
@@ -339,6 +361,7 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
-    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(2);
+const refused = firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length;
+    expect(accepted === true ? refused === 0 : refused > 2).toBe(true);
   }, 120_000);
 });

@@ -1,0 +1,1575 @@
+config system console
+set output standard
+end
+config system interface
+edit "bk1"
+set vdom root
+set interface port1
+set vlanid 101
+next
+edit "bk2"
+set vdom root
+set interface port1
+set vlanid 102
+next
+edit "bk3"
+set vdom root
+set interface port1
+set vlanid 103
+next
+edit "bk4"
+set vdom root
+set interface port1
+set vlanid 104
+next
+edit "bk5"
+set vdom root
+set interface port1
+set vlanid 105
+next
+edit "bk6"
+set vdom root
+set interface port1
+set vlanid 106
+next
+edit "bkw1"
+set vdom root
+set interface port1
+set vlanid 107
+next
+edit "bkw2"
+set vdom root
+set interface port1
+set vlanid 108
+next
+end
+config system global
+end
+end
+config system interface
+end
+config system interface
+edit bkw1
+set mode static
+set ip 203.0.113.2 255.255.255.252
+set allowaccess ping
+next
+edit bk1
+set mode static
+set ip 192.168.10.1 255.255.255.0
+set allowaccess ping https ssh
+next
+edit bk2
+set mode static
+set ip 192.168.20.1 255.255.255.0
+set allowaccess ping
+next
+end
+config router static
+edit 1
+set dst 0.0.0.0 0.0.0.0
+set gateway 203.0.113.1
+set device "bkw1"
+next
+end
+show router static
+config system interface
+edit bk3
+set mode static
+set ip 192.168.30.1 255.255.255.0
+set allowaccess ping
+next
+end
+config router static
+edit 2
+set dst 10.50.0.0 255.255.255.0
+set gateway 203.0.113.1
+set device "bkw1"
+set comment "Agence de Valmont"
+next
+end
+config router static
+delete 2
+end
+config firewall address
+edit "LAN-Postes"
+set subnet 192.168.10.0 255.255.255.0
+next
+edit "SRV-WEB-prive"
+set subnet 192.168.20.10 255.255.255.255
+set comment "Serveur web de la DMZ"
+next
+edit "PC-COMPTA"
+set subnet 192.168.10.11 255.255.255.255
+next
+edit "PC-ADMIN"
+set subnet 192.168.10.10 255.255.255.255
+next
+end
+show firewall address "SRV-WEB-prive"
+config firewall addrgrp
+edit "POSTES-SENSIBLES"
+set member "PC-COMPTA" "PC-ADMIN"
+next
+end
+show firewall addrgrp "POSTES-SENSIBLES"
+config firewall service custom
+edit "RDV-8080"
+set tcp-portrange 8080
+set comment "Application de rendez-vous"
+next
+end
+show firewall service custom "RDV-8080"
+config firewall schedule recurring
+edit "HEURES-BUREAU"
+set day monday tuesday wednesday thursday friday
+set start 08:00
+set end 18:00
+next
+end
+show firewall schedule recurring
+config firewall policy
+edit 1
+set name "LAN-vers-Internet"
+set srcintf "bk1"
+set dstintf "bkw1"
+set srcaddr "LAN-Postes"
+set dstaddr "all"
+set service "ALL"
+set action accept
+set schedule "always"
+set nat enable
+set logtraffic all
+next
+end
+show firewall policy
+config firewall policy
+edit 2
+set name "Compta-bloquee"
+set srcintf "bk1"
+set dstintf "bkw1"
+set srcaddr "PC-COMPTA"
+set dstaddr "all"
+set service "ALL"
+set action deny
+set schedule "always"
+set logtraffic all
+next
+move 2 before 1
+end
+config firewall vip
+edit "VIP-WEB"
+set extintf "bkw1"
+set extip 203.0.113.2
+set mappedip "192.168.20.10"
+set portforward enable
+set protocol tcp
+set extport 80
+set mappedport 80
+next
+end
+show firewall vip
+config firewall policy
+edit 3
+set name "Internet-vers-Web"
+set srcintf "bkw1"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "VIP-WEB"
+set service "HTTP"
+set action accept
+set schedule "always"
+set logtraffic all
+next
+end
+config firewall policy
+delete 3
+edit 4
+set name "LAN-vers-DMZ"
+set srcintf "bk1"
+set dstintf "bk2"
+set srcaddr "LAN-Postes"
+set dstaddr "SRV-WEB-prive"
+set service "HTTP" "HTTPS" "PING"
+set action accept
+set schedule "always"
+set logtraffic all
+next
+end
+config firewall policy
+delete 2
+edit 5
+set name "DMZ-vers-Internet"
+set srcintf "bk2"
+set dstintf "bkw1"
+set srcaddr "SRV-WEB-prive"
+set dstaddr "all"
+set service "HTTP" "HTTPS" "DNS"
+set action accept
+set schedule "always"
+set nat enable
+set logtraffic all
+next
+end
+show firewall policy 5
+config system interface
+edit bk3
+set allowaccess ping
+next
+end
+config system dhcp server
+edit 1
+set interface "bk3"
+set default-gateway 192.168.30.1
+set netmask 255.255.255.0
+set lease-time 86400
+config ip-range
+edit 1
+set start-ip 192.168.30.100
+set end-ip 192.168.30.199
+next
+end
+set dns-service default
+set status enable
+next
+end
+config system dhcp server
+edit 1
+config reserved-address
+edit 1
+set ip 192.168.30.50
+set mac 02:00:00:00:00:36
+set description "Poste de la salle de reunion"
+next
+end
+next
+end
+config system dns
+set primary 198.51.100.10
+set secondary 198.51.100.11
+end
+config system dns-server
+edit "bk3"
+set mode recursive
+next
+end
+config system dns-database
+edit "brumevent"
+set domain "brumevent.local"
+set type primary
+set view shadow
+set authoritative disable
+config dns-entry
+edit 1
+set hostname "srv-web"
+set ip 192.168.20.10
+next
+edit 2
+set hostname "fgt"
+set ip 192.168.30.1
+next
+end
+next
+end
+show system dns-database
+config system ntp
+set ntpsync enable
+set type custom
+config ntpserver
+edit 1
+set server 198.51.100.10
+next
+end
+end
+config webfilter urlfilter
+edit 1
+set name "Sites-interdits"
+config entries
+edit 1
+set url "example.com"
+set type simple
+set action block
+next
+edit 2
+set url "*.example.org"
+set type wildcard
+set action block
+next
+end
+next
+end
+show webfilter urlfilter
+config webfilter profile
+edit "WEB-Agence"
+set feature-set flow
+set comment "Filtrage web de la Caisse"
+config web
+set urlfilter-table 1
+end
+set log-all-url enable
+next
+end
+show webfilter profile "WEB-Agence"
+config firewall policy
+edit 1
+set utm-status enable
+set inspection-mode flow
+set webfilter-profile "WEB-Agence"
+set ssl-ssh-profile "certificate-inspection"
+next
+end
+show firewall policy 1
+config file-filter profile
+edit "FICHIERS-Agence"
+set feature-set flow
+set log enable
+config rules
+edit "Pas-d-executables"
+set protocol http ftp
+set action block
+set direction any
+set file-type "exe" "msi"
+next
+end
+next
+end
+config firewall policy
+edit 1
+set file-filter-profile "FICHIERS-Agence"
+next
+end
+config webfilter urlfilter
+edit 1
+config entries
+edit 3
+set url "*.jeux-en-ligne.test"
+set type wildcard
+set action block
+next
+end
+next
+end
+config system global
+end
+config system interface
+edit bkw1
+set mode static
+set ip 203.0.113.6 255.255.255.252
+set allowaccess ping
+next
+edit bk1
+set mode static
+set ip 10.50.0.1 255.255.255.0
+set allowaccess ping https ssh
+next
+end
+config router static
+edit 1
+set gateway 203.0.113.5
+set device "bkw1"
+next
+end
+config vpn ipsec phase1-interface
+edit "VPN-Valmont"
+set interface "bkw1"
+set ike-version 2
+set peertype any
+set net-device disable
+set proposal aes256-sha256
+set dhgrp 14
+set remote-gw 203.0.113.6
+set psksecret "CleDeLaCaisse2026!"
+set dpd on-idle
+next
+end
+config vpn ipsec phase1-interface
+edit "VPN-Valmont"
+set interface "bkw1"
+set ike-version 2
+set peertype any
+set net-device disable
+set proposal aes256-sha256
+set dhgrp 14
+set remote-gw 203.0.113.2
+set psksecret "CleDeLaCaisse2026!"
+set dpd on-idle
+next
+end
+config vpn ipsec phase2-interface
+edit "VPN-Valmont-P2"
+set phase1name "VPN-Valmont"
+set proposal aes256-sha256
+set pfs enable
+set dhgrp 14
+set src-subnet 192.168.10.0 255.255.255.0
+set dst-subnet 10.50.0.0 255.255.255.0
+set auto-negotiate enable
+next
+end
+config vpn ipsec phase2-interface
+edit "VPN-Valmont-P2"
+set phase1name "VPN-Valmont"
+set proposal aes256-sha256
+set pfs enable
+set dhgrp 14
+set src-subnet 10.50.0.0 255.255.255.0
+set dst-subnet 192.168.10.0 255.255.255.0
+set auto-negotiate enable
+next
+end
+config firewall address
+edit "NET-VALMONT"
+set subnet 10.50.0.0 255.255.255.0
+next
+end
+config router static
+edit 10
+set dst 10.50.0.0 255.255.255.0
+set device "VPN-Valmont"
+next
+end
+config firewall policy
+delete 5
+edit 20
+set name "Brumevent-vers-Valmont"
+set srcintf "bk1"
+set dstintf "VPN-Valmont"
+set srcaddr "LAN-Postes"
+set dstaddr "NET-VALMONT"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+delete 1
+edit 21
+set name "Valmont-vers-Brumevent"
+set srcintf "VPN-Valmont"
+set dstintf "bk1"
+set srcaddr "NET-VALMONT"
+set dstaddr "LAN-Postes"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+end
+config firewall address
+edit "NET-VALMONT"
+set subnet 10.50.0.0 255.255.255.0
+next
+edit "NET-BRUMEVENT"
+set subnet 192.168.10.0 255.255.255.0
+next
+end
+config router static
+edit 10
+set dst 192.168.10.0 255.255.255.0
+set device "VPN-Valmont"
+next
+end
+config firewall policy
+edit 20
+set name "Valmont-vers-Brumevent"
+set srcintf "bk1"
+set dstintf "VPN-Valmont"
+set srcaddr "NET-VALMONT"
+set dstaddr "NET-BRUMEVENT"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+edit 21
+set name "Brumevent-vers-Valmont"
+set srcintf "VPN-Valmont"
+set dstintf "bk1"
+set srcaddr "NET-BRUMEVENT"
+set dstaddr "NET-VALMONT"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+end
+config vpn ipsec phase1-interface
+edit "VPN-Valmont"
+set psksecret "UneAutreCle0000!"
+next
+end
+config vpn ipsec phase1-interface
+edit "VPN-Valmont"
+set psksecret "CleDeLaCaisse2026!"
+next
+end
+config vpn ipsec phase2-interface
+edit "VPN-Valmont-P2"
+set dst-subnet 192.168.99.0 255.255.255.0
+next
+end
+config vpn ipsec phase2-interface
+edit "VPN-Valmont-P2"
+set dst-subnet 192.168.10.0 255.255.255.0
+next
+end
+config firewall policy
+delete 21
+end
+config firewall policy
+edit 21
+set name "Brumevent-vers-Valmont"
+set srcintf "VPN-Valmont"
+set dstintf "bk1"
+set srcaddr "NET-BRUMEVENT"
+set dstaddr "NET-VALMONT"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+end
+config user local
+edit "marie.durand"
+set type password
+set passwd "Direction2026!"
+set status enable
+next
+end
+config user group
+edit "GRP-Teletravailleurs"
+set member "marie.durand"
+next
+end
+config firewall address
+edit "NET-VPN-Clients"
+set subnet 192.168.200.0 255.255.255.0
+next
+end
+config vpn ipsec phase1-interface
+edit "VPN-Teletravail"
+set type dynamic
+set interface "bkw1"
+set ike-version 1
+set mode aggressive
+set peertype any
+set net-device disable
+set mode-cfg enable
+set proposal aes256-sha256
+set dhgrp 14
+set xauthtype auto
+set authusrgrp "GRP-Teletravailleurs"
+set psksecret "CleTeletravail2026!"
+set ipv4-start-ip 192.168.200.10
+set ipv4-end-ip 192.168.200.50
+set ipv4-netmask 255.255.255.0
+set ipv4-split-include "LAN-Postes"
+set ipv4-dns-server1 192.168.10.1
+set dpd on-idle
+next
+end
+config vpn ipsec phase2-interface
+edit "VPN-Teletravail-P2"
+set phase1name "VPN-Teletravail"
+set proposal aes256-sha256
+set pfs enable
+set dhgrp 14
+next
+end
+config firewall policy
+delete 21
+edit 30
+set name "Teletravail-vers-LAN"
+set srcintf "VPN-Teletravail"
+set dstintf "bk1"
+set srcaddr "NET-VPN-Clients"
+set dstaddr "LAN-Postes"
+set groups "GRP-Teletravailleurs"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+end
+config user local
+edit "paul.martin"
+set type password
+set passwd "Clientele2026!"
+set status enable
+next
+end
+config user group
+edit "GRP-Teletravailleurs"
+append member "paul.martin"
+next
+end
+config firewall address
+edit "NET-VPN-Nomades"
+set subnet 192.168.201.0 255.255.255.0
+next
+end
+config vpn ipsec phase1-interface
+edit "VPN-Nomades"
+set type dynamic
+set interface "bkw1"
+set ike-version 2
+set authmethod signature
+set certificate "FGT-VPN"
+set peertype any
+set net-device disable
+set mode-cfg enable
+set proposal aes256-sha256
+set dhgrp 14
+set eap enable
+set eap-identity send-request
+set authusrgrp "GRP-Teletravailleurs"
+set ipv4-start-ip 192.168.201.10
+set ipv4-end-ip 192.168.201.50
+set ipv4-netmask 255.255.255.0
+set ipv4-dns-server1 192.168.10.1
+set dpd on-idle
+next
+end
+config vpn ipsec phase2-interface
+edit "VPN-Nomades-P2"
+set phase1name "VPN-Nomades"
+set proposal aes256-sha256
+set pfs enable
+set dhgrp 14
+next
+end
+config firewall policy
+delete 30
+edit 31
+set name "Nomades-vers-LAN"
+set srcintf "VPN-Nomades"
+set dstintf "bk1"
+set srcaddr "NET-VPN-Nomades"
+set dstaddr "LAN-Postes"
+set groups "GRP-Teletravailleurs"
+set action accept
+set schedule "always"
+set service "ALL"
+set logtraffic all
+next
+end
+config firewall policy
+edit 4
+append service "SSH"
+next
+end
+show firewall policy 4
+config system interface
+edit "lo-ospf"
+set vdom "root"
+set type loopback
+set ip 10.255.255.1 255.255.255.255
+next
+end
+config router ospf
+set router-id 10.255.255.1
+config area
+edit 0.0.0.0
+next
+end
+config network
+edit 1
+set prefix 203.0.113.0 255.255.255.252
+set area 0.0.0.0
+next
+edit 2
+set prefix 192.168.10.0 255.255.255.0
+set area 0.0.0.0
+next
+edit 3
+set prefix 192.168.20.0 255.255.255.0
+set area 0.0.0.0
+next
+end
+set passive-interface "bk1" "bk2"
+end
+show router ospf
+config router static
+delete 1
+end
+config firewall policy
+delete 4
+delete 20
+delete 31
+end
+config router static
+delete 10
+end
+config system global
+end
+config system interface
+edit "bk1"
+set mode static
+set ip 198.18.1.2 255.255.255.252
+set allowaccess ping
+next
+edit "bk4"
+set mode static
+set ip 198.18.2.2 255.255.255.252
+set allowaccess ping
+next
+edit "bk2"
+set mode static
+set ip 192.168.40.1 255.255.255.0
+set allowaccess ping
+next
+end
+config firewall address
+edit "NET-LAN"
+set subnet 192.168.40.0 255.255.255.0
+next
+end
+config system sdwan
+set status enable
+config zone
+edit "SDWAN-INTERNET"
+next
+end
+config members
+edit 1
+set interface "bk1"
+set zone "SDWAN-INTERNET"
+set gateway 198.18.1.1
+set priority 1
+next
+edit 2
+set interface "bk4"
+set zone "SDWAN-INTERNET"
+set gateway 198.18.2.1
+set priority 2
+next
+end
+end
+show system sdwan
+config router static
+edit 1
+set dst 0.0.0.0 0.0.0.0
+set sdwan-zone "SDWAN-INTERNET"
+next
+end
+config firewall policy
+edit 1
+set name "LAN-vers-Internet"
+set srcintf "bk2"
+set dstintf "SDWAN-INTERNET"
+set srcaddr "NET-LAN"
+set dstaddr "all"
+set service "ALL"
+set action accept
+set schedule "always"
+set nat enable
+set logtraffic all
+next
+end
+config system sdwan
+config health-check
+edit "Qualite"
+set server "100.64.0.10" "100.64.0.11"
+set protocol ping
+set interval 500
+set failtime 5
+set recoverytime 5
+set members 1 2
+config sla
+edit 1
+set latency-threshold 150
+set jitter-threshold 30
+set packetloss-threshold 2
+next
+end
+next
+end
+end
+config system sdwan
+config service
+edit 1
+set name "Internet-au-meilleur"
+set mode sla
+set src "NET-LAN"
+set dst "all"
+config sla
+edit "Qualite"
+set id 1
+next
+end
+set priority-members 1 2
+next
+end
+end
+config firewall policy
+delete 1
+end
+config router static
+delete 1
+end
+config system global
+end
+config system interface
+edit "bk1"
+set mode static
+set ip 192.168.10.1 255.255.255.0
+set allowaccess ping
+next
+edit "bk2"
+set mode static
+set ip 192.168.20.1 255.255.255.0
+set allowaccess ping
+next
+end
+config firewall policy
+edit 1
+set name "LAN-vers-DMZ"
+set srcintf "bk1"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "all"
+set service "ALL"
+set action accept
+set schedule "always"
+next
+end
+config system global
+end
+config system interface
+edit "bk1"
+set mode static
+set ip 192.168.10.1 255.255.255.0
+set allowaccess ping
+next
+edit "bk2"
+set mode static
+set ip 192.168.20.1 255.255.255.0
+set allowaccess ping
+next
+end
+config firewall policy
+edit 1
+set name "LAN-vers-DMZ"
+set srcintf "bk1"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "all"
+set service "ALL"
+set action accept
+set schedule "always"
+next
+end
+config firewall policy
+delete 1
+end
+config router ospf
+set passive-interface "bk1" "bk2" "bkw1"
+end
+config router ospf
+set passive-interface "bk1" "bk2" "bk3"
+config network
+edit 4
+set prefix 192.168.30.0 255.255.255.0
+set area 0.0.0.0
+next
+end
+end
+config firewall address
+edit "SAUVEGARDE"
+set subnet 100.64.0.11 255.255.255.255
+next
+end
+config system sdwan
+config service
+edit 2
+set name "Sauvegarde-par-B"
+set mode manual
+set src "NET-LAN"
+set dst "SAUVEGARDE"
+set priority-members 2 1
+next
+move 2 before 1
+end
+end
+config firewall policy
+edit 2
+set name "DMZ-vers-LAN-interdit"
+set srcintf "bk2"
+set dstintf "bk1"
+set srcaddr "all"
+set dstaddr "all"
+set service "ALL"
+set schedule "always"
+set action deny
+set logtraffic all
+next
+end
+show firewall policy 2
+config firewall policy
+delete 2
+end
+config system global
+end
+config system interface
+edit "bk1"
+set ip 0.0.0.0 0.0.0.0
+unset allowaccess
+next
+edit "bkw1"
+set mode static
+set ip 203.0.113.18 255.255.255.252
+set allowaccess ping
+next
+edit "bk2"
+set mode static
+set ip 172.16.60.1 255.255.255.0
+set allowaccess ping
+next
+end
+config router static
+edit 1
+set gateway 203.0.113.17
+set device "bkw1"
+next
+end
+config system interface
+edit "VLAN-GUICHET"
+set vdom "root"
+set interface "bk1"
+set vlanid 10
+set ip 10.60.10.1 255.255.255.0
+set allowaccess ping
+next
+edit "VLAN-VISITEURS"
+set vdom "root"
+set interface "bk1"
+set vlanid 20
+set ip 10.60.20.1 255.255.255.0
+set allowaccess ping
+next
+edit "VLAN-SERVEURS"
+set vdom "root"
+set interface "bk1"
+set vlanid 30
+set ip 10.60.30.1 255.255.255.0
+set allowaccess ping
+next
+edit "VLAN-CONSEIL"
+set vdom "root"
+set interface "bk1"
+set vlanid 40
+set ip 10.60.40.1 255.255.255.0
+set allowaccess ping
+next
+end
+config system zone
+edit "AGENTS"
+set intrazone deny
+set interface "VLAN-GUICHET" "VLAN-CONSEIL"
+next
+end
+show system zone
+config firewall policy
+edit 1
+set name "Agents-vers-Internet"
+set srcintf "AGENTS"
+set dstintf "bkw1"
+set srcaddr "all"
+set dstaddr "all"
+set service "ALL"
+set schedule "always"
+set action accept
+set nat enable
+set logtraffic all
+next
+edit 2
+set name "Visiteurs-vers-Internet"
+set srcintf "VLAN-VISITEURS"
+set dstintf "bkw1"
+set srcaddr "all"
+set dstaddr "all"
+set service "HTTP" "HTTPS"
+set schedule "always"
+set action accept
+set nat enable
+set logtraffic all
+next
+end
+config system zone
+edit "AGENTS"
+set intrazone allow
+next
+end
+config system zone
+edit "AGENTS"
+set intrazone deny
+next
+end
+config user local
+edit "stagiaire"
+set type password
+set passwd "Accueil#2026"
+next
+end
+config user group
+edit "GRP-Stagiaires"
+set member "stagiaire"
+next
+end
+config user ldap
+edit "AD-CLAIRVAL"
+set server "10.60.30.10"
+set cnid "sAMAccountName"
+set dn "DC=clairval,DC=lan"
+set type regular
+set username "CN=svc-fortigate,CN=Users,DC=clairval,DC=lan"
+set password "Lecture#2026"
+next
+end
+config user ldap
+edit "AD-CLAIRVAL"
+set secure ldaps
+next
+end
+config user group
+edit "GRP-Guichet"
+set member "AD-CLAIRVAL"
+config match
+edit 1
+set server-name "AD-CLAIRVAL"
+set group-name "CN=GG-Guichet,OU=Agence,DC=clairval,DC=lan"
+next
+end
+next
+edit "GRP-Conseil"
+set member "AD-CLAIRVAL"
+config match
+edit 1
+set server-name "AD-CLAIRVAL"
+set group-name "CN=GG-Conseil,OU=Agence,DC=clairval,DC=lan"
+next
+end
+next
+end
+config firewall policy
+edit 1
+set groups "GRP-Guichet"
+next
+end
+config user setting
+set auth-timeout 480
+end
+config firewall policy
+edit 1
+set groups "GRP-Guichet" "GRP-Conseil" "GRP-Stagiaires"
+next
+end
+config firewall ippool
+edit "SORTIE-AGENTS"
+set type overload
+set startip 192.0.2.10
+set endip 192.0.2.11
+next
+end
+config firewall policy
+edit 1
+set ippool enable
+set poolname "SORTIE-AGENTS"
+next
+end
+show firewall ippool
+config firewall vip
+edit "VIP-RDV"
+set extip 192.0.2.9
+set mappedip "172.16.60.10"
+set extintf "any"
+set portforward enable
+set protocol tcp
+set extport 80
+set mappedport 80
+next
+edit "VIP-DOC"
+set extip 192.0.2.9
+set mappedip "172.16.60.20"
+set extintf "any"
+set portforward enable
+set protocol tcp
+set extport 8080
+set mappedport 80
+next
+end
+config firewall vipgrp
+edit "SERVICES-PUBLIES"
+set interface "any"
+set member "VIP-RDV" "VIP-DOC"
+next
+end
+show firewall vipgrp
+config firewall policy
+edit 10
+set name "Internet-vers-DMZ"
+set srcintf "bkw1"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "SERVICES-PUBLIES"
+set service "HTTP"
+set schedule "always"
+set action accept
+set logtraffic all
+next
+end
+config firewall policy
+delete 2
+edit 11
+set name "Agents-vers-site-public"
+set srcintf "AGENTS"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "VIP-RDV"
+set service "HTTP"
+set schedule "always"
+set action accept
+set logtraffic all
+next
+end
+config antivirus profile
+edit "AV-Clairval"
+set feature-set proxy
+config http
+set av-scan block
+end
+next
+end
+config firewall policy
+edit 1
+set utm-status enable
+set inspection-mode proxy
+set av-profile "AV-Clairval"
+set ssl-ssh-profile "certificate-inspection"
+next
+end
+config firewall ssl-ssh-profile
+edit "INSPECTION-Clairval"
+set comment "Dechiffrement du web des agents"
+set caname "Fortinet_CA_SSL"
+config https
+set ports 443
+set status deep-inspection
+end
+next
+end
+config firewall policy
+edit 1
+set ssl-ssh-profile "INSPECTION-Clairval"
+next
+end
+config firewall address
+edit "BANQUE-EN-LIGNE"
+set subnet 198.51.100.30 255.255.255.255
+next
+end
+config firewall ssl-ssh-profile
+edit "INSPECTION-Clairval"
+config ssl-exempt
+edit 1
+set type address
+set address "BANQUE-EN-LIGNE"
+next
+end
+next
+end
+show firewall ssl-ssh-profile INSPECTION-Clairval
+config ips custom
+edit "Clairval.Lecture.Passwd"
+set signature 'F-SBID( --name "Clairval.Lecture.Passwd"; --protocol tcp; --service HTTP; --flow from_client; --pattern "/etc/passwd"; --context uri; --no_case; --severity high; )'
+set action block
+next
+end
+config ips sensor
+edit "IPS-Publication"
+set comment "Protege les serveurs publies"
+config entries
+edit 1
+set severity high critical
+set status enable
+set action block
+next
+end
+next
+end
+show ips sensor IPS-Publication
+config firewall policy
+edit 10
+set utm-status enable
+set inspection-mode flow
+set ips-sensor "IPS-Publication"
+next
+end
+config application list
+edit "APPLIS-Agents"
+set comment "Pas de SSH depuis les postes"
+config entries
+edit 1
+set application 16060
+set action block
+next
+end
+next
+end
+config firewall policy
+edit 1
+set application-list "APPLIS-Agents"
+next
+end
+show application list APPLIS-Agents
+config firewall policy
+edit 1
+set service "HTTP" "HTTPS"
+next
+end
+config firewall address
+edit "SRV-DOC"
+set subnet 172.16.60.20 255.255.255.255
+next
+end
+config firewall policy
+delete 11
+edit 20
+set name "Guichet-vers-Documents"
+set srcintf "AGENTS"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "SRV-DOC"
+set service "HTTP"
+set groups "GRP-Guichet"
+set schedule "always"
+set action accept
+set logtraffic all
+next
+end
+config firewall policy
+delete 20
+edit 2
+set utm-status enable
+set inspection-mode proxy
+set av-profile "AV-Clairval"
+set application-list "APPLIS-Agents"
+set ssl-ssh-profile "certificate-inspection"
+next
+end
+config firewall policy
+delete 1
+delete 10
+delete 2
+end
+config router static
+delete 1
+end
+config system global
+end
+config system interface
+edit "bkw1"
+set mode static
+set ip 198.18.10.2 255.255.255.252
+set allowaccess ping
+next
+edit "bkw2"
+set mode static
+set ip 198.18.20.2 255.255.255.252
+set allowaccess ping
+next
+edit "bk1"
+set mode static
+set ip 10.70.10.1 255.255.255.0
+set allowaccess ping https ssh snmp
+next
+edit "bk2"
+set mode static
+set ip 203.0.113.1 255.255.255.128
+set allowaccess ping
+next
+end
+config system interface
+edit "bkw1"
+config ipv6
+set ip6-address 2001:db8:f1::2/64
+set ip6-allowaccess ping
+end
+next
+end
+config system interface
+edit "bk1"
+config ipv6
+set ip6-address 2001:db8:70:10::1/64
+set ip6-allowaccess ping
+set ip6-send-adv enable
+config ip6-prefix-list
+edit 2001:db8:70:10::/64
+next
+end
+end
+next
+end
+config router static6
+edit 1
+set gateway 2001:db8:f1::1
+set device "bkw1"
+next
+end
+config firewall address6
+edit "LAN-SIEGE-V6"
+set ip6 2001:db8:70:10::/64
+next
+end
+config firewall policy
+edit 1
+set name "Siege-vers-Internet-v6"
+set srcintf "bk1"
+set dstintf "bkw1"
+set srcaddr6 "LAN-SIEGE-V6"
+set dstaddr6 "all"
+set service "HTTP" "HTTPS" "DNS" "PING6"
+set schedule "always"
+set action accept
+set logtraffic all
+next
+end
+config system interface
+edit "bk2"
+config ipv6
+set ip6-address 2001:db8:70:20::1/64
+set ip6-allowaccess ping
+end
+next
+end
+config firewall address6
+edit "SRV-PUBLIC-V6"
+set ip6 2001:db8:70:20::10/128
+next
+end
+config firewall policy
+edit 2
+set name "Internet-vers-Public-v6"
+set srcintf "bkw1"
+set dstintf "bk2"
+set srcaddr6 "all"
+set dstaddr6 "SRV-PUBLIC-V6"
+set service "HTTP" "HTTPS"
+set schedule "always"
+set action accept
+set logtraffic all
+next
+end
+config router bgp
+set as 64500
+set router-id 198.18.10.2
+set keepalive-timer 10
+set holdtime-timer 30
+config neighbor
+edit "198.18.10.1"
+set remote-as 64501
+set description "Operateur-Nord"
+next
+edit "198.18.20.1"
+set remote-as 64502
+set description "Operateur-Sud"
+next
+end
+end
+config firewall ippool
+edit "SORTIE-SIEGE"
+set startip 203.0.113.200
+set endip 203.0.113.200
+next
+end
+config firewall address
+edit "LAN-SIEGE"
+set subnet 10.70.10.0 255.255.255.0
+next
+edit "SRV-PUBLIC"
+set subnet 203.0.113.10 255.255.255.255
+next
+end
+config firewall policy
+edit 10
+set name "Siege-vers-Internet"
+set srcintf "bk1"
+set dstintf "bkw1" "bkw2"
+set srcaddr "LAN-SIEGE"
+set dstaddr "all"
+set service "HTTP" "HTTPS" "DNS" "PING"
+set schedule "always"
+set action accept
+set nat enable
+set ippool enable
+set poolname "SORTIE-SIEGE"
+set logtraffic all
+next
+delete 10
+edit 11
+set name "Internet-vers-Public"
+set srcintf "bkw1" "bkw2"
+set dstintf "bk2"
+set srcaddr "all"
+set dstaddr "SRV-PUBLIC"
+set service "HTTP" "HTTPS"
+set schedule "always"
+set action accept
+set logtraffic all
+next
+end
+config router bgp
+config network
+edit 1
+set prefix 203.0.113.0 255.255.255.0
+next
+end
+end
+config router static
+edit 1
+set dst 203.0.113.0 255.255.255.0
+set blackhole enable
+set distance 254
+next
+end
+config router prefix-list
+edit "NOS-PREFIXES"
+config rule
+edit 1
+set prefix 203.0.113.0 255.255.255.0
+unset ge
+unset le
+next
+end
+next
+end
+config router bgp
+config neighbor
+edit "198.18.10.1"
+set prefix-list-out "NOS-PREFIXES"
+next
+edit "198.18.20.1"
+set prefix-list-out "NOS-PREFIXES"
+next
+end
+end
+config router route-map
+edit "PREFERE"
+config rule
+edit 1
+set set-local-preference 200
+next
+end
+next
+edit "ALLONGE"
+config rule
+edit 1
+set set-aspath "64500 64500 64500"
+next
+end
+next
+end
+config router bgp
+config neighbor
+edit "198.18.20.1"
+set route-map-in "PREFERE"
+next
+edit "198.18.10.1"
+set route-map-out "ALLONGE"
+next
+end
+end
+config system interface
+edit "bkw2"
+set status down
+next
+end
+config system interface
+edit "bkw2"
+set status up
+next
+end
+config system global
+end
+config firewall policy
+delete 1
+delete 2
+delete 11
+end
+config router static
+delete 1
+end
+config router static6
+delete 1
+end
+config log disk setting
+set status enable
+set maximum-log-age 365
+end
+config log syslogd setting
+set status enable
+set server "192.168.10.10"
+set facility local7
+set format default
+end
+config log syslogd filter
+set severity information
+set forward-traffic enable
+end
+config log setting
+set fwpolicy-implicit-log enable
+end
+config system global
+set admintimeout 10
+end
+config firewall policy
+edit 3
+set status disable
+next
+end
+show firewall policy 3
+config firewall policy
+edit 3
+set status enable
+next
+end
+config firewall policy
+edit 1
+set dstintf "bk3"
+next
+end
+config firewall policy
+edit 1
+set dstintf "bkw1"
+next
+end
+config firewall vip
+edit "VIP-WEB"
+set mappedip "192.168.20.99"
+next
+end
+config firewall vip
+edit "VIP-WEB"
+set mappedip "192.168.20.10"
+next
+end
+config system accprofile
+edit "lecture-seule"
+set secfabgrp read
+set ftviewgrp read
+set authgrp read
+set sysgrp read
+set netgrp read
+set loggrp read
+set fwgrp read
+set vpngrp read
+set utmgrp read
+set wifi read
+next
+end
+config system global
+set admin-lockout-threshold 3
+set admin-lockout-duration 300
+end
+config system global
+set pre-login-banner enable
+end

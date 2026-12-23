@@ -63,7 +63,7 @@ describe('AUDIT_SYSLOG_LEVEL → host syslog', () => {
       .split('\n')
       .filter(l => /Oracle Audit/.test(l) && /CREATE TABLESPACE/.test(l));
     expect(oracleAuditLines.length).toBeGreaterThan(0);
-    expect(oracleAuditLines.join('\n')).toMatch(/DBUSERID:\[\d+\] "SYS"/);
+    expect(oracleAuditLines.join('\n')).toMatch(/DATABASE USER:\[1\] '\/' PRIVILEGE :\[6\] 'SYSDBA'/);
     subShell.dispose();
   });
 });

@@ -1,6 +1,11 @@
 import type { PredefinedSeed } from './absentSwitch';
 
 export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<string, PredefinedSeed>>>> = {
+ "firewall schedule recurring": {
+  "always": { "settings": { "day": ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] } },
+  "none": {},
+  "default-darrp-optimize": { "settings": { "start": ["01:00"], "end": ["01:30"], "day": ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] } }
+ },
  "firewall address": {
   "none": {
    "settings": {

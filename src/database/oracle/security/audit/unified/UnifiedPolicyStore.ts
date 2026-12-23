@@ -188,7 +188,7 @@ export class UnifiedPolicyStore {
       if (policy.standardActions.includes(event.action)) return true;
       return policy.objectActions.some(o => this.objectActionMatches(o, event));
     }
-    return policy.componentActions.some(c => c.component === event.component && c.action === event.action);
+    return policy.componentActions.some(c => c.component === event.component && (c.action === 'ALL' || c.action === event.action));
   }
 
   private objectActionMatches(o: UnifiedObjectAction, event: UnifiedAuditEvent): boolean {
@@ -228,7 +228,7 @@ export class UnifiedPolicyStore {
       this.change(policy.privileges, privilege, mode);
     }
     for (const action of upper(spec.standardActions)) {
-      if (!policy.oracleSupplied && !isStandardAction(action)) throw failure(ORACLE_ERRORS.ORA_46356);
+      if (!policy.oracleSupplied && !isStandardAction(action)) throw failure(ORACLE_ERRORS.ORA_46356).about(action);
       this.change(policy.standardActions, action, mode);
     }
     for (const item of spec.objectActions) this.applyObjectAction(policy, item, mode);
@@ -258,9 +258,9 @@ export class UnifiedPolicyStore {
 
   private applyComponentAction(policy: UnifiedAuditPolicy, item: { component: string; action: string }, mode: 'add' | 'drop'): void {
     const component: UnifiedActionComponent | undefined = COMPONENT_KEYWORDS[item.component.toUpperCase()];
-    if (component === undefined) throw failure(ORACLE_ERRORS.ORA_46356);
+    if (component === undefined) throw failure(ORACLE_ERRORS.ORA_46373, policy.name);
     const action = item.action.toUpperCase();
-    if (!policy.oracleSupplied && !isComponentAction(component, action)) throw failure(ORACLE_ERRORS.ORA_46356);
+    if (!policy.oracleSupplied && !isComponentAction(component, action)) throw failure(ORACLE_ERRORS.ORA_00956).about(action);
     const entry: UnifiedComponentAction = { component, action };
     const index = policy.componentActions.findIndex(c => c.component === component && c.action === action);
     if (mode === 'add' && index < 0) policy.componentActions.push(entry);

@@ -121,6 +121,7 @@ new entry '1' added
 FGT-SRG (1) # set gateway 10.255.0.1
 FGT-SRG (1) # set device "VL-FIL1"
 FGT-SRG (1) # next
+The destination is set to 0.0.0.0/0 which means all IP addresses.
 FGT-SRG (static) # end
 FGT-SRG (FILIALE) # config firewall policy
 FGT-SRG (policy) # edit 1
@@ -228,8 +229,8 @@ FGT-SRG (FILIALE) # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=06:23:05 eventtime=1798003385936328400 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" sessionid=1 srcip=10.80.10.10 srcport=46660 srcintf="port3" dstip=198.51.100.50 dstport=80 dstintf="VL-FIL1" proto=6 policyid=1 policyname="Filiale-vers-Siege" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=560 sentpkt=6 rcvdpkt=5
-2: date=2026-12-23 time=06:24:05 eventtime=1798003445936329700 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" sessionid=2 srcip=10.80.10.10 srcport=3 srcintf="port3" dstip=10.70.10.10 dstport=8 dstintf="VL-FIL1" proto=1 policyid=1 policyname="Filiale-vers-Siege" service="PING" trandisp="noop" action="timeout" duration=61 sentbyte=168 rcvdbyte=0 sentpkt=2 rcvdpkt=0
+1: date=2026-12-23 time=12:49:36 eventtime=1798026576919346400 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" sessionid=1 srcip=10.80.10.10 srcport=48922 srcintf="port3" dstip=198.51.100.50 dstport=80 dstintf="VL-FIL1" proto=6 policyid=1 policyname="Filiale-vers-Siege" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=560 sentpkt=6 rcvdpkt=5
+2: date=2026-12-23 time=12:50:36 eventtime=1798026636919348000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" sessionid=2 srcip=10.80.10.10 srcport=3 srcintf="port3" dstip=10.70.10.10 dstport=8 dstintf="VL-FIL1" proto=1 policyid=1 policyname="Filiale-vers-Siege" service="PING" trandisp="noop" action="timeout" duration=61 sentbyte=168 rcvdbyte=0 sentpkt=2 rcvdpkt=0
 FGT-SRG (FILIALE) # end
 ```
 
@@ -286,11 +287,11 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "port3"
         set dstintf "VL-FIL1"
+        set action accept
         set srcaddr "all"
         set dstaddr "all"
-        set service "HTTP" "HTTPS" "DNS" "PING"
         set schedule "always"
-        set action accept
+        set service "HTTP" "HTTPS" "DNS" "PING"
         set logtraffic all
     next
 end

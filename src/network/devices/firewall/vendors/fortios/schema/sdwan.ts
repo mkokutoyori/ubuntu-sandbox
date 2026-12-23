@@ -7,10 +7,8 @@ import type {
   SdwanLoadBalanceMode, SdwanProtocol, SdwanServiceMode, SdwanTieBreak,
 } from '../../../sdwan/SdwanTable';
 
-const VIRTUAL_TIME_NOTE = 'this build delivers a frame synchronously, so the '
-  + 'round trip is always 0 ms in virtual time — the threshold is stored and '
-  + 'rendered, and is never crossed. The packet-loss threshold IS measured, '
-  + 'because a cable carries a loss rate.';
+const ALL_MEMBERS = '0';
+const DEFAULT_SDWAN_ZONE = 'virtual-wan-link';
 
 const SDWAN_ZONE: FortiTableSpec = {
   path: ['system', 'sdwan', 'zone'],
@@ -21,6 +19,7 @@ const SDWAN_ZONE: FortiTableSpec = {
   accessGroup: 'netgrp',
   renderOrder: 1,
   help: 'Configure SD-WAN zones.',
+  predefined: [DEFAULT_SDWAN_ZONE],
   attributes: [
     { ...word('name', 'Zone name.'), readOnly: true },
     choice('service-sla-tie-break',
@@ -57,6 +56,7 @@ const SDWAN_MEMBER: FortiTableSpec = {
   attributes: [
     { ...word('seq-num', 'Sequence number.'), readOnly: true },
     reference('interface', 'Interface name.', ['system interface']),
+    reference('zone', 'Zone this member belongs to.', ['system sdwan zone'], DEFAULT_SDWAN_ZONE),
     address('gateway', 'Gateway IP reached through this member.', '0.0.0.0'),
     address('preferred-source', 'Preferred source of route for this member.', '0.0.0.0'),
     { ...address('source', 'Source IP address used in the health-check packet to the server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source') },
@@ -74,7 +74,6 @@ const SDWAN_MEMBER: FortiTableSpec = {
     { ...count('spillover-threshold',
       'Egress spillover threshold for this interface, in kbit/s.',
       0, 16776000, 0), availableWhen: balancesBy('usage-based') },
-    reference('zone', 'Zone this member belongs to.', ['system sdwan zone']),
     enable('status', 'Enable/disable this member.', true),
     text('comment', 'Comments.'),
   ],
@@ -91,12 +90,8 @@ const SDWAN_SLA: FortiTableSpec = {
   help: 'Service level agreement (SLA).',
   attributes: [
     { ...word('id', 'SLA identifier.'), readOnly: true },
-    {
-      ...count('latency-threshold', `Maximum latency in milliseconds. ${VIRTUAL_TIME_NOTE}`,
-        0, 10000000, 5),
-      unimplemented: undefined,
-    },
-    count('jitter-threshold', `Maximum jitter in milliseconds. ${VIRTUAL_TIME_NOTE}`,
+    count('latency-threshold', 'Latency for SLA to make decision in milliseconds.', 0, 10000000, 5),
+    count('jitter-threshold', 'Jitter for SLA to make decision in milliseconds.',
       0, 10000000, 5),
     count('packetloss-threshold', 'Maximum packet loss, in percent.', 0, 100, 0),
   ],
@@ -113,6 +108,7 @@ const SDWAN_HEALTH_CHECK: FortiTableSpec = {
   help: 'SD-WAN status checking or health checking.',
   attributes: [
     { ...word('name', 'Health check name.'), readOnly: true },
+    enable('system-dns', 'Enable/disable system DNS as the probe server.'),
     {
       name: 'server',
       help: 'Servers this check probes; the next one is used when the previous '
@@ -120,8 +116,8 @@ const SDWAN_HEALTH_CHECK: FortiTableSpec = {
       quoted: true,
       multiValue: true,
       parts: [{
-        name: 'server', type: 'IP_ADDR',
-        description: 'IPv4 address of a server to probe.',
+        name: 'server', type: 'WORD',
+        description: 'IP address or FQDN name of the server.',
       }],
       defaultValue: [],
     },
@@ -130,19 +126,22 @@ const SDWAN_HEALTH_CHECK: FortiTableSpec = {
         { keyword: 'ping', description: 'ICMP echo.' },
         { keyword: 'tcp-connect', description: 'TCP three-way handshake.' },
         { keyword: 'http', description: 'HTTP GET.' },
+        { keyword: 'https', description: 'HTTPS GET.' },
         { keyword: 'dns', description: 'DNS query.' },
       ], 'ping'),
-      unimplementedValues: {
-        dns: '`ping`, `tcp-connect` and `http` probe the server in this build; a DNS probe would '
-          + 'need a health-check target that answers queries.',
-      },
+      availableWhen: view => view.effective('system-dns')[0] !== 'enable',
     },
     count('port', 'Port the check connects to.', 0, 65535, 0),
     {
       ...text('http-get', 'URL used to communicate with the server (HTTP health checks).'),
-      availableWhen: (view) => view.effective('protocol')[0] === 'http',
+      availableWhen: (view) => ['http', 'https'].includes(view.effective('protocol')[0]),
+    },
+    {
+      ...word('dns-request-domain', 'Fully qualified domain name to resolve for the DNS probe.', 'www.example.com'),
+      availableWhen: (view) => view.effective('protocol')[0] === 'dns' || view.effective('system-dns')[0] === 'enable',
     },
     count('interval', 'Milliseconds between probes.', 20, 3600000, 500),
+    count('probe-timeout', 'Time to wait before a probe packet is considered lost, in milliseconds.', 20, 3600000, 500),
     count('probe-count', 'Probes sent per round.', 5, 30, 5),
     count('failtime', 'Consecutive failures before the member is dead.', 1, 3600, 5),
     count('recoverytime', 'Consecutive successes before it is alive again.', 1, 3600, 5),
@@ -154,13 +153,22 @@ const SDWAN_HEALTH_CHECK: FortiTableSpec = {
       quoted: false,
       multiValue: true,
       parts: [{
-        name: 'seq-num', type: 'INT', range: [1, 512] as [number, number],
-        description: 'Sequence number of a declared member.',
+        name: 'seq-num', type: 'INT', range: [0, 512] as [number, number],
+        description: 'Sequence number of a declared member, or 0 for all of them.',
       }],
-      defaultValue: [],
+      defaultValue: [ALL_MEMBERS],
     },
   ],
   children: [SDWAN_SLA],
+  onCommit(object) {
+    const servers = object.effective('server');
+    const others = object.parentObject()?.childEntries('health-check').filter(check => check.key !== object.key) ?? [];
+    for (const server of servers) {
+      const holder = others.find(check => check.effective('server').includes(server));
+      if (holder !== undefined) return `Server ${server} is duplicated in the ${object.key} and ${holder.key}\nobject set operator error, -7 discard the setting`;
+    }
+    return undefined;
+  },
 };
 
 const SDWAN_DUPLICATION: FortiTableSpec = {
@@ -244,6 +252,12 @@ const SDWAN_SERVICE: FortiTableSpec = {
   children: [SDWAN_SERVICE_SLA],
 };
 
+function watchedMembers(check: FortiObjectView, sdwan: FortiObjectView): number[] {
+  const declared = check.effective('members');
+  const watched = declared.includes(ALL_MEMBERS) ? sdwan.childEntries('members').map(member => member.key) : declared;
+  return watched.map(value => Number.parseInt(value, 10)).filter(Number.isFinite);
+}
+
 export const SYSTEM_SDWAN: FortiTableSpec = {
   path: ['system', 'sdwan'],
   kind: 'object',
@@ -306,12 +320,14 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
         port: Number.parseInt(check.effective('port')[0] ?? '0', 10),
         httpGet: check.effective('http-get')[0] || undefined,
         intervalMs: Number.parseInt(check.effective('interval')[0] ?? '500', 10),
+        probeTimeoutMs: Number.parseInt(check.effective('probe-timeout')[0] ?? '500', 10),
+        systemDns: check.effective('system-dns')[0] === 'enable',
+        dnsDomain: check.effective('dns-request-domain')[0] || undefined,
         probeCount: Number.parseInt(check.effective('probe-count')[0] ?? '5', 10),
         failtime: Number.parseInt(check.effective('failtime')[0] ?? '5', 10),
         recoverytime: Number.parseInt(check.effective('recoverytime')[0] ?? '5', 10),
         updateStaticRoute: check.effective('update-static-route')[0] !== 'disable',
-        members: check.effective('members')
-          .map(value => Number.parseInt(value, 10)).filter(Number.isFinite),
+        members: watchedMembers(check, object),
         sla: check.childEntries('sla').map(sla => ({
           id: Number.parseInt(sla.key, 10),
           latencyThresholdMs:
