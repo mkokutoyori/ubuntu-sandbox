@@ -1,5 +1,6 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
+import { FIRST_POOL_PORT, LAST_POOL_PORT, PortBlockTable } from './PortBlocks';
 import { tryIpToUint32, uint32ToIp } from '../../../core/ip';
 
 export type IpPoolType =
@@ -21,6 +22,11 @@ export interface IpPool {
   readonly permitAnyHost: boolean;
   readonly arpReply: boolean;
   readonly nat64: boolean;
+  readonly addNat64Route: boolean;
+  readonly excludesSubnetEnds: boolean;
+  readonly startPort: number;
+  readonly endPort: number;
+  readonly sessionQuotas: ReadonlyMap<number, number>;
   readonly arpInterface?: string;
   readonly associatedInterface?: string;
   readonly comment?: string;
@@ -34,6 +40,7 @@ export interface PoolAllocation {
 export interface PoolAllocationRequest {
   readonly sourceIP: string;
   readonly sourcePort: number;
+  readonly protocol: number;
   readonly fixedPort: boolean;
   readonly simulated: boolean;
 }
@@ -51,6 +58,11 @@ export interface IpPoolDraft {
   permitAnyHost?: boolean;
   arpReply?: boolean;
   nat64?: boolean;
+  addNat64Route?: boolean;
+  excludesSubnetEnds?: boolean;
+  startPort?: number;
+  endPort?: number;
+  sessionQuotas?: ReadonlyMap<number, number>;
   arpInterface?: string;
   associatedInterface?: string;
   comment?: string;
@@ -59,9 +71,6 @@ export interface IpPoolDraft {
 export const DEFAULT_BLOCK_SIZE = 128;
 export const DEFAULT_BLOCKS_PER_USER = 8;
 export const DEFAULT_PBA_TIMEOUT = 30;
-
-const EPHEMERAL_FROM = 5117;
-const EPHEMERAL_TO = 65533;
 
 export function makeIpPool(draft: IpPoolDraft): IpPool {
   return Object.freeze({
@@ -77,6 +86,11 @@ export function makeIpPool(draft: IpPoolDraft): IpPool {
     permitAnyHost: draft.permitAnyHost ?? false,
     arpReply: draft.arpReply ?? true,
     nat64: draft.nat64 ?? false,
+    addNat64Route: draft.addNat64Route ?? true,
+    excludesSubnetEnds: draft.excludesSubnetEnds ?? false,
+    startPort: draft.startPort ?? FIRST_POOL_PORT,
+    endPort: draft.endPort ?? LAST_POOL_PORT,
+    sessionQuotas: draft.sessionQuotas ?? new Map(),
     arpInterface: draft.arpInterface,
     associatedInterface: draft.associatedInterface,
     comment: draft.comment,
@@ -87,7 +101,11 @@ export function poolAddressCount(pool: IpPool): number {
   const from = tryIpToUint32(pool.startIP);
   const to = tryIpToUint32(pool.endIP);
   if (from === null || to === null || to < from) return 0;
-  return to - from + 1;
+  return Math.max(0, to - from + 1 - 2 * reservedEnds(pool, from, to));
+}
+
+function reservedEnds(pool: IpPool, from: number, to: number): number {
+  return pool.excludesSubnetEnds && to > from ? 1 : 0;
 }
 
 export function poolContains(pool: IpPool, address: string): boolean {
@@ -101,7 +119,7 @@ export function poolContains(pool: IpPool, address: string): boolean {
 export function poolAddressAt(pool: IpPool, index: number): string | null {
   const count = poolAddressCount(pool);
   if (count === 0) return null;
-  const from = tryIpToUint32(pool.startIP)!;
+  const from = tryIpToUint32(pool.startIP)! + reservedEnds(pool, tryIpToUint32(pool.startIP)!, tryIpToUint32(pool.endIP)!);
   return uint32ToIp((from + (index % count)) >>> 0);
 }
 
@@ -110,32 +128,28 @@ interface OneToOneBinding {
   sessions: number;
 }
 
-interface HeldBlock {
-  readonly address: string;
-  readonly port: number;
-  lastUsedAt: number;
-}
-
 export class IpPoolAllocator {
   private readonly pools = new Map<string, IpPool>();
   private readonly overloadPorts = new Map<string, Set<number>>();
   private readonly overloadMappings = new Map<string, PoolAllocation>();
   private readonly overloadFlows = new Map<string, string>();
   private readonly oneToOne = new Map<string, OneToOneBinding>();
-  private readonly blocks = new Map<string, HeldBlock[]>();
+  private readonly blocks = new Map<string, PortBlockTable>();
 
   constructor(private readonly now: () => number = simulationNowMs) {}
 
   blocksHeldBy(name: string, sourceIP: string): readonly PoolAllocation[] {
-    const pool = this.pools.get(name);
-    if (pool) this.expireBlocks(pool);
-    return Object.freeze((this.blocks.get(bindingKey(name, sourceIP)) ?? [])
-      .map(block => Object.freeze({ address: block.address, port: block.port })));
+    return Object.freeze((this.blocks.get(name)?.blocks() ?? [])
+      .filter(block => block.user === sourceIP)
+      .map(block => Object.freeze({ address: block.address, port: block.firstPort })));
   }
+
+  portBlocks(name: string): PortBlockTable | undefined { return this.blocks.get(name); }
 
   upsert(pool: IpPool): void {
     this.pools.set(pool.name, pool);
     this.releasePool(pool.name);
+    if (pool.type === 'port-block-allocation') this.blocks.set(pool.name, new PortBlockTable(pool, this.now));
   }
 
   remove(name: string): boolean {
@@ -163,7 +177,7 @@ export class IpPoolAllocator {
     switch (pool.type) {
       case 'one-to-one': return this.allocateOneToOne(pool, request);
       case 'fixed-port-range': return this.allocateFixedRange(pool, request);
-      case 'port-block-allocation': return this.allocateBlock(pool, request);
+      case 'port-block-allocation': return this.blocks.get(name)?.allocate(request) ?? null;
       default: return this.allocateOverload(pool, request);
     }
   }
@@ -179,6 +193,7 @@ export class IpPoolAllocator {
       if (binding.sessions <= 0) this.oneToOne.delete(bindingKey(name, sourceIP));
       return;
     }
+    this.blocks.get(name)?.release(allocation);
     if (pool.type !== 'overload') return;
 
     this.overloadPorts.get(allocation.address)?.delete(allocation.port);
@@ -272,100 +287,17 @@ export class IpPoolAllocator {
 
     const perAddress = Math.max(1, Math.floor(internalCount / externalCount));
     const slot = offset % perAddress;
-    const span = Math.floor((EPHEMERAL_TO - EPHEMERAL_FROM + 1) / perAddress);
-    const base = EPHEMERAL_FROM + slot * span;
+    const span = Math.floor((LAST_POOL_PORT - FIRST_POOL_PORT + 1) / perAddress);
+    const base = FIRST_POOL_PORT + slot * span;
     const port = base + (request.sourcePort % span);
     return Object.freeze({ address, port });
-  }
-
-  private allocateBlock(pool: IpPool, request: PoolAllocationRequest): PoolAllocation | null {
-    this.expireBlocks(pool);
-
-    const key = bindingKey(pool.name, request.sourceIP);
-    const owned = this.blocks.get(key) ?? [];
-
-    for (const block of owned) {
-      const port = block.port + (request.sourcePort % pool.blockSize);
-      const taken = this.overloadPorts.get(block.address);
-      if (taken?.has(port)) continue;
-      if (!request.simulated) {
-        const ports = taken ?? new Set<number>();
-        ports.add(port);
-        this.overloadPorts.set(block.address, ports);
-        block.lastUsedAt = this.now();
-      }
-      return Object.freeze({ address: block.address, port });
-    }
-
-    if (owned.length >= pool.blocksPerUser) return null;
-
-    const block = this.reserveBlock(pool);
-    if (block === null) return null;
-
-    if (!request.simulated) {
-      owned.push({ address: block.address, port: block.port, lastUsedAt: this.now() });
-      this.blocks.set(key, owned);
-    }
-    return Object.freeze({
-      address: block.address, port: block.port + (request.sourcePort % pool.blockSize),
-    });
-  }
-
-  private expireBlocks(pool: IpPool): void {
-    if (pool.type !== 'port-block-allocation') return;
-
-    const deadline = this.now() - pool.pbaTimeout * 1000;
-    for (const [key, held] of [...this.blocks]) {
-      if (!key.startsWith(`${pool.name}|`)) continue;
-
-      const alive = held.filter(block => block.lastUsedAt > deadline);
-      if (alive.length === held.length) continue;
-
-      for (const block of held) {
-        if (alive.includes(block)) continue;
-        this.releaseBlockPorts(pool, block);
-      }
-      if (alive.length === 0) this.blocks.delete(key);
-      else this.blocks.set(key, alive);
-    }
-  }
-
-  private releaseBlockPorts(pool: IpPool, block: HeldBlock): void {
-    const taken = this.overloadPorts.get(block.address);
-    if (!taken) return;
-    for (let port = block.port; port < block.port + pool.blockSize; port++) {
-      taken.delete(port);
-    }
-  }
-
-  private reserveBlock(pool: IpPool): PoolAllocation | null {
-    const reserved = new Set<string>();
-    for (const [key, list] of this.blocks) {
-      if (!key.startsWith(`${pool.name}|`)) continue;
-      for (const block of list) reserved.add(`${block.address}:${block.port}`);
-    }
-
-    const count = poolAddressCount(pool);
-    for (let index = 0; index < count; index++) {
-      const address = poolAddressAt(pool, index);
-      if (address === null) continue;
-
-      for (let base = EPHEMERAL_FROM; base + pool.blockSize - 1 <= EPHEMERAL_TO;
-        base += pool.blockSize) {
-        if (reserved.has(`${address}:${base}`)) continue;
-        return Object.freeze({ address, port: base });
-      }
-    }
-    return null;
   }
 
   private releasePool(name: string): void {
     for (const key of [...this.oneToOne.keys()]) {
       if (key.startsWith(`${name}|`)) this.oneToOne.delete(key);
     }
-    for (const key of [...this.blocks.keys()]) {
-      if (key.startsWith(`${name}|`)) this.blocks.delete(key);
-    }
+    this.blocks.delete(name);
     for (const key of [...this.overloadMappings.keys()]) {
       if (key.startsWith(`${name}|`)) this.overloadMappings.delete(key);
     }
@@ -384,10 +316,10 @@ function internalRangeSize(pool: IpPool): number {
 
 function freePort(taken: ReadonlySet<number>, preferred: number, fixed: boolean): number | null {
   if (fixed) return taken.has(preferred) ? null : preferred;
-  if (preferred >= EPHEMERAL_FROM && preferred <= EPHEMERAL_TO && !taken.has(preferred)) {
+  if (preferred >= FIRST_POOL_PORT && preferred <= LAST_POOL_PORT && !taken.has(preferred)) {
     return preferred;
   }
-  for (let port = EPHEMERAL_FROM; port <= EPHEMERAL_TO; port++) {
+  for (let port = FIRST_POOL_PORT; port <= LAST_POOL_PORT; port++) {
     if (!taken.has(port)) return port;
   }
   return null;

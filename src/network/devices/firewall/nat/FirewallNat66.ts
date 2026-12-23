@@ -20,6 +20,8 @@ export interface Nat66CentralRule {
   readonly destinationAddresses: readonly string[];
   readonly protocol: number;
   readonly pools: readonly string[];
+  readonly nat64: boolean;
+  readonly destinationPort: number;
 }
 
 export interface FirewallNat66Deps {
@@ -72,11 +74,16 @@ export class FirewallNat66 {
     return this.table.egress(packet, () => this.choose(probe));
   }
 
+  nat64PoolsFor(probe: PolicyProbe): readonly string[] {
+    const central = this.centralRules.find(rule => rule.nat64 && this.centralMatches(rule, probe));
+    return central?.translate === true ? central.pools : [];
+  }
+
   private choose(probe: PolicyProbe): Nat66SourceTranslation | undefined {
     const decision = this.deps.decide(probe);
     if (decision.action !== 'allow') return undefined;
     if (this.deps.centralNat(probe)) {
-      const central = this.centralRules.find(rule => this.centralMatches(rule, probe));
+      const central = this.centralRules.find(rule => !rule.nat64 && this.centralMatches(rule, probe));
       return central === undefined || !central.translate ? undefined : this.translationFor(central.pools, probe);
     }
     const rule = decision.rule;
@@ -90,6 +97,7 @@ export class FirewallNat66 {
       && names(rule.sourceInterfaces, probe.ingressInterface)
       && names(rule.destinationInterfaces, probe.egressInterface)
       && (rule.protocol === 0 || rule.protocol === probe.protocol)
+      && (rule.destinationPort === 0 || rule.destinationPort === probe.destPort)
       && this.deps.matchesAddress(rule.originalAddresses, probe.sourceIP)
       && this.deps.matchesAddress(rule.destinationAddresses, probe.destIP);
   }

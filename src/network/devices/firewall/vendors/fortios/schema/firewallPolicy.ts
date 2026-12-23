@@ -2,7 +2,7 @@ import { POLICY_REFERENCE_ATTRIBUTES } from './firewallPolicyReference';
 import { interfaceHeldByGroup, nameAlreadyUsed } from './rejections';
 import {
   choice, count, enable, reference, refList, text, word,
-  type FortiAttributeSpec, type FortiCommitContext, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiCommitContext, type FortiObjectView, type FortiRejection, type FortiSchemaEnvironment, type FortiTableSpec,
 } from './types';
 import type { SecurityRule, TcpSessionWithoutSyn } from '../../../model/SecurityRule';
 
@@ -44,6 +44,32 @@ function takesPoolname(object: FortiObjectView): boolean {
 
 function takesPoolname6(object: FortiObjectView): boolean {
   return usesIpPool(object) && isIpv6Policy(object) && !translatesNat64(object);
+}
+
+const NOT_IN_DATASOURCE: FortiRejection = { lines: ['entry not found in datasource'], code: -3 };
+
+function nat64PoolOnly(value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  if (object === undefined || environment === undefined || !translatesNat64(object)) return null;
+  return environment.setting(`firewall ippool/${value}`, 'nat64')[0] === 'enable' ? null : NOT_IN_DATASOURCE;
+}
+
+function nat64VipOnly(value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment): FortiRejection | null {
+  if (object === undefined || environment === undefined || !translatesNat64(object)) return null;
+  const members = environment.setting(`firewall vipgrp6/${value}`, 'member').filter(member => member !== '');
+  const vips = members.length > 0 ? members : [value];
+  return vips.some(vip => environment.setting(`firewall vip6/${vip}`, 'nat64')[0] === 'enable') ? null : NOT_IN_DATASOURCE;
+}
+
+function nat64Refusal(object: FortiObjectView): string | undefined {
+  if (!translatesNat64(object)) return undefined;
+  if (['srcaddr', 'dstaddr', 'srcaddr6'].some(name => object.effective(name).length === 0)) {
+    return 'IPv4 and IPv6 addresses must be specified when NAT64 is enable.\nobject check operator error, -651, discard the setting';
+  }
+  if (object.effective('dstaddr6').length === 0) return 'dstaddr6 MUST be set.\nobject check operator error, -651, discard the setting';
+  if (policyOwnsNat(object) && (!usesIpPool(object) || object.effective('poolname').length === 0)) {
+    return 'Should set poolname when NAT64 is enabled.\nobject set operator error, -651 discard the setting';
+  }
+  return undefined;
 }
 
 function denies(object: FortiObjectView): boolean {
@@ -138,8 +164,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     refList('dstaddr', 'Destination address and address group names.', [...ADDRESS_TARGETS, 'firewall wildcard-fqdn custom', 'firewall wildcard-fqdn group']),
     refList('srcaddr6', 'Source IPv6 address and address group names.',
       ADDRESS6_TARGETS),
-    refList('dstaddr6', 'Destination IPv6 address and address group names.',
-      DESTINATION6_TARGETS),
+    { ...refList('dstaddr6', 'Destination IPv6 address and address group names.', DESTINATION6_TARGETS), rejects: nat64VipOnly },
     enable('srcaddr-negate', 'When enabled srcaddr specifies what the source address must NOT be.'),
     enable('dstaddr-negate', 'When enabled dstaddr specifies what the destination address must NOT be.'),
     refList('service', 'Service and service group names.', SERVICE_TARGETS),
@@ -161,6 +186,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     {
       ...refList('poolname', 'IP Pool names.', ['firewall ippool']),
+      rejects: nat64PoolOnly,
       availableWhen: takesPoolname,
     },
     {
@@ -270,6 +296,9 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       return `Attribute '${absent}' MUST be set.`;
     }
 
+    const untranslatable = nat64Refusal(object);
+    if (untranslatable !== undefined) return untranslatable;
+
     const mismatch = profileModeMismatch(object, context);
     if (mismatch) return mismatch;
 
@@ -314,6 +343,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       natEnabled: object.effective('nat')[0] === 'enable',
       nat64Enabled: object.effective('nat64')[0] === 'enable',
       natPool: takesPoolname(object) ? object.effective('poolname')[0] : undefined,
+      natPools: takesPoolname(object) ? [...object.effective('poolname')] : undefined,
       natPool6: takesPoolname6(object) ? [...object.effective('poolname6')] : undefined,
       fixedPort: object.effective('fixedport')[0] === 'enable',
       matchTranslatedDestination: action === 'deny'
