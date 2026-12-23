@@ -9,6 +9,7 @@ import { kernelHostname } from './KernelHostname';
 import { VirtualFileSystem } from './VirtualFileSystem';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import { LinuxJournald } from './journal/LinuxJournald';
+import type { JournalOnDisk } from './journal/JournalStorage';
 import type { JournaldStorage, ProcessFacts } from './journal/JournaldServer';
 import { readJournaldConfig } from './journal/JournaldConfig';
 import { consoleLine, kmsgLine, wallText, type ForwardedMessage } from './journal/JournalForwarders';
@@ -96,6 +97,11 @@ interface KernelRingEntry {
 }
 
 const PRINTK_TIME = true;
+
+export interface BootOnKeptLogs {
+  readonly bootedAt: Date;
+  readonly restoreLogs: () => void;
+}
 
 export class LinuxLogManager {
   private currentJournald: LinuxJournald;
@@ -286,21 +292,32 @@ export class LinuxLogManager {
     this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
   }
 
-  recordNewBoot(): void {
+  recordNewBoot(past?: BootOnKeptLogs): void {
     const previous = this.journald;
     this.seeding = true;
+    if (past !== undefined) this.bootTime = past.bootedAt;
     for (const file of previous.files()) if (this.vfs.lstat(file.path) !== null) this.vfs.deleteFile(file.path);
     this.kernelRing = [];
     this.dmesgBuffer = [];
     this.kmsgReadSerial = this.nextKernelSerial;
     this.syslogSocket.reopen();
     this.emptyTextLogs();
+    past?.restoreLogs();
     this.currentJournald = this.openJournald();
+    if (past !== undefined) this.journald.adopt(this.journalsOnDisk());
     this.reloadJournaldConfig();
     this.journald.onRecord((record) => this.onJournalRecord(record));
     this.populateBootMessages(false);
     this.seeding = false;
     this.syncJournalFiles();
+  }
+
+  private journalsOnDisk(): JournalOnDisk[] {
+    const directory = this.journald.directory;
+    return (this.vfs.listDirectory(directory) ?? []).filter(({ inode }) => inode.type === 'file').map(({ name }) => {
+      const path = `${directory}/${name}`;
+      return { path, bytes: fileTextToBytes(this.vfs.readFile(path) ?? '') };
+    });
   }
 
   private emptyTextLogs(directory = '/var/log'): void {

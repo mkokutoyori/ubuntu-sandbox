@@ -1,5 +1,5 @@
 import { buildRecord, distinctPayloads, type JournalFile } from './JournalFileSet';
-import { JournalStorage, type SpaceInfo } from './JournalStorage';
+import { JournalStorage, type JournalOnDisk, type SpaceInfo } from './JournalStorage';
 import { defaultJournaldSettings, JournaldServer, type JournaldHost, type JournaldSettings, type ProcessFacts, type Ucred, type StdoutStream, type WriteTarget } from './JournaldServer';
 import { type JournalFileInfo, type VacuumResult, type VacuumSpec } from './JournalctlTool';
 import { type JournalRecord } from './JournalRecord';
@@ -99,6 +99,10 @@ export class LinuxJournald {
 
   reconfigure(): void {
     this.storage.reconfigure();
+  }
+
+  adopt(onDisk: readonly JournalOnDisk[]): void {
+    this.storage.adopt(onDisk);
   }
 
   private realtimeNow(): number {

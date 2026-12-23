@@ -1,4 +1,4 @@
-import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
+import { getSqlPlusColumnWidthMode } from '@/store/sqlPlusColumnWidthMode';
 import { asTypeInstance } from '../functions/TypeInstance';
 import { formatNumberModel } from '../functions/numberFormatModel';
 import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } from '../functions/binaryFloating';

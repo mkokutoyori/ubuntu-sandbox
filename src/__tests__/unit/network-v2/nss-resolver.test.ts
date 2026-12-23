@@ -288,7 +288,7 @@ describe('NSS — DNS source', () => {
     pc2.setHostname('pc2');
     pc2.powerOff();
     const r = dns.gethostbyname!('pc2');
-    expect(r.status).toBe('NOTFOUND');
+    expect(r.status).toBe('TRYAGAIN');
   });
 });
 

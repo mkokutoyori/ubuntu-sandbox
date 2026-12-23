@@ -2019,13 +2019,23 @@ export class LinuxCommandExecutor {
     };
   }
 
-  bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
+  private recordBootAfterSavedOnes(restoreLogs: () => void): void {
+    this.lifecycle.rebootEarlier(USERSPACE_READY_MS);
+    const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
+    this.sessionTable?.loseEverySession();
+    this.identity.bootId = bootIdFor(`${this.identity.machineId}:${bootedAt.getTime()}`);
+    this.logMgr.recordNewBoot({ bootedAt, restoreLogs });
+    this.utmpSync?.beginBoot(bootedAt);
+  }
+
+  bootFromRestoredDisk(keptRunning: ReadonlySet<string>, restoreLogs?: () => void): void {
     this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
     applySysctlDirectoriesAtBoot(this.vfs);
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
-      this.logMgr.recordNewBoot();
+      if (restoreLogs === undefined) this.logMgr.recordNewBoot();
+      else this.recordBootAfterSavedOnes(restoreLogs);
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
       this.openServiceJournal();
     });
@@ -11181,11 +11191,9 @@ export class LinuxCommandExecutor {
       accounts: this.userMgr,
       vfs: this.vfs,
       lastlog: {
-        read: () => {
-          const text = this.vfs.readFile(LASTLOG_PATH);
-          return text === null ? null : fileTextToBytes(text);
-        },
-        write: (bytes) => this.vfs.writeFile(LASTLOG_PATH, bytesToFileText(bytes), 0, 0, 0o022),
+        size: () => this.vfs.resolveInode(LASTLOG_PATH)?.size ?? null,
+        readAt: (offset, count) => this.vfs.readBytesAt(LASTLOG_PATH, offset, count) ?? new Uint8Array(count),
+        writeAt: (offset, bytes) => this.vfs.writeBytesAt(LASTLOG_PATH, offset, bytes, 0, 0, 0o022),
       },
       caller: { name: this.userMgr.currentUser, uid: this.userMgr.currentUid },
       pid: this.logMgr.allocatePid(),

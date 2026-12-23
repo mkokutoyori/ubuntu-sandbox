@@ -34,6 +34,9 @@ import {
 } from './huawei/HuaweiLldpViews';
 import type { ISwitchShell } from './ISwitchShell';
 import type { Switch } from '../Switch';
+import type { IEventBus } from '@/events/EventBus';
+import { LoggingConfig, renderVrpLogbuffer } from '../inspection/config/LoggingConfig';
+import { registerLogbufferDisplay } from './huawei/HuaweiDisplayCommands';
 import { MACAddress, IPAddress, SubnetMask, type PortViolationMode } from '../../core/types';
 import { parseHuaweiPing, parseHuaweiTracert, formatHuaweiPing, formatHuaweiTracert } from './huawei/huaweiPing';
 import { parsePipeFilter, applyPipeFilter, resolveHuaweiNav, HUAWEI_ERRORS, refuseUnknownUndo, normaliserErreurVrp, tropDeParametres, huaweiTypeInterface, refuseMotInattenduVrp, rendreErreurVrp } from './cli-utils';
@@ -42,7 +45,7 @@ import { getCredentialStore } from '@/network/equipment/RouterServiceCapabilitie
 import {
   displayClock, displayCpuUsage, displayMemoryUsage, displayUsers,
   displayDevice, displayHistoryCommand, displayAlarm, displayElabel,
-  displayLicense, displayLogbuffer, displayTrapbuffer,
+  displayLicense, displayTrapbuffer,
   displayPatchInformation, displayDiagnosticInformation,
 } from './huawei/HuaweiCommonDisplay';
 import { registerHuaweiCommonMgmt } from './huawei/HuaweiCommonConfig';
@@ -241,6 +244,12 @@ function analyserTrafficFilterVlan(
 }
 
 export class HuaweiSwitchShell implements ISwitchShell {
+  private logging = new LoggingConfig();
+  attachLoggingToBus(bus: IEventBus, deviceId: string): void { this.logging.attachToBus(bus, deviceId); }
+  getLoggingConfig(): LoggingConfig { return this.logging; }
+  adoptDeviceStores(source: ISwitchShell): void { if (source instanceof HuaweiSwitchShell) this.logging = source.logging; }
+  beginStartup(): void { this.logging.holdUntilBoot(); }
+  async loadStartupConfig(_sw: Switch, load?: () => Promise<void>): Promise<void> { await this.logging.duringStartup(load); }
   private mode: VRPSwitchMode = 'user';
   private selectedInterface: string | null = null;
   private selectedVlan: number | null = null;
@@ -2973,9 +2982,7 @@ export class HuaweiSwitchShell implements ISwitchShell {
     trie.register('display elabel', 'Display electronic label', () =>
       this.swRef ? displayElabel(this.swRef.getHostname()) : '');
     trie.register('display license', 'Display license information', () => displayLicense());
-    trie.register('display logbuffer', 'Display log buffer', () => displayLogbuffer(
-      new Date(this.swRef?.getSystemClockMs() ?? simulationNowMs()),
-        this.swRef?.getManagementService?.().getClock()));
+    registerLogbufferDisplay(trie, (threshold) => renderVrpLogbuffer(this.logging, this.swRef?.getManagementService?.().getInfoCenter(), threshold));
     trie.register('display trapbuffer', 'Display trap buffer', () => displayTrapbuffer());
     trie.register('display patch-information', 'Display patch information', () =>
       displayPatchInformation());

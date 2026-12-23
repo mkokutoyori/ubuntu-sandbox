@@ -32,7 +32,7 @@ import {
   registerVrpLldpDisplayCommands, applyVrpLldpAdminStatus,
 } from './huawei/HuaweiLldpViews';
 import type { IRouterShell } from './IRouterShell';
-import { LoggingConfig } from '../inspection/config/LoggingConfig';
+import { LoggingConfig, renderVrpLogbuffer } from '../inspection/config/LoggingConfig';
 import { CommandTrie } from './CommandTrie';
 import {
   withVrpCommonHelp, withVrpCommonCandidates,
@@ -211,6 +211,10 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     this.logging.attachToBus(bus, deviceId);
   }
   getLoggingConfig(): LoggingConfig { return this.logging; }
+  beginStartup(): void { this.logging.holdUntilBoot(); }
+  async loadStartupConfig(_router: Router, load?: () => Promise<void>): Promise<void> {
+    await this.logging.duringStartup(load);
+  }
   adoptDeviceStores(source: IRouterShell): void {
     if ((source as unknown) === (this as unknown)) return;
     const other = source as unknown as { logging?: LoggingConfig };
@@ -620,12 +624,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
   isDhcpEnabled(): boolean { return this.dhcpEnabled; }
   isDhcpSnoopingEnabled(): boolean { return this.dhcpSnoopingEnabled; }
   renderLogbuffer(seuil?: number | null): string {
-    const ic = this.r().getManagementService?.().getInfoCenter();
-    if (!ic) return this.logging.renderHuawei(undefined, seuil);
-    const canal = ic.destinationChannel.logbuffer;
-    return this.logging.renderHuawei({
-      size: ic.logbufferSize, channel: canal, channelName: ic.channelNames[canal],
-    }, seuil);
+    return renderVrpLogbuffer(this.logging, this.r().getManagementService?.().getInfoCenter(), seuil);
   }
 
   // ─── Prompt Generation ─────────────────────────────────────────────

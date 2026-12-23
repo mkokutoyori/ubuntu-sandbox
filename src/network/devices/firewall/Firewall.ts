@@ -1644,9 +1644,11 @@ export class Firewall extends Equipment {
     });
   }
 
-  private readonly serial: string = serialNumberOf(this.name);
+  private serial: string = serialNumberOf(this.name);
 
   serialNumber(): string { return this.serial; }
+
+  keepSerialNumber(serial: string): void { this.serial = serial; }
   private readonly sdwanDuplication = new SdwanDuplication();
 
   private duplicationMatches(

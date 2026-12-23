@@ -18,7 +18,7 @@
 
 
 import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
-import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
+import { getSqlPlusColumnWidthMode } from '@/store/sqlPlusColumnWidthMode';
 import { PARAMETER_NAME_LENGTH, PARAMETER_TYPE_NAME_LENGTH, PARAMETER_TYPE_NAMES, PARAMETER_VALUE_LENGTH, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 

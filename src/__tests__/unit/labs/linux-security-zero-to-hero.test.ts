@@ -76,7 +76,7 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
     expect(stepFailures(await runTutorial(devices, stepsThrough(checkpoint))), file).toEqual([]);
     await extend?.();
     const { deviceInstances, connections } = useNetworkStore.getState();
-    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: true });
+    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections, { moment: 'frozen' });
     expect(topology.devices.map((device) => device.name).sort()).toEqual([...checkpoint.devices].sort());
     if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
   }, 1_800_000);
