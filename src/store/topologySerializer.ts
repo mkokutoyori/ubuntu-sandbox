@@ -94,6 +94,7 @@ import { WindowsServer } from '@/network/devices/WindowsServer';
  *  this before it happens, not after. Kept in sync with the capture
  *  list in the header comment above: anything not listed there. */
 const UNSET_IPV4 = '0.0.0.0';
+const MAX_NESTED_VIEWS = 4;
 
 export const TOPOLOGY_SAVE_CAVEATS = MESSAGES.en['topology.saveCaveats'];
 
@@ -380,6 +381,7 @@ interface TopologyDeviceExport {
   switchports?: TopologySwitchportExport[];
   /** `show running-config`/`display current-configuration` text (Router/Switch). */
   runningConfigText?: string;
+  removedAccounts?: string[];
   /** Saved NVRAM text (`write memory`/`save`), if any. */
   startupConfigText?: string;
 }
@@ -1531,6 +1533,9 @@ function captureDevice(
   if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
     const running = device.getRunningConfig();
     if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
+    const live = device.getCredentialStore();
+    const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
+    if (removed.length > 0) entry.removedAccounts = removed;
     const startup = device instanceof Router
       ? device.getStartupConfigSnapshot()
       : (device as Switch).getStartupConfig();
@@ -1709,6 +1714,14 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
       interfaceShut = false;
     };
 
+    const viewAtIndent = new Map<number, string>();
+    const leaveNestedViews = async (indent: number): Promise<void> => {
+      const expected = viewAtIndent.get(indent);
+      if (expected === undefined) { viewAtIndent.set(indent, device.getPrompt()); return; }
+      for (let depth = 0; depth < MAX_NESTED_VIEWS && device.getPrompt() !== expected; depth++) await device.executeCommand('quit');
+      for (const deeper of [...viewAtIndent.keys()]) if (deeper > indent) viewAtIndent.delete(deeper);
+    };
+
     let wasIndented = false;
     for (const raw of text.split('\n')) {
       const line = raw.trim();
@@ -1725,7 +1738,8 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
         for (const l of toBase) await device.executeCommand(l);
         isBase = true;
       }
-      if (!indented) await closeInterface();
+      if (!indented) { await closeInterface(); viewAtIndent.clear(); }
+      else if (huawei) await leaveNestedViews(raw.length - raw.trimStart().length);
       await device.executeCommand(line);
       if (!indented) {
         isBase = false;
@@ -1997,6 +2011,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
         warnings.push(`${device.getName()}: ${rejected.line} -> ${rejected.reply}`);
       }
+    }
+    if (device instanceof Router || device instanceof Switch) {
+      for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
     }
     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);

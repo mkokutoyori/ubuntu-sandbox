@@ -138,10 +138,10 @@ describe('les deux plateformes disent la même chose de la même situation', () 
     const l = lab();
 
     for (const [out, help] of [
-      [await l.linux.executeCommand(`curl -Z ${url()}`), "'curl --help' or 'curl --manual'"],
-      [await l.windows.executeCommand(`curl -Z ${url()}`), "'curl --help'"],
+      [await l.linux.executeCommand(`curl --parallele ${url()}`), "'curl --help' or 'curl --manual'"],
+      [await l.windows.executeCommand(`curl --parallele ${url()}`), "'curl --help'"],
     ]) {
-      expect(out).toContain('curl: option -Z: is unknown');
+      expect(out).toContain('curl: option --parallele: is unknown');
       expect(out).toContain(`curl: try ${help} for more information`);
     }
   });

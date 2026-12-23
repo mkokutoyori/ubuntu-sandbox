@@ -60,7 +60,7 @@ Toute connexion est journalisee. Un acces non autorise est un delit
 [sudo] password for camille:
 ● nginx.service - A high performance web server and a reverse proxy server
      Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
-     Active: active (running) since Wed 2026-12-23 13:23:37 UTC; 1min 33s ago
+     Active: active (running) since Wed 2026-12-23 18:46:58 UTC; 1min 33s ago
 Connection to srv-tilleuls closed.
 ```
 
@@ -72,13 +72,13 @@ Presque tous vivent dans `/var/log` :
 
 ```console
 root@srv-tilleuls:~# ls -l /var/log | grep -E "auth.log|kern.log|syslog|ufw.log|btmp|wtmp|nginx"
--rw-r----- 1 syslog adm   30426 Dec 23 13:25 auth.log
--rw-rw---- 1 root   utmp   8832 Dec 23 13:24 btmp
--rw-r----- 1 syslog adm    7749 Dec 23 13:25 kern.log
-drwxr-xr-x 2 root   root   4096 Dec 23 11:23 nginx
--rw-r----- 1 syslog adm   27248 Dec 23 13:25 syslog
--rw-r----- 1 syslog adm    1326 Dec 23 13:23 ufw.log
--rw-rw-r-- 1 root   utmp   2688 Dec 23 13:25 wtmp
+-rw-r----- 1 syslog adm   30447 Dec 23 18:48 auth.log
+-rw-rw---- 1 root   utmp   8832 Dec 23 18:48 btmp
+-rw-r----- 1 syslog adm    7749 Dec 23 18:48 kern.log
+drwxr-xr-x 2 root   root   4096 Dec 23 16:46 nginx
+-rw-r----- 1 syslog adm   27270 Dec 23 18:48 syslog
+-rw-r----- 1 syslog adm    1326 Dec 23 18:47 ufw.log
+-rw-rw-r-- 1 root   utmp   2688 Dec 23 18:48 wtmp
 ```
 
 | Fichier | Ce qu'il raconte |
@@ -95,26 +95,26 @@ Remarquez les droits : `auth.log` appartient à `syslog`, et seul le groupe `adm
 
 ```console
 root@srv-tilleuls:~# tail -n 20 /var/log/auth.log
-Dec 23 13:23:49 srv-tilleuls systemd-logind[212]: Session 14 logged out. Waiting for processes to exit.
-Dec 23 13:23:49 srv-tilleuls systemd-logind[212]: Removed session 14.
-Dec 23 13:24:42 srv-tilleuls sshd[245]: Invalid user admin from 192.168.10.20 port 49157
-Dec 23 13:24:42 srv-tilleuls sshd[245]: Failed publickey for invalid user admin from 192.168.10.20 port 49157 ssh2
-Dec 23 13:24:42 srv-tilleuls sshd[245]: Connection closed by invalid user admin 192.168.10.20 port 49157 [preauth]
-Dec 23 13:24:42 srv-tilleuls sshd[246]: Invalid user directeur from 192.168.10.20 port 49158
-Dec 23 13:24:42 srv-tilleuls sshd[246]: Failed publickey for invalid user directeur from 192.168.10.20 port 49158 ssh2
-Dec 23 13:24:42 srv-tilleuls sshd[246]: Connection closed by invalid user directeur 192.168.10.20 port 49158 [preauth]
-Dec 23 13:24:50 srv-tilleuls sudo:   julien : command not allowed ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
-Dec 23 13:25:10 srv-tilleuls sshd[248]: Accepted publickey for camille from 192.168.10.10 port 58066 ssh2: ED25519 SHA256:zoUh+m1eJeZKAKE5ERhi6dMO7wJxX2xx5Zrdz2efOtE
-Dec 23 13:25:10 srv-tilleuls sshd[248]: pam_unix(sshd:session): session opened for user camille(uid=1000) by (uid=0)
-Dec 23 13:25:10 srv-tilleuls systemd-logind[212]: New session 15 of user camille.
-Dec 23 13:25:10 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
-Dec 23 13:25:10 srv-tilleuls sudo: pam_unix(sudo:session): session opened for user root(uid=0) by camille(uid=1000)
-Dec 23 13:25:10 srv-tilleuls sudo: pam_unix(sudo:session): session closed for user root
-Dec 23 13:25:10 srv-tilleuls sshd[248]: Received disconnect from 192.168.10.10 port 58066:11: disconnected by user
-Dec 23 13:25:10 srv-tilleuls sshd[248]: Disconnected from user camille 192.168.10.10 port 58066
-Dec 23 13:25:10 srv-tilleuls sshd[248]: pam_unix(sshd:session): session closed for user camille
-Dec 23 13:25:10 srv-tilleuls systemd-logind[212]: Session 15 logged out. Waiting for processes to exit.
-Dec 23 13:25:10 srv-tilleuls systemd-logind[212]: Removed session 15.
+Dec 23 18:47:10 srv-tilleuls systemd-logind[228]: Session 14 logged out. Waiting for processes to exit.
+Dec 23 18:47:10 srv-tilleuls systemd-logind[228]: Removed session 14.
+Dec 23 18:48:04 srv-tilleuls sshd[269]: Invalid user admin from 192.168.10.20 port 49157
+Dec 23 18:48:04 srv-tilleuls sshd[269]: Failed publickey for invalid user admin from 192.168.10.20 port 49157 ssh2
+Dec 23 18:48:04 srv-tilleuls sshd[269]: Connection closed by invalid user admin 192.168.10.20 port 49157 [preauth]
+Dec 23 18:48:04 srv-tilleuls sshd[270]: Invalid user directeur from 192.168.10.20 port 49158
+Dec 23 18:48:04 srv-tilleuls sshd[270]: Failed publickey for invalid user directeur from 192.168.10.20 port 49158 ssh2
+Dec 23 18:48:04 srv-tilleuls sshd[270]: Connection closed by invalid user directeur 192.168.10.20 port 49158 [preauth]
+Dec 23 18:48:12 srv-tilleuls sudo:   julien : command not allowed ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+Dec 23 18:48:32 srv-tilleuls sshd[272]: Accepted publickey for camille from 192.168.10.10 port 44094 ssh2: ED25519 SHA256:/tApesIn4ln6x79LPw2cnRSSYau5MLAHLWO1aJnrF6g
+Dec 23 18:48:32 srv-tilleuls sshd[272]: pam_unix(sshd:session): session opened for user camille(uid=1000) by (uid=0)
+Dec 23 18:48:32 srv-tilleuls systemd-logind[228]: New session 15 of user camille.
+Dec 23 18:48:32 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
+Dec 23 18:48:32 srv-tilleuls sudo: pam_unix(sudo:session): session opened for user root(uid=0) by camille(uid=1000)
+Dec 23 18:48:32 srv-tilleuls sudo: pam_unix(sudo:session): session closed for user root
+Dec 23 18:48:32 srv-tilleuls sshd[272]: Received disconnect from 192.168.10.10 port 44094:11: disconnected by user
+Dec 23 18:48:32 srv-tilleuls sshd[272]: Disconnected from user camille 192.168.10.10 port 44094
+Dec 23 18:48:32 srv-tilleuls sshd[272]: pam_unix(sshd:session): session closed for user camille
+Dec 23 18:48:32 srv-tilleuls systemd-logind[228]: Session 15 logged out. Waiting for processes to exit.
+Dec 23 18:48:32 srv-tilleuls systemd-logind[228]: Removed session 15.
 ```
 
 Au premier regard, c'est un mur de texte. En fait, toutes les lignes ont la même forme :
@@ -135,15 +135,15 @@ C'est toujours la première question. `last` lit `wtmp` et la liste des connexio
 
 ```console
 root@srv-tilleuls:~# last -n 3
-camille  pts/0        192.168.10.10    Wed Dec 23 13:25 - 13:25  (00:00)
-root     pts/0        203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-root     tty1                          Wed Dec 23 11:23   still logged in
+camille  pts/0        192.168.10.10    Wed Dec 23 18:48 - 18:48  (00:00)
+root     pts/0        203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+root     tty1                          Wed Dec 23 16:46   still logged in
 
-wtmp begins Wed Dec 23 11:23:07 2026
+wtmp begins Wed Dec 23 16:46:27 2026
 root@srv-tilleuls:~# grep Accepted /var/log/auth.log | tail -n 3
-Dec 23 13:23:49 srv-tilleuls sshd[239]: Accepted publickey for camille from 192.168.10.10 port 42226 ssh2: ED25519 SHA256:zoUh+m1eJeZKAKE5ERhi6dMO7wJxX2xx5Zrdz2efOtE
-Dec 23 13:23:49 srv-tilleuls sshd[241]: Accepted publickey for camille from 192.168.10.10 port 42228 ssh2: ED25519 SHA256:zoUh+m1eJeZKAKE5ERhi6dMO7wJxX2xx5Zrdz2efOtE
-Dec 23 13:25:10 srv-tilleuls sshd[248]: Accepted publickey for camille from 192.168.10.10 port 58066 ssh2: ED25519 SHA256:zoUh+m1eJeZKAKE5ERhi6dMO7wJxX2xx5Zrdz2efOtE
+Dec 23 18:47:10 srv-tilleuls sshd[259]: Accepted publickey for camille from 192.168.10.10 port 39810 ssh2: ED25519 SHA256:/tApesIn4ln6x79LPw2cnRSSYau5MLAHLWO1aJnrF6g
+Dec 23 18:47:10 srv-tilleuls sshd[261]: Accepted publickey for camille from 192.168.10.10 port 39824 ssh2: ED25519 SHA256:/tApesIn4ln6x79LPw2cnRSSYau5MLAHLWO1aJnrF6g
+Dec 23 18:48:32 srv-tilleuls sshd[272]: Accepted publickey for camille from 192.168.10.10 port 44094 ssh2: ED25519 SHA256:/tApesIn4ln6x79LPw2cnRSSYau5MLAHLWO1aJnrF6g
 ```
 
 `last` montre celui qui a ouvert un terminal : l'utilisateur, l'adresse, le début, la fin. Mais il ne montre **que** cela. Les copies de fichiers faites par Camille au chapitre 25, qui n'ouvrent pas de terminal, n'y sont pas ; elles sont bien dans `auth.log`. Deux sources valent mieux qu'une.
@@ -156,41 +156,41 @@ Pour chaque ligne `Accepted`, posez-vous trois questions : **cette personne** de
 
 ```console
 root@srv-tilleuls:~# lastb
-directeu ssh:notty    192.168.10.20    Wed Dec 23 13:24 - 13:24  (00:00)
-admin    ssh:notty    192.168.10.20    Wed Dec 23 13:24 - 13:24  (00:00)
-guest    ssh:notty    192.168.10.10    Wed Dec 23 13:23 - 13:23  (00:00)
-oracle   ssh:notty    192.168.10.10    Wed Dec 23 13:23 - 13:23  (00:00)
-test     ssh:notty    192.168.10.10    Wed Dec 23 13:23 - 13:23  (00:00)
-admin    ssh:notty    192.168.10.10    Wed Dec 23 13:23 - 13:23  (00:00)
-root     ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-julien   ssh:notty    203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-lea      ssh:notty    192.168.10.10    Wed Dec 23 11:23 - 11:23  (00:00)
+directeu ssh:notty    192.168.10.20    Wed Dec 23 18:48 - 18:48  (00:00)
+admin    ssh:notty    192.168.10.20    Wed Dec 23 18:48 - 18:48  (00:00)
+guest    ssh:notty    192.168.10.10    Wed Dec 23 18:46 - 18:46  (00:00)
+oracle   ssh:notty    192.168.10.10    Wed Dec 23 18:46 - 18:46  (00:00)
+test     ssh:notty    192.168.10.10    Wed Dec 23 18:46 - 18:46  (00:00)
+admin    ssh:notty    192.168.10.10    Wed Dec 23 18:46 - 18:46  (00:00)
+root     ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+julien   ssh:notty    203.0.113.66     Wed Dec 23 16:46 - 16:46  (00:00)
+lea      ssh:notty    192.168.10.10    Wed Dec 23 16:46 - 16:46  (00:00)
 
-btmp begins Wed Dec 23 11:23:19 2026
+btmp begins Wed Dec 23 16:46:41 2026
 root@srv-tilleuls:~# grep 'Invalid user' /var/log/auth.log
-Dec 23 13:23:21 srv-tilleuls sshd[160]: Invalid user admin from 203.0.113.66 port 49840
-Dec 23 13:23:21 srv-tilleuls sshd[161]: Invalid user test from 203.0.113.66 port 49856
-Dec 23 13:23:21 srv-tilleuls sshd[162]: Invalid user oracle from 203.0.113.66 port 49872
-Dec 23 13:23:21 srv-tilleuls sshd[164]: Invalid user admin from 192.168.10.10 port 38298
-Dec 23 13:23:21 srv-tilleuls sshd[165]: Invalid user test from 192.168.10.10 port 38312
-Dec 23 13:23:21 srv-tilleuls sshd[166]: Invalid user oracle from 192.168.10.10 port 38314
-Dec 23 13:23:21 srv-tilleuls sshd[167]: Invalid user guest from 192.168.10.10 port 38316
-Dec 23 13:24:42 srv-tilleuls sshd[245]: Invalid user admin from 192.168.10.20 port 49157
-Dec 23 13:24:42 srv-tilleuls sshd[246]: Invalid user directeur from 192.168.10.20 port 49158
+Dec 23 18:46:43 srv-tilleuls sshd[172]: Invalid user admin from 203.0.113.66 port 59564
+Dec 23 18:46:43 srv-tilleuls sshd[173]: Invalid user test from 203.0.113.66 port 59576
+Dec 23 18:46:43 srv-tilleuls sshd[174]: Invalid user oracle from 203.0.113.66 port 59586
+Dec 23 18:46:43 srv-tilleuls sshd[176]: Invalid user admin from 192.168.10.10 port 60780
+Dec 23 18:46:43 srv-tilleuls sshd[177]: Invalid user test from 192.168.10.10 port 60790
+Dec 23 18:46:43 srv-tilleuls sshd[178]: Invalid user oracle from 192.168.10.10 port 60794
+Dec 23 18:46:43 srv-tilleuls sshd[179]: Invalid user guest from 192.168.10.10 port 60796
+Dec 23 18:48:04 srv-tilleuls sshd[269]: Invalid user admin from 192.168.10.20 port 49157
+Dec 23 18:48:04 srv-tilleuls sshd[270]: Invalid user directeur from 192.168.10.20 port 49158
 root@srv-tilleuls:~# fail2ban-client status sshd
 Status for the jail: sshd
 |- Filter
@@ -236,8 +236,8 @@ Dix mille lignes deviennent un petit classement, et le coupable est en haut. Gar
 
 ```console
 root@srv-tilleuls:~# grep 'sudo:.*COMMAND=' /var/log/auth.log | tail -n 2
-Dec 23 13:24:50 srv-tilleuls sudo:   julien : command not allowed ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
-Dec 23 13:25:10 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
+Dec 23 18:48:12 srv-tilleuls sudo:   julien : command not allowed ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+Dec 23 18:48:32 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
 ```
 
 La ligne de Camille est banale : elle a regardé l'état de `nginx`. Celle de Julien se lit d'un trait : le compte `julien`, dans son dossier, a voulu lire `/etc/shadow`, et `sudo` a répondu `command not allowed`. Il n'a rien obtenu, mais maintenant vous savez que c'est arrivé. Cela mérite une conversation, pas forcément une sanction : peut-être que son mot de passe circule sans qu'il le sache.
@@ -248,9 +248,9 @@ Les journaux de `nginx` ont leur propre format :
 
 ```console
 root@srv-tilleuls:~# tail -n 3 /var/log/nginx/access.log
-203.0.113.66 - - [23/Dec/2026:13:24:37 +0000] "GET /.env HTTP/1.1" 404 153 "-" "Scanner/1.0"
-203.0.113.66 - - [23/Dec/2026:13:24:37 +0000] "GET /backup.zip HTTP/1.1" 404 153 "-" "Scanner/1.0"
-203.0.113.66 - - [23/Dec/2026:13:24:37 +0000] "GET /.git/config HTTP/1.1" 404 153 "-" "Scanner/1.0"
+203.0.113.66 - - [23/Dec/2026:18:47:59 +0000] "GET /.env HTTP/1.1" 404 153 "-" "Scanner/1.0"
+203.0.113.66 - - [23/Dec/2026:18:47:59 +0000] "GET /backup.zip HTTP/1.1" 404 153 "-" "Scanner/1.0"
+203.0.113.66 - - [23/Dec/2026:18:47:59 +0000] "GET /.git/config HTTP/1.1" 404 153 "-" "Scanner/1.0"
 root@srv-tilleuls:~# awk '$9 == 404 {print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -rn
       6 203.0.113.66
 root@srv-tilleuls:~# awk -F'"' '{print $6}' /var/log/nginx/access.log | sort | uniq -c | sort -rn
@@ -271,27 +271,27 @@ Depuis le chapitre 12, nous croisons `journalctl`. C'est une seconde porte vers 
 
 ```console
 root@srv-tilleuls:~# journalctl -u ssh -n 3 --no-pager
-Dec 23 13:25:10 srv-tilleuls sshd[248]: Received disconnect from 192.168.10.10 port 58066:11: disconnected by user
-Dec 23 13:25:10 srv-tilleuls sshd[248]: Disconnected from user camille 192.168.10.10 port 58066
-Dec 23 13:25:10 srv-tilleuls sshd[248]: pam_unix(sshd:session): session closed for user camille
+Dec 23 18:48:32 srv-tilleuls sshd[272]: Received disconnect from 192.168.10.10 port 44094:11: disconnected by user
+Dec 23 18:48:32 srv-tilleuls sshd[272]: Disconnected from user camille 192.168.10.10 port 44094
+Dec 23 18:48:32 srv-tilleuls sshd[272]: pam_unix(sshd:session): session closed for user camille
 root@srv-tilleuls:~# journalctl -p err --since today --no-pager
-Dec 23 11:23:20 srv-tilleuls sshd[141]: /etc/ssh/sshd_config.d/10-tilleuls.conf: line 1: Bad configuration option: PermitRootLogn
-Dec 23 11:23:20 srv-tilleuls sshd[141]: /etc/ssh/sshd_config.d/10-tilleuls.conf: terminating, 1 bad configuration options
-Dec 23 11:23:20 srv-tilleuls systemd[1]: Reload failed for OpenBSD Secure Shell server.
+Dec 23 16:46:43 srv-tilleuls sshd[153]: /etc/ssh/sshd_config.d/10-tilleuls.conf: line 1: Bad configuration option: PermitRootLogn
+Dec 23 16:46:43 srv-tilleuls sshd[153]: /etc/ssh/sshd_config.d/10-tilleuls.conf: terminating, 1 bad configuration options
+Dec 23 16:46:43 srv-tilleuls systemd[1]: Reload failed for OpenBSD Secure Shell server.
 root@srv-tilleuls:~# journalctl _COMM=sudo -n 3 --no-pager
-Dec 23 13:25:10 srv-tilleuls sudo[251]:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
-Dec 23 13:25:10 srv-tilleuls sudo[251]: pam_unix(sudo:session): session opened for user root(uid=0) by camille(uid=1000)
-Dec 23 13:25:10 srv-tilleuls sudo[251]: pam_unix(sudo:session): session closed for user root
+Dec 23 18:48:32 srv-tilleuls sudo[275]:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/systemctl status nginx
+Dec 23 18:48:32 srv-tilleuls sudo[275]: pam_unix(sudo:session): session opened for user root(uid=0) by camille(uid=1000)
+Dec 23 18:48:32 srv-tilleuls sudo[275]: pam_unix(sudo:session): session closed for user root
 root@srv-tilleuls:~# journalctl -g "Invalid user" --no-pager
-Dec 23 13:23:21 srv-tilleuls sshd[160]: Invalid user admin from 203.0.113.66 port 49840
-Dec 23 13:23:21 srv-tilleuls sshd[161]: Invalid user test from 203.0.113.66 port 49856
-Dec 23 13:23:21 srv-tilleuls sshd[162]: Invalid user oracle from 203.0.113.66 port 49872
-Dec 23 13:23:21 srv-tilleuls sshd[164]: Invalid user admin from 192.168.10.10 port 38298
-Dec 23 13:23:21 srv-tilleuls sshd[165]: Invalid user test from 192.168.10.10 port 38312
-Dec 23 13:23:21 srv-tilleuls sshd[166]: Invalid user oracle from 192.168.10.10 port 38314
-Dec 23 13:23:21 srv-tilleuls sshd[167]: Invalid user guest from 192.168.10.10 port 38316
-Dec 23 13:24:42 srv-tilleuls sshd[245]: Invalid user admin from 192.168.10.20 port 49157
-Dec 23 13:24:42 srv-tilleuls sshd[246]: Invalid user directeur from 192.168.10.20 port 49158
+Dec 23 18:46:43 srv-tilleuls sshd[172]: Invalid user admin from 203.0.113.66 port 59564
+Dec 23 18:46:43 srv-tilleuls sshd[173]: Invalid user test from 203.0.113.66 port 59576
+Dec 23 18:46:43 srv-tilleuls sshd[174]: Invalid user oracle from 203.0.113.66 port 59586
+Dec 23 18:46:43 srv-tilleuls sshd[176]: Invalid user admin from 192.168.10.10 port 60780
+Dec 23 18:46:43 srv-tilleuls sshd[177]: Invalid user test from 192.168.10.10 port 60790
+Dec 23 18:46:43 srv-tilleuls sshd[178]: Invalid user oracle from 192.168.10.10 port 60794
+Dec 23 18:46:43 srv-tilleuls sshd[179]: Invalid user guest from 192.168.10.10 port 60796
+Dec 23 18:48:04 srv-tilleuls sshd[269]: Invalid user admin from 192.168.10.20 port 49157
+Dec 23 18:48:04 srv-tilleuls sshd[270]: Invalid user directeur from 192.168.10.20 port 49158
 ```
 
 - `-u ssh` : un seul service ;
@@ -321,7 +321,7 @@ awk '$9 == 404 {print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -rn
 FIN
 root@srv-tilleuls:~# chmod 750 /usr/local/sbin/rapport-securite
 root@srv-tilleuls:~# rapport-securite
-Rapport de srv-tilleuls, le 23/12/2026 a 13:25
+Rapport de srv-tilleuls, le 23/12/2026 a 18:48
 --- Connexions SSH acceptees
      11 camille depuis 192.168.10.10
       1 julien depuis 192.168.10.20
@@ -425,7 +425,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-TILLEULS(config)#logging host 192.168.20.20
 R-TILLEULS(config)#logging trap informational
 R-TILLEULS(config)#end
-*Dec 23 13:25:15.818: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 18:48:37.332: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show logging | include Trap|Logging to
     Trap logging: level informational, 2052 message lines logged
         Logging to 192.168.20.20  (udp port 514, audit disabled,
@@ -458,11 +458,11 @@ routeur.log  srv-tilleuls
 /var/log/distant/srv-tilleuls:
 fail2ban-server.log  root.log  rsyslogd.log  sudo.log  systemd.log
 root@srv-sauvegarde:/home/depot# cat /var/log/distant/srv-tilleuls/root.log
-Dec 23 13:25:15 srv-tilleuls root: premier message envoye a SRV-SAUVEGARDE
+Dec 23 18:48:37 srv-tilleuls root: premier message envoye a SRV-SAUVEGARDE
 root@srv-sauvegarde:/home/depot# grep COMMAND /var/log/distant/srv-tilleuls/sudo.log
-Dec 23 13:25:29 srv-tilleuls sudo:   julien : command not allowed ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+Dec 23 18:48:51 srv-tilleuls sudo:   julien : command not allowed ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
 root@srv-sauvegarde:/home/depot# grep SEC /var/log/distant/routeur.log
-Dec 23 13:25:25 192.168.20.1 2053: *Dec 23 13:25:25.818: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(51674) -> 192.168.20.10(22), 1 packet
+Dec 23 18:48:47 192.168.20.1 2053: *Dec 23 18:48:47.332: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49370) -> 192.168.20.10(22), 1 packet
 ```
 
 Tout est là, au même endroit : le message d'essai, la tentative de Julien, et sur la ligne du routeur (`%SEC-6-IPACCESSLOGP`) le port 22 refusé à `203.0.113.66`. Une seule machine à surveiller, et des histoires que l'on peut recouper.
@@ -472,7 +472,7 @@ Le pirate peut toujours effacer. Essayons :
 ```console
 root@srv-tilleuls:~# > /var/log/auth.log
 root@srv-tilleuls:~# ls -l /var/log/auth.log
--rw-r----- 1 syslog adm 0 Dec 23 13:25 /var/log/auth.log
+-rw-r----- 1 syslog adm 0 Dec 23 18:48 /var/log/auth.log
 ```
 
 ```console

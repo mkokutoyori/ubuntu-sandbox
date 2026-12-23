@@ -392,8 +392,8 @@ export class VtyLineConfig {
   }
 
   /** Huawei VRP `display current-configuration` block for the user-interface. */
-  renderHuawei(): string[] {
-    const lines: string[] = [`user-interface vty ${this.first}${this.first === this.last ? '' : ' ' + this.last}`];
+  renderHuawei(kind: 'vty' | 'console' | 'aux' = 'vty'): string[] {
+    const lines: string[] = [`user-interface ${kind} ${this.first}${this.first === this.last ? '' : ' ' + this.last}`];
     if (this.authenticationMode !== null) {
       lines.push(` authentication-mode ${this.authenticationMode}`);
     }

@@ -53,16 +53,15 @@ Les identifiants et les noms de categorie sont ceux du boitier de reference (`se
 Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
 `ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
 
-### [fortios] seize reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
+### [fortios] douze reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
 Chaque reponse reste listee avec sa raison dans `fixtures/fortios-7.6.2-*-known-divergences.json` ; les 109 reponses qui ne decrivent que l'etat du
 boitier de reference (licence d'evaluation, port unique, compteurs, horloge) y sont ecartees, la reponse reelle gardee dans `captured`.
-- `config system nat64` (5 reponses) a quitte FortiOS apres la 6.0 : sur 7.6 le prefixe vient de `config system dns64`, d'un `ippool` et d'un `vip6`.
-  Le retirer demande de rebatir l'entree du NAT64 du simulateur : chantier de la taille d'un sous-systeme.
 - NAT46 d'une politique (2) : aucun plan de donnees NAT46. `set nat46` d'un VIP est refuse pour la meme raison.
 - `resolve-ip` (2) : aucune capture ne montre le champ d'un enregistrement de trafic qui porte le nom resolu.
 - le fuseau d'usine US/Pacific (3) : l'horloge simulee de toutes les machines part sur Europe/Paris.
 - `address6 all6` (1) : absent du boitier, garde parce que des labs exportes le nomment.
 - `get system performance firewall statistics` (1) : les ports de chaque categorie ne sont documentes sur aucune page atteignable.
+- `diagnose firewall iprope6 list` (1) : seule la regle implicite a ete vue ; la mise en page d'une politique IPv6 compilee reste inconnue.
 - `diagnose log kernel-stats` (1) : aucune file d'attente de journaux a compter.
 - `diagnose sys ntp status` (1) : sens des champs `S:` et `T:` d'un serveur non resolu non documente.
 Vues absentes, vues sur le boitier hors corpus : `diagnose sys sdwan sla-log <sonde> <n>` et `intf-sla-log <interface>` (l'historique des mesures n'est
@@ -4842,19 +4841,20 @@ couple, ce qui est un lot en soi — et il ne bloque aucun autre travail
 tant qu'il est nomme ici.
 
 
-### [nat64] ce qui reste : le `status` de `config system nat64` et une commande de routeur
-`Nat64Translator` (RFC 6146/7915) tourne sur le plan de donnees d'un `Router` (API `enableNat64`, pas de
-commande : aucune documentation Cisco ou Huawei du NAT64 n'est dans `official_docs`) et sur le FortiGate
-(politique `set nat64 enable` + `ippool enable` + pool `set nat64 enable`, prefixe, `secondary-prefix-status`
-et `secondary-prefix` de `config system nat64`, documentes dans `official_docs/forti-cli-ref-767.txt` et
-`forti-cli-ref-60.txt`). DNS64 est cable dans `named` (listes `clients`/`mapped` IPv4 et IPv6, client IPv6
-venu du fil). Les fragments sont traduits dans les deux sens et refragmentes pour tenir dans le MTU IPv6 ;
-les MTU des prochains sauts entrent dans le calcul des erreurs.
-**Reste** : (1) le `status` de `config system nat64` (FortiOS 6.0, « default = disable ») n'est pas lu :
-la reference 7.6.7 ne documente plus cette table, et la porter comme une porte fermerait par defaut un
-NAT64 que les politiques 7.6 pilotent seules ; (2) un fragment qui precede son premier fragment est jete,
-alors que la RFC 6146 autorise de le mettre en file ; (3) aucune commande Cisco/Huawei de NAT64, faute de
-documentation constructeur.
+### [huawei] la ligne console n'est pas gardee a l'ouverture du terminal
+`user-interface console 0` (`authentication-mode password`, `set authentication password`) est range, rendu et sauvegarde sur le routeur et le
+commutateur, mais `HuaweiTerminalSession` ouvre la console sans rien demander. Cote Cisco la porte existe (`CiscoTerminalSession.maybeStartConsoleLogin`).
+**Bloque** : l'enchainement exact affiche par VRP a l'ouverture de la console (banniere, nombre d'essais, texte du refus) n'est dans aucune page
+d'`official_docs`. `super password` et `command-privilege` manquent pour la meme raison.
+
+
+### [nat64] ce qui reste
+`Nat64Translator` (RFC 6146/7915) tourne sur le plan de donnees d'un `Router` (API `enableNat64`) et sur le FortiGate a la maniere de FortiOS 7.6 :
+VIP `vip6` (`embedded-ipv4-address` ou `ipv4-mappedip`), pool `nat64` et sa route vers `naf.<vdom>`, politique `nat64`, `config system dns64`.
+**Reste** : (1) aucune commande Cisco/Huawei de NAT64, faute de documentation constructeur dans `official_docs` ; (2) `pba-interim-log` d'un pool par
+blocs : le format du journal intermediaire n'est documente sur aucune page atteignable ; (3) `naf.root`, `ssl.root` et `l2t.root` ne figurent pas dans
+`config system interface`, alors que le boitier 7.6.2 les y montre : leur rendu entre dans tous les exports et dans le livre, chantier a part ;
+(4) `curl` n'essaie qu'une adresse par nom : la bascule RFC 8305 vers la suivante demande de porter la file d'adresses de `lib/connect.c`.
 
 
 ### [auditd] ce que le demon et autrace ne font pas encore

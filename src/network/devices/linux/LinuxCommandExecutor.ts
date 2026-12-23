@@ -960,6 +960,10 @@ function loginShellProgram(shell: string): ShellProgram {
 
 const OWNER_WRITES_GROUP_READS_UMASK = 0o026;
 
+const KIB_PER_THREAD = 128;
+const MIN_THREADS = 20;
+const FUTEX_TID_MASK = 0x3fffffff;
+
 export class LinuxCommandExecutor {
   interactiveTerminal = false;
   interactiveOutput: ((line: string) => void) | null = null;
@@ -1931,6 +1935,15 @@ export class LinuxCommandExecutor {
     this.vfs.registerWritableGeneratedFile('/proc/sys/kernel/pid_max',
       () => `${this.processMgr.pidMax}\n`,
       (text) => /^\s*\d+\s*$/.test(text) && this.processMgr.setPidMax(Number(text.trim())));
+    let threadsMax: number | null = null;
+    this.vfs.registerWritableGeneratedFile('/proc/sys/kernel/threads-max',
+      () => `${threadsMax ?? Math.floor(this.hardware.memory.totalKib / KIB_PER_THREAD)}\n`,
+      (text) => {
+        const wanted = Number(text.trim());
+        if (!/^\s*\d+\s*$/.test(text) || wanted < MIN_THREADS || wanted > FUTEX_TID_MASK) return false;
+        threadsMax = wanted;
+        return true;
+      });
     this.vfs.registerGeneratedFile('/proc/sys/kernel/version', () => `${k().version}\n`);
     this.vfs.mkdirp('/proc/sys/kernel/random', 0o555, 0, 0);
     this.vfs.registerGeneratedFile('/proc/sys/kernel/random/boot_id', () => `${dashedUuid(this.identity.bootId)}\n`);
@@ -2124,7 +2137,7 @@ export class LinuxCommandExecutor {
       });
       this.vfs.registerGeneratedFile(`/proc/${pid}/cmdline`, () => {
         const task = this.taskOf(pid);
-        return task === null ? '' : renderProcPidCmdline(task, this.processMgr.get(pid)?.command ?? '');
+        return task === null ? '' : renderProcPidCmdline(task, this.processMgr.get(pid)?.command ?? '', this.processMgr.get(pid)?.titled);
       });
       this.vfs.registerGeneratedFile(`/proc/${pid}/status`, () => {
         const task = this.taskOf(pid);
@@ -4220,6 +4233,8 @@ export class LinuxCommandExecutor {
     return {
       get: (pid) => this.processMgr.get(pid),
       firstWithName: (comm) => this.processMgr.list({ comm })[0]?.pid,
+      workersOf: (pid) => this.serviceMgr.workersOfMain(pid),
+      mainOf: (pid) => this.serviceMgr.mainOfWorker(pid),
       socketDescriptorsOf: (pid) => {
         const sockets = new Map<number, number>();
         for (const descriptor of openDescriptors(this.descriptorSourcesFor(pid))) {
@@ -4906,7 +4921,8 @@ export class LinuxCommandExecutor {
   setProgramQueue(queue: <T>(task: () => Promise<T>) => Promise<T>): void { this.inProgramQueue = queue; }
 
   awaitsNetwork(text: string, visited: Set<string> = new Set()): boolean {
-    return (text.match(/[A-Za-z0-9_.+/-]+/g) ?? []).some((word) => {
+    const words: readonly string[] = text.match(/[A-Za-z0-9_.+/-]+/g) ?? [];
+    return words.some((word) => {
       const name = word.slice(word.lastIndexOf('/') + 1);
       const script = word.startsWith('/') ? word : this.pathScript(word);
       if (script === null || this.vfs.getType(script) !== 'file') return this.isNetworkCommandName(name);
@@ -11279,14 +11295,12 @@ export class LinuxCommandExecutor {
       });
     }
     for (const row of this.kernelSocketRows()) {
-      const { entry, owner } = row;
-      if (owner === null || owner.fd === null) continue;
+      const { entry } = row;
       if (row.state === 'TIME_WAIT' || row.state === 'SYN_RECEIVED') continue;
-      const user = this.userMgr.uidToName(owner.uid);
       const local = entry.localAddress === '0.0.0.0' || entry.localAddress === '::' ? '*' : entry.localAddress;
       const ipv6 = entry.localAddress.includes(':');
-      rows.push({
-        command: owner.name, pid: owner.pid, uid: owner.uid, user, fd: String(owner.fd), access: 'u',
+      for (const owner of row.holders) if (owner.fd !== null) rows.push({
+        command: owner.name, pid: owner.pid, uid: owner.uid, user: this.userMgr.uidToName(owner.uid), fd: String(owner.fd), access: 'u',
         type: ipv6 ? 'IPv6' : 'IPv4', device: String(entry.id), sizeOff: '0t0',
         node: entry.protocol.toUpperCase(),
         name: entry.remoteAddress === '*'
@@ -11309,7 +11323,7 @@ export class LinuxCommandExecutor {
         node: String(nodeSeq++), name: `${held.path} (deleted)`,
       });
     }
-    return rows;
+    return rows.sort((a, b) => a.pid - b.pid);
   }
 
   private cmdLsof(args: string[]): { output: string; exitCode: number; stderr?: string; interleaved?: string } {

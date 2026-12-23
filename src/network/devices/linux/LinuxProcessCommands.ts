@@ -6,6 +6,9 @@
  * scripts that parse the output keep working.
  */
 
+import { formatBytes } from './journal/JournalText';
+import type { LinuxProcess } from './process/LinuxProcess';
+import { taskCount, unitProcessTree } from './service/UnitProcessTree';
 import { unitFailedResult } from './service/UnitResult';
 import { runPgrep, runPidof } from './PgrepCommand';
 import { formatLocalTime } from './system/SystemInfo';
@@ -575,9 +578,10 @@ function unitExitedProcessLines(u: LinuxService): string[] {
   return [...controls, ...mainExitLines(u)];
 }
 
-function mainExitLines(u: ServiceUnit): string[] {
+function mainExitLines(u: LinuxService): string[] {
   const exit = u.lastExit;
   if (!exit || u.mainPid !== undefined) return [];
+  if (u.exited.some((command) => command.directive === 'ExecStart') && exit.pid !== undefined) return [`   Main PID: ${exit.pid} (${exitCause(exit)})`];
   const process = `    Process: ${exit.pid === undefined ? '' : `${exit.pid} `}ExecStart=${u.execStart} (${exitCause(exit)})`;
   return exit.pid === undefined ? [process] : [process, `   Main PID: ${exit.pid} (${exitCause(exit)})`];
 }
@@ -650,7 +654,12 @@ interface UnitStatusClock {
   readonly nowUsec: number;
 }
 
-function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusClock): string {
+interface UnitResources {
+  readonly processes: readonly LinuxProcess[];
+  readonly tasksMax: string;
+}
+
+function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusClock, { processes, tasksMax }: UnitResources): string {
   const dot = u.state === 'active' ? '●' : u.state === 'failed' ? '×' : '○';
   const { on, off } = unitStateColor(u, color);
   const active = unitActiveParts(u, clock);
@@ -663,12 +672,12 @@ function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusCloc
   ];
   lines.push(...unitExitedProcessLines(u));
   if (u.state === 'active' && u.mainPid !== undefined) {
-    lines.push(`   Main PID: ${u.mainPid} (${mainProcessName(u)})`);
-    lines.push(`      Tasks: 1`);
-    lines.push(`     Memory: ${(2 + (u.mainPid % 40) / 10).toFixed(1)}M`);
+    lines.push(`   Main PID: ${u.mainPid} (${processes.find((process) => process.pid === u.mainPid)?.comm ?? mainProcessName(u)})`);
+    lines.push(`      Tasks: ${taskCount(processes)}${tasksMax === 'infinity' ? '' : ` (limit: ${tasksMax})`}`);
+    lines.push(`     Memory: ${formatBytes(processes.reduce((total, process) => total + process.rss * 1024, 0))}`);
     lines.push(`        CPU: ${10 + (u.mainPid % 500)}ms`);
     lines.push(`     CGroup: /system.slice/${u.name}.service`);
-    lines.push(`             └─${u.mainPid} ${u.execStart}`);
+    lines.push(...unitProcessTree(processes).map((line) => `             ${line}`));
   }
   return lines.join('\n');
 }
@@ -928,7 +937,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         const exit = u.timestamps?.inactiveExitUsec;
         const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
         const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
-        const status = renderUnitStatus(u, color, { zone: sm.zone(), nowUsec: sm.nowUsec() });
+        const status = renderUnitStatus(u, color, { zone: sm.zone(), nowUsec: sm.nowUsec() }, { processes: sm.processesOf(u.name), tasksMax: sm.tasksMaxOf(u) });
         shown.push(journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`);
         if (u.state !== 'active') inactive = true;
         if (sm.needsDaemonReload(u.name)) warnings.push(unitFileChangedWarning(u.name));
@@ -1169,7 +1178,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         return { output: props.map(p => (valueOnly ? '' : `${p}=`)).join('\n'), exitCode: 0 };
       }
       const keys = props.length > 0 ? props : LinuxService.DEFAULT_SHOW_KEYS;
-      const valueOf = (key: string): string => (key === 'NeedDaemonReload' ? (sm.needsDaemonReload(u.name) ? 'yes' : 'no') : u.effectiveProp(key));
+      const valueOf = (key: string): string => (key === 'NeedDaemonReload' ? (sm.needsDaemonReload(u.name) ? 'yes' : 'no') : key === 'TasksMax' ? sm.tasksMaxOf(u) : u.effectiveProp(key));
       return {
         output: keys.map(k => (valueOnly ? valueOf(k) : `${k}=${valueOf(k)}`)).join('\n'),
         exitCode: 0,

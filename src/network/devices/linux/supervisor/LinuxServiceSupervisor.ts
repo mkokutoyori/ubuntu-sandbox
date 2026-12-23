@@ -13,15 +13,18 @@ interface MainExit {
   readonly signal?: string;
 }
 
+const CLEAN_SIGNALS: ReadonlySet<string> = new Set(['SIGHUP', 'SIGINT', 'SIGTERM', 'SIGPIPE']);
+
 function isCleanExit(exit: MainExit): boolean {
-  return exit.signal === undefined && (exit.code ?? 0) === 0;
+  return exit.signal === undefined ? (exit.code ?? 0) === 0 : CLEAN_SIGNALS.has(exit.signal);
 }
 
 function shouldRestart(policy: string, exit: MainExit): boolean {
   switch (policy) {
     case 'always': return true;
     case 'on-failure': return !isCleanExit(exit);
-    case 'on-abnormal': return exit.signal !== undefined;
+    case 'on-abnormal':
+    case 'on-abort': return exit.signal !== undefined && !isCleanExit(exit);
     case 'on-success': return isCleanExit(exit);
     default: return false;
   }
@@ -51,6 +54,7 @@ export class LinuxServiceSupervisor {
 
   private onMainProcessExit(pid: number, exit: MainExit): void {
     const unit = this.services.findByMainPid(pid);
+    if (!unit) this.services.noteWorkerExited(pid);
     if (!unit || unit.state !== 'active') return;
 
     this.services.noteMainExited(unit.name, { code: exit.code, signal: exit.signal });

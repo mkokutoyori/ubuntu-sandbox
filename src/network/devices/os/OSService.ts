@@ -262,7 +262,7 @@ export class OSService {
       case 'After':        return this.after.join(' ');
       case 'CPUQuota':     return this.cpuQuota ?? '';
       case 'MemoryMax':    return this.memoryMax ?? 'infinity';
-      case 'TasksMax':     return this.tasksMax ?? '4915';
+      case 'TasksMax':     return this.tasksMax ?? 'infinity';
       case 'NRestarts':    return String(this.nRestarts);
       default:             return '';
     }

@@ -18,7 +18,7 @@ export function linuxCurlHost(parts: LinuxCurlHostParts): CurlHost {
   return {
     ...(parts.signal === undefined ? {} : { signal: parts.signal }),
     resolveHostname: (name: string, family?: CurlIpFamily): Promise<string | null> =>
-      resolveCurlName(name, family ?? null, { v4: (n) => net.resolveHostname(n), v6: (n) => net.resolveHostname6(n) }),
+      resolveCurlName(name, family ?? null, { v4: (n) => net.resolveHostname(n), v6: (n) => net.resolveHostname6(n), destinations: net.destinationSelectionPort() }),
     tcpStack: () => net.getTcpStack(),
     interfaceAddress: (name: string): string | null => net.getPorts().get(name)?.getIPAddress()?.toString() ?? null,
     ownsAddress: (address: string): boolean => {

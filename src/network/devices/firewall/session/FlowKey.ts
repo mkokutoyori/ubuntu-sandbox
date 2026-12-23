@@ -1,12 +1,15 @@
 import {
   IP_PROTO_ICMP,
+  IP_PROTO_ICMPV6,
   IP_PROTO_TCP,
   IP_PROTO_UDP,
   icmpTypeNumber,
   icmpv6TypeNumber as wireIcmpv6TypeNumber,
   type ICMPPacket,
+  type ICMPv6Packet,
   type ICMPv6Type,
   type IPv4Packet,
+  type IPv6Packet,
   type UDPPacket,
 } from '../../../core/types';
 import type { TcpSegment } from '../../../tcp/types';
@@ -22,7 +25,10 @@ export interface FlowKey {
   readonly protocol: number;
 }
 
-const ICMP_RECIPROCAL_TYPE: Readonly<Record<number, number>> = { 0: 8, 8: 0 };
+const RECIPROCAL_TYPES: Readonly<Record<number, Readonly<Record<number, number>>>> = {
+  [IP_PROTO_ICMP]: { 0: 8, 8: 0 },
+  [IP_PROTO_ICMPV6]: { 128: 129, 129: 128 },
+};
 
 const NO_PORTS = { sourcePort: 0, destPort: 0 } as const;
 
@@ -66,6 +72,27 @@ function transportEndpoints(packet: IPv4Packet): { sourcePort: number; destPort:
   return NO_PORTS;
 }
 
+export function protocolOfIpv6(packet: IPv6Packet): number {
+  const payload = packet.payload as { type?: string } | undefined;
+  return payload?.type === 'icmpv6' ? IP_PROTO_ICMPV6 : packet.nextHeader;
+}
+
+export function flowKeyFromIpv6Packet(packet: IPv6Packet): FlowKey {
+  const payload = packet.payload as { type?: string; sourcePort?: number; destinationPort?: number } | undefined;
+  const echo = payload?.type === 'icmpv6' ? payload as ICMPv6Packet : undefined;
+  return makeFlowKey(
+    packet.sourceIP.toString(), echo === undefined ? payload?.sourcePort ?? 0 : echo.id ?? 0,
+    packet.destinationIP.toString(), echo === undefined ? payload?.destinationPort ?? 0 : wireIcmpv6TypeNumber(echo.icmpType),
+    protocolOfIpv6(packet),
+  );
+}
+
+export function icmpv6ErrorFlowKey(packet: IPv6Packet): FlowKey | undefined {
+  const payload = packet.payload as ICMPv6Packet | undefined;
+  return payload?.type === 'icmpv6' && payload.invokingPacket !== undefined
+    ? reverseFlowKey(flowKeyFromIpv6Packet(payload.invokingPacket)) : undefined;
+}
+
 export function icmpErrorFlowKey(packet: IPv4Packet): FlowKey | undefined {
   if (!isICMPErrorMessage(packet)) return undefined;
   const embedded = (packet.payload as ICMPPacket).originalPacket;
@@ -73,10 +100,11 @@ export function icmpErrorFlowKey(packet: IPv4Packet): FlowKey | undefined {
 }
 
 export function reverseFlowKey(key: FlowKey): FlowKey {
-  if (key.protocol === IP_PROTO_ICMP) {
+  const reciprocal = RECIPROCAL_TYPES[key.protocol];
+  if (reciprocal !== undefined) {
     return makeFlowKey(
       key.destIP, key.sourcePort,
-      key.sourceIP, ICMP_RECIPROCAL_TYPE[key.destPort] ?? key.destPort,
+      key.sourceIP, reciprocal[key.destPort] ?? key.destPort,
       key.protocol,
     );
   }

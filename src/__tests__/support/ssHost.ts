@@ -14,6 +14,8 @@ export function fixtureProcesses(list: readonly FixtureProcess[] = []): ProcessD
   return {
     get: (pid) => list.find((process) => process.pid === pid),
     firstWithName: (comm) => list.find((process) => process.comm === comm)?.pid,
+    workersOf: () => [],
+    mainOf: () => undefined,
     socketDescriptorsOf: (pid) => new Map(Object.entries(list.find((process) => process.pid === pid)?.descriptors ?? {})
       .map(([inode, fd]) => [Number(inode), fd])),
   };

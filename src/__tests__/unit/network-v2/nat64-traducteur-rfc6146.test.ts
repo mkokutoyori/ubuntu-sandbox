@@ -17,9 +17,8 @@
  * message seul. Cas ajoutes : 3 ; 2 tombent avant (les deux min qui retiennent un MTU de saut suivant),
  * 1 passe dans les deux etats (le temoin : des MTU de saut suivant plus grands que celui du message ne
  * changent rien).
- * Plusieurs prefixes sur un traducteur (RFC 6052 §3, `secondaryPrefixes`) : 3 cas ajoutes, qui tombent
- * tous avant (le prefixe secondaire n'etait pas reconnu). Le retour d'un flux repart du prefixe par lequel
- * il est entre, les erreurs aussi.
+ * Plusieurs prefixes sur un traducteur (RFC 6052 §3) : le prefixe d'un flux est donne a `translate6to4`, et
+ * le retour du flux repart du prefixe par lequel il est entre, les erreurs aussi. 3 cas.
  * Fragments (RFC 7915 §4.1 et §5.1) : l'en-tete de fragment IPv6 devient les champs de fragment IPv4
  * (decalage, MF, identification sur 16 bits) et inversement ; seul le premier fragment porte l'en-tete de
  * transport, les suivants suivent l'etat qu'il a laisse. 6 cas ajoutes, dont 5 tombent avant (un
@@ -398,14 +397,14 @@ describe('RFC 7915 sections 4.2 and 5.2 : the next-hop MTUs enter the MTU of a t
 describe('RFC 6052 section 3 : several prefixes on one translator', () => {
   const secondary = Nat64Prefix.parse('2001:db8:ffff::/64');
   const both = () => new Nat64Translator({
-    prefix: Nat64Prefix.wellKnownPrefix(), secondaryPrefixes: [secondary],
+    prefix: Nat64Prefix.wellKnownPrefix(),
     pool: [new IPAddress(POOL)], clock: () => 0,
   });
   const throughSecondary = secondary.synthesize(new IPAddress(SERVER)).toString();
 
   it('translates toward the secondary prefix and answers from it, not from the primary', () => {
     const translator = both();
-    const forward = unwrap(translator.translate6to4(udp6(HOST_A, throughSecondary, 40000, 53)));
+    const forward = unwrap(translator.translate6to4(udp6(HOST_A, throughSecondary, 40000, 53), secondary));
     expect(forward.destinationIP.toString()).toBe(SERVER);
     const back = unwrap(translator.translate4to6(udp4(SERVER, POOL, 53, 40000)));
     expect(back.sourceIP.toString()).toBe(throughSecondary);
@@ -420,7 +419,7 @@ describe('RFC 6052 section 3 : several prefixes on one translator', () => {
 
   it('an error about a flow through the secondary prefix is sent from the secondary prefix', () => {
     const translator = both();
-    const forward = unwrap(translator.translate6to4(udp6(HOST_A, throughSecondary, 40002, 53)));
+    const forward = unwrap(translator.translate6to4(udp6(HOST_A, throughSecondary, 40002, 53), secondary));
     const error = createIPv4Packet(new IPAddress(OTHER), new IPAddress(POOL), IP_PROTO_ICMP, 60,
       { type: 'icmp', icmpType: 'time-exceeded', code: 0, id: 0, sequence: 0, dataSize: 0, originalPacket: forward }, 8 + forward.totalLength);
     const back = unwrap(translator.translate4to6(error));
