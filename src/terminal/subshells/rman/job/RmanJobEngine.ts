@@ -53,7 +53,8 @@ import { FIRST_AUTOMATIC_CHANNEL, type JobChannel } from '../core/channelAllocat
 import { channelRateBytes, maxPieceSizeBytes } from '../core/channelLimits';
 import { runOnChannels, type ChannelFailure, type ChannelWork, type FailureOutcome, type WorkItem } from './channelScheduler';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
-import { IncarnationLineage } from '../core/incarnationLineage';
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
+import { IncarnationLineage } from '@/database/oracle/storage/IncarnationLineage';
 import { newestSupplierOf, restoreSuppliers } from '../core/restoreSuppliers';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { nextAutobackupSequence, resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
@@ -2296,8 +2297,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'flashback', pct: 50, message }); };
     const state = this._ctx.getFlashbackState?.() ?? { on: false };
     const before = params.before === 'true';
-    let target: { kind: 'SCN' | 'TIME'; value: number } | null = null;
+    let target: { kind: 'SCN' | 'TIMESTAMP'; value: number };
     let guaranteed = false;
+    if (params.flashbackKind === 'RESETLOGS') {
+      return this._flashBackTo(say, { kind: 'RESETLOGS' });
+    }
     if (params.flashbackKind === 'RESTORE_POINT') {
       const wanted = params.flashbackValue ?? '';
       const point = (this._ctx.getRestorePoints?.() ?? []).find(candidate => candidate.name === wanted);
@@ -2312,20 +2316,32 @@ export class RmanJobEngine implements IRmanJobEngine {
     } else if (params.flashbackKind === 'TIME') {
       const parsed = parseRmanTime(params.flashbackValue ?? '', rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
       if (parsed === null || parsed === undefined) return err(rmanStack(ORACLE_ERRORS.ORA_01858, 'Help: https://docs.oracle.com/error-help/db/ora-01858/'));
-      target = { kind: 'TIME', value: parsed };
+      target = { kind: 'TIMESTAMP', value: parsed };
     } else {
       target = { kind: 'SCN', value: Number(params.flashbackValue) };
     }
     if (params.preview === 'true') {
       if (!state.on && !guaranteed) say('Flashback database logging is not on.');
       else if (state.on && !guaranteed) {
-        const oldest = target.kind === 'SCN' ? state.oldestScn : state.oldestTimeMs;
-        if (oldest === undefined || target.value < oldest) say('Not enough flashback database log data to do FLASHBACK.');
+        if (!this._reachedByFlashbackLogs(state, target)) say('Not enough flashback database log data to do FLASHBACK.');
       }
       return ok(undefined);
     }
+    const beforeResetlogs = target.kind === 'SCN' && !guaranteed ? this._untilBeforeResetlogs({ untilScn: String(target.value) }) : null;
+    const mounted = this._ctx.getInstanceState?.() === 'MOUNT';
+    if (mounted && state.on && beforeResetlogs !== null) return err(beforeResetlogs);
+    if (mounted && state.on && !this._reachedByFlashbackLogs(state, target)) return err(rmanStack(RMAN_ERRORS.RMAN_06796));
+    return this._flashBackTo(say, { ...target, before });
+  }
+
+  private _reachedByFlashbackLogs(state: { readonly oldestScn?: number; readonly oldestTimeMs?: number }, target: { readonly kind: 'SCN' | 'TIMESTAMP'; readonly value: number }): boolean {
+    const oldest = target.kind === 'SCN' ? state.oldestScn : state.oldestTimeMs;
+    return oldest !== undefined && target.value >= oldest;
+  }
+
+  private _flashBackTo(say: (message: string) => void, target: FlashbackTarget): Result<void, RmanError> {
     say('starting media recovery');
-    const outcome = this._ctx.flashbackDatabase?.({ kind: target.kind, value: target.value, before });
+    const outcome = this._ctx.flashbackDatabase?.(target);
     if (outcome === undefined || /^ORA-/.test(outcome)) {
       say('media recovery failed');
       return err(rmanStack(outcome ?? ORACLE_ERRORS.ORA_01034));
@@ -2476,6 +2492,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (usesBackupControlFile && this._coversTheDatabase(targets)) controlFile.databaseRecovered();
     const reached = Scn.of(bound === Number.POSITIVE_INFINITY ? reachable : bound);
     if (Number.isFinite(bound)) this._ctx.markIncompleteRecovery?.(bound);
+    else if (this._coversTheDatabase(targets)) this._ctx.recoveredToTheEnd?.();
     this._bus.emit({ type: 'RECOVER_COMPLETED', jobId: job.id, toScn: reached.ok ? reached.value : Scn.ZERO, elapsedMs });
     if (onDisk.length === 0 && inBackup.size === 0 && onlineAsArchived.length === 0) this._say(job, 'no_logs_needed', '');
     journal(true);

@@ -1,4 +1,4 @@
-import { IncarnationLineage, type IncarnationSource, type RedoOfIncarnation } from './incarnationLineage';
+import { IncarnationLineage, type IncarnationSource, type RedoOfIncarnation } from '@/database/oracle/storage/IncarnationLineage';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
 import { RMAN_ERRORS } from './RmanMessages';

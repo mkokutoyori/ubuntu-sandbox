@@ -53,8 +53,8 @@ Bernard cherche de la place sur le disque. Il tombe sur deux fichiers de même t
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/*.ctl
--rw-r----- 1 oracle oinstall 94733 Jan 18 13:23 /u01/app/oracle/oradata/ORCL/control01.ctl
--rw-r----- 1 oracle oinstall 94733 Jan 18 13:23 /u01/app/oracle/oradata/ORCL/control02.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 13:23 /u01/app/oracle/oradata/ORCL/control01.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 13:23 /u01/app/oracle/oradata/ORCL/control02.ctl
 oracle@srv-ora:~$ rm /u01/app/oracle/oradata/ORCL/control02.ctl
 ```
 
@@ -247,7 +247,7 @@ AUTOBACKUP search with format "%F" not attempted because DBID was not set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 14:15:05
+RMAN-03002: failure of restore command at 01/18/2027 14:15:07
 RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece
 ```
 

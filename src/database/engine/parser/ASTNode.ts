@@ -1338,6 +1338,8 @@ export interface CreateRestorePointStatement extends ASTNode {
   type: 'CreateRestorePointStatement';
   name: string;
   guarantee: boolean;
+  preserve?: boolean;
+  asOf?: { kind: 'SCN' | 'TIMESTAMP'; expr: Expression };
 }
 
 export interface DropRestorePointStatement extends ASTNode {

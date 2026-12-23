@@ -427,12 +427,6 @@ export interface OracleSessionMetricPayload {
   value: number;
 }
 
-export interface OracleFlashbackEventPayload extends OracleDeviceRef {
-  kind: 'enabled' | 'disabled' | 'logged';
-  bytes?: number;
-  scn?: number;
-}
-
 /** Logical storage events — emitted whenever the on-disk layout changes. */
 export interface OracleTablespaceDatafile {
   path: string;
@@ -482,8 +476,9 @@ export interface OracleDatafileAddedPayload extends OracleDeviceRef {
   autoextend: boolean;
 }
 
-export interface OracleFlashbackModeChangedPayload extends OracleDeviceRef {
-  on: boolean;
+export interface OracleFlashbackLogsDiscardedPayload extends OracleDeviceRef {
+  images: readonly number[];
+  files: readonly string[];
 }
 
 export interface OracleChangeTrackingFileRequestedPayload extends OracleDeviceRef {
@@ -499,6 +494,7 @@ export interface OracleChangeTrackingFileRemovedPayload extends OracleDeviceRef 
 }
 
 export interface OracleFlashbackRestoreRequestedPayload extends OracleDeviceRef {
+  image: number;
   file: string;
   accept(ok: boolean): void;
 }
@@ -824,7 +820,6 @@ export type OracleDomainEvent =
   | { topic: 'oracle.audit.os-file-appended';           payload: OracleAuditOsFileAppendedPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
-  | { topic: 'oracle.flashback.event';                   payload: OracleFlashbackEventPayload }
   | { topic: 'oracle.storage.tablespace-created';        payload: OracleTablespaceCreatedPayload }
   | { topic: 'oracle.storage.tablespace-dropped';        payload: OracleTablespaceDroppedPayload }
   | { topic: 'oracle.storage.datafile-renamed';          payload: OracleDatafileRenamedPayload }
@@ -834,7 +829,8 @@ export type OracleDomainEvent =
   | { topic: 'oracle.storage.tablespace-status-changed'; payload: OracleTablespaceStatusChangedPayload }
   | { topic: 'oracle.redo.standby-log-changed';          payload: OracleStandbyLogChangedPayload }
   | { topic: 'oracle.redo.online-log-changed';           payload: OracleOnlineLogChangedPayload }
-  | { topic: 'oracle.flashback.mode-changed';            payload: OracleFlashbackModeChangedPayload }
+  | { topic: 'oracle.flashback.image-requested';         payload: OracleDeviceRef }
+  | { topic: 'oracle.flashback.logs-discarded';          payload: OracleFlashbackLogsDiscardedPayload }
   | { topic: 'oracle.flashback.restore-requested';       payload: OracleFlashbackRestoreRequestedPayload }
   | { topic: 'oracle.block-change-tracking.file-requested'; payload: OracleChangeTrackingFileRequestedPayload }
   | { topic: 'oracle.block-change-tracking.file-removed';   payload: OracleChangeTrackingFileRemovedPayload }

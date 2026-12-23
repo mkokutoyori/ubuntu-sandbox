@@ -28,7 +28,7 @@ registerView({
         bytes,
         Math.floor(bytes / (ts.blockSize || 8192)),
         ts.blockSize || 8192,
-        datafileStatus(ts, df),
+        instance.flashedBack && df.needsRecovery === true && ts.name !== 'SYSTEM' ? 'RECOVER' : datafileStatus(ts, df),
         ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' ? 'DISABLED' : 'READ WRITE'),
         df.creation === undefined ? SEEDED_CREATION_TIME : new Date(df.creation.timeMs),
         datafileCheckpoint(df, instance).scn,

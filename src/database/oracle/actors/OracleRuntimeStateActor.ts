@@ -500,16 +500,6 @@ export class OracleRuntimeStateActor {
         capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
       })),
 
-      this.bus.subscribe('oracle.flashback.event', scoped<{
-        deviceId: string; kind: string; bytes?: number; scn?: number;
-      }>((p) => {
-        this.state.flashbackHistory.push({
-          ts: hostNowMs(),
-          kind: p.kind,
-          bytes: p.bytes ?? 0,
-          scn: p.scn ?? 0,
-        });
-      })),
     );
   }
 
@@ -571,7 +561,6 @@ export class OracleRuntimeStateActor {
     capArray(this.state.backups, this.budget.backups);
     capArray(this.state.longops, this.budget.longops);
     capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
-    capArray(this.state.flashbackHistory, this.budget.flashbackHistory);
     capArray(this.state.archivedLogs, this.budget.archivedLogs);
     capArray(this.state.logHistory, this.budget.logHistory);
 
@@ -590,7 +579,6 @@ export class OracleRuntimeStateActor {
     ttlPrune(this.state.latches, e => e.ts);
     ttlPrune(this.state.longops, e => e.ts);
     ttlPrune(this.state.sessionMetrics, e => e.ts);
-    ttlPrune(this.state.flashbackHistory, e => e.ts);
 
     for (const [k, v] of this.state.sqlCache) {
       if (v.lastLoadTime < cutoff) this.state.sqlCache.delete(k);

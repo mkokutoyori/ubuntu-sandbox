@@ -128,6 +128,7 @@ export const RMAN_ERRORS = {
   RMAN_05060: 'RMAN-05060: block specifier must be specified to recover block',
   RMAN_06588: 'RMAN-06588: number of patterns (%s) to DB_FILE_NAME_CONVERT should be even',
   RMAN_06039: 'RMAN-06039: SET NEWNAME command has not been issued for datafile %s',
+  RMAN_06796: 'RMAN-06796: Not enough flashback database log data to do FLASHBACK.',
   RMAN_06756: 'RMAN-06756: cannot flashback database to non-guaranteed restore point %s when flashback is off',
   RMAN_20206: 'RMAN-20206: log sequence not found in the repository',
   RMAN_06143: 'RMAN-06143: LIKE may only be specified with COPY',
