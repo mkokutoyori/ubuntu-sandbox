@@ -113,8 +113,9 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupArchivelog(opts: { skipInaccessible?: boolean; plusArchivelog?: boolean; deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupArchivelog(opts: { skipInaccessible?: boolean; plusArchivelog?: boolean; deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.deleteInput)        params.deleteInput = 'true';
@@ -164,10 +165,11 @@ export const JobBuilder = {
     return _make('AUTOBACKUP_CONTROLFILE', [], params);
   },
 
-  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none'; withSpfile?: boolean; continuesSet?: boolean } = {}): RmanJob {
+  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none'; withSpfile?: boolean; continuesSet?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { what: 'controlfile' };
     if (opts.continuesSet) params.continuesSet = 'true';
     if (opts.withSpfile) params.withSpfile = 'true';
+    if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.tag) params.tag = opts.tag;
@@ -256,8 +258,9 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupSpfile(opts: { tag?: string; format?: string; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupSpfile(opts: { tag?: string; format?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = { what: 'spfile' };
+    if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.tag)    params.tag    = opts.tag;

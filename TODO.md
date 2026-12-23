@@ -7547,3 +7547,17 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
 - `MpCmdRun.exe -Scan` et `-SignatureUpdate` agissent mais n'impriment rien : aucune capture complete de leur sortie console n'a pu etre retrouvee dans la documentation de Microsoft, et l'ecrire de memoire serait deviner. Bloque par l'autorite.
 - `CloudBlockLevel`, `MAPSReporting`, `PUAProtection`, `EnableNetworkProtection`, `EnableControlledFolderAccess` et les regles ASR sont acceptes, ranges au registre et relus, sans effet : ils demandent le service en ligne de Microsoft, un catalogue de reputation ou l'interception des appels d'un programme, trois sous-systemes qui n'existent pas ici.
 - La synchronisation automatique de WSUS et ses regles d'approbation (`SynchronizeAutomatically`, `CreateInstallApprovalRule`) ne sont pas exposees sur l'objet de `Get-WsusServer` ; le livre passe par une tache planifiee.
+
+### [oracle] Catalogue de recuperation RMAN : ce que le schema ne porte pas encore
+`CREATE CATALOG` cree 29 tables et 29 vues RC_ (formes relevees sur 19.3). Manquent, face au vrai schema : les vues des copies proxy
+(`RC_PROXY_*`), des PDB (`RC_PDBS`, `RC_PLUGGABLE_*`), les agregats `RC_BACKUP_*_SUMMARY` / `RC_BACKUP_*_DETAILS`, les vues des fichiers
+corrompus (`RC_BACKUP_CORRUPTION`, `RC_COPY_CORRUPTION`) et les tables XML. Interroger l'une d'elles repond `ORA-00942`.
+**Pourquoi ce n'est pas ferme** : la cible n'a pas la source — ni copie proxy, ni dictionnaire par PDB (les PDB partagent un seul espace de
+schemas) — et le calcul des agregats du vrai catalogue vit dans le paquet `DBMS_RCVMAN`, livre chiffre : il n'a pas ete mesure.
+Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repondent comme un catalogue ou VPD n'est pas active
+(`RMAN-07543`, mesure p37) ; l'activer demande `dbmsrmanvpc.sql`, non mesure.
+
+### [oracle] Un RMAN lance en lot garde la boucle d'evenements plus de 150 ms
+`probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
+long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
+est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.

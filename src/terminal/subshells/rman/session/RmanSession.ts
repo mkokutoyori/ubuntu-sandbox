@@ -25,7 +25,9 @@ import { channelsInForce } from '../core/channelAllocation';
 import { BlockBody, closingBraceAt, withoutBlockOpening } from '../core/blockBody';
 import { RmanBusBridge } from '../RmanBusBridge';
 import { InMemoryRmanCatalog } from '../catalog/InMemoryRmanCatalog';
-import { RemoteRecoveryCatalog } from '../catalog/RemoteRecoveryCatalog';
+import { RecoveryCatalog } from '../catalog/recovery/RecoveryCatalog';
+import { CatalogedRepository } from '../catalog/recovery/CatalogedRepository';
+import { FULL_RESYNC_LINES, errorLines } from '../commands/RecoveryCatalogCommands';
 import { RmanJobEngine } from '../job/RmanJobEngine';
 import { RmanCommandDispatcher } from '../commands/RmanCommandDispatcher';
 import { ok, err, type Result } from '../core/Result';
@@ -33,7 +35,7 @@ import { formatBannerTime, formatFailureTime, rmanNowMs, rmanWall } from '../cor
 import type { RmanError } from '../core/RmanError';
 import type { IRmanSession } from './IRmanSession';
 import type { RmanSessionOptions, RmanSessionState } from './types';
-import type { IRmanOracleContext, RmanCredentials } from '../integration/IRmanOracleContext';
+import type { DatafileInfo, IRmanOracleContext, RmanCredentials } from '../integration/IRmanOracleContext';
 import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
@@ -42,11 +44,11 @@ import { RmanConfig } from './RmanConfig';
 import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
-import { connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanBareMessage, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
-import { notConnectedToTargetError } from '../core/notConnected';
+import { databaseNotCatalogedError, notConnectedToTargetError } from '../core/notConnected';
 import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, scriptStatementError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
@@ -109,6 +111,12 @@ function withoutComment(line: string): string {
 
 const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
 
+const CATALOG_STATEMENT = /^(?:(?:CREATE|DROP|UPGRADE)\s+CATALOG\b|CREATE\s+VIRTUAL\b|GRANT\b|REVOKE\b|UNREGISTER\b|SET\s+DBID\b|LIST\s+(?:DB_UNIQUE_NAME|INCARNATION)\b|LIST\s+(?:(?:ALL|GLOBAL)\s+)?SCRIPT\b|(?:CREATE|REPLACE|PRINT|DELETE)\s+(?:GLOBAL\s+)?SCRIPT\b)/i;
+const CATALOGED_REPOSITORY_STATEMENT = /^(?:LIST|REPORT)\b/i;
+const REPOSITORY_STATEMENT = /^(?:BACKUP|RESTORE|RECOVER|VALIDATE|CROSSCHECK|DELETE|CHANGE|LIST(?!\s+(?:DB_UNIQUE_NAME|FAILURE)\b)|REPORT|SHOW|CONFIGURE|SWITCH|RESET\s+DATABASE|(?:CREATE|REPLACE|PRINT|EXECUTE)\s+(?:GLOBAL\s+)?SCRIPT)\b/i;
+const RESOLVES_ITS_DATABASE = /^(?:LIST\s+INCARNATION\b|\w+\s+(?:(?:ALL|GLOBAL)\s+)?SCRIPT\b)/i;
+const SCRIPT_HEAD = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{;]*$/i;
+const SCRIPT_OPENING = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{([\s\S]*)$/i;
 const BACKUP_STATEMENT = /^BACKUP\b/i;
 const JOB_STATEMENT = /^(?:RESTORE|RECOVER|BACKUP|VALIDATE|DUPLICATE|BLOCKRECOVER)\b/i;
 
@@ -116,7 +124,9 @@ export class RmanSession implements IRmanSession {
   private readonly _bus:        RmanEventBus;
   private readonly _pool:       ReactiveChannelPool;
   private readonly _catalog:    InMemoryRmanCatalog;
-  private _recoveryCatalog: RemoteRecoveryCatalog | null = null;
+  private readonly _repository: CatalogedRepository;
+  private _recoveryCatalog: RecoveryCatalog | null = null;
+  private _resyncNotice: readonly string[] = [];
   private _auxiliary: IRmanOracleContext | null = null;
   private _auxiliaryConnected = false;
   private readonly _engine:     RmanJobEngine;
@@ -128,7 +138,8 @@ export class RmanSession implements IRmanSession {
   private readonly _failures = new FailureSessionState();
   private _blockDepth = 0;
   private _owedAutobackup: { job?: RmanJob } | undefined = undefined;
-  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; body: BlockBody } | null = null;
+  private _scriptHead: string | null = null;
+  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; body: BlockBody; text: string[] } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
   private readonly _maintenanceChannels = new MaintenanceChannels();
@@ -142,6 +153,7 @@ export class RmanSession implements IRmanSession {
   private readonly _setEcho: { value: boolean } = { value: true };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
   private readonly _setUntil: { untilTime?: string; untilScn?: number; untilRestorePoint?: string } = {};
+  private readonly _detachedContext: IRmanOracleContext;
   private _state: RmanSessionState = 'IDLE';
   private readonly _unsubs: Array<() => void> = [];
   private _disposed = false;
@@ -164,6 +176,10 @@ export class RmanSession implements IRmanSession {
     private readonly _options: RmanSessionOptions,
     private readonly _ctx:     IRmanOracleContext,
   ) {
+    this._detachedContext = Object.create(_ctx, {
+      dbName: { value: '' },
+      getDatafiles: { value: () => this._catalogedDatafiles() },
+    });
     this._bus        = new RmanEventBus();
     this._pool       = new ReactiveChannelPool(_options.channelConfigs);
     if (_options.catalog) {
@@ -173,7 +189,9 @@ export class RmanSession implements IRmanSession {
       this._catalog    = new InMemoryRmanCatalog();
       this._ownsCatalog = true;
     }
-    this._engine     = new RmanJobEngine(this._bus, this._pool, this._catalog, _ctx,
+    this._repository = new CatalogedRepository(this._catalog, () => this._recoveryCatalog?.reading() ?? null, () => this._controlFileMounted(), () => _ctx.hostZoneName?.(), () => _ctx.dbId);
+    this._ctx.nameArchivedLogs?.(logs => this._repository.keyed(logs));
+    this._engine     = new RmanJobEngine(this._bus, this._pool, this._repository, _ctx,
       () => this._config.snapshot().retentionPolicy, () => this._config.snapshot().snapshotControlfile,
       () => this._recoveryCatalog !== null, () => channelsInForce(this._userChannels, this._config.snapshot()));
     this._dispatcher = new RmanCommandDispatcher();
@@ -212,11 +230,11 @@ export class RmanSession implements IRmanSession {
 
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
-  continuing(): boolean { return this._block !== null || this._scriptCapture !== null; }
+  continuing(): boolean { return this._block !== null || this._scriptCapture !== null || this._scriptHead !== null; }
 
   completionSources(): RmanCompletionSources {
     const snapshot = (): CatalogSnapshot | null => {
-      const listed = this._catalog.listAll();
+      const listed = this._repository.listAll();
       return listed.ok ? listed.value : null;
     };
     return {
@@ -224,7 +242,10 @@ export class RmanSession implements IRmanSession {
       datafiles: () => this._ctx.getDatafiles().map((file) => file.fileNo),
       tags: () => [...new Set((snapshot()?.sets ?? []).map((set) => set.tag.label))],
       backupSets: () => (snapshot()?.sets ?? []).map((set) => set.bsKey),
-      scripts: () => [...this._catalog.scripts.list('local'), ...this._catalog.scripts.list('global')].map((script) => script.name),
+      scripts: () => {
+        const stored = this._recoveryCatalog?.reading()?.scripts;
+        return stored === undefined ? [] : [...stored.list('local'), ...stored.list('global')].map((script) => script.name);
+      },
     };
   }
 
@@ -250,7 +271,7 @@ export class RmanSession implements IRmanSession {
 
   parseError(line: string): RmanError | null {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
-    if (cleaned === '' || this._block !== null || this._scriptCapture !== null) return null;
+    if (cleaned === '' || this._block !== null || this._scriptCapture !== null || this._scriptHead !== null || SCRIPT_HEAD.test(cleaned)) return null;
     const cleanedUpper = cleaned.toUpperCase();
     if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
     const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
@@ -269,15 +290,29 @@ export class RmanSession implements IRmanSession {
     this._journal.statement();
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
-    if (this._scriptCapture !== null) return this._captureScriptLine(uncommented);
+    if (this._scriptCapture !== null) return this._captureScriptLine(uncommented, line);
     if (this._block !== null && !trimmed) return this._blockLine(uncommented, trimmed);
     if (!trimmed) return ok([]);
-    const scriptOpening = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{$/i.exec(trimmed);
-    if (scriptOpening !== null) {
-      this._scriptCapture = {
-        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '', body: BlockBody.openedAtFirstLine(scriptStatementError),
-      };
+    if (this._scriptHead !== null) {
+      const head = this._scriptHead;
+      this._scriptHead = null;
+      return this.processLine(`${head} ${line.trimStart()}`);
+    }
+    if (SCRIPT_HEAD.test(trimmed)) {
+      this._scriptHead = uncommented.trimEnd();
       return ok([]);
+    }
+    const scriptOpening = SCRIPT_OPENING.exec(trimmed);
+    if (scriptOpening !== null && closingBraceAt(scriptOpening[5]) < 0) {
+      const body = BlockBody.openedAtFirstLine(scriptStatementError);
+      this._scriptCapture = {
+        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '',
+        body, text: [`{${line.trimEnd().slice(line.indexOf('{') + 1)}`],
+      };
+      const refused = scriptOpening[5].trim() === '' ? null : body.add(scriptOpening[5]);
+      if (refused === null) return ok([]);
+      this._scriptCapture = null;
+      return err(refused);
     }
 
     const dashes = doubleDashAt(trimmed);
@@ -350,14 +385,12 @@ export class RmanSession implements IRmanSession {
       return this._connectAuxiliary(cleaned);
     }
 
-    if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
+    if (!this._targetConnected() && !this._answeredByCatalog(cleaned)) {
       return err(notConnectedToTargetError(cleaned, this.wallNow()));
     }
 
     this._selfShutdown = /^(?:SHUTDOWN|STARTUP\s+FORCE)\b/i.test(cleanedUpper);
-    const dispatched = this._dispatchAudited(cleaned);
-    this._implicitResync(dispatched.ok);
-    return dispatched;
+    return this._dispatchAudited(cleaned);
   }
 
   takeSuspendedDeletion(): DeletionPreview | null {
@@ -370,6 +403,8 @@ export class RmanSession implements IRmanSession {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
     if (this._block !== null || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
     if (this.parseError(line) !== null) return ok(null);
+    const uncataloged = this._dispatcher.previews(cleaned) ? this._synchronizeBefore(cleaned) : null;
+    if (uncataloged !== null) return ok(null);
     const preview = this._dispatcher.preview(cleaned, this._cmdCtx());
     if (preview.ok === false || preview.value === null) return preview;
     const asked = preview.value;
@@ -378,6 +413,7 @@ export class RmanSession implements IRmanSession {
     const journaled = <T>(answer: () => Result<T, RmanError>): Result<T, RmanError> => {
       const answered = answer();
       this._journal.end(answered.ok === false);
+      this._synchronizeAfter(cleaned);
       return answered;
     };
     return ok({
@@ -434,14 +470,17 @@ export class RmanSession implements IRmanSession {
     return unclosed === null ? this._runBlock([...block.statements]) : err(unclosed);
   }
 
-  private _captureScriptLine(raw: string): Result<string[], RmanError> {
+  private _captureScriptLine(raw: string, typed: string): Result<string[], RmanError> {
     const capture = this._scriptCapture!;
     const brace = closingBraceAt(raw);
+    capture.text.push(brace < 0 ? typed : typed.slice(0, brace + 1));
     if (brace >= 0) {
       this._scriptCapture = null;
       const unclosed = capture.body.close(raw, brace);
       if (unclosed !== null) return err(unclosed);
-      return this.processLine(`${capture.verb} SCRIPT ${capture.name}${capture.comment ? ` COMMENT ${capture.comment}` : ''} {\n${capture.body.statements.map(statement => `${statement};`).join('\n')}\n}`);
+      const statement = `${capture.verb} SCRIPT ${capture.name}${capture.comment ? ` COMMENT ${capture.comment}` : ''} ${capture.text.join('\n')}`;
+      if (!this._targetConnected() && !this._answeredByCatalog(statement)) return err(notConnectedToTargetError(statement, this.wallNow()));
+      return this._dispatchAudited(statement);
     }
     const refused = capture.body.add(raw);
     if (refused === null) return ok([]);
@@ -449,11 +488,44 @@ export class RmanSession implements IRmanSession {
     return err(refused);
   }
 
-  private _implicitResync(dispatchSucceeded: boolean): void {
+  private _targetConnected(): boolean {
+    return this._state === 'CONNECTED' || this._state === 'RUNNING_JOB';
+  }
+
+  private _controlFileMounted(): boolean {
+    const state = this._ctx.getInstanceState?.();
+    return this._targetConnected() && (state === undefined || state === 'MOUNT' || state === 'OPEN');
+  }
+
+  private _answeredByCatalog(statement: string): boolean {
+    if (this._recoveryCatalog === null) return false;
+    return CATALOG_STATEMENT.test(statement) || (this._setDbid.value !== undefined && CATALOGED_REPOSITORY_STATEMENT.test(statement));
+  }
+
+  takeResyncNotice(): readonly string[] {
+    const notice = this._resyncNotice;
+    this._resyncNotice = [];
+    return notice;
+  }
+
+  private _synchronizeBefore(statement: string): RmanError | null {
     const catalog = this._recoveryCatalog;
-    if (!dispatchSucceeded || !catalog || !catalog.isRegistered()) return;
-    const snapshot = this._catalog.listAll();
-    if (snapshot.ok) catalog.resyncFrom(snapshot.value);
+    if (catalog === null || !REPOSITORY_STATEMENT.test(statement)) return null;
+    const synchronized = catalog.resync(false);
+    if (synchronized.ok === false) {
+      return RESOLVES_ITS_DATABASE.test(statement) ? null : databaseNotCatalogedError(statement, this.wallNow(), this._ctx.dbName, errorLines(synchronized.error));
+    }
+    if (synchronized.value.structural) this._resyncNotice = FULL_RESYNC_LINES;
+    return null;
+  }
+
+  private _synchronizeAfter(statement: string): readonly string[] {
+    const catalog = this._recoveryCatalog;
+    if (catalog === null || CATALOG_STATEMENT.test(statement)) return [];
+    const configured = /^CONFIGURE\b/i.test(statement);
+    const synchronized = catalog.resync(configured);
+    if (synchronized.ok === false || !(configured || (synchronized.value.structural && /^(?:ALTER|SQL)\b/i.test(statement)))) return [];
+    return [...(synchronized.value.newIncarnation ? [rmanBareMessage(RMAN_ERRORS.RMAN_08005)] : []), ...FULL_RESYNC_LINES];
   }
 
   private _connectCatalog(line: string): Result<string[], RmanError> {
@@ -463,18 +535,31 @@ export class RmanSession implements IRmanSession {
     }
     const refused = this._clientLogonRefusal('catalog');
     if (refused !== null) return err(refused);
-    const outcome = this._ctx.connectPeer?.(identifier, credentialsOf(line, false));
+    if (this._recoveryCatalog !== null) return err(rmanFailure(RMAN_ERRORS.RMAN_06167));
+    const credentials = credentialsOf(line, false);
+    const outcome = this._ctx.connectPeer?.(identifier, credentials);
     if (!outcome || outcome.ok === false) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_04004, outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER));
     }
-    this._recoveryCatalog = new RemoteRecoveryCatalog(
-      { run: (statement) => outcome.runSql(statement) },
-      this._ctx.dbName,
-      this._ctx.dbId.value,
+    this._recoveryCatalog = new RecoveryCatalog(
+      { run: statement => outcome.runSql(statement), query: statement => outcome.querySql(statement) },
+      {
+        dbName: () => (this._targetConnected() ? this._ctx.getSpfileParam('db_name') ?? this._ctx.dbName : ''),
+        mounted: () => this._controlFileMounted(),
+        knownDbId: () => (this._controlFileMounted() ? this._ctx.dbId.value : this._setDbid.value ?? null),
+        query: statement => this._ctx.querySqlStatement?.(statement) ?? { ok: false, error: ORACLE_ERRORS.ORA_01034 },
+      },
+      (credentials?.username ?? '').replace(/"/g, '').toUpperCase(),
     );
-    const snapshot = this._catalog.listAll();
-    if (snapshot.ok) this._recoveryCatalog.adoptLocal(snapshot.value);
     return ok(['connected to recovery catalog database']);
+  }
+
+  private _catalogedDatafiles(): ReadonlyArray<DatafileInfo> {
+    const database = this._recoveryCatalog?.locate();
+    if (database?.ok !== true || this._recoveryCatalog === null) return [];
+    return this._recoveryCatalog.schemaAt(database.value, null).datafiles.map(row => ({
+      fileNo: Number(row['FILE#']), sizeBytes: Number(row.BYTES), tablespace: String(row.TABLESPACE_NAME), path: String(row.NAME),
+    }));
   }
 
   private _connectAuxiliary(line: string): Result<string[], RmanError> {
@@ -509,11 +594,12 @@ export class RmanSession implements IRmanSession {
     return {
       bus:     this._bus,
       engine:  this._engine,
-      catalog: this._catalog,
+      catalog: this._repository,
       recoveryCatalog: this._recoveryCatalog,
       auxiliary: this._auxiliary,
       auxiliaryConnected: this._auxiliaryConnected,
-      ctx:     this._ctx,
+      ctx:     this._targetConnected() ? this._ctx : this._detachedContext,
+      targetConnected: this._targetConnected(),
       policy:  this._config.snapshot().retentionPolicy,
       config:  this._config,
       pool:    this._pool,
@@ -527,7 +613,6 @@ export class RmanSession implements IRmanSession {
       setEcho:      this._setEcho,
       setCommandId: (id: string) => this._journal.setCommandId(id, this._blockDepth > 0),
       setUntil:     this._setUntil,
-      scripts:      this._catalog.scripts,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
       failures:     this._failures,
       ask:          (question: DeletionPreview) => { this._suspendedDeletion = question; },
@@ -543,7 +628,10 @@ export class RmanSession implements IRmanSession {
   private _dispatchAudited(command: string): Result<string[], RmanError> {
     this._failedJob = null;
     this._journal.begin(command);
-    const dispatched = this._dispatcher.dispatch(command, this._cmdCtx());
+    const uncataloged = this._synchronizeBefore(command);
+    const answered: Result<string[], RmanError> = uncataloged === null ? this._dispatcher.dispatch(command, this._cmdCtx()) : err(uncataloged);
+    const synchronized = uncataloged === null ? this._synchronizeAfter(command) : [];
+    const dispatched = answered.ok ? ok([...answered.value, ...synchronized]) : answered;
     const result: Result<string[], RmanError> = dispatched.ok && this._failedJob ? err(this._failedJob) : dispatched;
     this._journal.end(result.ok === false);
     const audited = isRmanParseRefusal(result) || (/^CHANGE\b/i.test(command.trim()) && matchedNothing(result)) ? null : classifyRmanCommand(command);

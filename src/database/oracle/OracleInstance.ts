@@ -1881,6 +1881,12 @@ export class OracleInstance {
     return oracleStampAt(this._hostClock, epochMs);
   }
 
+  get deviceId(): string { return this._deviceId; }
+
+  incarnationAt(epochMs: number): DatabaseIncarnation {
+    return [...this._incarnations].reverse().find(incarnation => incarnation.resetTime.getTime() <= epochMs) ?? this._incarnations[0];
+  }
+
   incarnationOfResetlogsId(resetlogsId: number): DatabaseIncarnation {
     return this._incarnations.find(incarnation => this.stampAt(incarnation.resetTime.getTime()) === resetlogsId) ?? this.getCurrentIncarnation();
   }

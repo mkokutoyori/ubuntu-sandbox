@@ -15,6 +15,18 @@ function failedCommand(statement: string): string {
   return first;
 }
 
+const CHANNEL_OPENING_VERBS: ReadonlySet<string> = new Set(['crosscheck', 'restore', 'recover', 'validate']);
+
+export function databaseNotCatalogedError(statement: string, at: Date, dbName: string, cause: readonly string[]): RmanError {
+  const words = statement.trim().toLowerCase().split(/\s+/);
+  const command = words[0] === 'switch' ? 'switch to copy' : failedCommand(statement);
+  if (words[0] === 'reset') return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03009_COMMAND, 'reset database', formatFailureTime(at)), RMAN_ERRORS.RMAN_20001);
+  const preamble = ANNOUNCING_VERBS.has(command) ? [`Starting ${command} at ${formatOracleDate(at)}`]
+    : command === 'show' ? [`RMAN configuration parameters for database with db_unique_name ${dbName} are:`] : [];
+  return rmanStackAfter(preamble, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, command, formatFailureTime(at)),
+    ...(CHANNEL_OPENING_VERBS.has(command) ? [RMAN_ERRORS.RMAN_12010] : []), ...(command === 'backup' ? [RMAN_ERRORS.RMAN_03014] : []), ...cause);
+}
+
 export function notConnectedToTargetError(statement: string, at: Date): RmanError {
   const command = failedCommand(statement);
   const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, command, formatFailureTime(at));

@@ -2447,29 +2447,6 @@ export class OracleCatalog extends BaseCatalog {
     });
     if (fromRegistry) return fromRegistry;
 
-    // ALL_VIEWS — every view accessible to the current user. In our
-    // simulator, the catalog dictionary views are world-readable and
-    // user-defined views are accessible to their owner. SYS sees all.
-    if (viewName === 'ALL_VIEWS') {
-      const upper = currentUser.toUpperCase();
-      const rows = this.collectViewRows().filter(r => {
-        const owner = String(r[0]).toUpperCase();
-        return owner === 'SYS' || owner === upper;
-      });
-      return queryResult(VIEW_COLUMNS, rows);
-    }
-
-    // ALL_OBJECTS — same scoping as ALL_VIEWS.
-    if (viewName === 'ALL_OBJECTS') {
-      const dba = this.dictionaryRows('DBA_OBJECTS', currentUser)!;
-      const upper = currentUser.toUpperCase();
-      dba.rows = dba.rows.filter(r => {
-        const owner = String(r[0]).toUpperCase();
-        return owner === 'SYS' || owner === upper || owner === 'PUBLIC';
-      });
-      return dba;
-    }
-
     if (OracleCatalog.DBA_VIEWS_WITHOUT_ALL_TWIN.has(viewName)) return null;
     const dbaName = viewName.replace('ALL_', 'DBA_');
     const rows = this.dictionaryRows(dbaName, currentUser);

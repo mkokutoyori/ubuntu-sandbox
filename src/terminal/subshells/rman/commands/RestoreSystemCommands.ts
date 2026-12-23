@@ -42,7 +42,10 @@ function isMounted(cmdCtx: RmanCommandContext): boolean {
 }
 
 function searchedDbid(cmdCtx: RmanCommandContext): number | undefined {
-  return cmdCtx.setDbid?.value ?? (isMounted(cmdCtx) ? cmdCtx.ctx.dbId.value : undefined);
+  if (cmdCtx.setDbid?.value !== undefined) return cmdCtx.setDbid.value;
+  if (isMounted(cmdCtx)) return cmdCtx.ctx.dbId.value;
+  const cataloged = cmdCtx.recoveryCatalog?.locate();
+  return cataloged?.ok === true ? cataloged.value.dbId : undefined;
 }
 
 function autobackupFormat(cmdCtx: RmanCommandContext): string {
@@ -113,7 +116,8 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
     const finished = [`Finished restore at ${formatOracleDate(rmanWall(ctx))}`, ''];
     const stack = (...messages: string[]): Result<string[], RmanError> => err(rmanStackAfter(started,
       rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))), ...messages));
-    const repositoryReadable = state !== 'NOMOUNT';
+    const cataloged = state === 'NOMOUNT' && (cmdCtx.recoveryCatalog?.locate().ok ?? false);
+    const repositoryReadable = state !== 'NOMOUNT' || cataloged;
     const holderSets = (): BackupSet[] => {
       const snapshot = cmdCtx.catalog.listAll();
       if (snapshot.ok === false) return [];
@@ -157,7 +161,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
     let tag = '';
     const fromRepository = !fromAutobackup && fromPiece === undefined;
     if (fromRepository) {
-      if (!repositoryReadable || to === undefined) return stack(rmanMessage(RMAN_ERRORS.RMAN_06563));
+      if (!repositoryReadable || (to === undefined && !cataloged)) return stack(rmanMessage(RMAN_ERRORS.RMAN_06563));
       const holder = holderSets()[0];
       if (holder === undefined) return spfile ? stack(RMAN_ERRORS.RMAN_06026_ABORT, RMAN_ERRORS.RMAN_06729) : stack(rmanMessage(RMAN_ERRORS.RMAN_06563));
       piece = holder.pieces[0]?.path ?? '';
@@ -165,7 +169,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
       steps.push(
         `channel ${channel}: starting datafile backup set restore`,
         `channel ${channel}: restoring ${spfile ? (toPfile ? 'SPFILE to PFILE' : 'SPFILE') : 'control file'}`,
-        `output file name=${to}`,
+        ...(to === undefined ? [] : [`output file name=${to}`]),
         `channel ${channel}: reading from backup piece ${piece}`);
     } else if (fromAutobackup) {
       const inArea = autobackupInRecoveryArea(cmdCtx, clauses, channel);
